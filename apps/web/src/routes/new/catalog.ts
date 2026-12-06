@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { StyleShowcase } from '@ogm/contracts';
+import { blobUrl } from '../../lib/blob-url';
 
 export type CatalogPack = {
   id: string;
@@ -21,12 +22,14 @@ export type CatalogSet = {
   traits: Record<string, string | undefined>;
   packs: CatalogPack[];
   showcase?: CatalogShowcase;
+  showcasePack?: string;
 };
 
 export type CatalogShowcase = StyleShowcase;
 
 export type CatalogFamily = {
   id: string;
+  dimension?: '2d' | '3d';
   label: string;
   views: string[];
   creationChoice: boolean;
@@ -41,6 +44,8 @@ export type StyleChoice = {
   views: string[];
   packs: CatalogPack[];
   showcase?: CatalogShowcase;
+  showcasePack?: string;
+  perspective?: string;
 };
 
 export type PickerFamily = Pick<CatalogFamily, 'id' | 'label'> & { suggested: boolean };
@@ -150,6 +155,7 @@ function choiceForFamily(family: CatalogFamily): StyleChoice {
     familyId: family.id,
     views: family.views,
     packs: family.packs,
+    ...(family.dimension === '3d' ? { perspective: '3d' } : {}),
   };
 }
 
@@ -160,12 +166,32 @@ function choiceFor(family: CatalogFamily, set: CatalogSet): StyleChoice {
     familyId: family.id,
     views: family.views,
     packs: set.packs,
-    ...(set.showcase ? { showcase: set.showcase } : {}),
+    ...(set.showcase
+      ? { showcase: set.showcase, ...(set.showcasePack ? { showcasePack: set.showcasePack } : {}) }
+      : {}),
+    ...(set.traits.perspective ? { perspective: set.traits.perspective } : {}),
   };
 }
 
 async function fetchStyleFamilies(): Promise<CatalogFamily[]> {
   const response = await fetch('/api/catalog/style-families', { credentials: 'include' });
   if (!response.ok) throw new Error(`catalog ${response.status}`);
-  return (await response.json()) as CatalogFamily[];
+  type ApiPack = Omit<CatalogPack, 'thumbnailUrl'> & { thumbnailId: string | null };
+  type ApiFamily = Omit<CatalogFamily, 'packs' | 'sets'> & {
+    packs: ApiPack[];
+    sets: (Omit<CatalogSet, 'packs'> & { packs: ApiPack[] })[];
+  };
+  const toPack = ({ thumbnailId, ...pack }: ApiPack): CatalogPack => ({
+    ...pack,
+    thumbnailUrl: thumbnailBlobUrl(thumbnailId),
+  });
+  return ((await response.json()) as ApiFamily[]).map((family) => ({
+    ...family,
+    packs: family.packs.map(toPack),
+    sets: family.sets.map((set) => ({ ...set, packs: set.packs.map(toPack) })),
+  }));
+}
+
+export function thumbnailBlobUrl(id: string | null): string | null {
+  return blobUrl(id) ?? null;
 }

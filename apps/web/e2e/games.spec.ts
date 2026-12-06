@@ -405,3 +405,53 @@ test('keeps tile badges inside their card and clear of the controls and title', 
       .toEqual([]);
   }
 });
+
+test('shows only the settings close while the sheet is open and restores the game close', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'the overlapping controls are a phone layout');
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/games.json', import.meta.url), 'utf8')) as {
+    games: Array<Record<string, unknown>>;
+  };
+  await page.route('**/api/v1/games', (route) =>
+    route.fulfill({ json: { games: fixture.games.map((game) => ({ ...game, canManageAccess: true })) } }),
+  );
+  await page.route('**/api/v1/games/*/access', (route) => route.fulfill({ json: { users: [] } }));
+  await page.goto('/all?test&spotlight=g_1', { waitUntil: 'domcontentloaded' });
+  const closeGame = page.getByRole('button', { name: 'Close game', includeHidden: true });
+  await expect(closeGame).toBeVisible();
+  await page.getByRole('button', { name: 'Midnight Crumbs settings' }).click();
+  await expect(closeGame).toBeHidden();
+  const closeSheet = page.getByRole('dialog').getByRole('button', { name: 'Close' });
+  await expect(closeSheet).toBeVisible();
+  await closeSheet.click();
+  await expect(closeGame).toBeVisible();
+  await closeGame.focus();
+  await expect(closeGame).toBeFocused();
+});
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+]) {
+  test(`keeps Access clear of the logo at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const fixture = JSON.parse(readFileSync(new URL('./fixtures/games.json', import.meta.url), 'utf8')) as {
+      games: Array<Record<string, unknown>>;
+    };
+    await page.route('**/api/v1/games', (route) =>
+      route.fulfill({ json: { games: fixture.games.map((game) => ({ ...game, canManageAccess: true })) } }),
+    );
+    await page.route('**/api/v1/games/*/access', (route) => route.fulfill({ json: { users: [] } }));
+    await page.goto('/all?test&spotlight=g_1', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Midnight Crumbs settings' }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /Access/ })
+      .click();
+    const logo = (await page.locator('.studio-logo').boundingBox())!;
+    const heading = (await page.getByRole('heading', { name: 'Access', exact: true }).boundingBox())!;
+    expect(heading.y).toBeGreaterThanOrEqual(logo.y + logo.height);
+    await expect(page.getByRole('dialog', { name: 'Access' }).getByRole('button', { name: 'Back' })).toBeVisible();
+  });
+}

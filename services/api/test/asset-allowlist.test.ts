@@ -144,8 +144,27 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
   expect(execute).toHaveBeenLastCalledWith(expect.objectContaining({ restore: [atlasSprite] }));
   expect((await remove(creator, [atlasSprite])).status).toBe(200);
   expect(execute).toHaveBeenLastCalledWith(expect.objectContaining({ exclusions: [atlasSprite] }));
-  const listed = await app.request(url, { headers: asUser(creator) });
-  expect(await listed.json()).toMatchObject({ assets: [{ id: 'asset-a', asset: { usedIn: [asset.usedIn[0]] } }] });
+  // A game whose code uses catalogue assets shows them even with no allowlist file (#2095).
+  const usedHere = { game: 'sample', file: 'src/c.ts', line: 3 };
+  const usedElsewhere = { game: 'other', file: 'src/d.ts', line: 4 };
+  index.assets.push(
+    { ...asset, id: 'used-here', usedIn: [usedHere, usedElsewhere] } as CatalogIndex['assets'][number],
+    { ...asset, id: 'used-elsewhere', usedIn: [usedElsewhere] } as CatalogIndex['assets'][number],
+    { ...asset, id: 'used-collection', cardType: 'collection', usedIn: [usedHere] } as CatalogIndex['assets'][number],
+  );
+  index.usedIn = new Map([
+    ['asset-a', asset.usedIn],
+    ['used-here', [usedHere, usedElsewhere]],
+    ['used-elsewhere', [usedElsewhere]],
+    ['used-collection', [usedHere]],
+    ['t3:sample/uncarded', [usedHere]],
+  ]);
+  const listed = await (await app.request(url, { headers: asUser(creator) })).json();
+  // Used assets stay out of `assets`, so the New Game adjust step and Add picker still read it as the allowlist.
+  expect(listed.assets).toEqual([
+    expect.objectContaining({ id: 'asset-a', asset: expect.objectContaining({ usedIn: [asset.usedIn[0]] }) }),
+  ]);
+  expect(listed.used).toEqual([expect.objectContaining({ id: 'used-here', usedIn: [usedHere] })]);
   expect((await post(creator, ['generated'])).status).toBe(200);
   execute.mockRejectedValueOnce(new CommitUnavailable('offline'));
   expect((await app.request(url, { headers: asUser(creator) })).status).toBe(502);

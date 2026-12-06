@@ -28,6 +28,7 @@ export interface Runtime<D, S> {
   /** Called once per drawn frame; `alpha` (0 to 1) is how far the clock is into the next fixed step. */
   onFrame(callback: FrameListener): () => void;
   onStep(callback: StepListener): () => void;
+  onHostInputConsumed(listener: (frames: ActionFrame[], tick: number, applied: boolean) => void): () => void;
   onNet(callback: (type: string, payload: unknown) => void): () => void;
   attachInput(options: RuntimeInputOptions): InputMerger;
   setRenderInfoProvider(provider: () => RenderInfo): void;
@@ -57,6 +58,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
   private currentMode: GameMode;
   private readonly frameListeners = new Set<FrameListener>();
   private readonly stepListeners = new Set<StepListener>();
+  private readonly hostInputListeners = new Set<(frames: ActionFrame[], tick: number, applied: boolean) => void>();
   private readonly netListeners = new Set<(type: string, payload: unknown) => void>();
   private readonly cleanupCallbacks = new Set<() => void>();
   private renderInfoProvider: () => RenderInfo = zeroRenderInfo;
@@ -98,11 +100,15 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
     );
     this.clock.onStep((_dt, frames) => {
       if (this.inputMerger && !this.replayingInput) {
-        for (const frame of this.pendingHostFrames.splice(0)) this.inputMerger.acceptHostFrame(frame);
+        const hostFrames = this.pendingHostFrames.splice(0);
+        for (const listener of this.hostInputListeners) listener(hostFrames, this.clock.tick, true);
+        for (const frame of hostFrames) this.inputMerger.acceptHostFrame(frame);
         for (const frame of frames.splice(0)) this.inputMerger.inject(frame);
         frames.push(...this.inputMerger.sample(this.clock.tick));
       } else if (!this.replayingInput) {
-        frames.push(...this.pendingHostFrames.splice(0));
+        const hostFrames = this.pendingHostFrames.splice(0);
+        for (const listener of this.hostInputListeners) listener(hostFrames, this.clock.tick, true);
+        frames.push(...hostFrames);
       }
       this.netController?.beforeStep(this.clock.tick, frames);
       if (this.netController && !this.netController.stepLocally) {
@@ -145,6 +151,11 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
     return () => this.stepListeners.delete(callback);
   }
 
+  onHostInputConsumed(listener: (frames: ActionFrame[], tick: number, applied: boolean) => void): () => void {
+    this.hostInputListeners.add(listener);
+    return () => this.hostInputListeners.delete(listener);
+  }
+
   onNet(callback: (type: string, payload: unknown) => void): () => void {
     this.netListeners.add(callback);
     return () => this.netListeners.delete(callback);
@@ -171,9 +182,23 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
   }
 
   discardPendingInput(): void {
-    this.pendingHostFrames.length = 0;
+    const discarded = this.pendingHostFrames.splice(0);
+    for (const listener of this.hostInputListeners) listener(discarded, this.clock.tick, false);
     this.clock.discardInput();
     this.inputMerger?.discardTransient();
+  }
+
+  setLocalInputHeld(held: boolean): void {
+    const discarded: ActionFrame[] = [];
+    for (let i = this.pendingHostFrames.length - 1; i >= 0; i--) {
+      const frame = this.pendingHostFrames[i]!;
+      if (frame.playerIndex === this.currentLocalPlayerIndex && frame.source !== 'network') {
+        discarded.unshift(frame);
+        this.pendingHostFrames.splice(i, 1);
+      }
+    }
+    if (discarded.length) for (const listener of this.hostInputListeners) listener(discarded, this.clock.tick, false);
+    this.inputMerger?.setLocalInputHeld(held);
   }
 
   setLocalPlayerIndex(playerIndex: number): void {
@@ -275,6 +300,8 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
     attempt(() => this.instance.dispose());
     attempt(() => this.inputMerger?.dispose());
     this.inputMerger = undefined;
+    this.hostInputListeners.clear();
+    this.hostInputListeners.clear();
     this.pendingHostFrames.length = 0;
     attempt(() => this.netController?.dispose());
     this.netController = undefined;

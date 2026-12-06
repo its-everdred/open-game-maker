@@ -19,7 +19,7 @@ import {
 } from '@ogm/contracts/browser';
 
 import { Icon } from '../components/Icon';
-import { GlassOrb, GlassSheet } from '../components/glass';
+import { GlassActivityBanner, GlassOrb, GlassSheet } from '../components/glass';
 import { MenuRing } from '../components/MenuCircle';
 import { BugButton, BugSheet, useBugDraft } from '../features/bug-report';
 import { EnergyButton, EnergyDetail } from '../features/energy/EnergyButton';
@@ -49,6 +49,7 @@ import { useSession } from '../lib/api/session';
 import { getVolume, onChange, setMuted, setVolume, status } from '../lib/sound';
 import { useAdminMe } from '../routes/admin/api';
 import { requireAdmin } from '../routes/admin/guard';
+import { useGames } from '../routes/games/useGames';
 import { useGameMenu, type GameMenuAction } from './GameMenu';
 import { VolumeCircle } from './VolumeCircle';
 import { BuildPanel, combinedPercent, missingReviewTargets } from '../features/worker-builds/BuildTracker';
@@ -117,11 +118,14 @@ export function StudioMenu() {
   );
   const reviewViewKey = `${creatorId ?? 'signed-out'}:${adminReviewGames.data ? 'all' : 'own'}:${admin.data?.capability ?? 'unknown'}`;
   const reviewPrincipal = fullMenu && session ? creatorId : undefined;
+  const gamesForCovers = useGames(reviewPrincipal ? 'creator' : undefined);
   const canCreate = reviewPrincipal !== undefined;
-  const builds = useMyJobs();
-  const visibleJobs = useMemo(() => (reviewPrincipal ? builds.jobs : []), [reviewPrincipal, builds.jobs]);
-  const actionPrincipal = reviewPrincipal;
-  const decisions = useCreatorCommands(actionPrincipal);
+  const actionPrincipal = admin.data?.platformRole === 'qa' ? undefined : reviewPrincipal;
+  const builds = useMyJobs(Boolean(actionPrincipal));
+  const visibleJobs = useMemo(() => (actionPrincipal ? builds.jobs : []), [actionPrincipal, builds.jobs]);
+  // Only the instance owner may read Commands; an API without the field keeps the old probe-and-hide behaviour.
+  const commandPrincipal = admin.data && admin.data.commandOwner !== false ? actionPrincipal : undefined;
+  const decisions = useCreatorCommands(commandPrincipal, session?.session?.id);
   const sound = useSyncExternalStore(onChange, status);
   const [volume, setLocalVolume] = useState(getVolume);
   const [announcement, setAnnouncement] = useState('');
@@ -154,7 +158,7 @@ export function StudioMenu() {
     setSheet('builds');
     setOpen(true);
   }, [gameId, location.key, location.state, setOpen]);
-  const ownedGames = isShowcase || !reviewPrincipal ? [] : builds.games.filter((item) => item.ownerId === creatorId);
+  const ownedGames = isShowcase || !actionPrincipal ? [] : builds.games.filter((item) => item.ownerId === creatorId);
   // In a game, builds, reviews and Commands are that game's only; the core's and other games' stay on the library.
   const trackedGames = gameId === undefined ? ownedGames : ownedGames.filter((item) => item.id === gameId);
   const {
@@ -176,8 +180,8 @@ export function StudioMenu() {
   const reviewsLoading = reviewData.loading || adminReviewGames.isLoading;
   const reviews = reviewData.reviews;
   const past = usePastTickets(trackedGames, reviewPrincipal);
-  const gameReview = useCreatorReviewCommands(reviewPrincipal, Boolean(adminReviewGames.data));
-  const allCore = useCoreReviewCommands(reviewPrincipal);
+  const gameReview = useCreatorReviewCommands(commandPrincipal, Boolean(adminReviewGames.data), session?.session?.id);
+  const allCore = useCoreReviewCommands(commandPrincipal, session?.session?.id);
   const coreReview =
     gameId === undefined
       ? {
@@ -235,15 +239,11 @@ export function StudioMenu() {
   const blocked = canCreate && decisions.commands.some((command) => command.blocking);
   // The instance owner's thread with the Executor. A reply only raises a count, never text over the screen; its text
   // shows when the owner opens the thread.
-  const threadAccess = useThreadAccess(isShowcase ? undefined : reviewPrincipal);
-  useThreadPolling(reviewPrincipal, threadAccess);
+  const threadAccess = useThreadAccess(isShowcase ? undefined : actionPrincipal, session?.session?.id);
+  useThreadPolling(actionPrincipal, threadAccess, session?.session?.id);
   const unreadReplies = useUnreadReplies(threadAccess ? reviewPrincipal : undefined);
-  const pendingReviews =
-    reviews.length +
-    reviewCommands.length +
-    coreReview.targets.length +
-    missingReviewTargets(workers, reviews, reviewCommandsAll).length;
   const menuTargets = [...missingReviewTargets(workers, reviews, reviewCommandsAll), ...coreReview.targets];
+  const pendingReviews = reviewCards(reviews, reviewCommands, menuTargets).length;
   const menuDecisions = decisions.commands.filter(
     (command) =>
       (gameId === undefined || commandSource(command) === gameId) &&
@@ -268,7 +268,7 @@ export function StudioMenu() {
     if (isEdit) return () => setGameMenuOpen(false);
   }, [isEdit, setGameMenuOpen]);
   const editTargets = [...missingReviewTargets(workers, reviews, reviewCommandsAll), ...coreReview.targets];
-  const editCards = reviewCards(reviews, reviewCommands, editTargets, workers);
+  const editCards = reviewCards(reviews, reviewCommands, editTargets);
   const editSessions = gameId ? decisions.sessions.filter((item) => item.game_id === gameId) : decisions.sessions;
   const editDecisions = decisions.commands.filter(
     (command) =>
@@ -470,6 +470,8 @@ export function StudioMenu() {
       }}
     />
   );
+  if (canCreate && !isGameView)
+    circles.push(<MenuLink key="activity" label="Activity" icon="hammer" to="/all/activity" close={close} />);
   if (!hasStudioHeader && !inPause) circles.push(volumeCircle);
   circles.push(<BugButton key="bug" open={sheet === 'bug'} onToggle={() => toggleSheet('bug')} />);
   if (gamePath && canCreate) {
@@ -509,6 +511,7 @@ export function StudioMenu() {
               : []),
           ];
   if (session) {
+    circles.push(<MenuLink key="settings" label="Settings" icon="settings" to="/settings" close={close} />);
     circles.push(<MenuLink key="catalogue" label="Catalogue" icon="games" to="/all/catalogue" close={close} />);
     circles.push(<MenuLink key="credits" label="Credits" icon="credits" to="/settings/credits" close={close} />);
     if (requireAdmin(admin.data ?? null) === 'ok') {
@@ -551,6 +554,7 @@ export function StudioMenu() {
         fileBug={controls.bug.file}
         log={controls.bug.readLog()}
         captureStills={controls.bug.captureStills}
+        captureReplay={controls.bug.captureReplay}
         onBack={() => setSheet(undefined)}
       />
     ) : (
@@ -663,7 +667,9 @@ export function StudioMenu() {
   const reviewEntry = (
     <NeedsYou
       key={reviewPrincipal ? `${reviewViewKey}:${gameId ?? 'all'}` : 'no-review'}
+      creatorId={reviewPrincipal}
       gameTitles={gameTitles}
+      gameCovers={new Map((gamesForCovers.data ?? []).map((item) => [item.id, item.coverUrl]))}
       workers={workers}
       reviews={reviews}
       commands={reviewCommands}
@@ -839,6 +845,24 @@ export function StudioMenu() {
           </span>
         ) : null}
       </GlassOrb>
+      {libraryMenu &&
+        !open &&
+        canCreate &&
+        workers.some((worker) => worker.running) &&
+        createPortal(
+          <GlassActivityBanner
+            className="studio-activity-banner"
+            endIcon="›"
+            onClick={() => {
+              setOpen(true);
+              setSheet('builds');
+            }}
+          >
+            {workers.filter((worker) => worker.running).length}{' '}
+            {workers.filter((worker) => worker.running).length === 1 ? 'agent' : 'agents'} working
+          </GlassActivityBanner>,
+          document.body,
+        )}
       {badge > 0 || menuProgress !== undefined ? (
         <span id="studio-menu-requests" className="sr">
           {[

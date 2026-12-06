@@ -142,7 +142,7 @@ it('opens the authorized workspace generation at the linked scenario', async () 
   );
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/live/demo/12?scenario=yard']}>
+      <MemoryRouter initialEntries={['/live/demo/12?scenario=yard&generation=chosen']}>
         <Routes>
           <Route path="/live/:slug/:ticket" element={<LiveScreen />} />
           <Route path="/all" element={<p>Games library</p>} />
@@ -151,6 +151,9 @@ it('opens the authorized workspace generation at the linked scenario', async () 
     </QueryClientProvider>,
   );
   await waitFor(() => expect(mounts).toHaveLength(1));
+  expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).includes('/live/12?generation=chosen'))).toBe(
+    true,
+  );
   expect(mounts[0]).toMatchObject({
     gameId: 'g1',
     buildId: 'pv-token',

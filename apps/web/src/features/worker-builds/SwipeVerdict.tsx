@@ -99,6 +99,9 @@ export function SwipeVerdict({
           className="review-deck-card worker-review-swipe"
           tabIndex={0}
           aria-label="Review media; press Enter to zoom an image"
+          onDragStart={(event) => {
+            if (event.target instanceof HTMLImageElement) event.preventDefault();
+          }}
           onKeyDown={(event) => {
             if (event.key !== 'Enter') return;
             const image = event.currentTarget.querySelector('img');

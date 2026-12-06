@@ -1,8 +1,14 @@
 /** Tap a title path step in the game frame, using normalized canvas coordinates when supplied. */
+import { hostControl } from '@ogm/gm-verify';
 type Page = Awaited<ReturnType<Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launch']>>['newPage']>>;
 type GameFrame = ReturnType<Page['frameLocator']>;
 
-export async function tapGameStep(game: GameFrame, text: string, timeout: number): Promise<void> {
+export async function tapGameStep(page: Page, game: GameFrame, text: string, timeout: number): Promise<void> {
+  const host = hostControl(page, text);
+  if (host) {
+    await host.tap({ timeout });
+    return;
+  }
   if (!text.startsWith('@')) {
     await game.getByText(text, { exact: true }).filter({ visible: true }).first().tap({ timeout });
     return;

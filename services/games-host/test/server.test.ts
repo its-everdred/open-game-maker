@@ -100,6 +100,7 @@ describe('games-host server', () => {
       version: 'test',
       workerScript,
       releaseGate: true,
+      authorizationReuseMs: 0 /* the reuse window is covered by its own test */,
       authorize: async ({ grant }) => Boolean(grant && allowed),
     });
     const token = 'a'.repeat(43);
@@ -256,6 +257,7 @@ describe('games-host server', () => {
       version: 'test',
       workerScript,
       requireGameGrants: true,
+      authorizationReuseMs: 0 /* the reuse window is covered by its own test */,
       authorize: async ({ grant }) => Boolean(grant && allowed),
     });
     const token = 'a'.repeat(43);
@@ -290,7 +292,8 @@ describe('games-host server', () => {
   });
 
   // A boot fetches hundreds of files through one grant at once; one API call per file timed out on a loaded host and
-  // 404ed most of Blobs' blobs (2026-11-29). Concurrent identical checks share one call; a settled check is never reused.
+  // 404ed most of Blobs' blobs (2026-11-29). Concurrent identical checks share one call; with reuse off, a settled check
+  // is never reused, so a revoked grant is denied on the next request.
   it('shares one in-flight draft grant check across a burst and checks again afterwards', async () => {
     let calls = 0;
     let release!: () => void;
@@ -301,6 +304,7 @@ describe('games-host server', () => {
       appOrigin: 'https://app.example.test',
       version: 'test',
       workerScript,
+      authorizationReuseMs: 0,
       authorize: async () => {
         calls += 1;
         await gate;
@@ -316,6 +320,35 @@ describe('games-host server', () => {
     allowed = false;
     expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(404);
     expect(calls).toBe(2);
+  });
+
+  // Waves of files after the first burst each cost an API round trip: at load ~70 that was ~4.5 s per wave and Blobs took
+  // over a minute to boot, with 8 s timeouts turning files into 503s (2026-12-03). An allowed grant is reused briefly;
+  // a denial is never reused, and a revoked grant is denied once the reuse window ends.
+  it('reuses an allowed grant check briefly, never a denial', async () => {
+    let calls = 0;
+    let allowed = true;
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      authorizationReuseMs: 200,
+      authorize: async () => {
+        calls += 1;
+        return allowed;
+      },
+    });
+    const token = 'a'.repeat(43);
+    for (let wave = 0; wave < 5; wave += 1)
+      expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(200);
+    expect(calls).toBe(1);
+    allowed = false;
+    expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(200);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(404);
+    expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(404);
+    expect(calls).toBe(3);
   });
 
   // A sandboxed draft frame has an opaque origin: a shared blob it fetches by a runtime-built /a/ URL needs CORS
@@ -480,6 +513,58 @@ describe('games-host server', () => {
     expect(unknown.status).toBe(200);
     expect(unknown.headers.get('content-type')).toBe('application/octet-stream');
     expect(unknown.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('caches only verified, unchanged hashed assets under a session grant', async () => {
+    const token = 'z'.repeat(43);
+    const bytes = 'globalThis.ready = true;';
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    const name = 'assets/index-abcdefgh.js';
+    const phases = () => ({
+      boot: { bytes: 0, files: 0 },
+      ready: { bytes: 0, files: 0 },
+      stream: { bytes: 0, files: 0 },
+    });
+    await writeFile(join(build, name), bytes);
+    await writeFile(
+      join(build, 'assets/cache-plan.json'),
+      JSON.stringify({
+        version: 1,
+        gameId: 'demo',
+        buildId: 'b1',
+        built: '2026-11-01T00:00:00.000Z',
+        sdkVersion: '1',
+        tiers: ['desktop'],
+        entries: [
+          {
+            sha256: digest,
+            sourcePath: name,
+            url: `/a/${digest}.js`,
+            bytes: bytes.length,
+            kind: 'code',
+            phase: 'boot',
+            tiers: ['*'],
+          },
+        ],
+        totals: { desktop: phases(), mobile: phases(), low: phases() },
+      }),
+    );
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      authorize: async () => ({ allowed: true, cacheable: true }),
+    });
+    const url = `/d/demo/b1/${token}/${name}`;
+    expect((await host.request(url)).headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+    await writeFile(join(build, `${name}.br`), brotliCompressSync('different body'));
+    expect((await host.request(url, { headers: { 'Accept-Encoding': 'br' } })).headers.get('cache-control')).toBe(
+      'no-store',
+    );
+    await unlink(join(build, `${name}.br`));
+    await writeFile(join(build, name), 'globalThis.changed = true;');
+    expect((await host.request(url)).headers.get('cache-control')).toBe('no-store');
   });
 
   it('serves AVIF display images with immutable caching', async () => {
@@ -674,6 +759,8 @@ describe('games-host server', () => {
   });
 
   it('serves a fork of a legacy build using its source plan and scoped URLs', async () => {
+    const validSha = createHash('sha256').update('shared-webp').digest('hex');
+    await writeFile(join(root, '_a', `${validSha}.webp`), 'shared-webp');
     const phases = () => ({
       boot: { bytes: 0, files: 0 },
       ready: { bytes: 0, files: 0 },
@@ -690,6 +777,7 @@ describe('games-host server', () => {
         tiers: ['desktop'],
         entries: [
           { sha256: blobSha, url: `/a/${blobSha}.webp`, bytes: 1, kind: 'sprite', phase: 'boot', tiers: ['*'] },
+          { sha256: validSha, url: `/a/${validSha}.webp`, bytes: 11, kind: 'sprite', phase: 'boot', tiers: ['*'] },
         ],
         totals: { desktop: phases(), mobile: phases(), low: phases() },
       }),
@@ -703,6 +791,25 @@ describe('games-host server', () => {
     expect(script).toContain('./other.js');
     expect(script).toContain(`./a/${blobSha}.webp`);
     expect(await (await app().request(`/d/fork/b2/${token}/a/${blobSha}.webp`)).text()).toBe('shared-webp');
+    let allowed = true;
+    const privateHost = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      authorizationReuseMs: 0,
+      authorize: async () => ({ allowed, cacheable: allowed }),
+    });
+    expect((await privateHost.request(`/d/fork/b2/${token}/a/${blobSha}.webp`)).headers.get('cache-control')).toBe(
+      'no-store',
+    );
+    const blob = await privateHost.request(`/d/fork/b2/${token}/a/${validSha}.webp`);
+    expect(blob.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+    expect((await privateHost.request(`/d/fork/b2/${token}/index.html`)).headers.get('cache-control')).toBe('no-store');
+    allowed = false;
+    const revoked = await privateHost.request(`/d/fork/b2/${token}/a/${validSha}.webp`);
+    expect(revoked.status).toBe(404);
+    expect(revoked.headers.get('cache-control')).toBe('no-store');
     expect(await (await app().request('/g/fork/b2/game.js')).text()).toContain('/g/fork/b2/other.js');
     expect(await (await app().request('/g/fork/b2/')).text()).toContain('src=/g/fork/b2/game.js');
   });

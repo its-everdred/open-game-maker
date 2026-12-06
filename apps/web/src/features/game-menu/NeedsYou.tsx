@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type TouchEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { CreatorCommand, QuestionSession } from '@ogm/contracts/browser';
 import { Icon } from '../../components/Icon';
@@ -7,8 +7,79 @@ import { ReviewInbox } from '../worker-builds/ReviewInbox';
 import type { WorkerBuild } from '../worker-builds/BuildTracker';
 import { commandSource, targetSource, type ReviewCommand, type ReviewTarget } from '../worker-builds/review-command';
 import type { WorkerReview } from '../worker-builds/useWorkerReviews';
-import { decisionSub, reviewCards, type ReviewCard } from './model';
+import { decisionSub, firstQuestion, reviewCards, type ReviewCard } from './model';
+import { reviewAge } from './review-age';
+import { useReviewDismissal } from './useReviewDismissal';
+import { ReviewThumbnail } from './ReviewThumbnail';
+import { groupReviews } from './groupReviews';
 import './game-menu.css';
+
+function WaitAge({ age }: { age: string | undefined }) {
+  if (!age) return null;
+  return (
+    <span className="studio-review-age">
+      <svg
+        viewBox="0 0 24 24"
+        width="13"
+        height="13"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M12 7.5v4.8l3 1.8" />
+      </svg>
+      {age}
+    </span>
+  );
+}
+
+function DismissIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
+  );
+}
+
+function reviewCardAge(card: ReviewCard, now: number): string | undefined {
+  const postedAt =
+    'review' in card
+      ? card.review.kind === 'standalone-preview'
+        ? card.review.preview.createdAt
+        : card.review.round.postedAt
+      : 'command' in card
+        ? card.command.opened_at
+        : undefined;
+  return reviewAge(postedAt, now);
+}
+
+function reviewCardLabel(card: ReviewCard, now: number): string {
+  const ticket =
+    'review' in card
+      ? card.review.kind === 'standalone-preview'
+        ? card.review.preview.ticket
+        : card.review.round.ticket
+      : 'command' in card
+        ? card.command.ticket
+        : card.target.ticket;
+  const age = reviewCardAge(card, now);
+  return [card.title, card.sub, ticket ? `ticket ${ticket}` : undefined, age ? `waiting ${age}` : undefined]
+    .filter(Boolean)
+    .join(', ');
+}
 
 export function NeedsYou({
   workers,
@@ -24,6 +95,8 @@ export function NeedsYou({
   onDecision,
   onQuestions,
   gameTitles,
+  gameCovers = new Map(),
+  creatorId,
 }: {
   workers: WorkerBuild[];
   reviews: readonly WorkerReview[];
@@ -36,21 +109,52 @@ export function NeedsYou({
   error: boolean;
   incomplete: boolean;
   gameTitles: ReadonlyMap<string, string | undefined>;
+  gameCovers?: ReadonlyMap<string, string | null | undefined>;
+  creatorId?: string;
   onDecision(command: CreatorCommand): void;
   onQuestions(session: QuestionSession): void;
 }) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<ReviewCard>();
   const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  const [swipe, setSwipe] = useState<{ key: string; offset: number }>();
   const entry = useRef<HTMLButtonElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const page = useRef<HTMLDivElement>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
   const selectedOpener = useRef<HTMLButtonElement>(null);
+  const swipeStart = useRef<{ key: string; x: number; y: number } | undefined>(undefined);
   useEffect(() => {
     if (open) back.current?.focus();
   }, [open]);
-  const cards = reviewCards(reviews, commands, targets, workers);
-  const count = cards.length + decisions.length + sessions.length;
+  useEffect(() => {
+    if (!open) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [open]);
+  const dismissal = useReviewDismissal(() => {
+    if (document.activeElement === undoButton.current) back.current?.focus();
+  });
+  const cards = reviewCards(reviews, commands, targets).filter((card) => {
+    if (
+      dismissal.hidden.has(card.key) ||
+      ('command' in card &&
+        dismissal.hidden.has(`${commandSource(card.command)}:${card.command.decision_id}:${card.command.version}`))
+    )
+      return false;
+    if (!('review' in card) || card.review.kind === 'standalone-preview') return true;
+    const buildId = card.review.kind === 'preview' ? card.review.preview.buildId : card.review.round.buildId;
+    return !buildId || !dismissal.hidden.has(`${card.review.gameId}:standalone-preview:${buildId}`);
+  });
+  const visibleDecisions = decisions.filter(
+    (command) => !dismissal.hidden.has(`${command.game_id}:${command.decision_id}:${command.version}`),
+  );
+  const visibleSessions = sessions.filter(
+    (session) => !dismissal.hidden.has(`session:${session.game_id}:${session.snapshot}`),
+  );
+  const count = cards.length + visibleDecisions.length + visibleSessions.length;
   const groups = new Map<string, { cards: ReviewCard[]; decisions: CreatorCommand[]; sessions: QuestionSession[] }>();
   const group = (id: string) => {
     const key = id === 'core:pc' ? 'core' : id;
@@ -65,8 +169,67 @@ export function NeedsYou({
           ? commandSource(card.command)
           : targetSource(card.target),
     ).cards.push(card);
-  for (const command of decisions) group(commandSource(command)).decisions.push(command);
-  for (const session of sessions) group(session.game_id).sessions.push(session);
+  for (const command of visibleDecisions) group(commandSource(command)).decisions.push(command);
+  for (const session of visibleSessions) group(session.game_id).sessions.push(session);
+  const dismissCommand = (command: ReviewCommand, key: string, title: string) => {
+    if (selected?.key === key) setSelected(undefined);
+    const hiddenKey = `${commandSource(command)}:${command.decision_id}:${command.version}`;
+    const id = encodeURIComponent(command.decision_id);
+    if ('source' in command) {
+      const query = command.daemon === 'pc' ? '?daemon=pc' : '';
+      dismissal.dismissInbox(
+        hiddenKey,
+        title,
+        `/core/commands/${id}/dismiss${query}`,
+        '/core/inbox-dismissals',
+        'core',
+        query,
+        command.version,
+      );
+    } else {
+      const game = encodeURIComponent(command.game_id);
+      dismissal.dismissInbox(
+        hiddenKey,
+        title,
+        `/games/${game}/commands/${id}/dismiss`,
+        `/games/${game}/inbox-dismissals`,
+        command.game_id,
+        '',
+        command.version,
+      );
+    }
+  };
+  const inboxSwipe = (key: string, dismiss: () => void) => ({
+    onTouchStart: (event: TouchEvent) => {
+      const touch = event.touches[0];
+      if (touch) swipeStart.current = { key, x: touch.clientX, y: touch.clientY };
+    },
+    onTouchMove: (event: TouchEvent) => {
+      const start = swipeStart.current;
+      const touch = event.touches[0];
+      if (!start || start.key !== key || !touch) return;
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (dx < 0 && Math.abs(dx) > Math.abs(dy)) setSwipe({ key, offset: Math.max(dx, -120) });
+    },
+    onTouchCancel: () => {
+      swipeStart.current = undefined;
+      setSwipe(undefined);
+    },
+    onTouchEnd: (event: TouchEvent) => {
+      const start = swipeStart.current;
+      swipeStart.current = undefined;
+      setSwipe(undefined);
+      const touch = event.changedTouches[0];
+      if (!start || start.key !== key || !touch || busy || dismissal.pending || dismissal.toast) return;
+      const dx = touch.clientX - start.x;
+      if (dx <= -80 && Math.abs(dx) > Math.abs(touch.clientY - start.y)) {
+        event.preventDefault();
+        back.current?.focus();
+        dismiss();
+      }
+    },
+  });
   return (
     <section className="game-menu-sec studio-needs-you" aria-label="Reviews">
       <button
@@ -130,7 +293,19 @@ export function NeedsYou({
                   entry.current?.focus();
                 }}
               >
-                ‹
+                <svg
+                  viewBox="0 0 24 24"
+                  width="20"
+                  height="20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M15 5l-7 7 7 7" />
+                </svg>
               </button>
               <h2>Reviews</h2>
               <span>{count}</span>
@@ -154,84 +329,330 @@ export function NeedsYou({
                   <span>{items.cards.length + items.decisions.length + items.sessions.length}</span>
                 </h3>
 
-                {items.cards.map((card) => (
-                  <button
+                {groupReviews(items.cards).map(({ card, position }) => (
+                  <div
+                    className="studio-review-row"
                     key={card.key}
-                    type="button"
-                    className="game-menu-rev"
-                    disabled={busy}
-                    data-selected={selected?.key === card.key || undefined}
-                    onClick={(event) => {
-                      const reviewCommand = 'command' in card ? card.command : undefined;
-                      const direct =
-                        reviewCommand && !('source' in reviewCommand)
-                          ? directCommands.find(
-                              (command) =>
-                                command.game_id === reviewCommand.game_id &&
-                                command.decision_id === reviewCommand.decision_id,
-                            )
-                          : undefined;
-                      const eligible =
-                        direct ??
-                        (reviewCommand &&
-                        !('source' in reviewCommand) &&
-                        reviewCommand.text_only &&
-                        !readOnlyReviewGames.includes(reviewCommand.game_id)
-                          ? reviewCommand
-                          : undefined);
-                      const hasMedia = eligible?.options.some(
-                        (option) => option.media || option.playable || option.audio || option.audioClips?.length,
-                      );
-                      if (eligible && !hasMedia) onDecision(eligible);
-                      else {
-                        selectedOpener.current = event.currentTarget;
-                        setSelected(card);
-                      }
+                    data-stack={position}
+                    data-swipe={swipe?.key === card.key || undefined}
+                    onTouchStart={(event) => {
+                      const touch = event.touches[0];
+                      if (
+                        touch &&
+                        (('review' in card && !readOnlyReviewGames.includes(card.review.gameId)) ||
+                          ('command' in card &&
+                            !card.command.decision_id.startsWith('report:') &&
+                            (!('game_id' in card.command) || !readOnlyReviewGames.includes(card.command.game_id))))
+                      )
+                        swipeStart.current = { key: card.key, x: touch.clientX, y: touch.clientY };
+                    }}
+                    onTouchMove={(event) => {
+                      const start = swipeStart.current;
+                      const touch = event.touches[0];
+                      if (!start || start.key !== card.key || !touch) return;
+                      const dx = touch.clientX - start.x;
+                      const dy = touch.clientY - start.y;
+                      if (dx < 0 && Math.abs(dx) > Math.abs(dy))
+                        setSwipe({ key: card.key, offset: Math.max(dx, -120) });
+                    }}
+                    onTouchCancel={() => {
+                      swipeStart.current = undefined;
+                      setSwipe(undefined);
+                    }}
+                    onTouchEnd={(event) => {
+                      const start = swipeStart.current;
+                      swipeStart.current = undefined;
+                      setSwipe(undefined);
+                      const touch = event.changedTouches[0];
+                      if (
+                        !start ||
+                        start.key !== card.key ||
+                        !touch ||
+                        busy ||
+                        dismissal.pending ||
+                        dismissal.toast ||
+                        (!('review' in card) && !('command' in card)) ||
+                        ('review' in card && readOnlyReviewGames.includes(card.review.gameId)) ||
+                        ('command' in card &&
+                          'game_id' in card.command &&
+                          readOnlyReviewGames.includes(card.command.game_id))
+                      )
+                        return;
+                      const dx = touch.clientX - start.x;
+                      const dy = touch.clientY - start.y;
+                      if (dx > -80 || Math.abs(dx) <= Math.abs(dy)) return;
+                      event.preventDefault();
+                      if (selected?.key === card.key) setSelected(undefined);
+                      if (page.current?.contains(document.activeElement)) back.current?.focus();
+                      if ('review' in card) dismissal.dismiss(card.key, card.title, card.image, card.review);
+                      else if ('command' in card) dismissCommand(card.command, card.key, card.title);
                     }}
                   >
-                    {card.image ? <img src={card.image} alt="" /> : <span className="game-menu-rev-blank" />}
-                    <span className="game-menu-rev-text">
-                      <span className="game-menu-rev-title">{card.title}</span>
-                      <span className="game-menu-rev-sub">{card.sub}</span>
-                    </span>
-                    <span className="game-menu-rev-go">Review</span>
-                  </button>
+                    <button
+                      key={card.key}
+                      type="button"
+                      className="game-menu-rev"
+                      style={swipe?.key === card.key ? { transform: `translateX(${swipe.offset}px)` } : undefined}
+                      disabled={busy}
+                      aria-label={reviewCardLabel(card, now)}
+                      data-selected={selected?.key === card.key || undefined}
+                      onClick={(event) => {
+                        const reviewCommand = 'command' in card ? card.command : undefined;
+                        const direct =
+                          reviewCommand && !('source' in reviewCommand)
+                            ? directCommands.find(
+                                (command) =>
+                                  command.game_id === reviewCommand.game_id &&
+                                  command.decision_id === reviewCommand.decision_id,
+                              )
+                            : undefined;
+                        const eligible =
+                          direct ??
+                          (reviewCommand &&
+                          !('source' in reviewCommand) &&
+                          reviewCommand.text_only &&
+                          !readOnlyReviewGames.includes(reviewCommand.game_id)
+                            ? reviewCommand
+                            : undefined);
+                        const hasMedia = eligible?.options.some(
+                          (option) => option.media || option.playable || option.audio || option.audioClips?.length,
+                        );
+                        if (eligible && !hasMedia) onDecision(eligible);
+                        else {
+                          selectedOpener.current = event.currentTarget;
+                          setSelected(card);
+                        }
+                      }}
+                    >
+                      <ReviewThumbnail card={card} cover={gameCovers.get(id)} />
+                      <span className="game-menu-rev-text">
+                        <span className="game-menu-rev-title">{card.title}</span>
+                        <span className="game-menu-rev-sub">
+                          <WaitAge age={reviewCardAge(card, now)} />
+                          {card.sub}
+                        </span>
+                      </span>
+                    </button>
+                    {'review' in card && !readOnlyReviewGames.includes(card.review.gameId) && (
+                      <button
+                        type="button"
+                        className="studio-review-dismiss"
+                        style={swipe?.key === card.key ? { transform: `translateX(${swipe.offset}px)` } : undefined}
+                        disabled={busy || dismissal.pending || Boolean(dismissal.toast)}
+                        aria-label={`Dismiss: ${card.title}`}
+                        onClick={() => {
+                          if (selected?.key === card.key) setSelected(undefined);
+                          back.current?.focus();
+                          dismissal.dismiss(card.key, card.title, card.image, card.review);
+                        }}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="18"
+                          height="18"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M6 6l12 12M18 6 6 18" />
+                        </svg>
+                      </button>
+                    )}
+                    {'command' in card &&
+                      !card.command.decision_id.startsWith('report:') &&
+                      (!('game_id' in card.command) || !readOnlyReviewGames.includes(card.command.game_id)) && (
+                        <button
+                          type="button"
+                          className="studio-review-dismiss"
+                          disabled={busy || dismissal.pending || Boolean(dismissal.toast)}
+                          aria-label={`Dismiss: ${card.title}`}
+                          onClick={() => {
+                            back.current?.focus();
+                            dismissCommand(card.command, card.key, card.title);
+                          }}
+                        >
+                          <DismissIcon />
+                        </button>
+                      )}
+                  </div>
                 ))}
                 {items.decisions.map((command) => (
-                  <button
-                    key={`${'source' in command ? 'core' : command.game_id}:${command.decision_id}`}
-                    type="button"
-                    className="game-menu-rev"
-                    disabled={busy}
-                    onClick={() => onDecision(command)}
+                  <div
+                    key={`${command.game_id}:${command.decision_id}`}
+                    className="studio-review-row"
+                    data-swipe={swipe?.key === `${command.game_id}:${command.decision_id}` || undefined}
+                    {...(command.decision_id.startsWith('report:') || readOnlyReviewGames.includes(command.game_id)
+                      ? {}
+                      : inboxSwipe(`${command.game_id}:${command.decision_id}`, () =>
+                          dismissCommand(
+                            command,
+                            `${command.game_id}:${command.decision_id}`,
+                            firstQuestion(command.question, 'Review this question'),
+                          ),
+                        ))}
                   >
-                    <span className="game-menu-rev-text">
-                      <span className="game-menu-rev-title">{command.summary || command.title}</span>
-                      <span className="game-menu-rev-sub">{decisionSub(command)}</span>
-                    </span>
-                    <span className="game-menu-rev-go">Review</span>
-                  </button>
+                    <button
+                      type="button"
+                      className="game-menu-rev"
+                      style={
+                        swipe?.key === `${command.game_id}:${command.decision_id}`
+                          ? { transform: `translateX(${swipe.offset}px)` }
+                          : undefined
+                      }
+                      disabled={busy}
+                      aria-label={`${firstQuestion(command.question, 'Review this question')}, ${command.title}${command.ticket ? `, ticket ${command.ticket}` : ''}`}
+                      onClick={() => onDecision(command)}
+                    >
+                      <ReviewThumbnail
+                        card={{ key: command.decision_id, title: command.question, sub: decisionSub(command), command }}
+                        cover={gameCovers.get(id)}
+                      />
+                      <span className="game-menu-rev-text">
+                        <span className="game-menu-rev-title">
+                          {firstQuestion(command.question, 'Review this question')}
+                        </span>
+                        <span className="game-menu-rev-sub">
+                          <WaitAge age={reviewAge(command.opened_at, now)} />
+                          {decisionSub(command)}
+                        </span>
+                      </span>
+                    </button>
+                    {!command.decision_id.startsWith('report:') && !readOnlyReviewGames.includes(command.game_id) && (
+                      <button
+                        type="button"
+                        className="studio-review-dismiss"
+                        disabled={busy || dismissal.pending || Boolean(dismissal.toast)}
+                        aria-label={`Dismiss: ${firstQuestion(command.question, 'Review this question')}`}
+                        onClick={() => {
+                          back.current?.focus();
+                          dismissCommand(
+                            command,
+                            `${command.game_id}:${command.decision_id}`,
+                            firstQuestion(command.question, 'Review this question'),
+                          );
+                        }}
+                      >
+                        <DismissIcon />
+                      </button>
+                    )}
+                  </div>
                 ))}
                 {items.sessions.map((session) => (
-                  <button
+                  <div
                     key={session.game_id}
-                    type="button"
-                    className="game-menu-rev"
-                    disabled={busy}
-                    onClick={() => onQuestions(session)}
+                    className="studio-review-row"
+                    data-swipe={swipe?.key === `session:${session.game_id}` || undefined}
+                    {...(!session.snapshot || readOnlyReviewGames.includes(session.game_id)
+                      ? {}
+                      : inboxSwipe(`session:${session.game_id}`, () => {
+                          const game = encodeURIComponent(session.game_id);
+                          dismissal.dismissInbox(
+                            `session:${session.game_id}:${session.snapshot}`,
+                            'Quick voice chat',
+                            `/games/${game}/question-session/dismiss`,
+                            `/games/${game}/inbox-dismissals`,
+                            session.game_id,
+                            '',
+                            undefined,
+                            session.snapshot,
+                          );
+                        }))}
                   >
-                    <span className="game-menu-rev-text">
-                      <span className="game-menu-rev-title">Quick voice chat</span>
-                      <span className="game-menu-rev-sub">{session.count} questions</span>
-                    </span>
-                    <span className="game-menu-rev-go">Review</span>
-                  </button>
+                    <button
+                      type="button"
+                      className="game-menu-rev"
+                      style={
+                        swipe?.key === `session:${session.game_id}`
+                          ? { transform: `translateX(${swipe.offset}px)` }
+                          : undefined
+                      }
+                      disabled={busy}
+                      onClick={() => onQuestions(session)}
+                    >
+                      <span className="studio-review-thumb">
+                        <span className="studio-review-thumb-fallback">
+                          {gameCovers.get(id) && <img src={gameCovers.get(id) ?? undefined} alt="" />}
+                          <Icon name="mic" />
+                        </span>
+                      </span>
+                      <span className="game-menu-rev-text">
+                        <span className="game-menu-rev-title">Quick voice chat</span>
+                        <span className="game-menu-rev-sub">
+                          <WaitAge age={reviewAge(session.opened_at, now)} />
+                          {session.count} questions
+                        </span>
+                      </span>
+                    </button>
+                    {session.snapshot && !readOnlyReviewGames.includes(session.game_id) && (
+                      <button
+                        type="button"
+                        className="studio-review-dismiss"
+                        disabled={busy || dismissal.pending || Boolean(dismissal.toast)}
+                        aria-label="Dismiss: Quick voice chat"
+                        onClick={() => {
+                          back.current?.focus();
+                          const game = encodeURIComponent(session.game_id);
+                          dismissal.dismissInbox(
+                            `session:${session.game_id}:${session.snapshot}`,
+                            'Quick voice chat',
+                            `/games/${game}/question-session/dismiss`,
+                            `/games/${game}/inbox-dismissals`,
+                            session.game_id,
+                            '',
+                            undefined,
+                            session.snapshot,
+                          );
+                        }}
+                      >
+                        <DismissIcon />
+                      </button>
+                    )}
+                  </div>
                 ))}
               </section>
             ))}
+            {dismissal.error && (
+              <p role="alert">
+                {dismissal.error === 'undo'
+                  ? 'Could not undo dismissal.'
+                  : 'Could not dismiss review. Please try again.'}
+              </p>
+            )}
+            {dismissal.toast && (
+              <div className="studio-review-toast" role="status">
+                <span className="studio-review-toast-thumb">
+                  {dismissal.toast.image ? (
+                    dismissal.toast.clip ? (
+                      <video src={dismissal.toast.image} muted playsInline preload="metadata" />
+                    ) : (
+                      <img src={dismissal.toast.image} alt="" />
+                    )
+                  ) : (
+                    <Icon name="chat" />
+                  )}
+                </span>
+                <span>Dismissed</span>
+                <button
+                  ref={undoButton}
+                  type="button"
+                  onClick={() => {
+                    back.current?.focus();
+                    dismissal.undo();
+                  }}
+                >
+                  Undo
+                </button>
+                <span className="studio-review-toast-progress" aria-hidden="true">
+                  <span style={{ animationDuration: `${dismissal.toast.remaining}ms` }} />
+                </span>
+              </div>
+            )}
             {selected && (
               <ReviewInbox
                 embedded
+                creatorId={creatorId}
                 onBusyChange={setBusy}
                 key={selected.key}
                 workers={workers}

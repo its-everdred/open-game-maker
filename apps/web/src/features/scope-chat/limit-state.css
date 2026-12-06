@@ -1,0 +1,26 @@
+.limit-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 26px 20px 20px;
+  color: var(--ogm-ink-ink);
+  text-align: center;
+}
+.limit-state h2 {
+  margin: 0;
+  font: var(--ogm-component-sheet-title-font);
+}
+.limit-state p {
+  margin: 0;
+  font: var(--ogm-component-field-font);
+}
+.limit-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+}
+.limit-state-actions > button {
+  flex: 1;
+}

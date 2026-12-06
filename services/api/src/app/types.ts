@@ -11,6 +11,13 @@ export type LogLine = Record<string, unknown>;
 export interface AppDeps {
   db: Db;
   sqlite: Sqlite;
+  /** Runs review Play checks asynchronously; missing means not checked. */
+  reviewPlayGate?: (
+    url: string,
+    cookie: string | undefined,
+    userId: string,
+  ) => import('../review-rounds/play-gate.js').ReviewPlayStatus;
+  reviewLiveVersion?: (game: import('../games/games.js').GameRow, ticket: string) => Promise<string>;
   config: {
     internalToken: string;
     jobTokenSecret: string;

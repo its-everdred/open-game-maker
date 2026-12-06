@@ -320,11 +320,23 @@
 }
 
 .game-loading-art,
-.game-loading-art img {
+.game-loading-art img,
+.game-loading-art-fill,
+.game-loading-art-fill img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  object-fit: contain;
+}
+
+.game-loading-art-fill {
+  overflow: hidden;
+  filter: blur(18px) brightness(0.45);
+  transform: scale(1.08);
+}
+
+.game-loading-art-fill img {
   object-fit: cover;
 }
 

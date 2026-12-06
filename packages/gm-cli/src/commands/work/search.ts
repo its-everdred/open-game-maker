@@ -1,9 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { loadIndex, search } from '@ogm/asset-cards';
+import { loadIndex, search, searchCatalogue } from '@ogm/asset-cards';
 
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
+import { inventoryFile } from '../../decision-inventory.js';
 import { workspaceRoot } from '../../outbox.js';
 import { readPreferences, validatePreferences, type Preference } from '../../preferences.js';
 import { terms } from '../../related-work.js';
@@ -41,12 +42,16 @@ export function matchesFeature(feature: Feature, query: string): boolean {
 }
 
 function readDecisions(root: string, words: Set<string>): unknown[] {
-  const docs = join(root, 'docs');
-  if (!existsSync(docs)) return [];
+  const slugs = new Set<string>();
+  for (const directory of [join(root, 'docs'), join(root, 'games')]) {
+    if (!existsSync(directory)) continue;
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (entry.isDirectory()) slugs.add(entry.name);
+    }
+  }
   const found: unknown[] = [];
-  for (const entry of readdirSync(docs, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const path = join(docs, entry.name, 'decisions.json');
+  for (const slug of slugs) {
+    const path = inventoryFile(root, slug);
     if (!existsSync(path)) continue;
     let data: unknown;
     try {
@@ -179,9 +184,14 @@ export const command: GmCommand = {
     const branches = (await run(ctx, 'git', ['-C', root, 'ls-remote', '--heads', 'origin']))
       .split('\n')
       .filter((line) => [...workIds].some((number) => new RegExp(`(?:^|/)${number}(?:-|$)`).test(line)));
-    const assets = ctx.assetsRoot
-      ? search(await loadIndex(ctx.assetsRoot), { words: [...words], use: 'in-game', limit: ctx.limit })
-      : null;
+    // With a catalogue, the persisted snapshot answers in seconds; loading the full card index took a minute (#1771).
+    const assets = !ctx.assetsRoot
+      ? null
+      : existsSync(join(ctx.assetsRoot, 'catalog.json'))
+        ? (await searchCatalogue(ctx.assetsRoot, { words: [...words].join(' '), use: 'in-game' }, ctx.limit)).map(
+            (hit) => hit.card ?? hit.asset,
+          )
+        : search(await loadIndex(ctx.assetsRoot), { words: [...words], use: 'in-game', limit: ctx.limit });
     const report = {
       query,
       features: details,

@@ -237,6 +237,7 @@ describe('publishing a merged build', () => {
       JSON.stringify({
         ...manifest,
         logo: 'media/logo.png',
+        logoInArt: true,
         genres: ['puzzle'],
         description: 'Match blobs and blocks.',
         tags: ['Versus', 'Cozy'],
@@ -251,6 +252,7 @@ describe('publishing a merged build', () => {
       JSON.parse(readFileSync(join(deps.config.gamesRoot, ids.game, buildId, '.ogm-display.json'), 'utf8')),
     ).toMatchObject({
       logo: 'media/logo.png',
+      logoInArt: true,
       genres: ['puzzle'],
       description: 'Match blobs and blocks.',
       tags: ['Versus', 'Cozy'],
@@ -276,6 +278,7 @@ describe('publishing a merged build', () => {
       JSON.stringify({
         ...manifest,
         description: 'A forest duel.',
+        logoInArt: true,
         tags: ['Versus'],
         loading: { portrait: 'media/p.png', landscape: 'media/l.png' },
       }),
@@ -295,7 +298,7 @@ describe('publishing a merged build', () => {
       { timeout: 30_000 },
     );
     // The rewrite that adds variants must keep the detail view's text.
-    expect(display).toMatchObject({ description: 'A forest duel.', tags: ['Versus'] });
+    expect(display).toMatchObject({ description: 'A forest duel.', logoInArt: true, tags: ['Versus'] });
     const image = display.images['media/thumbnail.png'];
     expect(image.sources.avif.map((item: { width: number }) => item.width)).toEqual([320, 640]);
     expect(display.images['media/p.png'].sources.webp[0].width).toBe(320);

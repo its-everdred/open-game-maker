@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { GameFrameOptions } from '@gm/host';
+import { ReplayRecorder, type GameFrameOptions } from '@gm/host';
 import type { DesignDoc, GameManifest } from '@ogm/contracts/browser';
 
 import { mountGameFrame } from './frame';
@@ -19,6 +19,97 @@ afterEach(() => {
 });
 
 describe('game frame adapter', () => {
+  it('seeks a replay from the nearest prior keyframe using absolute ticks', async () => {
+    const request = vi.fn(async (type: string, payload: unknown) => {
+      void type;
+      void payload;
+    });
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn(() => vi.fn()),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      request,
+      dispose: vi.fn(),
+    };
+    const recorder = new ReplayRecorder(
+      { game: 'game', buildId: 'build', seed: 7, mode: 'play', device: { w: 390, h: 844, dpr: 1 }, replayable: true },
+      { w: 390, h: 844, dpr: 1 },
+    );
+    recorder.keyframe(0, { score: 0 });
+    recorder.input({ tick: 10, playerIndex: 0, source: 'keyboard', actions: { jump: true } });
+    recorder.keyframe(20, { score: 1 }, { seed: 7, state: 20 });
+    recorder.input({ tick: 25, playerIndex: 0, source: 'keyboard', actions: { left: true } });
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'edit',
+      design: { rev: 1, doc: {} as DesignDoc },
+      create: () => frame,
+    });
+
+    await controller.seekReplay!(recorder.capture(), 25);
+
+    expect(request.mock.calls.map(([type]) => type)).toEqual([
+      'test.restore',
+      'test.setSeed',
+      'test.renderAt',
+      'test.inject',
+      'test.renderAt',
+    ]);
+    expect(request.mock.calls[0]?.[1]).toMatchObject({ tick: 20, save: { data: { score: 1 } } });
+    expect(request.mock.calls[1]?.[1]).toMatchObject({ seed: 7, state: { seed: 7, state: 20 } });
+    expect(request.mock.calls[2]?.[1]).toEqual({ ms: (24 * 1000) / 60 });
+    expect(request.mock.calls[4]?.[1]).toEqual({ ms: (25 * 1000) / 60 });
+    controller.dispose();
+  });
+
+  it('publishes runtime editor panel state for declared controls only', () => {
+    const listeners = new Map<string, (payload: never) => void>();
+    const states: { editorPanels?: Record<string, { visible: boolean; values?: Record<string, unknown> }> }[] = [];
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn((type: string, callback: (payload: never) => void) => {
+        listeners.set(type, callback);
+        return () => listeners.delete(type);
+      }),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      dispose: vi.fn(),
+    };
+    let frameOptions: GameFrameOptions | undefined;
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'edit',
+      design: { rev: 1, doc: {} as DesignDoc },
+      create: (options) => {
+        frameOptions = options;
+        return frame;
+      },
+      onState: (state) => states.push(state),
+    });
+    frameOptions!.onReady!(
+      { ...manifest, editorPanels: [{ id: 'tuning', controls: ['hero.speed'] }] } as GameManifest,
+      [],
+      false,
+    );
+    listeners.get('editor.panels.set')!({
+      panels: [
+        { id: 'tuning', visible: false, values: { 'hero.speed': 7, 'hero.unknown': 9 } },
+        { id: 'audio', visible: true },
+      ],
+    } as never);
+    expect(states.at(-1)?.editorPanels).toEqual({ tuning: { visible: false, values: { 'hero.speed': 7 } } });
+    controller.dispose();
+  });
+
   it('overrides only game music while editing and restores complete settings', () => {
     const frame = {
       bridge: { dropped: 0 },

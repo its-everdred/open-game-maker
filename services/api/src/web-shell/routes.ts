@@ -20,32 +20,25 @@ function creatorPage(path: string, query: URLSearchParams): boolean {
   );
 }
 
-const shells = new WeakMap<AppDeps, string>();
-const refreshes = new WeakMap<AppDeps, Promise<string | undefined>>();
-
-function refreshShell(deps: AppDeps): Promise<string | undefined> {
-  const existing = refreshes.get(deps);
-  if (existing) return existing;
+const shells = new WeakMap<AppDeps, { html: string; sequence: number }>();
+let nextSequence = 0;
+async function refreshShell(deps: AppDeps): Promise<string | undefined> {
   const start = Date.now();
-  const request = (async () => {
-    try {
-      const response = await fetch(new URL('/', deps.config.appOrigin), {
-        signal: AbortSignal.timeout(5000),
-        redirect: 'error',
-      });
-      if (!response.ok) return undefined;
-      const html = await response.text();
-      shells.set(deps, html);
-      return html;
-    } catch {
-      return undefined;
-    } finally {
-      deps.log({ event: 'web-shell-fetch', durationMs: Date.now() - start });
-      refreshes.delete(deps);
-    }
-  })();
-  refreshes.set(deps, request);
-  return request;
+  const sequence = ++nextSequence;
+  try {
+    const response = await fetch(new URL('/', deps.config.appOrigin), {
+      signal: AbortSignal.timeout(1500),
+      redirect: 'error',
+    });
+    if (!response.ok) return undefined;
+    const html = await response.text();
+    if ((shells.get(deps)?.sequence ?? 0) < sequence) shells.set(deps, { html, sequence });
+    return html;
+  } catch {
+    return undefined;
+  } finally {
+    deps.log({ event: 'web-shell-fetch', durationMs: Date.now() - start });
+  }
 }
 
 const routes = new Hono<ApiBindings>().get('/*', async (c) => {
@@ -79,9 +72,7 @@ const routes = new Hono<ApiBindings>().get('/*', async (c) => {
     }
   }
   const deps = c.get('deps');
-  const cached = shells.get(deps);
-  const refresh = refreshShell(deps);
-  const html = cached ?? (await refresh);
+  const html = (await refreshShell(deps)) ?? shells.get(deps)?.html;
   if (html === undefined) return c.text('Application unavailable', 503, { 'Cache-Control': 'no-store' });
   return new Response(html, {
     status: 200,

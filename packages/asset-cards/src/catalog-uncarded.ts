@@ -158,13 +158,15 @@ export async function indexUncardedPacks(
             };
         pack.rights = rights;
         const discovered: Partial<Record<CatalogKind, number>> = {};
+        const packSummary = { id: pack.id, vendor: pack.vendor, title: pack.title, storeUrl: pack.storeUrl };
         const entries = await readdir(extractedPath, { recursive: true, withFileTypes: true });
-        const files: string[] = [];
-        for (const entry of entries) {
-          if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
-          if (entry.isFile()) files.push(relative(extractedPath, join(entry.parentPath, entry.name)));
+        async function* files(): AsyncIterable<string> {
+          for (const entry of entries) {
+            if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+            if (entry.isFile()) yield relative(extractedPath, join(entry.parentPath, entry.name));
+          }
         }
-        const owned = await unclaimedDirectories(packRoot, input.version, cardsByPack.get(input.id) ?? [], files);
+        const owned = await unclaimedDirectories(packRoot, input.version, cardsByPack.get(input.id) ?? [], files());
         if (!owned) continue;
         for (const entry of entries) {
           if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
@@ -224,7 +226,7 @@ export async function indexUncardedPacks(
             id,
             title,
             kind,
-            pack: { id: pack.id, vendor: pack.vendor, title: pack.title, storeUrl: pack.storeUrl },
+            pack: packSummary,
             license: pack.license,
             rights,
             aiGenerated: pack.aiGenerated,

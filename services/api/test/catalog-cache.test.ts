@@ -28,6 +28,7 @@ it('refreshes the shared projection after a card changes', async () => {
     await load();
     await vi.waitFor(
       async () => {
+        now += 6000;
         expect((await load())?.assets.find((asset) => asset.id === card.id)?.title).toBe('Changed Orc');
       },
       { timeout: 20_000, interval: 100 },
@@ -75,11 +76,23 @@ it('refreshes when an uncarded pack gains or loses a file', async () => {
     writeFileSync(file, 'image');
     now = 6000;
     await load();
-    await vi.waitFor(async () => expect((await load())?.assets).toHaveLength(1), { timeout: 20_000 });
+    await vi.waitFor(
+      async () => {
+        now += 6000;
+        expect((await load())?.assets).toHaveLength(1);
+      },
+      { timeout: 20_000 },
+    );
     rmSync(file);
-    now = 12000;
+    now += 6000;
     await load();
-    await vi.waitFor(async () => expect((await load())?.assets).toHaveLength(0), { timeout: 20_000 });
+    await vi.waitFor(
+      async () => {
+        now += 6000;
+        expect((await load())?.assets).toHaveLength(0);
+      },
+      { timeout: 20_000 },
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

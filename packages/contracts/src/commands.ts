@@ -55,6 +55,7 @@ export const GameCommand = z.object({
   summary: z.string().trim().min(1).max(200).optional(),
   command_id: z.string(),
   decision_id: z.string().min(1),
+  review_round_id: z.string().min(1).optional(),
   version: z.number().int().positive(),
   question: z.string().trim().min(1).max(8000),
   play_url: z
@@ -100,6 +101,8 @@ export const QuestionSession = z.object({
   game_id: Id,
   game_title: z.string().trim().min(1).max(200),
   count: z.number().int().positive(),
+  opened_at: z.string().optional(),
+  snapshot: z.string().optional(),
 });
 // `commands` holds the decisions shown one by one; product questions are never in it, only counted in
 // `question_sessions`.

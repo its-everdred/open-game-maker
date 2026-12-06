@@ -83,6 +83,15 @@ class Library(unittest.TestCase):
             self.assertEqual(rights['redistribution'], 'none')
             self.assertEqual(rights['processing'], 'local-only')
 
+    def test_fresh_tiny_swords_enemy_card_keeps_standing_private_rights(self):
+        pid = 'pixelfrog-tiny-swords-enemy'
+        add_pack(self.root, pid, 'pixelfrog', 'LicenseRef-pixelfrog-enemy', {'sample.png': png(1, 1)})
+        self.assertEqual(bcc.run(self.root, only=pid)['failures'], {})
+        rights = card_of(self.root, pid)['rights']
+        self.assertEqual(rights['audience'], 'private')
+        self.assertEqual(rights['redistribution'], 'none')
+        self.assertEqual(rights['processing'], 'local-only')
+
     def test_rebuild_keeps_only_matching_licence_confirmation(self):
         pid = 'caseportman-test'
         pack = add_pack(self.root, pid, 'caseportman', 'caseportman-royalty-free', {'sample.png': png(1, 1)})
@@ -142,7 +151,10 @@ class Library(unittest.TestCase):
         rel = 'Rooms/Kitchen.png'
         data = png(32, 16)
         pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {rel: data})
-        add_collection(pack)
+        collection = add_collection(pack)
+        collection['describe'].pop('style_family', None)
+        collection['describe'].pop('set', None)
+        (pack / 'collection.card.json').write_text(json.dumps(collection))
         report = bcc.run(self.root, only=pid, source_backfill=True)
         self.assertEqual(report['failures'], {})
         item, = (pack / 'cards').rglob('*.card.json')
@@ -152,7 +164,38 @@ class Library(unittest.TestCase):
         self.assertEqual(card['source']['files'][0]['path'], rel)
         self.assertEqual(card['source']['content_hash'], 'sha256:' + hashlib.sha256(data).hexdigest())
         self.assertEqual(card['collection'], f't1:{pid}@1.0')
+        self.assertEqual(card['describe']['style_family'], 'pixel-art')
+        self.assertEqual(card['describe']['pov_fit'], ['topdown'])
+        # Re-running upgrades cards already written without classification.
+        card.pop('describe')
+        item.write_text(json.dumps(card))
         self.assertEqual(bcc.run(self.root, only=pid, source_backfill=True)['failures'], {})
+        self.assertEqual(json.loads(item.read_text())['describe']['style_family'], 'pixel-art')
+
+    def test_source_reader_prefers_collection_classification(self):
+        pid = 'limezu-modern-interiors'
+        pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+        collection = add_collection(pack)
+        collection['describe'].update(style_family='chunky-low-poly', pov_fit=['side'])
+        (pack / 'collection.card.json').write_text(json.dumps(collection))
+        self.assertEqual(bcc.run(self.root, only=pid, source_backfill=True)['failures'], {})
+        item, = (pack / 'cards').rglob('*.card.json')
+        self.assertNotIn('pov_fit', json.loads(item.read_text()).get('describe', {}))
+        self.assertNotIn('style_family', json.loads(item.read_text()).get('describe', {}))
+
+    def test_source_reader_keeps_locked_classification_per_card(self):
+        pid = 'limezu-modern-interiors'
+        pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {'a.png': png(1, 1), 'b.png': png(1, 1)})
+        add_collection(pack)
+        self.assertEqual(bcc.run(self.root, only=pid, source_backfill=True)['failures'], {})
+        items = sorted((pack / 'cards').rglob('*.card.json'))
+        locked = json.loads(items[0].read_text())
+        locked['describe']['pov_fit'] = ['side']
+        locked['provenance']['describe.pov_fit'] = {'by': 'human', 'at': '2026-10-31T00:00:00-07:00', 'locked': True}
+        items[0].write_text(json.dumps(locked))
+        self.assertEqual(bcc.run(self.root, only=pid, source_backfill=True)['failures'], {})
+        self.assertEqual(json.loads(items[0].read_text())['describe']['pov_fit'], ['side'])
+        self.assertEqual(json.loads(items[1].read_text())['describe']['pov_fit'], ['topdown'])
 
     def test_source_reader_refuses_to_replace_curated_cards(self):
         pid = 'limezu-modern-exteriors'

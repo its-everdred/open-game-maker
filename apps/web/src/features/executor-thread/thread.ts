@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 
 import { api, ApiError } from '../../lib/api/client';
+import { pollWithAccess } from '../../lib/api/poll-access';
 
 // The creator's conversation with the Executor, through the API's owner-only proxy of aiur's thread
 // (aiur-team/aiur#8034). The thread is one conversation for the whole instance, so it lives in one store that the
@@ -69,27 +70,28 @@ export function closeThread(): void {
 // Asked once per creator per page load.
 const access = new Map<string, Promise<boolean>>();
 
-export function useThreadAccess(creatorId: string | undefined): boolean {
-  const [allowed, setAllowed] = useState<{ creatorId: string; ok: boolean }>();
+export function useThreadAccess(creatorId: string | undefined, sessionId?: string): boolean {
+  const [allowed, setAllowed] = useState<{ key: string; ok: boolean }>();
   useEffect(() => {
     if (!creatorId) return;
     let current = true;
-    let check = access.get(creatorId);
+    const key = JSON.stringify([creatorId, sessionId]);
+    let check = access.get(key);
     if (!check) {
-      check = api('/me/executor/thread').then(
+      check = pollWithAccess(sessionId, '/me/executor/thread', () => api('/me/executor/thread')).then(
         () => true,
         (error: unknown) => error instanceof ApiError && error.status === 502,
       );
-      access.set(creatorId, check);
+      access.set(key, check);
     }
     void check.then((ok) => {
-      if (current) setAllowed({ creatorId, ok });
+      if (current) setAllowed({ key, ok });
     });
     return () => {
       current = false;
     };
-  }, [creatorId]);
-  return creatorId !== undefined && allowed?.creatorId === creatorId && allowed.ok;
+  }, [creatorId, sessionId]);
+  return creatorId !== undefined && allowed?.key === JSON.stringify([creatorId, sessionId]) && allowed.ok;
 }
 
 // The store holds one creator's thread; another account signed in on this device starts empty.
@@ -99,12 +101,14 @@ function own(creatorId: string): void {
 }
 
 // Reads every page after the last position seen. A page shorter than the limit is the end.
-export async function pull(creatorId: string): Promise<void> {
+export async function pull(creatorId: string, sessionId?: string): Promise<void> {
   const store = useThreadStore;
   own(creatorId);
   for (;;) {
     const after = store.getState().after;
-    const page = await api<Page>(`/me/executor/thread/messages?after=${after}`);
+    const page = await pollWithAccess(sessionId, '/me/executor/thread', () =>
+      api<Page>(`/me/executor/thread/messages?after=${after}`),
+    );
     if (store.getState().owner !== creatorId) return;
     store.setState((state) => ({
       journal: merge(
@@ -117,7 +121,7 @@ export async function pull(creatorId: string): Promise<void> {
       queued: page.queued,
       local: state.local.filter((message) => !listed(message, page)),
       after: Math.max(state.after, page.next_after),
-      loaded: true,
+      loaded: state.loaded || page.messages.length < PAGE_LIMIT || page.next_after <= after,
     }));
     if (page.messages.length < PAGE_LIMIT || page.next_after <= after) break;
   }
@@ -150,7 +154,7 @@ function matchesSend(message: ThreadMessage, item: ThreadMessage): boolean {
 }
 
 // Polls the thread for the signed-in owner: often while it is open, rarely otherwise (enough for the badge).
-export function useThreadPolling(creatorId: string | undefined, enabled: boolean): void {
+export function useThreadPolling(creatorId: string | undefined, enabled: boolean, sessionId?: string): void {
   const open = useThreadStore((state) => state.open);
   useEffect(() => {
     if (!creatorId || !enabled) return;
@@ -158,8 +162,9 @@ export function useThreadPolling(creatorId: string | undefined, enabled: boolean
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
       try {
-        await pull(creatorId);
-      } catch {
+        await pull(creatorId, sessionId);
+      } catch (error) {
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
         // The next tick tries again; the thread keeps what it has.
       }
       if (!stopped) timer = setTimeout(() => void tick(), open ? OPEN_POLL_MS : CLOSED_POLL_MS);
@@ -169,7 +174,7 @@ export function useThreadPolling(creatorId: string | undefined, enabled: boolean
       stopped = true;
       clearTimeout(timer);
     };
-  }, [creatorId, enabled, open]);
+  }, [creatorId, enabled, open, sessionId]);
 }
 
 // What the thread shows: aiur's journal in order, then operator messages still queued for a session, then this

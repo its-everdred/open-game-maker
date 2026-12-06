@@ -1,4 +1,5 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Release } from '@ogm/contracts/browser';
@@ -15,6 +16,43 @@ afterEach(() => {
 });
 
 describe('UpdateIndicator', () => {
+  it('does not repeat the seeded request during StrictMode effect replay', async () => {
+    vi.useFakeTimers();
+    const api = vi.fn<PublishedApi>().mockResolvedValue({ available: true, modified: false, etag: '"seed"' });
+    render(
+      <StrictMode>
+        <UpdateIndicator
+          api={api}
+          currentBuildId={currentBuild}
+          gameId="game"
+          initialResult={{ available: true, modified: true, etag: '"seed"', value: release(currentBuild) }}
+          onUpdate={vi.fn()}
+        />
+      </StrictMode>,
+    );
+    expect(api).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(api).toHaveBeenCalledTimes(1);
+    expect(api).toHaveBeenCalledWith('game', '"seed"');
+  });
+  it('reuses the launch response once, then fetches again on a later mount', async () => {
+    const api = vi.fn<PublishedApi>().mockResolvedValue({ available: false });
+    const first = render(
+      <UpdateIndicator
+        api={api}
+        currentBuildId={currentBuild}
+        gameId="game"
+        initialResult={{ available: false }}
+        onUpdate={vi.fn()}
+      />,
+    );
+    await act(async () => Promise.resolve());
+    expect(api).not.toHaveBeenCalled();
+    first.unmount();
+    render(<UpdateIndicator api={api} currentBuildId={currentBuild} gameId="game" onUpdate={vi.fn()} />);
+    await act(async () => Promise.resolve());
+    expect(api).toHaveBeenCalledTimes(1);
+  });
   it('keeps a matching ETag quiet, then shows one action for a changed release on visibility return', async () => {
     vi.useFakeTimers();
     const api = vi

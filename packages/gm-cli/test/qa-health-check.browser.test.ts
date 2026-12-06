@@ -2,7 +2,10 @@ import { createServer, type Server } from 'node:http';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as frameControl from '../src/qa-frame-control.js';
+import * as healthCheck from '../src/qa-health-check.js';
+import * as concurrentFrames from '../src/qa-concurrent-frame-control.js';
 import { command } from '../src/commands/qa/health-check.js';
 import type { GmContext } from '../src/command.js';
 
@@ -19,10 +22,17 @@ let triggerSave = false;
 let saveWrites = 0;
 let qaSession = false;
 let playerSession = false;
+let familyDenial: 'expected' | 'unauthenticated' | undefined;
 let gameDenial: string | undefined;
 let delayedFrame = false;
+let omitFrame = false;
 let missingMenu = false;
 let coveredMenu = false;
+let playerMenu = false;
+let stuckLoading = false;
+let checkIphoneDpr = false;
+let missingTapTarget = false;
+let starvedGame = false;
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'health-browser-'));
   server = createServer((req, res) => {
@@ -46,6 +56,12 @@ beforeAll(async () => {
       res.statusCode = 403;
       return res.end('{}');
     }
+    if (familyDenial && path === '/api/v1/jobs') {
+      res.statusCode = 401;
+      return res.end(
+        JSON.stringify({ error: familyDenial === 'expected' ? 'fresh_sign_in_required' : 'unauthenticated' }),
+      );
+    }
     if (
       ['/api/v1/jobs', '/api/v1/games/g1/commands', '/api/v1/me/core-commands', '/api/v1/me/executor/thread'].includes(
         path,
@@ -68,7 +84,7 @@ beforeAll(async () => {
     if (path === '/g/g1/b1/manifest.json')
       return res.end(
         JSON.stringify({
-          playArea: { tap: canvasTitle ? '@0.5,0.8' : 'Play' },
+          playArea: { tap: missingTapTarget ? 'Start' : canvasTitle ? '@0.5,0.8' : 'Play' },
           ...(requireStick ? { inputs: { actions: { move: 'stick' } } } : {}),
         }),
       );
@@ -79,9 +95,10 @@ beforeAll(async () => {
     res.setHeader('content-type', 'text/html');
     if (path === '/g/g1/b1/index.html')
       return res.end(
-        `<style>canvas { display:block; width:200px; height:100px } ${animatedNoop ? 'html { animation: pulse .8s steps(2,end) infinite } @keyframes pulse { from { background: red } to { background: blue } }' : ''}</style>${canvasTitle ? '<canvas width="200" height="100" style="width:200px;height:100px" onclick="if(Math.abs(event.offsetX-100)>2||Math.abs(event.offsetY-80)>2)console.error(\'wrong canvas coordinates\');this.remove()"></canvas>' : '<canvas width="200" height="100"></canvas><button onclick="this.remove()">Play</button>'}<script>const canvas = document.querySelector("canvas"); const ctx = canvas.getContext("2d"); ctx.fillStyle = "red"; ctx.fillRect(0, 0, 100, 100); ctx.fillStyle = "blue"; ctx.fillRect(100, 0, 100, 100); ${noSignal ? '' : 'window.__ogmHealth={inputRevision:0};'} document.body.addEventListener("pointerdown",()=>{ ${animatedNoop || noSignal ? '' : 'window.__ogmHealth.inputRevision++; document.body.style.background=document.body.style.background==="red"?"blue":"red";'} }); ${missingAsset ? "fetch('/g/g1/b1/missing.js'); console.error('failed /d/g1/b1/secret/file');" : ''}</script>`,
+        `${starvedGame ? '<script>requestAnimationFrame = () => 0;</script>' : ''}<style>canvas { display:block; width:200px; height:100px } ${animatedNoop ? 'html { animation: pulse .8s steps(2,end) infinite } @keyframes pulse { from { background: red } to { background: blue } }' : ''}</style>${canvasTitle ? '<canvas width="200" height="100" style="width:200px;height:100px" onclick="if(Math.abs(event.offsetX-100)>2||Math.abs(event.offsetY-80)>2)console.error(\'wrong canvas coordinates\');this.remove()"></canvas>' : '<canvas width="200" height="100"></canvas><button onclick="this.remove()">Play</button>'}<script>const canvas = document.querySelector("canvas"); const ctx = canvas.getContext("2d"); ctx.fillStyle = "red"; ctx.fillRect(0, 0, 100, 100); ctx.fillStyle = "blue"; ctx.fillRect(100, 0, 100, 100); ${noSignal ? '' : 'window.__ogmHealth={inputRevision:0};'} document.body.addEventListener("pointerdown",()=>{ ${animatedNoop || noSignal ? '' : 'window.__ogmHealth.inputRevision++; document.body.style.background=document.body.style.background==="red"?"blue":"red";'} }); ${missingAsset ? "fetch('/g/g1/b1/missing.js'); fetch('http://127.0.0.1:65535/refused').catch(() => {}); console.error('failed /d/g1/b1/secret/file');" : ''}</script>`,
       );
     return res.end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div data-game-id="g1"><button id="tile">Game</button></div><script>
+      ${checkIphoneDpr ? "if (devicePixelRatio !== 1) console.error('unexpected iphone dpr');" : ''}
       ${playerSession ? "fetch('/api/v1/jobs'); fetch('/api/v1/games/g1/commands'); fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread'); fetch('/api/v1/games/g1/published');" : ''}
       ${qaSession ? "fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread');" : ''}
       document.querySelector('#tile').onclick = () => {
@@ -94,11 +111,12 @@ beforeAll(async () => {
               ? "document.body.insertAdjacentHTML('beforeend', '<button>Try again</button>');"
               : `
           window.__playTrace.push({ms: 1, dir: 'in', t: 'ready', n: 1});
-          window.__playTrace.push({ms: 1, dir: 'in', t: 'load.done', n: 1});
-          ${delayedFrame ? "document.body.insertAdjacentHTML('beforeend', '<div class=game-loading-layer>Loading</div>'); setTimeout(() => { window.__playTrace.push({ms: 2500, dir: 'in', t: 'load.frame', n: 1}); document.querySelector('.game-loading-layer').remove(); }, 2500);" : "window.__playTrace.push({ms: 1, dir: 'in', t: 'load.frame', n: 1});"}
+          ${omitFrame ? '' : "window.__playTrace.push({ms: 1, dir: 'in', t: 'load.done', n: 1});"}
+          ${omitFrame ? '' : delayedFrame ? "document.body.insertAdjacentHTML('beforeend', '<div class=game-loading-layer>Loading</div>'); setTimeout(() => { window.__playTrace.push({ms: 2500, dir: 'in', t: 'load.frame', n: 1}); document.querySelector('.game-loading-layer').remove(); }, 2500);" : "window.__playTrace.push({ms: 1, dir: 'in', t: 'load.frame', n: 1});"}
+          ${stuckLoading ? "document.body.insertAdjacentHTML('beforeend', '<div class=game-loading-layer>Loading</div>');" : ''}
           document.body.insertAdjacentHTML('beforeend', '<div class="game-frame"><iframe sandbox="allow-scripts" src="/g/g1/b1/index.html"></iframe></div>${missingMenu ? '' : '<button id="menu" aria-label="Menu">Menu</button>'}');
           ${coveredMenu ? "document.body.insertAdjacentHTML('beforeend', '<div style=\"position:fixed;inset:0;z-index:100\"></div>');" : ''}
-          const menu = document.querySelector('#menu'); if (menu) menu.onclick = () => { ${triggerSave ? "fetch('/api/v1/games/g1/saves/auto',{method:'PUT'}).catch(()=>{}); fetch('/api/v1/saves/g1/lease',{method:'POST'}).catch(()=>{});" : ''} document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-label="Paused">Paused</div>'); };`
+          const menu = document.querySelector('#menu'); if (menu) menu.onclick = () => { ${triggerSave ? "fetch('/api/v1/games/g1/saves/auto',{method:'PUT'}).catch(()=>{}); fetch('/api/v1/saves/g1/lease',{method:'POST'}).catch(()=>{});" : ''} document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-label="${playerMenu ? 'Menu' : 'Paused'}">Menu</div>'); };`
           }
         };
       };
@@ -151,6 +169,189 @@ async function check(
 }
 
 describe('real tile-to-pause check', () => {
+  beforeEach(() => {
+    vi.spyOn(frameControl, 'measureBlankFrameRate').mockResolvedValue(60);
+    vi.spyOn(frameControl, 'measureRenderedFrameRate').mockResolvedValue(60);
+  });
+  afterEach(() => vi.restoreAllMocks());
+  it('uses DPR 1 for the iPhone interaction context', async () => {
+    checkIphoneDpr = true;
+    try {
+      expect(await check('iphone', 'iphone-dpr')).toBe(0);
+      const report = JSON.parse(readFileSync(join(root, 'iphone-dpr', 'health-check.json'), 'utf8'));
+      expect(report.emulatedDeviceScaleFactor).toBe(1);
+    } finally {
+      checkIphoneDpr = false;
+    }
+  }, 120_000);
+  it('accepts the player menu after opening it', async () => {
+    playerMenu = true;
+    try {
+      expect(await check('android', 'player-menu')).toBe(0);
+      const report = JSON.parse(readFileSync(join(root, 'player-menu', 'health-check.json'), 'utf8'));
+      expect(report.observedBuildMatches).toBe(true);
+      expect(report.observedBuild).toBe('b1');
+      expect(report.frameReadiness).toMatchObject({ iframeVisible: true, canvasCount: 1, loadingVisible: false });
+      expect(report.frameReadiness.spreads[0]).toBeGreaterThanOrEqual(4);
+      expect(report.frameReadiness.captureErrors).toEqual([null]);
+    } finally {
+      playerMenu = false;
+    }
+  }, 120_000);
+  it('records the last readiness sample when loading never clears', async () => {
+    stuckLoading = true;
+    try {
+      expect(await check('android', 'stuck-loading')).toBe(1);
+      const report = JSON.parse(readFileSync(join(root, 'stuck-loading', 'health-check.json'), 'utf8'));
+      expect(report.failures).toContain('game did not reach a ready first frame');
+      expect(report.frameReadiness).toMatchObject({ iframeVisible: true, canvasCount: 1, loadingVisible: true });
+      expect(report.frameReadiness.spreads[0]).toBeGreaterThanOrEqual(4);
+    } finally {
+      stuckLoading = false;
+    }
+  }, 240_000);
+  it('records a capture timeout without passing readiness', async () => {
+    vi.spyOn(healthCheck, 'healthCaptureFrame').mockResolvedValue({ error: 'timeout' });
+    vi.spyOn(concurrentFrames, 'measureScopedConcurrentFrames').mockResolvedValue({
+      neutral: {
+        state: 'complete',
+        sample: {
+          frames: 90,
+          elapsedMs: 3000,
+          startedAtMs: 1000,
+          endedAtMs: 4000,
+          visibilityStart: 'visible',
+          visibilityEnd: 'visible',
+        },
+      },
+      game: { state: 'timeout' },
+    });
+    expect(await check('android', 'capture-timeout', 'b2')).toBe(1);
+    const report = JSON.parse(readFileSync(join(root, 'capture-timeout', 'health-check.json'), 'utf8'));
+    expect(report.failures, JSON.stringify(report.failures)).toContain('game did not reach a ready first frame');
+    expect(report.frameReadiness.spreads).toEqual([null]);
+    expect(report.observedBuildMatches).toBe(false);
+    expect(report.observedBuild).toBeUndefined();
+    expect(report.frameReadiness.captureErrors).toEqual(['timeout']);
+    expect(report.captureIntervals).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ error: 'timeout', startedAtMs: expect.any(Number), endedAtMs: expect.any(Number) }),
+      ]),
+    );
+    expect(
+      report.captureIntervals.every(
+        (entry: { startedAtMs: number; endedAtMs: number }) => entry.endedAtMs >= entry.startedAtMs,
+      ),
+    ).toBe(true);
+    expect(report.concurrentFrames).toMatchObject({ neutral: { state: 'complete' }, game: { state: 'timeout' } });
+  }, 240_000);
+  it('continues the health check while a timeout probe is pending', async () => {
+    const capture = healthCheck.healthCaptureFrame;
+    let calls = 0;
+    let laterCapture = false;
+    let probeFallback = false;
+    let finishProbe: (() => void) | undefined;
+    vi.spyOn(healthCheck, 'healthCaptureFrame').mockImplementation(async (screenshot) => {
+      calls++;
+      if (calls === 1) return { error: 'timeout' };
+      laterCapture = true;
+      finishProbe?.();
+      return capture(screenshot);
+    });
+    const probe = vi.spyOn(concurrentFrames, 'measureScopedConcurrentFrames').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          const result = { neutral: { state: 'timeout' as const }, game: { state: 'timeout' as const } };
+          const timer = setTimeout(() => {
+            probeFallback = true;
+            resolve(result);
+          }, 15_000);
+          finishProbe = () => {
+            clearTimeout(timer);
+            resolve(result);
+          };
+          if (laterCapture) finishProbe();
+        }),
+    );
+    const output: string[] = [];
+    const result = await check('android', 'probe-pending', 'b1', false, 'owner', output);
+    expect(result, output.join('\n')).toBe(0);
+    expect(probe).toHaveBeenCalledOnce();
+    expect(laterCapture).toBe(true);
+    expect(probeFallback).toBe(false);
+  }, 120_000);
+  it('rechecks a first-frame timeout with expected denials while the game is open', async () => {
+    playerSession = true;
+    omitFrame = true;
+    const blank = vi.spyOn(frameControl, 'measureBlankFrameRate').mockResolvedValue(60);
+    const rendered = vi
+      .spyOn(frameControl, 'measureRenderedFrameRate')
+      .mockResolvedValueOnce(60)
+      .mockResolvedValueOnce(4);
+    try {
+      expect(await check('android', 'post-starved', 'b1', false, 'player')).toBe(75);
+      const report = JSON.parse(readFileSync(join(root, 'post-starved', 'health-check.json'), 'utf8'));
+      expect(report.httpErrors).toContain(`HTTP 403 ${origin}/api/v1/jobs`);
+      expect(report.failures).toContain('game did not reach a ready first frame');
+      expect(report.frameControl.postRendered).toBe(4);
+    } finally {
+      playerSession = false;
+      omitFrame = false;
+      blank.mockRestore();
+      rendered.mockRestore();
+    }
+  }, 240_000);
+  it('reports host starvation as inconclusive before attributing a game failure', async () => {
+    const blank = vi.spyOn(frameControl, 'measureBlankFrameRate').mockResolvedValue(60);
+    const rendered = vi.spyOn(frameControl, 'measureRenderedFrameRate').mockResolvedValue(4);
+    try {
+      expect(await check('iphone', 'starved')).toBe(75);
+      const report = JSON.parse(readFileSync(join(root, 'starved', 'health-check.json'), 'utf8'));
+      expect(report.frameControl).toEqual({ blank: 60, rendered: 4 });
+      expect(report.failures).toEqual(['inconclusive: host frame control failed or fell below 20 fps']);
+    } finally {
+      blank.mockRestore();
+      rendered.mockRestore();
+    }
+  }, 120_000);
+  it('reports a tap timeout in a starved game frame as inconclusive', async () => {
+    /* Blobs on the host's software WebKit drew 0 game frames in 3 s while controls ran at 50 fps; taps wait for frames. */
+    missingTapTarget = true;
+    starvedGame = true;
+    try {
+      expect(await check('iphone', 'tap-starved', 'b1', false, 'owner')).toBe(75);
+      const report = JSON.parse(readFileSync(join(root, 'tap-starved', 'health-check.json'), 'utf8'));
+      expect(report.gameFrames).toBe(0);
+      expect(report.failures).toEqual([
+        'locator.tap: Timeout 30000ms exceeded.',
+        'inconclusive: host frame starvation (game 0 frames in 3 s)',
+      ]);
+    } finally {
+      missingTapTarget = false;
+      starvedGame = false;
+    }
+  }, 240_000);
+  it('keeps a tap timeout a game failure when the game frame keeps drawing', async () => {
+    missingTapTarget = true;
+    try {
+      expect(await check('iphone', 'tap-missing', 'b1', false, 'owner')).toBe(1);
+      const report = JSON.parse(readFileSync(join(root, 'tap-missing', 'health-check.json'), 'utf8'));
+      expect(report.gameFrames).toBeGreaterThanOrEqual(10);
+      expect(report.failures).toEqual(['locator.tap: Timeout 30000ms exceeded.']);
+    } finally {
+      missingTapTarget = false;
+    }
+  }, 240_000);
+  it('reports an unavailable frame control as inconclusive', async () => {
+    const blank = vi.spyOn(frameControl, 'measureBlankFrameRate').mockRejectedValue(new Error('control timed out'));
+    try {
+      expect(await check('iphone', 'control-error')).toBe(75);
+      const report = JSON.parse(readFileSync(join(root, 'control-error', 'health-check.json'), 'utf8'));
+      expect(report.failures).toEqual(['inconclusive: host frame control failed or fell below 20 fps']);
+    } finally {
+      blank.mockRestore();
+    }
+  }, 120_000);
   it('waits for a delayed first-frame signal after loading completes', async () => {
     delayedFrame = true;
     try {
@@ -182,6 +383,22 @@ describe('real tile-to-pause check', () => {
     },
     120_000,
   );
+  it('classifies exact family denial bodies without hiding other 401s', async () => {
+    playerSession = true;
+    try {
+      familyDenial = 'expected';
+      expect(await check('android', 'family-expected-denials', 'b1', false, 'family')).toBe(0);
+      const expected = JSON.parse(readFileSync(join(root, 'family-expected-denials', 'health-check.json'), 'utf8'));
+      expect(expected.httpErrors).toContain(`HTTP 401 ${origin}/api/v1/jobs`);
+      familyDenial = 'unauthenticated';
+      expect(await check('android', 'family-unexpected-denial', 'b1', false, 'family')).toBe(1);
+      const unexpected = JSON.parse(readFileSync(join(root, 'family-unexpected-denial', 'health-check.json'), 'utf8'));
+      expect(unexpected.failures).toContain(`HTTP 401 ${origin}/api/v1/jobs`);
+    } finally {
+      playerSession = false;
+      familyDenial = undefined;
+    }
+  }, 240_000);
   it.each([
     ['player', 'iphone'],
     ['player', 'android'],
@@ -266,6 +483,8 @@ describe('real tile-to-pause check', () => {
       expect(report).toContain('game asset HTTP 404');
       expect(report).toContain('/d/g1/b1/<redacted>/file');
       expect(report).not.toContain('/d/g1/b1/secret/file');
+      // A refused connection must read differently from a load the shell abandoned.
+      expect(report).toContain('request failed (net::ERR_CONNECTION_REFUSED) http://127.0.0.1:65535/refused');
     } finally {
       missingAsset = false;
     }

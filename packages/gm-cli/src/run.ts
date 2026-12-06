@@ -16,7 +16,7 @@ export const COMMANDS_DIR = fileURLToPath(new URL('./commands/', import.meta.url
 
 export type RunOptions = {
   cwd?: string;
-  onTestTimeout?: () => void;
+  onTestTimeout?: (exitCode?: number) => void;
   env?: Record<string, string | undefined>;
   commandsDir?: string;
   home?: string;

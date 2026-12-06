@@ -81,14 +81,37 @@ export async function readLiveTrack(
   }
 }
 
+// A commit's tracks never change, and the review loop re-reads them every few seconds. Each git call forks the whole
+// API process, so repeat reads of a commit come from memory.
+const tracksByCommit = new Map<string, Promise<ReviewTrack[]>>();
+const TRACKS_CACHED = 256;
+
 export async function listTracks(checkout: string, gamePath: string, revision = 'HEAD'): Promise<ReviewTrack[]> {
   if (!validGamePath(gamePath)) throw new Error('invalid_track_reference');
   if (revision !== 'HEAD' && !/^[a-f0-9]{40}$/u.test(revision)) throw new Error('invalid_track_reference');
-  if (revision !== 'HEAD') await ensureCommit(checkout, revision);
-  const head = (
-    await exec('git', ['-C', checkout, 'rev-parse', '--verify', `${revision}^{commit}`], { timeout: 15000 })
-  ).stdout.trim();
+  const head =
+    revision !== 'HEAD'
+      ? revision
+      : (
+          await exec('git', ['-C', checkout, 'rev-parse', '--verify', 'HEAD^{commit}'], { timeout: 15000 })
+        ).stdout.trim();
   if (!/^[a-f0-9]{40}$/u.test(head)) throw new Error('invalid_track_reference');
+  const key = `${checkout}\0${gamePath}\0${head}`;
+  let tracks = tracksByCommit.get(key);
+  if (!tracks) {
+    tracks = readTracks(checkout, gamePath, head);
+    tracksByCommit.set(key, tracks);
+    const loading = tracks;
+    loading.catch(() => {
+      if (tracksByCommit.get(key) === loading) tracksByCommit.delete(key);
+    });
+    if (tracksByCommit.size > TRACKS_CACHED) tracksByCommit.delete(tracksByCommit.keys().next().value!);
+  }
+  return structuredClone(await tracks);
+}
+
+async function readTracks(checkout: string, gamePath: string, head: string): Promise<ReviewTrack[]> {
+  await ensureCommit(checkout, head);
   const directory = `${gameSourcePrefix(gamePath)}review/tracks/`;
   const names = (
     await exec('git', ['-C', checkout, 'ls-tree', '-r', '--name-only', head, '--', directory], {

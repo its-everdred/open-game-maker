@@ -389,6 +389,9 @@ importers:
       '@gltf-transform/functions':
         specifier: 4.5.1
         version: 4.5.1(@types/node@26.6.6)
+      '@gm/host':
+        specifier: workspace:*
+        version: link:../host
       '@gm/pack-smallscaleint':
         specifier: workspace:*
         version: link:../pack-adapters/smallscaleint
@@ -474,6 +477,9 @@ importers:
 
   packages/gm-verify:
     dependencies:
+      '@gm/host':
+        specifier: workspace:*
+        version: link:../host
       '@ogm/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -490,9 +496,6 @@ importers:
       '@colyseus/sdk':
         specifier: 0.18.9
         version: 0.18.9(@colyseus/core@0.18.24)(typescript@6.0.3)(zod@4.6.7)
-      '@gm/host':
-        specifier: workspace:*
-        version: link:../host
       '@ogm/config':
         specifier: workspace:*
         version: link:../config
@@ -799,6 +802,9 @@ importers:
       '@ogm/games-host':
         specifier: workspace:*
         version: link:../games-host
+      '@ogm/gm-verify':
+        specifier: workspace:*
+        version: link:../../packages/gm-verify
       '@ogm/health':
         specifier: workspace:*
         version: link:../../packages/health

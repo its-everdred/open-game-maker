@@ -1,3 +1,4 @@
+import { dismissalDeadline } from './dismissal-deadline.js';
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import type { AiurClient } from '@ogm/aiur-client';
 import { schema, type Db, type Sqlite } from '@ogm/db';
@@ -20,6 +21,9 @@ import { settlePreviewChanges } from './preview-changed.js';
 import { dispatchPublishedPrototypeVerdict } from './publish-verdict.js';
 import { grantedLiveWorkspace } from '../previews/live-workspace.js';
 import { isQaGame, QA_TICKET } from '../qa/state.js';
+import { markReviewAnswered } from './answer-guard.js';
+import { latestRoundForTicket, type ReviewRound } from './store.js';
+import { inboxDismissals, inboxMessageKey, settleInbox } from '../commands/dismissals.js';
 
 function isLiveRound(round: { id: string; media: string }): boolean {
   try {
@@ -50,28 +54,200 @@ export function createReviewSync(deps: {
   log: (line: Record<string, unknown>) => void;
   now?: () => number;
   sqlite?: Sqlite;
+  settlePreviewDismissal?: (gameId: string, ticket: string, buildId: string, at: string) => Promise<void>;
   publishReminder?: (notification: Notification) => Promise<void>;
+  backgroundDeliveries?: boolean;
+  clientForInboxSource?: (source: string) => Promise<AiurClient>;
 }) {
   const now = deps.now ?? Date.now;
+  let delivering: Promise<void> | undefined;
+  const lastAttempt = new Map<string, number>();
+  const shouldAttempt = (key: string) => {
+    if (!deps.backgroundDeliveries) return true;
+    const last = lastAttempt.get(key);
+    if (last !== undefined && now() - last < 60_000) return false;
+    lastAttempt.set(key, now());
+    return true;
+  };
   const deliveryFor = (client: AiurClient, gameId: string, roundId: string, verdictAt: string) => {
     const delivery = aiurReworkDelivery(client, roundId, verdictAt);
     return {
       ...delivery,
-      async rework(ticket: string, reason: string) {
+      async rework(ticket: string, reason: string, round: ReviewRound) {
         if (ticket === QA_TICKET && isQaGame(deps.db, gameId)) {
-          await delivery.rework(ticket, reason);
-          return;
+          return delivery.rework(ticket, reason, round);
         }
         const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
         if (!game?.githubOwner || !game.githubRepo) throw new Error('review_game_not_configured');
         if (await deps.issues.held(`${game.githubOwner}/${game.githubRepo}`, ticket))
           throw new Error('review_ticket_held');
-        await delivery.rework(ticket, reason);
+        return delivery.rework(ticket, reason, round);
       },
     };
   };
   return async () => {
     recordReconcileHeartbeat(deps.db, now());
+    const deliver = async () => {
+      for (const [key, at] of lastAttempt) if (now() - at >= 60_000) lastAttempt.delete(key);
+      let attempted = 0;
+      const dismissals = deps.db
+        .select({ dismissal: schema.reviewDismissals, round: schema.reviewRounds })
+        .from(schema.reviewDismissals)
+        .innerJoin(schema.reviewRounds, eq(schema.reviewDismissals.roundId, schema.reviewRounds.id))
+        .where(isNull(schema.reviewDismissals.deliveredAt))
+        .all();
+      for (const { dismissal, round } of dismissals) {
+        if (!Number.isFinite(Date.parse(dismissal.dismissedAt)) || now() < dismissalDeadline(dismissal.dismissedAt))
+          continue;
+        if (deps.backgroundDeliveries && attempted >= 10) break;
+        if (!shouldAttempt(`round:${round.id}`)) continue;
+        attempted++;
+        try {
+          const client = await deps.clientForGame(round.gameId);
+          const tickets: string[] =
+            round.track === 'prototype-publish' ? JSON.parse(round.sourceTickets) : [round.ticket];
+          if (!tickets.length) tickets.push(round.ticket);
+          for (const ticket of tickets) {
+            const receipt = await client.message(
+              ticket,
+              `Review round ${round.id} was dismissed by the creator. Verdict: dismissed.`,
+              `review-dismissed:${round.id}:${ticket}`,
+              AbortSignal.timeout(15000),
+            );
+            if (receipt.warning) throw new Error('message_unconfirmed');
+          }
+          deps.db.transaction((tx) => {
+            const updated = tx
+              .update(schema.reviewDismissals)
+              .set({ deliveredAt: new Date(now()).toISOString() })
+              .where(
+                and(
+                  eq(schema.reviewDismissals.roundId, dismissal.roundId),
+                  isNull(schema.reviewDismissals.deliveredAt),
+                ),
+              )
+              .run();
+            if (
+              updated.changes &&
+              round.track !== 'prototype-publish' &&
+              latestRoundForTicket(tx, round.gameId, round.ticket)?.id === round.id
+            )
+              markReviewAnswered(tx, round.gameId, round.ticket);
+          });
+        } catch (error) {
+          deps.log({ event: 'review_dismissal_delivery_error', roundId: round.id, error: (error as Error).name });
+        }
+      }
+      const previewDismissals = deps.db
+        .select()
+        .from(schema.previewDismissals)
+        .where(isNull(schema.previewDismissals.deliveredAt))
+        .all();
+      for (const dismissal of previewDismissals) {
+        if (!Number.isFinite(Date.parse(dismissal.dismissedAt)) || now() < dismissalDeadline(dismissal.dismissedAt))
+          continue;
+        if (deps.backgroundDeliveries && attempted >= 10) break;
+        if (!shouldAttempt(`preview:${dismissal.buildId}`)) continue;
+        attempted++;
+        try {
+          const client = await deps.clientForGame(dismissal.gameId);
+          const receipt = await client.message(
+            dismissal.ticket,
+            `Preview ${dismissal.buildId} was dismissed by the creator. Verdict: dismissed.`,
+            `preview-dismissed:${dismissal.buildId}`,
+            AbortSignal.timeout(15000),
+          );
+          if (receipt.warning) throw new Error('message_unconfirmed');
+          const at = new Date(now()).toISOString();
+          if (deps.settlePreviewDismissal)
+            await deps.settlePreviewDismissal(dismissal.gameId, dismissal.ticket, dismissal.buildId, at);
+          else
+            deps.db
+              .update(schema.previewDismissals)
+              .set({ deliveredAt: at })
+              .where(eq(schema.previewDismissals.buildId, dismissal.buildId))
+              .run();
+        } catch (error) {
+          deps.log({
+            event: 'preview_dismissal_delivery_error',
+            buildId: dismissal.buildId,
+            error: (error as Error).name,
+          });
+        }
+      }
+      const olderFeedback = deps.db
+        .select({ feedback: schema.olderReviewFeedback, round: schema.reviewRounds })
+        .from(schema.olderReviewFeedback)
+        .innerJoin(schema.reviewRounds, eq(schema.olderReviewFeedback.roundId, schema.reviewRounds.id))
+        .where(isNull(schema.olderReviewFeedback.deliveredAt))
+        .all();
+      for (const { feedback, round } of olderFeedback) {
+        if (deps.backgroundDeliveries && attempted >= 10) break;
+        if (!shouldAttempt(`feedback:${round.id}`)) continue;
+        attempted++;
+        try {
+          const client = await deps.clientForGame(round.gameId);
+          const tickets: string[] =
+            round.track === 'prototype-publish' ? JSON.parse(round.sourceTickets) : [round.ticket];
+          if (!tickets.length) tickets.push(round.ticket);
+          for (const ticket of tickets) {
+            const receipt = await client.message(
+              ticket,
+              `Feedback on older review round ${round.id}: ${feedback.verdict}.${feedback.notes ? `\n${feedback.notes}` : ''}${feedback.reReview === null ? '' : `\nRe-review: ${feedback.reReview ? 'requested' : 'not requested'}.`}\nThe newer round remains in control of the workflow.`,
+              `older-review-feedback:${round.id}:${ticket}`,
+              AbortSignal.timeout(15000),
+            );
+            if (receipt.warning) throw new Error('message_unconfirmed');
+          }
+          deps.db
+            .update(schema.olderReviewFeedback)
+            .set({ deliveredAt: new Date(now()).toISOString() })
+            .where(
+              and(eq(schema.olderReviewFeedback.roundId, round.id), isNull(schema.olderReviewFeedback.deliveredAt)),
+            )
+            .run();
+        } catch (error) {
+          deps.log({ event: 'older_review_feedback_delivery_error', roundId: round.id, error: (error as Error).name });
+        }
+      }
+      for (const record of inboxDismissals(deps.db)) {
+        if (record.deliveredAt || now() < dismissalDeadline(record.dismissedAt)) continue;
+        if (deps.backgroundDeliveries && attempted >= 10) break;
+        if (!shouldAttempt(`inbox:${record.id}`)) continue;
+        attempted++;
+        try {
+          const client = record.source.startsWith('game:')
+            ? await deps.clientForGame(record.source.slice(5))
+            : await deps.clientForInboxSource?.(record.source);
+          if (!client) throw new Error('inbox_daemon_unavailable');
+          for (const command of record.commands) {
+            const receipt = await client.message(
+              command.ticket,
+              `The creator dismissed review question ${command.id}. Verdict: dismissed.`,
+              inboxMessageKey(record, command),
+              AbortSignal.timeout(15000),
+            );
+            if (receipt.warning) throw new Error('message_unconfirmed');
+          }
+          settleInbox(deps.db, record, new Date(now()).toISOString());
+        } catch (error) {
+          deps.log({ event: 'inbox_dismissal_delivery_error', id: record.id, error: (error as Error).name });
+        }
+      }
+    };
+    if (deps.backgroundDeliveries) {
+      if (!delivering) {
+        delivering = deliver()
+          .catch((error: unknown) => {
+            deps.log({ event: 'review_delivery_error', error: (error as Error).name });
+          })
+          .finally(() => {
+            delivering = undefined;
+          });
+      }
+    } else {
+      await deliver();
+    }
     await syncCommandVerdicts(deps.db, deps.clientForGame, () => new Date(now()).toISOString(), deps.log);
     if (deps.sqlite) {
       for (const notification of queueReviewReminders(deps.db, deps.sqlite, now())) {

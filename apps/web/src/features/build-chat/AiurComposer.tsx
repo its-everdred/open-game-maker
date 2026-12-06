@@ -1,4 +1,4 @@
-import { createElement, useEffect, useRef, useState, type ComponentProps } from 'react';
+import { createElement, useEffect, useRef, useState, type ComponentProps, type RefObject } from 'react';
 import {
   captionsReducer,
   Dictation,
@@ -15,6 +15,8 @@ import type { Composer } from './Composer';
 import { codedError, describeComposerError, reportComposerError } from './composer-errors';
 import { connectDictation, probeVoice, voiceProbeFailure, type VoiceAvailability } from './voice';
 import type { StreamedChatMessage } from './stream';
+import { beginLiveVoice } from '../voice-preferences/live';
+import { useVoicePreferences } from '../voice-preferences/useVoicePreferences';
 
 type Props = Pick<ComponentProps<typeof Composer>, 'jobId' | 'voiceTarget' | 'postText' | 'startJob' | 'onPosted'> & {
   reading?: 'inline' | 'stacked';
@@ -23,6 +25,11 @@ type Props = Pick<ComponentProps<typeof Composer>, 'jobId' | 'voiceTarget' | 'po
   onOptimistic?: (message: StreamedChatMessage) => void;
   onFailed?: (messageId: string) => void;
   uploadAttachment?: UploadAttachment;
+  draftRef?: RefObject<ComposerElement | null>;
+  draftOnly?: boolean;
+  placeholder?: string;
+  initialDraft?: string;
+  attachmentsEnabled?: boolean;
 };
 
 interface VoiceTranscript {
@@ -47,9 +54,16 @@ export function AiurComposer({
   onFailed,
   uploadAttachment = uploadChatAttachment,
   reading = 'inline',
+  draftRef,
+  draftOnly = false,
+  placeholder = 'Message',
+  initialDraft = '',
+  attachmentsEnabled = true,
 }: Props) {
+  const { talkLive } = useVoicePreferences();
   const ref = useRef<ComposerElement>(null);
   const voiceRef = useRef<VoiceClient | undefined>(undefined);
+  const releaseLiveRef = useRef<(() => void) | undefined>(undefined);
   const microphoneMuted = useRef(false);
   const voiceStarting = useRef(false);
   const cancelDictation = useRef<(() => void) | undefined>(undefined);
@@ -76,9 +90,18 @@ export function AiurComposer({
     captions: { you: [], builder: [] },
     order: [],
   });
+  useEffect(() => {
+    if (!talkLive) {
+      voiceRef.current?.end();
+      releaseLiveRef.current?.();
+      releaseLiveRef.current = undefined;
+    }
+  }, [talkLive]);
   useEffect(
     () => () => {
       voiceRef.current?.end();
+      releaseLiveRef.current?.();
+      releaseLiveRef.current = undefined;
       cancelDictation.current?.();
       window.clearTimeout(preparedTimer.current);
       if (typeof preparedCapture.current?.close === 'function') void preparedCapture.current.close();
@@ -115,6 +138,8 @@ export function AiurComposer({
     defineComposer();
     const element = ref.current;
     if (!element) return;
+    if (draftRef) draftRef.current = element;
+    if (draftOnly) element.value = initialDraft;
     const style = document.createElement('style');
     style.textContent =
       reading === 'inline'
@@ -156,6 +181,8 @@ export function AiurComposer({
     `
         : '';
     style.textContent += '\n:host([data-mic-muted]) .wave i { transition:none; }';
+    if (draftOnly) style.textContent += '\n.attach, .send, .voice { display:none !important; }';
+    if (!attachmentsEnabled) style.textContent += '\n.attach { display:none !important; }';
     element.shadowRoot?.append(style);
     element.classList.add('build-chat-aiur-composer');
     const composerProperties: Record<string, string> = {
@@ -267,7 +294,17 @@ export function AiurComposer({
     syncMicrophone();
     element.addEventListener('pointerdown', microphonePointer, true);
     element.addEventListener('click', microphoneKeyboard, true);
+    const draftKey = (event: KeyboardEvent) => {
+      if (!draftOnly || event.key !== 'Enter' || event.shiftKey || event.isComposing || !input) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (input.readOnly) return;
+      input.setRangeText('\n', input.selectionStart, input.selectionEnd, 'end');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    element.addEventListener('keydown', draftKey, true);
     const paste = (event: ClipboardEvent) => {
+      if (draftOnly || !attachmentsEnabled) return;
       const clipboard = event.clipboardData;
       if (!clipboard || !fileInput) return;
       const pastedFiles = Array.from(clipboard.items)
@@ -354,7 +391,7 @@ export function AiurComposer({
             },
           }
         : {}),
-      ...(voiceTarget
+      ...(voiceTarget && talkLive
         ? {
             voice: {
               start: async ({ onEnd, initialText }) => {
@@ -393,8 +430,12 @@ export function AiurComposer({
                   }
                 };
                 voiceStarting.current = true;
+                const releaseLive = beginLiveVoice();
+                releaseLiveRef.current = releaseLive;
                 voiceRef.current = voice;
                 voice.on('ended', () => {
+                  releaseLive();
+                  if (releaseLiveRef.current === releaseLive) releaseLiveRef.current = undefined;
                   restoreOpening();
                   if (voiceRef.current === voice) voiceRef.current = undefined;
                   setVoiceLive(false);
@@ -427,6 +468,8 @@ export function AiurComposer({
                   await voice.startFromGesture();
                   if (voiceRef.current === voice) setVoiceLive(true);
                 } catch (error) {
+                  releaseLive();
+                  if (releaseLiveRef.current === releaseLive) releaseLiveRef.current = undefined;
                   voice.end();
                   if (voiceRef.current === voice) voiceRef.current = undefined;
                   throw error;
@@ -533,6 +576,7 @@ export function AiurComposer({
       element.removeEventListener('aiur-composer-error', onError);
       element.removeEventListener('pointerdown', microphonePointer, true);
       element.removeEventListener('click', microphoneKeyboard, true);
+      element.removeEventListener('keydown', draftKey, true);
       element.removeEventListener('click', prepareVoiceCapture, true);
       stateObserver.disconnect();
       cardStyle.remove();
@@ -540,8 +584,9 @@ export function AiurComposer({
       input?.removeEventListener('paste', paste);
       input?.removeEventListener('input', edited);
       style.remove();
+      if (draftRef) draftRef.current = null;
     };
-  }, [jobId, voiceTarget, dictationTarget, reading]);
+  }, [jobId, voiceTarget, dictationTarget, reading, talkLive, draftRef, draftOnly, initialDraft, attachmentsEnabled]);
   const captionsById = new Map<string, OrderedCaption>([
     ...voiceTranscript.captions.you.map((line) => [line.id, { ...line, speaker: 'you' }] as const),
     ...voiceTranscript.captions.builder.map((line) => [line.id, { ...line, speaker: 'agent' }] as const),
@@ -576,7 +621,7 @@ export function AiurComposer({
             ))}
           </section>
         )}
-        {createElement('aiur-composer', { ref, placeholder: 'Message' })}
+        {createElement('aiur-composer', { ref, placeholder })}
         {error && <p role="alert">{error}</p>}
       </div>
     </>

@@ -94,7 +94,7 @@ export async function seedReviewFixtures(deps: AppDeps, run: string, media: QaMe
 }
 
 // What the app did with the run's two verdicts: the round's stored verdict and its dispatch, and what reached the QA
-// game's aiur boundary (the round's rework, keyed by the round, and the Command's answer).
+// game's aiur boundary (the round's rework, keyed by its idempotency key, and the Command's answer).
 export function reviewFixtureReport(deps: AppDeps, run: string) {
   const state = requireQa(deps);
   const round = deps.db
@@ -112,7 +112,7 @@ export function reviewFixtureReport(deps: AppDeps, run: string) {
     round: { id: round.id, verdict: round.verdict, notes: round.notes, dispatch: intent?.state ?? null },
     received: state.received.filter(
       (item) =>
-        (item.kind === 'rework' && item.key === `review-round:${round.id}`) ||
+        (item.kind === 'rework' && item.ticket === QA_TICKET && item.key.startsWith('review-round:')) ||
         (item.kind === 'answer' && item.decisionId === decisionId(run)),
     ),
   };

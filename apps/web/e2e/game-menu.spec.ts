@@ -146,7 +146,7 @@ for (const viewport of viewports) {
 
     await dialog.getByRole('button', { name: 'Reviews, 1 open' }).click();
     const reviews = page.getByRole('dialog', { name: 'Reviews' });
-    await expect(reviews).toContainText('UI kit with liquid orbs');
+    await expect(reviews).toContainText('Liquid orbs, round 4');
     await reviews.getByRole('button', { name: 'Back' }).click();
 
     await expect(dialog.getByRole('link', { name: 'Publish' })).toBeVisible();

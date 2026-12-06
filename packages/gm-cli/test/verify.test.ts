@@ -20,6 +20,7 @@ const perfState = vi.hoisted(() => ({
 }));
 
 vi.mock('@ogm/gm-verify', () => ({
+  pageExceededMemory: async () => false,
   acquireSlot: async () => {
     perfState.events.push('acquire');
     return { release: () => perfState.events.push('release') };

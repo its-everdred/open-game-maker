@@ -8,6 +8,8 @@ import { validateCard, type AssetCard } from '@ogm/contracts';
 import { readIndexJson, writeIndexJson } from './index-json.js';
 import { writeIdIndex } from './id-index.js';
 import { CARD_INDEX_VERSION, INDEX_PATH } from './index-constants.js';
+import { newerEquivalent } from './index-equivalent.js';
+import { lockIndex } from './index-lock.js';
 import { resolve } from './resolve.js';
 import { SoundSetCardSchema, type SoundSetCard } from './sound-set.js';
 import type { CardIndex, IndexError, ResolvedCard } from './types.js';
@@ -45,15 +47,19 @@ async function cardFilesFor(root: string, top: string, id: string): Promise<stri
 }
 
 /** Card files: `<top>/<id>/collection.card.json` and `<top>/<id>/cards/**\/*.card.json`; extracted trees are never walked. */
-export async function cardFiles(root: string): Promise<string[]> {
-  const files: string[] = [];
+export async function* cardFileGroups(root: string): AsyncGenerator<string[]> {
   for (const top of TOPS) {
     const ids = (await entries(join(root, top))).sort();
     for (let at = 0; at < ids.length; at += 32) {
       const groups = await Promise.all(ids.slice(at, at + 32).map((id) => cardFilesFor(root, top, id)));
-      for (const group of groups) files.push(...group);
+      for (const group of groups) yield group;
     }
   }
+}
+
+export async function cardFiles(root: string): Promise<string[]> {
+  const files: string[] = [];
+  for await (const group of cardFileGroups(root)) files.push(...group);
   return files;
 }
 
@@ -153,12 +159,17 @@ export async function buildPackIndex(root: string, packIds: readonly string[]): 
   return buildFromFiles(root, files);
 }
 
-export async function writeIndex(root: string, index: CardIndex): Promise<string> {
+export async function writeIndex(root: string, index: CardIndex, started?: number): Promise<string> {
   const path = join(root, INDEX_PATH);
   const directory = join(root, 'index');
   const temporary = join(directory, `.cards.index.${process.pid}.${randomUUID()}.tmp`);
   await mkdir(directory, { recursive: true });
   try {
+    if (started !== undefined && (await newerEquivalent(path, temporary, index, started))) {
+      await unlink(temporary);
+      return path;
+    }
+    await unlink(temporary).catch(() => undefined);
     const offsets = await writeIndexJson(temporary, index);
     const identity = await stat(temporary);
     await rename(temporary, path);
@@ -252,14 +263,24 @@ export async function isStale(root: string): Promise<boolean> {
 export async function loadIndex(root: string): Promise<CardIndex> {
   const current = await freshIndex(root);
   if (current) return current;
-  const index = await buildIndex(root);
+  const release = await lockIndex(root);
   try {
-    await writeIndex(root, index);
-  } catch (error) {
-    process.emitWarning(
-      `asset card index is stale and could not be written; using a fresh in-memory index (${error instanceof Error ? error.message : String(error)})`,
-      { code: 'OGM_ASSET_INDEX_READ_ONLY' },
-    );
+    if (release) {
+      const refreshed = await freshIndex(root);
+      if (refreshed) return refreshed;
+    }
+    const started = Date.now();
+    const index = await buildIndex(root);
+    try {
+      await writeIndex(root, index, started);
+    } catch (error) {
+      process.emitWarning(
+        `asset card index is stale and could not be written; using a fresh in-memory index (${error instanceof Error ? error.message : String(error)})`,
+        { code: 'OGM_ASSET_INDEX_READ_ONLY' },
+      );
+    }
+    return index;
+  } finally {
+    release?.();
   }
-  return index;
 }

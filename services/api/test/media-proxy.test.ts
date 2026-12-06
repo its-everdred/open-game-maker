@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { mediaProxy } from '../src/artifacts/media-proxy.js';
 import type { ApiBindings } from '../src/app/types.js';
 import { authorizedGrant } from '../src/artifacts/authorized-grant.js';
+import sharp from 'sharp';
 
 vi.mock('../src/artifacts/authorized-grant.js', () => ({ authorizedGrant: vi.fn() }));
 
@@ -73,4 +74,39 @@ it('does not fetch media after session access is revoked', async () => {
   vi.mocked(authorizedGrant).mockResolvedValue(null);
   expect((await app.request('/api/v1/artifacts/media/d/game/build/media/cover.png')).status).toBe(404);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it('bounds a legacy loading PNG without caching or forwarding a range', async () => {
+  const original = await sharp({ create: { width: 1440, height: 2560, channels: 3, background: '#346789' } })
+    .png()
+    .toBuffer();
+  const fetch = vi.fn().mockResolvedValue(new Response(new Uint8Array(original), { status: 200 }));
+  vi.stubGlobal('fetch', fetch);
+  vi.mocked(authorizedGrant).mockResolvedValue('a'.repeat(43));
+  const response = await app.request('/api/v1/artifacts/media/d/game/build/media/loading.png?loadingPreview=1', {
+    headers: { range: 'bytes=0-100' },
+  });
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-type')).toBe('image/png');
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(fetch.mock.calls[0]![1].headers.has('range')).toBe(false);
+  const output = Buffer.from(await response.arrayBuffer());
+  expect(output.length).toBeLessThanOrEqual(1_500_000);
+  const metadata = await sharp(output).metadata();
+  expect(Math.max(metadata.width!, metadata.height!)).toBeLessThanOrEqual(960);
+});
+
+it('queues simultaneous legacy loading-art conversions instead of dropping one', async () => {
+  const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#123456' } })
+    .png()
+    .toBuffer();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(new Uint8Array(png))),
+  );
+  vi.mocked(authorizedGrant).mockResolvedValue('a'.repeat(43));
+  const responses = await Promise.all(
+    [1, 2, 3].map(() => app.request('/api/v1/artifacts/media/d/game/build/media/loading.png?loadingPreview=1')),
+  );
+  expect(responses.map(({ status }) => status)).toEqual([200, 200, 200]);
 });

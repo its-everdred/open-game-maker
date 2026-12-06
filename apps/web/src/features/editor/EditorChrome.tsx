@@ -36,6 +36,7 @@ type EditorChromeProps = {
   onPanelAction?(id: string): void;
   onPanelRevert?(changes: readonly PanelChange[]): void;
   onPanelSave?(changes: readonly PanelChange[]): void;
+  panelState?: Readonly<Record<string, { visible: boolean; values?: Record<string, unknown> }>>;
   onCommand(command: EditorCommand): void;
   onTool(tool: string): void;
   onUndo(): void;
@@ -63,6 +64,7 @@ export function EditorChrome({
   onPanelAction,
   onPanelRevert,
   onPanelSave,
+  panelState,
   onTool,
   onUndo,
   onRedo,
@@ -163,6 +165,7 @@ export function EditorChrome({
         ? createPortal(
             <DevPanelHost
               panels={manifest.editorPanels}
+              panelState={panelState}
               controls={allControls}
               doc={session.doc}
               shipped={defaults}

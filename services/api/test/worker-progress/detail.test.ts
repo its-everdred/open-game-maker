@@ -46,6 +46,7 @@ const detail = (identifier: string): TicketDetail => ({
       kind: 'video',
       mime: 'video/mp4',
       caption: '23 s cut',
+      created_at: AT,
       url: `/api/v1/tickets/${identifier}/media/m_clip?sig=1`,
     },
     { id: 'm_log', kind: 'text', url: `/api/v1/tickets/${identifier}/media/m_log?sig=1` },
@@ -110,7 +111,9 @@ async function setup(read: (id: string) => Promise<TicketDetail>) {
     ({ baseUrl: 'http://127.0.0.1:4100', ticketDetail, ticketDetailMedia }) as unknown as AiurClient;
   const { app } = await makeApp(deps);
   const get = (ticket: string, user = ids.user) =>
-    app.request(`/api/v1/games/${ids.game}/tickets/${ticket}/detail`, { headers: asUser(user) });
+    app.request(`/api/v1/games/${ids.game}/tickets/${ticket}/detail`, {
+      headers: { ...asUser(user), cookie: 'session=test' },
+    });
   return { app, deps, get, ticketDetail, ticketDetailMedia };
 }
 
@@ -131,7 +134,7 @@ describe('ticket detail route', () => {
     const response = await get('11');
     expect(response.status, await response.clone().text()).toBe(200);
     const body = (await response.json()) as Record<string, unknown> & {
-      media: { url: string; kind: string; caption: string }[];
+      media: { blobId: `sha256:${string}`; url: string; kind: string; caption: string }[];
       timeline: { kind: string; quote: string | null }[];
     };
     expect(body).toMatchObject({
@@ -142,19 +145,19 @@ describe('ticket detail route', () => {
       pr: { number: 666, state: 'merged', ci: 'passed' },
     });
     expect(body.timeline.find((entry) => entry.kind === 'creator_verdict')?.quote).toBe('trailers should loop');
-    // Only showable kinds are listed, and each is a signed blob URL, never the daemon's own address.
+    // Only showable kinds are listed, and each uses the app origin rather than the daemon's address.
     expect(body.media.map((item) => [item.kind, item.caption])).toEqual([['video', '23 s cut']]);
-    expect(body.media[0]!.url).toContain('/blobs/');
-    expect(body.media[0]!.url).not.toContain('127.0.0.1:4100');
-    // On the app's own origin, through the API's blob proxy: prod signed the blob host's tailnet address, which the
-    // browser refused from the public app, so no detail picture, clip or sound loaded (#875).
-    const signed = new URL(body.media[0]!.url);
-    expect(signed.origin).toBe(deps.config.appOrigin);
-    const served = await app.request(`${signed.pathname}${signed.search}`);
+    expect(body.media[0]).toMatchObject({ capturedAt: AT });
+    const path = `/blobs/sha256/${body.media[0]!.blobId.slice(7)}`;
+    expect(body.media[0]!.url).toBe(`https://app.example.test${path}`);
+    expect((await app.request(path)).status).toBe(401);
+    const served = await app.request(path, {
+      headers: { ...asUser(ids.user), cookie: 'session=test' },
+    });
     expect(served.status).toBe(200);
     expect(served.headers.get('content-type')).toBe('video/mp4');
     expect(ticketDetailMedia).toHaveBeenCalledWith('11', '/api/v1/tickets/11/media/m_clip?sig=1', expect.anything());
-    const hash = `sha256:${body.media[0]!.url.split('/blobs/sha256/')[1]!.split('?')[0]}` as const;
+    const hash = body.media[0]!.blobId;
     expect((await deps.blobStore.open(hash))?.ref.mime).toBe('video/mp4');
   });
 

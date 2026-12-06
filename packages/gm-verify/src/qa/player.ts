@@ -5,6 +5,7 @@ import type { Frame, Page } from 'playwright';
 import { describeStep, fill, type ExpectStep, type Step } from './journey.js';
 import { frame, isBlank, isChanged, pixelStats } from './pixels.js';
 import { redactJoinTokens } from './open.js';
+import { hostControl } from './host-control.js';
 
 const POLL_MS = 100;
 const INPUT = new Set<Step['do']>(['goto', 'click', 'tap', 'press', 'pad', 'swipe']);
@@ -63,6 +64,10 @@ export class Player {
   }
 
   private async locator(step: { text?: string; selector?: string }) {
+    if (step.selector === undefined && step.text !== undefined) {
+      const host = hostControl(this.page, fill(step.text, this.vars));
+      if (host) return host;
+    }
     const deadline = Date.now() + 30_000;
     for (;;) {
       const game = await this.hostedGameFrame(Math.max(1, deadline - Date.now()));

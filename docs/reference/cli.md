@@ -18,6 +18,8 @@ asset-reference-only ignore rules, and CI that typechecks, tests, and builds the
 gm new <game-2d|game-3d|game-multiplayer> <slug> [--family <id>] [--set <id>] [--pov <id>]
 ```
 
+`gm new --pov` accepts pack camera names (`isometric`, `top-down`, `third-person`, `first-person`) and writes the matching SDK point-of-view ID to the game lock. A generic `3d` tag defaults to `follow`; `undetermined` leaves the point of view unset.
+
 Run the command inside an initialized instance repository. It creates `games/<slug>/`, gives the game a unique
 `@game/<slug>` workspace package name, copies the scaffold-only engine template, records the creation choices in
 `gm.lock.json` and writes `AGENTS.md`. Skills are supplied by the platform to workers. It does not install
@@ -122,19 +124,46 @@ The publish host's `api.env` supplies `OGM_APP_ORIGIN` for the owner link and `O
 `OGM_PUBLISH_BUILD_TIMEOUT_MS` in that file to change the production build deadline in milliseconds; it defaults to
 1,800,000 (30 minutes). A timed-out build reports its deadline directly and is not reported as missing `dist/` output.
 
+For a review Play link, `gm qa review-play <url> --storage-state <qa-state> --json` observes the exact URL in iPhone-size WebKit for 60 seconds. It reports crashes, repeated frame navigation, and available heap and DOM image estimates; CSS, canvas and GPU image memory are not measured. A physical iPhone remains a separate check.
+
+For a dedicated non-owner QA creator, `gm qa review-e2e --creator-only` checks ticket details, review reads and decoded media,
+and `gm qa ticket-chat --creator-only` checks message delivery. Both verify the owner-only Command feed denies that
+creator and explicitly report owner verdicts unchecked; omit the flag for the full owner checks.
+
 The post-publish check runs through `ops/bin/ogm-qa-review-hook`; it also plays the published game in the production
-shell with `gm qa play-check <game id> <build id> --out <dir>` (first frame, first tap path, one input; see the ops
+shell with `gm qa play-check <game id> <build id> --out <dir>` in iPhone-size WebKit (first frame, first tap path, one input, and a 60-second crash watch; see the ops
 runbook), after `gm qa frame-check <frame url> --app <origin>...` frames that build in WebKit on every app domain and
 `gm qa cards-check [<cards.json>] --app <origin> --out <dir>` checks every games-list card's thumbnail and logo load
-and stay visible for 5 s (`--hold`; `--load` caps the wait for each, 30 s) in WebKit. Use
+and stay visible for 5 s (`--hold`; `--load` caps the wait for each, 30 s) in WebKit. The play report marks synthetic touch drags and mouse-swipe fallbacks as unchecked. Use
 `gm qa resume-check --app <origin> --out <dir>` to measure the selected game after simulated 30-second and five-minute
-background periods on phone and tablet WebKit. It uses the QA session and real network; physical iOS suspension remains unchecked.
+background periods on phone and tablet WebKit. A blank-page control below 20 fps reports an inconclusive host problem (exit 75). After a failed sample, a slow neutral rendered-page control also reports exit 75 unless a games or deploy request failed during resume (exit 1). The report identifies each control by viewport and background interval. It uses the QA session and real network; physical iOS suspension remains unchecked.
 Use `gm qa health-check <game id> <build id> --role <owner|player|family> --device <iphone|android> --out <dir>` to
-exercise the real signed-in tile-to-pause path; canvas tap steps may use normalized `@x,y` coordinates. Its JSON
-output and saved report include `missingQaInvite` when an authenticated session receives an explicit missing-grant denial;
-the matrix verifies the session's role before treating that diagnosis as a skip. See the ops
+exercise the real signed-in tile-to-pause path; canvas tap steps may use normalized `@x,y` coordinates.
+The iPhone profile uses an emulated DPR of 1 to avoid software WebKit starvation; the report's
+`emulatedDeviceScaleFactor` records the configured value. Verify native-DPR rendering on a physical iPhone separately.
+Tap paths in
+play-check and playtest also accept `host:confirm` and `host:cancel` for the shell's confirm and back controls. In
+`gm qa drive`, use the same values as the `text` of a tap step. Health-check's JSON output and saved report include
+`missingQaInvite` when an authenticated session receives an explicit missing-grant denial;
+the matrix verifies the session's role before treating that diagnosis as a skip. The saved report records
+`observedBuildMatches` when, after a load signal, a visible iframe's URL identifies a build on the configured games host,
+even if readiness fails. The report records `observedBuild` only when the last sampled URL matches the supplied build ID;
+an unknown or mismatched frame does not establish the actual build. Neither field proves the build rendered.
+It also records `frameControl` measurements and, after a load signal, the last `frameReadiness` sample: iframe visibility,
+visible canvas count, loading-layer visibility, and luminance spreads for up to eight canvases. A null visibility
+value means it could not be checked; a null spread means the canvas measurement was unavailable. `captureErrors`
+classifies each attempted screenshot as `timeout`, `other`, or null for success, without storing exception text. A missing sample
+means no readiness sample was taken. After the first screenshot timeout, `concurrentFrames` records separate bounded
+neutral and game-frame callback counts, actual durations, wall-clock sample intervals and visibility. `captureIntervals`
+contains up to 4,096 screenshot attempt intervals, preserving the earliest and latest halves if the limit is reached. Compare counts only when both samples and a relevant
+capture attempt share a common time interval and both pages are visible. The game sample also counts rectangle changes
+without storing coordinates. A geometry count is null with fewer than two callbacks. A hidden page, unavailable setup,
+or a timed-out sample cannot establish a scheduling comparison. A failed blank or rendered control, or one below 20 fps, returns exit 75 for an
+inconclusive host check; an independently observed game failure still returns exit 1. Taps wait for animation frames
+in the game, so after a tap timeout with healthy controls the check counts the game frame's callbacks over 3 s
+(`gameFrames`); fewer than 10 also returns exit 75, and an unavailable sample leaves the failure. See the ops
 runbook for session provisioning and the hourly matrix.
-`gm qa catalogue-check [--app <origin>]` checks each catalogue tab and plays every listed audio item in WebKit
+`gm qa catalogue-check [--app <origin>]` checks each catalogue tab and samples audio playback in WebKit, including items changed since the last successful audit,
 using the QA session. The post-deploy review hook queues it after catalogue changes on the configured app origin.
 For review reconciliation, use
 `gm qa publish-review-check <slug> <build-id>`; `gm qa publish-review-check --all` lists any published builds still
@@ -161,6 +190,7 @@ gm check static [--json]
 gm check hooks [--json]
 gm check controls [--json]
 gm check images [--json]
+gm check manifests [--json]
 gm check audio --file <audio-file> [--json]
 gm images compose
 gm images record <composite> --from <image-record.json>
@@ -170,6 +200,9 @@ gm run [--verify-source] [--frame host|app|bare] [--viewport touch|all|<one>] [-
 gm sim <game dir> [--scenario <name>] [--seconds 60] [--seed <n>] [--probe <name,...>] [--inputs <script.json>] [--dist <dir>] [--out <dir>]
 gm qa playtest <game dir> [--all-modes | --mode <id> | --scenario <name>] [--probe feel] [--seconds 15] [--seed 1]
 gm qa drive --journey <file> [--app <play url> [--save-round-trip]] [--url <build>]
+gm design parity --game <slug> --screen <id> [--build <id> | --dist <dir>] [--sizes 390x844,844x390] [--out <dir>]
+gm design gate <ticket> [--repo <owner/name>] [--issue <issue.json>]
+gm design changed <base>
 gm look sheet <screen> --still <png> [--target <png>]
 gm look check [--changed [<base>] | --all] [--screen <id> ...] [--phase mock|prototype|build|polish] [--json]
 gm look readability <image>
@@ -241,10 +274,13 @@ description and reports whether it was declared; a remote API without the source
 Publishing validates the built manifest. Check the description at the
 narrowest phone width as well: character count alone cannot guarantee a two-line fit.
 
+`gm check manifests` parses, offline, every asset manifest `gm publish` stages (`assets.lock.json`,
+`loading-assets.json`, `host-media/assets.lock.json`) with the publish schema and fails with the publish error text
+(`cannot stage game assets: ...`); `gm check assets`, and so `gm check`, runs the same check.
+
 `gm check images` validates creator-visible image slots against `@ogm/contracts`; `gm check` runs the same check for
 games with a manifest. It checks required viewport variants, display aspect ratios, layered safe areas, and phone text
-size and contrast. Legacy `loading.portrait` and `loading.landscape` keep their existing 9:16 and 16:9 source checks;
-when either is shipped, also declare a complete `images.loading` viewport set. Games without shipped thumbnail, logo,
+size and contrast. `loading.landscape` must be a PNG; `loading.portrait` is optional. A missing or mismatched portrait is contained over a blurred fill. When a portrait is supplied, also declare a complete `images.loading` viewport set. Games without shipped thumbnail, logo,
 loading art, or `images` slots pass without image checks.
 
 `gm images compose` renders every layered image slot into its declared viewport variants. It writes 2x PNGs under
@@ -360,10 +396,23 @@ Add `--out <new-sheet.png>` for reference, warped render and 50% overlay side by
 magenta in the render panel. The command refuses to overwrite an existing file. The sheet is a ground-plane
 diagnostic, so elevated objects may not align.
 
+`gm design spec <image> [--out <new-directory>]` measures colour regions, edges and a palette, then asks the local look
+broker to name visible screen parts and estimate text styling. It writes `spec.json` and an editable `index.html`
+artboard with `data-part` boxes. Illustrated elements include `data-asset-needed` descriptions for finding real pack
+assets and a replaceable `stand-ins/<part>.png` cut from the image (scene-sized art only as a coarse colour field), so the
+artboard can be compared with the image before those assets are chosen. The result is a starting point: render it, compare
+it with the image (`gm look score <render> <image>`) and refine it before it becomes a screen's `source`, after which
+`gm design parity` compares it with the live game. The
+output directory (default `design-spec`) must not exist.
+
 `gm sprite check <sheet.png> --rows <n> --cols <n> [--palette <file>] [--out <directory>]` runs sheet boundary/spill
 checks, pixel-art QA and the SmallScaleInt crispness metric. It writes the sheet-QC report and image, pixel-QA report
 and review sheet under the output directory. A failing check returns exit 1; inspect the review sheet before accepting
 the animation because the metrics do not assess readability or motion quality. The output directory must not exist.
+
+`gm design parity` compares a screen's approved mock, HTML design source, and game at matching WebKit viewport sizes. Record `target`, `source`, and an optional `scenario` under the screen in `review/decisions.json`, mark the design's parts with unique `data-part` names, and expose matching game-frame CSS bounds with `reportParts` from the SDK. A screen the host draws outside the game frame, such as the pause menu a game opens with `host.pause`, records `"host": "pause"` instead: the command opens the build in the real app, presses Menu and reads the shell's pause-menu parts (`panel`, `resume`, `restart`, `sound`); the shell has no `change-mode`, `music` or `haptics` control on that page, so those design parts report as missing. The command writes labelled sheets and `parity.json` under `look/parity/<screen>/`; `--out` also copies them to the requested directory. A part may differ by at most 2 CSS pixels; image scores require SSIM of at least 0.99 and mean per-channel colour difference at most 3. A screen with a source fails `gm look check` without a passing report for the current clean Git head and unchanged design assets. Artboards can load workspace files and `assets-local`; external requests are blocked. Published capture checks the build's source revision using the configured app origin and signed-in QA storage. For a local dist, the command rebuilds from an isolated source archive using offline dependencies and requires matching build bytes; unverifiable evidence fails.
+
+`gm design gate <ticket>` is the dispatch half of the mock-to-prototype gates. A ticket labelled `design:approved`, or a `role:ui` or `role:design` ticket at `phase:build` or `phase:polish`, passes only with a `Design:` line and a named exported source (`games/<slug>/design/<screen>/...` or `docs/design/<feature>/...`) that exists, non-empty, in the current repository; otherwise it exits 1 with the reason. Every other ticket exits 0 as not gated. `--issue` reads `{labels, body}` from a file instead of `gh`. `gm design changed <base>` prints `<game> <screen>` for each screen with a `source` in `review/decisions.json` that the change since `<base>` touches: its decisions entry, target or design export directory changed, or a changed game file has the screen's name as a directory or file stem. Open-Games CI runs `gm design parity` for exactly those screens.
 
 `gm look score <target.png> <candidate.png>` compares images locally and prints JSON. It writes `look-score.png` (or
 `--out <path>`) with target, candidate, difference heatmap and 50% overlay, plus a provenance sidecar. The crop applied to both inputs
@@ -493,11 +542,11 @@ an unknown topic exits 2 with a list hint. Pattern retrieval is offline and neve
 ```text
 gm chat post --job <id> --text "<one line>" [--image <png>]
 gm chat post --job <id> --text "<one line>" --clip <mp4> --poster <png>
-gm command request [--job <id>] --question "<question>" --option <id>=<label> --option <id>=<label> [--choice-kind media|gameplay|rules|feel|controls|confirmation|verdict] [--play-link <published-build-url>] [--media <id>=<chat-message-id> | --audio <id>=<workspace-file> | --preview <id>=<workspace-png>] [--playable <id>=<scenario query>] [--seconds <id>=<n>] [--lead-in <id>=<move>] [--branch <name>] [--provenance <id>=<json|@file>] [--recommend <id>] [--key <decision-key>] [--blocking]
+gm command request [--job <id>] --question "<question>" --option <id>=<label> --option <id>=<label> [--choice-kind media|gameplay|rules|feel|controls|confirmation|verdict] [--play-link <published-build-url>] [--parity <parity.json>] [--media <id>=<chat-message-id> | --audio <id>=<workspace-file> | --preview <id>=<workspace-png>] [--playable <id>=<scenario query>] [--seconds <id>=<n>] [--lead-in <id>=<move>] [--branch <name>] [--provenance <id>=<json|@file>] [--recommend <id>] [--key <decision-key>] [--blocking]
 gm command wait <command-id|decision-id> [--timeout <seconds>]
 ```
 
-Gameplay, rules, feel and controls choices require `--play-link` with an HTTPS published-build URL (`/play/<slug>`, `/live/<slug>/<ticket>`, or `/g/<game>?build=<id>`) and gameplay choices also require `--playable` for every option. If no build is playable yet, ship the recommendation before raising the review.
+Gameplay, rules, feel and controls choices require `--play-link` with an HTTPS published-build URL (`/play/<slug>`, `/live/<slug>/<ticket>`, or `/g/<game>?build=<id>`) and gameplay choices also require `--playable` for every option. If no build is playable yet, ship the recommendation before raising the review. A game UI round on a screen with an approved mock or design source passes `--parity` with the `parity.json` from `gm design parity` for the published build; the review page holds the round back without a passing report.
 
 `gm chat post` copies media into `.gm/outbox/media/` and prints the chat message id. `gm command request` requires
 an image, audio, or video attachment for each option, then prints

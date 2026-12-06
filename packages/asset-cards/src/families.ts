@@ -56,6 +56,7 @@ export type StyleSet = {
   traits: StyleSetTraits;
   packs: StyleSetPack[];
   previews?: StyleSetPreviews;
+  showcase_pack?: string;
 };
 
 export type StyleFamily = {
@@ -90,13 +91,14 @@ export type StyleFamilyApi = {
     requiresPrivateRepository: boolean;
     packs: (CatalogPackApi & { tags: PackUseTag[]; compatibleWith: string[] })[];
     showcase?: StyleShowcase;
+    showcasePack?: string;
   }[];
 };
 
 export type CatalogPackApi = {
   id: string;
   name: string;
-  thumbnailUrl: string | null;
+  thumbnailId: string | null;
   aiGenerated: boolean;
   cameras?: string[];
   settings?: string[];
@@ -144,22 +146,28 @@ const styleSetPreviewsSchema = z
       ctx.addIssue({ code: 'custom', message: 'set still and loop previews must name the same worlds' });
   });
 
-const styleSetSchema = z.strictObject({
-  id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
-  label: z.string().min(1),
-  picker_families: z.array(z.enum(STYLE_FAMILY_IDS)).min(1).optional(),
-  vendors: z.array(z.string().min(1)).min(1),
-  traits: styleSetTraitsSchema,
-  packs: z
-    .array(
-      z.strictObject({
-        id: z.string().min(1),
-        compatible_with: z.array(z.string().min(1)).min(1).optional(),
-      }),
-    )
-    .min(1),
-  previews: styleSetPreviewsSchema.optional(),
-});
+const styleSetSchema = z
+  .strictObject({
+    id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+    label: z.string().min(1),
+    picker_families: z.array(z.enum(STYLE_FAMILY_IDS)).min(1).optional(),
+    vendors: z.array(z.string().min(1)).min(1),
+    traits: styleSetTraitsSchema,
+    packs: z
+      .array(
+        z.strictObject({
+          id: z.string().min(1),
+          compatible_with: z.array(z.string().min(1)).min(1).optional(),
+        }),
+      )
+      .min(1),
+    previews: styleSetPreviewsSchema.optional(),
+    showcase_pack: z.string().min(1).optional(),
+  })
+  .refine((set) => !set.showcase_pack || set.packs.some((pack) => pack.id === set.showcase_pack), {
+    message: 'showcase pack must belong to the set',
+    path: ['showcase_pack'],
+  });
 
 /** C2 §2: a family is offered at creation only when it has characters, environment and props. */
 export const StyleFamilySchema = z

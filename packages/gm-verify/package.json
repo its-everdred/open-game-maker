@@ -23,6 +23,7 @@
     },
     "./app-capture": "./dist/app-capture/runner.js",
     "./app-capture/playtest": "./dist/app-capture/playtest.js",
+    "./app-capture/host-pause": "./dist/app-capture/host-pause.js",
     "./schemas/*": "./schemas/*"
   },
   "scripts": {
@@ -41,6 +42,7 @@
     "scenario": "pnpm --filter @ogm/contracts --filter @ogm/config --filter @ogm/room-protocol --filter @ogm/iframe-bridge --filter @gm/host --filter @ogm/design-log --filter @gm/sdk --filter @ogm/rooms build && pnpm build && node scenarios/scenario.ts"
   },
   "dependencies": {
+    "@gm/host": "workspace:*",
     "@ogm/contracts": "workspace:*",
     "playwright": "1.64.1",
     "typescript": "6.0.3",
@@ -48,7 +50,6 @@
   },
   "devDependencies": {
     "@colyseus/sdk": "0.18.9",
-    "@gm/host": "workspace:*",
     "@ogm/config": "workspace:*",
     "@ogm/design-log": "workspace:*",
     "@ogm/room-protocol": "workspace:*",

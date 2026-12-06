@@ -10,7 +10,7 @@ sees, and how to tell it works. Unknowns go in "Open questions and defaults", ne
 - Pitch (one sentence):
 - Player fantasy (what it feels like to play):
 - Creation choices: genre [...], vibe [...], style family / set, world [...], players (solo | multiplayer N),
-  point of view (side | topdown | iso | follow | orbit | fps)
+  camera (style source pack tag, or undetermined); game lock point of view (side | topdown | iso | follow | orbit | fps | fixed)
 
 ## 2. Goals and non-goals
 - Goals (3–6):

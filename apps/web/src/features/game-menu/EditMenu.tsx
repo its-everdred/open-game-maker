@@ -404,6 +404,12 @@ export function EditMenu({
                 </button>
               ) : null}
               {gamePath && canCreate ? (
+                <Link className="game-menu-mi" to={`/all/activity?game=${gamePath.slice(3)}`} onClick={onClose}>
+                  <Icon name="activity" />
+                  All activity
+                </Link>
+              ) : null}
+              {gamePath && canCreate ? (
                 <>
                   <Link className="game-menu-mi" to={`${gamePath}/releases?action=rollback`} onClick={onClose}>
                     <Icon name="rollback" />
@@ -433,6 +439,7 @@ export function EditMenu({
       </GlassSheet>
       {review ? (
         <ReviewInbox
+          creatorId={creatorId}
           workers={inbox.workers}
           reviews={inbox.reviews}
           commands={inbox.commands}

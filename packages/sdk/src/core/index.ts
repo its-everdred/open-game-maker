@@ -15,4 +15,6 @@ export {
   type RuntimeInputOptions,
 } from './runtime.js';
 export { reportUiSprites, type UiSpriteBounds } from './ui-sprites.js';
+export { reportParts, type PartBounds, type PartMap } from './parts.js';
 export { createPool, type Pool, type PoolOptions } from './pool.js';
+export { fitIntegerPixels } from './integer-pixels.js';

@@ -12,9 +12,15 @@ export function inventoryPath(cwd: string): { file: string; slug: string } {
   return { file: inventoryFile(root, slug), slug };
 }
 
+/** A game's inventory paths relative to the instance root, in resolution order: game-local first, then the root. */
+export function inventoryCandidates(slug: string): [string, string] {
+  return [`games/${slug}/docs/decisions.json`, `docs/${slug}/decisions.json`];
+}
+
+/** The one rule every reader uses (skills/gm-core/references/decision-inventory.md); the root path when neither exists. */
 export function inventoryFile(root: string, slug: string): string {
-  const local = join(root, 'games', slug, 'docs', 'decisions.json');
-  return existsSync(local) ? local : join(root, 'docs', slug, 'decisions.json');
+  const [local, shared] = inventoryCandidates(slug).map((path) => join(root, path)) as [string, string];
+  return existsSync(local) ? local : shared;
 }
 
 export function readInventory(file: string): Inventory {

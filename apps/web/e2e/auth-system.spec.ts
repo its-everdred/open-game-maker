@@ -282,7 +282,12 @@ for (const viewport of [
           globalThis.fetch = async (input, init) => {
             const target = new URL(input instanceof Request ? input.url : input.toString());
             if (target.origin === new URL(page.url()).origin && target.pathname === '/') {
-              await new Promise((resolve) => setTimeout(resolve, 6_000));
+              const signal = init?.signal;
+              if (!signal) throw new Error('shell fetch must have a timeout signal');
+              await new Promise<never>((_resolve, reject) => {
+                if (signal.aborted) reject(signal.reason);
+                else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+              });
             }
             return originalFetch(input, init);
           };
@@ -464,7 +469,7 @@ for (const viewport of [
       system.seedChat();
       system.exhaustWeeklyJobs();
       await page.goto('/settings', { waitUntil: 'domcontentloaded' });
-      await page.getByRole('link', { name: 'Minerals and Gas' }).tap();
+      await page.getByRole('region', { name: 'Resources' }).getByRole('link').tap();
       await expect(page.getByRole('heading', { name: /Minerals and Gas:/ })).toBeVisible();
       await expect(page.getByText('Interim edit limit', { exact: true })).toBeVisible();
       await expect(page.getByText(/0 of 0 left.*resets/)).toHaveCount(2);
@@ -816,6 +821,17 @@ for (const viewport of [
         },
       );
       await page.goto(`/g/${game.gameId}?mode=edit&test`, { waitUntil: 'domcontentloaded' });
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              () =>
+                (window as TestWindow & { __ogmHost?: { game?: { bridgeState?: string } } }).__ogmHost?.game
+                  ?.bridgeState,
+            ),
+          { timeout: 120_000 },
+        )
+        .toBe('ready');
       await expect(page.getByLabel('Game editor')).toBeVisible({ timeout: 120_000 });
       const gameFrame = () =>
         page

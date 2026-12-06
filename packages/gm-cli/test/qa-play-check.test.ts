@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bootDeadlineFailure,
   changedShare,
+  drawnArea,
   expectsHostStick,
   firstTapPath,
   hasTapPath,
@@ -11,7 +12,11 @@ import {
   gameApiAnswer,
   judgePlay,
   moveKey,
+  requiredReplayFailure,
+  settledBaseline,
   startsInPlay,
+  tapErrorTail,
+  tapStateLine,
   updatePlayState,
   type PlayObservation,
   type PlayTraceEntry,
@@ -43,6 +48,17 @@ function played(overrides: Partial<PlayObservation> = {}): PlayObservation {
 }
 
 describe('qa play-check verdict', () => {
+  it('requires a matching keyframe when replay verification is requested', () => {
+    expect(requiredReplayFailure(undefined, true)).toBe('required replay capture is unavailable');
+    expect(requiredReplayFailure({ skipped: 'game did not declare deterministic replay support' }, true)).toBe(
+      'required replay was skipped: game did not declare deterministic replay support',
+    );
+    expect(requiredReplayFailure({ matched: 0, checked: 0 }, true)).toBe('required replay checked no keyframes');
+    expect(requiredReplayFailure({ matched: 1, checked: 2 }, true)).toBe('required replay matched 1/2 keyframes');
+    expect(requiredReplayFailure({ matched: 1, checked: 1 }, true)).toBeUndefined();
+    expect(requiredReplayFailure({ skipped: 'unsupported' }, false)).toBeUndefined();
+  });
+
   it('preserves observed bridge errors if the browser stops answering', () => {
     const observation = played({ bridgeState: 'error', trace: booted });
     expect(updatePlayState(observation, null)).toBe(false);
@@ -56,6 +72,12 @@ describe('qa play-check verdict', () => {
   });
   it('passes a game that reached its first frame, took its tap path and answered one input', () => {
     expect(judgePlay(played())).toEqual({ failures: [], unchecked: [] });
+  });
+
+  it('does not claim touch dragging was exercised by a mouse fallback', () => {
+    expect(judgePlay(played({ input: 'swipe', mouseSwipe: true })).unchecked).toContain(
+      'touch drag was not exercised; the canvas swipe used a mouse',
+    );
   });
 
   /* #1252: the shell dropped `ready` over the manifest's `/a/` logo; the bridge timed out and the shell said Try again. */
@@ -99,6 +121,60 @@ describe('qa play-check verdict', () => {
     const stuck = judgePlay(played({ bridgeState: 'error', tryAgain: true, bootMs: null }));
     expect(stuck.failures).toEqual(['bridge error', 'the shell shows Try again', expect.stringMatching(/in time/u)]);
     expect(judgePlay(played({ bootMs: 52_000 })).failures).toEqual([]);
+  });
+
+  it('keeps the reason a tap timed out in the report and its failure line', () => {
+    const error = Object.assign(
+      new Error(
+        [
+          'locator.tap: Timeout 30000ms exceeded.',
+          'Call log:',
+          "  - waiting for frameLocator('.game-frame iframe').getByText('Endless', { exact: true })",
+          '    - locator resolved to <span>Endless</span>',
+          '  - attempting tap action',
+          '    2 x waiting for element to be visible, enabled and stable',
+          '      - element is not stable',
+          '    - retrying tap action',
+          '      - waiting 500ms',
+          '  - <div class="veil"></div> intercepts pointer events',
+          '  - retrying tap action',
+          '    - waiting 500ms',
+        ].join('\n'),
+      ),
+      { name: 'TimeoutError' },
+    );
+    const tapError = tapErrorTail(error.message);
+    expect(tapError).toContain('element is not stable');
+    expect(tapError).not.toContain('Timeout 30000ms');
+    expect(tapErrorTail(`Call log:\n${'x'.repeat(900)}`)).toHaveLength(600);
+    const blocked = {
+      tapFailed: 'Endless',
+      tapError,
+      frameStddev: null,
+      idleChange: null,
+      inputChange: null,
+      input: null,
+    };
+    expect(judgePlay(played(blocked)).failures).toEqual([
+      'could not tap "Endless" (<div class="veil"></div> intercepts pointer events)',
+    ]);
+  });
+
+  it('names the blocker when a tap times out mid-retry', () => {
+    const log = [
+      '  - element is not stable',
+      '  - retrying tap action',
+      '    - waiting 100ms',
+      '    - waiting for element to be visible, enabled and stable',
+      '    - element is visible, enabled and stable',
+      '    - scrolling into view if needed',
+      '    - done scrolling',
+    ].join('\n');
+    expect(tapStateLine(log)).toBe('element is not stable');
+    expect(tapStateLine('  - waiting for element to be visible, enabled and stable')).toBe(
+      'waiting for element to be visible, enabled and stable',
+    );
+    expect(tapStateLine(undefined)).toBeUndefined();
   });
 
   it('fails a frame that stays blank, a tap that never appears, and an input that changes nothing', () => {
@@ -184,11 +260,9 @@ describe('qa play-check verdict', () => {
 
 describe('qa play-check manifest', () => {
   it("takes the first mode's tap path, then the play area's", () => {
-    expect(firstTapPath({ modes: [{ tap: 'Play > Continue>Start' }], playArea: { tap: 'Play' } })).toEqual([
-      'Play',
-      'Continue',
-      'Start',
-    ]);
+    expect(firstTapPath({ modes: [{ id: 'first', tap: 'Play > Continue>Start' }], playArea: { tap: 'Play' } })).toEqual(
+      ['Play', 'Continue', 'Start'],
+    );
     expect(firstTapPath({ playArea: { tap: 'Play>Endless>Blobs>Play' } })).toEqual([
       'Play',
       'Endless',
@@ -196,6 +270,21 @@ describe('qa play-check manifest', () => {
       'Play',
     ]);
     expect(firstTapPath({ playArea: false })).toEqual([]);
+  });
+
+  it('selects a requested mode tap path rather than the first mode', () => {
+    expect(
+      firstTapPath(
+        {
+          modes: [
+            { id: 'endless', tap: 'Play>Endless' },
+            { id: 'versus', tap: 'Play>Versus CPU' },
+          ],
+        },
+        'versus',
+      ),
+    ).toEqual(['Play', 'Versus CPU']);
+    expect(firstTapPath({ modes: [{ id: 'endless', tap: 'Play>Endless' }] }, 'missing')).toEqual([]);
   });
 
   /* Restorebound declares a move stick but draws its own touch controls: no host stick is owed to it. */
@@ -274,5 +363,108 @@ describe('qa play-check frames', () => {
     const before = await split('#000000', '#000000');
     expect(await changedShare(before, before)).toBe(0);
     expect(await changedShare(before, await split('#000000', '#ffffff'))).toBeCloseTo(0.5, 1);
+  });
+
+  /* Goblin Cellar: the loading screen was still up for the first shot and gave way to the dungeon during the wait (#2036). */
+  describe('a loading screen that clears during the idle wait', () => {
+    it('waits for the game frame before taking the idle baseline', async () => {
+      const loading = await split('#000000', '#000000');
+      const dungeon = await split('#6b4f3a', '#e8c170');
+      const shots = [loading, dungeon, dungeon];
+      const baseline = await settledBaseline(
+        async () => shots.shift() ?? dungeon,
+        async () => undefined,
+        [],
+      );
+      expect(baseline.before).toBe(dungeon);
+      expect(baseline.idleChange).toBe(0);
+      expect(baseline.settled).toBe(true);
+    });
+
+    it('reports a frame that never settles as inconclusive, not a movement failure', async () => {
+      const frames = [await split('#000000', '#ffffff'), await split('#ffffff', '#000000')];
+      let index = 0;
+      const baseline = await settledBaseline(
+        async () => frames[index++ % 2]!,
+        async () => undefined,
+        [],
+        { tries: 3 },
+      );
+      expect(index).toBe(4);
+      expect(baseline.settled).toBe(false);
+      const verdict = judgePlay(
+        played({ idleChange: baseline.idleChange, inputChange: baseline.idleChange, unsettled: !baseline.settled }),
+      );
+      expect(verdict.failures).toEqual([
+        'inconclusive: the frame never settled before the input, so movement was not judged (idle 100%, input 100%)',
+      ]);
+      // Movement measured over an unsettled frame still passes.
+      expect(judgePlay(played({ idleChange: 0.3, inputChange: 0.6, unsettled: true })).failures).toEqual([]);
+    });
+  });
+
+  /* RestoreBound on a 390x844 phone: the game draws a 390x290 band, the rest is black letterbox (#1966). */
+  describe('a letterboxed portrait game', () => {
+    const band = { top: 277, height: 290 };
+    const stick = { left: 40, top: 680, size: 120 };
+    const frame = (heroLeft: number, knobLeft: number) =>
+      sharp({ create: { width: 390, height: 844, channels: 3, background: '#000000' } })
+        .composite([
+          // The bedroom: a striped floor, so the band is not flat.
+          ...Array.from({ length: 10 }, (_, row) => ({
+            input: {
+              create: { width: 390, height: 29, channels: 3 as const, background: row % 2 ? '#6b4f3a' : '#7d5f47' },
+            },
+            left: 0,
+            top: band.top + row * 29,
+          })),
+          {
+            input: { create: { width: 48, height: 48, channels: 3 as const, background: '#e8c170' } },
+            left: heroLeft,
+            top: 400,
+          },
+          {
+            input: { create: { width: stick.size, height: stick.size, channels: 3 as const, background: '#3a3a3a' } },
+            left: stick.left,
+            top: stick.top,
+          },
+          {
+            input: { create: { width: 40, height: 40, channels: 3 as const, background: '#d0d0d0' } },
+            left: knobLeft,
+            top: stick.top + 40,
+          },
+        ])
+        .png()
+        .toBuffer();
+    const exclude = [
+      { left: stick.left / 390, top: stick.top / 844, width: stick.size / 390, height: stick.size / 844 },
+    ];
+
+    it('finds the band the game draws in, ignoring the stick', async () => {
+      const area = await drawnArea(await frame(100, stick.left + 40), exclude);
+      // A band edge partly covers one thumbnail cell (844 / 96 px) at each end.
+      expect(Math.abs(area.top * 844 - band.top)).toBeLessThanOrEqual(844 / 96);
+      expect(Math.abs(area.height * 844 - band.height)).toBeLessThanOrEqual((2 * 844) / 96);
+      expect(area.width).toBe(1);
+    });
+
+    it('passes a small hero step and still fails an unchanged frame', async () => {
+      const idle = await frame(100, stick.left + 40);
+      const moved = await frame(132, stick.left + 40);
+      const idleChange = await changedShare(idle, idle, exclude);
+      // Over the whole viewport the hero's step alone stays under the bar.
+      expect(await changedShare(idle, moved)).toBeLessThan(0.02);
+      expect(judgePlay(played({ idleChange, inputChange: await changedShare(idle, moved, exclude) })).failures).toEqual(
+        [],
+      );
+      expect(judgePlay(played({ idleChange, inputChange: await changedShare(idle, idle, exclude) })).failures).toEqual([
+        'one stick did not change the frame (idle 0%, input 0%)',
+      ]);
+    });
+
+    it('does not count the stick moving on its own', async () => {
+      const idle = await frame(100, stick.left + 40);
+      expect(await changedShare(idle, await frame(100, stick.left + 70), exclude)).toBe(0);
+    });
   });
 });

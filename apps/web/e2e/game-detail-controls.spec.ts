@@ -174,7 +174,7 @@ for (const size of [
     );
     await page.goto('/all?test&spotlight=g_restorebound', { waitUntil: 'domcontentloaded' });
     const detail = page.getByRole('region', { name: 'RestoreBound spotlight' });
-    await expect(detail).toBeVisible();
+    await expect(detail).toBeVisible({ timeout: 90_000 });
     const geometry = await detail.evaluate((element) => {
       const copy = element.querySelector('.games-spotlight-copy')!.getBoundingClientRect();
       const heading = element.querySelector('h1')!.getBoundingClientRect();

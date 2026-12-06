@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
 
-import { loadIndex } from '@ogm/asset-cards';
+import { buildPackIndex, packOf } from '@ogm/asset-cards';
 import { tierSchema, type Tier } from '@ogm/contracts';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
@@ -159,8 +159,11 @@ export const command: GmCommand = {
     const checkCode = await runAssetCheck(ctx);
     if (checkCode !== EXIT.ok) return checkCode;
 
-    const collections = lock.assets.some((entry) => entrySource(entry) === 'library')
-      ? (await loadIndex(requireAssetsRoot(ctx))).collections
+    const libraryPacks = lock.assets
+      .filter((entry) => entrySource(entry) === 'library')
+      .map((entry) => packOf(entry.id) ?? '');
+    const collections = libraryPacks.length
+      ? (await buildPackIndex(requireAssetsRoot(ctx), libraryPacks)).collections
       : {};
     const env = ctx.env ?? {};
     const cacheDir = useCache ? await assetCacheDir(ctx.cwd, env, ctx.home) : null;

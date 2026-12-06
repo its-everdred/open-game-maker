@@ -9,12 +9,11 @@ import {
   familyFor,
   formatRow,
   isAtlasSpriteId,
-  loadCatalog,
   loadIndex,
   packOf,
   search,
   searchAtlas,
-  searchCatalogPage,
+  searchCatalogue,
   setFor,
   type CatalogKind,
   type CatalogRightsFilter,
@@ -25,6 +24,14 @@ import { CARD_KIND_ALIASES, CATALOG_FILTER_FLAGS, FILTER_FLAGS, toQuery } from '
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
 import { allowlistPath, readSelection } from '../../assets-allowlist.js';
+
+/** Packs listed in catalog.json; zero (or no file) keeps the card search, as before. */
+function catalogPackCount(root: string): number {
+  const file = join(root, 'catalog.json');
+  if (!existsSync(file)) return 0;
+  const parsed = JSON.parse(readFileSync(file, 'utf8')) as { packs?: unknown };
+  return Array.isArray(parsed.packs) ? parsed.packs.length : 0;
+}
 
 /** The game's style family and compatibility sets inferred from `./assets.lock.json`. */
 function lockContext(cwd: string): { family: string; sets: string[]; packs: string[] } | undefined {
@@ -75,7 +82,6 @@ export const command: GmCommand = {
   },
   async run(ctx, args, flags) {
     const assetsRoot = requireAssetsRoot(ctx);
-    const index = await loadIndex(assetsRoot);
     const file = flags.allowed === true ? allowlistPath(ctx.cwd) : undefined;
     const snapshot = file ? readSelection(file) : undefined;
     const list = snapshot?.list;
@@ -115,9 +121,6 @@ export const command: GmCommand = {
       q.gameSets = undefined;
       q.gamePacks = undefined;
     }
-    if (q.sameRigAs && !index.cards.some((card) => card.id === q.sameRigAs)) {
-      throw new UsageError(`unknown card id "${q.sameRigAs}"`, 'gm assets search <words> to find an id');
-    }
     if (leaves) ctx.emit('assets.family_exception', { family: gameFamily, reason, query: args.join(' ') });
     // The catalogue and CLI share one index and ordering; a game lock is a filter on those results.
     // Only the specialist card filters keep the card search below.
@@ -145,37 +148,35 @@ export const command: GmCommand = {
       ...(typeof flags.rights === 'string' ? { rightsFilter: flags.rights as CatalogRightsFilter } : {}),
       ...(flags['ai-generated'] === true ? { aiGenerated: true } : q.excludeAiGenerated ? { aiGenerated: false } : {}),
     };
-    if (catalogQuery && existsSync(join(assetsRoot, 'catalog.json'))) {
-      const catalogue = await loadCatalog(assetsRoot, index);
-      if (catalogue.catalogPackCount) {
-        const query = {
-          words: args.join(' '),
-          kind: q.kind as CatalogKind | undefined,
-          use: allUses ? undefined : q.use,
-          ...catalogueFilters,
-          gameFamily: q.gameFamily,
-          gameSets: q.gameSets,
-          gamePacks: q.gamePacks,
-          allowedIds: allowed ? [...allowed].sort() : undefined,
-          allowedPacks: allowed ? [...allowedPacks].sort() : undefined,
-          excludedIds: allowed ? [...excluded].sort() : undefined,
-        };
-        const hits = searchCatalogPage(catalogue, query, ctx.limit, undefined, false).assets;
-        const byId = new Map(index.cards.map((card) => [card.id, card]));
-        for (const hit of hits) {
-          const card = byId.get(hit.id) ?? cardById(assetsRoot, index, hit.id);
-          if (ctx.json) printJson(ctx, card ?? hit);
-          else
-            ctx.out(
-              card
-                ? formatRow(card)
-                : `${hit.id}  ${hit.kind}  ${hit.title}${hit.aiGenerated ? '  [AI-generated]' : ''}`,
-            );
-        }
-        if (!hits.length && !ctx.json) ctx.err('no hits. Try: fewer words, --include-draft, or gm assets facets');
-        ctx.emit('assets.search', { args, flags: { ...flags, help: undefined }, hits: hits.length });
-        return EXIT.ok;
+    if (catalogQuery && catalogPackCount(assetsRoot)) {
+      const query = {
+        words: args.join(' '),
+        kind: q.kind as CatalogKind | undefined,
+        use: allUses ? undefined : q.use,
+        ...catalogueFilters,
+        gameFamily: q.gameFamily,
+        gameSets: q.gameSets,
+        gamePacks: q.gamePacks,
+        allowedIds: allowed ? [...allowed].sort() : undefined,
+        allowedPacks: allowed ? [...allowedPacks].sort() : undefined,
+        excludedIds: allowed ? [...excluded].sort() : undefined,
+      };
+      // A persisted snapshot: rebuilding the full projection per call took a minute on the real library (#1771).
+      const hits = await searchCatalogue(assetsRoot, query, ctx.limit);
+      for (const { asset: hit, card } of hits) {
+        if (ctx.json) printJson(ctx, card ?? hit);
+        else
+          ctx.out(
+            card ? formatRow(card) : `${hit.id}  ${hit.kind}  ${hit.title}${hit.aiGenerated ? '  [AI-generated]' : ''}`,
+          );
       }
+      if (!hits.length && !ctx.json) ctx.err('no hits. Try: fewer words, --include-draft, or gm assets facets');
+      ctx.emit('assets.search', { args, flags: { ...flags, help: undefined }, hits: hits.length });
+      return EXIT.ok;
+    }
+    const index = await loadIndex(assetsRoot);
+    if (q.sameRigAs && !index.cards.some((card) => card.id === q.sameRigAs)) {
+      throw new UsageError(`unknown card id "${q.sameRigAs}"`, 'gm assets search <words> to find an id');
     }
     if (flags.rights)
       throw new UsageError('--rights requires an ordinary catalogue search', 'gm assets search --rights cc0');

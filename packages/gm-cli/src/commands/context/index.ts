@@ -6,6 +6,7 @@ import { join, relative, resolve } from 'node:path';
 import { CommandError, EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
 import { printJson } from '../../context.js';
 import { workspaceRoot } from '../../outbox.js';
+import { inventoryFile } from '../../decision-inventory.js';
 import {
   belongsTo,
   candidates,
@@ -227,7 +228,7 @@ async function collect(
     target,
     candidates: ranked,
     history: read,
-    decisions: readDecisions(join(root, 'docs', slug, 'decisions.json')),
+    decisions: readDecisions(inventoryFile(root, slug)),
     screens: readScreens(join(gameRoot, 'review', 'decisions.json')),
     folders: (number) =>
       folders(

@@ -45,8 +45,6 @@ export type { StyleFamilyApi } from '@ogm/asset-cards';
 export const prefix = '/api/catalog';
 
 const CACHE_MS = 5 * 60_000;
-// Outlives a body cached here (5 min) and then by the client (max-age 300); the store rounds it up to a day anyway.
-const THUMB_TTL_MS = 24 * 60 * 60_000;
 const blobHash = /^sha256:[0-9a-f]{64}$/;
 const MEDIA_MIME = new Map([
   ['.gif', 'image/gif'],
@@ -268,17 +266,24 @@ export function setRequiresPrivateRepository(
   });
 }
 
-/** A signed URL only for a public collection whose imported thumb blob the store holds. */
+/** A same-origin path only for a public collection whose imported thumb blob the store holds. */
 export async function thumbnailUrl(
   blobStore: BlobStore,
   card: (ResolvedCard & Imported) | undefined,
 ): Promise<string | null> {
+  const hash = await thumbnailId(blobStore, card);
+  return hash ? `/blobs/sha256/${hash.slice(7)}` : null;
+}
+
+async function thumbnailId(
+  blobStore: BlobStore,
+  card: (ResolvedCard & Imported) | undefined,
+): Promise<BlobHash | null> {
   const thumb = card?.previews?.blob?.thumb;
   if (!card || !thumb || !blobHash.test(thumb)) return null;
   if (card.visibility === 'private' || card.resolved.rights.audience !== 'public') return null;
   const hash = thumb as BlobHash;
-  if (!(await blobStore.head(hash))) return null;
-  return (await blobStore.signedGet(hash, new Date(Date.now() + THUMB_TTL_MS))).url;
+  return (await blobStore.head(hash)) ? hash : null;
 }
 
 async function styleFamilies(
@@ -298,10 +303,12 @@ async function styleFamilies(
     const eligible = card && isGamePack(card);
     const cameras = eligible ? packCameras(card) : undefined;
     const settings = eligible ? packSettings(card) : undefined;
+    const thumb = await thumbnailId(blobStore, card);
     return {
       id,
       name: card?.title ?? id,
-      thumbnailUrl: await thumbnailUrl(blobStore, card),
+      thumbnailId: thumb,
+      thumbnailUrl: thumb ? `/blobs/sha256/${thumb.slice(7)}` : null,
       aiGenerated: card?.generation?.method === 'ai',
       tags: tagsOfPack(id),
       ...(cameras ? { cameras } : {}),
@@ -337,7 +344,7 @@ async function styleFamilies(
                 compatibleWith: pack.compatible_with ?? [],
               })),
             ),
-            ...(showcase ? { showcase } : {}),
+            ...(showcase ? { showcase, ...(set.showcase_pack ? { showcasePack: set.showcase_pack } : {}) } : {}),
           };
         }),
       ),
@@ -348,8 +355,6 @@ async function styleFamilies(
 export function styleFamilyCache(assetsRoot: string | undefined, blobStore: BlobStore) {
   let collectionsVersion: string | undefined;
   let collections: Record<string, ResolvedCard> = {};
-  let familiesVersion: string | undefined;
-  let families: StyleFamilyApi[] | undefined;
   const fileVersion = async (path: string) => {
     try {
       const info = await stat(path);
@@ -369,25 +374,7 @@ export function styleFamilyCache(assetsRoot: string | undefined, blobStore: Blob
         collections = await readStyleCollections(assetsRoot, packs);
         collectionsVersion = key;
       }
-      if (!families || familiesVersion !== key) {
-        families = await styleFamilies(assetsRoot, blobStore, collections);
-        familiesVersion = key;
-      } else {
-        const byPack = new Map(Object.values(collections).map((card) => [packOf(card.id), card]));
-        const resign = async <T extends { id: string; thumbnailUrl: string | null }>(pack: T): Promise<T> => ({
-          ...pack,
-          thumbnailUrl: await thumbnailUrl(blobStore, byPack.get(pack.id)),
-        });
-        families = await Promise.all(
-          families.map(async (family) => ({
-            ...family,
-            packs: await Promise.all(family.packs.map(resign)),
-            sets: await Promise.all(
-              family.sets.map(async (set) => ({ ...set, packs: await Promise.all(set.packs.map(resign)) })),
-            ),
-          })),
-        );
-      }
+      const families = await styleFamilies(assetsRoot, blobStore, collections);
       const body = JSON.stringify(families);
       return { body, etag: `"${createHash('sha256').update(body).digest('hex').slice(0, 32)}"` };
     },
@@ -396,7 +383,7 @@ export function styleFamilyCache(assetsRoot: string | undefined, blobStore: Blob
   );
 }
 
-/** `GET /style-families`: public (no principal), cached in memory for five minutes, with an ETag. */
+/** `GET /style-families`: cached public metadata with stable thumbnail IDs and an ETag. */
 export function catalogRoutes(opts: {
   assetsRoot?: string;
   assets?: ReturnType<typeof catalogCache>;

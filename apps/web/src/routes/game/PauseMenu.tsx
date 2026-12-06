@@ -30,7 +30,8 @@ type PauseMenuProps = {
 /**
  * The play menu (#1326, Claude Design "Editor + Play Menus"): Resume, then Restart and Leave side by side.
  * Sound, Settings, Edit, File a bug and the game's own extras stay as quiet circles under them; Sound opens the volume
- * in a popover (Kevin, 2026-11-29, #1618).
+ * in a popover (Kevin, 2026-11-29, #1618). `data-part` names match the design's pause.html so `gm design parity` can
+ * measure the menu (#2092).
  */
 export function PauseMenu({
   title,
@@ -80,6 +81,7 @@ export function PauseMenu({
             tone="go"
             size="lg"
             block
+            data-part="resume"
             onClick={onResume}
             disabled={countdown !== undefined || resumeDisabled}
           >
@@ -89,7 +91,7 @@ export function PauseMenu({
           {onRestart || onLeave ? (
             <div className="game-menu-pair">
               {onRestart && !playerOnly ? (
-                <GlassButton size="lg" block onClick={onRestart}>
+                <GlassButton size="lg" block data-part="restart" onClick={onRestart}>
                   <Icon name="replay" />
                   Restart
                 </GlassButton>
@@ -107,7 +109,12 @@ export function PauseMenu({
           <div className="game-menu-quiet">
             {!playerOnly ? (
               <div className="pause-sound" ref={soundRef}>
-                <GlassOrb aria-label="Sound" aria-expanded={soundOpen} onClick={() => setSoundOpen((open) => !open)}>
+                <GlassOrb
+                  aria-label="Sound"
+                  aria-expanded={soundOpen}
+                  data-part="sound"
+                  onClick={() => setSoundOpen((open) => !open)}
+                >
                   <Icon name={muted ? 'volumeOff' : 'volume'} />
                 </GlassOrb>
                 {soundOpen ? (

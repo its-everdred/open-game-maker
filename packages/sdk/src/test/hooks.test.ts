@@ -167,9 +167,22 @@ describe('runtime hooks', () => {
     runtime.hooks.inject({ playerIndex: 0, tick: 0, source: 'network', actions: { go: true } });
     runtime.hooks.advanceTime(17);
 
-    runtime.hooks.restore(save);
+    runtime.hooks.restore(save, 40);
 
     expect(runtime.instance.serialize()).toEqual(save);
+    expect(runtime.clock.tick).toBe(40);
+  });
+
+  it('exposes and restores the RNG state alongside serialized game state', async () => {
+    const { runtime } = await start();
+    runtime.rng.next();
+    const keyframeRng = (runtime.rng as import('../core/rng.js').SeededRng).snapshot();
+    runtime.rng.next();
+
+    runtime.hooks.setSeed(keyframeRng.seed, keyframeRng);
+
+    expect(runtime.hooks.renderGameToText().rngState).toEqual(keyframeRng);
+    expect((runtime.rng as import('../core/rng.js').SeededRng).snapshot()).toEqual(keyframeRng);
   });
 
   it('refuses to rewind across a restore instead of replaying the overwritten history', async () => {

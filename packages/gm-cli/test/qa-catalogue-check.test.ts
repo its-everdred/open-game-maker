@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  catalogueAudioMedia,
   catalogueAudioTiles,
   catalogueBrowserInterrupted,
   catalogueDeploymentSha,
@@ -7,6 +8,7 @@ import {
   cataloguePageProblem,
   requireCatalogueDeployment,
   requireCatalogueIdentity,
+  sampleCatalogueAudio,
 } from '../src/qa-catalogue-check.js';
 
 it('rejects empty, malformed and wrong-kind catalogue results', () => {
@@ -60,7 +62,7 @@ it('detects an API or catalogue change even if the web deployment is unchanged',
 it('checks later audio pages and rejects a repeated cursor', async () => {
   const first = { assets: [{ id: 'one', title: 'One', kind: 'music' }], nextCursor: 'next' };
   const next = async () => ({ assets: [{ id: 'two', title: 'Two', kind: 'music' }], nextCursor: null });
-  expect(await catalogueAudioTiles(first, 'music', next)).toEqual([
+  expect((await catalogueAudioTiles(first, 'music', next)).map(({ id, title }) => ({ id, title }))).toEqual([
     { id: 'one', title: 'One' },
     { id: 'two', title: 'Two' },
   ]);
@@ -73,6 +75,16 @@ it('checks later audio pages and rejects a repeated cursor', async () => {
   ).rejects.toThrow('selected kind');
 });
 
+it('samples across the listing and includes assets changed since the last pass', () => {
+  const tiles = Array.from({ length: 100 }, (_, i) => ({ id: String(i), title: String(i), fingerprint: String(i) }));
+  const previous = Object.fromEntries(tiles.map((tile) => [tile.id, tile.fingerprint]));
+  previous['1'] = 'old';
+  const sample = sampleCatalogueAudio(tiles, previous);
+  expect(sample).toHaveLength(21);
+  expect(sample.map((tile) => tile.id)).toEqual(expect.arrayContaining(['0', '1', '99']));
+  expect(sampleCatalogueAudio(tiles, undefined)).toHaveLength(20);
+});
+
 it('requires a valid deployment identity for every audit', async () => {
   const sha = 'a'.repeat(40);
   const ok = (async () => new Response(JSON.stringify({ sha }))) as typeof fetch;
@@ -82,4 +94,13 @@ it('requires a valid deployment identity for every audit', async () => {
     'deployment changed',
   );
   await expect(catalogueDeploymentSha('https://app.example', bad)).rejects.toThrow('invalid deployment marker');
+});
+
+it('names the audio media status behind a disabled Play button', () => {
+  const seen = new Map([
+    ['/api/catalog/assets/a%2Fb%401/media/source', '404'],
+    ['/api/catalog/assets/other/media/source', '200'],
+  ]);
+  expect(catalogueAudioMedia(seen, 'a/b@1')).toBe('source 404');
+  expect(catalogueAudioMedia(seen, 'missing')).toBe('no audio request was made');
 });

@@ -58,6 +58,7 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
   const sessionId = sessionPending ? undefined : session?.session?.id;
   const [search] = useSearchParams();
   const scenario = search.get('scenario')?.trim();
+  const generation = search.get('generation');
   const game = useQuery({
     queryKey: ['live-resolve', slug, ticket, principal, sessionId],
     queryFn: async () =>
@@ -70,8 +71,11 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
     retry: false,
   });
   const access = useQuery({
-    queryKey: ['live-access', game.data?.id, ticket, principal, sessionId],
-    queryFn: () => api<LiveAccess>(`/games/${encodeURIComponent(game.data!.id)}/live/${encodeURIComponent(ticket)}`),
+    queryKey: ['live-access', game.data?.id, ticket, principal, sessionId, generation],
+    queryFn: () =>
+      api<LiveAccess>(
+        `/games/${encodeURIComponent(game.data!.id)}/live/${encodeURIComponent(ticket)}${generation === null ? '' : `?generation=${encodeURIComponent(generation)}`}`,
+      ),
     enabled: !!game.data?.id && !!ticket && !!principal,
     retry: false,
     refetchOnMount: 'always',
@@ -96,7 +100,7 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
       [10_000, '−10 s'],
     ] as const;
     const images = await Promise.all(requests.map(([offset]) => frame.captureStill(offset)));
-    return requests.flatMap(([, label], index) => (images[index] ? [{ label, image: images[index]! }] : []));
+    return requests.flatMap(([, label], index) => (images[index] ? [{ label, ...images[index]! }] : []));
   }, [frame]);
   useEffect(() => {
     const gameId = live?.gameId;

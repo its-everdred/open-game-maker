@@ -1128,6 +1128,13 @@
                 "haptics": {
                   "type": "boolean"
                 },
+                "touchSide": {
+                  "type": "string",
+                  "enum": [
+                    "left",
+                    "right"
+                  ]
+                },
                 "gameOptions": {
                   "type": "object",
                   "propertyNames": {
@@ -3077,6 +3084,71 @@
             },
             "t": {
               "type": "string",
+              "const": "test.restore"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "save": {
+                  "type": "object",
+                  "properties": {
+                    "saveSchemaVersion": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "data": {},
+                    "thumbnail": {
+                      "type": "string",
+                      "maxLength": 32768,
+                      "pattern": "^data:image\\/webp;base64,[A-Za-z0-9+/]+={0,2}$"
+                    }
+                  },
+                  "required": [
+                    "saveSchemaVersion",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                },
+                "tick": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "save"
+              ],
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
               "const": "test.setSeed"
             },
             "payload": {
@@ -3086,6 +3158,26 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "state": {
+                  "type": "object",
+                  "properties": {
+                    "seed": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 4294967295
+                    },
+                    "state": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "seed",
+                    "state"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -3522,6 +3614,9 @@
                         }
                       ]
                     },
+                    "logoInArt": {
+                      "type": "boolean"
+                    },
                     "menus": {
                       "type": "object",
                       "properties": {
@@ -3553,11 +3648,11 @@
                           "anyOf": [
                             {
                               "type": "string",
-                              "pattern": "^media\\/[a-zA-Z0-9_-]+\\.png$"
+                              "pattern": "^media\\/[a-zA-Z0-9_-]+\\.(png|webp|avif)$"
                             },
                             {
                               "type": "string",
-                              "pattern": "^\\/a\\/[0-9a-f]{64}\\.(png)$"
+                              "pattern": "^\\/a\\/[0-9a-f]{64}\\.(png|webp|avif)$"
                             }
                           ]
                         },
@@ -3565,17 +3660,16 @@
                           "anyOf": [
                             {
                               "type": "string",
-                              "pattern": "^media\\/[a-zA-Z0-9_-]+\\.png$"
+                              "pattern": "^media\\/[a-zA-Z0-9_-]+\\.(png|webp|avif)$"
                             },
                             {
                               "type": "string",
-                              "pattern": "^\\/a\\/[0-9a-f]{64}\\.(png)$"
+                              "pattern": "^\\/a\\/[0-9a-f]{64}\\.(png|webp|avif)$"
                             }
                           ]
                         }
                       },
                       "required": [
-                        "portrait",
                         "landscape"
                       ],
                       "additionalProperties": {}
@@ -3588,6 +3682,10 @@
                       "type": "string",
                       "format": "uri",
                       "pattern": "^https?:\\/\\/[^/?#@]+$"
+                    },
+                    "deterministic": {
+                      "type": "boolean",
+                      "const": true
                     },
                     "inputs": {
                       "type": "object",
@@ -4312,6 +4410,9 @@
                 "firstFrameSignal": {
                   "type": "boolean"
                 },
+                "reportCaptureAsync": {
+                  "type": "boolean"
+                },
                 "startupHold": {
                   "type": "boolean"
                 }
@@ -4357,6 +4458,124 @@
               "type": "object",
               "properties": {},
               "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
+              "const": "replay.input"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "tick": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "frame": {
+                  "type": "object",
+                  "properties": {
+                    "playerIndex": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 7
+                    },
+                    "tick": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "keyboard",
+                        "pointer",
+                        "touch",
+                        "gamepad",
+                        "network"
+                      ]
+                    },
+                    "cancelPending": {
+                      "type": "boolean"
+                    },
+                    "actions": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 32
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "x": {
+                                "type": "number"
+                              },
+                              "y": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "x",
+                              "y"
+                            ],
+                            "additionalProperties": {}
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "playerIndex",
+                    "tick",
+                    "source",
+                    "actions"
+                  ],
+                  "additionalProperties": {}
+                },
+                "applied": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "tick",
+                "frame",
+                "applied"
+              ],
+              "additionalProperties": false
             },
             "replyTo": {
               "type": "string",
@@ -4637,6 +4856,74 @@
               },
               "required": [
                 "targets"
+              ],
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
+              "const": "editor.panels.set"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "panels": {
+                  "maxItems": 6,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "visible": {
+                        "type": "boolean"
+                      },
+                      "values": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "visible"
+                    ],
+                    "additionalProperties": {}
+                  }
+                }
+              },
+              "required": [
+                "panels"
               ],
               "additionalProperties": {}
             },
@@ -5285,12 +5572,15 @@
               "properties": {
                 "image": {
                   "type": "string",
-                  "maxLength": 32768,
+                  "maxLength": 3145728,
                   "pattern": "^data:image\\/webp;base64,[A-Za-z0-9+/]+={0,2}$"
                 },
                 "capturedAt": {
                   "type": "number",
                   "minimum": 0
+                },
+                "fallback": {
+                  "type": "boolean"
                 }
               },
               "additionalProperties": {}

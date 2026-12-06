@@ -182,6 +182,34 @@ describe('asset catalogue projection', () => {
     ).toBe(false);
   });
 
+  it('promotes matching pack names over generic items while preserving character priority across pages', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const original = cards.cards.find((card) => card.id.includes('character-orc'))!;
+    const parent = cards.collections[original.collection!]!;
+    parent.title = 'Tiny Swords';
+    const companion = { ...parent, id: 't1:kenney-mini-dungeon/enemy@2.0', title: 'Tiny Swords Enemy Pack' };
+    const item = {
+      ...original,
+      title: 'Tiny toy sword',
+      subkind: 'prop',
+      describe: { ...original.describe, description: 'tiny sword tiny sword tiny sword tiny sword tiny sword' },
+    };
+    const character = {
+      ...original,
+      id: 't1:kenney-mini-dungeon/character@2.0',
+      title: 'Tiny Sword',
+      subkind: 'character',
+    };
+    cards.cards = [parent, companion, item, character];
+    const catalogue = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+    const first = searchCatalogPage(catalogue, { words: 'tiny swords', use: 'in-game' }, 2);
+    const second = searchCatalogPage(catalogue, { words: 'tiny swords', use: 'in-game' }, 2, first.nextCursor!);
+    expect(first.assets.map((asset) => asset.id)[0]).toBe(character.id);
+    const ids = [...first.assets, ...second.assets].map((asset) => asset.id);
+    expect(ids.slice(1, 3)).toEqual(expect.arrayContaining([parent.id, companion.id]));
+    expect(ids[3]).toBe(item.id);
+  });
+
   it('keeps collections with no classified kinds searchable', async () => {
     const cards = await buildIndex(FIXTURE);
     const parent = cards.collections['t1:kenney-mini-dungeon@2.0']!;

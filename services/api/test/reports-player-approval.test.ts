@@ -1,10 +1,15 @@
 import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import sharp from 'sharp';
 
 import { asUser, INTERNAL_TOKEN } from './helpers.js';
 import { BUILD_HASH, crash, ids, reportsApp } from './reports-helpers.js';
 import { webpSize } from '../src/reports/approval.js';
+import { deliverReportCaptures, recoverReportCaptures } from '../src/reports/capture-delivery.js';
+import { chatJob, jobTable, type FakeAiur } from './build-chat/setup.js';
+import { getChatRuntime } from '../src/build-chat/routes.js';
+import { markMirror } from '../src/build-chat/store.js';
 
 // A 640x360 VP8X header: enough for the card to size the screenshot, and accepted by the report contract.
 function webp(): string {
@@ -121,6 +126,133 @@ describe('player report approval', () => {
     }
     const theirs = await app.request(new URL(card!.options[0]!.media!.url).pathname, { headers: asUser(ids.player) });
     expect(theirs.status).toBe(403);
+  });
+
+  it('delivers recent player captures to the repair chat only after approval', async () => {
+    const { fileWithBundle, answer, deps } = await setup();
+    const bytes = await sharp({ create: { width: 390, height: 844, channels: 3, background: '#345678' } })
+      .webp()
+      .toBuffer();
+    const image = `data:image/webp;base64,${bytes.toString('base64')}`;
+    const captures = ['Now', '−5 s', '−10 s'].map((label) => ({ label, image }));
+    const reportId = await fileWithBundle({ ...hint, captures });
+    expect(deps.db.select().from(schema.buildChatAttachments).all()).toHaveLength(0);
+    const response = await answer(`report:${reportId}`, { option_id: 'approve' });
+    expect(response.status).toBe(200);
+    const { job_id: jobId } = (await response.json()) as { job_id: string };
+    await vi.waitFor(
+      () => {
+        const attachments = deps.db.select().from(schema.buildChatAttachments).all();
+        expect(attachments).toHaveLength(3);
+        expect(attachments.every((attachment) => attachment.jobId === jobId && attachment.messageId !== null)).toBe(
+          true,
+        );
+      },
+      { timeout: 30000 },
+    );
+    await expect(deliverReportCaptures(deps, reportId)).rejects.toThrow('report_capture_mirror_pending');
+    const mirror = vi.spyOn(getChatRuntime(deps).mirror, 'mirror').mockImplementation(async (id) => {
+      markMirror(deps.sqlite, id, 'sent');
+    });
+    await expect(deliverReportCaptures(deps, reportId)).resolves.toBeUndefined();
+    expect(deps.db.select().from(schema.buildChatAttachments).all()).toHaveLength(3);
+    mirror.mockRestore();
+  });
+
+  it('delivers valid captures even if another image is unreadable', async () => {
+    const { fileWithBundle, answer, deps } = await setup();
+    const bytes = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#345678' } })
+      .webp()
+      .toBuffer();
+    const image = `data:image/webp;base64,${bytes.toString('base64')}`;
+    const reportId = await fileWithBundle({
+      ...hint,
+      captures: [
+        { label: 'Now', image: 'data:image/webp;base64,YWJj' },
+        { label: '−5 s', image },
+      ],
+    });
+    expect((await answer(`report:${reportId}`, { option_id: 'approve' })).status).toBe(200);
+    await vi.waitFor(
+      () => {
+        expect(deps.db.select().from(schema.buildChatAttachments).all()).toHaveLength(1);
+        expect(deps.db.select().from(schema.buildChatMessages).all()).toEqual(
+          expect.arrayContaining([expect.objectContaining({ text: 'Some recent game screenshots could not be read' })]),
+        );
+      },
+      { timeout: 30000 },
+    );
+  });
+
+  it('does not deliver images larger than an SDK capture', async () => {
+    const { fileWithBundle, answer, deps } = await setup();
+    const oversize = await sharp({ create: { width: 3073, height: 91, channels: 3, background: '#345678' } })
+      .webp()
+      .toBuffer();
+    const valid = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#345678' } })
+      .webp()
+      .toBuffer();
+    const reportId = await fileWithBundle({
+      ...hint,
+      captures: [
+        { label: 'Now', image: `data:image/webp;base64,${oversize.toString('base64')}` },
+        { label: '−5 s', image: `data:image/webp;base64,${valid.toString('base64')}` },
+      ],
+    });
+    expect((await answer(`report:${reportId}`, { option_id: 'approve' })).status).toBe(200);
+    await vi.waitFor(
+      () => {
+        expect(deps.db.select().from(schema.buildChatAttachments).all()).toHaveLength(1);
+        expect(deps.db.select().from(schema.buildChatMessages).all()).toEqual(
+          expect.arrayContaining([expect.objectContaining({ text: 'Some recent game screenshots could not be read' })]),
+        );
+      },
+      { timeout: 30000 },
+    );
+  });
+
+  it('retries delivery when a daemon client appears without a job event', async () => {
+    const { fileWithBundle, answer, deps } = await setup();
+    const bytes = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#345678' } })
+      .webp()
+      .toBuffer();
+    const captures = [{ label: 'Now', image: `data:image/webp;base64,${bytes.toString('base64')}` }];
+    const reportId = await fileWithBundle({ ...hint, captures });
+    const response = await answer(`report:${reportId}`, { option_id: 'approve' });
+    const { job_id: jobId } = (await response.json()) as { job_id: string };
+    await vi.waitFor(
+      () => expect(deps.lines.some((line) => line.event === 'report-capture-delivery-failed')).toBe(true),
+      { timeout: 30000 },
+    );
+    expect(deps.db.select().from(schema.buildChatAttachments).all()).toHaveLength(1);
+    const message = vi.fn().mockResolvedValue({ request_id: 'r1' });
+    deps.registry.chatJobs = jobTable(
+      chatJob({ jobId, gameId: ids.game, familyId: ids.family, ownerId: ids.owner }),
+    ).directory;
+    deps.registry.aiurClientFor = () => ({ message, progress: vi.fn() }) as unknown as FakeAiur;
+    await vi.waitFor(() => expect(message).toHaveBeenCalledOnce(), { timeout: 100000, interval: 500 });
+    expect(message.mock.calls[0]?.[4]).toHaveLength(1);
+  }, 150000);
+
+  it('recovers approved captures when delivery was interrupted before message creation', async () => {
+    const { post, deps } = await setup();
+    const bytes = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#345678' } })
+      .webp()
+      .toBuffer();
+    const captures = [{ label: 'Now', image: `data:image/webp;base64,${bytes.toString('base64')}` }];
+    const { reportId } = (await (await post({ ...hint, captures }, ids.player)).json()) as { reportId: string };
+    deps.db
+      .update(schema.reports)
+      .set({ approval: 'approved', jobId: 'j_recovery' })
+      .where(eq(schema.reports.id, reportId))
+      .run();
+    expect(deps.db.select().from(schema.buildChatAttachments).all()).toHaveLength(0);
+    recoverReportCaptures(deps);
+    await vi.waitFor(() => expect(deps.db.select().from(schema.buildChatAttachments).all()).toHaveLength(1), {
+      timeout: 30000,
+    });
+    recoverReportCaptures(deps);
+    expect(deps.db.select().from(schema.buildChatAttachments).all()).toHaveLength(1);
   });
 
   it('starts the repair agent when the owner approves, and not before', async () => {

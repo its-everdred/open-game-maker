@@ -152,12 +152,17 @@ export const gameManifestSchema = z.looseObject({
     .string()
     .regex(/^media\/[a-zA-Z0-9_-]+\.(png|webp|svg)$/u)
     .optional(),
+  /** Artwork already contains the game title; no separate logo is needed. */
+  logoInArt: z.boolean().optional(),
   menus: gameMenusSchema.optional(),
   /** Build-relative source images used while this game loads. */
   loading: z
     .looseObject({
-      portrait: z.string().regex(/^media\/[a-zA-Z0-9_-]+\.png$/u),
-      landscape: z.string().regex(/^media\/[a-zA-Z0-9_-]+\.png$/u),
+      portrait: z
+        .string()
+        .regex(/^media\/[a-zA-Z0-9_-]+\.(png|webp|avif)$/u)
+        .optional(),
+      landscape: z.string().regex(/^media\/[a-zA-Z0-9_-]+\.(png|webp|avif)$/u),
     })
     .optional(),
   /** Build-relative track the app plays while this game loads; without one it plays its title music. */
@@ -171,6 +176,8 @@ export const gameManifestSchema = z.looseObject({
     .regex(/^https?:\/\/[^/?#@]+$/u)
     .url()
     .optional(),
+  /** Opt in only when every source of game randomness uses the host seeded RNG. */
+  deterministic: z.literal(true).optional(),
   inputs: z.looseObject({
     actions: z.record(z.string().min(1).max(32), z.enum(['button', 'axis', 'stick'])),
     /** Self-drawn controller overlays are forbidden. */
@@ -378,11 +385,20 @@ export interface GmTestHooks {
   advanceTime(ms: number): void;
   /** Keyframe + advanceTime to absolute time, one render. */
   renderAt(ms: number): void;
-  renderGameToText(): { coords: string; tick: number; mode: 'play' | 'edit'; state: unknown; players: unknown[] };
+  renderGameToText(): {
+    coords: string;
+    tick: number;
+    mode: 'play' | 'edit';
+    state: unknown;
+    players: unknown[];
+    rngState?: { seed: number; state: number };
+  };
   /** `calls` is the draw calls of the most recently rendered frame, not a since-boot total (#272). */
   renderInfo(): { calls: number; triangles: number; frameMs: number; textureBytes: number; backend: string };
   hitTest(nx: number, ny: number): boolean;
-  setSeed(seed: number): void;
+  /** Restore a state keyframe while replay hooks are enabled by the host. */
+  restore(save: SaveData<unknown>, tick?: number): void;
+  setSeed(seed: number, state?: { seed: number; state: number }): void;
   inject(frame: ActionFrame): void;
   probes(): Record<string, number | string | boolean>;
   events(since: number): { t: number; type: string; data?: unknown }[];
@@ -442,6 +458,7 @@ export type PlayerSettings = {
   volume: number;
   musicVolume?: number;
   haptics?: boolean;
+  touchSide?: 'left' | 'right';
   textScale: number;
   reduceMotion: boolean;
   /** No full-screen flashes (photosensitivity); the SDK feel module reads it. */
@@ -457,6 +474,8 @@ export type PlayerSettings = {
 /** A4 §6 host surface plus test-hook registration. */
 export interface HostApi {
   capabilities: ReadonlySet<string>;
+  /** Seeded random source for replayable game logic. The host supplies the seed for the session. */
+  rng: { next(): number; int(n: number): number; seed(): number };
   input: { on(action: string, cb: (v: ActionValue) => void): () => void };
   viewport: { onChange(cb: (v: Viewport) => void): () => void; current(): Viewport };
   events: { emit(kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown): void };
@@ -474,6 +493,10 @@ export interface HostApi {
     set(options: { layout: ControlsLayout }): void;
     /** The icon the host shows for an action, for in-game prompts: draw it instead of a key or button letter. */
     glyph(action: string): { icon: TouchIcon; svg: string };
+  };
+  /** Update declared editor panel visibility and current control values for this running session. */
+  editor?: {
+    setPanels(panels: readonly { id: string; visible: boolean; values?: Record<string, unknown> }[]): void;
   };
 }
 

@@ -18,6 +18,10 @@ const session = vi.hoisted(() => ({
   capability: 'creator' as 'creator' | 'player',
   attested: true,
   meError: false,
+  meFetching: false,
+  meDataMissing: false,
+  meUserId: null as string | null,
+  realAccount: false,
   meErrorValue: null as Error | null,
   sessionId: 'session-1',
   refetch: vi.fn(),
@@ -31,18 +35,30 @@ vi.mock('../../lib/api/session', () => ({
     data: session.userId ? { user: { id: session.userId }, session: { id: session.sessionId } } : undefined,
   }),
 }));
-vi.mock('../admin/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../admin/api')>()),
-  useAdminMe: () => ({
-    attested: session.attested,
-    isError: session.meError,
-    error: session.meErrorValue,
-    refetch: session.refetch,
-    data: session.userId
-      ? { user: { id: session.userId }, capability: session.capability, platformRole: 'none' }
-      : undefined,
-  }),
-}));
+vi.mock('../admin/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../admin/api')>();
+  return {
+    ...actual,
+    useAdminMe: (enabled?: boolean) =>
+      session.realAccount
+        ? actual.useAdminMe(enabled)
+        : {
+            attested: session.attested,
+            isError: session.meError,
+            isFetching: session.meFetching,
+            error: session.meErrorValue,
+            refetch: session.refetch,
+            data:
+              session.userId && !session.meDataMissing
+                ? {
+                    user: { id: session.meUserId ?? session.userId },
+                    capability: session.capability,
+                    platformRole: 'none',
+                  }
+                : undefined,
+          },
+  };
+});
 const music = vi.hoisted(() => ({ set: vi.fn() }));
 vi.mock('../../lib/sound', () => ({
   set: music.set,
@@ -200,6 +216,10 @@ beforeEach(() => {
   session.capability = 'creator';
   session.attested = true;
   session.meError = false;
+  session.meFetching = false;
+  session.meDataMissing = false;
+  session.meUserId = null;
+  session.realAccount = false;
   session.meErrorValue = null;
   session.sessionId = 'session-1';
   session.refetch.mockClear();
@@ -457,7 +477,9 @@ describe('GamesScreen', () => {
       await pendingJobs;
     });
 
-    await waitFor(() => expect(client.getQueryData(['jobs', 'active', 'u_1', 'creator', 'none'])).toHaveLength(1));
+    await waitFor(() =>
+      expect(client.getQueryData(['jobs', 'active', 'u_1', 'creator', 'none', session.sessionId])).toHaveLength(1),
+    );
     expect(screen.queryByText('Building 40%')).not.toBeInTheDocument();
     expect(screen.getByTestId('location')).not.toHaveTextContent('spotlight');
     expect(container.querySelector<HTMLElement>('[data-game-id]')?.dataset.gameId).toBe('g_1');
@@ -802,6 +824,70 @@ describe('GamesScreen', () => {
     });
     await waitFor(() => expect(client.getQueryState(['games', 'u_1', 'player'])?.fetchStatus).toBe('fetching'));
     expect(screen.getByRole('region', { name: /Midnight Crumbs/i })).toBeInTheDocument();
+  }, 30_000);
+
+  it('keeps the selected player game during same-session account revalidation', async () => {
+    session.capability = 'player';
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderGames('/all?spotlight=g_1', client);
+    expect(await screen.findByRole('region', { name: /Midnight Crumbs/i })).toBeInTheDocument();
+    const originalFetch = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) =>
+      String(input).endsWith('/api/v1/games') ? new Promise<Response>(() => {}) : originalFetch(input, init),
+    );
+    session.attested = false;
+    session.meFetching = true;
+    session.meDataMissing = true;
+    act(() => {
+      void client.invalidateQueries({ queryKey: ['games', 'u_1', 'player'] });
+      client.setQueryData(
+        ['games', 'u_1', 'player'],
+        games.map((game) => ({ ...game, tagline: 'refreshing' })),
+      );
+    });
+    await waitFor(() => expect(client.getQueryState(['games', 'u_1', 'player'])?.fetchStatus).toBe('fetching'));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Midnight Crumbs/i })).toBeInTheDocument());
+    session.meDataMissing = false;
+    session.meUserId = 'u_2';
+    act(() =>
+      client.setQueryData(
+        ['games', 'u_1', 'player'],
+        games.map((game) => ({ ...game, tagline: 'other account' })),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole('region', { name: /Midnight Crumbs/i })).toBeNull());
+  }, 30_000);
+
+  it('keeps the selected player game while real account and games queries revalidate', async () => {
+    session.capability = 'player';
+    session.realAccount = true;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const originalFetch = vi.mocked(fetch).getMockImplementation()!;
+    let hold = false;
+    let finishAccount!: (response: Response) => void;
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/me'))
+        return hold
+          ? new Promise<Response>((resolve) => {
+              finishAccount = resolve;
+            })
+          : Promise.resolve(json({ user: { id: 'u_1' }, capability: 'player', platformRole: 'none' }));
+      if (url.endsWith('/api/v1/games') && hold) return new Promise<Response>(() => {});
+      return originalFetch(input, init);
+    });
+    renderGames('/all?spotlight=g_1', client);
+    expect(await screen.findByRole('region', { name: /Midnight Crumbs/i })).toBeInTheDocument();
+    hold = true;
+    act(() => {
+      void client.resetQueries({ queryKey: ['admin', 'me', 'u_1', 'session-1'], exact: true });
+      void client.invalidateQueries({ queryKey: ['games', 'u_1', 'player'] });
+    });
+    await waitFor(() => expect(finishAccount).toBeDefined());
+    expect(client.getQueryState(['games', 'u_1', 'player'])?.fetchStatus).toBe('fetching');
+    expect(screen.getByRole('region', { name: /Midnight Crumbs/i })).toBeInTheDocument();
+    await act(async () => finishAccount(json({ error: 'forbidden' }, 403)));
+    await waitFor(() => expect(screen.queryByRole('region', { name: /Midnight Crumbs/i })).toBeNull());
   }, 30_000);
 
   it('retains the displayed Player catalogue after a network error, but hides it after access is denied', async () => {

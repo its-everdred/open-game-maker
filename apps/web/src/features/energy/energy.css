@@ -207,3 +207,53 @@
     display: none;
   }
 }
+
+.resource-summaries {
+  display: grid;
+  gap: 14px;
+}
+.resource-summary {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+}
+.resource-summary-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.resource-summary-heading h3 {
+  flex: 1;
+  margin: 0;
+  font: var(--ogm-component-sheet-title-font);
+}
+.resource-summary-heading strong {
+  font: var(--ogm-component-resource-hero-font);
+}
+.resource-summary-source {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font: var(--ogm-component-row-detail-font);
+}
+.resource-summary-minerals {
+  background: color-mix(in srgb, var(--ogm-resource-minerals-2) 12%, var(--ogm-glass-fill));
+}
+.resource-summary-gas {
+  background: color-mix(in srgb, var(--ogm-resource-gas-2) 12%, var(--ogm-glass-fill));
+}
+.resources-screen .energy-screen {
+  padding-top: 0;
+}
+.resource-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.resource-summary-heading h3 small {
+  font: var(--ogm-component-meter-detail-font);
+  color: var(--ogm-ink-muted);
+}

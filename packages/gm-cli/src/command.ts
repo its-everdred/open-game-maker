@@ -21,7 +21,7 @@ export type GmContext = {
   skillsDir: string | null;
   config: GmConfig;
   /** Executable-only backstop for a wedged browser transport. */
-  onTestTimeout?: () => void;
+  onTestTimeout?: (exitCode?: number) => void;
   json: boolean;
   limit: number;
   fields: string[] | null;

@@ -5,6 +5,7 @@ import { ApiError, api } from './client';
 describe('API client', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   it('returns a creator to strong sign-in when their agent proof expires', async () => {
@@ -24,6 +25,18 @@ describe('API client', () => {
     );
     await expect(api('/me/commands', { reauthenticate: true })).rejects.toMatchObject({ status: 401 });
     expect(assign).toHaveBeenCalledWith('/signin?next=%2Fgames%3Ftab%3Dbuild%23chat&reauth=1');
+  });
+
+  it('sends the deployed build sha with API requests', async () => {
+    const sha = 'a'.repeat(40);
+    vi.stubEnv('VITE_WEB_BUILD_SHA', sha);
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetcher);
+    await api('/session');
+    expect(new Headers(fetcher.mock.calls[0]![1].headers).get('x-ogm-web-build')).toBe(sha);
+    vi.stubEnv('VITE_WEB_BUILD_SHA', 'dev');
+    await api('/session');
+    expect(new Headers(fetcher.mock.calls[1]![1].headers).has('x-ogm-web-build')).toBe(false);
   });
 
   it('preserves structured error bodies', async () => {

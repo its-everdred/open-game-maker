@@ -15,6 +15,7 @@ import { installStarterBuild } from './starter-build.js';
 import type { Actor } from '@ogm/policy';
 import { playerCatalogue } from './player-catalogue.js';
 import { sessionDisplayName } from '../auth/principal.js';
+import { gameAccesses } from './access-batch.js';
 
 export type GameRow = typeof schema.games.$inferSelect;
 
@@ -106,14 +107,17 @@ export function requireGameFamilyVisibility(game: GameRow, familyId: string): vo
 export function findGameForPlay(db: Db, id: string, actor: Actor): GameRow {
   const game = findGame(db, id);
   if (actor.platformRole === 'qa' && game.delistedAt === null) return game;
-  if (game.ownerId !== actor.userId && getGameAccess(db, id, actor.userId) === 'hide')
-    throw new HttpError(403, 'game_hidden');
+  const access = game.ownerId === actor.userId ? undefined : getGameAccess(db, id, actor.userId);
+  if (access === 'hide') throw new HttpError(403, 'game_hidden');
   /* A delisted game stays reachable to its own family, as before, and to no one outside it. */
   if (game.familyId === actor.familyId) return game;
   if (game.delistedAt !== null) throw new HttpError(404, 'game_not_found');
   if (
     hasGameAccess(db, id, actor.userId, actor.capability) ||
-    (actor.capability === 'creator' && ['play', 'edit'].includes(getGameAccess(db, id, actor.userId) ?? '')) ||
+    (actor.capability === 'creator' &&
+      ['play', 'edit'].includes(
+        (game.ownerId === actor.userId ? getGameAccess(db, id, actor.userId) : access) ?? '',
+      )) ||
     (game.releaseState === 'coming_soon' && (actor.platformRole === 'admin' || actor.platformRole === 'maintainer'))
   )
     return game;
@@ -122,14 +126,8 @@ export function findGameForPlay(db: Db, id: string, actor: Actor): GameRow {
 }
 
 export function listGames(db: Db, familyId: string, userId: string): GameRow[] {
-  const explicit = db
-    .select({ gameId: schema.gameAccess.gameId, access: schema.gameAccess.access })
-    .from(schema.gameAccess)
-    .innerJoin(schema.user, sql`lower(${schema.user.email}) = ${schema.gameAccess.email}`)
-    .where(eq(schema.user.id, userId))
-    .all();
-  const access = new Map(explicit.map((row) => [row.gameId, row.access]));
-  const visibleIds = explicit.filter((row) => row.access !== 'hide').map((row) => row.gameId);
+  const access = gameAccesses(db, userId);
+  const visibleIds = [...access].filter(([, value]) => value !== 'hide').map(([id]) => id);
   return db
     .select()
     .from(schema.games)
@@ -189,6 +187,7 @@ export function hasGameAccess(db: Db, gameId: string, userId: string, capability
 
 export function listPlayerGames(db: Db, userId: string): GameRow[] {
   const ids = playerCatalogue(db);
+  const access = gameAccesses(db, userId);
   return db
     .select()
     .from(schema.games)
@@ -199,7 +198,7 @@ export function listPlayerGames(db: Db, userId: string): GameRow[] {
       ),
     )
     .all()
-    .filter((game) => game.ownerId === userId || getGameAccess(db, game.id, userId) !== 'hide');
+    .filter((game) => game.ownerId === userId || access.get(game.id) !== 'hide');
 }
 
 export function getGameAccess(db: Db, gameId: string, userId: string): 'hide' | 'play' | 'edit' | undefined {

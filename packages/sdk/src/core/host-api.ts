@@ -1,5 +1,6 @@
 import type { ActionFrame, ActionValue, GmTestHooks, HostApi, PlayerSettings, Viewport } from '@ogm/contracts';
 import { controlGlyph, setMenuControlLayout } from '../menu/host-frames.js';
+import { SeededRng } from './rng.js';
 
 export type SendEnvelope = (type: string, payload: unknown, replyTo?: string) => void;
 
@@ -26,6 +27,7 @@ export class SdkHostApi implements HostApi {
   constructor(
     private readonly send: SendEnvelope,
     private readonly recordEvent: (kind: string, payload: unknown) => void,
+    readonly rng: HostApi['rng'] = new SeededRng(),
   ) {}
 
   readonly haptics: HostApi['haptics'] = {
@@ -74,6 +76,10 @@ export class SdkHostApi implements HostApi {
       this.send('host.controls', { layout });
     },
     glyph: controlGlyph,
+  };
+
+  readonly editor: NonNullable<HostApi['editor']> = {
+    setPanels: (panels) => this.send('editor.panels.set', { panels }),
   };
 
   readonly back: NonNullable<HostApi['back']> = {

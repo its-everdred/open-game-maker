@@ -4,6 +4,7 @@ import type { CommandReview, CreatorCommandsPage, GameCommand, GameCommandsPage 
 
 import { queryClient } from '../../app/query';
 import { api, ApiError } from '../../lib/api/client';
+import { pollWithAccess } from '../../lib/api/poll-access';
 import { answerJobCommand } from '../build-chat/commands';
 import type { CoreReviewCommand, ReviewTarget } from '../worker-builds/review-command';
 import { useMissingMedia } from '../worker-builds/MissingMedia';
@@ -38,17 +39,20 @@ export const creatorCommandsQueryKey = ['creator-commands'] as const;
 
 // The menu's decision inbox: the signed-in creator's player-facing Commands across all their games, in priority order.
 // Keyed by the creator, so one account's decisions are never shown to the next one signed in on this device.
-export function useCreatorCommands(creatorId: string | undefined) {
+export function useCreatorCommands(creatorId: string | undefined, sessionId?: string) {
   const enabled = creatorId !== undefined;
   const query = useQuery({
-    queryKey: [...creatorCommandsQueryKey, creatorId],
+    queryKey: [...creatorCommandsQueryKey, creatorId, sessionId],
     enabled,
     queryFn: () =>
-      api<CreatorCommandsPage>('/me/commands').catch((error: unknown): CreatorCommandsPage => {
-        if (error instanceof ApiError && error.status === 403) return { commands: [], question_sessions: [] };
+      pollWithAccess(sessionId, '/me/commands', () =>
+        api<CreatorCommandsPage & { denied?: boolean }>('/me/commands'),
+      ).catch((error: unknown) => {
+        if (error instanceof ApiError && [401, 403].includes(error.status))
+          return { commands: [], question_sessions: [], denied: true };
         throw error;
       }),
-    refetchInterval: POLL_MS,
+    refetchInterval: ({ state }) => (state.data?.denied ? false : POLL_MS),
     retry: false,
   });
   return {
@@ -60,15 +64,18 @@ export function useCreatorCommands(creatorId: string | undefined) {
 }
 
 // The review screen includes every creator Command, including questions queued for voice.
-export function useCreatorReviewCommands(creatorId: string | undefined, allGames = false) {
+export function useCreatorReviewCommands(creatorId: string | undefined, allGames = false, sessionId?: string) {
   const query = useQuery({
-    queryKey: [...creatorCommandsQueryKey, creatorId, 'review', allGames ? 'all' : 'own'],
+    queryKey: [...creatorCommandsQueryKey, creatorId, 'review', allGames ? 'all' : 'own', sessionId],
     enabled: Boolean(creatorId),
     queryFn: () =>
-      api<CreatorCommandsPage & { unavailable?: boolean }>(
-        `/me/commands?includeQuestions=1${allGames ? '' : '&owned=1'}`,
+      pollWithAccess(sessionId, '/me/commands', () =>
+        api<CreatorCommandsPage & { unavailable?: boolean }>(
+          `/me/commands?includeQuestions=1${allGames ? '' : '&owned=1'}`,
+        ),
       ),
-    refetchInterval: REVIEW_POLL_MS,
+    refetchInterval: ({ state }) =>
+      state.error instanceof ApiError && [401, 403].includes(state.error.status) ? false : REVIEW_POLL_MS,
     retry: false,
   });
   const missingMediaPaths = creatorId
@@ -86,19 +93,27 @@ export function useCreatorReviewCommands(creatorId: string | undefined, allGames
   };
 }
 
-type CorePage = { commands: CoreReviewCommand[]; targets: ReviewTarget[]; targetsUnavailable?: boolean };
+type CorePage = {
+  commands: CoreReviewCommand[];
+  targets: ReviewTarget[];
+  targetsUnavailable?: boolean;
+  denied?: boolean;
+};
 
-export function useCoreReviewCommands(creatorId: string | undefined) {
+export function useCoreReviewCommands(creatorId: string | undefined, sessionId?: string) {
   const query = useQuery({
-    queryKey: [...creatorCommandsQueryKey, creatorId, 'core'],
+    queryKey: [...creatorCommandsQueryKey, creatorId, 'core', sessionId],
     enabled: Boolean(creatorId),
     // Only the instance owner has core Commands; anyone else is refused, which is an empty list, not a failed load.
     queryFn: () =>
-      api<CorePage>('/me/core-commands').catch((error: unknown): CorePage => {
-        if (error instanceof ApiError && error.status === 403) return { commands: [], targets: [] };
-        throw error;
-      }),
-    refetchInterval: REVIEW_POLL_MS,
+      pollWithAccess(sessionId, '/me/core-commands', () => api<CorePage>('/me/core-commands')).catch(
+        (error: unknown): CorePage => {
+          if (error instanceof ApiError && [401, 403].includes(error.status))
+            return { commands: [], targets: [], denied: true };
+          throw error;
+        },
+      ),
+    refetchInterval: ({ state }) => (state.data?.denied ? false : REVIEW_POLL_MS),
     retry: false,
   });
   return {

@@ -1,5 +1,11 @@
 import { AiurHttpError, type AiurClient, type Decision } from '@ogm/aiur-client';
-import { GameCommand, playablesFromMarker, reviewMetaFromMarker, publishedPlayLink } from '@ogm/contracts';
+import {
+  GameCommand,
+  playablesFromMarker,
+  reviewMetaFromMarker,
+  publishedPlayLink,
+  decisionKeyFromMarker,
+} from '@ogm/contracts';
 
 import { HttpError } from '../app/errors.js';
 import type { AppDeps } from '../app/types.js';
@@ -70,6 +76,7 @@ export function toGameCommand(
   const playables = playablesFromMarker(decision.context?.long_context_markdown);
   const context = decision.context?.long_context_markdown ?? '';
   const reviewMeta = reviewMetaFromMarker(context);
+  const reviewRoundId = decisionKeyFromMarker(context);
   const playUrl = publishedPlayLink(context.match(/<!-- gm-play-link:([^\s<>]+) -->/)?.[1] ?? '');
   if (blockedForMissingPlay(decision)) return null;
   const command = GameCommand.safeParse({
@@ -80,6 +87,7 @@ export function toGameCommand(
     // Aiur's decision is the Command itself: one Command, one decision id, one version to answer against.
     command_id: decision.decision_id,
     decision_id: decision.decision_id,
+    ...(reviewRoundId ? { review_round_id: reviewRoundId } : {}),
     version: decision.version,
     question: decision.question,
     ...(playUrl ? { play_url: playUrl } : {}),

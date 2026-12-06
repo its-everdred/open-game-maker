@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { writeFile } from 'node:fs/promises';
 import { env } from 'node:process';
 import { acquireSlot } from '../../packages/gm-verify/src/semaphore.ts';
 import { configureIsolatedTargets } from './qa-phone-performance-targets.ts';
@@ -11,6 +12,11 @@ const require = createRequire(join(import.meta.dirname, '../../packages/gm-verif
 type Browser = Awaited<ReturnType<typeof launch>>;
 type Page = Awaited<ReturnType<Browser['newPage']>>;
 const { chromium } = require('playwright') as { chromium: { launch(options: object): Promise<Browser> } };
+
+function safeMessage(error: unknown, secret: string): string {
+  const message = (error instanceof Error ? error.message : String(error)).replace(/https?:\/\/[^\s)]+/gu, '[URL]');
+  return secret ? message.split(secret).join('[redacted]') : message;
+}
 
 /** Record the host's inbound bridge messages before the application creates its ports. */
 export function installFrameTrace(): void {
@@ -103,6 +109,7 @@ async function runSurface(
   cookie: { name: string; value: string },
   game: boolean,
   record: (metric: 'coldMs' | 'warmMs' | 'frameP95Ms', value: number) => void,
+  screenshotPath: string | undefined,
 ) {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -114,13 +121,17 @@ async function runSurface(
     userAgent:
       'Mozilla/5.0 (Linux; Android 12; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
   });
+  let step = 'create page';
+  let page: Page | undefined;
   try {
     await context.addCookies([{ ...cookie, url: app }]);
     await context.addInitScript(installFrameTrace);
-    const page = await context.newPage();
+    page = await context.newPage();
+    step = 'configure browser';
     await configure(page, app, gameId);
     const times: number[] = [];
     for (let i = 0; i < 2; i++) {
+      step = i === 0 ? 'cold load' : 'warm load';
       const start = performance.now();
       await page.goto(`${app}${game ? `/g/${encodeURIComponent(gameId)}` : '/all'}`, {
         waitUntil: 'domcontentloaded',
@@ -142,10 +153,12 @@ async function runSurface(
     if (game) {
       const frame = page.frameLocator('.game-frame iframe');
       for (const label of ['Play', 'Endless', 'Blobs', 'Play', 'Play']) {
+        step = `journey: tap ${label}`;
         await frame.getByText(label, { exact: true }).filter({ visible: true }).first().tap({ timeout: 30_000 });
         await page.waitForTimeout(500);
       }
     }
+    step = 'frame sampling';
     let timer: ReturnType<typeof setTimeout> | undefined;
     const frameP95Ms = await Promise.race([
       frameIntervals(page, game),
@@ -155,8 +168,20 @@ async function runSurface(
     ]).finally(() => clearTimeout(timer));
     record('frameP95Ms', frameP95Ms);
     return { coldMs: times[0]!, warmMs: times[1]!, frameP95Ms };
+  } catch (error) {
+    let screenshot: string | null = null;
+    if (page && screenshotPath) {
+      try {
+        await writeFile(screenshotPath, await page.screenshot(), { mode: 0o600 });
+        screenshot = screenshotPath;
+      } catch {
+        /* Preserve the original failure if capture fails. */
+      }
+    }
+    const message = safeMessage(error, cookie.value);
+    throw { step, message, screenshot };
   } finally {
-    await context.close();
+    await context.close().catch(() => {});
   }
 }
 
@@ -165,10 +190,13 @@ export async function measurePhonePerformance(
   gameId: string,
   cookie: { name: string; value: string },
   onProgress: (measurements: PartialPhonePerformanceMeasurements) => void = () => {},
+  screenshotDir?: string,
 ): Promise<PartialPhonePerformanceMeasurements> {
-  const slot = await acquireSlot({ runtimeDir: env.XDG_RUNTIME_DIR, waitMs: 90_000 });
+  const measurements: PartialPhonePerformanceMeasurements = { shell: {}, blobs: {} };
+  let slot: Awaited<ReturnType<typeof acquireSlot>> | undefined;
   let browser: Browser | undefined;
   try {
+    slot = await acquireSlot({ runtimeDir: env.XDG_RUNTIME_DIR, waitMs: 90_000 });
     browser = await chromium.launch({
       headless: true,
       args: [
@@ -179,7 +207,6 @@ export async function measurePhonePerformance(
         '--site-per-process',
       ],
     });
-    const measurements: PartialPhonePerformanceMeasurements = { shell: {}, blobs: {} };
     const record = (surface: 'shell' | 'blobs') => (metric: 'coldMs' | 'warmMs' | 'frameP95Ms', value: number) => {
       measurements[surface]![metric] = value;
       onProgress(measurements);
@@ -187,18 +214,43 @@ export async function measurePhonePerformance(
     const errors: string[] = [];
     for (const surface of ['shell', 'blobs'] as const) {
       try {
-        await runSurface(browser, app, gameId, cookie, surface === 'blobs', record(surface));
-      } catch {
+        await runSurface(
+          browser,
+          app,
+          gameId,
+          cookie,
+          surface === 'blobs',
+          record(surface),
+          screenshotDir ? join(screenshotDir, `${surface}-failure.png`) : undefined,
+        );
+      } catch (error) {
+        measurements[surface]!.error =
+          error && typeof error === 'object' && 'step' in error
+            ? (error as NonNullable<PartialPhonePerformanceMeasurements['shell']>['error'])
+            : { step: 'create context', message: safeMessage(error, cookie.value), screenshot: null };
+        onProgress(measurements);
         errors.push(`${surface} measurement incomplete`);
       }
     }
     if (errors.length) throw new Error(errors.join('; '));
     return measurements;
+  } catch (error) {
+    for (const surface of ['shell', 'blobs'] as const) {
+      if (!measurements[surface]!.error && !measurements[surface]!.frameP95Ms) {
+        measurements[surface]!.error = {
+          step: 'browser startup',
+          message: safeMessage(error, cookie.value),
+          screenshot: null,
+        };
+      }
+    }
+    onProgress(measurements);
+    throw error;
   } finally {
     try {
       await browser?.close();
     } finally {
-      slot.release();
+      slot?.release();
     }
   }
 }
