@@ -1,6 +1,15 @@
-import { execFileSync, type ExecFileSyncOptions } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { cleanHead } from './run-provenance.js';
@@ -36,15 +45,161 @@ function rejectEscapingLinks(root: string, directory = root): void {
 
 /** pnpm prints its errors on stdout, so keep the tail of both streams, after a spawn or timeout code. */
 function commandOutput(error: unknown): string {
-  const { code, stdout, stderr } = error as { code?: unknown; stdout?: Buffer | string; stderr?: Buffer | string };
+  const { code, stdout, stderr } = error as { code?: unknown; stdout?: string; stderr?: string };
   const text = [typeof code === 'string' ? code : '', stderr, stdout]
-    .map((stream) => stream?.toString().trim() ?? '')
+    .map((stream) => stream?.trim() ?? '')
     .filter(Boolean)
     .join('\n');
   return text.length > 4096 ? text.slice(-4096) : text;
 }
 
-const captured: ExecFileSyncOptions = { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 };
+const KEPT = 64 * 1024;
+const KILL_GRACE_MS = 5000;
+
+/**
+ * Run a command without blocking the event loop, so a SIGTERM to the parity run reaches its handler while the build is
+ * still going. `piped` hands stdout to the next command instead of collecting it. Rejects like execFileSync: a string
+ * `code` for a spawn error or timeout, with the tail of stdout and stderr.
+ */
+function start(
+  command: string,
+  args: string[],
+  options: { cwd?: string; timeout: number; signal: AbortSignal; stdin?: ChildProcess['stdout']; piped?: boolean },
+): { child: ChildProcess; done: Promise<string> } {
+  /* Its own process group, so a stop reaches the build pnpm starts too, not only pnpm. */
+  const child = spawn(command, args, {
+    cwd: options.cwd,
+    stdio: [options.stdin ?? 'ignore', 'pipe', 'pipe'],
+    detached: true,
+  });
+  const streams = { stdout: '', stderr: '' };
+  const keep = (name: 'stdout' | 'stderr') => (chunk: Buffer) => {
+    streams[name] = (streams[name] + chunk.toString()).slice(-KEPT);
+  };
+  if (!options.piped) child.stdout?.on('data', keep('stdout'));
+  child.stderr?.on('data', keep('stderr'));
+  let failure: string | undefined;
+  const signalGroup = (signal: NodeJS.Signals) => {
+    try {
+      if (child.pid) process.kill(-child.pid, signal);
+    } catch {
+      /* Already gone. */
+    }
+  };
+  let killTimer: ReturnType<typeof setTimeout> | undefined;
+  /* A build that ignores SIGTERM would otherwise hold 'close', and with it the scratch cleanup, forever. */
+  const stop = (reason: string) => {
+    failure ??= reason;
+    signalGroup('SIGTERM');
+    killTimer ??= setTimeout(() => signalGroup('SIGKILL'), KILL_GRACE_MS);
+  };
+  const timer = setTimeout(() => stop('ETIMEDOUT'), options.timeout);
+  const abort = () => stop('cancelled');
+  if (options.signal.aborted) abort();
+  else options.signal.addEventListener('abort', abort, { once: true });
+  const done = new Promise<string>((resolve, reject) => {
+    child.once('error', (error: NodeJS.ErrnoException) => {
+      failure ??= error.code ?? error.message;
+    });
+    child.once('close', (code, signal) => {
+      clearTimeout(timer);
+      clearTimeout(killTimer);
+      options.signal.removeEventListener('abort', abort);
+      if (code === 0 && !failure) resolve(streams.stdout);
+      else
+        reject(
+          Object.assign(new Error(`${command} failed`), {
+            code: failure ?? (signal ? `killed by ${signal}` : undefined),
+            ...streams,
+          }),
+        );
+    });
+  });
+  return { child, done };
+}
+
+/** Run a command; see start(). */
+function run(command: string, args: string[], cwd: string, timeout: number, signal: AbortSignal): Promise<string> {
+  return start(command, args, { cwd, timeout, signal }).done;
+}
+
+/**
+ * The tracked paths the game's build can read: the root's own files (package.json, the lockfile, the workspace and
+ * tsconfig bases), the vendored core tarballs, the shared packages and the game itself. Other games and review media
+ * are most of the tree's 4.7 GB and no game build reads them. A game at the root needs the whole tree.
+ */
+function sourcePaths(root: string, head: string, gamePath: string): string[] {
+  if (!gamePath) return [];
+  const top = execFileSync('git', ['ls-tree', '-z', head], { cwd: root, encoding: 'utf8', timeout: 60_000 })
+    .split('\0')
+    .filter(Boolean)
+    .map((line) => {
+      const [meta, name] = line.split('\t') as [string, string];
+      return { type: meta.split(' ')[1], name };
+    });
+  const shared = new Set(['vendor', 'packages']);
+  return [
+    ...top.filter(({ type, name }) => type === 'blob' || (type === 'tree' && shared.has(name))).map(({ name }) => name),
+    gamePath,
+  ];
+}
+
+/** Stream `git archive` straight into tar, so no archive file sits beside the extracted copy. */
+async function extract(
+  root: string,
+  head: string,
+  paths: string[],
+  source: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const archive = start('git', ['archive', '--format=tar', head, '--', ...paths], {
+    cwd: root,
+    timeout: 120_000,
+    signal,
+    piped: true,
+  });
+  const unpack = start('tar', ['-xf', '-', '-C', source], { timeout: 120_000, signal, stdin: archive.child.stdout });
+  /* tar holds its own copy of the pipe; ours would keep git's 'close' from ever firing. */
+  archive.child.stdout?.destroy();
+  await Promise.all([archive.done, unpack.done]);
+}
+
+const OWNER = 'owner.pid';
+const PREFIX = 'gm-parity-build-';
+const ABANDONED_MS = 60 * 60 * 1000;
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/**
+ * Remove scratch dirs a SIGKILLed run left behind: older than an hour (every step's timeout together is under 25 min)
+ * and owned by a pid that no longer exists. Dirs without an owner file predate this sweep; they're left alone.
+ */
+function sweepAbandoned(dir: string): void {
+  let names: string[];
+  try {
+    names = readdirSync(dir).filter((name) => name.startsWith(PREFIX));
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    const path = join(dir, name);
+    try {
+      if (Date.now() - statSync(path).mtimeMs < ABANDONED_MS) continue;
+      const owner = Number(readFileSync(join(path, OWNER), 'utf8'));
+      if (!Number.isInteger(owner) || owner <= 0 || alive(owner)) continue;
+      rmSync(path, { recursive: true, force: true });
+    } catch {
+      /* No owner file, or another run swept it first. */
+    }
+  }
+}
 
 function fingerprintOf(entries: [string, string][]): string {
   if (!entries.length) throw new Error('empty build');
@@ -68,55 +223,61 @@ function differingPaths(built: string, dist: [string, string][]): string[] {
   return expected.filter(([name, digest]) => actual.get(name) !== digest).map(([name]) => name);
 }
 
-/** Rebuild at HEAD into scratch and require the supplied dist to hold every file it built, byte for byte. */
-export function verifyLocalBuild(
+/**
+ * Rebuild at HEAD into scratch and require the supplied dist to hold every file it built, byte for byte. A SIGINT or
+ * SIGTERM (workers run parity under `timeout`) stops the running step, removes the scratch copy and is then re-raised.
+ */
+export async function verifyLocalBuild(
   root: string,
   game: string,
   dist: string,
   head: string,
-): { fingerprint: string | null; error?: string } {
-  const scratch = mkdtempSync(join(tmpdir(), 'gm-parity-build-'));
+): Promise<{ fingerprint: string | null; error?: string }> {
+  sweepAbandoned(tmpdir());
+  const scratch = mkdtempSync(join(tmpdir(), PREFIX));
+  const abort = new AbortController();
+  let received: NodeJS.Signals | undefined;
+  const stop = (signal: NodeJS.Signals) => {
+    received ??= signal;
+    abort.abort();
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
   let step = 'source archive';
   try {
+    writeFileSync(join(scratch, OWNER), String(process.pid));
     if (cleanHead(root) !== head) return { fingerprint: null, error: 'source is not clean at HEAD' };
     const gamePath = relative(root, game);
     if (isAbsolute(gamePath) || gamePath === '..' || gamePath.startsWith(`..${sep}`))
       return { fingerprint: null, error: 'game is outside the source root' };
-    const archive = join(scratch, 'source.tar'),
-      source = join(scratch, 'source'),
+    const source = join(scratch, 'source'),
       output = join(scratch, 'output');
     mkdirSync(source);
     mkdirSync(output);
-    execFileSync('git', ['archive', '--format=tar', `--output=${archive}`, head], {
-      cwd: root,
-      stdio: 'ignore',
-      timeout: 120_000,
-    });
-    execFileSync('tar', ['-xf', archive, '-C', source], { stdio: 'ignore', timeout: 120_000 });
+    await extract(root, head, sourcePaths(root, head, gamePath), source, abort.signal);
     step = 'source symlink check';
     rejectEscapingLinks(realpathSync(source));
     step = 'pnpm store lookup';
     /* Off the source's filesystem pnpm silently uses a per-disk store (/tmp/.pnpm-store), so pin the source's own. */
-    const store = execFileSync('pnpm', ['store', 'path'], {
-      ...captured,
-      cwd: root,
-      encoding: 'utf8',
-      timeout: 60_000,
-    }).trim();
+    const store = (await run('pnpm', ['store', 'path'], root, 60_000, abort.signal)).trim();
     step = 'offline dependency install';
-    execFileSync('pnpm', ['install', '--frozen-lockfile', '--offline', '--ignore-scripts', '--store-dir', store], {
-      ...captured,
-      cwd: source,
-      timeout: 600_000,
-    });
+    await run(
+      'pnpm',
+      ['install', '--frozen-lockfile', '--offline', '--ignore-scripts', '--store-dir', store],
+      source,
+      600_000,
+      abort.signal,
+    );
     step = 'isolated game build';
     /* Pre/post scripts stage inputs git doesn't hold (Blobs' prebuild copies blob-store art and builds the asset
        library into public/, 400s+ on a loaded host), so HEAD can't reproduce them; the comparison skips their outputs. */
-    execFileSync('pnpm', ['--config.enable-pre-post-scripts=false', 'run', 'build', '--outDir', output], {
-      ...captured,
-      cwd: join(source, gamePath),
-      timeout: 600_000,
-    });
+    await run(
+      'pnpm',
+      ['--config.enable-pre-post-scripts=false', 'run', 'build', '--outDir', output],
+      join(source, gamePath),
+      600_000,
+      abort.signal,
+    );
     if (cleanHead(root) !== head) return { fingerprint: null, error: 'source changed during rebuild' };
     step = 'build fingerprint';
     /* One read of the dist, so the returned fingerprint covers exactly the bytes that were compared. */
@@ -134,5 +295,10 @@ export function verifyLocalBuild(
     return { fingerprint: null, error: detail ? `${step} failed: ${detail}` : `${step} failed` };
   } finally {
     rmSync(scratch, { recursive: true, force: true });
+    /* A signal that lands during the synchronous fingerprint is only dispatched on the next loop turn. */
+    await new Promise((resolve) => setImmediate(resolve));
+    process.removeListener('SIGINT', stop);
+    process.removeListener('SIGTERM', stop);
+    if (received) process.kill(process.pid, received);
   }
 }
