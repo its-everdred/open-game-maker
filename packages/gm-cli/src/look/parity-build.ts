@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, type ExecFileSyncOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -34,6 +34,18 @@ function rejectEscapingLinks(root: string, directory = root): void {
   }
 }
 
+/** pnpm prints its errors on stdout, so keep the tail of both streams, after a spawn or timeout code. */
+function commandOutput(error: unknown): string {
+  const { code, stdout, stderr } = error as { code?: unknown; stdout?: Buffer | string; stderr?: Buffer | string };
+  const text = [typeof code === 'string' ? code : '', stderr, stdout]
+    .map((stream) => stream?.toString().trim() ?? '')
+    .filter(Boolean)
+    .join('\n');
+  return text.length > 4096 ? text.slice(-4096) : text;
+}
+
+const captured: ExecFileSyncOptions = { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 };
+
 export function buildFingerprint(dist: string): string {
   const entries = files(dist);
   if (!entries.length) throw new Error('empty build');
@@ -67,16 +79,24 @@ export function verifyLocalBuild(
     execFileSync('tar', ['-xf', archive, '-C', source], { stdio: 'ignore', timeout: 120_000 });
     step = 'source symlink check';
     rejectEscapingLinks(realpathSync(source));
+    step = 'pnpm store lookup';
+    /* Off the source's filesystem pnpm silently uses a per-disk store (/tmp/.pnpm-store), so pin the source's own. */
+    const store = execFileSync('pnpm', ['store', 'path'], {
+      ...captured,
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 60_000,
+    }).trim();
     step = 'offline dependency install';
-    execFileSync('pnpm', ['install', '--frozen-lockfile', '--offline', '--ignore-scripts'], {
+    execFileSync('pnpm', ['install', '--frozen-lockfile', '--offline', '--ignore-scripts', '--store-dir', store], {
+      ...captured,
       cwd: source,
-      stdio: 'ignore',
       timeout: 600_000,
     });
     step = 'isolated game build';
     execFileSync('pnpm', ['run', 'build', '--outDir', output], {
+      ...captured,
       cwd: join(source, gamePath),
-      stdio: 'ignore',
       timeout: 600_000,
     });
     if (cleanHead(root) !== head) return { fingerprint: null, error: 'source changed during rebuild' };
@@ -86,8 +106,9 @@ export function verifyLocalBuild(
     return expected === actual
       ? { fingerprint: actual }
       : { fingerprint: null, error: 'dist differs from the isolated build' };
-  } catch {
-    return { fingerprint: null, error: `${step} failed` };
+  } catch (error) {
+    const detail = commandOutput(error);
+    return { fingerprint: null, error: detail ? `${step} failed: ${detail}` : `${step} failed` };
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
