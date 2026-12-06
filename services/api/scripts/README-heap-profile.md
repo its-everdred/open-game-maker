@@ -5,7 +5,7 @@ Run this only against a standalone SQLite backup and a copied assets tree, never
 Build the API and install its locked dependencies first. Create a private parent directory for the output, with enough free disk space for a second copy of the inputs. The output directory itself must not exist. Run the command on the host in the heavy slice:
 
 ```sh
-systemd-run --user --machine="${USER}@.host" --scope --slice=ogm-heavy.slice --quiet -- node services/api/scripts/heap-profile.mjs --database=/absolute/path/to/backup.sqlite3 --assets=/absolute/path/to/copied-assets --archive=/absolute/path/to/game.tar.gz --game=GAME_SLUG --output=/absolute/path/to/private-parent/replay
+systemd-run --user --machine="${USER}@.host" --scope --slice=ogm-heavy.slice -p OOMScoreAdjust=800 -p MemoryMax=6G --quiet -- node services/api/scripts/heap-profile.mjs --database=/absolute/path/to/backup.sqlite3 --assets=/absolute/path/to/copied-assets --archive=/absolute/path/to/game.tar.gz --game=GAME_SLUG --output=/absolute/path/to/private-parent/replay
 ```
 
 Start it from a directory outside any Aiur agent workspace (with `--scope`, `cd` there first and give the script's absolute path): an `aiur restart` sends SIGTERM to every process whose working directory is inside a workspace, and the script and its children work in the output directory.
