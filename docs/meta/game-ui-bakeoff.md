@@ -34,5 +34,6 @@ open-games `.aiur/config`.
   (#2092). The base above predates these, so re-pin it to an open-games commit that has all three before the run.
 - `frontend-design` is vendored (`skills/vendor/frontend-design`) but not in a worker skill root, and
   `ce-design-iterator` is not present anywhere; arms 1b–3b need both installed, or a named substitute, before they
-  run (#2080, in progress).
-- Running the arms means dispatching six worker runs on open-games (the Executor's call).
+  run (#2080, in CI).
+- After #2080 merges, the Executor maps the arm-(b) skills in the open-games `.aiur/config` and files the six arms at
+  the pinned base.
