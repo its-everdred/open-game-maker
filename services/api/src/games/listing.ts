@@ -15,13 +15,15 @@ export function restrictedAssets(dir: string): string[] {
   }
   let assets: unknown;
   try {
-    assets = (JSON.parse(raw) as { assets?: unknown }).assets;
+    assets = (JSON.parse(raw) as { assets?: unknown } | null)?.assets;
   } catch {
     throw new HttpError(409, 'assets_lock_unreadable', 'assets.lock.json is not valid JSON');
   }
-  return (Array.isArray(assets) ? (assets as Array<{ id?: unknown; rights?: { redistribution?: unknown } }>) : [])
-    .filter((entry) => entry.rights?.redistribution === 'none')
-    .map((entry) => String(entry.id));
+  return (
+    Array.isArray(assets) ? (assets as Array<{ id?: unknown; rights?: { redistribution?: unknown } } | null>) : []
+  )
+    .filter((entry) => entry?.rights?.redistribution === 'none')
+    .map((entry) => String(entry?.id));
 }
 
 /**
