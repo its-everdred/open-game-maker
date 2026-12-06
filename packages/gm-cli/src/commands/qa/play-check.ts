@@ -226,13 +226,8 @@ async function runViewport(
       safeObservation,
       safeErrors.filter((error) => error.startsWith('pageerror:')),
     );
-    const definitiveFailure =
-      observation.stopped === 'WebKit tab crash' ||
-      observation.stopped === 'page exceeded 4 GB' ||
-      observation.stopped?.startsWith('replay fingerprint mismatch at tick ') === true ||
-      safeErrors.some((error) => error.startsWith('pageerror:'));
     const hostFailure = verdict.failures.length
-      ? classifyPlayFrameRate(frameCount, frameCheckFailed, definitiveFailure)
+      ? classifyPlayFrameRate(frameCount, frameCheckFailed, definitivePlayFailure(observation, safeErrors))
       : undefined;
     if (hostFailure) verdict.failures = [hostFailure];
     verdict.failures = verdict.failures.map((line) =>
@@ -637,17 +632,27 @@ async function runViewport(
       frameCheckFailed = true;
       if (error instanceof BrowserStoppedError) {
         cleanup.stalled = true;
-        const definitiveFailure =
-          observation.stopped === 'WebKit tab crash' ||
-          observation.stopped === 'page exceeded 4 GB' ||
-          observation.stopped?.startsWith('replay fingerprint mismatch at tick ') === true ||
-          errors.some((line) => line.startsWith('pageerror:'));
-        cleanup.backstop = cleanup.priorGameFailure || definitiveFailure ? EXIT.failed : EXIT.host;
+        cleanup.backstop =
+          cleanup.priorGameFailure || definitivePlayFailure(observation, errors) ? EXIT.failed : EXIT.host;
       }
     }
     slot.release();
   }
   return report(observation, errors, frameCount, frameCheckFailed);
+}
+
+/**
+ * The game's own failure, whatever the host did after it. A failed tap is the verdict (#2118): a frame probe taken
+ * after it is no evidence of the host, so it must not turn the result into host-inconclusive.
+ */
+function definitivePlayFailure(observation: PlayObservation, errors: readonly string[]): boolean {
+  return (
+    observation.tapFailed !== undefined ||
+    observation.stopped === 'WebKit tab crash' ||
+    observation.stopped === 'page exceeded 4 GB' ||
+    observation.stopped?.startsWith('replay fingerprint mismatch at tick ') === true ||
+    errors.some((line) => line.startsWith('pageerror:'))
+  );
 }
 
 /** Serve the shell's own files from a local web build; the API and auth still go to production. */
