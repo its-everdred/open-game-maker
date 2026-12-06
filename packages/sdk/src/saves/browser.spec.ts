@@ -584,9 +584,40 @@ test('masks a blurred shadow only as far as it paints', async ({ page }) => {
   expect(data.paintedBottom).toBeGreaterThan(60);
   // Every pixel the browser paints for the shadow stays masked.
   expect(data.coveredBottom).toBeGreaterThanOrEqual(data.paintedBottom);
+  // A blur paints up to 1.5x its radius (3 sigma): 40px box + 10px offset + 45px.
+  expect(data.coveredBottom).toBeGreaterThanOrEqual(95);
   // Canvas well beyond the blur stays visible.
   expect(data.coveredBottom).toBeLessThanOrEqual(120);
   expect(data.clear[2]).toBeGreaterThan(200);
+});
+
+test('masks shadows whose lengths compute in exponent notation', async ({ page }) => {
+  // Chromium serializes 1000000px as 1e+06px; reading it as 6px left the painted shadow unmasked.
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const result = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    canvas.getContext('2d')!.fillStyle = 'blue';
+    canvas.getContext('2d')!.fillRect(0, 0, 320, 180);
+    document.body.append(canvas);
+    const overlay = document.createElement('div');
+    Object.assign(overlay.style, {
+      position: 'absolute',
+      left: '0',
+      top: '0',
+      width: '10px',
+      height: '10px',
+      boxShadow: '0 0 1000000px black',
+    });
+    document.body.append(overlay);
+    return { computed: getComputedStyle(overlay).boxShadow, image: sdk.captureSaveThumbnail() };
+  });
+  // The shadow darkens the whole canvas, so nothing readable may be captured.
+  expect(result.image).toBeUndefined();
 });
 
 test('masks an offset shadow while retaining uncovered canvas', async ({ page }) => {

@@ -263,7 +263,9 @@ function paintMargin(style: CSSStyleDeclaration): number {
       : 0;
   for (const shadows of [style.boxShadow, style.textShadow]) {
     for (const shadow of shadows.split(/,(?![^()]*\))/u)) {
-      const lengths = Array.from(shadow.matchAll(/(-?\d+(?:\.\d+)?)px/gu), (match) => Math.abs(Number(match[1])));
+      const lengths = Array.from(shadow.matchAll(/(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)px/giu), (match) =>
+        Math.abs(Number(match[1])),
+      );
       margin = Math.max(margin, (lengths[0] ?? 0) + (lengths[1] ?? 0) + 2 * (lengths[2] ?? 0) + (lengths[3] ?? 0));
     }
   }
