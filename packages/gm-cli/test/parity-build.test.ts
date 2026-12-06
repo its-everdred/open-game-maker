@@ -197,14 +197,14 @@ function alive(pid: number): boolean {
   }
 }
 
-it('removes its scratch copy and stops the build when SIGTERM lands mid-build, then re-raises the signal', async () => {
-  /* Workers run parity under `timeout 590`; a kill during a slow Blobs rebuild left 4.7 GB per run behind (#2130). */
-  const { root, dist, head } = fixture('parity-kill-');
+/** Start a slow build (its process runs `trap` first), SIGTERM the run mid-build, and check nothing is left. */
+async function killMidBuild(prefix: string, trap: string) {
+  const { root, dist, head } = fixture(prefix);
   const scratch = mkdtempSync(join(tmpdir(), 'parity-scratch-'));
   const started = join(root, 'started.txt');
   writeFileSync(
     join(root, 'build.mjs'),
-    `import {writeFileSync} from 'node:fs'; writeFileSync(${JSON.stringify(started)}, String(process.pid)); setTimeout(() => {}, 120_000);`,
+    `import {writeFileSync} from 'node:fs'; ${trap} writeFileSync(${JSON.stringify(started)}, String(process.pid)); setInterval(() => {}, 1000);`,
   );
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-qam', 'slow build'], {
     cwd: root,
@@ -233,6 +233,16 @@ it('removes its scratch copy and stops the build when SIGTERM lands mid-build, t
     rmSync(root, { recursive: true, force: true });
     rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+it('removes its scratch copy and stops the build when SIGTERM lands mid-build, then re-raises the signal', async () => {
+  /* Workers run parity under `timeout 590`; a kill during a slow Blobs rebuild left 4.7 GB per run behind (#2130). */
+  await killMidBuild('parity-kill-', '');
+}, 180_000);
+
+it('kills a build that ignores SIGTERM, so cleanup still runs', async () => {
+  /* Without the SIGKILL follow-up the step never closes, and the run hangs holding its scratch copy. */
+  await killMidBuild('parity-trap-', "process.on('SIGTERM', () => {});");
 }, 180_000);
 
 it('sweeps only scratch dirs over an hour old whose owner process is gone', async () => {

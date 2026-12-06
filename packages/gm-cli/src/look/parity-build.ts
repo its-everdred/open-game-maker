@@ -54,6 +54,7 @@ function commandOutput(error: unknown): string {
 }
 
 const KEPT = 64 * 1024;
+const KILL_GRACE_MS = 5000;
 
 /**
  * Run a command without blocking the event loop, so a SIGTERM to the parity run reaches its handler while the build is
@@ -78,13 +79,19 @@ function start(
   if (!options.piped) child.stdout?.on('data', keep('stdout'));
   child.stderr?.on('data', keep('stderr'));
   let failure: string | undefined;
-  const stop = (reason: string) => {
-    failure ??= reason;
+  const signalGroup = (signal: NodeJS.Signals) => {
     try {
-      if (child.pid) process.kill(-child.pid, 'SIGTERM');
+      if (child.pid) process.kill(-child.pid, signal);
     } catch {
       /* Already gone. */
     }
+  };
+  let killTimer: ReturnType<typeof setTimeout> | undefined;
+  /* A build that ignores SIGTERM would otherwise hold 'close', and with it the scratch cleanup, forever. */
+  const stop = (reason: string) => {
+    failure ??= reason;
+    signalGroup('SIGTERM');
+    killTimer ??= setTimeout(() => signalGroup('SIGKILL'), KILL_GRACE_MS);
   };
   const timer = setTimeout(() => stop('ETIMEDOUT'), options.timeout);
   const abort = () => stop('cancelled');
@@ -96,6 +103,7 @@ function start(
     });
     child.once('close', (code, signal) => {
       clearTimeout(timer);
+      clearTimeout(killTimer);
       options.signal.removeEventListener('abort', abort);
       if (code === 0 && !failure) resolve(streams.stdout);
       else
@@ -227,7 +235,6 @@ export async function verifyLocalBuild(
 ): Promise<{ fingerprint: string | null; error?: string }> {
   sweepAbandoned(tmpdir());
   const scratch = mkdtempSync(join(tmpdir(), PREFIX));
-  writeFileSync(join(scratch, OWNER), String(process.pid));
   const abort = new AbortController();
   let received: NodeJS.Signals | undefined;
   const stop = (signal: NodeJS.Signals) => {
@@ -238,6 +245,7 @@ export async function verifyLocalBuild(
   process.on('SIGTERM', stop);
   let step = 'source archive';
   try {
+    writeFileSync(join(scratch, OWNER), String(process.pid));
     if (cleanHead(root) !== head) return { fingerprint: null, error: 'source is not clean at HEAD' };
     const gamePath = relative(root, game);
     if (isAbsolute(gamePath) || gamePath === '..' || gamePath.startsWith(`..${sep}`))
