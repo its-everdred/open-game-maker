@@ -336,6 +336,26 @@ describe('rights rule', () => {
     );
   });
 
+  it("allows a pack that forbids redistribution only in a private family game's lock in a private repo", () => {
+    const snivel: LockEntry = {
+      ...synty,
+      id: 't1:pixel-frog-enemy-pack/snivel@1.0',
+      path: 'Snivel/Idle.png',
+      rights: { ...synty.rights, redistribution: 'none' },
+    };
+    const files = [file('assets.lock.json')];
+    const family = { ...lock([snivel]), audience: 'private' as const };
+    expect(evaluateTree(input({ draft: false, files, lockfile: family }))).toEqual({ allowed: true, reasons: [] });
+    for (const verdict of [
+      evaluateTree(input({ draft: false, files, lockfile: lock([snivel]) })),
+      evaluateTree(input({ draft: false, visibility: 'public', files, lockfile: family })),
+    ]) {
+      expect(verdict.reasons).toContainEqual(
+        expect.objectContaining({ code: 'rights', detail: expect.stringContaining(`${snivel.id}: rights prohibit`) }),
+      );
+    }
+  });
+
   it('matches game-relative lock paths against a games-monorepo tree (RestoreBound 2026-12-02)', () => {
     // A monorepo tree names files under the game folder; the lock names them relative to it.
     const vendored = { ...asset, source: 'vendored' as const };

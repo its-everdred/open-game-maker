@@ -74,7 +74,37 @@ describe('asset refusal rules', () => {
     expect(refusalsForUse(placeholder, LOCK, { placeholder: true })).toEqual([]);
   });
 
-  it('always rejects redistribution none and rejected cards', () => {
+  it('lets a private family game use and build assets whose pack forbids redistribution, and nobody else', () => {
+    const snivel = card({
+      resolved: { ...card().resolved, rights: { uses: ['in-game'], audience: 'private', redistribution: 'none' } },
+    });
+    const privateLock: AssetsLock = { ...LOCK, audience: 'private' };
+    expect(refusalsForUse(snivel, privateLock, { placeholder: false, visibility: 'private' })).toEqual([]);
+    /* A public repository or a lock that does not declare a private game keeps refusing it. */
+    expect(
+      refusalsForUse(snivel, privateLock, { placeholder: false, visibility: 'public' }).map((item) => item.rule),
+    ).toContain('no-redistribution');
+    expect(
+      refusalsForUse(snivel, LOCK, { placeholder: false, visibility: 'private' }).map((item) => item.rule),
+    ).toEqual(['no-redistribution']);
+
+    const locked = entry({
+      rights: { uses: ['in-game'], audience: 'private', redistribution: 'none', attribution: null },
+    });
+    const file = { exists: true, sha256: locked.sha256 };
+    expect(
+      refusalsForCheck(locked, snivel, file, { publish: true, visibility: 'private', audience: 'private' }),
+    ).toEqual([]);
+    const publicGame = refusalsForCheck(locked, snivel, file, { publish: true, visibility: 'private' });
+    expect(publicGame).toEqual([expect.objectContaining({ rule: 'no-redistribution', id: locked.id })]);
+    expect(
+      refusalsForCheck(locked, snivel, file, { publish: false, visibility: 'public', audience: 'private' }).map(
+        (item) => item.rule,
+      ),
+    ).toContain('no-redistribution');
+  });
+
+  it('rejects redistribution none outside a private game, and rejected cards', () => {
     const restricted = card({
       status: 'rejected',
       resolved: {

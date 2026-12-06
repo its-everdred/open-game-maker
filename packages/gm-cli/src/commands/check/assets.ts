@@ -191,6 +191,7 @@ export const command: GmCommand = {
           {
             publish,
             visibility: currentVisibility,
+            ...(lock.audience ? { audience: lock.audience } : {}),
             ...(card ? { currentRights: rightsForCard(card, collections) } : {}),
           },
         ).map((item) => ({ ...item, path: entry.path })),

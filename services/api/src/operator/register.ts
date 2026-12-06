@@ -10,6 +10,7 @@ import { HttpError } from '../app/errors.js';
 import { invalidateArtifactGrants } from '../artifacts/session-grants.js';
 import type { AppDeps } from '../app/types.js';
 import { findGame } from '../games/games.js';
+import { assertGameListable } from '../games/listing.js';
 import { registerExistingGame, registrationSlug } from '../games/register.js';
 import { validateRegistrationDescription } from '../games/registration-description.js';
 import { findGameBySlugOrId } from '../games/slug.js';
@@ -91,6 +92,8 @@ export function registerOperatorGame(deps: AppDeps, body: Input) {
 
     const portOwner = db.select().from(schema.gameDaemons).where(eq(schema.gameDaemons.port, daemon.port)).get();
     if (portOwner && portOwner.slug !== current.slug) throw new HttpError(409, 'daemon_port_taken');
+    if (body.visibility === 'listed' && existing.visibility !== 'listed')
+      assertGameListable(db, existing, daemon.checkoutPath);
     db.transaction((tx) => {
       tx.update(schema.gameDaemons)
         .set({ port: daemon.port, checkoutPath: daemon.checkoutPath, unit: daemon.unit, envFile: daemon.envFile })

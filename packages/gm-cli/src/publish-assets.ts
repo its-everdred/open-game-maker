@@ -171,6 +171,7 @@ export async function stagePublishAssets(
       {
         publish: true,
         visibility,
+        ...(lock.audience ? { audience: lock.audience } : {}),
         ...(card && index ? { currentRights: rightsForCard(card, index.collections) } : {}),
       },
     );

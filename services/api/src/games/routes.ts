@@ -32,6 +32,7 @@ import {
 import { gameMedia } from './media.js';
 import { authorizedGameById } from './authorize.js';
 import { gameStats } from './stats.js';
+import { assertGameListable } from './listing.js';
 import { assignSlug, findGameBySlugOrId } from './slug.js';
 import { CommitServiceRepoProvisioner } from './repo-provisioner.js';
 import { readQaState } from '../qa/state.js';
@@ -450,6 +451,7 @@ const routes = new Hono<ApiBindings>()
       body.releaseState === 'released' && game.releaseState === 'coming_soon' && !preserveVisibility
         ? { ...requestedChanges, visibility: 'listed' as const }
         : requestedChanges;
+    if (changes.visibility === 'listed' && game.visibility !== 'listed') assertGameListable(db, game);
     const title = changes.title;
     const slug =
       title !== undefined && title !== game.title && !preserveSlug

@@ -11,13 +11,14 @@ import { ORC, SYNTY, WALL, preparedLibrary, useOrc } from './assets-fixture.js';
 
 const ORC_FILE = 'packs/kenney-mini-dungeon/2.0/extracted/Models/GLB format/character-orc.glb';
 
-function writeBlobLock(cwd: string, bytes: string): void {
+function writeBlobLock(cwd: string, bytes: string, game: { audience?: 'private'; redistribution?: 'none' } = {}): void {
   writeFileSync(
     join(cwd, 'assets.lock.json'),
     `${JSON.stringify({
       version: 1,
       family: 'chunky-low-poly',
       pov: 'iso',
+      ...(game.audience ? { audience: game.audience } : {}),
       assets: [
         {
           id: 't3:coin-hop/model/door',
@@ -25,7 +26,12 @@ function writeBlobLock(cwd: string, bytes: string): void {
           path: 'model/door.glb',
           source: 'blob',
           license: 'LicenseRef-made-by-agent',
-          rights: { uses: ['in-game'], audience: 'public', redistribution: 'free', attribution: null },
+          rights: {
+            uses: ['in-game'],
+            audience: game.redistribution ? 'private' : 'public',
+            redistribution: game.redistribution ?? 'free',
+            attribution: null,
+          },
           credit: {
             pack: 'coin-hop',
             title: 'Made for this game',
@@ -90,6 +96,31 @@ describe('gm check assets', () => {
     const missing = await gm(['check', 'assets'], { cwd, env: { OGM_BLOB_ROOT: blobs } });
     expect(missing.code).toBe(1);
     expect(missing.err.join('\n')).toContain('t3:coin-hop/model/door  missing-file');
+  });
+
+  /* #2141: Blobs is a private family game; Kevin approved a sprite whose pack forbids redistribution. */
+  it('passes an asset whose pack forbids redistribution only in a private game, naming it otherwise', async () => {
+    const blobs = tempDir('gm-blobs-');
+    const hex = createHash('sha256').update('door-bytes').digest('hex');
+    mkdirSync(join(blobs, 'blobs/sha256'), { recursive: true });
+    writeFileSync(join(blobs, 'blobs/sha256', hex), 'door-bytes');
+    const family = tempDir();
+    writeBlobLock(family, 'door-bytes', { audience: 'private', redistribution: 'none' });
+    expect(await gm(['check', 'assets'], { cwd: family, env: { OGM_BLOB_ROOT: blobs } })).toMatchObject({ code: 0 });
+
+    const open = tempDir();
+    writeBlobLock(open, 'door-bytes', { redistribution: 'none' });
+    const refused = await gm(['check', 'assets'], { cwd: open, env: { OGM_BLOB_ROOT: blobs } });
+    expect(refused.code).toBe(1);
+    expect(refused.err.join('\n')).toContain(
+      "t3:coin-hop/model/door: redistribution none is allowed only in a private game's lock",
+    );
+    const publicRepo = await gm(['check', 'assets', '--repo-visibility', 'public'], {
+      cwd: family,
+      env: { OGM_BLOB_ROOT: blobs },
+    });
+    expect(publicRepo.code).toBe(1);
+    expect(publicRepo.err.join('\n')).toContain('t3:coin-hop/model/door  no-redistribution');
   });
 
   it('detects stale lock rights from the current index', async () => {
