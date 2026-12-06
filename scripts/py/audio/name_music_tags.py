@@ -52,7 +52,7 @@ LIMITS = {"moods": 3, "genre": 3, "game_fit": 2, "instruments": 4}
 
 def words(text):
     """`Theme08_Nocturnal_Vibes_Dark_Ambient`, `16-bit`, `Hip Hop` -> lowercase words, `16-bit` as `chiptune`."""
-    text = re.sub(r"(?i)\b(8|16)[\s_-]?bit\b", " chiptune ", text)
+    text = re.sub(r"(?i)(?<![A-Za-z0-9-])(8|16)[\s_-]?bit\b", " chiptune ", text)  # not a `48kHz-16bit` folder
     text = re.sub(r"(?i)\bhip[\s_-]+hop\b", " hiphop ", text)
     return [w.lower() for w in name_tags.split_words(re.sub(r"[^A-Za-z0-9]+", " ", text))]
 
@@ -71,15 +71,21 @@ def tags_from(ws):
 
 
 def untagged_music(card):
+    """A music card no model, person or earlier run of this tool has described."""
     d = card.get("describe") or {}
-    by = ((card.get("provenance") or {}).get("describe") or {}).get("by")
+    prov = card.get("provenance") or {}
     return (card.get("kind") == "audio" and str(card.get("subkind", "")).startswith("music/") and card.get("status") != "reviewed"
-            and by != "model" and not ((card.get("provenance") or {}).get("*") or {}).get("locked")
+            and (prov.get("describe") or {}).get("by") != "model" and not locked(prov, "*") and not locked(prov, "describe")
+            and not any(isinstance(v, dict) and v.get("tool") == TOOL for v in prov.values())
             and not (d.get("moods") or d.get("genre") or d.get("game_fit")))
 
 
+def locked(prov, key):
+    return bool((prov.get(key) or {}).get("locked"))
+
+
 def tag_card(card, pack_title, now):
-    """The card with name tags added, or None when its words name nothing."""
+    """The card with name tags added, or None when its words name nothing it may write (a locked field stays as it is)."""
     source = next((f["path"] for f in card.get("source", {}).get("files", []) if f.get("role") == "primary"), "")
     own = tags_from(words(f"{source.rsplit('.', 1)[0]} {card.get('title', '')}"))
     halves = [tags_from(words(h)) for h in re.split(r"(?i)\s+(?:and|&)\s+", pack_title)]
@@ -91,13 +97,15 @@ def tag_card(card, pack_title, now):
     card = json.loads(json.dumps(card))
     d = card.setdefault("describe", {})
     by_name = {"by": "filename", "tool": TOOL, "at": now, "input": "track path, title and pack title words; no model"}
-    for field in ("moods", "genre", "instruments"):
-        if found[field] and not d.get(field):
-            d[field] = found[field]
-            card.setdefault("provenance", {})[f"describe.{field}"] = by_name
-    if found["game_fit"]:
-        d["game_fit"] = {f: 1.0 for f in found["game_fit"]}
-        card.setdefault("provenance", {})["describe.game_fit"] = by_name
+    prov = card.setdefault("provenance", {})
+    written = []
+    for field in ("moods", "genre", "instruments", "game_fit"):
+        if found[field] and not d.get(field) and not locked(prov, f"describe.{field}"):
+            d[field] = {f: 1.0 for f in found[field]} if field == "game_fit" else found[field]
+            prov[f"describe.{field}"] = by_name
+            written.append(field)
+    if not written:
+        return None
     if "low-confidence" not in card.setdefault("flags", []):
         card["flags"].append("low-confidence")
     return card
@@ -123,7 +131,7 @@ def plan(packs: Path, only, now):
 def write(changes, validate=True):
     staged = []
     for path, card in changes:
-        part = path.with_name(path.name + ".part")
+        part = path.with_name(f"{path.name}.{os.getpid()}.part")
         part.write_text(json.dumps(card, indent=1) + "\n")
         staged.append((part, path))
     if validate and staged:

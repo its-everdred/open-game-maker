@@ -57,7 +57,27 @@ class NameMusicTags(unittest.TestCase):
         self.assertFalse(N.untagged_music(music("x.wav", describe={"moods": ["calm"]})))
         self.assertFalse(N.untagged_music(music("x.wav", status="reviewed", describe={})))
         self.assertFalse(N.untagged_music(music("x.wav", describe={}, provenance={"describe": {"by": "model"}})))
+        self.assertFalse(N.untagged_music(music("x.wav", describe={}, provenance={"*": {"by": "human", "locked": True}})))
+        self.assertFalse(N.untagged_music(music("x.wav", describe={}, provenance={"describe": {"by": "human", "locked": True}})))
+        self.assertFalse(N.untagged_music(music("x.wav", describe={}, subkind="sfx/impact")))
         self.assertTrue(N.untagged_music(music("x.wav", describe={})))
+
+    def test_a_locked_field_stays_empty(self):
+        # Someone cleared and locked the moods on purpose: names may fill the other fields, never that one.
+        card = N.tag_card(music("Wave/Theme08_Nocturnal_Vibes_Dark_Ambient_Loop.wav",
+                                provenance={"describe.moods": {"by": "human", "locked": True}}), NOCTURNAL, "now")
+        self.assertNotIn("moods", card["describe"])
+        self.assertEqual(card["describe"]["genre"], ["ambient"])
+
+    def test_a_second_run_changes_nothing(self):
+        # Instrument-only tags leave moods, genre and game_fit empty; the card must not be picked up and rewritten again.
+        card = N.tag_card(music("Choir/Untitled Choir.wav"), "Complete Pack", "now")
+        self.assertEqual(card["describe"]["instruments"], ["choir"])
+        self.assertFalse(N.untagged_music(card))
+
+    def test_a_sample_rate_folder_is_not_chiptune(self):
+        self.assertNotIn("chiptune", N.words("Wave/48kHz-16bit/Theme01_Electronic"))
+        self.assertIn("chiptune", N.words("Achieving Victory 16-bit"))
 
     @unittest.skipUnless(VALIDATOR_BUILT, "needs pnpm --filter @ogm/contracts build")
     def test_written_cards_pass_the_card_validator(self):
