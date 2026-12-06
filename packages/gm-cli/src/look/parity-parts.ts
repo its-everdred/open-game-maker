@@ -35,6 +35,8 @@ export type ParityReport = {
   buildVerified: boolean;
   errors: string[];
   frames: ParityFrame[];
+  /** Requested viewports (`390x844`) the design source does not define: not compared, never a failure. */
+  notDesigned?: string[];
   pass: boolean;
 };
 

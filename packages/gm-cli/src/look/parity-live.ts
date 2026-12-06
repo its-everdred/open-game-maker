@@ -1,3 +1,4 @@
+import { freezeAnimations } from './parity-design.js';
 import type { Rect } from './score.js';
 
 type Browser = Awaited<ReturnType<typeof import('@ogm/gm-verify').launchWebkit>>;
@@ -23,7 +24,8 @@ export async function hostPause(): Promise<HostPause> {
  * (`pause`), from the shell's own pause menu.
  *
  * The page runs on a paused fake clock that the capture advances, never faster than real time, until the first frame,
- * then by `settleMs`: a slow software renderer cannot hold the game's clock back, and the still does not drift. `game`
+ * then by `settleMs`: a slow software renderer cannot hold the game's clock back, and the still does not drift. CSS
+ * animations do not follow that clock, so they are frozen at `settleMs` as the design's are (`freezeAnimations`). `game`
  * is the same still with the host's chrome hidden, so it compares with a design whose host layer is hidden too.
  */
 export async function captureLive(
@@ -37,6 +39,7 @@ export async function captureLive(
   head?: string,
   host?: 'pause',
   settleMs = 0,
+  clockStart = Date.now(),
 ): Promise<{ image: Buffer; game: Buffer; parts: Record<string, Rect>; buildVerified: boolean }> {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -44,9 +47,8 @@ export async function captureLive(
     ...(storageState ? { storageState } : {}),
   });
   try {
-    const start = Date.now();
-    await context.clock.install({ time: start });
-    await context.clock.pauseAt(start);
+    await context.clock.install({ time: clockStart });
+    await context.clock.pauseAt(clockStart);
     await context.addInitScript(() => {
       window.addEventListener('gm-frame-ready', () => {
         Reflect.set(window, '__parityFrameReady', true);
@@ -130,6 +132,7 @@ export async function captureLive(
       await tick();
     }
     await page.clock.runFor(settleMs);
+    for (const each of page.frames()) await each.evaluate(freezeAnimations, settleMs);
     const result = await frame.evaluate(() => {
       const state = window as unknown as { __gmParts?: () => Record<string, Rect>; __gmScenario?: string | null };
       return {
