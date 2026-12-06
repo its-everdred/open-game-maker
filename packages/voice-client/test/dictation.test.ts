@@ -61,6 +61,9 @@ class FakeWebSocket {
   }
 }
 
+/** 0.3 s of 16 kHz PCM16: the least audio Scribe accepts in a commit. */
+const SPOKEN_CHUNK = Buffer.alloc(9_600).toString('base64');
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
@@ -224,7 +227,7 @@ describe('Dictation', () => {
 
     dictation.pressStart();
     await vi.waitFor(() => expect(audio.startCapture).toHaveBeenCalledOnce());
-    audio.onChunk?.('AQ==');
+    audio.onChunk?.(SPOKEN_CHUNK);
     dictation.pressEnd();
     connection.resolve({ token: 'token', url: 'ws://127.0.0.1/ws/voice?mode=dictate' });
     await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
@@ -232,10 +235,37 @@ describe('Dictation', () => {
     socket.open();
 
     expect(socket.sent.map((frame) => JSON.parse(frame))).toEqual([
-      { v: 1, type: 'audio', data_b64: 'AQ==' },
+      { v: 1, type: 'audio', data_b64: SPOKEN_CHUNK },
       { v: 1, type: 'commit' },
     ]);
     expect(audio.stop).toHaveBeenCalledOnce();
+  });
+
+  // Scribe answers a commit of under ~0.3 s with commit_throttled, which the host reports as "ElevenLabs rate limit
+  // reached" (#2096). A tap on the mic, or a tap straight into "Switch to voice", must end empty instead, or the switch
+  // to voice fails before the conversation starts.
+  it('ends a tap too short to hold speech without committing it', async () => {
+    const dictation = new Dictation({ connection: async () => ({ token: 't', url: 'ws://127.0.0.1/ws' }) });
+    const errors: string[] = [];
+    const finals: string[] = [];
+    dictation.on('error', (error) => errors.push(error.code));
+    dictation.on('transcript', (frame) => {
+      if (frame.kind === 'final') finals.push(frame.text);
+    });
+    dictation.pressStart();
+    await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    const socket = FakeWebSocket.instances[0]!;
+    socket.open();
+    audio.onChunk?.('AA==');
+    dictation.pressEnd();
+
+    expect(socket.sent.map((frame) => JSON.parse(frame))).toEqual([
+      { v: 1, type: 'audio', data_b64: 'AA==' },
+      { v: 1, type: 'stop' },
+    ]);
+    expect(errors).toEqual([]);
+    expect(finals).toEqual(['']);
+    expect(socket.close).toHaveBeenCalledOnce();
   });
 
   it('mutes and resumes audio without ending the dictation session', async () => {
