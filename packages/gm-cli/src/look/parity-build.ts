@@ -46,10 +46,13 @@ function commandOutput(error: unknown): string {
 
 const captured: ExecFileSyncOptions = { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 };
 
-export function buildFingerprint(dist: string): string {
-  const entries = files(dist);
+function fingerprintOf(entries: [string, string][]): string {
   if (!entries.length) throw new Error('empty build');
   return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
+}
+
+export function buildFingerprint(dist: string): string {
+  return fingerprintOf(files(dist));
 }
 
 const LISTED = 10;
@@ -58,10 +61,10 @@ const LISTED = 10;
  * Every file the isolated build wrote must be in the dist with the same bytes. Files only in the dist pass: they come
  * from the game's pre/post build scripts, whose inputs git doesn't hold, so a scratch copy of HEAD can't produce them.
  */
-function differingPaths(built: string, dist: string): string[] {
+function differingPaths(built: string, dist: [string, string][]): string[] {
   const expected = files(built);
   if (!expected.length) throw new Error('empty build');
-  const actual = new Map(files(dist));
+  const actual = new Map(dist);
   return expected.filter(([name, digest]) => actual.get(name) !== digest).map(([name]) => name);
 }
 
@@ -116,8 +119,10 @@ export function verifyLocalBuild(
     });
     if (cleanHead(root) !== head) return { fingerprint: null, error: 'source changed during rebuild' };
     step = 'build fingerprint';
-    const differing = differingPaths(output, dist),
-      fingerprint = buildFingerprint(dist);
+    /* One read of the dist, so the returned fingerprint covers exactly the bytes that were compared. */
+    const entries = files(dist),
+      differing = differingPaths(output, entries),
+      fingerprint = fingerprintOf(entries);
     if (!differing.length) return { fingerprint };
     const more = differing.length > LISTED ? ` (+${differing.length - LISTED} more)` : '';
     return {

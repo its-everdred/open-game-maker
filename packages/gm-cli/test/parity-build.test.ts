@@ -146,6 +146,18 @@ it('fails a dist built from other source, naming the files that differ or are mi
     expect(verifyLocalBuild(root, root, dist, head).error).toBe(
       'dist differs from the isolated build: game.js, index.html',
     );
+    /* A wholesale mismatch keeps the error (and parity.json) short: ten names, then a count. */
+    writeFileSync(
+      join(root, 'build.mjs'),
+      `import {writeFileSync} from 'node:fs'; import {join} from 'node:path'; const out=process.argv[process.argv.indexOf('--outDir')+1]; for (let i = 10; i < 22; i++) writeFileSync(join(out, 'chunk-' + i + '.js'), 'new');`,
+    );
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-qam', 'chunks'], {
+      cwd: root,
+    });
+    const chunks = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    expect(verifyLocalBuild(root, root, dist, chunks).error).toBe(
+      `dist differs from the isolated build: ${Array.from({ length: 10 }, (_, i) => `chunk-${i + 10}.js`).join(', ')} (+2 more)`,
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
