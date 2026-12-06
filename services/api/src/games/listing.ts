@@ -4,17 +4,13 @@ import { schema, type Db } from '@ogm/db';
 import { eq } from 'drizzle-orm';
 import { HttpError } from '../app/errors.js';
 
-/**
- * A private family game may lock assets whose pack forbids redistribution (its builds are served only behind login).
- * It cannot be listed while it holds any: the refusal names each one so the creator can swap them out first.
- */
-export function assertListable(checkout: string | undefined, gamePath: string | null): void {
-  if (checkout === undefined || gamePath === null) return;
+/** Ids in `<dir>/assets.lock.json` whose pack forbids redistribution; none when there is no lock. */
+export function restrictedAssets(dir: string): string[] {
   let raw: string;
   try {
-    raw = readFileSync(join(checkout, gamePath, 'assets.lock.json'), 'utf8');
+    raw = readFileSync(join(dir, 'assets.lock.json'), 'utf8');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
   }
   let assets: unknown;
@@ -23,11 +19,18 @@ export function assertListable(checkout: string | undefined, gamePath: string | 
   } catch {
     throw new HttpError(409, 'assets_lock_unreadable', 'assets.lock.json is not valid JSON');
   }
-  const restricted = (
-    Array.isArray(assets) ? (assets as Array<{ id?: unknown; rights?: { redistribution?: unknown } }>) : []
-  )
+  return (Array.isArray(assets) ? (assets as Array<{ id?: unknown; rights?: { redistribution?: unknown } }>) : [])
     .filter((entry) => entry.rights?.redistribution === 'none')
     .map((entry) => String(entry.id));
+}
+
+/**
+ * A private family game may lock assets whose pack forbids redistribution (its builds are served only behind login).
+ * It cannot be listed while it holds any: the refusal names each one so the creator can swap them out first.
+ * `dirs` are the folders whose assets.lock.json would reach listed players: the game's source and its live build.
+ */
+export function assertListable(...dirs: Array<string | undefined>): void {
+  const restricted = [...new Set(dirs.flatMap((dir) => (dir === undefined ? [] : restrictedAssets(dir))))].sort();
   if (restricted.length > 0)
     throw new HttpError(
       409,
@@ -37,13 +40,51 @@ export function assertListable(checkout: string | undefined, gamePath: string | 
     );
 }
 
-/** {@link assertListable} for a registered game, read from its build daemon's checkout. */
-export function assertGameListable(db: Db, game: { slug: string | null; githubPath: string | null }): void {
-  if (!game.slug) return;
-  const daemon = db
-    .select({ checkoutPath: schema.gameDaemons.checkoutPath })
-    .from(schema.gameDaemons)
-    .where(eq(schema.gameDaemons.slug, game.slug))
-    .get();
-  assertListable(daemon?.checkoutPath, game.githubPath);
+/**
+ * {@link assertListable} for a registered game: its build daemon's checkout (or `checkoutPath`, a daemon being
+ * registered now) and its published release's build.
+ */
+export function assertGameListable(
+  db: Db,
+  game: {
+    slug: string | null;
+    githubPath: string | null;
+    githubOwner: string | null;
+    githubRepo: string | null;
+    publishedReleaseId: string | null;
+  },
+  checkoutPath?: string,
+): void {
+  const own =
+    checkoutPath !== undefined
+      ? { checkoutPath }
+      : game.slug
+        ? db
+            .select({ checkoutPath: schema.gameDaemons.checkoutPath })
+            .from(schema.gameDaemons)
+            .where(eq(schema.gameDaemons.slug, game.slug))
+            .get()
+        : undefined;
+  /* A game in a shared repository (Open-Games) is built by that repository's one daemon, as operator facts resolve it. */
+  const shared =
+    game.githubOwner && game.githubRepo
+      ? db
+          .select({ checkoutPath: schema.gameDaemons.checkoutPath })
+          .from(schema.gameDaemons)
+          .where(eq(schema.gameDaemons.repo, `${game.githubOwner}/${game.githubRepo}`.toLowerCase()))
+          .all()
+      : [];
+  const checkout = own ?? (shared.length === 1 ? shared[0] : undefined);
+  const live = game.publishedReleaseId
+    ? db
+        .select({ artifactPath: schema.builds.artifactPath })
+        .from(schema.releases)
+        .innerJoin(schema.builds, eq(schema.builds.id, schema.releases.buildId))
+        .where(eq(schema.releases.id, game.publishedReleaseId))
+        .get()
+    : undefined;
+  assertListable(
+    checkout && game.githubPath !== null ? join(checkout.checkoutPath, game.githubPath) : undefined,
+    live?.artifactPath,
+  );
 }

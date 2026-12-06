@@ -895,8 +895,9 @@ it can match, but it never fails a build.
 An asset whose pack forbids redistribution (`redistribution: none`) may enter the lock only of a private family game:
 the lock's top-level `"audience": "private"` and a private repository, since its builds are served only behind login.
 `gm assets use`, `gm check assets`, `gm build assets` and the commit check refuse it in any other game, naming the
-entry; it is never vendored. `gm publish` refuses a listed game holding such entries, and the API refuses to list a game
-(or release a coming-soon one) while its lock holds them, naming each. The pack's rights record is never changed.
+entry; it is never vendored. `gm publish`, and the API's publish and rollback, refuse a listed game's build holding such entries; the API refuses to
+list a game (or release a coming-soon one) while its source lock or its live release holds them, naming each. The
+pack's rights record is never changed.
 
 `gm assets used-in` reads the same code and prints where each listed asset is used: `<id>  <game>  <file>:<line>`, or
 one `{ id, usedIn: [{ game, file, line }] }` object per asset with `--json`. Inside a game it reads that game; in an
