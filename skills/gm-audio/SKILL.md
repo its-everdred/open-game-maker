@@ -19,6 +19,9 @@ into flags (`--genre <style> --mood <mood>`), widen one axis when results are th
 For each music slot, write a sound brief, then search at least five packs and sources. Label every option with its pack
 and source. Check rights and preview with `gm assets info <id> --json` and listen before offering it; matching tags alone
 do not prove fit. If playback is unavailable, record the exact audition as an unchecked post-deploy check.
+Before a round, run `python3 -I scripts/py/audio/music_search_metrics.py --fit <situation>`: it ranks the brief against
+the creator's recorded likes and dislikes (`docs/research/music-taste.json`) and shows the untagged packs the search
+cannot see. Add each new verdict there as a label; never re-ask a slot his game has already answered.
 
 - Search by kind and situation: `gm assets search --kind audio/music --mood tense --genre chiptune`, effects with
   words (`gm assets search impact wood --kind audio`). Prefer a row whose `search_notes` already says what you need.

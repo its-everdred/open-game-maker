@@ -62,6 +62,9 @@ python3 -I scripts/py/audio/card_coverage.py --packs assets-local/packs
   audio file must be explicitly recorded on a card or otherwise classified; the analyzer selects one encoding per stem,
   so verify the other files before recording them as companions or separate cards. Without it the field report includes the
   local card inventory. Run `pnpm --filter @ogm/contracts build` first. Without either flag it only reports.
+- **Search against taste** (`music_search_metrics.py`, standard library): reads `catalog-search.sqlite` and the labels in
+  `docs/research/music-taste.json`, and reports music tag coverage, the matches for one `game_fit` brief, and where each
+  liked or disliked track ranks. `python3 -I scripts/py/audio/music_search_metrics.py --fit dungeon`.
 - **Pixabay without the model** (`pixabay_cards.py`, standard library plus ffmpeg): one `measured` card per track from
   the `<uploader>-<song>-<id>` file name, the playlist folder and ffprobe, so `kind=music` search finds a song before
   any CLAP pass. Run `python3 -I scripts/py/audio/pixabay_cards.py` after `pnpm --filter @ogm/contracts build` (it validates
