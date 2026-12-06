@@ -254,7 +254,8 @@ function pseudoCovers(): Bounds[] | undefined {
 }
 
 /** Bound CSS shadow offsets, spread and blur conservatively on every side.
- * A blur radius B is a Gaussian with sigma B/2, invisible past 3 sigma (1.5B); 2B leaves headroom. */
+ * A blur radius B is a Gaussian with sigma B/2, invisible past 3 sigma (1.5B); 2B leaves headroom.
+ * A translucent shadow hides nothing under it, so only opaque shadows widen the mask. */
 function paintMargin(style: CSSStyleDeclaration): number {
   let margin =
     style.outlineStyle && style.outlineStyle !== 'none'
@@ -263,6 +264,7 @@ function paintMargin(style: CSSStyleDeclaration): number {
       : 0;
   for (const shadows of [style.boxShadow, style.textShadow]) {
     for (const shadow of shadows.split(/,(?![^()]*\))/u)) {
+      if (shadowAlpha(shadow) < 1) continue;
       const lengths = Array.from(shadow.matchAll(/(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)px/giu), (match) =>
         Math.abs(Number(match[1])),
       );
@@ -270,6 +272,14 @@ function paintMargin(style: CSSStyleDeclaration): number {
     }
   }
   return margin;
+}
+
+/** Read a computed shadow's color alpha: rgba(r, g, b, a), color(... / a) or transparent. */
+function shadowAlpha(shadow: string): number {
+  if (/\btransparent\b/u.test(shadow)) return 0;
+  const alpha = /^\s*(?:rgba\((?:[^,()]+,){3}|[a-z-]+\([^()]*\/)\s*(\d*\.?\d+(?:e[+-]?\d+)?)(%?)\s*\)/iu.exec(shadow);
+  if (!alpha) return 1;
+  return Number(alpha[1]) / (alpha[2] ? 100 : 1);
 }
 
 /** Cover DOM-painted regions conservatively; DOM content cannot be flattened into the canvas. */
