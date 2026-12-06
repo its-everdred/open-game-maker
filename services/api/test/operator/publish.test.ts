@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -419,8 +419,12 @@ describe('operator publish', () => {
     expect(allHeld.status).toBe(409);
     expect(await allHeld.json()).toEqual({ error: { code: 'review_ticket_held' } });
     deps.registry.reviewHold = async (_repo, ticket) => ticket === '42';
+    const feedLog = join(mkdtempSync(join(tmpdir(), 'review-feed-')), 'review-feed.log');
+    deps.reviewLogPath = feedLog;
     const first = await post(submission);
     expect(first.status).toBe(201);
+    /* The review-loop metric reads this log; it must name the ticket the round belongs to, not the held one. */
+    expect(JSON.parse(readFileSync(feedLog, 'utf8')).items[0].ticket).toBe('43');
     const firstResult = (await first.json()) as { id: string; round: number; state: string };
     expect(firstResult).toMatchObject({ round: 1, state: 'posted' });
     deps.registry.reviewHold = async () => true;

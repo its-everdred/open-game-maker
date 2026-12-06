@@ -30,7 +30,7 @@ import { inventoryCandidates } from '../../decision-inventory.js';
 import { scanReferences, unlisted } from '../../references.js';
 import { saveMain, scanMain } from '../../used-in.js';
 import { mergePrototypeReviews, parsePrototypeReview } from '../../prototype-review.js';
-import { creatorVisiblePaths } from '../../pr-review-check.js';
+import { isTestPath } from '../../pr-review-check.js';
 import { publishSandboxEnv, writePublishSandbox } from '../../publish-sandbox.js';
 import { publishBuildHash } from '../../publish-build-hash.js';
 import { legacyBlobGrants, readPublishLock, stagePublishAssets, stagingError } from '../../publish-assets.js';
@@ -821,8 +821,9 @@ export const command: GmCommand = {
               const number = subject?.match(/(?:Merge pull request #|\(#)(\d+)\)?/u)?.[1];
               if (!number || !sha) continue;
               mergedPrCount += 1;
-              const gameChanges = git(['diff', '--name-only', `${sha}^`, sha, '--', facts.repoPath || '.']);
-              if (gameChanges.ok && !creatorVisiblePaths(gameChanges.out.split('\n').filter(Boolean)).length) {
+              /* A standalone game keeps its files at the repository root, so only test paths are left out. */
+              const gameChanges = git(['diff', '--name-only', '-z', `${sha}^`, sha, '--', facts.repoPath || '.']);
+              if (gameChanges.ok && gameChanges.out.split('\0').every((path) => !path || isTestPath(path))) {
                 changedPrCount += 1;
                 continue;
               }
