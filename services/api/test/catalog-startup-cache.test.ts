@@ -15,6 +15,13 @@ vi.mock('../src/catalog/card-index-cache.js', async (original) => ({
     if (!indexes.has(key)) indexes.set(key, {});
     return indexes.get(key);
   },
+  isSharedCardIndexCurrent: async (root: string, index: object, stamp: string) => {
+    const info = statSync(join(root, 'index', 'cards.index.json'));
+    return (
+      indexes.get(`${root}:${info.ino}:${info.ctimeMs}`) === index &&
+      `${info.ino}:${info.mtimeMs}:${info.ctimeMs}:${info.size}` === stamp
+    );
+  },
 }));
 vi.mock('@ogm/asset-cards', async (original) => ({
   ...(await original<typeof import('@ogm/asset-cards')>()),
