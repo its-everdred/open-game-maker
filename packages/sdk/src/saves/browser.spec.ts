@@ -591,6 +591,42 @@ test('masks a blurred shadow only as far as it paints', async ({ page }) => {
   expect(data.clear[2]).toBeGreaterThan(200);
 });
 
+test('keeps game pixels visible through a translucent HUD shadow', async ({ page }) => {
+  // Blobs' landscape HUD panels sit beside the board; padding their 25% shadow hid most of the board in bug reports.
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  await page.setViewportSize({ width: 320, height: 180 });
+  const data = await page.evaluate(async () => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.style.margin = '0';
+    document.body.innerHTML =
+      '<div style="position:absolute;left:0;top:0;width:100px;height:60px;background:white;' +
+      'box-shadow:rgba(255,255,255,0.35) 0 1px 0 inset, rgba(0,0,0,0.25) 0 10px 30px"></div>';
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    canvas.getContext('2d')!.fillStyle = 'blue';
+    canvas.getContext('2d')!.fillRect(0, 0, 320, 180);
+    document.body.prepend(canvas);
+    const image = new Image();
+    image.src = sdk.captureSaveThumbnail() ?? '';
+    await image.decode();
+    const decoded = document.createElement('canvas');
+    decoded.width = image.width;
+    decoded.height = image.height;
+    const ctx = decoded.getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    const at = (x: number, y: number) =>
+      Array.from(ctx.getImageData((x * decoded.width) / 320, (y * decoded.height) / 180, 1, 1).data);
+    return { panel: at(50, 30), right: at(115, 30), below: at(50, 75) };
+  });
+  // The panel itself is HTML the capture cannot draw, so it stays masked.
+  expect(data.panel[2]).toBeLessThan(40);
+  // The player sees the game through the shadow, so the report must too.
+  expect(data.right[2]).toBeGreaterThan(200);
+  expect(data.below[2]).toBeGreaterThan(200);
+});
+
 test('masks shadows whose lengths compute in exponent notation', async ({ page }) => {
   // Chromium serializes 1000000px as 1e+06px; reading it as 6px left the painted shadow unmasked.
   await page.goto('/health');
