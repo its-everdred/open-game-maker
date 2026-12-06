@@ -15,8 +15,6 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { queryAtlasPage } from './atlas-page-query.js';
 
-import sharp from 'sharp';
-
 import type { AssetCard } from '@ogm/contracts';
 
 import { passes } from './search.js';
@@ -401,6 +399,8 @@ export async function materializeAtlasSprite(
   const four = `${output}@4x.png`;
   const absoluteFiles = [native, two, four];
   const temporary = absoluteFiles.map((path) => join(rendered, `.${basename(path)}.${randomUUID()}.tmp`));
+  // Imported here so atlas searches and lookups do not load sharp (#1896).
+  const { default: sharp } = await import('sharp');
   try {
     await Promise.all([
       sharp(rgba, { raw: { width: WIDTH, height: HEIGHT, channels: 4 } })

@@ -1,29 +1,22 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import type { ResolvedCard } from '@ogm/asset-cards';
 import {
-  ATLAS_PACK,
   CATALOG_KINDS,
   CATALOG_RIGHTS,
-  cardById,
   familyFor,
   formatRow,
-  isAtlasSpriteId,
-  loadIndex,
   packOf,
-  search,
-  searchAtlas,
   searchCatalogue,
   setFor,
   type CatalogKind,
   type CatalogRightsFilter,
-  type ResolvedCard,
-} from '@ogm/asset-cards';
+} from '@ogm/asset-cards/catalogue-search';
 
 import { CARD_KIND_ALIASES, CATALOG_FILTER_FLAGS, FILTER_FLAGS, toQuery } from '../../assets-query.js';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
-import { allowlistPath, readSelection } from '../../assets-allowlist.js';
 
 /** Packs listed in catalog.json; zero (or no file) keeps the card search, as before. */
 function catalogPackCount(root: string): number {
@@ -82,8 +75,10 @@ export const command: GmCommand = {
   },
   async run(ctx, args, flags) {
     const assetsRoot = requireAssetsRoot(ctx);
-    const file = flags.allowed === true ? allowlistPath(ctx.cwd) : undefined;
-    const snapshot = file ? readSelection(file) : undefined;
+    // Imported only for --allowed: the allowlist helpers load the contracts' schemas (#1896).
+    const selection = flags.allowed === true ? await import('../../assets-allowlist.js') : undefined;
+    const file = selection?.allowlistPath(ctx.cwd);
+    const snapshot = file ? selection?.readSelection(file) : undefined;
     const list = snapshot?.list;
     const rules = snapshot?.rules;
     const allowed = list ? new Set(list.assets.map((entry) => entry.id)) : undefined;
@@ -174,6 +169,8 @@ export const command: GmCommand = {
       ctx.emit('assets.search', { args, flags: { ...flags, help: undefined }, hits: hits.length });
       return EXIT.ok;
     }
+    // The card loaders are imported only here, so a catalogue search skips their start-up cost (#1896).
+    const { ATLAS_PACK, cardById, isAtlasSpriteId, loadIndex, search, searchAtlas } = await import('@ogm/asset-cards');
     const index = await loadIndex(assetsRoot);
     if (q.sameRigAs && !index.cards.some((card) => card.id === q.sameRigAs)) {
       throw new UsageError(`unknown card id "${q.sameRigAs}"`, 'gm assets search <words> to find an id');

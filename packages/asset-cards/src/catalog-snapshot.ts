@@ -5,9 +5,8 @@ import process from 'node:process';
 import { DatabaseSync } from 'node:sqlite';
 
 import { ATLAS_COLLECTION_ID, cardById } from './atlas.js';
-import { INDEX_PATH, loadIndex } from './build.js';
+import { INDEX_PATH } from './index-constants.js';
 import { cardsUnchanged, indexStampsCurrent } from './id-index.js';
-import { loadCatalog } from './catalog-load.js';
 import { catalogSearchState as state, searchCatalog, searchCatalogPage, searchTokens } from './catalog.js';
 import type { CatalogAsset, CatalogIndex, CatalogQuery } from './catalog.js';
 import type { CatalogKind } from './catalog-kind.js';
@@ -355,6 +354,8 @@ export async function searchCatalogue(root: string, query: CatalogQuery, limit: 
     }
   }
   const started = Date.now();
+  // Loaded only to rebuild: a fresh snapshot's search must not pay for the card loaders' imports (#1896).
+  const [{ loadIndex }, { loadCatalog }] = await Promise.all([import('./build.js'), import('./catalog-load.js')]);
   const index = await loadIndex(root);
   const catalogue = await loadCatalog(root, index);
   try {
