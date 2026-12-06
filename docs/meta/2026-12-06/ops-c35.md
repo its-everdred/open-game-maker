@@ -1,0 +1,27 @@
+# ops c35 (2026-12-06 ~05:00Z-11:00Z): both NUC fleets
+
+Predecessor: docs/meta/2026-12-05/ops-c34.md. Loop scripts: ~/.local/state/ogm/scratch/c35-*.sh.
+
+## 05:00-05:20Z first jobs
+- **kevin-order "STALLED >1h with free slots"** (core queue): `queue show` reports `tracker_observation unknown [observation_unavailable, read_timeout]`, every row `blockers_not_observed`. Checked all 52 rows with gh (scratch/c35-kevinorder.tsv): 41 are CLOSED/done (the queue still lists them), 11 open:
+  - #1896 (gm assets full-index readers): hold:after-1771 was satisfied (#1771 closed) → lifted hold + agent:paused, `--todo`; dispatched (in-progress 05:10Z). First `resume` failed `{:github, :local_hold, shared_budget, resource core, reset_at 05:07:21Z}`, the retry `tracker label provenance does not authorize dispatch` (alert github.dispatch_authorization.ambiguous: no agent:* state label). `--todo` worked.
+  - #2061 (game UI bake-off): worker adopted, but the bake-off can't run: blocked natively by #2080 (parked + needs-triage since filing 12-05 19:55Z, no comment) and item 5 (arm dispatch config in open-games .aiur/config, Executor). Found: `ce-design-iterator` exists on the host as an agent definition, not a skill (~/.codex/agents/compound-engineering/ce-design-iterator.toml, ~/.claude/plugins/.../compound-engineering/agents/ce-design-iterator.agent.md). Needs coordinator triage.
+  - #1334: human-review (PR #2056 merged); waits on the Blobs publish of og PR #1481.
+  - #1450: paused hold:after-aiur-8711 (aiur#8711 open).
+  - #1734: human-review hold:executor-host-step (carding job).
+  - #1772: paused; c33-1772b is HUNG (see below).
+  - #1782: needs-triage; next web deploy check after 13:00Z.
+  - #340: paused hold:kevin-device, blocked by #1747 (parked, needs-triage). #1414 parked on purpose (Kevin D3, post-launch). #1706 parked priority 4.
+- **core#2102 landed**: PR #2107 merged 05:04Z (da6d55dfd), ticket closed. Open-Games vendors core, so the Blobs build-artifacts lock fix reaches og CI only through a core bump with da6d55dfd.
+- **Parity fix swapped in early (05:03Z)**: og-design-parity.sh assets-local mount (c34's staged file) moved in so bisect sets 3 [1463] and 4 [1480] of og-batch 032517Z use it (each parity call runs the file fresh). Backup scratch/og-design-parity.bak-c35. c34-dpswap.sh will mv the identical file again after the batch and run og-merge 1463, 1480.
+- **c33-1772b HUNG**: analyze.py on abstraction-music-loop-2024-q2 since 17:42Z; no log output since 19:22Z; parent in futex wait, pool child (pid 243518, started 19:24Z) in pipe_read, both 0 % CPU; unit ogm-c33-1772b has no OOM. It will never print exit=0, so core#1772 won't unpause by that rule.
+- No agent:error tickets on either repo (false-error recipe count 0).
+- Claude-failure waiter c35-claudefail.sh armed (aiur-claude 1.3.1 confirmed in the daemon's ~/.nvm path; it also fires on a downgrade).
+- stack-health silent; free 12 GB avail, swap 19 GB free; Zomboid active; ogm-heavy peak 11.8 GB of 12.
+
+## 05:25-05:35Z coordinator decisions applied
+- **core#1772 jobs**: stopped hung ogm-c33-1772b; rerun from abstraction-music-loop-2024-q2 as unit ogm-c35-1772 (ogm-heavy.slice, OOMScoreAdjust 800, CPUQuota 300 %, login PATH: the first try died at once on `No such file or directory: 'node'` without it; log c35-1772.try1.log kept). Partial outputs kept. Waiter c35-w1772.sh ends on the exit line, the unit stopping, or 30 min of flat unit CPU.
+- **core#2080 triaged**: body rewritten with what to build (adapt compound-engineering's ce-design-iterator agent def into skills/ce-design-iterator; make frontend-design load by name at top level of skills/; worker roots only see top-level skills/<name>), Design: none, design:approved; dropped agent:parked + needs-triage; --todo → agent:todo. Original body: scratch/c35-2080-body.orig.md. Commented #2061: item 5 (arm-b label in open-games by_label + six arm tickets) waits for #2080's merge, because skills.strict pauses a ticket whose mapped skill is missing.
+- **og PR #1481 rebuild**: c35-1481.sh (worktree ~/.cache/c34-blobs1334): branch reset to open-games main 38d963ec, `core-use.sh blobs 995718d83` (core main, includes #2107) in ogm-heavy.slice, commit; then waits for batch 032517Z and no og-merge 1481, force-pushes, renames the PR, and runs og-merge 1481 → 1463 → 1480 → 1486 (skips any not open). c34-dpswap stopped (pid 436595, killed while in its wait loop); its staged file was already swapped in at 05:03Z (kept as og-design-parity.new.sh.swapped-c35).
+- 05:40Z coordinator: TMPDIR=~/.cache/ogm-bump-tmp added to c35-1481.sh's core-use (applies to future runs; the running prep keeps /tmp, not restarted). Filed og#1490 (priority:2): bump-core.sh defaults its mktemp root to ~/.cache/ogm-bump-tmp.
+- 05:50Z coordinator ask: og#1410 "Commands with no media" (dec_a156, dec_5452415f). Cause: a relay misread. The worker (Claude backend, session 18b05e67) passed one image per option in both decision.requested calls (review/1410/<sha>.png in its workspace). aiur stored them (options[].media attachment_ids med_7e57a22a…, med_ca5bad9c…; path locators; files exist and are readable). `aiur-main commands <id>` doesn't print option media, and the relay judged from that text. Fix: review-relay.md rule (read options[].media in decisions.json, or the builder's EMPTY-MEDIA line). Optional aiur ask: print option media in `commands <id>`.

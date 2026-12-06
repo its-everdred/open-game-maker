@@ -27,6 +27,7 @@ Loop:
 3. Every ~10 min, run `aiur-main commands --filter open` in both repos, with </dev/null.
    - An Executor-addressed question older than 15 min gets answered from Kevin's standing words, using executor/decide.sh plus operator-relay-answer.
    - A question that needs Kevin's taste gets a card.
+   - `aiur-main commands <id>` never prints option media, so it can't tell you a Command "has no media". Read `options[].media` in the instance's `decisions.json` (`~/.config/aiur/<instance>/<repo>/`), or rely on review-all-build.py's EMPTY-MEDIA line. 12-06: og#1410's two rounds carried a mock|design|live image, the relay logged them as "NO media", and it carded them by hand.
    - No question sits blocking: three sat 86–124 min on 12-02.
 4. Rebuild and publish the page after any change.
 5. Stay silent on quiet ticks. When you near your turn budget or your context feels heavy (after about 6 h):
