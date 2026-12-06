@@ -43,3 +43,40 @@ export function currentPublishedBuild(deps: AppDeps, gameId: string): string | u
     )
     .get(gameId)?.build_id;
 }
+
+/** How long a player grant keeps the build it was issued for after a newer build or release replaces it. */
+export const SUPERSEDED_BUILD_GRACE_MS = 2 * 60 * 60_000;
+
+/* Every publish replaced the current build, and each open game then 404ed the files it had not loaded yet: Blobs
+ * logged ~70 `not_allowed` denials on 2026-12-05, each seconds after a newer build (#2090). A build a player already
+ * holds a grant for stays playable for a while after it is replaced; a delist, an unpublish or a rollback that leaves
+ * no newer build or release still revokes it at once, and no new grant is issued for a replaced build. */
+export function recentlySupersededBuild(deps: AppDeps, gameId: string, buildId: string, now = Date.now()): boolean {
+  const row = deps.config.artifactReleaseGate
+    ? deps.sqlite
+        .prepare<[string, string], { superseded_at: string | null }>(
+          `
+    SELECT MIN(n.published_at) AS superseded_at FROM games g
+    JOIN releases r ON r.game_id = g.id AND r.build_id = ?
+    JOIN builds b ON b.id = r.build_id AND b.game_id = g.id
+    JOIN releases n ON n.game_id = g.id AND n.seq > r.seq
+    WHERE g.id = ? AND g.delisted_at IS NULL AND g.release_state = 'released' AND g.published_release_id IS NOT NULL
+      AND b.status = 'tested' AND b.artifact = 'present'
+  `,
+        )
+        .get(buildId, gameId)
+    : deps.sqlite
+        .prepare<[string, string], { superseded_at: string | null }>(
+          `
+    SELECT MIN(n.created_at) AS superseded_at FROM games g
+    JOIN branches br ON br.game_id = g.id AND br.name = 'main'
+    JOIN builds b ON b.id = ? AND b.game_id = g.id AND b.branch_id = br.id
+    JOIN builds n ON n.game_id = g.id AND n.branch_id = br.id AND n.created_at > b.created_at
+    WHERE g.id = ? AND g.delisted_at IS NULL AND b.status = 'tested' AND b.artifact = 'present'
+      AND n.status = 'tested' AND n.artifact = 'present'
+  `,
+        )
+        .get(buildId, gameId);
+  const supersededAt = row?.superseded_at ? Date.parse(row.superseded_at) : NaN;
+  return Number.isFinite(supersededAt) && now - supersededAt < SUPERSEDED_BUILD_GRACE_MS;
+}
