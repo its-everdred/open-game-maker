@@ -13,6 +13,7 @@ const { acquireSlot, launch, pageExceededMemory } = vi.hoisted(() => ({
 }));
 vi.mock('@ogm/gm-verify', () => ({
   acquireSlot,
+  hostControl: () => undefined,
   launchWebkit: launch,
   pageExceededMemory,
   watchReviewCrash: () => ({ crashed: () => false, dispose: () => {} }),
@@ -197,6 +198,9 @@ describe('qa play-check published build', () => {
     { declared: true, failLandscape: false, requireReplay: true, closeStuck: true },
     { declared: true, failLandscape: false, requireReplay: false, pageError: true, closeStuck: true },
     { declared: true, failLandscape: false, requireReplay: false, firstPageError: true, closeStuck: true },
+    // Blobs build_01M955SJ2BMKZP5HDDYWNV0S5W: the Play tap timed out, then the frame probe and the browser close failed.
+    { declared: true, failLandscape: false, requireReplay: false, tapTimeout: true, closeStuck: true },
+    { declared: true, failLandscape: false, requireReplay: false, tapTimeout: true, starved: true },
   ])(
     'checks direct play after capture ($declared, landscape failure $failLandscape, replay required $requireReplay)',
     async ({
@@ -208,6 +212,7 @@ describe('qa play-check published build', () => {
       pageError,
       closeStuck,
       firstPageError,
+      tapTimeout,
     }) => {
       const root = tempDir();
       try {
@@ -224,7 +229,7 @@ describe('qa play-check published build', () => {
             async () =>
               new Response(
                 JSON.stringify({
-                  playArea: { tap: '', ...(declared ? { directToPlay: true } : {}) },
+                  playArea: { tap: tapTimeout ? 'Play' : '', ...(declared ? { directToPlay: true } : {}) },
                   controlBindings: { KeyD: 'move.right' },
                 }),
                 { status: 200 },
@@ -291,7 +296,20 @@ describe('qa play-check published build', () => {
                     };
             }),
             getByRole: () => ({ isVisible: async () => false }),
-            frameLocator: vi.fn(),
+            frameLocator: vi.fn(() => ({
+              getByText: () => ({
+                filter: () => ({
+                  first: () => ({
+                    tap: async () => {
+                      throw Object.assign(
+                        new Error('locator.tap: Timeout exceeded.\n  - element was detached from the DOM, retrying'),
+                        { name: 'TimeoutError' },
+                      );
+                    },
+                  }),
+                }),
+              }),
+            })),
             locator: (selector: string) =>
               selector === '.game-frame'
                 ? { boundingBox: async () => ({ x: 0, y: 0, width: 100, height: 100 }) }
@@ -337,7 +355,7 @@ describe('qa play-check published build', () => {
             'require-replay': requireReplay,
           }),
         ).toBe(
-          pageError || firstPageError
+          pageError || firstPageError || tapTimeout
             ? 1
             : starved || closeStuck
               ? 75
@@ -346,7 +364,8 @@ describe('qa play-check published build', () => {
                 : 0,
         );
         expect(launch).toHaveBeenCalledWith();
-        if (closeStuck) expect(ctx.onTestTimeout).toHaveBeenCalledWith(pageError || firstPageError ? 1 : 75);
+        if (closeStuck)
+          expect(ctx.onTestTimeout).toHaveBeenCalledWith(pageError || firstPageError || tapTimeout ? 1 : 75);
         expect(newContext).toHaveBeenCalledWith(
           expect.objectContaining({
             deviceScaleFactor: 1,
@@ -355,7 +374,20 @@ describe('qa play-check published build', () => {
           }),
         );
         const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
-        if (firstPageError)
+        // A failed tap is the verdict: a frame probe after it is no evidence of the host.
+        if (tapTimeout && closeStuck)
+          expect(report.failures).toEqual([
+            expect.stringContaining('phone: the check stopped: check/host problem: browser could not close'),
+            expect.stringContaining(
+              'phone: game/shell problem: could not tap "Play" (element was detached from the DOM',
+            ),
+          ]);
+        else if (tapTimeout)
+          expect(report.failures).toEqual([
+            expect.stringContaining('phone: game/shell problem: could not tap "Play"'),
+            expect.stringContaining('phone-landscape: game/shell problem: could not tap "Play"'),
+          ]);
+        else if (firstPageError)
           expect(report.failures).toEqual([
             expect.stringContaining('phone: game/shell problem: pageerror: broken game'),
             expect.stringContaining('phone-landscape: inconclusive: host frame rate'),
