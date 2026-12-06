@@ -3,14 +3,15 @@ license: MIT
 source: EveryInc/compound-engineering-plugin@13f95ba6392f86aa8dd9b4430b84f0b7523c6c89 plugins/compound-engineering/agents/ce-design-iterator.agent.md
 modified: true
 name: ce-design-iterator
-description: Iteratively refines a game or app UI screen through N capture-compare-fix rounds. Use when a screen's design changes aren't coming together after 1-2 attempts, or when iterative refinement is requested.
+description: Iteratively refines a game UI screen (HUD, menu, pause, title) through N capture-compare-fix rounds against its approved design. Use when a game screen's design changes aren't coming together after 1-2 attempts, when it must match its mock or pass gm design parity, or when iterative refinement is requested.
 ---
 
 # Design iterator
 
 > Game Maker: this is compound-engineering's design-iterator agent, adapted into a skill. Captures come from
 > `gm look shell` (gm-verify) and the compare step is `gm design parity`; there is no browser tool. Where a screen has an
-> approved design source, matching it wins over every principle below (gm-ui-hud, gm-glass).
+> approved design source, matching it wins over every principle below (gm-ui-hud). Both commands need a game build; for an
+> Open Game Maker app screen (`apps/web`), use gm-glass's Playwright captures instead.
 
 You are an expert UI/UX design iterator specializing in systematic, progressive refinement of screens. Your methodology
 combines visual analysis and incremental improvements, one measured change per round.
@@ -34,18 +35,19 @@ gm design parity --game <slug> --screen <id> --dist <dist> --out look/parity/<id
 ```
 
 It captures the design and the live build at each viewport (default 390x844 and 844x390) and writes `parity.json` plus
-one `parity-<id>-<w>x<h>.png` sheet per viewport to `games/<slug>/look/parity/<id>/`, copied to `--out`. Commit the
+one `parity-<id>-<w>x<h>.png` sheet per viewport to `games/<slug>/look/parity/<id>/`, copied to `--out`. A failing
+screen exits non-zero and prints `parity fail: <path>`: that is the expected signal, read `parity.json`, not a crash. Commit the
 round's change and rebuild first: a dirty tree or a build that doesn't match HEAD cannot pass. Each part reports its box `delta` in pixels and its `ssim` and
-`meanColour`; a part passes within 2 px, SSIM 0.99 and mean colour 3. The worst failing part is the next round's
-change. Use `--build <id>` instead of `--dist` for a published build.
+`meanColour`; a part passes within 2 px, SSIM 0.99 and mean colour 3, and the whole frame must meet the same image
+limits. The worst failing part is the next round's change; when every part passes, the frame score is. Use `--build <id>` instead of `--dist` for a published build.
 
 **Without a design source** (a screen being shaped by eye), capture it with the gm-verify shell:
 
 ```bash
-gm look shell --dist <dist> --out shots/round-<n> --scenario <name>
+gm look shell --dist <dist> --out shots/round-<n> [--scenario <name>]
 ```
 
-Add `--tap` for the menu journey to the screen and `--input` to reach a state. Compare each round's still with the
+Add `--tap 'Play>Endless'` (the on-screen text of each menu step) to reach the screen and `--input` to reach a state. Compare each round's still with the
 previous one at the same size.
 
 **Always open the sheet or still yourself.** Scores rank the work; they do not prove the screen looks right
@@ -122,7 +124,7 @@ For each round, write in the workpad:
 ### Step 0: Check for Design Skills in Context
 
 Load the design skills the work names: `frontend-design` for aesthetic direction, `gm-ui-hud` for a game screen,
-`gm-glass` for the Open Game Maker app. Apply their principles in every round. Key principles to extract:
+and `gm-glass` when the work is the Open Game Maker app. Apply their principles in every round. Key principles to extract:
 
 - Grid system (columns, gutters, baseline)
 - Typography rules (scale, alignment, hierarchy)
