@@ -1,3 +1,4 @@
+import { signIn } from '../auth-helpers.js';
 import { schema } from '@ogm/db';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -28,10 +29,15 @@ async function voiceApp() {
   const session = (await (
     await internal('/internal/qa/session', { method: 'POST', body: JSON.stringify({ email: QA_EMAIL }) })
   ).json()) as { userId: string; gameId: string; cookie: { name: string; value: string } };
+  const fresh = await signIn(
+    app,
+    () => deps.sqlite.prepare('SELECT text FROM mail_outbox ORDER BY created_at').all() as { text: string }[],
+    QA_EMAIL,
+  );
   const asQa = (path: string, body: unknown) =>
     app.request(path, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: `${session.cookie.name}=${session.cookie.value}` },
+      headers: { 'content-type': 'application/json', cookie: fresh.session },
       body: JSON.stringify(body),
     });
   return { app, deps, internal, session, asQa };
@@ -53,8 +59,7 @@ describe('QA voice fixtures (#879)', () => {
     expect(response.status).toBe(401);
   });
 
-  // The production QA session needs an eligible creator workflow: #1809.
-  it.skip('seeds dispatchless build and New Game chats for QA dictation and voice', async () => {
+  it('seeds dispatchless build and New Game chats for QA dictation and voice', async () => {
     const { deps, internal, session, asQa } = await voiceApp();
     const seeded = await internal('/internal/qa/voice-fixtures', {
       method: 'POST',
@@ -120,7 +125,7 @@ describe('QA voice fixtures (#879)', () => {
     expect(deps.db.select().from(schema.gameDrafts).all()).toEqual([]);
   });
 
-  it.skip('replaces a dead run’s fixtures and deletes their chats', async () => {
+  it('replaces a dead run’s fixtures and deletes their chats', async () => {
     const { deps, internal, asQa } = await voiceApp();
     await internal('/internal/qa/voice-fixtures', { method: 'POST', body: JSON.stringify({ run: 'dead-run' }) });
     const next = await internal('/internal/qa/voice-fixtures', {

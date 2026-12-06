@@ -26,6 +26,12 @@ it('finds in-flight feature work, its files and decisions', async () => {
     join(root, 'docs', 'dusk', 'decisions.json'),
     JSON.stringify([{ id: 'combat-style', answer: 'swords' }]),
   );
+  mkdirSync(join(root, 'games', 'local', 'docs'), { recursive: true });
+  writeFileSync(join(root, 'games', 'local', 'docs', 'decisions.json'), JSON.stringify([{ id: 'combat-local' }]));
+  mkdirSync(join(root, 'games', 'dusk', 'docs'), { recursive: true });
+  writeFileSync(join(root, 'games', 'dusk', 'docs', 'decisions.json'), JSON.stringify([{ id: 'combat-preferred' }]));
+  mkdirSync(join(root, 'docs', 'root-only'), { recursive: true });
+  writeFileSync(join(root, 'docs', 'root-only', 'decisions.json'), JSON.stringify([{ id: 'combat-root' }]));
   mkdirSync(join(root, 'src', 'combat'), { recursive: true });
   writeFileSync(join(root, 'src', 'combat', 'attack.ts'), '');
   execFileSync('git', ['-C', root, 'add', 'src/combat/attack.ts']);
@@ -56,7 +62,12 @@ it('finds in-flight feature work, its files and decisions', async () => {
   const report = JSON.parse(output[0]!);
   expect(report.issues.map((issue: { number: number }) => issue.number)).toEqual([12]);
   expect(report.pulls[0].files).toEqual(['src/attack.ts']);
-  expect(report.decisions[0].decision.id).toBe('combat-style');
+  expect(report.decisions.map((entry: { decision: { id: string } }) => entry.decision.id)).toEqual(
+    expect.arrayContaining(['combat-preferred', 'combat-local', 'combat-root']),
+  );
+  expect(report.decisions.map((entry: { decision: { id: string } }) => entry.decision.id)).not.toContain(
+    'combat-style',
+  );
   expect(report.paths).toContain('src/combat/attack.ts');
   expect(report.limitations).toContain('Asset catalog unavailable.');
   output.length = 0;

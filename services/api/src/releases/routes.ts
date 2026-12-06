@@ -12,7 +12,7 @@ import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
 import { FsBaseDocSource } from '../design/base-doc.js';
 import { findGameForPlay, getGameAccess, hasGameAccess } from '../games/games.js';
-import { authorizedGameById } from '../games/authorize.js';
+import { authorizedGameById, isCurrentGameEditor } from '../games/authorize.js';
 import { countSavesAboveSchema } from '../saves/store.js';
 import { CommitUnavailable, HttpCommitClient } from './commit-client.js';
 import { checkPublishRights, RightsCheckUnavailable } from './rights.js';
@@ -21,6 +21,7 @@ import { currentPublishedBuild, publishedBuilds } from '../artifacts/published.j
 import {
   ReleaseError,
   addChangeNote,
+  getBuild,
   listBuilds,
   listReleases,
   publish,
@@ -190,6 +191,16 @@ const routes = new Hono<ApiBindings>()
   .get('/api/v1/games/:gameId/builds', (c) => {
     requirePublisher(c, c.req.param('gameId'));
     return c.json({ builds: listBuilds(c.get('deps'), c.req.param('gameId')) });
+  })
+  /* Which commit a build came from, for anyone who can play it: `gm design parity` checks a capture's build this way. */
+  .get('/api/v1/games/:gameId/builds/:buildId/provenance', (c) => {
+    const { principal, game } = requirePlayer(c, c.req.param('gameId'));
+    const buildId = c.req.param('buildId');
+    const inspector = principal.platformRole !== 'none' || isCurrentGameEditor(c.get('deps'), game, principal);
+    const build = getBuild(c.get('deps'), game.id, buildId);
+    if (!build || (!inspector && currentPublishedBuild(c.get('deps'), game.id) !== buildId))
+      throw new HttpError(404, 'build_not_found');
+    return c.json({ id: build.id, gitSha: build.gitSha, status: build.status });
   })
   .get('/api/v1/games/:gameId/publish-checks', (c) => {
     requirePublisher(c, c.req.param('gameId'));

@@ -8,6 +8,10 @@
           "type": "string",
           "pattern": "^[a-z]{1,3}_[0-9a-f-]{36}$"
         },
+        "liveTicket": {
+          "type": "string",
+          "pattern": "^[1-9]\\d{0,15}$"
+        },
         "releaseId": {
           "type": "string",
           "pattern": "^[a-z]{1,3}_[0-9a-f-]{36}$"
@@ -75,6 +79,33 @@
           "type": "string",
           "maxLength": 32768,
           "pattern": "^data:image\\/webp;base64,[A-Za-z0-9+/]+={0,2}$"
+        },
+        "captures": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "fallback": {
+                "type": "boolean"
+              },
+              "image": {
+                "type": "string",
+                "maxLength": 3145728,
+                "pattern": "^data:image\\/webp;base64,[A-Za-z0-9+/]+={0,2}$"
+              }
+            },
+            "required": [
+              "label",
+              "image"
+            ],
+            "additionalProperties": false
+          }
         },
         "bundleKey": {
           "type": "string",
@@ -100,6 +131,10 @@
           "type": "string",
           "pattern": "^[a-z]{1,3}_[0-9a-f-]{36}$"
         },
+        "liveTicket": {
+          "type": "string",
+          "pattern": "^[1-9]\\d{0,15}$"
+        },
         "releaseId": {
           "type": "string",
           "pattern": "^[a-z]{1,3}_[0-9a-f-]{36}$"
@@ -167,6 +202,33 @@
           "type": "string",
           "maxLength": 32768,
           "pattern": "^data:image\\/webp;base64,[A-Za-z0-9+/]+={0,2}$"
+        },
+        "captures": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "fallback": {
+                "type": "boolean"
+              },
+              "image": {
+                "type": "string",
+                "maxLength": 3145728,
+                "pattern": "^data:image\\/webp;base64,[A-Za-z0-9+/]+={0,2}$"
+              }
+            },
+            "required": [
+              "label",
+              "image"
+            ],
+            "additionalProperties": false
+          }
         },
         "bundleKey": {
           "type": "string",

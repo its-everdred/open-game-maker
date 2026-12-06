@@ -39,21 +39,47 @@ describe('File a bug (#1326)', () => {
   it('shows captured stills and sends them with the report', async () => {
     const capture = { label: '−5 s', image: 'data:image/webp;base64,YWJj' };
     const fileBug = vi.fn().mockResolvedValue({});
+    const captureStills = vi.fn().mockResolvedValue([capture]);
+    render(<BugComposer log="game g1" fileBug={fileBug} captureStills={captureStills} onBack={vi.fn()} />);
+    await act(async () => Promise.resolve());
+    expect(screen.getByRole('img', { name: 'Game screenshot −5 s' })).toHaveAttribute('src', capture.image);
+    await act(async () => describeIssue('The door is stuck'));
+    expect(captureStills).toHaveBeenCalledOnce();
+    expect(fileBug).toHaveBeenCalledWith('The door is stuck', 'game g1', expect.any(String), [capture]);
+  });
+
+  it('includes an available replay with the bug submission', async () => {
+    const replay = {
+      version: 1 as const,
+      meta: {
+        game: 'g1',
+        buildId: 'b1',
+        seed: 11,
+        mode: 'play',
+        device: { w: 390, h: 844, dpr: 2 },
+        replayable: true,
+      },
+      inputs: [],
+      keyframes: [{ tick: 0, state: {}, fingerprint: '0'.repeat(64) }],
+      events: [],
+    };
+    const fileBug = vi.fn().mockResolvedValue({});
     render(
       <BugComposer
         log="game g1"
         fileBug={fileBug}
-        captureStills={vi.fn().mockResolvedValue([capture])}
+        captureReplay={vi.fn().mockResolvedValue(replay)}
         onBack={vi.fn()}
       />,
     );
+
     await act(async () => Promise.resolve());
-    expect(screen.getByRole('img', { name: 'Game screenshot −5 s' })).toHaveAttribute('src', capture.image);
     await act(async () => describeIssue('The door is stuck'));
-    expect(fileBug).toHaveBeenCalledWith('The door is stuck', 'game g1', expect.any(String), [capture]);
+
+    expect(fileBug).toHaveBeenCalledWith('The door is stuck', 'game g1', expect.any(String), [], replay);
   });
 
-  it('waits for the current screenshot request when the player submits immediately', async () => {
+  it('requires screenshot preview to finish before sending', async () => {
     let finishCapture!: (captures: { label: string; image: string }[]) => void;
     const capture = { label: 'Now', image: 'data:image/webp;base64,YWJj' };
     const captureStills = vi.fn(
@@ -69,6 +95,8 @@ describe('File a bug (#1326)', () => {
     expect(fileBug).not.toHaveBeenCalled();
 
     await act(async () => finishCapture([capture]));
+    expect(screen.getByRole('img', { name: 'Game screenshot Now' })).toHaveAttribute('src', capture.image);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send' })));
     expect(fileBug).toHaveBeenCalledWith('The door is stuck', 'game g1', expect.any(String), [capture]);
   });
 
@@ -83,6 +111,7 @@ describe('File a bug (#1326)', () => {
       />,
     );
 
+    expect(await screen.findByText('Some recent screenshots could not be captured.')).toBeInTheDocument();
     await act(async () => describeIssue('The game froze'));
 
     expect(fileBug).toHaveBeenCalledWith('The game froze', 'game g1', expect.any(String), []);

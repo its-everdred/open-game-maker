@@ -12,6 +12,7 @@ import {
 
 import { gameHeaders } from '@ogm/contracts';
 
+import { launchScoped } from './browser-scope.js';
 import { ConsoleCollector } from './console.js';
 import { watchCspViolations } from './csp.js';
 import { HookDriver } from './hooks.js';
@@ -42,12 +43,12 @@ export function launch(
   const args = software
     ? [...SOFTWARE_ARGS, ...(disableGpuCompositing ? ['--disable-gpu-compositing'] : [])]
     : GPU_ARGS;
-  return chromium.launch({ headless: true, args: [...args, ...extraArgs], handleSIGINT });
+  return launchScoped(chromium, { headless: true, args: [...args, ...extraArgs], handleSIGINT });
 }
 
 /** Headless WebKit, the engine behind every iPhone browser. */
 export function launchWebkit(): Promise<Browser> {
-  return webkit.launch({ headless: true });
+  return launchScoped(webkit, { headless: true });
 }
 
 /** The WebGL `UNMASKED_RENDERER_WEBGL` string of this page's GPU process. */
@@ -270,8 +271,8 @@ export async function openGame(browser: Browser, url: string, options: OpenGameO
     await Promise.race([
       game.waitForFunction(
         () => {
-          const w = window as unknown as { __gm?: { ready?: boolean }; __ready?: boolean };
-          return w.__gm?.ready === true || w.__ready === true;
+          const w = window as unknown as { __gm?: { ready?: boolean }; __ready?: boolean; __gmBootReady?: boolean };
+          return w.__gm?.ready === true || w.__ready === true || w.__gmBootReady === true;
         },
         null,
         { timeout, polling: 100 },

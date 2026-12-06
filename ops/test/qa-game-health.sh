@@ -26,6 +26,14 @@ cat > "$scratch/gm" <<'GM'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$CALLS"
 role=$6 device=$8 out=${10}
+if [[ $role == player && $device == android && ${STARVED:-} == 1 ]]; then
+  printf '{"failures":["inconclusive: host frame control failed or fell below 20 fps"]}\n' > "$out/health-check.json"
+  exit 75
+fi
+if [[ $role == player && $device == iphone && ${GAME_STARVED:-} == 1 ]]; then
+  printf '{"failures":["locator.tap: Timeout 30000ms exceeded.","inconclusive: host frame starvation (game 0 frames in 3 s)"]}\n' > "$out/health-check.json"
+  exit 75
+fi
 if [[ $role == player && $device == android && ${DNS_FAIL:-} == 1 ]]; then
   printf '{"failures":["public games host DNS unavailable"]}\n' > "$out/health-check.json"
   exit 1
@@ -39,6 +47,10 @@ if [[ $role == player && ${NO_INVITE:-} == 1 ]]; then
   hash=${hash//0/b}
   if [[ ${EXTRA_FAILURE:-} == 1 ]]; then
     printf '{"sessionUserHash":"%s","missingQaInvite":true,"failures":["session is not the requested player for this game","HTTP 403 https://app.example/api/v1/games/g1","HTTP 504 https://app.example/all"]}\n' "$hash" > "$out/health-check.json"
+  elif [[ ${CROSS_ORIGIN:-} == 1 ]]; then
+    printf '{"sessionUserHash":"%s","missingQaInvite":true,"failures":["session is not the requested player for this game","HTTP 403 https://app.example/api/v1/games/g1","HTTP 401 https://other.example/api/v1/jobs"]}\n' "$hash" > "$out/health-check.json"
+  elif [[ ${BACKGROUND_DENIAL:-} == 1 ]]; then
+    printf '{"sessionUserHash":"%s","missingQaInvite":true,"failures":["session is not the requested player for this game","HTTP 403 https://app.example/api/v1/games/g1","HTTP 403 https://app.example/api/v1/me/commands","HTTP 401 https://app.example/api/v1/me/core-commands","HTTP 401 https://app.example/api/v1/me/executor/thread","HTTP 401 https://app.example/api/v1/jobs"]}\n' "$hash" > "$out/health-check.json"
   else
     printf '{"sessionUserHash":"%s","missingQaInvite":true,"failures":["session is not the requested player for this game","HTTP 403 https://app.example/api/v1/games/g1"]}\n' "$hash" > "$out/health-check.json"
   fi
@@ -63,6 +75,10 @@ if [[ $role == player && ${TIMEOUT:-} == 1 ]]; then
   fi
   exit 1
 fi
+if [[ $role == player && ${CLOSED:-} == 1 ]]; then
+  printf '{"failures":["locator.tap: Target page, context or browser has been closed"]}\n' > "$out/health-check.json"
+  exit 1
+fi
 if [[ $role == player && $device == iphone && ${FAIL:-} == 1 ]]; then
   printf '{"failures":["bridge error"]}\n' > "$out/health-check.json"
   exit 1
@@ -73,21 +89,51 @@ case $role in owner) digit=a ;; player) digit=b ;; family) digit=c ;; esac
 [[ ${SAME_ACCOUNT:-} != 1 || $role != family ]] || digit=b
 printf -v hash '%064d' 0
 hash=${hash//0/$digit}
-printf '{"failures":[],"actualRole":"%s","sessionUserHash":"%s"}\n' "$actual" "$hash" > "$out/health-check.json"
+scale=2.75
+[[ $device != iphone ]] || scale=1
+printf '{"failures":[],"actualRole":"%s","sessionUserHash":"%s","emulatedDeviceScaleFactor":%s}\n' "$actual" "$hash" "$scale" > "$out/health-check.json"
 GM
 chmod +x "$scratch/gm"
 mkdir -p "$scratch/env"
-export OGM_QA_GM=$scratch/gm CALLS=$scratch/calls OGM_ENV_DIR=$scratch/env
+export OGM_QA_GM=$scratch/gm CALLS=$scratch/calls OGM_ENV_DIR=$scratch/env OGM_QA_ROOT=$scratch/qa
 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --attention "$scratch/attention" > "$scratch/out"
 assert_eq 12 "$(wc -l < "$scratch/calls")" 'every role and browser is checked, including games with no slug'
-assert_grep 'blobs owner/iphone: ok (session role: qa)' "$scratch/out"
-assert_grep 'blobs family/android: ok (session role: family)' "$scratch/out"
+assert_grep 'blobs owner/iphone: ok (emulated DPR: 1; session role: qa)' "$scratch/out"
+assert_grep 'blobs family/android: ok (emulated DPR: 2.75; session role: family)' "$scratch/out"
 assert_grep 'g2 family/android: ok' "$scratch/out"
+set +e
+STARVED=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 75 "$rc" 'host starvation makes the matrix inconclusive'
+assert_grep 'player/android: inconclusive: inconclusive: host frame control' "$scratch/out"
+if [[ -f $scratch/attention ]] && grep -Fq 'P0 game health failed:' "$scratch/attention"; then fail 'host starvation must not produce a P0'; fi
+set +e
+GAME_STARVED=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 75 "$rc" 'a starved game frame behind a tap timeout makes the matrix inconclusive'
+assert_grep 'player/iphone: inconclusive: locator.tap: Timeout 30000ms exceeded.; inconclusive: host frame starvation (game 0 frames in 3 s)' "$scratch/out"
+if [[ -f $scratch/attention ]] && grep -Fq 'P0 game health failed:' "$scratch/attention"; then fail 'game frame starvation must not produce a P0'; fi
+set +e
+STARVED=1 FAIL=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'a game failure remains a P0 alongside host starvation'
+assert_grep 'P0 game health failed: blobs player/iphone: bridge error' "$scratch/out"
+: > "$scratch/attention"
 assert_grep 'qa health-check g1 b1' "$scratch/calls"
 MISSING_OWNER=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
 assert_grep 'owner/iphone: skipped (owner QA session is not provisioned)' "$scratch/out"
-NO_INVITE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
-assert_grep 'player/iphone: skipped (no QA invite)' "$scratch/out"
+NO_INVITE=1 BACKGROUND_DENIAL=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out" || [[ $? == 3 ]]
+assert_grep 'blobs: skipped (no QA invite)' "$scratch/out"
+NO_INVITE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out" || [[ $? == 3 ]]
+if grep -Fq 'skipped (no QA invite)' "$scratch/out"; then fail 'no-access game was reported twice'; fi
+assert_grep 'blobs: health matrix incomplete (no QA invite)' "$scratch/out"
+assert_grep 'exit=3 qa-game-health' "$scratch/out"
+"$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+NO_INVITE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out" || [[ $? == 3 ]]
+assert_grep 'blobs: skipped (no QA invite)' "$scratch/out"
 set +e
 NO_INVITE=1 NO_INVITE_EXIT=2 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
 rc=$?
@@ -99,8 +145,18 @@ NO_INVITE=1 SAME_ACCOUNT=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/r
 rc=$?
 set -e
 assert_eq 2 "$rc" 'a skipped player still participates in distinct-account validation'
-FAMILY_NO_INVITE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
-assert_grep 'family/iphone: skipped (no QA invite)' "$scratch/out"
+FAMILY_NO_INVITE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out" || [[ $? == 3 ]]
+if grep -Fq 'P0 game health failed:' "$scratch/attention"; then fail 'no-access game must not produce a P0 alert'; fi
+assert_eq 2 "$(grep -c 'Game health no access: blobs' "$scratch/attention")" 'no-access notice is rearmed only after access returns'
+rm -f "$OGM_QA_ROOT/missing-invites/g1"
+: > "$scratch/attention"
+NO_INVITE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/concurrent-1" &
+first=$!
+NO_INVITE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/concurrent-2" &
+second=$!
+wait "$first" || [[ $? == 3 ]]
+wait "$second" || [[ $? == 3 ]]
+assert_eq 1 "$(grep -c 'Game health no access: blobs' "$scratch/attention")" 'concurrent runs emit one notice'
 for invalid in WRONG_FAMILY FAMILY_OWNER; do
   set +e
   env FAMILY_NO_INVITE=1 "$invalid"=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
@@ -114,6 +170,11 @@ NO_INVITE=1 EXTRA_FAILURE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/
 rc=$?
 set -e
 assert_eq 1 "$rc" 'an access denial must not hide other failures'
+set +e
+NO_INVITE=1 CROSS_ORIGIN=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'a denial on another origin must not be hidden'
 set +e
 TIMEOUT=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
 rc=$?
@@ -131,6 +192,11 @@ TIMEOUT=1 DEADLINE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" -
 rc=$?
 set -e
 assert_eq 2 "$rc" 'browser deadline and its closure are incomplete, not a broken game'
+set +e
+CLOSED=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 2 "$rc" 'locator closure without a deadline is incomplete, not a broken game'
 set +e
 TIMEOUT=1 FAIL=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
 rc=$?

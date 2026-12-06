@@ -47,6 +47,6 @@ Reversals (the later rule wins):
 - Three variations per step became five rendered options (A–E) when he dislikes a look.
 - Options bundling several screens (Blobs #688: each of A–E held the title, mode and character screens) became one
   option set per screen. Kevin: "first multiple choice set should be per screen, no need to couple screens together".
-- Executor-only stills became the worker's own `gm look shell`, with host stills as a fallback.
+- Executor-only stills became the worker's own `gm look shell` and production capture; host stills are off.
 - A losing arm stopping after one or two tries became a scored plateau rule (best-so-far, then a technique change,
   then escalation).

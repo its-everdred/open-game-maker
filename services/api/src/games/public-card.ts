@@ -9,6 +9,7 @@ import type { DisplayImage } from '../builds/display-images.js';
 
 type Media = {
   logoUrl?: string;
+  logoInArt?: boolean;
   coverUrl?: string;
   logoImage?: DisplayImage;
   coverImage?: DisplayImage;
@@ -49,6 +50,7 @@ export function publicCardMedia(gameId: string, media: Media | undefined): Media
   const logoImage = image(media.logoImage);
   const coverImage = image(media.coverImage);
   return {
+    ...(media.logoInArt !== undefined ? { logoInArt: media.logoInArt } : {}),
     ...(safe(media.logoUrl) || logoImage ? { logoUrl: safe(media.logoUrl) ?? logoImage!.sources.png[0]?.path } : {}),
     ...(safe(media.coverUrl) || coverImage
       ? { coverUrl: safe(media.coverUrl) ?? coverImage!.sources.png[0]?.path }

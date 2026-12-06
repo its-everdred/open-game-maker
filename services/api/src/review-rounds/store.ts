@@ -44,6 +44,20 @@ export function latestPublishedPrototypeRound(db: Db, gameId: string): ReviewRou
     .get();
 }
 
+export function normalizedVerdict(
+  current: ReviewRound | undefined,
+  answer: { verdict: Verdict; notes: string | null; reReview?: boolean },
+): Verdict {
+  // A note on an approval is a change request on a fidelity rung, or whenever the answer carries the Re-review flag.
+  return answer.verdict === 'approved' &&
+    (answer.reReview === true ||
+      (answer.notes?.trim() &&
+        (answer.reReview !== undefined ||
+          (current && ['mock', 'prototype', 'build', 'polish'].includes(current.phase)))))
+    ? 'needs_work'
+    : answer.verdict;
+}
+
 // A retry of the same answer is harmless; a different answer cannot overwrite history.
 export function answerRound(
   db: Db,
@@ -52,15 +66,7 @@ export function answerRound(
   answer: { verdict: Verdict; notes: string | null; source: VerdictSource; at: string; reReview?: boolean },
 ): boolean {
   const current = getRound(db, gameId, id);
-  // A note on an approval is a change request on a fidelity rung, or whenever the answer carries the Re-review flag.
-  const verdict =
-    answer.verdict === 'approved' &&
-    (answer.reReview === true ||
-      (answer.notes?.trim() &&
-        (answer.reReview !== undefined ||
-          (current && ['mock', 'prototype', 'build', 'polish'].includes(current.phase)))))
-      ? 'needs_work'
-      : answer.verdict;
+  const verdict = normalizedVerdict(current, answer);
   const changed = db
     .update(schema.reviewRounds)
     .set({
@@ -71,7 +77,13 @@ export function answerRound(
       verdictAt: answer.at,
     })
     .where(
-      and(eq(schema.reviewRounds.gameId, gameId), eq(schema.reviewRounds.id, id), isNull(schema.reviewRounds.verdict)),
+      and(
+        eq(schema.reviewRounds.gameId, gameId),
+        eq(schema.reviewRounds.id, id),
+        isNull(schema.reviewRounds.verdict),
+        sql`NOT EXISTS (SELECT 1 FROM review_dismissals WHERE round_id = ${schema.reviewRounds.id})`,
+        sql`NOT EXISTS (SELECT 1 FROM older_review_feedback WHERE round_id = ${schema.reviewRounds.id})`,
+      ),
     )
     .run();
   if (changed.changes === 1) return true;

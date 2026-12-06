@@ -102,6 +102,20 @@ function tokenFrom(mail: RecordingMailSender, index = -1): string {
 }
 
 describe('invitation routes', () => {
+  it('adds the invitee to the allow list on acceptance, so they stay signed in after the invitation closes', async () => {
+    const { deps, mail } = setup();
+    const { app } = await makeApp(deps);
+    await createInvite(app, admin, { kind: 'member', email: invitee.email, capability: 'player' });
+    const response = await app.request(`/api/v1/invites/${tokenFrom(mail)}/accept`, {
+      method: 'POST',
+      headers: asUser(invitee.userId),
+    });
+    expect(response.status).toBe(200);
+    expect(deps.db.select().from(schema.allowedUsers).all()).toContainEqual(
+      expect.objectContaining({ email: invitee.email, role: 'player' }),
+    );
+  });
+
   it('accepts an invitation for an existing member without changing their capability', async () => {
     const { deps, mail } = setup();
     const { app } = await makeApp(deps);

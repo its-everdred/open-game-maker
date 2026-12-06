@@ -192,6 +192,12 @@ describe('edit menu (#1326)', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
   });
 
+  it('links creators to cross-game activity from the editor menu', () => {
+    renderMenu({ showUtilities: true, canCreate: true });
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('link', { name: 'All activity' })).toHaveAttribute('href', '/all/activity?game=g1');
+  });
+
   // The editor menu replaced the tray's Decisions and Ask circles: an agent's open question and the Executor thread
   // must stay reachable from the editor, or a build that waits on the creator stalls with no way to answer it.
   it("lists the game's open decisions with the reviews and opens one", () => {

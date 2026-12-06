@@ -16,7 +16,7 @@ export type ScopeTransport = {
   getSession(gameId: string, sessionId: string): Promise<ScopeSessionResponse>;
   abandonSession(gameId: string, sessionId: string): Promise<void>;
   postText(jobId: string, text: string, attachments?: string[]): Promise<StreamedChatMessage>;
-  subscribe(jobId: string, onMessage: (message: StreamedChatMessage) => void): () => void;
+  subscribe(jobId: string, onMessage: (message: StreamedChatMessage, live: boolean) => void): () => void;
 };
 
 export const scopeTransport: ScopeTransport = {
@@ -31,7 +31,9 @@ export const scopeTransport: ScopeTransport = {
   postText: (jobId, text, attachments) =>
     api(`/jobs/${encodeURIComponent(jobId)}/chat`, {
       method: 'POST',
+      reauthenticate: true,
       json: { ...(text ? { text } : {}), ...(attachments ? { attachments } : {}) },
     }),
-  subscribe: (jobId, onMessage) => subscribeChat(jobId, 0, onMessage),
+  // A scope session always creates a fresh draft and chat job, so its initial greeting is new too.
+  subscribe: (jobId, onMessage) => subscribeChat(jobId, 0, (message) => onMessage(message, true)),
 };

@@ -26,7 +26,6 @@ import {
   scopeChoicesFrom,
   type ChoiceKey,
   type NewGameChoices,
-  type Option,
   type StepChoice,
   type StepDefinition,
   type StepKey,
@@ -36,24 +35,6 @@ import { admissionRefusal, admitNewGame, type AdmissionResult } from '../../feat
 import './new.css';
 import './new-prototype.css';
 
-const VIEW_LABELS: Record<string, string> = {
-  iso: 'Isometric',
-  topdown: 'Top-down',
-  side: 'Side view',
-  follow: 'Third person',
-  fps: 'First person',
-  orbit: 'Orbit',
-  fixed: 'Fixed',
-};
-
-const PACK_CAMERA_VIEWS: Record<string, string> = {
-  isometric: 'iso',
-  'top-down': 'topdown',
-  'third-person': 'follow',
-  'first-person': 'fps',
-  side: 'side',
-};
-
 const STEP_COLORS: Record<ChoiceKey, string> = {
   genre: 'var(--orange-b)',
   vibe: 'var(--purple-b)',
@@ -61,14 +42,12 @@ const STEP_COLORS: Record<ChoiceKey, string> = {
   sound: 'var(--red-b)',
   world: 'var(--green-b)',
   players: 'var(--aqua-b)',
-  view: 'var(--yellow-b)',
 };
 
 const PROTOTYPE_STEPS: StepKey[] = [
   'genre',
   'vibe',
   'family',
-  'view',
   'world',
   'players',
   'adjust',
@@ -87,6 +66,7 @@ export function NewGameScreen() {
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
   const [choices, setChoices] = useState<NewGameChoices>({});
+  const [camera, setCamera] = useState<string>();
   const [fonts, setFonts] = useState<NonNullable<ScopeChoices['fonts']>>({});
   const [adjust, setAdjust] = useState(emptyAdjustSelection);
   const [adjustLocation, setAdjustLocation] = useState<{ setId?: string; packId?: string }>({});
@@ -106,37 +86,14 @@ export function NewGameScreen() {
   const step = validStep(search.get('step'));
   const stepIndex = step === 'sound' ? 2 : PROTOTYPE_STEPS.indexOf(step);
   const selectedFamily = families.find(({ id }) => id === choices.family?.picks[0]);
-  const packsDeclareCameras = selectedFamily?.packs.some((pack) => pack.cameras?.length) ?? false;
-  const declaredViews = packsDeclareCameras
-    ? selectedFamily?.packs.flatMap((pack) =>
-        (pack.cameras ?? []).flatMap((camera) => (PACK_CAMERA_VIEWS[camera] ? [PACK_CAMERA_VIEWS[camera]!] : [])),
-      )
-    : undefined;
-  // SmallScaleInt's sprites are drawn isometric, so pack data cannot widen it.
-  const availableViews =
-    selectedFamily?.id === 'smallscaleint' ? ['iso'] : declaredViews?.length ? declaredViews : selectedFamily?.views;
-  const selectedCamera = Object.keys(PACK_CAMERA_VIEWS).find(
-    (camera) => PACK_CAMERA_VIEWS[camera] === choices.view?.picks[0],
-  );
-  // A pack that names no camera fits every camera.
-  const fitsCamera = (pack: CatalogPack) =>
-    !selectedCamera || !pack.cameras?.length || pack.cameras.includes(selectedCamera);
   const availableSettings = selectedFamily?.packs.some((pack) => pack.settings?.length)
-    ? selectedFamily.packs.flatMap((pack) => (fitsCamera(pack) ? (pack.settings ?? []) : []))
+    ? selectedFamily.packs.flatMap((pack) => pack.settings ?? [])
     : undefined;
-  const allPacks = useMemo(() => families.flatMap((family) => family.packs), [families]);
+  const allPacks = families.flatMap((family) => family.packs);
   const lookPacks = selectedFamily?.packs ?? [];
-  const cameraImage = (view: string) => {
-    const camera = Object.keys(PACK_CAMERA_VIEWS).find((key) => PACK_CAMERA_VIEWS[key] === view);
-    const shows = (pack: CatalogPack) => Boolean(camera && pack.cameras?.includes(camera));
-    return (
-      thumbnail(lookPacks, packsDeclareCameras ? shows : () => availableViews?.includes(view) ?? false) ??
-      thumbnail(allPacks, shows)
-    );
-  };
   const worldImage = (settings: string[]) => {
     const shows = (pack: CatalogPack) => Boolean(pack.settings?.some((setting) => settings.includes(setting)));
-    return thumbnail(lookPacks, (pack) => shows(pack) && fitsCamera(pack)) ?? thumbnail(allPacks, shows);
+    return thumbnail(lookPacks, shows) ?? thumbnail(allPacks, shows);
   };
   const genrePicks = choices.genre?.picks;
   const suggestedTags = useMemo(() => suggestedTagsFor(genrePicks ?? []), [genrePicks]);
@@ -188,9 +145,10 @@ export function NewGameScreen() {
     }
     await api(`/game-drafts/${encodeURIComponent(sessionId)}/attach-game`, {
       method: 'POST',
+      reauthenticate: true,
       json: { gameId },
     });
-    await api(`/game-drafts/${encodeURIComponent(sessionId)}/complete`, { method: 'POST' });
+    await api(`/game-drafts/${encodeURIComponent(sessionId)}/complete`, { method: 'POST', reauthenticate: true });
     const result = await admitNewGame(
       { gameId, sessionId, scope, attempt, start },
       { request: api, navigate: () => undefined },
@@ -238,14 +196,6 @@ export function NewGameScreen() {
 
   const toggle = (key: ChoiceKey, id: string, max: number) => {
     const current = choices[key] ?? { picks: [] };
-    if (key === 'view') {
-      setChoices((currentChoices) => ({
-        ...currentChoices,
-        view: { picks: current.picks.includes(id) ? [] : [id] },
-        world: undefined,
-      }));
-      return;
-    }
     if (current.picks.includes(id)) {
       setChoice(key, { ...current, picks: current.picks.filter((pick) => pick !== id) });
       return;
@@ -278,13 +228,13 @@ export function NewGameScreen() {
   // A Sound step with no carded audio offers no tiles; skip past it rather than show an empty screen.
   useEffect(() => {
     if (step !== 'sound' || audio.isLoading || audioFamilies.length > 0) return;
-    go('view');
+    go('world');
   }, [audio.isLoading, audioFamilies.length, go, step]);
 
   const current =
     step === 'talk' || step === 'fonts' || step === 'adjust' || step === 'summary'
       ? undefined
-      : stepDefinition(step, families, availableViews, availableSettings, cameraImage, worldImage);
+      : stepDefinition(step, families, availableSettings, worldImage);
   const selected = current ? (choices[current.key] ?? { picks: [] }) : undefined;
   const count = selected ? selected.picks.length + (selected.other ? 1 : 0) : 0;
 
@@ -323,7 +273,7 @@ export function NewGameScreen() {
           <TalkStep
             choices={choices}
             fonts={fonts}
-            familyViews={availableViews}
+            camera={camera}
             onFinish={finish}
             onSession={(sessionId) => {
               testState.sessionId = sessionId;
@@ -424,15 +374,14 @@ export function NewGameScreen() {
                   setChoices((currentChoices) => ({
                     ...currentChoices,
                     family: { picks: selected?.picks ?? [], ...(other ? { other } : {}) },
-                    view: undefined,
                     world: undefined,
                   }))
                 }
-                onSelect={(id) => {
+                onSelect={(id, camera) => {
+                  setCamera(camera);
                   setChoices((currentChoices) => ({
                     ...currentChoices,
                     family: { picks: [id] },
-                    view: undefined,
                     world: undefined,
                   }));
                 }}
@@ -442,7 +391,7 @@ export function NewGameScreen() {
                 className="new-option-grid"
                 role="group"
                 aria-label={current?.ask}
-                data-layout={step === 'view' ? 'rows' : step === 'world' ? 'tiles' : undefined}
+                data-layout={step === 'world' ? 'tiles' : undefined}
               >
                 {current?.options.map((item) => (
                   <OptionTile
@@ -453,7 +402,7 @@ export function NewGameScreen() {
                     onToggle={() => toggle(current.key, item.id, current.max)}
                   />
                 ))}
-                {current && current.key !== 'view' && current.key !== 'world' ? (
+                {current && current.key !== 'world' ? (
                   <OtherTile
                     title={current.title}
                     value={selected?.other}
@@ -479,8 +428,8 @@ export function NewGameScreen() {
           <button
             className="new-next tap-primary"
             type="button"
-            disabled={(step === 'view' && count === 0) || (step === 'summary' && !summaryReady)}
-            onClick={() => go(step === 'sound' ? 'view' : (PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk'))}
+            disabled={step === 'summary' && !summaryReady}
+            onClick={() => go(step === 'sound' ? 'world' : (PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk'))}
           >
             {count ||
             ((step === 'adjust' || step === 'summary') &&
@@ -516,9 +465,7 @@ function validStep(value: string | null): StepKey {
 function stepDefinition(
   step: Exclude<StepKey, 'adjust' | 'summary' | 'fonts' | 'talk'>,
   families: { id: string; label: string }[],
-  familyViews: string[] | undefined,
   availableSettings: string[] | undefined,
-  cameraImage: (view: string) => string | null,
   worldImage: (settings: string[]) => string | null,
 ): StepDefinition {
   if (step === 'family') {
@@ -533,15 +480,6 @@ function stepDefinition(
   }
   if (step === 'sound') {
     return { key: 'sound', title: 'Sound', ask: 'How should it sound?', hint: 'Pick one', max: 1, options: [] };
-  }
-  if (step === 'view') {
-    const options: Option[] = ['iso', 'topdown', 'follow', 'fps', 'side'].map((id) => ({
-      id,
-      label: VIEW_LABELS[id] ?? id,
-      disabled: familyViews !== undefined && !familyViews.includes(id),
-      image: cameraImage(id),
-    }));
-    return { key: 'view', title: 'Camera', ask: 'How do you see it?', hint: 'Pick one', max: 1, options };
   }
   if (step === 'world') {
     return {
@@ -561,13 +499,13 @@ function stepDefinition(
 function TalkStep({
   choices,
   fonts,
-  familyViews,
+  camera,
   onFinish,
   onSession,
 }: {
   choices: NewGameChoices;
   fonts: NonNullable<ScopeChoices['fonts']>;
-  familyViews?: string[];
+  camera?: string;
   onFinish(input: {
     gameId: string;
     sessionId: string;
@@ -608,7 +546,7 @@ function TalkStep({
       </div>
       <ScopeChat
         gameId="new-draft"
-        choices={scopeChoicesFrom(choices, familyViews, Object.keys(fonts).length ? fonts : undefined)}
+        choices={scopeChoicesFrom(choices, camera, Object.keys(fonts).length ? fonts : undefined)}
         onFinish={onFinish}
         onSession={onSession}
       />

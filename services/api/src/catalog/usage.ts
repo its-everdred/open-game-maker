@@ -1,7 +1,7 @@
 import { cardById, isAtlasSpriteId, toCatalogAsset, type CatalogAsset, type CatalogIndex } from '@ogm/asset-cards';
 
 type PackUsage = { all: Set<string>; authored: Set<string> };
-const cached = new WeakMap<CatalogIndex, Map<string, PackUsage>>();
+const cached = new WeakMap<CatalogIndex, { source: CatalogIndex['usedIn']; packs: Map<string, PackUsage> }>();
 
 /** Count distinct games across the requested usable packs, including lazily indexed atlas sprites. */
 export function catalogueUsageCount(
@@ -9,11 +9,12 @@ export function catalogueUsageCount(
   packIds: ReadonlySet<string>,
   allowAiGenerated: boolean,
 ): number {
-  let usage = cached.get(index);
-  if (!usage) {
-    usage = indexUsage(index);
-    cached.set(index, usage);
+  let entry = cached.get(index);
+  if (!entry || entry.source !== index.usedIn) {
+    entry = { source: index.usedIn, packs: indexUsage(index) };
+    cached.set(index, entry);
   }
+  const usage = entry.packs;
   const games = new Set<string>();
   for (const id of packIds) {
     const pack = usage.get(id);

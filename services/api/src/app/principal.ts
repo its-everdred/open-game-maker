@@ -9,6 +9,7 @@ import type { ApiBindings } from './types.js';
 import { isAgentRoute } from './agent-routes.js';
 import { legacyDrafts } from '../game-drafts/cleanup.js';
 import { requireMeteredDispatch } from '../gameplay/policy.js';
+import { requireCommandOwner } from '../commands/owner.js';
 
 type ServiceName = Extract<Principal, { kind: 'service' }>['service'];
 const SERVICES: readonly ServiceName[] = [
@@ -57,7 +58,10 @@ export function principalMiddleware(): MiddlewareHandler<ApiBindings> {
       if (!principal || principal.kind === 'anonymous') throw new HttpError(401, 'unauthenticated');
       if (principal.kind !== 'user' || principal.capability !== 'creator' || principal.platformRole === 'qa')
         throw new HttpError(403, 'forbidden');
-      if (!c.get('agentAuthenticated')) throw new HttpError(401, 'fresh_sign_in_required');
+      // This endpoint checks ownership before proof in requireCommandOwner.
+      const ownerGuardedCommands = c.req.method === 'GET' && c.req.path === '/api/v1/me/commands';
+      if (ownerGuardedCommands) requireCommandOwner(c);
+      else if (!c.get('agentAuthenticated')) throw new HttpError(401, 'fresh_sign_in_required');
       if (legacyDrafts(deps).length > 0) throw new HttpError(503, 'legacy_draft_cleanup_pending');
     }
     if (principal?.kind === 'user' && principal.platformRole === 'qa') {

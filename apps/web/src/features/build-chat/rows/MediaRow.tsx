@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import type { StreamedChatMessage } from '../stream';
+import { blobUrl } from '../../../lib/blob-url';
 
 export function MediaRow({ message }: { message: StreamedChatMessage }) {
   const [failed, setFailed] = useState(false);
@@ -19,13 +20,13 @@ export function MediaRow({ message }: { message: StreamedChatMessage }) {
             controls
             muted
             playsInline
-            poster={media.poster}
+            poster={blobUrl(media.poster_id)}
             preload="metadata"
-            src={media.url}
+            src={blobUrl(media.id)}
             onError={() => setFailed(true)}
           />
         ) : (
-          <img alt={label} src={media.url} onError={() => setFailed(true)} />
+          <img alt={label} src={blobUrl(media.id)} onError={() => setFailed(true)} />
         )}
       </div>
       <figcaption>{label}</figcaption>

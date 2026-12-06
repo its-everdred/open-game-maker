@@ -1,4 +1,6 @@
-export type ApiInit = RequestInit & { json?: unknown };
+/// <reference types="vite/client" />
+
+export type ApiInit = RequestInit & { json?: unknown; reauthenticate?: boolean };
 
 export class ApiError extends Error {
   constructor(
@@ -22,8 +24,10 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
 
 export async function apiFetch(path: string, init: ApiInit = {}): Promise<Response> {
   requireApiPath(path);
-  const { json, ...requestInit } = init;
+  const { json, reauthenticate = false, ...requestInit } = init;
   const headers = new Headers(requestInit.headers);
+  const webBuild = import.meta.env.VITE_WEB_BUILD_SHA as string | undefined;
+  if (webBuild && /^[0-9a-f]{40}$/u.test(webBuild)) headers.set('x-ogm-web-build', webBuild);
   let body = requestInit.body;
   if (json !== undefined) {
     headers.set('content-type', 'application/json');
@@ -35,7 +39,7 @@ export async function apiFetch(path: string, init: ApiInit = {}): Promise<Respon
     credentials: 'include',
     headers,
   });
-  if (response.status === 401 && typeof window !== 'undefined') {
+  if (reauthenticate && response.status === 401 && typeof window !== 'undefined') {
     const body: unknown = await response
       .clone()
       .json()

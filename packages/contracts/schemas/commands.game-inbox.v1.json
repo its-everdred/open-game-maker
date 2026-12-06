@@ -41,6 +41,10 @@
             "type": "string",
             "minLength": 1
           },
+          "review_round_id": {
+            "type": "string",
+            "minLength": 1
+          },
           "version": {
             "type": "integer",
             "exclusiveMinimum": 0,

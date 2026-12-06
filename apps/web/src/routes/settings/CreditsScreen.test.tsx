@@ -6,6 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CreditsScreen } from './CreditsScreen';
 import { SettingsScreen } from './SettingsScreen';
 
+vi.mock('./SettingsAccount', () => ({ SettingsAccount: () => null }));
+vi.mock('../../features/energy/api', () => ({
+  useEnergy: () => ({ data: undefined }),
+  interimJobLeftPercent: () => null,
+}));
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -59,13 +65,16 @@ describe('CreditsScreen', () => {
     expect(screen.queryByRole('link', { name: /download/i })).not.toBeInTheDocument();
     expect(screen.getByText('Fredoka')).toBeVisible();
     expect(screen.getByText('React')).toBeVisible();
-    expect(fetch).toHaveBeenCalledWith('/api/v1/credits', expect.objectContaining({ credentials: 'include' }));
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/v1/credits?view=display',
+      expect.objectContaining({ credentials: 'include' }),
+    );
   });
 
   it('links the settings screen to the credits route', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={['/settings']}>
           <SettingsScreen />
         </MemoryRouter>
       </QueryClientProvider>,

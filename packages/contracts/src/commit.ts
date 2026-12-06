@@ -20,6 +20,20 @@ export function gameFolder(slug: string): string {
   return `${GAMES_ROOT}/${slug}`;
 }
 
+// A standalone game (an imported fork, say) owns its whole repository: its registry path is `''`, the repository root.
+// A `null` path still means no source is registered, so readers test `== null`, never falsiness.
+export const ROOT_GAME_PATH = '';
+
+// A path inside a game's source, joined so the root game gets `rel` and a folder game `<folder>/rel`.
+export function gameSourcePath(gamePath: string, rel: string): string {
+  return gamePath === ROOT_GAME_PATH ? rel : `${gamePath}/${rel}`;
+}
+
+// The prefix every path a game owns starts with: `''` for a root game, `<folder>/` otherwise.
+export function gameSourcePrefix(gamePath: string): string {
+  return gamePath === ROOT_GAME_PATH ? '' : `${gamePath.replace(/\/+$/u, '')}/`;
+}
+
 const BoundaryReason = z
   .object({
     code: z.enum(['path', 'size', 'secret', 'pii', 'rights', 'denylist']),

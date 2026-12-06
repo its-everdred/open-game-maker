@@ -13,6 +13,24 @@ afterEach(() => {
   queryClient.clear();
 });
 
+it('shows the unchecked state without a Play link or slice', () => {
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={queryClient}>
+        <RoundReviews
+          gameId="game"
+          rounds={[
+            { id: 'round', ticket: '42', buildId: 'live-round', playUnchecked: true, question: null, media: [] },
+          ]}
+        />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  expect(screen.getByText('Not checked on iPhone')).toBeVisible();
+  expect(screen.queryByText('Play this build')).toBeNull();
+  expect(screen.queryByTitle('Play the build for ticket 42')).toBeNull();
+});
+
 it('lets the creator play and answer a live gameplay round', async () => {
   render(
     <MemoryRouter>
@@ -87,6 +105,35 @@ it('marks a replacement review round as new while the screen is open', async () 
   expect(await screen.findByText('New round')).toBeVisible();
 });
 
+it('marks only the newly added round when older rounds remain visible', async () => {
+  const first = { id: 'first', ticket: '42', question: 'Older?', media: [] };
+  const second = { id: 'second', ticket: '42', question: 'Newer?', media: [] };
+  const third = { id: 'third', ticket: '42', question: 'Newest?', media: [] };
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <RoundReviews gameId="game" rounds={[second, first]} />
+    </QueryClientProvider>,
+  );
+  view.rerender(
+    <QueryClientProvider client={queryClient}>
+      <RoundReviews gameId="game" rounds={[second, first]} />
+    </QueryClientProvider>,
+  );
+  expect(screen.queryByText('New round')).toBeNull();
+  view.rerender(
+    <QueryClientProvider client={queryClient}>
+      <RoundReviews gameId="game" rounds={[third, second, first]} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findAllByText('New round')).toHaveLength(1);
+  view.rerender(
+    <QueryClientProvider client={queryClient}>
+      <RoundReviews gameId="game" rounds={[third, second, first]} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getAllByText('New round')).toHaveLength(1);
+});
+
 it('shows a named concept target beside the submitted image', () => {
   render(
     <QueryClientProvider client={queryClient}>
@@ -136,6 +183,7 @@ it('shows the capture and sends the creator notes without trimming', async () =>
   await waitFor(() =>
     expect(send).toHaveBeenCalledWith('/games/game/review-rounds/round/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: { verdict: 'needs_work', note: '  Keep\nthis.  ', reReview: false },
     }),
   );

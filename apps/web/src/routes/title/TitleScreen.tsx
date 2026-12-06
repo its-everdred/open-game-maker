@@ -2,7 +2,6 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router';
 
 import { InstanceLogo } from '../../app/InstanceLogo';
-import { StudioMenu } from '../../app/StudioMenu';
 import { Icon } from '../../components/Icon';
 import { GlassButton } from '../../components/glass/Glass';
 import { useSession } from '../../lib/api/session';
@@ -31,7 +30,6 @@ export function TitleScreen({ townSrc }: { townSrc?: string }) {
   return (
     <div className="title-screen">
       <TitleTown active src={townSrc} />
-      <StudioMenu />
       <h1 className="title-logo">
         <InstanceLogo defaultSource="/brand/logo.webp" alt="Open Game Maker" width="1388" height="554" />
       </h1>

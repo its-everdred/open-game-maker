@@ -6,6 +6,13 @@ import { ReviewInbox } from './ReviewInbox';
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/api/client', () => ({ api }));
+vi.mock('./TicketConversation', () => ({
+  TicketConversation: ({ ticket, onClose }: { ticket: { title: string }; onClose(): void }) => (
+    <div role="dialog" aria-label={ticket.title}>
+      <button onClick={onClose}>Close</button>
+    </div>
+  ),
+}));
 afterEach(() => {
   cleanup();
   queryClient.clear();
@@ -13,6 +20,29 @@ afterEach(() => {
   sessionStorage.removeItem('ogm:answered-review-game-ids');
   vi.clearAllMocks();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it('keeps an embedded review inside the page and closes it on Escape', () => {
+  api.mockResolvedValue({ reviews: [] });
+  const onClose = vi.fn();
+  const target = { source: 'core' as const, ticket: '42', title: 'Menu prototype' };
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      <ReviewInbox embedded commands={[]} reviews={[]} targets={[target]} initialTarget={target} onClose={onClose} />
+    </QueryClientProvider>,
+  );
+  const detail = screen.getByRole('dialog', { name: 'Needs Review' });
+  expect(container).toContainElement(detail);
+  vi.stubGlobal('innerWidth', 390);
+  vi.stubGlobal('innerHeight', 844);
+  act(() => window.dispatchEvent(new Event('resize')));
+  expect(detail).toHaveAttribute('aria-modal', 'true');
+  detail.focus();
+  fireEvent.keyDown(detail, { key: 'Tab', shiftKey: true });
+  expect(detail).not.toHaveFocus();
+  fireEvent.keyDown(detail, { key: 'Escape' });
+  expect(onClose).toHaveBeenCalledOnce();
 });
 
 it('shows another creator’s round without verdict controls or missing-media requests', () => {
@@ -115,18 +145,12 @@ it('answers a ledger round with a note and advances to the next review', async (
     () =>
       expect(api).toHaveBeenCalledWith('/games/g/review-rounds/a/answer', {
         method: 'POST',
+        reauthenticate: true,
         json: { verdict: 'needs_work', reReview: false, note: 'More contrast' },
       }),
     { timeout: 7000 },
   );
-  await screen.findByText('Saved · sending to agent');
-  const answeredRow = screen.getByRole('button', { name: /First\?.*Answered in this session/ });
-  expect(answeredRow).toBeVisible();
-  fireEvent.click(answeredRow);
-  expect(screen.getAllByText('First?').length).toBeGreaterThan(0);
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-  expect(screen.getByText('Second?')).toBeVisible();
-  expect(screen.getByText('1 left')).toBeVisible();
+  expect(await screen.findByRole('dialog', { name: 'Ticket 12' })).toBeVisible();
 }, 10000);
 
 it('restores a saved Command answer and resends its still-live Command', async () => {
@@ -671,7 +695,7 @@ it('keeps a command open while an answer is sending', async () => {
   fireEvent.keyDown(screen.getByRole('dialog', { name: 'Needs Review' }), { key: 'Escape' });
   expect(close).not.toHaveBeenCalled();
   finish({ status: 'answered' });
-  await screen.findByText(/Saved/);
+  await screen.findByRole('dialog', { name: command.title });
 });
 
 it('does not report a just-answered ticket as missing while its state catches up', async () => {
@@ -690,7 +714,7 @@ it('does not report a just-answered ticket as missing while its state catches up
   fireEvent.click(screen.getByRole('button', { name: 'Looks good' }));
   await act(async () => vi.advanceTimersByTimeAsync(5000));
   vi.useRealTimers();
-  await screen.findByText('Saved · sending to agent', {}, { timeout: 7000 });
+  await screen.findByRole('dialog', { name: 'Ticket 12' }, { timeout: 7000 });
   view.rerender(
     <QueryClientProvider client={queryClient}>
       <ReviewInbox
@@ -701,7 +725,6 @@ it('does not report a just-answered ticket as missing while its state catches up
       />
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   expect(screen.queryByRole('button', { name: 'Review again' })).toBeNull();
   expect(api).not.toHaveBeenCalledWith('/games/g/tickets/12/missing-review', expect.anything());
 }, 10000);

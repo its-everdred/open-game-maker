@@ -29,6 +29,14 @@ describe('gameForChangedFiles', () => {
       gameForChangedFiles(files('games/castle/a', 'games/dungeon/b', 'pnpm-lock.yaml'), [CASTLE, DUNGEON]),
     ).toBeNull();
   });
+  it('attributes every change in its repository, lockfile included, to a standalone game', () => {
+    const FORK = { gameId: 'g-fork', path: '' };
+    expect(gameForChangedFiles(files('src/main.js', 'levels/1.json'), [FORK])).toEqual(FORK);
+    expect(gameForChangedFiles(files('pnpm-lock.yaml'), [FORK])).toEqual(FORK);
+    expect(gameForChangedFiles([], [FORK])).toBeNull();
+    // A root game beside a folder game (registration refuses this) owns no change rather than every change.
+    expect(gameForChangedFiles(files('games/castle/a'), [FORK, CASTLE])).toBeNull();
+  });
   it('attributes only the exact matching allowlist alongside game files', () => {
     expect(
       gameForChangedFiles(files('games/castle/a.png', 'docs/castle/assets.allow.json'), [CASTLE, DUNGEON]),

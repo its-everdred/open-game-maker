@@ -160,6 +160,30 @@ describe('POST /internal/voice/instruct', () => {
       expect.objectContaining({ text: 'Make the door red', mirrorState: 'pending' }),
     ]);
   });
+  // A bug report or edit waits in the queue before Aiur files its ticket. Its conversation now takes two-way voice as
+  // the job's edit (#2096); the instruction waits in the chat and goes to Aiur when the job is filed, so the creator must
+  // not hear that it failed.
+  it('reports an edit instruction for a job still waiting for its ticket as delivered', async () => {
+    const { deps, request } = await setup();
+    deps.db
+      .update(schema.jobs)
+      .set({ aiurRepo: null, aiurIssueNumber: null })
+      .where(eq(schema.jobs.id, ids.running))
+      .run();
+    const target: VoiceTarget = {
+      kind: 'edit',
+      game_id: ids.game,
+      creator_id: ids.creator,
+      session_id: '29000000-0000-4000-8000-000000000004',
+      job_id: ids.running,
+    };
+    const response = await request(target, 'Make the door red');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ status: 'delivered' });
+    expect(listSince(deps.sqlite, ids.running, 0)).toEqual([
+      expect.objectContaining({ text: 'Make the door red', mirrorState: 'pending' }),
+    ]);
+  });
   it('posts a build instruction to Aiur and creator chat exactly once', async () => {
     const { deps, message, request } = await setup();
 

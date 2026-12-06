@@ -27,6 +27,8 @@ The simulation in `src/state.ts` is plain deterministic data; scenes only draw i
 
 {{sdk}}
 
+Games that declare `deterministic: true` in their manifest must use `host.rng` for game randomness. Its `next()`, `int(n)` and `seed()` methods use the session seed, which `gm replay` restores before applying the recorded inputs. Do not declare determinism when game logic also reads `Math.random()` or another unseeded random source.
+
 ## Gates
 
 `gm check`, `gm test` and `gm run` are the definition of done. `gm shot` captures evidence; `gm perf` checks frame and resource budgets.

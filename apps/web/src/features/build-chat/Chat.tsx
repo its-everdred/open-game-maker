@@ -7,6 +7,7 @@ import { queryClient } from '../../app/query';
 import { api } from '../../lib/api/client';
 import { admitJob, type AdmissionResult, type SupportedOffer } from '../scope-chat/admit';
 import { energyRefusalText } from '../energy/api';
+import { createReplyReader } from '../voice-preferences/reply-reader';
 import { Offers } from '../scope-chat/Offers';
 import { AllowanceStatus } from '../scope-chat/ScopeChat';
 import { Composer } from './Composer';
@@ -81,10 +82,16 @@ export function Chat({
   useEffect(() => {
     if (streamId === undefined) return;
     since.current = 0;
-    return subscribeChat(streamId, since.current, (message, sequence) => {
+    const reader = createReplyReader(0);
+    const unsubscribe = subscribeChat(streamId, since.current, (message, sequence, live) => {
       since.current = Math.max(since.current, sequence);
+      if (live) reader.push(message);
       setMessages((current) => reduceMessages(current, message));
     });
+    return () => {
+      unsubscribe();
+      reader.dispose();
+    };
   }, [streamId]);
 
   useEffect(() => {
@@ -93,19 +100,29 @@ export function Chat({
 
   const addMessage = (message: StreamedChatMessage) => setMessages((current) => reduceMessages(current, message));
   const removeMessage = (messageId: string) => setMessages((current) => current.filter(({ id }) => id !== messageId));
-  const voiceTarget = useMemo(
+  const [voiceSession] = useState(() => crypto.randomUUID());
+  // A queued job has no ticket yet; its conversation still takes voice as an edit target bound to the job (#2096).
+  const voiceTarget = useMemo<VoiceTarget | undefined>(
     () =>
       conversationVoiceTarget ??
       (job && canPost
-        ? {
-            kind: 'build' as const,
-            game_id: job.gameId,
-            job_id: job.id,
-            ticket: job.aiurIssueNumber === null ? '' : String(job.aiurIssueNumber),
-            creator_id: job.creatorId,
-          }
+        ? job.aiurIssueNumber === null
+          ? {
+              kind: 'edit',
+              game_id: job.gameId,
+              creator_id: job.creatorId,
+              session_id: voiceSession,
+              job_id: job.id,
+            }
+          : {
+              kind: 'build',
+              game_id: job.gameId,
+              job_id: job.id,
+              ticket: String(job.aiurIssueNumber),
+              creator_id: job.creatorId,
+            }
         : undefined),
-    [canPost, job, conversationVoiceTarget],
+    [canPost, job, conversationVoiceTarget, voiceSession],
   );
 
   const admit = async (text: string, start: 'now' | 'at_reset'): Promise<string | undefined> => {
@@ -204,6 +221,7 @@ export function Chat({
         {refusal && !waitingForAdmin ? (
           <Offers
             offers={refusal.offers}
+            energyLimit={refusal.error === 'energy_limit_reached'}
             message={energyRefusalText(refusal.window, refusal.resetsAt, refusal.reason)}
             disabled={submitting}
             onChoose={(offer) => void choose(offer)}
@@ -255,6 +273,7 @@ export function Chat({
 async function postChatText(jobId: string, text: string, attachments?: string[]): Promise<StreamedChatMessage> {
   return api<StreamedChatMessage>(`/jobs/${encodeURIComponent(jobId)}/chat`, {
     method: 'POST',
+    reauthenticate: true,
     json: { ...(text ? { text } : {}), ...(attachments ? { attachments } : {}) },
   });
 }

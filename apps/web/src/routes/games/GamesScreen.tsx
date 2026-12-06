@@ -90,12 +90,12 @@ export function GamesScreen({
   if (userId && me.attested && me.data?.user?.id === userId && me.data.capability) {
     priorRole.current = { userId, sessionId, role: me.data.capability };
   } else if (
-    !me.isError ||
+    (!me.isError && !me.isFetching) ||
     denied ||
     !userId ||
     priorRole.current?.userId !== userId ||
     priorRole.current?.sessionId !== sessionId ||
-    me.data?.capability !== priorRole.current?.role
+    (me.data != null && (me.data.user.id !== userId || me.data.capability !== priorRole.current?.role))
   ) {
     priorRole.current = null;
   }
@@ -392,7 +392,7 @@ export function GamesScreen({
 
   return (
     <div
-      className={`games-screen glass-controls${fitsThumbnailRow ? ' games-single-row' : ''}${selected ? ' is-open' : ''}`}
+      className={`games-screen glass-controls${fitsThumbnailRow ? ' games-single-row' : ''}${selected ? ' is-open' : ''}${canManage && settingsGame ? ' settings-open' : ''}`}
     >
       {gamesQuery.isError && games.length === 0 ? (
         <RetryLine onRetry={() => void gamesQuery.refetch()} />

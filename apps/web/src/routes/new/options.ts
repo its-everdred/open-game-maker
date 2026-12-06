@@ -13,7 +13,6 @@ export const STEP_ORDER = [
   'sound',
   'world',
   'players',
-  'view',
   'adjust',
   'summary',
   'fonts',
@@ -135,20 +134,6 @@ export const STATIC_STEPS = {
   },
 } satisfies Record<'genre' | 'vibe' | 'world' | 'players', StepDefinition>;
 
-const GENRE_VIEWS: Partial<Record<string, string[]>> = {
-  platformer: ['side', 'follow'],
-  shooter: ['fps', 'topdown', 'side'],
-  racing: ['follow', 'topdown'],
-  strategy: ['iso', 'topdown', 'fixed'],
-};
-
-export function viewsFor(familyViews: string[], genres: string[]): string[] {
-  const defaults = new Set(genres.flatMap((genre) => GENRE_VIEWS[genre] ?? []));
-  if (defaults.size === 0) return familyViews;
-  const filtered = familyViews.filter((view) => defaults.has(view));
-  return filtered.length > 0 ? filtered : familyViews;
-}
-
 function labelsFor(key: 'genre' | 'vibe' | 'world', picks: string[]): string[] {
   const options = key === 'world' ? [...STATIC_STEPS.world.options, ...WORLD_OPTIONS] : STATIC_STEPS[key].options;
   const labels = new Map(options.map(({ id, label }) => [id, label]));
@@ -157,7 +142,7 @@ function labelsFor(key: 'genre' | 'vibe' | 'world', picks: string[]): string[] {
 
 export function scopeChoicesFrom(
   choices: NewGameChoices,
-  familyViews: string[] = [],
+  camera?: string,
   fonts?: ScopeChoices['fonts'],
 ): ScopeChoices {
   const other = (Object.entries(choices) as [ChoiceKey, StepChoice | undefined][])
@@ -170,7 +155,7 @@ export function scopeChoicesFrom(
     family: choices.family?.picks[0] ?? 'any',
     world: labelsFor('world', choices.world?.picks ?? []).join(', ') || 'Open-ended',
     players: choices.players?.picks.includes('multi') ? 'multi' : 'single',
-    pov: choices.view?.picks[0] ?? viewsFor(familyViews, choices.genre?.picks ?? [])[0] ?? 'fixed',
+    pov: camera ?? 'undetermined',
     ...(audio ? { audio } : {}),
     ...(fonts ? { fonts } : {}),
     ...(other ? { other } : {}),

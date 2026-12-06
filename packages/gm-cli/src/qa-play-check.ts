@@ -3,7 +3,7 @@ import sharp from 'sharp';
 /** The fields of a hosted build's `manifest.json` the play check reads. */
 export type PlayManifest = {
   title?: string;
-  modes?: { tap?: string }[];
+  modes?: { id?: string; label?: string; tap?: string }[];
   playArea?: false | { tap?: string; directToPlay?: boolean };
   controlBindings?: Record<string, string>;
   inputs?: {
@@ -32,28 +32,45 @@ export type PlayObservation = {
   tapPathDeclared?: boolean;
   /** The tap that never became tappable, if any. */
   tapFailed?: string;
+  /** The tail of that tap's Playwright call log: why it failed (not visible, covered, detached, never stable). */
+  tapError?: string;
   /** Luminance spread of the game frame after the tap path; near zero is a blank or covered frame. */
   frameStddev: number | null;
-  /** Share of the game frame that changed with no input, and across one input. */
+  /** Share of the game's drawn area (stick excluded) that changed with no input, and across one input. */
   idleChange: number | null;
   inputChange: number | null;
+  /** The frame was still changing by `SETTLED_CHANGE` or more when the input was tried: no movement verdict. */
+  unsettled?: boolean;
   input: PlayInput | null;
+  /** WebKit's Playwright API cannot synthesize a touch drag in a game canvas. */
+  mouseSwipe?: boolean;
+  /** The host stick was driven with synthetic pointer events, not a physical touchscreen. */
+  syntheticTouch?: boolean;
   /** The host should draw a move stick (a declared `move` stick): a swipe then means it is gone. */
   expectsStick: boolean;
   /** Why the check stopped before it finished (its deadline, a browser crash). */
   stopped?: string;
+  peakJsHeapBytes?: number | null;
+  /** Estimate from decoded DOM images; CSS images, canvas and GPU textures are excluded. */
+  peakDecodedImageBytes?: number | null;
 };
 
 export type PlayVerdict = { failures: string[]; unchecked: string[] };
+export type ReplayVerification =
+  { matched: number; checked: number; mismatch?: { tick: number } } | { skipped: string };
 
 /** A frame whose luminance barely varies is a flat loading layer or an empty canvas, not a game. */
 export const BLANK_STDDEV = 4;
 /** One input must change this much more of the frame than the same wait without input. */
 export const MIN_INPUT_CHANGE = 0.02;
+/** An idle change at or above this is a transition still in progress (a loading screen giving way to the game). */
+export const SETTLED_CHANGE = 0.25;
 
 /** The tap path a player takes from the title into play: the first mode's, else the play area's. */
-export function firstTapPath(manifest: PlayManifest): string[] {
-  const tap = manifest.modes?.find((mode) => mode.tap)?.tap ?? (manifest.playArea ? manifest.playArea.tap : undefined);
+export function firstTapPath(manifest: PlayManifest, modeId?: string): string[] {
+  const tap = modeId
+    ? manifest.modes?.find((mode) => mode.id === modeId)?.tap
+    : (manifest.modes?.find((mode) => mode.tap)?.tap ?? (manifest.playArea ? manifest.playArea.tap : undefined));
   return tap
     ? tap
         .split('>')
@@ -156,9 +173,36 @@ export function bootDeadlineFailure(bridge: string | undefined, firstFrameSeen: 
     : 'inconclusive: boot exceeded its wall-time budget; inspect bridge trace to distinguish game and host';
 }
 
+/** The last ~600 chars of a tap error's call log (og#1417: the reason was dropped and workers guessed for hours). */
+export function tapErrorTail(message: string, limit = 600): string {
+  const log = message.includes('Call log:') ? message.slice(message.indexOf('Call log:') + 9) : message;
+  return log.trim().slice(-limit);
+}
+
+/** The call log's last reason line ("<div> intercepts pointer events", "element is not stable"), else its last state line. */
+export function tapStateLine(tail: string | undefined): string | undefined {
+  const lines = tail
+    ?.split('\n')
+    .map((line) => line.replace(/^[\s-]+/u, '').trim())
+    .filter(
+      (line) =>
+        line && !/^(\d+ × )?(retrying|attempting|waiting \d+ms|scrolling|done scrolling|performing)/u.test(line),
+    );
+  // A timeout mid-retry ends on a progress step; the reason is the last line that names a blocker.
+  return (
+    lines
+      ?.filter((line) =>
+        / intercepts pointer events|element is not |outside of the viewport|not attached|detached/u.test(line),
+      )
+      .at(-1) ?? lines?.at(-1)
+  );
+}
+
 export function judgePlay(observation: PlayObservation, errors: readonly string[] = []): PlayVerdict {
   const failures: string[] = [...errors];
   const unchecked: string[] = [];
+  if (observation.mouseSwipe) unchecked.push('touch drag was not exercised; the canvas swipe used a mouse');
+  if (observation.syntheticTouch) unchecked.push('touch drag used synthetic pointer events');
   if (observation.stopped !== undefined) failures.push(`the check stopped: ${observation.stopped}`);
   if (observation.bridgeState === 'error' || (observation.stopped === undefined && observation.bridgeState !== 'ready'))
     failures.push(`bridge ${observation.bridgeState ?? 'never connected'}`);
@@ -167,7 +211,10 @@ export function judgePlay(observation: PlayObservation, errors: readonly string[
     if (!sawFirstFrame(observation.trace)) failures.push('the game never reported load.frame');
     else if (observation.bootMs === null) failures.push('the game did not reach ready and its first frame in time');
   }
-  if (observation.tapFailed !== undefined) failures.push(`could not tap "${observation.tapFailed}"`);
+  if (observation.tapFailed !== undefined) {
+    const why = tapStateLine(observation.tapError);
+    failures.push(`could not tap "${observation.tapFailed}"${why ? ` (${why})` : ''}`);
+  }
   if (!observation.tapPath.length && !observation.tapPathDeclared) unchecked.push('the manifest names no tap path');
   if (observation.frameStddev !== null && observation.frameStddev < BLANK_STDDEV)
     failures.push(`the game frame is blank (luminance spread ${observation.frameStddev.toFixed(1)})`);
@@ -177,18 +224,61 @@ export function judgePlay(observation: PlayObservation, errors: readonly string[
     // Without a host stick or a move key the swipe is a guess at the game's controls: a still frame is not proof it broke.
     if (!moved && observation.input === 'swipe' && !observation.expectsStick)
       unchecked.push(`no host stick or move key to try, and a swipe changed nothing (${measured})`);
+    else if (!moved && observation.unsettled)
+      // Not a movement failure, but no pass either: a moving scene with dead controls must not go green.
+      failures.push(`inconclusive: the frame never settled before the input, so movement was not judged (${measured})`);
     else if (!moved) failures.push(`one ${observation.input ?? 'input'} did not change the frame (${measured})`);
   } else if (!failures.length) failures.push('no input was tried');
   return { failures, unchecked };
+}
+
+/** Make replay verification part of the verdict for deployments that require deterministic replay. */
+export function requiredReplayFailure(replay: ReplayVerification | undefined, required: boolean): string | undefined {
+  if (!required) return undefined;
+  if (!replay) return 'required replay capture is unavailable';
+  if ('skipped' in replay) return `required replay was skipped: ${replay.skipped}`;
+  if (replay.checked < 1) return 'required replay checked no keyframes';
+  if (replay.mismatch) return `required replay mismatched at tick ${replay.mismatch.tick}`;
+  if (replay.matched !== replay.checked) return `required replay matched ${replay.matched}/${replay.checked} keyframes`;
+  return undefined;
 }
 
 function share(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
 
-/** Downscaled RGB pixels, so the comparison ignores sub-pixel noise and stays fast. */
-async function thumbnail(png: Buffer): Promise<Buffer> {
-  return sharp(png).resize(96, 96, { fit: 'fill' }).removeAlpha().raw().toBuffer();
+const THUMB = 96;
+
+/** A rectangle in fractions (0-1) of the frame. */
+export type FrameRect = { left: number; top: number; width: number; height: number };
+
+/* One thumbnail cell of margin: downscaling smears an excluded overlay into the cells around it. */
+const inside = (rects: readonly FrameRect[], x: number, y: number, pad = 1 / THUMB) =>
+  rects.some((r) => x >= r.left - pad && x < r.left + r.width + pad && y >= r.top - pad && y < r.top + r.height + pad);
+
+/** Downscaled RGB pixels of the frame, or of one area of it, so the comparison ignores sub-pixel noise and stays fast. */
+async function thumbnail(png: Buffer, area?: FrameRect): Promise<Buffer> {
+  let image = sharp(png);
+  if (area) {
+    const { width = 1, height = 1 } = await image.metadata();
+    const left = Math.min(width - 1, Math.floor(area.left * width));
+    const top = Math.min(height - 1, Math.floor(area.top * height));
+    image = sharp(
+      await image
+        .extract({
+          left,
+          top,
+          width: Math.max(1, Math.min(width - left, Math.ceil(area.width * width))),
+          height: Math.max(1, Math.min(height - top, Math.ceil(area.height * height))),
+        })
+        .toBuffer(),
+    );
+  }
+  return image.resize(THUMB, THUMB, { fit: 'fill' }).removeAlpha().raw().toBuffer();
+}
+
+function colourDelta(a: Buffer, ai: number, b: Buffer, bi: number): number {
+  return Math.abs(a[ai]! - b[bi]!) + Math.abs(a[ai + 1]! - b[bi + 1]!) + Math.abs(a[ai + 2]! - b[bi + 2]!);
 }
 
 /** Standard deviation of the frame's luminance. */
@@ -201,18 +291,72 @@ export async function frameStddev(png: Buffer): Promise<number> {
   return Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length);
 }
 
-/** Share of the frame whose colour moved by more than a little between two shots. */
-export async function changedShare(before: Buffer, after: Buffer): Promise<number> {
-  const [a, b] = await Promise.all([thumbnail(before), thumbnail(after)]);
+/**
+ * Where the game draws: the bounding box of pixels unlike the top-left corner, so flat letterbox bars drop out.
+ * Pixels inside `exclude` (the host's stick) do not count. A flat frame is all drawn area.
+ */
+export async function drawnArea(png: Buffer, exclude: readonly FrameRect[] = []): Promise<FrameRect> {
+  const pixels = await thumbnail(png);
+  let [minX, minY, maxX, maxY] = [THUMB, THUMB, -1, -1];
+  for (let y = 0; y < THUMB; y += 1)
+    for (let x = 0; x < THUMB; x += 1) {
+      if (inside(exclude, (x + 0.5) / THUMB, (y + 0.5) / THUMB)) continue;
+      if (colourDelta(pixels, (y * THUMB + x) * 3, pixels, 0) <= 48) continue;
+      [minX, minY, maxX, maxY] = [Math.min(minX, x), Math.min(minY, y), Math.max(maxX, x), Math.max(maxY, y)];
+    }
+  if (maxX < 0) return { left: 0, top: 0, width: 1, height: 1 };
+  return { left: minX / THUMB, top: minY / THUMB, width: (maxX + 1 - minX) / THUMB, height: (maxY + 1 - minY) / THUMB };
+}
+
+/**
+ * Share of the game's drawn area (see `drawnArea`, taken from `before`) whose colour moved by more than a little
+ * between two shots, or over `area` when given. Pixels inside `exclude` (the host's stick, which moves with the
+ * input) are left out.
+ */
+export async function changedShare(
+  before: Buffer,
+  after: Buffer,
+  exclude: readonly FrameRect[] = [],
+  area?: FrameRect,
+): Promise<number> {
+  area ??= await drawnArea(before, exclude);
+  const [a, b] = await Promise.all([thumbnail(before, area), thumbnail(after, area)]);
   let changed = 0;
-  for (let index = 0; index < a.length; index += 3) {
-    const delta =
-      Math.abs(a[index]! - b[index]!) +
-      Math.abs(a[index + 1]! - b[index + 1]!) +
-      Math.abs(a[index + 2]! - b[index + 2]!);
-    if (delta > 48) changed += 1;
+  let counted = 0;
+  for (let y = 0; y < THUMB; y += 1)
+    for (let x = 0; x < THUMB; x += 1) {
+      const fx = area.left + ((x + 0.5) / THUMB) * area.width;
+      const fy = area.top + ((y + 0.5) / THUMB) * area.height;
+      if (inside(exclude, fx, fy)) continue;
+      counted += 1;
+      const index = (y * THUMB + x) * 3;
+      if (colourDelta(a, index, b, index) > 48) changed += 1;
+    }
+  return counted ? changed / counted : 0;
+}
+
+/**
+ * The idle baseline: two shots `waitMs` apart whose change is under `SETTLED_CHANGE`, so a loading screen that gives
+ * way to the game during the wait is not taken for the game idling (#2036). After `tries` pairs it returns the last
+ * one with `settled: false`.
+ */
+export async function settledBaseline(
+  shot: () => Promise<Buffer>,
+  wait: (ms: number) => Promise<unknown>,
+  exclude: readonly FrameRect[],
+  { waitMs = 800, tries = 8 } = {},
+): Promise<{ before: Buffer; idle: Buffer; area: FrameRect; idleChange: number; settled: boolean }> {
+  let before = await shot();
+  for (let attempt = 1; ; attempt += 1) {
+    await wait(waitMs);
+    const idle = await shot();
+    // One crop for the idle and input comparisons, so their shares are comparable.
+    const area = await drawnArea(before, exclude);
+    const idleChange = await changedShare(before, idle, exclude, area);
+    const settled = idleChange < SETTLED_CHANGE;
+    if (settled || attempt >= tries) return { before, idle, area, idleChange, settled };
+    before = idle;
   }
-  return changed / (a.length / 3);
 }
 
 /**

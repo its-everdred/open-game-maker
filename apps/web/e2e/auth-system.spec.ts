@@ -104,11 +104,17 @@ async function openChat(page: Page, system: System) {
   system.seedChat();
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Test game' })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Menu', exact: true }).tap();
+  const volume = page.locator('.studio-library-volume button');
+  await expect(volume).toBeVisible();
+  const bounds = await volume.boundingBox();
+  if (!bounds) throw new Error('library menu control is missing');
+  const touch = await page.context().newCDPSession(page);
+  const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
   await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await touch.detach();
   await page.getByRole('button', { name: 'Activity', exact: true }).tap();
-  await page.getByRole('button', { name: 'More', exact: true }).tap();
-  await page.getByRole('button', { name: /^Jobs:/ }).tap();
   await page
     .getByRole('list', { name: 'Build progress' })
     .getByRole('button', { name: /^Build a lantern/ })
@@ -276,7 +282,12 @@ for (const viewport of [
           globalThis.fetch = async (input, init) => {
             const target = new URL(input instanceof Request ? input.url : input.toString());
             if (target.origin === new URL(page.url()).origin && target.pathname === '/') {
-              await new Promise((resolve) => setTimeout(resolve, 6_000));
+              const signal = init?.signal;
+              if (!signal) throw new Error('shell fetch must have a timeout signal');
+              await new Promise<never>((_resolve, reject) => {
+                if (signal.aborted) reject(signal.reason);
+                else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+              });
             }
             return originalFetch(input, init);
           };
@@ -429,7 +440,8 @@ for (const viewport of [
         const composer = await openChat(page, system);
         await composer.getByRole('button', { name: 'Dictate' }).tap();
         await expect(composer).toHaveAttribute('data-recording', '');
-        await expect.poll(() => provider.stats().audioFrames, { timeout: 30_000 }).toBeGreaterThan(0);
+        // Hold past the 0.3 s (9,600 bytes of 16 kHz PCM16) below which a tap ends without a commit.
+        await expect.poll(() => provider.stats().audioBytes, { timeout: 30_000 }).toBeGreaterThanOrEqual(9_600);
         await composer.getByRole('button', { name: 'Stop and send' }).tap();
         await expect.poll(() => system.chatTexts(), { timeout: 30_000 }).toEqual(['Make the lantern glow blue']);
         expect(provider.stats().commits).toBe(1);
@@ -458,7 +470,7 @@ for (const viewport of [
       system.seedChat();
       system.exhaustWeeklyJobs();
       await page.goto('/settings', { waitUntil: 'domcontentloaded' });
-      await page.getByRole('link', { name: 'Minerals and Gas' }).tap();
+      await page.getByRole('region', { name: 'Resources' }).getByRole('link').tap();
       await expect(page.getByRole('heading', { name: /Minerals and Gas:/ })).toBeVisible();
       await expect(page.getByText('Interim edit limit', { exact: true })).toBeVisible();
       await expect(page.getByText(/0 of 0 left.*resets/)).toHaveCount(2);
@@ -810,6 +822,17 @@ for (const viewport of [
         },
       );
       await page.goto(`/g/${game.gameId}?mode=edit&test`, { waitUntil: 'domcontentloaded' });
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              () =>
+                (window as TestWindow & { __ogmHost?: { game?: { bridgeState?: string } } }).__ogmHost?.game
+                  ?.bridgeState,
+            ),
+          { timeout: 120_000 },
+        )
+        .toBe('ready');
       await expect(page.getByLabel('Game editor')).toBeVisible({ timeout: 120_000 });
       const gameFrame = () =>
         page

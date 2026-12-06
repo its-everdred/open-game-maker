@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 
 import { z } from 'zod';
 
@@ -77,14 +77,16 @@ export const command: GmCommand = {
         : null;
     const inventoryProblems: string[] = [];
     if (game) {
-      const targetInventory = inventoryFile(workspaceRoot(ctx.cwd), game);
+      const instanceRoot = workspaceRoot(ctx.cwd);
+      const targetInventory = inventoryFile(instanceRoot, game);
+      const shown = relative(instanceRoot, targetInventory);
       let inventory: z.infer<typeof DecisionInventory> | null = null;
       try {
         const parsed = DecisionInventory.safeParse(JSON.parse(readFileSync(targetInventory, 'utf8')) as unknown);
-        if (!parsed.success) inventoryProblems.push(`docs/${game}/decisions.json is invalid: ${parsed.error.message}`);
+        if (!parsed.success) inventoryProblems.push(`${shown} is invalid: ${parsed.error.message}`);
         else inventory = parsed.data;
       } catch {
-        inventoryProblems.push(`game ${game} has no valid docs/${game}/decisions.json`);
+        inventoryProblems.push(`game ${game} has no valid ${shown}`);
       }
       if (inventory) {
         if (flags['first-playable'])

@@ -101,3 +101,61 @@ async function expectTarget(locator: Locator, minimum: number): Promise<void> {
   expect(box?.width).toBeGreaterThanOrEqual(minimum);
   expect(box?.height).toBeGreaterThanOrEqual(minimum);
 }
+
+for (const viewport of [{ width: 390, height: 844 }]) {
+  test(`wraps publish check hashes at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await installVersioningRoutes(page);
+    await installAuthRoutes(page, { signedIn: true });
+    await page.route('**/api/v1/games/game/publish-checks', (route) =>
+      route.fulfill({
+        json: {
+          records: [
+            {
+              id: 'check',
+              gitSha: 'a'.repeat(40),
+              artifactSha256: 'b'.repeat(64),
+              testArtifactSha256: 'c'.repeat(64),
+              buildId: 'build_main',
+              surface: 'game',
+              sizes: [],
+              checks: [],
+              result: 'passed',
+              publishResult: 'published',
+              createdAt: '2026-11-01T00:00:00.000Z',
+            },
+          ],
+        },
+      }),
+    );
+    await page.goto('/g/game/releases?v=main', { waitUntil: 'domcontentloaded' });
+    const checks = page.getByRole('region', { name: 'Publish checks' });
+    await expect(checks).toContainText('b'.repeat(64));
+    const overflow = await checks.evaluate((element) => element.scrollWidth > element.clientWidth);
+    expect(overflow).toBe(false);
+    const box = (await checks.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  });
+}
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+]) {
+  test(`keeps the game Assets header clear of the logo at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await installVersioningRoutes(page);
+    await installAuthRoutes(page, { signedIn: true });
+    await page.route('**/api/v1/games/game/assets/allowlist', (route) => route.fulfill({ json: { assets: [] } }));
+    await page.route('**/api/catalog/assets**', (route) =>
+      route.fulfill({ json: { assets: [], nextCursor: null, facets: { license: {} } } }),
+    );
+    await page.goto('/g/game/assets', { waitUntil: 'domcontentloaded' });
+    const header = page.locator('.allowlist-head');
+    await expect(header).toBeVisible();
+    const logo = (await page.locator('.studio-logo').boundingBox())!;
+    const heading = (await header.locator('h1').boundingBox())!;
+    expect(heading.y).toBeGreaterThanOrEqual(logo.y + logo.height);
+    expect(await page.locator('.allowlist-screen').evaluate((element) => element.getBoundingClientRect().top)).toBe(0);
+  });
+}

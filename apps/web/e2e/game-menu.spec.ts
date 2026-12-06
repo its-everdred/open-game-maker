@@ -139,10 +139,15 @@ for (const viewport of viewports) {
     const work = dialog.getByRole('region', { name: 'Work' });
     await expect(work.locator('.game-menu-row')).toHaveCount(3);
     await expect(work.locator('.game-menu-row').first()).toContainText('Dusk and torch');
-    await expect(dialog.getByRole('region', { name: 'Review' })).toContainText('UI kit with liquid orbs');
+    await expect(dialog.getByRole('button', { name: 'Reviews, 1 open' })).toBeVisible();
     await expect(dialog.getByRole('link', { name: /^Minerals .*Gas / })).toBeVisible();
     await page.waitForTimeout(800);
     await page.screenshot({ path: testInfo.outputPath(`edit-menu-${viewport.name}.png`), timeout: 400_000 });
+
+    await dialog.getByRole('button', { name: 'Reviews, 1 open' }).click();
+    const reviews = page.getByRole('dialog', { name: 'Reviews' });
+    await expect(reviews).toContainText('Liquid orbs, round 4');
+    await reviews.getByRole('button', { name: 'Back' }).click();
 
     await expect(dialog.getByRole('link', { name: 'Publish' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Activity' }).click();

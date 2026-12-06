@@ -22,6 +22,7 @@ export interface ShellOptions {
   width: number;
   height: number;
   deviceScaleFactor: number;
+  desktop?: boolean;
   /** Record the page into this directory. */
   videoDir?: string;
   /** Also collect the game frame's console errors, from its first script on. */
@@ -30,6 +31,8 @@ export interface ShellOptions {
   initScript?: () => void;
   /** Start the game in this declared scenario (`?scenario=`), the same entry a review slice uses. */
   scenario?: string;
+  /** Seed the game runtime for a deterministic QA bot run. */
+  seed?: number;
 }
 
 export interface OpenShell {
@@ -69,8 +72,8 @@ export async function openShell(browser: Browser, options: ShellOptions): Promis
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: options.deviceScaleFactor,
-    isMobile: true,
-    hasTouch: true,
+    isMobile: !options.desktop,
+    hasTouch: !options.desktop,
     serviceWorkers: 'block',
     ...(options.videoDir ? { recordVideo: { dir: options.videoDir, size: { width, height } } } : {}),
   });
@@ -129,6 +132,7 @@ export async function openShell(browser: Browser, options: ShellOptions): Promis
     });
     const entryUrl = new URL('g/game?test=1', options.server.url);
     if (options.scenario) entryUrl.searchParams.set('scenario', options.scenario);
+    if (options.seed !== undefined) entryUrl.searchParams.set('seed', String(options.seed));
     await page.goto(entryUrl.href);
     console.error(`shell capture: waiting for game entry at ${size}`);
     const response = await entry;

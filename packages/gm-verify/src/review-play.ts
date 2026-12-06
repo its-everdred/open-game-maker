@@ -1,0 +1,287 @@
+import type { Browser, Frame, Page } from 'playwright';
+import { launchWebkit } from './browser.js';
+import { pageExceededMemory } from './browser-scope.js';
+
+/** Evidence is bound to the complete URL, including its scenario. Missing metrics are unavailable, not zero. */
+export type ReviewPlayResult = {
+  url: string;
+  browser: 'webkit';
+  viewport: { width: 390; height: 844; deviceScaleFactor: 3; hasTouch: true };
+  durationMs: number;
+  verdict: 'pass' | 'fail';
+  reason?: string;
+  /** Live generation observed by the app, when the URL selects a mutable live build. */
+  generation?: string;
+  peakJsHeapBytes: number | null;
+  /** Estimate from decoded DOM images; canvas, CSS images and GPU textures are not observable here. */
+  peakDecodedImageBytes: number | null;
+};
+
+export const REVIEW_PHONE = { width: 390, height: 844, deviceScaleFactor: 3, hasTouch: true } as const;
+export const REVIEW_PHONE_USER_AGENT =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+
+async function bounded<T>(operation: Promise<T>, timeout: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('WebKit frame stopped responding')), timeout);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/** Watch all frames, since the game renderer normally lives in an iframe. */
+export function watchReviewCrash(page: Page, browser: Browser): { crashed(): boolean; dispose(): void } {
+  let failed = false;
+  const navigations = new Map<object, number[]>();
+  const crash = () => {
+    failed = true;
+  };
+  const navigate = (frame: Frame) => {
+    // Playwright passes a Frame for framenavigated; use its identity to distinguish shell and game.
+    const now = Date.now();
+    const recent = (navigations.get(frame as object) ?? []).filter((time) => now - time <= 60_000);
+    recent.push(now);
+    navigations.set(frame as object, recent);
+    if (recent.length >= 4) failed = true;
+  };
+  page.on('crash', crash);
+  page.on('close', crash);
+  page.on('framenavigated', navigate);
+  browser.on('disconnected', crash);
+  return {
+    crashed: () => failed,
+    dispose: () => {
+      page.off('crash', crash);
+      page.off('close', crash);
+      page.off('framenavigated', navigate);
+      browser.off('disconnected', crash);
+    },
+  };
+}
+
+export async function sampleReviewMemory(page: Page): Promise<{ heap: number | null; images: number | null }> {
+  let heap = 0;
+  let images = 0;
+  let heapAvailable = false;
+  let imageAvailable = false;
+  for (const frame of page.frames()) {
+    const sample = await bounded(
+      frame
+        .evaluate(() => {
+          const heap = (performance as Performance & { memory?: { usedJSHeapSize?: number } }).memory?.usedJSHeapSize;
+          const images = [...document.images].filter((image) => image.complete && image.naturalWidth > 0);
+          return {
+            heap: typeof heap === 'number' ? heap : null,
+            images: images.reduce((sum, image) => sum + image.naturalWidth * image.naturalHeight * 4, 0),
+          };
+        })
+        .catch(() => null),
+      5000,
+    );
+    if (sample?.heap != null) {
+      heap += sample.heap;
+      heapAvailable = true;
+    }
+    if (sample) {
+      images += sample.images;
+      imageAvailable = true;
+    }
+  }
+
+  return { heap: heapAvailable ? heap : null, images: imageAvailable ? images : null };
+}
+
+/** Run on the actual URL, with optional signed-in Playwright storage state. */
+export async function checkReviewPlay(
+  url: string,
+  storageState?: string,
+  cookieHeader?: string,
+): Promise<ReviewPlayResult> {
+  const result: ReviewPlayResult = {
+    url,
+    browser: 'webkit',
+    viewport: REVIEW_PHONE,
+    durationMs: 0,
+    verdict: 'fail',
+    peakJsHeapBytes: null,
+    peakDecodedImageBytes: null,
+  };
+  const started = Date.now();
+  let browser: Browser | undefined;
+  try {
+    browser = await launchWebkit();
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 3,
+      isMobile: true,
+      hasTouch: true,
+      userAgent: REVIEW_PHONE_USER_AGENT,
+      ...(storageState ? { storageState } : {}),
+    });
+    if (cookieHeader) {
+      const origin = new URL(url).origin;
+      const cookies = cookieHeader.split(';').flatMap((part) => {
+        const index = part.indexOf('=');
+        const name = part.slice(0, index).trim();
+        const value = part.slice(index + 1).trim();
+        return index > 0 && name ? [{ name, value, url: origin, httpOnly: true }] : [];
+      });
+      try {
+        await context.addCookies(cookies);
+      } catch {
+        throw new Error('could not apply review session');
+      }
+    }
+    await context.addInitScript(() => {
+      const markFrame = () => {
+        const state = window as unknown as { __reviewFirstFrame?: boolean; __reviewFrame?: HTMLIFrameElement | null };
+        state.__reviewFirstFrame = true;
+        state.__reviewFrame = document.querySelector('iframe');
+      };
+      window.addEventListener('message', (event) => {
+        if (event.data?.type !== 'ogm.frame.ready.v2') return;
+        const frame = [...document.querySelectorAll('iframe')].find((item) => item.contentWindow === event.source);
+        if (!frame || (event.origin !== 'null' && event.origin !== new URL(frame.src).origin)) return;
+        markFrame();
+      });
+      const descriptor = Object.getOwnPropertyDescriptor(MessagePort.prototype, 'onmessage')!;
+      Object.defineProperty(MessagePort.prototype, 'onmessage', {
+        configurable: true,
+        get() {
+          return descriptor.get!.call(this);
+        },
+        set(handler: unknown) {
+          descriptor.set!.call(
+            this,
+            typeof handler === 'function'
+              ? function (this: MessagePort, event: MessageEvent) {
+                  let data = event.data;
+                  if (typeof data === 'string') {
+                    try {
+                      data = JSON.parse(data);
+                    } catch {
+                      data = null;
+                    }
+                  }
+                  if (data?.t === 'load.frame') markFrame();
+                  return (handler as (event: MessageEvent) => unknown).call(this, event);
+                }
+              : handler,
+          );
+        },
+      });
+    });
+    const page = await context.newPage();
+    const watch = watchReviewCrash(page, browser);
+    let liveAccess: { url: string; version: string } | undefined;
+    let liveChanged = false;
+    const pendingResponses: Promise<void>[] = [];
+    if (new URL(url).pathname.startsWith('/live/')) {
+      page.on('response', (response) => {
+        const target = new URL(response.url());
+        if (
+          target.origin !== new URL(url).origin ||
+          !/^\/api\/v1\/games\/[^/]+\/live\/[1-9]\d*$/u.test(target.pathname) ||
+          !response.ok()
+        )
+          return;
+        pendingResponses.push(
+          response
+            .json()
+            .then((body: { version?: unknown }) => {
+              if (typeof body.version === 'string' && body.version) {
+                if (liveAccess && liveAccess.version !== body.version) liveChanged = true;
+                else if (!liveAccess) liveAccess = { url: target.href, version: body.version };
+              }
+            })
+            .catch(() => {}),
+        );
+      });
+    }
+    try {
+      const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+      if (!response?.ok()) throw new Error(`navigation failed (${response?.status() ?? 'no response'})`);
+      // Slice links wait for a player gesture before mounting the game.
+      if (/^\/g\/[^/]+\/(?:play|review-play-test)\/?$/u.test(new URL(url).pathname)) {
+        const play = page.getByRole('button', { name: 'Play', exact: true });
+        await play.waitFor({ state: 'visible', timeout: 30_000 });
+        await play.tap({ timeout: 30_000 });
+      }
+      const frameState = () =>
+        bounded(
+          page.evaluate(() => {
+            const state = window as unknown as {
+              __reviewFirstFrame?: boolean;
+              __reviewFrame?: HTMLIFrameElement | null;
+            };
+            return { seen: state.__reviewFirstFrame === true, connected: !!state.__reviewFrame?.isConnected };
+          }),
+          5000,
+        );
+      const startupDeadline = Date.now() + 30_000;
+      let ready = false;
+      while (Date.now() < startupDeadline && !watch.crashed()) {
+        const frame = await frameState();
+        if (frame.seen && !frame.connected) throw new Error('WebKit tab crash');
+        if (frame.seen && frame.connected) {
+          ready = true;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      if (watch.crashed()) throw new Error('WebKit tab crash');
+      if (!ready) throw new Error('game did not report its first frame');
+      const until = Date.now() + 60_000;
+      while (Date.now() < until && !watch.crashed()) {
+        const sample = await sampleReviewMemory(page);
+        if (sample.heap !== null) result.peakJsHeapBytes = Math.max(result.peakJsHeapBytes ?? 0, sample.heap);
+        if (sample.images !== null)
+          result.peakDecodedImageBytes = Math.max(result.peakDecodedImageBytes ?? 0, sample.images);
+        await new Promise((resolve) => setTimeout(resolve, Math.min(1000, Math.max(0, until - Date.now()))));
+      }
+      if (watch.crashed()) throw new Error('WebKit tab crash');
+      if (new URL(url).pathname.startsWith('/live/')) {
+        await bounded(Promise.all(pendingResponses), 5000);
+        if (liveChanged) throw new Error('live generation changed during the check');
+        if (!liveAccess) throw new Error('live generation was not observed');
+        const latest = await context.request.get(liveAccess.url, { timeout: 10_000 });
+        if (!latest.ok() || ((await latest.json()) as { version?: unknown }).version !== liveAccess.version)
+          throw new Error('live generation changed during the check');
+        result.generation = liveAccess.version;
+      }
+      const finalFrame = await frameState();
+      if (finalFrame.seen && !finalFrame.connected) throw new Error('WebKit tab crash');
+      if (!finalFrame.seen) throw new Error('game did not report its first frame');
+      if (watch.crashed()) throw new Error('WebKit tab crash');
+      if (await pageExceededMemory(browser)) throw new Error('page exceeded 4 GB');
+      result.verdict = 'pass';
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      result.reason = (await pageExceededMemory(browser))
+        ? 'page exceeded 4 GB'
+        : watch.crashed() || /(?:page|target|browser).*crash|browser.*closed/i.test(message)
+          ? 'WebKit tab crash'
+          : message;
+    } finally {
+      watch.dispose();
+      await bounded(context.close(), 5000).catch(() => {});
+    }
+  } catch (error) {
+    result.reason =
+      browser && (await pageExceededMemory(browser))
+        ? 'page exceeded 4 GB'
+        : error instanceof Error
+          ? error.message
+          : String(error);
+  } finally {
+    result.durationMs = Date.now() - started;
+    if (browser) await bounded(browser.close(), 5000).catch(() => {});
+  }
+  return result;
+}

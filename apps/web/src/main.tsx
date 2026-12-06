@@ -14,6 +14,7 @@ import { installTelemetry } from './features/telemetry/telemetry';
 import { initFocus, startGamepadPoller } from './lib/input';
 import './tokens.css';
 import './app/chrome.css';
+import './app/reviews.css';
 
 applyHashRedirect();
 

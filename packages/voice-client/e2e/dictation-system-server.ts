@@ -42,6 +42,7 @@ export async function startDictationSystemServer() {
   const server = createServer();
   const websocket = new WebSocketServer({ server });
   let audioFrames = 0;
+  let audioBytes = 0;
   let commits = 0;
   websocket.on('connection', (socket, request) => {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
@@ -64,6 +65,7 @@ export async function startDictationSystemServer() {
       const bytes = encoded ? Buffer.from(audio, 'base64').length : 0;
       if (frame?.v === 1 && frame.type === 'audio' && !committed && bytes > 0 && bytes <= 64_000) {
         audioFrames += 1;
+        audioBytes += bytes;
       } else if (frame?.v === 1 && frame.type === 'commit' && !committed) {
         committed = true;
         commits += 1;
@@ -86,7 +88,7 @@ export async function startDictationSystemServer() {
   if (!address || typeof address === 'string') throw new Error('dictation server has no TCP port');
   return {
     url: `ws://127.0.0.1:${address.port}/voice`,
-    stats: () => ({ audioFrames, commits }),
+    stats: () => ({ audioFrames, audioBytes, commits }),
     async close() {
       for (const socket of websocket.clients) socket.terminate();
       await new Promise<void>((resolve, reject) => websocket.close((error) => (error ? reject(error) : resolve())));

@@ -1,3 +1,4 @@
+import { checkedPlay, type PlayGateConfig } from './play-gate.ts';
 import { publishedPlayLink } from './published-play-link.ts';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -18,8 +19,9 @@ import { isReviewable, selectCards, renderPage } from './build.ts';
 import { filesDelta } from './bundle.ts';
 import type { Card } from './cards.ts';
 import { commandMedia, encodeMedia, hashFile, MediaStager, stageTextPaths } from './media.ts';
+import { gateParityRounds } from './parity-round.ts';
 import { phaseFor, updatePhase } from './phase.ts';
-import { isComplete, readPicks, relayPicks, validatePick, type Pick } from './relay.ts';
+import { isComplete, readPicks, relayPicks, shipsAsIs, validatePick, type Pick } from './relay.ts';
 import { collectCommands, collectReviewTickets, feedCards, type Source } from './sources.ts';
 
 interface Config {
@@ -39,6 +41,8 @@ interface Config {
   ffmpeg?: string;
   legacyMedia?: string;
   playLinks?: string;
+  playGate?: PlayGateConfig;
+  attention?: string;
 }
 
 function readJson<T>(path: string, fallback: T): T {
@@ -199,10 +203,13 @@ function build(config: Config): void {
     }
   }
   const labelsByTicket = new Map<string, string[]>();
-  for (const card of open.filter(isReviewable)) {
-    if (!card.ticket) continue;
+  const sourceOf = (card: Card) => {
     const source = config.sources.find((item) => item.key === card.repo && (item.id ?? '') === (card.source ?? ''));
     if (!source) throw new Error(`Unknown card repository: ${card.repo}`);
+    return source;
+  };
+  const labelsOf = (card: Card) => {
+    const source = sourceOf(card);
     const key = `${card.repo}#${card.source ?? ''}#${card.ticket}`;
     if (!labelsByTicket.has(key)) {
       const result = JSON.parse(
@@ -217,7 +224,22 @@ function build(config: Config): void {
         result.labels.map((label) => label.name),
       );
     }
-    const phase = phaseFor(labelsByTicket.get(key)!);
+    return labelsByTicket.get(key)!;
+  };
+  for (const key of gateParityRounds(open, {
+    source: sourceOf,
+    labels: labelsOf,
+    run,
+    decide: config.decide,
+    state: config.state,
+    stage: (path) => stager.stage(path),
+    permitted: (path) => stager.permitted(path),
+    ...(config.attention ? { attention: config.attention } : {}),
+  }))
+    blockedKeys.add(key);
+  for (const card of open.filter(isReviewable)) {
+    if (!card.ticket) continue;
+    const phase = phaseFor(labelsOf(card));
     if (phase) card.phase = phase;
   }
   const picks = readJson<Record<string, number>>(join(config.state, 'picks-at.json'), {});
@@ -232,7 +254,23 @@ function build(config: Config): void {
     JSON.stringify([...new Set(invalidTextAudio)], null, 2) + '\n',
     { mode: 0o600 },
   );
-  const cards = selected.filter((card) => isReviewable(card) && (!card.requiresPlay || !!card.play));
+  const playReports: Record<string, unknown> = {};
+  for (const card of selected) {
+    if (!card.play) continue;
+    const checked = checkedPlay(card.play, config.playGate, (report) => {
+      playReports[card.key] = report;
+    });
+    if (!checked) {
+      delete card.play;
+      card.playUnchecked = true;
+    } else if (new URL(card.play).pathname.startsWith('/live/')) {
+      const pinned = new URL(card.play);
+      pinned.searchParams.set('generation', (playReports[card.key] as { generation: string }).generation);
+      card.play = pinned.href;
+    }
+  }
+  writeState(join(config.state, 'play-gate-results.json'), playReports);
+  const cards = selected.filter(isReviewable);
   const skipped = selected.filter((card) => !isReviewable(card));
   if (skipped.length) console.error(`Skipped ${skipped.length} cards without media or a review link`);
   cards.sort((a, b) => (b.top ?? 0) - (a.top ?? 0) || b.at.localeCompare(a.at) || a.key.localeCompare(b.key));
@@ -367,6 +405,12 @@ async function relay(config: Config, path: string): Promise<void> {
             [source.decideRepo, String(pick.ticket), `Review-page pick, ${pick.key}: ${words}`],
             source.checkout,
           );
+          if (shipsAsIs(pick))
+            appendFileSync(
+              join(config.state, 'design-overrides.jsonl'),
+              JSON.stringify({ repo: pick.repo, ticket: pick.ticket, key: pick.key, at: pick.at }) + '\n',
+              { mode: 0o600 },
+            );
           appendFileSync(decisionLedger, `${marker}\n`, { mode: 0o600 });
           decided.add(marker);
         }

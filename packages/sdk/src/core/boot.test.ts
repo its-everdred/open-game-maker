@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'v
 import { boot } from './boot.js';
 import { RuntimeImpl } from './runtime.js';
 import { createCounterGame } from '../test/fixtures/counter-game.js';
+import * as thumbnail from '../saves/thumbnail.js';
+import * as reportEncoding from '../saves/report-frame-encoding.js';
 
 const bridge = vi.hoisted(() => ({
   close: vi.fn(),
@@ -56,11 +58,93 @@ describe('boot', () => {
   });
 
   beforeEach(() => {
+    const nativeStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) =>
+      pseudo ? ({ content: 'none' } as CSSStyleDeclaration) : nativeStyle(element),
+    );
     id = 0;
     bridge.close.mockReset();
     bridge.send.mockReset();
     bridge.hostOrigin = undefined;
     bridge.onMessage = undefined;
+  });
+
+  it('keeps report bitmaps pinned across lifecycle resume until encoding completes', async () => {
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const bitmap = { close: vi.fn() } as unknown as ImageBitmap;
+    const snapshot = vi.spyOn(thumbnail, 'snapshotReportFrame').mockResolvedValue(bitmap);
+    let finish!: (result: { image: string; fallback: boolean }) => void;
+    vi.spyOn(reportEncoding, 'encodeReportFrame').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { runtime } = await start();
+    (runtime as RuntimeImpl<unknown, unknown>).render();
+    await vi.waitFor(() => expect(snapshot).toHaveBeenCalledOnce());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    bridge.onMessage!(message('capture.still', { offsetMs: 0 }));
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    bridge.onMessage!(message('lifecycle.pause', {}));
+    bridge.onMessage!(message('lifecycle.resume', {}));
+    now = 6_000;
+    (runtime as RuntimeImpl<unknown, unknown>).render();
+    await Promise.resolve();
+    expect(snapshot).toHaveBeenCalledOnce();
+    expect(bitmap.close).not.toHaveBeenCalled();
+    finish({ image: 'data:image/webp;base64,YWJj', fallback: false });
+    await vi.waitFor(() => expect(bridge.send).toHaveBeenCalledWith(expect.objectContaining({ t: 'capture.frame' })));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    now = 11_000;
+    (runtime as RuntimeImpl<unknown, unknown>).render();
+    await vi.waitFor(() => expect(snapshot).toHaveBeenCalledTimes(2));
+    runtime.dispose();
+  });
+
+  it('gates local touch and gamepad during fallback without stopping simulation', async () => {
+    window.history.replaceState({}, '', '/?replay=1');
+    const bitmap = { close: vi.fn() } as unknown as ImageBitmap;
+    const snapshot = vi.spyOn(thumbnail, 'snapshotReportFrame').mockResolvedValue(bitmap);
+    vi.spyOn(reportEncoding, 'createReportViewHold').mockImplementation((_image, onStart, onEnd) => () => {
+      onStart?.();
+      return () => onEnd?.();
+    });
+    let finish!: () => void;
+    vi.spyOn(reportEncoding, 'encodeReportFrame').mockImplementation((_image, hold) => {
+      const release = hold();
+      return new Promise((resolve) => {
+        finish = () => {
+          release();
+          resolve({ image: 'data:image/webp;base64,YWJj', fallback: true });
+        };
+      });
+    });
+    const { runtime } = await start();
+    const impl = runtime as RuntimeImpl<unknown, unknown>;
+    const accepts = vi.spyOn(impl, 'acceptHostFrame');
+    impl.render();
+    await vi.waitFor(() => expect(snapshot).toHaveBeenCalledOnce());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    bridge.onMessage!(message('capture.still', { offsetMs: 0 }));
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    for (const source of ['touch', 'gamepad'] as const)
+      bridge.onMessage!(message('input.frame', { playerIndex: 0, tick: 0, source, actions: { go: true } }));
+    expect(accepts).not.toHaveBeenCalled();
+    expect(
+      bridge.send.mock.calls.filter(
+        ([envelope]) => envelope.t === 'replay.input' && envelope.payload.applied === false,
+      ),
+    ).toHaveLength(2);
+    const tick = runtime.clock.tick;
+    impl.advance(100);
+    expect(runtime.clock.tick).toBeGreaterThan(tick);
+    finish();
+    await vi.waitFor(() => expect(bridge.send).toHaveBeenCalledWith(expect.objectContaining({ t: 'capture.frame' })));
+    bridge.onMessage!(message('input.frame', { playerIndex: 0, tick: 0, source: 'gamepad', actions: { go: true } }));
+    expect(accepts).toHaveBeenCalledOnce();
+    runtime.dispose();
   });
 
   it('delivers a menu resume only after lifecycle resume, not after an ordinary pause', async () => {
@@ -103,8 +187,17 @@ describe('boot', () => {
     canvas.width = 800;
     canvas.height = 450;
     document.body.append(canvas);
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 200,
+      bottom: 100,
+      width: 200,
+      height: 100,
+    } as DOMRect);
     const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
       drawImage: vi.fn(),
+      fillRect: vi.fn(),
       getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, 255, 1, 0, 0, 255]) }),
     } as unknown as CanvasRenderingContext2D);
     const image = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/webp;base64,YWJj');
@@ -194,12 +287,28 @@ describe('boot', () => {
   });
 
   it('answers a still request from a cached game frame even when saves are disabled', async () => {
+    const snapshot = vi
+      .spyOn(thumbnail, 'snapshotReportFrame')
+      .mockResolvedValue({ close: vi.fn() } as unknown as ImageBitmap);
+    vi.spyOn(reportEncoding, 'encodeReportFrame').mockResolvedValue({
+      image: 'data:image/webp;base64,YWJj',
+      fallback: false,
+    });
     const canvas = document.createElement('canvas');
     canvas.width = 200;
     canvas.height = 100;
     document.body.append(canvas);
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 200,
+      bottom: 100,
+      width: 200,
+      height: 100,
+    } as DOMRect);
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
       drawImage: vi.fn(),
+      fillRect: vi.fn(),
       getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, 255, 1, 0, 0, 255]) }),
     } as unknown as CanvasRenderingContext2D);
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/webp;base64,YWJj');
@@ -210,16 +319,19 @@ describe('boot', () => {
     bridge.onMessage!(hello());
     const runtime = await pending;
     (runtime as RuntimeImpl<unknown, unknown>).render();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(snapshot).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     bridge.onMessage!(message('capture.still', { offsetMs: 0 }));
 
-    expect(bridge.send).toHaveBeenCalledWith(
-      expect.objectContaining({
-        t: 'capture.frame',
-        payload: { image: 'data:image/webp;base64,YWJj', capturedAt: expect.any(Number) },
-        replyTo: expect.any(String),
-      }),
+    await vi.waitFor(() =>
+      expect(bridge.send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          t: 'capture.frame',
+          payload: { image: 'data:image/webp;base64,YWJj', fallback: false, capturedAt: expect.any(Number) },
+          replyTo: expect.any(String),
+        }),
+      ),
     );
     expect(module.manifest.saves).toBe(false);
     runtime.dispose();
@@ -227,12 +339,28 @@ describe('boot', () => {
   });
 
   it('answers still requests for a declared scenario without enabling saves', async () => {
+    const snapshot = vi
+      .spyOn(thumbnail, 'snapshotReportFrame')
+      .mockResolvedValue({ close: vi.fn() } as unknown as ImageBitmap);
+    vi.spyOn(reportEncoding, 'encodeReportFrame').mockResolvedValue({
+      image: 'data:image/webp;base64,YWJj',
+      fallback: false,
+    });
     const canvas = document.createElement('canvas');
     canvas.width = 200;
     canvas.height = 100;
     document.body.append(canvas);
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 200,
+      bottom: 100,
+      width: 200,
+      height: 100,
+    } as DOMRect);
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
       drawImage: vi.fn(),
+      fillRect: vi.fn(),
       getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, 255, 1, 0, 0, 255]) }),
     } as unknown as CanvasRenderingContext2D);
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/webp;base64,YWJj');
@@ -246,17 +374,20 @@ describe('boot', () => {
     bridge.onMessage!(hello());
     const runtime = await pending;
     (runtime as RuntimeImpl<unknown, unknown>).render();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(snapshot).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     bridge.onMessage!(message('capture.still', { offsetMs: 0 }));
 
     const ready = bridge.send.mock.calls.find(([envelope]) => envelope.t === 'ready')?.[0];
     expect(ready?.payload.manifest).toMatchObject({ saves: false, manualSaveSlots: false });
-    expect(bridge.send).toHaveBeenCalledWith(
-      expect.objectContaining({
-        t: 'capture.frame',
-        payload: { image: 'data:image/webp;base64,YWJj', capturedAt: expect.any(Number) },
-      }),
+    await vi.waitFor(() =>
+      expect(bridge.send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          t: 'capture.frame',
+          payload: { image: 'data:image/webp;base64,YWJj', fallback: false, capturedAt: expect.any(Number) },
+        }),
+      ),
     );
     runtime.dispose();
   });
@@ -278,6 +409,7 @@ describe('boot', () => {
           manifest: expect.objectContaining({ ...module.manifest, saveSchema: 1, migratesFrom: 0 }),
           marks: expect.any(Array),
           firstFrameSignal: true,
+          reportCaptureAsync: true,
         }),
       }),
     );
@@ -590,13 +722,22 @@ describe('boot', () => {
   });
 
   it('releases a network pause when the room detaches', async () => {
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const snapshot = vi.spyOn(thumbnail, 'snapshotReportFrame').mockResolvedValue(undefined);
     const { runtime } = await start();
     const resume = vi.spyOn(runtime.instance, 'resume');
+    (runtime as RuntimeImpl<unknown, unknown>).render();
+    await vi.waitFor(() => expect(snapshot).toHaveBeenCalledOnce());
+    await new Promise((resolve) => setTimeout(resolve, 0));
     bridge.onMessage!(message('net.pause', {}));
     expect(runtime.clock.paused).toBe(true);
     bridge.onMessage!(message('net.room.detached', {}));
     expect(runtime.clock.paused).toBe(false);
     expect(resume).toHaveBeenCalledOnce();
+    now = 6_000;
+    (runtime as RuntimeImpl<unknown, unknown>).render();
+    await vi.waitFor(() => expect(snapshot).toHaveBeenCalledTimes(2));
     runtime.dispose();
   });
 

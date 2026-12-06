@@ -55,6 +55,25 @@ export function oneShotGainDb(peakDb: number | null): number {
 }
 
 /**
+ * How ffmpeg ended, then the tail of its stderr. Progress lines end in \r, not \n, so splitting on \n alone kept a
+ * 30 KB progress run and lost both the error line and the cause: a 120 s timeout read as "exit status 1" (2026-12-03).
+ */
+function failureDetail(error: unknown): string {
+  const failure = error as { stderr?: string; code?: unknown; signal?: string | null; killed?: boolean };
+  const ended = failure.signal
+    ? `killed by ${failure.signal}${failure.killed ? ' (gm timeout)' : ''}`
+    : typeof failure.code === 'number'
+      ? `exit code ${failure.code}`
+      : String(error);
+  const tail = (failure.stderr ?? '')
+    .split(/\r\n|\r|\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(-8);
+  return [ended, ...tail].join('\n');
+}
+
+/**
  * One attempt: ffmpeg under load sometimes exits with "Conversion failed" or leaves a 0-byte file, so an empty output is
  * a failure too, and never reaches the manifest or the shared cache.
  */
@@ -63,7 +82,7 @@ async function attempt(source: string, target: string, encode: Mp3Encoder, gainD
   try {
     await encode(source, target, gainDb);
   } catch (error) {
-    throw new Error((error as { stderr?: string }).stderr?.trim() || String(error), { cause: error });
+    throw new Error(failureDetail(error), { cause: error });
   }
   const bytes = await readFile(target).catch(() => Buffer.alloc(0));
   if (bytes.length === 0) throw new Error('ffmpeg wrote an empty file');
@@ -108,7 +127,8 @@ export async function buildAudio(
       } catch (second) {
         const detail = (second as Error).message;
         log(`${item.entry.id}: ffmpeg retry failed. stderr:\n${detail}`);
-        throw new Error(`${item.entry.id}: ffmpeg failed: ${detail.split('\n').slice(-2).join(' ')}`, {
+        const [ended, ...tail] = detail.split('\n');
+        throw new Error(`${item.entry.id}: ffmpeg failed: ${[ended, ...tail.slice(-2)].join(' | ')}`, {
           cause: second,
         });
       }

@@ -1,4 +1,5 @@
 import { cooperativeSort } from './cooperative-sort.js';
+import { prepareCatalogRanks } from './catalog-rank.js';
 import { matchesCatalogRights, type CatalogRightsFilter } from './catalog-rights.js';
 import { CATALOG_KINDS, catalogKind, sourceFileKind, type CatalogKind } from './catalog-kind.js';
 import { ATLAS_COLLECTION_ID, ATLAS_PACK, isAtlasSpriteId, searchAtlasPage } from './atlas.js';
@@ -97,7 +98,11 @@ export function safeStoreUrl(value: string | null | undefined): string | null {
 }
 
 /** Project the authoritative card index and pack catalogue without copying source assets. */
-function* buildCatalogSteps(index: CardIndex, inputs: readonly CatalogPackInput[]): Generator<void, CatalogIndex> {
+function* buildCatalogSteps(
+  index: CardIndex,
+  inputs: readonly CatalogPackInput[],
+  ranks?: WeakMap<ResolvedCard, PreparedSearchRank>,
+): Generator<void, CatalogIndex> {
   const packs = new Map<string, CatalogPack>();
   for (const input of inputs)
     packs.set(input.id, {
@@ -146,9 +151,11 @@ function* buildCatalogSteps(index: CardIndex, inputs: readonly CatalogPackInput[
   const assets: CatalogAsset[] = [];
   const recovered = new Map<string, RecoveredMedia>();
   const collectionStyles = new Map<string, string>();
-  const animatedRigs = new Set(
-    index.cards.flatMap((card) => (card.card_type === 'asset' && card.anim ? [card.anim.target_rig_id] : [])),
-  );
+  const animatedRigs = new Set<string>();
+  for (const card of index.cards) {
+    if (++processed % 128 === 0) yield;
+    if (card.card_type === 'asset' && card.anim) animatedRigs.add(card.anim.target_rig_id);
+  }
   for (const card of index.cards) {
     if (++processed % 128 === 0) yield;
     const packId = packOf(card.id);
@@ -190,7 +197,7 @@ function* buildCatalogSteps(index: CardIndex, inputs: readonly CatalogPackInput[
               .filter((kind): kind is CatalogKind => !!kind),
           ),
         );
-        rankDocuments.set(entry, prepareSearchRank(card, animatedRigs));
+        rankDocuments.set(entry, ranks?.get(card) ?? prepareSearchRank(card, animatedRigs));
         assets.push(entry);
         recovered.set(card.id, { rights: card.resolved.rights, previews: card.previews ?? {} });
       }
@@ -212,7 +219,7 @@ function* buildCatalogSteps(index: CardIndex, inputs: readonly CatalogPackInput[
       continue;
     const packInfo = { id: pack.id, vendor: pack.vendor, title: pack.title, storeUrl: pack.storeUrl };
     const asset = toCatalogAsset(card, kind, packInfo, collection);
-    rankDocuments.set(asset, prepareSearchRank(card, animatedRigs));
+    rankDocuments.set(asset, ranks?.get(card) ?? prepareSearchRank(card, animatedRigs));
     assets.push(asset);
     const version = /@([^@/]+)$/.exec(card.id)?.[1];
     const primary = card.source?.files.find((file) => file.role === 'primary');
@@ -269,8 +276,13 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
 }
 
 /** Keep the API responsive while preparing a large catalogue. */
-export async function buildCatalogAsync(index: CardIndex, inputs: readonly CatalogPackInput[]): Promise<CatalogIndex> {
-  const steps = buildCatalogSteps(index, inputs);
+export async function buildCatalogAsync(
+  index: CardIndex,
+  inputs: readonly CatalogPackInput[],
+  offloadRanks = true,
+): Promise<CatalogIndex> {
+  const ranks = offloadRanks ? await prepareCatalogRanks(index) : undefined;
+  const steps = buildCatalogSteps(index, inputs, ranks);
   let next = steps.next();
   while (!next.done) {
     await new Promise<void>((resolve) => setImmediate(resolve));
@@ -454,7 +466,17 @@ export function registerRecoveredSearch(
   extraSearchText.set(asset, text);
 }
 const postingsByIndex = new WeakMap<CatalogIndex, Map<string, Uint32Array>>();
-function searchTokens(text: string): string[] {
+/** The per-asset search state, so the persisted snapshot (catalog-snapshot.ts) can save and restore it. */
+export const catalogSearchState = {
+  textOf,
+  searchableText,
+  rankDocuments,
+  collectionKinds,
+  collectionAllowedKinds,
+  searchableStatus,
+  generatedSets,
+};
+export function searchTokens(text: string): string[] {
   return text
     .replace(/([a-zA-Z])([0-9])/g, '$1 $2')
     .replace(/([0-9])([a-zA-Z])/g, '$1 $2')

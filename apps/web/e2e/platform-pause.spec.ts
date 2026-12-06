@@ -66,6 +66,11 @@ for (const viewport of viewports) {
     await frame.evaluate(() => (window as Window & { __fixture: FixtureHook }).__fixture.send('host.pause', {}));
     const pauseDialog = page.getByRole('dialog', { name: 'Paused' });
     await expect(pauseDialog).toBeVisible();
+    const resumeFocus = pauseDialog.getByRole('button', { name: 'Resume', exact: true });
+    await expect(resumeFocus).toBeFocused();
+    await expect(resumeFocus).toHaveCSS('outline-style', 'none');
+    await page.keyboard.press('Shift');
+    await expect(resumeFocus).toHaveCSS('outline-style', 'solid');
     // Measure the settled sheet: separate bounding-box reads during its entrance can see different animation frames.
     await pauseDialog.evaluate(async (element) => {
       await Promise.all(element.getAnimations().map((animation) => animation.finished));

@@ -48,14 +48,16 @@ function gameFor(deps: AppDeps, ref: string) {
   return game;
 }
 
-function releaseOutcome(deps: AppDeps, buildId: string): 'published' | 'skipped' | 'failed' | 'pending' {
-  return (
+function releaseOutcome(deps: AppDeps, buildId: string) {
+  const outcome =
     deps.db
       .select({ value: schema.publishChecks.publishResult })
       .from(schema.publishChecks)
       .where(eq(schema.publishChecks.buildId, buildId))
-      .get()?.value ?? 'skipped'
-  );
+      .get()?.value ?? 'skipped';
+  return outcome === 'skipped_private'
+    ? { publishResult: 'skipped', skipReason: 'private' }
+    : { publishResult: outcome };
 }
 
 // What the host script needs to build the game at a SHA and to say what it is replacing: the game's folder in the
@@ -216,7 +218,7 @@ const routes = new Hono<ApiBindings>()
     const deps = c.get('deps');
     const game = gameFor(deps, c.req.param('ref'));
     const daemon = reviewDaemonForGame(deps.db, game.id);
-    if (!daemon || !game.githubPath) throw new HttpError(503, 'review_tracks_unavailable');
+    if (!daemon || game.githubPath == null) throw new HttpError(503, 'review_tracks_unavailable');
     const ticket = c.req.param('ticket');
     if (!/^[1-9][0-9]*$/u.test(ticket)) throw new HttpError(400, 'invalid_ticket');
     const sha = c.req.query('sha');
@@ -362,23 +364,29 @@ const routes = new Hono<ApiBindings>()
       deps.db.update(schema.builds).set({ prototypeReviewState: 'posted' }).where(eq(schema.builds.id, build.id)).run();
       return c.json({ id: existing.id, round: existing.round, state: 'existing' });
     }
+    /* A held source ticket leaves the round; only a round whose every source ticket is held is refused. */
+    let unheld = submission.sourceTickets?.length ? submission.sourceTickets : undefined;
     try {
       if (submission.sourceTickets?.length) {
         if (!game.githubOwner || !game.githubRepo || !deps.registry.reviewHold)
           throw new Error('review_hold_unavailable');
-        for (const ticket of submission.sourceTickets) {
-          if (await deps.registry.reviewHold(`${game.githubOwner}/${game.githubRepo}`, ticket))
-            return c.json({ error: { code: 'review_ticket_held' } }, 409);
-        }
+        unheld = [];
+        for (const ticket of submission.sourceTickets)
+          if (!(await deps.registry.reviewHold(`${game.githubOwner}/${game.githubRepo}`, ticket))) unheld.push(ticket);
       }
     } catch {
       return c.json({ error: { code: 'review_hold_unavailable' } }, 503);
     }
-    const round = submitRound(deps.db, game.id, submission);
+    if (unheld && !unheld.length) return c.json({ error: { code: 'review_ticket_held' } }, 409);
+    const round = submitRound(
+      deps.db,
+      game.id,
+      unheld ? { ...submission, ticket: unheld[0]!, sourceTickets: unheld } : submission,
+    );
     deps.db.update(schema.builds).set({ prototypeReviewState: 'posted' }).where(eq(schema.builds.id, build.id)).run();
     await logReviewPublish(
       game.id,
-      { ticket: submission.ticket, id: round.id, postedAt: round.postedAt },
+      { ticket: round.ticket, id: round.id, postedAt: round.postedAt },
       deps.log,
       deps.reviewLogPath,
     );
@@ -540,7 +548,7 @@ const routes = new Hono<ApiBindings>()
     return c.json({
       state: job.state,
       buildId: job.state === 'done' && build ? build.id : null,
-      ...(job.state === 'done' && build ? { publishResult: releaseOutcome(deps, build.id) } : {}),
+      ...(job.state === 'done' && build ? releaseOutcome(deps, build.id) : {}),
       ...(job.state === 'failed' && job.failureReasons
         ? { failureReasons: JSON.parse(job.failureReasons) as string[] }
         : {}),
@@ -587,7 +595,7 @@ const routes = new Hono<ApiBindings>()
             state: 'done',
             jobId: result.jobId,
             buildId: result.buildId,
-            publishResult: releaseOutcome(deps, result.buildId),
+            ...releaseOutcome(deps, result.buildId),
           },
           201,
         );

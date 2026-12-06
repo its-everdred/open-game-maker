@@ -11,14 +11,13 @@ import type { GameRow } from '../games/games.js';
 import { paidApisDuringGameplay } from '../gameplay/policy.js';
 import { liveManifest } from './live-manifest.js';
 
-/** Create a short-lived games-origin capability only for an active, ticket-scoped workspace grant. */
-export async function issueLiveAccess(deps: AppDeps, game: GameRow, ticket: string, home = homedir()) {
+async function resolveLiveGrant(deps: AppDeps, game: GameRow, ticket: string, home: string) {
   if (
     !/^[1-9]\d{0,15}$/u.test(ticket) ||
     !game.slug ||
     !game.githubOwner ||
     !game.githubRepo ||
-    !game.githubPath ||
+    game.githubPath == null ||
     !deps.registry.trackerTicket
   )
     throw new HttpError(404, 'live_preview_not_found');
@@ -79,6 +78,17 @@ export async function issueLiveAccess(deps: AppDeps, game: GameRow, ticket: stri
   const live = match.root;
   const version = await liveGeneration(live);
   if (!version) throw new HttpError(404, 'live_preview_not_found');
+  return { match, live, version, secret };
+}
+
+/** Read the current generation without issuing a new capability. */
+export async function currentLiveVersion(deps: AppDeps, game: GameRow, ticket: string, home = homedir()) {
+  return (await resolveLiveGrant(deps, game, ticket, home)).version;
+}
+
+/** Create a short-lived games-origin capability only for an active, ticket-scoped workspace grant. */
+export async function issueLiveAccess(deps: AppDeps, game: GameRow, ticket: string, home = homedir()) {
+  const { match, live, version, secret } = await resolveLiveGrant(deps, game, ticket, home);
   let manifest: Record<string, string>;
   try {
     manifest = await liveManifest(live, version, paidApisDuringGameplay(deps.db));

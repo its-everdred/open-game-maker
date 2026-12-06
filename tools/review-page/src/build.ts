@@ -3,9 +3,10 @@ import { keepReviewCard } from './retention.ts';
 
 /** Creator-facing cards need review media or a playable/review link. */
 export function isReviewable(card: Card): boolean {
-  if (card.requiresPlay && !card.play) return false;
+  if (card.requiresPlay && !card.play && !card.playUnchecked) return false;
   return !!(
     card.play ||
+    card.playUnchecked ||
     card.link ||
     card.shared.length ||
     card.options.some((option) => option.media.length) ||
@@ -23,7 +24,7 @@ export function selectCards(
   baselines: Record<string, { at: number; card: Card }> = {},
   blockedKeys: ReadonlySet<string> = new Set(),
 ): Card[] {
-  const byKey = new Map(open.map((card) => [card.key, card]));
+  const byKey = new Map(open.filter((card) => !blockedKeys.has(card.key)).map((card) => [card.key, card]));
   for (const card of previous) {
     if (
       !blockedKeys.has(card.key) &&

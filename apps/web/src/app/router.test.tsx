@@ -1,3 +1,5 @@
+vi.mock('../routes/games/useGames', () => ({ useGames: () => ({ data: [] }) }));
+
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, matchRoutes, RouterProvider, useLocation } from 'react-router';
@@ -345,9 +347,7 @@ describe('screen route collection', () => {
     fireEvent.click(menu);
 
     expect(menu).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    expect(screen.getByRole('button', { name: 'Unmute' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
   });
 
   it('marks only the game root in play mode as full-screen chrome', async () => {

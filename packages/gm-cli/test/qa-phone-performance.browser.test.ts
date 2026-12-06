@@ -1,6 +1,10 @@
 import { createServer, type Server } from 'node:http';
 import { afterAll, expect, it } from 'vitest';
+import { mkdtempSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { measurePhonePerformance } from '../../../ops/bin/qa-phone-performance-browser.ts';
+import { collectPhoneReport } from '../../../ops/bin/qa-phone-performance-budget.ts';
 
 let server: Server | undefined;
 afterAll(() => server?.close());
@@ -60,4 +64,42 @@ it('measures a cold and warm shell and game through a real browser bridge', asyn
     expect(surface.warmMs).toBeGreaterThan(0);
     expect(surface.frameP95Ms).toBeGreaterThan(0);
   }
+  await new Promise<void>((resolve, reject) => server!.close((error) => (error ? reject(error) : resolve())));
+}, 120_000);
+
+it('records the failed game journey and a screenshot in the report', async () => {
+  server = createServer((req, res) => {
+    res.setHeader('content-type', 'text/html');
+    res.end(
+      req.url === '/all'
+        ? '<div data-game-id="blobs"><button>Blobs</button></div>'
+        : req.url === '/g/blobs'
+          ? `<div class="game-frame"><iframe src="/frame"></iframe></div><script>
+          const channel = new MessageChannel(); channel.port1.onmessage = () => {};
+          document.querySelector('iframe').onload = () => channel.port2.postMessage({t:'load.frame'});
+        </script>`
+          : '<button>Play</button>',
+    );
+  });
+  await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('missing fixture address');
+  const out = mkdtempSync(join(tmpdir(), 'phone-performance-'));
+  const report = await collectPhoneReport((record) =>
+    measurePhonePerformance(
+      `http://127.0.0.1:${address.port}`,
+      'blobs',
+      { name: 'qa', value: 'fixture-secret' },
+      record,
+      out,
+    ),
+  );
+  expect(report.incomplete).toBe(true);
+  expect(report.measurements.blobs?.error).toMatchObject({
+    step: 'journey: tap Endless',
+    screenshot: join(out, 'blobs-failure.png'),
+  });
+  expect(report.measurements.blobs?.error?.message).toContain('Timeout');
+  expect(report.measurements.blobs?.error?.message).not.toContain('fixture-secret');
+  expect(existsSync(join(out, 'blobs-failure.png'))).toBe(true);
 }, 120_000);

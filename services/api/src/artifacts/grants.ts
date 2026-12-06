@@ -8,11 +8,16 @@ import { authorize } from '@ogm/policy';
 import { actorFromPrincipal } from '../accounts/families.js';
 import { getGameAccess, hasGameAccess } from '../games/games.js';
 import { isReviewAdmin } from '../games/review-admin.js';
-import { currentPublishedBuild, publishedBuilds } from './published.js';
-import { sameSecret } from '../app/internal-auth.js';
+import { currentPublishedBuild, publishedBuilds, recentlySupersededBuild } from './published.js';
 import { HttpError } from '../app/errors.js';
 import { authContextFor } from '../auth/routes.js';
-import { artifactEpoch, issueSessionGrant, readSessionGrant } from './session-grants.js';
+import {
+  artifactEpoch,
+  issueOperatorGrant,
+  issueSessionGrant,
+  readOperatorGrant,
+  readSessionGrant,
+} from './session-grants.js';
 import type { Principal } from '@ogm/contracts';
 
 interface Grant {
@@ -21,7 +26,7 @@ interface Grant {
   userId: string;
   headers: Headers;
   expires: number;
-  kind?: 'player' | 'operator';
+  kind?: 'player';
   previewSource?: string;
   userEpoch?: string;
   gameEpoch?: string;
@@ -154,13 +159,15 @@ export async function issueGrant(
   headers: Headers,
   kind?: 'player' | 'operator',
 ): Promise<string> {
+  if (kind === 'operator')
+    return issueOperatorGrant(deps, gameId, buildId, headers.get('x-ogm-internal') ?? '', PREVIEW_TTL_MS);
   const auth = authContextFor(deps)?.auth;
-  if (kind !== 'operator' && auth) {
+  if (auth) {
     const session = await auth.api.getSession({ headers });
     if (!session || session.user.id !== userId) throw new HttpError(404, 'artifact_grant_session');
     return issueSessionGrant(deps, session.session.id, userId, gameId, buildId, kind ?? 'owner');
   }
-  const ttl = kind === 'operator' ? PREVIEW_TTL_MS : DRAFT_TTL_MS;
+  const ttl = DRAFT_TTL_MS;
   let entries = grants.get(deps);
   if (!entries) {
     entries = new Map();
@@ -215,9 +222,20 @@ export async function issueGrant(
 }
 
 export async function validGrant(deps: AppDeps, token: string, gameId: string, buildId: string): Promise<boolean> {
-  const sessionGrant = readSessionGrant(deps, token, gameId, buildId);
+  return (await inspectGrant(deps, token, gameId, buildId)).allowed;
+}
+
+export async function inspectGrant(
+  deps: AppDeps,
+  token: string,
+  gameId: string,
+  buildId: string,
+): Promise<{ allowed: boolean; sessionBound: boolean }> {
+  const operator = readOperatorGrant(deps, token, gameId, buildId);
+  const sessionGrant = operator ? null : readSessionGrant(deps, token, gameId, buildId);
   const grant = sessionGrant ? { ...sessionGrant, gameId, buildId, expires: Infinity } : grants.get(deps)?.get(token);
-  if (!grant || grant.gameId !== gameId || grant.buildId !== buildId || grant.expires <= Date.now()) return false;
+  if (!operator && (!grant || grant.gameId !== gameId || grant.buildId !== buildId || grant.expires <= Date.now()))
+    return { allowed: false, sessionBound: false };
   const build = deps.db
     .select()
     .from(schema.builds)
@@ -230,12 +248,10 @@ export async function validGrant(deps: AppDeps, token: string, gameId: string, b
       ),
     )
     .get();
-  if (!build) return false;
-  if (grant.kind === 'operator') {
-    const token = grant.headers.get('x-ogm-internal');
-    return !!token && sameSecret(token, deps.config.internalToken);
-  }
-  return validOwner(deps, grant);
+  if (!build) return { allowed: false, sessionBound: false };
+  if (operator || !grant) return { allowed: operator, sessionBound: false };
+  const allowed = await validOwner(deps, grant);
+  return { allowed, sessionBound: allowed && sessionGrant !== null };
 }
 
 export async function validPreview(deps: AppDeps, gameId: string, accessId: string): Promise<string | null> {
@@ -259,7 +275,8 @@ async function validOwner(deps: AppDeps, grant: Grant): Promise<boolean> {
   if (
     grant.kind === 'player' &&
     currentPublishedBuild(deps, game.id) !== grant.buildId &&
-    !publishedBuilds(deps).some((build) => build.game_id === game.id && build.build_id === grant.buildId)
+    !publishedBuilds(deps).some((build) => build.game_id === game.id && build.build_id === grant.buildId) &&
+    !recentlySupersededBuild(deps, game.id, grant.buildId)
   )
     return false;
   // Re-resolve the original session on every request so sign-out, allow-list changes,

@@ -33,11 +33,12 @@ export function StyleStep({
   suggestedBy?: Option;
   onFull(): void;
   onOtherChange(value: string | undefined): void;
-  onSelect(id: string): void;
+  onSelect(id: string, camera: string | undefined): void;
 }) {
   const [view, setView] = useState<View>({ kind: 'families' });
   const root = useRef<HTMLDivElement>(null);
   const focusTarget = useRef<FocusTarget | undefined>(undefined);
+  const openedCard = useRef<string | undefined>(undefined);
   const familyOptions = useMemo(() => pickerFamilies(families, suggestedTags), [families, suggestedTags]);
   const familyId = view.kind === 'families' ? undefined : view.familyId;
   const visibleSets = useMemo(
@@ -57,6 +58,7 @@ export function StyleStep({
       if (view.kind !== 'detail' || visibleSets.length === 0) return;
       const index = visibleSets.findIndex((choice) => choice.id === view.setId);
       const next = visibleSets[(index + offset + visibleSets.length) % visibleSets.length]!;
+      openedCard.current = undefined;
       setView({ ...view, setId: next.id });
     },
     [view, visibleSets],
@@ -82,6 +84,7 @@ export function StyleStep({
   const openFamily = (familyId: string) => {
     const choices = setsForFamily(families, familyId, suggestedTags);
     if (choices.length === 1) {
+      openedCard.current = undefined;
       setView({ kind: 'detail', familyId, setId: choices[0]!.id });
       return;
     }
@@ -89,7 +92,38 @@ export function StyleStep({
   };
 
   const choose = (choice: StyleChoice) => {
-    onSelect(choice.id);
+    const directShowcase = openedCard.current !== choice.id && choice.showcase;
+    const stop = choice.showcase?.stops[0];
+    const hasShowcaseMedia =
+      stop?.region?.videoUrl ??
+      choice.showcase?.regionVideoUrl ??
+      choice.showcase?.tileVideoUrl ??
+      stop?.region?.gifUrl ??
+      stop?.region?.posterUrl ??
+      stop?.tileFallbackUrl;
+    const pack = directShowcase
+      ? hasShowcaseMedia
+        ? choice.packs.find((candidate) => candidate.id === choice.showcasePack)
+        : undefined
+      : cardPreview(choice).pack;
+    const perspective = choice.perspective?.toLowerCase();
+    const fallback = perspective?.startsWith('isometric')
+      ? 'isometric'
+      : perspective === 'topdown'
+        ? 'top-down'
+        : perspective === 'side'
+          ? 'side'
+          : perspective === '3d'
+            ? '3d'
+            : undefined;
+    const cameras = pack?.cameras ?? [];
+    const camera =
+      cameras.length === 1
+        ? cameras[0]
+        : fallback && (cameras.length === 0 || fallback === '3d' || cameras.includes(fallback))
+          ? fallback
+          : undefined;
+    onSelect(choice.id, camera);
     focusTarget.current = { kind: 'family', id: view.kind === 'detail' ? view.familyId : choice.familyId };
     setView({ kind: 'families' });
   };
@@ -126,7 +160,10 @@ export function StyleStep({
                 key={choice.id}
                 choice={choice}
                 suggestedBy={suggestedBy && isSuggested(suggestedTags)(choice) ? suggestedBy : undefined}
-                onOpen={() => setView({ kind: 'detail', familyId: view.familyId, setId: choice.id })}
+                onOpen={() => {
+                  openedCard.current = choice.id;
+                  setView({ kind: 'detail', familyId: view.familyId, setId: choice.id });
+                }}
               />
             ))}
           </div>
@@ -156,11 +193,18 @@ export function StyleStep({
   );
 }
 
-function SetTile({ choice, suggestedBy, onOpen }: { choice: StyleChoice; suggestedBy?: Option; onOpen(): void }) {
+function cardPreview(choice: StyleChoice) {
   const firstStop = choice.showcase?.stops[0];
-  const previewPack = choice.packs.find((pack) => pack.thumbnailUrl);
   const showcasePreview = firstStop?.region?.gifUrl ?? firstStop?.region?.posterUrl ?? firstStop?.tileFallbackUrl;
-  const preview = showcasePreview ?? previewPack?.thumbnailUrl;
+  if (showcasePreview) {
+    return { preview: showcasePreview, pack: choice.packs.find((candidate) => candidate.id === choice.showcasePack) };
+  }
+  const pack = choice.packs.find((candidate) => candidate.thumbnailUrl);
+  return { preview: pack?.thumbnailUrl, pack };
+}
+
+function SetTile({ choice, suggestedBy, onOpen }: { choice: StyleChoice; suggestedBy?: Option; onOpen(): void }) {
+  const { preview } = cardPreview(choice);
   return (
     <button
       className="new-style-set tap-primary"

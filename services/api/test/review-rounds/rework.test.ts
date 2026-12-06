@@ -96,6 +96,78 @@ it('does not redispatch a confirmed request when turn lookup fails', async () =>
   expect(rework).toHaveBeenCalledOnce();
 });
 
+it('consumes a review handoff on its replacement conversation instead of polling the closed ticket', async () => {
+  const deps = makeDeps();
+  seedDesignGame(deps);
+  postRound(deps.db, {
+    id: 'closed-round',
+    gameId: GAME,
+    track: 'art',
+    phase: 'concept',
+    category: 'art',
+    round: 2,
+    ticket: '42',
+    sha: 'b'.repeat(40),
+    media: '[]',
+    postedAt: '2026-01-01T00:00:00Z',
+  });
+  answerRound(deps.db, GAME, 'closed-round', {
+    verdict: 'needs_work',
+    notes: 'Make the jump quicker',
+    source: 'preview',
+    at: '2026-01-01T01:00:00Z',
+  });
+  const rework = vi.fn(async () => 'review-follow-up:conversation-1');
+  const findMarker = vi.fn(async () => null);
+  const result = await dispatchRework(
+    deps.db,
+    getRound(deps.db, GAME, 'closed-round')!,
+    { rework, findMarker },
+    () => '2026-01-01T02:00:00Z',
+  );
+  expect(result).toBe('consumed');
+  expect(findMarker).not.toHaveBeenCalled();
+  expect(getRound(deps.db, GAME, 'closed-round')?.consumedByRun).toBe('review-follow-up:conversation-1');
+  expect(deps.db.select().from(schema.reviewDispatchIntents).get()?.state).toBe('consumed');
+});
+
+it('replaces a delivered marker when its ticket closes before the worker consumes it', async () => {
+  const deps = makeDeps();
+  seedDesignGame(deps);
+  postRound(deps.db, {
+    id: 'closed-after-delivery',
+    gameId: GAME,
+    track: 'art',
+    phase: 'concept',
+    category: 'art',
+    round: 2,
+    ticket: '42',
+    sha: 'b'.repeat(40),
+    media: '[]',
+    postedAt: '2026-01-01T00:00:00Z',
+  });
+  answerRound(deps.db, GAME, 'closed-after-delivery', {
+    verdict: 'needs_work',
+    notes: 'Make the jump quicker',
+    source: 'preview',
+    at: '2026-01-01T01:00:00Z',
+  });
+  const round = getRound(deps.db, GAME, 'closed-after-delivery')!;
+  const rework = vi.fn().mockResolvedValueOnce(undefined).mockResolvedValueOnce('review-follow-up:conversation-2');
+  const findMarker = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({
+    runId: null,
+    pending: false,
+    terminal: true,
+  });
+  const delivery = { rework, findMarker };
+  const now = () => '2026-01-01T02:00:00Z';
+
+  expect(await dispatchRework(deps.db, round, delivery, now)).toBe('pending');
+  expect(await dispatchRework(deps.db, round, delivery, now)).toBe('consumed');
+  expect(rework).toHaveBeenCalledTimes(2);
+  expect(getRound(deps.db, GAME, round.id)?.consumedByRun).toBe('review-follow-up:conversation-2');
+});
+
 it('stores and delivers an unchecked re-review choice', async () => {
   const deps = makeDeps();
   seedDesignGame(deps);

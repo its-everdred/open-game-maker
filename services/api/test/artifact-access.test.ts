@@ -146,11 +146,21 @@ describe('artifact access', () => {
     ];
     const grant = issueSessionGrant(deps, 'session-one', ids.user, ids.game, buildId, 'owner');
     expect(await validGrant({ ...deps }, grant, ids.game, buildId)).toBe(true);
+    const app = createApp(deps);
+    app.route('/api/v1/artifacts', routes);
+    const authorize = () =>
+      app.request('/api/v1/artifacts/authorize', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ gameId: ids.game, buildId, grant }),
+      });
+    expect(await (await authorize()).json()).toEqual({ allowed: true, cacheable: true });
     deps.db.update(schema.session).set({ token: 'rotated-token' }).where(eq(schema.session.id, 'session-one')).run();
     expect(await validGrant({ ...deps }, grant, ids.game, buildId)).toBe(true);
     setCapability(deps.db, ids.family, ids.user, 'player');
     setCapability(deps.db, ids.family, ids.user, 'creator');
     expect(await validGrant({ ...deps }, grant, ids.game, buildId)).toBe(false);
+    expect(await (await authorize()).json()).toEqual({ allowed: false });
   });
   it('renews the same draft URL after a suspended session resumes', async () => {
     vi.useFakeTimers();
@@ -172,6 +182,14 @@ describe('artifact access', () => {
       ];
       const headers = new Headers({ cookie: 'session=owner' });
       const grant = await issueGrant(deps, ids.game, buildId, ids.user, headers);
+      const app = createApp(deps);
+      app.route('/api/v1/artifacts', routes);
+      const response = await app.request('/api/v1/artifacts/authorize', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ gameId: ids.game, buildId, grant }),
+      });
+      expect(await response.json()).toEqual({ allowed: true });
       await vi.advanceTimersByTimeAsync(31 * 60_000);
       expect(await issueGrant(deps, ids.game, buildId, ids.user, headers)).toBe(grant);
       expect(await validGrant(deps, grant, ids.game, buildId)).toBe(true);
@@ -328,6 +346,7 @@ describe('artifact access', () => {
       version: 'test',
       workerScript: join(dir, 'unused'),
       releaseGate: true,
+      authorizationReuseMs: 0 /* revocation within the games host's 10 s reuse window: games-host server.test.ts */,
       authorize: allowed,
       resolvePreview: async (gameId, preview) => {
         const response = await post('authorize', { gameId, preview });
@@ -513,6 +532,7 @@ describe('artifact access', () => {
       version: 'test',
       workerScript: join(dir, 'unused'),
       requireGameGrants: true,
+      authorizationReuseMs: 0 /* revocation within the games host's 10 s reuse window: games-host server.test.ts */,
       authorize: allowed,
     });
     expect((await privateHost.request(`/g/${ids.game}/${buildId}/`)).status).toBe(404);
@@ -600,6 +620,7 @@ describe('artifact access', () => {
       version: 'test',
       workerScript: join(deps.config.gamesRoot, 'unused'),
       releaseGate: true,
+      authorizationReuseMs: 0 /* revocation within the games host's 10 s reuse window: games-host server.test.ts */,
       authorize: allowed,
     });
 

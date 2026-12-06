@@ -20,6 +20,10 @@ Run `gm check` and `gm test` as specified in `verification-gates.md`, then captu
 the sheet with `gm shot --sheet shots/`. Bind local servers to `127.0.0.1`. Report iPhone Safari and sound as
 unchecked unless they were actually checked.
 
+## Shell input
+
+Use `gm look shell --dist <dist> --out <shots> --scenario <name> --input 'key:ArrowLeft,wait:200,key:Space,wait:600' --mp4` to capture gameplay after input. Steps run once per viewport after the game is ready and any `--tap` menu journey. `tap:<x>:<y>` uses game-frame CSS coordinates; `wait:<ms>` waits in milliseconds. The play still (or ingame still after a menu journey) shows the resulting state, and the MP4 includes the sequence.
+
 ## Verify
 
 Copy and answer every line of the binary visual checklist in `verification-gates.md` from the inspected sheet.

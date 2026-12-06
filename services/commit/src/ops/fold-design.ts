@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { DesignDocSchema } from '@ogm/contracts';
+import { DesignDocSchema, gameSourcePath } from '@ogm/contracts';
 import { distributeDesign } from './distribute-design.js';
 import { readGameFolder } from './game-folder.js';
 import { GitHubRequestError } from '../github-request.js';
@@ -35,7 +35,7 @@ export async function foldDesign(op: ExtractCommitOp<'fold_design'>, context: Op
     try {
       const relative = normalizeCommitPath(file.path);
       const alreadyPrefixed = relative === folder || relative.startsWith(`${folder}/`);
-      path = op.promotion === true || alreadyPrefixed ? relative : `${folder}/${relative}`;
+      path = op.promotion === true || alreadyPrefixed ? relative : gameSourcePath(folder, relative);
     } catch {
       return refused('path', 'unsafe repository path', file.path);
     }

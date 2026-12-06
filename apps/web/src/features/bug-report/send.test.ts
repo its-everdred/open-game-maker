@@ -20,6 +20,17 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('sendReport', () => {
+  it('omits captured errors when filing a live-review text report', async () => {
+    const fetchMock = vi.fn(async () => created());
+    vi.stubGlobal('fetch', fetchMock);
+    bug.setBugContext({ gameId: 'g1', buildHash: 'live-12' });
+    bug.captureError(new Error('old error'));
+    await bug.sendReport({ text: 'stuck', liveTicket: '12', skipRepair: true, omitError: true });
+    const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body).toMatchObject({ liveTicket: '12', text: 'stuck' });
+    expect(body).not.toHaveProperty('error');
+    expect(body).not.toHaveProperty('omitError');
+  });
   it('attaches the current game screenshot and ignores a stale registration', async () => {
     const fetchMock = vi.fn(async () => created());
     vi.stubGlobal('fetch', fetchMock);
@@ -70,6 +81,28 @@ describe('sendReport', () => {
     expect(queued()).toEqual([{ text: 'the door is stuck' }]);
   });
 
+  it('rejects an old API response that did not acknowledge captures', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => created()),
+    );
+    const captures = [{ label: 'Now', image: 'data:image/webp;base64,YWJj' }];
+    await expect(bug.sendReport({ text: 'stuck', captures })).rejects.toThrow('report_captures_not_stored');
+    expect(queued()).toEqual([]);
+  });
+
+  it('fails for retry instead of dropping recent captures when offline', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('offline');
+      }),
+    );
+    const captures = [{ label: 'Now', image: 'data:image/webp;base64,YWJj' }];
+    await expect(bug.sendReport({ text: 'stuck', captures })).rejects.toThrow('offline');
+    expect(queued()).toEqual([]);
+  });
+
   it('does not persist a screenshot in the shared offline queue', async () => {
     vi.stubGlobal(
       'fetch',
@@ -91,6 +124,28 @@ describe('sendReport', () => {
 
     await expect(bug.sendReport({ text: 'x' })).resolves.toEqual({ queued: true });
     expect(queued()).toHaveLength(1);
+  });
+
+  it('reports a live review authorization 404 instead of queuing it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 404 })),
+    );
+    await expect(bug.sendReport({ text: 'x', liveTicket: '12', skipRepair: true })).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(queued()).toEqual([]);
+  });
+
+  it('leaves an offline live report in the composer for retry', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('offline');
+      }),
+    );
+    await expect(bug.sendReport({ text: 'x', liveTicket: '12', skipRepair: true })).rejects.toThrow('offline');
+    expect(queued()).toEqual([]);
   });
 
   it('does not queue a report the server rejected as invalid', async () => {

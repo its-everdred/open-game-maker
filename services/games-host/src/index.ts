@@ -10,7 +10,9 @@ import { checkAuthorizationApi } from './authorization-check.js';
 
 export function main(environment: NodeJS.ProcessEnv = env): ServerType {
   const config = loadGamesHostEnv(environment);
-  const check = async (request: object): Promise<{ allowed: boolean; previewAccessId?: string }> => {
+  const check = async (
+    request: object,
+  ): Promise<{ allowed: boolean; cacheable?: boolean; previewAccessId?: string }> => {
     if (!config.apiInternalUrl) throw new Error('authorization service unavailable');
     return checkAuthorizationApi(config.apiInternalUrl, request);
   };
@@ -25,7 +27,7 @@ export function main(environment: NodeJS.ProcessEnv = env): ServerType {
     onAuthorizationFailure: createAuthorizationLogger((line) => console.warn(line)),
     ...(config.gamesOrigin ? { gamesOrigin: config.gamesOrigin } : {}),
     authorize: async (request) => {
-      return (await check(request)).allowed === true;
+      return check(request);
     },
     resolvePreview: async (gameId, preview) => {
       const result = await check({ gameId, preview });

@@ -52,6 +52,7 @@ export type AdmissionDeps = {
   recordTypedOpening?: boolean;
   newGameDailyLimit?: number;
   plannerChild?: { parentJobId: string; limit: number };
+  bindReportCaptures?: (jobId: string, created: boolean, samePlan: boolean) => void;
 };
 
 const SIZE_BY_COMPLEXITY: Record<number, SizeClass> = { 1: 'small', 2: 'medium', 3: 'large', 4: 'huge', 5: 'huge' };
@@ -173,6 +174,7 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
             request.plan.scope.included.length === 1 &&
             previous.scope.included[0] === request.plan.scope.included[0];
           const samePlan = previous.summary === request.plan.summary && (!typedVoiceEdit || sameOpening);
+          deps.bindReportCaptures?.(existing.id, false, samePlan);
           return {
             created: false,
             response: acceptedFor(deps.db, existing, now),
@@ -360,6 +362,7 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
         zone: settings.resetZone,
         forDay: dayKey(targetAt, settings.resetZone),
       });
+      deps.bindReportCaptures?.(id, true, true);
       return {
         created: true,
         response: acceptedFor(deps.db, deps.db.select().from(schema.jobs).where(eq(schema.jobs.id, id)).get()!, now),

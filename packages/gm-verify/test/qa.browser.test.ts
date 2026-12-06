@@ -79,6 +79,28 @@ describe('gm qa open', () => {
 });
 
 describe('gm qa drive', () => {
+  it('taps shell controls outside the game iframe and rejects unknown controls', async () => {
+    const page = await browser.newPage({ hasTouch: true });
+    try {
+      await page.setContent(
+        '<button data-action="advance" aria-label="Confirm" onclick="this.dataset.pressed=\'yes\'">✓</button><iframe srcdoc="<p>Game</p>"></iframe>',
+      );
+      const player = new Player(page, out(), { label: 'host', touch: true });
+      const steps = soloJourneySchema.parse({
+        name: 'host',
+        steps: [
+          { do: 'tap', text: 'host:confirm' },
+          { do: 'tap', text: 'host:unknown' },
+        ],
+      }).steps;
+      expect((await player.run(steps[0]!, 0)).ok).toBe(true);
+      expect(await page.locator('button').getAttribute('data-pressed')).toBe('yes');
+      expect((await player.run(steps[1]!, 1)).error).toContain('unknown host control: unknown');
+    } finally {
+      await page.close();
+    }
+  });
+
   it('finds controls and reads values inside a game iframe', async () => {
     const page = await browser.newPage();
     try {

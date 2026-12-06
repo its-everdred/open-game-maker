@@ -141,7 +141,9 @@ async function setup(options: Decision['options'], files: Record<string, File>, 
     }) as unknown as AiurClient;
   const { app } = await makeApp(deps);
   const read = async () => {
-    const response = await app.request(`/api/v1/games/${ids.game}/commands`, { headers: asUser(ids.user) });
+    const response = await app.request(`/api/v1/games/${ids.game}/commands`, {
+      headers: { ...asUser(ids.user), cookie: 'session=test' },
+    });
     expect(response.status, await response.clone().text()).toBe(200);
     const body = (await response.json()) as {
       commands: Array<{
@@ -335,13 +337,18 @@ describe('a jobless Command’s option media', () => {
       decisionMedia: async () => ({ mime: 'image/png', body: new Response(png).body! }),
     } as unknown as AiurClient;
     const { app } = await makeApp(deps);
-    const response = await app.request('/api/v1/me/core-commands', { headers: asUser(ids.user) });
+    const response = await app.request('/api/v1/me/core-commands', {
+      headers: { ...asUser(ids.user), cookie: 'session=test' },
+    });
     expect(response.status).toBe(200);
     const body = (await response.json()) as { commands: { options: { media: { url: string }; meta?: unknown }[] }[] };
     const url = new URL(body.commands[0]!.options[0]!.media.url);
     expect(url.origin).toBe(deps.config.appOrigin);
-    expect(url.pathname).toMatch(/^\/api\/v1\/blobs\/sha256\//);
-    const image = await app.request(`${url.pathname}${url.search}`);
+    expect(url.pathname).toMatch(/^\/blobs\/sha256\//);
+    expect((await app.request(`${url.pathname}${url.search}`)).status).toBe(401);
+    const image = await app.request(`${url.pathname}${url.search}`, {
+      headers: { ...asUser(ids.user), cookie: 'session=test' },
+    });
     expect(image.status).toBe(200);
     expect(new Uint8Array(await image.arrayBuffer())).toEqual(png);
   });
@@ -387,7 +394,9 @@ describe('a jobless Command’s option media', () => {
       ],
     } as unknown as AiurClient;
     const { app } = await makeApp(deps);
-    const response = await app.request('/api/v1/me/core-commands', { headers: asUser(ids.user) });
+    const response = await app.request('/api/v1/me/core-commands', {
+      headers: { ...asUser(ids.user), cookie: 'session=test' },
+    });
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
       commands: Array<{ options: Array<{ meta?: unknown; layout?: unknown }> }>;
@@ -510,7 +519,7 @@ describe('a jobless Command’s option media', () => {
     const [flat, roll, hum] = options.map((option) => option.media);
     // Every URL is a signed blob URL, never the aiur host and never carrying its token.
     for (const media of [flat, roll, hum]) {
-      expect(media?.url).toContain('https://app.example.test/api/v1/blobs/sha256/');
+      expect(media?.url).toContain('https://app.example.test/blobs/sha256/');
       expect(String(media?.url)).not.toContain('127.0.0.1:4100');
     }
     // A still aiur sent without a size is measured, so its card keeps the picture's shape.

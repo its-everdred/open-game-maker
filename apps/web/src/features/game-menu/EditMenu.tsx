@@ -30,6 +30,7 @@ type EditMenuProps = {
   open: boolean;
   onClose(): void;
   cards: readonly ReviewCard[];
+  reviewsEntry?: ReactElement;
   sessions: readonly QuestionSession[];
   /** This game's open decisions that are not review requests; each opens the decision deck. */
   decisions: readonly CreatorCommand[];
@@ -74,6 +75,7 @@ export function EditMenu({
   open,
   onClose,
   cards,
+  reviewsEntry,
   sessions,
   decisions,
   rows,
@@ -207,60 +209,61 @@ export function EditMenu({
         </div>
         <div className="game-menu-body is-edit">
           {sheet ? <div className="game-menu-detail">{sheet}</div> : null}
-          {reviewCount > 0 ? (
-            <section className="game-menu-sec" style={{ gridArea: 'a' }} aria-label="Review">
-              <h3 className="game-menu-sh">
-                Needs you<span className="game-menu-cnt">{reviewCount}</span>
-              </h3>
-              {cards.map((card) => (
-                <button key={card.key} type="button" className="game-menu-rev" onClick={() => setReview(card)}>
-                  {card.image ? <img src={card.image} alt="" /> : <span className="game-menu-rev-blank" />}
-                  <span className="game-menu-rev-text">
-                    <span className="game-menu-rev-title">{card.title}</span>
-                    <span className="game-menu-rev-sub">{card.sub}</span>
-                  </span>
-                  <span className="game-menu-rev-go ogm-glass-button ogm-tone-warn ogm-size-sm">Review</span>
-                </button>
-              ))}
-              {decisions.map((command) => (
-                <button
-                  key={`decision:${command.decision_id}`}
-                  type="button"
-                  className="game-menu-rev"
-                  onClick={() => onDecision(command)}
-                >
-                  <span className="game-menu-rev-blank">
-                    <Icon name="chat" />
-                  </span>
-                  <span className="game-menu-rev-text">
-                    <span className="game-menu-rev-title">{command.summary || command.title}</span>
-                    <span className="game-menu-rev-sub">{decisionSub(command)}</span>
-                  </span>
-                  <span className="game-menu-rev-go ogm-glass-button ogm-tone-warn ogm-size-sm">Review</span>
-                </button>
-              ))}
-              {sessions.map((session) => (
-                <button
-                  key={`questions:${session.game_id}`}
-                  type="button"
-                  className="game-menu-rev"
-                  aria-label={`Quick voice chat, ${session.count} questions`}
-                  onClick={() => onQuestions(session)}
-                >
-                  <span className="game-menu-rev-blank">
-                    <Icon name="mic" />
-                  </span>
-                  <span className="game-menu-rev-text">
-                    <span className="game-menu-rev-title">Quick voice chat</span>
-                    <span className="game-menu-rev-sub">{session.count}</span>
-                  </span>
-                  <span className="game-menu-rev-go ogm-glass-button ogm-tone-warn ogm-size-sm">
-                    <Icon name="mic" />
-                  </span>
-                </button>
-              ))}
-            </section>
-          ) : null}
+          {reviewsEntry ??
+            (reviewCount > 0 ? (
+              <section className="game-menu-sec" style={{ gridArea: 'a' }} aria-label="Review">
+                <h3 className="game-menu-sh">
+                  Needs you<span className="game-menu-cnt">{reviewCount}</span>
+                </h3>
+                {cards.map((card) => (
+                  <button key={card.key} type="button" className="game-menu-rev" onClick={() => setReview(card)}>
+                    {card.image ? <img src={card.image} alt="" /> : <span className="game-menu-rev-blank" />}
+                    <span className="game-menu-rev-text">
+                      <span className="game-menu-rev-title">{card.title}</span>
+                      <span className="game-menu-rev-sub">{card.sub}</span>
+                    </span>
+                    <span className="game-menu-rev-go ogm-glass-button ogm-tone-warn ogm-size-sm">Review</span>
+                  </button>
+                ))}
+                {decisions.map((command) => (
+                  <button
+                    key={`decision:${command.decision_id}`}
+                    type="button"
+                    className="game-menu-rev"
+                    onClick={() => onDecision(command)}
+                  >
+                    <span className="game-menu-rev-blank">
+                      <Icon name="chat" />
+                    </span>
+                    <span className="game-menu-rev-text">
+                      <span className="game-menu-rev-title">{command.summary || command.title}</span>
+                      <span className="game-menu-rev-sub">{decisionSub(command)}</span>
+                    </span>
+                    <span className="game-menu-rev-go ogm-glass-button ogm-tone-warn ogm-size-sm">Review</span>
+                  </button>
+                ))}
+                {sessions.map((session) => (
+                  <button
+                    key={`questions:${session.game_id}`}
+                    type="button"
+                    className="game-menu-rev"
+                    aria-label={`Quick voice chat, ${session.count} questions`}
+                    onClick={() => onQuestions(session)}
+                  >
+                    <span className="game-menu-rev-blank">
+                      <Icon name="mic" />
+                    </span>
+                    <span className="game-menu-rev-text">
+                      <span className="game-menu-rev-title">Quick voice chat</span>
+                      <span className="game-menu-rev-sub">{session.count}</span>
+                    </span>
+                    <span className="game-menu-rev-go ogm-glass-button ogm-tone-warn ogm-size-sm">
+                      <Icon name="mic" />
+                    </span>
+                  </button>
+                ))}
+              </section>
+            ) : null)}
           {rows.length > 0 ? (
             <section className="game-menu-sec" style={{ gridArea: 'b' }} aria-label="Work">
               <h3 className="game-menu-sh">
@@ -401,6 +404,12 @@ export function EditMenu({
                 </button>
               ) : null}
               {gamePath && canCreate ? (
+                <Link className="game-menu-mi" to={`/all/activity?game=${gamePath.slice(3)}`} onClick={onClose}>
+                  <Icon name="activity" />
+                  All activity
+                </Link>
+              ) : null}
+              {gamePath && canCreate ? (
                 <>
                   <Link className="game-menu-mi" to={`${gamePath}/releases?action=rollback`} onClick={onClose}>
                     <Icon name="rollback" />
@@ -430,6 +439,7 @@ export function EditMenu({
       </GlassSheet>
       {review ? (
         <ReviewInbox
+          creatorId={creatorId}
           workers={inbox.workers}
           reviews={inbox.reviews}
           commands={inbox.commands}

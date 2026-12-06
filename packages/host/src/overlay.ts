@@ -15,9 +15,13 @@ const DOUBLE_DROP_MS = 350;
 const MENU_BUTTONS = [0, 2];
 
 const LANDSCAPE_CSS = `
+[data-ogm-safe-side="left"] { transform: translate(env(safe-area-inset-left, 0px), calc(-1 * env(safe-area-inset-bottom, 0px))); }
+[data-ogm-safe-side="right"] { transform: translate(calc(-1 * env(safe-area-inset-right, 0px)), calc(-1 * env(safe-area-inset-bottom, 0px))); }
 @media (orientation: landscape) {
-  [data-ogm-dpad] { left: 8px !important; bottom: 8px !important; }
-  [data-ogm-compact-button] { right: var(--ogm-landscape-right) !important; bottom: var(--ogm-landscape-bottom) !important; }
+  [data-ogm-dpad][data-side="left"] { left: 8px !important; bottom: 8px !important; }
+  [data-ogm-dpad][data-side="right"] { right: 8px !important; bottom: 8px !important; }
+  [data-ogm-compact-button][data-side="left"] { left: var(--ogm-landscape-offset) !important; bottom: var(--ogm-landscape-bottom) !important; }
+  [data-ogm-compact-button][data-side="right"] { right: var(--ogm-landscape-offset) !important; bottom: var(--ogm-landscape-bottom) !important; }
 }`;
 
 export interface TouchOverlayOptions {
@@ -41,6 +45,7 @@ export class TouchOverlay {
   private inputs: GameManifest['inputs'];
   private touch: TouchMode;
   private enabled = true;
+  private touchSide: 'left' | 'right' = 'right';
   private layout: ControlsLayout = 'gameplay';
   private loading = false;
   private outsideMenu: HTMLElement[] = [];
@@ -78,6 +83,13 @@ export class TouchOverlay {
     this.inputs = inputs;
     this.touch = touch;
     for (const action of Object.keys(this.actions)) delete this.actions[action];
+    this.render();
+  }
+
+  setTouchSide(side: 'left' | 'right'): void {
+    if (this.touchSide === side) return;
+    this.deactivate(true);
+    this.touchSide = side;
     this.render();
   }
 
@@ -140,8 +152,11 @@ export class TouchOverlay {
         groups[side].forEach((action, index) => {
           if (this.inputs.actions[action] !== 'button') return;
           const button = this.createButton(action, 0, EDGE, 2);
-          button.style.right = side === 'right' ? `${EDGE + (1 - index) * BUTTON_PITCH}px` : 'auto';
-          button.style.left = side === 'left' ? `${EDGE + index * BUTTON_PITCH}px` : 'auto';
+          const physicalSide = this.touchSide === 'left' ? (side === 'left' ? 'right' : 'left') : side;
+          button.dataset.side = physicalSide;
+          button.dataset.ogmSafeSide = physicalSide;
+          button.style.right = physicalSide === 'right' ? `${EDGE + (1 - index) * BUTTON_PITCH}px` : 'auto';
+          button.style.left = physicalSide === 'left' ? `${EDGE + index * BUTTON_PITCH}px` : 'auto';
           layer.append(button);
         });
       }
@@ -186,18 +201,16 @@ export class TouchOverlay {
 
   private createStick(action: string, index: number): HTMLElement {
     const stick = this.hostDocument.createElement('div');
+    const side = (index === 0) === (this.touchSide === 'right') ? 'left' : 'right';
+    stick.dataset.ogmSafeSide = side;
     stick.dataset.stick = action;
     stick.setAttribute('role', 'button');
     stick.setAttribute('aria-label', actionLabel(action));
     Object.assign(stick.style, {
       position: 'absolute',
-      left: index === 0 ? `${EDGE}px` : 'auto',
-      right: index === 1 ? `${EDGE}px` : 'auto',
+      left: side === 'left' ? `${EDGE}px` : 'auto',
+      right: side === 'right' ? `${EDGE}px` : 'auto',
       bottom: `${EDGE}px`,
-      transform:
-        index === 0
-          ? 'translate(env(safe-area-inset-left, 0px), calc(-1 * env(safe-area-inset-bottom, 0px)))'
-          : 'translate(calc(-1 * env(safe-area-inset-right, 0px)), calc(-1 * env(safe-area-inset-bottom, 0px)))',
       width: `${STICK_SIZE}px`,
       height: `${STICK_SIZE}px`,
       borderRadius: '50%',
@@ -263,16 +276,19 @@ export class TouchOverlay {
 
   private createDpad(action: string): HTMLElement {
     const pad = this.hostDocument.createElement('div');
+    const side = this.touchSide === 'left' ? 'right' : 'left';
     pad.dataset.stick = action;
     pad.dataset.dpad = '';
     pad.dataset.ogmDpad = '';
+    pad.dataset.side = side;
+    pad.dataset.ogmSafeSide = side;
     pad.setAttribute('role', 'group');
     pad.setAttribute('aria-label', actionLabel(action));
     Object.assign(pad.style, {
       position: 'absolute',
-      left: `${EDGE}px`,
+      left: side === 'left' ? `${EDGE}px` : 'auto',
+      right: side === 'right' ? `${EDGE}px` : 'auto',
       bottom: `${EDGE}px`,
-      transform: 'translate(env(safe-area-inset-left, 0px), calc(-1 * env(safe-area-inset-bottom, 0px)))',
       width: '132px',
       height: '132px',
       pointerEvents: 'auto',
@@ -392,13 +408,15 @@ export class TouchOverlay {
     icon.style.height = `${Math.round(size * 0.5)}px`;
     button.append(icon);
     const inset = (64 - size) / 2;
-    button.style.setProperty('--ogm-landscape-right', `${8 + index * 64 + inset}px`);
+    button.dataset.side = this.touchSide;
+    button.dataset.ogmSafeSide = this.touchSide;
+    button.style.setProperty('--ogm-landscape-offset', `${8 + index * 64 + inset}px`);
     button.style.setProperty('--ogm-landscape-bottom', `${8 + inset}px`);
     Object.assign(button.style, {
       position: 'absolute',
-      right: `${EDGE + (index % columns) * BUTTON_PITCH + inset}px`,
+      right: this.touchSide === 'right' ? `${EDGE + (index % columns) * BUTTON_PITCH + inset}px` : 'auto',
+      left: this.touchSide === 'left' ? `${EDGE + (index % columns) * BUTTON_PITCH + inset}px` : 'auto',
       bottom: `${base + Math.floor(index / columns) * BUTTON_PITCH + inset}px`,
-      transform: 'translate(calc(-1 * env(safe-area-inset-right, 0px)), calc(-1 * env(safe-area-inset-bottom, 0px)))',
       width: `${size}px`,
       height: `${size}px`,
       display: 'grid',

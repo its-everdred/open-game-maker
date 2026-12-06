@@ -677,6 +677,7 @@
               }),
               $('p', { class: 'playurl', text: c.play }),
             );
+          if (c.playUnchecked) card.append($('p', { class: 'take', text: 'Not checked on iPhone' }));
           if (c.link)
             card.append(
               c.big

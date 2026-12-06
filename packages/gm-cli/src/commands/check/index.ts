@@ -11,12 +11,13 @@ import { gameDir, workspaceRoot } from '../../outbox.js';
 import { checkLoading } from '../../loading-check.js';
 import { checkDescription } from '../../description-check.js';
 import { checkControls } from '../../controls-check.js';
+import { checkPixelScale } from '../../pixel-scale-check.js';
 import { findControlsGame } from '../../controls-manifest.js';
 import { checkImageSlots } from '../../image-slots-check.js';
 import { checkPlayArea } from '../../play-area-check.js';
 import { findPlayAreaGame } from '../../play-area-config.js';
 import { checkPrReview } from '../../pr-review-check.js';
-import { entriesForTicket, readInventory } from '../../decision-inventory.js';
+import { entriesForTicket, inventoryFile, readInventory } from '../../decision-inventory.js';
 import { reviewScreens } from '../../look/screens.js';
 import { recipeSchema } from '../../sprite-forge.js';
 import {
@@ -151,7 +152,7 @@ function ticketGate(cwd: string, body: string, base: string, lane?: string, phas
     let hasTicketDecision = false;
     if (ticketNumber) {
       try {
-        const inventory = readInventory(join(root, 'docs', slug, 'decisions.json'));
+        const inventory = readInventory(inventoryFile(root, slug));
         hasTicketDecision = entriesForTicket(inventory, ticketNumber).some(
           (decision) =>
             decision.status === 'answered' &&
@@ -167,7 +168,7 @@ function ticketGate(cwd: string, body: string, base: string, lane?: string, phas
     const recorded = hasApprovedScreen || hasTicketDecision;
     if (!recorded)
       problems.push(
-        `lane:creative ${effectiveLabels.has('phase:build') ? 'phase:build needs an approved prototype' : 'phase:prototype needs an approved mock'} recorded in review/decisions.json or docs/<slug>/decisions.json`,
+        `lane:creative ${effectiveLabels.has('phase:build') ? 'phase:build needs an approved prototype' : 'phase:prototype needs an approved mock'} recorded in review/decisions.json or the decision inventory`,
       );
   }
   if (effectiveLabels.has('lane:clone')) {
@@ -269,6 +270,7 @@ export const command: GmCommand = {
     let lookReport: unknown;
     let loadingErrors: string[] = [];
     let controlErrors: string[] = [];
+    let pixelScaleErrors: string[] = [];
     let imageErrors: string[] = [];
     let descriptionErrors: string[] = [];
     let playArea: Awaited<ReturnType<typeof checkPlayArea>> | undefined;
@@ -334,6 +336,8 @@ export const command: GmCommand = {
     }
     const controlsGame = findControlsGame(ctx.cwd);
     if (controlsGame) {
+      pixelScaleErrors = checkPixelScale(controlsGame);
+      if (!ctx.json) pixelScaleErrors.forEach(ctx.err);
       controlErrors = checkControls(controlsGame);
       if (!ctx.json) controlErrors.forEach(ctx.err);
       if (
@@ -380,6 +384,7 @@ export const command: GmCommand = {
       assetCode === EXIT.ok &&
       lookCode === EXIT.ok &&
       controlErrors.length === 0 &&
+      pixelScaleErrors.length === 0 &&
       loadingErrors.length === 0 &&
       imageErrors.length === 0 &&
       descriptionErrors.length === 0 &&
@@ -391,6 +396,7 @@ export const command: GmCommand = {
       (lookReport !== undefined ||
         playArea !== undefined ||
         controlErrors.length > 0 ||
+        pixelScaleErrors.length > 0 ||
         descriptionErrors.length > 0 ||
         typeof flags.body === 'string' ||
         preferenceProblems.length > 0 ||
@@ -402,6 +408,7 @@ export const command: GmCommand = {
           ok,
           look: lookReport,
           controlErrors,
+          pixelScaleErrors,
           loadingErrors,
           preferenceProblems,
           preferenceWarnings,

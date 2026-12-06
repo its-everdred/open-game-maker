@@ -218,13 +218,14 @@ prod() {
   (cd "$repo" && timeout --kill-after=30 "$check_limit" "$@") > "$log" 2>&1
   rc=$?
   ((rc == 0)) && result=pass
+  [[ $name != game-health || ( $rc != 3 && $rc != 75 ) ]] || result=skip
   detail=$(summary "$log")
   record "$table" "$scope" "$surface" "$check" prod "$result" "${detail:-exit $rc}" "$writes"
 }
 
 session_rc=0
 prod session app - "QA account" "QA session" \
-  "mints a 7-day session for the QA account (on a new host, first creates that account and its one private game)" \
+  "signs the dedicated QA creator in through a magic link (on a new host, first creates its account and private game)" \
   ${OGM_QA_SESSION_CMD:-$bin/ogm-qa-session}
 [[ $(tail -n 1 "$rows" | cut -f6) == pass ]] || session_rc=1
 

@@ -13,6 +13,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
@@ -25,13 +26,16 @@ import { checkPublishDist } from '../../dist-validation.js';
 import { CommandError, EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
 import { printJson } from '../../context.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
+import { inventoryCandidates } from '../../decision-inventory.js';
 import { scanReferences, unlisted } from '../../references.js';
 import { saveMain, scanMain } from '../../used-in.js';
 import { mergePrototypeReviews, parsePrototypeReview } from '../../prototype-review.js';
+import { isTestPath } from '../../pr-review-check.js';
 import { publishSandboxEnv, writePublishSandbox } from '../../publish-sandbox.js';
 import { publishBuildHash } from '../../publish-build-hash.js';
-import { legacyBlobGrants, readPublishLock, stagePublishAssets } from '../../publish-assets.js';
+import { legacyBlobGrants, readPublishLock, stagePublishAssets, stagingError } from '../../publish-assets.js';
 import { safePublishTestScript } from '../../publish-test-script.js';
+import { publishSparsePaths } from '../../publish-worktree.js';
 
 /*
  * The operator's publish for a game registered against a repository whose own tickets are not Game Maker jobs: no
@@ -111,7 +115,8 @@ function slugFromCwd(cwd: string): string {
     throw refusal;
   }
   const dir = gameDir(cwd, root);
-  if (!existsSync(join(dir, 'gm.manifest.json'))) throw refusal;
+  // A standalone game's manifest sits at the repository root, whose directory name is not its slug.
+  if (resolve(dir) === resolve(root) || !existsSync(join(dir, 'gm.manifest.json'))) throw refusal;
   return basename(dir);
 }
 
@@ -119,29 +124,30 @@ function tail(text: string, lines = 20): string {
   return text.trimEnd().split('\n').slice(-lines).join('\n');
 }
 
+/** Copy directories and regular files only: symlinks, FIFOs and devices a build left behind are skipped. */
+function copyRegularTree(from: string, to: string): void {
+  let info;
+  try {
+    info = lstatSync(from);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw error;
+  }
+  if (info.isSymbolicLink()) return;
+  if (info.isDirectory()) {
+    mkdirSync(to, { recursive: true });
+    for (const name of readdirSync(from)) copyRegularTree(join(from, name), join(to, name));
+  } else if (info.isFile()) {
+    mkdirSync(dirname(to), { recursive: true });
+    cpSync(from, to);
+  }
+}
+
 /** Reuse generated asset work from the registered checkout; cache entries remain content-addressed and validated. */
 export function seedAssetCache(sourceGame: string, targetGame: string): void {
   const source = join(sourceGame, '.gm', 'cache', 'assets');
   if (!existsSync(source)) return;
-  const target = join(targetGame, '.gm', 'cache', 'assets');
-  const copyRegularTree = (from: string, to: string): void => {
-    let info;
-    try {
-      info = lstatSync(from);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
-      throw error;
-    }
-    if (info.isSymbolicLink()) return;
-    if (info.isDirectory()) {
-      mkdirSync(to, { recursive: true });
-      for (const name of readdirSync(from)) copyRegularTree(join(from, name), join(to, name));
-    } else if (info.isFile()) {
-      mkdirSync(dirname(to), { recursive: true });
-      cpSync(from, to);
-    }
-  };
-  copyRegularTree(source, target);
+  copyRegularTree(source, join(targetGame, '.gm', 'cache', 'assets'));
 }
 
 /** fetch's own message is a bare "fetch failed"; the socket's reason sits on its cause. */
@@ -205,9 +211,11 @@ async function readFacts(api: string, token: string, slug: string): Promise<Fact
     throw new CommandError(`the API's answer for game "${slug}" is not JSON: ${body.slice(0, 200)}`);
   }
   const gameId = answer.game?.id ?? '';
-  const repoPath = answer.game?.repo?.path ?? '';
+  // `''` is a standalone game at the repository root; only a missing path means no source is registered.
+  const repoPath = answer.game?.repo?.path;
   if (!gameId) throw new CommandError(`the API's answer for "${slug}" carried no game id`);
-  if (!repoPath) throw new UsageError(`game "${slug}" has no repository folder registered`, 'register the game first');
+  if (repoPath == null)
+    throw new UsageError(`game "${slug}" has no repository folder registered`, 'register the game first');
   return {
     gameId,
     slug: answer.game?.slug || slug,
@@ -259,7 +267,7 @@ export const command: GmCommand = {
     const facts = await readFacts(api, token, slug);
     if (flags['dry-run'] === true) {
       if (ctx.json) printJson(ctx, facts);
-      else ctx.out(`registered ${facts.slug}: ${facts.repoPath} (${facts.gameId})`);
+      else ctx.out(`registered ${facts.slug}: ${facts.repoPath || '.'} (${facts.gameId})`);
       return EXIT.ok;
     }
     const checkout = typeof flags.checkout === 'string' ? flags.checkout : facts.checkout;
@@ -370,7 +378,7 @@ export const command: GmCommand = {
       commit = revParse('refs/remotes/origin/main');
       if (!commit) throw new CommandError(`origin/main does not name a commit in ${checkout}`);
     }
-    say(`building ${facts.repoPath} at ${commit}`);
+    say(`building ${facts.repoPath || '.'} at ${commit}`);
 
     const workRoot = join(home, '.local', 'state', 'ogm', 'publish');
     mkdirSync(workRoot, { recursive: true });
@@ -402,6 +410,13 @@ export const command: GmCommand = {
       );
     }
     mkdirSync(join(storePath, 'projects'), { recursive: true });
+    let publishIndexCache: string | null = join(home, '.cache', 'ogm', 'assets', 'publish-index');
+    try {
+      // The sandbox must be able to deny this trusted cache before game code runs.
+      mkdirSync(publishIndexCache, { recursive: true, mode: 0o700 });
+    } catch {
+      publishIndexCache = null;
+    }
     writePublishSandbox(sandbox.profile, home, workRoot, work, protectedRoots, [stagedAssets], storePath);
     childEnv.npm_config_store_dir = storePath;
     const archive = join(workRoot, `${facts.slug}-${commit}.tgz`);
@@ -409,11 +424,23 @@ export const command: GmCommand = {
     let testArtifactSha256: string | undefined;
     let checkedSizes: string[] = [];
     try {
-      const added = git(['worktree', 'add', '--quiet', '--detach', work, commit]);
+      const rootPackage = git(['show', `${commit}:package.json`]);
+      const games = git(['ls-tree', '-d', '-z', '--name-only', `${commit}:games`]);
+      const sparse =
+        rootPackage.ok && games.ok
+          ? publishSparsePaths(facts.repoPath, facts.slug, rootPackage.out, games.out.split('\0').filter(Boolean))
+          : null;
+      const added = git(['worktree', 'add', '--quiet', '--detach', ...(sparse ? ['--no-checkout'] : []), work, commit]);
       if (!added.ok) throw new CommandError(`cannot check ${commit} out of ${checkout}: ${tail(added.err, 3)}`);
+      if (sparse) {
+        const configured = exec('git', ['-C', work, 'sparse-checkout', 'set', '--cone', '--', ...sparse], work);
+        if (!configured.ok) throw new CommandError(`cannot configure sparse checkout: ${tail(configured.err, 3)}`);
+        const populated = exec('git', ['-C', work, 'reset', '--hard', commit], work);
+        if (!populated.ok) throw new CommandError(`cannot populate sparse checkout: ${tail(populated.err, 3)}`);
+      }
       const game = join(work, facts.repoPath);
       if (!existsSync(join(game, 'package.json'))) {
-        throw new CommandError(`${facts.repoPath} has no package.json in ${checkout} at ${commit}`);
+        throw new CommandError(`${facts.repoPath || '.'} has no package.json in ${checkout} at ${commit}`);
       }
       // Main's games, scanned before the build runs their code; saved as the catalogue's used-in index once built.
       // The repository names the games' source in the index; credentials in its URL never do.
@@ -423,8 +450,11 @@ export const command: GmCommand = {
           .replace(/\/\/[^/@]*@/, '//') || realpathSync(checkout);
       const usedIn =
         assetsRoot && typeof flags.sha !== 'string' ? await scanMain(work, commit, repoSource, ctx.err) : null;
-      if (!existsSync(join(work, 'docs', facts.slug, 'decisions.json')))
-        say(`review gate: no docs/${facts.slug}/decisions.json; prototype review is not configured`);
+      const inventoryPath = inventoryCandidates(facts.slug).find(
+        (path) => git(['cat-file', '-e', `${commit}:${path}`]).ok,
+      );
+      if (!inventoryPath)
+        say(`review gate: no decision inventory for ${facts.slug}; prototype review is not configured`);
       // The game's own build script is its production build; a script that already names a base or a mode keeps it.
       // The base stays relative because the games host serves every build under /g/<gameId>/<buildId>/.
       // The asset list is what ships: refuse before building when the code names an asset the list lacks.
@@ -480,11 +510,11 @@ export const command: GmCommand = {
       const script = pkg.scripts?.build ?? '';
       if (!script) {
         await failCheck('build script present');
-        throw new CommandError(`${facts.repoPath} has no build script`);
+        throw new CommandError(`${facts.repoPath || '.'} has no build script`);
       }
       if (!pkg.scripts?.test) {
         await failCheck('test script present');
-        throw new CommandError(`${facts.repoPath} has no game test script`);
+        throw new CommandError(`${facts.repoPath || '.'} has no game test script`);
       }
       const extra = [
         ...(script.includes('--base') ? [] : ['--base=./']),
@@ -499,15 +529,27 @@ export const command: GmCommand = {
           blobRoot ?? null,
           facts.repoVisibility,
           await legacyBlobGrants(game),
+          publishIndexCache,
         );
         checks.push({ name: 'asset rights and files', result: 'passed' });
       } catch (error) {
         await failCheck('asset rights and files');
-        throw new CommandError(`cannot stage game assets: ${error instanceof Error ? error.message : String(error)}`);
+        throw new CommandError(stagingError(error));
       }
       buildEnv.OGM_ASSETS_ROOT = stagedAssets;
       buildEnv.OGM_BLOB_ROOT = join(stagedAssets, 'blob-store');
       buildEnv.GM_ASSET_CACHE_DIR = mkdtempSync(join(work, '.gm-assets-cache-'));
+      /*
+       * A fresh cache re-encoded every asset on every publish (Blobs ~20 min under load, 2026-12-03). Seed it from this
+       * game's own previous publish build only: never from checkouts or the host's shared cache, which unmerged PR
+       * builds write. Entries stay content-addressed and checked on read; a failed seed only costs a cold build.
+       */
+      const keptCache = join(home, '.cache', 'ogm', 'publish-assets', facts.slug);
+      try {
+        copyRegularTree(keptCache, buildEnv.GM_ASSET_CACHE_DIR);
+      } catch (error) {
+        ctx.err(`asset cache not reused: ${error instanceof Error ? error.message : String(error)}`);
+      }
 
       const install = exec(
         'pnpm',
@@ -537,6 +579,14 @@ export const command: GmCommand = {
         );
       if (!build.ok) throw new CommandError(`the game's build failed:\n${build.failure}`);
       checks.push({ name: 'pnpm run build', result: 'passed' });
+      try {
+        rmSync(`${keptCache}.next`, { recursive: true, force: true });
+        copyRegularTree(buildEnv.GM_ASSET_CACHE_DIR, `${keptCache}.next`);
+        rmSync(keptCache, { recursive: true, force: true });
+        renameSync(`${keptCache}.next`, keptCache);
+      } catch (error) {
+        ctx.err(`asset cache not kept: ${error instanceof Error ? error.message : String(error)}`);
+      }
       const dist = join(game, 'dist');
       let productionHash: string;
       const productionSnapshot = join(scratch, 'production-dist');
@@ -652,7 +702,7 @@ export const command: GmCommand = {
       const uploadUrl = `${api}/internal/operator/games/${encodeURIComponent(facts.slug)}/builds`;
       const recover = async () => {
         // The request id identifies this exact publish, including a retry after a lost connection.
-        const deadline = Date.now() + 90_000;
+        const deadline = Date.now() + 20 * 60_000;
         do {
           const check = await request(`${uploadUrl}/${requestId}`, {
             headers: { 'x-ogm-internal': token },
@@ -664,6 +714,7 @@ export const command: GmCommand = {
                 state?: string;
                 buildId?: string | null;
                 publishResult?: string;
+                skipReason?: string;
                 failureReasons?: string[];
               };
               if (result.state === 'done' && result.buildId)
@@ -673,6 +724,7 @@ export const command: GmCommand = {
                     buildId: result.buildId,
                     jobId: requestId,
                     publishResult: result.publishResult,
+                    skipReason: result.skipReason,
                   }),
                 };
               // A lost connection must still show the gate's refusals (#1786).
@@ -690,7 +742,7 @@ export const command: GmCommand = {
             } catch {
               return null;
             }
-          } else if (check?.status !== 404) return null;
+          } else return null;
           if (Date.now() >= deadline) break;
           await new Promise((resolve) => setTimeout(resolve, 2_000));
         } while (Date.now() < deadline);
@@ -729,7 +781,10 @@ export const command: GmCommand = {
         if (usedIn && assetsRoot) await saveMain(assetsRoot, usedIn, revParse('refs/remotes/origin/main'), ctx.err);
         const buildId = String(answer.buildId ?? '');
         const play = `${env.OGM_APP_ORIGIN?.replace(/\/+$/, '') ?? ''}/g/${encodeURIComponent(facts.gameId)}?build=${encodeURIComponent(buildId)}`;
-        if (answer.publishResult !== 'published') {
+        if (
+          answer.publishResult !== 'published' &&
+          !(answer.publishResult === 'skipped' && answer.skipReason === 'private')
+        ) {
           const outcome = answer.publishResult === 'skipped' ? 'skipped' : 'unknown';
           if (ctx.json)
             printJson(ctx, {
@@ -742,12 +797,13 @@ export const command: GmCommand = {
               publishResult: outcome,
               play,
             });
-          else ctx.out(`built ${facts.repoPath} at ${commit}: build ${buildId}; automatic release ${outcome}`);
+          else ctx.out(`built ${facts.repoPath || '.'} at ${commit}: build ${buildId}; automatic release ${outcome}`);
           return EXIT.ok;
         }
         let reviewState: 'posted' | 'existing' | 'failed' | 'skipped' = 'skipped';
         let reviewRoundId: string | undefined;
         let publishAttention = '';
+        let noReviewRecorded = false;
         const retryBase =
           facts.previousBuildSha === commit ? exec('git', ['rev-parse', `${commit}^`], checkout).out.trim() : null;
         const base = facts.lastReviewedSha ?? retryBase ?? facts.previousBuildSha ?? previousOriginMainSha;
@@ -765,9 +821,23 @@ export const command: GmCommand = {
               const number = subject?.match(/(?:Merge pull request #|\(#)(\d+)\)?/u)?.[1];
               if (!number || !sha) continue;
               mergedPrCount += 1;
+              /* A standalone game keeps its files at the repository root, so only test paths are left out. */
+              const gameChanges = git(['diff', '--name-only', '-z', `${sha}^`, sha, '--', facts.repoPath || '.']);
+              if (gameChanges.ok && gameChanges.out.split('\0').every((path) => !path || isTestPath(path))) {
+                changedPrCount += 1;
+                continue;
+              }
               const pr = exec(
                 'gh',
-                ['pr', 'view', number, '--repo', `${facts.repo.owner}/${facts.repo.name}`, '--json', 'body,headRefOid'],
+                [
+                  'pr',
+                  'view',
+                  number,
+                  '--repo',
+                  `${facts.repo.owner}/${facts.repo.name}`,
+                  '--json',
+                  'body,headRefOid,headRefName',
+                ],
                 checkout,
               );
               if (!pr.ok) {
@@ -778,9 +848,17 @@ export const command: GmCommand = {
               let body = '';
               let head = '';
               try {
-                const metadata = JSON.parse(pr.out) as { body?: unknown; headRefOid?: unknown };
+                const metadata = JSON.parse(pr.out) as { body?: unknown; headRefOid?: unknown; headRefName?: unknown };
                 body = typeof metadata.body === 'string' ? metadata.body : '';
                 head = typeof metadata.headRefOid === 'string' ? metadata.headRefOid : '';
+                if (
+                  typeof metadata.headRefName === 'string' &&
+                  (/^core-bump\/[a-f0-9]{12}$/u.test(metadata.headRefName) ||
+                    (metadata.headRefName === 'executor/core-bump' && /^Automatic core bump to /u.test(body)))
+                ) {
+                  changedPrCount += 1;
+                  continue;
+                }
               } catch {
                 missingReviewPrs.push(`#${number} (invalid PR metadata)`);
                 reviewBodies.push('');
@@ -838,16 +916,19 @@ export const command: GmCommand = {
             `${api}/internal/operator/games/${encodeURIComponent(facts.slug)}/builds/${encodeURIComponent(buildId)}/prototype-review-check`,
             { method: 'POST', headers: { 'x-ogm-internal': token }, signal: AbortSignal.timeout(20_000) },
           ).catch((error: unknown) => ({ status: 0, body: error instanceof Error ? error.message : String(error) }));
-          if (checked.status < 200 || checked.status >= 300)
-            publishAttention ||= `Published build ${buildId}, but its no-review disposition could not be recorded (HTTP ${checked.status}).`;
+          if (checked.status >= 200 && checked.status < 300) noReviewRecorded = true;
+          if (checked.status < 200 || checked.status >= 300) {
+            const failure = `Published build ${buildId}, but its no-review disposition could not be recorded (HTTP ${checked.status}).`;
+            publishAttention = [publishAttention, failure].filter(Boolean).join(' ');
+            ctx.err(`attention: ${publishAttention}`);
+          }
         } else if (mergedPrCount > 0 || publishAttention) {
           if (review.disposition === 'missing') {
             const prs = missingReviewPrs.length ? missingReviewPrs.join(', ') : 'one or more merged PRs';
-            publishAttention ||= `${prs} lack a ## Prototype review section; posted the fallback review.`;
+            publishAttention ||= `${prs} lack a ## Prototype review section; a fallback review is needed.`;
           }
-          const inventory = base
-            ? git(['show', `${commit}:docs/${facts.slug}/decisions.json`])
-            : { ok: false, out: '' };
+          const inventory =
+            base && inventoryPath ? git(['show', `${commit}:${inventoryPath}`]) : { ok: false, out: '' };
           let decisionIds: string[] = [];
           if (inventory.ok) {
             try {
@@ -861,7 +942,7 @@ export const command: GmCommand = {
               const ordered = [...preferred, ...remaining];
               decisionIds = ordered.slice(0, 6);
             } catch {
-              publishAttention ||= 'The decision inventory could not be read; posted without weigh-in ids.';
+              publishAttention ||= 'The decision inventory could not be read; weigh-in ids are unavailable.';
             }
           }
           const media: { kind: 'build' | 'clip' | 'still'; ref: string; hasAudio?: boolean; scenario?: string }[] = [
@@ -919,7 +1000,7 @@ export const command: GmCommand = {
                     ];
               const capture = exec(qaExecutable, qaArgs, work, {}, 600_000);
               if (!capture.ok)
-                publishAttention ||= `Prototype playtest capture failed for ${facts.slug}; posted with fallback media.`;
+                publishAttention ||= `Prototype playtest capture failed for ${facts.slug}; fallback media will be used.`;
               let clipPath: string | null = null;
               if (existsSync(join(captureDir, 'playtest.json'))) {
                 try {
@@ -956,7 +1037,7 @@ export const command: GmCommand = {
                 }
               }
             } catch {
-              publishAttention ||= `Prototype playtest capture failed for ${facts.slug}; posted with fallback media.`;
+              publishAttention ||= `Prototype playtest capture failed for ${facts.slug}; fallback media will be used.`;
             }
           } else publishAttention ||= 'The games origin is unavailable; published prototype capture was skipped.';
           if (media.length === 1 && ctx.env?.OGM_QA_GM !== 'true')
@@ -993,36 +1074,49 @@ export const command: GmCommand = {
               signal: AbortSignal.timeout(30_000),
             },
           ).catch((error: unknown) => ({ status: 0, body: error instanceof Error ? error.message : String(error) }));
-          if (posted.status < 200 || posted.status >= 300)
-            publishAttention ||= `Published build ${buildId}, but prototype review posting failed (HTTP ${posted.status}): ${posted.body}`;
-          else {
+          if (posted.status < 200 || posted.status >= 300) {
+            reviewState = 'failed';
+            publishAttention = [
+              publishAttention,
+              `Published build ${buildId}, but prototype review posting failed (HTTP ${posted.status}): ${posted.body}`,
+            ]
+              .filter(Boolean)
+              .join(' ');
+          } else {
             try {
               const result = JSON.parse(posted.body) as { id?: string; state?: string };
+              if (typeof result.id !== 'string' || !result.id.trim()) throw new Error('missing round id');
               reviewState = result.state === 'existing' ? 'existing' : 'posted';
               reviewRoundId = result.id;
             } catch {
               reviewState = 'failed';
+              publishAttention = [
+                publishAttention,
+                `Published build ${buildId}, but prototype review posting failed: response contained no round id.`,
+              ]
+                .filter(Boolean)
+                .join(' ');
             }
           }
-          const coreRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
-          const hook = join(coreRoot, 'ops/bin/ogm-qa-review-hook');
-          const hookArgs = ['--game-publish', facts.slug, buildId, '--api', api, '--repo', coreRoot];
-          if (publishAttention) hookArgs.push('--attention-message', publishAttention);
-          if (ctx.env?.OGM_QA_ATTENTION) hookArgs.push('--attention', ctx.env.OGM_QA_ATTENTION);
-          const checked = exec(
-            hook,
-            hookArgs,
-            coreRoot,
-            { HOME: home, ...(env.OGM_INTERNAL_TOKEN ? { OGM_INTERNAL_TOKEN: env.OGM_INTERNAL_TOKEN } : {}) },
-            9_000_000 /* allow bounded review, boot, and both replay attempts to finish */,
-          );
-          if (publishAttention) ctx.err(`attention: ${publishAttention}`);
-          if (!checked.ok && checked.out.trim() && !ctx.json) ctx.out(checked.out.trim());
-          if (checked.ok && checked.out.trim() && !ctx.json && ctx.env?.OGM_QA_GM !== 'true')
-            ctx.out(checked.out.trim());
-          if (!checked.ok && !publishAttention)
-            ctx.err(`attention: ${checked.err.trim() || `prototype review hook failed for ${buildId}`}`);
         }
+        const coreRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
+        const hook = join(coreRoot, 'ops/bin/ogm-qa-review-hook');
+        const hookArgs = ['--game-publish', facts.slug, buildId, '--api', api, '--repo', coreRoot];
+        if (noReviewRecorded) hookArgs.push('--skip-review-check');
+        if (publishAttention) hookArgs.push('--attention-message', publishAttention);
+        if (ctx.env?.OGM_QA_ATTENTION) hookArgs.push('--attention', ctx.env.OGM_QA_ATTENTION);
+        const checked = exec(
+          hook,
+          hookArgs,
+          coreRoot,
+          { HOME: home, ...(env.OGM_INTERNAL_TOKEN ? { OGM_INTERNAL_TOKEN: env.OGM_INTERNAL_TOKEN } : {}) },
+          9_000_000 /* allow bounded review, boot, and both replay attempts to finish */,
+        );
+        if (publishAttention) ctx.err(`attention: ${publishAttention}`);
+        if (!checked.ok && checked.out.trim() && !ctx.json) ctx.out(checked.out.trim());
+        if (checked.ok && checked.out.trim() && !ctx.json && ctx.env?.OGM_QA_GM !== 'true') ctx.out(checked.out.trim());
+        if (!checked.ok && !publishAttention)
+          ctx.err(`attention: ${checked.err.trim() || `prototype review hook failed for ${buildId}`}`);
         rmSync(join(workRoot, `${facts.slug}.review-${buildId}`), { recursive: true, force: true });
         if (ctx.json) {
           printJson(ctx, {
@@ -1032,6 +1126,7 @@ export const command: GmCommand = {
             sha: commit,
             buildId,
             jobId: answer.jobId,
+            ...(answer.publishResult === 'skipped' ? { publishResult: 'skipped' } : {}),
             play,
             prototypeReview: {
               state: reviewState,
@@ -1039,16 +1134,22 @@ export const command: GmCommand = {
             },
           });
         } else {
-          ctx.out(`published ${facts.repoPath} at ${commit}: build ${buildId}`);
+          ctx.out(
+            answer.publishResult === 'skipped'
+              ? `built ${facts.repoPath || '.'} at ${commit}: build ${buildId}; automatic release skipped`
+              : `published ${facts.repoPath || '.'} at ${commit}: build ${buildId}`,
+          );
           ctx.out(`play ${play}`);
         }
         // The build is published; an unwritable events file must not turn that into a failure and a re-run.
-        try {
-          ctx.emit('publish.done', { gameId: facts.gameId, sha: commit, buildId });
-        } catch (error) {
-          ctx.err(
-            `published, but the activity event was not written: ${error instanceof Error ? error.message : String(error)}`,
-          );
+        if (answer.publishResult === 'published') {
+          try {
+            ctx.emit('publish.done', { gameId: facts.gameId, sha: commit, buildId });
+          } catch (error) {
+            ctx.err(
+              `published, but the activity event was not written: ${error instanceof Error ? error.message : String(error)}`,
+            );
+          }
         }
         return EXIT.ok;
       }

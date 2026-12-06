@@ -45,8 +45,10 @@ assets-local/
   derived/<pack-id>/                   # variants made from a pack's files; inherit its rights
   derived/kaykit/lineups/              # set-wide thumbnail lineups per category, paginated (preprocess_kaykit.py)
   audio-styles/<style>-<mood>.mp3      # 60 s style montages the Sound step plays (style_montages.py), host-local
-  index/cards.index.json               # gm's card index (gm packs index rebuilds it)
+  index/cards.index.json               # gm's card index (gm packs index rebuilds it; a stale one is refreshed per changed pack)
+  index/cards.ids.sqlite               # sidecar: card offsets and per-pack stamps for gm assets use/register and search
   index/maps.index.json                # gm maps index: rights-gated map and tileset metadata
+  index/catalog-search.sqlite          # gm assets search / gm work search snapshot (gm packs index, or the first search after a change)
   inbox/                               # Drive watch-folder intake (scripts/drive-sync/)
     queue.jsonl                        # one line per downloaded drop, appended by the listener
     quarantine/<time>-<slug>-<id8>/
@@ -54,6 +56,11 @@ assets-local/
       files/...                        # downloaded files, read-only, never unpacked or run here
       intake.json                      # service result; confirmation updates awaiting-license to imported
 ```
+
+`gm assets use`, `gm assets register` and `gm assets search` trust the index while no card is added, removed or
+renamed and no collection card changes; they also check the files behind each card they return. A card edited in
+place can therefore be missed by a search that would newly match it until `gm packs index` runs, or until any command
+that reads the whole index finds the edit and refreshes that pack.
 
 - **Pack ids** are `<vendor>-<name>` in kebab case, e.g. `synty-polygon-viking-realm` or `kenney-racing-kit`. Kenney's `Archive` and `Early access` copies add `-archive` and `-early-access` suffixes, because their names clash with current packs.
 - **Versions** come from the vendor: the archive name for Synty (`v3`, `1.0.4`), and the pack's `License.txt` for Kenney (`2.0`), falling back to the bundle version. A new version goes in a new folder next to the old one, and `current` in `pack.json` moves to it.
@@ -157,7 +164,7 @@ assets-local/packs/<pack-id>/
   attribution, or source metadata. Run `python3 scripts/assets/audit_license_metadata.py assets-local` after imports.
 - `import_synty.py`: moves the listed Synty downloads from `~/Downloads` into `packs/`, then unpacks and writes `pack.json`. Add new rows to `PACKS` for new downloads. Packs already extracted are skipped.
 - `import_kenney_bundle.py`: splits the Kenney All-in-1 zip into one pack per folder, reads each `License.txt`, and installs the launcher under `tools/`. Some archive packs ship as a zip inside the bundle; those were unpacked afterwards, and `pack.json` records them in `inner_archives_unpacked`.
-- `build_catalog.py`: rebuilds `catalog.json`. Run it after any import.
+- `build_catalog.py`: rebuilds `catalog.json`. Run it after any import, then `gm packs index` so searches read a fresh snapshot instead of rebuilding it (about a minute on the full library, every call when the library is read-only).
 - `build_collection_cards.py --only <pack-id>` validates collection and supported item cards before writing them.
   Modern Farm uses 32 px originals as primary files and records matching sizes as companions; GIF timing comes from
   the GIF. Curated compatible packs are recorded as `pairs-with` collection
@@ -180,7 +187,7 @@ One pass runs over the whole library, in this order:
 ```sh
 .venv/bin/python -I scripts/py/audio/analyze.py --packs assets-local/packs       # measures + CLAP embeddings, one sidecar per file
 .venv/bin/python -I scripts/py/audio/build_audio_cards.py --packs assets-local/packs   # the cards, validated by the contracts validator
-gm packs index                                                                   # rebuilds index/cards.index.json
+gm packs index                                                                   # rebuilds index/cards.index.json and index/catalog-search.sqlite
 ```
 
 `analyze.py` writes a sidecar next to nothing that ships (beats, sections, loudness curve, loop points, embeddings) and

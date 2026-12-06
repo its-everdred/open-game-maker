@@ -4,6 +4,7 @@ import type { ChatAttachment, CreatorCommand } from '@ogm/contracts/browser';
 
 import { Dialog } from '../../components/Dialog';
 import { AiurComposer } from '../build-chat/AiurComposer';
+import { useExecutorReplyReader } from './useExecutorReplyReader';
 import {
   closeThread,
   sendThreadMessage,
@@ -47,6 +48,7 @@ export function ExecutorThread({
   const uploads = useRef(new Map<string, ThreadAttachment | { text: string; name: string }>());
   const retry = useRef<{ key: string; id: string }>(undefined);
   const messages = threadMessages({ journal, queued, local });
+  useExecutorReplyReader(creatorId, open);
 
   useEffect(() => {
     const list = listRef.current;

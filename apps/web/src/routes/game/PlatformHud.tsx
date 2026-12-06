@@ -36,7 +36,7 @@ import { getCredits } from '../settings/credits';
 import { SharedSettings } from './SharedSettings';
 import { assignableKey } from './control-keys';
 import { PauseMenu } from './PauseMenu';
-import { BugComposer, type BugCapture, type FileBug } from '../../features/game-menu/BugComposer';
+import { BugComposer, type BugCapture, type BugReplay, type FileBug } from '../../features/game-menu/BugComposer';
 
 export type PlatformSaveApi = {
   list(gameId: string, query?: SaveListQuery): Promise<OptionalCapability<{ slots: SaveSlot[] }>>;
@@ -85,6 +85,7 @@ type PlatformHudProps = {
   /** Files a bug from the play menu; without it the menu offers none. */
   onFileBug?: FileBug;
   captureBugStills?(): Promise<BugCapture[]>;
+  captureBugReplay?(): Promise<BugReplay | undefined>;
   /** The host's log that rides along with a bug. */
   bugLog?(): string;
   onResume(): void;
@@ -183,6 +184,7 @@ export function PlatformHud({
   onMoreHost,
   onFileBug,
   captureBugStills,
+  captureBugReplay,
   bugLog,
   onResume,
 }: PlatformHudProps) {
@@ -326,7 +328,24 @@ export function PlatformHud({
 
   useEffect(() => {
     /* The bug page focuses its own text box. */
-    if (visible && page !== 'bug') (page !== 'pause' ? backRef : resumeRef).current?.focus();
+    if (!visible || page === 'bug') return;
+    const target = (page !== 'pause' ? backRef : resumeRef).current;
+    if (!target) return;
+    if (page !== 'pause') {
+      target.focus();
+      return;
+    }
+    // Programmatic focus keeps keyboard access without showing the focus ring until keyboard input.
+    target.dataset.programmaticFocus = 'true';
+    const revealFocus = () => delete target.dataset.programmaticFocus;
+    document.addEventListener('keydown', revealFocus);
+    target.addEventListener('blur', revealFocus);
+    target.focus();
+    return () => {
+      revealFocus();
+      document.removeEventListener('keydown', revealFocus);
+      target.removeEventListener('blur', revealFocus);
+    };
   }, [page, visible]);
 
   useEffect(() => {
@@ -417,6 +436,7 @@ export function PlatformHud({
                   : 'platform-pause-dialog'
             }
             data-studio-menu-boundary
+            data-part={visiblePage === 'pause' ? 'panel' : undefined}
             role="dialog"
             aria-modal="true"
             aria-label={
@@ -528,6 +548,7 @@ export function PlatformHud({
                 log={log}
                 fileBug={onFileBug}
                 captureStills={captureBugStills}
+                captureReplay={captureBugReplay}
                 onBack={() => setPage('pause')}
               />
             ) : visiblePage === 'more' ? (

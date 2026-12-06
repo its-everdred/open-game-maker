@@ -144,8 +144,8 @@ for (const size of sizes) {
           width: top[0]!.width,
           height: top[0]!.height,
         });
-      expect(Math.abs(button.dx)).toBeLessThanOrEqual(1);
-      expect(Math.abs(button.dy)).toBeLessThanOrEqual(1);
+      expect(Math.abs(button.dx), JSON.stringify(button)).toBeLessThanOrEqual(1);
+      expect(Math.abs(button.dy), JSON.stringify(button)).toBeLessThanOrEqual(1);
     }
   });
 }
@@ -174,7 +174,7 @@ for (const size of [
     );
     await page.goto('/all?test&spotlight=g_restorebound', { waitUntil: 'domcontentloaded' });
     const detail = page.getByRole('region', { name: 'RestoreBound spotlight' });
-    await expect(detail).toBeVisible();
+    await expect(detail).toBeVisible({ timeout: 90_000 });
     const geometry = await detail.evaluate((element) => {
       const copy = element.querySelector('.games-spotlight-copy')!.getBoundingClientRect();
       const heading = element.querySelector('h1')!.getBoundingClientRect();

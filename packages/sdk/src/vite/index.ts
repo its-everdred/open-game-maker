@@ -8,6 +8,7 @@ import { assertNoGameMenu, type BundleFile } from './shell-menu.js';
 
 import {
   AssetsLockSchema,
+  codeCreditsSchema,
   creditsFromLock,
   gameManifestSchema,
   parseScenery,
@@ -47,7 +48,11 @@ export function sceneryArtifact(gameRoot: string, lockFile: string): string | un
  */
 export const DESIGN_DIR_NON_DOCS = ['feedback.json', 'decisions.json', 'look-scope.json'];
 
-export function regenerateCredits(lockFile: string, creditsFile: string): CreditsDocument {
+export function regenerateCredits(
+  lockFile: string,
+  creditsFile: string,
+  gameRoot = dirname(lockFile),
+): CreditsDocument {
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(lockFile, 'utf8'));
@@ -57,8 +62,28 @@ export function regenerateCredits(lockFile: string, creditsFile: string): Credit
     });
   }
   const lock = AssetsLockSchema.parse(raw);
-  const document = creditsFromLock(lock);
-  writeFileSync(creditsFile, renderCredits(lock));
+  const codeFile = join(gameRoot, 'code-credits.json');
+  let codeRaw: string | undefined;
+  try {
+    codeRaw = readFileSync(codeFile, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  const code = codeRaw === undefined ? [] : codeCreditsSchema.parse(JSON.parse(codeRaw));
+  const document = creditsFromLock(lock, code);
+  const generated = renderCredits(lock, code);
+  let existing: string | undefined;
+  try {
+    existing = readFileSync(creditsFile, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  if (existing !== undefined && existing !== generated) {
+    throw new Error(
+      `${creditsFile} differs from generated credits. Move manual credits to code-credits.json, then remove CREDITS.md and rebuild to regenerate it.`,
+    );
+  }
+  if (existing === undefined) writeFileSync(creditsFile, generated);
   return document;
 }
 
@@ -173,7 +198,7 @@ export function gmBuildArtifacts(options: {
           ];
         }
       }
-      const credits = regenerateCredits(lockFile, options.creditsFile ?? join(gameRoot, 'CREDITS.md'));
+      const credits = regenerateCredits(lockFile, options.creditsFile ?? join(gameRoot, 'CREDITS.md'), gameRoot);
       this.emitFile({ type: 'asset', fileName: MANIFEST_FILE, source: `${JSON.stringify(manifest, null, 2)}\n` });
       this.emitFile({ type: 'asset', fileName: DESIGN_FILE, source: `${JSON.stringify(design, null, 2)}\n` });
       if (scenery !== undefined) this.emitFile({ type: 'asset', fileName: SCENERY_FILE, source: scenery });

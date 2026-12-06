@@ -6,10 +6,105 @@ import { StoredIssueWriter } from '../src/reports/issue-writer.js';
 import { asUser } from './helpers.js';
 import { crash, ids, reportsApp } from './reports-helpers.js';
 import { allowJobCreate } from '../src/jobs/rate-limit.js';
+import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 
 type Created = { reportId: string; signature: string; route: string; jobId?: string; pendingBudget?: true };
 
 describe('POST /api/v1/reports', () => {
+  it('rejects an unauthenticated streaming request before reading its body', async () => {
+    const { app } = await reportsApp();
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(1024));
+      },
+    });
+    const request = new Request('http://localhost/api/v1/reports', {
+      method: 'POST',
+      body,
+      duplex: 'half',
+      headers: { 'content-type': 'application/json' },
+    } as RequestInit);
+    const response = await app.request(request);
+    expect(response.status).toBe(401);
+    expect(request.bodyUsed).toBe(false);
+  });
+  it('stores recent screenshots privately for report readback', async () => {
+    const { app, deps, post } = await reportsApp();
+    const captures = [
+      { label: 'Now', image: 'data:image/webp;base64,YWJj', fallback: true },
+      { label: '−5 s', image: 'data:image/webp;base64,ZGVm' },
+      { label: '−10 s', image: 'data:image/webp;base64,Z2hp' },
+    ];
+    const response = await post({ gameId: ids.game, buildHash: 'b_1', text: 'door stuck', captures });
+    expect(response.status).toBe(201);
+    const { reportId } = (await response.json()) as Created;
+    const read = (user: string) =>
+      app.request(`/api/v1/reports/${reportId}`, { headers: { ...asUser(user), cookie: 'session=test' } });
+    const reporter = await read(ids.player);
+    expect(reporter.status).toBe(200);
+    expect(await reporter.json()).toMatchObject({ captures });
+    expect((await read(ids.outsider)).status).toBe(403);
+    const admin = await read(ids.admin);
+    expect(admin.status).toBe(200);
+    expect(await admin.json()).toMatchObject({ captures });
+    const otherFamily = 'f_70000000-0000-4000-8000-000000000099';
+    deps.db
+      .insert(schema.families)
+      .values({ id: otherFamily, name: 'Other', ownerUserId: ids.outsider, createdAt: new Date().toISOString() })
+      .run();
+    deps.db
+      .update(schema.games)
+      .set({ visibility: 'private', familyId: otherFamily })
+      .where(eq(schema.games.id, ids.game))
+      .run();
+    deps.db.delete(schema.gameEarlyAccess).where(eq(schema.gameEarlyAccess.gameId, ids.game)).run();
+    setPlayerCatalogue(deps.db, [ids.otherGame]);
+    expect((await read(ids.player)).status).not.toBe(200);
+  });
+
+  it('creates a fresh reviewable report for a pending legacy retry', async () => {
+    const { app, post } = await reportsApp();
+    const body = { gameId: ids.game, buildHash: 'b_1', text: 'stuck', requestKey: 'bug-legacy', skipRepair: true };
+    const first = (await (await post(body, ids.player)).json()) as Created;
+    const captures = [{ label: 'Now', image: 'data:image/webp;base64,YWJj' }];
+    const retried = await post({ ...body, captures }, ids.player);
+    const result = (await retried.json()) as Created & { capturesStored: number };
+    expect(result).toMatchObject({ capturesStored: 1 });
+    expect(result.reportId).not.toBe(first.reportId);
+    const read = await app.request(`/api/v1/reports/${result.reportId}`, {
+      headers: { ...asUser(ids.admin), cookie: 'session=test' },
+    });
+    expect(await read.json()).toMatchObject({ captures });
+    const original = await app.request(`/api/v1/reports/${first.reportId}`, {
+      headers: { ...asUser(ids.admin), cookie: 'session=test' },
+    });
+    expect(await original.json()).not.toHaveProperty('captures');
+    expect(await (await post({ ...body, captures }, ids.player)).json()).toMatchObject({ reportId: result.reportId });
+    const changed = [{ label: 'Now', image: 'data:image/webp;base64,ZGVm' }];
+    expect(await (await post({ ...body, captures: changed }, ids.player)).json()).not.toHaveProperty('capturesStored');
+    const unchanged = await app.request(`/api/v1/reports/${result.reportId}`, {
+      headers: { ...asUser(ids.admin), cookie: 'session=test' },
+    });
+    expect(await unchanged.json()).toMatchObject({ captures });
+  });
+
+  it('does not change captures after a player report is approved', async () => {
+    const { deps, post } = await reportsApp();
+    const body = { gameId: ids.game, buildHash: 'b_1', text: 'stuck', requestKey: 'bug-approved', skipRepair: true };
+    const first = (await (await post(body, ids.player)).json()) as Created;
+    deps.db.update(schema.reports).set({ approval: 'approved' }).where(eq(schema.reports.id, first.reportId)).run();
+    const retried = await post(
+      { ...body, captures: [{ label: 'Now', image: 'data:image/webp;base64,YWJj' }] },
+      ids.player,
+    );
+    const result = (await retried.json()) as Created & { capturesStored: number };
+    expect(result).toMatchObject({ capturesStored: 1 });
+    expect(result.reportId).not.toBe(first.reportId);
+    expect(
+      deps.db.select().from(schema.reports).where(eq(schema.reports.id, first.reportId)).get()?.capturesJson,
+    ).toBeNull();
+  });
+
   it('keeps a player report out of the Executor notification queue', async () => {
     const { deps, post } = await reportsApp();
     expect((await post(crash(), ids.player)).status).toBe(201);
@@ -313,16 +408,28 @@ describe('report bundles and reads', () => {
         headers: { ...asUser(user), 'content-type': type },
         body: bytes,
       });
-    const read = (user: string) => harness.app.request(`/api/v1/reports/${reportId}/bundle`, { headers: asUser(user) });
+    const read = (user: string) =>
+      harness.app.request(`/api/v1/reports/${reportId}/bundle`, {
+        headers: { ...asUser(user), cookie: 'session=test' },
+      });
     return { ...harness, reportId, upload, read };
   }
 
-  it('limits individual report details to admins without exposing the reporter', async () => {
+  it('limits individual report details to the reporter and admins without exposing the reporter', async () => {
     const { app, post } = await reportsApp();
     const created = (await (await post({ gameId: ids.game, buildHash: 'b_1', text: 'door stuck' })).json()) as Created;
-    const read = (user: string) => app.request(`/api/v1/reports/${created.reportId}`, { headers: asUser(user) });
-    expect((await read(ids.player)).status).toBe(403);
+    const read = (user: string) =>
+      app.request(`/api/v1/reports/${created.reportId}`, { headers: { ...asUser(user), cookie: 'session=test' } });
+    expect((await read(ids.player)).status).toBe(200);
     expect((await read(ids.owner)).status).toBe(403);
+    expect((await read(ids.outsider)).status).toBe(403);
+    expect(
+      (
+        await app.request('/api/v1/reports/r_00000000-0000-4000-8000-000000000000', {
+          headers: { ...asUser(ids.outsider), cookie: 'session=test' },
+        })
+      ).status,
+    ).toBe(403);
     const response = await read(ids.admin);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
@@ -335,8 +442,8 @@ describe('report bundles and reads', () => {
     });
   });
 
-  it('stores a bundle privately and signs reads for admins only', async () => {
-    const { deps, reportId, upload, read } = await withReport();
+  it('stores a bundle privately and authorizes its stable ID for admins only', async () => {
+    const { app, deps, reportId, upload, read } = await withReport();
     const response = await upload(new TextEncoder().encode('{"log":[]}'), ids.player, 'application/json');
     expect(response.status).toBe(201);
     const { bundleKey } = (await response.json()) as { bundleKey: string };
@@ -349,7 +456,15 @@ describe('report bundles and reads', () => {
     expect((await read(ids.player)).status).toBe(403);
     const admin = await read(ids.admin);
     expect(admin.status).toBe(302);
-    expect(admin.headers.get('location')).toMatch(/\/blobs\/sha256\/[0-9a-f]{64}\?exp=\d+&sig=/);
+    expect(admin.headers.get('location')).toMatch(/^\/blobs\/sha256\/[0-9a-f]{64}$/);
+    const path = admin.headers.get('location')!;
+    expect((await app.request(path)).status).toBe(401);
+    expect((await app.request(path, { headers: { ...asUser(ids.owner), cookie: 'session=test' } })).status).not.toBe(
+      200,
+    );
+    const bytes = await app.request(path, { headers: { ...asUser(ids.admin), cookie: 'session=test' } });
+    expect(bytes.status).toBe(200);
+    expect(await bytes.text()).toBe('{"log":[]}');
   });
 
   it('rejects a bundle over the limit with 413 and stores nothing', async () => {
@@ -403,7 +518,8 @@ describe('report bundles and reads', () => {
 
   it("lists a game's reports to its owner and admins only", async () => {
     const { app } = await withReport();
-    const list = (user: string) => app.request(`/api/v1/reports?gameId=${ids.game}`, { headers: asUser(user) });
+    const list = (user: string) =>
+      app.request(`/api/v1/reports?gameId=${ids.game}`, { headers: { ...asUser(user), cookie: 'session=test' } });
     expect((await list(ids.player)).status).toBe(403);
     expect((await list(ids.admin)).status).toBe(200);
     const owner = await list(ids.owner);
@@ -419,7 +535,8 @@ describe('report bundles and reads', () => {
   it('shows the platform queue to admins only', async () => {
     const { app, post } = await reportsApp();
     await post(crash(ids.game, '@ogm/host/bridge.js'));
-    const queue = (user: string) => app.request('/api/v1/reports/platform-queue', { headers: asUser(user) });
+    const queue = (user: string) =>
+      app.request('/api/v1/reports/platform-queue', { headers: { ...asUser(user), cookie: 'session=test' } });
     expect((await queue(ids.owner)).status).toBe(403);
     const admin = await queue(ids.admin);
     expect(admin.status).toBe(200);

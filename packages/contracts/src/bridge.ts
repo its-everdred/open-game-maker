@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 import { loadPhaseSchema, tierSchema } from './assets.js';
 import { GameFault } from './telemetry.js';
+import { REPORT_CAPTURE_MAX_CHARS } from './reports.js';
+export { REPORT_CAPTURE_MAX_CHARS, REPORT_CAPTURE_MAX_DIMENSION } from './reports.js';
 import { gameManifestSchema, poseSchema, targetRefSchema } from './game.js';
 import { actionFrameSchema, controlsLayoutSchema, insetsSchema, MAX_PLAYERS } from './input.js';
 import {
@@ -80,6 +82,7 @@ const save = z.looseObject({
   data: z.unknown(),
   thumbnail: webpData.optional(),
 });
+const testRestore = z.looseObject({ save, tick: z.number().int().nonnegative().optional() });
 const playMode = z.enum(['play', 'edit']);
 const testMs = z.looseObject({ ms: z.number().min(0) });
 const cameraCommand = z.looseObject({ mode: z.enum(['follow', 'free']), target: z.string().min(1).optional() });
@@ -170,6 +173,7 @@ export const hostToGameSchema = z
         volume: z.number().min(0).max(1),
         musicVolume: z.number().min(0).max(1).optional(),
         haptics: z.boolean().optional(),
+        touchSide: z.enum(['left', 'right']).optional(),
         gameOptions: z
           .record(z.string(), z.union([z.boolean(), z.string().describe('Text option value'), z.number()]))
           .optional(),
@@ -270,7 +274,14 @@ export const hostToGameSchema = z
     envelope('test.renderGameToText', empty),
     envelope('test.renderInfo', empty),
     envelope('test.hitTest', z.looseObject({ nx: z.number(), ny: z.number() })),
-    envelope('test.setSeed', z.looseObject({ seed: z.number().int() })),
+    envelope('test.restore', testRestore),
+    envelope(
+      'test.setSeed',
+      z.looseObject({
+        seed: z.number().int(),
+        state: z.strictObject({ seed: z.number().int().min(0).max(0xffff_ffff), state: z.number().int() }).optional(),
+      }),
+    ),
     envelope('test.seed', empty),
     envelope('test.inject', actionFrameSchema),
     envelope('test.probes', empty),
@@ -291,8 +302,8 @@ const readyManifestSchema = gameManifestSchema.extend({
   logo: gameManifestSchema.shape.logo.unwrap().or(sharedMedia('png|webp|svg')).optional(),
   loading: z
     .looseObject({
-      portrait: buildLoading.portrait.or(sharedMedia('png')),
-      landscape: buildLoading.landscape.or(sharedMedia('png')),
+      portrait: buildLoading.portrait.unwrap().or(sharedMedia('png|webp|avif')).optional(),
+      landscape: buildLoading.landscape.or(sharedMedia('png|webp|avif')),
     })
     .optional(),
 });
@@ -315,10 +326,15 @@ export const gameToHostSchema = z
         manifest: readyManifestSchema,
         marks: z.array(z.tuple([z.string(), z.number()])),
         firstFrameSignal: z.boolean().optional(),
+        reportCaptureAsync: z.boolean().optional(),
         startupHold: z.boolean().optional(),
       }),
     ),
     envelope('load.frame', z.looseObject({})),
+    envelope(
+      'replay.input',
+      z.strictObject({ tick: z.number().int().nonnegative(), frame: actionFrameSchema, applied: z.boolean() }),
+    ),
     envelope(
       'load.progress',
       z.looseObject({
@@ -346,6 +362,20 @@ export const gameToHostSchema = z
       z.looseObject({ rev: z.number().int().min(0), result: z.enum(['live', 'restart-scene']) }),
     ),
     envelope('editor.picked', z.looseObject({ targets: z.array(targetRefSchema) })),
+    envelope(
+      'editor.panels.set',
+      z.looseObject({
+        panels: z
+          .array(
+            z.looseObject({
+              id: z.string().min(1).max(64),
+              visible: z.boolean(),
+              values: z.record(z.string(), z.unknown()).optional(),
+            }),
+          )
+          .max(6),
+      }),
+    ),
     envelope('editor.projected', z.looseObject({ position: z.tuple([z.number(), z.number(), z.number()]).nullable() })),
     envelope('editor.placement', placementResult),
     envelope(
@@ -383,8 +413,13 @@ export const gameToHostSchema = z
     envelope(
       'capture.frame',
       z.looseObject({
-        image: webpData.optional(),
+        image: z
+          .string()
+          .max(REPORT_CAPTURE_MAX_CHARS)
+          .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/u)
+          .optional(),
         capturedAt: z.number().nonnegative().optional(),
+        fallback: z.boolean().optional(),
       }),
     ),
     envelope(

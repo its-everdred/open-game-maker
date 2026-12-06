@@ -271,10 +271,12 @@ export const ICONS: Record<string, string> = {
   decisions: line(
     '<path d="M44 56h168v112H120l-48 40v-40H44Z"/><path d="M108 96a20 20 0 1 1 28 18c-6 3-8 7-8 14M128 148v2"/>',
   ),
+  reviews: line(
+    '<rect x="32" y="75" width="139" height="149" rx="27"/><path d="M85 37h112a27 27 0 0 1 27 27v117M69 149l27 27 43-53"/>',
+  ),
   chat: line(
     '<path d="M44 56h168v112H120l-48 40v-40H44Z"/><path d="M92 112h.01M128 112h.01M164 112h.01" stroke-width="24"/>',
   ),
-  build: line('<g transform="rotate(35 128 136)"><path d="M68 52h104v48H68ZM120 100v128M172 64h20v24h-20"/></g>'),
   caretLeft: line('<path d="M160 208 80 128l80-80"/>'),
   caretRight: line('<path d="m96 48 80 80-80 80"/>'),
   send: line('<path d="M224 32 112 144M224 32l-72 192-40-80-80-40Z"/>'),

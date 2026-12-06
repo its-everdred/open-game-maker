@@ -107,6 +107,35 @@ describe('size rule', () => {
 });
 
 describe('secret rule', () => {
+  it('allows complete asset IDs while detecting adjacent secrets and incomplete IDs', () => {
+    const id = 't1:limezu-modern-interiors/file-8c9b6504b5f5fa04a131a79f@2026-10-30';
+    const token = 'aB3dE5gH7jK9mN2pQ4rS6tV8xY0z+/=_';
+    const verdict = (content: string) => codes(evaluateTree(input({ files: [file('assets.lock.json', { content })] })));
+    expect(verdict(`"derived_from": "${id}"`)).not.toContain('secret');
+    expect(verdict(`"derived_from": "${id}", "key": "${token}"`)).toContain('secret');
+    expect(verdict(`"derived_from": "${id}", "key": "ghp_${'a'.repeat(36)}"`)).toContain('secret');
+    expect(verdict('"derived_from": "limezu-modern-interiors/file-8c9b6504b5f5fa04a131a79f"')).toContain('secret');
+    expect(verdict('"t99:x/aB3dE5gH7jK9mN2pQ4rS6tV8xY0zQwLu@v1"')).toContain('secret');
+  });
+  // Every decision inventory names review media by path (skills/gm-core/references/decision-inventory.md);
+  // joined by `/`, a path is one long high-entropy token, which blocked RestoreBound's publish.
+  it('judges file paths per segment, so review media paths pass but a token in or beside one does not', () => {
+    const media = 'assets-local/review/restorebound/c15-webkit/mash-battle-iphone13-390x844.png';
+    const token = 'aB3dE5gH7jK9mN2pQ4rS6tV8xY0zQwLu';
+    const verdict = (content: string) =>
+      codes(evaluateTree(input({ files: [file('docs/decisions.json', { content })] })));
+    expect(verdict(`      "media": "${media}",`)).not.toContain('secret');
+    expect(
+      verdict('| c15 | games/restorebound/docs/review/c15-webkit/mash-battle-iphone13-390x844.png |'),
+    ).not.toContain('secret');
+    expect(
+      verdict('Captured in games/restorebound/docs/review/c15-webkit/mash-battle-iphone13-390x844.png.'),
+    ).not.toContain('secret');
+    expect(verdict(`"media": "assets-local/review/restorebound/${token}/mash.png"`)).toContain('secret');
+    expect(verdict(`"media": "games/restorebound/${token}.png"`)).toContain('secret');
+    expect(verdict(`"media": "${media}", "key": "${token}"`)).toContain('secret');
+    expect(verdict(`"media": "${media}?sig=${token}"`)).toContain('secret');
+  });
   it('accepts scoped pnpm integrity hashes while still rejecting secrets', () => {
     const hash = createHash('sha512').update('package contents').digest('base64');
     const content = `  resolution: {integrity: sha512-${hash}}\n`;
@@ -491,6 +520,15 @@ describe('game folder rule', () => {
     const files = [file('packages/shared/ui.ts')];
     expect(codes(evaluateDiff(input({ files, gamePath })))).toEqual(['path']);
     expect(evaluateDiff(input({ files, gamePath, promotion: true }))).toEqual({ allowed: true, reasons: [] });
+  });
+
+  it("lets a standalone game edit its own repository's root but still refuses protected paths", () => {
+    const source = [file('src/game.ts'), file('package.json'), file('levels/one.json')];
+    expect(evaluateDiff(input({ files: source, gamePath: '' }))).toEqual({ allowed: true, reasons: [] });
+    const flagged = evaluateDiff(input({ files: [file('.github/workflows/ci.yml')], gamePath: '' })).reasons;
+    expect(flagged).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: 'path', path: '.github/workflows/ci.yml' })]),
+    );
   });
 
   it('leaves a change with no game folder to the repository-wide rules', () => {

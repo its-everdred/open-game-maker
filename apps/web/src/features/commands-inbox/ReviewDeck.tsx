@@ -1,3 +1,4 @@
+import { CheckedPlayLink } from './review-play-gate';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -135,11 +136,7 @@ export function ReviewDeck({
         }}
       >
         {sound.element}
-        {command.play_url ? (
-          <a className="review-deck-play tap-secondary" href={command.play_url}>
-            Play
-          </a>
-        ) : null}
+        {command.play_url ? <CheckedPlayLink gameId={gameId} url={command.play_url} /> : null}
         <div className="review-deck-stage">
           {card === undefined ? null : (
             <DeckCard

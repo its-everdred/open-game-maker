@@ -127,6 +127,7 @@ function AppChrome({ children }: { children: ReactNode }) {
   }
   const creatorPage =
     matchPath('/new', path) !== null ||
+    matchPath('/all/activity', path) !== null ||
     (matchPath('/g/:gameId', path) !== null && new URLSearchParams(location.search).get('mode') === 'edit') ||
     Boolean(
       matchPath('/game/:gameId/review/:commandId', path) ||
@@ -145,7 +146,7 @@ function AppChrome({ children }: { children: ReactNode }) {
   return (
     <div className={`app-chrome${gamePlay ? ' is-game-playing' : ''}`}>
       <StudioBackdrop />
-      <StudioLogo />
+      {!matchPath('/all/activity', path) && <StudioLogo />}
       <StudioMenu />
       <main>{children}</main>
       <Toasts />

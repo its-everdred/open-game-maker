@@ -343,3 +343,49 @@ it('registers a game in a private repository so its private-audience assets pass
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+describe('standalone game registration', () => {
+  const fork = {
+    ...body,
+    slug: 'fork',
+    repo: { owner: 'example', name: 'fork-repo', path: '' },
+    daemon: { port: 4021, checkoutPath: '/srv/fork-repo' },
+  };
+  const send = (app: Awaited<ReturnType<typeof seededApp>>['app'], payload: unknown) =>
+    app.request('/internal/operator/games', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-ogm-internal': INTERNAL_TOKEN },
+      body: JSON.stringify(payload),
+    });
+
+  it('registers a game whose source is the whole repository under an explicit slug', async () => {
+    const { app, deps } = await seededApp();
+    expect((await send(app, fork)).status).toBe(201);
+    const row = deps.db.select().from(schema.games).where(eq(schema.games.slug, 'fork')).get();
+    expect(row).toMatchObject({ githubRepo: 'fork-repo', githubPath: '' });
+    expect(deps.db.select().from(schema.gameDaemons).where(eq(schema.gameDaemons.slug, 'fork')).get()).toBeDefined();
+    // Re-running the same registration updates the game rather than refusing it.
+    expect((await send(app, { ...fork, title: 'Fork 2' })).status).toBe(200);
+  });
+
+  it('refuses a standalone game sharing a repository with any other game, either way round', async () => {
+    const { app } = await seededApp();
+    expect((await send(app, fork)).status).toBe(201);
+    const folder = { ...fork, slug: 'inner', repo: { ...fork.repo, path: 'games/inner' } };
+    expect((await send(app, folder)).status).toBe(409);
+    expect((await send(app, body)).status).toBe(201);
+    const root = { ...fork, slug: 'whole', repo: { ...body.repo, path: '' }, daemon: body.daemon };
+    expect((await send(app, root)).status).toBe(409);
+  });
+
+  it('refuses a root path without a valid slug', async () => {
+    const { app } = await seededApp();
+    const bad = await send(app, { ...fork, slug: 'Bad Slug' });
+    expect(bad.status).toBe(422);
+    expect(await bad.text()).toContain('game_slug_invalid');
+    const { call } = await seededApp();
+    const missing = await call(X.admin, 'POST', '/games/import', { ...fork, slug: undefined });
+    expect(missing.status).toBe(422);
+    expect(await missing.text()).toContain('game_slug_required');
+  });
+});

@@ -74,7 +74,10 @@ async function cachePlanHost(game: string): Promise<{ url: string; close(): Prom
   };
 }
 
-async function playFixture(via: 'dist' | 'url' | 'cache-plan', extra: { script?: string; probe?: 'feel' } = {}) {
+async function playFixture(
+  via: 'dist' | 'url' | 'cache-plan',
+  extra: { script?: string; probe?: 'feel'; baseline?: boolean; hostConfirm?: boolean } = {},
+) {
   expect(existsSync(runner)).toBe(true);
   const root = mkdtempSync(join(tmpdir(), 'gm-playtest-test-'));
   const game = join(root, 'game');
@@ -82,6 +85,12 @@ async function playFixture(via: 'dist' | 'url' | 'cache-plan', extra: { script?:
   let server: { url: string; close(): Promise<void> } | undefined;
   try {
     cpSync(fixture, game, { recursive: true });
+    if (extra.hostConfirm) {
+      const manifestPath = join(game, 'manifest.json');
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+      manifest.inputs = { actions: { confirm: 'button' } };
+      writeFileSync(manifestPath, JSON.stringify(manifest));
+    }
     const html = join(game, 'index.html');
     const source = readFileSync(html, 'utf8');
     const script = source.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1];
@@ -91,7 +100,10 @@ async function playFixture(via: 'dist' | 'url' | 'cache-plan', extra: { script?:
     if (!script.includes(ready)) throw new Error('bridge fixture ready message changed');
     // The shell keeps its loading layer over a game until it reports a first frame and the end of loading.
     const loaded = `${ready} send('load.frame', {}); send('load.done', { ms: 0, fetchedBytes: 0, cachedBytes: 0, fetchedFiles: 0, cachedFiles: 0, persisted: null });`;
-    const code = `${script.replace(ready, loaded)}\n${modes}\n${extra.script ?? ''}`;
+    const hostInput = extra.hostConfirm
+      ? "if (message.t === 'input.frame' && message.payload.actions.confirm) document.getElementById('good')?.click();"
+      : '';
+    const code = `${script.replace(ready, loaded).replace('fixture.messages.push(message);', `fixture.messages.push(message); ${hostInput}`)}\n${modes}\n${extra.script ?? ''}`;
     let src = 'fixture.js';
     if (via === 'cache-plan') {
       src = `/a/${createHash('sha256').update(code).digest('hex')}.js`;
@@ -111,12 +123,15 @@ async function playFixture(via: 'dist' | 'url' | 'cache-plan', extra: { script?:
     if (via === 'cache-plan') server = await cachePlanHost(game);
     const plan = {
       game: server ? { url: server.url } : { dist: game },
-      modes: [
-        { id: 'good', taps: ['Good'] },
-        { id: 'bad', taps: ['Bad'] },
-      ],
+      modes: extra.hostConfirm
+        ? [{ id: 'good', taps: ['host:confirm'] }]
+        : [
+            { id: 'good', taps: ['Good'] },
+            { id: 'bad', taps: ['Bad'] },
+          ],
       seconds: 1,
       seed: 1,
+      ...(extra.baseline ? { compareBaseline: true } : {}),
       keys: [{ key: 'Space', action: 'hardDrop', drop: true }],
       software: process.env.GM_VERIFY_SOFTWARE_GL === '1',
       board: true,
@@ -131,6 +146,12 @@ async function playFixture(via: 'dist' | 'url' | 'cache-plan', extra: { script?:
     rmSync(root, { recursive: true, force: true });
   }
 }
+
+it('presses the shell confirm control while playing a mode', async () => {
+  const { runs } = await playFixture('dist', { hostConfirm: true });
+  expect(runs[0]?.failures).toEqual([]);
+  expect(runs[0]?.unchecked.filter((line) => !line.startsWith('clip:'))).toEqual([]);
+}, 220_000);
 
 function expectVerdicts(runs: PlaytestRun[]) {
   expect(runs.map((run) => [run.mode, run.viewport])).toEqual([
@@ -153,6 +174,18 @@ it('fails only the broken mode, naming each defect, and leaves a still per mode'
   const { runs, stills } = await playFixture('dist');
   expectVerdicts(runs);
   expect(stills).toEqual([true, true]);
+}, 220_000);
+
+it('runs every mode beside the fixed-seed baseline and attaches candidate comparisons', async () => {
+  const { runs } = await playFixture('dist', { baseline: true });
+  expect(runs.map(({ mode, bot, seed }) => [mode, bot, seed])).toEqual([
+    ['good', 'candidate', 1],
+    ['good', 'baseline', 1],
+    ['bad', 'candidate', 1],
+    ['bad', 'baseline', 1],
+  ]);
+  expect(runs[0]?.baselineComparison).toEqual({ seed: 1, verdict: 'same', differences: [] });
+  expect(runs[2]?.baselineComparison?.verdict).toBe('same');
 }, 220_000);
 
 /* The post-publish run plays the hosted build (ogm-qa passes --url), not a local dist. */

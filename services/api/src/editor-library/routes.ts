@@ -1,10 +1,11 @@
+import { sharedCardIndex } from '../catalog/card-index-cache.js';
 import { readFile, stat } from 'node:fs/promises';
 import { extname } from 'node:path';
 
 import { Hono, type Context } from 'hono';
 import sharp from 'sharp';
 
-import { editorLibrary, loadIndex, packOf } from '@ogm/asset-cards';
+import { editorLibrary, packOf } from '@ogm/asset-cards';
 import { loadEnv } from '@ogm/config';
 import type { EditorLibrary } from '@ogm/contracts';
 
@@ -39,7 +40,7 @@ export function editorLibraryRoutes(assetsRoot?: string): Hono<ApiBindings> {
     const game = authorizedGame(c, 'game.edit');
     /* A game in a shared repository (Dusk Helm in open-games) has no daemon of its own slug. */
     const daemon = daemonRowForGame(c.get('deps').db, game.id);
-    if (!assetsRoot || !daemon || !game.githubPath) throw new HttpError(404, 'editor_library_unavailable');
+    if (!assetsRoot || !daemon || game.githubPath == null) throw new HttpError(404, 'editor_library_unavailable');
     /* One build per game per cache period: every thumbnail request reads it, so it must not reread the locks. */
     const key = game.id;
     const now = Date.now();
@@ -59,7 +60,7 @@ export function editorLibraryRoutes(assetsRoot?: string): Hono<ApiBindings> {
         } catch {
           throw new HttpError(404, 'editor_library_unavailable');
         }
-        return editorLibrary(await loadIndex(assetsRoot), source);
+        return editorLibrary(await sharedCardIndex(assetsRoot), source);
       })(),
     };
     cache.set(key, next);

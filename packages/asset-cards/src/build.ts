@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, rename, stat, unlink } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, stat, unlink, utimes } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join, relative } from 'node:path';
 import process from 'node:process';
@@ -6,12 +6,26 @@ import process from 'node:process';
 import { validateCard, type AssetCard } from '@ogm/contracts';
 
 import { readIndexJson, writeIndexJson } from './index-json.js';
+import {
+  buildInfo,
+  identityOf,
+  readBuildInfo,
+  restampIdIndex,
+  sameIdentity,
+  writeIdIndex,
+  type BuildInfo,
+  type Identity,
+} from './id-index.js';
+import { refreshIndex } from './index-refresh.js';
+import { captureStamps, type LibraryStamps } from './index-stamps.js';
+import { CARD_INDEX_VERSION, INDEX_PATH } from './index-constants.js';
+import { newerEquivalent } from './index-equivalent.js';
+import { lockIndex } from './index-lock.js';
 import { resolve } from './resolve.js';
 import { SoundSetCardSchema, type SoundSetCard } from './sound-set.js';
 import type { CardIndex, IndexError, ResolvedCard } from './types.js';
 
-export const INDEX_PATH = join('index', 'cards.index.json');
-export const CARD_INDEX_VERSION = 4;
+export { CARD_INDEX_VERSION, INDEX_PATH } from './index-constants.js';
 const TOPS = ['packs', 'inspiration', 'sets'];
 const INDEX_IGNORE = '.indexignore';
 const PACK_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -44,15 +58,19 @@ async function cardFilesFor(root: string, top: string, id: string): Promise<stri
 }
 
 /** Card files: `<top>/<id>/collection.card.json` and `<top>/<id>/cards/**\/*.card.json`; extracted trees are never walked. */
-export async function cardFiles(root: string): Promise<string[]> {
-  const files: string[] = [];
+export async function* cardFileGroups(root: string): AsyncGenerator<string[]> {
   for (const top of TOPS) {
     const ids = (await entries(join(root, top))).sort();
     for (let at = 0; at < ids.length; at += 32) {
       const groups = await Promise.all(ids.slice(at, at + 32).map((id) => cardFilesFor(root, top, id)));
-      for (const group of groups) files.push(...group);
+      for (const group of groups) yield group;
     }
   }
+}
+
+export async function cardFiles(root: string): Promise<string[]> {
+  const files: string[] = [];
+  for await (const group of cardFileGroups(root)) files.push(...group);
   return files;
 }
 
@@ -65,25 +83,49 @@ async function* readCardFiles(files: readonly string[]): AsyncGenerator<{ file: 
   }
 }
 
-async function buildFromFiles(root: string, files: readonly string[]): Promise<CardIndex> {
-  const errors: IndexError[] = [];
-  const valid: AssetCard[] = [];
-  const soundSets: SoundSetCard[] = [];
-  const roots = new WeakMap<AssetCard, string>();
+type Parsed = {
+  valid: AssetCard[];
+  soundSets: SoundSetCard[];
+  errors: IndexError[];
+  /** Pack key (`<top>/<id>`) and relative source path of each valid card. */
+  roots: WeakMap<AssetCard, string>;
+  sources: WeakMap<AssetCard, string>;
+  soundSetPacks: string[];
+};
+
+function packKey(path: string): string {
+  return path.split(/[\\/]/).slice(0, 2).join('/');
+}
+
+/** Parse and validate card files in order, without resolving them against their collections. */
+export async function parseCardFiles(root: string, files: readonly string[]): Promise<Parsed> {
+  const parsed: Parsed = {
+    valid: [],
+    soundSets: [],
+    errors: [],
+    roots: new WeakMap(),
+    sources: new WeakMap(),
+    soundSetPacks: [],
+  };
   for await (const { file, contents } of readCardFiles(files)) {
     const path = relative(root, file);
     let doc: unknown;
     try {
       doc = JSON.parse(contents);
     } catch (error) {
-      errors.push({ path, errors: [`unreadable JSON: ${error instanceof Error ? error.message : String(error)}`] });
+      parsed.errors.push({
+        path,
+        errors: [`unreadable JSON: ${error instanceof Error ? error.message : String(error)}`],
+      });
       continue;
     }
     if (typeof doc === 'object' && doc !== null && 'schema' in doc && doc.schema === 'ogm.sound-set-card/1.0') {
       const result = SoundSetCardSchema.safeParse(doc);
-      if (result.success) soundSets.push(result.data);
-      else
-        errors.push({
+      if (result.success) {
+        parsed.soundSets.push(result.data);
+        parsed.soundSetPacks.push(packKey(path));
+      } else
+        parsed.errors.push({
           path,
           errors: result.error.issues.map((issue) => `${issue.path.join('/') || '/'} ${issue.message}`),
         });
@@ -91,22 +133,58 @@ async function buildFromFiles(root: string, files: readonly string[]): Promise<C
     }
     const result = validateCard(doc);
     if (result.ok) {
-      valid.push(result.card);
-      roots.set(result.card, path.split(/[\\/]/).slice(0, 2).join('/'));
-    } else errors.push({ path, errors: result.errors });
+      parsed.valid.push(result.card);
+      parsed.roots.set(result.card, packKey(path));
+      parsed.sources.set(result.card, path);
+    } else parsed.errors.push({ path, errors: result.errors });
   }
+  return parsed;
+}
 
-  const { cards, collections, vocab } = await resolveIndexCards(valid, roots, errors);
-  return {
+/** Per-pack newest vocab and referenced collection ids, over valid cards (resolved or not). */
+export function packFacts(parsed: Parsed): BuildInfo['packs'] {
+  const packs: BuildInfo['packs'] = {};
+  const refs = new Map<string, Set<string>>();
+  for (const card of parsed.valid) {
+    const key = parsed.roots.get(card)!;
+    const pack = (packs[key] ??= { vocab: '', refs: [] });
+    if (card.vocab > pack.vocab) pack.vocab = card.vocab;
+    if (card.card_type === 'asset' && card.collection) {
+      if (!refs.has(key)) refs.set(key, new Set());
+      refs.get(key)!.add(card.collection);
+    }
+  }
+  for (const [key, ids] of refs) packs[key]!.refs = [...ids].sort();
+  return packs;
+}
+
+async function buildFromFiles(root: string, files: readonly string[], stamps?: LibraryStamps): Promise<CardIndex> {
+  const parsed = await parseCardFiles(root, files);
+  const { errors } = parsed;
+  const readErrors = errors.length;
+  const { cards, collections, vocab, resolved, failed } = await resolveIndexCards(parsed.valid, parsed.roots, errors);
+  const index: CardIndex = {
     version: CARD_INDEX_VERSION,
     built: new Date().toISOString(),
     vocab,
     cards,
     collections,
-    soundSets,
+    soundSets: parsed.soundSets,
     errors,
     inputs: files.map((file) => relative(root, file)),
   };
+  if (stamps)
+    buildInfo.set(index, {
+      stamps,
+      packs: packFacts(parsed),
+      paths: resolved.map((card) => parsed.sources.get(card)!),
+      errorPacks: [
+        ...errors.slice(0, readErrors).map((error) => packKey(error.path)),
+        ...failed.map((card) => parsed.roots.get(card)!),
+      ],
+      soundSetPacks: parsed.soundSetPacks,
+    });
+  return index;
 }
 
 /** Resolve validated cards in batches so a large rebuild does not monopolize the API. */
@@ -122,6 +200,9 @@ export async function resolveIndexCards(valid: AssetCard[], roots: WeakMap<Asset
 
   const cards: ResolvedCard[] = [];
   const collections: Record<string, ResolvedCard> = {};
+  /** The source card of each entry in `cards`, and of each resolve error appended to `errors`. */
+  const resolvedFrom: AssetCard[] = [];
+  const failed: AssetCard[] = [];
   for (const card of valid) {
     if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     let resolved: ResolvedCard;
@@ -129,17 +210,21 @@ export async function resolveIndexCards(valid: AssetCard[], roots: WeakMap<Asset
       resolved = { ...resolve(card, raw), library_root: roots.get(card) };
     } catch (error) {
       errors.push({ path: card.id, errors: [error instanceof Error ? error.message : String(error)] });
+      failed.push(card);
       continue;
     }
     cards.push(resolved);
+    resolvedFrom.push(card);
     if (card.card_type === 'collection') collections[card.id] = resolved;
   }
 
-  return { cards, collections, vocab };
+  return { cards, collections, vocab, resolved: resolvedFrom, failed };
 }
 
 export async function buildIndex(root: string): Promise<CardIndex> {
-  return buildFromFiles(root, await cardFiles(root));
+  // Stamped before listing, so a change made while the files are read shows as a changed pack next time.
+  const stamps = await captureStamps(root);
+  return buildFromFiles(root, await cardFiles(root), stamps);
 }
 
 /** Resolve only named packs, without reading or writing the library-wide index. Invalid/path-like ids are ignored. */
@@ -152,14 +237,42 @@ export async function buildPackIndex(root: string, packIds: readonly string[]): 
   return buildFromFiles(root, files);
 }
 
-export async function writeIndex(root: string, index: CardIndex): Promise<string> {
+/**
+ * Write the index atomically, then its sidecar when the index carries build facts. `sampledAt` backdates the file to
+ * when its inputs were sampled, so a card changed after that still reads as newer than the index.
+ */
+export async function writeIndex(
+  root: string,
+  index: CardIndex,
+  started?: number,
+  sampledAt?: number,
+): Promise<string> {
   const path = join(root, INDEX_PATH);
   const directory = join(root, 'index');
   const temporary = join(directory, `.cards.index.${process.pid}.${randomUUID()}.tmp`);
   await mkdir(directory, { recursive: true });
   try {
-    await writeIndexJson(temporary, index);
+    if (started !== undefined && (await newerEquivalent(path, temporary, index, started))) {
+      await unlink(temporary);
+      return path;
+    }
+    await unlink(temporary).catch(() => undefined);
+    const offsets = await writeIndexJson(temporary, index);
+    if (sampledAt !== undefined) await utimes(temporary, new Date(), new Date(sampledAt));
+    const written = await stat(temporary);
     await rename(temporary, path);
+    const info = buildInfo.get(index);
+    const published = await stat(path);
+    if (info && published.dev === written.dev && published.ino === written.ino) {
+      try {
+        await writeIdIndex(root, index, info, offsets, identityOf(published));
+      } catch (error) {
+        process.emitWarning(
+          `could not write the card ID index: ${error instanceof Error ? error.message : String(error)}`,
+          { code: 'OGM_ASSET_ID_INDEX_NOT_WRITTEN' },
+        );
+      }
+    }
   } catch (error) {
     await unlink(temporary).catch(() => undefined);
     throw error;
@@ -167,9 +280,25 @@ export async function writeIndex(root: string, index: CardIndex): Promise<string
   return path;
 }
 
-async function freshIndex(root: string): Promise<CardIndex | null> {
+type Examined = {
+  index: CardIndex;
+  identity: Identity;
+  /** Packs (`<top>/<id>`) whose files differ from the index; 'all' when it predates recorded inputs. */
+  changed: string[] | 'all';
+  /** Current card files by pack, in index order. */
+  groups: Array<[string, string[]]>;
+  /** Taken before the files were checked; the sidecar of an index built from them. */
+  stamps: LibraryStamps;
+  sampledAt: number;
+};
+
+/** Read the saved index and find which packs changed since it was written; null when it is missing or unusable. */
+async function examine(root: string): Promise<Examined | null> {
+  // Kernel file times lag the wall clock by up to a scheduler tick; the margin keeps an edit made while sampling newer.
+  const sampledAt = Date.now() - 100;
+  const stamps = await captureStamps(root);
   let index: CardIndex;
-  let built: number;
+  let identity: Identity;
   try {
     const path = join(root, INDEX_PATH);
     const before = await stat(path);
@@ -177,6 +306,7 @@ async function freshIndex(root: string): Promise<CardIndex | null> {
     const after = await stat(path);
     // An atomic index replacement during worker parsing must not make old data appear fresh.
     if (
+      before.dev !== after.dev ||
       before.ino !== after.ino ||
       before.size !== after.size ||
       before.mtimeMs !== after.mtimeMs ||
@@ -195,15 +325,18 @@ async function freshIndex(root: string): Promise<CardIndex | null> {
       return null;
     }
     index = parsed as CardIndex;
-    built = after.mtimeMs;
+    identity = identityOf(after);
   } catch {
     return null;
   }
+  const built = identity.mtimeMs;
+  const changed = new Set<string>();
   for (const top of TOPS) {
     const ids = await entries(join(root, top));
     for (let at = 0; at < ids.length; at += 32) {
+      const batch = ids.slice(at, at + 32);
       const timestamps = await Promise.all(
-        ids.slice(at, at + 32).map(async (id) => {
+        batch.map(async (id) => {
           try {
             return (await stat(join(root, top, id, 'cards'))).mtimeMs;
           } catch {
@@ -211,23 +344,47 @@ async function freshIndex(root: string): Promise<CardIndex | null> {
           }
         }),
       );
-      if (timestamps.some((mtime) => mtime > built)) return null;
+      batch.forEach((id, position) => timestamps[position]! > built && changed.add(`${top}/${id}`));
     }
   }
-  const files = await cardFiles(root);
-  const paths = files.map((file) => relative(root, file));
+  const groups: Examined['groups'] = [];
+  for await (const group of cardFileGroups(root))
+    if (group.length) groups.push([packKey(relative(root, group[0]!)), group]);
   // A count alone cannot prove that an older cache describes the same files.
-  if (!index.inputs) return null;
-  if (
-    index.inputs &&
-    (paths.length !== index.inputs.length || paths.some((path, position) => path !== index.inputs![position]))
-  )
-    return null;
-  for (let at = 0; at < files.length; at += 32) {
-    const timestamps = await Promise.all(files.slice(at, at + 32).map(async (file) => (await stat(file)).mtimeMs));
-    if (timestamps.some((mtime) => mtime > built)) return null;
+  if (!index.inputs) return { index, identity, changed: 'all', groups, stamps, sampledAt };
+  const previous = new Map<string, string[]>();
+  for (const path of index.inputs) {
+    const key = packKey(path);
+    if (!previous.has(key)) previous.set(key, []);
+    previous.get(key)!.push(path);
   }
-  return index;
+  const current = new Map(groups.map(([key, files]) => [key, files.map((file) => relative(root, file))]));
+  for (const key of new Set([...previous.keys(), ...current.keys()])) {
+    const was = previous.get(key) ?? [];
+    const now = current.get(key) ?? [];
+    if (was.length !== now.length || was.some((path, position) => path !== now[position])) changed.add(key);
+  }
+  // Input order is part of the index (duplicate ids resolve to the last card), so packs must also appear in order.
+  const kept = (from: Map<string, string[]>, other: Map<string, string[]>) =>
+    [...from.keys()].filter((key) => other.has(key)).join('\n');
+  if (kept(previous, current) !== kept(current, previous))
+    return { index, identity, changed: 'all', groups, stamps, sampledAt };
+  for (const [key, files] of groups) {
+    if (changed.has(key)) continue;
+    for (let at = 0; at < files.length; at += 32) {
+      const timestamps = await Promise.all(files.slice(at, at + 32).map(async (file) => (await stat(file)).mtimeMs));
+      if (timestamps.some((mtime) => mtime > built)) {
+        changed.add(key);
+        break;
+      }
+    }
+  }
+  return { index, identity, changed: [...changed], groups, stamps, sampledAt };
+}
+
+async function freshIndex(root: string): Promise<CardIndex | null> {
+  const examined = await examine(root);
+  return examined && examined.changed.length === 0 ? examined.index : null;
 }
 
 /** True when the index is missing, uses an older cache format, is malformed, or any card file is newer. */
@@ -235,18 +392,45 @@ export async function isStale(root: string): Promise<boolean> {
   return (await freshIndex(root)) === null;
 }
 
-/** Read the index, rebuilding it when missing or stale; read-only workers use the fresh in-memory result. */
+/**
+ * Read the index, refreshing it when missing or stale: only the packs that changed are re-read when the previous
+ * index's sidecar allows it, otherwise the whole library is rebuilt. Read-only workers use the in-memory result.
+ */
 export async function loadIndex(root: string): Promise<CardIndex> {
-  const current = await freshIndex(root);
-  if (current) return current;
-  const index = await buildIndex(root);
-  try {
-    await writeIndex(root, index);
-  } catch (error) {
-    process.emitWarning(
-      `asset card index is stale and could not be written; using a fresh in-memory index (${error instanceof Error ? error.message : String(error)})`,
-      { code: 'OGM_ASSET_INDEX_READ_ONLY' },
-    );
+  const seen = await examine(root);
+  if (seen && seen.changed.length === 0) {
+    // Every file was just checked, so the stamps taken before that check are safe for the fast readers.
+    await restampIdIndex(root, seen.identity, seen.stamps);
+    return seen.index;
   }
-  return index;
+  const release = await lockIndex(root);
+  try {
+    let base = seen;
+    if (release) {
+      // Another process may have refreshed the index while this one waited for the lock.
+      const now = await stat(join(root, INDEX_PATH)).catch(() => undefined);
+      if (!base || !now || !sameIdentity(identityOf(now), base.identity)) {
+        base = await examine(root);
+        if (base && base.changed.length === 0) return base.index;
+      }
+    }
+    const started = Date.now();
+    const info = base && base.changed !== 'all' ? readBuildInfo(root, base.identity) : undefined;
+    const refreshed =
+      base && info && base.changed !== 'all'
+        ? await refreshIndex(root, base.index, info, base.groups, base.changed, base.stamps)
+        : undefined;
+    const index = refreshed ?? (await buildIndex(root));
+    try {
+      await writeIndex(root, index, started, refreshed ? base!.sampledAt : undefined);
+    } catch (error) {
+      process.emitWarning(
+        `asset card index is stale and could not be written; using a fresh in-memory index (${error instanceof Error ? error.message : String(error)})`,
+        { code: 'OGM_ASSET_INDEX_READ_ONLY' },
+      );
+    }
+    return index;
+  } finally {
+    release?.();
+  }
 }

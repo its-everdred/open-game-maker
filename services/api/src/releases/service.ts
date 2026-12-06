@@ -513,6 +513,15 @@ export function addChangeNote(
   return { jobId: input.jobId, kind: input.kind, text: input.text };
 }
 
+export function getBuild(deps: AppDeps, gameId: string, buildId: string): Build | undefined {
+  const row = deps.db
+    .select()
+    .from(schema.builds)
+    .where(and(eq(schema.builds.gameId, gameId), eq(schema.builds.id, buildId)))
+    .get();
+  return row ? buildResponse(row) : undefined;
+}
+
 export function listBuilds(deps: AppDeps, gameId: string): Build[] {
   return deps.db
     .select()

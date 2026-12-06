@@ -24,7 +24,7 @@ import { deleteQaNewGame, listNewQaGames, newGameQaReport } from './unprovisione
 export const prefix = '/internal/qa';
 
 const RUN = /^[a-z0-9-]{1,40}$/u;
-const SessionBody = z.object({ email: z.string().email() }).strict();
+const SessionBody = z.object({ email: z.string().email(), provisionOnly: z.boolean().optional() }).strict();
 const HealthSessionBody = z
   .object({ email: z.string().email(), role: z.enum(['qa', 'player', 'family']), gameId: z.string().optional() })
   .strict();
@@ -181,8 +181,17 @@ export default new Hono<ApiBindings>()
       email: body.email,
       maintainers: parseEmailList(auth.env.OGM_MAINTAINER_EMAILS),
     });
-    const session = await mintQaSession(auth.auth, state.userId);
     c.header('cache-control', 'no-store');
+    if (body.provisionOnly) {
+      const context = await auth.auth.$context;
+      return c.json({
+        userId: state.userId,
+        email: state.email,
+        gameId: state.gameId,
+        cookieName: context.authCookies.sessionToken.name,
+      });
+    }
+    const session = await mintQaSession(auth.auth, state.userId);
     return c.json({ userId: state.userId, email: state.email, gameId: state.gameId, ...session });
   })
   .post('/health-session', async (c) => {

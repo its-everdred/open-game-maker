@@ -109,6 +109,13 @@ describe('style-families.json', () => {
     expect(familyFor('kenney-music-loops')).toBeUndefined();
   });
 
+  it('groups the Tiny Swords companion packs in one pixel-art set', () => {
+    for (const id of ['pixelfrog-tiny-swords', 'pixelfrog-tiny-swords-enemy']) {
+      expect(familyFor(id)).toBe('pixel-art');
+      expect(setFor(id)?.id).toBe('pixelfrog-tiny-swords');
+    }
+  });
+
   it('groups compatible packs into trait-defined sets instead of vendor catalogues', () => {
     const kaykit = setFor('kaykit-adventurers');
     expect(kaykit).toMatchObject({
@@ -151,7 +158,7 @@ describe('style-families.json', () => {
     expect(
       setFor('limezu-modern-farm')?.packs.find((pack) => pack.id === 'limezu-modern-farm')?.compatible_with,
     ).toEqual(['limezu-modern-interiors', 'limezu-modern-exteriors', 'limezu-modern-user-interface']);
-    expect(loadFamilies().flatMap((f) => f.sets)).toHaveLength(13);
+    expect(loadFamilies().flatMap((f) => f.sets)).toHaveLength(14);
   });
 
   it('registers every imported SmallScaleInt pack in one measured isometric set', () => {
@@ -160,6 +167,7 @@ describe('style-families.json', () => {
       .sets.find((candidate) => candidate.id === 'smallscaleint');
     expect(set?.packs.map((pack) => pack.id).sort()).toEqual(SMALLSCALEINT_PACKS);
     expect(set?.picker_families).toEqual(['pixel-art']);
+    expect(set?.showcase_pack).toBe('smallscaleint-fantasy-tileset-2d-isometric');
     expect(set?.traits).toMatchObject({ perspective: 'isometric 2:1' });
     expect(set?.previews).toEqual({
       specimen: 'sets/smallscaleint/specimen.png',

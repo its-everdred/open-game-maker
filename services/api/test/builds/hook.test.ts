@@ -309,7 +309,7 @@ describe('before_remove hook to a playable build', () => {
       const record = deps.sqlite
         .prepare('SELECT result, publish_result, build_id FROM publish_checks WHERE git_sha = ?')
         .get(sha);
-      expect(record).toEqual({ result: 'passed', publish_result: 'skipped', build_id: buildId });
+      expect(record).toEqual({ result: 'passed', publish_result: 'skipped_private', build_id: buildId });
 
       const host = await gamesHost(deps.config.gamesRoot);
       try {

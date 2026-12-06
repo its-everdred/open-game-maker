@@ -92,7 +92,7 @@ test('switching apps mid-game pauses it, and only Resume starts it again', async
 
   await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Resume' }).click({ force: true });
   await expect.poll(async () => (await sdkState(page))?.counter ?? 0).toBeGreaterThan(left.counter);
-  expect(await frame.evaluate(() => (window as Window & { __menuResumes: number }).__menuResumes)).toBe(0);
+  expect(await frame.evaluate(() => (window as Window & { __menuResumes: number }).__menuResumes)).toBe(1);
 });
 
 test('a game requests the host pause menu and resumes from it', async ({ page }) => {

@@ -30,7 +30,7 @@ const catalog = [
           {
             id: 'smallscaleint-knight',
             name: 'Knight',
-            thumbnailUrl: '/knight.webp',
+            thumbnailId: `sha256:${'a'.repeat(64)}`,
             aiGenerated: false,
             compatibleWith: [],
             cameras: ['isometric'],
@@ -45,7 +45,7 @@ const catalog = [
 type CatalogPackFixture = {
   id: string;
   name: string;
-  thumbnailUrl: string | null;
+  thumbnailId: string | null;
   aiGenerated: boolean;
   cameras?: string[];
   settings?: string[];
@@ -110,13 +110,6 @@ afterEach(() => {
   Reflect.deleteProperty(window.navigator, 'vibrate');
 });
 
-async function openCameraStep() {
-  renderScreen('/new?step=family');
-  fireEvent.click(await screen.findByRole('button', { name: 'Isometric' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Select SmallScaleInt' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-}
-
 function renderScreen(entry = '/new?step=genre') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -153,7 +146,7 @@ describe('NewGameScreen', () => {
       screen.getByRole('button', { name: 'Back' }),
     );
     expect(container.querySelector('.new-game-head > h1')).toHaveTextContent('Genre');
-    expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 10');
+    expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 9');
     expect(screen.queryByText(/Create your game|Game setup|Choose a template/)).toBeNull();
   });
 
@@ -241,20 +234,16 @@ describe('NewGameScreen', () => {
     const family = await screen.findByRole('button', { name: 'Isometric' }, { timeout: 5000 });
     expect(screen.queryByText('SmallScaleInt')).not.toBeInTheDocument();
     fireEvent.click(family);
-    expect(screen.getByRole('img', { name: 'SmallScaleInt preview' })).toHaveAttribute('src', '/knight.webp');
+    expect(screen.getByRole('img', { name: 'SmallScaleInt preview' })).toHaveAttribute(
+      'src',
+      `/blobs/sha256/${'a'.repeat(64)}`,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Select SmallScaleInt' }));
     fireEvent.click(button('Next'));
-    expect(screen.getByRole('heading', { name: 'Camera' })).toBeVisible();
-    expect(button('Isometric')).toBeEnabled();
-    expect(button('Isometric').querySelector('img')).toHaveAttribute('src', '/knight.webp');
-    expect(button('Top-down')).toBeDisabled();
-    expect(button('Third person')).toBeDisabled();
-    expect(button('First person')).toBeDisabled();
-    expect(button('Side view')).toBeDisabled();
-    fireEvent.click(button('Isometric'));
-    fireEvent.click(button('Next'));
+    expect(screen.getByRole('heading', { name: 'World' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Camera' })).not.toBeInTheDocument();
     expect(button('Fantasy')).toBeEnabled();
-    expect(button('Fantasy').querySelector('img')).toHaveAttribute('src', '/knight.webp');
+    expect(button('Fantasy').querySelector('img')).toHaveAttribute('src', `/blobs/sha256/${'a'.repeat(64)}`);
     expect(button('Sci-fi')).toBeDisabled();
     expect(button('Western')).toBeDisabled();
     fireEvent.click(button('Fantasy'));
@@ -272,107 +261,22 @@ describe('NewGameScreen', () => {
     expect(await screen.findByRole('heading', { name: 'Talk it through' })).toBeVisible();
   });
 
-  it("offers the cameras and settings the look's packs declare", async () => {
+  it('offers worlds from the selected style without asking for a camera', async () => {
     withLowPoly([
+      { id: 'keep', name: 'Keep', thumbnailId: null, aiGenerated: false, cameras: ['side'], settings: ['castle'] },
       {
-        id: 'keep',
-        name: 'Keep',
-        thumbnailUrl: null,
+        id: 'station',
+        name: 'Station',
+        thumbnailId: null,
         aiGenerated: false,
-        cameras: ['isometric', 'side'],
-        settings: ['castle'],
+        cameras: ['isometric'],
+        settings: ['sci-fi'],
       },
     ]);
     await openLook('Low poly', 'Low poly');
-    expect(button('Side view')).toBeEnabled();
-    expect(button('Top-down')).toBeDisabled();
-    fireEvent.click(button('Side view'));
-    fireEvent.click(button('Next'));
-    expect(button('Fantasy')).toBeEnabled();
-    expect(button('Sci-fi')).toBeDisabled();
-  });
-
-  it('keeps SmallScaleInt isometric even when its packs name other cameras', async () => {
-    // Its sprites are drawn isometric; Kevin: "smallscale only worked with isometric due to sprites".
-    const knight = catalog[0]!.sets[0]!.packs[0]!;
-    catalogResponse = [
-      {
-        ...catalog[0]!,
-        sets: [{ ...catalog[0]!.sets[0]!, packs: [{ ...knight, cameras: ['isometric', 'side'] }] }],
-      },
-    ];
-    await openCameraStep();
-    expect(button('Isometric')).toBeEnabled();
-    expect(button('Side view')).toBeDisabled();
-  });
-
-  it("falls back to the look's views when its packs declare no cameras", async () => {
-    withLowPoly([{ id: 'keep', name: 'Keep', thumbnailUrl: null, aiGenerated: false }]);
-    await openLook('Low poly', 'Low poly');
-    expect(button('Third person')).toBeEnabled();
-    expect(button('First person')).toBeEnabled();
-    expect(button('Isometric')).toBeDisabled();
-    fireEvent.click(button('Third person'));
-    fireEvent.click(button('Next'));
-    expect(button('Sci-fi')).toBeEnabled();
-  });
-
-  it('never locks every camera when packs carry an empty camera list', async () => {
-    withLowPoly([{ id: 'keep', name: 'Keep', thumbnailUrl: null, aiGenerated: false, cameras: [] }]);
-    await openLook('Low poly', 'Low poly');
-    expect(button('Third person')).toBeEnabled();
-  });
-
-  it("counts a pack that names no camera toward every camera's worlds", async () => {
-    withLowPoly([
-      { id: 'keep', name: 'Keep', thumbnailUrl: null, aiGenerated: false, cameras: ['side'], settings: ['castle'] },
-      { id: 'station', name: 'Station', thumbnailUrl: null, aiGenerated: false, settings: ['sci-fi'] },
-    ]);
-    await openLook('Low poly', 'Low poly');
-    fireEvent.click(button('Side view'));
-    fireEvent.click(button('Next'));
+    expect(screen.getByRole('heading', { name: 'World' })).toBeVisible();
     expect(button('Fantasy')).toBeEnabled();
     expect(button('Sci-fi')).toBeEnabled();
-    expect(button('Modern')).toBeDisabled();
-    fireEvent.click(button('Fantasy'));
-    fireEvent.click(button('Sci-fi'));
-    expect(button('Fantasy')).toHaveAttribute('aria-pressed', 'true');
-    expect(button('Sci-fi')).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('clears the camera and world when the look changes', async () => {
-    withLowPoly([{ id: 'keep', name: 'Keep', thumbnailUrl: null, aiGenerated: false }], ['iso', 'follow']);
-    await openCameraStep();
-    fireEvent.click(button('Isometric'));
-    fireEvent.click(button('Next'));
-    fireEvent.click(button('Fantasy'));
-    fireEvent.click(button('Back'));
-    fireEvent.click(button('Back'));
-    fireEvent.click(await screen.findByRole('button', { name: 'Low poly' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Select Low poly' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    expect(button('Isometric')).toHaveAttribute('aria-pressed', 'false');
-    expect(button('Skip')).toBeDisabled();
-  });
-
-  it('lets a creator change their camera selection', () => {
-    renderScreen('/new?step=view');
-    expect(button('Skip')).toBeDisabled();
-    fireEvent.click(button('Isometric'));
-    fireEvent.click(button('Top-down'));
-    expect(button('Top-down')).toHaveAttribute('aria-pressed', 'true');
-    expect(button('Isometric')).toHaveAttribute('aria-pressed', 'false');
-  });
-
-  it('clears settings when the camera changes', () => {
-    renderScreen('/new?step=view');
-    fireEvent.click(button('Isometric'));
-    fireEvent.click(button('Next'));
-    fireEvent.click(button('Fantasy'));
-    fireEvent.click(button('Back'));
-    fireEvent.click(button('Top-down'));
-    fireEvent.click(button('Next'));
-    expect(button('Fantasy')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('leads the Art step with tabletop styles once Tabletop is the genre', async () => {
@@ -381,7 +285,15 @@ describe('NewGameScreen', () => {
       id: 'chunky-low-poly',
       label: 'Chunky low poly',
       sets: [],
-      packs: [{ id: 'dice', name: 'Dice', thumbnailUrl: '/dice.webp', aiGenerated: false, tags: ['use:tabletop'] }],
+      packs: [
+        {
+          id: 'dice',
+          name: 'Dice',
+          thumbnailId: `sha256:${'b'.repeat(64)}`,
+          aiGenerated: false,
+          tags: ['use:tabletop'],
+        },
+      ],
     };
     vi.stubGlobal(
       'fetch',
@@ -593,11 +505,11 @@ describe('NewGameScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select Chiptune · Playful' }));
 
     fireEvent.click(button('Next'));
-    expect(await screen.findByRole('heading', { name: 'Camera' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'World' })).toBeVisible();
   });
 
   it('skips the sound step when no audio style has a montage', async () => {
     renderScreen('/new?step=sound');
-    expect(await screen.findByRole('heading', { name: 'Camera' }, { timeout: 10_000 })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'World' }, { timeout: 10_000 })).toBeVisible();
   });
 });

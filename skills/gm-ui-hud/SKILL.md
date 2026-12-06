@@ -24,6 +24,8 @@ gameplay calls, so the same model drives the screen, tests, and spectators. Keep
 ## Layout
 
 Follow [image distortion guidance](references/image-distortion.md) for UI art and canvas sprites: 9-slice or a new asset at the slot's ratio, never a stretch. Before a new UI kit, panel or screen style, run `gm context`: extend the game's approved kit, never start a second one.
+For fixed-resolution pixel-art canvases, use `fitIntegerPixels` from `@gm/sdk` inside a dedicated sized container. Render at the callback’s integer device-pixel scale and redraw after backing-store changes; dispose the handle on unmount. Verify the resulting scale at each viewport.
+
 Read the `Viewport` from `HostApi.viewport.current()` on the `host` that `mount` receives, and follow
 `HostApi.viewport.onChange`; it carries size, `dpr`, orientation, and `safe` insets. Keep every HUD element inside the
 safe insets. Lay out against the manifest's `presentation.minLogical` reference size and scale uniformly from it;
@@ -81,6 +83,7 @@ declared input. Build menus with `createMenu` (gm-input's Menus).
 
 ## Verify
 
+- For a screen with an approved design source, mark its artboard elements with unique `data-part` names. Register `reportParts` from `@gm/sdk` while the screen is mounted; return each matching part's current `{x, y, w, h}` in game-frame CSS pixels, projecting Three.js objects into that frame. Dispose the registration on unmount. A pause menu the game opens with `host.pause` is the host's, not the game's: record `"host": "pause"` on that screen in `review/decisions.json` instead of reporting parts. The artboard must mark its copy of the host layer (menu button, back button, touch pads) with `data-host`, on each element or a wrapper, and name its fixed width in its viewport meta (`width=390`) so other sizes report as not-designed; record `settleMs` on a screen designed after a countdown or deal. Run `gm design parity` for the screen and fix every failing part and image score before review.
 - Title: `gm run --viewport both --frames 0,2,5`. Its stills come from a fresh run; inputs do not reach them.
 - Play, won, and lost: write one input script that reaches each, then `gm test --inputs won.json --ticks 900`
   replays it and saves `hud.png` on the phone viewport at that tick. Choose ticks past the script's last step.
@@ -93,8 +96,8 @@ declared input. Build menus with `createMenu` (gm-input's Menus).
   size and contrast) and `gm check controls` (no game-drawn controller).
 
 Look at every still: no clipped text, nothing under a notch, the centre clear, and the reserved corners empty.
-`gm run` and `gm test` stills show the game alone, so an empty corner is the check; the shell stills show the host's
-buttons over it. Then follow gm-verify for the phone clip.
+`gm run` and `gm test` stills show the game alone, so an empty corner is the check. Host stills are off: after publish,
+capture prod's buttons with `gm qa play-check`; on exit 75 twice, post the Play link and design image. Then gm-verify.
 
 On the hosted build, the gm-qa journey `games/<name>/qa/journeys/hud-clear.json` reaches title, play, and a round end on
 a phone with the on-screen buttons showing, and asks at each step whether a button covers the HUD, the player, or a goal
@@ -114,4 +117,4 @@ For the layout and type of menus, HUD and the title, won and lost screens, open
 the one-accent rule and the app's prototype palette tokens win over their suggestions, and neither touches the host's HUD.
 
 ## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm check controls`, `gm check images`, `gm context`, `gm look shell`, `gm run`, `gm test`.
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm check controls`, `gm check images`, `gm context`, `gm look shell`, `gm qa play-check`, `gm run`, `gm test`.

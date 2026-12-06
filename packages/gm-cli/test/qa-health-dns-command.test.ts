@@ -8,6 +8,7 @@ import { command } from '../src/commands/qa/health-check.js';
 const mocks = vi.hoisted(() => ({ launch: vi.fn(), resolve: vi.fn(), release: vi.fn() }));
 vi.mock('../src/qa-health-dns.js', () => ({ healthChromiumDns: mocks.resolve }));
 vi.mock('@ogm/gm-verify', () => ({
+  pageExceededMemory: async () => false,
   acquireSlot: async () => ({ release: mocks.release }),
   launch: mocks.launch,
 }));

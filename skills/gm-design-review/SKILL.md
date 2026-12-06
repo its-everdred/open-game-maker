@@ -53,6 +53,7 @@ system carries his verdict back to you. A Command is the transport: how to raise
   `gm decide` topics follow the same rule.
 - **A one-line caption per option** saying what it decides, and a recommendation with its reason. One decision per
   Command, or one multi-question Command when the creator judges each option separately.
+- **WebKit is the Play gate:** run `gm qa review-play <exact-play-url> --storage-state <qa-state> --json` for 60 seconds at 390×844, 3× and touch. A missing or failing WebKit result is not a Play pass; Chromium is supplemental.
 - **No gameplay question without a working Play link** straight into the slice (Kevin, 2026-12-02: "'playable once
   prototype lands' means i can't weigh in on this"). Declare the slice in the game's `scenarios` (named start state,
   fixed seed, no title or menus).
