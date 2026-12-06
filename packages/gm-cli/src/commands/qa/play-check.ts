@@ -33,7 +33,14 @@ import { readEnvFile } from '../publish/index.js';
 import { ACCESS_RETRY_MS, AccessUnavailableError, operatorArtifactUrl } from '../../qa-artifact-access.js';
 import { tapGameStep } from '../../qa-tap-path.js';
 import { boundedResume, BrowserStoppedError } from '../../qa-resume-check.js';
-import { classifyPlayFrameRate, samplePlayFrames } from '../../qa-play-frame-rate.js';
+import {
+  classifyPlayFrameRate,
+  FRAME_BUDGET_MS,
+  RENDERER_STARVED,
+  rendererStarvedLine,
+  samplePlayFrames,
+  waitForFrameBudget,
+} from '../../qa-play-frame-rate.js';
 
 type Page = Awaited<ReturnType<Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launchWebkit']>>['newPage']>>;
 /* Blobs reports its first frame about 50 s in on the host under load; leave room before calling a boot failed. */
@@ -226,9 +233,12 @@ async function runViewport(
       safeObservation,
       safeErrors.filter((error) => error.startsWith('pageerror:')),
     );
-    const hostFailure = verdict.failures.length
-      ? classifyPlayFrameRate(frameCount, frameCheckFailed, definitivePlayFailure(observation, safeErrors))
-      : undefined;
+    const definitive = definitivePlayFailure(observation, safeErrors);
+    const hostFailure = !verdict.failures.length
+      ? undefined
+      : observation.stopped?.startsWith(RENDERER_STARVED) && !definitive
+        ? observation.stopped
+        : classifyPlayFrameRate(frameCount, frameCheckFailed, definitive);
     if (hostFailure) verdict.failures = [hostFailure];
     verdict.failures = verdict.failures.map((line) =>
       hostFailure || line.startsWith('the check stopped:') ? line : `game/shell problem: ${line}`,
@@ -461,9 +471,17 @@ async function runViewport(
     if (observation.bridgeState === 'ready' && frameAt !== undefined) {
       observation.bootMs = frameAt - opened;
       const game = page.frameLocator('.game-frame iframe');
+      /* A tap waits for consecutive frames; with none to wait for, the renderer is starved, not the game (#2124). */
+      const starved = async () => {
+        const limit = left(20_000);
+        const budget = await page.evaluate(waitForFrameBudget, [limit, FRAME_BUDGET_MS] as [number, number]);
+        return budget.met ? undefined : rendererStarvedLine(budget.gaps, limit);
+      };
       for (const text of observation.tapPath) {
         progress(`tap ${text}`);
         try {
+          /* Let a slow renderer settle first; only a tap that then times out is judged on the frame budget. */
+          await starved();
           await tapGameStep(page, game, text, left(30_000 * factor));
           await page.waitForTimeout(1_200);
         } catch (error) {
@@ -471,8 +489,12 @@ async function runViewport(
             if (Date.now() >= deadline - 1_000)
               observation.stopped = 'inconclusive: wall-time budget expired while waiting for a tap';
             else if (error instanceof Error && error.name === 'TimeoutError') {
-              observation.tapFailed = text;
-              observation.tapError = tapErrorTail(error.message);
+              const starvedLine = await starved().catch(() => undefined);
+              if (starvedLine) observation.stopped ??= starvedLine;
+              else {
+                observation.tapFailed = text;
+                observation.tapError = tapErrorTail(error.message);
+              }
             } else
               observation.stopped = `check/host problem: tap failed: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`;
           }
