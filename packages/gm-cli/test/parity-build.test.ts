@@ -199,7 +199,7 @@ function alive(pid: number): boolean {
 
 /** Start a slow build (its process runs `trap` first), SIGTERM the run mid-build, and check nothing is left. */
 async function killMidBuild(prefix: string, trap: string) {
-  const { root, dist, head } = fixture(prefix);
+  const { root, dist } = fixture(prefix);
   const scratch = mkdtempSync(join(tmpdir(), 'parity-scratch-'));
   const started = join(root, 'started.txt');
   writeFileSync(
