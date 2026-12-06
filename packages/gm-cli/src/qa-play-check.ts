@@ -63,6 +63,13 @@ export type ReplayVerification =
 export const BLANK_STDDEV = 4;
 /** One input must change this much more of the frame than the same wait without input. */
 export const MIN_INPUT_CHANGE = 0.02;
+/**
+ * Below this idle change the frame stood still, so any change the input then makes is the input's: a puzzle piece
+ * shifting one column is about 2% of a phone frame and less in landscape (#2131).
+ */
+export const STILL_IDLE_CHANGE = 0.001;
+/** What one input must change of a still frame: well above sprite noise, below one small piece moving. */
+export const MIN_STILL_INPUT_CHANGE = 0.005;
 /** An idle change at or above this is a transition still in progress (a loading screen giving way to the game). */
 export const SETTLED_CHANGE = 0.25;
 
@@ -220,7 +227,9 @@ export function judgePlay(observation: PlayObservation, errors: readonly string[
     failures.push(`the game frame is blank (luminance spread ${observation.frameStddev.toFixed(1)})`);
   if (observation.inputChange !== null && observation.idleChange !== null) {
     const measured = `idle ${share(observation.idleChange)}, input ${share(observation.inputChange)}`;
-    const moved = observation.inputChange - observation.idleChange >= MIN_INPUT_CHANGE;
+    const moved =
+      observation.inputChange - observation.idleChange >= MIN_INPUT_CHANGE ||
+      (observation.idleChange < STILL_IDLE_CHANGE && observation.inputChange >= MIN_STILL_INPUT_CHANGE);
     // Without a host stick or a move key the swipe is a guess at the game's controls: a still frame is not proof it broke.
     if (!moved && observation.input === 'swipe' && !observation.expectsStick)
       unchecked.push(`no host stick or move key to try, and a swipe changed nothing (${measured})`);

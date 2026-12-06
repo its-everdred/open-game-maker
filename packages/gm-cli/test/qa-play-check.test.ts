@@ -197,12 +197,21 @@ describe('qa play-check verdict', () => {
       failures: [],
       unchecked: ['no host stick or move key to try, and a swipe changed nothing (idle 0%, input 0%)'],
     });
-    expect(judgePlay(played({ input: 'stick', idleChange: 0, inputChange: 0.011 })).failures).toEqual([
-      'one stick did not change the frame (idle 0%, input 1%)',
+    expect(judgePlay(played({ input: 'stick', idleChange: 0, inputChange: 0.004 })).failures).toEqual([
+      'one stick did not change the frame (idle 0%, input 0%)',
     ]);
     // The host should have drawn this game's stick; falling back to a swipe means the stick is gone, so it fails.
     expect(judgePlay(played({ input: 'swipe', idleChange: 0, inputChange: 0 })).failures).toEqual([
       'one swipe did not change the frame (idle 0%, input 0%)',
+    ]);
+  });
+
+  // #2131: Blobs' board stands still between drops; one key shifts its two-blob piece a column, 1.9% of the frame.
+  it('passes a small move of a still frame, but still wants the full margin over a frame that moves by itself', () => {
+    expect(judgePlay(played({ input: 'key', idleChange: 0.0004, inputChange: 0.0189 })).failures).toEqual([]);
+    expect(judgePlay(played({ input: 'key', idleChange: 0, inputChange: 0.006 })).failures).toEqual([]);
+    expect(judgePlay(played({ input: 'key', idleChange: 0.002, inputChange: 0.0189 })).failures).toEqual([
+      'one key did not change the frame (idle 0%, input 2%)',
     ]);
   });
 

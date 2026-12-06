@@ -35,6 +35,7 @@ import { tapGameStep } from '../../qa-tap-path.js';
 import { boundedResume, BrowserStoppedError } from '../../qa-resume-check.js';
 import {
   classifyPlayFrameRate,
+  disableBackdropFilter,
   FRAME_BUDGET_MS,
   RENDERER_STARVED,
   rendererStarvedLine,
@@ -251,6 +252,7 @@ async function runViewport(
           buildId,
           browser: 'webkit',
           deviceScaleFactor: 1,
+          backdropFilter: 'off',
           ...(frameCount === undefined ? {} : { frameCount }),
           hasTouch: true,
           ...(typeof flags.mode === 'string' ? { mode: flags.mode } : {}),
@@ -373,6 +375,7 @@ async function runViewport(
     });
     await context.addCookies([{ name: qa.OGM_QA_SESSION_COOKIE_NAME, value: qa.OGM_QA_SESSION_COOKIE, url: app }]);
     await context.addInitScript(installPlayTrace, stall * 1000);
+    await context.addInitScript(disableBackdropFilter);
     const page = await context.newPage();
     measuredPage = page;
     crashWatch = verify.watchReviewCrash(page, browser);
