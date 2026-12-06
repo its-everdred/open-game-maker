@@ -39,7 +39,7 @@ async function useSheet(cwd: string, root: string, ...extra: string[]): Promise<
   expect(used).toEqual({ code: 0, out: [], err: [] });
 }
 
-async function addBlobEntry(cwd: string, blobs: string): Promise<void> {
+async function addBlobEntry(cwd: string, blobs: string, redistribution: 'free' | 'none' = 'free'): Promise<void> {
   const bytes = await png(4, 4, 10);
   mkdirSync(join(blobs, 'blobs/sha256'), { recursive: true });
   writeFileSync(join(blobs, 'blobs/sha256', sha256(bytes)), bytes);
@@ -51,7 +51,12 @@ async function addBlobEntry(cwd: string, blobs: string): Promise<void> {
     path: 'image/door.png',
     source: 'blob',
     license: 'LicenseRef-made-by-agent',
-    rights: { uses: ['in-game'], audience: 'public', redistribution: 'free', attribution: null },
+    rights: {
+      uses: ['in-game'],
+      audience: redistribution === 'none' ? 'private' : 'public',
+      redistribution,
+      attribution: null,
+    },
     credit: {
       pack: 'coin-hop:made',
       title: 'Made for this game',
@@ -106,6 +111,29 @@ describe('gm build assets sources', () => {
 
     expect(result.code).toBe(0);
     expect(Object.keys((JSON.parse(manifest(cwd)) as { assets: object }).assets).sort()).toEqual([SHEET, DOOR].sort());
+  });
+
+  /* #2141: a private family game builds a sprite whose pack forbids redistribution; any other game refuses it by id. */
+  it('builds an asset whose pack forbids redistribution only for a private family game', async () => {
+    const blobs = tempDir('gm-build-blobs-');
+    const cwd = tempDir('gm-build-family-');
+    writeFileSync(
+      join(cwd, 'assets.lock.json'),
+      `${JSON.stringify({ version: 1, family: 'chunky-low-poly', pov: 'iso', assets: [] })}\n`,
+    );
+    await addBlobEntry(cwd, blobs, 'none');
+    const refused = await gm(['build', 'assets', '--no-cache'], { cwd, env: { OGM_BLOB_ROOT: blobs } });
+    expect(refused.code).not.toBe(0);
+    expect(refused.err.join('\n')).toContain(`${DOOR}: redistribution none is allowed only in a private game's lock`);
+
+    const path = join(cwd, 'assets.lock.json');
+    writeFileSync(
+      path,
+      `${JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), audience: 'private' }, null, 2)}\n`,
+    );
+    const built = await gm(['build', 'assets', '--no-cache'], { cwd, env: { OGM_BLOB_ROOT: blobs } });
+    expect(built.code).toBe(0);
+    expect(Object.keys((JSON.parse(manifest(cwd)) as { assets: object }).assets)).toEqual([DOOR]);
   });
 
   it('fails only the asset whose library file is missing, by id, with the command that restores it', async () => {

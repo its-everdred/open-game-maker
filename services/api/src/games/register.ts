@@ -6,6 +6,7 @@ import { and, eq, sql } from 'drizzle-orm';
 
 import { HttpError } from '../app/errors.js';
 import { findGame, type GameRow } from './games.js';
+import { assertListable } from './listing.js';
 import { isSlugAvailable } from './slug.js';
 
 // Registering a game whose repository already exists — a game living in an Open-Games monorepo, say — writes the
@@ -138,6 +139,7 @@ export function registerExistingGame(db: Db, input: RegisterGameInput): GameRow 
     throw new HttpError(409, 'daemon_port_taken');
   }
 
+  if (input.visibility === 'listed') assertListable(input.daemon.checkoutPath, path);
   const id = `g_${randomUUID()}`;
   const createdAt = new Date().toISOString();
   db.transaction((tx) => {

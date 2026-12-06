@@ -276,12 +276,15 @@ export const command: GmCommand = {
         exception,
         visibility,
       });
-      if (vendor && card.resolved.rights.redistribution === 'in-build') {
+      if (vendor && card.resolved.rights.redistribution !== 'free') {
         cardRefusals.push({
           code: 'rights',
           rule: 'no-redistribution',
           id,
-          detail: 'rights allow redistribution only inside a build, so the files cannot be vendored into the repo',
+          detail:
+            card.resolved.rights.redistribution === 'in-build'
+              ? 'rights allow redistribution only inside a build, so the files cannot be vendored into the repo'
+              : 'rights prohibit redistribution, so the files cannot be vendored into the repo',
         });
       }
       if (cardRefusals.length > 0) {

@@ -64,6 +64,8 @@ type Facts = {
   slug: string;
   repoPath: string;
   repoVisibility: 'public' | 'private';
+  /** Listed in the public catalogue; a private family game is not. */
+  listed: boolean;
   checkout: string;
   repo: { owner: string; name: string };
   lastReviewedSha: string | null;
@@ -199,6 +201,7 @@ async function readFacts(api: string, token: string, slug: string): Promise<Fact
       id?: string;
       slug?: string | null;
       repoVisibility?: 'public' | 'private' | null;
+      visibility?: 'listed' | 'private' | null;
       repo?: { path?: string | null; owner?: string | null; name?: string | null };
     };
     daemon?: { checkoutPath?: string | null } | null;
@@ -221,6 +224,7 @@ async function readFacts(api: string, token: string, slug: string): Promise<Fact
     slug: answer.game?.slug || slug,
     repoPath,
     repoVisibility: answer.game?.repoVisibility === 'private' ? 'private' : 'public',
+    listed: answer.game?.visibility === 'listed',
     checkout: answer.daemon?.checkoutPath ?? '',
     repo: { owner: answer.game?.repo?.owner ?? '', name: answer.game?.repo?.name ?? '' },
     lastReviewedSha: answer.latestPrototypeReview?.sha ?? null,
@@ -486,12 +490,23 @@ export const command: GmCommand = {
         await record(checks);
       };
       let listed: string[];
+      let restricted: string[];
       try {
-        listed = (await readPublishLock(game))?.assets.map((entry) => entry.id) ?? [];
+        const lock = await readPublishLock(game);
+        listed = lock?.assets.map((entry) => entry.id) ?? [];
+        restricted = (lock?.assets ?? [])
+          .filter((entry) => entry.rights.redistribution === 'none')
+          .map((entry) => entry.id);
       } catch (error) {
         await failCheck('asset lock');
         throw new CommandError(
           `cannot read game asset lock: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      if (facts.listed && restricted.length > 0) {
+        await failCheck('asset lock');
+        throw new CommandError(
+          `a listed game cannot ship assets whose pack forbids redistribution:\n${restricted.join('\n')}\nTry: make the game private, or replace them`,
         );
       }
       const missingAssets = unlisted(listed, await scanReferences(game));

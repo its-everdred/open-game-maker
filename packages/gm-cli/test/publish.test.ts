@@ -48,6 +48,8 @@ let remoteSha: string;
 let instanceSha: string;
 let brokenSha: string;
 let unlistedSha: string;
+let familyOnlySha: string;
+let gameVisibility: 'listed' | 'private' = 'private';
 let slowSha: string;
 let failingTestSha: string;
 let failingInstallSha: string;
@@ -159,6 +161,31 @@ beforeAll(async () => {
   git(origin, 'add', '-A');
   git(origin, 'commit', '-qm', 'unlisted');
   unlistedSha = git(origin, 'rev-parse', 'HEAD');
+  // A private family game's lock holding a sprite whose pack forbids redistribution (Blobs' Snivel, #2141).
+  git(origin, 'switch', '-qc', 'family-only', 'main');
+  writeFileSync(
+    join(origin, 'games', 'blobs', 'assets.lock.json'),
+    JSON.stringify({
+      version: 1,
+      family: 'any',
+      pov: 'side',
+      audience: 'private',
+      assets: [
+        {
+          id: 't1:pixel-frog-enemy-pack/snivel@1.0',
+          sha256: 'a'.repeat(64),
+          path: 'Snivel/Idle.png',
+          source: 'library',
+          license: 'LicenseRef-PixelFrog',
+          rights: { uses: ['in-game'], audience: 'private', redistribution: 'none', attribution: null },
+          added: '2026-12-06',
+        },
+      ],
+    }),
+  );
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '-qm', 'family-only sprite');
+  familyOnlySha = git(origin, 'rev-parse', 'HEAD');
   git(origin, 'switch', '-qc', 'slow', 'main');
   writeFileSync(join(origin, 'games', 'blobs', 'build.sh'), 'sleep 2\n');
   git(origin, 'commit', '-qam', 'slow build fixture');
@@ -301,6 +328,7 @@ node -e 'const body = process.env.GH_EXECUTOR_PR === process.argv[1] ? "Automati
               id: 'g_blobs',
               slug: 'blobs',
               title: 'Blobs',
+              visibility: gameVisibility,
               repo: { owner: 'o', name: 'games', path: 'games/blobs' },
             },
             daemon: { port: 4011, checkoutPath: checkout, unit: 'ogm-aiur@blobs.service', status: 'running' },
@@ -1148,6 +1176,22 @@ describe('gm publish', () => {
     expect(run.err.join('\n')).toContain('t1:kenney-mini-dungeon/wall@2.0 (src/main.ts)');
     expect(run.pnpm).toBe('');
     expect(requests.map((r) => r.method)).toEqual(['GET']);
+  });
+
+  it('refuses to publish a listed game whose lock holds assets that forbid redistribution, naming them', async () => {
+    gameVisibility = 'listed';
+    try {
+      const run = await publish(['blobs', '--sha', familyOnlySha, '--api', api]);
+      expect(run.code).toBe(1);
+      expect(run.err.join('\n')).toContain('a listed game cannot ship assets whose pack forbids redistribution');
+      expect(run.err.join('\n')).toContain('t1:pixel-frog-enemy-pack/snivel@1.0');
+      expect(run.pnpm).toBe('');
+    } finally {
+      gameVisibility = 'private';
+    }
+    /* The same lock in a private family game passes this check (it fails later only for the absent library). */
+    const family = await publish(['blobs', '--sha', familyOnlySha, '--api', api]);
+    expect(family.err.join('\n')).not.toContain('a listed game cannot ship');
   });
 
   it('refuses with exit 2 and a next step: no slug outside a game, an unknown game, no token', async () => {

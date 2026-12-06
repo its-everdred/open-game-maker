@@ -37,6 +37,13 @@
         "fixed"
       ]
     },
+    "audience": {
+      "type": "string",
+      "enum": [
+        "private",
+        "public"
+      ]
+    },
     "assets": {
       "type": "array",
       "items": {

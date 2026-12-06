@@ -892,6 +892,12 @@ files (`*.test.*`, `*.spec.*`) are not read. `gm assets unused` lists entries wh
 any more; an id built at runtime in a template literal (`` `t3:${game}/voice/${line}` ``) counts as naming every entry
 it can match, but it never fails a build.
 
+An asset whose pack forbids redistribution (`redistribution: none`) may enter the lock only of a private family game:
+the lock's top-level `"audience": "private"` and a private repository, since its builds are served only behind login.
+`gm assets use`, `gm check assets`, `gm build assets` and the commit check refuse it in any other game, naming the
+entry; it is never vendored. `gm publish` refuses a listed game holding such entries, and the API refuses to list a game
+(or release a coming-soon one) while its lock holds them, naming each. The pack's rights record is never changed.
+
 `gm assets used-in` reads the same code and prints where each listed asset is used: `<id>  <game>  <file>:<line>`, or
 one `{ id, usedIn: [{ game, file, line }] }` object per asset with `--json`. Inside a game it reads that game; in an
 Open-Games checkout it reads every game under `games/` (or under `--games-dir`). An entry `gm assets unused` reports

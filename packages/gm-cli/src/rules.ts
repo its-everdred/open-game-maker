@@ -55,6 +55,14 @@ function sameRights(left: LockRights, right: LockRights): boolean {
   );
 }
 
+/**
+ * A family or invite-only game (lock audience private) in a private repository may build assets whose pack forbids
+ * redistribution: its builds are served only behind login. The pack's own rights record stays as it is.
+ */
+export function privateGame(audience: 'private' | 'public' | undefined, visibility: 'public' | 'private' | undefined) {
+  return audience === 'private' && visibility !== 'public';
+}
+
 export function refusalsForUse(
   card: ResolvedCard,
   lock: AssetsLock | null,
@@ -62,7 +70,7 @@ export function refusalsForUse(
 ): Refusal[] {
   const result: Refusal[] = [];
   const rights = card.resolved.rights;
-  if (rights.redistribution === 'none') {
+  if (rights.redistribution === 'none' && !privateGame(lock?.audience, options.visibility)) {
     result.push(refusal(card.id, 'no-redistribution', 'effective rights prohibit redistribution'));
   }
   if (card.status === 'quarantined') result.push(refusal(card.id, 'quarantined', 'card status is quarantined'));
@@ -89,6 +97,8 @@ export function refusalsForCheck(
   options: {
     publish: boolean;
     visibility: 'public' | 'private';
+    /** The lock's top-level audience: who may play the game. */
+    audience?: 'private' | 'public';
     currentRights?: LockRights;
   },
 ): Refusal[] {
@@ -134,8 +144,10 @@ export function refusalsForCheck(
       ),
     );
   }
-  if (entry.rights.redistribution === 'none') {
-    result.push(refusal(entry.id, 'no-redistribution', 'lock rights prohibit redistribution'));
+  if (entry.rights.redistribution === 'none' && !privateGame(options.audience, options.visibility)) {
+    result.push(
+      refusal(entry.id, 'no-redistribution', 'lock rights prohibit redistribution outside a private family game'),
+    );
   }
   if (options.publish && options.visibility === 'public' && entry.rights.audience === 'private') {
     result.push(refusal(entry.id, 'private-in-public', 'private-audience asset cannot enter a public repository'));

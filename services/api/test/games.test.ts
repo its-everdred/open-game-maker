@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
@@ -1410,5 +1411,75 @@ describe('CommitServiceRepoProvisioner', () => {
       path: 'games/qa',
       sha: 'a'.repeat(40),
     });
+  });
+});
+
+describe('listing a private family game', () => {
+  /* Kevin 2026-10-30: Blobs is "only playable by myself and my family"; its packs may forbid redistribution. */
+  it('refuses to list a game while its lock holds assets whose pack forbids redistribution, naming them', async () => {
+    const deps = makeDeps();
+    seedFamily(deps);
+    const game = createGameRow(deps.db, {
+      familyId,
+      ownerId: creator.userId,
+      title: 'Blobs',
+      repoVisibility: 'private',
+    });
+    const checkout = mkdtempSync(join(tmpdir(), 'ogm-listing-'));
+    mkdirSync(join(checkout, game.githubPath!), { recursive: true });
+    deps.db
+      .insert(schema.gameDaemons)
+      .values({
+        slug: game.slug!,
+        repo: 'its-everdred/open-games',
+        checkoutPath: checkout,
+        unit: 'ogm-aiur@open-games',
+        envFile: '/dev/null',
+        port: 4999,
+        status: 'running',
+        createdAt: now,
+      })
+      .run();
+    const rights = (redistribution: string) => ({
+      uses: ['in-game'],
+      audience: 'private',
+      redistribution,
+      attribution: null,
+    });
+    const writeLock = (assets: Array<{ id: string; rights: ReturnType<typeof rights> }>) =>
+      writeFileSync(
+        join(checkout, game.githubPath!, 'assets.lock.json'),
+        JSON.stringify({ version: 1, family: 'any', pov: 'side', audience: 'private', assets }),
+      );
+    writeLock([
+      { id: 't1:kenney-casino-audio/audio/card-shove-1@1.1', rights: rights('free') },
+      { id: 't1:pixel-frog-enemy-pack/snivel@1.0', rights: rights('none') },
+    ]);
+    const { app } = await makeApp(deps);
+    const list = () =>
+      app.request(`/api/v1/games/${game.id}`, {
+        method: 'PATCH',
+        headers: { ...asUser(creator.userId), 'content-type': 'application/json' },
+        body: JSON.stringify({ visibility: 'listed' }),
+      });
+    const refused = await list();
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({
+      error: 'private_assets_locked',
+      details: { assets: ['t1:pixel-frog-enemy-pack/snivel@1.0'] },
+    });
+    expect(deps.db.select().from(schema.games).where(eq(schema.games.id, game.id)).get()?.visibility).toBe('private');
+
+    /* Releasing a coming-soon game lists it too, so the same refusal applies. */
+    deps.db.update(schema.games).set({ releaseState: 'coming_soon' }).where(eq(schema.games.id, game.id)).run();
+    const release = await app.request(`/api/v1/games/${game.id}`, {
+      method: 'PATCH',
+      headers: { ...asUser(creator.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ releaseState: 'released' }),
+    });
+    expect(release.status).toBe(409);
+
+    writeLock([{ id: 't1:kenney-casino-audio/audio/card-shove-1@1.1', rights: rights('free') }]);
+    expect((await list()).status).toBe(200);
   });
 });
