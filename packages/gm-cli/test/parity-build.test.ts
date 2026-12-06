@@ -30,8 +30,11 @@ it('accepts only a dist that matches a clean source rebuild', () => {
         stdio: ['ignore', 'pipe', 'ignore'],
       }).trim();
     mkdirSync(join(root, 'dist'));
-    writeFileSync(join(root, '.gitignore'), 'dist/\n');
+    /* The workers' store is set outside the archived source, so only a pinned install reaches it. */
+    writeFileSync(join(root, '.gitignore'), 'dist/\n.npmrc\nworker-store/\n');
+    writeFileSync(join(root, '.npmrc'), `store-dir=${join(root, 'worker-store')}\n`);
     writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { build: 'node build.mjs' } }));
+    writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages: []\n');
     symlinkSync('package.json', join(root, 'alias.json'));
     writeFileSync(join(root, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\nimporters:\n  .: {}\n");
     writeFileSync(
@@ -47,6 +50,7 @@ it('accepts only a dist that matches a clean source rebuild', () => {
       fingerprint: buildFingerprint(join(root, 'dist')),
     });
     expect(existsSync(join(root, 'mutated.txt'))).toBe(false);
+    expect(existsSync(join(root, 'worker-store'))).toBe(true);
     writeFileSync(join(root, 'dist/index.html'), 'stale');
     expect(verifyLocalBuild(root, root, join(root, 'dist'), head)).toEqual({
       fingerprint: null,
