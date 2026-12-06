@@ -785,8 +785,8 @@ second machine (section 4a) and the trial's ready→second-CI-run step (#25). Co
 | p50 creation→merge no worse than control | met on matched pairs (54.69 vs 54.93 h); not met against all controls (54.69 vs 32.85 h, since pair 2 has no trial merge) |
 | No hung episode ≥ 8 h | met (trial 0 stalls; the hung rows are queue time) |
 | Interventions ≤ control | met (1, 2, 2 vs 2, 2, 2) |
-| No defect within 48 h of a trial merge | open until 12-05 21:54Z |
-| Upkeep ≤ 2 h/day after day 1 | open (day 2 starts 12-04 16:01Z) |
+| No defect within 48 h of a trial merge | **met** (read 12-05 21:55Z: no issue names PR #1942 or #1949, no later commit to their files, no revert, every main CI run since green) |
+| Upkeep ≤ 2 h/day after day 1 | **met** (0 h on days 2-3; city idle at 0.27 cores average, 612 MB, inside its cap) |
 | Host inside memory/CPU caps | met (city 1 core / 2 GB) |
 
 **Status: no fail trigger hit on safety (claims, labels, host). Not yet a pass:** the merge-count reading and the

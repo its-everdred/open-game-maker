@@ -22,6 +22,21 @@ games 4.9 → 2.2. **Not yet a clean improvement:** held hours per day are 2.4×
 mostly the 12-03 triage parking (`needs-triage` + `agent:parked`) and Dusk Helm's hold, which the definitions keep out of
 no-progress; and games abandoned 27 in 7 days, the baseline's 14-day count.
 
+**Late read, 24 h to 2026-12-05T21:40Z** (pulled 21:42Z; overlaps the 18:00Z 24 h window by 20 h, so a trend check only):
+
+| | core 24 h | games 24 h |
+|---|---|---|
+| Creation → final merge: n, p50, p90, max (h) | 23, **2.6**, 27, 98 | 12, **12.9**, 33, 259 |
+| …created in the window / before: n, p50 | 14, 1.9 / 9, 13 | 4, 7.2 / 8, 20 |
+| Abandoned | 1 | 4 |
+| Hung tickets (≥ 4 h, not held) | 5 | 3 |
+| No-progress h (idle + queue + gate) : active | 113 : 144 = 0.8 (54 + 19 + 40) | 76 : 131 = 0.6 (7 + 28 + 41) |
+| Held on purpose, h per day | 2,419 | 1,755 |
+| PC lane h (not in totals) | 132 / 52 / 3 | 0 |
+
+Flat against the 18:00Z read (p50 core 2.4 → 2.6 h, games 12.4 → 12.9 h; no-progress ratios 0.9 → 0.8 and 0.6 → 0.6).
+Games p90 and max carry og#1012 (RestoreBound polish, 259 h, final merge 19:48Z). Held hours stay ~2.3× baseline.
+
 ## Morning 2026-12-04
 
 Same script and definitions as the baseline below (aligned with PC-Aiur 2026-12-03; no later change to them found).
