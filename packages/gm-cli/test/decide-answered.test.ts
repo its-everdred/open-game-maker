@@ -65,7 +65,8 @@ function asked(game: string): boolean {
   return existsSync(join(game, 'design', 'decisions.json'));
 }
 
-describe('gm decide against answered decisions', () => {
+/* The first test imports the whole CLI in process; a busy host has taken over 20 s for that alone. */
+describe('gm decide against answered decisions', { timeout: 60_000 }, () => {
   it('refuses a Command whose decision id Kevin already answered, quoting his answer', async () => {
     const game = goblinCellar();
     const result = await decide(game, 'Cellar background music', 'Which cellar music do you like?', [
