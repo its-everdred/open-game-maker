@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app/app.js';
 import routes from '../src/artifacts/routes.js';
 import { issueGrant, validGrant } from '../src/artifacts/grants.js';
-import { issueSessionGrant } from '../src/artifacts/session-grants.js';
+import { issueSessionGrant, readOperatorGrant } from '../src/artifacts/session-grants.js';
 import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { INTERNAL_TOKEN } from './helpers.js';
 import { hash, ids, insertBuild, setup } from './release-fixtures.js';
@@ -41,7 +41,13 @@ function playerApp(deps: ReturnType<typeof setup>['deps']) {
   return { post, allowed };
 }
 
-function release(deps: ReturnType<typeof setup>['deps'], seq: number, buildId: string, publishedAt: string) {
+function release(
+  deps: ReturnType<typeof setup>['deps'],
+  seq: number,
+  buildId: string,
+  publishedAt: string,
+  kind: 'publish' | 'rollback' = 'publish',
+) {
   deps.db
     .insert(schema.overrideSnapshots)
     .values({
@@ -49,7 +55,7 @@ function release(deps: ReturnType<typeof setup>['deps'], seq: number, buildId: s
       gameId: ids.game,
       branchId: ids.main,
       buildId,
-      headRev: 0,
+      headRev: seq,
       sha256: hash,
       entriesJson: '[]',
       entityOpsJson: '[]',
@@ -66,7 +72,7 @@ function release(deps: ReturnType<typeof setup>['deps'], seq: number, buildId: s
       buildId,
       snapshotId: `snap_${seq}`,
       gitTag: `castle-game/v1.0.${seq}`,
-      kind: 'publish',
+      kind,
       changelogJson: '{}',
       publishedBy: ids.user,
       publishedAt,
@@ -76,6 +82,31 @@ function release(deps: ReturnType<typeof setup>['deps'], seq: number, buildId: s
     .update(schema.games)
     .set({ publishedReleaseId: `rel_${seq}` })
     .where(eq(schema.games.id, ids.game))
+    .run();
+}
+
+function playerSession(deps: ReturnType<typeof setup>['deps']) {
+  deps.db
+    .insert(schema.user)
+    .values({
+      id: player,
+      email: 'player@example.test',
+      name: 'Player',
+      emailVerified: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .run();
+  deps.db
+    .insert(schema.session)
+    .values({
+      id: 'player-session',
+      userId: player,
+      token: 'player-token',
+      expiresAt: new Date(Date.now() + 24 * 3_600_000),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
     .run();
 }
 
@@ -127,28 +158,7 @@ describe('artifact grant continuity', () => {
     insertBuild(deps, source, { id: ids.build2, createdAt: hoursAgo(4) });
     release(deps, 1, ids.build, hoursAgo(4));
     const { allowed } = playerApp(deps);
-    deps.db
-      .insert(schema.user)
-      .values({
-        id: player,
-        email: 'player@example.test',
-        name: 'Player',
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .run();
-    deps.db
-      .insert(schema.session)
-      .values({
-        id: 'player-session',
-        userId: player,
-        token: 'player-token',
-        expiresAt: new Date(Date.now() + 24 * 3_600_000),
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .run();
+    playerSession(deps);
     const grant = issueSessionGrant(deps, 'player-session', player, ids.game, ids.build, 'player');
     expect(await allowed(ids.build, grant)).toBe(true);
 
@@ -169,6 +179,32 @@ describe('artifact grant continuity', () => {
     }
   });
 
+  it('measures the grace from a build’s latest release and revokes at once on a rollback away from it', async () => {
+    const { deps, source } = setup();
+    deps.config.artifactReleaseGate = true;
+    const build3 = 'build_01H7KMW81X8QF3B2N5D6V9C0AZ';
+    for (const [id, age] of [
+      [ids.build, 6],
+      [ids.build2, 5],
+      [build3, 4],
+    ] as const)
+      insertBuild(deps, source, { id, createdAt: hoursAgo(age) });
+    release(deps, 1, ids.build, hoursAgo(5));
+    release(deps, 2, ids.build2, hoursAgo(4));
+    release(deps, 3, ids.build, hoursAgo(3.5), 'rollback');
+    const { allowed } = playerApp(deps);
+    playerSession(deps);
+    const rolledBack = issueSessionGrant(deps, 'player-session', player, ids.game, ids.build2, 'player');
+    const restored = issueSessionGrant(deps, 'player-session', player, ids.game, ids.build, 'player');
+    expect(await allowed(ids.build, restored)).toBe(true);
+    // A rollback is a take-down of the build it replaces: no grace.
+    expect(await allowed(ids.build2, rolledBack)).toBe(false);
+
+    // The restored build was replaced just now, not when its first release was replaced hours ago.
+    release(deps, 4, build3, new Date().toISOString());
+    expect(await allowed(ids.build, restored)).toBe(true);
+  });
+
   it('keeps a post-publish check’s operator grant valid across an API restart', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
@@ -185,6 +221,8 @@ describe('artifact grant continuity', () => {
       expect(await validGrant(rotated, grant, ids.game, ids.build)).toBe(false);
       const unauthenticated = await issueGrant(deps, ids.game, ids.build, 'operator', new Headers(), 'operator');
       expect(await validGrant(deps, unauthenticated, ids.game, ids.build)).toBe(false);
+      const session = issueSessionGrant(deps, 'any-session', ids.user, ids.game, ids.build, 'owner');
+      expect(readOperatorGrant(deps, session, ids.game, ids.build)).toBe(false);
       vi.setSystemTime(Date.now() + 31 * 60_000);
       expect(await validGrant({ ...deps }, grant, ids.game, ids.build)).toBe(false);
     } finally {
