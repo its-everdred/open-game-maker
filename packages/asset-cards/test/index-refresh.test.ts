@@ -1,4 +1,14 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -52,6 +62,10 @@ function library(): string {
       provenance: {},
     }),
   );
+  // A fast machine copies, indexes and edits within one file-time tick; backdating keeps every later change visible.
+  const past = new Date(Date.now() - 3_600_000);
+  for (const entry of readdirSync(root, { recursive: true })) utimesSync(join(root, entry.toString()), past, past);
+  utimesSync(root, past, past);
   return root;
 }
 
