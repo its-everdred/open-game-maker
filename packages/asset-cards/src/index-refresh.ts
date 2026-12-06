@@ -54,7 +54,9 @@ function previousPacks(index: CardIndex, info: BuildInfo): Map<string, Pack> | u
 }
 
 function stripResolved(card: ResolvedCard): AssetCard {
-  const { resolved: _resolved, library_root: _root, ...raw } = card;
+  const raw: Partial<ResolvedCard> = { ...card };
+  delete raw.resolved;
+  delete raw.library_root;
   return raw as AssetCard;
 }
 
@@ -105,10 +107,12 @@ export async function refreshIndex(
   const raw: Record<string, AssetCard> = {};
   for (const key of order) {
     const parsed = read.get(key);
-    if (parsed) for (const card of parsed.valid) card.card_type === 'collection' && (raw[card.id] = card);
-    else
+    if (parsed) {
+      for (const card of parsed.valid) if (card.card_type === 'collection') raw[card.id] = card;
+    } else {
       for (const card of before.get(key)?.cards ?? [])
-        card.card_type === 'collection' && (raw[card.id] = stripResolved(card));
+        if (card.card_type === 'collection') raw[card.id] = stripResolved(card);
+    }
   }
 
   const after = new Map<string, Pack>();

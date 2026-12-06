@@ -97,7 +97,7 @@ export async function writeIdIndex(
 ): Promise<void> {
   if (offsets.length !== index.cards.length || info.paths.length !== index.cards.length)
     throw new Error('sidecar rows do not match the index cards');
-  const { cards: _cards, inputs: _inputs, ...shell } = index;
+  const shell = Object.fromEntries(Object.entries(index).filter(([key]) => key !== 'cards' && key !== 'inputs'));
   const meta = {
     format: FORMAT,
     identity: JSON.stringify(identityOf(json)),
