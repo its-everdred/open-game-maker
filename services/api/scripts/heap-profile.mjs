@@ -4,7 +4,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { createServer, request as httpRequest } from 'node:http';
 import net from 'node:net';
 import { execFile, spawn } from 'node:child_process';
-import { cp, mkdir, readFile, writeFile, realpath, stat, chmod } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile, realpath, stat, chmod, utimes } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,7 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDir, '../../..');
 const args = Object.fromEntries(
   process.argv.slice(2).map((arg) => {
-    const match = /^--(database|assets|archive|game|output)=(.+)$/.exec(arg);
+    const match = /^--(database|assets|archive|game|output|load-minutes|reload-minutes)=(.+)$/.exec(arg);
     if (!match) throw new Error(`Unknown argument: ${arg}`);
     return [match[1], match[2]];
   }),
@@ -22,6 +22,10 @@ const args = Object.fromEntries(
 for (const key of ['database', 'assets', 'archive', 'game', 'output']) {
   if (!args[key]) throw new Error(`Missing --${key}=VALUE`);
 }
+const loadMinutes = Number(args['load-minutes'] ?? 0);
+if (!Number.isFinite(loadMinutes) || loadMinutes < 0) throw new Error('--load-minutes must be a non-negative number');
+const reloadMinutes = Number(args['reload-minutes'] ?? 0);
+if (!Number.isFinite(reloadMinutes) || reloadMinutes < 0) throw new Error('--reload-minutes must be a non-negative number');
 const [database, assets, archive] = await Promise.all(
   ['database', 'assets', 'archive'].map((key) => realpath(args[key])),
 );
@@ -52,6 +56,27 @@ for (const suffix of ['-wal', '-shm']) {
 }
 await cp(database, join(dirs.data, 'ogm.sqlite3'));
 await chmod(join(dirs.data, 'ogm.sqlite3'), 0o600);
+// The load phase signs in as the replay game's owner with a new session that
+// exists only in the scratch copy; no production session token is used.
+const sessionToken = randomBytes(32).toString('hex');
+const loadTargets = { games: [], builds: [] };
+if (loadMinutes > 0) {
+  const db = new DatabaseSync(join(dirs.data, 'ogm.sqlite3'));
+  try {
+    const owner = db.prepare('SELECT owner_id AS id FROM games WHERE slug = ?').get(args.game);
+    if (!owner?.id) throw new Error('Replay game has no owner to sign in as');
+    const now = Date.now();
+    db.prepare(
+      'INSERT INTO session (id, expires_at, token, created_at, updated_at, user_id) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(randomBytes(16).toString('hex'), now + 86400000, sessionToken, now, now, owner.id);
+    loadTargets.games = db.prepare('SELECT id FROM games').all().map((row) => row.id);
+    loadTargets.builds = db
+      .prepare("SELECT game_id AS gameId, id AS buildId FROM builds WHERE status = 'published' ORDER BY rowid DESC LIMIT 20")
+      .all();
+  } finally {
+    db.close();
+  }
+}
 const run = promisify(execFile);
 const { stdout: symlink } = await run('find', [assets, '-type', 'l', '-print', '-quit']);
 if (symlink) throw new Error('Asset copies must not contain symlinks');
@@ -224,6 +249,81 @@ async function request(path, options = {}) {
     req.end(options.body);
   });
 }
+let captures = 0;
+let publishError;
+// Production's request mix, weighted from the API access log: artifact
+// authorization, account and notification polls, the games list and each
+// game's saves, previews, review rounds, workers and branches, catalogue
+// pages, health, and short-lived notification streams.
+async function load(minutes) {
+  const auth = { authorization: `Bearer ${sessionToken}` };
+  const internal = { 'x-ogm-internal': secret };
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  const game = () => encodeURIComponent(pick(loadTargets.games));
+  const json = { ...auth, 'content-type': 'application/json' };
+  const mix = [
+    [22, () => ({ method: 'POST', path: '/api/v1/artifacts/authorize', headers: json, body: JSON.stringify({ blob: `${randomBytes(32).toString('hex')}.webp` }) })],
+    [9, () => ({ path: '/api/v1/me', headers: auth })],
+    [7, () => ({ path: '/api/v1/notifications', headers: auth })],
+    [3, () => ({ path: '/api/v1/notifications/stream', headers: auth, stream: true })],
+    [3, () => ({ path: '/api/v1/games', headers: auth })],
+    [2, () => ({ path: `/api/v1/games/${game()}/saves`, headers: auth })],
+    [2, () => ({ path: `/api/v1/games/${game()}/previews`, headers: auth })],
+    [2, () => ({ path: `/api/v1/games/${game()}/review-rounds`, headers: auth })],
+    [2, () => ({ path: '/api/v1/jobs', headers: auth })],
+    [1, () => ({ path: `/api/v1/games/${game()}`, headers: auth })],
+    [1, () => ({ path: `/api/v1/games/${game()}/workers`, headers: auth })],
+    [1, () => ({ path: `/api/v1/games/${game()}/branches`, headers: auth })],
+    [1, () => ({ path: `/api/v1/games/${game()}/branches/main/design`, headers: auth })],
+    [1, () => ({ path: `/api/v1/games/${game()}/published`, headers: auth })],
+    [1, () => ({ path: '/api/v1/me/executor/thread/messages', headers: auth })],
+    [1, () => ({ path: '/api/v1/me/commands', headers: auth })],
+    [1, () => ({ path: '/api/v1/budget/status', headers: auth })],
+    [1, () => ({ path: '/auth/get-session', headers: auth })],
+    [1, () => ({ path: '/internal/games/active-repos', headers: internal })],
+    [1, () => ({ path: '/api/catalog/assets?limit=50', headers: auth })],
+    [1, () => ({ path: '/healthz' })],
+    ...(loadTargets.builds.length
+      ? [[1, () => ({ method: 'POST', path: '/api/v1/artifacts/grant', headers: json, body: JSON.stringify(pick(loadTargets.builds)) })]]
+      : []),
+  ];
+  const total = mix.reduce((sum, [weight]) => sum + weight, 0);
+  const next = () => {
+    let at = Math.random() * total;
+    for (const [weight, make] of mix) if ((at -= weight) < 0) return make();
+    return mix[0][1]();
+  };
+  const end = Date.now() + minutes * 60000;
+  const counts = {};
+  // Production's library changes under the running API (intake, card refreshes,
+  // index rebuilds); a new catalog.json mtime makes the API rebuild its projection.
+  const reloads = reloadMinutes > 0
+    ? setInterval(() => {
+        const now = new Date();
+        void utimes(join(dirs.assets, 'catalog.json'), now, now).then(() => {
+          counts['catalog reload'] = (counts['catalog reload'] ?? 0) + 1;
+        });
+      }, reloadMinutes * 60000)
+    : undefined;
+  const worker = async () => {
+    while (Date.now() < end) {
+      if (aborted || exited) throw aborted ?? new Error('API exited during load');
+      const { stream, ...options } = next();
+      const key = `${options.method ?? 'GET'} ${options.path.split('?')[0]}`;
+      try {
+        const response = await request(options.path, stream ? { ...options, signal: AbortSignal.timeout(3000) } : options);
+        await response.arrayBuffer();
+        counts[`${key} ${response.status}`] = (counts[`${key} ${response.status}`] ?? 0) + 1;
+      } catch {
+        counts[`${key} ${stream ? 'closed' : 'error'}`] = (counts[`${key} ${stream ? 'closed' : 'error'}`] ?? 0) + 1;
+      }
+      await wait(150);
+    }
+  };
+  // Four workers pacing 150 ms between requests give roughly production's request rate.
+  await Promise.all(Array.from({ length: 4 }, worker)).finally(() => clearInterval(reloads));
+  await writeFile(join(output, 'load-counts.json'), `${JSON.stringify(counts, null, 2)}\n`, { mode: 0o600 });
+}
 async function capture(number) {
   if (aborted || exited) throw aborted ?? new Error('API exited before capture');
   const result = await new Promise((done, reject) => {
@@ -238,6 +338,7 @@ async function capture(number) {
     socket.once('close', () => done(response));
   });
   if (result !== 'ok') throw new Error('Heap capture failed');
+  captures = number;
   const rows = await readFile(join(output, 'measurements.jsonl'), 'utf8');
   if (rows.trim().split('\n').filter(Boolean).length !== number) throw new Error('Heap measurement missing');
 }
@@ -266,6 +367,10 @@ try {
   if (!ready) throw new Error('Catalog did not warm up');
   await wait(60000);
   await capture(1);
+  if (loadMinutes > 0) {
+    await load(loadMinutes);
+    await capture(2);
+  }
   // The copied database references previous build files that are intentionally
   // not copied. Treat this as the first build on the selected scratch branch.
   const db = new DatabaseSync(join(dirs.data, 'ogm.sqlite3'));
@@ -304,12 +409,17 @@ try {
     signal: AbortSignal.timeout(600000),
   });
   const result = await publish.json();
-  if (!publish.ok || result.publishResult !== 'published')
-    throw new Error(
+  // 'skipped' means the build was stored and switched to but not released (the game is not listed);
+  // the publish path under test still ran. Earlier captures are still summarised when the publish
+  // fails; the run exits non-zero afterwards.
+  if (!publish.ok || !['published', 'skipped'].includes(result.publishResult))
+    publishError = new Error(
       `Isolated publish failed: ${publish.status} ${result.publishResult ?? result.error?.code ?? 'unknown'}`,
     );
-  await wait(15000);
-  await capture(2);
+  else {
+    await wait(15000);
+    await capture(captures + 1);
+  }
 } finally {
   clearInterval(timer);
   child.kill('SIGTERM');
@@ -317,7 +427,7 @@ try {
   commit.closeAllConnections();
   await new Promise((done) => commit.close(done));
 }
-for (const number of [1, 2]) {
+for (let number = 1; number <= captures; number++) {
   const analysis = spawn(
     'bwrap',
     [
@@ -354,3 +464,4 @@ for (const number of [1, 2]) {
   if (code !== 0) throw new Error(`Retainer analysis ${number} failed (${code})`);
 }
 console.log(`Heap measurements and private profiles written to ${output}`);
+if (publishError) throw publishError;

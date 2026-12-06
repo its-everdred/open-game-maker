@@ -51,6 +51,15 @@ if (isMainThread) {
     const inspector = new Session();
     inspector.connect();
     inspector.post('HeapProfiler.startSampling', { samplingInterval: 32768 });
+    // Usage every 30 s gives the heapUsed slope between captures without forcing a GC.
+    const started = Date.now();
+    setInterval(() => {
+      const { heapUsed, rss, external, arrayBuffers } = process.memoryUsage();
+      appendFileSync(
+        `${replay.output}/usage.jsonl`,
+        `${JSON.stringify({ seconds: Math.round((Date.now() - started) / 1000), heapUsed, rss, external, arrayBuffers })}\n`,
+      );
+    }, 30000).unref();
     let count = 0;
     let capturing = false;
     const control = net.createServer((socket) => {
