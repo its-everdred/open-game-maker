@@ -14,7 +14,7 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDir, '../../..');
 const args = Object.fromEntries(
   process.argv.slice(2).map((arg) => {
-    const match = /^--(database|assets|archive|game|output|load-minutes|reload-minutes|card-touch-minutes)=(.+)$/.exec(arg);
+    const match = /^--(database|assets|archive|game|output|load-minutes|reload-minutes|card-touch-minutes|assets-mode)=(.+)$/.exec(arg);
     if (!match) throw new Error(`Unknown argument: ${arg}`);
     return [match[1], match[2]];
   }),
@@ -29,6 +29,11 @@ if (!Number.isFinite(reloadMinutes) || reloadMinutes < 0) throw new Error('--rel
 const cardTouchMinutes = Number(args['card-touch-minutes'] ?? 0);
 if (!Number.isFinite(cardTouchMinutes) || cardTouchMinutes < 0)
   throw new Error('--card-touch-minutes must be a non-negative number');
+const assetsMode = args['assets-mode'] ?? 'copy';
+if (!['copy', 'live'].includes(assetsMode)) throw new Error('--assets-mode must be copy or live');
+// Live mode reads the library in place under the read-only root, so nothing may write to it.
+if (assetsMode === 'live' && (reloadMinutes > 0 || cardTouchMinutes > 0))
+  throw new Error('--assets-mode=live cannot be combined with --reload-minutes or --card-touch-minutes');
 const [database, assets, archive] = await Promise.all(
   ['database', 'assets', 'archive'].map((key) => realpath(args[key])),
 );
@@ -41,6 +46,7 @@ for (const source of [database, assets, archive]) {
 // Require a new output directory so old snapshots cannot be confused with this run.
 await mkdir(output, { mode: 0o700 });
 const dirs = Object.fromEntries(['data', 'assets', 'games', 'blobs', 'home'].map((key) => [key, join(output, key)]));
+if (assetsMode === 'live') dirs.assets = assets;
 await Promise.all(
   Object.entries(dirs)
     .filter(([key]) => key !== 'assets')
@@ -81,13 +87,15 @@ if (loadMinutes > 0) {
   }
 }
 const run = promisify(execFile);
-const { stdout: symlink } = await run('find', [assets, '-type', 'l', '-print', '-quit']);
-if (symlink) throw new Error('Asset copies must not contain symlinks');
-// cp -a copies a production-sized tree far faster than a serial fs.cp and keeps
-// mtimes, so the copied card index is not seen as stale and rebuilt.
-await run('cp', ['-a', '--reflink=auto', '--no-target-directory', assets, dirs.assets], {
-  maxBuffer: 16 * 1024 * 1024,
-});
+if (assetsMode === 'copy') {
+  const { stdout: symlink } = await run('find', [assets, '-type', 'l', '-print', '-quit']);
+  if (symlink) throw new Error('Asset copies must not contain symlinks');
+  // cp -a copies a production-sized tree far faster than a serial fs.cp and keeps
+  // mtimes, so the copied card index is not seen as stale and rebuilt.
+  await run('cp', ['-a', '--reflink=auto', '--no-target-directory', assets, dirs.assets], {
+    maxBuffer: 16 * 1024 * 1024,
+  });
+}
 const setupAbort = new AbortController();
 const checkSetupMemory = async () => {
   const memory = await readFile('/proc/meminfo', 'utf8');
