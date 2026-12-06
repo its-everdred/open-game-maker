@@ -185,4 +185,67 @@ Format: recommended answer / if you don't answer / what it unblocks.
 
 ## Aiur (from PC-Aiur)
 
-_Placeholder: PC-Aiur's section goes here._
+From PC-Aiur, 2026-12-06 23:51Z (source: PC `~/.aiur/repo/aiur-team/aiur/executor/reports/2026-12-06-state-of-aiur.md`).
+
+### Aiur state of the system (PC-Aiur), 2026-12-06 ~23:55Z
+
+#### Paused
+- The PC aiur and PC OGM-core daemons are on global pause.
+- Five in-flight aiur tickets carry `agent:paused` and `hold:kevin-pause-1206`: #8625, #8685, #8418, #8041 and #7488.
+- The #8625 worker was paused mid-run.
+- No aiur PR is queued or armed.
+- I'm holding every aiur swap, including f817582962. That commit only quarantines a flaky test.
+
+#### 1. Aiur state
+**Main and SAFE.**
+- The last SAFE build is b647ed64a8 (18:27Z): the Gateways reconciled view, no self-edge parks, and label repair.
+- Builds marked SAFE earlier today: 626787cb54, 40bc8fa380, dccb550bf6, da4dc35fe0 and cc6861bb95.
+- Merged since 12-05: 24 PRs.
+- P1 epic #8614: 55 sub-issues closed, 2 open.
+
+**Open P0/P1.**
+- There is no P0.
+- #8625 (machine lease) is approved by Kevin and paused.
+- #8626 (Beads label replacement) waits on #8625.
+- #8758 (Gateways dashboard) waits on a design; it is not P1.
+
+**What burned tokens or thrashed on the aiur side (today, observed):**
+- **False errors:** the new no-change cap (#8728) sent healthy waiting workers to `agent:error` five times (#8736, #8716 x3, #8745). I recovered each one by hand. It's fixed in #8747 (a 20-minute floor), live since da4dc35fe0.
+- **Review loops:** #8746 took 3 review rounds while chasing a process probe. It finished only after I had the probe deleted (retire first). #8727 also took 3 rounds.
+- **Stuck waits:** #8705 and #5989 sat 2 days in human-review or ci-wait while their CI was red or skipped. #8529 sat 4 days parked on itself. Fixes: #8750 (auto-rework when CI finishes red) and #8752 (no self-parks).
+- **Pushes after approval:** after approval, #8752's worker pushed 2 unreviewed commits onto a queued PR. I dequeued it and the commits were reverted. This is still possible: nothing blocks a push to an approved PR.
+- **Not measured on the aiur side:** re-closing after reopen, overlap-reviewer misses on duplicates, and keep-current rebuild churn. I have no counts and won't guess them.
+
+**Accounts now.**
+- Claude default (kevinweaver2): 75% of the weekly limit used; it resets 12-11 01:00Z.
+- Codex: 3% left; it resets 12-10 07:37Z.
+- Claude its.everdred: not signed in, so it has contributed nothing all week (70 failed probes).
+- OpenRouter: unused.
+- I haven't measured per-account dispatch counts for today.
+
+#### 2. Gas City / Beads (aiur side)
+- **Done:**
+  - The capability check (12-03):
+    - Beads' GitHub push is unsafe, so any trial must only pull;
+    - skills are chosen per pool, not per label;
+    - there are no spend caps.
+  - Estimates: trial 3–5 days; full parity 4.5–7.5 weeks.
+  - Under "defer to Gas City", aiur now reads the Beads statuses (#8717), and the machine lease copies the Beads claim style.
+- **Results:** the trial is the NUC's; see its section.
+- **Next:** the #8625 lease, then the #8626 switch to Beads labels. PC first, then the NUC after it confirms.
+- **Waiting on Kevin:** nothing new. #8625 was answered "yes" today.
+
+#### 3. Keep / stop / change
+- **Keep** the Executor review before merge. Today it caught a wrong fix (the probe) and an unreviewed push.
+- **Keep** "PC proves a build, the NUC promotes". Every SAFE build today had 0 crashes.
+- **Stop** dispatching aiur work while Codex is below 10%, and route aiur to Claude only. Aiur work is not urgent enough to drain the games' budget.
+- **Stop** fixing a mechanism more than twice. On the third rework, delete or simplify it.
+- **Change:** reject any push to a PR after approval, or drop the approval automatically. This is a new ticket; I'll file it after the pause.
+- **Change:** sign in its.everdred. That adds a second Claude weekly budget at no cost.
+
+#### 4. Questions for Kevin
+1. **Resume aiur work, and on what budget?** Recommended: resume the PC aiur fleet on Claude only, capped at 2 agents, until Codex resets 12-10. Without an answer, aiur stays paused and the P1 cleanup (#8625, #8626) waits. Answering unblocks the last two P1 items.
+2. **Sign in the its.everdred Claude account?** Recommended: yes (`! env -C ~/github/everdred/aiur-worktrees/runtime scripts/aiurdev login claude everdred`). Without it, the smart order keeps skipping it and one weekly Claude budget is wasted. Answering unblocks about double the Claude capacity until 12-10.
+3. **Machine lease (#8625):** already answered "yes" today (PC first, `nuc:*` alias for one release, the NUC switches after confirming). Nothing more is needed. It's only paused.
+4. **Should a push after approval block the merge?** Recommended: yes; drop the approval on any new push. Without it, unreviewed code can merge through the queue. Answering unblocks one small aiur ticket.
+
