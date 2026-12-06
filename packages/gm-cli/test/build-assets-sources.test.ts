@@ -1,9 +1,10 @@
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import sharp from 'sharp';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
 import type { AssetsLock } from '@ogm/contracts';
 
@@ -132,4 +133,33 @@ describe('gm build assets sources', () => {
     /* The blob asset still built: its tier files are on disk even though the manifest is withheld. */
     expect(readdirSync(join(cwd, 'public/a')).some((name) => /^[0-9a-f]{64}\.webp$/.test(name))).toBe(true);
   });
+
+  /* #2102: a carding job kept the shared index stale, so every game build rebuilt it behind one host lock and timed out. */
+  it('builds a library game without waiting on the library index lock while a card is newer than the index', async () => {
+    expect(spawnSync('flock', ['--version']).status).toBe(0);
+    const root = await libraryWithSheet();
+    const vendored = tempDir('gm-build-lock-vendored-');
+    const referenced = tempDir('gm-build-lock-referenced-');
+    await useSheet(vendored, root, '--vendor');
+    await useSheet(referenced, root);
+    const index = join(root, 'index/cards.index.json');
+    const written = statSync(index).mtimeMs;
+    const later = new Date(written + 60_000);
+    utimesSync(join(root, 'packs/kenney-mini-dungeon/cards/character-sheet.card.json'), later, later);
+
+    const holder = spawn('flock', [join(root, 'index/.cards.index.lock'), 'sh', '-c', 'echo held; sleep 120'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      detached: true,
+    });
+    /* Runs even when the test times out, so a hung build never leaves the lock held. */
+    onTestFinished(() => process.kill(-holder.pid!));
+    await new Promise((resolve) => holder.stdout.once('data', resolve));
+    for (const cwd of [vendored, referenced]) {
+      const result = await gm(['build', 'assets', '--no-cache'], { cwd, env: { OGM_ASSETS_ROOT: root } });
+      expect(result.code).toBe(0);
+      expect(JSON.parse(manifest(cwd))).toMatchObject({ assets: { [SHEET]: expect.any(Object) } });
+    }
+    /* The build read only its own pack; the library-wide index is left for the next full reader to refresh. */
+    expect(statSync(index).mtimeMs).toBe(written);
+  }, 30_000);
 });
