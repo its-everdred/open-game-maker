@@ -127,3 +127,31 @@ export function ticketDecisionIds(body: string): string[] | null {
 export function entriesForTicket(inventory: Inventory, ticket: string): CreatorDecision[] {
   return inventory.filter((entry) => entry.ticket === Number(ticket));
 }
+
+/** The inbox topic `gm decisions raise` gives an inventory area: a one-word area becomes "<area> choice". */
+export function areaTopic(area: string): string {
+  const words = area.split(/\s+/).filter(Boolean);
+  return (words.length === 1 ? `${area} choice` : words.slice(0, 5).join(' ')).slice(0, 80);
+}
+
+function sameText(a: string, b: string): boolean {
+  const normal = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
+  return normal(a) === normal(b);
+}
+
+/**
+ * What a new Command shares with the game's answered decisions (#2134): `repeats` are the same inventory id or the
+ * same question, and are never asked again unless the creator reopened them; `related` share only the inbox topic.
+ */
+export function answeredOverlap(
+  cwd: string,
+  ask: { id?: string; topic: string; question: string },
+  warn: (message: string) => void,
+): { repeats: CreatorDecision[]; related: CreatorDecision[] } {
+  const { file } = inventoryPath(cwd);
+  if (!existsSync(file)) return { repeats: [], related: [] };
+  const answered = readRenderableInventory(file, warn).filter((entry) => entry.status === 'answered');
+  const repeats = answered.filter((entry) => entry.id === ask.id || sameText(entry.question, ask.question));
+  const related = answered.filter((entry) => !repeats.includes(entry) && sameText(areaTopic(entry.area), ask.topic));
+  return { repeats, related };
+}

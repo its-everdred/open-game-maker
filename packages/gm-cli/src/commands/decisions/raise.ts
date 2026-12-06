@@ -1,6 +1,6 @@
 import { publishedPlayLink } from '@ogm/contracts';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
-import { inventoryPath, readInventory, writeInventory } from '../../decision-inventory.js';
+import { areaTopic, inventoryPath, readInventory, writeInventory } from '../../decision-inventory.js';
 import { command as decide } from '../decide/index.js';
 import { postChat } from '../chat/post.js';
 import { extname, resolve } from 'node:path';
@@ -26,6 +26,11 @@ export const command: GmCommand = {
     const { file } = inventoryPath(ctx.cwd);
     const inventory = readInventory(file);
     const entry = inventory.find((decision) => decision.id === args[0]);
+    if (entry?.status === 'answered')
+      throw new UsageError(
+        `decision ${entry.id} is already answered${entry.answered_at ? ` (${entry.answered_at})` : ''}: ${entry.answer ?? ''}`,
+        'use the answer; a new round shows it as kept and asks only about new options',
+      );
     if (!entry || entry.status !== 'open')
       throw new UsageError(`decision ${args[0]} is not open`, 'use an open decision id from gm decisions next');
     const choiceKind = typeof entry.kind === 'string' ? entry.kind : 'media';
@@ -43,8 +48,7 @@ export const command: GmCommand = {
           'add playable scenario queries to the options',
         );
     }
-    const topicWords = entry.area.split(/\s+/).filter(Boolean);
-    const topic = (topicWords.length === 1 ? `${entry.area} choice` : topicWords.slice(0, 5).join(' ')).slice(0, 80);
+    const topic = areaTopic(entry.area);
     const recommendedOption = entry.options.find((option) => entry.recommendation.startsWith(`${option.label}:`));
     const recommendationReason = recommendedOption
       ? entry.recommendation.slice(recommendedOption.label.length + 1).trim()
@@ -128,6 +132,7 @@ export const command: GmCommand = {
     };
     const result = await decide.run(decideContext, [], {
       topic,
+      decision: entry.id,
       'choice-kind': choiceKind,
       'play-link': playLink,
       question: entry.question,

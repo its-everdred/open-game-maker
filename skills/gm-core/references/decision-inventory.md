@@ -74,6 +74,15 @@ used as screen targets or passed to `gm look sheet --target`.
    `reuse` when the answer approves work later tickets should extend (`--reuse`, `--generator`, `--reuse-note`). The
    Executor writes `defaulted` when it applies a provisional default.
 
+## Answered is final
+
+Kevin, 2026-12-06: "we have a big duplicate work problem" (a music round re-asked Goblin Cellar's dungeon music after
+he had picked Cluster B and Silencia). Before raising any creator Command, read the game's inventory and the ticket's
+relay comments. An `answered` entry is never asked again unless the creator ticked Re-review. `gm decide --decision
+<id>` and `gm decisions raise` refuse an answered id or the same question (`gm decide --revisit` is for Re-review
+only), and `gm decide` warns when its topic matches an answered entry's area. A proof or rerun round shows the kept
+picks as fixed and asks only about new options, saying so in the question.
+
 ## Prototype review
 
 Every playable build that changes what the creator can do or see reaches them as a prototype review; its format,
