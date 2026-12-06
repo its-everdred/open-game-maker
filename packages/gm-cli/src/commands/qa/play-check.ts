@@ -530,7 +530,11 @@ async function runViewport(
         const { before, idle, area } = baseline;
         writeFileSync(join(out, 'ingame.png'), before);
         observation.frameStddev = await frameStddev(before);
-        [observation.idleChange, observation.unsettled] = [baseline.idleChange, !baseline.settled];
+        [observation.idleChange, observation.idlePeak, observation.unsettled] = [
+          baseline.idleChange,
+          baseline.idlePeak,
+          !baseline.settled,
+        ];
         const dpad = await page
           .locator('[data-stick="move"][data-dpad] [data-direction="right"]')
           .first()
@@ -584,7 +588,9 @@ async function runViewport(
         writeFileSync(join(out, 'input.png'), moved);
         observation.input = input;
         observation.inputChange = await changedShare(idle, moved, exclude, area);
-        progress(`${input}: idle ${observation.idleChange.toFixed(3)}, input ${observation.inputChange.toFixed(3)}`);
+        progress(
+          `${input}: idle ${observation.idleChange.toFixed(3)} (peak ${baseline.idlePeak.toFixed(3)}), input ${observation.inputChange.toFixed(3)}`,
+        );
       }
     }
     const final = await state();

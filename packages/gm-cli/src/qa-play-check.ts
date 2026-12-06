@@ -39,6 +39,8 @@ export type PlayObservation = {
   /** Share of the game's drawn area (stick excluded) that changed with no input, and across one input. */
   idleChange: number | null;
   inputChange: number | null;
+  /** The most any idle window changed once the frame settled: a drop or an animation one window missed (#2131). */
+  idlePeak?: number | null;
   /** The frame was still changing by `SETTLED_CHANGE` or more when the input was tried: no movement verdict. */
   unsettled?: boolean;
   input: PlayInput | null;
@@ -64,8 +66,9 @@ export const BLANK_STDDEV = 4;
 /** One input must change this much more of the frame than the same wait without input. */
 export const MIN_INPUT_CHANGE = 0.02;
 /**
- * A smaller input change still counts when it is this many times what waiting changed: a puzzle piece shifting one
- * column is about 2% of a phone frame and less in landscape, over a board that barely changes by itself (#2131).
+ * A smaller input change still counts when it is this many times the most any idle window changed: a puzzle piece
+ * shifting one column is about 2% of a phone frame and less in landscape, over a board that barely changes by itself
+ * (#2131).
  */
 export const INPUT_OVER_IDLE = 4;
 /** The least one input must change of the frame under that rule: well above sprite noise, below one small piece. */
@@ -230,7 +233,7 @@ export function judgePlay(observation: PlayObservation, errors: readonly string[
     const moved =
       observation.inputChange - observation.idleChange >= MIN_INPUT_CHANGE ||
       (observation.inputChange >= MIN_SMALL_INPUT_CHANGE &&
-        observation.inputChange >= INPUT_OVER_IDLE * observation.idleChange);
+        observation.inputChange >= INPUT_OVER_IDLE * Math.max(observation.idleChange, observation.idlePeak ?? 0));
     // Without a host stick or a move key the swipe is a guess at the game's controls: a still frame is not proof it broke.
     if (!moved && observation.input === 'swipe' && !observation.expectsStick)
       unchecked.push(`no host stick or move key to try, and a swipe changed nothing (${measured})`);
@@ -348,14 +351,23 @@ export async function changedShare(
 /**
  * The idle baseline: two shots `waitMs` apart whose change is under `SETTLED_CHANGE`, so a loading screen that gives
  * way to the game during the wait is not taken for the game idling (#2036). After `tries` pairs it returns the last
- * one with `settled: false`.
+ * one with `settled: false`. A settled frame is then watched for `peakWindows` more waits: `idlePeak` is the most any
+ * window changed, so a periodic change (a piece dropping, an animation) one window missed is still counted (#2131).
+ * `idle` is the last shot and `idleChange` its window, the one just before the input.
  */
 export async function settledBaseline(
   shot: () => Promise<Buffer>,
   wait: (ms: number) => Promise<unknown>,
   exclude: readonly FrameRect[],
-  { waitMs = 800, tries = 8 } = {},
-): Promise<{ before: Buffer; idle: Buffer; area: FrameRect; idleChange: number; settled: boolean }> {
+  { waitMs = 800, tries = 8, peakWindows = 2 } = {},
+): Promise<{
+  before: Buffer;
+  idle: Buffer;
+  area: FrameRect;
+  idleChange: number;
+  idlePeak: number;
+  settled: boolean;
+}> {
   let before = await shot();
   for (let attempt = 1; ; attempt += 1) {
     await wait(waitMs);
@@ -364,8 +376,19 @@ export async function settledBaseline(
     const area = await drawnArea(before, exclude);
     const idleChange = await changedShare(before, idle, exclude, area);
     const settled = idleChange < SETTLED_CHANGE;
-    if (settled || attempt >= tries) return { before, idle, area, idleChange, settled };
-    before = idle;
+    if (!settled && attempt < tries) {
+      before = idle;
+      continue;
+    }
+    let [last, lastChange, idlePeak] = [idle, idleChange, idleChange];
+    for (let window = 0; settled && window < peakWindows; window += 1) {
+      await wait(waitMs);
+      const next = await shot();
+      lastChange = await changedShare(last, next, exclude, area);
+      idlePeak = Math.max(idlePeak, lastChange);
+      last = next;
+    }
+    return { before, idle: last, area, idleChange: lastChange, idlePeak, settled };
   }
 }
 

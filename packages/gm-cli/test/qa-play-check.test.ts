@@ -218,6 +218,10 @@ describe('qa play-check verdict', () => {
     expect(judgePlay(played({ input: 'key', idleChange: 0.006, inputChange: 0.019 })).failures).toEqual([
       'one key did not change the frame (idle 1%, input 2%)',
     ]);
+    // Dead controls: the window before the key missed the drop that another idle window caught.
+    expect(judgePlay(played({ input: 'key', idleChange: 0, idlePeak: 0.012, inputChange: 0.012 })).failures).toEqual([
+      'one key did not change the frame (idle 0%, input 1%)',
+    ]);
   });
 
   it('fails a booted game when no input could be tried or the check stopped', () => {
@@ -393,6 +397,22 @@ describe('qa play-check frames', () => {
       expect(baseline.before).toBe(dungeon);
       expect(baseline.idleChange).toBe(0);
       expect(baseline.settled).toBe(true);
+    });
+
+    // #2131: a falling piece moves on its own clock; one quiet window must not make a dead key look like it moved.
+    it('keeps the largest idle change over more windows once the frame settled', async () => {
+      const top = await split('#6b4f3a', '#e8c170');
+      const dropped = await split('#e8c170', '#6b4f3a');
+      const shots = [top, top, dropped, dropped];
+      const baseline = await settledBaseline(
+        async () => shots.shift() ?? dropped,
+        async () => undefined,
+        [],
+      );
+      expect(baseline.idleChange).toBe(0);
+      expect(baseline.idlePeak).toBeGreaterThan(0.25);
+      expect(baseline.idle).toBe(dropped);
+      expect(shots).toEqual([]);
     });
 
     it('reports a frame that never settles as inconclusive, not a movement failure', async () => {

@@ -323,7 +323,7 @@ describe('qa play-check published build', () => {
               selector === '.game-frame'
                 ? { boundingBox: async () => ({ x: 0, y: 0, width: 100, height: 100 }) }
                 : { first: () => ({ boundingBox: async () => null }) },
-            screenshot: async () => (++shots === 4 ? moved : before),
+            screenshot: async () => (++shots === 6 ? moved : before),
             keyboard: { down: vi.fn(), up: vi.fn() },
             mouse: { move: vi.fn(), down: vi.fn(), up: vi.fn() },
           };
