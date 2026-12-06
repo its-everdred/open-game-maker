@@ -200,7 +200,10 @@ describe('qa play-check published build', () => {
     { declared: true, failLandscape: false, requireReplay: false, firstPageError: true, closeStuck: true },
     // Blobs build_01M955SJ2BMKZP5HDDYWNV0S5W: the Play tap timed out, then the frame probe and the browser close failed.
     { declared: true, failLandscape: false, requireReplay: false, tapTimeout: true, closeStuck: true },
+    // Open-Games #1493: software WebKit fired a frame every ~10 s on a backdrop-filter screen, so every tap timed out.
     { declared: true, failLandscape: false, requireReplay: false, tapTimeout: true, starved: true },
+    { declared: true, failLandscape: false, requireReplay: false, tapTimeout: true, starvesDuringTap: true },
+    { declared: true, failLandscape: false, requireReplay: false, tapTimeout: true, starved: true, pageError: true },
   ])(
     'checks direct play after capture ($declared, landscape failure $failLandscape, replay required $requireReplay)',
     async ({
@@ -213,6 +216,7 @@ describe('qa play-check published build', () => {
       closeStuck,
       firstPageError,
       tapTimeout,
+      starvesDuringTap,
     }) => {
       const root = tempDir();
       try {
@@ -267,6 +271,7 @@ describe('qa play-check published build', () => {
           .png()
           .toBuffer();
         let contextCount = 0;
+        let budgetProbes = 0;
         const newContext = vi.fn(async () => {
           contextCount += 1;
           if (failLandscape && contextCount === 2) throw new Error('landscape unavailable');
@@ -279,6 +284,10 @@ describe('qa play-check published build', () => {
             goto: vi.fn(),
             waitForTimeout: vi.fn(),
             evaluate: vi.fn(async (evaluate: () => unknown) => {
+              if (evaluate.name === 'waitForFrameBudget')
+                return starved || (starvesDuringTap && ++budgetProbes > 1)
+                  ? { met: false, gaps: [9_700, 9_650, 650] }
+                  : { met: true, gaps: [16] };
               if (evaluate.name === 'samplePlayFrames' && (memoryExceeded || closeStuck))
                 throw new Error('page closed');
               return evaluate.name === 'samplePlayFrames'
@@ -355,9 +364,9 @@ describe('qa play-check published build', () => {
             'require-replay': requireReplay,
           }),
         ).toBe(
-          pageError || firstPageError || tapTimeout
+          pageError || firstPageError || (tapTimeout && !starved && !starvesDuringTap)
             ? 1
-            : starved || closeStuck
+            : starved || starvesDuringTap || closeStuck
               ? 75
               : failLandscape || requireReplay || memoryExceeded
                 ? 1
@@ -374,8 +383,19 @@ describe('qa play-check published build', () => {
           }),
         );
         const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
+        const starvedLine =
+          'phone: inconclusive: renderer starved (software compositing): no two animation frames within 1000 ms over 20 s (frame gaps 9700, 9650, 650 ms)';
+        // A renderer too starved to settle a tap is no verdict on the game, but the game's own error still is.
+        if (tapTimeout && starved && pageError)
+          expect(report.failures).toEqual([
+            expect.stringContaining('phone: game/shell problem: pageerror: broken game'),
+            expect.stringContaining('phone: the check stopped: inconclusive: renderer starved'),
+            expect.stringContaining('phone-landscape: game/shell problem: pageerror: broken game'),
+            expect.stringContaining('phone-landscape: the check stopped: inconclusive: renderer starved'),
+          ]);
+        else if (tapTimeout && (starved || starvesDuringTap)) expect(report.failures).toEqual([starvedLine]);
         // A failed tap is the verdict: a frame probe after it is no evidence of the host.
-        if (tapTimeout && closeStuck)
+        else if (tapTimeout && closeStuck)
           expect(report.failures).toEqual([
             expect.stringContaining('phone: the check stopped: check/host problem: browser could not close'),
             expect.stringContaining(
