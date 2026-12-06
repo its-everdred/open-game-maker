@@ -58,4 +58,22 @@ printf '%s %s\n' "$web" "$(git -C "$repo" rev-parse HEAD)" > "$IDENTITY"
 "$repo/ops/bin/ogm-qa-catalogue-drain" --repo "$repo"
 assert_eq 0 "$(requests)" 'an hour of incomplete attempts ends the request'
 assert_grep 'no verdict after 2 attempts in 61 min' "$HS_ATTENTION"
+
+# A verdict that cannot be reported keeps its request and its count for the next run.
+export OGM_QA_ROOT=$scratch/unreported HS_ATTENTION=
+printf '%s %s\n' "$web" "$web" > "$IDENTITY"
+"$repo/ops/bin/ogm-qa-catalogue-queue" --repo "$repo" --sha "$web"
+for api in 1 2 3; do
+  printf '%s %s\n' "$web" "$(git -C "$repo" rev-parse "HEAD~$((4 - api))")" > "$IDENTITY"
+  set +e
+  "$repo/ops/bin/ogm-qa-catalogue-drain" --repo "$repo" 2> /dev/null
+  rc=$?
+  set -e
+done
+assert_eq 70 "$rc" 'an unreportable verdict is retained'
+assert_eq 1 "$(requests)" 'the unreported request stays queued'
+printf '%s %s\n' "$web" "$(git -C "$repo" rev-parse HEAD)" > "$IDENTITY"
+HS_ATTENTION=$scratch/late-attention "$repo/ops/bin/ogm-qa-catalogue-drain" --repo "$repo"
+assert_eq 0 "$(requests)" 'the reported verdict ends the request'
+assert_grep 'no verdict after 4 attempts' "$scratch/late-attention"
 printf 'qa-catalogue-escalation: ok\n'
