@@ -59,5 +59,44 @@ class TasteAgreement(unittest.TestCase):
         self.assertEqual(r["agreement"]["liked_found"], "0/1")
 
 
+def tagged(cid, instruments, fit=1.0):
+    return {"id": cid, "collection": cid.split("/")[0],
+            "describe": {"moods": ["dark"], "game_fit": {"dungeon": fit}, "instruments": instruments}}
+
+
+class TasteRanking(unittest.TestCase):
+    # The 12-02 round: Kevin's liked dungeon tracks are beatless pads and choir; every one he disliked carries a groove
+    # instrument (drum machine, synth bass, taiko, mallets), yet all scored dungeon 1.0.
+    def setUp(self):
+        self.cards = M.music_cards(index_with([
+            tagged("t1:s/silencia", ["choir", "percussion"], 1.0),
+            tagged("t1:s/inertial", ["drum-machine", "synth-bass"], 1.0),
+            tagged("t1:s/kismet", ["drum-machine", "percussion"], 0.5),
+            tagged("t1:x/unheard-groove", ["drum-machine"], 1.0),
+            tagged("t1:x/unheard-pad", ["synth-pad"], 0.4),
+        ]))
+        self.labels = [label("t1:s/silencia", "like"), label("t1:s/inertial", "dislike"), label("t1:s/kismet", "dislike")]
+
+    def test_a_disliked_instrument_sorts_unheard_tracks_after_the_rest(self):
+        # The point is the next round: an unheard track built on a drum machine must not outrank a quiet pad.
+        r = M.report(self.cards, self.labels, "dungeon", ["dark"], 2)
+        self.assertEqual(r["brief"]["avoids"], ["drum-machine", "synth-bass"])
+        self.assertEqual(r["agreement"]["disliked_in_top2"], "0/2")
+        self.assertEqual([t["rank"] for t in r["taste"]], [1, 3, 5])
+        unheard = M.ranked({c: v["describe"] for c, v in self.cards.items()}, list(self.cards), "dungeon", {"drum-machine"})
+        self.assertLess(unheard["t1:x/unheard-pad"], unheard["t1:x/unheard-groove"])
+
+    def test_an_instrument_he_liked_is_never_avoided(self):
+        # Percussion is on his liked Silencia as well as the disliked Kismet: it says nothing about his taste.
+        self.assertNotIn("percussion", M.avoided_instruments({c: v["describe"] for c, v in self.cards.items()}, self.labels))
+
+    def test_held_out_rank_ignores_the_tracks_own_instruments(self):
+        # Inertial's synth bass is avoided only because Inertial is labelled; held out, only Kismet's drum machine
+        # can demote it. A dislike nothing else predicts must show up as a miss, not as a pass.
+        r = M.report(self.cards, [label("t1:s/silencia", "like"), label("t1:x/unheard-groove", "dislike")], "dungeon", ["dark"], 3)
+        self.assertEqual(r["agreement"]["disliked_in_top3"], "0/1")
+        self.assertEqual(r["agreement"]["held_out"]["disliked_in_top3"], "1/1")
+
+
 if __name__ == "__main__":
     unittest.main()
