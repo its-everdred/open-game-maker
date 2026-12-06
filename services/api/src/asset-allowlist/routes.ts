@@ -74,16 +74,27 @@ export function allowlistRoutes(
         });
       if (!result) return c.json({ error: 'commit_unavailable' }, 502);
       if (!result.ok || !result.allowlist) return c.json({ error: 'allowlist_unavailable' }, 502);
+      const forGame = (asset: NonNullable<ReturnType<typeof assetById>>) => ({
+        ...asset,
+        usedIn: asset.usedIn.filter((place) => place.game === game.slug),
+      });
+      const listed = new Set(result.allowlist.assets.map((entry) => entry.id));
+      // The game's assets include the ones its code already uses, not only the explicit allowlist.
+      const used = [...(indexValue.usedIn ?? [])].flatMap(([id, places]) => {
+        if (listed.has(id) || !places.some((place) => place.game === game.slug)) return [];
+        const asset = assetById(indexValue, id);
+        return asset && asset.cardType !== 'collection' ? [{ id, asset: forGame(asset) }] : [];
+      });
       return c.json({
         ...result,
         gameSlug: game.slug,
-        assets: result.allowlist.assets.map((entry) => {
-          const asset = assetById(indexValue, entry.id);
-          return {
-            ...entry,
-            asset: asset ? { ...asset, usedIn: asset.usedIn.filter((place) => place.game === game.slug) } : null,
-          };
-        }),
+        assets: [
+          ...result.allowlist.assets.map((entry) => {
+            const asset = assetById(indexValue, entry.id);
+            return { ...entry, asset: asset ? forGame(asset) : null };
+          }),
+          ...used,
+        ],
       });
     })
     .patch('/games/:gameId/assets/allowlist/rules', async (c) => {
