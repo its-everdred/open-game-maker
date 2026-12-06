@@ -197,12 +197,30 @@ describe('qa play-check verdict', () => {
       failures: [],
       unchecked: ['no host stick or move key to try, and a swipe changed nothing (idle 0%, input 0%)'],
     });
-    expect(judgePlay(played({ input: 'stick', idleChange: 0, inputChange: 0.011 })).failures).toEqual([
-      'one stick did not change the frame (idle 0%, input 1%)',
+    expect(judgePlay(played({ input: 'stick', idleChange: 0, inputChange: 0.004 })).failures).toEqual([
+      'one stick did not change the frame (idle 0%, input 0%)',
     ]);
     // The host should have drawn this game's stick; falling back to a swipe means the stick is gone, so it fails.
     expect(judgePlay(played({ input: 'swipe', idleChange: 0, inputChange: 0 })).failures).toEqual([
       'one swipe did not change the frame (idle 0%, input 0%)',
+    ]);
+  });
+
+  // #2131: Blobs' board stands still between drops; one key shifts its two-blob piece a column, 1.9% of the frame.
+  it('passes a small move of a nearly still frame, but not one no bigger than the frame moves by itself', () => {
+    expect(judgePlay(played({ input: 'key', idleChange: 0.0004, inputChange: 0.0189 })).failures).toEqual([]);
+    expect(judgePlay(played({ input: 'key', idleChange: 0.002, inputChange: 0.018 })).failures).toEqual([]);
+    expect(judgePlay(played({ input: 'key', idleChange: 0, inputChange: 0.006 })).failures).toEqual([]);
+    // Landscape under load: the piece fell while waiting as much as with the key held, so the key proved nothing.
+    expect(judgePlay(played({ input: 'key', idleChange: 0.013, inputChange: 0.012 })).failures).toEqual([
+      'one key did not change the frame (idle 1%, input 1%)',
+    ]);
+    expect(judgePlay(played({ input: 'key', idleChange: 0.006, inputChange: 0.019 })).failures).toEqual([
+      'one key did not change the frame (idle 1%, input 2%)',
+    ]);
+    // Dead controls: the window before the key missed the drop that another idle window caught.
+    expect(judgePlay(played({ input: 'key', idleChange: 0, idlePeak: 0.012, inputChange: 0.012 })).failures).toEqual([
+      'one key did not change the frame (idle 0% (peak 1%), input 1%)',
     ]);
   });
 
@@ -379,6 +397,22 @@ describe('qa play-check frames', () => {
       expect(baseline.before).toBe(dungeon);
       expect(baseline.idleChange).toBe(0);
       expect(baseline.settled).toBe(true);
+    });
+
+    // #2131: a falling piece moves on its own clock; one quiet window must not make a dead key look like it moved.
+    it('keeps the largest idle change over more windows once the frame settled', async () => {
+      const top = await split('#6b4f3a', '#e8c170');
+      const dropped = await split('#e8c170', '#6b4f3a');
+      const shots = [top, top, dropped, dropped];
+      const baseline = await settledBaseline(
+        async () => shots.shift() ?? dropped,
+        async () => undefined,
+        [],
+      );
+      expect(baseline.idleChange).toBe(0);
+      expect(baseline.idlePeak).toBeGreaterThan(0.25);
+      expect(baseline.idle).toBe(dropped);
+      expect(shots).toEqual([]);
     });
 
     it('reports a frame that never settles as inconclusive, not a movement failure', async () => {

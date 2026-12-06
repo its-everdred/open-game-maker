@@ -35,6 +35,7 @@ import { tapGameStep } from '../../qa-tap-path.js';
 import { boundedResume, BrowserStoppedError } from '../../qa-resume-check.js';
 import {
   classifyPlayFrameRate,
+  disableBackdropFilter,
   FRAME_BUDGET_MS,
   RENDERER_STARVED,
   rendererStarvedLine,
@@ -251,6 +252,7 @@ async function runViewport(
           buildId,
           browser: 'webkit',
           deviceScaleFactor: 1,
+          backdropFilter: 'off',
           ...(frameCount === undefined ? {} : { frameCount }),
           hasTouch: true,
           ...(typeof flags.mode === 'string' ? { mode: flags.mode } : {}),
@@ -373,6 +375,7 @@ async function runViewport(
     });
     await context.addCookies([{ name: qa.OGM_QA_SESSION_COOKIE_NAME, value: qa.OGM_QA_SESSION_COOKIE, url: app }]);
     await context.addInitScript(installPlayTrace, stall * 1000);
+    await context.addInitScript(disableBackdropFilter);
     const page = await context.newPage();
     measuredPage = page;
     crashWatch = verify.watchReviewCrash(page, browser);
@@ -527,7 +530,11 @@ async function runViewport(
         const { before, idle, area } = baseline;
         writeFileSync(join(out, 'ingame.png'), before);
         observation.frameStddev = await frameStddev(before);
-        [observation.idleChange, observation.unsettled] = [baseline.idleChange, !baseline.settled];
+        [observation.idleChange, observation.idlePeak, observation.unsettled] = [
+          baseline.idleChange,
+          baseline.idlePeak,
+          !baseline.settled,
+        ];
         const dpad = await page
           .locator('[data-stick="move"][data-dpad] [data-direction="right"]')
           .first()
@@ -581,7 +588,9 @@ async function runViewport(
         writeFileSync(join(out, 'input.png'), moved);
         observation.input = input;
         observation.inputChange = await changedShare(idle, moved, exclude, area);
-        progress(`${input}: idle ${observation.idleChange.toFixed(3)}, input ${observation.inputChange.toFixed(3)}`);
+        progress(
+          `${input}: idle ${observation.idleChange.toFixed(3)} (peak ${baseline.idlePeak.toFixed(3)}), input ${observation.inputChange.toFixed(3)}`,
+        );
       }
     }
     const final = await state();

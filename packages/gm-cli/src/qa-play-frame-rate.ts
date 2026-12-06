@@ -66,3 +66,22 @@ export function waitForFrameBudget([limitMs, budgetMs]: [number, number]): Promi
 export function rendererStarvedLine(gaps: readonly number[], limitMs: number): string {
   return `${RENDERER_STARVED}: no two animation frames within ${FRAME_BUDGET_MS} ms over ${Math.round(limitMs / 1000)} s (frame gaps ${gaps.join(', ')} ms)`;
 }
+
+/**
+ * Turn off backdrop-filter in every frame of the check's browser. Software WebKit drawing it on a loaded host starves
+ * animation frames, so no tap settles and no verdict is reached (#2131). Only the check's browser changes: the
+ * published game and shell keep their glass, and the stills show it flat.
+ */
+export function disableBackdropFilter(): void {
+  const add = () => {
+    const style = document.createElement('style');
+    style.textContent = '*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}';
+    document.documentElement.append(style);
+  };
+  if (document.documentElement) return add();
+  new MutationObserver((_, observer) => {
+    if (!document.documentElement) return;
+    observer.disconnect();
+    add();
+  }).observe(document, { childList: true });
+}
