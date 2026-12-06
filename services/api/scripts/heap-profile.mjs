@@ -51,7 +51,12 @@ for (const source of [database, assets, archive]) {
 // Require a new output directory so old snapshots cannot be confused with this run.
 await mkdir(output, { mode: 0o700 });
 const dirs = Object.fromEntries(['data', 'assets', 'games', 'blobs', 'home'].map((key) => [key, join(output, key)]));
-if (assetsMode === 'live') dirs.assets = assets;
+if (assetsMode === 'live') {
+  dirs.assets = assets;
+  // The API rewrites its card index and search snapshot under assets/index; an
+  // overlay keeps those writes in the output directory and the library unchanged.
+  await Promise.all(['assets-rw', 'assets-work'].map((dir) => mkdir(join(output, dir), { mode: 0o700 })));
+}
 await Promise.all(
   Object.entries(dirs)
     .filter(([key]) => key !== 'assets')
@@ -195,6 +200,9 @@ const child = spawn(
     '--bind',
     output,
     output,
+    ...(assetsMode === 'live'
+      ? ['--overlay-src', assets, '--overlay', join(output, 'assets-rw'), join(output, 'assets-work'), assets]
+      : []),
     '--dev',
     '/dev',
     '--proc',
