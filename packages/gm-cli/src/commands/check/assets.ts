@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 
-import { cardById, loadIndex } from '@ogm/asset-cards';
+import { buildPackIndex, cardById, packOf } from '@ogm/asset-cards';
 import { cachePlanSchema, type BoundaryVerdict } from '@ogm/contracts';
 
 import { EXIT, type GmCommand } from '../../command.js';
@@ -147,7 +147,13 @@ export const command: GmCommand = {
     }
 
     const assetsRoot = lock.assets.some((entry) => !entry.id.startsWith('t3:')) ? requireAssetsRoot(ctx) : null;
-    const index = assetsRoot ? await loadIndex(assetsRoot) : null;
+    /* Only the locked packs: the library-wide index can be stale and rebuilding it waits on a host lock (#2102). */
+    const index = assetsRoot
+      ? await buildPackIndex(
+          assetsRoot,
+          lock.assets.map((entry) => packOf(entry.id) ?? ''),
+        )
+      : null;
     const collections = index?.collections ?? {};
     const byId = new Map((index?.cards ?? []).map((card) => [card.id, card]));
     const publish = flags.publish === true;
