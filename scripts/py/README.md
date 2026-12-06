@@ -64,7 +64,14 @@ python3 -I scripts/py/audio/card_coverage.py --packs assets-local/packs
   local card inventory. Run `pnpm --filter @ogm/contracts build` first. Without either flag it only reports.
 - **Search against taste** (`music_search_metrics.py`, standard library): reads `catalog-search.sqlite` and the labels in
   `docs/research/music-taste.json`, and reports music tag coverage, the matches for one `game_fit` brief, and where each
-  liked or disliked track ranks. `python3 -I scripts/py/audio/music_search_metrics.py --fit dungeon`.
+  liked or disliked track ranks. `python3 -I scripts/py/audio/music_search_metrics.py --fit dungeon`. The brief sorts a
+  track carrying an instrument heard only on his disliked tracks after every other match; `held_out` repeats the count
+  with each label's own instruments left out.
+- **Music the model may not hear** (`name_music_tags.py`, standard library): packs without `vision-input` use (Humble
+  Audio's publishers forbid AI use) never get CLAP tags, so this fills moods, genre, game_fit and instruments on their
+  `measured` music cards from the track path and pack title (`Theme08 Nocturnal Vibes Dark Ambient` gives dark,
+  ambient). Model-tagged, reviewed and locked cards are left alone. Run `--dry-run` first, then
+  `python3 -I scripts/py/audio/name_music_tags.py --only 'humble-*'` and `gm packs index`.
 - **Pixabay without the model** (`pixabay_cards.py`, standard library plus ffmpeg): one `measured` card per track from
   the `<uploader>-<song>-<id>` file name, the playlist folder and ffprobe, so `kind=music` search finds a song before
   any CLAP pass. Run `python3 -I scripts/py/audio/pixabay_cards.py` after `pnpm --filter @ogm/contracts build` (it validates
