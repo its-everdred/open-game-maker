@@ -35,6 +35,36 @@ describe('offline heap replay safety', () => {
     }
   });
 
+  // Live mode reads production's library in place; a touch would edit the real library.
+  it('refuses to touch cards in a live library before creating output', () => {
+    const root = mkdtempSync(join(tmpdir(), 'heap-replay-live-'));
+    try {
+      mkdirSync(join(root, 'assets'));
+      writeFileSync(join(root, 'database'), 'fixture');
+      writeFileSync(join(root, 'archive'), 'fixture');
+      for (const touch of ['--card-touch-minutes=2', '--reload-minutes=3'])
+        expect(() =>
+          execFileSync(
+            process.execPath,
+            [
+              runner,
+              `--database=${root}/database`,
+              `--assets=${root}/assets`,
+              `--archive=${root}/archive`,
+              '--game=fixture',
+              '--assets-mode=live',
+              touch,
+              `--output=${root}/output`,
+            ],
+            { stdio: 'pipe' },
+          ),
+        ).toThrow(/--assets-mode=live cannot be combined/);
+      expect(existsSync(join(root, 'output'))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('does not start the profiler inside worker threads', () => {
     const root = mkdtempSync(join(tmpdir(), 'heap-replay-worker-'));
     try {
