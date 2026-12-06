@@ -157,7 +157,7 @@ describe('buildIndex', () => {
     expect(existsSync(join(root, 'assets-local', INDEX_PATH))).toBe(true);
   }, 30_000);
 
-  it('writes valid cards and warns when the command encounters an invalid card', () => {
+  it('writes valid cards but fails when the command encounters an invalid card', () => {
     const root = mkdtempSync(join(tmpdir(), 'asset-index-command-'));
     mkdirSync(join(root, 'packs', 'broken', 'cards'), { recursive: true });
     cpSync(join(FIXTURE, 'packs/kenney-mini-dungeon'), join(root, 'packs/kenney-mini-dungeon'), { recursive: true });
@@ -169,9 +169,10 @@ describe('buildIndex', () => {
     const script = fileURLToPath(new URL('../scripts/build-index.mjs', import.meta.url));
     const result = spawnSync(process.execPath, [script, root], { encoding: 'utf8' });
 
-    expect(result.status).toBe(0);
+    // A skipped card silently drops its pack from search, so the rebuild must fail rather than only warn.
+    expect(result.status).toBe(1);
     expect(result.stderr).toContain('WARNING: skipped invalid card packs/broken/cards/bad.card.json');
-    expect(result.stderr).toContain('invalid card(s) skipped');
+    expect(result.stderr).toMatch(/ERROR: \d+ invalid card\(s\) skipped/);
     const index = JSON.parse(readFileSync(indexPath, 'utf8'));
     expect(index.cards.some((card: { id: string }) => card.id === ORC)).toBe(true);
     expect(index.errors.some((error: { path: string }) => error.path === 'packs/broken/cards/bad.card.json')).toBe(

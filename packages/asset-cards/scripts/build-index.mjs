@@ -15,7 +15,9 @@ if (index.errors.length) {
   for (const error of index.errors) {
     process.stderr.write(`WARNING: skipped invalid card ${error.path}: ${error.errors.join('; ')}\n`);
   }
-  process.stderr.write(`WARNING: ${index.errors.length} invalid card(s) skipped from the asset index\n`);
+  process.stderr.write(`ERROR: ${index.errors.length} invalid card(s) skipped from the asset index\n`);
+  // The library has no invalid cards (#2126): any skip is a regression, so the build fails after writing the valid ones.
+  process.exitCode = 1;
 }
 const output = await writeIndex(root, index);
 process.stdout.write(`${index.cards.length} cards, ${index.errors.length} errors -> ${output}\n`);
