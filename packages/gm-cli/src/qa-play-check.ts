@@ -229,7 +229,8 @@ export function judgePlay(observation: PlayObservation, errors: readonly string[
   if (observation.frameStddev !== null && observation.frameStddev < BLANK_STDDEV)
     failures.push(`the game frame is blank (luminance spread ${observation.frameStddev.toFixed(1)})`);
   if (observation.inputChange !== null && observation.idleChange !== null) {
-    const measured = `idle ${share(observation.idleChange)}, input ${share(observation.inputChange)}`;
+    const peak = (observation.idlePeak ?? 0) > observation.idleChange ? ` (peak ${share(observation.idlePeak!)})` : '';
+    const measured = `idle ${share(observation.idleChange)}${peak}, input ${share(observation.inputChange)}`;
     const moved =
       observation.inputChange - observation.idleChange >= MIN_INPUT_CHANGE ||
       (observation.inputChange >= MIN_SMALL_INPUT_CHANGE &&

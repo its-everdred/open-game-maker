@@ -220,7 +220,7 @@ describe('qa play-check verdict', () => {
     ]);
     // Dead controls: the window before the key missed the drop that another idle window caught.
     expect(judgePlay(played({ input: 'key', idleChange: 0, idlePeak: 0.012, inputChange: 0.012 })).failures).toEqual([
-      'one key did not change the frame (idle 0%, input 1%)',
+      'one key did not change the frame (idle 0% (peak 1%), input 1%)',
     ]);
   });
 
