@@ -34,10 +34,10 @@ function rejectEscapingLinks(root: string, directory = root): void {
   }
 }
 
-/** pnpm prints its errors on stdout, so keep the tail of both streams. */
+/** pnpm prints its errors on stdout, so keep the tail of both streams, after a spawn or timeout code. */
 function commandOutput(error: unknown): string {
-  const { stdout, stderr } = error as { stdout?: Buffer | string; stderr?: Buffer | string };
-  const text = [stderr, stdout]
+  const { code, stdout, stderr } = error as { code?: unknown; stdout?: Buffer | string; stderr?: Buffer | string };
+  const text = [typeof code === 'string' ? code : '', stderr, stdout]
     .map((stream) => stream?.toString().trim() ?? '')
     .filter(Boolean)
     .join('\n');
@@ -79,7 +79,7 @@ export function verifyLocalBuild(
     execFileSync('tar', ['-xf', archive, '-C', source], { stdio: 'ignore', timeout: 120_000 });
     step = 'source symlink check';
     rejectEscapingLinks(realpathSync(source));
-    step = 'offline dependency install';
+    step = 'pnpm store lookup';
     /* Off the source's filesystem pnpm silently uses a per-disk store (/tmp/.pnpm-store), so pin the source's own. */
     const store = execFileSync('pnpm', ['store', 'path'], {
       ...captured,
@@ -87,6 +87,7 @@ export function verifyLocalBuild(
       encoding: 'utf8',
       timeout: 60_000,
     }).trim();
+    step = 'offline dependency install';
     execFileSync('pnpm', ['install', '--frozen-lockfile', '--offline', '--ignore-scripts', '--store-dir', store], {
       ...captured,
       cwd: source,
