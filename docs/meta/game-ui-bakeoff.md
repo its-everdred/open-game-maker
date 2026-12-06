@@ -1,6 +1,7 @@
 # Bake-off: game UI from a code design source (#2061)
 
-Which worker and skill set copies a game UI design best. Status: ready for the Executor to file the six arms.
+Which worker and skill set copies a game UI design best. Status: deferred by the operator (2026-12-06); setup is
+done, nothing is filed.
 
 ## Fixed inputs
 
@@ -33,4 +34,5 @@ open-games `.aiur/config`.
   (og#1471), and parity reading the shell's pause menu parts (#2092; og#1472 closed for it). The base above has both
   open-games changes.
 - Done: `ce-design-iterator` and `frontend-design` are in the worker skill root (#2080).
-- Next: the Executor maps the arm-(b) skills in the open-games `.aiur/config` and files the six arms at the base above.
+- On resume: the Executor maps the arm-(b) skills in the open-games `.aiur/config` and files the six arms at the base
+  above (re-pin the base first if `pause.html` or parity changed).
