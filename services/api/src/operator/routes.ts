@@ -365,7 +365,7 @@ const routes = new Hono<ApiBindings>()
       return c.json({ id: existing.id, round: existing.round, state: 'existing' });
     }
     /* A held source ticket leaves the round; only a round whose every source ticket is held is refused. */
-    let unheld = submission.sourceTickets;
+    let unheld = submission.sourceTickets?.length ? submission.sourceTickets : undefined;
     try {
       if (submission.sourceTickets?.length) {
         if (!game.githubOwner || !game.githubRepo || !deps.registry.reviewHold)
