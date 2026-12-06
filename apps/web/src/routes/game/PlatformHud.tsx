@@ -436,6 +436,7 @@ export function PlatformHud({
                   : 'platform-pause-dialog'
             }
             data-studio-menu-boundary
+            data-part={visiblePage === 'pause' ? 'panel' : undefined}
             role="dialog"
             aria-modal="true"
             aria-label={

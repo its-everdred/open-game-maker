@@ -14,6 +14,8 @@ export type Screen = {
   target?: string;
   source?: string;
   scenario?: string;
+  /** The host draws this screen outside the game frame; `pause` is the shell's pause menu. */
+  host?: 'pause';
   pending?: boolean;
   phase?: 'mock' | 'prototype' | 'build' | 'polish';
   provisional?: { owner: string; until: string };
@@ -41,7 +43,7 @@ export function reviewScreens(game: string): Screen[] {
   const parsed = JSON.parse(readFileSync(file, 'utf8')) as {
     screens?: Record<
       string,
-      { target?: unknown; source?: unknown; scenario?: unknown; phase?: unknown; provisional?: unknown }
+      { target?: unknown; source?: unknown; scenario?: unknown; host?: unknown; phase?: unknown; provisional?: unknown }
     >;
   };
   const retired = retiredTargets(game);
@@ -65,6 +67,8 @@ export function reviewScreens(game: string): Screen[] {
         );
       provisional = { owner: (value as { owner: string }).owner, until: (value as { until: string }).until };
     }
+    if (entry.host !== undefined && entry.host !== 'pause')
+      throw new Error(`${DECISIONS}: screen "${name}" has an invalid host screen`);
     const target = typeof entry?.target === 'string' && entry.target !== '' ? entry.target : undefined;
     for (const key of ['source', 'scenario'] as const)
       if (entry[key] !== undefined && (typeof entry[key] !== 'string' || !entry[key].trim()))
@@ -78,6 +82,7 @@ export function reviewScreens(game: string): Screen[] {
       ...(target ? { target } : {}),
       ...(typeof entry.source === 'string' ? { source: entry.source } : {}),
       ...(typeof entry.scenario === 'string' ? { scenario: entry.scenario } : {}),
+      ...(entry.host === 'pause' ? { host: 'pause' as const } : {}),
       ...(entry.target === null ? { pending: true } : {}),
       ...(entry.phase ? { phase: entry.phase as Screen['phase'] } : {}),
       ...(provisional ? { provisional } : {}),

@@ -23,6 +23,7 @@
     },
     "./app-capture": "./dist/app-capture/runner.js",
     "./app-capture/playtest": "./dist/app-capture/playtest.js",
+    "./app-capture/host-pause": "./dist/app-capture/host-pause.js",
     "./schemas/*": "./schemas/*"
   },
   "scripts": {

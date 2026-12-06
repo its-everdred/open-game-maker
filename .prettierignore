@@ -25,3 +25,5 @@ skills/vendor/sprite-forge/
 skills/vendor/video-to-game/
 # Preserve the upstream source in its vendored form.
 apps/web/vendor/aiur-conversation/**
+# Blobs' pause design as exported, so parity measures the real artboard.
+packages/gm-cli/test/fixtures/blobs-pause/
