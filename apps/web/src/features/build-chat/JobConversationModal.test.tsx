@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   jobs: [] as Array<{
     id: string;
     gameId: string;
+    creatorId?: string;
     aiurIssueNumber: number | null;
     state: 'running';
     plan: { title: string };
@@ -108,6 +109,34 @@ describe('JobConversationModal', () => {
       </QueryClientProvider>,
     );
     expect(screen.queryByRole('dialog', { name: 'Another game' })).not.toBeInTheDocument();
+  });
+
+  it('asks for voice on a filed job through its ticket', async () => {
+    state.jobs = [{ ...state.jobs[0]!, creatorId: 'admin' }];
+    useConversation.getState().open('j_1');
+    renderModal();
+    await waitFor(() => expect(calls.some((call) => call.url === '/api/v1/voice/token')).toBe(true));
+    expect(calls.find((call) => call.url === '/api/v1/voice/token')?.body).toEqual({
+      target: { kind: 'build', game_id: 'g_1', job_id: 'j_1', ticket: '478', creator_id: 'admin' },
+    });
+  });
+
+  // A bug report or edit waits in the queue before Aiur files its ticket. The voice contract refuses an empty ticket,
+  // so this conversation's dictation and two-way voice both failed with a 400 until it asked as the job's edit (#2096).
+  it('asks for voice on a job still waiting for its ticket as that job’s edit', async () => {
+    state.jobs = [{ ...state.jobs[0]!, aiurIssueNumber: null, creatorId: 'admin' }];
+    useConversation.getState().open('j_1');
+    renderModal();
+    await waitFor(() => expect(calls.some((call) => call.url === '/api/v1/voice/token')).toBe(true));
+    expect(calls.find((call) => call.url === '/api/v1/voice/token')?.body).toEqual({
+      target: {
+        kind: 'edit',
+        game_id: 'g_1',
+        creator_id: 'admin',
+        session_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        job_id: 'j_1',
+      },
+    });
   });
 
   it('closes on Escape and on the close button', () => {

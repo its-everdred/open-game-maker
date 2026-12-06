@@ -217,8 +217,10 @@ async function deliverEdit(
   }
   if (!inserted && getChatRow(deps.sqlite, id)?.mirrorState === 'failed') markMirror(deps.sqlite, id, 'pending');
   await getChatRuntime(deps).mirror.mirror(id);
-  if (getChatRow(deps.sqlite, id)?.mirrorState !== 'sent') throw new Error('edit instruction not delivered');
-  return 'delivered';
+  const state = getChatRow(deps.sqlite, id)?.mirrorState;
+  /* A job still waiting for its ticket keeps the row pending; the mirror forwards it when the job is filed (#2096). */
+  if (state === 'sent' || (state === 'pending' && job.aiurIssueNumber === null)) return 'delivered';
+  throw new Error('edit instruction not delivered');
 }
 
 function localDate(at: string, zone: string): string {

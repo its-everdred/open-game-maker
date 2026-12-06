@@ -100,19 +100,29 @@ export function Chat({
 
   const addMessage = (message: StreamedChatMessage) => setMessages((current) => reduceMessages(current, message));
   const removeMessage = (messageId: string) => setMessages((current) => current.filter(({ id }) => id !== messageId));
-  const voiceTarget = useMemo(
+  const [voiceSession] = useState(() => crypto.randomUUID());
+  // A queued job has no ticket yet; its conversation still takes voice as an edit target bound to the job (#2096).
+  const voiceTarget = useMemo<VoiceTarget | undefined>(
     () =>
       conversationVoiceTarget ??
       (job && canPost
-        ? {
-            kind: 'build' as const,
-            game_id: job.gameId,
-            job_id: job.id,
-            ticket: job.aiurIssueNumber === null ? '' : String(job.aiurIssueNumber),
-            creator_id: job.creatorId,
-          }
+        ? job.aiurIssueNumber === null
+          ? {
+              kind: 'edit',
+              game_id: job.gameId,
+              creator_id: job.creatorId,
+              session_id: voiceSession,
+              job_id: job.id,
+            }
+          : {
+              kind: 'build',
+              game_id: job.gameId,
+              job_id: job.id,
+              ticket: String(job.aiurIssueNumber),
+              creator_id: job.creatorId,
+            }
         : undefined),
-    [canPost, job, conversationVoiceTarget],
+    [canPost, job, conversationVoiceTarget, voiceSession],
   );
 
   const admit = async (text: string, start: 'now' | 'at_reset'): Promise<string | undefined> => {
