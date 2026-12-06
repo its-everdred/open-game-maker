@@ -4,7 +4,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { createServer, request as httpRequest } from 'node:http';
 import net from 'node:net';
 import { execFile, spawn } from 'node:child_process';
-import { cp, mkdir, readFile, writeFile, realpath, stat, chmod, utimes } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, writeFile, realpath, stat, chmod, utimes } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,7 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDir, '../../..');
 const args = Object.fromEntries(
   process.argv.slice(2).map((arg) => {
-    const match = /^--(database|assets|archive|game|output|load-minutes|reload-minutes)=(.+)$/.exec(arg);
+    const match = /^--(database|assets|archive|game|output|load-minutes|reload-minutes|card-touch-minutes)=(.+)$/.exec(arg);
     if (!match) throw new Error(`Unknown argument: ${arg}`);
     return [match[1], match[2]];
   }),
@@ -26,6 +26,9 @@ const loadMinutes = Number(args['load-minutes'] ?? 0);
 if (!Number.isFinite(loadMinutes) || loadMinutes < 0) throw new Error('--load-minutes must be a non-negative number');
 const reloadMinutes = Number(args['reload-minutes'] ?? 0);
 if (!Number.isFinite(reloadMinutes) || reloadMinutes < 0) throw new Error('--reload-minutes must be a non-negative number');
+const cardTouchMinutes = Number(args['card-touch-minutes'] ?? 0);
+if (!Number.isFinite(cardTouchMinutes) || cardTouchMinutes < 0)
+  throw new Error('--card-touch-minutes must be a non-negative number');
 const [database, assets, archive] = await Promise.all(
   ['database', 'assets', 'archive'].map((key) => realpath(args[key])),
 );
@@ -305,6 +308,20 @@ async function load(minutes) {
         });
       }, reloadMinutes * 60000)
     : undefined;
+  // A card edit (intake, tagging) changes the card fingerprint, so the API
+  // rebuilds and rewrites its card index as production does.
+  const packs = cardTouchMinutes > 0 ? (await readdir(join(dirs.assets, 'packs'))).sort() : [];
+  let touched = 0;
+  const cardTouches = cardTouchMinutes > 0
+    ? setInterval(() => {
+        const now = new Date();
+        const card = join(dirs.assets, 'packs', packs[touched++ % packs.length], 'collection.card.json');
+        void utimes(card, now, now).then(
+          () => (counts['card touch'] = (counts['card touch'] ?? 0) + 1),
+          () => (counts['card touch error'] = (counts['card touch error'] ?? 0) + 1),
+        );
+      }, cardTouchMinutes * 60000)
+    : undefined;
   const worker = async () => {
     while (Date.now() < end) {
       if (aborted || exited) throw aborted ?? new Error('API exited during load');
@@ -321,7 +338,10 @@ async function load(minutes) {
     }
   };
   // Four workers pacing 150 ms between requests give roughly production's request rate.
-  await Promise.all(Array.from({ length: 4 }, worker)).finally(() => clearInterval(reloads));
+  await Promise.all(Array.from({ length: 4 }, worker)).finally(() => {
+    clearInterval(reloads);
+    clearInterval(cardTouches);
+  });
   await writeFile(join(output, 'load-counts.json'), `${JSON.stringify(counts, null, 2)}\n`, { mode: 0o600 });
 }
 async function capture(number) {
