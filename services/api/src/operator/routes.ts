@@ -364,23 +364,29 @@ const routes = new Hono<ApiBindings>()
       deps.db.update(schema.builds).set({ prototypeReviewState: 'posted' }).where(eq(schema.builds.id, build.id)).run();
       return c.json({ id: existing.id, round: existing.round, state: 'existing' });
     }
+    /* A held source ticket leaves the round; only a round whose every source ticket is held is refused. */
+    let unheld = submission.sourceTickets?.length ? submission.sourceTickets : undefined;
     try {
       if (submission.sourceTickets?.length) {
         if (!game.githubOwner || !game.githubRepo || !deps.registry.reviewHold)
           throw new Error('review_hold_unavailable');
-        for (const ticket of submission.sourceTickets) {
-          if (await deps.registry.reviewHold(`${game.githubOwner}/${game.githubRepo}`, ticket))
-            return c.json({ error: { code: 'review_ticket_held' } }, 409);
-        }
+        unheld = [];
+        for (const ticket of submission.sourceTickets)
+          if (!(await deps.registry.reviewHold(`${game.githubOwner}/${game.githubRepo}`, ticket))) unheld.push(ticket);
       }
     } catch {
       return c.json({ error: { code: 'review_hold_unavailable' } }, 503);
     }
-    const round = submitRound(deps.db, game.id, submission);
+    if (unheld && !unheld.length) return c.json({ error: { code: 'review_ticket_held' } }, 409);
+    const round = submitRound(
+      deps.db,
+      game.id,
+      unheld ? { ...submission, ticket: unheld[0]!, sourceTickets: unheld } : submission,
+    );
     deps.db.update(schema.builds).set({ prototypeReviewState: 'posted' }).where(eq(schema.builds.id, build.id)).run();
     await logReviewPublish(
       game.id,
-      { ticket: submission.ticket, id: round.id, postedAt: round.postedAt },
+      { ticket: round.ticket, id: round.id, postedAt: round.postedAt },
       deps.log,
       deps.reviewLogPath,
     );

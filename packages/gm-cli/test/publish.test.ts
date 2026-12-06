@@ -18,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ORC, preparedLibrary } from './assets-fixture.js';
 import { gm, tempDir } from './helpers.js';
+import { isTestPath } from '../src/pr-review-check.js';
 import { ReviewSubmission } from '@ogm/contracts';
 
 const TOKEN = 'internal-token-for-publish-tests';
@@ -614,6 +615,32 @@ describe('gm publish', () => {
     } finally {
       changedPrs = new Set();
     }
+  });
+
+  /* #2094: a PR that only touches game tests shows the creator nothing, so it must not ask for a fallback review. */
+  it('asks no review of a merged PR that changes only game tests', async () => {
+    git(origin, 'switch', '-q', 'main');
+    mkdirSync(join(origin, 'games', 'blobs', 'tests'), { recursive: true });
+    writeFileSync(join(origin, 'games', 'blobs', 'tests', 'budget.test.ts'), 'export {};\n');
+    git(origin, 'add', '-A');
+    git(origin, 'commit', '-qm', 'raise the boot budget (#805)');
+    remoteSha = git(origin, 'rev-parse', 'HEAD');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_tests","buildId":"build_tests"}' };
+    /* Reading #805's body fails, so any review check of it would raise an attention naming it. */
+    const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN, GH_FAIL_PR: '805' } });
+    expect(run.code).toBe(0);
+    expect(run.err.join('\n')).not.toContain('#805');
+    expect(requests.some((entry) => entry.url.includes('/review-change/805?'))).toBe(false);
+    expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(false);
+    expect(requests.some((entry) => entry.url.endsWith('/prototype-review-check'))).toBe(true);
+  });
+
+  /* #2094: a standalone game keeps level data and pages at the repository root; publish must still ask for their review. */
+  it('treats only test files as invisible to the creator, at the repository root too', () => {
+    expect(['design/level.json', 'index.html', 'games/blobs/src/main.ts'].filter(isTestPath)).toEqual([]);
+    expect(
+      ['tests/boot.ts', 'test/x.ts', 'games/blobs/tests/budget.test.ts', 'src/hud.spec.ts'].every(isTestPath),
+    ).toBe(true);
   });
 
   it('carries the merged review Play link scenario onto the published build', async () => {
