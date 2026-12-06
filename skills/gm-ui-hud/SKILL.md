@@ -96,11 +96,8 @@ declared input. Build menus with `createMenu` (gm-input's Menus).
   size and contrast) and `gm check controls` (no game-drawn controller).
 
 Look at every still: no clipped text, nothing under a notch, the centre clear, and the reserved corners empty.
-`gm run` and `gm test` stills show the game alone, so an empty corner is the check; `gm look shell` stills show the
-host's buttons over it. Host stills are off: never ask the Executor for them. After your PR publishes, capture the
-production shell yourself with `gm qa play-check <game id> <build id> --out <dir>` (gm-qa's real path). A failure it
-reports is yours to fix; if it still exits 75 (a host problem) after one retry, post the round with the Play link and
-the design image. Then follow gm-verify for the phone clip.
+`gm run` and `gm test` stills show the game alone, so an empty corner is the check. Host stills are off: after publish,
+capture prod's buttons with `gm qa play-check`; on exit 75 twice, post the Play link and design image. Then gm-verify.
 
 On the hosted build, the gm-qa journey `games/<name>/qa/journeys/hud-clear.json` reaches title, play, and a round end on
 a phone with the on-screen buttons showing, and asks at each step whether a button covers the HUD, the player, or a goal
