@@ -141,7 +141,7 @@ export const command: GmCommand = {
         if (typeof flags.build !== 'string') {
           const dist = typeof flags.dist === 'string' ? resolve(ctx.cwd, flags.dist) : join(game, 'dist');
           localDist = dist;
-          const checked = verifyLocalBuild(root, game, dist, head);
+          const checked = await verifyLocalBuild(root, game, dist, head);
           localFingerprint = checked.fingerprint;
           if (checked.error) errors.add(checked.error);
           /* The host's pause menu exists only in the real app, which serves the build itself. */

@@ -1,5 +1,15 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -20,7 +30,7 @@ it('binds the whole build tree and refuses symlinks', () => {
   }
 });
 
-it('accepts only a dist that matches a clean source rebuild', () => {
+it('accepts only a dist that matches a clean source rebuild', async () => {
   const root = mkdtempSync(join(tmpdir(), 'parity-rebuild-'));
   try {
     const git = (...args: string[]) =>
@@ -45,13 +55,13 @@ it('accepts only a dist that matches a clean source rebuild', () => {
     git('add', '-A');
     git('commit', '-m', 'fixture');
     const head = git('rev-parse', 'HEAD');
-    expect(verifyLocalBuild(root, root, join(root, 'dist'), head)).toEqual({
+    expect(await verifyLocalBuild(root, root, join(root, 'dist'), head)).toEqual({
       fingerprint: buildFingerprint(join(root, 'dist')),
     });
     expect(existsSync(join(root, 'mutated.txt'))).toBe(false);
     expect(existsSync(join(root, 'worker-store'))).toBe(true);
     writeFileSync(join(root, 'dist/index.html'), 'stale');
-    expect(verifyLocalBuild(root, root, join(root, 'dist'), head)).toEqual({
+    expect(await verifyLocalBuild(root, root, join(root, 'dist'), head)).toEqual({
       fingerprint: null,
       error: 'dist differs from the isolated build: index.html',
     });
@@ -60,7 +70,7 @@ it('accepts only a dist that matches a clean source rebuild', () => {
   }
 }, 180_000);
 
-it('reports why the offline install failed, so parity.json names the cause', () => {
+it('reports why the offline install failed, so parity.json names the cause', async () => {
   const root = mkdtempSync(join(tmpdir(), 'parity-install-'));
   try {
     const git = (...args: string[]) =>
@@ -78,7 +88,7 @@ it('reports why the offline install failed, so parity.json names the cause', () 
     git('init');
     git('add', '-A');
     git('commit', '-m', 'fixture');
-    const { fingerprint, error } = verifyLocalBuild(root, root, join(root, 'dist'), git('rev-parse', 'HEAD'));
+    const { fingerprint, error } = await verifyLocalBuild(root, root, join(root, 'dist'), git('rev-parse', 'HEAD'));
     expect(fingerprint).toBeNull();
     expect(error).toMatch(/^offline dependency install failed: [\s\S]*ERR_PNPM_OUTDATED_LOCKFILE/);
   } finally {
@@ -117,7 +127,7 @@ function fixture(prefix: string) {
   return { root, dist: join(root, 'dist'), head: git('rev-parse', 'HEAD') };
 }
 
-it('passes a dist that also holds outputs from inputs outside git, as a Blobs prebuild writes', () => {
+it('passes a dist that also holds outputs from inputs outside git, as a Blobs prebuild writes', async () => {
   /* Blobs' prebuild stages blob-store art and asset-library builds into public/ (gitignored), so the CI dist holds
      media/ and a/ files a scratch copy of HEAD can never build; every PR failed parity on them (#2122). */
   const { root, dist, head } = fixture('parity-extra-');
@@ -126,24 +136,24 @@ it('passes a dist that also holds outputs from inputs outside git, as a Blobs pr
     writeFileSync(join(dist, 'media', 'thumbnail.png'), 'blob art');
     mkdirSync(join(dist, 'a'));
     writeFileSync(join(dist, 'a', 'abc.mp3'), 'library audio');
-    expect(verifyLocalBuild(root, root, dist, head)).toEqual({ fingerprint: buildFingerprint(dist) });
+    expect(await verifyLocalBuild(root, root, dist, head)).toEqual({ fingerprint: buildFingerprint(dist) });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 }, 180_000);
 
-it('fails a dist built from other source, naming the files that differ or are missing', () => {
+it('fails a dist built from other source, naming the files that differ or are missing', async () => {
   /* The gate exists to prove the captured build is HEAD's: a stale bundle or a dropped file must still fail, and the
      error (written to parity.json) must say which files, so a held PR can be diagnosed without rerunning. */
   const { root, dist, head } = fixture('parity-stale-');
   try {
     writeFileSync(join(dist, 'game.js'), 'game v0');
-    expect(verifyLocalBuild(root, root, dist, head)).toEqual({
+    expect(await verifyLocalBuild(root, root, dist, head)).toEqual({
       fingerprint: null,
       error: 'dist differs from the isolated build: game.js',
     });
     rmSync(join(dist, 'index.html'));
-    expect(verifyLocalBuild(root, root, dist, head).error).toBe(
+    expect((await verifyLocalBuild(root, root, dist, head)).error).toBe(
       'dist differs from the isolated build: game.js, index.html',
     );
     /* A wholesale mismatch keeps the error (and parity.json) short: ten names, then a count. */
@@ -155,7 +165,7 @@ it('fails a dist built from other source, naming the files that differ or are mi
       cwd: root,
     });
     const chunks = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-    expect(verifyLocalBuild(root, root, dist, chunks).error).toBe(
+    expect((await verifyLocalBuild(root, root, dist, chunks)).error).toBe(
       `dist differs from the isolated build: ${Array.from({ length: 10 }, (_, i) => `chunk-${i + 10}.js`).join(', ')} (+2 more)`,
     );
   } finally {
@@ -163,17 +173,144 @@ it('fails a dist built from other source, naming the files that differ or are mi
   }
 }, 180_000);
 
-it('rebuilds under TMPDIR, so the host can keep the multi-GB scratch copy off RAM-backed /tmp', () => {
+it('rebuilds under TMPDIR, so the host can keep the multi-GB scratch copy off RAM-backed /tmp', async () => {
   const { root, dist, head } = fixture('parity-tmpdir-');
   const scratch = mkdtempSync(join(tmpdir(), 'parity-scratch-'));
   try {
     vi.stubEnv('TMPDIR', scratch);
     vi.stubEnv('PARITY_BUILD_CWD', join(root, 'build-cwd.txt'));
-    expect(verifyLocalBuild(root, root, dist, head).fingerprint).not.toBeNull();
+    expect((await verifyLocalBuild(root, root, dist, head)).fingerprint).not.toBeNull();
     expect(readFileSync(join(root, 'build-cwd.txt'), 'utf8').startsWith(join(scratch, 'gm-parity-build-'))).toBe(true);
   } finally {
     vi.unstubAllEnvs();
     rmSync(root, { recursive: true, force: true });
     rmSync(scratch, { recursive: true, force: true });
+  }
+}, 180_000);
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+it('removes its scratch copy and stops the build when SIGTERM lands mid-build, then re-raises the signal', async () => {
+  /* Workers run parity under `timeout 590`; a kill during a slow Blobs rebuild left 4.7 GB per run behind (#2130). */
+  const { root, dist, head } = fixture('parity-kill-');
+  const scratch = mkdtempSync(join(tmpdir(), 'parity-scratch-'));
+  const started = join(root, 'started.txt');
+  writeFileSync(
+    join(root, 'build.mjs'),
+    `import {writeFileSync} from 'node:fs'; writeFileSync(${JSON.stringify(started)}, String(process.pid)); setTimeout(() => {}, 120_000);`,
+  );
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-qam', 'slow build'], {
+    cwd: root,
+  });
+  const slow = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  const kill = process.kill.bind(process);
+  const reraised: unknown[] = [];
+  /* The re-raise would end the test worker; record it instead. Every other kill is real, including the SIGTERM below. */
+  const spy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+    if (pid === process.pid && signal === 'SIGTERM') return reraised.push(signal) > 0;
+    return kill(pid, signal);
+  });
+  try {
+    vi.stubEnv('TMPDIR', scratch);
+    const run = verifyLocalBuild(root, root, dist, slow);
+    await vi.waitFor(() => expect(existsSync(started)).toBe(true), { timeout: 60_000, interval: 100 });
+    expect(readdirSync(scratch).filter((name) => name.startsWith('gm-parity-build-'))).toHaveLength(1);
+    kill(process.pid, 'SIGTERM');
+    expect((await run).fingerprint).toBeNull();
+    expect(readdirSync(scratch).filter((name) => name.startsWith('gm-parity-build-'))).toEqual([]);
+    expect(reraised).toEqual(['SIGTERM']);
+    await vi.waitFor(() => expect(alive(Number(readFileSync(started, 'utf8')))).toBe(false), { timeout: 10_000 });
+  } finally {
+    spy.mockRestore();
+    vi.unstubAllEnvs();
+    rmSync(root, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}, 180_000);
+
+it('sweeps only scratch dirs over an hour old whose owner process is gone', async () => {
+  /* A SIGKILL skips every handler, so the next run collects what it left. A live run's dir, a recent one, and a dir
+     from before owner files existed (the Executor purges those by hand) must survive. */
+  const { root, dist, head } = fixture('parity-sweep-');
+  const scratch = mkdtempSync(join(tmpdir(), 'parity-scratch-'));
+  const dead = spawnSync('true').pid;
+  const hoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  const leftover = (name: string, owner: number | undefined, old: boolean) => {
+    const path = join(scratch, name);
+    mkdirSync(join(path, 'source'), { recursive: true });
+    if (owner !== undefined) writeFileSync(join(path, 'owner.pid'), String(owner));
+    if (old) utimesSync(path, hoursAgo, hoursAgo);
+  };
+  leftover('gm-parity-build-abandoned', dead, true);
+  leftover('gm-parity-build-running', process.pid, true);
+  leftover('gm-parity-build-recent', dead, false);
+  leftover('gm-parity-build-legacy', undefined, true);
+  leftover('other-abandoned', dead, true);
+  try {
+    vi.stubEnv('TMPDIR', scratch);
+    expect((await verifyLocalBuild(root, root, dist, head)).fingerprint).not.toBeNull();
+    expect(
+      readdirSync(scratch)
+        .filter((name) => name !== 'node-compile-cache')
+        .sort(),
+    ).toEqual(['gm-parity-build-legacy', 'gm-parity-build-recent', 'gm-parity-build-running', 'other-abandoned']);
+  } finally {
+    vi.unstubAllEnvs();
+    rmSync(root, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}, 180_000);
+
+it('copies only the root files, vendor, packages and the game, not the other games or review media', async () => {
+  /* The full open-games tree is 2 GB archived plus 2.7 GB extracted per run; the game's build reads none of the rest. */
+  const root = mkdtempSync(join(tmpdir(), 'parity-sparse-'));
+  const report = mkdtempSync(join(tmpdir(), 'parity-seen-'));
+  try {
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], {
+        cwd: root,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+    const write = (path: string, text: string) => {
+      mkdirSync(join(root, path, '..'), { recursive: true });
+      writeFileSync(join(root, path), text);
+    };
+    write('.gitignore', 'dist/\n');
+    write('package.json', JSON.stringify({ private: true }));
+    write('pnpm-workspace.yaml', "packages:\n  - 'games/*'\n  - 'packages/*'\n");
+    write('pnpm-lock.yaml', "lockfileVersion: '9.0'\nimporters:\n  .: {}\n  games/a: {}\n  games/b: {}\n");
+    write('tsconfig.base.json', '{}');
+    write('vendor/core/abc/sdk.txt', 'sdk');
+    write('packages/shared/index.txt', 'shared');
+    write('review/1/clip.mp4', 'media');
+    write('games/b/package.json', JSON.stringify({ name: 'b' }));
+    write('games/a/package.json', JSON.stringify({ name: 'a', scripts: { build: 'node build.mjs' } }));
+    const seen = ['tsconfig.base.json', 'vendor/core/abc/sdk.txt', 'packages/shared/index.txt', 'review', 'games/b'];
+    write(
+      'games/a/build.mjs',
+      `import {existsSync, writeFileSync} from 'node:fs'; import {join} from 'node:path'; const out=process.argv[process.argv.indexOf('--outDir')+1]; writeFileSync(process.env.PARITY_SEEN, JSON.stringify(${JSON.stringify(seen)}.filter((p) => existsSync(join('../..', p))))); writeFileSync(join(out,'index.html'),'built');`,
+    );
+    write('games/a/dist/index.html', 'built');
+    git('init');
+    git('add', '-A');
+    git('commit', '-m', 'fixture');
+    vi.stubEnv('PARITY_SEEN', join(report, 'seen.json'));
+    const game = join(root, 'games/a');
+    expect(await verifyLocalBuild(root, game, join(game, 'dist'), git('rev-parse', 'HEAD'))).toEqual({
+      fingerprint: buildFingerprint(join(game, 'dist')),
+    });
+    expect(JSON.parse(readFileSync(join(report, 'seen.json'), 'utf8'))).toEqual(seen.slice(0, 3));
+  } finally {
+    vi.unstubAllEnvs();
+    rmSync(root, { recursive: true, force: true });
+    rmSync(report, { recursive: true, force: true });
   }
 }, 180_000);
