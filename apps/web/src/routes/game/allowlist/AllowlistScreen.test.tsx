@@ -117,6 +117,49 @@ it('shows allowed sprite sheets under the Sprites tab', async () => {
   expect(await screen.findByRole('button', { name: 'Sheet, Pack' }, { timeout: 30_000 })).toBeVisible();
 });
 
+it('lists the assets a game already uses, and they stay addable to its allowlist (#2095)', async () => {
+  const asset = {
+    id: 'used-a',
+    title: 'Used',
+    kind: 'sprite',
+    pack: { id: 'pack', title: 'Pack' },
+    license: 'CC0-1.0',
+    rights: { uses: ['in-game', 'style-reference'], attribution: null },
+    aiGenerated: false,
+    previews: {},
+    usedIn: [{ game: 'sample', file: 'src/a.ts', line: 1 }],
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/assets/allowlist')) return Response.json({ assets: [], used: [asset] });
+      if (url.endsWith('/editor/library')) return Response.json({});
+      if (url === '/api/catalog/style-families') return Response.json([]);
+      if (url.startsWith('/api/catalog/assets'))
+        return Response.json({ assets: [asset], nextCursor: null, facets: { license: {} } });
+      if (url.endsWith('/games/game')) return Response.json({ id: 'game', title: 'Sample' });
+      return new Response(null, { status: 404 });
+    }),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <GameMenuProvider>
+        <MemoryRouter initialEntries={['/g/game/assets']}>
+          <Routes>
+            <Route path="/g/:gameId/assets" element={<AllowlistScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </GameMenuProvider>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole('button', { name: 'Used, Pack' }, { timeout: 30_000 })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Add from the catalogue' }));
+  expect(await screen.findByRole('button', { name: 'Add 0 to Sample' })).toBeDisabled();
+  expect(await screen.findByRole('button', { name: 'Used, Pack' })).toBeEnabled();
+});
+
 it('shows admitted atlas sprites and omits exclusions', async () => {
   const atlas = 'angais-pixel-art-atlas';
   const asset = {

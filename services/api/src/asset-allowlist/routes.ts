@@ -28,8 +28,19 @@ const rules = z
     (body) => body.packAdditions.length + body.packRemovals.length + body.exclusions.length + body.restore.length > 0,
   );
 
+const assetIds = new WeakMap<
+  CatalogIndex['assets'],
+  { length: number; byId: Map<string, CatalogIndex['assets'][number]> }
+>();
+
 function assetById(index: CatalogIndex, id: string) {
-  const found = index.assets.find((asset) => asset.id === id);
+  let ids = assetIds.get(index.assets);
+  if (ids?.length !== index.assets.length) {
+    ids = { length: index.assets.length, byId: new Map() };
+    for (const asset of index.assets) if (!ids.byId.has(asset.id)) ids.byId.set(asset.id, asset);
+    assetIds.set(index.assets, ids);
+  }
+  const found = ids.byId.get(id);
   if (found) return found;
   if (!index.atlas || !isAtlasSpriteId(id)) return undefined;
   const card = cardById(index.atlas.root, index.atlas.cards, id);
@@ -79,22 +90,20 @@ export function allowlistRoutes(
         usedIn: asset.usedIn.filter((place) => place.game === game.slug),
       });
       const listed = new Set(result.allowlist.assets.map((entry) => entry.id));
-      // The game's assets include the ones its code already uses, not only the explicit allowlist.
+      // Assets the game's code already uses, kept apart from the allowlist so its entries keep their meaning.
       const used = [...(indexValue.usedIn ?? [])].flatMap(([id, places]) => {
         if (listed.has(id) || !places.some((place) => place.game === game.slug)) return [];
         const asset = assetById(indexValue, id);
-        return asset && asset.cardType !== 'collection' ? [{ id, asset: forGame(asset) }] : [];
+        return asset && asset.cardType !== 'collection' ? [forGame(asset)] : [];
       });
       return c.json({
         ...result,
         gameSlug: game.slug,
-        assets: [
-          ...result.allowlist.assets.map((entry) => {
-            const asset = assetById(indexValue, entry.id);
-            return { ...entry, asset: asset ? forGame(asset) : null };
-          }),
-          ...used,
-        ],
+        assets: result.allowlist.assets.map((entry) => {
+          const asset = assetById(indexValue, entry.id);
+          return { ...entry, asset: asset ? forGame(asset) : null };
+        }),
+        used,
       });
     })
     .patch('/games/:gameId/assets/allowlist/rules', async (c) => {

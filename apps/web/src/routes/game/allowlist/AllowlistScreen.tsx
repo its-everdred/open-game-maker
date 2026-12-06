@@ -30,6 +30,7 @@ const kinds = [
 type Entry = { id: string; asset: CatalogueAsset | null };
 type AllowlistResult = {
   assets: Entry[];
+  used?: CatalogueAsset[];
   gameSlug?: string;
   packRules?: { packs: { id: string }[]; excluded: string[] };
 };
@@ -210,13 +211,11 @@ export function AllowlistScreen() {
     : [
         ...new Map(
           [
-            ...entries
-              .flatMap((entry) => (entry.asset ? [entry.asset] : []))
-              .filter(
-                (asset) =>
-                  !excluded.has(asset.id) &&
-                  (asset.kind === kind || (kind === 'sprite' && (asset.kind === 'sheet' || asset.kind === 'tile'))),
-              ),
+            ...[...entries.flatMap((entry) => (entry.asset ? [entry.asset] : [])), ...(list.data?.used ?? [])].filter(
+              (asset) =>
+                !excluded.has(asset.id) &&
+                (asset.kind === kind || (kind === 'sprite' && (asset.kind === 'sheet' || asset.kind === 'tile'))),
+            ),
             ...atlasAssets,
           ].map((asset) => [asset.id, asset]),
         ).values(),
