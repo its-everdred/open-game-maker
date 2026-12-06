@@ -14,7 +14,7 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDir, '../../..');
 const args = Object.fromEntries(
   process.argv.slice(2).map((arg) => {
-    const match = /^--(database|assets|archive|game|output|load-minutes|reload-minutes|card-touch-minutes|assets-mode)=(.+)$/.exec(arg);
+    const match = /^--(database|assets|archive|game|output|load-minutes|reload-minutes|card-touch-minutes|assets-mode|max-old-space-size)=(.+)$/.exec(arg);
     if (!match) throw new Error(`Unknown argument: ${arg}`);
     return [match[1], match[2]];
   }),
@@ -29,6 +29,11 @@ if (!Number.isFinite(reloadMinutes) || reloadMinutes < 0) throw new Error('--rel
 const cardTouchMinutes = Number(args['card-touch-minutes'] ?? 0);
 if (!Number.isFinite(cardTouchMinutes) || cardTouchMinutes < 0)
   throw new Error('--card-touch-minutes must be a non-negative number');
+// Production runs the API with --max-old-space-size=6144; V8's default limit
+// (about 2 GB) cannot hold a production-sized catalogue.
+const maxOldSpace = args['max-old-space-size'];
+if (maxOldSpace !== undefined && !/^[1-9][0-9]*$/.test(maxOldSpace))
+  throw new Error('--max-old-space-size must be a whole number of MB');
 const assetsMode = args['assets-mode'] ?? 'copy';
 if (!['copy', 'live'].includes(assetsMode)) throw new Error('--assets-mode must be copy or live');
 // Live mode reads the library in place under the read-only root, so nothing may write to it.
@@ -199,6 +204,7 @@ const child = spawn(
     output,
     '--',
     process.execPath,
+    ...(maxOldSpace ? [`--max-old-space-size=${maxOldSpace}`] : []),
     '--import',
     join(scriptDir, 'heap-profile-preload.mjs'),
     join(root, 'services/api/dist/main.js'),
