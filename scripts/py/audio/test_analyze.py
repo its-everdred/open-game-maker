@@ -232,6 +232,9 @@ def _crash_or_hang(job):
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))  # no core dump to write; keeps the test fast
         os.kill(os.getpid(), signal.SIGSEGV)
     if job["file"] == "hang":
+        if job.get("pidfile"):  # stuck with a child running, as when ffmpeg hangs under analyse
+            import subprocess
+            Path(job["pidfile"]).write_text(str(subprocess.Popen(["sleep", "600"]).pid))
         time.sleep(600)
     return {"file": job["file"], "status": "ok", "secs": 0.0}
 
@@ -253,7 +256,7 @@ def test_a_worker_that_segfaults_fails_its_file_and_the_run_goes_on():
 def test_every_file_crashing_still_ends_the_run():
     """The 2026-12-05 runs crashed on all 16 files; each must come back as its own fail."""
     many = list(a.run_jobs([{"file": "crash"}] * 5, _crash_or_hang, workers=2, timeout=60.0))
-    assert len(many) == 5 and all(r["status"] == "fail" for r in many)
+    assert len(many) == 5 and all(r["status"] == "fail" and "SIGSEGV" in r["error"] for r in many)
 
 
 def test_a_file_past_the_timeout_fails_and_the_rest_finish():
@@ -264,3 +267,16 @@ def test_a_file_past_the_timeout_fails_and_the_rest_finish():
     assert took < 60
     results, took = _run(["hang"], timeout=2.0)
     assert results["hang"]["status"] == "fail" and took < 60
+
+
+def test_a_timed_out_file_takes_its_child_processes_with_it(tmp_path):
+    """Killing only the worker would orphan the ffmpeg it started, and stuck ffmpegs would pile up over a long run."""
+    pidfile = tmp_path / "child.pid"
+    results = list(a.run_jobs([{"file": "hang", "pidfile": str(pidfile)}], _crash_or_hang, workers=1, timeout=3.0))
+    assert results[0]["status"] == "fail" and "timed out" in results[0]["error"]
+    stat = Path(f"/proc/{pidfile.read_text()}/stat")
+    for _ in range(50):
+        if not stat.exists() or stat.read_text().split(") ")[1].startswith("Z"):
+            break
+        time.sleep(0.1)
+    assert not stat.exists() or stat.read_text().split(") ")[1].startswith("Z")

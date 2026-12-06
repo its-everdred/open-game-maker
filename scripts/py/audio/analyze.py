@@ -332,11 +332,23 @@ def _failed(job, reason: str) -> dict:
 
 def _died(exitcode) -> str:
     if exitcode is not None and exitcode < 0:
-        return f"worker killed by {signal.Signals(-exitcode).name}"
+        try:
+            return f"worker killed by {signal.Signals(-exitcode).name}"
+        except ValueError:
+            return f"worker killed by signal {-exitcode}"
     return f"worker exited with code {exitcode}"
 
 
+def _kill_group(pid):
+    """Kill a worker and the ffmpeg/ffprobe children it started: each worker leads its own process group."""
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
 def _isolated_child(worker, job, conn):
+    os.setpgrp()
     try:
         conn.send(worker(job))
     except Exception as e:
@@ -353,15 +365,15 @@ def _isolated(worker, job, timeout: float) -> dict:
     send.close()
     try:
         if not recv.poll(timeout):
-            proc.kill()
-            proc.join()
             return _failed(job, f"timed out after {timeout:g} s")
         try:
             return recv.recv()
         except EOFError:
-            proc.join()
+            proc.join(10)
             return _failed(job, _died(proc.exitcode))
     finally:
+        proc.join(10)  # a child that answered exits at once; one that did not is stuck
+        _kill_group(proc.pid)
         proc.join()
         recv.close()
 
@@ -372,14 +384,19 @@ def run_jobs(jobs, worker, workers: int, timeout: float):
     that crashes, and a job past `timeout` seconds is failed. Either way the rest go on in a fresh pool."""
     queue = collections.deque(jobs)
     while queue:
-        pool = ProcessPoolExecutor(workers, max_tasks_per_child=200)
+        pool = ProcessPoolExecutor(workers, max_tasks_per_child=200, initializer=os.setpgrp)
         running = {}  # future -> (job, submitted at); never more than `workers`, so submitted is close to started
         suspects, clean = [], False
         try:
             while queue or running:
-                while queue and len(running) < workers:
-                    job = queue.popleft()
-                    running[pool.submit(worker, job)] = (job, time.monotonic())
+                try:
+                    while queue and len(running) < workers:
+                        job = queue.popleft()
+                        running[pool.submit(worker, job)] = (job, time.monotonic())
+                except BrokenProcessPool:  # a worker died since the last wait: the running jobs are the suspects
+                    queue.appendleft(job)
+                    suspects += [job for job, _ in running.values()]
+                    break
                 first_deadline = min(t for _, t in running.values()) + timeout
                 done, _ = wait(running, timeout=max(0.0, first_deadline - time.monotonic()), return_when=FIRST_COMPLETED)
                 for fut in done:
@@ -392,7 +409,6 @@ def run_jobs(jobs, worker, workers: int, timeout: float):
                         yield _failed(job, f"{type(e).__name__}: {e}"[:300])
                 if suspects:  # the pool is dead: every job still in it is a suspect too
                     suspects += [job for job, _ in running.values()]
-                    running.clear()
                     break
                 now = time.monotonic()
                 late = [fut for fut, (_, t) in running.items() if now - t >= timeout]
@@ -400,14 +416,13 @@ def run_jobs(jobs, worker, workers: int, timeout: float):
                     for fut in late:
                         yield _failed(running.pop(fut)[0], f"timed out after {timeout:g} s")
                     queue.extendleft(reversed([job for job, _ in running.values()]))  # innocent; run them again
-                    running.clear()
                     break
             else:  # no break: every job came back from this pool
                 clean = True
         finally:
             if not clean:  # a worker may be stuck or dead, and shutdown would wait on it, so kill them all
                 for proc in list((pool._processes or {}).values()):
-                    proc.kill()
+                    _kill_group(proc.pid)
             pool.shutdown(wait=True, cancel_futures=True)
         for job in suspects:
             yield _isolated(worker, job, timeout)
