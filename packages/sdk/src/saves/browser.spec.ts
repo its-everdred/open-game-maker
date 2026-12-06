@@ -534,6 +534,61 @@ test('excludes canvas pixels hidden by a clipping container border', async ({ pa
   expect(result.pixel[2]).toBeGreaterThan(200);
 });
 
+test('masks a blurred shadow only as far as it paints', async ({ page }) => {
+  // The Blobs HUD shadow (0 10px 30px) once masked 250px and blacked out a phone landscape frame.
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.evaluate(() => {
+    document.documentElement.style.background = 'white';
+    document.body.style.margin = '0';
+    document.body.innerHTML =
+      '<div style="position:absolute;left:0;top:0;width:40px;height:40px;background:white;box-shadow:0 10px 30px black"></div>';
+  });
+  const screenshot = (await page.screenshot()).toString('base64');
+  const data = await page.evaluate(async (png) => {
+    const shot = new Image();
+    shot.src = `data:image/png;base64,${png}`;
+    await shot.decode();
+    const scan = document.createElement('canvas');
+    scan.width = shot.width;
+    scan.height = shot.height;
+    const scanContext = scan.getContext('2d')!;
+    scanContext.drawImage(shot, 0, 0);
+    const pixels = scanContext.getImageData(0, 0, scan.width, scan.height).data;
+    let paintedBottom = 0;
+    for (let y = 0; y < scan.height; y += 1) if (pixels[(y * scan.width + 20) * 4]! < 255) paintedBottom = y + 1;
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    canvas.getContext('2d')!.fillStyle = 'blue';
+    canvas.getContext('2d')!.fillRect(0, 0, 320, 180);
+    document.body.prepend(canvas);
+    const image = new Image();
+    image.src = sdk.captureSaveThumbnail() ?? '';
+    await image.decode();
+    const decoded = document.createElement('canvas');
+    decoded.width = image.width;
+    decoded.height = image.height;
+    const ctx = decoded.getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    let coveredBottom = 0;
+    for (let y = 0; y < decoded.height; y += 1) if (ctx.getImageData(10, y, 1, 1).data[2]! < 40) coveredBottom = y + 1;
+    return {
+      paintedBottom,
+      coveredBottom: coveredBottom * (320 / decoded.width),
+      clear: Array.from(ctx.getImageData(100, 75, 1, 1).data),
+    };
+  }, screenshot);
+  expect(data.paintedBottom).toBeGreaterThan(60);
+  // Every pixel the browser paints for the shadow stays masked.
+  expect(data.coveredBottom).toBeGreaterThanOrEqual(data.paintedBottom);
+  // Canvas well beyond the blur stays visible.
+  expect(data.coveredBottom).toBeLessThanOrEqual(120);
+  expect(data.clear[2]).toBeGreaterThan(200);
+});
+
 test('masks an offset shadow while retaining uncovered canvas', async ({ page }) => {
   await page.goto('/health');
   await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
