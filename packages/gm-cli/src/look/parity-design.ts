@@ -86,14 +86,19 @@ export function designParts(): Record<string, Rect> {
   return parts;
 }
 
-/** Render the artboard at a fixed CSS-pixel viewport with WebKit. */
+/**
+ * Render the artboard at a fixed CSS-pixel viewport with WebKit. `game` is the same still with the artboard's drawing of
+ * the OGM host layer (`data-host` elements) hidden, unless `hideHost` is false because the host is the screen itself.
+ */
 export async function captureDesign(
   browser: Awaited<ReturnType<typeof import('@ogm/gm-verify').launchWebkit>>,
   url: string,
   width: number,
   height: number,
+  hideHost = true,
 ): Promise<{
   image: Buffer;
+  game: Buffer;
   parts: Record<string, Rect>;
   assets: Record<string, string>;
   assetsVerified: boolean;
@@ -158,8 +163,13 @@ export async function captureDesign(
     });
     const parts = await page.evaluate(designParts);
     const image = await page.screenshot();
+    let game = image;
+    if (hideHost && (await page.locator('[data-host]').count())) {
+      await page.addStyleTag({ content: '[data-host] { visibility: hidden !important }' });
+      game = await page.screenshot();
+    }
     await Promise.all(pending);
-    return { image, parts, assets, assetsVerified: assetsVerified && errors.size === 0, errors: [...errors] };
+    return { image, game, parts, assets, assetsVerified: assetsVerified && errors.size === 0, errors: [...errors] };
   } finally {
     await context.close();
   }
