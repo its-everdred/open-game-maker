@@ -207,11 +207,16 @@ describe('qa play-check verdict', () => {
   });
 
   // #2131: Blobs' board stands still between drops; one key shifts its two-blob piece a column, 1.9% of the frame.
-  it('passes a small move of a still frame, but still wants the full margin over a frame that moves by itself', () => {
+  it('passes a small move of a nearly still frame, but not one no bigger than the frame moves by itself', () => {
     expect(judgePlay(played({ input: 'key', idleChange: 0.0004, inputChange: 0.0189 })).failures).toEqual([]);
+    expect(judgePlay(played({ input: 'key', idleChange: 0.002, inputChange: 0.018 })).failures).toEqual([]);
     expect(judgePlay(played({ input: 'key', idleChange: 0, inputChange: 0.006 })).failures).toEqual([]);
-    expect(judgePlay(played({ input: 'key', idleChange: 0.002, inputChange: 0.0189 })).failures).toEqual([
-      'one key did not change the frame (idle 0%, input 2%)',
+    // Landscape under load: the piece fell while waiting as much as with the key held, so the key proved nothing.
+    expect(judgePlay(played({ input: 'key', idleChange: 0.013, inputChange: 0.012 })).failures).toEqual([
+      'one key did not change the frame (idle 1%, input 1%)',
+    ]);
+    expect(judgePlay(played({ input: 'key', idleChange: 0.006, inputChange: 0.019 })).failures).toEqual([
+      'one key did not change the frame (idle 1%, input 2%)',
     ]);
   });
 

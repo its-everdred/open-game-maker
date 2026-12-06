@@ -766,8 +766,8 @@ the QA creator (`qa.env`), waits for the bridge handshake and the game's `load.f
 from its hosted `manifest.json` (the first mode's `tap`, else `playArea.tap`), and makes one input: a drag on the
 host's move stick, else a key bound to `move.right`, else a swipe. It fails when the bridge is not ready, the shell
 shows Try again, no first frame arrives, a tap never appears, the frame is blank, or the input changes the frame no
-more than waiting does (2% more of the frame; when the frame stood still while waiting, 0.5% of it, so one small puzzle
-piece moving counts, #2131). A missing or empty tap path is unchecked. Games that start in play can declare
+more than waiting does (it needs 2% more of the frame, or at least 0.5% and four times what waiting changed, so one small
+puzzle piece moving counts, #2131). A missing or empty tap path is unchecked. Games that start in play can declare
 `playArea.directToPlay: true`; they must still pass the frame and input checks. An uncaught page error fails. A swipe
 that moves nothing is reported as unchecked instead, unless the host should have drawn the game's declared `move`
 stick. One game plays at a time, in the capture slot, and
