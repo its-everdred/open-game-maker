@@ -96,8 +96,8 @@ declared input. Build menus with `createMenu` (gm-input's Menus).
   size and contrast) and `gm check controls` (no game-drawn controller).
 
 Look at every still: no clipped text, nothing under a notch, the centre clear, and the reserved corners empty.
-`gm run` and `gm test` stills show the game alone, so an empty corner is the check; the shell stills show the host's
-buttons over it. Then follow gm-verify for the phone clip.
+`gm run` and `gm test` stills show the game alone, so an empty corner is the check. Host stills are off: after publish,
+capture prod's buttons with `gm qa play-check`; on exit 75 twice, post the Play link and design image. Then gm-verify.
 
 On the hosted build, the gm-qa journey `games/<name>/qa/journeys/hud-clear.json` reaches title, play, and a round end on
 a phone with the on-screen buttons showing, and asks at each step whether a button covers the HUD, the player, or a goal
@@ -117,4 +117,4 @@ For the layout and type of menus, HUD and the title, won and lost screens, open
 the one-accent rule and the app's prototype palette tokens win over their suggestions, and neither touches the host's HUD.
 
 ## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm check controls`, `gm check images`, `gm context`, `gm look shell`, `gm run`, `gm test`.
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm check controls`, `gm check images`, `gm context`, `gm look shell`, `gm qa play-check`, `gm run`, `gm test`.
