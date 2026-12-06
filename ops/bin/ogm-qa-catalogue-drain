@@ -21,6 +21,7 @@ save_attempts() {
 report_failure() {
   local message
   message="qa-catalogue-check triggered by $sha failed or needs retry (exit $1): $log [catalogue:$scope:$epoch]"
+  [[ -z ${2:-} ]] || message="qa-catalogue-check triggered by $sha failed: $2: $log [catalogue:$scope:$epoch]"
   if [[ -z $attention ]]; then printf '%s\n' "$message" >&2; return 1; fi
   if [[ ! -f $attention ]] || ! grep -Fq "[catalogue:$scope:$epoch]" "$attention"; then
     printf '%s %s\n' "$(date -u +%FT%TZ)" "$message" >> "$attention" || return 1
@@ -34,6 +35,9 @@ while ((${#requests[@]})); do
   [[ $event =~ ^[a-z0-9-]{1,100}$ ]] || exit 64
   # Deploy and review hooks may enqueue different abbreviations of the same commit.
   resolved=$(git -C "$repo" rev-parse --verify "${sha}^{commit}" 2>/dev/null) && sha=$resolved
+  # This attempt's lines start here; the cause of an incomplete verdict is read from them.
+  start=0
+  [[ ! -f $logs/$sha.log ]] || start=$(wc -c < "$logs/$sha.log")
   session=${OGM_QA_SESSION_CMD:-$repo/ops/bin/ogm-qa-session}
   identity=$("${OGM_QA_IDENTITY_CMD:-$repo/ops/bin/ogm-qa-catalogue-identity.ts}" 2>> "$logs/$sha.log") || identity=
   if [[ -z $identity ]]; then
@@ -92,7 +96,7 @@ while ((${#requests[@]})); do
       if [[ $prior == 3 ]]; then
         printf '%s catalogue verdict incomplete: deployment identity unavailable; previous failure already reported\n' "$(date -u +%FT%TZ)" >> "$logs/$sha.log" || exit 70
       fi
-      rm -- "${requests[0]}" || exit 1
+      rm -f -- "$logs/incomplete.$sha" && rm -- "${requests[0]}" || exit 1
       requests=("$queue"/tick.*)
       continue
     elif [[ $prior =~ ^[0-2]$ && ( ( $event == legacy && $sha == "$prior_trigger" ) || ( $event != legacy && $distinct == false ) || ( $event == "$prior_event" && $sha == "$prior_trigger" ) ) ]]; then
@@ -109,7 +113,7 @@ while ((${#requests[@]})); do
   attempts=0
   [[ ! -f $state ]] || IFS= read -r attempts < "$state"
   if [[ $attempts == passed ]]; then
-    rm -- "${requests[0]}" || exit 1
+    rm -f -- "$logs/incomplete.$sha" && rm -- "${requests[0]}" || exit 1
     requests=("$queue"/tick.*)
     continue
   fi
@@ -119,7 +123,7 @@ while ((${#requests[@]})); do
       report_failure 3 || exit 70
       : > "$logs/deployment.$epoch.reported" || exit 70
     fi
-    rm -- "${requests[0]}" || exit 1
+    rm -f -- "$logs/incomplete.$sha" && rm -- "${requests[0]}" || exit 1
     requests=("$queue"/tick.*)
     continue
   fi
@@ -148,18 +152,41 @@ while ((${#requests[@]})); do
   else
     rc=70
   fi
-  if ((rc != 0 && (rc == 1 || attempts + 1 >= 3))); then
-    report_failure "$rc" || exit 70
+  # Each API restart opens a new deployment generation, so count incomplete attempts per
+  # trigger too: a check that never audits ends in a failing verdict after 3 tries or an hour.
+  # The count lives while its request is queued; every removal clears it.
+  incomplete=$logs/incomplete.$sha
+  exhausted=false
+  ((attempts + 1 < 3)) || exhausted=true
+  detail=
+  if ((rc != 0 && rc != 1)); then
+    now=$(date +%s) first= count=0
+    [[ ! -f $incomplete ]] || read -r first count < "$incomplete" || :
+    [[ $first =~ ^[0-9]+$ && $count =~ ^[0-9]+$ ]] || first=$now count=0
+    count=$((count + 1))
+    ((count < 3 && now - first < 3600)) || exhausted=true
+    tmp=$(mktemp "$logs/.incomplete.XXXXXXXXXX") || exit 70
+    printf '%s %s\n' "$first" "$count" > "$tmp" && mv -f -- "$tmp" "$incomplete" || exit 70
+    if [[ $exhausted == true ]]; then
+      cause=$(tail -c +"$((start + 1))" "$log" | grep -aE 'HTTP [0-9]{3}|returned [0-9]{3}' | tail -n 1)
+      [[ -n $cause ]] || cause=$(tail -c +"$((start + 1))" "$log" | grep -aE '^qa catalogue-check: |identity unavailable' | tail -n 1)
+      cause=${cause:-exit $rc}
+      detail="no verdict after $count attempts in $(((now - first) / 60)) min: ${cause:0:300}"
+      printf '%s catalogue verdict fail: %s\n' "$(date -u +%FT%TZ)" "$detail" >> "$log" || exit 70
+    fi
+  fi
+  if ((rc != 0)) && { ((rc == 1)) || [[ $exhausted == true ]]; }; then
+    report_failure "$rc" "$detail" || exit 70
     : > "$logs/deployment.$epoch.reported" || exit 70
   fi
   # The timer will retry retained requests; an intermediate attempt is not a verdict.
-  ((rc == 0 || rc == 1 || attempts + 1 >= 3)) || exit 0
+  ((rc == 0 || rc == 1)) || [[ $exhausted == true ]] || exit 0
   # A terminal result, including success, consumes this SHA's retry budget.
   if ((rc == 0)); then
     save_attempts passed || exit 70
   else
     save_attempts 3 || exit 70
   fi
-  rm -- "${requests[0]}" || exit 1
+  rm -f -- "$incomplete" && rm -- "${requests[0]}" || exit 1
   requests=("$queue"/tick.*)
 done

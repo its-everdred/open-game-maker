@@ -181,7 +181,10 @@ export function catalogCache(
         // all other inputs stayed fixed and the loaded index is still current.
         let indexStable = before === after.value;
         if (!indexStable && loadedIndex !== undefined) {
-          if (before === undefined) indexStable = loadedIndex === (await sharedCardIndex(root));
+          // Never rebuild here: a card writer would hold the first catalogue back
+          // for a whole rebuild. If unproven, the next refresh rebuilds in the background.
+          if (before === undefined)
+            indexStable = await isSharedCardIndexCurrent(root, loadedIndex, after.indexStamp).catch(() => false);
           else if (contentBefore === after.content) {
             // An unreadable or replaced index invalidates this check, not the
             // completed projection; the next refresh will retry it.
