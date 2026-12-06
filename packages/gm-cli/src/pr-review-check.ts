@@ -73,11 +73,7 @@ export function checkPrReview(cwd: string, bodyFile: string, base: string, workB
     }
   } else if (ids.length > 0) problems.push('creator decisions are listed but the game decision inventory is missing');
 
-  const visiblePaths = changed.filter(
-    (path) =>
-      /^(?:src|public|assets|games|apps|packages)\//.test(path) &&
-      !/(?:\.test\.|\.spec\.|\/test\/|\/tests\/)/.test(path),
-  );
+  const visiblePaths = creatorVisiblePaths(changed);
   const reviewSection = markdownSection(body, 'Prototype review') ?? '';
   const hasReview = reviewSection.trim() !== '';
   const waivesReview = parsePrototypeReview(body).disposition === 'none';
@@ -110,6 +106,15 @@ export function checkPrReview(cwd: string, bodyFile: string, base: string, workB
     }
   }
   return problems;
+}
+
+/* Changed paths a creator could see in the game; tests and files outside the game sources need no review. */
+export function creatorVisiblePaths(changed: string[]): string[] {
+  return changed.filter(
+    (path) =>
+      /^(?:src|public|assets|games|apps|packages)\//.test(path) &&
+      !/(?:\.test\.|\.spec\.|\/test\/|\/tests\/)/.test(path),
+  );
 }
 
 /* A build on the games host: its `/g/<gameId>/<buildId>/` path, or the host's port. The editor page is `/g/<gameId>`. */

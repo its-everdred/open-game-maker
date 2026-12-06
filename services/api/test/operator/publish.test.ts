@@ -384,7 +384,6 @@ describe('operator publish', () => {
       .set({ githubOwner: 'owner', githubRepo: 'repo' })
       .where(eq(schema.games.id, ids.game))
       .run();
-    deps.registry.reviewHold = async (_repo, ticket) => ticket === '43';
     const published = (await (await publish(app, 'castle-game', SHA, archiveOf(builtFiles()))).json()) as {
       buildId: string;
     };
@@ -414,8 +413,12 @@ describe('operator publish', () => {
         headers: { 'x-ogm-internal': INTERNAL_TOKEN, 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });
-    expect((await post(submission)).status).toBe(409);
-    deps.registry.reviewHold = async () => false;
+    /* One held ticket must not block the round for the rest of the merged work; only an all-held round waits. */
+    deps.registry.reviewHold = async () => true;
+    const allHeld = await post(submission);
+    expect(allHeld.status).toBe(409);
+    expect(await allHeld.json()).toEqual({ error: { code: 'review_ticket_held' } });
+    deps.registry.reviewHold = async (_repo, ticket) => ticket === '42';
     const first = await post(submission);
     expect(first.status).toBe(201);
     const firstResult = (await first.json()) as { id: string; round: number; state: string };
@@ -429,7 +432,8 @@ describe('operator publish', () => {
       works: '["Walk around"]',
       limitations: '["No attack yet"]',
       decisionIds: '["enemy-lineup"]',
-      sourceTickets: '["42","43"]',
+      ticket: '43',
+      sourceTickets: '["43"]',
       clipStatus: 'unchecked',
     });
     expect(deps.db.select().from(schema.builds).get()).toMatchObject({ prototypeReviewState: 'posted' });

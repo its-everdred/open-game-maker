@@ -30,6 +30,7 @@ import { inventoryCandidates } from '../../decision-inventory.js';
 import { scanReferences, unlisted } from '../../references.js';
 import { saveMain, scanMain } from '../../used-in.js';
 import { mergePrototypeReviews, parsePrototypeReview } from '../../prototype-review.js';
+import { creatorVisiblePaths } from '../../pr-review-check.js';
 import { publishSandboxEnv, writePublishSandbox } from '../../publish-sandbox.js';
 import { publishBuildHash } from '../../publish-build-hash.js';
 import { legacyBlobGrants, readPublishLock, stagePublishAssets, stagingError } from '../../publish-assets.js';
@@ -821,7 +822,7 @@ export const command: GmCommand = {
               if (!number || !sha) continue;
               mergedPrCount += 1;
               const gameChanges = git(['diff', '--name-only', `${sha}^`, sha, '--', facts.repoPath || '.']);
-              if (gameChanges.ok && !gameChanges.out.trim()) {
+              if (gameChanges.ok && !creatorVisiblePaths(gameChanges.out.split('\n').filter(Boolean)).length) {
                 changedPrCount += 1;
                 continue;
               }
