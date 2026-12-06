@@ -99,10 +99,11 @@ system carries his verdict back to you. A Command is the transport: how to raise
   `gm decisions answer <id> <label> [--note <text>]` before changing the build, plus `--reuse <path>
   --generator <script>` when the approved work is something later tickets should extend.
 - Carry every earlier note forward; never close one while it is unmet.
-- **An answer is kept.** Before raising any creator Command, read the game's `docs/<slug>/decisions.json` and the
-  ticket's relay comments. An `answered` decision is never asked again unless the creator ticked Re-review:
-  `gm decide --decision <id>` refuses an answered id or question (`--revisit` only for Re-review) and warns when the
-  topic already holds an answer. A proof or rerun round shows his kept picks as fixed, asks only about the new options
+- **An answer is kept.** Before raising any creator Command, read the game's decision inventory
+  (`games/<slug>/docs/decisions.json`, else `docs/<slug>/decisions.json`) and the ticket's relay comments. An
+  `answered` decision is never asked again unless the creator ticked Re-review: `gm decisions raise` and
+  `gm decide --decision <id>` refuse an answered id or the exact same question (`--revisit` only for Re-review), and
+  `gm decide` prints a warning when its topic already holds an answer. A proof or rerun round shows his kept picks as fixed, asks only about the new options
   and says so in the question; a ticket that says "re-run round X as proof" means "prove with the new search beside
   his kept picks" (Kevin, 2026-12-06: "i've already approved this … find reason for duplicate").
 

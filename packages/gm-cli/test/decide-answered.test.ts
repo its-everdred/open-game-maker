@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -61,6 +61,13 @@ async function decide(game: string, topic: string, question: string, extra: stri
   );
 }
 
+/** Add entries to the game's inventory, e.g. a later open entry or a hand-edited answer. */
+function addEntries(game: string, entries: object[]): void {
+  const file = join(game, '..', '..', 'docs', 'goblin-cellar', 'decisions.json');
+  const inventory = JSON.parse(readFileSync(file, 'utf8')) as object[];
+  writeFileSync(file, JSON.stringify([...inventory, ...entries], null, 2));
+}
+
 function asked(game: string): boolean {
   return existsSync(join(game, 'design', 'decisions.json'));
 }
@@ -76,6 +83,7 @@ describe('gm decide against answered decisions', { timeout: 60_000 }, () => {
     expect(result.code).toBe(2);
     expect(result.err.join('\n')).toContain('audio-darker-dungeon-review');
     expect(result.err.join('\n')).toContain('Cluster B for earlier floors; Silencia for the final floor');
+    expect(result.err.join('\n')).toContain('--revisit');
     expect(asked(game)).toBe(false);
   });
 
@@ -109,7 +117,18 @@ describe('gm decide against answered decisions', { timeout: 60_000 }, () => {
       'combat-fire-duration',
     ]);
     expect(result.code).toBe(0);
-    expect(result.err.join('\n')).not.toContain('already answered');
+    expect(result.err.join('\n')).not.toContain('answered');
+  });
+
+  it('still refuses an answered entry that fails the inventory schema', async () => {
+    const game = goblinCellar();
+    addEntries(game, [
+      { id: 'audio-boss-music', area: 'audio', question: 'Which boss music?', status: 'answered', answer: 'Kismet' },
+    ]);
+    const result = await decide(game, 'Boss fight music', 'Which boss music?');
+    expect(result.code).toBe(2);
+    expect(result.err.join('\n')).toContain('audio-boss-music');
+    expect(asked(game)).toBe(false);
   });
 
   it('gm decisions raise refuses an answered inventory id', async () => {
@@ -117,5 +136,31 @@ describe('gm decide against answered decisions', { timeout: 60_000 }, () => {
     const result = await gm(['decisions', 'raise', 'audio-darker-dungeon-review'], { cwd: game });
     expect(result.code).toBe(2);
     expect(result.err.join('\n')).toContain('already answered (2026-12-02)');
+  });
+
+  it('gm decisions raise refuses an open entry repeating an answered question before posting media', async () => {
+    const game = goblinCellar();
+    addEntries(game, [
+      {
+        id: 'audio-cellar-music',
+        area: 'audio',
+        question: 'Which darker dungeon tracks do you like?',
+        why: 'Music library search',
+        options: [
+          { label: 'Cluster B', media: 'missing/cluster-b.mp3' },
+          { label: 'Theme 08', media: 'missing/theme-08.mp3' },
+        ],
+        recommendation: 'Cluster B: already in the game',
+        sources: ['ticket #1772'],
+        ticket: 1772,
+        status: 'open',
+        answer: null,
+        answered_at: null,
+      },
+    ]);
+    const result = await gm(['decisions', 'raise', 'audio-cellar-music'], { cwd: game });
+    expect(result.code).toBe(2);
+    expect(result.err.join('\n')).toContain('audio-darker-dungeon-review');
+    expect(existsSync(join(game, '..', '..', '.gm', 'outbox'))).toBe(false);
   });
 });

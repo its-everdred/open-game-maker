@@ -2,7 +2,7 @@ import { MAX_COMMAND_OPTIONS } from '@ogm/contracts';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { alreadyAsked, appendDecision, DECISIONS_FILE, readDecisions } from '../../ledger/decisions.js';
-import { answeredOverlap } from '../../decision-inventory.js';
+import { answeredError, answeredOverlap } from '../../decision-inventory.js';
 import { gameDir } from '../../outbox.js';
 import { decisionKeyFlag, KEY_FLAG, requestCommand, printEmitEvent } from '../command/request.js';
 
@@ -92,20 +92,15 @@ export const command: GmCommand = {
 
     // The game's inventory is the record of what the creator settled (#2134): an answered id or question is not asked
     // again unless he ticked Re-review; a round under an answered topic shows his kept picks and asks only what is new.
-    const overlap = answeredOverlap(
-      ctx.cwd,
-      { id: text(flags, 'decision') || undefined, topic, question: text(flags, 'question') },
-      (message) => ctx.err(`warning: ${message}`),
-    );
-    const repeat = overlap.repeats[0];
-    if (repeat && flags.revisit !== true)
-      throw new UsageError(
-        `decision ${repeat.id} ("${repeat.question}") is already answered${repeat.answered_at ? ` (${repeat.answered_at})` : ''}: ${repeat.answer ?? ''}`,
-        'use the answer; pass --revisit only when the creator ticked Re-review',
-      );
+    const overlap = answeredOverlap(ctx.cwd, {
+      id: text(flags, 'decision') || undefined,
+      topic,
+      question: text(flags, 'question'),
+    });
+    if (overlap.repeats[0] && flags.revisit !== true) throw answeredError(overlap.repeats[0]);
     for (const related of overlap.related)
       ctx.err(
-        `warning: "${topic}" already has an answered decision ${related.id}: ${related.answer ?? ''}; show it as kept and ask only about new options`,
+        `warning: "${topic}" already has an answered decision ${related.id}: ${related.answer}; show it as kept and ask only about new options`,
       );
 
     const payload = await requestCommand(ctx, flags, {
