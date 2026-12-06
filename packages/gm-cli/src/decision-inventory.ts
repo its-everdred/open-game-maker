@@ -3,7 +3,7 @@ import { basename, join } from 'node:path';
 
 import { CreatorDecision, DecisionInventory, type DecisionInventory as Inventory } from '@ogm/contracts';
 
-import { CommandError } from './command.js';
+import { CommandError, UsageError } from './command.js';
 import { gameDir, workspaceRoot } from './outbox.js';
 
 export function inventoryPath(cwd: string): { file: string; slug: string } {
@@ -126,4 +126,68 @@ export function ticketDecisionIds(body: string): string[] | null {
 
 export function entriesForTicket(inventory: Inventory, ticket: string): CreatorDecision[] {
   return inventory.filter((entry) => entry.ticket === Number(ticket));
+}
+
+/** The inbox topic `gm decisions raise` gives an inventory area: a one-word area becomes "<area> choice". */
+export function areaTopic(area: string): string {
+  const words = area.split(/\s+/).filter(Boolean);
+  return (words.length === 1 ? `${area} choice` : words.slice(0, 5).join(' ')).slice(0, 80);
+}
+
+function sameText(a: string, b: string): boolean {
+  const normal = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
+  return normal(a) === normal(b);
+}
+
+type AnsweredEntry = { id: string; area: string; question: string; answer: string; answered_at: string };
+
+/** Answered entries read leniently (#2134): one that fails the full schema is still the creator's answer. */
+function answeredEntries(file: string): AnsweredEntry[] {
+  const value = readInventoryJson(file);
+  if (!Array.isArray(value)) throw new CommandError('invalid decision inventory: expected an array');
+  const text = (entry: Record<string, unknown>, key: string) => (typeof entry[key] === 'string' ? entry[key] : '');
+  return value.flatMap((raw: unknown) => {
+    if (typeof raw !== 'object' || raw === null) return [];
+    const entry = raw as Record<string, unknown>;
+    if (entry.status !== 'answered') return [];
+    return [
+      {
+        id: text(entry, 'id'),
+        area: text(entry, 'area'),
+        question: text(entry, 'question'),
+        answer: text(entry, 'answer'),
+        answered_at: text(entry, 'answered_at'),
+      },
+    ];
+  });
+}
+
+/**
+ * What a new Command shares with the game's answered decisions (#2134): `repeats` are the same inventory id or the
+ * same question, and are never asked again unless the creator ticked Re-review; `related` share only the inbox topic.
+ */
+export function answeredOverlap(
+  cwd: string,
+  ask: { id?: string; topic: string; question: string },
+): { repeats: AnsweredEntry[]; related: AnsweredEntry[] } {
+  const { file } = inventoryPath(cwd);
+  if (!existsSync(file)) return { repeats: [], related: [] };
+  const answered = answeredEntries(file);
+  const repeats = answered.filter(
+    (entry) => (ask.id && entry.id === ask.id) || (entry.question && sameText(entry.question, ask.question)),
+  );
+  const related = answered.filter(
+    (entry) => !repeats.includes(entry) && entry.area && sameText(areaTopic(entry.area), ask.topic),
+  );
+  return { repeats, related };
+}
+
+/** The refusal for asking an answered decision again, naming the answer and the Re-review path. */
+export function answeredError(
+  entry: Pick<AnsweredEntry, 'id' | 'question'> & { answer: string | null; answered_at?: string | null },
+): UsageError {
+  return new UsageError(
+    `decision ${entry.id} ("${entry.question}") is already answered${entry.answered_at ? ` (${entry.answered_at})` : ''}: ${entry.answer ?? ''}`,
+    `use the answer and ask only about new options; only if the creator ticked Re-review, ask again with gm decide --decision ${entry.id} --revisit`,
+  );
 }

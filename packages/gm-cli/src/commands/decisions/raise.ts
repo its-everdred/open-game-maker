@@ -1,6 +1,13 @@
 import { publishedPlayLink } from '@ogm/contracts';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
-import { inventoryPath, readInventory, writeInventory } from '../../decision-inventory.js';
+import {
+  answeredError,
+  answeredOverlap,
+  areaTopic,
+  inventoryPath,
+  readInventory,
+  writeInventory,
+} from '../../decision-inventory.js';
 import { command as decide } from '../decide/index.js';
 import { postChat } from '../chat/post.js';
 import { extname, resolve } from 'node:path';
@@ -26,6 +33,7 @@ export const command: GmCommand = {
     const { file } = inventoryPath(ctx.cwd);
     const inventory = readInventory(file);
     const entry = inventory.find((decision) => decision.id === args[0]);
+    if (entry?.status === 'answered') throw answeredError(entry);
     if (!entry || entry.status !== 'open')
       throw new UsageError(`decision ${args[0]} is not open`, 'use an open decision id from gm decisions next');
     const choiceKind = typeof entry.kind === 'string' ? entry.kind : 'media';
@@ -43,8 +51,7 @@ export const command: GmCommand = {
           'add playable scenario queries to the options',
         );
     }
-    const topicWords = entry.area.split(/\s+/).filter(Boolean);
-    const topic = (topicWords.length === 1 ? `${entry.area} choice` : topicWords.slice(0, 5).join(' ')).slice(0, 80);
+    const topic = areaTopic(entry.area);
     const recommendedOption = entry.options.find((option) => entry.recommendation.startsWith(`${option.label}:`));
     const recommendationReason = recommendedOption
       ? entry.recommendation.slice(recommendedOption.label.length + 1).trim()
@@ -57,6 +64,9 @@ export const command: GmCommand = {
       ctx.out(`decision ${entry.id} was already asked; synchronized inventory status`);
       return EXIT.ok;
     }
+    /* Refuse before any media is posted: the same question may already be answered under another id. */
+    const repeat = answeredOverlap(ctx.cwd, { id: entry.id, topic, question: entry.question }).repeats[0];
+    if (repeat) throw answeredError(repeat);
     if (entry.options.length < 2)
       throw new UsageError(`decision ${entry.id} needs at least two options before it can be raised`, 'add options');
     if (!recommendedOption)
@@ -128,6 +138,7 @@ export const command: GmCommand = {
     };
     const result = await decide.run(decideContext, [], {
       topic,
+      decision: entry.id,
       'choice-kind': choiceKind,
       'play-link': playLink,
       question: entry.question,
