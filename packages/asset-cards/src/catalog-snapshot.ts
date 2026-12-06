@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { ATLAS_COLLECTION_ID, cardById } from './atlas.js';
 import { INDEX_PATH, loadIndex } from './build.js';
+import { cardsUnchanged, indexStampsCurrent } from './id-index.js';
 import { loadCatalog } from './catalog-load.js';
 import { catalogSearchState as state, searchCatalog, searchCatalogPage, searchTokens } from './catalog.js';
 import type { CatalogAsset, CatalogIndex, CatalogQuery } from './catalog.js';
@@ -192,8 +193,14 @@ export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, inde
   return target;
 }
 
-/** The open snapshot when every recorded input is unchanged and no card file is newer; otherwise undefined. */
-function openFresh(root: string): { db: DatabaseSync; meta: Record<string, string> } | undefined {
+/**
+ * The open snapshot when every recorded input is unchanged and the card index still holds. With the index's sidecar
+ * that is its directory stamps (`verify`: the caller must still check the cards it returns, as stamps miss in-place
+ * edits); without one, every card file is listed and checked.
+ */
+async function openFresh(
+  root: string,
+): Promise<{ db: DatabaseSync; meta: Record<string, string>; verify: boolean } | undefined> {
   const path = join(root, CATALOG_SNAPSHOT_PATH);
   if (!existsSync(path)) return undefined;
   let db: DatabaseSync | undefined;
@@ -206,14 +213,19 @@ function openFresh(root: string): { db: DatabaseSync; meta: Record<string, strin
       ]),
     );
     const built = Number(meta.built);
-    const fresh =
+    const inputsUnchanged =
       meta.version === SNAPSHOT_VERSION &&
       (JSON.parse(meta.deps!) as Dep[]).every((dep) => {
         const now = stamp(root, dep[0]);
         return now[1] === dep[1] && now[2] === dep[2];
-      }) &&
-      unchangedCards(root, JSON.parse(meta.inputs!) as string[], built);
-    if (fresh) return { db, meta };
+      });
+    if (inputsUnchanged) {
+      // Listing and stat'ing every card file took about a minute on the 244k-card library (#1896).
+      const stamped = await indexStampsCurrent(root);
+      if (stamped) return { db, meta, verify: true };
+      if (stamped === undefined && unchangedCards(root, JSON.parse(meta.inputs!) as string[], built))
+        return { db, meta, verify: false };
+    }
   } catch {
     /* A damaged or foreign file is rebuilt like a stale one. */
   }
@@ -330,10 +342,12 @@ function searchSnapshot(
  * stale, rebuilds it once and saves it, or searches the fresh in-memory projection when the library is read-only.
  */
 export async function searchCatalogue(root: string, query: CatalogQuery, limit: number): Promise<CatalogHit[]> {
-  const open = openFresh(root);
+  const open = await openFresh(root);
   if (open) {
     try {
-      return searchSnapshot(root, open.db, open.meta, query, limit);
+      const hits = searchSnapshot(root, open.db, open.meta, query, limit);
+      const cards = hits.flatMap((hit) => (hit.card ? [hit.card] : []));
+      if (!open.verify || (await cardsUnchanged(root, cards))) return hits;
     } catch {
       /* A damaged snapshot is rebuilt like a stale one. */
     } finally {

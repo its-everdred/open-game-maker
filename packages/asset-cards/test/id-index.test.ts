@@ -1,10 +1,8 @@
 import { join } from 'node:path';
 import { copyFileSync, mkdirSync, readFileSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { buildIndex, loadIdIndex, writeIndex } from '../src/index.js';
-import { writeIdIndex } from '../src/id-index.js';
 import { libraryCopy } from './helpers.js';
 
 const ORC = 't1:kenney-mini-dungeon/character-orc@2.0';
@@ -57,26 +55,22 @@ describe('ID index', () => {
     const root = libraryCopy();
     await writeIndex(root, await buildIndex(root));
     const db = new DatabaseSync(join(root, 'index/cards.ids.sqlite'));
-    const row = db.prepare('SELECT value FROM meta').get() as { value: string };
-    const meta = JSON.parse(row.value) as { dev: number };
-    meta.dev += 1;
-    db.prepare('UPDATE meta SET value = ?').run(JSON.stringify(meta));
+    const row = db.prepare("SELECT value FROM meta WHERE key = 'identity'").get() as { value: string };
+    const identity = JSON.parse(row.value) as { dev: number };
+    identity.dev += 1;
+    db.prepare("UPDATE meta SET value = ? WHERE key = 'identity'").run(JSON.stringify(identity));
     db.close();
     expect((await loadIdIndex(root, [ORC])).cards.length).toBeGreaterThan(1);
   });
 
-  it('builds a large offset table in a worker', async () => {
+  it('writes no sidecar for an index without build facts, so a stale one cannot vouch for it', async () => {
     const root = libraryCopy();
     const index = await buildIndex(root);
     await writeIndex(root, index);
-    const db = new DatabaseSync(join(root, 'index/cards.ids.sqlite'), { readOnly: true });
-    const entry = db.prepare('SELECT id, offset, length FROM cards WHERE id = ?').get(ORC) as {
-      id: string;
-      offset: number;
-      length: number;
-    };
-    db.close();
-    await writeIdIndex(root, index, Array(1000).fill(entry), await stat(join(root, 'index/cards.index.json')));
-    expect((await loadIdIndex(root, [ORC])).cards[0]?.id).toBe(ORC);
-  }, 30000);
+    await writeIndex(root, { ...index, vocab: 'edited copy' });
+    // The old sidecar names the replaced file, so the lookup falls back to reading the edited copy in full.
+    const found = await loadIdIndex(root, [ORC]);
+    expect(found.vocab).toBe('edited copy');
+    expect(found.cards.length).toBeGreaterThan(1);
+  });
 });

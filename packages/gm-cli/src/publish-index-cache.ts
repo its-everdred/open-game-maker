@@ -3,48 +3,28 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
-import { Worker } from 'node:worker_threads';
 
-import { CARD_INDEX_VERSION, INDEX_PATH, loadIndex, type CardIndex } from '@ogm/asset-cards';
+import { CARD_INDEX_VERSION, INDEX_PATH, loadIndex, readIndexJson, type CardIndex } from '@ogm/asset-cards';
 
 const exec = promisify(execFile);
 const tops = ['packs', 'inspiration', 'sets'];
 type Signature = { dev: number; ino: number; size: number; mtimeMs: number; ctimeMs: number };
 type Cache = { version: 1; signature: Signature; ids: string[]; index: CardIndex };
 
-// Parse the saved index off the caller's event loop and transfer only the cards this lock uses.
-const parser = `
-const { parentPort, workerData } = require('node:worker_threads');
-const { readFileSync } = require('node:fs');
-try {
-  const data = JSON.parse(readFileSync(workerData.path, 'utf8'));
-  if (!data || data.version !== workerData.version || !Array.isArray(data.cards) ||
-      !Array.isArray(data.inputs) || !Array.isArray(data.soundSets) || !Array.isArray(data.errors) ||
-      !data.collections || typeof data.collections !== 'object') throw new Error('invalid index');
-  const ids = new Set(workerData.ids);
-  data.cards = data.cards.filter(card => ids.has(card.id));
-  parentPort.postMessage(data);
-} catch { parentPort.postMessage({ invalid: true }); }
-`;
-
-function readSelectedIndex(path: string, ids: readonly string[]): Promise<CardIndex> {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(parser, {
-      eval: true,
-      execArgv: process.execArgv.filter((arg) => !arg.startsWith('--input-type')),
-      workerData: { path, ids, version: CARD_INDEX_VERSION },
-    });
-    let finished = false;
-    worker.once('message', (data: CardIndex | { invalid: true }) => {
-      finished = true;
-      if ('invalid' in data) reject(new Error('invalid card index'));
-      else resolve(data);
-    });
-    worker.once('error', reject);
-    worker.once('exit', () => {
-      if (!finished) reject(new Error('card index worker exited before completing'));
-    });
-  });
+/** The saved index with only the cards this lock uses, parsed off the caller's event loop. */
+async function readSelectedIndex(path: string, ids: readonly string[]): Promise<CardIndex> {
+  const data = (await readIndexJson(path, ids)) as Partial<CardIndex>;
+  if (
+    data.version !== CARD_INDEX_VERSION ||
+    !Array.isArray(data.cards) ||
+    !Array.isArray(data.inputs) ||
+    !Array.isArray(data.soundSets) ||
+    !Array.isArray(data.errors) ||
+    !data.collections ||
+    typeof data.collections !== 'object'
+  )
+    throw new Error('invalid card index');
+  return data as CardIndex;
 }
 
 function signature(file: Signature): Signature {
