@@ -173,14 +173,14 @@ export const command: GmCommand = {
         let assetsVerified = true,
           buildVerified = true;
         for (const { width, height } of sizes) {
-          const mock = await captureDesign(browser, design, width, height);
+          const mock = await captureDesign(browser, design, width, height, entry.host !== 'pause');
           let actual: Awaited<ReturnType<typeof captureLive>>;
           if (entry.host === 'pause' && localDist) {
             const paused = await (
               await hostPause()
             ).captureHostPause(browser, { dist: localDist, width, height, scenario: entry.scenario });
             for (const error of paused.errors) errors.add(error);
-            actual = { image: paused.image, parts: paused.parts, buildVerified: false };
+            actual = { image: paused.image, game: paused.image, parts: paused.parts, buildVerified: false };
           } else
             actual = await captureLive(
               browser,
@@ -192,6 +192,7 @@ export const command: GmCommand = {
               typeof flags.build === 'string' ? flags.build : undefined,
               head,
               entry.host,
+              entry.settleMs,
             );
           assetsVerified &&= mock.assetsVerified;
           for (const error of mock.errors) errors.add(error);
@@ -205,7 +206,8 @@ export const command: GmCommand = {
             }
             assets[path] = digest;
           }
-          const [a, b] = await Promise.all([image(mock.image), image(actual.image)]);
+          /* Score the game against the design with the host layer hidden on both sides; the sheet shows both whole. */
+          const [a, b] = await Promise.all([image(mock.game), image(actual.game)]);
           const sheet = `parity-${screen}-${width}x${height}.png`;
           const sheetPath = join(stage, sheet);
           const targetImage = await sharp(target)

@@ -16,6 +16,8 @@ export type Screen = {
   scenario?: string;
   /** The host draws this screen outside the game frame; `pause` is the shell's pause menu. */
   host?: 'pause';
+  /** Game time `gm design parity` runs after the first frame before its still, e.g. to finish a countdown. */
+  settleMs?: number;
   pending?: boolean;
   phase?: 'mock' | 'prototype' | 'build' | 'polish';
   provisional?: { owner: string; until: string };
@@ -43,7 +45,15 @@ export function reviewScreens(game: string): Screen[] {
   const parsed = JSON.parse(readFileSync(file, 'utf8')) as {
     screens?: Record<
       string,
-      { target?: unknown; source?: unknown; scenario?: unknown; host?: unknown; phase?: unknown; provisional?: unknown }
+      {
+        target?: unknown;
+        source?: unknown;
+        scenario?: unknown;
+        host?: unknown;
+        settleMs?: unknown;
+        phase?: unknown;
+        provisional?: unknown;
+      }
     >;
   };
   const retired = retiredTargets(game);
@@ -69,6 +79,11 @@ export function reviewScreens(game: string): Screen[] {
     }
     if (entry.host !== undefined && entry.host !== 'pause')
       throw new Error(`${DECISIONS}: screen "${name}" has an invalid host screen`);
+    if (
+      entry.settleMs !== undefined &&
+      (!Number.isInteger(entry.settleMs) || (entry.settleMs as number) < 0 || (entry.settleMs as number) > 60_000)
+    )
+      throw new Error(`${DECISIONS}: screen "${name}" settleMs must be a whole number of milliseconds up to 60000`);
     const target = typeof entry?.target === 'string' && entry.target !== '' ? entry.target : undefined;
     for (const key of ['source', 'scenario'] as const)
       if (entry[key] !== undefined && (typeof entry[key] !== 'string' || !entry[key].trim()))
@@ -83,6 +98,7 @@ export function reviewScreens(game: string): Screen[] {
       ...(typeof entry.source === 'string' ? { source: entry.source } : {}),
       ...(typeof entry.scenario === 'string' ? { scenario: entry.scenario } : {}),
       ...(entry.host === 'pause' ? { host: 'pause' as const } : {}),
+      ...(typeof entry.settleMs === 'number' ? { settleMs: entry.settleMs } : {}),
       ...(entry.target === null ? { pending: true } : {}),
       ...(entry.phase ? { phase: entry.phase as Screen['phase'] } : {}),
       ...(provisional ? { provisional } : {}),

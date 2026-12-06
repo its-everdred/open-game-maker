@@ -21,6 +21,10 @@ export async function hostPause(): Promise<HostPause> {
 /**
  * Capture the player-visible shell while reading part coordinates from its game frame, or, for a screen the host draws
  * (`pause`), from the shell's own pause menu.
+ *
+ * The page runs on a paused fake clock that the capture advances, never faster than real time, until the first frame,
+ * then by `settleMs`: a slow software renderer cannot hold the game's clock back, and the still does not drift. `game`
+ * is the same still with the host's chrome hidden, so it compares with a design whose host layer is hidden too.
  */
 export async function captureLive(
   browser: Browser,
@@ -32,13 +36,17 @@ export async function captureLive(
   build?: string,
   head?: string,
   host?: 'pause',
-): Promise<{ image: Buffer; parts: Record<string, Rect>; buildVerified: boolean }> {
+  settleMs = 0,
+): Promise<{ image: Buffer; game: Buffer; parts: Record<string, Rect>; buildVerified: boolean }> {
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: 1,
     ...(storageState ? { storageState } : {}),
   });
   try {
+    const start = Date.now();
+    await context.clock.install({ time: start });
+    await context.clock.pauseAt(start);
     await context.addInitScript(() => {
       window.addEventListener('gm-frame-ready', () => {
         Reflect.set(window, '__parityFrameReady', true);
@@ -73,6 +81,10 @@ export async function captureLive(
       }
     });
     const page = await context.newPage();
+    const tick = async () => {
+      await page.clock.runFor(100);
+      await page.waitForTimeout(100);
+    };
     const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     if (!response?.ok()) throw new Error(`game navigation failed (${response?.status() ?? 'no response'})`);
     const deadline = Date.now() + 30_000;
@@ -87,7 +99,7 @@ export async function captureLive(
       });
     let frame = findFrame();
     while (!frame && Date.now() < deadline) {
-      await page.waitForTimeout(100);
+      await tick();
       frame = findFrame();
     }
     if (!frame) throw new Error('game frame did not appear');
@@ -98,19 +110,26 @@ export async function captureLive(
     let buildVerified = false;
     if (build && head && gameId) {
       try {
-        const endpoint = new URL(`/api/v1/games/${encodeURIComponent(gameId)}/builds`, url);
+        /* Readable by anyone who can play the build, not only its owner. */
+        const endpoint = new URL(
+          `/api/v1/games/${encodeURIComponent(gameId)}/builds/${encodeURIComponent(build)}/provenance`,
+          url,
+        );
         const answer = await context.request.get(endpoint.href, { timeout: 10_000 });
         if (answer.ok()) {
-          const body = (await answer.json()) as { builds?: { id?: unknown; gitSha?: unknown; status?: unknown }[] };
-          buildVerified =
-            Array.isArray(body.builds) &&
-            body.builds.some((item) => item.id === build && item.gitSha === head && item.status === 'tested');
+          const body = (await answer.json()) as { id?: unknown; gitSha?: unknown; status?: unknown };
+          buildVerified = body.id === build && body.gitSha === head && body.status === 'tested';
         }
       } catch {
         /* A missing or inaccessible attestation cannot pass the gate. */
       }
     }
-    await page.waitForFunction(() => Reflect.get(window, '__parityFrameReady') === true, null, { timeout: 30_000 });
+    const ready = Date.now() + 30_000;
+    while (!(await page.evaluate(() => Reflect.get(window, '__parityFrameReady') === true))) {
+      if (Date.now() > ready) throw new Error('game frame was not ready');
+      await tick();
+    }
+    await page.clock.runFor(settleMs);
     const result = await frame.evaluate(() => {
       const state = window as unknown as { __gmParts?: () => Record<string, Rect>; __gmScenario?: string | null };
       return {
@@ -121,12 +140,10 @@ export async function captureLive(
       };
     });
     if (scenario && result.scenario !== scenario) throw new Error(`scenario ${scenario} did not start`);
-    if (host === 'pause')
-      return {
-        parts: await (await hostPause()).readHostPauseParts(page),
-        image: await page.screenshot(),
-        buildVerified,
-      };
+    if (host === 'pause') {
+      const image = await page.screenshot();
+      return { parts: await (await hostPause()).readHostPauseParts(page), image, game: image, buildVerified };
+    }
     const element = await frame.frameElement();
     const bounds = await element.boundingBox();
     if (!bounds || !result.width || !result.height) throw new Error('game frame has no visible bounds');
@@ -142,7 +159,16 @@ export async function captureLive(
         },
       ]),
     );
-    return { image: await page.screenshot(), parts, buildVerified };
+    const image = await page.screenshot();
+    await element.evaluate((frameElement) => {
+      for (let node = frameElement as Element | null; node; node = node.parentElement)
+        node.setAttribute('data-gm-parity-frame', '');
+      const style = document.createElement('style');
+      style.textContent =
+        'body *:not([data-gm-parity-frame]) { visibility: hidden !important } [data-gm-parity-frame] { visibility: visible !important }';
+      document.head.append(style);
+    });
+    return { image, game: await page.screenshot(), parts, buildVerified };
   } finally {
     await context.close();
   }
