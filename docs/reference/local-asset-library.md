@@ -45,7 +45,8 @@ assets-local/
   derived/<pack-id>/                   # variants made from a pack's files; inherit its rights
   derived/kaykit/lineups/              # set-wide thumbnail lineups per category, paginated (preprocess_kaykit.py)
   audio-styles/<style>-<mood>.mp3      # 60 s style montages the Sound step plays (style_montages.py), host-local
-  index/cards.index.json               # gm's card index (gm packs index rebuilds it)
+  index/cards.index.json               # gm's card index (gm packs index rebuilds it; a stale one is refreshed per changed pack)
+  index/cards.ids.sqlite               # sidecar: card offsets and per-pack stamps for gm assets use/register and search
   index/maps.index.json                # gm maps index: rights-gated map and tileset metadata
   index/catalog-search.sqlite          # gm assets search / gm work search snapshot (gm packs index, or the first search after a change)
   inbox/                               # Drive watch-folder intake (scripts/drive-sync/)
@@ -55,6 +56,11 @@ assets-local/
       files/...                        # downloaded files, read-only, never unpacked or run here
       intake.json                      # service result; confirmation updates awaiting-license to imported
 ```
+
+`gm assets use`, `gm assets register` and `gm assets search` trust the index while no card is added, removed or
+renamed and no collection card changes; they also check the files behind each card they return. A card edited in
+place can therefore be missed by a search that would newly match it until `gm packs index` runs, or until any command
+that reads the whole index finds the edit and refreshes that pack.
 
 - **Pack ids** are `<vendor>-<name>` in kebab case, e.g. `synty-polygon-viking-realm` or `kenney-racing-kit`. Kenney's `Archive` and `Early access` copies add `-archive` and `-early-access` suffixes, because their names clash with current packs.
 - **Versions** come from the vendor: the archive name for Synty (`v3`, `1.0.4`), and the pack's `License.txt` for Kenney (`2.0`), falling back to the bundle version. A new version goes in a new folder next to the old one, and `current` in `pack.json` moves to it.

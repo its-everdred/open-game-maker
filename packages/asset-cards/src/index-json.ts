@@ -1,36 +1,58 @@
 import { open } from 'node:fs/promises';
 import { Worker } from 'node:worker_threads';
+import { scanIndexJson } from './index-scan.js';
 import type { CardIndex } from './types.js';
 
 /** Write the same JSON shape in bounded batches; the caller owns atomic replacement. */
-export async function writeIndexJson(path: string, index: CardIndex): Promise<void> {
+export async function writeIndexJson(
+  path: string,
+  index: CardIndex,
+): Promise<Array<{ id: string; offset: number; length: number }>> {
   const file = await open(path, 'wx');
+  const offsets: Array<{ id: string; offset: number; length: number }> = [];
   try {
     const { cards, ...rest } = index;
     const head = JSON.stringify(rest);
-    await file.writeFile(`${head.slice(0, -1)},"cards":[`);
+    const prefix = `${head.slice(0, -1)},"cards":[`;
+    await file.writeFile(prefix);
+    const prefixLength = Buffer.byteLength(prefix);
+    let position = prefixLength;
     for (let at = 0; at < cards.length; at += 128) {
-      const batch = JSON.stringify(cards.slice(at, at + 128));
-      await file.writeFile(`${at ? ',' : ''}${batch.slice(1, -1)}`);
+      const batch: string[] = [];
+      for (const card of cards.slice(at, at + 128)) {
+        const comma = position > prefixLength ? ',' : '';
+        const text = JSON.stringify(card);
+        position += Buffer.byteLength(comma);
+        const length = Buffer.byteLength(text);
+        offsets.push({ id: card.id, offset: position, length });
+        position += length;
+        batch.push(comma, text);
+      }
+      await file.writeFile(batch.join(''));
     }
     await file.writeFile(']}\n');
   } finally {
     await file.close();
   }
+  return offsets;
 }
 
-// Parse the potentially large saved index away from the API event loop. Transfer
-// cards in bounded batches so deserializing one message cannot block it either.
+// Parse the potentially large saved index away from the API event loop, one card at a time (#1896: the index
+// outgrew V8's string limit). Transfer cards in bounded batches so deserializing one message cannot block it either.
 const parser = `
 const { parentPort, workerData } = require('node:worker_threads');
 const { readFileSync } = require('node:fs');
+const scanIndexJson = ${scanIndexJson.toString()};
 try {
-  const data = JSON.parse(readFileSync(workerData, 'utf8'));
-  if (!data || typeof data !== 'object' || !Array.isArray(data.cards)) {
+  const keep = workerData.ids ? new Set(workerData.ids) : null;
+  const cards = [];
+  const rest = scanIndexJson(readFileSync(workerData.path), (card) => {
+    if (!keep || (card && keep.has(card.id))) cards.push(card);
+  });
+  if (rest.cards !== true) {
     parentPort.postMessage({ invalid: true });
     parentPort.close();
   } else {
-    const { cards, ...rest } = data;
     let at = 0;
     parentPort.postMessage({ rest });
     parentPort.on('message', () => {
@@ -48,12 +70,13 @@ try {
   parentPort.close();
 }`;
 
-export function readIndexJson(path: string): Promise<unknown> {
+/** Read a card index; with `ids`, keep only those cards (every other field is read in full). */
+export function readIndexJson(path: string, ids?: readonly string[]): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(parser, {
       eval: true,
       execArgv: process.execArgv.filter((arg) => !arg.startsWith('--input-type')),
-      workerData: path,
+      workerData: { path, ids: ids ? [...ids] : undefined },
     });
     let result: Record<string, unknown> | undefined;
     let finished = false;

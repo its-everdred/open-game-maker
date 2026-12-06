@@ -20,28 +20,13 @@ import { FsBlobStore, type BlobHash } from '@ogm/blob-store';
 import { EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
 import { PREVIEW_KINDS, sha256File, walk, type PreviewKind } from '../../packs/hashwalk.js';
+import { MIME } from '../../packs/mime.js';
 import { indexedSpecs } from '../../maps/specs.js';
 
 /** Library prefixes copied into the blob store; originals are never read here, let alone moved. */
 const IMPORT_PREFIXES = ['previews', join('private', 'previews'), join('private', 'hash-manifests')];
 
-export const MIME: Record<string, string> = {
-  '.webp': 'image/webp',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.svg': 'image/svg+xml',
-  '.mp3': 'audio/mpeg',
-  '.ogg': 'audio/ogg',
-  '.opus': 'audio/ogg',
-  '.wav': 'audio/wav',
-  '.m4a': 'audio/mp4',
-  '.mp4': 'video/mp4',
-  '.webm': 'video/webm',
-  '.json': 'application/json',
-  '.txt': 'text/plain',
-};
+export { MIME } from '../../packs/mime.js';
 
 /** The index entry fields this command adds; the card files on disk never carry them. */
 export type PreviewBlobs = {

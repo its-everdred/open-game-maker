@@ -18,7 +18,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc -b && node scripts/build-command-index.mjs",
     "pretypecheck": "pnpm --filter @ogm/contracts --filter @ogm/design-log --filter @ogm/config --filter @ogm/asset-cards --filter @ogm/asset-measure --filter @ogm/asset-previews --filter @ogm/blob-store --filter @ogm/game-repo-template --filter @ogm/gm-verify --filter @gm/pack-smallscaleint build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "pretest": "pnpm --filter @ogm/contracts --filter @ogm/design-log --filter @ogm/iframe-bridge --filter @gm/sdk --filter @ogm/config --filter @ogm/asset-cards --filter @ogm/asset-measure --filter @ogm/asset-previews --filter @ogm/blob-store --filter @ogm/game-repo-template --filter @ogm/gm-verify --filter @gm/pack-smallscaleint build",

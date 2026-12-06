@@ -1,5 +1,6 @@
 import type { SearchQuery } from '@ogm/asset-cards';
-import { GENRES, MOODS, type Genre, type Mood, type Use } from '@ogm/contracts';
+import type { Use } from '@ogm/contracts';
+import { GENRES, MOODS, type Genre, type Mood } from '@ogm/contracts/vocabulary';
 
 import { UsageError, type FlagSpec } from './command.js';
 

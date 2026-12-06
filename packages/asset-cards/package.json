@@ -8,7 +8,11 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./lookup": "./dist/lookup.js",
+    "./atlas": "./dist/atlas.js",
+    "./id-lookup": "./dist/id-index.js",
+    "./catalogue-search": "./dist/catalogue-search.js"
   },
   "scripts": {
     "build": "tsc -b",

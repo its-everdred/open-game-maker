@@ -15,17 +15,13 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { queryAtlasPage } from './atlas-page-query.js';
 
-import sharp from 'sharp';
-
 import type { AssetCard } from '@ogm/contracts';
 
 import { passes } from './search.js';
+import { ATLAS_COLLECTION_ID, ATLAS_GENERATION, ATLAS_PACK, ATLAS_VERSION, atlasRowId } from './atlas-identity.js';
 import type { CardIndex, ResolvedCard, SearchQuery } from './types.js';
 
-export const ATLAS_PACK = 'angais-pixel-art-atlas';
-export const ATLAS_VERSION = '1.4m';
-export const ATLAS_COLLECTION_ID = `t1:${ATLAS_PACK}@${ATLAS_VERSION}`;
-export const ATLAS_GENERATION = { method: 'ai' as const, tool: 'Krea 2 Turbo + pixel-art LoRA' };
+export { ATLAS_COLLECTION_ID, ATLAS_GENERATION, ATLAS_PACK, ATLAS_VERSION, isAtlasSpriteId } from './atlas-identity.js';
 
 const WIDTH = 16;
 const HEIGHT = 16;
@@ -356,16 +352,6 @@ export function searchAtlasPage(
   }
 }
 
-function atlasRowId(id: string): number | undefined {
-  const prefix = `t1:${ATLAS_PACK}/sprites/`;
-  const suffix = `@${ATLAS_VERSION}`;
-  if (!id.startsWith(prefix) || !id.endsWith(suffix)) return undefined;
-  const rowText = id.slice(prefix.length, -suffix.length);
-  if (!/^\d+$/.test(rowText)) return undefined;
-  const rowId = Number(rowText);
-  return Number.isSafeInteger(rowId) && String(rowId) === rowText ? rowId : undefined;
-}
-
 export function atlasCardById(assetsRoot: string, index: CardIndex, id: string): ResolvedCard | undefined {
   const collection = index.collections[ATLAS_COLLECTION_ID];
   const rowId = atlasRowId(id);
@@ -379,10 +365,6 @@ export function atlasCardById(assetsRoot: string, index: CardIndex, id: string):
   } finally {
     db.close();
   }
-}
-
-export function isAtlasSpriteId(id: string): boolean {
-  return atlasRowId(id) !== undefined;
 }
 
 /** Resolve either an ordinary indexed card or one lazy Atlas row card. */
@@ -417,6 +399,8 @@ export async function materializeAtlasSprite(
   const four = `${output}@4x.png`;
   const absoluteFiles = [native, two, four];
   const temporary = absoluteFiles.map((path) => join(rendered, `.${basename(path)}.${randomUUID()}.tmp`));
+  // Imported here so atlas searches and lookups do not load sharp (#1896).
+  const { default: sharp } = await import('sharp');
   try {
     await Promise.all([
       sharp(rgba, { raw: { width: WIDTH, height: HEIGHT, channels: 4 } })

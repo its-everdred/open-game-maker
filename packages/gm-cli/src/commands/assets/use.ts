@@ -1,17 +1,14 @@
 import { copyFile, lstat, mkdir, readFile, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
+import { ATLAS_PACK, isAtlasSpriteId, loadIdIndex, packOf, setFor, type ResolvedCard } from '@ogm/asset-cards/lookup';
 import {
-  ATLAS_PACK,
-  cardById,
-  isAtlasSpriteId,
-  loadIndex,
-  materializeAtlasSprite,
-  packOf,
-  setFor,
-  type ResolvedCard,
-} from '@ogm/asset-cards';
-import { povIdSchema, styleFamilyIdSchema, type AssetMetadata, type AssetsLock, type LockEntry } from '@ogm/contracts';
+  povIdSchema,
+  styleFamilyIdSchema,
+  type AssetMetadata,
+  type AssetsLock,
+  type LockEntry,
+} from '@ogm/contracts/assets';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { repoVisibility, requireAssetsRoot, resolveContainedPath } from '../../context.js';
@@ -205,14 +202,14 @@ export const command: GmCommand = {
   },
   async run(ctx, args, flags) {
     const assetsRoot = requireAssetsRoot(ctx);
-    const index = await loadIndex(assetsRoot);
-    const byId = new Map(index.cards.map((card) => [card.id, card]));
     let lock = await readLock(ctx.cwd);
     let ids = await idsFromArgs(ctx.cwd, args, flags.file);
     if (ids.length === 0 && flags.refresh === true && lock !== null) {
       ids = lock.assets.filter((entry) => !entry.id.startsWith('t3:')).map((entry) => entry.id);
     }
     if (ids.length === 0) throw new UsageError('no asset id given', 'gm assets use <id...>');
+    const index = await loadIdIndex(assetsRoot, [...ids, ...(lock?.assets.map((entry) => entry.id) ?? [])]);
+    const byId = new Map(index.cards.map((card) => [card.id, card]));
 
     if (lock === null) {
       const family = styleFamilyIdSchema.safeParse(flags.family);
@@ -258,7 +255,8 @@ export const command: GmCommand = {
         });
         continue;
       }
-      let card = byId.get(id) ?? cardById(assetsRoot, index, id);
+      let card = byId.get(id);
+      if (!card && isAtlasSpriteId(id)) card = (await import('@ogm/asset-cards/atlas')).cardById(assetsRoot, index, id);
       if (!card || card.card_type !== 'asset') {
         refusals.push({ code: 'rights', rule: 'unknown-id', id, detail: 'asset is not present in the current index' });
         continue;
@@ -316,7 +314,10 @@ export const command: GmCommand = {
         accepted.push({ card, files: [], existing, familyException, credit: metadata.credit, destinationRoot: null });
         continue;
       }
-      const atlas = packOf(card.id) === ATLAS_PACK ? await materializeAtlasSprite(assetsRoot, card) : undefined;
+      const atlas =
+        packOf(card.id) === ATLAS_PACK
+          ? await (await import('@ogm/asset-cards/atlas')).materializeAtlasSprite(assetsRoot, card)
+          : undefined;
       if (packOf(card.id) === ATLAS_PACK && atlas === undefined) {
         refusals.push({ code: 'rights', rule: 'missing-file', id, detail: 'Atlas row could not be materialized' });
         continue;
