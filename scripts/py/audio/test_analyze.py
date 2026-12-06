@@ -272,7 +272,7 @@ def test_a_file_past_the_timeout_fails_and_the_rest_finish():
 def test_a_timed_out_file_takes_its_child_processes_with_it(tmp_path):
     """Killing only the worker would orphan the ffmpeg it started, and stuck ffmpegs would pile up over a long run."""
     pidfile = tmp_path / "child.pid"
-    results = list(a.run_jobs([{"file": "hang", "pidfile": str(pidfile)}], _crash_or_hang, workers=1, timeout=3.0))
+    results = list(a.run_jobs([{"file": "hang", "pidfile": str(pidfile)}], _crash_or_hang, workers=1, timeout=6.0))  # room for the spawned worker to import and start its child
     assert results[0]["status"] == "fail" and "timed out" in results[0]["error"]
     stat = Path(f"/proc/{pidfile.read_text()}/stat")
     for _ in range(50):

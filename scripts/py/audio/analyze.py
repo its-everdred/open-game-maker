@@ -339,16 +339,28 @@ def _died(exitcode) -> str:
     return f"worker exited with code {exitcode}"
 
 
-def _kill_group(pid):
-    """Kill a worker and the ffmpeg/ffprobe children it started: each worker leads its own process group."""
-    try:
-        os.killpg(pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
-        pass
+def _kill_tree(pid):
+    """Kill a worker and every process under it (the ffmpeg/ffprobe it started). Workers stay in the caller's process
+    group, so whoever stops the run by group still reaches them; the tree is read from /proc (Linux)."""
+    children = collections.defaultdict(list)
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            fields = stat.read_text().rsplit(")", 1)[1].split()
+        except (OSError, IndexError):
+            continue
+        children[int(fields[1])].append(int(stat.parent.name))
+    tree, i = [pid], 0
+    while i < len(tree):
+        tree += children.get(tree[i], [])
+        i += 1
+    for p in tree:
+        try:
+            os.kill(p, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
 
 
 def _isolated_child(worker, job, conn):
-    os.setpgrp()
     try:
         conn.send(worker(job))
     except Exception as e:
@@ -373,7 +385,7 @@ def _isolated(worker, job, timeout: float) -> dict:
             return _failed(job, _died(proc.exitcode))
     finally:
         proc.join(10)  # a child that answered exits at once; one that did not is stuck
-        _kill_group(proc.pid)
+        _kill_tree(proc.pid)
         proc.join()
         recv.close()
 
@@ -384,7 +396,7 @@ def run_jobs(jobs, worker, workers: int, timeout: float):
     that crashes, and a job past `timeout` seconds is failed. Either way the rest go on in a fresh pool."""
     queue = collections.deque(jobs)
     while queue:
-        pool = ProcessPoolExecutor(workers, max_tasks_per_child=200, initializer=os.setpgrp)
+        pool = ProcessPoolExecutor(workers, max_tasks_per_child=200)
         running = {}  # future -> (job, submitted at); never more than `workers`, so submitted is close to started
         suspects, clean = [], False
         try:
@@ -422,7 +434,7 @@ def run_jobs(jobs, worker, workers: int, timeout: float):
         finally:
             if not clean:  # a worker may be stuck or dead, and shutdown would wait on it, so kill them all
                 for proc in list((pool._processes or {}).values()):
-                    _kill_group(proc.pid)
+                    _kill_tree(proc.pid)
             pool.shutdown(wait=True, cancel_futures=True)
         for job in suspects:
             yield _isolated(worker, job, timeout)
