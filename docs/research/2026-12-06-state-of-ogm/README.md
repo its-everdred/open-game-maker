@@ -249,3 +249,10 @@ From PC-Aiur, 2026-12-06 23:51Z (source: PC `~/.aiur/repo/aiur-team/aiur/executo
 3. **Machine lease (#8625):** already answered "yes" today (PC first, `nuc:*` alias for one release, the NUC switches after confirming). Nothing more is needed. It's only paused.
 4. **Should a push after approval block the merge?** Recommended: yes; drop the approval on any new push. Without it, unreviewed code can merge through the queue. Answering unblocks one small aiur ticket.
 
+
+### Other open items for Kevin (PC-Aiur, 00:53Z)
+- The Khala invite change (PR #1444: 24 h default, 7 d max) is merged; its deploy is held until Netlify credits reset (Kevin's choice).
+- Open Khala invite links can't be expired without a Netlify token in ~/.aiur/.env.
+- `npm login` is needed to publish aiur-claude 1.3.2; the EPIPE fix runs from a tarball on both machines.
+- The two Commands on core#1393 (slider review) are still open.
+- Sign in its.everdred: `! env -C ~/github/everdred/aiur-worktrees/runtime scripts/aiurdev login claude everdred` (70 failed probes this week).
