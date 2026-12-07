@@ -8,6 +8,7 @@ These are interesting tools only. Nothing here is approved for use, purchase or 
 |---|---|---|---|---|
 | 2026-11-26 | [building-configurator-threejs](https://github.com/achrefelouafi/building-configurator-threejs) | Turns simple block geometry into a detailed building in real time (Three.js). | Game **editor mode**: let players rough out a building's shape and get a detailed building back. | MIT · 38★ · active (pushed 2026-11-23) |
 | 2026-11-26 | [Pixel Composer](https://github.com/Ttanasart-pt/Pixel-Composer) · [gallery](https://pixel-composer.com/gallery.html) | Node-based pixel-art VFX and animation tool, with 153 gallery effects. | Technique reference for pixel combat VFX (the bake-off in Open-Games #1044). Kevin won't buy the $15 app. | MIT source · paid binaries |
+| 2026-12-07 | [capsule-club-ui](https://github.com/finktheartist/capsule-club-ui) · [demo](https://finktheartist.github.io/capsule-club-ui/) | Six 3D cel-shaded gacha widgets (Three.js WebGL2 ink outlines) as zero-build `<capsule-*>` Web Components, with 50 holographic die-cut stickers and 78 foley sounds. | Kevin 2026-12-07: a resource for **any kind of prize**: reward reveals, capsule and loot pulls, sticker and collectible unlocks. | MIT, including the stickers and sounds · 14★ · pushed 2026-12-07 |
 
 ## Pixel Plays (added 2026-11-26) — PUNTED (Kevin 2026-11-26: "punt the 3 tools we don't need")
 - **Links:** https://github.com/amirmushichge/pixel-plays (MIT code; music not MIT), play at https://pixel-plays-ruby.vercel.app/
