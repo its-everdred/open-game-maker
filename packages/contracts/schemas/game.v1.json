@@ -771,6 +771,29 @@
         "additionalProperties": {}
       }
     },
+    "screens": {
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "tap": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "id",
+          "tap"
+        ],
+        "additionalProperties": {}
+      }
+    },
     "scenarios": {
       "maxItems": 64,
       "type": "array",

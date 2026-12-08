@@ -64,8 +64,8 @@ describe('PlatformHud pause panel', () => {
       within(panel)
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label') ?? button.textContent),
-    ).toEqual(['Resume', 'Exit', 'Report a bug', 'Credits']);
-    fireEvent.click(within(panel).getByRole('button', { name: 'Exit' }));
+    ).toEqual(['Resume', 'Leave game', 'Report a bug', 'Credits']);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Leave game' }));
     expect(onLeave).toHaveBeenCalledOnce();
   });
 
@@ -110,7 +110,7 @@ describe('PlatformHud pause panel', () => {
     const names = within(panel)
       .getAllByRole('button')
       .map((button) => button.getAttribute('aria-label') ?? button.textContent);
-    expect(names).toEqual(['Resume', 'Restart', 'Leave', 'Sound', 'Settings', 'Edit', 'File a bug']);
+    expect(names).toEqual(['Resume', 'Restart', 'Leave game', 'Sound', 'Settings', 'Edit', 'File a bug']);
     expect(within(panel).queryByRole('slider', { name: 'Volume' })).not.toBeInTheDocument();
     expect(within(panel).queryByRole('group', { name: 'Save slots' })).not.toBeInTheDocument();
   });
@@ -120,7 +120,7 @@ describe('PlatformHud pause panel', () => {
     renderPaused();
 
     expect(screen.getByRole('button', { name: 'Resume' })).toHaveClass('ogm-tone-go');
-    expect(screen.getByRole('button', { name: 'Leave' })).not.toHaveClass('ogm-tone-go');
+    expect(screen.getByRole('button', { name: 'Leave game' })).not.toHaveClass('ogm-tone-go');
   });
 
   // Kevin, 2026-11-30 (#1700): the OGM pause takes a glass look, so it is the approved OGM Glass sheet, not a solid card.
@@ -201,7 +201,7 @@ describe('PlatformHud pause panel', () => {
     cleanup();
     renderPaused({ onRestart: undefined });
     expect(screen.queryByRole('button', { name: 'Restart' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Leave' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Leave game' })).toBeVisible();
   });
 
   // A room peer cannot switch the shared game into edit mode.

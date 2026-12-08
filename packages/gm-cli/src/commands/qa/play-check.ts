@@ -34,6 +34,8 @@ import { niceCapture } from '../run/index.js';
 import { readEnvFile } from '../publish/index.js';
 import { ACCESS_RETRY_MS, AccessUnavailableError, operatorArtifactUrl } from '../../qa-artifact-access.js';
 import { tapGameStep } from '../../qa-tap-path.js';
+import { menuHasLeaveGame, walkBackScreens } from '../../qa-play-screens.js';
+import { backScreens } from '@ogm/contracts/game';
 import { boundedResume, BrowserStoppedError } from '../../qa-resume-check.js';
 import {
   disableBackdropFilter,
@@ -58,6 +60,9 @@ type Page = Awaited<ReturnType<Awaited<ReturnType<(typeof import('@ogm/gm-verify
 const BOOT_MS = 110_000;
 /* Idle state sampling before the frame baseline: long enough for the game's own periodic changes, a piece landing. */
 const IDLE_STATE_MS = 6_000;
+/* Each Back screen reloads the game; the walk's extra time is capped to stay inside the hook's 1100 s. */
+const SCREEN_MS = 45_000;
+const SCREENS_MAX_MS = 300_000;
 
 export const command: GmCommand = {
   name: 'qa play-check',
@@ -340,6 +345,7 @@ async function runViewport(
     inputChange: null,
     input: null,
     expectsStick: manifest ? expectsHostStick(manifest) : false,
+    target: `game ${gameId}, build ${buildId}`,
   };
   if (!manifest || !doc) {
     const failures = fetched.flatMap((item, index) =>
@@ -369,7 +375,11 @@ async function runViewport(
   }
   // The play time starts once this check holds the capture slot; waiting for another capture is not play.
   const factor = loadFactor(loadavg()[0] ?? 0, availableParallelism());
-  const deadline = Date.now() + Math.min(timeout * factor, 340) * 1000;
+  /* Screens are the same in both orientations: walk them once, in portrait. */
+  const screens = viewport.name === 'phone' ? backScreens(manifest) : [];
+  const walkMs = Math.min(screens.length * SCREEN_MS, SCREENS_MAX_MS);
+  const budgetMs = Math.min(timeout * factor, 340) * 1000 + walkMs;
+  const deadline = Date.now() + budgetMs;
   const left = (cap: number) => Math.max(1_000, Math.min(cap, deadline - Date.now()));
   const errors: string[] = [];
   const started = Date.now();
@@ -389,7 +399,7 @@ async function runViewport(
   let deadlineExpired = false;
   const stop = setTimeout(() => {
     deadlineExpired = true;
-    observation.stopped = `inconclusive: exceeded ${Math.round(Math.min(timeout * factor, 340))} s wall-time budget (load factor ${factor.toFixed(2)}); game or host may be slow`;
+    observation.stopped = `inconclusive: exceeded ${Math.round(budgetMs / 1000)} s wall-time budget (load factor ${factor.toFixed(2)}); game or host may be slow`;
     void browser.close();
   }, deadline - Date.now());
   let crashWatch: ReturnType<typeof verify.watchReviewCrash> | undefined;
@@ -687,6 +697,38 @@ async function runViewport(
     await page.waitForTimeout(Math.max(0, 60_000 - (Date.now() - opened)));
     if (crashWatch.crashed()) observation.stopped = 'WebKit tab crash';
     await page.screenshot({ path: join(out, 'end.png'), scale: 'css' }).catch(() => undefined);
+    if (!observation.stopped && observation.bridgeState === 'ready' && observation.tapFailed === undefined) {
+      progress('game menu: Leave game');
+      observation.leaveGame = await menuHasLeaveGame(page, left(10_000));
+      progress(`Back on ${screens.length} screen(s)`);
+      observation.screens = await walkBackScreens(page, screens, {
+        deadline: deadline - SCREEN_MS,
+        timeoutMs: 15_000,
+        reload: async () => {
+          await page.reload({ timeout: left(30_000) });
+          await page.waitForFunction(
+            () => {
+              const host = window as unknown as {
+                __ogmHost?: { game?: { bridgeState?: string } };
+                __playTrace?: PlayTraceEntry[];
+              };
+              return (
+                host.__ogmHost?.game?.bridgeState === 'ready' &&
+                host.__playTrace?.some((entry) => entry.t === 'load.frame')
+              );
+            },
+            null,
+            { timeout: left(SCREEN_MS) },
+          );
+          /* A reload counts as leaving: the shell may hold the game paused until the player resumes. */
+          await page
+            .getByRole('button', { name: 'Resume' })
+            .tap({ timeout: 1_000 })
+            .catch(() => undefined);
+          await page.waitForTimeout(1_200);
+        },
+      });
+    }
     crashWatch.dispose();
     crashWatch = undefined;
   } catch (error) {

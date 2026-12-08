@@ -664,6 +664,30 @@ export function GameScreen({
     },
   });
   useEffect(() => setRoomPeer(room.snapshot?.role === 'peer'), [room.snapshot?.role]);
+  const roomSessionRef = useRef(room.session);
+  roomSessionRef.current = room.session;
+  /* Back with no handler in the game: leave any room cleanly, then reload the game at its title. */
+  const returnToRoot = useCallback(async () => {
+    if (roomIdRef.current !== undefined) {
+      try {
+        await roomSessionRef.current?.leave();
+      } catch {
+        pushToast('Could not close room cleanly');
+      }
+      clearRoomGrant();
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.delete('room');
+          return next;
+        },
+        { replace: true },
+      );
+    }
+    setFrameAttempt((attempt) => attempt + 1);
+  }, [setSearchParams]);
+  const returnToRootRef = useRef(returnToRoot);
+  returnToRootRef.current = returnToRoot;
   const wasMatchPaused = useRef(false);
   useEffect(() => {
     const paused = room.snapshot?.matchPause !== undefined;
@@ -763,6 +787,7 @@ export function GameScreen({
               onSaveWrite: () => setLastSaveAt(new Date().toISOString()),
               onFault: reportFault,
               onPauseRequest: () => setMenuOpen(true),
+              onRootRequest: () => void returnToRootRef.current(),
               onRoomMessage: room.handleGameMessage,
               onLoadDone: (measurement) => reportGameLoad(measurement, 'ok'),
               onLoadStalled: (measurement) => reportGameLoad(measurement, 'fail'),
@@ -1142,8 +1167,8 @@ export function GameScreen({
                 : []),
               {
                 id: 'games',
-                label: 'Games',
-                icon: 'games',
+                label: mode === 'play' ? 'Leave game' : 'Games',
+                icon: mode === 'play' ? 'signOut' : 'games',
                 onPausePanel: true,
                 onSelect: (): void => void leaveRoom(),
               },

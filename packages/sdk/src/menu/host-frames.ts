@@ -56,3 +56,23 @@ export function controlGlyph(action: string): { icon: TouchIcon; svg: string } {
       ?.icon ?? actionIcon(action, inputs?.icons);
   return { icon, svg: TOUCH_ICON_SVG[icon] };
 }
+
+/** The newest open menu, unless it is the game's root screen: what the host Back must cover by default. */
+export type BackScreen = { onBack?: () => void };
+let backScreen: BackScreen | undefined;
+const backScreenListeners = new Set<() => void>();
+
+export function setBackScreen(next: BackScreen | undefined): void {
+  if (next === backScreen) return;
+  backScreen = next;
+  for (const listener of backScreenListeners) listener();
+}
+
+export function currentBackScreen(): BackScreen | undefined {
+  return backScreen;
+}
+
+export function onBackScreen(listener: () => void): () => void {
+  backScreenListeners.add(listener);
+  return () => backScreenListeners.delete(listener);
+}

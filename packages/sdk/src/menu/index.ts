@@ -1,6 +1,6 @@
 import type { ActionFrame, ActionValue } from '@ogm/contracts/input';
 
-import { onMenuFrame, type ActionKinds, type MenuBindings } from './host-frames.js';
+import { onMenuFrame, setBackScreen, type ActionKinds, type MenuBindings } from './host-frames.js';
 
 export type MenuDirection = 'up' | 'down' | 'left' | 'right';
 
@@ -9,8 +9,10 @@ export interface MenuOptions {
   root: HTMLElement;
   /** Focused first. Defaults to `[data-gm-primary]` inside the root, else the first item. */
   initial?: HTMLElement | null;
-  /** B, Escape: leave this menu. Without it, back does nothing. */
+  /** B, Escape and the host Back: leave this menu. Without it the host Back reloads the game at its root screen. */
   onBack?: () => void;
+  /** The title or main menu: the only menu that shows no host Back. */
+  rootScreen?: boolean;
   getGamepads?: () => readonly (Gamepad | null)[];
 }
 
@@ -97,6 +99,7 @@ class MenuImpl implements Menu {
     stack.splice(index, 1);
     if (index === stack.length) stack.at(-1)?.show();
     if (stack.length === 0) uninstall();
+    reportBackScreen();
   }
 }
 
@@ -139,6 +142,11 @@ function directionOf(x: number, y: number): MenuDirection | null {
 }
 
 const stack: MenuImpl[] = [];
+
+function reportBackScreen(): void {
+  const options = stack.at(-1)?.options;
+  setBackScreen(options && !options.rootScreen ? options : undefined);
+}
 const edges = new Map<string, Edge>();
 let cleanup: (() => void) | undefined;
 let defaultStyle: HTMLStyleElement | undefined;
@@ -291,5 +299,6 @@ export function createMenu(options: MenuOptions): Menu {
   stack.push(menu);
   if (!cleanup) install();
   menu.active();
+  reportBackScreen();
   return menu;
 }
