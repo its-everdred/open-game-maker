@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { AgentOutboxLine, CREATOR_AUDIENCE_MARKER, decisionKeyFromMarker } from '@ogm/contracts';
@@ -15,6 +15,15 @@ function workspace(): string {
   mkdirSync(join(root, '.gm', 'context'), { recursive: true });
   writeFileSync(join(root, '.gm', 'context', 'ticket'), '71');
   return root;
+}
+
+/** A `gh` that finds no comments on the ticket, so `gm decide`'s relayed-answer check never reads GitHub (#2152). */
+function noComments(root: string): { PATH: string } {
+  const bin = join(root, 'bin');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 0\n');
+  chmodSync(join(bin, 'gh'), 0o755);
+  return { PATH: `${bin}:${process.env.PATH}` };
 }
 
 async function media(root: string, count: number): Promise<string[]> {
@@ -72,7 +81,7 @@ async function decide(
       ...extra,
       '--json',
     ],
-    { cwd: root },
+    { cwd: root, env: noComments(root) },
   );
 }
 
