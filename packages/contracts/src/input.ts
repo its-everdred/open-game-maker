@@ -88,6 +88,10 @@ export const controlSetSchema = z.strictObject({
   layout: z.enum(['stick', 'two-stick', 'dpad', 'tap']),
   stick: z.string().min(1).max(32).optional(),
   secondStick: z.string().min(1).max(32).optional(),
+  /** `floating` (the default) re-centres the first stick under the thumb anywhere in its zone; `fixed` keeps it put. */
+  stickMode: z.enum(['floating', 'fixed']).optional(),
+  /** The floating stick's zone, as fractions of the screen from its lower corner; defaults to half by half. */
+  stickZone: z.strictObject({ width: z.number().min(0.2).max(0.5), height: z.number().min(0.2).max(1) }).optional(),
   buttons: z
     .array(
       z.strictObject({

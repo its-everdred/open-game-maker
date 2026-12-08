@@ -113,3 +113,45 @@ for (const viewport of [
     }
   });
 }
+
+/* Kevin (#1542): a thumb anywhere in the lower-left anchors the stick there; at rest it is barely visible. */
+test('a thumb anywhere in the lower-left re-centres the stick under it, and release puts it back', async ({ page }) => {
+  await open(page, 'controls=gameplay');
+  // The fixture omits the viewport meta tag supplied by the real shell.
+  await page.evaluate(() => {
+    const meta = document.createElement('meta');
+    meta.name = 'viewport';
+    meta.content = 'width=device-width, initial-scale=1';
+    document.head.append(meta);
+  });
+  const stick = page.locator('[data-stick="move"]');
+  await expect(stick).toBeVisible();
+  const zone = (await page.locator('[data-ogm-stick-zone="move"]').boundingBox())!;
+  expect(zone).toMatchObject({ x: 0, width: 195, height: 422 });
+  const centre = async () => {
+    const box = (await stick.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const rest = await centre();
+  await expect(stick).toHaveCSS('opacity', '0.2');
+  await page.screenshot({ path: test.info().outputPath('rest.png') });
+
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number, y?: number) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y: y!, id: 1 }] });
+  /* Well away from the stick's resting spot, still inside the zone. */
+  const thumb = { x: 150, y: 520 };
+  await touch('touchStart', thumb.x, thumb.y);
+  await expect(stick).toHaveCSS('opacity', '1');
+  const anchored = await centre();
+  expect(Math.abs(anchored.x - thumb.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(anchored.y - thumb.y)).toBeLessThanOrEqual(1);
+  await touch('touchMove', thumb.x + 40, thumb.y - 10);
+  const nub = await stick.locator('span').boundingBox();
+  expect(nub!.x + nub!.width / 2 - thumb.x).toBeGreaterThan(30);
+  await page.screenshot({ path: test.info().outputPath('active.png') });
+
+  await touch('touchEnd');
+  await expect(stick).toHaveCSS('opacity', '0.2');
+  expect(await centre()).toEqual(rest);
+});

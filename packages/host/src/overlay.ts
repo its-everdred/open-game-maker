@@ -11,6 +11,8 @@ const EDGE = 24;
 const STICK_SIZE = 100;
 const BUTTON_PITCH = 76;
 const DOUBLE_DROP_MS = 350;
+/* A floating stick is barely there at rest and takes its full look under the thumb (#1542). */
+const STICK_REST_OPACITY = '0.2';
 /* What `@gm/sdk/menu` reads: the first stick moves focus, the first button confirms and the third goes back. */
 const MENU_BUTTONS = [0, 2];
 
@@ -172,7 +174,14 @@ export class TouchOverlay {
           .map(([action]) => action);
     if (selected?.layout !== 'tap')
       sticks.forEach((action, index) => {
-        const stick = selected?.layout === 'dpad' ? this.createDpad(action) : this.createStick(action, index);
+        if (selected?.layout === 'dpad') return layer.append(this.createDpad(action));
+        /* A menu's own buttons may sit in the corner the zone would cover; there the stick only moves focus. */
+        const floating = index === 0 && this.layout !== 'menu' && (selected?.stickMode ?? 'floating') === 'floating';
+        const stick = this.createStick(
+          action,
+          index,
+          floating ? (selected?.stickZone ?? { width: 0.5, height: 0.5 }) : undefined,
+        );
         if (!selected && index > 0) this.outsideMenu.push(stick);
         layer.append(stick);
       });
@@ -199,7 +208,7 @@ export class TouchOverlay {
     this.refreshVisibility();
   }
 
-  private createStick(action: string, index: number): HTMLElement {
+  private createStick(action: string, index: number, zone?: { width: number; height: number }): HTMLElement {
     const stick = this.hostDocument.createElement('div');
     const side = (index === 0) === (this.touchSide === 'right') ? 'left' : 'right';
     stick.dataset.ogmSafeSide = side;
@@ -218,6 +227,7 @@ export class TouchOverlay {
       border: '1px solid rgba(255, 255, 255, 0.6)',
       pointerEvents: 'auto',
       touchAction: 'none',
+      ...(zone ? { opacity: STICK_REST_OPACITY, transition: 'opacity 150ms' } : {}),
     });
     const nub = this.hostDocument.createElement('span');
     nub.style.display = 'block';
@@ -242,20 +252,28 @@ export class TouchOverlay {
       nub.style.transform = `translate(${x}px, ${y}px)`;
       this.emit();
     };
-    stick.addEventListener('pointerdown', (event) => {
+    const start = (event: PointerEvent, target: HTMLElement) => {
       if (!this.shown(stick)) return;
       pointerId = event.pointerId;
       startX = event.clientX;
       startY = event.clientY;
+      if (zone) {
+        /* Re-centre under the thumb with `translate`, which leaves the safe-area `transform` and the rest box alone. */
+        stick.style.translate = '';
+        const rest = stick.getBoundingClientRect();
+        stick.style.translate = `${startX - rest.left - rest.width / 2}px ${startY - rest.top - rest.height / 2}px`;
+        stick.style.opacity = '1';
+      }
       try {
-        stick.setPointerCapture(pointerId);
+        target.setPointerCapture(pointerId);
       } catch {
         // Some embedded browsers expose PointerEvent without pointer capture.
       }
       this.actions[action] = { x: 0, y: 0 };
       this.startKeepalive();
       this.emit();
-    });
+    };
+    stick.addEventListener('pointerdown', (event) => start(event, stick));
     stick.addEventListener('pointermove', (event) => {
       /* A layout change hides the stick under a thumb that keeps dragging; it must not steer anything. */
       if (event.pointerId === pointerId && this.shown(stick)) move(event);
@@ -265,12 +283,38 @@ export class TouchOverlay {
       pointerId = undefined;
       this.actions[action] = { x: 0, y: 0 };
       nub.style.transform = '';
+      if (zone) {
+        stick.style.translate = '';
+        stick.style.opacity = STICK_REST_OPACITY;
+      }
       this.emit();
       this.stopKeepaliveIfIdle();
     };
     stick.addEventListener('pointerup', release);
     stick.addEventListener('pointercancel', release);
     stick.addEventListener('touchstart', (event) => event.preventDefault(), { passive: false });
+    if (!zone) return stick;
+    /* Behind the stick and every button, so a button in the zone still takes its touch first. */
+    const area = this.hostDocument.createElement('div');
+    area.dataset.ogmStickZone = action;
+    Object.assign(area.style, {
+      position: 'absolute',
+      left: side === 'left' ? '0' : 'auto',
+      right: side === 'right' ? '0' : 'auto',
+      bottom: '0',
+      width: `${zone.width * 100}%`,
+      height: `${zone.height * 100}%`,
+      pointerEvents: 'auto',
+      touchAction: 'none',
+    });
+    area.addEventListener('pointerdown', (event) => start(event, area));
+    area.addEventListener('pointermove', (event) => {
+      if (event.pointerId === pointerId && this.shown(stick)) move(event);
+    });
+    area.addEventListener('pointerup', release);
+    area.addEventListener('pointercancel', release);
+    area.addEventListener('touchstart', (event) => event.preventDefault(), { passive: false });
+    this.options.layer.prepend(area);
     return stick;
   }
 
