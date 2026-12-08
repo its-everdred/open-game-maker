@@ -213,7 +213,8 @@ export async function measurePhonePerformance(
       args: [
         ...(env.GM_VERIFY_SOFTWARE_GL === '1'
           ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
-          : ['--use-angle=gl-egl', '--enable-gpu', '--ignore-gpu-blocklist']),
+          : // ANGLE's GL-EGL backend silently falls back to SwiftShader on the host; Vulkan reaches its GPU.
+            ['--use-angle=vulkan', '--enable-features=Vulkan', '--enable-gpu', '--ignore-gpu-blocklist']),
         '--disable-features=LocalNetworkAccessChecks',
         '--site-per-process',
         ...MUTE_AUDIO_ARGS,
