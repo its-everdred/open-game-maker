@@ -49,7 +49,7 @@ test.beforeEach(async ({ page }, testInfo) => {
 test('a pause made before switching apps is still there, with the game untouched, on return', async ({ page }) => {
   await openPlaying(page);
   await page.getByRole('button', { name: 'Menu' }).click({ force: true });
-  const menu = page.getByRole('dialog', { name: 'Menu' });
+  const menu = page.getByRole('dialog', { name: 'Paused' });
   await expect(menu).toBeVisible();
   await expect.poll(async () => (await sdkState(page))?.paused).toBe(true);
   const before = (await sdkState(page))!;

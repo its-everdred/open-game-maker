@@ -306,10 +306,8 @@ test('asking for a change with no build running starts an edit job and streams i
   await expect.poll(() => jobResponses).toBeGreaterThan(0);
   // Waiting for the empty jobs response lets the live game frame start moving the menu controls; this test targets
   // refresh rather than their registration timing.
-  // Open the editor through the global menu before asking for a change.
+  // Open the editor from the play menu before asking for a change.
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('button', { name: 'Activity', exact: true }).click();
-  await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Ask for a change' }).first().click();
@@ -330,12 +328,13 @@ test('asking for a change with no build running starts an edit job and streams i
   await page.clock.resume();
   await expect(page.getByRole('heading', { name: 'Make the door glow' })).toBeVisible();
   await page.getByRole('button', { name: 'Menu' }).click();
-  // The editor's menu lists the job with its stage (#1326).
+  // The editor's Activity tool lists the job (#1326).
+  await page
+    .getByRole('dialog', { name: 'Menu' })
+    .getByRole('button', { name: /^Activity/ })
+    .click();
   await expect(
-    page
-      .getByRole('dialog', { name: 'Menu' })
-      .getByRole('region', { name: 'Work' })
-      .getByText('Waiting for a free slot'),
+    page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: /Make the door glow/ }),
   ).toBeVisible({ timeout: 2_000 });
 });
 

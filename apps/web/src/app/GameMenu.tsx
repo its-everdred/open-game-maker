@@ -47,6 +47,9 @@ type GameMenuState = {
   /** The pause panel's More page; while set, the studio tray renders inside it instead of over the game. */
   moreHost: HTMLElement | null;
   pausePanelVisible: boolean;
+  /** A game with a host pause is on screen, so the Menu orb opens it. */
+  hostsPlayMenu: boolean;
+  setHostsPlayMenu: Dispatch<SetStateAction<boolean>>;
   setControls: Dispatch<SetStateAction<GameMenuControls | undefined>>;
   setOpen: Dispatch<SetStateAction<boolean>>;
   setGlobalOpen: Dispatch<SetStateAction<boolean>>;
@@ -71,6 +74,7 @@ export function GameMenuProvider({ children }: { children: ReactNode }) {
   }, []);
   const [moreHost, setMoreHost] = useState<HTMLElement | null>(null);
   const [pausePanelVisible, setPausePanelVisible] = useState(false);
+  const [hostsPlayMenu, setHostsPlayMenu] = useState(false);
   const value = useMemo(
     () => ({
       controls,
@@ -78,6 +82,8 @@ export function GameMenuProvider({ children }: { children: ReactNode }) {
       globalOpen,
       moreHost,
       pausePanelVisible,
+      hostsPlayMenu,
+      setHostsPlayMenu,
       setControls,
       setOpen,
       setGlobalOpen,
@@ -85,7 +91,7 @@ export function GameMenuProvider({ children }: { children: ReactNode }) {
       setCloseLocked,
       setPausePanelVisible,
     }),
-    [controls, open, globalOpen, moreHost, pausePanelVisible, setOpen, setCloseLocked],
+    [controls, open, globalOpen, moreHost, pausePanelVisible, hostsPlayMenu, setOpen, setCloseLocked],
   );
   return <GameMenuContext.Provider value={value}>{children}</GameMenuContext.Provider>;
 }
