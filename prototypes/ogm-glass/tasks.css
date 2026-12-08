@@ -1,7 +1,6 @@
 /* Tasks (core #2191): the review list with the admin-only Executor chat under it. Built on glass.css and
    reviews-list.css; blue is the one accent of everything interactive in the chat (preference context-accent-colour). */
 .gap{width:40px;flex:none}
-.top .orb.sm{margin-top:4px}
 .top .gap{width:48px}
 
 .xc .msg.me{background:var(--gloss),var(--blue)}
@@ -12,20 +11,17 @@
 /* task list: the Reviews list cards in a scrolling section */
 .tl{position:absolute;left:14px;right:14px;top:80px;bottom:0;display:flex;flex-direction:column;gap:20px;overflow:hidden}
 .tl>*{flex:none}
-.tl.split{bottom:456px;-webkit-mask:linear-gradient(#000 82%,transparent);mask:linear-gradient(#000 82%,transparent)}
-
-/* section header: name left, one orb that opens the section alone or brings both back */
-.sec-hd{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 12px 4px 18px;flex:none}
-.sec-hd .h3{flex:1}
+.tl.fold{bottom:96px}
 
 /* Executor chat panel: header, thread, the shared composer */
+.sec-hd{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 12px 4px 18px;flex:none}
+.sec-hd .h3{flex:1}
 .xc{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;border-radius:28px 28px 0 0}
 .xc .thread{flex:1;min-height:0;overflow:hidden;justify-content:flex-end;padding:4px 14px 10px}
 .xc .thread>*{flex:none}
 .xc .composer{margin:0 10px 12px;box-shadow:none}
 .xc .composer .orb{box-shadow:none}
 .xc .composer .in{white-space:nowrap;overflow:hidden}
-.xc.split{top:398px}
 .xc.full{top:76px}
 
 /* menu */
@@ -54,32 +50,8 @@
 .xc.static{position:relative;inset:auto;border-radius:28px;flex:none}
 .xc.static.tall{height:460px}
 
-/* layout choices */
-.seg.view{position:absolute;left:14px;right:14px;top:72px}
-.seg.view button[aria-pressed="true"]{background:var(--gloss),var(--blue)}
-.tl.split.under{top:132px;bottom:412px}
-.seg.view+.tl+.xc.split{top:444px}
-.grab{display:grid;place-items:center;height:20px;width:100%;border:0;background:transparent;padding:6px 0 0;flex:none}
-.grab i{width:44px;height:5px;border-radius:3px;background:rgba(242,234,214,.35)}
-.grab+.sec-hd{min-height:40px;padding-top:0}
-.tl.peek{bottom:240px;-webkit-mask:linear-gradient(#000 85%,transparent);mask:linear-gradient(#000 85%,transparent)}
-.xc.peek{height:232px}
-.tl.fold{bottom:96px}
+/* the folded chat: one bar that opens it */
 .g a.xc.fold{left:10px;right:10px;bottom:12px;height:76px;flex-direction:row;align-items:center;gap:12px;padding:0 18px 0 14px;border-radius:38px;color:var(--ink)}
+.g a.xc.fold.static{position:relative;inset:auto;flex:none}
 .fold .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .fold .last{font:700 13px/1.3 var(--body);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tl.split.low{bottom:520px}
-.xc.split.low{top:334px;bottom:76px;border-radius:28px}
-.dock{position:absolute;left:60px;right:60px;bottom:12px;height:56px;display:flex;gap:4px;padding:5px;border-radius:28px}
-.dock button{flex:1;display:flex;align-items:center;justify-content:center;gap:4px;border:0;border-radius:23px;background:transparent;color:var(--muted)}
-.dock button[aria-pressed="true"]{background:var(--gloss),var(--blue);color:var(--dark)}
-.strip{position:absolute;left:0;right:0;top:80px;display:flex;gap:10px;padding:0 14px;overflow:hidden}
-.strip .tile{flex:none;width:150px;display:flex;flex-direction:column;gap:6px;padding:6px 6px 10px;border-radius:18px;background:rgba(57,54,67,.5);border:1px solid rgba(242,234,214,.08);text-align:left}
-.strip img{width:100%;height:84px;object-fit:cover;border-radius:14px}
-.strip span{font:600 13px/1.25 var(--display);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;padding:0 4px}
-.xc.tallest{top:262px}
-.tl.docked{bottom:92px;-webkit-mask:linear-gradient(#000 90%,transparent);mask:linear-gradient(#000 90%,transparent)}
-.solo{position:absolute;left:10px;right:10px;bottom:12px;display:flex;align-items:center;gap:8px}
-.solo .composer{flex:1;min-width:0;gap:4px}
-.solo .composer .in{white-space:nowrap;overflow:hidden;font-size:14px;padding:0 4px}
-.solo .composer .orb{box-shadow:none}
