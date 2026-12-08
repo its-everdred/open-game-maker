@@ -46,10 +46,17 @@ export function gateParityRounds(
     });
     if (verdict.kind === 'skip') continue;
     if (verdict.kind !== 'design') {
-      const staged = (verdict.sheets ?? []).flatMap((path) => options.stage(path) ?? []);
-      if (verdict.kind === 'advise') {
-        console.error(`PARITY-ADVICE ${card.key}: ${verdict.reason}`);
-        if (staged[0]) staged[0] = { ...staged[0], meta: { ...staged[0].meta, kind: verdict.reason } };
+      const sheets = verdict.sheets ?? [];
+      const staged = sheets.flatMap((path) => options.stage(path) ?? []);
+      const reason =
+        verdict.kind === 'advise'
+          ? verdict.reason
+          : staged.length < sheets.length
+            ? 'parity sheet is missing or outside the media roots'
+            : undefined;
+      if (reason) {
+        console.error(`PARITY-ADVICE ${card.key}: ${reason}`);
+        if (staged[0]) staged[0] = { ...staged[0], meta: { ...staged[0].meta, kind: reason } };
       }
       card.shared = [...staged, ...card.shared.filter((item) => !staged.some((sheet) => sheet.src === item.src))];
       continue;

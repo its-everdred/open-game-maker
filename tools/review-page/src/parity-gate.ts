@@ -141,17 +141,19 @@ function verdict(input: {
   }
   const owned = ticketScreens(input.screens(), input.ticket);
   if (!input.reportPath && !(design && approved) && !owned.length) return { kind: 'skip' };
-  if (!input.reportPath && owned.length && !owned.some((screen) => screen.source))
-    return { kind: 'design', screen: owned[0]! };
-  if (!report) return { kind: 'advise', reason: unreadable ?? 'no parity report' };
+  /* Only a passing report may card a screen the checkout records no design source for; anything less holds it. */
+  const sourceless = owned.length && !owned.some((screen) => screen.source) ? owned[0] : undefined;
+  const advise = (reason: string, sheets?: string[]): ParityVerdict =>
+    sourceless ? { kind: 'design', screen: sourceless } : { kind: 'advise', reason, ...(sheets ? { sheets } : {}) };
+  if (!report) return advise(unreadable ?? 'no parity report');
   if (owned.length && !owned.some((screen) => screen.game === report.game && screen.name === report.screen))
-    return { kind: 'advise', reason: `parity report is for ${report.game}/${report.screen}, not this ticket's screen` };
+    return advise(`parity report is for ${report.game}/${report.screen}, not this ticket's screen`);
   if (report.version !== 1 || !Array.isArray(report.frames) || !report.frames.length)
-    return { kind: 'advise', reason: 'parity report is incomplete' };
-  if (!report.build) return { kind: 'advise', reason: 'parity report is not for a published build' };
+    return advise('parity report is incomplete');
+  if (!report.build) return advise('parity report is not for a published build');
   const playBuild = input.play ? new URL(input.play).searchParams.get('build') : null;
   if (playBuild && playBuild !== report.build)
-    return { kind: 'advise', reason: `parity report is for build ${report.build}, the round plays ${playBuild}` };
+    return advise(`parity report is for build ${report.build}, the round plays ${playBuild}`);
   const sheets = report.frames.flatMap((frame) =>
     frame.sheet ? [join(dirname(realpathSync(input.reportPath!)), frame.sheet)] : [],
   );
@@ -161,7 +163,7 @@ function verdict(input: {
     (report.errors?.length ?? 0) > 0 ||
     !report.frames.every(passed)
   )
-    return { kind: 'advise', reason: deltas(report), sheets };
-  if (sheets.length !== report.frames.length) return { kind: 'advise', reason: 'parity sheet is missing' };
+    return advise(deltas(report), sheets);
+  if (sheets.length !== report.frames.length) return advise('parity sheet is missing');
   return { kind: 'pass', sheets };
 }

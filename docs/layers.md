@@ -38,7 +38,8 @@ recipes: gm-audio; frame budget and pools: gm-performance; generation rights: gm
 ## Mock-to-prototype gates
 
 Kevin, 2026-12-05: "this mock -> prototype should be codified, not just in a skill", scoped the same day to "only
-prototypes that have mocks already". Three gates apply only to work that has an approved mock or design source; every
+prototypes that have mocks already". Three checks apply only to work that has an approved mock or design source (dispatch
+blocks; parity at merge and on the review card advises); every
 other ticket dispatches, merges and is carded exactly as before.
 
 1. **Dispatch:** `gm design gate <ticket>` holds a ticket marked `design:approved` (or a UI or design ticket at

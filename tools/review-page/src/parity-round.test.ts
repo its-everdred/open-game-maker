@@ -131,6 +131,24 @@ it.each([
   expect(calls).toEqual([]);
 });
 
+it('says so when a passing round has a sheet it cannot show', () => {
+  decisions({ target: 'review/1410/01-idle.png', source: 'design/versus.html' });
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  expect(gate([card({ parity: report(true) })], ['role:ui'], () => undefined).size).toBe(0);
+  expect(log).toHaveBeenCalledWith('PARITY-ADVICE dec_1: parity sheet is missing or outside the media roots');
+  log.mockRestore();
+});
+
+it.each([
+  ['a report that cannot be read', () => '/nonexistent/parity.json'],
+  ['a failing report', () => report(false)],
+])('still holds a screen with no design source that carries %s', (_, make) => {
+  decisions({ target: 'review/1410/01-idle.png' });
+  const open = [card({ parity: make() })];
+  expect([...gate(open, ['role:ui'])]).toEqual(['dec_1']);
+  expect(open).toEqual([]);
+});
+
 it('cards a passing round with mock | design | live first, then the worker media', () => {
   decisions({ target: 'review/1410/01-idle.png', source: 'design/versus.html' });
   const open = [card({ parity: report(true) })];
