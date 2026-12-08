@@ -556,7 +556,9 @@
     flex: none;
     justify-content: safe center;
     width: var(--column);
-    padding: var(--bar) 16px calc(14px + var(--safe-b)) calc(16px + var(--safe-l));
+    /* A margin, not padding: scrolled content must stop below the GM logo instead of sliding under it. */
+    margin-top: var(--bar);
+    padding: 0 16px calc(14px + var(--safe-b)) calc(16px + var(--safe-l));
   }
 
   .games-screen.is-open .games-close {
