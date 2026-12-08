@@ -166,15 +166,12 @@
   color: var(--games-hi);
   text-align: left;
   cursor: pointer;
+  touch-action: pan-y pinch-zoom;
   transition:
     opacity 0.3s var(--games-ease),
     filter 0.3s var(--games-ease),
     box-shadow 0.5s var(--games-ease),
     transform 0.5s var(--games-ease);
-}
-
-.game-tile:not([aria-pressed='true']) {
-  touch-action: pan-y pinch-zoom;
 }
 
 /* Ticket 2161: the card leans toward the touch (tilt.ts) and a soft highlight follows it. */
