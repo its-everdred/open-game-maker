@@ -59,64 +59,6 @@
   }
 }
 
-.credits-screen {
-  padding-top: 24px;
-}
-
-.settings-screen:not(.settings-glass) {
-  padding-top: max(76px, calc(var(--safe-t) + 64px));
-}
-
-.credits-list section,
-.software-notices {
-  margin-top: 24px;
-}
-
-.credits-list ul,
-.software-notices ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.credits-list li,
-.software-notices li {
-  display: grid;
-  gap: 5px;
-  min-width: 0;
-  padding: 14px;
-  border: 1px solid var(--rule);
-  border-radius: var(--r);
-  background: var(--paper-2);
-}
-
-.credits-list h4 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.credits-list a,
-.software-notices a {
-  color: var(--aqua-b);
-  overflow-wrap: anywhere;
-}
-
-.credits-list span,
-.software-notices span {
-  color: var(--muted);
-}
-
-.settings-build {
-  margin-top: 24px;
-  font-size: 12px;
-  color: var(--muted);
-  text-align: center;
-}
-
 .settings-glass {
   min-height: 100svh;
   overflow: visible;
@@ -164,17 +106,6 @@
   flex: 1;
   min-width: 0;
 }
-.settings-glass-link {
-  display: flex;
-  justify-content: space-between;
-  color: inherit;
-  text-decoration: none;
-  font: var(--ogm-component-menu-font);
-}
-.settings-glass-link .icon {
-  width: 18px;
-  height: 18px;
-}
 .settings-resource-link {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -203,9 +134,6 @@
 }
 .settings-glass {
   padding-top: 64px;
-}
-.settings-glass .settings-glass-link {
-  color: var(--ogm-ink-ink);
 }
 .settings-account {
   min-height: 68px;

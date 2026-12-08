@@ -515,7 +515,6 @@ export function StudioMenu() {
   if (session) {
     circles.push(<MenuLink key="settings" label="Settings" icon="settings" to="/settings" close={close} />);
     circles.push(<MenuLink key="catalogue" label="Catalogue" icon="games" to="/all/catalogue" close={close} />);
-    circles.push(<MenuLink key="credits" label="Credits" icon="credits" to="/settings/credits" close={close} />);
     if (requireAdmin(admin.data ?? null) === 'ok') {
       circles.push(<MenuLink key="admin" label="Admin" icon="admin" to="/admin" close={close} />);
     }
@@ -780,9 +779,6 @@ export function StudioMenu() {
                     <button type="button" className="game-menu-mi" onClick={() => toggleSheet('bug')}>
                       <Icon name="bug" /> Report a bug
                     </button>
-                    <Link className="game-menu-mi" to="/settings/credits" onClick={close}>
-                      <Icon name="credits" /> Credits
-                    </Link>
                     <Link className="game-menu-mi" to="/settings" onClick={close}>
                       <Icon name="settings" /> Settings
                     </Link>
