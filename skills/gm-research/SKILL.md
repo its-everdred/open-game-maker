@@ -51,7 +51,7 @@ iconic look; the build uses owned packs and original design.
 
 ## 4. Break the work down
 
-The breakdown rules live in `gm-new-game-plan` (systems as epics and aiur features, one lane per stream, the
+The breakdown rules live in `gm-new-game`'s `references/planning.md` (systems as epics and aiur features, one lane per stream, the
 convergent "<system> prototype", the fidelity ladder, flow diagram first, native blocked-by edges). Ticket labels
 and the skills they load come from `../gm-core/references/roles.md`: tag every ticket `game:<slug>`, its `role:*`
 labels and its phase, and point to that table instead of listing skills. Give it a `Context:` line (gm-core, Context

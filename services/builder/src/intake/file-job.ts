@@ -197,11 +197,11 @@ export function createIntake(deps: IntakeDeps) {
     const todo = `${fleetResult.labelPrefix ?? gameSlug}:todo`;
 
     if (found.job.kind === 'new_game') {
-      if (!deps.shippedSkills.includes('gm-new-game-plan')) {
+      if (!deps.shippedSkills.includes('gm-new-game')) {
         await notify({
           code: 'preflight_failed',
           jobId,
-          reasons: ['deployed skill pack does not contain gm-new-game-plan'],
+          reasons: ['deployed skill pack does not contain gm-new-game'],
         });
         return { deferred: 'aiur' };
       }

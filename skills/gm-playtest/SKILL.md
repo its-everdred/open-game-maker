@@ -17,7 +17,7 @@ rest, so link them, never restate them:
 | Attacks, hurtboxes, player-favoring bias, encounters | `gm-combat` |
 | Waves, pick-one-of-three drafts, last-stand grace, adaptive assist, heat meters | `gm-progression` cards |
 | Frame pacing, warm-up, pools, quality tiers | `gm-performance` (`gm perf --frames`), `gm-game-feel` "Keep the frame rate" |
-| Which rung a feature is on and what it is judged against | `../gm-new-game-plan/references/prototype-ladder.md` |
+| Which rung a feature is on and what it is judged against | `../gm-new-game/references/prototype-ladder.md` |
 
 ## What each playable rung must prove
 

@@ -42,7 +42,7 @@ What each `phase:prototype` round delivers is in `gm-design-prototype`; each bui
 ## Rules
 
 - **In order, per feature.** A feature is a piece of the game the creator reviews on its own: a screen or a moment from
-  the flow diagram (`references/flow-diagram.md`), such as the play screen, a chain, character select or the round end.
+  the flow diagram (`flow-diagram.md`), such as the play screen, a chain, character select or the round end.
   A pending pick is non-blocking: proceed with the recommendation as provisional, never as approval. Features move
   independently: the play screen can be at stage 4 while character select is at stage 2.
 - **A rejection loops back within the same stage.** The stage makes new options from the creator's words (recorded with
@@ -122,7 +122,7 @@ What each `phase:prototype` round delivers is in `gm-design-prototype`; each bui
   a feature. Research later activities when their inputs exist. Skeleton work provides scenarios and evidence folders.
 - Every option carries media; decisions are non-blocking. Ship the recommendation while waiting, recording it as
   provisional, and apply later feedback on the same ticket. Each approved output is the next acceptance target.
-- Run `node .claude/skills/gm-new-game-plan/scripts/check-ladder.ts games/<name>/design/ladder.md`.
+- Run `node .claude/skills/gm-new-game/scripts/check-ladder.ts games/<name>/design/ladder.md`.
 
 ## Acceptance per stage
 

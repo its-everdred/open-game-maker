@@ -30,6 +30,6 @@ viewport and camera; keep private images and pack files local. Follow `gm-assets
    concrete differences such as missing elements, facing, scale, sparse dressing and broken structures; do not
    infer their cause from SSIM alone. Fix the worst observed difference, recapture and repeat.
 5. Deliver the real-game comparison and playable evidence required by the current rung
-   (`../gm-new-game-plan/references/prototype-ladder.md`; playable rounds also run `gm-playtest`). State what was
+   (`../../gm-new-game/references/prototype-ladder.md`; playable rounds also run `gm-playtest`). State what was
    inferred, checked by eye, measured or left unknown. Do not call a scene complete solely because it rendered or
    a metric improved. Follow the current creator-review workflow on the same ticket.

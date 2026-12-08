@@ -19,7 +19,7 @@ Follow `gm-design-loop` for every turn; this skill adds only what the implement 
   pass `gm look check` and `gm design parity` (`gm-design-loop`); any visible deviation in the side-by-side is a defect
   even when a score passes. Visual evidence supplements the exported source; it never replaces it.
 - **Gameplay and scenes climb inside this step,** one round each, each judged against the previous approved output
-  (`../gm-new-game-plan/references/prototype-ladder.md`): the in-engine diorama from the kit (`references/scene-clone.md`), then
+  (`../gm-new-game/references/prototype-ladder.md`): the in-engine diorama from the kit (`references/scene-clone.md`), then
   rendered clips of its moments, then the playable slice behind a scenario, then `phase:polish` variants.
 - **Playable rounds:** run `gm live-build` after each change, run the `gm-playtest` pass (every mode with
   `gm qa playtest <game> --all-modes`, the feel and frame checks, plus `gm verify scene` for scenes) and post the

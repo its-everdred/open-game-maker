@@ -32,7 +32,7 @@ scope still owns which mechanics exist; this skill decides when they arrive and 
 
 ## 1. Write the ladder before the systems
 
-Read the game's flow diagram (`gm-new-game-plan` `references/flow-diagram.md`: core, session and meta loops) and the
+Read the game's flow diagram (`gm-new-game` `references/flow-diagram.md`: core, session and meta loops) and the
 spec's sections 3 and 12. Add a beat table to the spec's section 12 (or the ticket's workpad for a small change):
 
 | Beat | Player feels | Mechanic event | Measured as |

@@ -14,7 +14,7 @@ The Executor's pipeline (Kevin, 2026-12-02; was the gm-new-game-create skill unt
    - a recommended default for each open question.
 
    The output goes to `docs/<slug>/research/*.md`. It blocks every implementation ticket except the flow diagram and the skeleton. A builder that gets stuck goes back to research with a research child ticket; it never guesses.
-3. **Plan:** `gm-new-game-plan`. It sets the lanes for every context, systems as epics, features with icons, search-before-cut across related features, and ticket labels.
+3. **Plan:** `gm-new-game` (`references/planning.md`). It sets the lanes for every context, systems as epics, features with icons, search-before-cut across related features, and ticket labels.
 4. **Design loop:** every creator-facing ticket follows `gm-design-loop` (mock → prototype → implement; each step's skill and tool load from its `phase:*` label).
    - Assets: `gm-assets`, `gm-asset-variants`, `gm-sprite-forge`.
    - Motion: `gm-video` and `video2dsprite`.

@@ -1,13 +1,13 @@
 ---
 name: gm-new-game
-description: Entry skill of the New Game chat agent. Load when a player starts the dedicated New Game flow and the game must be scoped with them. Runs the design conversation (typed or voice), records every answer or provisional default as a decision, produces the spec the Executor plans from, and routes every other need to the skill that owns it.
+description: Entry skill of the New Game chat agent. Load when a player starts the dedicated New Game flow and the game must be scoped with them, and for planning a new game afterwards. Runs the design conversation (typed or voice), records every answer or provisional default as a decision, writes the spec, then breaks it into tickets, a build order and a queue with tracks (references/planning.md, also used by tester planners and the Executor), and routes every other need to the skill that owns it.
 ---
 
 # New Game agent
 
-Only the dedicated New Game flow uses this skill (renamed from gm-new-game-design, 2026-12-08). A change to an
-existing game is one ticket for one coding agent (`gm-editor`); never turn it into a new-game design session. This
-skill owns the conversation and the spec; every other rule lives in the skill the table below names. Load that skill
+Only the dedicated New Game flow uses this skill (renamed from gm-new-game-design; gm-new-game-plan merged in as
+`references/planning.md`, 2026-12-08). A change to an existing game is one ticket for one coding agent (`gm-editor`);
+never turn it into a new-game design session. This skill owns the conversation, the spec and the plan; every other rule lives in the skill the table below names. Load that skill
 when its row comes up instead of guessing.
 
 ## Route
@@ -23,6 +23,8 @@ when its row comes up instead of guessing.
 | a playable sketch of the core verb | `gm-design-loop` + `gm-playtest` |
 | what the engine, hosting and library can really do | `references/resources.md` |
 | how to ask, recommend, default and revise | `references/question-protocol.md` |
+| research before scoping or planning (genre references, breaking work down) | `gm-research` |
+| turning the spec into tickets, build order, queue and tracks | `references/planning.md` |
 
 ## Standing preferences
 
@@ -50,7 +52,7 @@ Before any option set reaches the player, apply `gm-core`'s rejection ledger rul
 - **Front-load the structural decisions; the rest arrive per stage.** Ask up front what shapes the build: core loop,
   controls, world structure, player count, tone of story, win and loss. The style pack determines the camera. Look, characters, voices and audio are
   decided later, one stage at a time, from real media as the prototype ladder climbs
-  (`../gm-new-game-plan/references/prototype-ladder.md`); here record only the direction the player already gave and
+  (`references/prototype-ladder.md`); here record only the direction the player already gave and
   any hard constraints. There is no question cap; stop asking about details a sensible default covers.
 - **Look starts with mocks.** The first visual review is always generated mock-ups of the player's screen in the
   chosen kit: about ten options per screen that differ greatly
@@ -138,10 +140,11 @@ order before finishing the scope ticket:
 4. Run `gm decisions render` and `gm decisions check --game <slug>`. Raise five to eight open, media-backed decisions
    with `gm decisions raise <id>` while this scope job is current. Confirm the Commands are visible in the game's
    queue, then finish the scope ticket with `gm scope done --file .gm/scope/<session-id>.json`.
-5. Hand the spec and opaque private-context reference to the Executor. The Executor runs `gm-new-game-plan`, merges
-   the fuller plan and deep-dive decisions into this inventory, and continues raising later batches as real media is
+5. Plan with `references/planning.md` (tickets, build order, queue and tracks; its **Executor steps** are the host-only
+   aiur commands, written as `Executor:` lines when you cannot run them). Merge the fuller plan and deep-dive decisions
+   into this inventory, and continues raising later batches as real media is
    ready. The spec's loops and screens are the first draft of the game's flow diagram
-   (`../gm-new-game-plan/references/flow-diagram.md`).
+   (`references/flow-diagram.md`).
 
 Use `../gm-core/references/decision-inventory.md` as the canonical inventory contract; `decisions.md` is rendered, not
 hand edited.
@@ -152,4 +155,4 @@ reviews, each with its flow node), acceptance criteria, and the open questions w
 them later. The first inventory is an initial review batch, not a promise that every later-stage detail is ready.
 
 ## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets search`, `gm assets sheet`, `gm decide`, `gm decisions check`, `gm decisions raise`, `gm decisions render`, `gm options check`, `gm options reject`, `gm scope done`.
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets search`, `gm assets sheet`, `gm decide`, `gm decisions answer`, `gm decisions check`, `gm decisions raise`, `gm decisions render`, `gm options check`, `gm options reject`, `gm plan`, `gm run`, `gm scope done`, `gm skills config`; scripts: `scripts/check-ladder.ts`, `scripts/child.mjs`, `scripts/context.mjs`, `scripts/relay.mjs`, `scripts/render-flow.ts`.

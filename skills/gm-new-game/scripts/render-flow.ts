@@ -2,7 +2,7 @@
  * Renders a game's flow diagram. Every mermaid block in `<flowDir>/flow.md` becomes `<flowDir>/render/<n>-<heading>.png`,
  * with each screen image the block names (`src='screens/...'`) embedded, so the PNG is a storyboard of the game.
  *
- *   node .claude/skills/gm-new-game-plan/scripts/render-flow.ts games/<name>/design/flow
+ *   node .claude/skills/gm-new-game/scripts/render-flow.ts games/<name>/design/flow
  *
  * Run it from a host checkout: it fetches the pinned Mermaid CLI once, so the network-off build sandbox cannot render.
  * Fails, naming the file, when a block points at a screen image that does not exist or a block is never closed. The

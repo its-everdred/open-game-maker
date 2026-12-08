@@ -184,7 +184,7 @@ function harness(kind: 'new_game' | 'feature' = 'new_game', plannerShipped = tru
     fleet,
     issues,
     aiurForGame: async () => aiur,
-    shippedSkills: ['gm-core', 'gm-verify', 'gm-design-loop', ...(plannerShipped ? ['gm-new-game-plan'] : [])],
+    shippedSkills: ['gm-core', 'gm-verify', 'gm-design-loop', ...(plannerShipped ? ['gm-new-game'] : [])],
     coreRepo: 'example/core',
     failJob,
     now: () => NOW,

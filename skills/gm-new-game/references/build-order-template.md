@@ -3,7 +3,7 @@
 Copy to `games/<name>/design/ladder.md` and fill it in from the spec and the flow diagram (rules in
 `prototype-ladder.md`). Keep the five stage headings, their order and their Review and Roles lines; every stage table
 has one row per feature in Features, with the same feature ticket title in every stage. Check it with
-`node .claude/skills/gm-new-game-plan/scripts/check-ladder.ts games/<name>/design/ladder.md`.
+`node .claude/skills/gm-new-game/scripts/check-ladder.ts games/<name>/design/ladder.md`.
 
 ## Related work
 
@@ -81,7 +81,7 @@ Roles: role:gameplay, role:qa
 
 | Asset | Ticket | Roles | Blocked by |
 |---|---|---|---|
-| Thumbnail | <composed art-only scene; follow the Thumbnail rule in SKILL.md> | game:<slug>, role:visual | <logo and graphics/look tickets> |
+| Thumbnail | <composed art-only scene; follow the Thumbnail rule in game-media.md> | game:<slug>, role:visual | <logo and graphics/look tickets> |
 | Loading image | <loading image ticket> | game:<slug>, role:visual | <graphics/look tickets> |
 | Trailer | <trailer ticket; made with gm-trailer> | game:<slug>, role:visual, role:audio | <gameplay tickets> |
 

@@ -127,7 +127,7 @@ what OGM puts in it.
 
 - **The Executor** decides a pick at once when his standing words or an earlier answer settle it (Kevin can
   overturn), puts every round on the review page as a card, relays his picks back, and owns answers that reach beyond
-  your ticket (`../gm-new-game-plan/references/answer-routing.md`).
+  your ticket (`../gm-new-game/references/answer-routing.md`).
 - Before his verdict, a round goes back only for objective defects (missing images, an original not attached, fewer
   options than asked, scale off by a large factor, pixels unchanged since the last round); look and taste are his call.
 - **You** never wait on any of that: keep building the recommendation.

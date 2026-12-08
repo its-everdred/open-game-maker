@@ -67,9 +67,9 @@ after_create: |
       echo "required gm-design-loop skill is unavailable" >&2
       exit 1
     fi
-    if [ "$kind" = new_game ] && { [ ! -f .claude/skills/gm-new-game-plan/scripts/context.mjs ] || [ ! -f .claude/skills/gm-new-game-plan/scripts/relay.mjs ] || [ ! -f .claude/skills/gm-new-game-plan/scripts/child.mjs ]; }; then
+    if [ "$kind" = new_game ] && { [ ! -f .claude/skills/gm-new-game/scripts/context.mjs ] || [ ! -f .claude/skills/gm-new-game/scripts/relay.mjs ] || [ ! -f .claude/skills/gm-new-game/scripts/child.mjs ]; }; then
       echo "bundle inputs incomplete" > .gm/context/bundle.missing
-      echo "required gm-new-game-plan skill is unavailable" >&2
+      echo "required gm-new-game skill is unavailable" >&2
       exit 1
     fi
     node -e '
@@ -262,10 +262,10 @@ before_run: |
     rm -f $context_path/attachments.retry
   fi
   kind="$(node -p "require('$context_path/bundle.json').kind || ''" 2>/dev/null || true)"
-  if { [ "$kind" = feature ] && [ ! -f .claude/skills/gm-design-loop/SKILL.md ]; } || { [ "$kind" = new_game ] && { [ ! -f .claude/skills/gm-new-game-plan/scripts/context.mjs ] || [ ! -f .claude/skills/gm-new-game-plan/scripts/relay.mjs ] || [ ! -f .claude/skills/gm-new-game-plan/scripts/child.mjs ]; }; } || { [ "$recovered_bundle" = yes ] && { [ "$kind" = feature ] || [ "$kind" = new_game ]; }; }; then
+  if { [ "$kind" = feature ] && [ ! -f .claude/skills/gm-design-loop/SKILL.md ]; } || { [ "$kind" = new_game ] && { [ ! -f .claude/skills/gm-new-game/scripts/context.mjs ] || [ ! -f .claude/skills/gm-new-game/scripts/relay.mjs ] || [ ! -f .claude/skills/gm-new-game/scripts/child.mjs ]; }; } || { [ "$recovered_bundle" = yes ] && { [ "$kind" = feature ] || [ "$kind" = new_game ]; }; }; then
     url="$(node -e 'const v=require(process.env.OGM_CONTEXT_PATH+"/bundle.json").skillPackVersion; const b=new URL(process.env.OGM_INTERNAL_URL); if(typeof v!=="string" || !/^[A-Za-z0-9._+-]{1,120}$/.test(v) || b.protocol!=="http:" || b.hostname!=="127.0.0.1" || b.username || b.password) process.exit(1); process.stdout.write(new URL("/internal/skills/"+encodeURIComponent(v)+".tgz",b).href)')" || exit 1
     if [ -z "$secret" ] || ! safe_curl skills.tgz -fsS --max-time 60 --retry 3 --retry-connrefused --retry-delay 1 -H "Authorization: Bearer ${secret}" "$url"; then
-      if [ "$kind" = new_game ]; then echo "required gm-new-game-plan skill is unavailable" >&2
+      if [ "$kind" = new_game ]; then echo "required gm-new-game skill is unavailable" >&2
       else echo "required gm-design-loop skill is unavailable" >&2; fi
       exit 1
     fi
@@ -292,8 +292,8 @@ before_run: |
       echo "required gm-design-loop skill is unavailable" >&2
       exit 1
     fi
-    if [ "$kind" = new_game ] && { [ ! -f .claude/skills/gm-new-game-plan/scripts/context.mjs ] || [ ! -f .claude/skills/gm-new-game-plan/scripts/relay.mjs ] || [ ! -f .claude/skills/gm-new-game-plan/scripts/child.mjs ]; }; then
-      echo "required gm-new-game-plan skill is unavailable" >&2
+    if [ "$kind" = new_game ] && { [ ! -f .claude/skills/gm-new-game/scripts/context.mjs ] || [ ! -f .claude/skills/gm-new-game/scripts/relay.mjs ] || [ ! -f .claude/skills/gm-new-game/scripts/child.mjs ]; }; then
+      echo "required gm-new-game skill is unavailable" >&2
       exit 1
     fi
   fi

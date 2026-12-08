@@ -22,7 +22,7 @@ into each game daemon's config, and `gm plan check` refuses a ticket whose roles
 | `role:vfx` | effects, shaders, post-processing, frame rate and quality tiers | gm-core, gm-vfx, gm-performance, gm-verify |
 | `role:qa` | playtests, journeys and verification | gm-core, gm-qa, gm-verify, gm-playtest |
 | `role:multiplayer` | rooms, shared state and netcode | gm-core, gm-multiplayer-ready, gm-qa |
-| `role:game-design` | scope, flow, plans and creator options | gm-core, gm-research, gm-new-game-design, gm-new-game-plan, gm-image-mock, gm-scope-options |
+| `role:game-design` | scope, flow, plans and creator options | gm-core, gm-research, gm-new-game, gm-image-mock |
 | `role:assets` | pack adapters, variants and showcases | gm-core, gm-verify, gm-asset-variants, gm-pack-adapter, gm-asset-showcase, gm-dream-loop |
 
 Every role set starts with gm-core: its [Load when… index](../SKILL.md#load-when) lists every other skill and its

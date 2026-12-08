@@ -67,7 +67,7 @@ Every skill links here and to the index below; `gm help <command>` prints flags.
 ## Load when…
 | Skill | Load when… |
 |---|---|
-| gm-new-game | Entry skill of the New Game chat agent: the design conversation, first decisions, scope; routes to the rest. |
+| gm-new-game | Entry skill of the New Game chat agent: the design conversation, first decisions, scope, then tickets, build order and queue (`references/planning.md`, also for tester planners and the Executor). |
 | gm-editor | Entry skill of the editor chat and voice-edit agent: classify one creator request in an existing game and route it. |
 | gm-research | Before scoping a new game, system, setting or redesign, or researching a ticket before building: finding and studying successful games in the genre, OGM inputs, where findings go (wraps research-spike). |
 | gm-core | Starting or resuming any Game Maker build. Your `role:*` labels inlined the rest (`references/roles.md`); this table is the one index of every skill: open any row when its step comes up, or find more with `gm skills search <words>`, `gm skills show <name>`. |
@@ -102,14 +102,12 @@ Every skill links here and to the index below; `gm help <command>` prints flags.
 | gm-audio | Music, sound effects, the mix and loudness, hit and combo sound recipes. |
 | gm-multiplayer-ready | Structuring player state or building multiplayer. |
 | gm-image-mock | Making any one generated image: broker, art brief, aspect sets, critique. |
-| gm-scope-options | Redirect only (split 2026-12-08): New Game → gm-new-game; an edit → gm-editor; filing labels → gm-new-game-plan. |
-| gm-new-game-design | Redirect only (renamed 2026-12-08): gm-new-game. |
+| gm-scope-options | Redirect only (split 2026-12-08): New Game → gm-new-game; an edit → gm-editor. |
 | gm-design-loop | Any look request (from gm-new-game or gm-editor): the mock → prototype → implement wrapper; see [gm-design-loop](../gm-design-loop/SKILL.md). |
 | gm-design-review | Any creator round or decision: when, what it shows, posting, never blocking, verdicts. |
 | gm-design-mock | `phase:mock`: what a mock round delivers, in what order, and its gates; writes the game's art direction. |
 | gm-design-prototype | Executor only: `phase:prototype` Claude Design work (variations on a canvas, exported source); a worker asks with `Executor:` in the workpad. |
 | gm-design-implement | `phase:build` / `phase:polish`, building UI from exported design source, or rebuilding an approved scene mock in the engine (`references/scene-clone.md`). |
-| gm-new-game-plan | Executor (and tester-planner workers): the new-game pipeline after the conversation; turning a spec into a prototype ladder of staged tickets and one Build Order; ticket filing labels. |
 | gm-editor-tuning | The code contract for `src/tunables.ts` and editor panels: exposing safe creator-tunable values. |
 | gm-repair | Repairing a failed build or verification gate. |
 | gm-set-<set> | Using a set's adapter named by `gm.lock.json`; its pack doc holds the learnings. |

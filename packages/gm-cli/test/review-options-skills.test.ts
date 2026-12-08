@@ -37,7 +37,7 @@ it('delivers about ten in-engine prototype variations while the recommendation p
   expect(prototype).toContain('beside the approved mock');
   expect(prototype).toContain('web-design skills mapped to the visual lane (Impeccable)');
   expect(read('skills/gm-design-review/SKILL.md')).toContain('build the recommendation, ship it as provisional');
-  const ladder = read('skills/gm-new-game-plan/references/prototype-ladder.md');
+  const ladder = read('skills/gm-new-game/references/prototype-ladder.md');
   expect(ladder).toContain('What each `phase:prototype` round delivers is in `gm-design-prototype`');
 });
 

@@ -485,11 +485,11 @@ describe('after_create hook', () => {
 
   it('refreshes a same-version New Game planner pack before running the worker', async () => {
     const pack = mkdtempSync(join(tmpdir(), 'ogm-hook-planner-'));
-    mkdirSync(join(pack, 'gm-new-game-plan/scripts'), { recursive: true });
-    writeFileSync(join(pack, 'gm-new-game-plan/SKILL.md'), 'planner\n');
+    mkdirSync(join(pack, 'gm-new-game/scripts'), { recursive: true });
+    writeFileSync(join(pack, 'gm-new-game/SKILL.md'), 'planner\n');
     for (const script of ['context', 'relay', 'child'])
-      writeFileSync(join(pack, `gm-new-game-plan/scripts/${script}.mjs`), `${script}\n`);
-    const tgz = execFileSync('tar', ['-czf', '-', '-C', pack, 'gm-new-game-plan']);
+      writeFileSync(join(pack, `gm-new-game/scripts/${script}.mjs`), `${script}\n`);
+    const tgz = execFileSync('tar', ['-czf', '-', '-C', pack, 'gm-new-game']);
     const base = await api((req, res) => {
       if (req.url === '/internal/jobs/by-ticket/12/bundle')
         res.end(
@@ -503,8 +503,8 @@ describe('after_create hook', () => {
     });
     const { dir, result } = await runHook({ OGM_INTERNAL_URL: base }, true);
     expect(result.status).toBe(0);
-    expect(readFileSync(join(dir, '.claude/skills/gm-new-game-plan/scripts/context.mjs'), 'utf8')).toBe('context\n');
-    expect(readFileSync(join(dir, '.agents/skills/gm-new-game-plan/SKILL.md'), 'utf8')).toBe('planner\n');
+    expect(readFileSync(join(dir, '.claude/skills/gm-new-game/scripts/context.mjs'), 'utf8')).toBe('context\n');
+    expect(readFileSync(join(dir, '.agents/skills/gm-new-game/SKILL.md'), 'utf8')).toBe('planner\n');
   });
 
   it('retries a missing feature skill in the retained workspace', async () => {

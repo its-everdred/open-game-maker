@@ -11,10 +11,10 @@ function read(path: string): string {
    round-end options are decided once with the creator instead of guessed per ticket. */
 describe('game flow diagram step', () => {
   it('makes the planning skill draw and approve the flow diagram before any screen ticket', () => {
-    const plan = read('./SKILL.md');
+    const plan = read('./references/planning.md');
     expect(plan).toContain('**Flow diagram before any screen ticket.**');
-    expect(plan).toContain('`references/flow-diagram.md`');
-    expect(plan).toContain('`references/flow-template.md`');
+    expect(plan).toContain('`flow-diagram.md`');
+    expect(plan).toContain('`flow-template.md`');
     expect(plan).toContain('Screen and gameplay tickets cite their node');
     expect(plan).toContain('its flow node or loop');
   });
@@ -36,7 +36,7 @@ describe('game flow diagram step', () => {
   });
 
   it('points the design conversation and QA journeys at the diagram', () => {
-    expect(read('../gm-new-game/SKILL.md')).toContain('../gm-new-game-plan/references/flow-diagram.md');
+    expect(read('./SKILL.md')).toContain('`references/flow-diagram.md`');
     expect(read('../gm-qa/SKILL.md')).toContain("follows a path of edges in the game's flow diagram");
   });
 });
@@ -65,14 +65,14 @@ describe('five-stage prototype ladder', () => {
   });
 
   it('points the planning skill, design skill and spec template at the five stages', () => {
-    const plan = read('./SKILL.md');
-    expect(plan).toContain('`references/build-order-template.md`');
-    expect(plan).toContain('`references/examples/blobs-ladder.md`');
-    expect(plan).toContain('`scripts/check-ladder.ts`');
+    const plan = read('./references/planning.md');
+    expect(plan).toContain('`build-order-template.md`');
+    expect(plan).toContain('`examples/blobs-ladder.md`');
+    expect(plan).toContain('`../scripts/check-ladder.ts`');
     expect(plan).toContain('`phase:mock` (`model:low`)');
     const stages = 'concepts, dioramas, rendered gameplay clips, real gameplay, iterations';
-    expect(read('../gm-new-game/SKILL.md')).toContain(stages);
-    expect(read('../gm-new-game/references/spec-template.md')).toContain(stages);
+    expect(read('./SKILL.md')).toContain(stages);
+    expect(read('./references/spec-template.md')).toContain(stages);
   });
 });
 
@@ -80,16 +80,16 @@ describe('five-stage prototype ladder', () => {
    role on every ticket and the plan check refuses one without. */
 describe('ticket roles', () => {
   it('makes the planner stamp game and role labels from roles.md and run the plan check before queueing', () => {
-    const plan = read('./SKILL.md');
+    const plan = read('./references/planning.md');
     expect(plan).toContain('**Roles on every ticket.**');
-    expect(plan).toContain('`../gm-core/references/roles.md`');
+    expect(plan).toContain('`../../gm-core/references/roles.md`');
     expect(plan).toContain('`gm plan check --tickets <file> --game <slug>`');
     expect(plan).toContain('`game:<slug>` and `role:*` labels');
     expect(read('../gm-core/references/roles.md')).toContain('`game:<slug>` maps to `gm-core`, `gm-design-review`');
   });
 
   it('routes placement through Aiur intake and records the NUC asset-library need', () => {
-    const plan = read('./SKILL.md');
+    const plan = read('./references/planning.md');
     expect(plan).toContain('Aiur Run/intake workflow');
     expect(plan).toContain('compact view of current priorities');
     expect(plan).toContain('queue position and effort share');
@@ -99,7 +99,7 @@ describe('ticket roles', () => {
   });
 
   it('assigns creative and clone lanes at ticket filing', () => {
-    const plan = read('./SKILL.md');
+    const plan = read('./references/planning.md');
     expect(plan).toContain('### Label tickets when filing');
     expect(plan).toContain('`lane:creative phase:mock`');
     expect(plan).toContain('`lane:clone`');
@@ -132,7 +132,7 @@ describe('decision inventory and prototype review', () => {
   });
 
   it('makes planning write the inventory before queueing and stamp its ids on every ticket', () => {
-    const plan = read('./SKILL.md');
+    const plan = read('./references/planning.md');
     expect(plan).toContain(
       '**Decision inventory (required).** The scope job has already committed an initial inventory',
     );
@@ -140,13 +140,13 @@ describe('decision inventory and prototype review', () => {
     expect(plan).toContain('gm decisions answer <id> <label>');
     expect(plan).toContain('Run `gm plan premises` with the current issue list and decision history');
     expect(plan).toContain('a `## Creator decisions` section listing the inventory ids');
-    expect(plan).toContain(`\`${REF}\``);
+    expect(plan).toContain(`\`../${REF}\``);
     expect(read('../gm-editor/SKILL.md')).toContain("## List the feature's decisions");
-    expect(read('../gm-new-game/SKILL.md')).toContain(REF);
+    expect(read('./SKILL.md')).toContain(REF);
   });
 
   it('raises the first media-backed review batch in the scope job before planning and keeps player words private', () => {
-    const design = read('../gm-new-game/SKILL.md');
+    const design = read('./SKILL.md');
     expect(design).toContain('before finishing the scope ticket');
     expect(design).toContain('at least 15 distinct player-facing decisions');
     expect(design).toContain('at least five areas');
@@ -172,6 +172,6 @@ describe('decision inventory and prototype review', () => {
     expect(read('../gm-core/SKILL.md')).toContain('is delivered only with its prototype review (`gm-design-review`)');
     expect(read('../gm-verify/SKILL.md')).toContain('the prototype review) is `gm-design-review`');
     expect(read('../gm-qa/SKILL.md')).toContain("the build's prototype review must be raised");
-    expect(read('./SKILL.md')).toContain('reaches them as a prototype review');
+    expect(read('./references/planning.md')).toContain('reaches them as a prototype review');
   });
 });

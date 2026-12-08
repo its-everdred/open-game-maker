@@ -1,24 +1,21 @@
----
-name: gm-new-game-plan
-description: Plan a New Game parent as the Executor or as its dispatched tester planner. Preserve creator answers, file the appropriate bounded first-playable or full game plan, and keep it aligned with later decisions.
----
+# Plan: tickets, build order and queue
 
-# New-game planning
-
-The parent issue is a planning record, never a worker ticket. The Executor may plan from it, or an automated tester
-planning ticket may use the mode below. The parent carries `request:new-game` and no dispatch label. Edits to an
+The second half of `gm-new-game` (merged from gm-new-game-plan, 2026-12-08): the same skill that ran the
+conversation breaks the game into tickets, a build order and a queue with tracks. Whoever plans uses it: the New Game
+agent, an automated tester planning ticket (mode below) or the Executor; steps only the Executor can run are in
+**Executor steps** at the end. The parent issue is a planning record, never a worker ticket. The parent carries `request:new-game` and no dispatch label. Edits to an
 existing game are single tickets and never use this skill.
 
 ## Inputs
 
-The parent issue's public summary, its private context (the New Game form choices, spec from `gm-new-game`,
+The parent issue's public summary, its private context (the New Game form choices, spec from the conversation (`../SKILL.md`),
 chat, voice transcript, attachments), the instance repo (`games/`, `packages/`), `gm-core`, the set skill for the chosen style, and
-`../gm-new-game/references/resources.md`. Open questions still pending stay pending; plan around them. The New Game scope records the camera derived from the selected style card’s source pack; carry that value into the game plan. Pass it to `gm new --pov` for the game lock; descriptive camera names map to SDK IDs, with a generic 3D tag defaulting to follow. An undetermined camera stays unset until the pack has a usable tag. Do not ask a separate camera question.
+`resources.md`. Open questions still pending stay pending; plan around them. The New Game scope records the camera derived from the selected style card’s source pack; carry that value into the game plan. Pass it to `gm new --pov` for the game lock; descriptive camera names map to SDK IDs, with a generic 3D tag defaulting to follow. An undetermined camera stays unset until the pack has a usable tag. Do not ask a separate camera question.
 
 ## Pipeline
 
 The whole order from design conversation to a running build (deep research ticket, plan, design loop, one Build Order,
-lane workflows, aiur run) is `references/pipeline.md`; this skill is its planning step.
+lane workflows, aiur run) is `pipeline.md`; this page is its planning step.
 
 **Briefs open with problems.** Every ticket body and brief opens with what was observed (symptom, what was tried, what
 is known), then the diagnosis, done-when and rules (Kevin, 2026-11-19). Reconcile art vs. performance, controls vs.
@@ -28,8 +25,8 @@ references (games they mentioned in the private context) in public issues: descr
 ## Automated tester planning
 
 When a dispatched planning ticket names this mode (the builder files it as "automated tester planning mode"), follow
-`references/tester-planning.md`: a bounded first-playable plan, children submitted through the host admission relay
-(`scripts/context.mjs`, `scripts/child.mjs`), and `gm plan check --first-playable`. The rest of this skill is the
+`tester-planning.md`: a bounded first-playable plan, children submitted through the host admission relay
+(`../scripts/context.mjs`, `../scripts/child.mjs`), and `gm plan check --first-playable`. The rest of this page is the
 full-game plan.
 
 ## Plan the whole game, prototype first
@@ -64,7 +61,7 @@ or revising tickets so the answer changes the plan.
    anything that has not been built and proven yet.
 2. **Flow diagram before any screen ticket.** File a flow diagram child ticket (`role:game-design`) in every game plan. Map the core, session and meta loops and the full navigation graph
    (every screen, transition, back path and multiplayer addition), each screen node carrying its target image, and
-   get the creator's answers on its open choices: `references/flow-diagram.md`, template `references/flow-template.md`.
+   get the creator's answers on its open choices: `flow-diagram.md`, template `flow-template.md`.
    Screen and gameplay tickets cite their node; use provisional decisions while the non-blocking approval Command is pending.
 3. **Skeleton ticket first.** One small ticket creates the folder, the template, the system stubs with their
    interfaces, data formats and test hooks, so every later ticket edits its own files.
@@ -78,7 +75,7 @@ or revising tickets so the answer changes the plan.
 6. **Systems and streams.** Group work into systems (combat, world, UI, audio, and others the game needs). Each system
    has a GitHub epic with native sub-issues and a matching aiur feature under the game epic, with a lane for each
    stream. Give the game epic and every feature its own Heroicon and hue, distinct from existing ones (`aiur-main epic
-   list`). Before cutting a ticket, search open and closed work in every feature it touches, core's shared features
+   list`, Executor steps). Before cutting a ticket, search open and closed work in every feature it touches, core's shared features
    included (controls, saves, OGM host, review), and extend or depend on it; split a cross-feature ticket so each
    piece sits in its own feature and lane, with shared engine work in core. Name the one system prototype child that will integrate the streams before filing them. Stream tickets own
    their distinct components; the convergence child owns cross-stream wiring and integration, not those components.
@@ -86,8 +83,8 @@ or revising tickets so the answer changes the plan.
    record a build, extend, or fold verdict. If work overlaps, name one owner and carry useful files, assets and
    remaining scope into it. Each stream's creator-request ticket climbs `phase:mock` (`model:low`) to polish on the
    same issue, never with Review, Continue or Verify follow-ups; the rungs, the five stage activities inside them and
-   the ticket rules are `references/prototype-ladder.md`. Plan with `references/build-order-template.md`,
-   `references/examples/blobs-ladder.md` and `scripts/check-ladder.ts`.
+   the ticket rules are `prototype-ladder.md`. Plan with `build-order-template.md`,
+   `examples/blobs-ladder.md` (one worked example) and `../scripts/check-ladder.ts`.
 7. **Non-blocking picks.** Give every option its media and ship the recommended provisional choice while the
    creator decides. Silence is not approval. For feel, supply playable slices (`gm decide --playable
    <id>=<scenario query> --preview <id>=<captured PNG> --choice-kind gameplay`); incorporate later answers on the same ticket.
@@ -101,13 +98,13 @@ or revising tickets so the answer changes the plan.
    questions, and each ticket's spec hold (enemies, town, classes, loot, upgrades, inventory and HUD, bosses,
    biomes, audio, townsfolk, run structure, look), fine-grained, each with options, a recommendation and its
    sources. Options the packs already hold are lineups of the real assets. Nothing engineering-level. What the
-   creator already settled enters as `answered`. Format: `../gm-core/references/decision-inventory.md`. Update it
+   creator already settled enters as `answered`. Format: `../../gm-core/references/decision-inventory.md`. Update it
    in every re-plan and after each deep dive; a plan with no inventory is not a plan.
 
 ## Always audio from stage 1
 
 Every new game's stage 1 includes audio concepts (music, sound-effect sets, an announcer, character voices; counts and
-rules: `references/prototype-ladder.md`, "1. Concepts"), worked with `gm-audio` and `gm-voiceover`, laid on the stage 3
+rules: `prototype-ladder.md`, "1. Concepts"), worked with `gm-audio` and `gm-voiceover`, laid on the stage 3
 clips and wired into the stage 4 slices.
 
 ## Always a thumbnail, loading image and trailer
@@ -115,7 +112,7 @@ clips and wired into the stage 4 slices.
 Every game plan files three media tickets in the Build Order with native blocked-by edges: the **thumbnail**
 (`role:visual`, blocked on the logo and look tickets), the **loading image** (`role:visual`, blocked on the look tickets)
 and the **trailer** (`role:visual`, `role:audio`, `gm-trailer`, blocked on the gameplay tickets). What each must be,
-capture and the refresh rule: [`references/game-media.md`](references/game-media.md).
+capture and the refresh rule: [`game-media.md`](game-media.md).
 
 Write the game manifest’s games-list description in at most 30 characters; check that it fits completely on two lines on a narrow phone and run `gm check`.
 
@@ -143,7 +140,7 @@ Use the instance's Aiur Run/intake workflow for placement; OGM does not run a sc
   epic and feature lane. Use GitHub native blocked-by edges for dependencies and priority labels (prototype tickets
   `priority:1`).
 - **Roles on every ticket.** Each child carries `game:<slug>` and one or more `role:*` labels chosen by its work type
-  from `../gm-core/references/roles.md` (a HUD ticket `role:visual`, a combat ticket `role:gameplay`, a ticket that
+  from `../../gm-core/references/roles.md` (a HUD ticket `role:visual`, a combat ticket `role:gameplay`, a ticket that
   does both gets both). aiur inlines each label's mandatory skills when the ticket starts, so a ticket without a role
   starts without the skills its work needs. Before queueing, and again after filing more children, run
   `gm plan check --tickets <file> --game <slug>` on the children you filed (each links the parent:
@@ -151,8 +148,8 @@ Use the instance's Aiur Run/intake workflow for placement; OGM does not run a sc
   tickets are skipped, and it exits 1 naming each ticket with no game, two games, no known role or an unknown role.
   Fix the labels, never the check. The instance's aiur config maps the labels to skills: paste `gm skills config`
   (run from the instance root) into its `agent.skills`.
-- Build Order: the parent issue is its root; confirm with `aiur-main build-orders <root>` that every child appears with
-  the right edges, then queue the unblocked children (`aiur-main --todo`).
+- Build Order: the parent issue is its root; every child appears in it with the right edges and the unblocked children
+  are queued (Executor steps).
 - Post the plan summary on the parent: architecture sketch, ticket list by lane, prototype set, and the inventory's
   counts by area with its link. The first batch of `open` decisions is the creator's first review queue.
 
@@ -166,7 +163,7 @@ tickets rewritten for a weaker implementer). Game specifics on top of it:
   implementation tickets; library and asset tickets are already research and get no extra spike.
 - Research docs go to `games/<name>/docs/research/<ticket>.md` and woven specs to `games/<name>/docs/spec/<area>.md`;
   private detail stays in the game's private context and is referenced, never copied.
-- Feature tickets are deep-dived when the decision they build on exists (`references/prototype-ladder.md`);
+- Feature tickets are deep-dived when the decision they build on exists (`prototype-ladder.md`);
   mock work is researched up front.
 - Each deep dive ends by adding the creator decisions its spec found to the inventory and to its ticket's
   `## Creator decisions`; a spec never settles one by itself.
@@ -178,9 +175,9 @@ tickets rewritten for a weaker implementer). Game specifics on top of it:
 - Apply provisional defaults to open Commands after about five minutes; record them as decisions (origin: default)
   and set the inventory entry `defaulted`. A defaulted decision stays on the creator's queue: a later answer wins.
 - When a decision changes (a late answer), find the affected tickets and merged code, then re-plan: edit open tickets,
-  rework the affected feature tickets in place, revert only what the change requires, and message running agents with `aiur-main message`.
+  rework the affected feature tickets in place, revert only what the change requires, and message running agents (Executor steps).
   Answers that reach beyond the asking ticket, the pair-confirm pattern and the premise sweep:
-  `references/answer-routing.md`.
+  `answer-routing.md`.
 - Schedule with the instance's normal limits and queue; small edits to other games may jump ahead of a large build.
 - Every playable build that changes what the creator can do or see reaches them as a prototype review (play link,
   clip, works now, known limitations, 3–6 decisions to weigh in on; same reference), never as a bare "it's ready"
@@ -191,5 +188,14 @@ tickets rewritten for a weaker implementer). Game specifics on top of it:
 All children merged, the flow diagram in `design/flow/` matches the game, the game passes `gm check`, `gm test`, `gm run` and the spec's acceptance criteria, the parent
 issue has the final summary, no inventory entry is still `open`, and reuse candidates are noted under `## Promote` for later.
 
-## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm decisions answer`, `gm decisions check`, `gm decisions raise`, `gm decisions render`, `gm plan`, `gm run`, `gm skills config`, `gm test`; scripts: `scripts/check-ladder.ts`, `scripts/child.mjs`, `scripts/context.mjs`, `scripts/relay.mjs`, `scripts/render-flow.ts`.
+## Executor steps
+
+The in-app agent files tickets, epics and decisions through `gm` and GitHub; these aiur commands run on the host, so an
+in-app planner writes them as `Executor:` lines in its workpad:
+
+- `aiur-main epic list` before picking each feature's Heroicon and hue; `aiur-main feature create … --lane`,
+  `epic add`, `feature add … --lane` for the systems and streams.
+- `aiur-main build-orders <root>` to confirm every child appears with the right edges; `aiur-main --todo <n>` for the
+  unblocked children; `aiur-main queue add|order` for their place in the build queue.
+- `aiur-main message <ticket>` to tell running agents about a re-plan.
+- Paste `gm skills config` (run from the instance root) into the instance's `agent.skills`.

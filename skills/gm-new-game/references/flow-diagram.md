@@ -33,7 +33,7 @@ it. The **Open choices** table lists every question the diagram cannot settle ye
 ## Render
 
 ```sh
-node .claude/skills/gm-new-game-plan/scripts/render-flow.ts games/<name>/design/flow
+node .claude/skills/gm-new-game/scripts/render-flow.ts games/<name>/design/flow
 ```
 
 It writes `design/flow/render/<n>-<level>.png`, each screen's images embedded, so the navigation render is a

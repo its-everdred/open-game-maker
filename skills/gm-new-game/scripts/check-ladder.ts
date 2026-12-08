@@ -1,7 +1,7 @@
 /**
  * Checks a game's ladder plan (copied from references/build-order-template.md) against the five prototype stages.
  *
- *   node .claude/skills/gm-new-game-plan/scripts/check-ladder.ts games/<name>/design/ladder.md
+ *   node .claude/skills/gm-new-game/scripts/check-ladder.ts games/<name>/design/ladder.md
  *
  * Prints one problem per line and exits 1 when the plan has no filled-in features, is missing a stage, has the stages
  * out of order, changes a stage's Review or Roles line, or has a stage whose rows are not exactly the plan's features,

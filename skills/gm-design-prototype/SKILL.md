@@ -18,7 +18,7 @@ Follow `gm-design-loop` for every turn; this skill adds only what the prototype 
   its decision caption, all in one non-blocking Command. For UI, use the web-design skills mapped to the visual lane
   (Impeccable) together with the game's art direction.
 - **What the canvas holds per kind of work** (the five ladder activities map onto the steps in
-  `../gm-new-game-plan/references/prototype-ladder.md`, "Steps and activities"):
+  `../gm-new-game/references/prototype-ladder.md`, "Steps and activities"):
   - a screen, HUD or menu: the real screen rebuilt from the approved design's components and tokens;
   - a scene or setting: the approved concept composed from the real kit sprites or renders, plus the feasibility list
     (each element mapped to card ids, a variant, or a named gap), so the in-engine diorama of `phase:build`
