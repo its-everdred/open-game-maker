@@ -19,6 +19,7 @@ import sharp from 'sharp';
 import { SCENARIO_NAME } from '@ogm/contracts';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { workspaceRoot } from '../../outbox.js';
+import { inventoryFile } from '../../decision-inventory.js';
 import { reviewScreens, SCREEN } from '../../look/screens.js';
 import { captureDesign, designFile, designUrl, designWidth, serveDesign } from '../../look/parity-design.js';
 import { captureLive, hostPause } from '../../look/parity-live.js';
@@ -77,13 +78,16 @@ export const command: GmCommand = {
       game = resolve(root, 'games', slug);
     const entry = reviewScreens(game).find((item) => item.name === screen);
     if (!entry?.source || !entry.target)
-      throw new UsageError('screen needs an approved target and design source', 'record both in review/decisions.json');
+      throw new UsageError(
+        'screen needs an approved target and design source',
+        `record both in games/${slug}/review/decisions.json`,
+      );
     if (entry.scenario && !SCENARIO_NAME.test(entry.scenario))
-      throw new UsageError('invalid scenario', 'fix review/decisions.json');
+      throw new UsageError('invalid scenario', `fix games/${slug}/review/decisions.json`);
     const target = resolve(game, entry.target),
       source = resolve(game, entry.source);
     if (!existsSync(target) || !existsSync(source))
-      throw new UsageError('target or design source is missing', 'fix review/decisions.json');
+      throw new UsageError('target or design source is missing', `fix games/${slug}/review/decisions.json`);
     const hash = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
     const sourceHash = hash(source),
       targetHash = hash(target);
@@ -326,6 +330,10 @@ export const command: GmCommand = {
         ctx.out(
           `parity ${report.pass ? 'pass' : 'fail'}: ${join(requestedOut, 'parity.json')}${offDesign.length ? ` (off design: ${offDesign.join('; ')})` : ''}${notDesigned.length ? ` (skipped, not-designed: ${notDesigned.join(', ')})` : ''}${!frames.length ? ' (no requested size is designed)' : ''}${changed ? ' (source or tracked files changed)' : ''}${!buildVerified ? ' (build could not be verified against HEAD)' : ''}${!assetsVerified ? ' (design assets could not be verified)' : ''}`,
         );
+        if (offDesign.length)
+          ctx.out(
+            `a difference the creator approved needs parity_exception for "${screen}" on an answered decision in ${relative(root, inventoryFile(root, slug))}`,
+          );
         return report.pass ? EXIT.ok : EXIT.failed;
       } finally {
         await Promise.allSettled([browser?.close(), shellServer?.close(), gameServer?.close(), designServer?.close()]);

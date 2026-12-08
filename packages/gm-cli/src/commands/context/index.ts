@@ -6,7 +6,7 @@ import { join, relative, resolve } from 'node:path';
 import { CommandError, EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
 import { printJson } from '../../context.js';
 import { workspaceRoot } from '../../outbox.js';
-import { inventoryFile } from '../../decision-inventory.js';
+import { inventoryRecords } from '../../decision-inventory.js';
 import {
   belongsTo,
   candidates,
@@ -108,11 +108,10 @@ function readJson(file: string): unknown {
   }
 }
 
-function readDecisions(file: string): Decision[] {
-  const value = readJson(file);
-  if (value === null) return [];
-  if (!Array.isArray(value)) throw new CommandError(`${file} is not an array`);
-  return value.filter((entry): entry is Decision => typeof entry?.id === 'string');
+function readDecisions(root: string, slug: string): Decision[] {
+  return inventoryRecords(root, slug)
+    .map(({ entry }) => entry as Decision)
+    .filter((entry) => typeof entry?.id === 'string');
 }
 
 function readScreens(file: string): Screen[] {
@@ -228,7 +227,7 @@ async function collect(
     target,
     candidates: ranked,
     history: read,
-    decisions: readDecisions(inventoryFile(root, slug)),
+    decisions: readDecisions(root, slug),
     screens: readScreens(join(gameRoot, 'review', 'decisions.json')),
     folders: (number) =>
       folders(

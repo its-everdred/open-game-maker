@@ -116,6 +116,16 @@ describe('gm decide against answered decisions', { timeout: 60_000 }, () => {
     expect(asked(game)).toBe(false);
   });
 
+  it('refuses an answer recorded only in the root file when the game has its own inventory (#2194)', async () => {
+    const game = goblinCellar();
+    mkdirSync(join(game, 'docs'), { recursive: true });
+    writeFileSync(join(game, 'docs', 'decisions.json'), '[]\n');
+    const result = await decide(game, 'Dungeon music', 'Which darker dungeon tracks do you like?');
+    expect(result.code).toBe(2);
+    expect(result.err.join('\n')).toContain('docs/goblin-cellar/decisions.json');
+    expect(asked(game)).toBe(false);
+  });
+
   it('refuses the answered question asked again without an id', async () => {
     const game = goblinCellar();
     const result = await decide(game, 'Dungeon music', 'Which darker dungeon tracks do you like?');

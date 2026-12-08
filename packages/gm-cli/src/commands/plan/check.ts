@@ -7,7 +7,7 @@ import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { checkRoles, describeProblem } from '../../plan/roles.js';
 import { rolesFor } from '../../skills/catalog.js';
 import { DecisionInventory, duplicateDecisionQuestions } from '@ogm/contracts';
-import { inventoryFile, ticketDecisionIds } from '../../decision-inventory.js';
+import { inventoryFile, ticketDecisionIds, withSharedEntries } from '../../decision-inventory.js';
 import { workspaceRoot } from '../../outbox.js';
 
 const HELP = 'gm help plan check';
@@ -84,7 +84,7 @@ export const command: GmCommand = {
       try {
         const parsed = DecisionInventory.safeParse(JSON.parse(readFileSync(targetInventory, 'utf8')) as unknown);
         if (!parsed.success) inventoryProblems.push(`${shown} is invalid: ${parsed.error.message}`);
-        else inventory = parsed.data;
+        else inventory = withSharedEntries(instanceRoot, game, parsed.data);
       } catch {
         inventoryProblems.push(`game ${game} has no valid ${shown}`);
       }
