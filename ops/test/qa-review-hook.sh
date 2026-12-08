@@ -63,6 +63,8 @@ while (($#)); do
   [[ $1 == --attention ]] && ((rc == 1)) && printf 'qa-game-play failed: blobs build_1: bridge error; trace hello\n' >> "$2"
   shift
 done
+[[ -n ${OGM_TEST_PLAY_INCONCLUSIVE:-} ]] && printf 'blobs build_1: inconclusive-host: phone: renderer starved\n'
+[[ -n ${OGM_TEST_PLAY_OTHER_HOST:-} ]] && printf 'castle build_2: check/host problem: scoped build access unavailable; not a game failure, played again later\n'
 printf 'exit=%s qa-game-play\n' "$rc"
 exit "$rc"
 PLAY
@@ -254,6 +256,17 @@ assert_grep 'exit=75 qa-game-play' "$scratch/out"
 assert_grep 'qa-game-play incomplete after publishing blobs: check/host problem, not a game failure (exit 75)' "$attention"
 grep -q 'failed' "$attention" && fail 'a host problem was reported as a game failure'
 rm -f "$attention" "$scratch/host-once"
+# A build the play check counted as inconclusive-host gets its one line from that check (#2150), none from the hook.
+set +e
+OGM_TEST_RC=0 OGM_TEST_RC_PLAY=75 OGM_TEST_PLAY_INCONCLUSIVE=1 "$hook" --game-publish blobs build_1 --repo "$stack" --attention "$attention" > "$scratch/out"
+set -e
+[[ ! -e $attention ]] || fail 'the hook repeated the attention line for an inconclusive build'
+# Another game's plain host problem in the same run still gets the hook's line.
+set +e
+OGM_TEST_RC=0 OGM_TEST_RC_PLAY=75 OGM_TEST_PLAY_INCONCLUSIVE=1 OGM_TEST_PLAY_OTHER_HOST=1 "$hook" --game-publish blobs build_1 --repo "$stack" --attention "$attention" > "$scratch/out"
+set -e
+assert_grep 'qa-game-play incomplete after publishing blobs' "$attention"
+rm -f "$attention"
 : > "$scratch/calls"
 
 # The 2026-11-22 causes lived in the bridge contract (#1252), the shell's frame (#1267) and publishing (#1266): each

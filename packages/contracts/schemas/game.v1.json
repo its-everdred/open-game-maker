@@ -212,6 +212,33 @@
                 "minLength": 1,
                 "maxLength": 32
               },
+              "stickMode": {
+                "type": "string",
+                "enum": [
+                  "floating",
+                  "fixed"
+                ]
+              },
+              "stickZone": {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "number",
+                    "minimum": 0.2,
+                    "maximum": 0.5
+                  },
+                  "height": {
+                    "type": "number",
+                    "minimum": 0.2,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false
+              },
               "buttons": {
                 "maxItems": 5,
                 "type": "array",

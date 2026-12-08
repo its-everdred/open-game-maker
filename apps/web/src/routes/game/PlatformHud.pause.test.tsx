@@ -56,7 +56,7 @@ afterEach(() => {
 });
 
 describe('PlatformHud pause panel', () => {
-  it('limits players to resume, exit and reporting a bug', () => {
+  it('limits players to resume, exit, reporting a bug and the credits', () => {
     const onLeave = vi.fn();
     renderPaused({ playerOnly: true, onLeave, onFileBug: vi.fn() });
     const panel = screen.getByRole('dialog', { name: 'Paused' });
@@ -64,9 +64,38 @@ describe('PlatformHud pause panel', () => {
       within(panel)
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label') ?? button.textContent),
-    ).toEqual(['Resume', 'Exit', 'Report a bug']);
+    ).toEqual(['Resume', 'Exit', 'Report a bug', 'Credits']);
     fireEvent.click(within(panel).getByRole('button', { name: 'Exit' }));
     expect(onLeave).toHaveBeenCalledOnce();
+  });
+
+  // #2160: credits belong to each game, and players have no Settings, so their pause menu must still reach the roll.
+  it("opens this build's credits for a player", async () => {
+    const creditsApi = vi.fn().mockResolvedValue({
+      version: 1,
+      packs: [
+        {
+          pack: 'tune-pack',
+          title: 'Tune Pack',
+          licenseSource: 'LICENSE',
+          attribution: 'Tune Maker',
+          source: { label: 'Tune Maker', url: 'https://example.test/tunes' },
+          license: 'CC0-1.0',
+          private: false,
+          contributes: ['music'],
+        },
+      ],
+    });
+    renderPaused({ playerOnly: true, creditsApi });
+    fireEvent.click(screen.getByRole('button', { name: 'Credits' }));
+    const credits = screen.getByRole('dialog', { name: 'Credits' });
+    expect(await within(credits).findByRole('link', { name: 'Tune Pack' })).toHaveAttribute(
+      'href',
+      'https://example.test/tunes',
+    );
+    expect(creditsApi).toHaveBeenCalledOnce();
+    fireEvent.click(within(credits).getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toBeInTheDocument();
   });
 
   // Kevin, 2026-11-24 (#1326): play mode is Resume, Restart, Leave, sound and File a bug; no tickets or agent context.

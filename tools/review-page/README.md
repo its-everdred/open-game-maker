@@ -67,6 +67,11 @@ The included `src/repair.ts` adapter reads `OGM_REVIEW_REPAIR_URL=<daemon-url>` 
 lines from the source's `repairConfig` env file. Keep it under the host's private OGM env directory with mode `0600`. The URL must be HTTPS or
 loopback HTTP; the token is never written to the page or log.
 Invalid local audio found in ticket text is likewise recorded in `quarantined-text-audio.json`; other ticket media remains available.
+A ticket shows one card per review round. Posts of the same round (Commands with the same `gm-decision-key`, or else
+the same question, and the live `rounds` feed) show only the newest, and the ticket card joins its newest Command: its
+media is added to a review card, or it is dropped when a choice card already shows all of it. Distinct questions on one
+ticket keep their own cards, and a blocked card never hides its round. A ticket still showing more than one open card
+is logged as `DUPLICATE-REVIEW <repo>#<ticket>: <keys>` and recorded in the state directory's `duplicate-reviews.json`.
 Game UI rounds (`role:ui`, or `role:design` with `design:approved`) on a screen with an approved mock or design
 source must carry a passing `gm design parity` report for the published build: a Command's `<!-- gm-parity:<path> -->`
 marker (written by `gm command request --parity`) or a `Parity: <absolute-path>` line in trusted ticket text. A screen is

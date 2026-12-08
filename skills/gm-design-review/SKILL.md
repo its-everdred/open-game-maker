@@ -101,6 +101,9 @@ system carries his verdict back to you. A Command is the transport: how to raise
 - **An answer** arrives as a `gm-decision-answer` (use its exact `option_label`); record it with
   `gm decisions answer <id> <label> [--note <text>]` before changing the build, plus `--reuse <path>
   --generator <script>` when the approved work is something later tickets should extend.
+- **An answer in chat** (game chat, ticket conversation, voice reply) that settles an inventory decision is recorded
+  the same turn with `gm decisions answer <id> [<label>] --quote "<his words>" --source <link>`, verbatim, so no later
+  worker asks it again (gm-core `references/decision-inventory.md`).
 - Carry every earlier note forward; never close one while it is unmet.
 - **An answer is kept.** Before raising any creator Command, read the game's decision inventory
   (`games/<slug>/docs/decisions.json`, else `docs/<slug>/decisions.json`) and the ticket's relay comments. An

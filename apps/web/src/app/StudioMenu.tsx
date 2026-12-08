@@ -56,6 +56,7 @@ import { BuildPanel, combinedPercent, missingReviewTargets } from '../features/w
 import { useWorkers } from '../features/worker-builds/useWorkers';
 import { commandSource, readOnlyGameIds, withoutGameCommands } from '../features/worker-builds/review-command';
 import { useWorkerReviews } from '../features/worker-builds/useWorkerReviews';
+import { oneCardPerRound } from '../features/worker-builds/one-card-per-round';
 import { useAdminReviewGames } from '../features/worker-builds/useAdminReviewGames';
 import { useWorkerFinishes, type FinishedWorker } from '../features/worker-builds/useWorkerFinishes';
 import { usePastTickets } from '../features/worker-builds/usePastTickets';
@@ -212,6 +213,7 @@ export function StudioMenu() {
       command.decision_id.startsWith('report:') ||
       !sessionGames.has(command.game_id),
   );
+  const carded = oneCardPerRound(reviews, reviewCommands);
   const { finished, dismiss: dismissFinished } = useWorkerFinishes(workers, feeds, reviewPrincipal);
   const visibleFinished =
     isShowcase || !reviewPrincipal
@@ -243,7 +245,7 @@ export function StudioMenu() {
   useThreadPolling(actionPrincipal, threadAccess, session?.session?.id);
   const unreadReplies = useUnreadReplies(threadAccess ? reviewPrincipal : undefined);
   const menuTargets = [...missingReviewTargets(workers, reviews, reviewCommandsAll), ...coreReview.targets];
-  const pendingReviews = reviewCards(reviews, reviewCommands, menuTargets).length;
+  const pendingReviews = reviewCards(carded.reviews, carded.commands, menuTargets).length;
   const menuDecisions = decisions.commands.filter(
     (command) =>
       (gameId === undefined || commandSource(command) === gameId) &&
@@ -268,7 +270,7 @@ export function StudioMenu() {
     if (isEdit) return () => setGameMenuOpen(false);
   }, [isEdit, setGameMenuOpen]);
   const editTargets = [...missingReviewTargets(workers, reviews, reviewCommandsAll), ...coreReview.targets];
-  const editCards = reviewCards(reviews, reviewCommands, editTargets);
+  const editCards = reviewCards(carded.reviews, carded.commands, editTargets);
   const editSessions = gameId ? decisions.sessions.filter((item) => item.game_id === gameId) : decisions.sessions;
   const editDecisions = decisions.commands.filter(
     (command) =>
@@ -513,7 +515,6 @@ export function StudioMenu() {
   if (session) {
     circles.push(<MenuLink key="settings" label="Settings" icon="settings" to="/settings" close={close} />);
     circles.push(<MenuLink key="catalogue" label="Catalogue" icon="games" to="/all/catalogue" close={close} />);
-    circles.push(<MenuLink key="credits" label="Credits" icon="credits" to="/settings/credits" close={close} />);
     if (requireAdmin(admin.data ?? null) === 'ok') {
       circles.push(<MenuLink key="admin" label="Admin" icon="admin" to="/admin" close={close} />);
     }
@@ -671,8 +672,8 @@ export function StudioMenu() {
       gameTitles={gameTitles}
       gameCovers={new Map((gamesForCovers.data ?? []).map((item) => [item.id, item.coverUrl]))}
       workers={workers}
-      reviews={reviews}
-      commands={reviewCommands}
+      reviews={carded.reviews}
+      commands={carded.commands}
       targets={menuTargets}
       decisions={menuDecisions}
       directCommands={decisions.commands}
@@ -778,9 +779,6 @@ export function StudioMenu() {
                     <button type="button" className="game-menu-mi" onClick={() => toggleSheet('bug')}>
                       <Icon name="bug" /> Report a bug
                     </button>
-                    <Link className="game-menu-mi" to="/settings/credits" onClick={close}>
-                      <Icon name="credits" /> Credits
-                    </Link>
                     <Link className="game-menu-mi" to="/settings" onClick={close}>
                       <Icon name="settings" /> Settings
                     </Link>
@@ -950,8 +948,8 @@ export function StudioMenu() {
           rows={isShowcase ? [] : editRows}
           inbox={{
             workers,
-            reviews,
-            commands: reviewCommands,
+            reviews: carded.reviews,
+            commands: carded.commands,
             readOnlyReviewGames,
             targets: editTargets,
             error: reviewError || gameReview.error || coreReview.error,

@@ -3,6 +3,8 @@ import sharp from 'sharp';
 /** The fields of a hosted build's `manifest.json` the play check reads. */
 export type PlayManifest = {
   title?: string;
+  /** The core SDK version the build was made with: the build's core pin. */
+  sdk?: string;
   modes?: { id?: string; label?: string; tap?: string }[];
   playArea?: false | { tap?: string; directToPlay?: boolean };
   controlBindings?: Record<string, string>;
@@ -28,6 +30,8 @@ export type PlayObservation = {
   /** The shell's "Try again" button was on screen when the check ended. */
   tryAgain: boolean;
   tapPath: string[];
+  /** The player steps the check actually ran, in order: open, each tap, the input (#2150). */
+  steps?: string[];
   /** The manifest explicitly declares gameplay starts immediately. */
   tapPathDeclared?: boolean;
   /** The tap that never became tappable, if any. */

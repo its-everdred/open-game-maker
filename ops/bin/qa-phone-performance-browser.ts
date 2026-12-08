@@ -50,6 +50,15 @@ export function installFrameTrace(): void {
   });
 }
 
+/** Start every load as a fresh visit: the shell's pagehide marks the warm reload as away and reopens it paused. */
+export function clearAwayRecord(gameId: string): void {
+  try {
+    sessionStorage.removeItem(`ogm.away.${gameId}`);
+  } catch {
+    /* storage is optional */
+  }
+}
+
 async function configure(page: Page, app: string, gameId: string): Promise<void> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Network.enable');
@@ -127,6 +136,7 @@ async function runSurface(
   try {
     await context.addCookies([{ ...cookie, url: app }]);
     await context.addInitScript(installFrameTrace);
+    await context.addInitScript(clearAwayRecord, gameId);
     page = await context.newPage();
     step = 'configure browser';
     await configure(page, app, gameId);
@@ -203,7 +213,8 @@ export async function measurePhonePerformance(
       args: [
         ...(env.GM_VERIFY_SOFTWARE_GL === '1'
           ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
-          : ['--use-angle=gl-egl', '--enable-gpu', '--ignore-gpu-blocklist']),
+          : // ANGLE's GL-EGL backend silently falls back to SwiftShader on the host; Vulkan reaches its GPU.
+            ['--use-angle=vulkan', '--enable-features=Vulkan', '--enable-gpu', '--ignore-gpu-blocklist']),
         '--disable-features=LocalNetworkAccessChecks',
         '--site-per-process',
         ...MUTE_AUDIO_ARGS,

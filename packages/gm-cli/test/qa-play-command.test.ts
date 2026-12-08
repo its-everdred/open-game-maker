@@ -62,13 +62,19 @@ describe('qa play-check published build', () => {
         blobRoot: null,
         env: { OGM_ENV_DIR: env },
       };
-      expect(await command.run(ctx, ['game', 'build'], { out: 'out', timeout: 170, stall: 0 })).toBe(1);
+      /* A capture slot the host never gave is the host's problem, not the game's (#2150). */
+      expect(await command.run(ctx, ['game', 'build'], { out: 'out', timeout: 170, stall: 0 })).toBe(75);
       const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
-      expect(manifestAttempts).toBe(3);
-      expect(report.viewports.map((entry: { viewport: string }) => entry.viewport)).toEqual([
-        'phone',
-        'phone-landscape',
-      ]);
+      expect(report.verdict).toBe('inconclusive-host');
+      expect(report.checks[0]).toMatchObject({
+        verdict: 'inconclusive-host',
+        device: { profile: 'phone', width: 390, height: 844 },
+        host: { reason: expect.stringContaining('capture slot') },
+      });
+      /* The 404 is retried once; the landscape fetch never happens (below). */
+      expect(manifestAttempts).toBe(2);
+      /* The other orientation would meet the same host: it is not played until the host can run it. */
+      expect(report.viewports.map((entry: { viewport: string }) => entry.viewport)).toEqual(['phone']);
       expect(report.viewports[0].failures).toEqual([expect.stringContaining('capture slot: no free capture slot')]);
       expect(acquireSlot).toHaveBeenCalledWith(expect.objectContaining({ waitMs: 90_000 }));
     } finally {

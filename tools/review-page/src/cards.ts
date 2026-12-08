@@ -42,6 +42,8 @@ export interface Card {
   playSource?: 'preview' | 'command';
   /** Internal path to the round's `gm design parity` report, removed before cards are published. */
   parity?: string;
+  /** Internal review round key (`gm-decision-key` marker), removed once cards are merged per round. */
+  round?: string;
   take?: string;
   top?: number;
   big?: number;
@@ -105,6 +107,7 @@ export function commandCard(repo: string, command: Command, resolveMedia: (items
     command.context?.long_context_markdown?.match(/<!-- gm-play-link:([^\s<>]+) -->/)?.[1] ?? '',
   );
   const parity = command.context?.long_context_markdown?.match(/<!-- gm-parity:([^\s<>]+) -->/)?.[1];
+  const round = command.context?.long_context_markdown?.match(/<!-- gm-decision-key:(\S+) -->/)?.[1];
   const perOption =
     distinct ||
     choiceKind === 'audio' ||
@@ -147,6 +150,7 @@ export function commandCard(repo: string, command: Command, resolveMedia: (items
     ...(requiresPlay ? { requiresPlay: true } : {}),
     ...(play ? { play, playSource: 'command' as const } : {}),
     ...(parity ? { parity } : {}),
+    ...(round ? { round } : {}),
   };
   if (distinct && options.filter((option) => option.label.includes(' / ')).length >= 4) {
     const rows = new Map<string, (Option & { orig: boolean })[]>();
