@@ -16,6 +16,14 @@ vi.mock('../../worker-builds/useWorkers', () => ({
   }),
 }));
 vi.mock('../../build-chat/jobs', () => ({ useMyJobs: () => ({ jobs: [] }), isTerminal: () => false }));
+vi.mock('../../worker-builds/usePastTickets', () => ({
+  usePastTickets: () => ({
+    tickets: [
+      { ticket: '3', title: 'Old menu', outcome: 'Cancelled' },
+      { ticket: '4', title: 'Title card', outcome: 'Completed' },
+    ],
+  }),
+}));
 vi.mock('../../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: 'owner' } } }) }));
 
 afterEach(() => {
@@ -29,11 +37,32 @@ const users = [
   { email: 'owner@example.test', name: 'Owner', userId: 'owner', role: 'maker', access: 'edit' },
 ];
 
+const releases = [1, 2].map((n) => ({
+  id: `r${n}`,
+  version: String(n),
+  buildId: `b${n}`,
+  publishedAt: '2026-12-01T00:00:00Z',
+  changelog: { summary: `Change ${n}`, items: [] },
+}));
+const game_ = { id: 'g1', visibility: 'private', releaseState: 'released', canManageRelease: true };
+
 function renderCog(game: Partial<ToolGame> = {}) {
   const fetcher = vi.fn(
     async (url: string, init?: RequestInit) =>
       new Response(
-        JSON.stringify(init?.method === 'PUT' ? {} : url.includes('/access') ? { users } : { releases: [] }),
+        JSON.stringify(
+          init?.method === 'PUT'
+            ? {}
+            : url.includes('/access')
+              ? { users }
+              : url.endsWith('/branches')
+                ? { branches: [{ id: 'main', name: 'main', status: 'active', version: '3', latestBuildId: null }] }
+                : url.endsWith('/builds')
+                  ? { builds: [] }
+                  : url.endsWith('/releases')
+                    ? { releases }
+                    : game_,
+        ),
         {
           headers: { 'content-type': 'application/json' },
         },
@@ -96,4 +125,41 @@ it('leaves Access out for someone who can only release the game', () => {
   expect(screen.getByRole('button', { name: /^Versions/ })).toBeVisible();
   expect(screen.queryByRole('button', { name: /^Access/ })).toBeNull();
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+// Kevin asked what Completed counts: closed work, with cancelled never counted as done.
+it('says what Completed counts and opens it in place', () => {
+  renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Activity/ }));
+  const completed = screen.getByRole('button', { name: /^Completed/ });
+  expect(completed).toHaveTextContent('1 done · 1 cancelled');
+  fireEvent.click(completed);
+  expect(screen.getByText('Old menu')).toBeVisible();
+});
+
+// Only an older release can be rolled back to; the live one is already what players have.
+it('lists releases newest first and offers roll back only for older ones', async () => {
+  renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /^v2/ }));
+  expect(screen.queryByRole('button', { name: /^Roll back/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^v1/ }));
+  expect(screen.getByRole('button', { name: /^Roll back to v1/ })).toBeVisible();
+  expect(screen.getByRole('link', { name: /^Play v1/ })).toHaveAttribute('href', '/g/g1?build=b1');
+});
+
+it('makes a private game playable by listing and releasing it', async () => {
+  const { fetcher } = renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
+  expect(await screen.findByRole('button', { name: 'Private' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Playable' }));
+  await waitFor(() =>
+    expect(fetcher).toHaveBeenCalledWith(
+      '/api/v1/games/g1',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ visibility: 'listed', releaseState: 'released' }),
+      }),
+    ),
+  );
 });

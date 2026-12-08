@@ -1,20 +1,11 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
-
-import type { Release } from '@ogm/contracts/browser';
 
 import { Icon } from '../../../components/Icon';
 import { api } from '../../../lib/api/client';
-import { useSession } from '../../../lib/api/session';
-import { useReleases } from '../../../routes/game/releases/api';
-import { RollbackDialog } from '../../../routes/game/releases/RollbackDialog';
-import '../../../routes/game/versions/versioning.css';
-import { openConversation } from '../../build-chat/conversation';
-import { useMyJobs } from '../../build-chat/jobs';
-import { TicketDetail } from '../../worker-builds/TicketDetail';
-import { useWorkers } from '../../worker-builds/useWorkers';
-import { workRows, type WorkState } from '../model';
+import { ActivityTool } from './ActivityTool';
+import { useActivity } from './useActivity';
+import { VersionsTool } from './VersionsTool';
 import './menu-family.css';
 
 export type ToolName = 'activity' | 'versions' | 'access' | 'settings';
@@ -32,8 +23,6 @@ const TOOLS: Record<ToolName, { label: string; icon: string; color: string }> = 
   access: { label: 'Access', icon: 'person', color: 'var(--blue-b)' },
   settings: { label: 'Settings', icon: 'settings', color: 'var(--yellow-b)' },
 };
-const STATE_LABEL: Record<WorkState, string> = { wait: 'Needs you', work: 'Working', done: 'Done' };
-
 type User = {
   email: string;
   name: string | null;
@@ -49,25 +38,6 @@ const useAccess = (gameId: string, enabled: boolean) =>
     retry: false,
     enabled,
   });
-
-/** The game's work, one row per ticket; a ticket waiting for review needs the creator. */
-function useActivity(gameId: string) {
-  const creatorId = useSession().data?.user.id;
-  const { workers, loading, error } = useWorkers([{ id: gameId }], undefined, creatorId);
-  const { jobs } = useMyJobs();
-  const review = workers.filter((worker) => worker.state === 'human-review');
-  const rows = [
-    ...review.map((worker) => ({
-      key: worker.ticket,
-      ticket: worker.ticket.slice(gameId.length + 1),
-      title: worker.title,
-      state: 'wait' as WorkState,
-      jobId: undefined as string | undefined,
-    })),
-    ...workRows(gameId, workers, jobs, new Set()),
-  ];
-  return { rows, loading, error, creatorId };
-}
 
 /** Activity, Versions, Access and (where the caller has them) Settings, as tiles with their current state. */
 export function GameToolTiles({
@@ -106,101 +76,6 @@ export function GameToolTiles({
 }
 
 export const toolLabel = (tool: ToolName) => TOOLS[tool].label;
-
-function ActivityTool({ gameId, onNavigate }: { gameId: string; onNavigate?(): void }) {
-  const { rows, loading, error, creatorId } = useActivity(gameId);
-  const [detail, setDetail] = useState<{ ticket: string; title: string }>();
-  return (
-    <>
-      {loading ? <p className="mf-note">Loading…</p> : null}
-      {error ? <p role="alert">Activity unavailable</p> : null}
-      <div className="mf-rows">
-        {rows.map((row) => (
-          <button
-            key={row.key}
-            type="button"
-            className="mf-row"
-            onClick={() => {
-              if (row.jobId) openConversation(row.jobId);
-              else if (row.ticket) setDetail({ ticket: row.ticket, title: row.title });
-            }}
-          >
-            <span className="mf-grow">{row.title}</span>
-            <span className={`mf-pill is-${row.state}`}>{STATE_LABEL[row.state]}</span>
-          </button>
-        ))}
-        <Link className="mf-row" to={`/all/activity?game=${encodeURIComponent(gameId)}`} onClick={onNavigate}>
-          <span className="mf-grow">All activity</span>
-          <Icon name="caretRight" />
-        </Link>
-      </div>
-      {detail ? (
-        <TicketDetail
-          gameId={gameId}
-          ticket={detail.ticket}
-          title={detail.title}
-          creatorId={creatorId}
-          onClose={() => setDetail(undefined)}
-        />
-      ) : null}
-    </>
-  );
-}
-
-function VersionsTool({ gameId, onNavigate }: { gameId: string; onNavigate?(): void }) {
-  const releases = useReleases(gameId);
-  const [rollback, setRollback] = useState<Release>();
-  const history = [...(releases.data ?? [])].reverse();
-  const gamePath = `/g/${encodeURIComponent(gameId)}`;
-  return (
-    <>
-      {releases.isPending ? <p className="mf-note">Loading…</p> : null}
-      {releases.isError ? <p role="alert">Versions unavailable</p> : null}
-      <div className="mf-rows">
-        {history.map((release, index) => (
-          <div key={release.id} className="mf-row">
-            <span className="mf-grow">
-              v{release.version}
-              {index === 0 ? <span className="mf-pill is-live">Live</span> : null}
-              <small className="mf-sub">{new Date(release.publishedAt).toLocaleDateString()}</small>
-            </span>
-            <Link
-              className="mf-orb is-sm mf-glass"
-              aria-label={`Play v${release.version}`}
-              to={`${gamePath}?build=${encodeURIComponent(release.buildId)}`}
-              onClick={onNavigate}
-            >
-              <Icon name="play" />
-            </Link>
-            {index > 0 ? (
-              <button
-                type="button"
-                className="mf-orb is-sm mf-glass"
-                aria-label={`Make v${release.version} live`}
-                onClick={() => setRollback(release)}
-              >
-                <Icon name="rollback" />
-              </button>
-            ) : null}
-          </div>
-        ))}
-        {/* Publish and branches stay on the Versions screen. */}
-        <Link className="mf-row" to={`${gamePath}/versions`} onClick={onNavigate}>
-          <span className="mf-grow">Publish</span>
-          <Icon name="publish" />
-        </Link>
-      </div>
-      {rollback ? (
-        <RollbackDialog
-          gameId={gameId}
-          release={rollback}
-          onRolledBack={() => setRollback(undefined)}
-          onClose={() => setRollback(undefined)}
-        />
-      ) : null}
-    </>
-  );
-}
 
 const ACCESS = [
   { value: 'hide', icon: 'eyeOff', label: 'Hide' },

@@ -15,7 +15,7 @@
 /* The top controls sit in their own strip, off the game art. */
 .games-screen::before {
   position: fixed;
-  z-index: 3;
+  z-index: 5;
   top: 0;
   right: 0;
   left: 0;

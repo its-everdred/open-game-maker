@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import type { GameManifest, PlayerSettings } from '@ogm/contracts/browser';
 
+import { TextSizeSlider } from '../../settings/TextSizeSlider';
 import { assignableKey } from '../../../routes/game/control-keys';
 import { snapOptionNumber } from '../../../routes/game/option-number';
 
@@ -168,12 +169,12 @@ export function AccessibilityPage({
   onChange(patch: Partial<PlayerSettings>): void;
 }) {
   const percent = (value: number) => `${Math.round(value * 100)}%`;
-  const slider = (label: string, key: 'textScale' | 'shakeStrength' | 'effectIntensity', min: number, max: number) => (
+  const slider = (label: string, key: 'shakeStrength' | 'effectIntensity') => (
     <Slider
       label={label}
-      min={min}
-      max={max}
-      step={key === 'textScale' ? 0.05 : 0.1}
+      min={0}
+      max={1}
+      step={0.1}
       value={settings[key] ?? 1}
       text={percent(settings[key] ?? 1)}
       onChange={(value) => onChange({ [key]: value })}
@@ -187,11 +188,11 @@ export function AccessibilityPage({
   );
   return (
     <div className="mf-rows">
-      {slider('Text size', 'textScale', 0.75, 2)}
+      <TextSizeSlider value={settings.textScale} onChange={(textScale) => onChange({ textScale })} />
       {toggle('Reduce motion', 'reduceMotion')}
       {toggle('Reduce flashing', 'reduceFlash')}
-      {slider('Screen shake', 'shakeStrength', 0, 1)}
-      {slider('Effect intensity', 'effectIntensity', 0, 1)}
+      {slider('Screen shake', 'shakeStrength')}
+      {slider('Effect intensity', 'effectIntensity')}
     </div>
   );
 }
