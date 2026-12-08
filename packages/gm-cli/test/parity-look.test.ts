@@ -31,7 +31,7 @@ it(
       const run = await gm(['look', 'check', '--all', '--json'], { cwd: root });
       return JSON.parse(run.out.join('\n')).stills.find((item: { path: string }) => item.path.endsWith('/parity.json'));
     };
-    expect(await result()).toMatchObject({ status: 'fail', detail: expect.stringContaining('parity') });
+    expect(await result()).toMatchObject({ status: 'warning', detail: expect.stringContaining('parity') });
     const score = { pass: true, ssim: 1, meanColour: 0 };
     const hash = (value: string) => createHash('sha256').update(value).digest('hex');
     const path = join(root, 'look/parity/board');

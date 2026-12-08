@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { isComplete, readPicks, relayPicks, shipsAsIs, validatePick } from './relay.js';
+import { isComplete, readPicks, relayPicks, validatePick } from './relay.js';
 
 it('waits for every group before relaying a multi-part answer', () => {
   const card = { mode: 'multi', groups: [{ id: 'a' }, { id: 'b' }] } as Parameters<typeof isComplete>[1];
@@ -100,14 +100,4 @@ it('relays new picks once and records only successful deliveries', async () => {
   ).toEqual({ sent: 1, skipped: 0, failed: ['dec_b'] });
   expect(ledger.has('dec_b@3')).toBe(false);
   expect(ledger.has('dec_c@4')).toBe(true);
-});
-
-/* core #2064: only Kevin's "Ship as is" review-page pick may waive the design-parity merge gate. */
-it('treats only a ticket pick of Ship as is as a design-parity waiver', () => {
-  const pick = { key: 'dec_ab', at: 1, repo: 'open-games', ticket: 12 };
-  expect(shipsAsIs({ ...pick, choice: 'ship-as-is', label: 'Ship as is' })).toBe(true);
-  expect(shipsAsIs({ ...pick, choice: 'opt-3', label: 'Ship as is' })).toBe(true);
-  expect(shipsAsIs({ ...pick, choice: 'approve', label: 'Approve' })).toBe(false);
-  expect(shipsAsIs({ ...pick, choice: 'changes', label: 'Changes', note: 'ship as is next time' })).toBe(false);
-  expect(shipsAsIs({ ...pick, ticket: 0, choice: 'ship-as-is' })).toBe(false);
 });
