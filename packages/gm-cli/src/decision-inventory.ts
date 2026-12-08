@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, relative } from 'node:path';
 
 import { CreatorDecision, DecisionInventory, type DecisionInventory as Inventory } from '@ogm/contracts';
 
@@ -134,12 +134,13 @@ export function areaTopic(area: string): string {
   return (words.length === 1 ? `${area} choice` : words.slice(0, 5).join(' ')).slice(0, 80);
 }
 
-function sameText(a: string, b: string): boolean {
+export function sameText(a: string, b: string): boolean {
   const normal = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
   return normal(a) === normal(b);
 }
 
-type AnsweredEntry = {
+/** A settled answer and where it is recorded (#2152): an inventory path, an inbox file or a ticket comment link. */
+export type AnsweredEntry = {
   id: string;
   area: string;
   question: string;
@@ -149,7 +150,7 @@ type AnsweredEntry = {
 };
 
 /** Answered entries read leniently (#2134): one that fails the full schema is still the creator's answer. */
-function answeredEntries(file: string): AnsweredEntry[] {
+function answeredEntries(file: string, source: string): AnsweredEntry[] {
   const value = readInventoryJson(file);
   if (!Array.isArray(value)) throw new CommandError('invalid decision inventory: expected an array');
   const text = (entry: Record<string, unknown>, key: string) => (typeof entry[key] === 'string' ? entry[key] : '');
@@ -164,7 +165,7 @@ function answeredEntries(file: string): AnsweredEntry[] {
         question: text(entry, 'question'),
         answer: text(entry, 'answer'),
         answered_at: text(entry, 'answered_at'),
-        answer_source: text(entry, 'answer_source'),
+        answer_source: text(entry, 'answer_source') || source,
       },
     ];
   });
@@ -180,7 +181,7 @@ export function answeredOverlap(
 ): { repeats: AnsweredEntry[]; related: AnsweredEntry[] } {
   const { file } = inventoryPath(cwd);
   if (!existsSync(file)) return { repeats: [], related: [] };
-  const answered = answeredEntries(file);
+  const answered = answeredEntries(file, relative(workspaceRoot(cwd), file));
   const repeats = answered.filter(
     (entry) => (ask.id && entry.id === ask.id) || (entry.question && sameText(entry.question, ask.question)),
   );

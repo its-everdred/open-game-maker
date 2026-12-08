@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,6 +15,7 @@ const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'gobli
 /** An Open-Games-shaped workspace: the game in games/goblin-cellar, its inventory in docs/goblin-cellar. */
 function goblinCellar(): string {
   const root = tempDir('gm-decide-answered-');
+  fakeGh(root, []);
   execFileSync('git', ['init', '-q'], { cwd: root });
   mkdirSync(join(root, '.gm', 'context'), { recursive: true });
   writeFileSync(join(root, '.gm', 'context', 'ticket'), '1772');
@@ -26,10 +27,38 @@ function goblinCellar(): string {
   return game;
 }
 
+/** The workspace root of a goblinCellar() game. */
+const rootOf = (game: string) => join(game, '..', '..');
+
+/**
+ * A `gh` on PATH that answers the ticket's comment read with `comments` (as the real `--jq` filter prints them), or
+ * fails when `comments` is null, so no test reads GitHub.
+ */
+function fakeGh(root: string, comments: object[] | null): void {
+  const bin = join(root, 'bin');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, 'comments.json'), JSON.stringify(comments));
+  writeFileSync(
+    join(bin, 'gh.cjs'),
+    `const comments = JSON.parse(require('node:fs').readFileSync(${JSON.stringify(join(bin, 'comments.json'))}, 'utf8'));
+const [cmd, , path] = process.argv.slice(2);
+if (cmd !== 'api' || comments === null || !/issues\\/1772\\/comments/.test(path)) (process.stderr.write('HTTP 502'), process.exit(1));
+for (const c of comments) process.stdout.write(JSON.stringify(c) + '\\n');
+`,
+  );
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\nexec node "${join(bin, 'gh.cjs')}" "$@"\n`);
+  chmodSync(join(bin, 'gh'), 0o755);
+}
+
+const ghEnv = (game: string) => ({ PATH: `${join(rootOf(game), 'bin')}:${process.env.PATH}` });
+
 async function decide(game: string, topic: string, question: string, extra: string[] = []) {
   const image = join(game, 'preview.png');
   writeFileSync(image, 'preview');
-  const post = await gm(['chat', 'post', '--job', JOB_ID, '--text', 'preview', '--image', image], { cwd: game });
+  const post = await gm(['chat', 'post', '--job', JOB_ID, '--text', 'preview', '--image', image], {
+    cwd: game,
+    env: ghEnv(game),
+  });
   const media = post.out[0]!;
   return gm(
     [
@@ -57,7 +86,7 @@ async function decide(game: string, topic: string, question: string, extra: stri
       ...extra,
       '--json',
     ],
-    { cwd: game },
+    { cwd: game, env: ghEnv(game) },
   );
 }
 
@@ -133,7 +162,7 @@ describe('gm decide against answered decisions', { timeout: 60_000 }, () => {
 
   it('gm decisions raise refuses an answered inventory id', async () => {
     const game = goblinCellar();
-    const result = await gm(['decisions', 'raise', 'audio-darker-dungeon-review'], { cwd: game });
+    const result = await gm(['decisions', 'raise', 'audio-darker-dungeon-review'], { cwd: game, env: ghEnv(game) });
     expect(result.code).toBe(2);
     expect(result.err.join('\n')).toContain('already answered (2026-12-02)');
   });
@@ -158,9 +187,146 @@ describe('gm decide against answered decisions', { timeout: 60_000 }, () => {
         answered_at: null,
       },
     ]);
-    const result = await gm(['decisions', 'raise', 'audio-cellar-music'], { cwd: game });
+    const result = await gm(['decisions', 'raise', 'audio-cellar-music'], { cwd: game, env: ghEnv(game) });
     expect(result.code).toBe(2);
     expect(result.err.join('\n')).toContain('audio-darker-dungeon-review');
     expect(existsSync(join(game, '..', '..', '.gm', 'outbox'))).toBe(false);
+  });
+  /* #2152: Kevin's picks also live outside the inventory: answers in the app and picks the relay posts on the ticket. */
+  const COMMAND = 'cp_01JBX2R1A2B3C4D5E6F7G8H9JK';
+
+  /** An earlier Command in the game's ledger that Kevin answered in the app with option `b`. */
+  function answeredInApp(game: string): void {
+    mkdirSync(join(game, 'design'), { recursive: true });
+    writeFileSync(
+      join(game, 'design', 'decisions.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        decisions: [
+          {
+            command: COMMAND,
+            topic: 'Cellar door look',
+            question: 'Which cellar door do you like?',
+            options: ['a', 'b'],
+            recommend: 'a',
+            at: '2026-12-03T10:00:00Z',
+          },
+        ],
+      }),
+    );
+    const inbox = join(rootOf(game), '.gm', 'inbox', 'commands');
+    mkdirSync(inbox, { recursive: true });
+    writeFileSync(
+      join(inbox, `${COMMAND}.json`),
+      JSON.stringify({
+        command_id: COMMAND,
+        decision_id: COMMAND,
+        option_id: 'b',
+        status: 'answered',
+        at: '2026-12-03T11:00:00Z',
+      }),
+    );
+  }
+
+  /** The relay's record of a review-page pick on ticket #1772, as aiur posts it. */
+  const relayed = (association = 'OWNER') => ({
+    body: [
+      '## Answered decision',
+      '',
+      '<!-- aiur-decision-answer:act_941ba60df39b9f50c184 -->',
+      '',
+      '**Question:** Which torch flicker do you like?',
+      '',
+      '**Answer:** slow: Slow flicker',
+      '',
+      '**Answered by:** operator_relayed (nuc-ogm-executor)',
+      '',
+      '**Answered at:** 2026-12-04T09:00:00Z',
+    ].join('\n'),
+    createdAt: '2026-12-04T09:00:01Z',
+    association,
+    url: 'https://github.com/its-everdred/open-games/issues/1772#issuecomment-1',
+  });
+
+  it('refuses a question Kevin answered in the app, under any topic, naming the answer and its source', async () => {
+    const game = goblinCellar();
+    answeredInApp(game);
+    const result = await decide(game, 'Door art pass', 'Which cellar door do you like?');
+    expect(result.code).toBe(2);
+    const err = result.err.join('\n');
+    expect(err).toContain('already answered (2026-12-03T11:00:00Z): b');
+    expect(err).toContain(`.gm/inbox/commands/${COMMAND}.json`);
+    expect(asked(game)).toBe(true);
+    expect(JSON.parse(readFileSync(join(game, 'design', 'decisions.json'), 'utf8')).decisions).toHaveLength(1);
+  });
+
+  it('asks an in-app answered question again when the creator ticked Re-review', async () => {
+    const game = goblinCellar();
+    answeredInApp(game);
+    const result = await decide(game, 'Door art pass', 'Which cellar door do you like?', ['--revisit']);
+    expect(result.code).toBe(0);
+    expect(JSON.parse(readFileSync(join(game, 'design', 'decisions.json'), 'utf8')).decisions).toHaveLength(2);
+  });
+
+  it('refuses a question whose pick the relay recorded on the ticket, linking the comment', async () => {
+    const game = goblinCellar();
+    fakeGh(rootOf(game), [relayed()]);
+    const result = await decide(game, 'Torch light feel', 'Which torch flicker do you like?');
+    expect(result.code).toBe(2);
+    const err = result.err.join('\n');
+    expect(err).toContain('act_941ba60df39b9f50c184');
+    expect(err).toContain('already answered (2026-12-04T09:00:00Z): slow: Slow flicker');
+    expect(err).toContain('https://github.com/its-everdred/open-games/issues/1772#issuecomment-1');
+    expect(asked(game)).toBe(false);
+  });
+
+  it('asks a relayed question again when the creator ticked Re-review', async () => {
+    const game = goblinCellar();
+    fakeGh(rootOf(game), [relayed()]);
+    const result = await decide(game, 'Torch light feel', 'Which torch flicker do you like?', ['--revisit']);
+    expect(result.code).toBe(0);
+    expect(asked(game)).toBe(true);
+  });
+
+  it('ignores an "Answered decision" comment from someone outside the repository', async () => {
+    const game = goblinCellar();
+    fakeGh(rootOf(game), [relayed('NONE')]);
+    const result = await decide(game, 'Torch light feel', 'Which torch flicker do you like?');
+    expect(result.code).toBe(0);
+  });
+
+  it('warns, and still asks, when the ticket comments cannot be read', async () => {
+    const game = goblinCellar();
+    fakeGh(rootOf(game), null);
+    const result = await decide(game, 'Torch light feel', 'Which torch flicker do you like?');
+    expect(result.code).toBe(0);
+    expect(result.err.join('\n')).toContain('relayed answers on #1772 were not checked');
+  });
+
+  it('gm decisions raise refuses an open entry whose question the relay already answered, before posting media', async () => {
+    const game = goblinCellar();
+    fakeGh(rootOf(game), [relayed()]);
+    addEntries(game, [
+      {
+        id: 'light-torch-flicker',
+        area: 'lighting',
+        question: 'Which torch flicker do you like?',
+        why: 'Torch pass',
+        options: [
+          { label: 'Slow flicker', media: 'missing/slow.png' },
+          { label: 'Fast flicker', media: 'missing/fast.png' },
+        ],
+        recommendation: 'Slow flicker: calmer',
+        sources: ['ticket #1772'],
+        ticket: 1772,
+        status: 'open',
+        answer: null,
+        answered_at: null,
+      },
+    ]);
+    const result = await gm(['decisions', 'raise', 'light-torch-flicker'], { cwd: game, env: ghEnv(game) });
+    expect(result.code).toBe(2);
+    expect(result.err.join('\n')).toContain('issuecomment-1');
+    expect(existsSync(join(rootOf(game), '.gm', 'outbox'))).toBe(false);
   });
 });

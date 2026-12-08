@@ -41,7 +41,7 @@ const TIMELINE =
  * One budgeted REST read through `gh api --paginate` (aiur's guarded gh refuses multi-page `gh issue list`); `jq`
  * turns each item into one JSON line.
  */
-async function api<T>(ctx: GmContext, path: string, jq: string): Promise<T[]> {
+export async function api<T>(ctx: GmContext, path: string, jq: string): Promise<T[]> {
   const route = path.split('?')[0];
   let stdout: string;
   try {
