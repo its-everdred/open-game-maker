@@ -16,6 +16,18 @@ import '../../src/routes/games/game-access.css';
 import '../../src/routes/new/new.css';
 import '../../src/routes/review/review-screen.css';
 import '../../src/routes/title/title.css';
+import '../../src/app/reviews.css';
+import '../../src/features/bug-report/bug.css';
+import '../../src/features/build-chat/chat.css';
+import '../../src/features/commands-inbox/commands-inbox.css';
+import '../../src/features/commands-inbox/review-deck.css';
+import '../../src/features/commands-inbox/review-glass.css';
+import '../../src/features/editor/map/map-editor.css';
+import '../../src/features/worker-builds/review-inbox.css';
+import '../../src/routes/catalogue/catalogue-screen.css';
+import '../../src/routes/game/allowlist/allowlist.css';
+import '../../src/routes/game/shared-settings.css';
+import '../../src/routes/games/game-settings.css';
 import { Icon } from '../../src/components/Icon';
 import { GlassOrb } from '../../src/components/glass';
 import { CatalogueIcon, catalogueIconNames } from '../../src/components/glass/CatalogueIcon';
@@ -53,7 +65,7 @@ function Orb({ probe, children }: { probe: string; children: ReactNode }) {
   );
 }
 
-/* The circles that are not GlassOrb, each inside the ancestor its stylesheet needs. */
+/* The circles and icon-only buttons that are not GlassOrb, each inside the ancestor its stylesheet needs. */
 const circles: [string, string][] = [
   ['menu-circle', ''],
   ['ogm-glass-orb ogm-size-md studio-menu-button', ''],
@@ -68,6 +80,25 @@ const circles: [string, string][] = [
   ['review-screen-close', 'review-screen'],
   ['review-screen-step', 'review-screen'],
   ['review-screen-voice', 'review-screen'],
+  ['review-deck-thumb', 'review-screen'],
+  ['review-deck-undo', 'review-screen'],
+  ['review-deck-replay', ''],
+  ['review-deck-thumb', 'build-review-dialog'],
+  ['review-deck-undo', 'build-review-dialog'],
+  ['bug-close', ''],
+  ['build-chat-attach', ''],
+  ['commands-inbox-open', ''],
+  ['map-save', 'map-editor'],
+  ['shared-settings-back', 'platform-pause-dialog'],
+];
+
+/* Icon-only buttons whose drawing is its own SVG component. */
+const drawn: [string, string, ReactNode][] = [
+  ['games-settings', 'games-screen', <CogGlyph />],
+  ['catalogue-round', '', <CatalogueIcon name="back" size={20} />],
+  ['gb round', 'allowlist-screen', <CatalogueIcon name="back" size={20} />],
+  ['audio-track-play', '', <PreviewIcon name="play" />],
+  ['new-audio-play', '', <Icon name="soundOn" className="new-option-icon" />],
 ];
 
 function Page() {
@@ -102,14 +133,31 @@ function Page() {
         <CogGlyph />
       </Orb>
       {circles.flatMap(([className, ancestor]) =>
-        ['close', 'play', 'arrowLeft'].map((name) => (
+        ['close', 'play', 'thumbsUp', 'rollback'].map((name) => (
           <div className={`cell ${ancestor}`} key={`${className} ${name}`}>
-            <button type="button" className={className} data-probe={`${className} ${name}`}>
+            <button
+              type="button"
+              className={className}
+              aria-label={name}
+              data-probe={`${ancestor} ${className} ${name}`}
+            >
               <Icon name={name} />
             </button>
           </div>
         )),
       )}
+      {drawn.map(([className, ancestor, icon]) => (
+        <div className={`cell ${ancestor}`} key={className}>
+          <button type="button" className={className} aria-label={className} data-probe={className}>
+            {icon}
+          </button>
+        </div>
+      ))}
+      <div className="cell">
+        <button type="button" className="review-deck-replay" aria-label="Play" data-probe="slice play">
+          <Icon name="play" className="review-deck-play-icon" />
+        </button>
+      </div>
       <div className="cell">
         <Icon name="volume" className="title-sound-orb" />
       </div>

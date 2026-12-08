@@ -39,3 +39,12 @@
     display: block;
   }
 }
+
+/*
+ * Every icon-only control (it carries aria-label), whatever its class: its drawing is a centred block, so a screen that
+ * sizes only the drawing gets no text-baseline offset.
+ */
+:where(button[aria-label], a[aria-label]) > :where(.icon) > :where(svg) {
+  display: block;
+  margin-inline: auto;
+}

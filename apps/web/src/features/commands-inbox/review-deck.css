@@ -158,8 +158,6 @@
 .review-deck-play-icon svg path {
   fill: currentColor;
   stroke: none;
-  /* Center the path's viewBox bounds, with a small optical nudge right. */
-  transform: translateX(-8px);
 }
 
 .review-deck-label {
