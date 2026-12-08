@@ -44,7 +44,8 @@ Apple motion guidance agree on the ranges.)
 ## Placeholder to live
 
 A poster, loading image or placeholder hands over to the live view with no cut, dim or freeze: render the live view
-opaque underneath, fade only the top layer, match the framing exactly, and start audio at once (Kevin, 2026-10-31).
+opaque underneath, fade only the top layer, match the framing exactly, and start audio at once (preference
+`seamless-transitions`).
 
 ## Prompts and labels
 
