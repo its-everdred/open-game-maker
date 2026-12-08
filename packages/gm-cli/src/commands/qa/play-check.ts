@@ -20,11 +20,13 @@ import {
   sawFirstFrame,
   settledBaseline,
   startsInPlay,
+  stateInputChange,
   updatePlayState,
   type PlayInput,
   type PlayManifest,
   type PlayObservation,
   type PlayTraceEntry,
+  type StateSample,
   tapErrorTail,
 } from '../../qa-play-check.js';
 import { fetchBuildJson, loadFactor } from '../../qa-play-fetch.js';
@@ -46,6 +48,8 @@ import {
 type Page = Awaited<ReturnType<Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launchWebkit']>>['newPage']>>;
 /* Blobs reports its first frame about 50 s in on the host under load; leave room before calling a boot failed. */
 const BOOT_MS = 110_000;
+/* Idle state sampling before the frame baseline: long enough for the game's own periodic changes, a piece landing. */
+const IDLE_STATE_MS = 6_000;
 
 export const command: GmCommand = {
   name: 'qa play-check',
@@ -526,6 +530,24 @@ async function runViewport(
               },
             ]
           : [];
+        /* The game's own state, the shell's newest replay keyframe: what a key changed that idling never does (#2143). */
+        const gameState = () =>
+          page
+            .evaluate(async () => {
+              const host = window as unknown as {
+                __ogmHost?: { game?: { captureReplay?: () => Promise<{ keyframes?: StateSample[] } | undefined> } };
+              };
+              const frame = (await host.__ogmHost?.game?.captureReplay?.())?.keyframes?.at(-1);
+              return frame && typeof frame.tick === 'number' ? { tick: frame.tick, state: frame.state } : null;
+            })
+            .catch(() => null);
+        const idleStates: StateSample[] = [];
+        const keepState = async () => {
+          const sample = await gameState();
+          if (sample) idleStates.push(sample);
+        };
+        for (const end = Date.now() + IDLE_STATE_MS; Date.now() < end; await page.waitForTimeout(500))
+          await keepState();
         const baseline = await settledBaseline(shot, (ms) => page.waitForTimeout(ms), exclude);
         const { before, idle, area } = baseline;
         writeFileSync(join(out, 'ingame.png'), before);
@@ -549,6 +571,7 @@ async function runViewport(
           : stick
             ? page.locator('[data-stick="move"]').first()
             : null;
+        await keepState();
         if (input === 'key') await page.keyboard.down(key!);
         else {
           const from = dpad
@@ -582,14 +605,16 @@ async function runViewport(
         // Hold the input as long as the idle wait lasted, so both comparisons span the same time.
         await page.waitForTimeout(input === 'key' ? 800 : 670);
         const moved = await shot();
+        const afterState = await gameState();
         if (input === 'key') await page.keyboard.up(key!);
         else if (touchTarget) await touchTarget.dispatchEvent('pointerup', { pointerId: 1, pointerType: 'touch' });
         else await page.mouse.up();
         writeFileSync(join(out, 'input.png'), moved);
         observation.input = input;
         observation.inputChange = await changedShare(idle, moved, exclude, area);
+        observation.stateChange = afterState ? stateInputChange(idleStates, afterState) : null;
         progress(
-          `${input}: idle ${observation.idleChange.toFixed(3)} (peak ${baseline.idlePeak.toFixed(3)}), input ${observation.inputChange.toFixed(3)}`,
+          `${input}: idle ${observation.idleChange.toFixed(3)} (peak ${baseline.idlePeak.toFixed(3)}), input ${observation.inputChange.toFixed(3)}, state ${JSON.stringify(observation.stateChange ?? null)}`,
         );
       }
     }

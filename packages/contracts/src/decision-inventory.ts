@@ -12,6 +12,34 @@ const DecisionOption = z
     message: 'each option needs exactly one of media or media_needed',
   });
 
+/**
+ * Parts or regions of an approved screen the creator excused from `gm design parity` (#2144), e.g. "use existing blobs
+ * and faces". `quote` is his own words and must appear in the decision's recorded answer; a region is in CSS pixels at
+ * one viewport size.
+ */
+export const ParityException = z
+  .object({
+    screen: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
+    parts: z.array(z.string().trim().min(1)).min(1).optional(),
+    regions: z
+      .array(
+        z
+          .object({
+            size: z.string().regex(/^\d{2,4}x\d{2,4}$/),
+            x: z.number().nonnegative(),
+            y: z.number().nonnegative(),
+            w: z.number().positive(),
+            h: z.number().positive(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .optional(),
+    quote: z.string().trim().min(1),
+  })
+  .strict()
+  .refine((exception) => exception.parts || exception.regions, { message: 'name parts or regions' });
+
 export const CreatorDecision = z
   .object({
     id: z.string().trim().min(1).max(80),
@@ -36,6 +64,8 @@ export const CreatorDecision = z
       .union([z.string().datetime({ offset: true }), z.iso.date()])
       .nullable()
       .default(null),
+    /* Where a chat, ticket or voice answer was said (#2151): a link to the creator's message; `answer` holds their words. */
+    answer_source: z.string().trim().min(1).optional(),
     /* What an approved round left to build on (#1311): files, the generator that made them, and how to reuse them. */
     reuse: z
       .object({
@@ -45,6 +75,7 @@ export const CreatorDecision = z
       })
       .strict()
       .optional(),
+    parity_exception: ParityException.optional(),
   })
   .passthrough()
   .superRefine((entry, ctx) => {
@@ -63,6 +94,15 @@ export const CreatorDecision = z
     const noteOnlyAnswer = entry.status === 'answered' && entry.answer !== null && !optionAnswer;
     if (entry.answer && !optionAnswer && !noteOnlyAnswer)
       ctx.addIssue({ code: 'custom', path: ['answer'], message: 'must match an option label' });
+    if (
+      entry.parity_exception &&
+      (entry.status !== 'answered' || !entry.answer?.includes(entry.parity_exception.quote))
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['parity_exception', 'quote'],
+        message: "a parity exception needs the creator's quote in an answered decision",
+      });
   });
 
 export const DecisionInventory = z.array(CreatorDecision).superRefine((inventory, ctx) => {
@@ -74,6 +114,7 @@ export const DecisionInventory = z.array(CreatorDecision).superRefine((inventory
 });
 
 export type CreatorDecision = z.infer<typeof CreatorDecision>;
+export type ParityException = z.infer<typeof ParityException>;
 export type DecisionInventory = z.infer<typeof DecisionInventory>;
 
 /** Questions in one first-playable plan must have one stable owner. */

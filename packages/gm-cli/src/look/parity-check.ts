@@ -6,6 +6,7 @@ import { PARITY_LIMITS, type ParityReport } from './parity-parts.js';
 import type { Screen } from './screens.js';
 import { cleanHead } from './run-provenance.js';
 import { designFile } from './parity-design.js';
+import { parityExceptions } from './parity-exceptions.js';
 import { rejectSymlinkDirectories } from '../commands/capture/shell.js';
 
 /** The decisions file may live under the ignored review directory, so check its committed bytes explicitly. */
@@ -47,7 +48,11 @@ export async function parityCheck(root: string, game: string, screen: Screen): P
       createHash('sha256')
         .update(readFileSync(resolve(game, path)))
         .digest('hex');
+    /* The report may only mask what the committed inventory excepts now: nothing refused, nothing added or dropped. */
+    const recorded = parityExceptions(root, basename(game), screen.name);
     return (
+      recorded.errors.length === 0 &&
+      JSON.stringify(report.exceptions ?? []) === JSON.stringify(recorded.exceptions) &&
       report.version === 1 &&
       report.game === basename(game) &&
       report.screen === screen.name &&

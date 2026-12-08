@@ -239,7 +239,16 @@ it.each(['/all', '/g/g_helm?mode=edit'])('opens the global menu and bug composer
 });
 
 it('counts a review-only core command on the global menu', () => {
-  workerState.core = [{ source: 'core', decision_id: 'core-one', title: 'Core review', ticket: '901', options: [] }];
+  workerState.core = [
+    {
+      source: 'core',
+      decision_id: 'core-one',
+      title: 'Core review',
+      question: 'Core review?',
+      ticket: '901',
+      options: [],
+    },
+  ];
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter initialEntries={['/all']}>

@@ -27,6 +27,15 @@ function workspace(): string {
   return root;
 }
 
+/** A `gh` that finds no comments on the ticket, so `gm decide`'s relayed-answer check never reads GitHub (#2152). */
+function noComments(root: string): { PATH: string } {
+  const bin = join(root, 'bin');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 0\n');
+  chmodSync(join(bin, 'gh'), 0o755);
+  return { PATH: `${bin}:${process.env.PATH}` };
+}
+
 function commandLine(root: string) {
   const raw = readFileSync(join(root, '.gm', 'outbox', 'command.jsonl'), 'utf8').trim();
   return AgentOutboxLine.parse(JSON.parse(raw));
@@ -653,7 +662,7 @@ describe('gm command request', () => {
         'Easier to read',
         '--json',
       ],
-      { cwd: root },
+      { cwd: root, env: noComments(root) },
     );
 
     expect(result).toMatchObject({ code: 0, err: [] });

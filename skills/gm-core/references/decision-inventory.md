@@ -29,7 +29,9 @@ entries; fix the warnings before relying on the page as a complete inventory.
 | `phase` | The approval rung represented by a `review/decisions.json` screen target or answered ticket decision: `mock`, `prototype`, `build`, or `polish`. Creative prototype PRs require `mock` or later; build PRs require `prototype` or later. |
 | `status` | `open` (not yet asked) → `asked` (a Command is raised) → `answered` (the creator picked) or `defaulted` (the recommendation stands after silence; a later answer still wins). |
 | `answer`, `answered_at` | The picked label plus any note; ISO time or a historical date. `null` until then. |
+| `answer_source` | For a chat, ticket or voice answer: the link to the creator's message; `answer` holds his words. |
 | `reuse` | Optional, once a round is approved: `{paths, generator?, notes?}`, the files and folders it left to build on, the script that made them, and how to extend them. `gm context` points later tickets at them. |
+| `parity_exception` | Optional, only on an `answered` entry whose `answer` holds the creator's own words: `{screen, parts?, regions?, quote}`. `gm design parity` blanks those `data-part` boxes, or `{size: "390x844", x, y, w, h}` regions, on both sides before scoring and prints the id and quote; part positions still must match. `quote` must appear in `answer`, so an agent cannot excuse a gap on its own say. Example: Blobs versus-play keeps the game's blobs and faces in `board-p1`, `board-p2` and `next`. |
 
 ```json
 { "id": "enemies-first-biome", "area": "enemies", "question": "Which enemies in the first biome?",
@@ -73,6 +75,15 @@ used as screen targets or passed to `gm look sheet --target`.
 3. **Answers.** The worker that receives the answer writes `answered`, `answer` and `answered_at` in its next PR, and
    `reuse` when the answer approves work later tickets should extend (`--reuse`, `--generator`, `--reuse-note`). The
    Executor writes `defaulted` when it applies a provisional default.
+4. **Chat answers.** When the creator settles a decision in a game chat, a ticket conversation or a voice reply
+   (#2151, 2026-12-07: an answer left in the transcript was asked again), record it at once:
+   `gm decisions answer <id> [<option>] --quote "<his words>" --source <link to the message> [--at <time said>]`. It
+   writes `answer` (his words, verbatim), `answer_source` and `answered_at`, from `open`, `asked` or `defaulted`; an
+   `answered` entry is refused. Quote only what the creator wrote or said, never a paraphrase or an inferred pick. A
+   chat answer with no inventory entry yet gets its entry added first (as in planning, with `sources` naming the
+   message), then the command above; run `gm decisions check` after the edit.
+5. **Repeated requests.** A creator request for something already ticketed (`gm work search <topic>`) is added as a
+   comment on that ticket, quoting the request with its source; never file a second ticket.
 
 ## Answered is final
 
@@ -81,7 +92,9 @@ he had picked Cluster B and Silencia). Before raising any creator Command, read 
 above) and the ticket's relay comments. An `answered` entry is never asked again unless the creator ticked Re-review.
 `gm decide --decision <id>` and `gm decisions raise` refuse an answered id or the exact same question (`gm decide
 --revisit` is for Re-review only), and `gm decide` warns when its topic matches an answered entry's area; a reworded
-question is caught only by its id, so always pass `--decision`. A proof or rerun round shows the kept
+question is caught only by its id, so always pass `--decision`. The same question is also refused when the creator
+answered it in the app (a Command in `design/decisions.json` with an answered `.gm/inbox/commands/<id>.json`) or the
+relay recorded his pick on the ticket (an `## Answered decision` comment); the refusal quotes the answer and its source. A proof or rerun round shows the kept
 picks as fixed and asks only about new options, saying so in the question.
 
 ## Prototype review

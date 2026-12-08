@@ -26,6 +26,7 @@ import { scoreParityFrame, type ParityReport } from '../../look/parity-parts.js'
 import { image } from '../../look/score.js';
 import { cleanHead } from '../../look/run-provenance.js';
 import { decisionsAtHead } from '../../look/parity-check.js';
+import { exceptionRects, maskImage, parityExceptions } from '../../look/parity-exceptions.js';
 import { buildFingerprint, verifyLocalBuild } from '../../look/parity-build.js';
 import { readEnvFile } from '../publish/index.js';
 import { rejectSymlinkDirectories } from '../capture/shell.js';
@@ -134,6 +135,9 @@ export const command: GmCommand = {
         designServer = await serveDesign(root);
         const design = designUrl(designServer.url, root, source);
         const errors = new Set<string>();
+        const recorded = parityExceptions(root, slug, screen);
+        for (const error of recorded.errors) errors.add(error);
+        for (const { id, quote } of recorded.exceptions) ctx.out(`parity exception ${id}: "${quote}"`);
         let live = '',
           storage: string | undefined;
         let localFingerprint: string | null = null,
@@ -217,7 +221,12 @@ export const command: GmCommand = {
             assets[path] = digest;
           }
           /* Score the game against the design with the host layer hidden on both sides; the sheet shows both whole. */
-          const [a, b] = await Promise.all([image(mock.game), image(actual.game)]);
+          const [designImage, liveImage] = await Promise.all([image(mock.game), image(actual.game)]);
+          /* Kevin's recorded exceptions are blanked on both sides, so they score equal; part boxes still must match. */
+          const masked = exceptionRects(recorded.exceptions, width, height, mock.parts, actual.parts);
+          for (const error of masked.errors) errors.add(error);
+          const a = maskImage(designImage, masked.rects),
+            b = maskImage(liveImage, masked.rects);
           const sheet = `parity-${screen}-${width}x${height}.png`;
           const sheetPath = join(stage, sheet);
           const targetImage = await sharp(target)
@@ -282,7 +291,14 @@ export const command: GmCommand = {
           errors: [...errors],
           frames,
           notDesigned,
-          pass: !changed && assetsVerified && buildVerified && frames.length > 0 && frames.every((frame) => frame.pass),
+          exceptions: recorded.exceptions,
+          pass:
+            !changed &&
+            recorded.errors.length === 0 &&
+            assetsVerified &&
+            buildVerified &&
+            frames.length > 0 &&
+            frames.every((frame) => frame.pass),
         };
         writeFileSync(join(stage, 'parity.json'), JSON.stringify(report, null, 2) + '\n');
         if (requestedOut !== out) {

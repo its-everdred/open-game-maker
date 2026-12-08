@@ -1,4 +1,5 @@
 import { metrics, type Image, type Rect } from './score.js';
+import type { AppliedException } from './parity-exceptions.js';
 
 export const PARITY_LIMITS = { pixels: 2, ssim: 0.99, meanColour: 3 } as const;
 
@@ -37,6 +38,8 @@ export type ParityReport = {
   frames: ParityFrame[];
   /** Requested viewports (`390x844`) the design source does not define: not compared, never a failure. */
   notDesigned?: string[];
+  /** Creator-approved exceptions masked on both sides before scoring, with his quote. */
+  exceptions?: AppliedException[];
   pass: boolean;
 };
 
