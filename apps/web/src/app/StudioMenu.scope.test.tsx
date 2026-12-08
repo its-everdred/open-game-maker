@@ -164,7 +164,9 @@ it("shows only the edited game's work, reviews and badge in its editor", () => {
   expect(within(list).getByText('Helm sky')).toBeTruthy();
   expect(within(list).queryByText('Blobs colours')).toBeNull();
   expect(within(list).queryByText('Review the published blobs build')).toBeNull();
-  const work = within(dialog).getByRole('region', { name: 'Work' });
+  fireEvent.click(screen.getByRole('button', { name: /^Activity/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Build history' }));
+  const work = screen.getByRole('region', { name: 'Activity' });
   expect(within(work).getByText('g_helm build')).toBeTruthy();
   expect(within(work).queryByText('g_blobs build')).toBeNull();
   expect(badge).toBe('1');
@@ -215,10 +217,12 @@ it('includes waiting tickets when their review media has not arrived', () => {
 it('keeps what loaded in the editor menu when a source failed', () => {
   workerState.error = true;
   const { dialog } = openEditor('/g/g_helm?mode=edit');
-  expect(within(within(dialog).getByRole('region', { name: 'Work' })).getByText('g_helm build')).toBeTruthy();
   const review = within(dialog).getByRole('region', { name: 'Reviews' });
   fireEvent.click(within(review).getByRole('button', { name: /Reviews/ }));
   expect(within(screen.getByRole('dialog', { name: 'Reviews' })).getByText('Helm sky')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /^Activity/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Build history' }));
+  expect(within(screen.getByRole('region', { name: 'Activity' })).getByText('g_helm build')).toBeTruthy();
   expect(dialog.textContent).not.toMatch(/fail|error|unavailable/i);
 });
 
@@ -234,7 +238,7 @@ it.each(['/all', '/g/g_helm?mode=edit'])('opens the global menu and bug composer
   );
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
   const menu = screen.getByRole('dialog', { name: 'Menu' });
-  fireEvent.click(within(menu).getByRole('button', { name: path === '/all' ? 'Report a bug' : 'Report a problem' }));
+  fireEvent.click(within(menu).getByRole('button', { name: 'Report a bug' }));
   expect(within(menu).getByRole('textbox', { name: 'What went wrong?' })).toBeTruthy();
 });
 
@@ -349,12 +353,17 @@ it('does not carry acknowledged completions into another game', () => {
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Activity/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Build history' }));
   expect(screen.getByText('Finished helm scene is ready')).toBeVisible();
+  // Back out of the history, then out of the tool, to the menu's root.
+  fireEvent.click(screen.getByRole('button', { name: 'Close activity' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
   fireEvent.click(screen.getByRole('button', { name: 'Switch game' }));
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Activity/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Build history' }));
   expect(screen.queryByText('Finished helm scene is ready')).toBeNull();
 });
 
@@ -400,7 +409,6 @@ it('does not render labels or rows for unavailable game extras', () => {
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
   fireEvent.click(screen.getByRole('button', { name: 'More' }));
   expect(screen.queryByText('room-members')).toBeNull();
 });
@@ -417,7 +425,6 @@ it('closes the global menu when a game extra navigates', () => {
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
   fireEvent.click(screen.getByRole('button', { name: 'More' }));
   fireEvent.click(screen.getByRole('button', { name: 'Open version' }));
   expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();

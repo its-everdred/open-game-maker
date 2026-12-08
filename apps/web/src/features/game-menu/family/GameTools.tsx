@@ -184,10 +184,14 @@ function VersionsTool({ gameId, onNavigate }: { gameId: string; onNavigate?(): v
             ) : null}
           </div>
         ))}
-        {/* Publish and branches stay on the Versions screen. */}
-        <Link className="mf-row" to={`${gamePath}/versions`} onClick={onNavigate}>
+        <Link className="mf-row" to={`${gamePath}/releases?action=publish`} onClick={onNavigate}>
           <span className="mf-grow">Publish</span>
           <Icon name="publish" />
+        </Link>
+        {/* Branches and merges stay on the Versions screen. */}
+        <Link className="mf-row" to={`${gamePath}/versions`} onClick={onNavigate}>
+          <span className="mf-grow">All versions</span>
+          <Icon name="versions" />
         </Link>
       </div>
       {rollback ? (

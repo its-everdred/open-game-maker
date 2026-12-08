@@ -70,7 +70,6 @@ function renderMenu(props: Partial<Parameters<typeof EditMenu>[0]> = {}) {
     signedIn: true,
     signingOut: false,
     actions: [{ id: 'ask-change', label: 'Ask for a change', icon: 'speak', onSelect: ask }],
-    extras: [],
     decisions: [],
     onQuestions: vi.fn(),
     onDecision: vi.fn(),
@@ -147,7 +146,7 @@ describe('edit menu (#1326)', () => {
     const { onClose } = renderMenu();
     fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
     expect(screen.getByRole('heading', { name: 'Versions' })).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Publish' })).toHaveAttribute('href', '/g/g1/versions');
+    expect(screen.getByRole('link', { name: 'Publish' })).toHaveAttribute('href', '/g/g1/releases?action=publish');
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('button', { name: 'Versions' })).toBeVisible();
     expect(onClose).not.toHaveBeenCalled();

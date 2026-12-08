@@ -319,11 +319,6 @@
   margin: 0;
   background: transparent;
 }
-.mf input[type='range']::-webkit-slider-runnable-track {
-  height: 8px;
-  border-radius: 4px;
-  background: linear-gradient(90deg, var(--action-primary) var(--v, 50%), var(--m-track) var(--v, 50%));
-}
 .mf input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 26px;
