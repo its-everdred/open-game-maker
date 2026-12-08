@@ -418,12 +418,6 @@ export function EditMenu({
                 </>
               ) : null}
               {signedIn ? (
-                <Link className="game-menu-mi" to="/settings/credits" onClick={onClose}>
-                  <Icon name="credits" />
-                  Credits
-                </Link>
-              ) : null}
-              {signedIn ? (
                 <button type="button" className="game-menu-mi is-out" disabled={signingOut} onClick={onSignOut}>
                   <Icon name="signOut" />
                   Sign out

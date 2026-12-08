@@ -166,11 +166,34 @@
   color: var(--games-hi);
   text-align: left;
   cursor: pointer;
+  touch-action: pan-y pinch-zoom;
   transition:
     opacity 0.3s var(--games-ease),
     filter 0.3s var(--games-ease),
     box-shadow 0.5s var(--games-ease),
     transform 0.5s var(--games-ease);
+}
+
+/* Ticket 2161: the card leans toward the touch (tilt.ts) and lifts on a deeper shadow. */
+.game-tile.is-tilting {
+  transform: perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+  transition:
+    opacity 0.3s var(--games-ease),
+    filter 0.3s var(--games-ease),
+    box-shadow 0.5s var(--games-ease),
+    transform 0.12s ease-out;
+}
+
+.games-screen .game-tile.is-tilting {
+  box-shadow:
+    0 0 0 0.5px var(--control-outline),
+    0 24px 64px -8px var(--shadow-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-tile.is-tilting {
+    transform: none;
+  }
 }
 
 .game-display-picture {

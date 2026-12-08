@@ -23,6 +23,8 @@ type PauseMenuProps = {
   onVolume(volume: number): void;
   onBug?(): void;
   onSettings(): void;
+  /** Players have no Settings, so the game's credits get their own quiet circle. */
+  onCredits?(): void;
   onEdit?(): void;
   onMore?(): void;
 };
@@ -50,6 +52,7 @@ export function PauseMenu({
   onVolume,
   onBug,
   onSettings,
+  onCredits,
   onEdit,
   onMore,
 }: PauseMenuProps) {
@@ -151,6 +154,11 @@ export function PauseMenu({
             {onBug ? (
               <GlassOrb aria-label={playerOnly ? 'Report a bug' : 'File a bug'} onClick={onBug}>
                 <Icon name="bug" />
+              </GlassOrb>
+            ) : null}
+            {onCredits && playerOnly ? (
+              <GlassOrb aria-label="Credits" onClick={onCredits}>
+                <Icon name="credits" />
               </GlassOrb>
             ) : null}
             {onMore && !playerOnly ? (

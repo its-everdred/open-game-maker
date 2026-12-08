@@ -85,3 +85,13 @@ export function disableBackdropFilter(): void {
     add();
   }).observe(document, { childList: true });
 }
+
+/** The WebGL renderer the check's browser drew with (a software rasterizer on a host without a GPU), or null. */
+export function webglRenderer(): string | null {
+  const gl = document.createElement('canvas').getContext('webgl');
+  if (!gl) return null;
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name: unknown = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return typeof name === 'string' ? name.slice(0, 120) : null;
+}

@@ -27,6 +27,8 @@ export const creditPackSchema = assetCreditSchema.extend({
   license: z.string().trim().min(1),
   private: z.boolean(),
   aiGenerated: z.boolean().optional(),
+  /** Short words for what the pack gave the game ("3D models", "music"), derived from the lock entries it covers. */
+  contributes: z.array(z.string().trim().min(1)).optional(),
 });
 export type CreditPack = z.infer<typeof creditPackSchema>;
 
@@ -51,14 +53,16 @@ export function mergeCreditsDocuments(documents: readonly CreditsDocument[]): Cr
   const packs = new Map<string, CreditPack>();
   for (const pack of documents.flatMap((document) => document.packs)) {
     const previous = packs.get(pack.pack);
-    const { aiGenerated: previousGenerated, ...previousIdentity } = previous ?? {};
-    const { aiGenerated: nextGenerated, ...nextIdentity } = pack;
+    const { aiGenerated: previousGenerated, contributes: previousContributes, ...previousIdentity } = previous ?? {};
+    const { aiGenerated: nextGenerated, contributes: nextContributes, ...nextIdentity } = pack;
     if (previous !== undefined && JSON.stringify(previousIdentity) !== JSON.stringify(nextIdentity)) {
       throw new Error(`asset pack ${pack.pack} has inconsistent credit metadata`);
     }
+    const contributes = [...new Set([...(previousContributes ?? []), ...(nextContributes ?? [])])].sort();
     packs.set(pack.pack, {
       ...pack,
       ...(previousGenerated || nextGenerated ? { aiGenerated: true } : {}),
+      ...(contributes.length > 0 ? { contributes } : {}),
     });
   }
   return {
@@ -69,6 +73,32 @@ export function mergeCreditsDocuments(documents: readonly CreditsDocument[]): Cr
   };
 }
 
+/** What one lock entry gave the game, read from its file type, id, path and pack; undefined for an unknown file type. */
+export function contributionOf(
+  entry: Pick<AssetsLock['assets'][number], 'id' | 'path' | 'meta' | 'credit'>,
+): string | undefined {
+  const text = `${entry.id} ${entry.path} ${entry.credit?.pack ?? ''}`.replace(/([a-z])([A-Z])/g, '$1 $2');
+  const words = new Set(text.toLowerCase().split(/[^a-z0-9]+/));
+  const says = (...options: string[]) => options.some((word) => words.has(word));
+  const extension = /\.([a-z0-9]+)$/.exec(entry.path.toLowerCase())?.[1] ?? '';
+  if (['mp3', 'ogg', 'wav', 'flac', 'm4a', 'aac', 'opus'].includes(extension)) {
+    if (says('voice', 'voices', 'voiceover', 'voiceovers', 'voicelines')) return 'voices';
+    return says('music', 'jingle', 'jingles', 'sting', 'stings', 'song', 'songs', 'soundtrack', 'soundtracks')
+      ? 'music'
+      : 'sound effects';
+  }
+  if (['glb', 'gltf', 'fbx', 'obj', 'vox'].includes(extension)) {
+    if (says('anim', 'anims', 'animation', 'animations')) return 'animations';
+    return entry.meta?.rig !== undefined ? 'characters' : '3D models';
+  }
+  if (['png', 'webp', 'jpg', 'jpeg', 'gif', 'svg', 'avif'].includes(extension)) {
+    if (entry.meta?.sprite !== undefined || says('sprite', 'sprites', 'spritesheet', 'spritesheets')) return 'sprites';
+    return says('vfx', 'particle', 'particles') ? 'effects' : 'art';
+  }
+  if (['ttf', 'otf', 'woff', 'woff2'].includes(extension)) return 'font';
+  return undefined;
+}
+
 /** Collapse a lock to one deterministic row per pack, refusing inconsistent metadata. */
 export function creditsFromLock(lock: Pick<AssetsLock, 'assets'>, code: readonly CodeCredit[] = []): CreditsDocument {
   return mergeCreditsDocuments([
@@ -77,11 +107,13 @@ export function creditsFromLock(lock: Pick<AssetsLock, 'assets'>, code: readonly
       packs: [
         ...lock.assets.map((entry) => {
           if (entry.credit === undefined) throw new Error('asset lock entry is missing credit metadata');
+          const contribution = contributionOf(entry);
           return creditPackSchema.parse({
             ...entry.credit,
             license: entry.license,
             private: entry.rights.audience === 'private',
             ...(entry.meta?.generation?.method === 'ai' ? { aiGenerated: true } : {}),
+            ...(contribution ? { contributes: [contribution] } : {}),
           });
         }),
         ...code.map((item) =>
@@ -93,6 +125,7 @@ export function creditsFromLock(lock: Pick<AssetsLock, 'assets'>, code: readonly
             licenseSource: item.licenseFile,
             source: { label: item.name, url: item.url },
             private: false,
+            contributes: ['code'],
           }),
         ),
       ],

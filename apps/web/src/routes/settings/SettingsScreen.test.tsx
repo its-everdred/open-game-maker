@@ -56,3 +56,14 @@ it('refreshes displayed controls when another tab changes settings', () => {
   fireEvent(window, new StorageEvent('storage', { key: 'ogm.settings' }));
   expect(screen.getByRole('slider', { name: 'Music' })).toHaveValue('0.25');
 });
+
+// Credits belong to each game (its pause menu), so app Settings carries no Credits entry.
+it('has no Credits entry', () => {
+  render(
+    <MemoryRouter initialEntries={['/settings']}>
+      <SettingsScreen />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole('slider', { name: 'Music' })).toBeInTheDocument();
+  expect(screen.queryByText(/credits/i)).toBeNull();
+});
