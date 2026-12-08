@@ -14,7 +14,8 @@ Each `credits.json` row also lists what the pack gave the game (`contributes`: "
 effects", "voices", "sprites", "art", "effects", "font", "characters", "animations", or "code"), derived from the file
 types and paths of the lock entries it covers.
 
-A game's credits are reached from its pause menu: **Settings → Credits** rolls one entry per pack, like a film's
+A game's credits are reached from its pause menu: creators open **Settings → Credits**, and players, who have no
+Settings there, open the quiet **Credits** circle. Either rolls one entry per pack, like a film's
 credits: what it contributed, the pack linked to its source, its author when attribution is required, and its licence.
 A pack derived for the game is named after the packs it came from. This is the same host HUD for 2D and 3D games.
 Game Maker itself has no app-level Credits page; credits belong to each game. Raw files and download actions are
