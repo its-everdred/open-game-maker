@@ -204,6 +204,9 @@ describe('asset credits', () => {
     // Whole words only: a pack named for animated characters still gave models, and a "blasting" sound is no sting.
     expect(contribution('t1:kenney-animated-characters/hero@1', 'hero.glb')).toBe('3D models');
     expect(contribution('t1:sfx/blasting@1', 'blasting.ogg')).toBe('sound effects');
+    expect(contribution('t1:kenney-voiceover-pack/hello@1', 'hello.ogg')).toBe('voices');
+    expect(contribution('t1:pack/Spritesheets/hero@1', 'Spritesheets/hero.png')).toBe('sprites');
+    expect(contribution('t3:game/audio/battle', 'battleMusic.ogg')).toBe('music');
   });
 
   it('unions what a pack contributed across build documents', () => {

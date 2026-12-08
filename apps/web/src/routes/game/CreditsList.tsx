@@ -17,7 +17,7 @@ function creditTitle(pack: CreditPack): string {
     .join(', ');
 }
 
-/** One game's credits, rolled like a film's: what each pack gave, who made it, its licence. */
+/** One game's credits, rolled like a film's: each role once over its packs, who made them, their licences. */
 export function CreditsList({ packs }: { packs: readonly CreditPack[] }) {
   const rows = packs
     .map((pack) => ({ pack, title: creditTitle(pack), role: pack.contributes?.join(' · ') ?? '' }))
@@ -25,9 +25,9 @@ export function CreditsList({ packs }: { packs: readonly CreditPack[] }) {
 
   return (
     <ul className="credits-list">
-      {rows.map(({ pack, title, role }) => (
+      {rows.map(({ pack, title, role }, index) => (
         <li key={pack.pack}>
-          {role ? <span className="credits-role">{role}</span> : null}
+          {role && role !== rows[index - 1]?.role ? <span className="credits-role">{role}</span> : null}
           <h4>
             {pack.source.url ? (
               <a href={pack.source.url} target="_blank" rel="noreferrer">

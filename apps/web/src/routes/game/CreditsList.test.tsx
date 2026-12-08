@@ -60,3 +60,23 @@ it('rolls one credit per pack in the lock with its contribution, link and licenc
   expect(music).toHaveTextContent('LicenseRef-royalty-free');
   expect(music).not.toHaveTextContent('none required');
 });
+
+// Film credits name a role once over everyone in it, rather than repeating it on every line.
+it('names each role once above the packs that share it', () => {
+  const tunes = (pack: string) => ({ ...dungeon, pack, title: pack, source: { label: pack } });
+  render(
+    <CreditsList
+      packs={
+        creditsFromLock({
+          assets: [
+            ...lock.assets,
+            entry('t1:tunes-a/music/a@1', 'a.ogg', 'CC0-1.0', tunes('tunes-a')),
+            entry('t1:tunes-b/music/b@1', 'b.ogg', 'CC0-1.0', tunes('tunes-b')),
+          ],
+        }).packs
+      }
+    />,
+  );
+  expect(screen.getAllByText('music')).toHaveLength(1);
+  expect(screen.getAllByText('3D models')).toHaveLength(1);
+});

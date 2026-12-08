@@ -77,12 +77,13 @@ export function mergeCreditsDocuments(documents: readonly CreditsDocument[]): Cr
 export function contributionOf(
   entry: Pick<AssetsLock['assets'][number], 'id' | 'path' | 'meta' | 'credit'>,
 ): string | undefined {
-  const words = new Set(`${entry.id} ${entry.path} ${entry.credit?.pack ?? ''}`.toLowerCase().split(/[^a-z0-9]+/));
+  const text = `${entry.id} ${entry.path} ${entry.credit?.pack ?? ''}`.replace(/([a-z])([A-Z])/g, '$1 $2');
+  const words = new Set(text.toLowerCase().split(/[^a-z0-9]+/));
   const says = (...options: string[]) => options.some((word) => words.has(word));
   const extension = /\.([a-z0-9]+)$/.exec(entry.path.toLowerCase())?.[1] ?? '';
   if (['mp3', 'ogg', 'wav', 'flac', 'm4a', 'aac', 'opus'].includes(extension)) {
-    if (says('voice', 'voices')) return 'voices';
-    return says('music', 'jingle', 'jingles', 'sting', 'stings', 'song', 'songs', 'soundtrack')
+    if (says('voice', 'voices', 'voiceover', 'voiceovers', 'voicelines')) return 'voices';
+    return says('music', 'jingle', 'jingles', 'sting', 'stings', 'song', 'songs', 'soundtrack', 'soundtracks')
       ? 'music'
       : 'sound effects';
   }
@@ -91,7 +92,7 @@ export function contributionOf(
     return entry.meta?.rig !== undefined ? 'characters' : '3D models';
   }
   if (['png', 'webp', 'jpg', 'jpeg', 'gif', 'svg', 'avif'].includes(extension)) {
-    if (entry.meta?.sprite !== undefined || says('sprite', 'sprites')) return 'sprites';
+    if (entry.meta?.sprite !== undefined || says('sprite', 'sprites', 'spritesheet', 'spritesheets')) return 'sprites';
     return says('vfx', 'particle', 'particles') ? 'effects' : 'art';
   }
   if (['ttf', 'otf', 'woff', 'woff2'].includes(extension)) return 'font';
