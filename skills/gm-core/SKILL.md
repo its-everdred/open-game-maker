@@ -12,18 +12,18 @@ Keep the subject in the centre 70%, leave room for the centred shell logo, and k
 Before coding, write a five-line plan and a short list titled "defaults I'd reach for." Drop each default or justify it against the scope. Templates are scaffolds, not game designs: do not inherit a theme, entity, HUD, name, or mechanic.
 Play spends no paid API unless `gm policy` says an admin turned it on (default off): bake LLM, voice and media at build time; never put a provider key in the game. Publishing refuses both.
 
+## Context docs
+Skills are general; each game, pack and tool has a context doc. Read every one your ticket touches (its `Context:` line)
+before work, append dated learnings before the PR, and give every ticket you file a `Context:` line: [context-docs.md](references/context-docs.md).
+
 ## Keep the layers honest
 Pack facts go on asset cards or in the set adapter, never in the game. Call adapters for rendering, collision, and maps; keep gameplay in `src/features/`. If the second game on the same set would copy a rule unchanged, note it under `## Promote` for L2. If the second set or dimension reuses adapter code unchanged, propose L1. Until that evidence exists, write the rule once in L3 before promoting it. Pattern cards stay copyable guidance; an ejected adapter becomes game-owned L3 until its package can serve the game again.
 
 ## Choose assets before making them
 Start from approved work: `gm context` lists what this game's earlier tickets got approved (kits, biomes, ground maps, generators); it is inlined below as **Build on this approved work** when it found any. Reuse or extend it, never rebuild it, and say in the workpad what you reused or why none applied. Then use this order and say when you move down a tier:
-
-1. Installed packs: search, inspect, and make a labelled lineup before choosing.
-2. Mirrors: search tier 2 when the installed set has no fit.
-3. Variants: clone a selected source and register the derived asset; never edit an original.
-4. Made from scratch: only when the first three tiers cannot satisfy the scope.
-
-Keep one style family per game. Use `gm assets sheet` for visual choices and record why the chosen items fit.
+(1) installed packs: search, inspect, and make a labelled lineup before choosing; (2) mirrors, when the installed set
+has no fit; (3) variants: clone a selected source and register the derived asset, never edit an original; (4) made from
+scratch, only when the first three cannot satisfy the scope. Keep one style family per game. Use `gm assets sheet` for visual choices and record why the chosen items fit.
 
 **Never re-offer a rejected option.** `design/feedback.json` is the creator's rejection ledger and each entry's rule holds: run `gm options check` before the creator sees options; record a new rejection with `gm options reject`. Give
 each option its provenance (`gm decide … --provenance <id>=@<file>.json`): the check reads its packs, assets, generator
@@ -37,27 +37,17 @@ creator's choice; a choice shown with stand-ins is not a choice.
 DOM/CSS UI: in a game, `gm-ui-hud`; OGM app chrome, `gm-glass` (approved UI: `prototypes/ogm-glass/`); both load [impeccable](../vendor/impeccable/impeccable/SKILL.md), whose worker environment is set in `gm-build`.
 
 ## Product guardrails
-One line each; the owning skill holds the detail.
-- Build generic in core, games supply data: every Game Maker surface (editor, builds, review) works for every game at every stage (Kevin, 2026-11-11). Packs never prescribe gameplay.
-- Stylized 2D and low-poly 3D, never photoreal; live games are TypeScript web (Three.js 3D, Phaser 4 2D), never Unity, Unreal or Godot at runtime (spec v0.4, v0.5).
-- Never build sexual content, gore, real-person content, open stranger chat, or anything that collects personal information (spec v0.4). For a disallowed request, say plainly it won't be done and offer an acceptable alternative.
-- Preserve the creator's idea: guidance helps them choose and never imposes a uniform game (spec v0.4).
-- A green build is a draft: never auto-publish; changelogs come from real change summaries (spec v0.4).
-- When a request won't fit the remaining Energy, say so and offer to trim, split or queue it (`gm decide`), never cut silently.
-- When the creator names a quality problem, fix the capability (technique, check), never ban the activity (Kevin, 2026-11-10).
-- Agents never invite players or grant access, and never build an agent-side invite command: the creator sends invites.
+Generic core, games supply data; stylised web games; no disallowed content; never auto-publish; never cut scope silently; agents never invite: [guardrails.md](references/guardrails.md).
 
 ## Build loop
 Before building any core or game ticket, run `gm work search <ticket topic>` from the relevant repository. Read matching tickets, open/recent PRs and tracked package, service, and skill paths. Reuse or extend a fit, and record why none apply in the workpad. If no Aiur feature matches, use ticket and path matches too; do not treat that as an empty result.<br>
-**Ask, don't assume; never wait.** Product choices are raised non-blocking while the recommendation ships; engineering is decided, never asked. Before deciding anything a player would notice, ask with `gm decide`: a 2-5 word `--topic`, options showing the thing itself (`--media`, `--audio`, or `--playable` with `--preview`), and `--recommend` with a `--reason`; related questions share a topic, `--decision <id>` names the inventory entry it asks, and `design/decisions.json` and answered inventory entries refuse repeats unless reopened with `--revisit`. Engineering and operations questions never go to the creator: decide or tell the Executor. **You think of the decisions; the creator makes them:** `docs/<slug>/decisions.json` lists every product decision and tickets name ids under `## Creator decisions` (`references/decision-inventory.md`). When a round is due, what it shows, how to post it (`gm decisions raise`, `gm review post`), why it never blocks and what each verdict does: `gm-design-review`, loaded on every game ticket.
+**Ask, don't assume.** Never wait: product choices are raised non-blocking while the recommendation ships; engineering is decided, never asked. Before deciding anything a player would notice, ask with `gm decide`: a 2-5 word `--topic`, options showing the thing itself (`--media`, `--audio`, or `--playable` with `--preview`), and `--recommend` with a `--reason`; related questions share a topic, `--decision <id>` names the inventory entry it asks, and `design/decisions.json` and answered inventory entries refuse repeats unless reopened with `--revisit`. Engineering and operations questions never go to the creator: decide or tell the Executor. **You think of the decisions; the creator makes them:** `docs/<slug>/decisions.json` lists every product decision and tickets name ids under `## Creator decisions` (`references/decision-inventory.md`). When a round is due, what it shows, how to post it (`gm decisions raise`, `gm review post`), why it never blocks and what each verdict does: `gm-design-review`, loaded on every game ticket.
 A playable build that changes what the creator can do or see is delivered only with its prototype review (`gm-design-review`). Build the choice. After every `gm run`, send exactly one still or clip with `gm chat post`, unasked. Done means the change works in the running product, meets the request and approved design, passes regression checks, and has evidence attached. Run
 `gm check`, `gm test`, and `gm run` and answer the PR checklist from the evidence sheet; look first. A failed verification returns the ticket to implementation.
 
 ## Energy
-Run `gm energy` at the start. `save` means a cheaper model, lower effort, and optional work deferred. `best` means the
-strongest model and effort. `balanced` is in between. When Energy is `limited` or `critical`, propose any scope cut as a
-`gm decide` question; never cut scope silently. The preference never lowers a quality gate. When Energy is `unknown` or
-`gm energy` fails, work as `balanced`.
+Run `gm energy` at the start: `save` = cheaper model, optional work deferred; `best` = strongest; else `balanced` (also
+when it fails). When `limited` or `critical`, propose any scope cut as a `gm decide` question; never lower a gate.
 ## Activity markers
 Wrap long work in the Agent Workpad with `<!-- gm-activity: <activity> start -->` and `<!-- gm-activity: <activity> end -->`.
 Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animation_and_vfx`, `audio`, `ui_and_hud`, `playtesting_and_verification`, `deploy_and_release`, `writing`.
@@ -67,12 +57,9 @@ Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animat
 - `gm assets sheet` makes the labelled lineup; `gm assets use|vendor|register|variant|list|unused|why` records choices and derivatives; `gm assets validate` runs the Khronos glTF validator on a model; record an asset with `gm assets use` as soon as the code names it (the build fails on an unlisted id).
 - `gm-map-inspiration` owns agent-only map choice; `gm maps search|info` supplies layout facts and graphs. Edit a shared scene with `gm scene pull <game> <scene>`, change `doc` in the copy it writes under `.gm/scenes/`, then `gm scene push`; a refused push lists what the creator owns: pull again and build around it.
 - `gm check`, `gm test`, and `gm run` are the definition-of-done gates; `gm shot` captures evidence; `gm perf` checks frame and resource budgets.
-- `gm docs pattern` retrieves a mechanic card without loading a whole reference game.
-- `gm chat post` sends the current still or clip to the build chat.
-- `gm decide` asks; `gm command wait` waits, or park on it; a `gm-decision-answer` comment answers. `gm ask` queues words.
-- `gm changes` summarizes the current game-repo diff; `gm context [ticket]` lists the game's approved work to build on.
+- `gm docs pattern` retrieves a mechanic card without loading a whole reference game; `gm chat post` sends the current still or clip to the build chat.
+- `gm decide` asks; `gm command wait` waits, or park on it; a `gm-decision-answer` comment answers. `gm ask` queues words. `gm changes` summarizes the game-repo diff; `gm context [ticket]` lists approved work to build on.
 - `gm preview [--ticket <number>] [--branch <id>]` builds this workspace for creator review without changing the live release; the verdict returns to the ticket. The game branch defaults to `main`. `gm publish` (operator, on the host) builds a registered game at its repository's remote main and publishes it.
-- `gm energy` shows the instance's Energy and the creator's Save/Balanced/Best preference.
 
 ## Other tools
 Every skill links here and to the index below; `gm help <command>` prints flags. **Packs and catalogue:** `gm assets search`, `gm packs`, `gm maps search`, `<app-host>/catalogue?kind=<kind>&q=<words>`. **Generation:** images only via gm-image-mock's broker (`scripts/request-mock.py`); sprites via gm-sprite-forge and the agent-sprite-forge skills it names (generate2dsprite, video2dsprite, codeart2d); voice gm-voiceover; video gm-video. **Checks:** `gm check`, `gm test`, `gm run`, `gm shot`, `gm look`, `gm verify`, `gm qa`, `gm perf`, `gm trailer`, `gm live-build`, `gm review post`. **Skill scripts:** `skills/<skill>/scripts/`. **References:** `vendor/threejs`, `vendor/phaser`, `vendor/gamedev`, `vendor/impeccable/impeccable`, `vendor/frontend-design` (each role's picks: `references/roles.md`). **Host-only steps** (PC studio renders, local CI, publishing, blob registration): write `Executor:` in the workpad with the staged files.
@@ -82,13 +69,14 @@ Every skill links here and to the index below; `gm help <command>` prints flags.
 |---|---|
 | gm-new-game | Entry skill of the New Game chat agent: the design conversation, first decisions, scope; routes to the rest. |
 | gm-editor | Entry skill of the editor chat and voice-edit agent: classify one creator request in an existing game and route it. |
+| gm-research | Before scoping a new game, system, setting or redesign, or researching a ticket before building: finding and studying successful games in the genre, OGM inputs, where findings go (wraps research-spike). |
 | gm-core | Starting or resuming any Game Maker build. Your `role:*` labels inlined the rest (`references/roles.md`); this table is the one index of every skill: open any row when its step comes up, or find more with `gm skills search <words>`, `gm skills show <name>`. |
 | gm-assets | Selecting and recording assets for a game or scene. |
 | gm-asset-showcase | Building or verifying a pre-rendered asset-set showcase for the style picker or a review reel. |
 | gm-map-inspiration | Building the first map, a level, dungeon, world layout, or terrain: search the map library first. |
 | gm-level-design | Designing, dressing, lighting or checking any setting, map, level, dungeon, town or arena (layout check, natural dressing). |
 | gm-asset-variants | Recolouring a model, attaching a prop to a rig joint, or making any variant of a library asset. |
-| gm-sprite-forge | `lane:clone`, SmallScaleInt-matching sprites, 3D-to-2D sheets, hero base bodies and gear layers. |
+| gm-sprite-forge | `lane:clone`, sprites that must match a pack exactly, 3D-to-2D sheets, base bodies and gear layers. |
 | gm-sprite-animation | Any 2D sprite or animation: frame counts and timing, attacks and hit reactions on sprites, pixel standards, sheet export. |
 | gm-pixel-art | Pixel-art craft for any pixel scene, setting, screen or sprite: laws, plan and frame spec, light, ramps, depth planes, motion, look rounds. |
 | gm-trailer | Making or refreshing a game's gameplay trailer: inventory, shot list on the music, capture, self-check. |
@@ -124,7 +112,7 @@ Every skill links here and to the index below; `gm help <command>` prints flags.
 | gm-new-game-plan | Executor (and tester-planner workers): the new-game pipeline after the conversation; turning a spec into a prototype ladder of staged tickets and one Build Order; ticket filing labels. |
 | gm-editor-tuning | The code contract for `src/tunables.ts` and editor panels: exposing safe creator-tunable values. |
 | gm-repair | Repairing a failed build or verification gate. |
-| gm-set-<set> | Using a set's adapter named by `gm.lock.json`. |
+| gm-set-<set> | Using a set's adapter named by `gm.lock.json`; its pack doc holds the learnings. |
 | gm-pack-adapter | Changing shared pack code or proposing a promotion. |
 | vendor/phaser, vendor/threejs, vendor/gamedev | Engine or game-development reference; load only the capability needed; `.claude/skills/gm-core/references/roles.md` lists each role's picks. |
 

@@ -9,8 +9,8 @@ The format is fixed elsewhere: one `public/media/trailer-landscape.mp4`, 16:9 at
 (no menus, title or end cards), H.264 Main 4.1, AAC, faststart, with its frame record
 ([gm-new-game-plan/references/game-media.md](../gm-new-game-plan/references/game-media.md); `gm trailer --check`
 enforces it). This skill is what makes it worth watching. A trailer that passes the format gate can still be flat:
-four long snippets, no hook, menus-length pauses, cuts that ignore the music and half the game missing (Blobs round
-3: four shots averaging 3.5 s, "left out" list longer than the shot list). Craft and examples:
+four long snippets, no hook, menus-length pauses, cuts that ignore the music and half the game missing (one rejected
+round: four shots averaging 3.5 s, "left out" list longer than the shot list). Craft and examples:
 [`references/direction.md`](references/direction.md); the cut list format: [`references/cut-list.md`](references/cut-list.md).
 
 ## Steps

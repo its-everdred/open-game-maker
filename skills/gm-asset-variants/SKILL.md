@@ -37,8 +37,8 @@ order: try installed packs and mirrors first, then vary a selected source before
    | 2D sprite palette | `generate2dsprite`'s `palette_tool.py variants` on a copy, then register it with `--from` | enemy families, team colours |
 
 4. **Make one variant per command.** `gm assets variant` clones the locked glb, multiplies each named material's base
-   colour by the sRGB hex (`*` means every material), parents each prop at a rig joint (KayKit hands are
-   `handslot.r` and `handslot.l`) or at an attach slot the card lists, and registers the result as
+   colour by the sRGB hex (`*` means every material), parents each prop at a rig joint (the pack doc names
+   its hand joints) or at an attach slot the card lists, and registers the result as
    `t3:<game>/model/variants/<slug>`. An unknown material, slot or joint is refused with the list of names the model has.
 5. **Keep the set one world.** Write the set's style once (era, palette, materials, wear, level of detail) and judge
    every variant against those words, not against the model it started from. When two candidates could serve, put

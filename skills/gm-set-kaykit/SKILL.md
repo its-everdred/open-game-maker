@@ -9,6 +9,9 @@ Confirm `gm.lock.json` has `set: "kaykit"`. Use `gm assets search --set kaykit`,
 `gm assets info`, compare candidates with `gm assets sheet`, and fetch focused guidance with
 `gm docs pattern <topic>`.
 
+Read the pack doc first and add what you learn to it (gm-core, Context docs): Open-Games `docs/packs/kaykit.md` holds
+the measured style, gotchas and learnings; this skill holds only the adapter route.
+
 Characters are the KayKit rigged models (`createRiggedCharacter`), never capsule or box figures. If no KayKit card loads,
 stop and raise it (gm-core, "A pack you cannot reach is a blocker").
 

@@ -73,11 +73,11 @@ Put this in the workpad and attach it to the round (the clip and stills it cites
 
 ```md
 ## Playtest <short sha> scenario=<name> seed=<n>
-Modes: blobs pass, blocks pass, both FAIL (stuck after garbage drop: shots/playtest/both-phone-12s.png)
+Modes: solo pass, versus pass, co-op FAIL (stuck after a drop: shots/playtest/coop-phone-12s.png)
 First 30 s: acted at 4 s without text; first death unclear (no source indicator)
 Feel: 11 pass, 2 fail (heavy hit has no hit-stop; no pickup pitch rise), 4 unchecked, 6 n/a
 Frames: load 2.8 s; pacing unchecked
-Worst defect: stuck state in Both after a garbage drop
+Worst defect: stuck state in co-op after a drop
 ```
 
 ## Fix order

@@ -33,15 +33,14 @@ cannot see. Add each new verdict there as a label; never re-ask a slot his game 
   step), never download in a ticket.
 
 Call `GmAudio.preload(ids)` for assets needed before play begins. Plan the cue list before coding: one row per game event
-with its layers, bus, level, variation and cooldown, written to the game's audio design data (Blobs:
-`games/blobs/src/data/audio-design.ts` in open-games), so levels tune without touching code.
+with its layers, bus, level, variation and cooldown, written to the game's audio design data (for example `src/data/audio-design.ts`), so levels tune without touching code.
 
 ## 2. One graph, four buses
 
 Create one audio instance with `sdk.audio.createAudio({ rng })` from `@gm/sdk/audio`, in one file (an audio
 director the rest of the game calls with events). Pass a presentation RNG seeded from the game seed, never the
 simulation's stream: cue variation must not move gameplay state, and a test must show the same checksums with audio
-muted and on (Blobs `tests/audio/boundary.test.ts`). Never construct another AudioContext, use engine audio managers,
+muted and on (an audio boundary test). Never construct another AudioContext, use engine audio managers,
 or route around the SDK. Keep music, SFX, narration, AI conversation and recorded player voice separate in design, data
 and privacy (spec v0.4). Route every cue through the `BusName` set `music|sfx|amb|voice`; defaults and the level
 table are in [mix-levels.md](references/mix-levels.md). Apply host mute and volume with `GmAudio.applySettings()`.

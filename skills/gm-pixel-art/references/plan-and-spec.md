@@ -50,8 +50,8 @@ side, matte, takes haze, still" can be built at any size. "Mountains" can't be b
 ## Choosing the frame
 
 1. Take the aspect from the deliverable: the phone in portrait and landscape, tablet, desktop (phone first).
-2. When the game's pack sets the grid, use it: SSI 64 px character cells, HD cells, a 128×64 tile diamond
-   ([smallscaleint-style.md](../../gm-sprite-forge/references/smallscaleint-style.md)).
+2. When the game's pack sets the grid, use it: its character cells and tile size, from the pack doc
+   (Open-Games `docs/packs/<pack>.md`).
 3. Otherwise find the smallest thing that must read and its pixel floor: a pattern cell, ridge or facet 3 px; a
    part of a recurring object 3 px; a joint or an eye 1 px; text its font's height; a figure that acts about 14 px;
    a game hero about 24 px.

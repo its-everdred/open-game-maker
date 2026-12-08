@@ -17,7 +17,7 @@ sees choices).
 The set id; the catalog card index (`cards.index.json`); the style family; the asset-library root; a scratch project
 directory and an authorized media destination; the matching store thumbnail or official pack screenshot per region.
 Read [planning.md](references/planning.md) while planning, [sequence.md](references/sequence.md) while writing JSON,
-and [smallscaleint-example.md](references/smallscaleint-example.md) for the known-good timing and composition. The
+and [showcase-lessons.md](references/showcase-lessons.md) for the known-good timing and composition. The
 LimeZu Modern project in [examples/limezu-modern](references/examples/limezu-modern/) is the runnable v1 example.
 
 A 3D pack set gets no walking hero unless the pack has characters: show camera fly-throughs of its demo scenes and one

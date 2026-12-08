@@ -38,9 +38,9 @@ Samples go through the media broker, the same route as image mocks:
 
 ## Writing lines
 
-- Announcer and barks: 1–4 words, under 1.5 s spoken; Blobs caps a line at 2 s. Four to six variants per trigger so a
+- Announcer and barks: 1–4 words, under 1.5 s spoken, capped near 2 s. Four to six variants per trigger so a
   repeat is rare.
-- Cooldowns stop chatter: per character about 4 s, per trigger about 8 s (Blobs: 240 and 480 ticks at 60 Hz); at most
+- Cooldowns stop chatter: per character about 4 s, per trigger about 8 s; at most
   one line at a time, a new line only interrupts for a higher priority (win, boss, death).
 - Only the local player's character speaks aloud in multiplayer by default; others are captions.
 - Duck music under every line (`gm-audio`, mix-levels: -6 dB, 150 ms down, 400–600 ms back) for exactly the clip's

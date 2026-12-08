@@ -92,7 +92,8 @@ or revising tickets so the answer changes the plan.
    creator decides. Silence is not approval. For feel, supply playable slices (`gm decide --playable
    <id>=<scenario query> --preview <id>=<captured PNG> --choice-kind gameplay`); incorporate later answers on the same ticket.
    Before queueing tickets, render and validate `docs/<slug>/decisions.json` with `gm decisions render` and
-   `gm decisions check --game <slug>`. Every ticket body must list its IDs under `## Creator decisions`; verify the
+   `gm decisions check --game <slug>`. Every ticket body must list its IDs under `## Creator decisions` and carry a `Context:` line
+   (gm-core, Context docs; create `docs/<slug>/CONTEXT.md` with the game's first plan); verify the
    tickets with `gm plan check --tickets <issues.json> --game <slug>`.
 8. **Decision inventory (required).** The scope job has already committed an initial inventory before the New Game
    Finish action. Before queueing any ticket, merge into `docs/<slug>/decisions.json` and its

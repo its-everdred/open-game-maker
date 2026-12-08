@@ -57,8 +57,7 @@ features, and grid. If the exact set has no row, use the selected style family's
 the inspiration source's art and do not ask the creator to pick a different tileset. Escalate an unreachable required
 set to the Executor as an asset blocker.
 
-Use the set adapter for tiles, props, collision, terrain, and dimensions (for SmallScaleInt, `TerrainMap` ground and
-the assemblers; see `gm-set-smallscaleint`). A layout from a tabletop dungeon may become a 3D dungeon, a platform route,
+Use the set adapter for tiles, props, collision, terrain, and dimensions (its set skill and pack doc). A layout from a tabletop dungeon may become a 3D dungeon, a platform route,
 or a top-down room graph; only its abstract spatial relationships carry over. Ground, dressing, boundaries and stones
 follow the [natural environments](https://github.com/its-everdred/open-game-maker/blob/main/preferences/natural-environments.json)
 preference as written out in `gm-level-design` (references/dressing.md).

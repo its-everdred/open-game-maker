@@ -22,7 +22,7 @@ into each game daemon's config, and `gm plan check` refuses a ticket whose roles
 | `role:vfx` | effects, shaders, post-processing, frame rate and quality tiers | gm-core, gm-vfx, gm-performance, gm-verify |
 | `role:qa` | playtests, journeys and verification | gm-core, gm-qa, gm-verify, gm-playtest |
 | `role:multiplayer` | rooms, shared state and netcode | gm-core, gm-multiplayer-ready, gm-qa |
-| `role:game-design` | scope, flow, plans and creator options | gm-core, gm-new-game-design, gm-new-game-plan, gm-image-mock, gm-scope-options |
+| `role:game-design` | scope, flow, plans and creator options | gm-core, gm-research, gm-new-game-design, gm-new-game-plan, gm-image-mock, gm-scope-options |
 | `role:assets` | pack adapters, variants and showcases | gm-core, gm-verify, gm-asset-variants, gm-pack-adapter, gm-asset-showcase, gm-dream-loop |
 
 Every role set starts with gm-core: its [Load when… index](../SKILL.md#load-when) lists every other skill and its
@@ -33,6 +33,10 @@ Every role set starts with gm-core: its [Load when… index](../SKILL.md#load-wh
 `game:<slug>` maps to `gm-core`, `gm-design-review` (any game ticket can owe the creator a round) and the set skill
 `gm-set-<set>`, where `<set>` is the `set` in `games/<slug>/gm.lock.json` (a game with no set gets no set skill). It
 carries game-wide context only; the work skills come from the roles.
+
+Skills stay general. What one game, pack or tool has taught us is in its context doc (Open-Games
+`docs/<slug>/CONTEXT.md`, `docs/packs/<pack>.md`; core `docs/tools/<tool>.md`), named on the ticket's `Context:` line
+and read before work (gm-core, Context docs). The set skill is only the adapter route; its pack doc holds the learnings.
 
 ## Recommended vendored skills
 

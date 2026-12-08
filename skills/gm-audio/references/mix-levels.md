@@ -44,7 +44,7 @@ trailer capture refuses any other automation or a future start time.
 
 | Trigger | Music target | Down | Back | Why |
 |---|---|---|---|---|
-| Voice or announcer line | × 0.5 (-6 dB) | 150 ms | 400–600 ms | intelligibility; Blobs ships these values |
+| Voice or announcer line | × 0.5 (-6 dB) | 150 ms | 400–600 ms | intelligibility |
 | Heavy hit, finisher, wind-up | × 0.7 (-3 dB) | 30 ms | 250–400 ms | makes room for the low layer; see feedback-recipes.md |
 | Stinger | × 0.5 (-6 dB) | 50 ms | stinger length + 300 ms | the stinger replaces the bed |
 | Low health | × 0.5 | 400 ms | 800 ms after recovery | the heartbeat takes the space |

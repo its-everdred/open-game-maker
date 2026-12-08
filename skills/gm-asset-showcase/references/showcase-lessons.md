@@ -1,6 +1,7 @@
-# SmallScaleInt worked example
+# Showcase lessons
 
-SmallScaleInt v6 established the continuous showcase grammar and its repair established the preservation gates:
+These came from the first set showcased (an isometric 8-direction pixel set, v1–v6); the relationships carry to any
+set, the numbers do not. Its v6 established the continuous showcase grammar and its repair established the preservation gates:
 
 - eight accepted story stops in one compact cyclic world;
 - a square camera following one hero at one slower projected-pixel walk speed, with every interval within 2%;
@@ -14,7 +15,7 @@ SmallScaleInt v6 established the continuous showcase grammar and its repair esta
   text-free 1 fps timeline for visual QA.
 
 The useful lesson is the relationship between those choices, not the numbers themselves. Measure the new set's walk
-cycle, direction order, cells, and scale from its cards. Keep one shared sheet tempo, but do not force SmallScaleInt's
+cycle, direction order, cells, and scale from its cards. Keep one shared sheet tempo, but do not force one set's
 source cadence onto a four-direction or three-frame set.
 
 Earlier versions caught defects worth preserving as checks: accidental duplicate placements (while intentional source

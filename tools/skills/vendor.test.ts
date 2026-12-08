@@ -18,6 +18,7 @@ const SETS = {
   'frontend-design': 'Apache-2.0',
   impeccable: 'Apache-2.0',
   'ce-design-iterator': 'MIT',
+  everdred: 'MIT',
 } as const;
 /** Tool sets ship the scripts their gm wrappers run; the engine sets stay text only. */
 const TOOL_SETS = ['sprite-forge', 'video-to-game', 'sprite-stacking', 'impeccable', 'anymachine', 'anykit'];
@@ -61,7 +62,7 @@ describe('vendored skill sets', () => {
   it('holds the expected skills per set', () => {
     const count = (set: string) =>
       skillFiles.filter((f) => rel(f).startsWith(`${set}/`) && f.endsWith('/SKILL.md')).length;
-    expect(Object.keys(SETS).map(count)).toEqual([1, 1, 28, 11, 17, 5, 0, 1, 1, 1, 1]);
+    expect(Object.keys(SETS).map(count)).toEqual([1, 1, 28, 11, 17, 5, 0, 1, 1, 1, 1, 2]);
     expect(existsSync(join(vendor, 'threejs/threejs-react-three-fiber'))).toBe(false);
   });
 
@@ -111,6 +112,7 @@ describe('vendored skill sets', () => {
       'apekshik/anymachine',
       'danielwh2/sprite-stacking',
       'gamedev-skills/awesome-gamedev-agent-skills',
+      'its-everdred/skills',
       'lovisdotio/video-to-game',
       'pbakaus/impeccable',
       'phaserjs/phaser',
@@ -131,6 +133,8 @@ describe('vendored skills loaded by name', () => {
   it.each([
     ['frontend-design', 'frontend-design/frontend-design'],
     ['ce-design-iterator', 'ce-design-iterator/ce-design-iterator'],
+    ['research-spike', 'everdred/research-spike'],
+    ['build-order', 'everdred/build-order'],
   ])('links skills/%s to its vendored copy', (name, target) => {
     const link = join(vendor, '..', name);
     expect(lstatSync(link).isSymbolicLink(), name).toBe(true);

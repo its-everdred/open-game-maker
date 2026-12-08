@@ -9,6 +9,9 @@ Confirm `gm.lock.json` has `set: "limezu-modern"`. Use `gm assets search --set l
 tile facts with `gm assets info`, compare candidates with `gm assets sheet`, and fetch one focused pattern with
 `gm docs pattern <topic>`.
 
+Read the pack doc first and add what you learn to it (gm-core, Context docs): Open-Games `docs/packs/limezu-modern.md` holds
+the measured style, gotchas and learnings; this skill holds only the adapter route.
+
 ## Adapter exports
 
 | Export | Use |

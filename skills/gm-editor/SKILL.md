@@ -13,7 +13,8 @@ creator round), `gm-verify` (before showing anything), `gm-playtest` (before any
 ## Recover the source of truth
 
 Read the ticket, the Agent Workpad, `gm.lock.json` (template, family, set, point of view), the game's
-`docs/<slug>/decisions.json`, and `gm context` (approved work to build on) before proposing anything. The creator's
+`docs/<slug>/decisions.json`, `gm context` (approved work to build on) and the game's, packs' and tools' context docs
+(gm-core, Context docs; the ticket's `Context:` line) before proposing anything. The creator's
 own words are the quality bar: never replace a specific request with a generic interpretation. Run
 `gm prefs list --scope game:<slug>` and cite entries by id.
 

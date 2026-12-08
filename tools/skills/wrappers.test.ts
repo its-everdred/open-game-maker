@@ -23,15 +23,21 @@ describe('gm wrappers of the vendored tool sets', () => {
     expect(existsSync(join(skills, 'vendor/sprite-forge/generate2dsprite/scripts/palette_tool.py'))).toBe(true);
     /* Newest creator rule wins (Kevin 2026-11-10 generation authorised; 2026-11-24 broker rights check): images come
        only through the broker, which checks references and rights; nothing generates video or spends. */
-    expect(variants).toContain('generate without asking the Executor');
-    expect(variants).toContain("Images come only from gm-image-mock's `request-mock.py`");
+    /* One home for the generation rules (skill consolidation 2026-12-08): gm-image-mock owns them and
+       gm-asset-variants points there, so the two can never disagree. */
     expect(variants).toContain(
-      'never `route_media.py` or `master_still.py generate|edit`, never a provider key, fal or Grok route, and never spend',
+      'are owned by `gm-image-mock` (Generation); they win over the vendored Sprite Forge text',
     );
-    expect(variants).toContain("only when the pack's rights include `style-reference`");
-    expect(variants).toContain('never run `route_media.py video` or `sprite_set.py run`');
+    const mock = text('gm-image-mock');
+    expect(mock).toContain('any installed generation skill may run without asking');
+    expect(mock).toContain('Never add or ask for a provider key (it counts as consent to spend)');
+    expect(variants).toContain('never `route_media.py`');
+    expect(mock).toContain(
+      '**Paid packs leave the host only as broker references** whose rights include `style-reference`',
+    );
+    expect(variants).toContain('`master_still.py generate|edit` or `sprite_set.py run`. Video is never generated');
     expect(variants).toContain(
-      'On a clip the creator supplies, `video2dsprite` runs its one-clip pipeline without step 3 (Generate)',
+      'on a clip the creator supplies, `video2dsprite` runs its one-clip pipeline without step 3 (Generate)',
     );
     expect(variants).toContain("a configured key is the owner's consent");
   });
@@ -66,7 +72,7 @@ describe('gm wrappers of the vendored tool sets', () => {
       expect(existsSync(join(skills, 'vendor/video-to-game/scripts', script)), script).toBe(true);
     }
     expect(mock).toContain('the creator supplies the clip; never generate, download or ask a model for one');
-    expect(mock).toContain('No fal and no provider key: never add or ask for one.');
+    expect(mock).toContain('**No keys, no spend, no fal for workers.**');
     expect(mock).toContain("Upstream's fal generation is not vendored");
   });
 
