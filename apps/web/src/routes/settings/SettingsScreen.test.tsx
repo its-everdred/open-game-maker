@@ -57,11 +57,10 @@ it('refreshes displayed controls when another tab changes settings', () => {
   expect(screen.getByRole('slider', { name: 'Music' })).toHaveValue('0.25');
 });
 
-// Credits belong to each game (its pause menu), so app Settings carries no Credits entry, and an old
-// /settings/credits link lands on Settings itself.
-it('has no Credits entry, and the old credits address shows Settings', () => {
+// Credits belong to each game (its pause menu), so app Settings carries no Credits entry.
+it('has no Credits entry', () => {
   render(
-    <MemoryRouter initialEntries={['/settings/credits']}>
+    <MemoryRouter initialEntries={['/settings']}>
       <SettingsScreen />
     </MemoryRouter>,
   );

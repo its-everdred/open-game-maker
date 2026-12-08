@@ -201,6 +201,9 @@ describe('asset credits', () => {
     ).toBe('music');
     expect(contribution('t3:game/image/vfx/star', 'star.png')).toBe('effects');
     expect(contribution('t3:game/data/level', 'level.json')).toBeUndefined();
+    // Whole words only: a pack named for animated characters still gave models, and a "blasting" sound is no sting.
+    expect(contribution('t1:kenney-animated-characters/hero@1', 'hero.glb')).toBe('3D models');
+    expect(contribution('t1:sfx/blasting@1', 'blasting.ogg')).toBe('sound effects');
   });
 
   it('unions what a pack contributed across build documents', () => {

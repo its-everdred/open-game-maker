@@ -77,19 +77,22 @@ export function mergeCreditsDocuments(documents: readonly CreditsDocument[]): Cr
 export function contributionOf(
   entry: Pick<AssetsLock['assets'][number], 'id' | 'path' | 'meta' | 'credit'>,
 ): string | undefined {
-  const words = `${entry.id} ${entry.path} ${entry.credit?.pack ?? ''}`.toLowerCase();
+  const words = new Set(`${entry.id} ${entry.path} ${entry.credit?.pack ?? ''}`.toLowerCase().split(/[^a-z0-9]+/));
+  const says = (...options: string[]) => options.some((word) => words.has(word));
   const extension = /\.([a-z0-9]+)$/.exec(entry.path.toLowerCase())?.[1] ?? '';
   if (['mp3', 'ogg', 'wav', 'flac', 'm4a', 'aac', 'opus'].includes(extension)) {
-    if (/voice/.test(words)) return 'voices';
-    return /music|jingle|sting|song|soundtrack/.test(words) ? 'music' : 'sound effects';
+    if (says('voice', 'voices')) return 'voices';
+    return says('music', 'jingle', 'jingles', 'sting', 'stings', 'song', 'songs', 'soundtrack')
+      ? 'music'
+      : 'sound effects';
   }
   if (['glb', 'gltf', 'fbx', 'obj', 'vox'].includes(extension)) {
-    if (/anim/.test(words)) return 'animations';
+    if (says('anim', 'anims', 'animation', 'animations')) return 'animations';
     return entry.meta?.rig !== undefined ? 'characters' : '3D models';
   }
   if (['png', 'webp', 'jpg', 'jpeg', 'gif', 'svg', 'avif'].includes(extension)) {
-    if (entry.meta?.sprite !== undefined || /sprite/.test(words)) return 'sprites';
-    return /vfx|particle/.test(words) ? 'effects' : 'art';
+    if (entry.meta?.sprite !== undefined || says('sprite', 'sprites')) return 'sprites';
+    return says('vfx', 'particle', 'particles') ? 'effects' : 'art';
   }
   if (['ttf', 'otf', 'woff', 'woff2'].includes(extension)) return 'font';
   return undefined;
@@ -103,12 +106,13 @@ export function creditsFromLock(lock: Pick<AssetsLock, 'assets'>, code: readonly
       packs: [
         ...lock.assets.map((entry) => {
           if (entry.credit === undefined) throw new Error('asset lock entry is missing credit metadata');
+          const contribution = contributionOf(entry);
           return creditPackSchema.parse({
             ...entry.credit,
             license: entry.license,
             private: entry.rights.audience === 'private',
             ...(entry.meta?.generation?.method === 'ai' ? { aiGenerated: true } : {}),
-            ...(contributionOf(entry) ? { contributes: [contributionOf(entry)] } : {}),
+            ...(contribution ? { contributes: [contribution] } : {}),
           });
         }),
         ...code.map((item) =>

@@ -203,7 +203,7 @@ export function PlatformHud({
   const loadingSaveRef = useRef(false);
   const [selectedSlot, setSelectedSlot] = useState<SaveSlotId>('auto');
   const [settings, setSettings] = useState<PlayerSettings>(() => loadSettings());
-  const [page, setPage] = useState<'pause' | 'settings' | 'more' | 'bug'>('pause');
+  const [page, setPage] = useState<'pause' | 'settings' | 'more' | 'bug' | 'credits'>('pause');
   useEffect(() => {
     if (playerOnly) setPage((current) => (current === 'settings' || current === 'more' ? 'pause' : current));
   }, [playerOnly]);
@@ -419,6 +419,13 @@ export function PlatformHud({
     }
   };
 
+  const creditsBody = (
+    <>
+      {credits === undefined && !creditsFailed ? <p>Loading…</p> : null}
+      {creditsFailed ? <p role="alert">Unavailable</p> : null}
+      {credits ? <CreditsList packs={credits.packs} /> : null}
+    </>
+  );
   const visiblePage = playerOnly && (page === 'settings' || page === 'more') ? 'pause' : page;
   /* The play menu and bug page take the OGM Glass sheet (ticket 1700); settings and More keep the panel card. */
   const Dialog: ElementType = visiblePage === 'pause' || visiblePage === 'bug' ? GlassSheet : 'div';
@@ -448,7 +455,9 @@ export function PlatformHud({
                   ? 'More'
                   : visiblePage === 'bug'
                     ? 'File a bug'
-                    : 'Settings'
+                    : visiblePage === 'credits'
+                      ? 'Credits'
+                      : 'Settings'
             }
           >
             {visiblePage === 'settings' ? (
@@ -535,11 +544,7 @@ export function PlatformHud({
                     <Icon name="credits" />
                     Credits
                   </summary>
-                  <div className="shared-settings-content">
-                    {credits === undefined && !creditsFailed ? <p>Loading…</p> : null}
-                    {creditsFailed ? <p role="alert">Unavailable</p> : null}
-                    {credits ? <CreditsList packs={credits.packs} /> : null}
-                  </div>
+                  <div className="shared-settings-content">{creditsBody}</div>
                 </details>
               </SharedSettings>
             ) : visiblePage === 'bug' && onFileBug ? (
@@ -551,6 +556,22 @@ export function PlatformHud({
                 captureReplay={captureBugReplay}
                 onBack={() => setPage('pause')}
               />
+            ) : visiblePage === 'credits' ? (
+              <div className="pause-more">
+                <button
+                  ref={backRef}
+                  type="button"
+                  className="shared-settings-back"
+                  aria-label="Back"
+                  onClick={() => {
+                    setPage('pause');
+                    setCreditsOpen(false);
+                  }}
+                >
+                  <Icon name="close" />
+                </button>
+                <div className="shared-settings-content">{creditsBody}</div>
+              </div>
             ) : visiblePage === 'more' ? (
               <div className="pause-more">
                 <button
@@ -589,6 +610,10 @@ export function PlatformHud({
                     : undefined
                 }
                 onSettings={() => setPage('settings')}
+                onCredits={() => {
+                  setPage('credits');
+                  setCreditsOpen(true);
+                }}
                 onEdit={onEdit}
                 onMore={hasMore ? () => setPage('more') : undefined}
               />
