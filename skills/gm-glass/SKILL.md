@@ -23,6 +23,13 @@ For web craft, load the [impeccable skill](../vendor/impeccable/impeccable/SKILL
 `layout`, `typeset`, `adapt`; gm-core sets its environment). The artboard and the creator's decisions win over its
 suggestions.
 
+## Library upkeep
+
+A PR that adds or changes a reusable app UI component (a shared control, card, sheet, list or overlay) builds it from
+`apps/web/src/components/glass/` and the tokens, adds or updates its row in `components.md` and its screen in
+`screens.md`, and writes `Executor: canvas <component>` in the workpad: workers have no canvas tool, so the Executor
+carries it to the canvas and the export. Building from an exported design is [gm-design-implement](../gm-design-implement/SKILL.md).
+
 ## Creator rules for app UI
 
 - One accent per context; chat is blue (preference `context-accent-colour`). It supersedes older artboards that show
