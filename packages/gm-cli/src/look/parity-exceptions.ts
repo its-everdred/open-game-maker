@@ -48,8 +48,10 @@ export function exceptionRects(
   for (const exception of exceptions) {
     for (const part of exception.parts ?? []) {
       if (!design[part]) errors.push(`parity exception ${exception.id} names part "${part}" the design does not mark`);
-      else rects.push(design[part]);
-      if (live[part]) rects.push(live[part]);
+      else {
+        rects.push(design[part]);
+        if (live[part]) rects.push(live[part]);
+      }
     }
     for (const { size, ...rect } of exception.regions ?? []) if (size === `${width}x${height}`) rects.push(rect);
   }

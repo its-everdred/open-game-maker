@@ -112,8 +112,15 @@ describe('parity exceptions', () => {
     const { exceptions } = parityExceptions(root, 'blobs', 'versus-play');
     expect(exceptionRects(exceptions, 20, 20, {}, {}).rects).toEqual([{ x: 2, y: 2, w: 8, h: 8 }]);
     expect(exceptionRects(exceptions, 40, 20, {}, {}).rects).toEqual([]);
-    expect(exceptionRects([{ id: 'x', screen: 's', parts: ['faces'], quote: 'q' }], 20, 20, {}, {}).errors[0]).toMatch(
-      /"faces" the design does not mark/,
+    /* An unmarked part masks neither side: blanking only the game would hide nothing it can match. */
+    const unmarked = exceptionRects(
+      [{ id: 'x', screen: 's', parts: ['faces'], quote: 'q' }],
+      20,
+      20,
+      {},
+      { faces: board },
     );
+    expect(unmarked.errors[0]).toMatch(/"faces" the design does not mark/);
+    expect(unmarked.rects).toEqual([]);
   });
 });
