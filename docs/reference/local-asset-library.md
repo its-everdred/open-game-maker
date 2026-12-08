@@ -2,8 +2,10 @@
 
 Purchased and downloaded asset packs live in `assets-local/` at the repo root. Git ignores the folder, because some packs are personal licenses and none of the raw files may be committed. `gm packs import` writes this layout, and the originals here are the off-Railway backup that B11 asks for.
 
-Signed-in clients can browse `GET /api/catalog/assets`, filter with `q`, `kind`, `pack`, `style`, `license`, `use`, and
-`aiGenerated`, and follow `nextCursor` with the `cursor` parameter. Results default to the `in-game` use; pass `use=all`
+Signed-in clients can browse `GET /api/catalog/assets`, filter with `q`, `kind`, `pack`, `style`, `type`, `license`,
+`use`, and `aiGenerated`, and follow `nextCursor` with the `cursor` parameter. Repeat `kind`, `pack`, `style` or `type`
+to match any of the values; `style=none` selects assets with no style family, and `type` is the card's narrower type
+(`character`, `prop`, `building`; `ui` or `loop` for sounds). Facet counts cover every match of the query. Results default to the `in-game` use; pass `use=all`
 to include reference-only material. `GET /api/catalog/assets/<encoded-id>` and `GET /api/catalog/packs/<id>` return
 details, while `GET /api/catalog/packs` lists packs and their counts. Media URLs in an asset response require a signed-in
 session; audio and model sources support byte ranges. The catalogue reads the local index and pack metadata, and does not
