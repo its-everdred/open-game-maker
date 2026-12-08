@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Card, Media } from './cards.js';
 import { commandCard } from './cards.js';
 import { gateParityRounds } from './parity-round.js';
@@ -107,36 +107,46 @@ it('leaves a UI round with no mock or design source untouched (Kevin 2026-12-05:
   expect(calls).toEqual([]);
 });
 
-it('refuses a failing round with the measured deltas, reworks the worker and alerts once', () => {
+/* Kevin 2026-12-08, "Advise only" (#2154): the differences show on the card and nothing is held back or reworked. */
+it('cards a failing round with its sheets captioned by the measured deltas', () => {
   decisions({ target: 'review/1410/01-idle.png', source: 'design/versus.html' });
-  const path = report(false);
-  const open = [card({ parity: path })];
+  const open = [card({ parity: report(false) })];
+  expect(gate(open, ['role:ui']).size).toBe(0);
+  expect(open[0]!.shared.map((item) => item.src)).toEqual(['m/parity-versus-play-390x844.png', 'm/worker.jpg']);
+  expect(open[0]!.shared[0]!.meta?.kind).toContain('390x844 scoreboard: off x14 y-6 w0 h22 px, ssim 0.710');
+  expect(open[0]!.shared[0]!.meta?.kind).toContain('390x844 frame: ssim 0.820');
+  expect(calls).toEqual([]);
+});
+
+it.each([
+  ['no report', () => undefined],
+  ['another build', () => report(true, 'b6')],
+  ['outside the media roots', () => '/etc/hostname'],
+])('cards a mocked screen with %s, showing no sheet it cannot vouch for', (_, make) => {
+  decisions({ target: 'review/1410/01-idle.png', source: 'design/versus.html' });
+  const parity = make();
+  const open = [card(parity ? { parity } : {})];
+  expect(gate(open, ['role:ui']).size).toBe(0);
+  expect(open[0]!.shared.map((item) => item.src)).toEqual(['m/worker.jpg']);
+  expect(calls).toEqual([]);
+});
+
+it('says so when a passing round has a sheet it cannot show', () => {
+  decisions({ target: 'review/1410/01-idle.png', source: 'design/versus.html' });
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  expect(gate([card({ parity: report(true) })], ['role:ui'], () => undefined).size).toBe(0);
+  expect(log).toHaveBeenCalledWith('PARITY-ADVICE dec_1: parity sheet is missing or outside the media roots');
+  log.mockRestore();
+});
+
+it.each([
+  ['a report that cannot be read', () => '/nonexistent/parity.json'],
+  ['a failing report', () => report(false)],
+])('still holds a screen with no design source that carries %s', (_, make) => {
+  decisions({ target: 'review/1410/01-idle.png' });
+  const open = [card({ parity: make() })];
   expect([...gate(open, ['role:ui'])]).toEqual(['dec_1']);
   expect(open).toEqual([]);
-  expect(calls).toHaveLength(1);
-  expect(calls[0]!.slice(0, 3)).toEqual(['decide.sh', 'og', '1410']);
-  expect(calls[0]![3]).toContain('390x844 scoreboard: off x14 y-6 w0 h22 px, ssim 0.710');
-  expect(calls[0]![3]).toContain('390x844 frame: ssim 0.820');
-  expect(calls[0]![3]).toContain('fix and re-run gm design parity before the round');
-  gate([card({ parity: path })], ['role:ui']);
-  expect(calls).toHaveLength(1);
-  expect(readFileSync(attention, 'utf8').match(/parity-gate og#1410/g)).toHaveLength(1);
-});
-
-it('refuses a mocked screen whose round carries no parity report', () => {
-  decisions({ target: 'review/1410/01-idle.png', source: 'design/versus.html' });
-  const open = [card()];
-  gate(open, ['role:ui']);
-  expect(open).toEqual([]);
-  expect(calls[0]![3]).toMatch(/^no parity report; fix and re-run/);
-});
-
-it('refuses a report measured on a different build than the round plays', () => {
-  decisions({ target: 'review/1410/01-idle.png', source: 'design/versus.html' });
-  const open = [card({ parity: report(true, 'b6') })];
-  gate(open, ['role:ui']);
-  expect(open).toEqual([]);
-  expect(calls[0]![3]).toContain('build b6, the round plays b7');
 });
 
 it('cards a passing round with mock | design | live first, then the worker media', () => {
@@ -161,36 +171,12 @@ it('files a mocked screen without a design source back for the design pass inste
   expect(calls[1]).toContain('role:design');
 });
 
-it('keeps a UI round filed back for the design pass off the page until it has a parity report', () => {
+it('routes a screen with no design source once, however often the page is built', () => {
   decisions({ target: 'review/1410/01-idle.png' });
   gate([card()], ['role:ui']);
   gate([card()], ['role:ui']);
   expect(calls.filter((call) => call[0] === 'decide.sh')).toHaveLength(1);
-  const next = [card({ key: 'dec_2', decision: 'dec_2' })];
-  gate(next, ['role:ui', 'role:design']);
-  expect(next).toEqual([]);
-});
-
-it('refuses a passing report measured on another screen than the ticket owns', () => {
-  decisions({ target: 'review/1410/01-idle.png', source: 'design/1410/versus.html' });
-  const path = report(true);
-  writeFileSync(path, readFileSync(path, 'utf8').replace('"versus-play"', '"title"'));
-  const open = [card({ parity: path })];
-  gate(open, ['role:ui']);
-  expect(open).toEqual([]);
-  expect(calls[0]![3]).toContain('parity report is for blobs/title');
-});
-
-it('refuses a report outside the media roots and a passing report whose sheet cannot be staged', () => {
-  decisions({ target: 'review/1410/01-idle.png', source: 'design/versus.html' });
-  const outside = [card({ parity: '/etc/hostname' })];
-  gate(outside, ['role:ui']);
-  expect(outside).toEqual([]);
-  expect(calls[0]![3]).toContain('outside the media roots');
-  const unstaged = [card({ key: 'dec_3', parity: report(true) })];
-  gate(unstaged, ['role:ui'], () => undefined);
-  expect(unstaged).toEqual([]);
-  expect(calls[1]![3]).toContain('parity sheet is missing');
+  expect(readFileSync(attention, 'utf8').match(/parity-gate og#1410/g)).toHaveLength(1);
 });
 
 it('does not gate a design pass round that has no approved design yet', () => {
@@ -216,9 +202,10 @@ it('reads the parity marker from a review Command', () => {
   expect(made.parity).toBe('/w/games/blobs/look/parity/versus-play/parity.json');
 });
 
-// The report is worker-written: a wrong shape or a self-contradicting verdict must refuse that card, never pass it
-// and never abort the page build for every other card.
-it('refuses malformed, unpublished and self-contradicting reports with one-line reasons', () => {
+// The report is worker-written: a wrong shape or a self-contradicting verdict must never read as a match, put control
+// characters on the page or abort the page build for every other card.
+it('flags malformed, unpublished and self-contradicting reports with one-line reasons', () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   decisions({ target: 'review/1410/01-idle.png', source: 'design/versus.html' });
   const path = report(true);
   const good = JSON.parse(readFileSync(path, 'utf8'));
@@ -246,10 +233,13 @@ it('refuses malformed, unpublished and self-contradicting reports with one-line 
     writeFileSync(path, JSON.stringify(body));
     const open = [card({ key: `dec_${i + 10}`, parity: path })];
     expect(() => gate(open, ['role:ui'])).not.toThrow();
-    expect(open).toEqual([]);
-    expect(calls.at(-1)![3]).toContain(reason);
-    expect(calls.at(-1)![3]).not.toContain('\n');
+    expect(open).toHaveLength(1);
+    const advice = String(log.mock.calls.at(-1)![0]);
+    expect(advice).toContain(`PARITY-ADVICE dec_${i + 10}: `);
+    expect(advice).toContain(reason);
+    expect(advice).not.toContain('\n');
   });
+  log.mockRestore();
 });
 
 it('keeps building when a game has an unreadable decisions file', () => {

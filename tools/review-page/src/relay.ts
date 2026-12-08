@@ -40,17 +40,6 @@ export function isComplete(pick: Pick, card: Card): boolean {
   return typeof pick.choice === 'string' && (!/^(changes|revise|work|needs)/i.test(pick.choice) || !!pick.note?.trim());
 }
 
-/**
- * Kevin's "Ship as is" pick is the only waiver of the design-parity merge gate (core #2064). The relay records it in
- * its private state, which workers and the Executor do not write, and og-local-ci reads it from there.
- */
-export function shipsAsIs(pick: Pick): boolean {
-  return (
-    pick.ticket > 0 &&
-    [pick.choice, pick.label].some((value) => typeof value === 'string' && /^ship[-_ ]?as[-_ ]?is$/i.test(value.trim()))
-  );
-}
-
 /** Only a card actually published by this pipeline may route a pick. */
 export function validatePick(pick: Pick, card: Card | undefined): void {
   if (
