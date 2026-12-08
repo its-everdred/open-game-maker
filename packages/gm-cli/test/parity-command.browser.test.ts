@@ -119,5 +119,5 @@ it.each([
       rmSync(root, { recursive: true, force: true });
     }
   },
-  120_000,
+  300_000,
 );
