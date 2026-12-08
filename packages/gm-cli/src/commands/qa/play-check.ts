@@ -134,11 +134,13 @@ export const command: GmCommand = {
       build: checks[0]?.build ?? { gameId: args[0]!, buildId: args[1]!, corePin: null },
       checks: checks.map(({ verdict, device, path, host, game }) => ({ verdict, device, path, host, game })),
     };
+    /* A pass the API never heard of leaves the round held with nothing to post it: not done, and not the game's fault. */
+    const unrecorded = checks.length ? await recordPlayCheck(ctx, record) : undefined;
+    if (unrecorded && verdict === 'pass') failures.push(`check/host problem: ${unrecorded}`);
     writeFileSync(
       join(out, 'play-check.json'),
       `${JSON.stringify({ gameId: args[0], buildId: args[1], ...record, failures, unchecked, observation: results.find((item) => item.failures?.length)?.observation ?? results[0]?.observation, viewports: results }, null, 2)}\n`,
     );
-    if (checks.length) await recordPlayCheck(ctx, record);
     if (cleanup.backstop !== undefined) ctx.onTestTimeout?.(cleanup.backstop);
     if (ctx.json)
       printJson(ctx, {
@@ -150,6 +152,7 @@ export const command: GmCommand = {
       });
     // A game failure in one viewport outranks a host problem in the other.
     if (results.some((result) => result.result === EXIT.failed)) return EXIT.failed;
+    if (unrecorded && verdict === 'pass') return EXIT.host;
     return results.find((result) => result.result !== EXIT.ok)?.result ?? EXIT.ok;
   },
 };

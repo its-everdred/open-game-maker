@@ -34,6 +34,7 @@ in <OGM_QA_ROOT>/play-inconclusive.json; the second one writes a single `qa-game
 for that build, and no more after it (#2150).
 """
 
+import fcntl
 import json
 import os
 import re
@@ -185,6 +186,14 @@ def note_inconclusive(slug, build_id, report, out, attention):
     """Count one inconclusive play of a build; the second one raises the build's only attention line."""
     root = os.environ.get('OGM_QA_ROOT') or os.path.expanduser('~/.local/state/ogm/qa')
     path = os.path.join(root, 'play-inconclusive.json')
+    os.makedirs(root, exist_ok=True)
+    # A publish play and a deploy play can overlap: count under a lock so neither loses the other's run.
+    with open(path + '.lock', 'w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        count_inconclusive(path, slug, build_id, report, out, attention)
+
+
+def count_inconclusive(path, slug, build_id, report, out, attention):
     try:
         with open(path) as handle:
             ledger = json.load(handle)
@@ -203,7 +212,6 @@ def note_inconclusive(slug, build_id, report, out, attention):
             )
         entry['raised'] = True
     ledger[build_id] = entry
-    os.makedirs(root, exist_ok=True)
     with open(path + '.tmp', 'w') as handle:
         json.dump(ledger, handle)
     os.replace(path + '.tmp', path)

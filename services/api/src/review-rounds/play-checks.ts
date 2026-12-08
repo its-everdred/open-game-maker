@@ -57,12 +57,21 @@ function write(db: Db, key: string, value: string): void {
     .run();
 }
 
+const portrait = (check: z.infer<typeof PlayCheck>) =>
+  check.device.profile === 'phone' &&
+  check.device.isMobile &&
+  check.device.hasTouch &&
+  check.device.width < check.device.height;
+
 /**
- * Keep a build's latest conclusive play. An inconclusive host run is neither a pass nor a failure, so it never
- * replaces what an earlier play proved.
+ * Keep a build's latest conclusive play: a viewport that failed, or a phone-portrait play that passed. A host that
+ * could not run the play proves neither, so it never replaces what an earlier play proved.
  */
 export function storePlayCheck(db: Db, record: PlayCheckRecord, at: string): boolean {
-  if (record.verdict === 'inconclusive-host') return false;
+  const conclusive = record.checks.some(
+    (check) => check.verdict === 'fail' || (check.verdict === 'pass' && portrait(check)),
+  );
+  if (!conclusive) return false;
   write(db, checkKey(record.build.buildId), JSON.stringify({ ...record, checkedAt: at }));
   return true;
 }
@@ -74,24 +83,22 @@ export function latestPlayCheck(db: Db, buildId: string): PlayCheckRecord | unde
   return parsed.success ? parsed.data : undefined;
 }
 
-/** The viewport that proves the build on a phone: a passing portrait touch play in a mobile browser. */
+/**
+ * The viewport that proves the build on a phone: a passing portrait touch play in a mobile browser, in a record where
+ * no viewport failed. Another viewport the host could not run does not undo it.
+ */
 export function phonePass(record: PlayCheckRecord | undefined): z.infer<typeof PlayCheck> | undefined {
-  if (record?.verdict !== 'pass') return undefined;
-  return record.checks.find(
-    (check) =>
-      check.verdict === 'pass' &&
-      check.device.profile === 'phone' &&
-      check.device.isMobile &&
-      check.device.hasTouch &&
-      check.device.width < check.device.height,
-  );
+  if (!record || record.verdict === 'fail' || record.checks.some((check) => check.verdict === 'fail')) return undefined;
+  return record.checks.find((check) => check.verdict === 'pass' && portrait(check));
 }
 
 /** Why a build's round is not posted yet, in one line for the publisher and the Executor. */
 export function playCheckWait(buildId: string, record: PlayCheckRecord | undefined): string {
   if (!record) return `build ${buildId} has no gameplay check yet; the round posts when a phone play passes`;
   const failed = record.checks.find((check) => check.verdict === 'fail');
-  return `build ${buildId} failed its gameplay check${failed?.game ? ` at ${failed.game.step ?? 'start'}: ${failed.game.reason}` : ''}; the round posts when a phone play passes`;
+  if (!failed)
+    return `build ${buildId} has no passing phone gameplay check yet; the round posts when a phone play passes`;
+  return `build ${buildId} failed its gameplay check${failed.game ? ` at ${failed.game.step ?? 'start'}: ${failed.game.reason}` : ''}; the round posts when a phone play passes`;
 }
 
 /** The card line naming the build, device and path that passed. */

@@ -785,13 +785,14 @@ and the path: the steps it actually ran (`open the game`, `tap Play`, `stick rig
 starved renderer, a starved shell, a capture slot or browser the host could not give, exit 75) adds the host evidence:
 load average, CPUs, the shell's frame count and the WebGL renderer. A `fail` adds the game evidence: the step that failed
 and the stills. With the internal API configured, the command records the combined result on the API
-(`POST /internal/operator/games/<id>/builds/<build>/play-checks`); an inconclusive run never replaces the build's last
-pass or failure.
+(`POST /internal/operator/games/<id>/builds/<build>/play-checks`). The API keeps a record only when a viewport failed or
+the phone portrait play passed, so a run the host could not play never replaces the build's last pass or failure. A
+pass the API did not record (or whose held round still could not post) exits 75 with a `check/host problem` line.
 
-A published build's prototype review round posts only once its build passed on the phone portrait profile: without that
-pass, `gm publish` reports `prototype review waits: <reason>` and the API holds the round; the next passing play posts
+A published build's prototype review round posts only once its build passed on the phone portrait profile with no
+viewport failing (a landscape play the host could not run does not hold it back): without that pass, `gm publish` reports `prototype review waits: <reason>` and the API holds the round; the next passing play posts
 it, with a first Works line naming the build, device and path that passed. `gm qa publish-review-check` reports a held
-round as held, not missing. `ogm-qa-game-play` plays an `inconclusive-host` build once more when the 1-minute load per
+round as held, not missing, until its build has a phone pass; after that a round that still has not posted is a gap. `ogm-qa-game-play` plays an `inconclusive-host` build once more when the 1-minute load per
 CPU falls to `OGM_QA_LOAD_MAX` (default 1.0) within `OGM_QA_LOAD_WAIT_SEC` (default 600 s), counts inconclusive plays
 per build in `<OGM_QA_ROOT>/play-inconclusive.json`, and the second one writes a single
 `qa-game-play inconclusive-host` attention line for that build; the review hook adds no line of its own for it.

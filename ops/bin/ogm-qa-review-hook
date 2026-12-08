@@ -105,6 +105,11 @@ elif [[ -f $attention_config ]]; then
 fi
 
 # Exit 75 from the play check is the host (the API restarting or overloaded), never the game: wait, then play again.
+# Every host problem in a play log was a play the host could not run; ogm-qa-game-play raised their lines (#2150).
+only_inconclusive() {
+  grep -q ': inconclusive-host' "$1" && ! grep 'not a game failure' "$1" | grep -vq ': inconclusive-host'
+}
+
 host_retry_wait() {
   sleep "${OGM_QA_HOST_RETRY_SEC:-300}"
 }
@@ -202,7 +207,7 @@ if ((${#game_publish[@]})); then
   # never a game failure, but no pass either); anything else (bad usage, a crash) wrote none.
   # A build the host could not run is counted by ogm-qa-game-play, which raises its one line per build (#2150).
   if ((play_rc == 75)) && [[ -n $attention ]]; then
-    grep -q ': inconclusive-host' "$play_log" ||
+    only_inconclusive "$play_log" ||
       printf '%s qa-game-play incomplete after publishing %s: check/host problem, not a game failure (exit 75): %s\n' "$(date -u +%FT%TZ)" "$slug" "$play_log" >> "$attention"
   elif ((play_rc != 0 && play_rc != 1)) && [[ -n $attention ]]; then
     printf '%s qa-game-play failed after publishing %s (exit %s): %s\n' "$(date -u +%FT%TZ)" "$slug" "$play_rc" "$play_log" >> "$attention"
@@ -307,7 +312,7 @@ for kind in "${runs[@]}"; do
   fi
   if [[ $kind == game-play ]] && ((rc == 75 && session_rc == 0)); then
     worst=1
-    [[ -n $attention ]] && ! grep -q ': inconclusive-host' "$log" && printf '%s qa-game-play incomplete on %s: check/host problem, not a game failure (exit 75): %s\n' "$(date -u +%FT%TZ)" "$sha" "$log" >> "$attention"
+    [[ -n $attention ]] && ! only_inconclusive "$log" && printf '%s qa-game-play incomplete on %s: check/host problem, not a game failure (exit 75): %s\n' "$(date -u +%FT%TZ)" "$sha" "$log" >> "$attention"
   elif ((rc != 0)); then
     worst=1
     # A game that failed to play wrote its own line, with its trace and stills (exit 1); anything else did not.

@@ -96,6 +96,14 @@ describe('play-check verdict records (#2150)', () => {
     );
   });
 
+  /* The API refuses lines past 300 characters; a refused record would leave the round held. */
+  it('keeps failure lines within the API limits', () => {
+    const long = played({ tapFailed: 'Endless', tapError: 'x'.repeat(2_000), inputChange: null, input: null });
+    const result = record(long);
+    expect(result.verdict).toBe('fail');
+    expect(result.game!.reason.length).toBeLessThanOrEqual(300);
+  });
+
   /* #2118: a tap that fails is the verdict even when the frame probe after it starves. */
   it('fails a broken tap with the failed step and stills, even on a starved host', () => {
     const broken = played({

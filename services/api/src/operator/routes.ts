@@ -346,10 +346,10 @@ const routes = new Hono<ApiBindings>()
     const held = ReviewSubmission.safeParse(heldRound(deps.db, buildId));
     const posted =
       counted && held.success && phonePass(parsed.data) ? await postPrototypeReview(deps, game, held.data) : undefined;
-    return c.json(
-      { verdict: parsed.data.verdict, counted, ...(posted ? { review: posted.body } : {}) },
-      counted ? 201 : 202,
-    );
+    const body = { verdict: parsed.data.verdict, counted, ...(posted ? { review: posted.body } : {}) };
+    /* A passing play whose held round could not post answers with that error, so the recorder reports it. */
+    if (posted && posted.status >= 400) return c.json(body, posted.status);
+    return c.json(body, counted ? 201 : 202);
   })
   .post('/games/:ref/builds/:buildId/prototype-review-check', (c) => {
     requireOperator(c);
@@ -408,8 +408,10 @@ const routes = new Hono<ApiBindings>()
       .where(and(eq(schema.builds.status, 'tested'), eq(schema.builds.prototypeReviewState, 'pending')))
       .all()
       .filter((gap): gap is { slug: string; buildId: string } => Boolean(gap.slug))
-      /* A round held for its gameplay check is accounted for: the play check reports its own failures. */
-      .filter((gap) => !heldRound(c.get('deps').db, gap.buildId));
+      /* A round held for its gameplay check is accounted for until a phone play passes: then it should have posted. */
+      .filter(
+        (gap) => !heldRound(c.get('deps').db, gap.buildId) || phonePass(latestPlayCheck(c.get('deps').db, gap.buildId)),
+      );
     return c.json({ gaps });
   })
   .get('/games/:ref/builds/:buildId/prototype-review', (c) => {
@@ -428,8 +430,9 @@ const routes = new Hono<ApiBindings>()
         ),
       )
       .get();
+    const latest = latestPlayCheck(deps.db, buildId);
     const waiting =
-      round || !heldRound(deps.db, buildId) ? undefined : playCheckWait(buildId, latestPlayCheck(deps.db, buildId));
+      round || !heldRound(deps.db, buildId) || phonePass(latest) ? undefined : playCheckWait(buildId, latest);
     return c.json({
       recorded: Boolean(round),
       ...(round ? { roundId: round.id, round: round.round } : {}),

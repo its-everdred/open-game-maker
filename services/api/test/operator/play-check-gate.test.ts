@@ -171,6 +171,81 @@ describe('game review rounds wait for a passing phone play (#2150)', () => {
     expect(deps.db.select().from(schema.reviewRounds).all()).toHaveLength(0);
   });
 
+  /* #2143: a starved landscape play says nothing about the phone play that passed. */
+  it('posts on a phone portrait pass when the host could not run the landscape play', async () => {
+    const { app, deps, buildId } = await published();
+    await app.request(`${operatorPrefix}/games/castle-game/prototype-reviews`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(submission(buildId)),
+    });
+    const recorded = await app.request(`${operatorPrefix}/games/castle-game/builds/${buildId}/play-checks`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(playCheck(buildId, 'inconclusive-host', 'pass')),
+    });
+    expect(recorded.status).toBe(201);
+    expect(await recorded.json()).toMatchObject({ counted: true, review: { state: 'posted' } });
+    expect(deps.db.select().from(schema.reviewRounds).all()).toHaveLength(1);
+  });
+
+  it('never counts a pass while another viewport failed', async () => {
+    const { app, deps, buildId } = await published();
+    await app.request(`${operatorPrefix}/games/castle-game/prototype-reviews`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(submission(buildId)),
+    });
+    const contradictory = playCheck(buildId, 'pass');
+    contradictory.checks[1] = {
+      ...contradictory.checks[1]!,
+      verdict: 'fail',
+      game: { step: 'tap Endless', reason: 'could not tap "Endless"', stills: [] },
+    };
+    await app.request(`${operatorPrefix}/games/castle-game/builds/${buildId}/play-checks`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(contradictory),
+    });
+    expect(deps.db.select().from(schema.reviewRounds).all()).toHaveLength(0);
+    const status = await app.request(`${operatorPrefix}/games/castle-game/builds/${buildId}/prototype-review`, {
+      headers,
+    });
+    expect(await status.json()).toEqual({
+      recorded: false,
+      waiting: expect.stringContaining('failed its gameplay check'),
+    });
+  });
+
+  /* A passing play whose round still cannot post must not look accounted for: the recorder and the gap scan see it. */
+  it('answers with the post error and lists the build as a gap when a held round cannot post after a pass', async () => {
+    const { app, buildId } = await published();
+    const held = await app.request(`${operatorPrefix}/games/castle-game/prototype-reviews`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ ...submission(buildId), ticket: '2150', sourceTickets: ['2150'] }),
+    });
+    expect(held.status).toBe(202);
+    const gaps = async () =>
+      (
+        (await (await app.request(`${operatorPrefix}/prototype-review-gaps`, { headers })).json()) as {
+          gaps: { buildId: string }[];
+        }
+      ).gaps.map((gap) => gap.buildId);
+    expect(await gaps()).toEqual([]);
+    const recorded = await app.request(`${operatorPrefix}/games/castle-game/builds/${buildId}/play-checks`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(playCheck(buildId, 'pass')),
+    });
+    expect(recorded.status).toBe(503);
+    expect(await recorded.json()).toMatchObject({
+      counted: true,
+      review: { error: { code: 'review_hold_unavailable' } },
+    });
+    expect(await gaps()).toEqual([buildId]);
+  });
+
   it('refuses a record for another build and requires the internal credential', async () => {
     const { app, buildId } = await published();
     const path = `${operatorPrefix}/games/castle-game/builds/${buildId}/play-checks`;

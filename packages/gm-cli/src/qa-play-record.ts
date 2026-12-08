@@ -96,25 +96,27 @@ export function playRecord(input: {
   stills: string[];
 }): PlayRecord {
   const { verdict, observation } = input;
+  /* The API refuses a record past its limits, which would leave the round held: keep every line inside them. */
+  const line = (text: string) => (text.length > 300 ? `${text.slice(0, 299)}…` : text);
   const record: PlayRecord = {
     verdict,
     build: input.build,
     device: input.device,
-    path: [...(observation.steps ?? [])],
+    path: (observation.steps ?? []).slice(0, 40).map(line),
   };
   if (verdict === 'inconclusive-host')
     record.host = {
-      reason: input.failures[0] ?? 'host problem',
+      reason: line(input.failures[0] ?? 'host problem'),
       loadAverage: Math.round(input.host.loadAverage * 100) / 100,
       cpus: input.host.cpus,
       frameCount: input.host.frameCount ?? null,
-      renderer: input.host.renderer ?? null,
+      renderer: input.host.renderer?.slice(0, 120) ?? null,
     };
   if (verdict === 'fail')
     record.game = {
-      step: observation.tapFailed !== undefined ? `tap ${observation.tapFailed}` : (record.path.at(-1) ?? null),
-      reason: input.failures[0] ?? 'failed',
-      stills: input.stills,
+      step: observation.tapFailed !== undefined ? line(`tap ${observation.tapFailed}`) : (record.path.at(-1) ?? null),
+      reason: line(input.failures[0] ?? 'failed'),
+      stills: input.stills.slice(0, 8),
     };
   return record;
 }
