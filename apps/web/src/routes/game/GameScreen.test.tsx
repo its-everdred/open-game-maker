@@ -484,6 +484,12 @@ describe('GameScreen', () => {
     expect(editorApi.putSave).not.toHaveBeenCalled();
   });
 
+  it('starts the play check Back walk at the title instead of restoring the game it just played', async () => {
+    renderGame('/g/game?mode=play&test=1&fresh=1');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    expect(host.mountGameFrame.mock.calls.at(-1)?.[0]).not.toHaveProperty('startupRestore');
+  });
+
   it('keeps slice save isolation after room navigation', async () => {
     roomOverride.enabled = true;
     renderGame('/g/game?mode=play&slice=1&room=room-1');

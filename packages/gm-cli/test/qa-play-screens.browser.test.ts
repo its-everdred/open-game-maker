@@ -63,3 +63,9 @@ it('does not pass a screen it could not reach or had no time for', async () => {
   const late = await walkBackScreens(page, [{ id: 'shop', tap: ['Shop'] }], { reload, deadline: 0, timeoutMs: 1_000 });
   expect(judgeScreens({ screens: late }).unchecked).toHaveLength(1);
 });
+
+it('a game that declares no screen is reported unchecked, not passed in silence', () => {
+  expect(judgeScreens({ screens: [] }).unchecked).toEqual([
+    'no screen between the title and play is declared, so Back was not checked',
+  ]);
+});

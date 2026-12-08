@@ -463,7 +463,10 @@ describe('qa play-check published build', () => {
             expect.stringContaining('phone-landscape: the check stopped: check/host problem: landscape unavailable'),
           ]);
         else expect(report.failures).toEqual([]);
-        expect(report.unchecked).toHaveLength(declared ? 0 : 2);
+        /* A build declaring no screen says its Back went unchecked rather than passing in silence. */
+        const noScreens = 'phone: no screen between the title and play is declared, so Back was not checked';
+        if (!declared) expect(report.unchecked).toContain(noScreens);
+        expect(report.unchecked.filter((line: string) => line !== noScreens)).toHaveLength(declared ? 0 : 2);
         expect(
           report.viewports.every(
             (v: { observation: { tapPathDeclared: boolean } }) => v.observation.tapPathDeclared === declared,

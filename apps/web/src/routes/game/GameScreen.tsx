@@ -139,6 +139,8 @@ export function GameScreen({
   const { open: menuOpen, globalOpen, setOpen: setMenuOpen, setMoreHost, setCloseLocked } = useGameMenu();
   const branch = searchParams.get('v')?.trim() || 'main';
   const roomId = searchParams.get('room')?.trim() || undefined;
+  /* The play check walks screens from the title, so its reloads must not restore what it just played. */
+  const freshStart = searchParams.has('test') && searchParams.has('fresh');
   const scenario = searchParams.get('scenario');
   const seed = searchParams.get('seed');
   const generatedReplaySeed = useRef<number | undefined>(undefined);
@@ -753,7 +755,8 @@ export function GameScreen({
       }
     }
     setFrameState(initialFrameState);
-    const restoreOnStart = mode === 'play' && !isSlice && roomId === undefined && !framePreview && !skipRestore.current;
+    const restoreOnStart =
+      mode === 'play' && !isSlice && roomId === undefined && !framePreview && !skipRestore.current && !freshStart;
     const away = restoreOnStart ? readAway(gameId, snapshot.buildId) : undefined;
     if (away) {
       awayHold.current = true;
@@ -828,6 +831,7 @@ export function GameScreen({
     build,
     needsGrant,
     frameAttempt,
+    freshStart,
     gameId,
     gamesOrigin,
     scenario,

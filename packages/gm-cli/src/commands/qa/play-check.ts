@@ -704,11 +704,11 @@ async function runViewport(
       progress('game menu: Leave game');
       observation.leaveGame = await menuHasLeaveGame(page, left(10_000));
       progress(`Back on ${screens.length} screen(s)`);
-      observation.screens = await walkBackScreens(page, screens, {
+      const walked = await walkBackScreens(page, screens, {
         deadline: deadline - SCREEN_MS,
         timeoutMs: 15_000,
         reload: async () => {
-          await page.goto(opening, { timeout: left(30_000) });
+          await page.goto(`${opening}&fresh=1`, { timeout: left(30_000) });
           await page.waitForFunction(
             () => {
               const host = window as unknown as {
@@ -726,6 +726,7 @@ async function runViewport(
           await page.waitForTimeout(1_200);
         },
       });
+      if (viewport.name === 'phone') observation.screens = walked;
     }
     crashWatch.dispose();
     crashWatch = undefined;

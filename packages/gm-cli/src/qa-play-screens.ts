@@ -88,6 +88,8 @@ export function judgeScreens(observation: { screens?: ScreenResult[]; leaveGame?
   const where = observation.target ? ` (${observation.target})` : '';
   const failures: string[] = [];
   const unchecked: string[] = [];
+  if (observation.screens && !observation.screens.length)
+    unchecked.push('no screen between the title and play is declared, so Back was not checked');
   for (const screen of observation.screens ?? []) {
     if (screen.back === false) failures.push(`screen "${screen.id}" has no Back${where}`);
     else if (screen.unreached) failures.push(`screen "${screen.id}" was not reached: ${screen.why}${where}`);

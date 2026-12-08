@@ -11,7 +11,7 @@ export interface MenuOptions {
   initial?: HTMLElement | null;
   /** B, Escape and the host Back: leave this menu. Without it the host Back reloads the game at its root screen. */
   onBack?: () => void;
-  /** The title or main menu: the only menu that shows no host Back. */
+  /** The title, main menu or a choice inside live play: no host Back, which would otherwise end the run. */
   rootScreen?: boolean;
   getGamepads?: () => readonly (Gamepad | null)[];
 }
