@@ -173,6 +173,50 @@
     transform 0.5s var(--games-ease);
 }
 
+.game-tile:not([aria-pressed='true']) {
+  touch-action: pan-y pinch-zoom;
+}
+
+/* Ticket 2161: the card leans toward the touch (tilt.ts) and a soft highlight follows it. */
+.game-tile.is-tilting {
+  transform: perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+  transition:
+    opacity 0.3s var(--games-ease),
+    filter 0.3s var(--games-ease),
+    box-shadow 0.5s var(--games-ease),
+    transform 0.12s ease-out;
+}
+
+.game-tile::before {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  background: radial-gradient(
+    circle at var(--glare-x, 50%) var(--glare-y, 50%),
+    rgb(255 255 255 / 0.16),
+    transparent 60%
+  );
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s var(--games-ease);
+}
+
+.game-tile.is-tilting::before {
+  opacity: 1;
+  transition-duration: 0.2s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-tile.is-tilting {
+    transform: none;
+  }
+
+  .game-tile.is-tilting::before {
+    opacity: 0;
+  }
+}
+
 .game-display-picture {
   display: contents;
 }
