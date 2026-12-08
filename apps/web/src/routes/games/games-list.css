@@ -169,6 +169,13 @@
   display: none;
 }
 
+/* In the list, a game replaced by another collapses to its card: its old panel must not cover the card's art. */
+@media (orientation: portrait) {
+  .games-screen.is-open .game-cell-exiting {
+    display: none;
+  }
+}
+
 .games-screen .games-spotlight-media {
   position: relative;
   flex: none;
@@ -447,6 +454,11 @@
     right: max(var(--pad), var(--safe-r));
     bottom: var(--pad);
     left: calc(max(var(--pad), var(--safe-l)) + var(--rail));
+  }
+
+  /* The outgoing panel fades out above the next one. */
+  .games-screen.is-open .game-cell-exiting {
+    z-index: 5;
   }
 
   .games-screen.is-open .games-spotlight {

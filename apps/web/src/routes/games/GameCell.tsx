@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createPortal } from 'react-dom';
 import { preloadDisplayImage } from './DisplayImage';
 import { Cover } from './Cover';
+import { holdCoverStill } from './coverStill';
 import { GameTrailer } from './GameTrailer';
 import type { GameSummary } from './types';
 
@@ -45,12 +46,17 @@ export function GameCell({
     const slot = current?.querySelector(
       selected ? '.game-cell-spotlight [data-cover-slot]' : '.game-cell-tile [data-cover-slot]',
     );
+    const leaving = wasSelected.current && !selected;
+    const layer = leaving ? current?.querySelector<HTMLElement>('.game-cell-exiting') : null;
+    // A panel still fixed in place is being replaced by the next game's panel, directly underneath it.
+    const replaced = layer ? getComputedStyle(layer).position === 'fixed' : false;
+    if (selected) current?.querySelector('[data-cover-still]')?.remove();
     slot?.appendChild(host);
-    if (current && wasSelected.current && !selected && previousSize.current) {
-      const layer = current.querySelector<HTMLElement>('.game-cell-exiting');
+    if (layer && replaced) holdCoverStill(layer, host, showTrailer ? game.trailerUrl : null);
+    if (current && layer && !replaced && previousSize.current) {
       const next = current.getBoundingClientRect();
       const old = previousSize.current;
-      if (layer && old.width && old.height) {
+      if (old.width && old.height) {
         layer.style.width = `${old.width}px`;
         layer.style.height = `${old.height}px`;
         layer.style.transform = `scale(${next.width / old.width}, ${next.height / old.height})`;
@@ -68,8 +74,28 @@ export function GameCell({
       setExiting(false);
       return;
     }
-    const timer = window.setTimeout(() => setExiting(false), 300);
-    return () => window.clearTimeout(timer);
+    // The outgoing panel stays opaque until the next game's art has loaded, then fades.
+    const layer = cell.current?.querySelector<HTMLElement>('.game-cell-exiting');
+    const incoming = cell.current?.parentElement?.querySelector<HTMLImageElement>(
+      '.is-selected .game-cell-spotlight img.game-cover-image:not(.is-held)',
+    );
+    let timer: number | undefined;
+    const fade = () => {
+      delete layer?.dataset.waiting;
+      timer = window.setTimeout(() => setExiting(false), 300);
+    };
+    if (!incoming || incoming.complete) fade();
+    else {
+      if (layer) layer.dataset.waiting = '';
+      incoming.addEventListener('load', fade, { once: true });
+      incoming.addEventListener('error', fade, { once: true });
+    }
+    return () => {
+      window.clearTimeout(timer);
+      incoming?.removeEventListener('load', fade);
+      incoming?.removeEventListener('error', fade);
+      delete layer?.dataset.waiting;
+    };
   }, [selected, exiting]);
   useEffect(() => {
     if (!game.trailerUrl) return;

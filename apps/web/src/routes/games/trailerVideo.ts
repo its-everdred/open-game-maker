@@ -68,6 +68,12 @@ export function trailerVideo(url: string): HTMLVideoElement {
   return video;
 }
 
+/** The trailer's element only if it has shown a frame; never creates one. */
+export function playedTrailer(url: string): HTMLVideoElement | undefined {
+  const video = videos.get(url);
+  return video?.hasAttribute('data-playing') ? video : undefined;
+}
+
 export function activeTrailerUrl(game: TrailerGame): string | undefined {
   return game.trailerUrl ?? undefined;
 }
