@@ -178,3 +178,17 @@ it('never lists a coming-soon game when asked to make it private', async () => {
   expect(JSON.parse(String(init!.body))).toMatchObject({ visibility: 'private', preserveVisibility: true });
   game_ = before;
 });
+
+// An admin who is not the owner can show the Soon card, so the same button has to take it down again.
+it('lets a non-owner turn Soon off without listing the game', async () => {
+  const before = game_;
+  game_ = { ...before, ownerId: 'someone', releaseState: 'coming_soon' };
+  const { fetcher } = renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
+  expect(await screen.findByRole('button', { name: 'Playable' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Soon' }));
+  await waitFor(() => expect(fetcher.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true));
+  const [, init] = fetcher.mock.calls.find(([, init]) => init?.method === 'PATCH')!;
+  expect(JSON.parse(String(init!.body))).toEqual({ releaseState: 'released', preserveVisibility: true });
+  game_ = before;
+});

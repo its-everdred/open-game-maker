@@ -545,7 +545,7 @@ for (const [orientation, viewport] of [
   });
 }
 
-// Ticket 2155: the editor menu opens each game tool in place; Publish lives with Versions.
+// Ticket 2155: the editor menu opens each game tool in place; branch work lives with Versions.
 test('opens game tools from the editor menu', async ({ page }) => {
   await installAuthRoutes(page, { signedIn: true });
   await installGameApi(page);
@@ -553,7 +553,8 @@ test('opens game tools from the editor menu', async ({ page }) => {
   await page.getByRole('button', { name: 'Menu' }).click();
   const menu = page.getByRole('dialog', { name: 'Menu' });
   await menu.getByRole('button', { name: /^Versions/ }).click();
-  await expect(menu.getByRole('link', { name: 'Publish' })).toBeVisible();
+  await menu.getByRole('button', { name: /^Other versions/ }).click();
+  await expect(menu.getByRole('link', { name: 'Manage versions' })).toBeVisible();
   await expect(page).toHaveURL(/mode=edit/);
   await menu.getByRole('button', { name: 'Back' }).click();
   await expect(menu.getByRole('button', { name: /^Activity/ })).toBeVisible();

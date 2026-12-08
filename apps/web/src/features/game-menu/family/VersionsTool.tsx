@@ -62,12 +62,12 @@ export function VersionsTool({ gameId, onNavigate }: { gameId: string; onNavigat
   const visibility: Visibility =
     game.data?.releaseState === 'coming_soon' ? 'soon' : game.data?.visibility === 'listed' ? 'live' : 'private';
   const toggle = (id: string) => () => setOpen((current) => (current === id ? undefined : id));
-  const link = (to: string, icon: string, title: string, sub: string) => (
+  const link = (to: string, icon: string, title: string, sub?: string) => (
     <Link className="mf-act" to={to} onClick={onNavigate}>
       <Icon name={icon} />
       <span className="mf-grow">
         {title}
-        <small className="mf-sub">{sub}</small>
+        {sub ? <small className="mf-sub">{sub}</small> : null}
       </span>
     </Link>
   );
@@ -94,7 +94,12 @@ export function VersionsTool({ gameId, onNavigate }: { gameId: string; onNavigat
               aria-pressed={visibility === option.value}
               /* Only the owner may change who is listed; an admin may still show or hide the Soon card. */
               disabled={setVisibility.isPending || (option.value !== 'soon' && game.data!.ownerId !== userId)}
-              onClick={() => visibility !== option.value && setVisibility.mutate(option.change)}
+              onClick={() => {
+                if (visibility !== option.value) setVisibility.mutate(option.change);
+                /* A non-owner's only way back out of Soon is pressing it again. */
+                else if (option.value === 'soon' && game.data!.ownerId !== userId)
+                  setVisibility.mutate({ releaseState: 'released', preserveVisibility: true });
+              }}
             >
               <Icon name={option.icon} />
               {option.label}
@@ -179,7 +184,7 @@ export function VersionsTool({ gameId, onNavigate }: { gameId: string; onNavigat
             </div>
           ))}
           {/* Merge, archive and the release log stay on the Versions screen. */}
-          {link(`${gamePath}/versions`, 'versions', 'Manage versions', 'Merge, archive and release history')}
+          {link(`${gamePath}/versions`, 'versions', 'Manage versions')}
         </Fold>
       </div>
       {rollback ? (

@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { useQueries, useQuery, useQueryClient, type Query } from '@tanstack/react-query';
+import { useQueries, useQueryClient, type Query } from '@tanstack/react-query';
 import { api } from '../../lib/api/client';
-import { pollWithAccess } from '../../lib/api/poll-access';
 import { blobUrl } from '../../lib/blob-url';
 import type { Job } from '@ogm/contracts';
 import type { TicketDetailView } from '../../features/worker-builds/TicketDetail';
@@ -16,7 +15,7 @@ import { usePastTickets } from '../../features/worker-builds/usePastTickets';
 import { useWorkers } from '../../features/worker-builds/useWorkers';
 import { RoundMedia } from '../review/RoundMedia';
 import { SettingsPage } from '../settings/SettingsPage';
-import { countLine, jobBucket, useActivityGames, workerBucket, type Bucket } from './useActivityGames';
+import { countLine, jobBucket, useActivityGames, useActivityJobs, workerBucket, type Bucket } from './useActivityGames';
 import './activity.css';
 
 export function ActivityScreen() {
@@ -46,31 +45,12 @@ export function ActivityScreen() {
       refetchInterval: workers.activity.length > 0 ? 60_000 : 300_000,
     })),
   });
-  const adminJobs = useQuery({
-    queryKey: ['activity-jobs', creatorId, scopedGames.map((game) => game.id)],
-    enabled: Boolean(creatorId && allGames.data),
-    queryFn: async () => ({
-      jobs: (
-        await Promise.all(
-          scopedGames.map((game) => {
-            const path = `/jobs?gameId=${encodeURIComponent(game.id)}`;
-            return pollWithAccess(session?.session?.id, path, () => api<{ jobs: Job[] }>(path));
-          }),
-        )
-      ).flatMap((page) => page.jobs),
-    }),
-    refetchInterval: 15_000,
-    retry: false,
-  });
+  const { adminJobs, list: activityJobs } = useActivityJobs(scopedGames, { session, creatorId, allGames, jobs });
   const [conversation, setConversation] = useState<{
     owner: string;
     target: Extract<ConversationTarget, { gameId: string }>;
   }>();
-  const scopedJobs = creatorId
-    ? (allGames.data ? (adminJobs.isError ? [] : (adminJobs.data?.jobs ?? [])) : jobs.jobs).filter((job) =>
-        scopedGames.some((game) => game.id === job.gameId),
-      )
-    : [];
+  const scopedJobs = creatorId ? activityJobs.filter((job) => scopedGames.some((game) => game.id === job.gameId)) : [];
   const jobRows = scopedJobs.filter((job) => !isTerminal(job.state));
   const closedJobs = scopedJobs.filter((job) => isTerminal(job.state));
   const tickets = [

@@ -6,6 +6,7 @@ import { VoiceClient, type VoiceClientOptions } from '@ogm/voice-client';
 import { Icon } from '../../components/Icon';
 import { probeVoice, type VoiceAvailability } from '../build-chat/voice';
 import { beginLiveVoice } from '../voice-preferences/live';
+import { loadVoicePreferences } from '../voice-preferences/settings';
 
 // Two-way voice from inside a decision (#597). The voice target names the decision, so the agent is briefed on its
 // question, options and cards first. A clear spoken choice is answered by the agent through the same route a click
@@ -140,7 +141,7 @@ export function useDecisionVoice({
 
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (!autoStart || !available || autoStarted.current) return;
+    if (!autoStart || !available || autoStarted.current || loadVoicePreferences().talkLive === false) return;
     autoStarted.current = true;
     void start();
   });

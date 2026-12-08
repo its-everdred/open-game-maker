@@ -302,7 +302,7 @@ export function StudioMenu() {
         root.current?.contains(target) ||
         (target instanceof Element &&
           target.closest(
-            '[data-studio-menu-boundary], .job-conversation-backdrop, .worker-review-sheet-backdrop, .review-deck-reason-backdrop, .review-deck-fullscreen-backdrop',
+            '[data-studio-menu-boundary], .job-conversation-backdrop, .worker-review-sheet-backdrop, .review-deck-reason-backdrop, .review-deck-fullscreen-backdrop, .versioning-dialog-backdrop',
           ))
       ) {
         return;

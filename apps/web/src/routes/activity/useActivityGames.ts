@@ -1,4 +1,7 @@
 import type { Job } from '@ogm/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../../lib/api/client';
+import { pollWithAccess } from '../../lib/api/poll-access';
 import { useMyJobs } from '../../features/build-chat/jobs';
 import { useAdminReviewGames } from '../../features/worker-builds/useAdminReviewGames';
 import type { WorkerBuild } from '../../features/worker-builds/BuildTracker';
@@ -20,6 +23,31 @@ export function useActivityGames() {
   const visible: { id: string; title?: string }[] = creatorId ? (admin ? (allGames.data?.games ?? own) : own) : [];
   const games = visible.map(({ id, title }) => ({ id, title: title ?? id }));
   return { session, creatorId, admin, allGames, jobs, games };
+}
+
+/** The jobs behind that activity: an administrator's come game by game, everyone else's are their own. */
+export function useActivityJobs(
+  games: { id: string }[],
+  { session, creatorId, allGames, jobs }: Omit<ReturnType<typeof useActivityGames>, 'admin' | 'games'>,
+) {
+  const adminJobs = useQuery({
+    queryKey: ['activity-jobs', creatorId, games.map((game) => game.id)],
+    enabled: Boolean(creatorId && allGames.data),
+    queryFn: async () => ({
+      jobs: (
+        await Promise.all(
+          games.map((game) => {
+            const path = `/jobs?gameId=${encodeURIComponent(game.id)}`;
+            return pollWithAccess(session?.session?.id, path, () => api<{ jobs: Job[] }>(path));
+          }),
+        )
+      ).flatMap((page) => page.jobs),
+    }),
+    refetchInterval: 15_000,
+    retry: false,
+  });
+  const list = allGames.data ? (adminJobs.isError ? [] : (adminJobs.data?.jobs ?? [])) : jobs.jobs;
+  return { adminJobs, list };
 }
 
 export type Bucket = 'you' | 'work' | 'next';

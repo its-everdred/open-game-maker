@@ -380,7 +380,18 @@ describe('StudioMenu', () => {
     renderMenu('/g/game-1?mode=edit');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'Publish' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Versions/ })).not.toBeInTheDocument();
+  });
+
+  // Publish and roll back confirm in a dialog outside the menu; tapping it must not unmount it with the menu.
+  it('stays open while a version dialog is used', () => {
+    renderMenu('/g/game-1?mode=edit');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const backdrop = document.body.appendChild(document.createElement('div'));
+    backdrop.className = 'versioning-dialog-backdrop';
+    fireEvent.pointerDown(backdrop);
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+    backdrop.remove();
   });
 
   it('hides cached creator work while the current session is awaiting attestation', () => {
