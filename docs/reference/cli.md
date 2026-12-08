@@ -217,6 +217,7 @@ gm decisions render
 gm decisions next --ticket <n> [--body <file>]
 gm decisions raise <id>
 gm decisions answer <id> <option label> [--note <text>] [--reuse <path>]... [--generator <path>] [--reuse-note <text>]
+gm decisions answer <id> [<option label>] --quote <text> --source <link> [--at <time>]
 gm decisions sync
 gm work search <topic or feature> [--aiur-root <launch directory>] [--json]
 gm work pr-check --body <file> --base <ref> --pr <number> [--json]
@@ -297,7 +298,9 @@ decisions as JSON, including IDs linked from its `## Creator decisions` section 
 Raise an entry with `gm decisions raise <id>` after every option has media, then record the creator's answer with
 `gm decisions answer <id> <option label> [--note <text>]`. When the answer approves work later tickets should extend,
 add `--reuse <path>` (repeatable) with an optional `--generator <script>` and `--reuse-note <text>`; they are stored as
-the entry's `reuse` record. `gm decisions sync` reads answered review maps from the local
+the entry's `reuse` record. An answer the creator gave in a game chat, ticket conversation or voice reply is recorded
+with `--quote` (their words, verbatim) and `--source` (a link to the message), optionally `--at` for when it was said;
+it may answer an `open` entry and refuses an `answered` one. `gm decisions sync` reads answered review maps from the local
 Aiur API and records likes and notes for raised decisions in `decisions.json`.
 
 `gm check boot` serves the build and checks readiness and visible frames at phone and landscape sizes. Frames with
