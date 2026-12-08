@@ -10,6 +10,7 @@ import type { GameSummary } from './types';
 export function GameCell({
   game,
   selected,
+  openId = null,
   eager = false,
   accent,
   tile,
@@ -17,6 +18,8 @@ export function GameCell({
 }: {
   game: GameSummary;
   selected: boolean;
+  /** The game that is open now, if any: a panel fading out waits for that game's art. */
+  openId?: string | null;
   eager?: boolean;
   /** The opened game's ring colour, shared by its rail tab and its panel. */
   accent?: string;
@@ -52,7 +55,10 @@ export function GameCell({
     const replaced = layer ? getComputedStyle(layer).position === 'fixed' : false;
     if (selected) current?.querySelector('[data-cover-still]')?.remove();
     slot?.appendChild(host);
-    if (layer && replaced) holdCoverStill(layer, host, showTrailer ? game.trailerUrl : null);
+    // A cover that never loaded has nothing to hold: the panel before it stays instead.
+    const art = host.querySelector('img');
+    const shown = !art || art.complete || art.naturalWidth > 0;
+    if (layer && replaced && shown) holdCoverStill(layer, host, showTrailer ? game.trailerUrl : null);
     if (current && layer && !replaced && previousSize.current) {
       const next = current.getBoundingClientRect();
       const old = previousSize.current;
@@ -70,17 +76,24 @@ export function GameCell({
   });
   useEffect(() => {
     if (selected || !exiting) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const layer = cell.current?.querySelector<HTMLElement>('.game-cell-exiting');
+    // Only a panel holding its art may sit over another open game, and only while a game is open.
+    const held = Boolean(layer?.querySelector('[data-cover-still]'));
+    if (held !== Boolean(openId) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setExiting(false);
       return;
     }
-    // The outgoing panel stays opaque until the next game's art has loaded, then fades.
-    const layer = cell.current?.querySelector<HTMLElement>('.game-cell-exiting');
-    const incoming = cell.current?.parentElement?.querySelector<HTMLImageElement>(
-      '.is-selected .game-cell-spotlight img.game-cover-image:not(.is-held)',
-    );
+    // The outgoing panel stays opaque until the open game's art has loaded, then fades.
+    const incoming = held
+      ? cell.current?.parentElement?.querySelector<HTMLImageElement>(
+          '.is-selected .game-cell-spotlight [data-cover-slot] img.game-cover-image:not(.is-held)',
+        )
+      : null;
     let timer: number | undefined;
+    let limit: number | undefined;
     const fade = () => {
+      window.clearTimeout(limit);
+      window.clearTimeout(timer);
       delete layer?.dataset.waiting;
       timer = window.setTimeout(() => setExiting(false), 300);
     };
@@ -89,14 +102,17 @@ export function GameCell({
       if (layer) layer.dataset.waiting = '';
       incoming.addEventListener('load', fade, { once: true });
       incoming.addEventListener('error', fade, { once: true });
+      // The old buttons are inert, so a stalled image must not leave them covering the new game's.
+      limit = window.setTimeout(fade, 3000);
     }
     return () => {
       window.clearTimeout(timer);
+      window.clearTimeout(limit);
       incoming?.removeEventListener('load', fade);
       incoming?.removeEventListener('error', fade);
       delete layer?.dataset.waiting;
     };
-  }, [selected, exiting]);
+  }, [selected, exiting, openId]);
   useEffect(() => {
     if (!game.trailerUrl) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

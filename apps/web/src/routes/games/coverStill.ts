@@ -5,8 +5,21 @@ import { playedTrailer } from './trailerVideo';
 export function holdCoverStill(layer: HTMLElement, host: HTMLElement, trailerUrl?: string | null): void {
   const still = host.cloneNode(true) as HTMLElement;
   still.dataset.coverStill = '';
-  /* A lazy copy can paint a frame late, which would be the blank this exists to prevent. */
-  still.querySelectorAll('img').forEach((image) => image.setAttribute('loading', 'eager'));
+  const images = host.querySelectorAll('img');
+  still.querySelectorAll('img').forEach((image, index) => {
+    /* A lazy copy can paint a frame late, which would be the blank this exists to prevent. */
+    image.setAttribute('loading', 'eager');
+    /* Pin the file on screen: the cover is already sized as a card again and could pick one not yet loaded. */
+    const current = images[index]!.currentSrc;
+    if (!current) return;
+    image
+      .closest('picture')
+      ?.querySelectorAll('source')
+      .forEach((source) => source.remove());
+    image.removeAttribute('srcset');
+    image.removeAttribute('sizes');
+    image.src = current;
+  });
   const canvases = host.querySelectorAll('canvas');
   still
     .querySelectorAll('canvas')
