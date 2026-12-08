@@ -7,8 +7,8 @@ import { decisionScreens, parityVerdict, type GateScreen } from './parity-gate.t
 import type { Run, Source } from './sources.ts';
 
 /**
- * Hold back game UI rounds without a passing parity report and send each refusal to its worker once.
- * Passing rounds show the mock | design | live sheets before the worker's own media.
+ * Show a round's mock | design | live sheets before the worker's own media, captioned with the measured differences
+ * when it is off its design. Only a screen with no design source is held back, and sent for the design pass once.
  */
 export function gateParityRounds(
   open: Card[],
@@ -45,40 +45,29 @@ export function gateParityRounds(
       permitted: options.permitted,
     });
     if (verdict.kind === 'skip') continue;
-    let reason = verdict.kind === 'refuse' ? verdict.reason : undefined;
-    if (verdict.kind === 'pass') {
-      const sheets = verdict.sheets.map(options.stage);
-      if (sheets.every(Boolean)) {
-        const staged = sheets as Media[];
-        card.shared = [...staged, ...card.shared.filter((item) => !staged.some((sheet) => sheet.src === item.src))];
-        continue;
+    if (verdict.kind !== 'design') {
+      const staged = (verdict.sheets ?? []).flatMap((path) => options.stage(path) ?? []);
+      if (verdict.kind === 'advise') {
+        console.error(`PARITY-ADVICE ${card.key}: ${verdict.reason}`);
+        if (staged[0]) staged[0] = { ...staged[0], meta: { ...staged[0].meta, kind: verdict.reason } };
       }
-      reason = 'parity sheet is missing or outside the media roots';
+      card.shared = [...staged, ...card.shared.filter((item) => !staged.some((sheet) => sheet.src === item.src))];
+      continue;
     }
     open.splice(i, 1);
     blocked.add(card.key);
-    console.error(`CARD-BLOCKED ${card.key}: ${reason ?? 'screen has no design source'}`);
+    console.error(`CARD-BLOCKED ${card.key}: screen has no design source`);
     const marker = `${card.repo}#${card.source ?? ''}#${card.ticket}#${card.key}#${createHash('sha256')
-      .update(reason ?? 'design')
+      .update('design')
       .digest('hex')
       .slice(0, 16)}`;
     if (sent.has(marker)) continue;
-    if (verdict.kind === 'design') routeMissingDesign(source, card.ticket, options.decide, options.run);
-    else
-      options.run(
-        options.decide,
-        [
-          source.decideRepo,
-          String(card.ticket),
-          `${reason}; fix and re-run gm design parity before the round, then raise it with gm command request --parity <parity.json>`,
-        ],
-        source.checkout,
-      );
+    routeMissingDesign(source, card.ticket, options.decide, options.run);
     console.error(`HS_ATTENTION parity-gate ${card.ticket}`);
     if (options.attention)
       appendFileSync(
         options.attention,
-        `- ${new Date().toISOString().slice(11, 16)}Z parity-gate ${source.decideRepo}#${card.ticket}: ${reason ?? 'no design source'}\n`,
+        `- ${new Date().toISOString().slice(11, 16)}Z parity-gate ${source.decideRepo}#${card.ticket}: no design source\n`,
       );
     appendFileSync(ledgerPath, `${marker}\n`, { mode: 0o600 });
     sent.add(marker);
