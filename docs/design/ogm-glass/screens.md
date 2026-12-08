@@ -23,7 +23,7 @@ Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that 
 | Editor | [Editor](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Editor) | existing | `/g/:id?mode=edit` EditWorkspace, features/editor | #1420 (chrome), #1449 |
 | Menu and reviews (phone and tablet, approved) | `prototypes/menus-reviews-1789/` | Monday extension | StudioMenu, NeedsYou | #1789 |
 | Reviews list: one card per round, wait pill, dismiss + undo (awaiting review) | `prototypes/ogm-glass/ReviewsList*.html` (export only, ahead of canvas) | existing restyle | NeedsYou, review/model `reviewCards` | #1914 |
-| Tasks (Reviews renamed): menu, list, admin-only Executor chat, each section alone (awaiting review) | `prototypes/ogm-glass/Tasks*.html` (export only, ahead of canvas) | Reviews restyle + new chat | StudioMenu, NeedsYou | #2191 |
+| Tasks (Reviews renamed): menu, list, admin-only Executor chat folded to one bar, chat open | `prototypes/ogm-glass/Tasks*.html` (export only, ahead of canvas) | Reviews restyle + new chat | StudioMenu, NeedsYou | #2191 |
 | Edit menu (global menu) | [EditMenu](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-EditMenu) | existing | EditMenu, StudioMenu | #1420 |
 | Agent conversation | [AgentChat](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-AgentChat) | Monday | build-chat, EditConversation | #1450, #1427 |
 | Two-way voice | [VoiceLive](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-VoiceLive) | Monday | build-chat/voice | #1413, #1425 |

@@ -1,5 +1,5 @@
-"""Generate the Tasks artboards (core #2191): game select, menu, Tasks with the admin-only Executor chat, each section
-alone, the non-admin list, landscape, the component preview and the layout choices.
+"""Generate the Tasks artboards (core #2191): game select, menu, Tasks with the admin-only Executor chat folded to one
+bar, the chat opened, the non-admin list, landscape and the component preview.
 usage: python3 tools/tasks.py prototypes/ogm-glass"""
 import os, runpy, sys, tempfile
 
@@ -13,15 +13,12 @@ with tempfile.TemporaryDirectory() as scratch:
 svg, group, GAMES, IMG, BACK = rl['svg'], rl['group'], rl['GAMES'], rl['IMG'], rl['BACK']
 TOTAL = 8
 
-EXPAND = svg('M14 5h5v5M19 5l-6 6M10 19H5v-5M5 19l6-6', 18)
-SHRINK = svg('M19 10h-5V5M14 10l6-6M5 14h5v5M10 14l-6 6', 18)
 UP = svg('M6 15l6-6 6 6', 18)
 PLUS = svg('M12 5v14M5 12h14', 18)
 MIC = svg('M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21', 18, 2, '<rect x="9" y="3" width="6" height="11" rx="3"></rect>')
 LIVE = svg('M4 12h1M8 8v8M12 5v14M16 8v8M20 12h-1', 18, 2.4)
 CHECK = svg('M5 12.5l4.5 4.5L19 7.5', 16, 2.4)
 CHAT = svg('M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-5 4v-4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z', 20, 2)
-LIST = svg('M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', 20)
 GLOWS = '<div class="glows" aria-hidden="true"><i></i><i></i><i></i><i></i></div>'
 
 
@@ -49,14 +46,9 @@ def title(count=TOTAL):
     return f'<h1 class="h2">Tasks</h1><span class="cnt you" aria-label="{count} open">{count}</span>'
 
 
-def top(right=None):
-    right = right or '<span class="gap"></span>'
+def top():
     return (f'<div class="top"><a class="orb" href="TasksMenu.html" aria-label="Back to menu">{BACK}</a>'
-            f'<div class="sp rl-head">{title()}</div>{right}</div>')
-
-
-def toggle(href, label, icon):
-    return f'<a class="orb sm" href="{href}" aria-label="{label}">{icon}</a>'
+            f'<div class="sp rl-head">{title()}</div><span class="gap"></span></div>')
 
 
 def cards():
@@ -67,8 +59,7 @@ def tasks(extra=''):
     return f'<section class="tl {extra}" aria-label="Tasks">{cards()}</section>'
 
 
-def chat_head(right=''):
-    return f'<header class="sec-hd"><h2 class="h3">Executor</h2>{right}</header>'
+CHAT_HEAD = '<header class="sec-hd"><h2 class="h3">Executor</h2></header>'
 
 
 THREAD = (
@@ -139,60 +130,21 @@ menu = (
 )
 page('TasksMenu', 'Tasks 2: menu, Reviews renamed Tasks', menu)
 
-# 3. admin: the list with the chat under it; each header's button opens that section alone
-page('Tasks', 'Tasks 3: admin, list and Executor chat',
-     top(toggle('TasksList.html', 'Show only tasks', EXPAND)) + tasks('split')
-     + chat(chat_head(toggle('TasksChat.html', 'Show only the Executor chat', EXPAND)), 'split'))
-page('TasksList', 'Tasks 4: admin, tasks alone', top(toggle('Tasks.html', 'Show tasks and chat', SHRINK)) + tasks())
-page('TasksChat', 'Tasks 5: admin, Executor chat alone',
-     f'<div class="top"><a class="orb" href="TasksMenu.html" aria-label="Back to menu">{BACK}</a>'
-     '<div class="sp rl-head"><h1 class="h2">Executor</h1></div>'
-     f'{toggle("Tasks.html", "Show tasks and chat", SHRINK)}</div>' + chat('', 'full'))
-page('TasksPlayer', 'Tasks 6: not an admin, list only', top() + tasks())
+# 3. admin: the list, with the chat folded to one bar under it (Kevin's pick, layout E)
+FOLD = (f'<a class="xc pane strong fold" href="TasksChat.html" aria-label="Open the Executor chat">'
+        f'<span class="orb sm talk">{CHAT}</span><span class="grow"><b class="h3">Executor</b>'
+        f'<span class="last">Done. Its first playable should reach you today.</span></span>{UP}</a>')
+page('Tasks', 'Tasks 3: admin, list and folded Executor chat', top() + tasks('fold') + FOLD)
+page('TasksChat', 'Tasks 4: admin, Executor chat open',
+     f'<div class="top"><a class="orb" href="Tasks.html" aria-label="Back to tasks">{BACK}</a>'
+     '<div class="sp rl-head"><h1 class="h2">Executor</h1></div><span class="gap"></span></div>' + chat('', 'full'))
+page('TasksPlayer', 'Tasks 5: not an admin, list only', top() + tasks())
 
 page('TasksLandscape', 'Tasks: admin, phone landscape',
-     top() + tasks('left') + chat(chat_head(), 'right'),
+     top() + tasks('left') + chat(CHAT_HEAD, 'right'),
      cls='g land', size=' style="width:844px;height:390px"')
 
 page('TasksKit', 'Tasks components',
-     '<div class="kit"><span class="cap">Section header</span>'
-     f'<div class="xc pane strong static">{chat_head(toggle("#", "Show only the Executor chat", EXPAND))}</div>'
-     f'<div class="xc pane strong static">{chat_head(toggle("#", "Show tasks and chat", SHRINK))}</div>'
-     '<span class="cap">Executor chat</span>'
-     + chat(chat_head(toggle('#', 'Show only the Executor chat', EXPAND)), 'static tall') + '</div>')
-
-# the layout choices: A is Tasks.html; B to H put the same list and chat together another way
-SEG = ('<div class="seg view" role="group" aria-label="Show"><button type="button" aria-pressed="true">Both</button>'
-       '<button type="button" aria-pressed="false">Tasks</button><button type="button" aria-pressed="false">Chat</button></div>')
-page('TasksB', 'Tasks layout B: switch at the top', top() + SEG + tasks('split under') + chat(chat_head(), 'split'))
-
-page('TasksC', 'Tasks layout C: drag handle', top() + tasks('split')
-     + chat('<button class="grab" type="button" aria-label="Drag to resize tasks and chat"><i></i></button>' + chat_head(), 'split'))
-
-page('TasksD', 'Tasks layout D: chat peeks as a sheet', top() + tasks('peek')
-     + f'<section class="xc pane strong peek" aria-label="Executor chat"><span class="grab" aria-hidden="true"><i></i></span>'
-     f'{chat_head(toggle("TasksChat.html", "Open the Executor chat", UP))}'
-     f'<div class="thread"><div class="msg a">Done. Its first playable should reach you today.</div></div>{COMPOSER}</section>')
-
-page('TasksE', 'Tasks layout E: chat folded to one bar', top() + tasks('fold')
-     + f'<a class="xc pane strong fold" href="TasksChat.html" aria-label="Open the Executor chat">'
-     f'<span class="orb sm talk">{CHAT}</span><span class="grow"><b class="h3">Executor</b>'
-     f'<span class="last">Done. Its first playable should reach you today.</span></span>{UP}</a>')
-
-page('TasksF', 'Tasks layout F: switch at the bottom', top() + tasks('split low') + chat(chat_head(), 'split low')
-     + '<nav class="dock pane strong" aria-label="Show">'
-     f'<button type="button" aria-pressed="true" aria-label="Tasks and chat">{LIST}{CHAT}</button>'
-     f'<button type="button" aria-pressed="false" aria-label="Tasks only">{LIST}</button>'
-     f'<button type="button" aria-pressed="false" aria-label="Chat only">{CHAT}</button></nav>')
-
-strip = ''.join(
-    f'<button class="tile" type="button" aria-label="{q}"><img src="{IMG}{src}" alt=""><span>{q}</span></button>'
-    for src, q in [('blobs.jpg', 'Where should the character stand beside the board?'), ('play-bg.jpg', 'Does the battle HUD read at a glance?'),
-                   ('thumb-16.jpg', 'Glossier orbs or flatter orbs for the UI kit?')])
-page('TasksG', 'Tasks layout G: task strip over a tall chat',
-     top(toggle('TasksList.html', 'Show all tasks', EXPAND)) + f'<section class="strip" aria-label="Tasks">{strip}</section>'
-     + chat(chat_head(toggle('TasksChat.html', 'Show only the Executor chat', EXPAND)), 'tallest'))
-
-page('TasksH', 'Tasks layout H: composer only under the list', top() + tasks('docked')
-     + f'<div class="solo">{COMPOSER}<a class="orb talk" href="TasksChat.html" aria-label="Open the Executor chat">{CHAT}</a></div>')
+     f'<div class="kit"><span class="cap">Executor bar</span>{FOLD.replace("xc pane strong fold", "xc pane strong fold static")}'
+     '<span class="cap">Executor chat</span>' + chat(CHAT_HEAD, 'static tall') + '</div>')
 print('ok')
