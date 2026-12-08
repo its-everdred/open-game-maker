@@ -43,6 +43,8 @@ export type PlayObservation = {
   idlePeak?: number | null;
   /** The frame was still changing by `SETTLED_CHANGE` or more when the input was tried: no movement verdict. */
   unsettled?: boolean;
+  /** The game's own state across the input, against its idle samples (#2143); null when the game reports none. */
+  stateChange?: StateInputChange | null;
   input: PlayInput | null;
   /** WebKit's Playwright API cannot synthesize a touch drag in a game canvas. */
   mouseSwipe?: boolean;
@@ -160,6 +162,58 @@ export function gameApiAnswer(input: {
   return { status: 404, body: { error: 'not_found' } };
 }
 
+/** One sample of the game's own state: the shell's replay keyframe (`__ogmHost.game.captureReplay`). */
+export type StateSample = { tick: number; state: unknown };
+
+/** State fields the input changed that no idle sample changed, and the game ticks each side covered. */
+export type StateInputChange = { novel: string[]; idleTicks: number; inputTicks: number };
+
+function stateLeaves(value: unknown, path: string, out: Map<string, string>): Map<string, string> {
+  if (value !== null && typeof value === 'object')
+    for (const [key, child] of Object.entries(value)) stateLeaves(child, path ? `${path}.${key}` : key, out);
+  else out.set(path, JSON.stringify(value));
+  return out;
+}
+
+function changedLeaves(a: unknown, b: unknown): string[] {
+  const [left, right] = [stateLeaves(a, '', new Map()), stateLeaves(b, '', new Map())];
+  return [...new Set([...left.keys(), ...right.keys()])].filter((path) => left.get(path) !== right.get(path));
+}
+
+/**
+ * Which state fields one input changed that the game never changed by itself. A frame diff cannot tell a puzzle piece
+ * shifting one column from the same piece dropping a row, or from a mascot's idle animation beside a small board
+ * (Blobs in landscape, #2143); the game's state can: a drop changes the piece's row in the idle samples too, the key
+ * changes its column. `idle` runs oldest first and ends with the sample taken just before the input.
+ */
+export function stateInputChange(idle: readonly StateSample[], after: StateSample): StateInputChange | null {
+  const before = idle.at(-1);
+  if (!before || idle.length < 2) return null;
+  const seen = new Set<string>();
+  for (let index = 1; index < idle.length; index += 1)
+    for (const path of changedLeaves(idle[index - 1]!.state, idle[index]!.state)) seen.add(path);
+  return {
+    novel: changedLeaves(before.state, after.state).filter((path) => !seen.has(path)),
+    idleTicks: before.tick - idle[0]!.tick,
+    inputTicks: after.tick - before.tick,
+  };
+}
+
+/**
+ * The input moved the game by its own state: it changed a field no idle sample changed, the idle samples covered at
+ * least `INPUT_OVER_IDLE` times the input's ticks (time for the game's own periodic changes, such as a piece landing,
+ * to show), and the frame visibly changed. Short idle cover proves nothing, so it does not pass.
+ */
+export function stateMoved(change: StateInputChange | null | undefined, inputChange: number): boolean {
+  return (
+    !!change &&
+    change.novel.length > 0 &&
+    change.inputTicks > 0 &&
+    change.idleTicks >= INPUT_OVER_IDLE * change.inputTicks &&
+    inputChange >= MIN_SMALL_INPUT_CHANGE
+  );
+}
+
 /** Did the game report a first frame to the shell? */
 export function sawFirstFrame(trace: readonly PlayTraceEntry[]): boolean {
   return trace.some((entry) => entry.dir === 'in' && entry.t === 'load.frame');
@@ -230,11 +284,16 @@ export function judgePlay(observation: PlayObservation, errors: readonly string[
     failures.push(`the game frame is blank (luminance spread ${observation.frameStddev.toFixed(1)})`);
   if (observation.inputChange !== null && observation.idleChange !== null) {
     const peak = (observation.idlePeak ?? 0) > observation.idleChange ? ` (peak ${share(observation.idlePeak!)})` : '';
-    const measured = `idle ${share(observation.idleChange)}${peak}, input ${share(observation.inputChange)}`;
+    const state = observation.stateChange;
+    const stateLine = state
+      ? `; state ${state.novel.length ? state.novel.slice(0, 3).join(', ') : 'no new field'} over ${state.inputTicks} ticks, idle ${state.idleTicks}`
+      : '';
+    const measured = `idle ${share(observation.idleChange)}${peak}, input ${share(observation.inputChange)}${stateLine}`;
     const moved =
       observation.inputChange - observation.idleChange >= MIN_INPUT_CHANGE ||
       (observation.inputChange >= MIN_SMALL_INPUT_CHANGE &&
-        observation.inputChange >= INPUT_OVER_IDLE * Math.max(observation.idleChange, observation.idlePeak ?? 0));
+        observation.inputChange >= INPUT_OVER_IDLE * Math.max(observation.idleChange, observation.idlePeak ?? 0)) ||
+      stateMoved(state, observation.inputChange);
     // Without a host stick or a move key the swipe is a guess at the game's controls: a still frame is not proof it broke.
     if (!moved && observation.input === 'swipe' && !observation.expectsStick)
       unchecked.push(`no host stick or move key to try, and a swipe changed nothing (${measured})`);
