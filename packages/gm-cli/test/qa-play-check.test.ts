@@ -15,11 +15,13 @@ import {
   requiredReplayFailure,
   settledBaseline,
   startsInPlay,
+  stateInputChange,
   tapErrorTail,
   tapStateLine,
   updatePlayState,
   type PlayObservation,
   type PlayTraceEntry,
+  type StateSample,
 } from '../src/qa-play-check.js';
 
 const booted: PlayTraceEntry[] = [
@@ -222,6 +224,62 @@ describe('qa play-check verdict', () => {
     expect(judgePlay(played({ input: 'key', idleChange: 0, idlePeak: 0.012, inputChange: 0.012 })).failures).toEqual([
       'one key did not change the frame (idle 0% (peak 1%), input 1%)',
     ]);
+  });
+
+  /*
+   * #2143: Blobs in landscape draws a small board beside a large animated knight. The knight changes as much of the
+   * frame as one key does, so the frame diff cannot judge the key; the game's state can, since a key moves the piece's
+   * column and nothing else does.
+   */
+  describe('judged by the game state when the frame cannot tell', () => {
+    const blobs = (tick: number, row: number, column: number, cells = '000000', next = [1, 2]): StateSample => ({
+      tick,
+      state: { board: { cells, next, ticks: tick, pair: { pivot: { column, row }, fallTimer: tick % 15 } } },
+    });
+    /* Idle at 60 ticks a second: the piece falls a row every 15 ticks and lands once, which changes the board. */
+    const idle = [
+      blobs(0, 10, 3),
+      blobs(31, 12, 3),
+      blobs(62, 0, 3, '003000', [2, 4]),
+      blobs(93, 2, 3, '003000', [2, 4]),
+      blobs(120, 4, 3, '003000', [2, 4]),
+    ];
+    const knight = { input: 'key' as const, idleChange: 0.0072, idlePeak: 0.0084, inputChange: 0.0131 };
+
+    it('passes a key that moved the piece a column', () => {
+      const change = stateInputChange(idle, blobs(140, 5, 4, '003000', [2, 4]));
+      expect(change).toEqual({ novel: ['board.pair.pivot.column'], idleTicks: 120, inputTicks: 20 });
+      expect(judgePlay(played({ ...knight, stateChange: change })).failures).toEqual([]);
+    });
+
+    it('fails a dead key while the piece falls and the knight animates', () => {
+      const change = stateInputChange(idle, blobs(140, 5, 3, '003000', [2, 4]));
+      expect(change?.novel).toEqual([]);
+      expect(judgePlay(played({ ...knight, stateChange: change })).failures).toEqual([
+        'one key did not change the frame (idle 1% (peak 1%), input 1%; state no new field over 20 ticks, idle 120)',
+      ]);
+    });
+
+    it('fails a dead key whose window caught a landing the idle samples had seen', () => {
+      const change = stateInputChange(idle, blobs(150, 0, 3, '003300', [4, 1]));
+      expect(change?.novel).toEqual([]);
+      expect(judgePlay(played({ ...knight, stateChange: change })).failures).toHaveLength(1);
+    });
+
+    it('does not pass on a new field when idle covered too little of the game to know its own changes', () => {
+      const short = stateInputChange(idle.slice(-2), blobs(150, 0, 3, '003300', [4, 1]));
+      expect(short).toEqual({ novel: ['board.cells', 'board.next.0', 'board.next.1'], idleTicks: 27, inputTicks: 30 });
+      expect(judgePlay(played({ ...knight, stateChange: short })).failures).toHaveLength(1);
+    });
+
+    it('does not pass a state change the frame never showed', () => {
+      const change = stateInputChange(idle, blobs(140, 5, 4, '003000', [2, 4]));
+      expect(judgePlay(played({ ...knight, inputChange: 0.001, stateChange: change })).failures).toHaveLength(1);
+    });
+
+    it('has no state verdict without two idle samples', () => {
+      expect(stateInputChange(idle.slice(-1), blobs(140, 5, 4))).toBeNull();
+    });
   });
 
   it('fails a booted game when no input could be tried or the check stopped', () => {
