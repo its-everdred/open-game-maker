@@ -29,36 +29,26 @@ afterEach(() => {
   quota.value = null;
 });
 
-it('links the tightest known Minerals reading and unknown Gas to resource details', () => {
+const row = () =>
   render(
     <MemoryRouter>
       <SettingsResources />
     </MemoryRouter>,
   );
+
+it('shows the tightest known reading and leaves an unknown one out', () => {
+  row();
   expect(screen.getByRole('link')).toHaveAttribute('href', '/settings/energy');
-  expect(screen.getByRole('progressbar', { name: 'Minerals remaining' })).toHaveAttribute('aria-valuenow', '40');
-  expect(screen.getByText('Unknown')).toBeVisible();
-  expect(screen.getByText('Estimate')).toBeVisible();
+  expect(screen.getByText('40% minerals')).toBeVisible();
+  expect(screen.queryByText(/gas/)).toBeNull();
 });
 
-it('shows the shared interim job allowance on both cards', () => {
+it('shows the shared interim job allowance when one is set', () => {
   quota.value = {
     newGames: { limit: 2, remaining: 1 },
     edits: { limit: 20, remaining: 18 },
     resetsAt: '2026-12-07T00:00:00Z',
   };
-  render(
-    <MemoryRouter>
-      <SettingsResources />
-    </MemoryRouter>,
-  );
-  expect(screen.getByRole('progressbar', { name: 'Shared interim job allowance (minerals)' })).toHaveAttribute(
-    'aria-valuenow',
-    '50',
-  );
-  expect(screen.getByRole('progressbar', { name: 'Shared interim job allowance (gas)' })).toHaveAttribute(
-    'aria-valuenow',
-    '50',
-  );
-  expect(screen.getAllByText('Shared interim job limit')).toHaveLength(2);
+  row();
+  expect(screen.getByText("50% of this week's jobs")).toBeVisible();
 });
