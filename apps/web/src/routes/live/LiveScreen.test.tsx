@@ -164,7 +164,7 @@ it('opens the authorized workspace generation at the linked scenario', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
   expect(frame.pause).toHaveBeenCalled();
   expect(screen.getByRole('dialog', { name: 'Paused' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'File a bug' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
   expect(frame.captureStill).not.toHaveBeenCalled();
   fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), { target: { value: 'Stuck' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -299,7 +299,7 @@ it('uses the owner bug workflow for the game owner', async () => {
   );
   await waitFor(() => expect(mounts).toHaveLength(1));
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-  fireEvent.click(screen.getByRole('button', { name: 'File a bug' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
   await waitFor(() => expect(frame.captureStill).toHaveBeenCalledTimes(3));
   fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), { target: { value: 'Stuck' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));

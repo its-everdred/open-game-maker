@@ -70,7 +70,6 @@ function renderMenu(props: Partial<Parameters<typeof EditMenu>[0]> = {}) {
     signedIn: true,
     signingOut: false,
     actions: [{ id: 'ask-change', label: 'Ask for a change', icon: 'speak', onSelect: ask }],
-    extras: [],
     decisions: [],
     onQuestions: vi.fn(),
     onDecision: vi.fn(),

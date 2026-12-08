@@ -942,7 +942,7 @@ describe('GamesScreen', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderGames('/all?spotlight=g_1', client);
     fireEvent.click(await screen.findByRole('button', { name: 'Midnight Crumbs settings' }));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Access/ })).toBeInTheDocument();
     session.attested = false;
     session.meError = true;
     session.meErrorValue = new Error('offline');
@@ -952,16 +952,16 @@ describe('GamesScreen', () => {
         gamesResponse.map((game) => ({ ...game, tagline: 'updated' })),
       ),
     );
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Access/ })).toBeNull());
     expect(screen.queryByRole('button', { name: 'Midnight Crumbs settings' })).toBeNull();
   }, 30_000);
 
-  it('closes management dialogs after a confirmed downgrade to player', async () => {
+  it('closes the cog tools after a confirmed downgrade to player', async () => {
     gamesResponse = games.map((game) => ({ ...game, canManageAccess: true, canManageRelease: true }));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderGames('/all?spotlight=g_1', client);
     fireEvent.click(await screen.findByRole('button', { name: 'Midnight Crumbs settings' }));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Access/ })).toBeInTheDocument();
     session.capability = 'player';
     act(() =>
       client.setQueryData(
@@ -969,7 +969,7 @@ describe('GamesScreen', () => {
         gamesResponse.map((game) => ({ ...game, tagline: 'changed' })),
       ),
     );
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Access/ })).toBeNull());
     expect(screen.queryByRole('button', { name: 'Midnight Crumbs settings' })).toBeNull();
   }, 30_000);
 

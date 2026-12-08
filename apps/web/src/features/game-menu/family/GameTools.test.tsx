@@ -95,6 +95,8 @@ it('opens Activity and Versions in place, with Back and Escape returning', () =>
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
   expect(screen.getByRole('heading', { name: 'Versions' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /^Other versions/ }));
+  expect(screen.getByRole('link', { name: /^Manage versions/ })).toHaveAttribute('href', '/g/g1/versions');
   fireEvent.keyDown(screen.getByRole('button', { name: 'Back' }), { key: 'Escape' });
   expect(onEscape).not.toHaveBeenCalled();
   fireEvent.keyDown(screen.getByRole('button', { name: /^Versions/ }), { key: 'Escape' });
