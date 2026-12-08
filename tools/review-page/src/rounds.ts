@@ -1,42 +1,76 @@
 import type { Card } from './cards.ts';
 
-const roundOf = (card: Card) => `${card.repo}#${card.source ?? ''}#${card.ticket}`;
+// A source id names a daemon, not a repository: its tickets are the repository's tickets.
+const ticketOf = (card: Card) => `${card.repo}#${card.ticket}`;
 const time = (card: Card) => Date.parse(card.at) || 0;
-// A gameplay card with no play link is blocked later; it must not hide a playable card of its round.
-const blocked = (card: Card) => !!card.requiresPlay && !card.play;
-// Commands are answered through the relay, then live feed rounds, then the ticket's own card.
-const rank = (card: Card) => (card.decision ? 2 : card.key.startsWith('pack-') ? 1 : 0);
+const isFeedRound = (card: Card) => card.key.startsWith('pack-rounds-');
+const isTicketCard = (card: Card) => card.key.startsWith('ticket-');
+// The same round posted twice: a Command names its round key, or else repeats the question word for word.
+const roundOf = (card: Card) =>
+  card.decision
+    ? `${ticketOf(card)}#${card.round ? `key:${card.round}` : `q:${card.title.trim().toLowerCase()}`}`
+    : isFeedRound(card)
+      ? `${ticketOf(card)}#feed`
+      : undefined;
+
+const mediaPaths = (card: Card): Set<string> => {
+  const paths = new Set<string>();
+  const visit = (value: unknown): void => {
+    if (value && typeof value === 'object') {
+      if ('src' in value && typeof value.src === 'string') paths.add(value.src);
+      Object.values(value).forEach(visit);
+    }
+  };
+  visit(card);
+  return paths;
+};
 
 /**
- * One card per ticket round (#2153): a ticket's Commands, live rounds and review ticket card are the same round. The
- * newest Command (else feed round, else ticket card) is the card; older ones are superseded, and the ticket card's
- * evidence is added to a review card instead of showing twice.
+ * One card per ticket round (#2153). The newest post of a round supersedes earlier posts of it (a Command raised twice,
+ * an older live feed round), and the ticket's own card joins its Command instead of showing twice: its media is added
+ * to a review card, or it is dropped when the Command already shows all of it. Blocked cards never win.
  */
-export function oneCardPerRound(cards: Card[]): Card[] {
-  const winners = new Map<string, Card>();
+export function oneCardPerRound(cards: Card[], blockedKeys: ReadonlySet<string> = new Set()): Card[] {
+  const usable = (card: Card) => !!card.ticket && !blockedKeys.has(card.key) && !(card.requiresPlay && !card.play);
+  const newest = new Map<string, Card>();
   for (const card of cards) {
-    if (!card.ticket || blocked(card)) continue;
-    const best = winners.get(roundOf(card));
-    if (!best || rank(card) > rank(best) || (rank(card) === rank(best) && time(card) > time(best)))
-      winners.set(roundOf(card), card);
+    const round = roundOf(card);
+    if (!round || !usable(card)) continue;
+    const best = newest.get(round);
+    if (!best || time(card) >= time(best)) newest.set(round, card);
   }
-  return cards.flatMap((card) => {
-    const winner = card.ticket && !blocked(card) ? winners.get(roundOf(card)) : undefined;
-    if (!winner || winner === card) return [card];
-    if (rank(card) === 0) {
-      // Only review cards show shared media; choice cards carry their media on the options.
-      const shared = new Set(winner.shared.map((item) => item.src));
-      if (winner.mode === 'review') winner.shared.push(...card.shared.filter((item) => !shared.has(item.src)));
-      if (card.play) winner.play ??= card.play;
-      if (card.link) winner.link ??= card.link;
+  const commands = [...newest.values()].filter((card) => card.decision);
+  const merged = cards.flatMap((card) => {
+    const round = roundOf(card);
+    if (round && usable(card)) return newest.get(round) === card ? [card] : [];
+    if (!isTicketCard(card) || !usable(card)) return [card];
+    const target = commands
+      .filter((command) => ticketOf(command) === ticketOf(card))
+      .sort((a, b) => time(b) - time(a))
+      .find((command) => {
+        const existing = mediaPaths(command);
+        return (
+          command.mode === 'review' ||
+          (card.shared.length > 0 && card.shared.every((item) => existing.has(item.src))) ||
+          (!!card.play && card.play === command.play)
+        );
+      });
+    if (!target) return [card];
+    if (target.mode === 'review') {
+      const shared = new Set(target.shared.map((item) => item.src));
+      target.shared.push(...card.shared.filter((item) => !shared.has(item.src)));
+      if (card.play) target.play ??= card.play;
+      if (card.link) target.link ??= card.link;
     }
     return [];
   });
+  for (const card of merged) delete card.round;
+  return merged;
 }
 
-/** Rounds that still show more than one open card; the page must show none (#2153). */
+/** Tickets that still show more than one open card, for the builder to report; the page should show none. */
 export function duplicateRounds(cards: Card[]): Record<string, string[]> {
   const keys: Record<string, string[]> = {};
-  for (const card of cards) if (card.ticket) (keys[roundOf(card)] ??= []).push(card.key);
+  for (const card of cards) if (card.ticket) (keys[ticketOf(card)] ??= []).push(card.key);
   return Object.fromEntries(Object.entries(keys).filter(([, list]) => list.length > 1));
 }

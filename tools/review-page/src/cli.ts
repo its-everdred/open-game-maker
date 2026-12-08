@@ -169,7 +169,6 @@ function build(config: Config): void {
     if (url.protocol !== 'https:') throw new Error(`Invalid play link for ${card.key}`);
     card.play = card.requiresPlay ? publishedPlayLink(url.href) : url.href;
   }
-  open.splice(0, open.length, ...oneCardPerRound(open));
   const blockedKeys = new Set<string>();
   for (let i = open.length - 1; i >= 0; i--) {
     const card = open[i]!;
@@ -214,6 +213,7 @@ function build(config: Config): void {
     ...(config.attention ? { attention: config.attention } : {}),
   }))
     blockedKeys.add(key);
+  open.splice(0, open.length, ...oneCardPerRound(open, blockedKeys));
   for (const card of open.filter(isReviewable)) {
     if (!card.ticket) continue;
     const phase = phaseFor(labelsOf(card));
@@ -250,7 +250,7 @@ function build(config: Config): void {
   const cards = selected.filter(isReviewable);
   const skipped = selected.filter((card) => !isReviewable(card));
   if (skipped.length) console.error(`Skipped ${skipped.length} cards without media or a review link`);
-  // The uncarded check reports rounds with no card; this one reports any round still showing more than one.
+  // The uncarded check reports tickets in review with no card; this one reports any ticket with more than one.
   const duplicates = duplicateRounds(cards.filter((card) => !picks[card.key] || card.ignoreSavedBefore !== undefined));
   for (const [round, keys] of Object.entries(duplicates))
     console.error(`DUPLICATE-REVIEW ${round}: ${keys.join(', ')}`);
