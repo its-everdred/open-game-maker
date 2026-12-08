@@ -144,6 +144,7 @@ export function ScopeChat({
       <Captions turns={scopeSession.turns} status={scopeSession.status} />
       {scopeSession.jobId ? (
         <AiurComposer
+          readAloud
           jobId={scopeSession.jobId}
           voiceTarget={voiceTarget}
           postText={(_jobId, text, attachments) => scopeSession.send(text, attachments)}

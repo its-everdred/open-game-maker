@@ -44,7 +44,7 @@ const releases = [1, 2].map((n) => ({
   publishedAt: '2026-12-01T00:00:00Z',
   changelog: { summary: `Change ${n}`, items: [] },
 }));
-const game_ = { id: 'g1', visibility: 'private', releaseState: 'released', canManageRelease: true };
+let game_ = { id: 'g1', ownerId: 'owner', visibility: 'private', releaseState: 'released', canManageRelease: true };
 
 function renderCog(game: Partial<ToolGame> = {}) {
   const fetcher = vi.fn(
@@ -162,4 +162,17 @@ it('makes a private game playable by listing and releasing it', async () => {
       }),
     ),
   );
+});
+
+// The server lists a coming-soon game as it releases it unless told to keep visibility: Private must say so.
+it('never lists a coming-soon game when asked to make it private', async () => {
+  const before = game_;
+  game_ = { ...before, releaseState: 'coming_soon' };
+  const { fetcher } = renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Private' }));
+  await waitFor(() => expect(fetcher.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true));
+  const [, init] = fetcher.mock.calls.find(([, init]) => init?.method === 'PATCH')!;
+  expect(JSON.parse(String(init!.body))).toMatchObject({ visibility: 'private', preserveVisibility: true });
+  game_ = before;
 });

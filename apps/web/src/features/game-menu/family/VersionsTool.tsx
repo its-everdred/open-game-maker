@@ -6,6 +6,7 @@ import type { Release } from '@ogm/contracts/browser';
 
 import { Icon } from '../../../components/Icon';
 import { api } from '../../../lib/api/client';
+import { useSession } from '../../../lib/api/session';
 import { PublishDialog } from '../../../routes/game/releases/PublishDialog';
 import { useReleases } from '../../../routes/game/releases/api';
 import { RollbackDialog } from '../../../routes/game/releases/RollbackDialog';
@@ -20,7 +21,13 @@ const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month
 
 type Visibility = 'private' | 'soon' | 'live';
 const VISIBILITY: { value: Visibility; icon: string; label: string; change: object }[] = [
-  { value: 'private', icon: 'eyeOff', label: 'Private', change: { visibility: 'private', releaseState: 'released' } },
+  {
+    value: 'private',
+    icon: 'eyeOff',
+    label: 'Private',
+    /* Without preserveVisibility the server lists a coming-soon game as it releases it. */
+    change: { visibility: 'private', releaseState: 'released', preserveVisibility: true },
+  },
   { value: 'soon', icon: 'eye', label: 'Soon', change: { releaseState: 'coming_soon', preserveVisibility: true } },
   { value: 'live', icon: 'play', label: 'Playable', change: { visibility: 'listed', releaseState: 'released' } },
 ];
@@ -31,6 +38,7 @@ export function VersionsTool({ gameId, onNavigate }: { gameId: string; onNavigat
   const navigate = useNavigate();
   const game = useQuery({ queryKey: ['game', gameId], queryFn: () => getGame(gameId) });
   const releases = useReleases(gameId);
+  const userId = useSession().data?.user.id;
   const branches = useVersionBranches(gameId);
   const builds = useBuilds(gameId);
   const [open, setOpen] = useState<string>();
@@ -84,7 +92,8 @@ export function VersionsTool({ gameId, onNavigate }: { gameId: string; onNavigat
               key={option.value}
               type="button"
               aria-pressed={visibility === option.value}
-              disabled={setVisibility.isPending}
+              /* Only the owner may change who is listed; an admin may still show or hide the Soon card. */
+              disabled={setVisibility.isPending || (option.value !== 'soon' && game.data!.ownerId !== userId)}
               onClick={() => visibility !== option.value && setVisibility.mutate(option.change)}
             >
               <Icon name={option.icon} />

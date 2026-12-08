@@ -1,6 +1,7 @@
 import { useSession } from '../../../lib/api/session';
 import { useMyJobs } from '../../build-chat/jobs';
 import { useWorkers } from '../../worker-builds/useWorkers';
+import { jobBucket } from '../../../routes/activity/useActivityGames';
 import { workRows, type WorkState } from '../model';
 
 /** The game's work, one row per ticket; a ticket waiting for review needs the creator. */
@@ -19,8 +20,10 @@ export function useActivity(gameId: string) {
     })),
     ...workRows(gameId, workers, jobs, new Set()),
   ];
-  const queued = new Set(
-    workers.filter((worker) => worker.state === 'todo' || worker.state === 'parked').map((worker) => worker.ticket),
-  );
+  // Rows are keyed by worker ticket or, for a build with no worker yet, by job.
+  const queued = new Set([
+    ...workers.filter((worker) => worker.state === 'todo' || worker.state === 'parked').map((worker) => worker.ticket),
+    ...jobs.filter((job) => jobBucket(job) === 'next').map((job) => `job:${job.id}`),
+  ]);
   return { rows, queued, loading, error, creatorId };
 }

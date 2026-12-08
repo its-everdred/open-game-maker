@@ -28,14 +28,18 @@ export function ActivityTool({ gameId, onNavigate }: { gameId: string; onNavigat
     ...past.tickets.map((ticket) => ({
       key: ticket.ticket,
       title: ticket.title,
-      done: ticket.outcome === 'Completed',
+      outcome: ticket.outcome === 'Completed' ? 'Done' : 'Cancelled',
     })),
     ...jobs
       .filter((job) => job.gameId === gameId && isTerminal(job.state))
       .filter((job) => !past.tickets.some((ticket) => ticket.ticket === String(job.aiurIssueNumber)))
-      .map((job) => ({ key: job.id, title: job.plan.title, done: job.state === 'done' })),
+      .map((job) => ({
+        key: job.id,
+        title: job.plan.title,
+        outcome: job.state === 'done' ? 'Done' : job.state === 'cancelled' ? 'Cancelled' : 'Failed',
+      })),
   ];
-  const done = closed.filter((item) => item.done).length;
+  const count = (outcome: string) => closed.filter((item) => item.outcome === outcome).length;
   const row = (item: (typeof rows)[number]) => (
     <button
       key={item.key}
@@ -84,14 +88,15 @@ export function ActivityTool({ gameId, onNavigate }: { gameId: string; onNavigat
             icon="check"
             tint="var(--green-b)"
             title="Completed"
-            sub={[`${done} done`, closed.length - done ? `${closed.length - done} cancelled` : '']
-              .filter(Boolean)
+            sub={['Done', 'Cancelled', 'Failed']
+              .filter((outcome) => outcome === 'Done' || count(outcome))
+              .map((outcome) => `${count(outcome)} ${outcome.toLowerCase()}`)
               .join(' · ')}
           >
             {closed.map((item) => (
               <div key={item.key} className="mf-row">
                 <span className="mf-grow">{item.title}</span>
-                <span className={`mf-pill${item.done ? ' is-done' : ''}`}>{item.done ? 'Done' : 'Cancelled'}</span>
+                <span className={`mf-pill${item.outcome === 'Done' ? ' is-done' : ''}`}>{item.outcome}</span>
               </div>
             ))}
           </Fold>
