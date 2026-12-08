@@ -1,53 +1,35 @@
 import { commandSource, type ReviewCommand } from './review-command';
 import type { WorkerReview } from './useWorkerReviews';
 
-// One card per ticket round (#2153): the rounds list, previews and worker Commands can each carry the same round, and
-// the creator must never see or answer it twice. A newer round supersedes the older one, a Command of a shown round is
-// answered through that round's card, and otherwise a ticket's newest post is its one card.
+// One card per ticket round (#2153): the rounds list and worker Commands can each carry the same round, and the
+// creator must never see or answer it twice. A newer round supersedes the older one with its Command, a Command of a
+// shown round is answered through that round's card, and a round posted twice as Commands shows its newest post.
+// Distinct questions on one ticket each keep their card, so no worker waits on a question nobody can see.
 export function oneCardPerRound(
   reviews: readonly WorkerReview[],
   commands: readonly ReviewCommand[],
 ): { reviews: WorkerReview[]; commands: ReviewCommand[] } {
   const open = reviews.filter((review) => review.kind === 'standalone-preview' || !review.round.superseded);
-  const ticketOf = (review: WorkerReview) =>
-    review.kind === 'standalone-preview' ? review.preview.ticket : review.round.ticket;
-  const postedAt = (review: WorkerReview) =>
-    Date.parse(review.kind === 'standalone-preview' ? review.preview.createdAt : (review.round.postedAt ?? '')) || 0;
-  const group = (source: string, ticket: string) => `${source}:${ticket}`;
-  const openedAt = (command: ReviewCommand) => Date.parse(command.opened_at) || 0;
-  // Text-only product questions queue for a voice session and player reports belong to no ticket round.
-  const inRound = (command: ReviewCommand): command is ReviewCommand & { ticket: string } =>
-    !!command.ticket && command.text_only !== true && !command.decision_id.startsWith('report:');
-  const carried = (command: ReviewCommand & { ticket: string }) =>
-    open.some(
-      (review) =>
-        review.kind !== 'standalone-preview' &&
-        review.gameId === commandSource(command) &&
-        review.round.ticket === command.ticket &&
-        (command.review_round_id === review.round.id || review.round.decisionIds?.includes(command.decision_id)),
-    );
-  const standalone = commands.filter(inRound).filter((command) => !carried(command));
-  const newest = new Map<string, number>();
-  const bump = (key: string, at: number) => newest.set(key, Math.max(newest.get(key) ?? 0, at));
-  for (const review of open) bump(group(review.gameId, ticketOf(review)), postedAt(review));
-  for (const command of standalone) bump(group(commandSource(command), command.ticket), openedAt(command));
-  // A Command as new as anything else on its ticket is the card; of several, the last listed, so a tie shows one.
-  const winners = new Map<string, ReviewCommand>();
-  for (const command of standalone) {
-    const key = group(commandSource(command), command.ticket);
-    if (openedAt(command) >= (newest.get(key) ?? 0)) winners.set(key, command);
+  const ticketsWithRounds = new Set(
+    open.flatMap((review) => (review.kind === 'standalone-preview' ? [] : [`${review.gameId}:${review.round.ticket}`])),
+  );
+  // The same round posted twice names the same round, or else repeats the question word for word.
+  const roundOf = (command: ReviewCommand) =>
+    `${commandSource(command)}:${command.ticket}:${command.review_round_id ? `round:${command.review_round_id}` : `q:${command.question.trim().toLowerCase()}`}`;
+  const newest = new Map<string, ReviewCommand>();
+  for (const command of commands) {
+    if (!command.ticket) continue;
+    const best = newest.get(roundOf(command));
+    if (!best || (Date.parse(command.opened_at) || 0) >= (Date.parse(best.opened_at) || 0))
+      newest.set(roundOf(command), command);
   }
-  const shownReviews = new Map<string, WorkerReview>();
-  for (const review of open) {
-    const key = group(review.gameId, ticketOf(review));
-    if (!winners.has(key) && postedAt(review) >= (newest.get(key) ?? 0)) shownReviews.set(key, review);
-  }
-  const shown = new Set(shownReviews.values());
   return {
-    reviews: open.filter((review) => shown.has(review)),
+    reviews: open,
     commands: commands.filter((command) => {
-      if (!inRound(command)) return true;
-      return carried(command) ? false : winners.get(group(commandSource(command), command.ticket)) === command;
+      if (!command.ticket) return true;
+      // A shown round carries its own Command; a Command of the ticket's earlier round is superseded with that round.
+      if (command.review_round_id && ticketsWithRounds.has(`${commandSource(command)}:${command.ticket}`)) return false;
+      return newest.get(roundOf(command)) === command;
     }),
   };
 }

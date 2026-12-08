@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { reviewCards } from '../game-menu/model';
 import { oneCardPerRound } from './one-card-per-round';
 import type { ReviewCommand } from './review-command';
 import type { WorkerReview } from './useWorkerReviews';
@@ -45,14 +44,6 @@ describe('one in-app card per ticket round', () => {
     expect(commands).toEqual([]);
   });
 
-  it('folds a Command the round names in its decision ids into the round card', () => {
-    const { reviews, commands } = oneCardPerRound(
-      [round('r1', '12', '2026-12-07T10:00:00Z', { decisionIds: ['dec_a'] })],
-      [command('dec_a', '12', '2026-12-07T10:05:00Z')],
-    );
-    expect(reviewCards(reviews, commands, [])).toHaveLength(1);
-  });
-
   it('shows one card for two posts of the same ticket round', () => {
     const cards = oneCardPerRound(
       [],
@@ -78,13 +69,17 @@ describe('one in-app card per ticket round', () => {
     expect(commands).toEqual([]);
   });
 
-  it('lets a newer Command replace an older round card of the same ticket', () => {
+  // A worker's separate question must stay answerable, or the worker waits on a card nobody can see.
+  it('keeps a distinct question on the same ticket, even one the round only names', () => {
     const { reviews, commands } = oneCardPerRound(
-      [round('r1', '12', '2026-12-07T10:00:00Z')],
-      [command('dec_new', '12', '2026-12-07T11:00:00Z')],
+      [round('r1', '12', '2026-12-07T10:00:00Z', { decisionIds: ['dec_font'] })],
+      [
+        command('dec_font', '12', '2026-12-07T11:00:00Z', { question: 'Which font?' }),
+        command('dec_name', '12', '2026-12-07T09:00:00Z', { question: 'Which name?' }),
+      ],
     );
-    expect(reviews).toEqual([]);
-    expect(commands.map((item) => item.decision_id)).toEqual(['dec_new']);
+    expect(reviews).toHaveLength(1);
+    expect(commands.map((item) => item.decision_id)).toEqual(['dec_font', 'dec_name']);
   });
 
   it('keeps other tickets, other games and Commands outside any round', () => {
@@ -93,11 +88,12 @@ describe('one in-app card per ticket round', () => {
       [round('r1', '12', '2026-12-07T10:00:00Z'), round('r3', '13', '2026-12-07T10:00:00Z'), other],
       [
         command('dec_free', null, '2026-12-07T11:00:00Z'),
-        command('dec_text', '12', '2026-12-07T11:00:00Z', { text_only: true }),
-        command('report:1', '12', '2026-12-07T11:00:00Z'),
+        command('dec_same', null, '2026-12-07T11:00:00Z'),
+        command('dec_13', '13', '2026-12-07T11:00:00Z'),
+        { ...command('dec_g2', '12', '2026-12-07T11:00:00Z'), game_id: 'g2' } as ReviewCommand,
       ],
     );
     expect(reviews).toHaveLength(3);
-    expect(commands.map((item) => item.decision_id)).toEqual(['dec_free', 'dec_text', 'report:1']);
+    expect(commands.map((item) => item.decision_id)).toEqual(['dec_free', 'dec_same', 'dec_13', 'dec_g2']);
   });
 });
