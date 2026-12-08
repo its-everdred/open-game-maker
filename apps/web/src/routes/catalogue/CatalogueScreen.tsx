@@ -104,9 +104,11 @@ export function CatalogueScreen() {
     );
   const detailSearch = rigId ? `?rig=${encodeURIComponent(rigId)}` : '';
   const showAssets = view.level === 'assets' || (!!q && view.level !== 'audio');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const chosenFilters = Object.values(filters).reduce((sum, values) => sum + values.length, 0);
   return (
     <section className="catalogue-screen">
-      <header className="catalogue-header">
+      <header className={`catalogue-header${showAssets ? ' has-filter' : ''}`}>
         {parent && (
           <button type="button" aria-label="Back" className="catalogue-round" onClick={up}>
             <CatalogueIcon name="back" size={20} />
@@ -130,6 +132,18 @@ export function CatalogueScreen() {
           <h1>{title}</h1>
         </div>
         <CatalogueSearch value={search} onChange={setSearch} />
+        {showAssets && (
+          <button
+            type="button"
+            className="catalogue-filter-toggle"
+            aria-label="Filters"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            <CatalogueIcon name="filter" />
+            {chosenFilters > 0 && <span className="catalogue-filter-count">{chosenFilters}</span>}
+          </button>
+        )}
         <button
           type="button"
           aria-label="Close catalogue"
@@ -145,6 +159,7 @@ export function CatalogueScreen() {
           filters={filters}
           q={q}
           setFilter={setFilter}
+          filtersOpen={filtersOpen}
           packTitle={packTitle}
           onOpen={(asset) =>
             navigate(`/all/catalogue/asset/${encodeURIComponent(asset.id)}${detailSearch}`, {
@@ -374,6 +389,7 @@ function AssetResults({
   filters,
   q,
   setFilter,
+  filtersOpen,
   packTitle,
   onOpen,
 }: {
@@ -381,12 +397,12 @@ function AssetResults({
   filters: Scope;
   q: string;
   setFilter(key: FilterKey, values: string[]): void;
+  filtersOpen: boolean;
   packTitle(id: string): string;
   onOpen(asset: Asset): void;
 }) {
   const queryClient = useQueryClient();
   const query = scopeQuery(scope, filters, q);
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const cursorRecovery = useRef(false);
   const sentinel = useRef<HTMLDivElement>(null);
   const result = useInfiniteQuery({
@@ -444,19 +460,8 @@ function AssetResults({
   }
   // A dimension the browse path already fixes to one value offers nothing to choose.
   const dims = filterOrder.filter((key) => !scope[key] || scope[key]!.length > 1);
-  const chosen = dims.reduce((sum, key) => sum + (filters[key]?.length ?? 0), 0);
   return (
     <div className="catalogue-body has-filters">
-      <button
-        type="button"
-        className="catalogue-filter-toggle"
-        aria-label="Filters"
-        aria-expanded={filtersOpen}
-        onClick={() => setFiltersOpen((open) => !open)}
-      >
-        <CatalogueIcon name="filter" />
-        {chosen > 0 && <span className="catalogue-filter-count">{chosen}</span>}
-      </button>
       <aside className="catalogue-filters" data-open={filtersOpen}>
         {dims.map((key) => (
           <FilterGroup

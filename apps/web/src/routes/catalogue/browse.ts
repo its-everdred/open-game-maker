@@ -76,6 +76,7 @@ const kindTitles: Record<string, string> = {
 };
 const typeTitles: Record<string, string> = {
   ui: 'Interface',
+  other: 'Other',
   fx: 'Effects',
   sfx: 'Sound effects',
   loop: 'Loops',
