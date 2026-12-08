@@ -204,8 +204,19 @@
     align-items: start;
   }
 }
+/* The page is the ground itself: no app inset around it, so safe areas are kept here. */
+.app-chrome:has(.settings-glass) {
+  padding: 0;
+}
+.app-chrome main:has(.settings-glass) {
+  width: 100%;
+}
 .settings-glass {
-  padding-top: 64px;
+  padding: calc(var(--safe-t) + 80px) max(14px, var(--safe-r)) max(18px, var(--safe-b)) max(14px, var(--safe-l));
+}
+/* Rows that are links keep the row's ink, not the kit's link colour. */
+.settings-glass .settings-row {
+  color: var(--ogm-ink-ink);
 }
 .settings-glass .icon {
   display: block;
