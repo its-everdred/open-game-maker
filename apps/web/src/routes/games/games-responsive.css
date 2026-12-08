@@ -6,6 +6,10 @@
     transform: scale(1.035);
   }
 
+  .game-tile.is-tilting:hover {
+    transform: perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) scale(1.035);
+  }
+
   .games-grid [role='gridcell']:has(> .game-cell-exiting) .game-tile {
     transform: none;
     transition: none;
