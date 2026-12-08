@@ -49,6 +49,7 @@ it('keeps the old art on top until the next art has loaded, so a selection chang
 
   act(() => vi.advanceTimersByTime(5_000));
   expect(outgoingArt(view.container)).toHaveAttribute('src', '/a.png');
+  expect(outgoingArt(view.container)).toHaveAttribute('loading', 'eager');
   expect(view.container.querySelector('.game-cell-exiting')).toHaveAttribute('data-waiting');
 
   act(() => {
