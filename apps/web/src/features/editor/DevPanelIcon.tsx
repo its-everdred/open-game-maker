@@ -6,7 +6,7 @@ type PanelId = NonNullable<GameManifest['editorPanels']>[number]['id'];
 export function DevPanelIcon({ id }: { id: PanelId }) {
   return (
     <svg
-      viewBox="0 0 24 24"
+      viewBox={id === 'characters' ? '0 0.5 24 24' : id === 'audio' ? '-0.5 0 24 24' : '0 0 24 24'}
       width="22"
       height="22"
       fill="none"

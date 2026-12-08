@@ -11,6 +11,7 @@ import { api } from '../../lib/api/client';
 import { BuildOrderConnections } from './BuildOrderConnections';
 import { TicketConversation, type ConversationTarget } from './TicketConversation';
 import './build-order.css';
+import { Icon } from '../../components/Icon';
 
 export function BuildOrder({
   gameId,
@@ -114,7 +115,7 @@ export function BuildOrder({
         </h2>
         {onClose && (
           <GlassOrb size="sm" aria-label="Close activity" onClick={onClose}>
-            ×
+            <Icon name="close" />
           </GlassOrb>
         )}
       </header>

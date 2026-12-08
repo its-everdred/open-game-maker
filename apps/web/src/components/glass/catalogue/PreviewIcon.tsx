@@ -23,7 +23,7 @@ export function PreviewIcon({ name }: { name: 'zoom-in' | 'zoom-out' | 'loop' | 
       path = <path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />;
       break;
     case 'play':
-      path = <path d="M8 5v14l11-7z" fill="currentColor" stroke="none" />;
+      path = <path d="M6.5 5v14l11-7z" fill="currentColor" stroke="none" />;
       break;
     case 'pause':
       path = <path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z" fill="currentColor" stroke="none" />;
@@ -31,7 +31,7 @@ export function PreviewIcon({ name }: { name: 'zoom-in' | 'zoom-out' | 'loop' | 
   }
   return (
     <svg
-      viewBox="0 0 24 24"
+      viewBox={name.startsWith('zoom') ? '0.5 0.5 24 24' : '0 0 24 24'}
       width="20"
       height="20"
       fill="none"

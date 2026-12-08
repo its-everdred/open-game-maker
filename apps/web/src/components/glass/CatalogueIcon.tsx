@@ -119,10 +119,28 @@ const paths: Record<string, ReactNode> = {
   check: <path d="M5 12.5l4.5 4.5L19 7" />,
   layers: <path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5" />,
 };
+export const catalogueIconNames = Object.keys(paths);
+
+/* Drawings whose bounds miss the middle of the 24 grid; the viewBox moves to meet them. */
+const centre: Record<string, [number, number]> = {
+  music: [-0.5, 0],
+  sfx: [1, 0],
+  voice: [0, 0.5],
+  Credit: [0, 0.5],
+  'In-game': [0, 0.5],
+  NoAI: [0, -0.5],
+  search: [0.5, 0.5],
+  back: [-0.5, 0],
+  audio: [0, 0.5],
+  'ui-sound': [0.5, 0],
+  font: [0.5, 0],
+  layers: [0, -1.5],
+};
 export function CatalogueIcon({ name, size = 18 }: { name: string; size?: number }) {
+  const [x, y] = centre[name] ?? [0, 0];
   return (
     <svg
-      viewBox="0 0 24 24"
+      viewBox={`${x} ${y} 24 24`}
       width={size}
       height={size}
       fill="none"
