@@ -103,3 +103,35 @@ it('records the failed game journey and a screenshot in the report', async () =>
   expect(report.measurements.blobs?.error?.message).not.toContain('fixture-secret');
   expect(existsSync(join(out, 'blobs-failure.png'))).toBe(true);
 }, 120_000);
+
+it('reaches gameplay on the warm load although the shell paused the reload as away', async () => {
+  // The shell records a reload as an away visit and reopens the game under its pause shade.
+  server = createServer((req, res) => {
+    res.setHeader('content-type', 'text/html');
+    res.end(
+      req.url === '/all'
+        ? '<div data-game-id="blobs"><button>Blobs</button></div>'
+        : req.url === '/g/blobs'
+          ? `<div class="game-frame"><iframe src="/frame"></iframe></div><script>
+          addEventListener('pagehide', () => sessionStorage.setItem('ogm.away.blobs', '{"buildId":""}'));
+          if (sessionStorage.getItem('ogm.away.blobs') !== null) document.body.insertAdjacentHTML('beforeend',
+            '<div class="platform-pause-shade" style="position:fixed;inset:0;z-index:9"></div>');
+          const channel = new MessageChannel(); channel.port1.onmessage = () => {};
+          document.querySelector('iframe').onload = () => channel.port2.postMessage({t:'load.frame'});
+        </script>`
+          : `<button id="step">Play</button><script>
+          const names = ['Endless', 'Blobs', 'Play', 'Play', 'Playing']; let n = 0;
+          document.querySelector('#step').onclick = (event) => { event.target.textContent = names[n++]; };
+        </script>`,
+    );
+  });
+  await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('missing fixture address');
+  const measured = await measurePhonePerformance(`http://127.0.0.1:${address.port}`, 'blobs', {
+    name: 'qa',
+    value: 'fixture',
+  });
+  expect(measured.blobs?.error).toBeUndefined();
+  expect(measured.blobs?.frameP95Ms).toBeGreaterThan(0);
+}, 120_000);
