@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+
 import { Icon } from '../../../components/Icon';
 
 export type SoundSlider = { label: string; icon: string; value: number; onChange(value: number): void };
@@ -18,8 +20,19 @@ export function SoundBlock({
   haptics?: boolean;
   onHaptics?(on: boolean): void;
 }) {
+  const block = useRef<HTMLDivElement>(null);
+  // On a short screen the sliders open below the fold: bring them into view once they have their height.
+  const reveal = () => {
+    if (open) block.current?.scrollIntoView?.({ block: 'nearest' });
+  };
+  useEffect(() => {
+    // Reduced motion has no transition to wait for.
+    if (!open) return;
+    const frame = requestAnimationFrame(() => block.current?.scrollIntoView?.({ block: 'nearest' }));
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
   return (
-    <div className={`mf-sound${open ? ' is-on' : ''}`} inert={!open}>
+    <div ref={block} className={`mf-sound${open ? ' is-on' : ''}`} inert={!open} onTransitionEnd={reveal}>
       {open ? (
         <div>
           {sliders.map((slider) => {

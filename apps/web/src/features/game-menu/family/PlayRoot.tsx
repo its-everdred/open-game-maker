@@ -55,7 +55,7 @@ export function PlayRoot({
         disabled={countdown !== undefined || resumeDisabled}
         onClick={onResume}
       >
-        <Icon name="play" className="is-solid" />
+        <Icon name="play" />
         Resume
       </button>
       {onRestart || onLeave ? (

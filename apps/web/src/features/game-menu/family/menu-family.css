@@ -110,7 +110,7 @@
   display: flex;
   flex-direction: column;
   width: min(380px, calc(100vw - 20px - var(--safe-l) - var(--safe-r)));
-  max-height: calc(100svh - 20px - var(--safe-t) - var(--safe-b));
+  max-height: calc(100svh - var(--mf-top, 10px) - 10px - var(--safe-b));
   margin-top: var(--mf-top, 10px);
   overflow: hidden;
   border-radius: 32px;
@@ -642,6 +642,10 @@
   }
   .mf.mf-panel.is-wide {
     width: min(560px, calc(100vw - 20px));
+  }
+  /* The short head leaves less room above Play. */
+  .mf .mf-close {
+    top: 6px;
   }
 }
 

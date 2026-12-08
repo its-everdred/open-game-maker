@@ -198,7 +198,7 @@ export function EditMenu({
                 play.onSelect();
               }}
             >
-              <Icon name="play" className="is-solid" />
+              <Icon name="play" />
               Play
             </button>
           ) : null}
