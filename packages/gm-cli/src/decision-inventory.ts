@@ -45,14 +45,21 @@ export function inventoryRecords(root: string, slug: string): { entry: unknown; 
   return mergeInventory(local, shared);
 }
 
-/** `own` (the writable file, read strictly) plus the valid root entries it lacks. */
+/**
+ * `own` (the writable file, read strictly) plus the valid root entries it lacks. These only add lookups, so a root file
+ * the game's PR cannot fix never fails a gate that `own` passes.
+ */
 export function withSharedEntries(root: string, slug: string, own: Inventory): Inventory {
   const shared = join(root, inventoryCandidates(slug)[1]);
   if (shared === inventoryFile(root, slug) || !existsSync(shared)) return own;
-  return mergeInventory(
-    own,
-    readRenderableInventory(shared, () => {}),
-  );
+  try {
+    return mergeInventory(
+      own,
+      readRenderableInventory(shared, () => {}),
+    );
+  } catch {
+    return own;
+  }
 }
 
 export function readInventory(file: string): Inventory {
@@ -68,7 +75,9 @@ function readInventoryJson(file: string): unknown {
   try {
     value = JSON.parse(readFileSync(file, 'utf8'));
   } catch (error) {
-    throw new CommandError(`cannot read decision inventory: ${error instanceof Error ? error.message : String(error)}`);
+    throw new CommandError(
+      `cannot read decision inventory ${file}: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
   return value;
 }

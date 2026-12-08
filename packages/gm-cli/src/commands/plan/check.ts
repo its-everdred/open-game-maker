@@ -84,11 +84,13 @@ export const command: GmCommand = {
       try {
         const parsed = DecisionInventory.safeParse(JSON.parse(readFileSync(targetInventory, 'utf8')) as unknown);
         if (!parsed.success) inventoryProblems.push(`${shown} is invalid: ${parsed.error.message}`);
-        else inventory = withSharedEntries(instanceRoot, game, parsed.data);
+        else inventory = parsed.data;
       } catch {
         inventoryProblems.push(`game ${game} has no valid ${shown}`);
       }
       if (inventory) {
+        /* A listed id may be recorded in either file; the whole-inventory rules judge only the writable one. */
+        const known = withSharedEntries(instanceRoot, game, inventory);
         if (flags['first-playable'])
           for (const { first, second } of duplicateDecisionQuestions(inventory))
             inventoryProblems.push(`decisions ${first} and ${second} ask the same question in the same area`);
@@ -103,7 +105,7 @@ export const command: GmCommand = {
           else
             for (const id of ids) {
               listed.add(id);
-              const entry = inventory.find((candidate) => candidate.id === id);
+              const entry = known.find((candidate) => candidate.id === id);
               if (!entry) inventoryProblems.push(`#${ticket.number} lists unknown decision ${id}`);
               else if (entry.ticket !== null && entry.ticket !== ticket.number)
                 inventoryProblems.push(

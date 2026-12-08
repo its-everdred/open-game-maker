@@ -72,9 +72,11 @@ export function checkPrReview(cwd: string, bodyFile: string, base: string, workB
   let inventory: ReturnType<typeof readInventory> | null = null;
   if (existsSync(file)) {
     try {
-      inventory = withSharedEntries(workspaceRoot(cwd), slug, readInventory(file));
+      const own = readInventory(file);
+      inventory = withSharedEntries(workspaceRoot(cwd), slug, own);
+      /* Only the writable file's entries block: `gm decisions raise` cannot act on a root-only one. */
       for (const id of ids)
-        if (inventory.some((decision) => decision.id === id && decision.status === 'open'))
+        if (own.some((decision) => decision.id === id && decision.status === 'open'))
           problems.push(`creator decision ${id} is still open; raise it with gm decisions raise ${id}`);
     } catch (error) {
       problems.push(`invalid decision inventory: ${error instanceof Error ? error.message : String(error)}`);

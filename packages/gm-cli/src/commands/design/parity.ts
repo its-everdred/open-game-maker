@@ -332,7 +332,7 @@ export const command: GmCommand = {
         );
         if (offDesign.length)
           ctx.out(
-            `a difference the creator approved needs parity_exception for "${screen}" on an answered decision in ${relative(root, inventoryFile(root, slug))}`,
+            `a difference the creator approved needs parity_exception for "${screen}" on an answered decision in ${relative(root, inventoryFile(root, slug))}, or on the entry that already records the approval`,
           );
         return report.pass ? EXIT.ok : EXIT.failed;
       } finally {
