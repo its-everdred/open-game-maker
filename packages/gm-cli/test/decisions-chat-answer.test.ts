@@ -121,7 +121,7 @@ describe('gm decisions answer with a chat quote', { timeout: 60_000 }, () => {
       gm(['decisions', 'answer', 'combat-fire-duration', '--quote', QUOTE, ...extra], { cwd: game });
     const notLink = await answer('--source', 'kevin said so');
     expect(notLink.err.join('\n')).toContain('--source must be a link');
-    for (const at of ['2026-12-07T10:00', '1', 'Dec 7 2026']) {
+    for (const at of ['2026-12-07T10:00', '2026-12-07T10:00Z', '1', 'Dec 7 2026']) {
       const loose = await answer('--source', SOURCE, '--at', at);
       expect(loose.err.join('\n')).toContain('--at must be an ISO date');
     }
