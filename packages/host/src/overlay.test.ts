@@ -470,6 +470,11 @@ describe('TouchOverlay', () => {
     expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: 0 } } }));
     expect(stick.style.translate).toBe('');
     expect(stick.style.opacity).toBe('0.2');
+
+    zone.dispatchEvent(pointer('pointerdown', { pointerId: 4, clientX: 60, clientY: 420 }));
+    zone.dispatchEvent(pointer('lostpointercapture', { pointerId: 4, clientX: 60, clientY: 420 }));
+    expect(stick.style.translate).toBe('');
+    expect(stick.style.opacity).toBe('0.2');
     overlay.dispose();
   });
 

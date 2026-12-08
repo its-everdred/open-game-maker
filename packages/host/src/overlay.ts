@@ -294,6 +294,8 @@ export class TouchOverlay {
     stick.addEventListener('pointercancel', release);
     stick.addEventListener('touchstart', (event) => event.preventDefault(), { passive: false });
     if (!zone) return stick;
+    /* Hiding the controls mid-drag drops the capture without a pointerup; the stick still goes back to rest. */
+    stick.addEventListener('lostpointercapture', release);
     /* Behind the stick and every button, so a button in the zone still takes its touch first. */
     const area = this.hostDocument.createElement('div');
     area.dataset.ogmStickZone = action;
@@ -313,6 +315,7 @@ export class TouchOverlay {
     });
     area.addEventListener('pointerup', release);
     area.addEventListener('pointercancel', release);
+    area.addEventListener('lostpointercapture', release);
     area.addEventListener('touchstart', (event) => event.preventDefault(), { passive: false });
     this.options.layer.prepend(area);
     return stick;
