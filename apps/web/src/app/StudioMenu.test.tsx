@@ -211,6 +211,7 @@ type TestDecision = {
   question: string;
   blocking: boolean;
   text_only?: boolean;
+  opened_at?: string;
   options: Array<{ id: string; label: string }>;
 };
 
@@ -1072,6 +1073,30 @@ describe('StudioMenu', () => {
     expect(screen.getByRole('button', { name: 'Menu' }).querySelector('.studio-menu-badge')).toHaveTextContent('1');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     expect(screen.getByRole('button', { name: 'Reviews, 1 open' })).toBeVisible();
+  });
+
+  // Kevin answered the same round twice when a worker Command repeated it (#2153).
+  it('counts a ticket round once when its Command is posted twice, and a new round replaces the old', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.workerReviews = [
+      {
+        kind: 'round',
+        gameId: 'game-blobs',
+        round: { id: 'r1', ticket: '3', question: 'Old?', media: [], superseded: true, postedAt: '2026-12-07T09:00Z' },
+      },
+      {
+        kind: 'round',
+        gameId: 'game-blobs',
+        round: { id: 'r2', ticket: '3', question: 'Which look?', media: [], postedAt: '2026-12-07T10:00Z' },
+      },
+    ];
+    state.decisions = [
+      decision('d1', { ticket: '3', review_round_id: 'r1' }),
+      decision('d2', { ticket: '3', opened_at: '2026-12-07T10:01Z' }),
+      decision('d3', { ticket: '3', opened_at: '2026-12-07T10:02Z', question: 'Which d2?' }),
+    ];
+    renderMenu('/games');
+    expect(screen.getByRole('button', { name: 'Menu' }).querySelector('.studio-menu-badge')).toHaveTextContent('2');
   });
 
   // Kevin (#612): queued words-only questions are one entry, set apart from the decisions, and open only when tapped.
