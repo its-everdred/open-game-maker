@@ -1316,6 +1316,11 @@ export function GameScreen({
     failed: playFailed,
     designLoadFailed,
   });
+  /* A disconnected room cannot resume a held match; a menu opened over a running one still closes. */
+  const roomHeld =
+    roomId !== undefined &&
+    room.snapshot?.status !== 'connected' &&
+    (room.snapshot?.matchPause !== undefined || awayHold.current);
   const gameStage = (
     <div className="game-stage-area" data-edit-frame={mode === 'edit' ? '' : undefined}>
       {mode === 'edit' && frameState.editorPanels?.map?.visible !== false && (
@@ -1441,6 +1446,7 @@ export function GameScreen({
             build={build}
             frame={frameRef.current}
             gameId={gameId}
+            gameTitle={game.data?.title}
             actions={frameState.manifest.inputs.actions}
             controlBindings={frameState.manifest.controlBindings}
             controlReservedKeys={frameState.manifest.controlReservedKeys}
@@ -1451,7 +1457,7 @@ export function GameScreen({
                 ? menuOpen
                 : room.snapshot?.matchPause !== undefined || (menuOpen && awayHold.current)
             }
-            resumeDisabled={roomId !== undefined && room.snapshot?.status !== 'connected'}
+            resumeDisabled={roomHeld}
             pauseName={room.snapshot?.matchPause?.name}
             resumeAt={room.snapshot?.matchPause?.resumeAt}
             serverOffsetMs={room.snapshot?.serverOffsetMs}
@@ -1506,7 +1512,7 @@ export function GameScreen({
             captureBugReplay={captureBugReplay}
             bugLog={readBugLog}
             onResume={() => {
-              if (roomId !== undefined && room.snapshot?.status !== 'connected') return;
+              if (roomHeld) return;
               setCloseLocked(false);
               if (roomId !== undefined && (room.snapshot?.matchPause || awayHold.current))
                 room.session?.send({ t: 'match.resume.request' });

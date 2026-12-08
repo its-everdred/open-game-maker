@@ -83,7 +83,6 @@ test('runs the cross-origin editor transaction, undo, and mode flow', async ({ p
   await expect.poll(() => gameState(page).then((state) => state?.saved)).toBe('saved');
 
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Activity' }).click();
   await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'More' }).click();
   await page.getByRole('button', { name: 'Undo' }).click();
   await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Close menu' }).click();
@@ -140,7 +139,6 @@ async function openReadyEditor(page: Page, api: GameApiFixture): Promise<void> {
 async function selectSkeleton(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Skeleton' }).click({ force: true });
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Activity' }).click();
   await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'More' }).click();
   await expect(page.getByRole('button', { name: 'place', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('Place a skeleton', { exact: true })).toBeAttached();

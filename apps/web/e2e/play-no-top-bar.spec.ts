@@ -39,7 +39,7 @@ for (const viewport of viewports) {
     expect(await topEdgeElement(page)).toBe('IFRAME');
     const gameBox = await page.locator('.game-frame iframe').boundingBox();
 
-    // Exercise the host pause panel requested by the game; Menu now opens the global menu.
+    // Exercise the host pause panel requested by the game.
     await fixture(page).evaluate(() =>
       (window as Window & { __fixture: FixtureHook }).__fixture.send('host.pause', {}),
     );
@@ -61,7 +61,7 @@ for (const viewport of viewports) {
     await page.screenshot({ path: testInfo.outputPath(`failed-${viewport.width}x${viewport.height}.png`) });
 
     await menu.click();
-    await expectTopmost(page, page.getByRole('dialog', { name: 'Menu' }));
+    await expectTopmost(page, page.getByRole('dialog', { name: /^(Paused|Game menu)$/ }));
   });
 }
 

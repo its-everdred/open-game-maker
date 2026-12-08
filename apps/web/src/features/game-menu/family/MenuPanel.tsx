@@ -1,0 +1,83 @@
+import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+
+import { Icon } from '../../../components/Icon';
+import './menu-family.css';
+
+/**
+ * The family's panel (ticket 2155). The root is only as big as its rows and is centred; its top edge then stays put, so
+ * Sound grows it downward, and every sub-page (`onBack` set) replaces its contents at the same size.
+ */
+export function MenuPanel({
+  label,
+  title,
+  onBack,
+  backRef,
+  className,
+  wide,
+  bare,
+  children,
+  ...props
+}: {
+  label: string;
+  title: string;
+  onBack?(): void;
+  backRef?: Ref<HTMLButtonElement>;
+  className?: string;
+  wide?: boolean;
+  /** The child draws its own head (the bug composer). */
+  bare?: boolean;
+  children: ReactNode;
+  id?: string;
+  onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const [rootHeight, setRootHeight] = useState<number>();
+  const sub = Boolean(onBack) || bare;
+  useLayoutEffect(() => {
+    const element = panel.current;
+    if (!element || sub) return;
+    const measure = () => {
+      const sound = element.querySelector<HTMLElement>('.mf-sound');
+      const height = element.offsetHeight - (sound?.offsetHeight ?? 0);
+      if (height > 0) setRootHeight(height);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [sub, children]);
+  const top = rootHeight ? Math.max(10, Math.round((window.innerHeight - rootHeight) / 2)) : undefined;
+
+  return (
+    <div
+      {...props}
+      ref={panel}
+      className={`mf mf-glass mf-panel${wide ? ' is-wide' : ''}${className ? ` ${className}` : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      data-studio-menu-boundary
+      style={
+        {
+          '--mf-top': top === undefined ? undefined : `${top}px`,
+          height: sub ? rootHeight : undefined,
+        } as React.CSSProperties
+      }
+    >
+      {bare ? (
+        children
+      ) : (
+        <>
+          <div className={`mf-head${onBack ? ' is-sub' : ''}`}>
+            {onBack ? (
+              <button ref={backRef} type="button" className="mf-orb is-sm mf-glass" aria-label="Back" onClick={onBack}>
+                <Icon name="caretLeft" />
+              </button>
+            ) : null}
+            <h2>{title}</h2>
+          </div>
+          <div className="mf-body">{children}</div>
+        </>
+      )}
+    </div>
+  );
+}

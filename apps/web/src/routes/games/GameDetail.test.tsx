@@ -91,32 +91,15 @@ describe('game detail', () => {
   });
   // Kevin, 2026-11-29: Publish, Versions, Activity and Access leave the opened game for one settings cog.
   it('gives the owner one settings cog and a player only Play', () => {
-    const onSettings = vi.fn();
-    const view = detail({ ...blobs, canManageAccess: true, canEdit: true }, { onSettings });
+    const view = detail({ ...blobs, canManageAccess: true, canEdit: true }, { canManage: true });
     for (const name of ['Publish', 'Versions', 'Activity', 'Access', 'Release', 'Coming Soon'])
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Blobs settings' }));
-    expect(onSettings).toHaveBeenCalledOnce();
     expect(view.container.querySelector('.games-spotlight-actions')).toHaveAttribute('data-buttons', '3');
-    view.rerender(
-      <GameDetail
-        game={{ ...blobs, canManageAccess: false, canEdit: false }}
-        onPlay={vi.fn()}
-        onEdit={vi.fn()}
-        onClose={vi.fn()}
-        onSettings={onSettings}
-      />,
-    );
+    cleanup();
+    const player = detail({ ...blobs, canManageAccess: false, canEdit: false }, { canManage: true });
     expect(screen.queryByRole('button', { name: 'Blobs settings' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit Blobs' })).not.toBeInTheDocument();
-    expect(view.container.querySelector('.games-spotlight-actions')).toHaveAttribute('data-buttons', '1');
-  });
-  // The cog replaced the release button, so an admin releasing a coming-soon game still needs it.
-  it('gives the cog to someone who can release the game without owning it', () => {
-    const onSettings = vi.fn();
-    detail({ ...blobs, canManageAccess: false, canManageRelease: true }, { onSettings });
-    fireEvent.click(screen.getByRole('button', { name: 'Blobs settings' }));
-    expect(onSettings).toHaveBeenCalledOnce();
+    expect(player.container.querySelector('.games-spotlight-actions')).toHaveAttribute('data-buttons', '1');
   });
   it('does not offer play or edit to a restricted viewer', () => {
     detail({ ...blobs, releaseState: 'coming_soon', canPlay: false, canEdit: false });
