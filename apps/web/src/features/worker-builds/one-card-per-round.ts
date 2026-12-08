@@ -13,9 +13,10 @@ export function oneCardPerRound(
   const ticketsWithRounds = new Set(
     open.flatMap((review) => (review.kind === 'standalone-preview' ? [] : [`${review.gameId}:${review.round.ticket}`])),
   );
-  // The same round posted twice names the same round, or else repeats the question word for word.
+  // The same round posted twice names the same round, or else repeats the question and its options exactly; wording
+  // alone is not enough, as distinct decisions often share a prompt such as "Which is best?".
   const roundOf = (command: ReviewCommand) =>
-    `${commandSource(command)}:${command.ticket}:${command.review_round_id ? `round:${command.review_round_id}` : `q:${command.question.trim().toLowerCase()}`}`;
+    `${commandSource(command)}:${command.ticket}:${command.review_round_id ? `round:${command.review_round_id}` : `q:${command.question.trim().toLowerCase()}:${JSON.stringify(command.options)}`}`;
   const newest = new Map<string, ReviewCommand>();
   for (const command of commands) {
     if (!command.ticket) continue;

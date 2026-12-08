@@ -5,10 +5,11 @@ const ticketOf = (card: Card) => `${card.repo}#${card.ticket}`;
 const time = (card: Card) => Date.parse(card.at) || 0;
 const isFeedRound = (card: Card) => card.key.startsWith('pack-rounds-');
 const isTicketCard = (card: Card) => card.key.startsWith('ticket-');
-// The same round posted twice: a Command names its round key, or else repeats the question word for word.
+// The same round posted twice: a Command names its round key, or else repeats the question and its options exactly.
+// Wording alone is not enough: distinct decisions often share a prompt such as "Which is best?".
 const roundOf = (card: Card) =>
   card.decision
-    ? `${ticketOf(card)}#${card.round ? `key:${card.round}` : `q:${card.title.trim().toLowerCase()}`}`
+    ? `${ticketOf(card)}#${card.round ? `key:${card.round}` : `q:${card.title.trim().toLowerCase()}:${JSON.stringify(card.options)}`}`
     : isFeedRound(card)
       ? `${ticketOf(card)}#feed`
       : undefined;
@@ -58,9 +59,14 @@ export function oneCardPerRound(cards: Card[], blockedKeys: ReadonlySet<string> 
     if (!target) return [card];
     if (target.mode === 'review') {
       const shared = new Set(target.shared.map((item) => item.src));
-      target.shared.push(...card.shared.filter((item) => !shared.has(item.src)));
+      const added = card.shared.filter((item) => !shared.has(item.src));
+      target.shared.push(...added);
+      const before = [target.play, target.link];
       if (card.play) target.play ??= card.play;
       if (card.link) target.link ??= card.link;
+      // New evidence on an answered Command must bring it back for review, so it carries the evidence's time.
+      if ((added.length || before[0] !== target.play || before[1] !== target.link) && time(card) > time(target))
+        target.at = card.at;
     }
     return [];
   });

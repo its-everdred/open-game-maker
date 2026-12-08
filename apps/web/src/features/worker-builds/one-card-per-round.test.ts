@@ -52,6 +52,18 @@ describe('one in-app card per ticket round', () => {
     expect(cards.commands.map((item) => item.decision_id)).toEqual(['dec_b']);
   });
 
+  // Distinct decisions often share a prompt like "Which is best?"; only identical options mark a repeat post.
+  it('keeps two decisions with the same wording but different options', () => {
+    const cards = oneCardPerRound(
+      [],
+      [
+        command('dec_a', '12', '2026-12-07T10:00:00Z'),
+        command('dec_b', '12', '2026-12-07T10:02:00Z', { options: [{ id: 'serif', label: 'Serif' }] }),
+      ],
+    );
+    expect(cards.commands.map((item) => item.decision_id)).toEqual(['dec_a', 'dec_b']);
+  });
+
   it('lets a new round replace the previous round card', () => {
     const { reviews } = oneCardPerRound(
       [round('r2', '12', '2026-12-07T11:00:00Z'), round('r1', '12', '2026-12-07T10:00:00Z', { superseded: true })],

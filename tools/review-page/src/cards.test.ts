@@ -7,6 +7,20 @@ const image = (src: string): Media => ({ kind: 'img', src });
 const resolve = (items: unknown[]) => items.map((item) => image(String(item)));
 
 describe('review cards', () => {
+  // The round key is how two posts of one review round become one card (#2153).
+  it('reads the review round key a Command carries', () => {
+    const command = {
+      decision_id: 'd1',
+      question: 'Which look?',
+      created_at: '2026-12-02T00:00:00Z',
+      ticket: { identifier: 1 },
+      context: { long_context_markdown: 'Round 2\n<!-- gm-decision-key:blobs/hud -->' },
+      media: ['still.png'],
+      options: [],
+    };
+    expect(commandCard('game', command, resolve).round).toBe('blobs/hud');
+  });
+
   it('preserves gameplay play links and identifies cards that require one', () => {
     const command = {
       decision_id: 'd1',
