@@ -8,7 +8,7 @@ import { countLine, jobBucket, useActivityGames, useActivityJobs, workerBucket }
 export function SettingsActivity() {
   const activity = useActivityGames();
   const { creatorId, games } = activity;
-  const { list } = useActivityJobs(games, activity);
+  const { adminJobs, list } = useActivityJobs(games, activity);
   const workers = useWorkers(games, undefined, creatorId, true);
   if (!creatorId) return null;
   const buckets = [
@@ -22,7 +22,9 @@ export function SettingsActivity() {
       </span>
       <span className="settings-grow">
         Activity
-        {!workers.loading && !workers.error && <small>{countLine(buckets)}</small>}
+        {!workers.loading && !workers.error && !adminJobs.isLoading && !adminJobs.isError && (
+          <small>{countLine(buckets)}</small>
+        )}
       </span>
       <Icon name="caretRight" />
     </Link>
