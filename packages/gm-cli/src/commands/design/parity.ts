@@ -320,10 +320,11 @@ export const command: GmCommand = {
           .map((frame) => {
             const names = Object.keys(frame.parts).filter((name) => !frame.parts[name]!.pass);
             if (!frame.image.pass) names.unshift('frame');
-            return `${frame.width}x${frame.height} ${names.join(', ') || 'has no data-part'}`;
+            if (!Object.keys(frame.parts).length) names.push('has no data-part');
+            return `${frame.width}x${frame.height} ${names.join(', ')}`;
           });
         ctx.out(
-          `parity ${report.pass ? 'pass' : 'fail'}: ${join(requestedOut, 'parity.json')}${offDesign.length ? ` (off design: ${offDesign.join('; ')})` : ''}${notDesigned.length ? ` (skipped, not-designed: ${notDesigned.join(', ')})` : ''}${changed ? ' (source or tracked files changed)' : ''}${!buildVerified ? ' (build could not be verified against HEAD)' : ''}${!assetsVerified ? ' (design assets could not be verified)' : ''}`,
+          `parity ${report.pass ? 'pass' : 'fail'}: ${join(requestedOut, 'parity.json')}${offDesign.length ? ` (off design: ${offDesign.join('; ')})` : ''}${notDesigned.length ? ` (skipped, not-designed: ${notDesigned.join(', ')})` : ''}${!frames.length ? ' (no requested size is designed)' : ''}${changed ? ' (source or tracked files changed)' : ''}${!buildVerified ? ' (build could not be verified against HEAD)' : ''}${!assetsVerified ? ' (design assets could not be verified)' : ''}`,
         );
         return report.pass ? EXIT.ok : EXIT.failed;
       } finally {
