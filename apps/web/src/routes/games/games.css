@@ -146,6 +146,10 @@
   animation: game-cell-fade-out 300ms var(--games-ease) both;
 }
 
+.game-cell-exiting[data-waiting] {
+  animation-play-state: paused;
+}
+
 @keyframes game-cell-fade-out {
   to {
     opacity: 0;
