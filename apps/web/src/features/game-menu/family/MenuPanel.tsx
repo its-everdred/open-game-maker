@@ -37,9 +37,9 @@ export function MenuPanel({
     const element = panel.current;
     if (!element || sub) return;
     const measure = () => {
-      const sound = element.querySelector<HTMLElement>('.mf-sound');
-      const height = element.offsetHeight - (sound?.offsetHeight ?? 0);
-      if (height > 0) setRootHeight(height);
+      // With Sound open the panel may be clamped to the screen, so only the closed root says where its top belongs.
+      if (element.querySelector('.mf-sound.is-on')) return;
+      if (element.offsetHeight > 0) setRootHeight(element.offsetHeight);
     };
     measure();
     window.addEventListener('resize', measure);

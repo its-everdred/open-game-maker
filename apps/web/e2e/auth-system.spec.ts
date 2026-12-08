@@ -104,16 +104,8 @@ async function openChat(page: Page, system: System) {
   system.seedChat();
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Test game' })).toBeVisible({ timeout: 30_000 });
-  const volume = page.locator('.studio-library-volume button');
-  await expect(volume).toBeVisible();
-  const bounds = await volume.boundingBox();
-  if (!bounds) throw new Error('library menu control is missing');
-  const touch = await page.context().newCDPSession(page);
-  const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  await page.getByRole('button', { name: 'Menu', exact: true }).tap();
   await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await touch.detach();
   await page.getByRole('button', { name: 'Activity', exact: true }).tap();
   await page
     .getByRole('list', { name: 'Build progress' })
