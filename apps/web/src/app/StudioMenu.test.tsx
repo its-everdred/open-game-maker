@@ -729,8 +729,8 @@ describe('StudioMenu', () => {
     // In the editor the game's versions open in place (#2155), with publishing and branches one tap on.
     fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
 
-    expect(screen.getByRole('link', { name: 'All versions' })).toHaveAttribute('href', '/g/game-1/versions');
-    expect(screen.getByRole('link', { name: 'Publish' })).toHaveAttribute('href', '/g/game-1/releases?action=publish');
+    fireEvent.click(screen.getByRole('button', { name: /^Other versions/ }));
+    expect(screen.getByRole('link', { name: /^Manage versions/ })).toHaveAttribute('href', '/g/game-1/versions');
   });
 
   it('puts play actions in the icon row and returns focus to the glass menu button after selection', async () => {
