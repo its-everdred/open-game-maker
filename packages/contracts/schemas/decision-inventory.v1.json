@@ -154,6 +154,10 @@
           }
         ]
       },
+      "answer_source": {
+        "type": "string",
+        "minLength": 1
+      },
       "reuse": {
         "type": "object",
         "properties": {
