@@ -2,8 +2,9 @@ import { MAX_COMMAND_OPTIONS } from '@ogm/contracts';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { alreadyAsked, appendDecision, DECISIONS_FILE, readDecisions } from '../../ledger/decisions.js';
-import { answeredError, answeredOverlap } from '../../decision-inventory.js';
+import { answeredError } from '../../decision-inventory.js';
 import { gameDir } from '../../outbox.js';
+import { settledAnswers } from '../../settled-answers.js';
 import { decisionKeyFlag, KEY_FLAG, requestCommand, printEmitEvent } from '../command/request.js';
 
 function text(flags: Record<string, unknown>, name: string): string {
@@ -80,6 +81,20 @@ export const command: GmCommand = {
     if (reason.length > 500) throw new UsageError('--reason exceeds 500 characters', 'keep the reason to one line');
     const key = decisionKeyFlag(flags);
 
+    // What the creator settled is not asked again unless he ticked Re-review (#2134, #2152): the game's inventory, his
+    // in-app answers and the relay's answers on the ticket; a round under an answered topic shows his kept picks and
+    // asks only what is new.
+    const settled = await settledAnswers(ctx, {
+      id: text(flags, 'decision') || undefined,
+      topic,
+      question: text(flags, 'question'),
+    });
+    if (settled.repeats[0] && flags.revisit !== true) throw answeredError(settled.repeats[0]);
+    for (const related of settled.related)
+      ctx.err(
+        `warning: "${topic}" already has an answered decision ${related.id}: ${related.answer}; show it as kept and ask only about new options`,
+      );
+
     // No duplicates: a question already put to the creator is open or settled, so it is not asked again unless they
     // reopened it. Related questions share a topic, so a new question under a recorded topic is fine.
     const dir = gameDir(ctx.cwd);
@@ -88,19 +103,6 @@ export const command: GmCommand = {
       throw new UsageError(
         `"${earlier.question}" was already asked under "${earlier.topic}" (${earlier.command}) and is in ${DECISIONS_FILE}`,
         `use its answer (gm command wait ${earlier.command}); pass --revisit only when the creator reopened it`,
-      );
-
-    // The game's inventory is the record of what the creator settled (#2134): an answered id or question is not asked
-    // again unless he ticked Re-review; a round under an answered topic shows his kept picks and asks only what is new.
-    const overlap = answeredOverlap(ctx.cwd, {
-      id: text(flags, 'decision') || undefined,
-      topic,
-      question: text(flags, 'question'),
-    });
-    if (overlap.repeats[0] && flags.revisit !== true) throw answeredError(overlap.repeats[0]);
-    for (const related of overlap.related)
-      ctx.err(
-        `warning: "${topic}" already has an answered decision ${related.id}: ${related.answer}; show it as kept and ask only about new options`,
       );
 
     const payload = await requestCommand(ctx, flags, {
