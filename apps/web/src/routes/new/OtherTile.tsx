@@ -69,7 +69,7 @@ export function OtherTile({
             <Icon name="pencil" />
           </button>
           <button className="new-mini tap-secondary" type="button" aria-label="Remove" onClick={() => onChange()}>
-            ×
+            <Icon name="close" />
           </button>
         </span>
       </div>

@@ -75,7 +75,7 @@ export function AudioStyleStep({
             aria-label="Back to sound styles"
             onClick={() => setView({ kind: 'families' })}
           >
-            <span aria-hidden="true">←</span>
+            <Icon name="arrowLeft" />
           </button>
           <div className="new-style-set-grid" role="group" aria-label={`${family.label} moods`}>
             {family.styles.map((style) => (

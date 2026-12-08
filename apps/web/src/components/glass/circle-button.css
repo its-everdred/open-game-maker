@@ -1,0 +1,41 @@
+/*
+ * Icons are centred in circle buttons by construction: the button centres its child, the icon box is a square from the
+ * token and the drawing fills it (the icon sets keep their artwork centred). No per-icon or per-screen nudges.
+ * GlassOrb is the component for a new circle button; the other names are the older circles that share this rule.
+ * Zero specificity, so a screen may still choose its icon size. Checked by e2e/icon-centring.test.ts.
+ */
+:where(
+  .ogm-glass-orb,
+  .menu-circle,
+  .game-menu-circle,
+  .games-close,
+  .game-settings-close,
+  .game-access-back,
+  .new-style-icon-button,
+  .new-mini,
+  .job-conversation-close,
+  .review-screen-close,
+  .review-screen-step,
+  .review-screen-voice
+):where(:not([hidden])) {
+  display: grid;
+  place-content: center;
+  place-items: center;
+  padding: 0;
+
+  & > :where(.icon) {
+    display: grid;
+    width: var(--ogm-orb-icon);
+    height: var(--ogm-orb-icon);
+  }
+
+  & > :where(.icon) > :where(svg) {
+    width: 100%;
+    height: 100%;
+  }
+
+  & > :where(svg),
+  & > :where(.icon) > :where(svg) {
+    display: block;
+  }
+}
