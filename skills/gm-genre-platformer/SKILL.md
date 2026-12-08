@@ -14,6 +14,8 @@ mechanic, role, theme, and name; this skill supplies implementation patterns onl
 1. Read the scope's feel words and listed mechanics. Do not inherit mechanics from a card.
 2. Fetch only the needed cards with `gm docs pattern <topic>`.
 3. Pick values from each card's ranges and export them from `src/tunables.ts`; never copy a filled example value.
+   Express movement knobs in tiles and seconds, with gentle and expert presets; recheck that every jump is still
+   reachable when a knob moves (spec v0.4, a candidate technique).
 4. Build a themeless grey-box from the 2D template before selecting presentation assets.
 5. Run `gm run --rig side --viewport both`, inspect both viewports, then post the evidence with `gm chat post`.
 

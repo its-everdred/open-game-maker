@@ -5,14 +5,14 @@ description: Load for any game HUD, menu, title/won/lost screen, prompt, toast o
 
 # Game Maker UI and HUD
 
-For design and implementation of screens or reusable UI, follow `gm-design-prototype` (Claude Design, exported source)
-and `gm-design-implement` (building from that source). OGM's own app chrome is `gm-glass`, not this skill.
+Design and build screens or reusable UI through `gm-design-loop` (mock → prototype → implement). OGM's own app chrome
+is `gm-glass`, not this skill.
 
 ## Two HUDs
 
-The host owns the platform HUD: pause, saves, settings (sound and music volume, controls, text size, reduced motion), achievement toasts, and leaving the game. Never draw, restyle, cover, or duplicate it. The game owns only what the game knows:
+The host owns the platform HUD: pause, saves, settings (sound and music volume, controls, text size, reduced motion), achievement toasts, bug report, and leaving the game; a game can never remove any of them (spec v0.4). Never draw, restyle, cover, or duplicate it. The game owns only what the game knows:
 score, health, timer, objective, inventory, prompts, and its title, won, and lost screens. Pause is the host's: the SDK
-stops the clock and calls `GameInstance.pause`, then `GameInstance.resume`; the game draws no pause menu of its own. Never hide, remove, or move functional menu, pause, or back controls as a visual fix without the creator's explicit request or a decision card (preference `preserve-functional-controls`).
+stops the clock and calls `GameInstance.pause`, then `GameInstance.resume`; the game draws no pause menu of its own. Functional controls stay put (preference `preserve-functional-controls`).
 On-screen controller buttons are the host's too (preference `controller-layer`): declare them through gm-input, never draw them.
 
 ## One model per player
@@ -33,7 +33,8 @@ anchor elements to corners and edges, never to absolute pixels of one device; se
 so a longer string or a bigger `textScale` grows inward. Re-layout on every viewport change, including rotation.
 
 Budget the HUD to at most 25% of the screen and keep the centre clear for play. Play view has no host bar (core #688):
-the host draws a glass Menu orb (50 px, 12 px inside the top safe inset) that opens pause, and a Back arrow only while
+the host draws a translucent glossy Menu orb (50 px, 12 px inside the top safe inset; a game's target screenshot restyles
+board and HUD, never this orb) that opens pause, and a Back arrow only while
 the game enables `HostApi.back`. The host's Back and Menu occupy the top-left and top-right; leave those corners clear:
 a 140 × 80 CSS px zone top-right always (the review tracker can push the orb 60 px left), and 80 × 80 top-left. On touch screens the host's overlay
 fills the lower-left and lower-right corners. Put score top-centre and prompts bottom-centre. Hide what does not matter
@@ -55,8 +56,8 @@ while aiming) or transient (fades on its own: damage, pickups, banners). Default
 persistent element needs a reason in the ticket. Never freeze input or cut to a close-up for a pickup or upgrade: show it
 at the spot and in a small corner banner. Directional damage arcs at the screen edge instead of a full-screen flash,
 low-health treatment, banner timing and queueing, damage numbers and their caps are in
-[feedback HUD](references/feedback-hud.md). Menus, screen flow and UI motion timings are in
-[menus and motion](references/menus-and-motion.md).
+[feedback HUD](references/feedback-hud.md), with in-game hints. Menus, screen flow, UI motion and placeholder-to-live
+transitions are in [menus and motion](references/menus-and-motion.md).
 
 ## Readable by default
 
@@ -78,8 +79,7 @@ The numeric floors (text, targets, contrast, captions, flashing, colour) are in 
 ## State inventory
 
 List the game's screens before building them: title, play, paused, won, and lost. Paused is the host's dialog over a
-frozen game; the others are the game's, and each needs a clear way forward (start, retry, next) reachable by every
-declared input. Build menus with `createMenu` (gm-input's Menus).
+frozen game; the others are the game's, and each needs a clear way forward (start, retry, next) reachable by every declared input. Build menus with `createMenu` (gm-input's Menus).
 
 ## Verify
 
@@ -113,8 +113,8 @@ vendor reference suggests owning pause, settings, or device safe areas; the HUD 
 
 For the layout and type of menus, HUD and the title, won and lost screens, open
 `.claude/skills/vendor/frontend-design/frontend-design/SKILL.md`, and for a DOM HUD or menu critique, impeccable's
-`critique` or `audit` (gm-core sets it up). Both defer: the game's approved targets (the picked mock, approved renders),
-the one-accent rule and the app's prototype palette tokens win over their suggestions, and neither touches the host's HUD.
+`critique` or `audit` (gm-core sets it up). Both defer: the game's approved targets (the picked mock, approved renders)
+and the one-accent rule win over their suggestions, and neither touches the host's HUD.
 
 ## Other skills and tools
 Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm check controls`, `gm check images`, `gm context`, `gm look shell`, `gm qa play-check`, `gm run`, `gm test`.

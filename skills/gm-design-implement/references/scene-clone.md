@@ -1,9 +1,6 @@
----
-name: gm-scene-clone
-description: Use when an approved scene mock or canvas prototype is rebuilt in the real game engine: the in-engine diorama, the first phase:build round of a scene or setting (gm-design-implement; ladder stage 2). Identify available assets and gaps with gm scene match and identify, place real scene data, register the ground plane and compare an in-engine capture with the approved target.
----
+# Rebuild an approved scene in the engine
 
-# Rebuild an approved scene
+The first `phase:build` round of a scene or setting (ladder stage 2, the in-engine diorama). Was the gm-scene-clone skill until 2026-12-08.
 
 Start from the creator's approved image and notes, plus the canvas prototype's feasibility list when the scene went
 through `phase:prototype` (`gm-design-prototype`). Record its identity and image dimensions, the game revision,
@@ -36,6 +33,3 @@ viewport and camera; keep private images and pack files local. Follow `gm-assets
    (`../gm-new-game-plan/references/prototype-ladder.md`; playable rounds also run `gm-playtest`). State what was
    inferred, checked by eye, measured or left unknown. Do not call a scene complete solely because it rendered or
    a metric improved. Follow the current creator-review workflow on the same ticket.
-
-## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm scene compare-ground`, `gm scene identify`, `gm scene match`, `gm verify scene`.

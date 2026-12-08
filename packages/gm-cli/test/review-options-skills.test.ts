@@ -54,7 +54,8 @@ it('asks for about ten visual and voice samples', () => {
 });
 
 it('includes provenance for every option in both scope-choice commands', () => {
-  const scope = read('skills/gm-scope-options/SKILL.md');
+  /* The bounded choice moved from gm-scope-options to the New Game entry skill (2026-12-08). */
+  const scope = read('skills/gm-new-game/SKILL.md');
   expect(scope).toContain('offer about ten clearly different takes');
   for (const id of 'abcdefgh')
     expect(scope.match(new RegExp(`--provenance ${id}=@provenance/${id}\\.json`, 'g'))).toHaveLength(2);

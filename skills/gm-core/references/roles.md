@@ -145,7 +145,7 @@ ticket touches attacks and enemies, pacing and rewards, or frame rate.
 | `vendor/gamedev/procedural-gen/SKILL.md` | scattered or generated dressing |
 | `vendor/phaser/tilemaps/SKILL.md` | a tile-based level in a Phaser game |
 
-Open `gm-hd2d` when the game uses `@gm/sdk/hd2d`, and `gm-scene-clone` for the build round of an approved scene mock.
+Open `gm-hd2d` when the game uses `@gm/sdk/hd2d`, and `gm-design-implement` (`references/scene-clone.md`) for the build round of an approved scene mock.
 
 ### role:audio
 

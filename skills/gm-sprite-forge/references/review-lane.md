@@ -8,7 +8,11 @@ For every rebuild or variation review, prepare both an image-gen option and a 3D
 
 Every review image ships with a sidecar `recipe.json` (or `<image>.meta.json`) naming kind (pack original, image generation, 3D model render, 3D→2D render), model, cost, skill and arm, tools and time, which the review page prints under it, and every candidate is shown next to its original, as one row per candidate (`Original | 3D | 2D pixel`) when it went through a 3D model (creator, 2026-11-21).
 
+Once the creator has chosen a pipeline, later character rounds show looping walks, original beside ours (`compare.py sheet` GIF/MP4 per row) (creator, 2026-11-21).
+
 ## Vegetation review cells
+
+Vegetation gets variations, not replicas: a style rebuild plus a randomized variation set (small batches, rotated, scattered), over detailed ground with varied terrain height and colour (creator, 2026-11-19).
 
 To prepare seven-column vegetation review cells, run:
 

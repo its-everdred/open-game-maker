@@ -41,6 +41,11 @@ while the world is slowed. Under `reduceMotion`: no pulses, shakes or slides; fa
 place. (Timings: ahmed1921/mobile-game-ui-skill `references/motion-and-vfx.md`, MIT, checked 2026-12-02; Material and
 Apple motion guidance agree on the ranges.)
 
+## Placeholder to live
+
+A poster, loading image or placeholder hands over to the live view with no cut, dim or freeze: render the live view
+opaque underneath, fade only the top layer, match the framing exactly, and start audio at once (Kevin, 2026-10-31).
+
 ## Prompts and labels
 
 Controller prompts are icons, never letters (gm-input). Button labels are one or two words; icon-only buttons keep

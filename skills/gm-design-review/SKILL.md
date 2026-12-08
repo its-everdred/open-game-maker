@@ -7,8 +7,8 @@ description: Use whenever work reaches the creator for review or a creator decis
 
 Review is the product (Kevin, 2026-11-20: "agents should think of the questions and decisions so the user doesn't
 have to"). You find the decisions, show each one with the thing itself, build your recommendation meanwhile, and the
-system carries his verdict back to you. A Command is the transport: how to raise, answer and track one is
-`aiur-command`; this skill is what OGM puts in it.
+system carries his verdict back to you. A Command (aiur's decision record) is the transport; this skill is
+what OGM puts in it.
 
 ## When a round is due
 
@@ -25,14 +25,17 @@ system carries his verdict back to you. A Command is the transport: how to raise
   for rounds from non-game tickets too: a music-library ticket re-asked Goblin Cellar's cellar music after Kevin had
   picked Cluster B and Silencia (2026-12-06: "again i already code our goblin cellar songs... we have a big duplicate
   work problem"). Show a tool's result on an unanswered slot, or attach it to the answered one as a note.
+- **Never for something the creator supplied.** His own image or layout is built exactly; post only a confirmation
+  (Approve / Needs changes), never options (Kevin, 2026-11-22). A ticket that quotes his direction ("revert") is
+  decided: build it, never re-ask.
 
 ## Never block
 
 - **Raise every pick non-blocking**, then keep working: build the recommendation, ship it as provisional, and swap to
   the creator's pick in a later round. Silence is a provisional default, recorded as `defaulted`, never as approval;
   a later answer still wins.
-- **Block only** for spend, accounts, licences or an irreversible step (the list in `aiur-command`). A review is never
-  one of them.
+- **Block only** for spend, accounts, licences or an irreversible step. A review is never one of them. Questions that
+  can only be words (rules, scope, audience) go to the voice queue with `gm ask`, never a blocking Command.
 - **End the turn in human-review** after posting a round; the verdict wakes the ticket. Never re-polish and re-ask
   before the verdict.
 
@@ -47,12 +50,18 @@ system carries his verdict back to you. A Command is the transport: how to raise
   Default to multi-pick (like or dislike each); a single pick only when options truly exclude each other.
 - **One question per screen.** A round that covers several screens gives each its own option set; never one option
   that bundles screens.
-- **A title that stands alone:** the game, the slot and what the pick replaces, e.g. "Dusk Helm · dungeon fight music ·
+- **A title that stands alone:** the game, the slot and what the pick replaces, e.g. "Goblin Cellar · dungeon fight music ·
   replaces the placeholder loop". Slots: title, in-level, fight, pause, editor, or the screen or asset by name. Never a
   bare question ("Which sound like a dungeon?" left Kevin guessing, 2026-12-02); `gm review post` titles and
   `gm decide` topics follow the same rule.
 - **A one-line caption per option** saying what it decides, and a recommendation with its reason. One decision per
   Command, or one multi-question Command when the creator judges each option separately.
+- **A clip shows its moment:** an on-screen caption at the moment that matters, slowed or paused there, plus a
+  before/after pair (Kevin, 2026-11-09).
+- **Plain words, linked sources:** say what a ticket is, never a bare number (at most in parentheses); link every pack,
+  tool or vendor you name to its store or source page and a preview (Kevin, 2026-11-24, 2026-11-25).
+- **Experiments get one card:** bake-off arms post no creator cards between rounds; one final side-by-side card shows
+  one option per arm with its parity score and skills.
 - **WebKit is the Play gate:** run `gm qa review-play <exact-play-url> --storage-state <qa-state> --json` for 60 seconds at 390×844, 3× and touch. A missing or failing WebKit result is not a Play pass; Chromium is supplemental.
 - **No gameplay question without a working Play link** straight into the slice (Kevin, 2026-12-02: "'playable once
   prototype lands' means i can't weigh in on this"). Declare the slice in the game's `scenarios` (named start state,
@@ -88,7 +97,7 @@ system carries his verdict back to you. A Command is the transport: how to raise
    limitation hit in the first minute is always listed. Weigh in on names 3–6 inventory ids, each raised as its own
    decision. `gm check` fails a Play link with no scenario, and `gm review post` a build item without one.
 5. **Ship each round that beats prod:** mark the PR ready with `Refs #<ticket>` so it merges and publishes, and keep
-   iterating on a new branch. The ticket stays open until the last step is approved.
+   iterating on a new branch; after three stills rounds on one step, ship the best. The ticket stays open until the last step is approved.
 
 ## The verdict comes back
 
@@ -119,7 +128,9 @@ system carries his verdict back to you. A Command is the transport: how to raise
 - **The Executor** decides a pick at once when his standing words or an earlier answer settle it (Kevin can
   overturn), puts every round on the review page as a card, relays his picks back, and owns answers that reach beyond
   your ticket (`../gm-new-game-plan/references/answer-routing.md`).
+- Before his verdict, a round goes back only for objective defects (missing images, an original not attached, fewer
+  options than asked, scale off by a large factor, pixels unchanged since the last round); look and taste are his call.
 - **You** never wait on any of that: keep building the recommendation.
 
 ## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm decide`, `gm decisions answer`, `gm decisions raise`, `gm live-build`, `gm review`.
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm ask`, `gm check`, `gm decide`, `gm decisions answer`, `gm decisions raise`, `gm live-build`, `gm review`.

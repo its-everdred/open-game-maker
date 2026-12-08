@@ -31,6 +31,8 @@ rest, so link them, never restate them:
 
 A greybox proves it is fun; a vertical slice proves it can be built (Tim Cain's production stages). Call a build a
 vertical slice only when the feel checklist and the frame check pass on the phone profile.
+Automated fun or visual scores are advisory: they never block a usable, safe game, and nothing must be beaten before
+it is shared (spec v0.4).
 
 ## The playtest pass (before every Play link)
 
@@ -99,8 +101,7 @@ the problem and its fix are clear (the RITE method), and keep the build playable
 
 - "Feels good", "smooth" or "satisfying" without a clip and the checklist rows behind it.
 - A debug view, free camera or cheat overlay in a scenario sent as evidence.
-- Moving, hiding or removing menu, pause or back controls to tidy a playable round (preference
-  `preserve-functional-controls`).
+- Touching functional controls to tidy a playable round (preference `preserve-functional-controls`).
 - A Play link whose scenario you did not open in this build.
 
 ## Other skills and tools

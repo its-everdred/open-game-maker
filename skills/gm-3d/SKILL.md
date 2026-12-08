@@ -17,8 +17,8 @@ that passes the gates below and has been looked at.
 2. **Adapt a clone:** to recolour a model or put a prop on a joint, use `gm assets variant` (gm-asset-variants). For a
    modular kit, follow its set skill, such as gm-set-kaykit for `createKitPlacer` and its rig-checked `clip-retarget` card.
 3. **Make one** only when nothing fits: procedural Blender (this skill), `vendor/anymachine/SKILL.md` for a machine or
-   moving prop, or `vendor/anykit/SKILL.md` for a kit of generated props. fal image-to-3D runs on the NUC host only, through the
-   `gm-sprite-forge` ledger (`references/gpu-bakeoff.md`, Arm E). Workers write the call; the Executor runs it.
+   moving prop, or `vendor/anykit/SKILL.md` for a kit of generated props. fal image-to-3D is an Executor host step (`gm-image-mock`,
+   Generation) through the `gm-sprite-forge` ledger (`references/gpu-bakeoff.md`, Arm E). Workers write the call.
 4. **Register** every derived or made model: `gm assets register <glb> --made-by-agent --from <source-id>`. Record AI
    generation in its metadata.
 

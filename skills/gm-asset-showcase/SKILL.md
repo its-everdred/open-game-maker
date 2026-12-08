@@ -20,6 +20,9 @@ Read [planning.md](references/planning.md) while planning, [sequence.md](referen
 and [smallscaleint-example.md](references/smallscaleint-example.md) for the known-good timing and composition. The
 LimeZu Modern project in [examples/limezu-modern](references/examples/limezu-modern/) is the runnable v1 example.
 
+A 3D pack set gets no walking hero unless the pack has characters: show camera fly-throughs of its demo scenes and one
+edited trailer per style family instead (Kevin, 2026-11-02).
+
 ## Author the world
 
 1. **Inventory** every card by pack, kind, theme, actions, directions and renderable source, starting from installed

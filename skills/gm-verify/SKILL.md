@@ -9,9 +9,8 @@ Read and follow `verification-gates.md` in this directory before verification: i
 capture commands, matching loop, binary checklist, and failure handling. Read `close-the-gap.md` when matching a target.
 Never report a visual result you have not looked at. Logs and numeric scores do not prove a frame looks right.
 A comparison sheet or computed-style assertion alone is not a visual check.
-For archived title-town prototype capture and delivery guidance, read `legacy-prototype-gates.md`.
 For every environment, apply the [setting visual gate](setting-checklist.md); report pass, fail or unchecked with evidence.
-For UI work, follow `gm-design-prototype` to record the exported source and review status; verify the implementation
+For UI work, `gm-design-implement` records the exported source and review status; verify the implementation
 against that design as well as the applicable gates.
 
 ## Shipping gates
@@ -19,6 +18,16 @@ against that design as well as the applicable gates.
 Run `gm check` and `gm test` as specified in `verification-gates.md`, then capture and inspect the stills and make
 the sheet with `gm shot --sheet shots/`. Bind local servers to `127.0.0.1`. Report iPhone Safari and sound as
 unchecked unless they were actually checked.
+
+- Run the game's whole test suite before marking ready, never a selection.
+- Test controls, camera, editor operations, save and resume, migration, publish and failure behaviour, not just boot
+  (spec v0.4).
+- AI screenshot judging is advisory, except narrowly validated binary failures such as a blank screen or unreadable
+  text (spec v0.4).
+- A change to a gate or tool (`gm look check`, `gm check`, the SDK, capture) is run against a real published game's dist and
+  degrades gracefully when its input is missing.
+- Merged is not shipped: a creator-facing change is done when it runs on prod and its flow passes a scripted prod check
+  or the creator's phone (Kevin, 2026-11-28; the real path is gm-qa's).
 
 ## Shell input
 

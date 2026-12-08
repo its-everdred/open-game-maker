@@ -29,20 +29,31 @@ suggestions.
   green or purple chat; show states by shape, icon or opacity.
 - Play view hides all chrome except the glass Menu orb top right, plus Back top left when the game enables it (core
   #688). Never add chrome there; a game's HUD layout depends on those zones (gm-ui-hud).
-- Never hide, remove or move a functional control (menu, pause, back) as a visual fix without the creator's request or a
-  decision card (preference `preserve-functional-controls`).
+- Functional controls stay put (preference `preserve-functional-controls`).
 - On-screen game controls are the host overlay and always icons (preferences `controller-icons`, `controller-layer`).
 - No buttons, toggles, badges or accessible labels for AI-generated assets in app screens (preferences
   `ai-asset-controls`, `ai-asset-markers`, 2026-12-01); the metadata still records it.
 - Icon buttons carry no visible label (words in `aria-label`); no taglines, captions or helper sentences.
 - Never stretch an image: the rule and its gate are in gm-ui-hud's image-distortion reference.
+- The edit page always shows the live playable game with the game-agent chat prominent and the one- and two-way voice
+  buttons; game-specific editors appear only when the game has them (Kevin, 2026-11-19).
+- Dark mode only, over the glassy colourful glow background, never flat black (Kevin, 2026-11-27).
+- Every chat input imports the one aiur composer (upload, text, tap-to-dictate mic, two-way voice, send); never a local
+  copy (Kevin, 2026-11-19). Voice is offered wherever text is typed but is never the only route (spec v0.4), and
+  every spoken agent reply shows matching on-screen text (spec v0.4).
+- Placeholder-to-live and sheet transitions keep the live layer rendered underneath (gm-ui-hud's menus-and-motion).
+- Failure shows a plain-language message with a report action and a safe next step, and the last working release stays
+  playable (spec v0.4).
+- Build progress shows a short name, summary, bar, human stage and an ETA only when it can be estimated; never raw agent
+  logs or invented countdowns (spec v0.4).
 
 ## Verify
 
 Capture the changed screen at 390×844, 844×390, 820×1180, 1180×820 and desktop with the app's Playwright setup, and put
-each capture beside its artboard at the same size; any visible deviation is a defect. The gm design parity check does not exist
-yet (core #1449); until it lands, record the side-by-side images and the deviations you fixed under `## Local tests`.
-Check keyboard focus order and a visible focus style on every new control. When a real device or build is unavailable,
+each capture beside its artboard at the same size; any visible deviation is a defect. Record the side-by-side images and
+the deviations you fixed under `## Local tests` (`gm design parity` compares a game's screens, not app chrome).
+Check keyboard focus order and a visible focus style on every new control, and that it works with a controller
+(confirm/back, on-screen text entry without a physical keyboard; spec v0.4). When a real device or build is unavailable,
 record the exact post-deploy check instead of claiming it ran. App deploys are capped (Netlify, once an hour, never
 23:00–05:00 Pacific); merging is not a deploy, and the Executor deploys.
 

@@ -33,7 +33,7 @@ work of stages 2–4 belongs to the build step:
 |---|---|
 | Mock (`phase:mock`) | 1 Concepts |
 | Prototype (`phase:prototype`) | 2 Dioramas, canvas half: the concept composed from real kit sprites or renders, and the feasibility list; a greybox slice for gameplay |
-| Build (`phase:build`) | 2 Dioramas in the engine (`gm-scene-clone`), 3 Rendered gameplay clips, 4 Video to real gameplay, one round each |
+| Build (`phase:build`) | 2 Dioramas in the engine (`gm-design-implement/references/scene-clone.md`), 3 Rendered gameplay clips, 4 Video to real gameplay, one round each |
 | Polish (`phase:polish`) | 5 Gameplay iterations |
 
 What each `phase:prototype` round delivers is in `gm-design-prototype`; each build round's rules are in

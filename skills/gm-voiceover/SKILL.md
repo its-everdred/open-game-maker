@@ -11,7 +11,7 @@ and an intelligibility check, never words. Playback, buses and ducking are `gm-a
 ## Who speaks
 
 Read the game's decision inventory (`gm decisions next`, `docs/<slug>/decisions.json` in open-games) before writing
-lines: which characters are voiced, the announcer, and any "no voice" decision (Dusk Helm: townsfolk voiced, the player
+lines: which characters are voiced, the announcer, and any "no voice" decision (for example townsfolk voiced, the player
 character never). A new game's stage 1 offers an announcer (short callouts such as "Nice one!") and character voices
 (`gm-new-game-plan`, "Always audio from stage 1"). Voices are expressive, never monotone: character or animation
 voices, not narrators reading a list.
@@ -31,7 +31,8 @@ Samples go through the media broker, the same route as image mocks:
   recommendation meanwhile; silence is a provisional default, never approval. Record the answer with
   `gm decisions answer`.
 - Generate no full set until the creator picks. Then generate every line with the same voice id, model and settings,
-  one broker call per line, and keep the broker record beside each file.
+  one broker call per line, and keep the broker record beside each file. Store each line with its text and voice
+  settings; regenerate it only when its text or voice changes (spec v0.4).
 - Mark every generated line AI-generated in its metadata, and register it with `gm assets register` so it reaches the
   lock and the build. Never send private or unconsented reference audio to the broker.
 
@@ -47,7 +48,7 @@ Samples go through the media broker, the same route as image mocks:
 
 ## Captions
 
-Captions are on by default. At most 40 characters per line and two lines (Xbox Accessibility Guideline 104), the
+Captions are on by default; every generated line shows matching on-screen text (spec v0.4; the app's spoken replies: gm-glass). At most 40 characters per line and two lines (Xbox Accessibility Guideline 104), the
 speaker named when it changes, timed from the approved script. Use the SDK's `SpokenText` runtime for text plus audio
 plus word timings rather than a custom caption clock. Captions are HUD text: their look belongs to the UI ticket.
 

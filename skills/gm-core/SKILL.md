@@ -6,7 +6,7 @@ description: Load first in every Game Maker build. Routes the work, keeps the br
 # Game Maker core
 
 ## The job
-Build the game in `gm scope`. The scope owns the WHAT: theme, art, names, palette, and mechanics. Templates, skills, pattern cards, and engine references are HOW. Never add a mechanic the scope does not list; suggest it in the build chat instead. Loading artwork: declare `loading.landscape` and, when available, `loading.portrait` PNG paths under `media/` in `gm.manifest.json`, in `public/media/`; prefer 16:9 landscape and 9:16 portrait art when available. When artwork already includes the title, set `logoInArt: true` instead of extracting a separate logo. Missing or mismatched portrait artwork is centred over a blurred fill without stretching. When supplying portrait art, also declare `images.loading` with `per-ratio` variants for phone-portrait, phone-landscape, tablet-portrait, tablet-landscape, and desktop, each matching its display ratio. For filed work, follow Aiur's Run/intake workflow; OGM does not schedule work itself. Recommend queue position and effort share from a compact current-priorities view, ask for confirmation or reorder, never ask Kevin for per-machine percentages, mark whether the ticket needs the NUC asset library, and ask a short clarification with visual options only when several targets are plausible and a wrong choice would cause substantial rework.
+Build the game in `gm scope`. The scope owns the WHAT: theme, art, names, palette, and mechanics. Templates, skills, pattern cards, and engine references are HOW. Never add a mechanic the scope does not list; suggest it in the build chat instead. Loading artwork: declare `loading.landscape` and, when available, `loading.portrait` PNG paths under `media/` in `gm.manifest.json`, in `public/media/`; prefer 16:9 landscape and 9:16 portrait art when available. When artwork already includes the title, set `logoInArt: true` instead of extracting a separate logo. Missing or mismatched portrait artwork is centred over a blurred fill without stretching. When supplying portrait art, also declare `images.loading` with `per-ratio` variants for phone-portrait, phone-landscape, tablet-portrait, tablet-landscape, and desktop, each matching its display ratio.
 Keep the subject in the centre 70%, leave room for the centred shell logo, and keep the bottom 20% calm for progress. Run `gm check`. For asynchronous startup, set `runtime.hooks.ready = false` before starting work and `true` only after the first frame renders.
 
 Before coding, write a five-line plan and a short list titled "defaults I'd reach for." Drop each default or justify it against the scope. Templates are scaffolds, not game designs: do not inherit a theme, entity, HUD, name, or mechanic.
@@ -34,11 +34,22 @@ missing or unreadable, or a card's files will not load, stop asset work and tell
 workpad) the path and the error. Never present procedural stand-ins, primitives or placeholders as options for a
 creator's choice; a choice shown with stand-ins is not a choice.
 
-Set `IMPECCABLE_BIN="$HOME/.impeccable/bin/0.1.25/impeccable"` and `DO_NOT_TRACK=1` in the worker environment; if unavailable, the skill continues in degraded mode. For DOM/CSS UI (shell, menus, HUD overlays, review pages), load [impeccable](../vendor/impeccable/impeccable/SKILL.md) and use critique, audit, polish, layout, typeset or adapt; GM rules win: keep the prototype palette with one accent per context (context-accent-colour), avoid needless text, never stretch images or cover the board, and target Kevin’s concept. Approved OGM UI: `prototypes/ogm-glass/` (open `index.html`); match it exactly. In-canvas art keeps its own skills; Catalog rolls and card images are allowed with tracking off; workers must not use live, generate, login or health, or re-enable tracking or update checks.
+DOM/CSS UI: in a game, `gm-ui-hud`; OGM app chrome, `gm-glass` (approved UI: `prototypes/ogm-glass/`); both load [impeccable](../vendor/impeccable/impeccable/SKILL.md), whose worker environment is set in `gm-build`.
+
+## Product guardrails
+One line each; the owning skill holds the detail.
+- Build generic in core, games supply data: every Game Maker surface (editor, builds, review) works for every game at every stage (Kevin, 2026-11-11). Packs never prescribe gameplay.
+- Stylized 2D and low-poly 3D, never photoreal; live games are TypeScript web (Three.js 3D, Phaser 4 2D), never Unity, Unreal or Godot at runtime (spec v0.4, v0.5).
+- Never build sexual content, gore, real-person content, open stranger chat, or anything that collects personal information (spec v0.4). For a disallowed request, say plainly it won't be done and offer an acceptable alternative.
+- Preserve the creator's idea: guidance helps them choose and never imposes a uniform game (spec v0.4).
+- A green build is a draft: never auto-publish; changelogs come from real change summaries (spec v0.4).
+- When a request won't fit the remaining Energy, say so and offer to trim, split or queue it (`gm decide`), never cut silently.
+- When the creator names a quality problem, fix the capability (technique, check), never ban the activity (Kevin, 2026-11-10).
+- Agents never invite players or grant access, and never build an agent-side invite command: the creator sends invites.
 
 ## Build loop
 Before building any core or game ticket, run `gm work search <ticket topic>` from the relevant repository. Read matching tickets, open/recent PRs and tracked package, service, and skill paths. Reuse or extend a fit, and record why none apply in the workpad. If no Aiur feature matches, use ticket and path matches too; do not treat that as an empty result.<br>
-**Ask, don't assume.** Before deciding anything a player would notice, ask with `gm decide`: a 2-5 word `--topic`, options showing the thing itself (`--media`, `--audio`, or `--playable` with `--preview`), and `--recommend` with a `--reason`; related questions share a topic, `--decision <id>` names the inventory entry it asks, and `design/decisions.json` and answered inventory entries refuse repeats unless reopened with `--revisit`. Engineering and operations questions never go to the creator: decide or tell the Executor. **You think of the decisions; the creator makes them:** `docs/<slug>/decisions.json` lists every product decision and tickets name ids under `## Creator decisions` (`references/decision-inventory.md`). When a round is due, what it shows, how to post it (`gm decisions raise`, `gm review post`), why it never blocks and what each verdict does: `gm-design-review`, loaded on every game ticket.
+**Ask, don't assume; never wait.** Product choices are raised non-blocking while the recommendation ships; engineering is decided, never asked. Before deciding anything a player would notice, ask with `gm decide`: a 2-5 word `--topic`, options showing the thing itself (`--media`, `--audio`, or `--playable` with `--preview`), and `--recommend` with a `--reason`; related questions share a topic, `--decision <id>` names the inventory entry it asks, and `design/decisions.json` and answered inventory entries refuse repeats unless reopened with `--revisit`. Engineering and operations questions never go to the creator: decide or tell the Executor. **You think of the decisions; the creator makes them:** `docs/<slug>/decisions.json` lists every product decision and tickets name ids under `## Creator decisions` (`references/decision-inventory.md`). When a round is due, what it shows, how to post it (`gm decisions raise`, `gm review post`), why it never blocks and what each verdict does: `gm-design-review`, loaded on every game ticket.
 A playable build that changes what the creator can do or see is delivered only with its prototype review (`gm-design-review`). Build the choice. After every `gm run`, send exactly one still or clip with `gm chat post`, unasked. Done means the change works in the running product, meets the request and approved design, passes regression checks, and has evidence attached. Run
 `gm check`, `gm test`, and `gm run` and answer the PR checklist from the evidence sheet; look first. A failed verification returns the ticket to implementation.
 
@@ -69,6 +80,8 @@ Every skill links here and to the index below; `gm help <command>` prints flags.
 ## Load when…
 | Skill | Load when… |
 |---|---|
+| gm-new-game | Entry skill of the New Game chat agent: the design conversation, first decisions, scope; routes to the rest. |
+| gm-editor | Entry skill of the editor chat and voice-edit agent: classify one creator request in an existing game and route it. |
 | gm-core | Starting or resuming any Game Maker build. Your `role:*` labels inlined the rest (`references/roles.md`); this table is the one index of every skill: open any row when its step comes up, or find more with `gm skills search <words>`, `gm skills show <name>`. |
 | gm-assets | Selecting and recording assets for a game or scene. |
 | gm-asset-showcase | Building or verifying a pre-rendered asset-set showcase for the style picker or a review reel. |
@@ -101,23 +114,22 @@ Every skill links here and to the index below; `gm help <command>` prints flags.
 | gm-audio | Music, sound effects, the mix and loudness, hit and combo sound recipes. |
 | gm-multiplayer-ready | Structuring player state or building multiplayer. |
 | gm-image-mock | Making any one generated image: broker, art brief, aspect sets, critique. |
-| gm-scope-options | Turning a vague brief into distinct creator-facing options. |
-| gm-new-game-design | Scoping a new game from the New Game flow with the player. |
-| gm-design-loop | Any creator request (New Game or editor chat): the mock → prototype → implement wrapper; see [gm-design-loop](../gm-design-loop/SKILL.md). |
+| gm-scope-options | Redirect only (split 2026-12-08): New Game → gm-new-game; an edit → gm-editor; filing labels → gm-new-game-plan. |
+| gm-new-game-design | Redirect only (renamed 2026-12-08): gm-new-game. |
+| gm-design-loop | Any look request (from gm-new-game or gm-editor): the mock → prototype → implement wrapper; see [gm-design-loop](../gm-design-loop/SKILL.md). |
 | gm-design-review | Any creator round or decision: when, what it shows, posting, never blocking, verdicts. |
 | gm-design-mock | `phase:mock`: what a mock round delivers, in what order, and its gates; writes the game's art direction. |
-| gm-design-prototype | `phase:prototype`, or any Claude Design work: variations on a Claude Design canvas, exported source. |
-| gm-design-implement | `phase:build` / `phase:polish`, or building UI from exported design source. |
-| gm-scene-clone | Rebuilding an approved scene mock in the real game and comparing the capture with it. |
-| gm-new-game-plan | Executor: turning a new-game spec into a prototype ladder of staged tickets and a Build Order. |
-| gm-new-game-create | Executor: the whole new-game pipeline (design conversation, deep research ticket, plan with a track per context, one aiur Build Order, lane workflows, aiur run). |
-| gm-editor-tuning | Exposing safe creator-tunable values. |
+| gm-design-prototype | Executor only: `phase:prototype` Claude Design work (variations on a canvas, exported source); a worker asks with `Executor:` in the workpad. |
+| gm-design-implement | `phase:build` / `phase:polish`, building UI from exported design source, or rebuilding an approved scene mock in the engine (`references/scene-clone.md`). |
+| gm-new-game-plan | Executor (and tester-planner workers): the new-game pipeline after the conversation; turning a spec into a prototype ladder of staged tickets and one Build Order; ticket filing labels. |
+| gm-editor-tuning | The code contract for `src/tunables.ts` and editor panels: exposing safe creator-tunable values. |
 | gm-repair | Repairing a failed build or verification gate. |
 | gm-set-<set> | Using a set's adapter named by `gm.lock.json`. |
 | gm-pack-adapter | Changing shared pack code or proposing a promotion. |
 | vendor/phaser, vendor/threejs, vendor/gamedev | Engine or game-development reference; load only the capability needed; `.claude/skills/gm-core/references/roles.md` lists each role's picks. |
 
-Creator preferences are recorded in `preferences/`; use `gm prefs list` for applicable active entries and `gm prefs check` to find conflicts. When Kevin states a new preference, record his exact words and date in the registry with an automated check or a reason it requires review. Resolve a clear replacement with reciprocal supersession links; raise a creator decision for ambiguous conflicts with both quotes and dates, recommending the newest.
+## Standing preferences
+Run `gm prefs list --scope <your game, role or lane>` before deciding anything a player sees; the active entries are also listed below. They win over every skill line. Cite a preference by id (`preserve-functional-controls`), never restate it. On a conflict the newest wins, or raise both quotes and dates (`preference-conflicts`). A new standing preference goes in `preferences/` (its README: exact words, date, source, a check or why it needs review), never only in a skill or memory.
 
 <!-- preferences:start -->
 ## Creator preferences

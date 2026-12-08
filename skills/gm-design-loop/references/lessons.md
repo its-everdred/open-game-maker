@@ -44,9 +44,12 @@ Ranked by recurrence. Each lesson gives the rule, the creator's words or the evi
 Reversals (the later rule wins):
 - Review follow-up tickets became the same ticket until approved.
 - Blocking picks became non-blocking picks with media, shipping the recommendation meanwhile.
-- Three variations per step became five rendered options (A–E) when he dislikes a look.
+- Three variations per step became five rendered options (A–E) when he dislikes a look, then about ten options for
+  every option set (preference `review-option-count`, 2026-12-01).
 - Options bundling several screens (Blobs #688: each of A–E held the title, mode and character screens) became one
   option set per screen. Kevin: "first multiple choice set should be per screen, no need to couple screens together".
 - Executor-only stills became the worker's own `gm look shell` and production capture; host stills are off.
 - A losing arm stopping after one or two tries became a scored plateau rule (best-so-far, then a technique change,
-  then escalation).
+  then escalation). The numbers: an experiment arm keeps going while it improves and stops when every tier scores 8 or
+  more, after three changes of under 0.3 each, or when another arm beats it by 1 or more. A ticket with an unmet note
+  from the creator never stops on this rule: it keeps iterating with structural changes.

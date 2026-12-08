@@ -1,6 +1,6 @@
 ---
 name: gm-design-prototype
-description: Use on a ticket labelled phase:prototype, the second step of gm-design-loop, and whenever a UI or game design is made or changed in Claude Design. Build about ten variations of the approved mock on a Claude Design canvas, in context, and export the complete design source for the implement step.
+description: Executor only (fleet workers have no Claude Design tool). Use on a ticket labelled phase:prototype, the second step of gm-design-loop, and whenever a UI or game design is made or changed in Claude Design. Build about ten variations of the approved mock on a Claude Design canvas, in context, and export the complete design source for the implement step.
 ---
 
 # Prototype (`phase:prototype`, effort medium)
@@ -9,7 +9,9 @@ Follow `gm-design-loop` for every turn; this skill adds only what the prototype 
 
 - **Tool:** always Claude on a Claude Design canvas (`model:claude`). Fleet workers have no Claude Design tool yet, so
   the Executor takes this step in its own session; a worker without the tool records that prerequisite, continues only
-  independent work, and never substitutes a screenshot for the design.
+  independent work, and never substitutes a screenshot for the design. The app's design canvas mirrors prod screen for
+  screen plus the unshipped designs: enumerate the screens from code, keep a coverage table, never skip a page
+  (Kevin, 2026-12-02).
 - **Deliver:** about ten variations of the approved mock in one round, in context: the real screen or scene rebuilt
   from the real assets and shared components, sound on its event, a playable greybox slice where it is gameplay. Vary a
   meaningful axis (palette, frame weight, density); show each phone-first still or clip beside the approved mock with
@@ -20,7 +22,7 @@ Follow `gm-design-loop` for every turn; this skill adds only what the prototype 
   - a screen, HUD or menu: the real screen rebuilt from the approved design's components and tokens;
   - a scene or setting: the approved concept composed from the real kit sprites or renders, plus the feasibility list
     (each element mapped to card ids, a variant, or a named gap), so the in-engine diorama of `phase:build`
-    (`gm-scene-clone`) has nothing left to guess;
+    (`gm-design-implement/references/scene-clone.md`) has nothing left to guess;
   - gameplay: a greybox slice that answers one question about the core verb (`gm-playtest`, "What each playable rung
     must prove"), with real input and sound on its events.
   The in-engine diorama, rendered clips and playable slices are `phase:build` rounds (`gm-design-implement`).

@@ -70,6 +70,8 @@ Newer menus take input until disposed; none react while the host's pause dialog 
 handling; a gm-qa journey step pressing A on a `'menu'` screen checks it. Choose each screen's on-screen controls with
 `host.controls?.set({ layout })`: `'none'` on the title (players tap Play), cutscenes and self-advancing dialogue,
 a declared menu set on other menus, and `'gameplay'` (the default) when play starts. Set the title's while mounting.
+An external game keeps its own start menu, but START opens the OGM pause first; closing it passes START to the game
+(Kevin, 2026-12-01).
 
 ## Verify
 

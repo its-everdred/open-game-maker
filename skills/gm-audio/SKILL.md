@@ -42,7 +42,8 @@ Create one audio instance with `sdk.audio.createAudio({ rng })` from `@gm/sdk/au
 director the rest of the game calls with events). Pass a presentation RNG seeded from the game seed, never the
 simulation's stream: cue variation must not move gameplay state, and a test must show the same checksums with audio
 muted and on (Blobs `tests/audio/boundary.test.ts`). Never construct another AudioContext, use engine audio managers,
-or route around the SDK. Route every cue through the `BusName` set `music|sfx|amb|voice`; defaults and the level
+or route around the SDK. Keep music, SFX, narration, AI conversation and recorded player voice separate in design, data
+and privacy (spec v0.4). Route every cue through the `BusName` set `music|sfx|amb|voice`; defaults and the level
 table are in [mix-levels.md](references/mix-levels.md). Apply host mute and volume with `GmAudio.applySettings()`.
 
 The SDK's capture listeners call `GmAudio.unlock()` from the first `pointerup` or `touchend`, set the `audioSession`
@@ -66,6 +67,8 @@ caused them on the frame it happened (the contact frame of a hit, not the end of
   variation on voice or on a pitch-ladder note.
 - **Limit voices:** at most 3–4 live instances of one cue and a 40–60 ms retrigger cooldown per cue id; at most ~24
   sounds at once. Stacked copies of one sample phase and get louder, which reads as a bug.
+- **Policy per game:** "music quieter than SFX" and "no jump scares" are choices in the game's audio direction, not
+  blanket rules for every genre (spec v0.4).
 - **Mobile first:** phone speakers reproduce little below 200–300 Hz. A low layer must carry harmonics in 150–700 Hz
   or it vanishes on the device Kevin plays on (section 4).
 
@@ -126,9 +129,7 @@ Full steps in [verify-and-review.md](references/verify-and-review.md).
 4. Make the review clip with game audio: `gm trailer <game> --script <15–30 s script> --out <dir>` writes
    `trailer-landscape.mp4` (`--portrait`: `trailer-portrait.mp4`, 9:16, for phone review); measure it (ffmpeg
    `ebur128`): the mix sits at -18 LUFS ±2 integrated with true peak at or below -1 dBTP. Pick options go to the creator with `gm decide --audio <id>=<file>`, about ten per pick (preference
-   `review-option-count`). Card titles name the game, slot and what the pick replaces (`gm-design-review`). Until
-   packs expand to single songs and sounds in the catalogue (core #1783), every music round also links the catalogue
-   search for browsing more: `<app-host>/catalogue?kind=music&q=<mood>`, and `kind=sfx` for effects.
+   `review-option-count`). Card titles name the game, slot and what the pick replaces (`gm-design-review`).
 5. Meters and automation do not prove audible output. Always list iPhone Safari and sound as `unchecked` unless an
    operator actually listened on that hardware (`gm-verify` owns the report format).
 

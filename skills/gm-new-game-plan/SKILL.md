@@ -11,9 +11,19 @@ existing game are single tickets and never use this skill.
 
 ## Inputs
 
-The parent issue's public summary, its private context (the New Game form choices, spec from `gm-new-game-design`,
+The parent issue's public summary, its private context (the New Game form choices, spec from `gm-new-game`,
 chat, voice transcript, attachments), the instance repo (`games/`, `packages/`), `gm-core`, the set skill for the chosen style, and
-`../gm-new-game-design/references/resources.md`. Open questions still pending stay pending; plan around them. The New Game scope records the camera derived from the selected style card’s source pack; carry that value into the game plan. Pass it to `gm new --pov` for the game lock; descriptive camera names map to SDK IDs, with a generic 3D tag defaulting to follow. An undetermined camera stays unset until the pack has a usable tag. Do not ask a separate camera question.
+`../gm-new-game/references/resources.md`. Open questions still pending stay pending; plan around them. The New Game scope records the camera derived from the selected style card’s source pack; carry that value into the game plan. Pass it to `gm new --pov` for the game lock; descriptive camera names map to SDK IDs, with a generic 3D tag defaulting to follow. An undetermined camera stays unset until the pack has a usable tag. Do not ask a separate camera question.
+
+## Pipeline
+
+The whole order from design conversation to a running build (deep research ticket, plan, design loop, one Build Order,
+lane workflows, aiur run) is `references/pipeline.md`; this skill is its planning step.
+
+**Briefs open with problems.** Every ticket body and brief opens with what was observed (symptom, what was tried, what
+is known), then the diagnosis, done-when and rules (Kevin, 2026-11-19). Reconcile art vs. performance, controls vs.
+device and quests vs. game state in the plan before anything is coded (spec v0.4). Never name the creator's private
+references (games they mentioned in the private context) in public issues: describe the quality instead.
 
 ## Automated tester planning
 

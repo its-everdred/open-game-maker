@@ -13,6 +13,7 @@ effects in `@gm/sdk/fx`, Kevin likes them; preview them with `gm-vfx`): check th
    List approved pinned free mirrors with `gm packs sync --list`; only run a real sync after Kevin picks one.
 2. **Preview, don't download.** Build one page from the store pages, every candidate with why it fits, price and licence:
    `python3 -I scripts/assets/pack_previews.py <out.html> "Title" <url>="why it fits" ...`
+   List each candidate's name, author, licence, coverage, size, price, previews and a store link (Kevin, 2026-11-07).
    Publish it as an artifact and say which you'd pick. **Download nothing until Kevin says which.**
 3. **Download what he picks.**
    - Free or pay-what-you-want itch.io pages: `python3 -I scripts/assets/fetch_itch_free.py <page url> ~/Downloads/itch/<slug>`

@@ -26,7 +26,8 @@ Recommended: a
   that can only be words (rules, scope, audience) go to the product-question queue for a voice session instead
   (`gm ask`). Never wait on one: it is answered only when enough have queued; keep working and read the answer from
   the decision record later.
-- **Fewest words:** a 2–5 word title, a prompt of a few words or none ("Which is best?"), option labels as short as
+- **Fewest words:** the title follows `gm-design-review` ("A title that stands alone", 2026-12-02, which replaced the
+  older 2–5 word rule), a prompt of a few words or none ("Which is best?"), option labels as short as
   "A", "B", "C" when the media says the rest. The creator answers by swipe or thumbs, so the choice must be obvious
   from the media.
 - Options must differ in what the player experiences, not only in names or colours. Label anything made up or
@@ -65,7 +66,9 @@ agents read the full text (speech already transcribed, never raw audio by defaul
 
 ## How to talk (creator feedback, 2026-11-08)
 
-- **One question at a time:** give the short explanation needed to choose, then wait. Rapid fire means not dwelling
+- **One question at a time:** open with two or three sentences of plain background, the options with what each
+  leads to, then your recommendation; then wait (Kevin, 2026-11-25). Visual items go to the review queue, not the
+  voice turn. Record each answer as approved, tentative or unanswered: a tentative answer is not an approval. Rapid fire means not dwelling
   after an answer, not stacking five questions.
 - **Don't restate answers:** no spoken summary followed by a longer written one, and no "checking" or "almost there"
   filler.
@@ -80,7 +83,7 @@ agents read the full text (speech already transcribed, never raw audio by defaul
   item.
 - **Keep two piles:** game decisions and platform feedback stay apart.
 - **Evidence:** say plainly whether something was verified (research, a test, a played build) or is a recommendation.
-- **Short titles, no links:** every Command gets a 2–5 word topic (`--short-summary`) and at most one short line of
-  description. Never put a URL or long text in either. The options and their media carry the content.
+- **No links, no long text:** at most one short line of description and never a URL; the options and their media
+  carry the content. The title rule is `gm-design-review`'s.
 - **Gameplay questions are played, not linked:** when the choice is about feel (speed, chain pause, controls), each
   option is a playable slice embedded in the deck (a few seconds each, one after another), never a link.

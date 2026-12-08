@@ -1,13 +1,8 @@
----
-name: gm-new-game-create
-description: Use for "/gm-new-game-create", "start a new game", "make a new game", or when a New Game parent issue exists and its game must be taken from the design conversation to a running build. The Executor's end-to-end new-game pipeline. It fixes the order of the steps; each step's rules live in the skill it names.
----
-
 # New game: design to running build
 
-This skill is the Executor's pipeline (Kevin, 2026-12-02). It only fixes the order and the hand-offs. Every rule lives in the skill a step names, so read that skill and don't restate it here, to avoid drift. A change to an existing game is one ticket and never goes through this skill.
+The Executor's pipeline (Kevin, 2026-12-02; was the gm-new-game-create skill until 2026-12-08). It only fixes the order and the hand-offs; every rule lives in the skill a step names. A change to an existing game is one ticket (`gm-editor`) and never goes through this pipeline.
 
-1. **Design conversation:** `gm-new-game-design`. It ends with the spec and the decision inventory (`docs/<slug>/decisions.json` and `.md` in open-games).
+1. **Design conversation:** `gm-new-game`. It ends with the spec and the decision inventory (`docs/<slug>/decisions.json` and `.md` in open-games).
 2. **Deep research ticket,** filed as soon as the conversation ends. It is one `kind:research` ticket (`game:<slug>`, `role:game-design`, `priority:1`) that runs `research-spike` on the spec, with `anthropic-skills:deep-research` for outside sources. It covers:
    - the best-known games in the chosen genre, and games that match the spec's context (camera, player count, platform, session length, tone);
    - their core loops and the design patterns the genre relies on: progression, difficulty curve, controls, camera, world structure, feedback;
@@ -35,5 +30,5 @@ This skill is the Executor's pipeline (Kevin, 2026-12-02). It only fixes the ord
 - the plan passes `gm plan check`;
 - the Build Order is published and the queue is dispatching.
 
-## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets search`, `gm maps search`, `gm plan`.
+**Never write skills into a game.** Skills live only in core `skills/`; no template, init or PR copies `.claude/skills`
+into a game folder: aiur maps them from core (Kevin, 2026-11-19).

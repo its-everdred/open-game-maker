@@ -14,7 +14,9 @@ and the checks. Other skills own the tools:
 - sprite rules and frame timing: [pixel-standards.md](../gm-sprite-animation/references/pixel-standards.md) and
   [gm-sprite-animation](../gm-sprite-animation/SKILL.md);
 - the crisp 3D-to-pixel finish C (hard shade bands, material lines, local rim): `pixel_finish_c.py` in
-  [gm-sprite-forge](../gm-sprite-forge/SKILL.md);
+  [gm-sprite-forge](../gm-sprite-forge/SKILL.md). Use the newest reviewed finish iteration, not a fixed variant: far
+  fewer black lines, never over faces, faces not grey, a fully automatic mask at any angle, judged like for like
+  (preference `pixel-finish`, Kevin 2026-11-25);
 - HD-2D light, depth blur and particles on Phaser 4 or three.js: [gm-hd2d](../gm-hd2d/SKILL.md);
 - effects: [gm-vfx](../gm-vfx/SKILL.md).
 

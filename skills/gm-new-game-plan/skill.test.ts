@@ -36,7 +36,7 @@ describe('game flow diagram step', () => {
   });
 
   it('points the design conversation and QA journeys at the diagram', () => {
-    expect(read('../gm-new-game-design/SKILL.md')).toContain('../gm-new-game-plan/references/flow-diagram.md');
+    expect(read('../gm-new-game/SKILL.md')).toContain('../gm-new-game-plan/references/flow-diagram.md');
     expect(read('../gm-qa/SKILL.md')).toContain("follows a path of edges in the game's flow diagram");
   });
 });
@@ -71,8 +71,8 @@ describe('five-stage prototype ladder', () => {
     expect(plan).toContain('`scripts/check-ladder.ts`');
     expect(plan).toContain('`phase:mock` (`model:low`)');
     const stages = 'concepts, dioramas, rendered gameplay clips, real gameplay, iterations';
-    expect(read('../gm-new-game-design/SKILL.md')).toContain(stages);
-    expect(read('../gm-new-game-design/references/spec-template.md')).toContain(stages);
+    expect(read('../gm-new-game/SKILL.md')).toContain(stages);
+    expect(read('../gm-new-game/references/spec-template.md')).toContain(stages);
   });
 });
 
@@ -141,12 +141,12 @@ describe('decision inventory and prototype review', () => {
     expect(plan).toContain('Run `gm plan premises` with the current issue list and decision history');
     expect(plan).toContain('a `## Creator decisions` section listing the inventory ids');
     expect(plan).toContain(`\`${REF}\``);
-    expect(read('../gm-scope-options/SKILL.md')).toContain("## List the feature's decisions");
-    expect(read('../gm-new-game-design/SKILL.md')).toContain(REF);
+    expect(read('../gm-editor/SKILL.md')).toContain("## List the feature's decisions");
+    expect(read('../gm-new-game/SKILL.md')).toContain(REF);
   });
 
   it('raises the first media-backed review batch in the scope job before planning and keeps player words private', () => {
-    const design = read('../gm-new-game-design/SKILL.md');
+    const design = read('../gm-new-game/SKILL.md');
     expect(design).toContain('before finishing the scope ticket');
     expect(design).toContain('at least 15 distinct player-facing decisions');
     expect(design).toContain('at least five areas');

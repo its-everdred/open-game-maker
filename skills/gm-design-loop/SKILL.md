@@ -1,6 +1,6 @@
 ---
 name: gm-design-loop
-description: Use for every creator request to make or change part of a game or the app (a scene, screen, HUD, menu, art, sound, gameplay or effect), whether it comes from New Game creation or the editor chat, and on every ticket labelled phase:mock, phase:prototype, phase:build or phase:polish. The three-step wrapper: mock, prototype, implement; each step ends in a creator review round (gm-design-review), and approval loads the next step automatically.
+description: Use for every creator request to make or change part of a game or the app (a scene, screen, HUD, menu, art, sound, gameplay or effect), routed here by `gm-new-game` or `gm-editor`, and on every ticket labelled phase:mock, phase:prototype, phase:build or phase:polish. The three-step wrapper: mock, prototype, implement; each step ends in a creator review round (gm-design-review), and approval loads the next step automatically.
 ---
 
 # gm-design-loop
@@ -43,8 +43,9 @@ gm-core's one index ([Load when…](../gm-core/SKILL.md#load-when)); your labels
 
 ## Every turn
 1. **Restate** the ask in one line, plus what is already known: the creator's taste and past decisions, the game's
-   style, what must not change. Never hide, remove or move functional menu, pause or back controls as a visual fix
-   without the creator's explicit request or a decision card.
+   style, what must not change (preference `preserve-functional-controls`). **Change only what was asked:** a request
+   about one element touches only that element; say what stays fixed, diff untargeted elements against prod and revert
+   anything unrequested (Kevin, 2026-11-18).
 2. **Search related work first.** Run `gm work search <feature or topic>` and read the Aiur overlap review on the
    ticket: decisions, open and recent tickets and PRs, branches, merged code, tools, pipelines and approved assets.
    Record a verdict in the workpad: **build** (and why this is new ground), **extend** the named module or PR, or
@@ -60,7 +61,9 @@ gm-core's one index ([Load when…](../gm-core/SKILL.md#load-when)); your labels
    and `gm-map-inspiration`.
 5. **Start from the last approved output:** the approved round's sha and media, never your own last trial. Score against
    the creator's real target (his concept crop or the approved media) with `gm-verify`'s measured feature inventory and
-   matching-concept loop; include the score JSON and side-by-side in ready posts.
+   matching-concept loop; include the score JSON and side-by-side in ready posts. A fix list quotes only features
+   visible in the creator's own concept, and the comparison's concept panel is his file. When tuning stalls, change the
+   structure (how the shape is built), not the parameters (Kevin, 2026-11-10).
 6. **Fold in every note** from the last verdict and carry earlier notes forward (`gm-design-review`, "The verdict
    comes back").
 7. **Show the thing itself:** about ten options, each with its own media and caption, one option set per screen
@@ -74,8 +77,8 @@ gm-core's one index ([Load when…](../gm-core/SKILL.md#load-when)); your labels
    Gameplay, rules, feel and controls reviews need a published play link: build the recommendation first and raise the
    review once it is playable. See [Kevin's preference](https://github.com/its-everdred/open-game-maker/blob/main/preferences/playable-gameplay-reviews.json).
 10. **Persist what was decided:** record what the approved round leaves to build on (`gm decisions answer <id> <label>
-    --reuse <path> --generator <script>`), keep `games/<game>/design/MEDIA.md` current, and send process lessons
-    through `meta-improve`.
+    --reuse <path> --generator <script>`) and keep `games/<game>/design/MEDIA.md` current. A direction change retires
+    the old targets in the game's `decisions.json` and holds the old-look tickets in the same hour.
 
 ## Game screens: replicate the design source
 Kevin 2026-12-05: "prototype is still often far uglier than mocks" (Blobs versus board and select).

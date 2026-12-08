@@ -51,20 +51,13 @@ order: try installed packs and mirrors first, then vary a selected source before
 
 ## Generation (every Sprite Forge tool follows this)
 
-These rules win over the vendored Sprite Forge text, including its "a configured key is the owner's consent". Newest
-creator rule wins where older notes disagree (preference `preference-conflicts`).
-
-- Generation is authorised (creator, 2026-11-10): generate without asking the Executor. Mark every output
-  `ai_generated: true` in its metadata.
-- Images come only from gm-image-mock's `request-mock.py` (the mock broker). Never a built-in image tool, never
-  `route_media.py` or `master_still.py generate|edit`, never a provider key, fal or Grok route, and never spend.
-  Write the prompt with `master_still.py prompt`, send it through the broker, then hand the image to the processing
-  tools (`master_still.py pad|approve`, `assemble_frames.py`, `scale_frames.py`, `sheet_qc.py`, `palette_tool.py`,
-  `export_engine.py`).
-- A pack file goes only as a broker reference, and only when the pack's rights include `style-reference` (the broker
-  refuses the rest and names the pack). No other cloud processing of pack files or of renders that embed them.
-- Video is never generated: never run `route_media.py video` or `sprite_set.py run`. On a clip the creator supplies,
-  `video2dsprite` runs its one-clip pipeline without step 3 (Generate).
+The generation rules (authorised, broker only, `style-reference` pack refs, AI metadata, no keys, fal or spend) are
+owned by `gm-image-mock` (Generation); they win over the vendored Sprite Forge text, including its "a configured key is
+the owner's consent". For Sprite Forge specifically: write the prompt with `master_still.py prompt`, send it through the
+broker, then hand the image to the processing tools (`master_still.py pad|approve`, `assemble_frames.py`,
+`scale_frames.py`, `sheet_qc.py`, `palette_tool.py`, `export_engine.py`); never `route_media.py`, `master_still.py
+generate|edit` or `sprite_set.py run`. Video is never generated: on a clip the creator supplies, `video2dsprite` runs
+its one-clip pipeline without step 3 (Generate).
 
 Sprite Forge tools (`generate2dsprite`, `generate2dmap`, `generate2dmedia`, `video2dsprite`) live under
 `.claude/skills/vendor/sprite-forge/<skill>/`; run them with `gm py --` where they say

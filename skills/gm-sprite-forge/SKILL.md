@@ -17,7 +17,7 @@ sprite live in `gm-sprite-animation`; this skill adds the clone pipeline and its
 - **A generated 2D image is never the production sprite.** Image generation makes review options and references only.
 - **Pack files leave the machine only as mock references** through gm-image-mock's `request-mock.py`, and only for a
   pack whose rights include `style-reference` (the broker checks). Nothing else (fal, video, upscalers) receives a pack
-  file or a render that embeds pack pixels. The generation rules in full are in `gm-asset-variants` (Generation).
+  file or a render that embeds pack pixels. The generation rules in full are in `gm-image-mock` (Generation).
 - **Mark AI-assisted output** `ai_generated: true` in its manifest or `recipe.json`.
 - **Static before motion** (creator, 2026-11-21): no walk or other animation is rendered, scored or posted for a
   character until the creator has approved its static eight-direction sprite. Review stills one frame per direction;
