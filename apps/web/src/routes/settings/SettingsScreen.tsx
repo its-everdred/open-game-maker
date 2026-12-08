@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Outlet, useLocation } from 'react-router';
+import { Outlet, useLocation } from 'react-router';
 import type { PlayerSettings } from '@ogm/contracts/browser';
 
 import { Icon } from '../../components/Icon';
@@ -10,6 +10,7 @@ import { signOut } from '../../lib/api/auth';
 
 import { SettingsResources } from './SettingsResources';
 import { SettingsAccount } from './SettingsAccount';
+import { SettingsActivity } from './SettingsActivity';
 import { SettingsPage } from './SettingsPage';
 
 export function SettingsScreen() {
@@ -59,13 +60,7 @@ export function SettingsScreen() {
       <div className="settings-column">
         <div className="settings-group">
           <SettingsResources />
-          <Link className="settings-row" to="/all/activity">
-            <span className="settings-icon settings-icon-activity">
-              <Icon name="activity" />
-            </span>
-            <span className="settings-grow">Activity</span>
-            <Icon name="caretRight" />
-          </Link>
+          <SettingsActivity />
         </div>
         <button
           type="button"
