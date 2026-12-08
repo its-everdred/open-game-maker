@@ -92,3 +92,23 @@ it('follows the mouse on hover and leaves the opened game still', () => {
   fireEvent.pointerMove(opened, { pointerType: 'mouse', clientX: 0, clientY: 100 });
   expect(opened).not.toHaveClass('is-tilting');
 });
+
+it('opens a tap that follows a slide the browser sent no click for', () => {
+  const { tile, onClick } = renderTile();
+  fireEvent.pointerDown(tile, { pointerType: 'touch', clientX: 20, clientY: 50 });
+  fireEvent.pointerMove(tile, { pointerType: 'touch', clientX: 160, clientY: 50 });
+  fireEvent.pointerUp(tile, { pointerType: 'touch', clientX: 160, clientY: 50 });
+  fireEvent.pointerDown(tile, { pointerType: 'touch', clientX: 100, clientY: 50 });
+  fireEvent.pointerUp(tile, { pointerType: 'touch', clientX: 100, clientY: 50 });
+  fireEvent.click(tile);
+  expect(onClick).toHaveBeenCalledTimes(1);
+});
+
+it('drops the mouse tilt when the card is clicked open', () => {
+  const { tile } = renderTile();
+  fireEvent.pointerMove(tile, { pointerType: 'mouse', clientX: 150, clientY: 20 });
+  expect(tile).toHaveClass('is-tilting');
+  fireEvent.click(tile);
+  // The opened card stays visible in the desktop rail, so it must not keep the lean it had under the cursor.
+  expect(tile).not.toHaveClass('is-tilting');
+});

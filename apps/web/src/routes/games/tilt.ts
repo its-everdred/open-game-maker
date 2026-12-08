@@ -28,6 +28,8 @@ function settle(tile: HTMLElement) {
 
 export const tiltHandlers = {
   onPointerDown(event: PointerEvent<HTMLElement>) {
+    // A slide's own click (if the browser sends one) always arrives before the next press.
+    swallowUntil = 0;
     if (event.pointerType === 'mouse') return;
     start = { x: event.clientX, y: event.clientY, moved: false };
     lean(event.currentTarget, event);
@@ -53,6 +55,7 @@ export const tiltHandlers = {
     settle(event.currentTarget);
   },
   onClickCapture(event: MouseEvent<HTMLElement>) {
+    settle(event.currentTarget);
     if (performance.now() < swallowUntil) {
       swallowUntil = 0;
       event.preventDefault();
