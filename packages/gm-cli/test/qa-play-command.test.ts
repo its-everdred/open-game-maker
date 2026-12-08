@@ -71,7 +71,8 @@ describe('qa play-check published build', () => {
         device: { profile: 'phone', width: 390, height: 844 },
         host: { reason: expect.stringContaining('capture slot') },
       });
-      expect(manifestAttempts).toBe(3);
+      /* The 404 is retried once; the landscape fetch never happens (below). */
+      expect(manifestAttempts).toBe(2);
       /* The other orientation would meet the same host: it is not played until the host can run it. */
       expect(report.viewports.map((entry: { viewport: string }) => entry.viewport)).toEqual(['phone']);
       expect(report.viewports[0].failures).toEqual([expect.stringContaining('capture slot: no free capture slot')]);

@@ -42,7 +42,15 @@ function played(overrides: Partial<PlayObservation> = {}): PlayObservation {
 
 function record(observation: PlayObservation, errors: string[] = [], frameCount?: number) {
   const { verdict, failures } = classifyPlay(observation, errors, frameCount);
-  return playRecord({ verdict, failures, build, device: phone, observation, host, stills: ['play.png'] });
+  return playRecord({
+    verdict,
+    failures,
+    build,
+    device: phone,
+    observation,
+    host: { ...host, frameCount },
+    stills: ['play.png'],
+  });
 }
 
 describe('play-check verdict records (#2150)', () => {
@@ -78,6 +86,14 @@ describe('play-check verdict records (#2150)', () => {
   it('calls a check the host could not run inconclusive-host', () => {
     const blocked = played({ stopped: 'check/host problem: capture slot: no free capture slot after 90000 ms' });
     expect(record(blocked).verdict).toBe('inconclusive-host');
+  });
+
+  /* #2118: a tap stop and a missing mode are the game's or the publish's, so they still fail the build. */
+  it('fails a check/host stop the game can cause', () => {
+    expect(record(played({ stopped: 'check/host problem: tap failed: element is not visible' })).verdict).toBe('fail');
+    expect(record(played({ stopped: 'check/host problem: published build has no mode "endless"' })).verdict).toBe(
+      'fail',
+    );
   });
 
   /* #2118: a tap that fails is the verdict even when the frame probe after it starves. */

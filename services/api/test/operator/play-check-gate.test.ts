@@ -24,7 +24,10 @@ async function published() {
       artifactSha256: createHash('sha256').update(body).digest('hex'),
       surface: 'game',
       sizes: [],
-      checks: [{ name: 'pnpm run build', result: 'passed' }],
+      checks: [
+        { name: 'pnpm run build', result: 'passed' },
+        { name: 'pnpm run test', result: 'passed' },
+      ],
     }),
   });
   const { id } = (await record.json()) as { id: string };

@@ -4,7 +4,8 @@ import { classifyPlayFrameRate, RENDERER_STARVED } from './qa-play-frame-rate.js
 /** `inconclusive-host`: the host could not run the play; it is neither a pass nor a game failure (#2150). */
 export type PlayCheckVerdict = 'pass' | 'fail' | 'inconclusive-host';
 
-export const HOST_PROBLEM = 'check/host problem:';
+/* Stops where the host withheld what the play needs. Other check/host stops (a tap, a mode, a fetch) can be the game's. */
+export const HOST_STOPS = ['check/host problem: capture slot:', 'check/host problem: browser launch:'];
 
 /** The device a play ran on, so a pass says which phone profile it proves. */
 export type PlayDevice = {
@@ -71,7 +72,7 @@ export function classifyPlay(
   const stoppedByHost =
     !definitive &&
     (observation.stopped?.startsWith(RENDERER_STARVED) === true ||
-      observation.stopped?.startsWith(HOST_PROBLEM) === true);
+      HOST_STOPS.some((stop) => observation.stopped?.startsWith(stop) === true));
   const hostFailure = !judged.failures.length
     ? undefined
     : stoppedByHost
