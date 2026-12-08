@@ -46,7 +46,7 @@ const inventoryFacts = (entry: LockEntry) => ({
  * Host media is kept outside the game lock so texture budgets do not count it. Both legacy inventories are staged
  * alongside the game lock, with the same rights checks.
  */
-async function readPublishInventory(game: string): Promise<AssetsLock | null> {
+export async function readPublishInventory(game: string): Promise<AssetsLock | null> {
   const lock = await readPublishLock(game);
   const entries = [...(lock?.assets ?? [])];
   const hostDir = await lstat(join(game, 'host-media')).catch((error: NodeJS.ErrnoException) => {
