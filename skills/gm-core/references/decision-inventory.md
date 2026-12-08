@@ -30,6 +30,7 @@ entries; fix the warnings before relying on the page as a complete inventory.
 | `status` | `open` (not yet asked) → `asked` (a Command is raised) → `answered` (the creator picked) or `defaulted` (the recommendation stands after silence; a later answer still wins). |
 | `answer`, `answered_at` | The picked label plus any note; ISO time or a historical date. `null` until then. |
 | `reuse` | Optional, once a round is approved: `{paths, generator?, notes?}`, the files and folders it left to build on, the script that made them, and how to extend them. `gm context` points later tickets at them. |
+| `parity_exception` | Optional, only on an `answered` entry whose `answer` holds the creator's own words: `{screen, parts?, regions?, quote}`. `gm design parity` blanks those `data-part` boxes, or `{size: "390x844", x, y, w, h}` regions, on both sides before scoring and prints the id and quote; part positions still must match. `quote` must appear in `answer`, so an agent cannot excuse a gap on its own say. Example: Blobs versus-play keeps the game's blobs and faces in `board-p1`, `board-p2` and `next`. |
 
 ```json
 { "id": "enemies-first-biome", "area": "enemies", "question": "Which enemies in the first biome?",
