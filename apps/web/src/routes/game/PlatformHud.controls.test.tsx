@@ -1,0 +1,92 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { loadBindings, mappableActions } from './control-bindings';
+import { PlatformHud } from './PlatformHud';
+
+const actions = { move: 'stick', swap: 'button', hardDrop: 'button', look: 'stick', zoom: 'axis' } as const;
+const defaults = { KeyW: 'move.up', KeyA: 'move.left', KeyD: 'move.right', Space: 'hardDrop' };
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+function openControls() {
+  const stop = () => vi.fn(() => vi.fn());
+  const frame = {
+    onEvent: stop(),
+    onSaveLoadError: stop(),
+    onSaveWrite: stop(),
+    pause: vi.fn(),
+    resume: vi.fn(),
+    setSettings: vi.fn(),
+  };
+  render(
+    <MemoryRouter>
+      <PlatformHud
+        build="draft"
+        frame={frame as never}
+        gameId="game"
+        paused
+        saveContext={{ branch: 'main', buildId: 'build_01BX5ZZKBKACTAV9WEVGEMMVRZ' }}
+        saves={false}
+        actions={actions}
+        controlBindings={defaults}
+        onResume={vi.fn()}
+      />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'More' }));
+  fireEvent.click(screen.getByText('Controls'));
+  return frame;
+}
+
+describe('mapping actions the game gives no key', () => {
+  it('lists every key-drivable action once, with a bound stick completed', () => {
+    // An axis has no keyboard form, and a stick with no keys at all is driven by something else.
+    expect(mappableActions(actions, defaults)).toEqual([
+      'move.up',
+      'move.left',
+      'move.right',
+      'move.down',
+      'hardDrop',
+      'swap',
+    ]);
+  });
+
+  it('lets the player give an unbound action a key, then change it', async () => {
+    const frame = openControls();
+    fireEvent.click(screen.getByRole('button', { name: 'swap: no key' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'swap: press a key' }), { code: 'KeyJ' });
+    await waitFor(() =>
+      expect(frame.setSettings).toHaveBeenLastCalledWith(
+        expect.objectContaining({ keyboardBindings: { ...defaults, KeyJ: 'swap' } }),
+      ),
+    );
+    expect(loadBindings('game', defaults, actions)).toEqual({ ...defaults, KeyJ: 'swap' });
+    fireEvent.click(screen.getByRole('button', { name: 'swap: KeyJ' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'swap: press a key' }), { code: 'KeyK' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'swap: KeyK' })).toBeTruthy());
+    expect(loadBindings('game', defaults, actions)).toEqual({ ...defaults, KeyK: 'swap' });
+  });
+
+  it('refuses a key another action already uses', () => {
+    openControls();
+    fireEvent.click(screen.getByRole('button', { name: 'move.down: no key' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'move.down: press a key' }), { code: 'Space' });
+    expect(localStorage.getItem('ogm.controls.game')).toBeNull();
+  });
+
+  it('drops stored keys that lose a default or name an action the game does not have', () => {
+    for (const stored of [
+      { KeyW: 'move.up', KeyA: 'move.left', KeyD: 'move.right', KeyJ: 'swap' },
+      { ...defaults, KeyJ: 'fly' },
+      { ...defaults, KeyJ: 'swap', KeyK: 'swap' },
+    ]) {
+      localStorage.setItem('ogm.controls.game', JSON.stringify(stored));
+      expect(loadBindings('game', defaults, actions)).toEqual(defaults);
+    }
+  });
+});
