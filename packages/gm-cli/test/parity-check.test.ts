@@ -81,6 +81,42 @@ it('requires passing part scores for the current head and unchanged design input
     expect(await parityCheck(root, game, screen)).toBe(false);
     report.frames[0]!.parts.board.delta.x = 0;
     writeFileSync(file, JSON.stringify(report));
+    /* A report may mask exactly what Kevin's committed decisions except: no more, no less. */
+    const quote = 'use existing blobs and faces';
+    mkdirSync(join(root, 'docs', 'blobs'), { recursive: true });
+    const record = (exception: { screen: string; parts: string[]; quote: string }) => {
+      writeFileSync(
+        join(root, 'docs', 'blobs', 'decisions.json'),
+        JSON.stringify([
+          {
+            id: 'keep-blobs',
+            area: 'look',
+            question: 'Approve the board design?',
+            why: 'Sets the board.',
+            options: [{ label: 'Approve', media: 'mock.png' }],
+            recommendation: 'Approve.',
+            sources: ['test'],
+            ticket: null,
+            status: 'answered',
+            answer: `Approve: "${quote}"`,
+            answered_at: '2026-12-06',
+            parity_exception: exception,
+          },
+        ]),
+      );
+      git('add', 'docs/blobs/decisions.json');
+      git('commit', '-m', 'exception');
+      report.head = git('rev-parse', 'HEAD');
+      writeFileSync(file, JSON.stringify(report));
+    };
+    /* An already-approved screen keeps passing, unchanged, when another screen of the game gains an exception. */
+    record({ screen: 'versus-play', parts: ['board-p1'], quote });
+    expect(await parityCheck(root, game, screen)).toBe(true);
+    const exception = { screen: 'board', parts: ['board'], quote };
+    record(exception);
+    expect(await parityCheck(root, game, screen)).toBe(false);
+    writeFileSync(file, JSON.stringify({ ...report, exceptions: [{ id: 'keep-blobs', ...exception }] }));
+    expect(await parityCheck(root, game, screen)).toBe(true);
     writeFileSync(join(game, 'board.html'), 'changed');
     expect(await parityCheck(root, game, screen)).toBe(false);
   } finally {
