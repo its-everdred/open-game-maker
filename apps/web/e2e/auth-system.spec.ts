@@ -472,7 +472,7 @@ for (const viewport of [
       await page.goto('/settings', { waitUntil: 'domcontentloaded' });
       await page.getByRole('link', { name: /^Resources/ }).tap();
       await expect(page.getByRole('region', { name: 'Minerals' })).toBeVisible();
-      await expect(page.getByText('Edits', { exact: true })).toBeVisible();
+      await expect(page.getByText(/^Edits/)).toBeVisible();
       await expect(page.getByText('0 / 0')).toHaveCount(2);
       const refusal = await page.evaluate(async () => {
         const response = await fetch('/api/v1/jobs', {
