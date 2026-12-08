@@ -32,7 +32,7 @@ function inAppAnswers(cwd: string, question: string): AnsweredEntry[] {
         question: entry.question,
         answer: value.option_id,
         answered_at: typeof value.at === 'string' ? value.at : '',
-        source: `in-app answer .gm/inbox/commands/${entry.command}.json (asked in ${DECISIONS_FILE})`,
+        answer_source: `in-app answer .gm/inbox/commands/${entry.command}.json (asked in ${DECISIONS_FILE})`,
       },
     ];
   });
@@ -66,7 +66,7 @@ async function relayedAnswers(ctx: GmContext, question: string): Promise<Answere
       question: answer.question,
       answer: answer.answer,
       answered_at: answer.at,
-      source: answer.url || `ticket #${ticket}`,
+      answer_source: answer.url || `ticket #${ticket}`,
     }));
 }
 

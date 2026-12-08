@@ -27,7 +27,12 @@ export const command: GmCommand = {
     const { file } = inventoryPath(ctx.cwd);
     const inventory = readInventory(file);
     const entry = inventory.find((decision) => decision.id === args[0]);
-    if (entry?.status === 'answered') throw answeredError({ ...entry, source: relative(workspaceRoot(ctx.cwd), file) });
+    if (entry?.status === 'answered')
+      throw answeredError({
+        ...entry,
+        answer_source:
+          (typeof entry.answer_source === 'string' && entry.answer_source) || relative(workspaceRoot(ctx.cwd), file),
+      });
     if (!entry || entry.status !== 'open')
       throw new UsageError(`decision ${args[0]} is not open`, 'use an open decision id from gm decisions next');
     const choiceKind = typeof entry.kind === 'string' ? entry.kind : 'media';

@@ -146,7 +146,7 @@ export type AnsweredEntry = {
   question: string;
   answer: string;
   answered_at: string;
-  source: string;
+  answer_source: string;
 };
 
 /** Answered entries read leniently (#2134): one that fails the full schema is still the creator's answer. */
@@ -165,7 +165,7 @@ function answeredEntries(file: string, source: string): AnsweredEntry[] {
         question: text(entry, 'question'),
         answer: text(entry, 'answer'),
         answered_at: text(entry, 'answered_at'),
-        source,
+        answer_source: text(entry, 'answer_source') || source,
       },
     ];
   });
@@ -196,11 +196,11 @@ export function answeredError(
   entry: Pick<AnsweredEntry, 'id' | 'question'> & {
     answer: string | null;
     answered_at?: string | null;
-    source?: string;
+    answer_source?: string;
   },
 ): UsageError {
   return new UsageError(
-    `decision ${entry.id} ("${entry.question}") is already answered${entry.answered_at ? ` (${entry.answered_at})` : ''}: ${entry.answer ?? ''}${entry.source ? `; source: ${entry.source}` : ''}`,
+    `decision ${entry.id} ("${entry.question}") is already answered${entry.answered_at ? ` (${entry.answered_at})` : ''}: ${entry.answer ?? ''}${entry.answer_source ? ` [${entry.answer_source}]` : ''}`,
     `use the answer and ask only about new options; only if the creator ticked Re-review, ask again with gm decide --decision ${entry.id} --revisit`,
   );
 }
