@@ -105,8 +105,10 @@ export class TouchOverlay {
   setLayout(layout: ControlsLayout): void {
     if (layout === this.layout) return;
     this.deactivate(true);
+    const menuChanged = (this.layout === 'menu') !== (layout === 'menu');
     this.layout = layout;
-    if (this.inputs.controls || this.inputs.touchGroups) this.render();
+    /* Whether the stick floats depends on `menu`, so entering or leaving it re-renders even without declared sets. */
+    if (this.inputs.controls || this.inputs.touchGroups || menuChanged) this.render();
     else {
       this.applyLayout();
       this.refreshVisibility();
@@ -252,8 +254,16 @@ export class TouchOverlay {
       nub.style.transform = `translate(${x}px, ${y}px)`;
       this.emit();
     };
+    /* One thumb owns a floating stick; a second finger in its wide zone must not take it over. */
+    if (zone)
+      this.buttonResets.push(() => {
+        pointerId = undefined;
+        nub.style.transform = '';
+        stick.style.translate = '';
+        stick.style.opacity = STICK_REST_OPACITY;
+      });
     const start = (event: PointerEvent, target: HTMLElement) => {
-      if (!this.shown(stick)) return;
+      if (!this.shown(stick) || (zone && pointerId !== undefined)) return;
       pointerId = event.pointerId;
       startX = event.clientX;
       startY = event.clientY;

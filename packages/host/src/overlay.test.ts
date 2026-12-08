@@ -343,7 +343,7 @@ describe('TouchOverlay', () => {
     look.setPointerCapture = vi.fn();
     look.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 10, clientY: 10 }));
     overlay.setLayout('menu');
-    expect(look.style.visibility).toBe('hidden');
+    expect(layer.querySelector<HTMLElement>('[data-stick="look"]')!.style.visibility).toBe('hidden');
     expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { look: { x: 0, y: 0 } } }));
     const frames = onFrame.mock.calls.length;
     look.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 40, clientY: 10 }));
@@ -475,6 +475,72 @@ describe('TouchOverlay', () => {
     zone.dispatchEvent(pointer('lostpointercapture', { pointerId: 4, clientX: 60, clientY: 420 }));
     expect(stick.style.translate).toBe('');
     expect(stick.style.opacity).toBe('0.2');
+    overlay.dispose();
+  });
+
+  it('keeps the first thumb in charge of a floating stick when a second finger lands in the zone', () => {
+    const layer = document.createElement('div');
+    const onFrame = vi.fn();
+    const overlay = new TouchOverlay({
+      layer,
+      inputs: { actions: { move: 'stick' } },
+      touch: 'stick',
+      playerIndex: 0,
+      onFrame,
+      coarsePointer: () => true,
+    });
+    const zone = layer.querySelector<HTMLElement>('[data-ogm-stick-zone="move"]')!;
+    zone.setPointerCapture = vi.fn();
+    zone.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 100, clientY: 400 }));
+    zone.dispatchEvent(pointer('pointerdown', { pointerId: 2, clientX: 40, clientY: 300 }));
+    zone.dispatchEvent(pointer('pointerup', { pointerId: 2, clientX: 40, clientY: 300 }));
+    zone.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 125, clientY: 400 }));
+    expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0.5, y: 0 } } }));
+    overlay.dispose();
+  });
+
+  it('frees a held floating stick when keyboard input takes over, so the next touch steers again', () => {
+    vi.useFakeTimers();
+    const layer = document.createElement('div');
+    const onFrame = vi.fn();
+    const overlay = new TouchOverlay({
+      layer,
+      inputs: { actions: { move: 'stick' } },
+      touch: 'stick',
+      playerIndex: 0,
+      onFrame,
+      coarsePointer: () => true,
+      now: () => Date.now(),
+    });
+    const stick = layer.querySelector<HTMLElement>('[data-stick="move"]')!;
+    const zone = layer.querySelector<HTMLElement>('[data-ogm-stick-zone="move"]')!;
+    zone.setPointerCapture = vi.fn();
+    zone.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 100, clientY: 400 }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+    expect(stick.style.opacity).toBe('0.2');
+    vi.advanceTimersByTime(2_001);
+    zone.dispatchEvent(pointer('pointerdown', { pointerId: 2, clientX: 60, clientY: 400 }));
+    zone.dispatchEvent(pointer('pointermove', { pointerId: 2, clientX: 60, clientY: 375 }));
+    expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: -0.5 } } }));
+    overlay.dispose();
+  });
+
+  it('drops the zone on a menu even when the game declares no control sets', () => {
+    const layer = document.createElement('div');
+    const overlay = new TouchOverlay({
+      layer,
+      inputs: { actions: { move: 'stick', attack: 'button' } },
+      touch: 'stick',
+      playerIndex: 0,
+      onFrame: vi.fn(),
+      coarsePointer: () => true,
+    });
+    expect(layer.querySelector('[data-ogm-stick-zone]')).not.toBeNull();
+    overlay.setLayout('menu');
+    expect(layer.querySelector('[data-ogm-stick-zone]')).toBeNull();
+    expect(layer.querySelector<HTMLElement>('[data-stick="move"]')!.style.opacity).toBe('');
+    overlay.setLayout('gameplay');
+    expect(layer.querySelectorAll('[data-ogm-stick-zone]')).toHaveLength(1);
     overlay.dispose();
   });
 

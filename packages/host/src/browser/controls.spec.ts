@@ -155,3 +155,31 @@ test('a thumb anywhere in the lower-left re-centres the stick under it, and rele
   await expect(stick).toHaveCSS('opacity', '0.2');
   expect(await centre()).toEqual(rest);
 });
+
+/* On a phone the left thumb steers while the right thumb holds a button; neither may take the other's touch. */
+test('a button held by the other thumb leaves the floating stick steering', async ({ page }) => {
+  await open(page, 'controls=gameplay');
+  // The fixture omits the viewport meta tag supplied by the real shell.
+  await page.evaluate(() => {
+    const meta = document.createElement('meta');
+    meta.name = 'viewport';
+    meta.content = 'width=device-width, initial-scale=1';
+    document.head.append(meta);
+  });
+  const stick = page.locator('[data-stick="move"]');
+  await expect(stick).toBeVisible();
+  const attack = (await page.locator('[data-action="attack"]').boundingBox())!;
+  const button = { x: attack.x + attack.width / 2, y: attack.y + attack.height / 2, id: 2 };
+  const cdp = await page.context().newCDPSession(page);
+  const touches = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number; id: number }[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  await touches('touchStart', [{ x: 150, y: 520, id: 1 }]);
+  await touches('touchStart', [{ x: 150, y: 520, id: 1 }, button]);
+  await touches('touchMove', [{ x: 190, y: 520, id: 1 }, button]);
+  await expect(stick).toHaveCSS('opacity', '1');
+  const nub = (await stick.locator('span').boundingBox())!;
+  expect(nub.x + nub.width / 2 - 150).toBeGreaterThan(30);
+  await touches('touchEnd', [{ x: 190, y: 520, id: 1 }]);
+  await touches('touchEnd', []);
+  await expect(stick).toHaveCSS('opacity', '0.2');
+});
