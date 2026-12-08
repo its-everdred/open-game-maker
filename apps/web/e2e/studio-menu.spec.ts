@@ -514,8 +514,8 @@ test('rings Energy in the menu and opens its windows, then its settings', async 
 
   await detail.click();
   await expect(page).toHaveURL(/\/settings\/energy$/);
-  await expect(page.getByRole('heading', { name: 'Minerals and Gas: Limited' })).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'Balanced' })).toBeChecked();
+  await expect(page.getByRole('heading', { name: 'Resources' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Balanced' })).toHaveAttribute('aria-pressed', 'true');
   await capturePhone(page, testInfo, 'settings-energy');
 });
 
