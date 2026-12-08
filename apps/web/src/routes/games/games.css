@@ -174,7 +174,7 @@
     transform 0.5s var(--games-ease);
 }
 
-/* Ticket 2161: the card leans toward the touch (tilt.ts) and a soft highlight follows it. */
+/* Ticket 2161: the card leans toward the touch (tilt.ts) and lifts on a deeper shadow. */
 .game-tile.is-tilting {
   transform: perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
   transition:
@@ -184,33 +184,15 @@
     transform 0.12s ease-out;
 }
 
-.game-tile::before {
-  position: absolute;
-  z-index: 4;
-  inset: 0;
-  background: radial-gradient(
-    circle at var(--glare-x, 50%) var(--glare-y, 50%),
-    rgb(255 255 255 / 0.16),
-    transparent 60%
-  );
-  content: '';
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.5s var(--games-ease);
-}
-
-.game-tile.is-tilting::before {
-  opacity: 1;
-  transition-duration: 0.2s;
+.games-screen .game-tile.is-tilting {
+  box-shadow:
+    0 0 0 0.5px var(--control-outline),
+    0 24px 64px -8px var(--shadow-color);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .game-tile.is-tilting {
     transform: none;
-  }
-
-  .game-tile.is-tilting::before {
-    opacity: 0;
   }
 }
 
