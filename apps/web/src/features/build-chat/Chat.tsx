@@ -243,6 +243,7 @@ export function Chat({
         ) : null}
         {useAiurComposer ? (
           <AiurComposer
+            readAloud
             reading={composerReading}
             dictationTarget={dictationTarget}
             jobId={streamId ?? `edit-${target.gameId}-${target.branchId}`}

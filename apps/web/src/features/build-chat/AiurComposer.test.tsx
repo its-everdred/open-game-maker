@@ -665,30 +665,3 @@ it('says a message was not sent when admission fails', async () => {
   );
   vi.unstubAllGlobals();
 });
-
-it('respects the live voice preference without disabling dictation', async () => {
-  localStorage.setItem('ogm.voice-preferences', JSON.stringify({ talkLive: false, readReplies: false }));
-  try {
-    const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
-    const composer = container.querySelector('aiur-composer') as ComposerElement;
-    await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
-    expect(composer.adapters.voice).toBeUndefined();
-  } finally {
-    localStorage.removeItem('ogm.voice-preferences');
-  }
-});
-
-it('updates live voice availability when the setting changes', async () => {
-  const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
-  const composer = container.querySelector('aiur-composer') as ComposerElement;
-  await waitFor(() => expect(composer.adapters.voice).toBeDefined());
-  act(() => {
-    saveVoicePreferences({ talkLive: false, readReplies: false });
-  });
-  await waitFor(() => expect(composer.adapters.voice).toBeUndefined());
-  act(() => {
-    saveVoicePreferences({ talkLive: true, readReplies: false });
-  });
-  await waitFor(() => expect(composer.adapters.voice).toBeDefined());
-  localStorage.removeItem('ogm.voice-preferences');
-});

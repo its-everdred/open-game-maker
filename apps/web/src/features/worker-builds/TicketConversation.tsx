@@ -225,6 +225,7 @@ export function TicketConversation({
       {tab === 'chat' && !conversation.isError && (
         <>
           <AiurComposer
+            readAloud
             jobId={ticket.ticket}
             postText={post}
             uploadAttachment={upload}
