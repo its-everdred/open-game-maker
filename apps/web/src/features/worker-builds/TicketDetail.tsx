@@ -91,7 +91,7 @@ export function TicketDetail({
       onClose={onClose}
     >
       <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
-        ×
+        <Icon name="close" />
       </button>
       <div className="ticket-detail-body">
         {detail.isLoading && <p>Loading…</p>}

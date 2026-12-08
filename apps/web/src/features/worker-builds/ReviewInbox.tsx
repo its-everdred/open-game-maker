@@ -27,6 +27,7 @@ import '../commands-inbox/review-deck.css';
 import '../commands-inbox/review-glass.css';
 import './review-inbox.css';
 import '../commands-inbox/decision-deck.css';
+import { Icon } from '../../components/Icon';
 
 export function ReviewInbox({
   reviews,
@@ -303,7 +304,7 @@ export function ReviewInbox({
         onClose={onClose}
       >
         <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
-          ×
+          <Icon name="close" />
         </button>
         {queueControls}
         <p>{target.title}</p>
@@ -321,7 +322,7 @@ export function ReviewInbox({
         onClose={onClose}
       >
         <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
-          ×
+          <Icon name="close" />
         </button>
         {queueControls}
         {newCommandKeys.has(commandKey(command)) ? (
@@ -351,7 +352,7 @@ export function ReviewInbox({
         }}
       >
         <button type="button" className="job-conversation-close" aria-label="Close" disabled={busy} onClick={onClose}>
-          ×
+          <Icon name="close" />
         </button>
         <div className="decision-deck-body">
           {queueControls}
@@ -399,7 +400,7 @@ export function ReviewInbox({
         onClose={onClose}
       >
         <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
-          ×
+          <Icon name="close" />
         </button>
         {queueControls}
         {collapsedAnswers}
@@ -422,7 +423,7 @@ export function ReviewInbox({
         onClose={onClose}
       >
         <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
-          ×
+          <Icon name="close" />
         </button>
         {error ? <p role="alert">Could not load all reviews.</p> : null}
         {collapsedAnswers}
@@ -473,7 +474,7 @@ export function ReviewInbox({
       }}
     >
       <button type="button" className="job-conversation-close" aria-label="Close" disabled={sending} onClick={onClose}>
-        ×
+        <Icon name="close" />
       </button>
       <div className="decision-deck-body">
         {queueControls}

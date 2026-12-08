@@ -11,6 +11,7 @@ import { answerJobCommand } from './commands';
 import { useConversation } from './conversation';
 import { useMyJobs } from './jobs';
 import './conversation-modal.css';
+import { Icon } from '../../components/Icon';
 
 // A job's conversation over the current screen (M2, A2b). When aiur ships the embeddable conversation the element
 // replaces the markup below it; until then the build chat's own stream and composer render inside the same dialog.
@@ -57,7 +58,7 @@ export function JobConversationModal() {
       onClose={close}
     >
       <button type="button" className="job-conversation-close" aria-label="Close" onClick={close}>
-        <span aria-hidden="true">×</span>
+        <Icon name="close" />
       </button>
       <AiurConversation
         scope={jobScope(job.gameId, job.id, job.aiurIssueNumber === null ? null : String(job.aiurIssueNumber))}

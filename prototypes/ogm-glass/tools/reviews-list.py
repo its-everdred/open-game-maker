@@ -1,4 +1,4 @@
-"""Generate the Reviews list artboards (core #1914): ReviewsList, ReviewsListSwipe, ReviewsListUndo, ReviewsListDesktop.
+"""Generate the Tasks list artboards (core #1914): ReviewsList, ReviewsListSwipe, ReviewsListUndo, ReviewsListDesktop.
 usage: python3 tools/reviews-list.py prototypes/ogm-glass"""
 import html, os, sys
 
@@ -95,7 +95,7 @@ TAIL = '<script src="fallback.js"></script>\n</body>\n</html>\n'
 def top(total, wide=False):
     style = ' style="height:90px;padding:20px 32px 0 32px"' if wide else ''
     return (f'<div class="top"{style}><a class="orb" href="#" aria-label="Back to menu">{BACK}</a>'
-            f'<div class="sp rl-head"><h1 class="h2">Reviews</h1><span class="cnt you" aria-label="{total} open">{total}</span></div>'
+            f'<div class="sp rl-head"><h1 class="h2">Tasks</h1><span class="cnt you" aria-label="{total} open">{total}</span></div>'
             f'<span style="width:48px;flex:none"></span></div>')
 
 def phone(name, title, total, swipe=None, hide=(), toast=None):
@@ -110,14 +110,14 @@ def phone(name, title, total, swipe=None, hide=(), toast=None):
     body.append('</div>\n' + TAIL)
     open(os.path.join(OUT, name), 'w').write(''.join(body))
 
-phone('ReviewsList.html', 'Reviews list: one card per round, wait pill, dismiss', 8)
-phone('ReviewsListSwipe.html', 'Reviews list: swiping a card away', 8, swipe='Glossier orbs or flatter orbs for the UI kit?')
-phone('ReviewsListUndo.html', 'Reviews list: dismissed, with undo', 7, hide=('Glossier orbs or flatter orbs for the UI kit?',),
+phone('ReviewsList.html', 'Tasks list: one card per round, wait pill, dismiss', 8)
+phone('ReviewsListSwipe.html', 'Tasks list: swiping a card away', 8, swipe='Glossier orbs or flatter orbs for the UI kit?')
+phone('ReviewsListUndo.html', 'Tasks list: dismissed, with undo', 7, hide=('Glossier orbs or flatter orbs for the UI kit?',),
       toast=('Glossier orbs or flatter orbs for the UI kit?', 'thumb-16.jpg'))
 
 # desktop 1440x900: list left, the opened review right (the sheet #1915/#1916 change, unchanged here)
 SEL = 'Glossier orbs or flatter orbs for the UI kit?'
-d = [head('Reviews list · desktop'), '<div class="g wide" style="width:1440px;height:900px"><div class="glows" aria-hidden="true"><i></i><i></i><i></i><i></i></div>', top(8, True), '<div class="rl">']
+d = [head('Tasks list · desktop'), '<div class="g wide" style="width:1440px;height:900px"><div class="glows" aria-hidden="true"><i></i><i></i><i></i><i></i></div>', top(8, True), '<div class="rl">']
 d += [group(g, n, st, sel=SEL) for g, n, st in GAMES]
 d.append('</div>')
 d.append(f'''<div class="pane" style="position:absolute;left:576px;right:32px;top:96px;bottom:32px;display:flex;flex-direction:column;gap:16px;padding:20px"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1"><div class="h3">Dusk Helm</div><div class="sub" style="font-size:13px">Round 4</div></div><a class="orb sm" href="TicketChat.html" aria-label="Open conversation">{CHAT}</a></div><h2 class="h2" style="text-align:center">{SEL}</h2><div style="flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:14px"><button class="choice" type="button" aria-pressed="false" aria-label="A, glossier orbs"><img src="{IMG}land-bg.jpg" alt=""><span class="k">A</span></button><button class="choice" type="button" aria-pressed="true" aria-label="B, flatter orbs"><img src="{IMG}land-bg.jpg" alt="" style="filter:brightness(.85) saturate(.9)"><span class="k">B</span></button></div><div style="display:flex;gap:10px;align-items:flex-end"><div class="composer pane" style="flex:1"><span class="in">Add a note</span><label class="check"><input type="checkbox"><span class="box" aria-hidden="true">{CHECK}</span>Re-review</label><button class="orb sm" type="button" aria-label="Dictate">{MIC}</button></div><button class="btn ghost" type="button" style="width:120px">Skip</button><button class="btn warn" type="button" style="width:180px">Send B</button></div></div>''')

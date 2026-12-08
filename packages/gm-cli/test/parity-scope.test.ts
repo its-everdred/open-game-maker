@@ -47,9 +47,15 @@ it(
   },
 );
 
-it('gates a screen whose decisions entry has a design source', { timeout: 60_000 }, async () => {
+/* Kevin 2026-12-08, "Advise only" (#2154): drift from the design is reported and never fails the check. */
+it('warns, without failing, on a designed screen that is off its design', { timeout: 60_000 }, async () => {
   parityCheck.mockClear();
   const root = game({ screens: { board: { target: 'target.png', source: 'design.html' } } });
-  expect(await parityResults(root)).toMatchObject([{ status: 'fail' }]);
+  const run = await gm(['look', 'check', '--changed', 'HEAD', '--json'], { cwd: root });
+  expect(run.code).toBe(0);
+  expect(JSON.parse(run.out.join('\n'))).toMatchObject({
+    ok: true,
+    stills: [{ path: 'look/parity/board/parity.json', status: 'warning' }],
+  });
   expect(parityCheck).toHaveBeenCalledOnce();
 });

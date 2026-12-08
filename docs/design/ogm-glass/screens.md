@@ -12,14 +12,18 @@ Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that 
 | Invite / join | [Join](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Join) | Monday | `/join/:inviteToken` | #1407 |
 | Account + view-as | [Account](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Account) | Monday | none (passkey offer only) | #1448 |
 | Home / game selection | [Home](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Home) | existing | `/all` GamesScreen | #1419, #1405 (Coming soon card) |
+| Home, card tilts toward the thumb | [HomeTilt](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-HomeTilt) | existing | `/all` Tile, `tilt.ts` | #2160, #2161 |
 | Game sheet | [GameSheet](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-GameSheet) | existing | GameDetail | #1419 |
 | New Game steps | [NewGame](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-NewGame) | existing | `/new` NewGameScreen | #1419, #1424 |
 | New Game interview | [NewGameChat](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-NewGameChat) | Monday | scope-chat | #1424, #1412, #1413 |
 | Play view + touch controls | [PlayView](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PlayView) | existing | `/g/:id` GameScreen, PlatformHud | #1420, #1394 |
+| Play view, floating stick under the thumb | [PlayStick](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PlayStick) | existing | host overlay (`packages/host/src/overlay.ts`) | #1542 |
 | Pause menu (play) | [PauseMenu](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PauseMenu) | existing | PauseMenu, game-menu (#1326) | #1420 |
+| Game credits (pause menu; app Settings has no Credits row) | [PauseCredits](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PauseCredits) | existing | PlatformHud credits page, CreditsList | #2160 |
 | Editor | [Editor](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Editor) | existing | `/g/:id?mode=edit` EditWorkspace, features/editor | #1420 (chrome), #1449 |
 | Menu and reviews (phone and tablet, approved) | `prototypes/menus-reviews-1789/` | Monday extension | StudioMenu, NeedsYou | #1789 |
 | Reviews list: one card per round, wait pill, dismiss + undo (awaiting review) | `prototypes/ogm-glass/ReviewsList*.html` (export only, ahead of canvas) | existing restyle | NeedsYou, review/model `reviewCards` | #1914 |
+| Tasks (Reviews renamed): menu, list, admin-only Executor chat folded to one bar, chat open | `prototypes/ogm-glass/Tasks*.html` (export only, ahead of canvas) | Reviews restyle + new chat | StudioMenu, NeedsYou | #2191 |
 | Edit menu (global menu) | [EditMenu](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-EditMenu) | existing | EditMenu, StudioMenu | #1420 |
 | Agent conversation | [AgentChat](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-AgentChat) | Monday | build-chat, EditConversation | #1450, #1427 |
 | Two-way voice | [VoiceLive](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-VoiceLive) | Monday | build-chat/voice | #1413, #1425 |
@@ -91,3 +95,18 @@ The agent chat pane has two tabs, **Chat** and **Reviews**.
 - **Reviews** shows only that conversation's or agent's review cards, using the same card component as the cross-ticket review index.
 - It orders newest at the bottom and scrolls up for history, like the chat.
 - Review decisions also stay inline in the chat log.
+
+## Approved and pending designs (2026-12-08)
+
+Canvas pages [Approved, building](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#page-approved) and [Pending review](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#page-pending) hold these as stills from
+their prototypes (sources in the host's `assets-local/research/<name>/`, each a live HTML prototype). They are stills, not
+canvas markup: the implementing PR builds from the prototype source and the shared components; once it merges, the Executor
+replaces that row of stills with real artboards on their page.
+
+| Design | Canvas | Status | Prototype | Tickets |
+|---|---|---|---|---|
+| Menu family (play, edit and select menus, light and dark) | `DsMenufamily01`–`06` | approved, building | [prototype](https://claude.ai/artifact/ULfHk9cr6PV9humtkYg9xf), `menu-family-2155/` | #2155 |
+| Settings, cog (Versions, Access), Activity, play controls, run options | `DsSettings01`–`10` | approved, building | [prototype](https://claude.ai/artifact/KBsE67ffRHKjFZiqziNcMe), `settings-2041/` | #2041 |
+| Catalogue | `DsCatalogue01`–`08` | approved, building, with Kevin's changes not yet in the stills: three columns on phone when a level has many assets; Low Poly is one subcategory, sortable by pack | [prototype](https://claude.ai/artifact/EdUFpG2CmzJWuHo5Ki7qCF), `catalog-2157/` | #2157 |
+| Usage (creator and admin, Minerals and Gas) | `DsUsage01`–`07` | pending review | `usage-2158/` | #2158 |
+| Workflow indicator in chat | `DsWorkflowinchat01`–`05` | pending review | [prototype](https://claude.ai/artifact/6Nzcdw1BwVajqb8tCJ311c), `workflow-2159/` | #2159 |

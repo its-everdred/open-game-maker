@@ -418,6 +418,7 @@ export function GamesScreen({
                     key={game.id}
                     game={game}
                     selected={game.id === selected?.id}
+                    openId={selected?.id}
                     eager={index < FIRST_SCREEN}
                     accent={game.id === selected?.id ? gameAccent(game) : undefined}
                     tile={

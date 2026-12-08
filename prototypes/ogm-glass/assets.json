@@ -79,13 +79,6 @@
    "height": 450
   },
   {
-   "artboard": "PlayView.html",
-   "path": "assets-local/review/design-ogm-glass/img/play-bg.jpg",
-   "source": "Dusk Helm play still (SmallScaleInt)",
-   "width": 390,
-   "height": 780
-  },
-  {
    "artboard": "PauseMenu.html",
    "path": "assets-local/review/design-ogm-glass/img/play-bg.jpg",
    "source": "Dusk Helm play still (SmallScaleInt)",
@@ -1946,6 +1939,314 @@
    "source": "Goblin Cellar screenshot (KayKit dungeon), stand-in cover for a review game",
    "width": 960,
    "height": 463
+  },
+  {
+   "artboard": "PlayView.html",
+   "path": "assets-local/review/design-ogm-glass/img/play-bg.jpg",
+   "source": "Dusk Helm play still (SmallScaleInt)",
+   "width": 390,
+   "height": 780
+  },
+  {
+   "artboard": "DsMenufamily01.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-mf-01.png",
+   "source": "menu family prototype still (core #2155)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsMenufamily02.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-mf-02.png",
+   "source": "menu family prototype still (core #2155)",
+   "width": 1688,
+   "height": 780
+  },
+  {
+   "artboard": "DsMenufamily03.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-mf-03.png",
+   "source": "menu family prototype still (core #2155)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsMenufamily04.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-mf-04.png",
+   "source": "menu family prototype still (core #2155)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsMenufamily05.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-mf-05.png",
+   "source": "menu family prototype still (core #2155)",
+   "width": 1688,
+   "height": 780
+  },
+  {
+   "artboard": "DsMenufamily06.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-mf-06.png",
+   "source": "menu family prototype still (core #2155)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsSettings01.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-st-01.png",
+   "source": "settings prototype still (core #2041)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsSettings02.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-st-02.png",
+   "source": "settings prototype still (core #2041)",
+   "width": 1688,
+   "height": 780
+  },
+  {
+   "artboard": "DsSettings03.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-st-03.png",
+   "source": "settings prototype still (core #2041)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsSettings04.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-st-04.png",
+   "source": "settings prototype still (core #2041)",
+   "width": 1688,
+   "height": 780
+  },
+  {
+   "artboard": "DsSettings05.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-st-05.png",
+   "source": "settings prototype still (core #2041)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsSettings06.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-st-06.png",
+   "source": "settings prototype still (core #2041)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsSettings07.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-st-07.png",
+   "source": "settings prototype still (core #2041)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsSettings08.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-st-08.png",
+   "source": "settings prototype still (core #2041)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsSettings09.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-st-09.png",
+   "source": "settings prototype still (core #2041)",
+   "width": 1688,
+   "height": 780
+  },
+  {
+   "artboard": "DsSettings10.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-st-10.png",
+   "source": "settings prototype still (core #2041)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsCatalogue01.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-ct-01.png",
+   "source": "catalogue prototype still (core #2157)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsCatalogue02.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-ct-02.png",
+   "source": "catalogue prototype still (core #2157)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsCatalogue03.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-ct-03.png",
+   "source": "catalogue prototype still (core #2157)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsCatalogue04.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-ct-04.png",
+   "source": "catalogue prototype still (core #2157)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsCatalogue05.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-ct-05.png",
+   "source": "catalogue prototype still (core #2157)",
+   "width": 1688,
+   "height": 780
+  },
+  {
+   "artboard": "DsCatalogue06.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-ct-06.png",
+   "source": "catalogue prototype still (core #2157)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsCatalogue07.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-ct-07.png",
+   "source": "catalogue prototype still (core #2157)",
+   "width": 1688,
+   "height": 780
+  },
+  {
+   "artboard": "DsCatalogue08.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-ct-08.png",
+   "source": "catalogue prototype still (core #2157)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsUsage01.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-us-01.png",
+   "source": "usage prototype still (core #2158)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsUsage02.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-us-02.png",
+   "source": "usage prototype still (core #2158)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsUsage03.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-us-03.png",
+   "source": "usage prototype still (core #2158)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsUsage04.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-us-04.png",
+   "source": "usage prototype still (core #2158)",
+   "width": 1688,
+   "height": 780
+  },
+  {
+   "artboard": "DsUsage05.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-us-05.png",
+   "source": "usage prototype still (core #2158)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsUsage06.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-us-06.png",
+   "source": "usage prototype still (core #2158)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsUsage07.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-us-07.png",
+   "source": "usage prototype still (core #2158)",
+   "width": 1688,
+   "height": 780
+  },
+  {
+   "artboard": "DsWorkflowinchat01.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-wf-01.png",
+   "source": "workflow-in-chat prototype still (core #2159)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsWorkflowinchat02.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-wf-02.png",
+   "source": "workflow-in-chat prototype still (core #2159)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsWorkflowinchat03.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-wf-03.png",
+   "source": "workflow-in-chat prototype still (core #2159)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsWorkflowinchat04.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-wf-04.png",
+   "source": "workflow-in-chat prototype still (core #2159)",
+   "width": 780,
+   "height": 1688
+  },
+  {
+   "artboard": "DsWorkflowinchat05.html",
+   "path": "assets-local/review/design-ogm-glass/img/ds-wf-05.png",
+   "source": "workflow-in-chat prototype still (core #2159)",
+   "width": 1688,
+   "height": 780
+  },
+  {
+   "artboard": "HomeTilt.html",
+   "path": "assets-local/review/design-ogm-glass/img/blobs.jpg",
+   "source": "Blobs VS Blocks cover (game art; provenance unconfirmed, treated as pack art)",
+   "width": 800,
+   "height": 450
+  },
+  {
+   "artboard": "HomeTilt.html",
+   "path": "assets-local/review/design-ogm-glass/img/dusk.jpg",
+   "source": "Dusk Helm cover (SmallScaleInt)",
+   "width": 800,
+   "height": 600
+  },
+  {
+   "artboard": "HomeTilt.html",
+   "path": "assets-local/review/design-ogm-glass/img/goblin.jpg",
+   "source": "Goblin Cellar screenshot (KayKit dungeon)",
+   "width": 960,
+   "height": 463
+  },
+  {
+   "artboard": "PlayStick.html",
+   "path": "assets-local/review/design-ogm-glass/img/play-bg.jpg",
+   "source": "Dusk Helm play still (SmallScaleInt)",
+   "width": 390,
+   "height": 780
+  },
+  {
+   "artboard": "PauseCredits.html",
+   "path": "assets-local/review/design-ogm-glass/img/play-bg.jpg",
+   "source": "Dusk Helm play still (SmallScaleInt)",
+   "width": 390,
+   "height": 780
+  },
+  {
+   "artboard": "ComponentsShipped.html",
+   "path": "assets-local/review/design-ogm-glass/img/blobs.jpg",
+   "source": "Blobs VS Blocks cover (game art; provenance unconfirmed, treated as pack art)",
+   "width": 800,
+   "height": 450
+  },
+  {
+   "artboard": "ComponentsShipped.html",
+   "path": "assets-local/review/design-ogm-glass/img/play-bg.jpg",
+   "source": "Dusk Helm play still (SmallScaleInt)",
+   "width": 390,
+   "height": 780
   }
  ]
 }

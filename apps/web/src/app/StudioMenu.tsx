@@ -149,6 +149,8 @@ export function StudioMenu() {
   const hasStudioHeader = Boolean(matchPath('/all', location.pathname) || matchPath('/new', location.pathname));
   // Kevin, 2026-12-01: "make menu accessible from game select": the games list shows the menu beside its header.
   const libraryMenu = Boolean(matchPath('/all', location.pathname) || matchPath('/games', location.pathname));
+  // The catalogue's close button returns here.
+  const catalogueState = { from: `${location.pathname}${location.search}` };
   const gameId = game?.params.gameId;
   useEffect(() => {
     setGlobalOpen(
@@ -494,12 +496,30 @@ export function StudioMenu() {
             ...(controls?.extras ?? []),
             ...(!hasStudioHeader ? [volumeCircle] : []),
             ...(session
-              ? [<MenuLink key="catalogue" label="Catalogue" icon="games" to="/all/catalogue" close={close} />]
+              ? [
+                  <MenuLink
+                    key="catalogue"
+                    label="Catalogue"
+                    icon="games"
+                    to="/all/catalogue"
+                    state={catalogueState}
+                    close={close}
+                  />,
+                ]
               : []),
           ];
   if (session) {
     circles.push(<MenuLink key="settings" label="Settings" icon="settings" to="/settings" close={close} />);
-    circles.push(<MenuLink key="catalogue" label="Catalogue" icon="games" to="/all/catalogue" close={close} />);
+    circles.push(
+      <MenuLink
+        key="catalogue"
+        label="Catalogue"
+        icon="games"
+        to="/all/catalogue"
+        state={catalogueState}
+        close={close}
+      />,
+    );
     if (requireAdmin(admin.data ?? null) === 'ok') {
       circles.push(<MenuLink key="admin" label="Admin" icon="admin" to="/admin" close={close} />);
     }
@@ -746,7 +766,7 @@ export function StudioMenu() {
                 </button>
                 {libraryMenu && session ? (
                   <>
-                    <Link className="game-menu-mi" to="/all/catalogue" onClick={close}>
+                    <Link className="game-menu-mi" to="/all/catalogue" state={catalogueState} onClick={close}>
                       <Icon name="games" /> Catalogue
                     </Link>
                     {threadAccess ? (
@@ -1041,9 +1061,21 @@ function listedGame(games: readonly GameSummary[] | undefined, id: string | unde
   return game && { ...game, version: game.stats?.version };
 }
 
-function MenuLink({ label, icon, to, close }: { label: string; icon: string; to: string; close(): void }) {
+function MenuLink({
+  label,
+  icon,
+  to,
+  state,
+  close,
+}: {
+  label: string;
+  icon: string;
+  to: string;
+  state?: unknown;
+  close(): void;
+}) {
   return (
-    <Link className="menu-circle" aria-label={label} to={to} onClick={close}>
+    <Link className="menu-circle" aria-label={label} to={to} state={state} onClick={close}>
       <MenuRing />
       <Icon name={icon} />
     </Link>

@@ -152,7 +152,7 @@ export function StyleStep({
               setView({ kind: 'families' });
             }}
           >
-            <span aria-hidden="true">←</span>
+            <Icon name="arrowLeft" />
           </button>
           <div className="new-style-set-grid" role="group" aria-label={`${familyLabel} sets`}>
             {visibleSets.map((choice) => (
@@ -386,7 +386,7 @@ function StyleArrow({ direction, onClick }: { direction: 'previous' | 'next'; on
       aria-label={`${previous ? 'Previous' : 'Next'} style`}
       onClick={onClick}
     >
-      <span aria-hidden="true">{previous ? '‹' : '›'}</span>
+      <Icon name={previous ? 'caretLeft' : 'caretRight'} />
     </button>
   );
 }
