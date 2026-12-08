@@ -212,6 +212,8 @@ describe('qa play-check published build', () => {
     { declared: true, failLandscape: false, requireReplay: false, tapTimeout: true, starved: true, pageError: true },
     // #2180: the build plays, but its game menu cannot be left.
     { declared: true, failLandscape: false, requireReplay: false, noLeaveGame: true },
+    // #2180: a declared screen that forgot Back.
+    { declared: true, failLandscape: false, requireReplay: false, brokenScreen: true },
   ])(
     'checks direct play after capture ($declared, landscape failure $failLandscape, replay required $requireReplay)',
     async ({
@@ -226,6 +228,7 @@ describe('qa play-check published build', () => {
       tapTimeout,
       starvesDuringTap,
       noLeaveGame,
+      brokenScreen,
     }) => {
       const root = tempDir();
       try {
@@ -244,6 +247,7 @@ describe('qa play-check published build', () => {
                 JSON.stringify({
                   playArea: { tap: tapTimeout ? 'Play' : '', ...(declared ? { directToPlay: true } : {}) },
                   controlBindings: { KeyD: 'move.right' },
+                  ...(brokenScreen ? { screens: [{ id: 'lobby', tap: 'Online VS' }] } : {}),
                 }),
                 { status: 200 },
               ),
@@ -281,6 +285,7 @@ describe('qa play-check published build', () => {
           .toBuffer();
         let contextCount = 0;
         let budgetProbes = 0;
+        const goto = vi.fn();
         const newContext = vi.fn(async () => {
           contextCount += 1;
           if (failLandscape && contextCount === 2) throw new Error('landscape unavailable');
@@ -290,7 +295,9 @@ describe('qa play-check published build', () => {
             on: vi.fn((_event: string, handler: (error: Error) => void) => {
               if (pageError || (firstPageError && contextCount === 1)) handler(new Error('broken game'));
             }),
-            goto: vi.fn(),
+            goto,
+            waitForFunction: vi.fn(),
+            isClosed: () => false,
             waitForTimeout: vi.fn(),
             evaluate: vi.fn(async (evaluate: () => unknown) => {
               if (evaluate.name === 'waitForFrameBudget')
@@ -319,6 +326,7 @@ describe('qa play-check published build', () => {
                 filter: () => ({
                   first: () => ({
                     tap: async () => {
+                      if (brokenScreen) return;
                       throw Object.assign(
                         new Error('locator.tap: Timeout exceeded.\n  - element was detached from the DOM, retrying'),
                         { name: 'TimeoutError' },
@@ -385,7 +393,7 @@ describe('qa play-check published build', () => {
             ? 1
             : starved || starvesDuringTap || closeStuck
               ? 75
-              : failLandscape || requireReplay || memoryExceeded || noLeaveGame
+              : failLandscape || requireReplay || memoryExceeded || noLeaveGame || brokenScreen
                 ? 1
                 : 0,
         );
@@ -462,7 +470,13 @@ describe('qa play-check published build', () => {
           expect(report.failures).toEqual([
             expect.stringContaining('phone-landscape: the check stopped: check/host problem: landscape unavailable'),
           ]);
-        else expect(report.failures).toEqual([]);
+        else if (brokenScreen) {
+          expect(report.failures).toEqual([
+            'phone: game/shell problem: screen "lobby" has no Back (game game, build build)',
+          ]);
+          /* The walk reopens the title without restoring what the check just played. */
+          expect(goto).toHaveBeenCalledWith(expect.stringContaining('&fresh=1'), expect.anything());
+        } else expect(report.failures).toEqual([]);
         /* A build declaring no screen says its Back went unchecked rather than passing in silence. */
         const noScreens = 'phone: no screen between the title and play is declared, so Back was not checked';
         if (!declared) expect(report.unchecked).toContain(noScreens);

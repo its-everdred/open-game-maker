@@ -927,6 +927,27 @@ describe('GameScreen', () => {
     expect(screen.queryByRole('heading', { name: 'Games destination' })).toBeNull();
   });
 
+  it('reloads a solo game at its title when Back has no handler', async () => {
+    renderGame();
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    const mounts = host.mountGameFrame.mock.calls.length;
+
+    await act(async () => host.mountGameFrame.mock.calls.at(-1)![0]!.onRootRequest!());
+
+    await waitFor(() => expect(host.mountGameFrame.mock.calls.length).toBeGreaterThan(mounts));
+  });
+
+  it('still returns to the title when the online room cannot be closed cleanly', async () => {
+    roomOverride.enabled = true;
+    Object.assign(roomOverride.session, { leave: vi.fn().mockRejectedValue(new Error('offline')) });
+    renderGame('/g/game?room=room-1');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+
+    await act(async () => host.mountGameFrame.mock.calls.at(-1)![0]!.onRootRequest!());
+
+    await waitFor(() => expect(host.mountGameFrame.mock.calls.at(-1)![0]).toHaveProperty('replay'));
+  });
+
   it('keeps the loading layer if game metadata fails while the build starts', async () => {
     mockPublishedBuild();
     editorApi.getGame.mockRejectedValue(new Error('offline'));

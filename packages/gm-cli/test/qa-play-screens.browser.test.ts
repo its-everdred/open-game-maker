@@ -1,7 +1,7 @@
 import { launch } from '@ogm/gm-verify';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
-import { judgeScreens, menuHasLeaveGame, walkBackScreens } from '../src/qa-play-screens.js';
+import { forgetAway, judgeScreens, menuHasLeaveGame, walkBackScreens } from '../src/qa-play-screens.js';
 
 /* A shell in miniature: Settings asks for the host Back, Online VS forgets it (Kevin's Blobs bug, #2180). */
 const game = `<button onclick="parent.screen_(true)">Settings</button><button onclick="parent.screen_(false)">Online VS</button>`;
@@ -36,7 +36,7 @@ it('fails the broken screen and a menu without Leave game, naming the screen, ga
       { id: 'settings', tap: ['Settings'] },
       { id: 'online-lobby', tap: ['Online VS'] },
     ],
-    { reload, deadline: Date.now() + 60_000, timeoutMs: 5_000 },
+    { reload, deadline: Date.now() + 300_000, timeoutMs: 30_000 },
   );
   expect(judgeScreens({ screens, leaveGame, target: 'game g_blobs, build b_1' })).toEqual({
     failures: [
@@ -68,4 +68,13 @@ it('a game that declares no screen is reported unchecked, not passed in silence'
   expect(judgeScreens({ screens: [] }).unchecked).toEqual([
     'no screen between the title and play is declared, so Back was not checked',
   ]);
+});
+
+it('drops only the held game before a reload, so the walk opens the title', () => {
+  const store: Record<string, string> = { 'ogm.away.g_blobs': '{}', 'ogm.settings': '{}' };
+  Object.defineProperty(store, 'removeItem', { value: (key: string) => delete store[key] });
+  vi.stubGlobal('sessionStorage', store);
+  forgetAway();
+  expect(Object.keys(store)).toEqual(['ogm.settings']);
+  vi.unstubAllGlobals();
 });

@@ -20,6 +20,11 @@ describe('C12 back-on-screens', () => {
     expect(result).toMatchObject({ status: 'fail', detail: '"Online VS" has no Back (game Fake, build test)' });
   });
 
+  it('fails a declared screen it cannot reach instead of passing it', async () => {
+    const result = await c12Back.run(fakeContext({ manifest, missingStep: 'Settings' }));
+    expect(result.status).toBe('fail');
+  });
+
   it('expects no Back where a path ends on the title', async () => {
     const splash = {
       modes: [{ id: 'solo', label: 'Solo', tap: 'Tap to start>Solo' }],

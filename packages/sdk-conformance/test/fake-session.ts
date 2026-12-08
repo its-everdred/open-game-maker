@@ -49,6 +49,7 @@ export type FakeScript = {
   placementSticks?: boolean;
   /** C12: the tap step after which the game asks for no Back. */
   noBackAfter?: string;
+  missingStep?: string;
 };
 
 export const SPEED: ControlDecl = {
@@ -111,6 +112,7 @@ export class FakeSession implements Session {
   private lastTap = '';
 
   async tap(step: string): Promise<void> {
+    if (step === this.script.missingStep) throw new Error(`no "${step}" to tap`);
     this.lastTap = step;
   }
 
