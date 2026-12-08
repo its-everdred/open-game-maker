@@ -146,6 +146,20 @@ function Page() {
           </div>
         )),
       )}
+      {/* The verdict row inside the review screen's own structure, whose rules reach its buttons. */}
+      {['review-deck-undo', 'review-deck-thumb'].map((className) => (
+        <div className="cell review-screen" key={className}>
+          <div className="review-screen-body">
+            <div className="review-deck">
+              <div className="review-deck-actions">
+                <button type="button" className={className} aria-label={className} data-probe={`verdict ${className}`}>
+                  <Icon name="thumbsUp" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ))}
       {drawn.map(([className, ancestor, icon]) => (
         <div className={`cell ${ancestor}`} key={className}>
           <button type="button" className={className} aria-label={className} data-probe={className}>

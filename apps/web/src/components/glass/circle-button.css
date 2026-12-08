@@ -16,7 +16,10 @@
   .job-conversation-close,
   .review-screen-close,
   .review-screen-step,
-  .review-screen-voice
+  .review-screen-voice,
+  .review-deck-thumb,
+  .review-deck-undo,
+  .review-deck-replay
 ):where(:not([hidden])) {
   display: grid;
   place-content: center;
@@ -25,6 +28,8 @@
 
   & > :where(.icon) {
     display: grid;
+    place-content: center;
+    place-items: center;
     width: var(--ogm-orb-icon);
     height: var(--ogm-orb-icon);
   }
