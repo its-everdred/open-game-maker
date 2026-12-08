@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import { env } from 'node:process';
 import { acquireSlot } from '../../packages/gm-verify/src/semaphore.ts';
+import { MUTE_AUDIO_ARGS } from '../../packages/gm-verify/src/mute.ts';
 import { configureIsolatedTargets } from './qa-phone-performance-targets.ts';
 import { frameP95, type PartialPhonePerformanceMeasurements } from './qa-phone-performance-budget.ts';
 import type { launch } from '../../packages/gm-verify/src/browser.js';
@@ -205,6 +206,7 @@ export async function measurePhonePerformance(
           : ['--use-angle=gl-egl', '--enable-gpu', '--ignore-gpu-blocklist']),
         '--disable-features=LocalNetworkAccessChecks',
         '--site-per-process',
+        ...MUTE_AUDIO_ARGS,
       ],
     });
     const record = (surface: 'shell' | 'blobs') => (metric: 'coldMs' | 'warmMs' | 'frameP95Ms', value: number) => {
