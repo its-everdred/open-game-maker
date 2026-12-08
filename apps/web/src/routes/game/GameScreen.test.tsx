@@ -24,6 +24,7 @@ type MockFrameState = {
 
 type MockMountOptions = {
   hostBack?: boolean;
+  onRootRequest?(): void;
   onSaveWrite?(payload: { saveSchemaVersion: number; data: unknown }): void;
   onState?(state: MockFrameState): void;
   onLoadDone?(measurement: { ms: number; fetchedBytes: number; cachedBytes: number }): void;
@@ -603,7 +604,7 @@ describe('GameScreen', () => {
     await waitFor(() => expect(container.querySelector('.game-screen.is-playing')).toBeInTheDocument());
     await readyPlayFrame();
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    expect(screen.getByRole('button', { name: 'Games' })).toBeVisible();
+    expect(screen.getAllByRole('button', { name: 'Leave game' })[0]).toBeVisible();
     if (capability === 'player') {
       expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Ask for a change' })).toBeNull();
@@ -786,11 +787,11 @@ describe('GameScreen', () => {
     expect(container.querySelector('.play-bar')).not.toBeInTheDocument();
     expect(screen.getByText('Goblin Cellar').closest('.game-loading-cover')).toBeInTheDocument();
     expect(screen.queryByText('Draft')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Games' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Leave game' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
 
-    expect(screen.getByRole('button', { name: 'Games' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Leave game' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Edit' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Ask for a change' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Invite' })).toBeVisible();
@@ -897,10 +898,25 @@ describe('GameScreen', () => {
     renderGame();
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Games' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave game' }));
 
     expect(await screen.findByRole('heading', { name: 'Games destination' })).toBeVisible();
     expect(host.controller.dispose).toHaveBeenCalled();
+  });
+
+  it('reloads the game at its title when Back has no handler, leaving the online room first', async () => {
+    const leave = vi.fn().mockResolvedValue(undefined);
+    roomOverride.enabled = true;
+    Object.assign(roomOverride.session, { leave });
+    renderGame('/g/game?room=room-1');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    const mounts = host.mountGameFrame.mock.calls.length;
+
+    await act(async () => host.mountGameFrame.mock.calls.at(-1)![0]!.onRootRequest!());
+
+    expect(leave).toHaveBeenCalledOnce();
+    await waitFor(() => expect(host.mountGameFrame.mock.calls.length).toBeGreaterThan(mounts));
+    expect(screen.queryByRole('heading', { name: 'Games destination' })).toBeNull();
   });
 
   it('keeps the loading layer if game metadata fails while the build starts', async () => {

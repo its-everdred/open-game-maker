@@ -48,7 +48,7 @@ it('fails the broken screen and a menu without Leave game, naming the screen, ga
 });
 
 it('finds Leave game behind the menu button', async () => {
-  const { page } = await open('<button aria-label="Leave game">x</button>');
+  const { page } = await open('<button aria-label=&quot;Leave game&quot;>x</button>');
   expect(await menuHasLeaveGame(page, 2_000)).toBe(true);
 });
 

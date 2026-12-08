@@ -210,6 +210,8 @@ describe('qa play-check published build', () => {
     { declared: true, failLandscape: false, requireReplay: false, tapTimeout: true, starved: true },
     { declared: true, failLandscape: false, requireReplay: false, tapTimeout: true, starvesDuringTap: true },
     { declared: true, failLandscape: false, requireReplay: false, tapTimeout: true, starved: true, pageError: true },
+    // #2180: the build plays, but its game menu cannot be left.
+    { declared: true, failLandscape: false, requireReplay: false, noLeaveGame: true },
   ])(
     'checks direct play after capture ($declared, landscape failure $failLandscape, replay required $requireReplay)',
     async ({
@@ -223,6 +225,7 @@ describe('qa play-check published build', () => {
       firstPageError,
       tapTimeout,
       starvesDuringTap,
+      noLeaveGame,
     }) => {
       const root = tempDir();
       try {
@@ -328,7 +331,15 @@ describe('qa play-check published build', () => {
             locator: (selector: string) =>
               selector === '.game-frame'
                 ? { boundingBox: async () => ({ x: 0, y: 0, width: 100, height: 100 }) }
-                : { first: () => ({ boundingBox: async () => null }) },
+                : {
+                    first: () => ({
+                      boundingBox: async () => null,
+                      isVisible: async () => !noLeaveGame,
+                      waitFor: async () => {
+                        throw new Error('not visible');
+                      },
+                    }),
+                  },
             screenshot: async () => (++shots === 6 ? moved : before),
             keyboard: { down: vi.fn(), up: vi.fn() },
             mouse: { move: vi.fn(), down: vi.fn(), up: vi.fn() },
@@ -374,7 +385,7 @@ describe('qa play-check published build', () => {
             ? 1
             : starved || starvesDuringTap || closeStuck
               ? 75
-              : failLandscape || requireReplay || memoryExceeded
+              : failLandscape || requireReplay || memoryExceeded || noLeaveGame
                 ? 1
                 : 0,
         );
@@ -412,6 +423,11 @@ describe('qa play-check published build', () => {
           expect(report.failures).toEqual([
             expect.stringContaining('phone: game/shell problem: could not tap "Play"'),
             expect.stringContaining('phone-landscape: game/shell problem: could not tap "Play"'),
+          ]);
+        else if (noLeaveGame)
+          expect(report.failures).toEqual([
+            'phone: game/shell problem: the game menu has no Leave game (game game, build build)',
+            'phone-landscape: game/shell problem: the game menu has no Leave game (game game, build build)',
           ]);
         else if (firstPageError)
           expect(report.failures).toEqual([
