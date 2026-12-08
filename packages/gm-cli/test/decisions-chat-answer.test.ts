@@ -58,7 +58,7 @@ describe('gm decisions answer with a chat quote', { timeout: 60_000 }, () => {
       status: 'answered',
       answer: `Three seconds: ${QUOTE}`,
       answer_source: SOURCE,
-      answered_at: '2026-12-07T10:00:00.000Z',
+      answered_at: '2026-12-07T10:00:00Z',
     });
   });
 
@@ -100,6 +100,7 @@ describe('gm decisions answer with a chat quote', { timeout: 60_000 }, () => {
     );
     expect(result.code).toBe(2);
     expect(result.err.join('\n')).toContain(QUOTE);
+    expect(result.err.join('\n')).toContain(SOURCE);
     expect(existsSync(join(game, 'design', 'decisions.json'))).toBe(false);
   });
 
@@ -111,6 +112,21 @@ describe('gm decisions answer with a chat quote', { timeout: 60_000 }, () => {
     const noQuote = await gm(['decisions', 'answer', 'combat-fire-duration', '--source', SOURCE], { cwd: game });
     expect(noQuote.code).toBe(2);
     expect(noQuote.err.join('\n')).toContain('needs both --quote and --source');
+    expect(entry(file, 'combat-fire-duration').status).toBe('open');
+  });
+
+  it('refuses a source that is not a link, a host-local or shorthand time, and a note beside the quote', async () => {
+    const { game, file } = goblinCellar();
+    const answer = (...extra: string[]) =>
+      gm(['decisions', 'answer', 'combat-fire-duration', '--quote', QUOTE, ...extra], { cwd: game });
+    const notLink = await answer('--source', 'kevin said so');
+    expect(notLink.err.join('\n')).toContain('--source must be a link');
+    for (const at of ['2026-12-07T10:00', '1', 'Dec 7 2026']) {
+      const loose = await answer('--source', SOURCE, '--at', at);
+      expect(loose.err.join('\n')).toContain('--at must be an ISO date');
+    }
+    const both = await answer('--source', SOURCE, '--note', 'likes it');
+    expect(both.err.join('\n')).toContain('--note and --quote both carry the answer');
     expect(entry(file, 'combat-fire-duration').status).toBe('open');
   });
 

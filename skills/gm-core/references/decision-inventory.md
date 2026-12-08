@@ -75,11 +75,12 @@ used as screen targets or passed to `gm look sheet --target`.
    `reuse` when the answer approves work later tickets should extend (`--reuse`, `--generator`, `--reuse-note`). The
    Executor writes `defaulted` when it applies a provisional default.
 4. **Chat answers.** When the creator settles a decision in a game chat, a ticket conversation or a voice reply
-   (Kevin, 2026-12-07: an answer left in the transcript was asked again), record it at once:
+   (#2151, 2026-12-07: an answer left in the transcript was asked again), record it at once:
    `gm decisions answer <id> [<option>] --quote "<his words>" --source <link to the message> [--at <time said>]`. It
    writes `answer` (his words, verbatim), `answer_source` and `answered_at`, from `open`, `asked` or `defaulted`; an
    `answered` entry is refused. Quote only what the creator wrote or said, never a paraphrase or an inferred pick. A
-   chat answer with no inventory entry yet gets its entry first (`answered`, `sources` naming the message).
+   chat answer with no inventory entry yet gets its entry added first (as in planning, with `sources` naming the
+   message), then the command above; run `gm decisions check` after the edit.
 5. **Repeated requests.** A creator request for something already ticketed (`gm work search <topic>`) is added as a
    comment on that ticket, quoting the request with its source; never file a second ticket.
 
