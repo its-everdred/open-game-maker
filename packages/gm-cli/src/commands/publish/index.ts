@@ -815,7 +815,7 @@ export const command: GmCommand = {
           else ctx.out(`built ${facts.repoPath || '.'} at ${commit}: build ${buildId}; automatic release ${outcome}`);
           return EXIT.ok;
         }
-        let reviewState: 'posted' | 'existing' | 'failed' | 'skipped' = 'skipped';
+        let reviewState: 'posted' | 'existing' | 'waiting' | 'failed' | 'skipped' = 'skipped';
         let reviewRoundId: string | undefined;
         let publishAttention = '';
         let noReviewRecorded = false;
@@ -1099,10 +1099,16 @@ export const command: GmCommand = {
               .join(' ');
           } else {
             try {
-              const result = JSON.parse(posted.body) as { id?: string; state?: string };
-              if (typeof result.id !== 'string' || !result.id.trim()) throw new Error('missing round id');
-              reviewState = result.state === 'existing' ? 'existing' : 'posted';
-              reviewRoundId = result.id;
+              const result = JSON.parse(posted.body) as { id?: string; state?: string; reason?: string };
+              if (result.state === 'waiting') {
+                /* The API holds the round until a phone play of this build passes; the hook below plays it. */
+                reviewState = 'waiting';
+                ctx.err(`prototype review waits: ${result.reason ?? 'no passing phone gameplay check yet'}`);
+              } else {
+                if (typeof result.id !== 'string' || !result.id.trim()) throw new Error('missing round id');
+                reviewState = result.state === 'existing' ? 'existing' : 'posted';
+                reviewRoundId = result.id;
+              }
             } catch {
               reviewState = 'failed';
               publishAttention = [
