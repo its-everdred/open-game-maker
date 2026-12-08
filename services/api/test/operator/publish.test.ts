@@ -407,6 +407,30 @@ describe('operator publish', () => {
       decisionIds: ['enemy-lineup'],
       clipStatus: 'unchecked',
     };
+    /* A round posts only after its build passed a phone play (#2150, play-check-gate.test.ts). */
+    await app.request(`${operatorPrefix}/games/castle-game/builds/${published.buildId}/play-checks`, {
+      method: 'POST',
+      headers: { 'x-ogm-internal': INTERNAL_TOKEN, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        verdict: 'pass',
+        build: { gameId: ids.game, buildId: published.buildId, corePin: null },
+        checks: [
+          {
+            verdict: 'pass',
+            device: {
+              profile: 'phone',
+              width: 390,
+              height: 844,
+              deviceScaleFactor: 1,
+              browser: 'webkit',
+              isMobile: true,
+              hasTouch: true,
+            },
+            path: ['open the game', 'tap Play'],
+          },
+        ],
+      }),
+    });
     const post = (body: unknown) =>
       app.request(`${operatorPrefix}/games/castle-game/prototype-reviews`, {
         method: 'POST',
@@ -433,7 +457,7 @@ describe('operator publish', () => {
     expect(await retry.json()).toEqual({ id: firstResult.id, round: 1, state: 'existing' });
     expect(deps.db.select().from(schema.reviewRounds).all()).toHaveLength(1);
     expect(deps.db.select().from(schema.reviewRounds).get()).toMatchObject({
-      works: '["Walk around"]',
+      works: `["Phone check passed: build ${published.buildId}, iPhone-size WebKit 390×844 touch, open the game › tap Play","Walk around"]`,
       limitations: '["No attack yet"]',
       decisionIds: '["enemy-lineup"]',
       ticket: '43',

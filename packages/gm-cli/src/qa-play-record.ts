@@ -1,0 +1,126 @@
+import { judgePlay, type PlayObservation } from './qa-play-check.js';
+import { classifyPlayFrameRate, RENDERER_STARVED } from './qa-play-frame-rate.js';
+
+/** `inconclusive-host`: the host could not run the play; it is neither a pass nor a game failure (#2150). */
+export type PlayCheckVerdict = 'pass' | 'fail' | 'inconclusive-host';
+
+export const HOST_PROBLEM = 'check/host problem:';
+
+/** The device a play ran on, so a pass says which phone profile it proves. */
+export type PlayDevice = {
+  profile: string;
+  width: number;
+  height: number;
+  deviceScaleFactor: number;
+  browser: 'webkit';
+  isMobile: boolean;
+  hasTouch: boolean;
+};
+
+/** Why the host could not run the play: its load, its frame rate and its renderer. */
+export type HostEvidence = {
+  reason: string;
+  loadAverage: number;
+  cpus: number;
+  frameCount: number | null;
+  renderer: string | null;
+};
+
+/** Where the game failed: the step that failed and the stills taken. */
+export type GameEvidence = { step: string | null; reason: string; stills: string[] };
+
+/** One viewport's play: what was played, where, along which path, and the evidence behind its verdict. */
+export type PlayRecord = {
+  verdict: PlayCheckVerdict;
+  build: { gameId: string; buildId: string; corePin: string | null };
+  device: PlayDevice;
+  path: string[];
+  host?: HostEvidence;
+  game?: GameEvidence;
+};
+
+/**
+ * The game's own failure, whatever the host did after it. A failed tap is the verdict (#2118): a frame probe taken
+ * after it is no evidence of the host, so it must not turn the result into host-inconclusive.
+ */
+export function definitivePlayFailure(observation: PlayObservation, errors: readonly string[]): boolean {
+  return (
+    observation.tapFailed !== undefined ||
+    observation.stopped === 'WebKit tab crash' ||
+    observation.stopped === 'page exceeded 4 GB' ||
+    observation.stopped?.startsWith('replay fingerprint mismatch at tick ') === true ||
+    errors.some((line) => line.startsWith('pageerror:'))
+  );
+}
+
+/**
+ * Judge one viewport's play. A starved renderer, a starved shell or a check that could not run (`check/host
+ * problem:`) is `inconclusive-host` unless the game already failed on its own.
+ */
+export function classifyPlay(
+  observation: PlayObservation,
+  errors: readonly string[],
+  frameCount?: number,
+  frameCheckFailed = false,
+): { verdict: PlayCheckVerdict; failures: string[]; unchecked: string[] } {
+  const judged = judgePlay(
+    observation,
+    errors.filter((error) => error.startsWith('pageerror:')),
+  );
+  const definitive = definitivePlayFailure(observation, errors);
+  const stoppedByHost =
+    !definitive &&
+    (observation.stopped?.startsWith(RENDERER_STARVED) === true ||
+      observation.stopped?.startsWith(HOST_PROBLEM) === true);
+  const hostFailure = !judged.failures.length
+    ? undefined
+    : stoppedByHost
+      ? observation.stopped
+      : classifyPlayFrameRate(frameCount, frameCheckFailed, definitive);
+  if (hostFailure) return { verdict: 'inconclusive-host', failures: [hostFailure], unchecked: judged.unchecked };
+  const failures = judged.failures.map((line) =>
+    line.startsWith('the check stopped:') ? line : `game/shell problem: ${line}`,
+  );
+  return { verdict: failures.length ? 'fail' : 'pass', failures, unchecked: judged.unchecked };
+}
+
+/** The record a play leaves: host evidence for an inconclusive run, game evidence for a failure. */
+export function playRecord(input: {
+  verdict: PlayCheckVerdict;
+  failures: readonly string[];
+  build: PlayRecord['build'];
+  device: PlayDevice;
+  observation: PlayObservation;
+  host: { loadAverage: number; cpus: number; frameCount?: number; renderer?: string | null };
+  stills: string[];
+}): PlayRecord {
+  const { verdict, observation } = input;
+  const record: PlayRecord = {
+    verdict,
+    build: input.build,
+    device: input.device,
+    path: [...(observation.steps ?? [])],
+  };
+  if (verdict === 'inconclusive-host')
+    record.host = {
+      reason: input.failures[0] ?? 'host problem',
+      loadAverage: Math.round(input.host.loadAverage * 100) / 100,
+      cpus: input.host.cpus,
+      frameCount: input.host.frameCount ?? null,
+      renderer: input.host.renderer ?? null,
+    };
+  if (verdict === 'fail')
+    record.game = {
+      step: observation.tapFailed !== undefined ? `tap ${observation.tapFailed}` : (record.path.at(-1) ?? null),
+      reason: input.failures[0] ?? 'failed',
+      stills: input.stills,
+    };
+  return record;
+}
+
+/** A failure in any viewport fails the build; otherwise one the host could not run leaves it inconclusive. */
+export function combinedVerdict(verdicts: readonly PlayCheckVerdict[]): PlayCheckVerdict {
+  if (verdicts.includes('fail')) return 'fail';
+  if (!verdicts.length || verdicts.includes('inconclusive-host')) return 'inconclusive-host';
+  return 'pass';
+}

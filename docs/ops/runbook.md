@@ -779,6 +779,23 @@ published build (`design/design.json`) and absorbs its writes; the shell, auth, 
 are production's. Stills (`play.png`, `ingame.png`, `input.png`, `end.png`) and `play-check.json` (verdict, bridge
 trace, page errors) land in `assets-local/review/app/play-check/<build>/`, with per-orientation evidence in `phone/` and `phone-landscape/`.
 
+Every `play-check.json` carries a verdict of `pass`, `fail` or `inconclusive-host` (#2150), the build it played (game id,
+build id, and the core pin from the build manifest's `sdk`), the device (viewport, size, device scale, WebKit, touch)
+and the path: the steps it actually ran (`open the game`, `tap Play`, `stick right`). An `inconclusive-host` run (a
+starved renderer, a starved shell, a capture slot or browser the host could not give, exit 75) adds the host evidence:
+load average, CPUs, the shell's frame count and the WebGL renderer. A `fail` adds the game evidence: the step that failed
+and the stills. With the internal API configured, the command records the combined result on the API
+(`POST /internal/operator/games/<id>/builds/<build>/play-checks`); an inconclusive run never replaces the build's last
+pass or failure.
+
+A published build's prototype review round posts only once its build passed on the phone portrait profile: without that
+pass, `gm publish` reports `prototype review waits: <reason>` and the API holds the round; the next passing play posts
+it, with a first Works line naming the build, device and path that passed. `gm qa publish-review-check` reports a held
+round as held, not missing. `ogm-qa-game-play` plays an `inconclusive-host` build once more when the 1-minute load per
+CPU falls to `OGM_QA_LOAD_MAX` (default 1.0) within `OGM_QA_LOAD_WAIT_SEC` (default 600 s), counts inconclusive plays
+per build in `<OGM_QA_ROOT>/play-inconclusive.json`, and the second one writes a single
+`qa-game-play inconclusive-host` attention line for that build; the review hook adds no line of its own for it.
+
 `ogm-qa-review-hook` plays the build just published after every publish (`--game <slug> --build <id>`; `gm publish`
 allows the hook 150 minutes for review and replay, and queues game health), and every game after a deploy that touches the boot path
 (`apps/web/src/{routes/game,features/editor,features/room}/`, `apps/web` build files,

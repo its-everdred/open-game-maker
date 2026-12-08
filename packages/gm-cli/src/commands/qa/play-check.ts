@@ -34,14 +34,22 @@ import { ACCESS_RETRY_MS, AccessUnavailableError, operatorArtifactUrl } from '..
 import { tapGameStep } from '../../qa-tap-path.js';
 import { boundedResume, BrowserStoppedError } from '../../qa-resume-check.js';
 import {
-  classifyPlayFrameRate,
   disableBackdropFilter,
   FRAME_BUDGET_MS,
-  RENDERER_STARVED,
   rendererStarvedLine,
   samplePlayFrames,
   waitForFrameBudget,
+  webglRenderer,
 } from '../../qa-play-frame-rate.js';
+import {
+  classifyPlay,
+  combinedVerdict,
+  definitivePlayFailure,
+  playRecord,
+  type PlayCheckVerdict,
+  type PlayRecord,
+} from '../../qa-play-record.js';
+import { recordPlayCheck } from '../../qa-play-report.js';
 
 type Page = Awaited<ReturnType<Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launchWebkit']>>['newPage']>>;
 /* Blobs reports its first frame about 50 s in on the host under load; leave room before calling a boot failed. */
@@ -102,7 +110,11 @@ export const command: GmCommand = {
         result,
         ...(existsSync(path)
           ? JSON.parse(readFileSync(path, 'utf8'))
-          : { failures: [diagnostics.at(-1) ?? `check exited ${result} without a report`], unchecked: [] }),
+          : {
+              verdict: result === EXIT.host ? 'inconclusive-host' : 'fail',
+              failures: [diagnostics.at(-1) ?? `check exited ${result} without a report`],
+              unchecked: [],
+            }),
       });
       // Scoped access is the same for both viewports: do not wait out its retries twice.
       if (result === EXIT.failed) cleanup.priorGameFailure = true;
@@ -115,20 +127,22 @@ export const command: GmCommand = {
     const unchecked = results.flatMap((item) =>
       (item.unchecked ?? []).map((line: string) => `${item.viewport}: ${line}`),
     );
+    const verdict = combinedVerdict(results.map((item) => item.verdict as PlayCheckVerdict));
+    const checks: PlayRecord[] = results.flatMap((item) => (item.device ? [item as PlayRecord] : []));
+    const record = {
+      verdict,
+      build: checks[0]?.build ?? { gameId: args[0]!, buildId: args[1]!, corePin: null },
+      checks: checks.map(({ verdict, device, path, host, game }) => ({ verdict, device, path, host, game })),
+    };
     writeFileSync(
       join(out, 'play-check.json'),
-      `${JSON.stringify({ gameId: args[0], buildId: args[1], failures, unchecked, observation: results.find((item) => item.failures?.length)?.observation ?? results[0]?.observation, viewports: results }, null, 2)}\n`,
+      `${JSON.stringify({ gameId: args[0], buildId: args[1], ...record, failures, unchecked, observation: results.find((item) => item.failures?.length)?.observation ?? results[0]?.observation, viewports: results }, null, 2)}\n`,
     );
+    if (checks.length) await recordPlayCheck(ctx, record);
     if (cleanup.backstop !== undefined) ctx.onTestTimeout?.(cleanup.backstop);
     if (ctx.json)
       printJson(ctx, {
-        verdict: results.some((item) => item.result === EXIT.failed)
-          ? 'fail'
-          : results.some((item) => item.result === EXIT.host)
-            ? 'inconclusive'
-            : failures.length
-              ? 'fail'
-              : 'pass',
+        verdict,
         out: relative(ctx.cwd, out) || '.',
         failures,
         unchecked,
@@ -225,25 +239,37 @@ async function runViewport(
   mkdirSync(out, { recursive: true });
   let replayPath: string | undefined;
   let replayVerification: ReplayRunnerResult | { skipped: string } | undefined;
+  let renderer: string | null = null;
   const report = (observation: PlayObservation, errors: string[], frameCount?: number, frameCheckFailed = false) => {
     const redact = (value: string) =>
       value.replace(/(\/(?:d\/[^/\s"?]+\/[^/\s"?]+|p\/[^/\s"?]+)\/)[^/\s"?]+/gu, '$1<redacted>');
     const safeObservation = JSON.parse(redact(JSON.stringify(observation))) as PlayObservation;
     const safeErrors = errors.map(redact);
-    const verdict = judgePlay(
-      safeObservation,
-      safeErrors.filter((error) => error.startsWith('pageerror:')),
-    );
-    const definitive = definitivePlayFailure(observation, safeErrors);
-    const hostFailure = !verdict.failures.length
-      ? undefined
-      : observation.stopped?.startsWith(RENDERER_STARVED) && !definitive
-        ? observation.stopped
-        : classifyPlayFrameRate(frameCount, frameCheckFailed, definitive);
-    if (hostFailure) verdict.failures = [hostFailure];
-    verdict.failures = verdict.failures.map((line) =>
-      hostFailure || line.startsWith('the check stopped:') ? line : `game/shell problem: ${line}`,
-    );
+    const { verdict: outcome, ...verdict } = classifyPlay(safeObservation, safeErrors, frameCount, frameCheckFailed);
+    const hostFailure = outcome === 'inconclusive-host';
+    const label = hostFailure ? 'inconclusive' : 'fail';
+    const record = playRecord({
+      verdict: outcome,
+      failures: verdict.failures,
+      build: { gameId, buildId, corePin: typeof manifest?.sdk === 'string' ? manifest.sdk.slice(0, 80) : null },
+      device: {
+        profile: viewport.name,
+        width: viewport.width,
+        height: viewport.height,
+        deviceScaleFactor: 1,
+        browser: 'webkit',
+        isMobile: true,
+        hasTouch: true,
+      },
+      observation: safeObservation,
+      host: {
+        loadAverage: loadavg()[0] ?? 0,
+        cpus: availableParallelism(),
+        ...(frameCount === undefined ? {} : { frameCount }),
+        renderer,
+      },
+      stills: ['play.png', 'ingame.png', 'input.png', 'end.png'].filter((name) => existsSync(join(out, name))),
+    });
     writeFileSync(
       join(out, 'play-check.json'),
       `${JSON.stringify(
@@ -259,6 +285,7 @@ async function runViewport(
           viewport: viewport.name,
           ...(replayPath ? { replay: relative(out, replayPath) } : {}),
           ...(replayVerification ? { replayVerification } : {}),
+          ...record,
           ...verdict,
           observation: safeObservation,
           errors: safeErrors,
@@ -270,7 +297,7 @@ async function runViewport(
     const shown = relative(ctx.cwd, out) || '.';
     if (ctx.json)
       printJson(ctx, {
-        verdict: hostFailure ? 'inconclusive' : verdict.failures.length ? 'fail' : 'pass',
+        verdict: outcome,
         out: shown,
         ...(typeof flags.mode === 'string' ? { mode: flags.mode } : {}),
         ...(replayPath ? { replay: relative(out, replayPath) } : {}),
@@ -278,13 +305,13 @@ async function runViewport(
         ...verdict,
       });
     else {
-      for (const line of verdict.failures) ctx.out(`${hostFailure ? 'inconclusive' : 'fail'}: ${line}`);
+      for (const line of verdict.failures) ctx.out(`${label}: ${line}`);
       for (const line of verdict.unchecked) ctx.out(`unchecked: ${line}`);
       if (replayVerification && 'matched' in replayVerification)
         ctx.out(`replay fingerprints: ${replayVerification.matched}/${replayVerification.checked} matched`);
       else if (replayVerification) ctx.out(`replay unchecked: ${replayVerification.skipped}`);
       ctx.out(
-        `${hostFailure ? 'inconclusive' : verdict.failures.length ? 'fail' : 'pass'}: stills, trace${replayPath ? ', and replay' : ''} in ${shown}`,
+        `${verdict.failures.length ? label : 'pass'}: stills, trace${replayPath ? ', and replay' : ''} in ${shown}`,
       );
     }
     return hostFailure ? EXIT.host : verdict.failures.length ? EXIT.failed : EXIT.ok;
@@ -295,6 +322,7 @@ async function runViewport(
     bootMs: null,
     tryAgain: false,
     tapPath: manifest ? firstTapPath(manifest, flags.mode as string | undefined) : [],
+    steps: [],
     tapPathDeclared: manifest
       ? typeof flags.mode === 'string'
         ? manifest.modes?.some((mode) => mode.id === flags.mode) === true
@@ -433,6 +461,7 @@ async function runViewport(
 
     const opened = Date.now();
     progress('opening the game');
+    observation.steps!.push(typeof flags.mode === 'string' ? `open the game (mode ${flags.mode})` : 'open the game');
     await page.goto(`${app}/g/${encodeURIComponent(gameId)}?test=1&build=${encodeURIComponent(buildId)}`, {
       timeout: left(30_000 * factor),
     });
@@ -486,6 +515,7 @@ async function runViewport(
           /* Let a slow renderer settle first; only a tap that then times out is judged on the frame budget. */
           await starved();
           await tapGameStep(page, game, text, left(30_000 * factor));
+          observation.steps!.push(`tap ${text}`);
           await page.waitForTimeout(1_200);
         } catch (error) {
           if (!observation.stopped) {
@@ -587,6 +617,7 @@ async function runViewport(
         else await page.mouse.up();
         writeFileSync(join(out, 'input.png'), moved);
         observation.input = input;
+        observation.steps!.push(input === 'key' ? `hold ${key} 800 ms` : `${dpad ? 'd-pad' : input} right`);
         observation.inputChange = await changedShare(idle, moved, exclude, area);
         progress(
           `${input}: idle ${observation.idleChange.toFixed(3)} (peak ${baseline.idlePeak.toFixed(3)}), input ${observation.inputChange.toFixed(3)}`,
@@ -652,6 +683,7 @@ async function runViewport(
     ) {
       try {
         frameCount = await boundedResume(measuredPage.evaluate(samplePlayFrames), 8_000);
+        renderer = await boundedResume(measuredPage.evaluate(webglRenderer), 4_000).catch(() => null);
       } catch {
         frameCheckFailed = true;
       }
@@ -670,20 +702,6 @@ async function runViewport(
     slot.release();
   }
   return report(observation, errors, frameCount, frameCheckFailed);
-}
-
-/**
- * The game's own failure, whatever the host did after it. A failed tap is the verdict (#2118): a frame probe taken
- * after it is no evidence of the host, so it must not turn the result into host-inconclusive.
- */
-function definitivePlayFailure(observation: PlayObservation, errors: readonly string[]): boolean {
-  return (
-    observation.tapFailed !== undefined ||
-    observation.stopped === 'WebKit tab crash' ||
-    observation.stopped === 'page exceeded 4 GB' ||
-    observation.stopped?.startsWith('replay fingerprint mismatch at tick ') === true ||
-    errors.some((line) => line.startsWith('pageerror:'))
-  );
 }
 
 /** Serve the shell's own files from a local web build; the API and auth still go to production. */
