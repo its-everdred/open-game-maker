@@ -36,6 +36,8 @@ export const CreatorDecision = z
       .union([z.string().datetime({ offset: true }), z.iso.date()])
       .nullable()
       .default(null),
+    /* Where a chat, ticket or voice answer was said (#2151): a link to the creator's message; `answer` holds their words. */
+    answer_source: z.string().trim().min(1).optional(),
     /* What an approved round left to build on (#1311): files, the generator that made them, and how to reuse them. */
     reuse: z
       .object({
