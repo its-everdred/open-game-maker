@@ -13,7 +13,8 @@ The engine behaviour comes from aiur's design note
   each earlier artifact with the Executor's verdict and reason.
 - The workflow instance carries `review` and the reviewer of each gate (`requester` or `agent`), so OGM reads it and
   never derives it.
-- The creator can switch to `stages` at any time. Only the creator can switch to `final` (later, after aiur's actor check).
+- The creator can switch to `stages` at any time for gates not yet completed; stages already approved stay approved.
+  Only the creator can switch to `final` (later, after aiur's actor check).
 - If the field is left out, the mode is `stages`, so leaving it out never reduces review.
 - `final` is separate from review intensity (#1393, #2158). Intensity decides how often agents ask anything. This choice
   decides who judges stage gates. An account default from #2158 may preset the choice.
@@ -23,7 +24,7 @@ The engine behaviour comes from aiur's design note
 | Surface | Artboard | Where the control sits |
 |---|---|---|
 | Game chat request | AgentChat | In the `composer pane`, beside Attach, Dictate and Talk live |
-| New Game | NewGameChat / NgSummary | On the summary, before the build starts |
+| New Game | NewGameChat | At the end of the interview, before the build starts |
 | Ticket in flight | TicketChat | Shows the current mode and lets the creator switch to `stages` |
 
 ## Per-mode preview to design
