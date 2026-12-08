@@ -21,6 +21,7 @@ import type { Card } from './cards.ts';
 import { commandMedia, encodeMedia, hashFile, MediaStager, stageTextPaths } from './media.ts';
 import { gateParityRounds } from './parity-round.ts';
 import { phaseFor, updatePhase } from './phase.ts';
+import { duplicateRounds, oneCardPerRound } from './rounds.ts';
 import { isComplete, readPicks, relayPicks, shipsAsIs, validatePick, type Pick } from './relay.ts';
 import { collectCommands, collectReviewTickets, feedCards, type Source } from './sources.ts';
 
@@ -152,32 +153,7 @@ function build(config: Config): void {
         throw new Error(`Repair for Command ${entry.decision} was not confirmed`);
       throw new Error(`Repair for Command ${entry.decision} is pending; previous page remains available`);
     });
-    const mediaPaths = (card: Card): Set<string> => {
-      const paths = new Set<string>();
-      const visit = (value: unknown): void => {
-        if (value && typeof value === 'object') {
-          if ('src' in value && typeof value.src === 'string') paths.add(value.src);
-          Object.values(value).forEach(visit);
-        }
-      };
-      visit(card);
-      return paths;
-    };
-    return [
-      ...commands,
-      ...collectReviewTickets(source, run, textMedia).filter(
-        (card) =>
-          !commands.some((command) => {
-            const existing = mediaPaths(command);
-            return (
-              (!command.requiresPlay || !!command.play) &&
-              command.ticket === card.ticket &&
-              ((card.shared.length > 0 && card.shared.every((item) => existing.has(item.src))) ||
-                (!!card.play && card.play === command.play))
-            );
-          }),
-      ),
-    ];
+    return [...commands, ...collectReviewTickets(source, run, textMedia)];
   });
   for (const [name, path] of Object.entries(config.feeds ?? {})) {
     if (!existsSync(path)) throw new Error(`Missing feed: ${path}`);
@@ -193,6 +169,7 @@ function build(config: Config): void {
     if (url.protocol !== 'https:') throw new Error(`Invalid play link for ${card.key}`);
     card.play = card.requiresPlay ? publishedPlayLink(url.href) : url.href;
   }
+  open.splice(0, open.length, ...oneCardPerRound(open));
   const blockedKeys = new Set<string>();
   for (let i = open.length - 1; i >= 0; i--) {
     const card = open[i]!;
@@ -273,6 +250,11 @@ function build(config: Config): void {
   const cards = selected.filter(isReviewable);
   const skipped = selected.filter((card) => !isReviewable(card));
   if (skipped.length) console.error(`Skipped ${skipped.length} cards without media or a review link`);
+  // The uncarded check reports rounds with no card; this one reports any round still showing more than one.
+  const duplicates = duplicateRounds(cards.filter((card) => !picks[card.key] || card.ignoreSavedBefore !== undefined));
+  for (const [round, keys] of Object.entries(duplicates))
+    console.error(`DUPLICATE-REVIEW ${round}: ${keys.join(', ')}`);
+  writeState(join(config.state, 'duplicate-reviews.json'), duplicates);
   cards.sort((a, b) => (b.top ?? 0) - (a.top ?? 0) || b.at.localeCompare(a.at) || a.key.localeCompare(b.key));
   const template = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../src/page.html'), 'utf8');
   const page = join(config.output, 'index.html');
