@@ -110,7 +110,8 @@ export function playRecord(input: {
       loadAverage: Math.round(input.host.loadAverage * 100) / 100,
       cpus: input.host.cpus,
       frameCount: input.host.frameCount ?? null,
-      renderer: input.host.renderer?.slice(0, 120) ?? null,
+      /* The renderer comes from the page: keep only a string, within the API's limit. */
+      renderer: typeof input.host.renderer === 'string' ? input.host.renderer.slice(0, 120) : null,
     };
   if (verdict === 'fail')
     record.game = {
