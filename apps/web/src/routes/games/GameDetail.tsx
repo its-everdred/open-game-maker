@@ -156,7 +156,7 @@ export function GameDetail({
           {game.releaseState === 'coming_soon' && <span className="game-new-badge">Coming soon</span>}
         </span>
       </div>
-      <button ref={close} type="button" className="games-close" aria-label="Close game" onClick={onClose}>
+      <button ref={close} type="button" className="games-close mf" aria-label="Close game" onClick={onClose}>
         <Icon name="close" />
       </button>
       <div className="games-spotlight-copy">
@@ -208,7 +208,7 @@ export function GameDetail({
             <button
               ref={cog}
               type="button"
-              className="games-settings"
+              className="games-settings mf"
               aria-label={`${game.title} settings`}
               aria-expanded={cogOpen}
               onClick={() => setCogOpen((open) => !open)}

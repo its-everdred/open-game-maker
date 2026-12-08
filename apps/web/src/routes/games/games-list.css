@@ -186,21 +186,22 @@
   display: none;
 }
 
+/* The menu family's small glass orb (ticket 2155). */
 .games-screen .games-close,
 .games-screen .games-settings {
   display: grid;
   padding: 0;
   place-items: center;
-  border: 1px solid var(--orb-edge);
+  border: 1px solid var(--m-edge);
   border-radius: 50%;
-  background: var(--gloss), var(--orb-fill);
-  color: var(--ink);
+  background: var(--m-fill);
+  color: var(--m-ink);
   box-shadow:
-    inset 0 1px 0 var(--orb-highlight),
-    0 8px 22px var(--shadow-color);
+    inset 0 1px 0 var(--m-hi),
+    var(--m-shadow);
   cursor: pointer;
-  -webkit-backdrop-filter: blur(14px) saturate(1.35);
-  backdrop-filter: blur(14px) saturate(1.35);
+  -webkit-backdrop-filter: var(--m-blur);
+  backdrop-filter: var(--m-blur);
 }
 
 .games-screen .games-close {
@@ -561,6 +562,11 @@
   .games-screen.is-open .games-close {
     right: auto;
     left: calc(var(--column) + 10px);
+  }
+
+  /* Two tiles do not fit the thin column. */
+  .games-screen .mf-tiles {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .games-screen .games-spotlight h1 {

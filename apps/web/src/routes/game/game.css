@@ -438,8 +438,7 @@
   z-index: 21;
 }
 
-.platform-hud,
-.platform-pause-shade {
+.platform-hud {
   position: absolute;
   inset: 0;
   pointer-events: none;
