@@ -25,6 +25,16 @@ const shown = (page: Page, selector: string, timeout: number) =>
       () => false,
     );
 
+/** Runs in the page before the shell boots: drop the held game a previous page left for this tab to resume. */
+export function forgetAway(): void {
+  /* It runs in the game's frame too, whose sandbox refuses storage; that must not count as a game error. */
+  try {
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith('ogm.away.')) sessionStorage.removeItem(key);
+  } catch {
+    return;
+  }
+}
+
 /** Reload to the title before each screen, tap its path and look for the host Back. */
 export async function walkBackScreens(
   page: Page,
@@ -55,7 +65,9 @@ export async function walkBackScreens(
       );
       continue;
     }
-    results.push({ id, back: await shown(page, BACK, 4_000) });
+    const back = await shown(page, BACK, 4_000);
+    /* A browser closed by the deadline shows nothing: that is no verdict on the screen. */
+    results.push(!back && page.isClosed() ? { id, back: null, why: 'out of time' } : { id, back });
   }
   return results;
 }

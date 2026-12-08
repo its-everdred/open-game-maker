@@ -307,7 +307,7 @@ quality down to off. The `gm-vfx` skill covers authoring effects by script and t
 
 ### Host Back button
 
-Every screen but the title and live play shows the host Back. An open `createMenu` menu gets it by itself; pass `rootScreen: true` on the title. For a screen drawn without `createMenu`, call `host.back?.set({ enabled: true, label: 'Back' })` and register its action with `host.back?.on(() => ...)`. Back runs those handlers while enabled, else the menu's `onBack`, else the host reloads the game at its title, leaving any room first. Declare screens no mode's tap path passes through in the manifest's `screens` (`{ id, tap }`) so `gm qa play-check` and conformance C12 walk them.
+Every screen but the title and live play shows the host Back. An open `createMenu` menu gets it by itself; pass `rootScreen: true` on the title. For a screen drawn without `createMenu`, call `host.back?.set({ enabled: true, label: 'Back' })` and register its action with `host.back?.on(() => ...)`. Back runs those handlers while enabled, else the menu's `onBack`, else the host reloads the game at its title, leaving any room first. Declare screens no mode's tap path passes through in the manifest's `screens` (`{ id, tap }`) so `gm qa play-check` and conformance C12 walk them. Mark `root: true` on a path that ends on the title (past a splash screen).
 
 ### Editor developer panels
 

@@ -666,6 +666,13 @@ export function GameScreen({
   useEffect(() => setRoomPeer(room.snapshot?.role === 'peer'), [room.snapshot?.role]);
   const roomSessionRef = useRef(room.session);
   roomSessionRef.current = room.session;
+  /* Leaving a room for the title remounts only once the URL has dropped the room, so the new game is a solo one. */
+  const reloadWhenSolo = useRef(false);
+  useEffect(() => {
+    if (!reloadWhenSolo.current || roomId !== undefined) return;
+    reloadWhenSolo.current = false;
+    setFrameAttempt((attempt) => attempt + 1);
+  }, [roomId]);
   /* Back with no handler in the game: leave any room cleanly, then reload the game at its title. */
   const returnToRoot = useCallback(async () => {
     if (roomIdRef.current !== undefined) {
@@ -675,6 +682,7 @@ export function GameScreen({
         pushToast('Could not close room cleanly');
       }
       clearRoomGrant();
+      reloadWhenSolo.current = true;
       setSearchParams(
         (current) => {
           const next = new URLSearchParams(current);
@@ -683,6 +691,7 @@ export function GameScreen({
         },
         { replace: true },
       );
+      return;
     }
     setFrameAttempt((attempt) => attempt + 1);
   }, [setSearchParams]);

@@ -78,3 +78,4 @@ frame.on('host.back', (state) => {
   back.setAttribute('aria-label', state.label ?? 'Back');
 });
 back.addEventListener('click', () => frame.send('navigation.back', {}));
+frame.on('host.root', () => location.reload());

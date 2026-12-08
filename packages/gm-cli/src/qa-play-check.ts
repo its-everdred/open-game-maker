@@ -8,7 +8,7 @@ export type PlayManifest = {
   /** The core SDK version the build was made with: the build's core pin. */
   sdk?: string;
   modes?: { id?: string; label?: string; tap?: string }[];
-  screens?: { id: string; tap: string }[];
+  screens?: { id: string; tap: string; root?: boolean }[];
   playArea?: false | { tap?: string; directToPlay?: boolean };
   controlBindings?: Record<string, string>;
   inputs?: {

@@ -308,6 +308,8 @@ export const gameManifestSchema = z.looseObject({
           .min(1)
           .max(200)
           .refine((tap) => tap.split('>').every((text) => text.trim() !== ''), 'Tap path has an empty step'),
+        /** The path ends on the title or main menu (past a splash screen): no Back is expected there. */
+        root: z.boolean().optional(),
       }),
     )
     .max(8)
@@ -530,7 +532,7 @@ export interface HostApi {
  */
 export function backScreens(manifest: {
   modes?: readonly { id?: string; tap?: string }[];
-  screens?: readonly { id: string; tap: string }[];
+  screens?: readonly { id: string; tap: string; root?: boolean }[];
 }): { id: string; tap: string[] }[] {
   const steps = (tap: string) => tap.split('>').map((text) => text.trim());
   const screens = new Map<string, { id: string; tap: string[] }>();
@@ -544,6 +546,7 @@ export function backScreens(manifest: {
       if (!screens.has(key)) screens.set(key, { id: key, tap });
     }
   }
+  for (const screen of manifest.screens ?? []) if (screen.root) screens.delete(steps(screen.tap).join('>'));
   return [...screens.values()];
 }
 

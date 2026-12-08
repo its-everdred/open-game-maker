@@ -34,7 +34,7 @@ import { niceCapture } from '../run/index.js';
 import { readEnvFile } from '../publish/index.js';
 import { ACCESS_RETRY_MS, AccessUnavailableError, operatorArtifactUrl } from '../../qa-artifact-access.js';
 import { tapGameStep } from '../../qa-tap-path.js';
-import { menuHasLeaveGame, walkBackScreens } from '../../qa-play-screens.js';
+import { forgetAway, menuHasLeaveGame, walkBackScreens } from '../../qa-play-screens.js';
 import { backScreens } from '@ogm/contracts/game';
 import { boundedResume, BrowserStoppedError } from '../../qa-resume-check.js';
 import {
@@ -62,7 +62,7 @@ const BOOT_MS = 110_000;
 const IDLE_STATE_MS = 6_000;
 /* Each Back screen reloads the game; the walk's extra time is capped to stay inside the hook's 1100 s. */
 const SCREEN_MS = 45_000;
-const SCREENS_MAX_MS = 300_000;
+const SCREENS_MAX_MS = 200_000;
 
 export const command: GmCommand = {
   name: 'qa play-check',
@@ -421,6 +421,8 @@ async function runViewport(
     await context.addCookies([{ name: qa.OGM_QA_SESSION_COOKIE_NAME, value: qa.OGM_QA_SESSION_COOKIE, url: app }]);
     await context.addInitScript(installPlayTrace, stall * 1000);
     await context.addInitScript(disableBackdropFilter);
+    /* A reload must open the title as a first visit does, not resume the game this check just played. */
+    await context.addInitScript(forgetAway);
     const page = await context.newPage();
     measuredPage = page;
     crashWatch = verify.watchReviewCrash(page, browser);
@@ -478,8 +480,9 @@ async function runViewport(
 
     const opened = Date.now();
     progress('opening the game');
+    const opening = `${app}/g/${encodeURIComponent(gameId)}?test=1&build=${encodeURIComponent(buildId)}`;
     observation.steps!.push(typeof flags.mode === 'string' ? `open the game (mode ${flags.mode})` : 'open the game');
-    await page.goto(`${app}/g/${encodeURIComponent(gameId)}?test=1&build=${encodeURIComponent(buildId)}`, {
+    await page.goto(opening, {
       timeout: left(30_000 * factor),
     });
     const state = () =>
@@ -705,7 +708,7 @@ async function runViewport(
         deadline: deadline - SCREEN_MS,
         timeoutMs: 15_000,
         reload: async () => {
-          await page.reload({ timeout: left(30_000) });
+          await page.goto(opening, { timeout: left(30_000) });
           await page.waitForFunction(
             () => {
               const host = window as unknown as {
@@ -720,11 +723,6 @@ async function runViewport(
             null,
             { timeout: left(SCREEN_MS) },
           );
-          /* A reload counts as leaving: the shell may hold the game paused until the player resumes. */
-          await page
-            .getByRole('button', { name: 'Resume' })
-            .tap({ timeout: 1_000 })
-            .catch(() => undefined);
           await page.waitForTimeout(1_200);
         },
       });

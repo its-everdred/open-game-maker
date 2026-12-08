@@ -916,6 +916,8 @@ describe('GameScreen', () => {
 
     expect(leave).toHaveBeenCalledOnce();
     await waitFor(() => expect(host.mountGameFrame.mock.calls.length).toBeGreaterThan(mounts));
+    /* Only a solo game records a replay: the reloaded frame no longer believes it is in the room. */
+    await waitFor(() => expect(host.mountGameFrame.mock.calls.at(-1)![0]).toHaveProperty('replay'));
     expect(screen.queryByRole('heading', { name: 'Games destination' })).toBeNull();
   });
 

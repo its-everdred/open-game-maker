@@ -20,6 +20,15 @@ describe('C12 back-on-screens', () => {
     expect(result).toMatchObject({ status: 'fail', detail: '"Online VS" has no Back (game Fake, build test)' });
   });
 
+  it('expects no Back where a path ends on the title', async () => {
+    const splash = {
+      modes: [{ id: 'solo', label: 'Solo', tap: 'Tap to start>Solo' }],
+      screens: [{ id: 'menu', tap: 'Tap to start', root: true }],
+    };
+    const result = await c12Back.run(fakeContext({ manifest: splash, noBackAfter: 'Tap to start' }));
+    expect(result.status).toBe('unchecked');
+  });
+
   it('is unchecked, never a pass, when the manifest names no screen', async () => {
     expect((await c12Back.run(fakeContext())).status).toBe('unchecked');
   });

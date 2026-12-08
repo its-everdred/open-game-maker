@@ -8,8 +8,9 @@ export const c12Back: Check = {
   id: 'C12',
   name: 'back-on-screens',
   async run(ctx) {
-    const screens = backScreens(ctx.game.manifest);
-    if (!screens.length) return unchecked('the manifest names no screen between the title and play');
+    /* `host:` steps press the shell's own controls, which this bare frame does not draw; the play check walks those. */
+    const screens = backScreens(ctx.game.manifest).filter((screen) => !screen.tap.some((s) => s.startsWith('host:')));
+    if (!screens.length) return unchecked('the manifest names no screen this frame can reach');
     const missing: string[] = [];
     for (const screen of screens) {
       await withSession(ctx, { capabilities: ['host.back'] }, async (session) => {
