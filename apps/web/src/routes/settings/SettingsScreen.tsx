@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router';
+import { Outlet, useLocation, useNavigate } from 'react-router';
 import type { PlayerSettings } from '@ogm/contracts/browser';
 
-import { currentBuild } from '../../app/app-version';
 import { Icon } from '../../components/Icon';
 import { GlassOrb, GlassRow, GlassSegmented, GlassSlider, GlassSwitch } from '../../components/glass';
 import { loadSettings, saveSettings } from '../../features/editor/hud/settings';
@@ -38,29 +37,6 @@ export function SettingsScreen() {
   }, []);
 
   if (location.pathname.replace(/\/$/, '') === '/settings/energy') return <Outlet />;
-
-  if (location.pathname.replace(/\/$/, '') !== '/settings') {
-    return (
-      <div className="settings-screen">
-        <header>
-          <h1>Settings</h1>
-          <nav>
-            <Link className="tap-secondary" to="/settings">
-              Back to Settings
-            </Link>
-            <Link className="tap-secondary" to="/settings/energy">
-              Minerals and Gas
-            </Link>
-            <Link className="tap-secondary" to="/settings/credits">
-              Credits
-            </Link>
-          </nav>
-        </header>
-        <Outlet />
-        <p className="settings-build">{currentBuild() ?? 'dev'}</p>
-      </div>
-    );
-  }
 
   return (
     <div className={`${kit.g} settings-screen settings-glass`}>
@@ -154,9 +130,6 @@ export function SettingsScreen() {
           <h2 id="settings-resources">Resources</h2>
           <SettingsResources />
         </section>
-        <Link className="settings-glass-link ogm-glass-row" to="/settings/credits">
-          Credits <Icon name="caretRight" />
-        </Link>
       </div>
     </div>
   );
