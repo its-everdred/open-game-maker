@@ -49,6 +49,7 @@ let instanceSha: string;
 let brokenSha: string;
 let unlistedSha: string;
 let familyOnlySha: string;
+let hostMediaSha: string;
 let gameVisibility: 'listed' | 'private' = 'private';
 let slowSha: string;
 let failingTestSha: string;
@@ -186,6 +187,16 @@ beforeAll(async () => {
   git(origin, 'add', '-A');
   git(origin, 'commit', '-qm', 'family-only sprite');
   familyOnlySha = git(origin, 'rev-parse', 'HEAD');
+  // The same restricted sprite shipped only as host media, beside an empty game lock (#2193).
+  git(origin, 'switch', '-qc', 'host-media-only');
+  const familyLock = join(origin, 'games', 'blobs', 'assets.lock.json');
+  const family = JSON.parse(readFileSync(familyLock, 'utf8')) as { assets: unknown[] };
+  mkdirSync(join(origin, 'games', 'blobs', 'host-media'));
+  writeFileSync(join(origin, 'games', 'blobs', 'host-media', 'assets.lock.json'), JSON.stringify(family));
+  writeFileSync(familyLock, JSON.stringify({ ...family, assets: [] }));
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '-qm', 'host media sprite');
+  hostMediaSha = git(origin, 'rev-parse', 'HEAD');
   git(origin, 'switch', '-qc', 'slow', 'main');
   writeFileSync(join(origin, 'games', 'blobs', 'build.sh'), 'sleep 2\n');
   git(origin, 'commit', '-qam', 'slow build fixture');
@@ -1181,11 +1192,13 @@ describe('gm publish', () => {
   it('refuses to publish a listed game whose lock holds assets that forbid redistribution, naming them', async () => {
     gameVisibility = 'listed';
     try {
-      const run = await publish(['blobs', '--sha', familyOnlySha, '--api', api]);
-      expect(run.code).toBe(1);
-      expect(run.err.join('\n')).toContain('a listed game cannot ship assets whose pack forbids redistribution');
-      expect(run.err.join('\n')).toContain('t1:pixel-frog-enemy-pack/snivel@1.0');
-      expect(run.pnpm).toBe('');
+      for (const sha of [familyOnlySha, hostMediaSha]) {
+        const run = await publish(['blobs', '--sha', sha, '--api', api]);
+        expect(run.code).toBe(1);
+        expect(run.err.join('\n')).toContain('a listed game cannot ship assets whose pack forbids redistribution');
+        expect(run.err.join('\n')).toContain('t1:pixel-frog-enemy-pack/snivel@1.0');
+        expect(run.pnpm).toBe('');
+      }
     } finally {
       gameVisibility = 'private';
     }

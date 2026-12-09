@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { schema } from '@ogm/db';
@@ -1480,6 +1480,15 @@ describe('listing a private family game', () => {
     expect(release.status).toBe(409);
 
     writeLock([{ id: 't1:kenney-casino-audio/audio/card-shove-1@1.1', rights: rights('free') }]);
+    /* Host media ships with the game from its own manifest, so it blocks listing too (#2193). */
+    const hostMedia = join(checkout, game.githubPath!, 'host-media');
+    mkdirSync(hostMedia);
+    writeFileSync(
+      join(hostMedia, 'assets.lock.json'),
+      JSON.stringify({ assets: [{ id: 't1:pixel-frog-enemy-pack/snivel@1.0', rights: rights('none') }] }),
+    );
+    expect((await list()).status).toBe(409);
+    rmSync(hostMedia, { recursive: true });
     expect((await list()).status).toBe(200);
   });
 });

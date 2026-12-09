@@ -217,7 +217,7 @@ describe('gm assets use', () => {
       env: { OGM_ASSETS_ROOT: preparedLibrary() },
     });
     expect(result.code).toBe(2);
-    expect(result.err.join('\n')).toContain(`${MAP}  no-redistribution`);
+    expect(result.err.join('\n')).toContain(`${MAP}  needs-in-game`);
     expect(result.err.join('\n')).toContain('Try: gm assets why');
     expect(() => readFileSync(join(cwd, 'assets.lock.json'))).toThrow();
   });

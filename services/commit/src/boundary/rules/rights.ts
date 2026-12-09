@@ -35,7 +35,7 @@ function entryReasons(entry: LockEntry, input: Parameters<BoundaryRule>[0]): Bou
     );
   }
   /* A private family game's builds are served only behind login; vendored.ts still keeps its bytes out of the repo. */
-  const privateGame = input.lockfile?.audience === 'private' && input.visibility === 'private';
+  const privateGame = input.lockfile?.audience !== 'public' && input.visibility === 'private';
   if (entry.rights.redistribution === 'none' && !privateGame) {
     reasons.push(detail(entry, 'rights prohibit redistribution outside a private family game'));
   }
