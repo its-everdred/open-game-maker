@@ -1,6 +1,6 @@
 import {
   SDK_PROTOCOL,
-  envelope,
+  gameHelloSchema,
   gameToHostSchema,
   hostToGameSchema,
   type Envelope,
@@ -13,7 +13,6 @@ import {
   type Bridge,
   type HostBridgeOptions as TransportOptions,
 } from '@ogm/iframe-bridge';
-import { z } from 'zod';
 
 export type Role = 'owner' | 'editor' | 'player' | 'watcher';
 export type HostFailure = { code: string; message: string };
@@ -25,7 +24,6 @@ type HostPayload<T extends HostType> = Extract<HostToGame, { t: T }>['payload'];
 type GamePayload<T extends GameType> = Extract<GameToHost, { t: T }>['payload'];
 type TransportFactory = (iframe: HTMLIFrameElement, options: TransportOptions) => Bridge;
 
-const gameHelloSchema = envelope('hello', z.looseObject({ protocol: z.number().int().min(1) }));
 let nextMessageId = 0;
 
 export interface HostBridgeOptions {
