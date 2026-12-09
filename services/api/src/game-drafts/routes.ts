@@ -176,7 +176,14 @@ const routes = new Hono<ApiBindings>()
           }
           gameDrafts.delete(deps.db, draft.id);
         }
-        deps.log({ event: 'draft-scope-create-failed', draftId: draft.id, error: (error as Error).name });
+        const cause = (error as Error).cause;
+        deps.log({
+          event: 'draft-scope-create-failed',
+          draftId: draft.id,
+          error: (error as Error).name,
+          reason: (error as Error).message.slice(0, 200),
+          ...(cause instanceof Error ? { cause: cause.name, causeReason: cause.message.slice(0, 200) } : {}),
+        });
         throw new HttpError(503, 'draft_scope_unavailable');
       }
     });

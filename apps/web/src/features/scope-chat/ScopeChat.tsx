@@ -126,6 +126,11 @@ export function ScopeChat({
             )}
           </p>
           <footer className="scope-controls">
+            {scopeSession.status === 'reauthenticate' ? null : (
+              <button className="tap-secondary" type="button" onClick={scopeSession.tryAgain}>
+                Try again
+              </button>
+            )}
             <span className="grow" />
             <button className="scope-finish tap-primary" type="button" disabled>
               Finish

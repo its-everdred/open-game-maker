@@ -382,9 +382,11 @@ short=$(git -C "$stack" rev-parse --short=12 "$to")
 : > "$scratch/calls"
 OGM_TEST_RC=0 "$hook" "$from" "$to" --repo "$stack" --attention "$attention" > "$scratch/out"
 assert_eq "session
-qa voice-e2e --sha $short --out $stack/assets-local/review/app/voice-e2e/$short" "$(cat "$scratch/calls")" 'voice deploy runs the voice E2E'
+qa voice-e2e --sha $short --out $stack/assets-local/review/app/voice-e2e/$short
+qa voice-e2e --browser webkit --sha $short --out $stack/assets-local/review/app/voice-e2e-webkit/$short" "$(cat "$scratch/calls")" 'voice deploy runs the voice E2E in Chromium and in WebKit (iPhone)'
 assert_eq 'exit=0 qa-voice-e2e
-exit=0 qa-paid-apis' "$(cat "$scratch/out")" 'passes the voice result line on'
+exit=0 qa-voice-webkit-e2e
+exit=0 qa-paid-apis' "$(cat "$scratch/out")" 'passes both voice result lines on'
 
 # Every voice path CI watches triggers it too: the hook and the voice host job read the same list.
 while read -r path; do
@@ -414,12 +416,15 @@ set -e
 assert_eq 1 "$rc" 'a failing voice E2E exits 1'
 assert_eq "session
 qa review-e2e --creator-only --sha $short --out $stack/assets-local/review/app/qa-e2e/$short
-qa voice-e2e --sha $short --out $stack/assets-local/review/app/voice-e2e/$short" "$(cat "$scratch/calls")" 'both runs, one session'
+qa voice-e2e --sha $short --out $stack/assets-local/review/app/voice-e2e/$short
+qa voice-e2e --browser webkit --sha $short --out $stack/assets-local/review/app/voice-e2e-webkit/$short" "$(cat "$scratch/calls")" 'all runs, one session'
 assert_eq "exit=0 qa-review-creator-e2e
 exit=1 qa-voice-e2e
-exit=0 qa-paid-apis" "$(cat "$scratch/out")" 'both result lines'
-assert_eq 1 "$(wc -l < "$attention")" 'only the failing run wakes the Executor'
+exit=1 qa-voice-webkit-e2e
+exit=0 qa-paid-apis" "$(cat "$scratch/out")" 'every result line'
+assert_eq 2 "$(wc -l < "$attention")" 'only the failing runs wake the Executor'
 assert_grep "qa-voice-e2e failed on $short (exit 1): $OGM_QA_ROOT/voice-e2e/$short.log" "$attention"
+assert_grep "qa-voice-webkit-e2e failed on $short (exit 1): $OGM_QA_ROOT/voice-webkit-e2e/$short.log" "$attention"
 
 # A run that hangs is cut off, fails, and wakes the Executor rather than holding the next deploy's check.
 printf '#!/usr/bin/env bash\nsleep 30\n' > "$scratch/hang"
