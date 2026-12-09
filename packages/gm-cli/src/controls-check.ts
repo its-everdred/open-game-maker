@@ -36,6 +36,8 @@ export function checkControls(game: string): string[] {
       errors.push(`inputs.controls.${name}: stick actions must differ`);
     if (set.layout === 'two-stick' && (!set.secondStick || actions[set.secondStick] !== 'stick'))
       errors.push(`inputs.controls.${name}: secondStick must name a stick action`);
+    if (set.layout !== 'tap' && set.buttons.some((button) => button.side))
+      errors.push(`inputs.controls.${name}: button sides require tap layout`);
     const seen = new Set<string>();
     for (const button of set.buttons) {
       if (actions[button.action] !== 'button')
