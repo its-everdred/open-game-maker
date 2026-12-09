@@ -76,8 +76,9 @@ it('keeps each uncarded pack file small in the loaded catalogue', { timeout: 120
     expect(recovered.previews).toEqual({ thumb: `packs/vendor-fantasy-pack/2024-06-01/extracted/${local}` });
     expect(recovered.sourcePath).toBe(`packs/vendor-fantasy-pack/2024-06-01/extracted/${local}`);
 
-    // Image files, search preparation included: about 1.9 KB each, 2.7 KB before #2133.
-    expect(perFile).toBeLessThan(2300);
+    // Image files, search preparation included: about 1.56 KB each; 1.9 KB with stored media URLs and source paths,
+    // 2.7 KB before #2133.
+    expect(perFile).toBeLessThan(1750);
   } finally {
     rmSync(empty, { recursive: true, force: true });
     rmSync(root, { recursive: true, force: true });
