@@ -74,5 +74,11 @@ test('covers a phone edge to edge with no bars when the art has a separate logo'
     .raw()
     .toBuffer({ resolveWithObject: true });
   const red = (x: number, y: number) => data[(y * info.width + x) * info.channels]!;
-  for (const [x, y] of [[1, 346], [388, 346], [195, 1], [195, 691]] as const) expect(red(x, y)).toBeGreaterThan(200);
+  for (const [x, y] of [
+    [1, 346],
+    [388, 346],
+    [195, 1],
+    [195, 691],
+  ] as const)
+    expect(red(x, y)).toBeGreaterThan(200);
 });
