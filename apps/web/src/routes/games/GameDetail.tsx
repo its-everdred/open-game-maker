@@ -127,7 +127,8 @@ export function GameDetail({
       aria-live="polite"
       aria-label={`${game.title} spotlight`}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        // A dialog portalled out of a cog tool (rollback, ticket) closes itself; the spotlight stays.
+        if (event.key === 'Escape' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) {
           event.preventDefault();
           onClose();
         }
