@@ -1057,6 +1057,7 @@ export function GameScreen({
     const images = await Promise.all(requests.map(([offsetMs]) => frame.captureStill(offsetMs)));
     return requests.flatMap((request, index) => (images[index] ? [{ label: request[1], ...images[index]! }] : []));
   }, []);
+  const captureLook = useCallback(async () => (await frameRef.current?.captureStill(0))?.image, []);
   const captureBugReplay = useCallback(
     async (): Promise<BugReplay | undefined> => frameRef.current?.captureReplay?.(),
     [],
@@ -1622,6 +1623,8 @@ export function GameScreen({
           if (editorPlaying) frameRef.current?.setMode('play');
         }}
         panelState={frameState.editorPanels}
+        captureLook={captureLook}
+        compareRoot={containerRef.current?.parentElement}
         onPanelRevert={(changes) => {
           const state = sessionStore.getState();
           const commands = changes.flatMap(({ resets }) => resets);
