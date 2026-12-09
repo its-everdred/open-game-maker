@@ -24,7 +24,10 @@ test('an admin views the app as a Player and back from Settings', async ({ page 
   await page.route('**/api/v1/me', (route) => json(route, admin));
   await page.route('**/api/v1/**', (route) => {
     const request = route.request();
-    if (request.method() !== 'GET') writes.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    /* Telemetry posts whenever the page sends a batch; only account writes matter here. */
+    const path = new URL(request.url()).pathname;
+    if (request.method() !== 'GET' && !path.startsWith('/api/v1/telemetry/'))
+      writes.push(`${request.method()} ${path}`);
     return route.fallback();
   });
 
