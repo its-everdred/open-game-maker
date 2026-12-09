@@ -4,6 +4,7 @@
  * runs the timed-out test files once more on one worker, and reports a second host-bound timeout as inconclusive-host.
  */
 
+// eslint-disable-next-line no-control-regex -- stripping vitest's colour codes is the point
 const ANSI = /\u001b\[[0-9;]*m/gu;
 /* Every error line vitest prints when a test, a hook or a pool worker ran out of time. */
 const TIMEOUT_ERROR =
