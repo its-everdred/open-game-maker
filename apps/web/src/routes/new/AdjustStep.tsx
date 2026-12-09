@@ -89,7 +89,9 @@ export function AdjustStep({
   const updateView = (patch: Partial<AdjustView>) => (onViewChange ?? setLocalView)({ ...view, ...patch });
   const { kind, styleOnly, worldOnly, vibeOnly } = view;
   // Only tags some offered pack carries get a chip; a tag filter keeps packs that carry it, in any style.
-  const offeredTags = PACK_USE_TAGS.filter(({ id }) => styles.some((style) => style.packs.some((pack) => pack.tags?.includes(id))));
+  const offeredTags = PACK_USE_TAGS.filter(({ id }) =>
+    styles.some((style) => style.packs.some((pack) => pack.tags?.includes(id))),
+  );
   const activeTags = (view.tags ?? [...suggestedTags]).filter((tag) => offeredTags.some(({ id }) => id === tag));
   const activeWorlds = worldOnly ? worlds : [];
   const activeVibes = vibeOnly ? vibes : [];
@@ -177,7 +179,9 @@ export function AdjustStep({
               key={id}
               selected={activeTags.includes(id)}
               onClick={() => {
-                updateView({ tags: activeTags.includes(id) ? activeTags.filter((tag) => tag !== id) : [...activeTags, id] });
+                updateView({
+                  tags: activeTags.includes(id) ? activeTags.filter((tag) => tag !== id) : [...activeTags, id],
+                });
                 onLocationChange({});
               }}
             >

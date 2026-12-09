@@ -42,8 +42,10 @@ describe('catalogue use tags', () => {
     );
     const page = searchCatalogPage(built, {}, 1);
     expect(page.facets.tag).toEqual({ 'use:tabletop': 2 });
-    expect(searchCatalogPage(built, { tag: 'use:tabletop' }, 50).assets.map((asset) => asset.id).sort()).toEqual(
-      [dice.id, cardsPack.id].sort(),
-    );
+    expect(
+      searchCatalogPage(built, { tag: 'use:tabletop' }, 50)
+        .assets.map((asset) => asset.id)
+        .sort(),
+    ).toEqual([dice.id, cardsPack.id].sort());
   });
 });

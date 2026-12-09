@@ -161,7 +161,10 @@ it('starts the Tabletop assets filter on when the genre suggests it and keeps ta
             label: 'Cartoon',
             familyId: 'cartoon',
             views: [],
-            packs: [tagged('cards', 'Cards'), { id: 'dungeon', name: 'Dungeon', thumbnailUrl: null, aiGenerated: false }],
+            packs: [
+              tagged('cards', 'Cards'),
+              { id: 'dungeon', name: 'Dungeon', thumbnailUrl: null, aiGenerated: false },
+            ],
           },
           {
             id: 'pixel',

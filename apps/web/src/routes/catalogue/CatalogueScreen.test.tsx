@@ -222,10 +222,9 @@ describe('catalogue screen', () => {
         ),
       ).toBe(true),
     );
-    expect(within(screen.getByRole('group', { name: 'Tags' })).getByRole('button', { name: 'Tabletop assets' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    expect(
+      within(screen.getByRole('group', { name: 'Tags' })).getByRole('button', { name: 'Tabletop assets' }),
+    ).toHaveAttribute('aria-pressed', 'true');
   }, 60_000);
 
   it('offers no Tabletop assets chip inside one pack', async () => {
@@ -234,7 +233,11 @@ describe('catalogue screen', () => {
       vi.fn(async (input: string) => {
         const url = new URL(input, 'http://localhost');
         if (url.pathname.endsWith('/packs')) return json({ packs: [] });
-        return json({ assets: [], facets: { kind: { model: 4, animation: 1 }, tag: { 'use:tabletop': 5 } }, nextCursor: null });
+        return json({
+          assets: [],
+          facets: { kind: { model: 4, animation: 1 }, tag: { 'use:tabletop': 5 } },
+          nextCursor: null,
+        });
       }),
     );
     renderAt(leaf);
