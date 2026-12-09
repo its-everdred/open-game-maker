@@ -477,6 +477,13 @@
       "when": 1796387503163,
       "tag": "20261204123143_report_captures",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "6",
+      "when": 1796850389659,
+      "tag": "20261209210629_budget_settings",
+      "breakpoints": true
     }
   ]
 }
