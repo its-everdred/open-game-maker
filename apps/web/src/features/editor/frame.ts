@@ -137,6 +137,8 @@ export type MountGameFrameOptions = {
   liveVersion?: string;
   /** The embedding surface renders and handles the shared Back button. */
   hostBack?: boolean;
+  /** Back had no handler in the game: reload it at its root screen. */
+  onRootRequest?: () => void;
   draftGrant?: string;
   mode: 'play' | 'edit';
   gateEntryAudio?: boolean;
@@ -483,6 +485,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     current = { ...current, back };
     publish();
   });
+  const stopRootRequest = frame.on('host.root', () => {
+    if (!disposed) options.onRootRequest?.();
+  });
   const stopHd2d = frame.on('hd2d.scene', (report) => {
     if (disposed) return;
     current = { ...current, hd2d: report };
@@ -728,6 +733,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopHostPause();
       stopPauseRequest();
       stopBack();
+      stopRootRequest();
       stopHd2d();
       stopEditorPanels();
       for (const stop of stopRoomMessages) stop();

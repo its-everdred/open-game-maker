@@ -74,6 +74,25 @@ export class BrowserSession implements Session {
     }
   }
 
+  async tap(step: string): Promise<void> {
+    const at = /^@([\d.]+),([\d.]+)$/u.exec(step);
+    if (at) {
+      const canvas = this.game.locator('canvas').first();
+      const box = await canvas.boundingBox({ timeout: 15_000 });
+      if (!box) throw new Error('game canvas is not visible');
+      await canvas.click({ position: { x: box.width * Number(at[1]), y: box.height * Number(at[2]) } });
+    } else
+      await this.game.getByText(step, { exact: true }).filter({ visible: true }).first().click({ timeout: 15_000 });
+    await this.idle(500);
+  }
+
+  async backShown(): Promise<boolean> {
+    return this.page.evaluate(async () => {
+      await window.__conf.barrier();
+      return window.__conf.back;
+    });
+  }
+
   async advanceTime(ms: number): Promise<void> {
     await this.request('test.advanceTime', { ms });
   }

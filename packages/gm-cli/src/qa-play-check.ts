@@ -1,11 +1,14 @@
 import sharp from 'sharp';
 
+import { judgeScreens, type ScreenResult } from './qa-play-screens.js';
+
 /** The fields of a hosted build's `manifest.json` the play check reads. */
 export type PlayManifest = {
   title?: string;
   /** The core SDK version the build was made with: the build's core pin. */
   sdk?: string;
   modes?: { id?: string; label?: string; tap?: string }[];
+  screens?: { id: string; tap: string; root?: boolean }[];
   playArea?: false | { tap?: string; directToPlay?: boolean };
   controlBindings?: Record<string, string>;
   inputs?: {
@@ -61,6 +64,11 @@ export type PlayObservation = {
   peakJsHeapBytes?: number | null;
   /** Estimate from decoded DOM images; CSS images, canvas and GPU textures are excluded. */
   peakDecodedImageBytes?: number | null;
+  /** The non-root, non-play screens walked for the host Back, and whether the game menu offered Leave game. */
+  screens?: ScreenResult[];
+  leaveGame?: boolean;
+  /** Game and build, for the lines that name a screen. */
+  target?: string;
 };
 
 export type PlayVerdict = { failures: string[]; unchecked: string[] };
@@ -306,6 +314,9 @@ export function judgePlay(observation: PlayObservation, errors: readonly string[
       failures.push(`inconclusive: the frame never settled before the input, so movement was not judged (${measured})`);
     else if (!moved) failures.push(`one ${observation.input ?? 'input'} did not change the frame (${measured})`);
   } else if (!failures.length) failures.push('no input was tried');
+  const screens = judgeScreens(observation);
+  failures.push(...screens.failures);
+  unchecked.push(...screens.unchecked);
   return { failures, unchecked };
 }
 

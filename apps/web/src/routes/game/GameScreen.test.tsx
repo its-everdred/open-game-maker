@@ -24,6 +24,7 @@ type MockFrameState = {
 
 type MockMountOptions = {
   hostBack?: boolean;
+  onRootRequest?(): void;
   onSaveWrite?(payload: { saveSchemaVersion: number; data: unknown }): void;
   onState?(state: MockFrameState): void;
   onLoadDone?(measurement: { ms: number; fetchedBytes: number; cachedBytes: number }): void;
@@ -483,6 +484,12 @@ describe('GameScreen', () => {
     expect(editorApi.putSave).not.toHaveBeenCalled();
   });
 
+  it('starts the play check Back walk at the title instead of restoring the game it just played', async () => {
+    renderGame('/g/game?mode=play&test=1&fresh=1');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    expect(host.mountGameFrame.mock.calls.at(-1)?.[0]).not.toHaveProperty('startupRestore');
+  });
+
   it('keeps slice save isolation after room navigation', async () => {
     roomOverride.enabled = true;
     renderGame('/g/game?mode=play&slice=1&room=room-1');
@@ -603,7 +610,7 @@ describe('GameScreen', () => {
     await waitFor(() => expect(container.querySelector('.game-screen.is-playing')).toBeInTheDocument());
     await readyPlayFrame();
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    expect(screen.getByRole('button', { name: 'Games' })).toBeVisible();
+    expect(screen.getAllByRole('button', { name: 'Leave game' })[0]).toBeVisible();
     if (capability === 'player') {
       expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Ask for a change' })).toBeNull();
@@ -786,11 +793,11 @@ describe('GameScreen', () => {
     expect(container.querySelector('.play-bar')).not.toBeInTheDocument();
     expect(screen.getByText('Goblin Cellar').closest('.game-loading-cover')).toBeInTheDocument();
     expect(screen.queryByText('Draft')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Games' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Leave game' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
 
-    expect(screen.getByRole('button', { name: 'Games' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Leave game' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Edit' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Ask for a change' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Invite' })).toBeVisible();
@@ -897,10 +904,48 @@ describe('GameScreen', () => {
     renderGame();
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Games' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave game' }));
 
     expect(await screen.findByRole('heading', { name: 'Games destination' })).toBeVisible();
     expect(host.controller.dispose).toHaveBeenCalled();
+  });
+
+  it('reloads the game at its title when Back has no handler, leaving the online room first', async () => {
+    const leave = vi.fn().mockResolvedValue(undefined);
+    roomOverride.enabled = true;
+    Object.assign(roomOverride.session, { leave });
+    renderGame('/g/game?room=room-1');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    const mounts = host.mountGameFrame.mock.calls.length;
+
+    await act(async () => host.mountGameFrame.mock.calls.at(-1)![0]!.onRootRequest!());
+
+    expect(leave).toHaveBeenCalledOnce();
+    await waitFor(() => expect(host.mountGameFrame.mock.calls.length).toBeGreaterThan(mounts));
+    /* Only a solo game records a replay: the reloaded frame no longer believes it is in the room. */
+    await waitFor(() => expect(host.mountGameFrame.mock.calls.at(-1)![0]).toHaveProperty('replay'));
+    expect(screen.queryByRole('heading', { name: 'Games destination' })).toBeNull();
+  });
+
+  it('reloads a solo game at its title when Back has no handler', async () => {
+    renderGame();
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    const mounts = host.mountGameFrame.mock.calls.length;
+
+    await act(async () => host.mountGameFrame.mock.calls.at(-1)![0]!.onRootRequest!());
+
+    await waitFor(() => expect(host.mountGameFrame.mock.calls.length).toBeGreaterThan(mounts));
+  });
+
+  it('still returns to the title when the online room cannot be closed cleanly', async () => {
+    roomOverride.enabled = true;
+    Object.assign(roomOverride.session, { leave: vi.fn().mockRejectedValue(new Error('offline')) });
+    renderGame('/g/game?room=room-1');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+
+    await act(async () => host.mountGameFrame.mock.calls.at(-1)![0]!.onRootRequest!());
+
+    await waitFor(() => expect(host.mountGameFrame.mock.calls.at(-1)![0]).toHaveProperty('replay'));
   });
 
   it('keeps the loading layer if game metadata fails while the build starts', async () => {
