@@ -86,8 +86,9 @@ const routes = new Hono<ApiBindings>()
   .post('/reminders', async (c) => {
     const actor = actorFromPrincipal(requirePrincipal(c, ['user']));
     const reminder = await parseBody(c, EnergyReminderRequest);
-    if (scheduleEnergyReminder(c.get('deps').db, actor.userId, reminder, new Date()) === 'out_of_range')
-      throw new HttpError(422, 'reminder_out_of_range');
+    const result = scheduleEnergyReminder(c.get('deps').db, actor.userId, reminder, new Date());
+    if (result === 'out_of_range') throw new HttpError(422, 'reminder_out_of_range');
+    if (result === 'too_many') throw new HttpError(429, 'too_many_reminders');
     return c.body(null, 204);
   });
 

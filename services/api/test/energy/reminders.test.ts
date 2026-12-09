@@ -66,6 +66,16 @@ describe('energy reminders', () => {
     expect(statuses).toEqual([422, 422, 400, 400]);
   });
 
+  it('caps how many reminders one creator can have waiting', async () => {
+    const { app } = await makeApp(worked());
+    const statuses: number[] = [];
+    for (let hour = 1; hour <= 11; hour += 1)
+      statuses.push((await app.request('/api/v1/energy/reminders', post(ids.creator, { at: inHours(hour) }))).status);
+    expect(statuses).toEqual([...Array(10).fill(204), 429]);
+    // Setting one already waiting again still works.
+    expect((await app.request('/api/v1/energy/reminders', post(ids.creator, { at: inHours(1) }))).status).toBe(204);
+  });
+
   it('needs a signed-in user', async () => {
     const { app } = await makeApp(worked());
     const response = await app.request('/api/v1/energy/reminders', {
