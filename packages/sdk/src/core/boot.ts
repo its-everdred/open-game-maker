@@ -13,7 +13,12 @@ import { GM_PAUSED_FLAG, GM_PAUSE_EVENT } from '../audio/unlock.js';
 import { deliverMenuFrame, setMenuControlInputs } from '../menu/host-frames.js';
 import { createNetController } from '../net/index.js';
 import { createSaveMachine, type SaveMachine } from '../saves/machine.js';
-import { createSaveThumbnailCache, snapshotReportFrame } from '../saves/thumbnail.js';
+import {
+  captureSaveThumbnail,
+  createSaveThumbnailCache,
+  snapshotReportFrame,
+  thumbnailFromFrame,
+} from '../saves/thumbnail.js';
 import { createReportFrameRing } from '../saves/report-frame-ring.js';
 import { createReportViewHold, encodeReportFrame } from '../saves/report-frame-encoding.js';
 import { onThreeRender } from '../three/render-events.js';
@@ -91,7 +96,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   const events = new EventRing();
   const runtimeState: { current?: RuntimeImpl<D, S> } = {};
   const saveMachineState: { current?: SaveMachine<S> } = {};
-  let captureCache: ReturnType<typeof createSaveThumbnailCache> | undefined;
+  let captureCache: { pause(): void; resume(): void } | undefined;
   let reportCache: ReturnType<typeof createReportFrameRing> | undefined;
   let reportCapturesPending = 0;
   let reportViewHold: (() => () => void) | undefined;
@@ -248,29 +253,35 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
         stopRenderer();
       };
     };
-    const thumbnails = createSaveThumbnailCache({ onFrame });
+    // Only manual save slots show a thumbnail; other games must not pay for one every second.
+    const thumbnails =
+      !scenario && module.manifest.saves && module.manifest.manualSaveSlots
+        ? createSaveThumbnailCache({ onFrame })
+        : undefined;
     const reports = createReportFrameRing({ onFrame, snapshot: snapshotReportFrame });
     reportCache = reports;
     captureCache = {
-      ...thumbnails,
       pause: () => {
-        thumbnails.pause();
+        thumbnails?.pause();
         reports.pause();
       },
       resume: () => {
-        thumbnails.resume();
+        thumbnails?.resume();
         if (reportCapturesPending === 0) reports.resume();
       },
     };
-    reportScreenshot = () => thumbnails.current();
+    reportScreenshot = () => {
+      if (thumbnails) return thumbnails.current();
+      const frame = reports.atOffset(0)?.image;
+      return frame ? thumbnailFromFrame(frame) : captureSaveThumbnail();
+    };
     if (thumbnails) runtime.addCleanup(() => thumbnails.dispose());
     runtime.addCleanup(() => reports.dispose());
     const saveMachine = createSaveMachine({
       instance,
       // A scenario run never writes the player's save.
       send: scenario ? () => undefined : send,
-      captureThumbnail: () =>
-        !scenario && module.manifest.saves && module.manifest.manualSaveSlots ? thumbnails.current() : undefined,
+      captureThumbnail: () => thumbnails?.current(),
     });
     saveMachineState.current = saveMachine;
     runtime.addCleanup(() => saveMachine.dispose());

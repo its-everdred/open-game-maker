@@ -2,26 +2,9 @@ import { freezeAnimations } from './parity-design.js';
 import type { Rect } from './score.js';
 
 type Browser = Awaited<ReturnType<typeof import('@ogm/gm-verify').launchWebkit>>;
-type Page = Awaited<ReturnType<Awaited<ReturnType<Browser['newContext']>>['newPage']>>;
-
-/** gm-verify's bundled real-app capture of the host pause menu (`app-capture/host-pause.ts`). */
-type HostPause = {
-  readHostPauseParts(page: Page): Promise<Record<string, Rect>>;
-  captureHostPause(
-    browser: Browser,
-    options: { dist: string; width: number; height: number; scenario: string | undefined },
-  ): Promise<{ image: Buffer; parts: Record<string, Rect>; errors: string[] }>;
-};
-
-export async function hostPause(): Promise<HostPause> {
-  /* The bundle ships without declarations; the specifier is resolved at run time so the type above stands in. */
-  const specifier: string = import.meta.resolve('@ogm/gm-verify/app-capture/host-pause');
-  return (await import(specifier)) as HostPause;
-}
 
 /**
- * Capture the player-visible shell while reading part coordinates from its game frame, or, for a screen the host draws
- * (`pause`), from the shell's own pause menu.
+ * Capture the player-visible shell while reading part coordinates from its game frame.
  *
  * The page runs on a paused fake clock that the capture advances, never faster than real time, until the first frame,
  * then by `settleMs`: a slow software renderer cannot hold the game's clock back, and the still does not drift. CSS
@@ -37,7 +20,6 @@ export async function captureLive(
   storageState?: string,
   build?: string,
   head?: string,
-  host?: 'pause',
   settleMs = 0,
   clockStart = Date.now(),
 ): Promise<{ image: Buffer; game: Buffer; parts: Record<string, Rect>; buildVerified: boolean }> {
@@ -143,10 +125,6 @@ export async function captureLive(
       };
     });
     if (scenario && result.scenario !== scenario) throw new Error(`scenario ${scenario} did not start`);
-    if (host === 'pause') {
-      const image = await page.screenshot();
-      return { parts: await (await hostPause()).readHostPauseParts(page), image, game: image, buildVerified };
-    }
     const element = await frame.frameElement();
     const bounds = await element.boundingBox();
     if (!bounds || !result.width || !result.height) throw new Error('game frame has no visible bounds');

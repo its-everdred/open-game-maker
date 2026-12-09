@@ -353,7 +353,22 @@ function hasAmbiguousAncestor(canvas: HTMLCanvasElement): boolean {
 /** Capture visible canvas layers, keeping unreadable or transparent overlays from hiding the game. */
 export function captureSaveThumbnail(): string | undefined {
   const canvas = renderCanvasFrame(160, 90, 1);
-  if (!canvas) return undefined;
+  return canvas && encodeThumbnail(canvas);
+}
+
+/** Shrink an already masked report frame into a thumbnail, without reading the page again. */
+export function thumbnailFromFrame(frame: ImageBitmap): string | undefined {
+  const scale = Math.min(160 / frame.width, 90 / frame.height, 1);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(frame.width * scale));
+  canvas.height = Math.max(1, Math.round(frame.height * scale));
+  const context = canvas.getContext('2d');
+  if (!context) return undefined;
+  context.drawImage(frame, 0, 0, canvas.width, canvas.height);
+  return encodeThumbnail(canvas);
+}
+
+function encodeThumbnail(canvas: HTMLCanvasElement): string | undefined {
   try {
     const image = canvas.toDataURL('image/webp', 0.6);
     return image.length <= 32768 && /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/u.test(image) ? image : undefined;
@@ -413,10 +428,10 @@ function collectCanvasPlan() {
 /** Take a masked bitmap without serializing the image during play. */
 export async function snapshotReportFrame(): Promise<ImageBitmap | undefined> {
   if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return undefined;
-  // The small safety pass preserves the same fail-closed checks as save captures.
-  if (!renderCanvasFrame(160, 90, 1)) return undefined;
+  // Walking the DOM is the expensive part of a capture, so both passes share one plan.
   const plan = collectCanvasPlan();
-  if (!plan) return undefined;
+  // The small safety pass preserves the same fail-closed checks as save captures.
+  if (!plan || !renderCanvasFrame(160, 90, 1, plan)) return undefined;
   const { layers, left, top, width, height, covers } = plan;
   // Avoid unbounded native-size ImageBitmap allocations on unusual canvases.
   if (layers.length > 8 || layers.reduce((pixels, { canvas }) => pixels + canvas.width * canvas.height, 0) > 16_000_000)
@@ -489,8 +504,12 @@ export async function snapshotReportFrame(): Promise<ImageBitmap | undefined> {
   }
 }
 
-function renderCanvasFrame(maxWidth: number, maxHeight: number, pixelRatio: number): HTMLCanvasElement | undefined {
-  const plan = collectCanvasPlan();
+function renderCanvasFrame(
+  maxWidth: number,
+  maxHeight: number,
+  pixelRatio: number,
+  plan = collectCanvasPlan(),
+): HTMLCanvasElement | undefined {
   if (!plan) return undefined;
   const { layers, left, top, width, height, covers } = plan;
   const scale = Math.min(maxWidth / width, maxHeight / height, pixelRatio);

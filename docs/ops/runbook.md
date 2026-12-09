@@ -568,7 +568,8 @@ the app sends to aiur for it is recorded on the host instead of starting an agen
    context for each surface, an Android-sized viewport, 4x CPU slowdown and a 4G network profile (150 ms latency,
    1.6 Mbps down); it is an emulation, not a physical-phone benchmark. Service workers are blocked to prevent writes
    outside the QA save guard, so the repeat load does not measure service-worker caching. It records cold and repeat loads of the games
-   list and Blobs' first frame, then samples animation-frame intervals on the list and in Blobs Endless. A Blobs cold
+   list and Blobs' first frame, then samples animation-frame intervals on the list and in Blobs Endless. A Blobs load is
+   timed from the game frame's navigation to its first playable frame, so the shell's own load is not in it. A Blobs cold
    load above 8 seconds or repeat load above 2 seconds fails the hook. The report is
    `~/.local/state/ogm/qa/phone-performance/latest.json`, with the deploy log in `phone-performance-e2e/<sha>.log`.
    A failed or missing measurement is not a pass. For each budget miss, file a separate performance issue with the
@@ -692,8 +693,10 @@ Signed-in game-list media uses the app's API origin, which forwards media to the
 The game frame remains on the separate games origin.
 
 Run `ops/bin/ogm-qa-health-sessions` on the host to provision dedicated QA and player sessions and a family session
-for each released game. It writes the session files with mode `0600` and never prints cookies. Repeat before their
-seven-day expiry and after adding a game. The QA account can read games across families but cannot edit, publish,
+for each released game. It writes the session files with mode `0600` and never prints cookies. Run it once, and again
+after adding a game. The hourly and publish drain then runs it with `--renew`, which only re-signs existing session files
+within a day of their seven-day expiry and never writes a new one; a failed renewal adds one Executor attention
+line. The QA account can read games across families but cannot edit, publish,
 delete, change access or spend; its play-record request is refused so QA does not change play counts. The family session
 is a separate member of the game's family. The health report
 records the role actually used for each leg. A shared `qa-health-owner.env` takes precedence over older per-game

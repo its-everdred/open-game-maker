@@ -90,6 +90,17 @@ async function configure(page: Page, app: string, gameId: string): Promise<void>
   await configureIsolatedTargets(cdp, page, patterns);
 }
 
+/** Time from the game frame's navigation to the host receiving its first playable frame. */
+export async function gameShareMs(page: Page): Promise<number> {
+  const frame = await (await page.locator('.game-frame iframe').elementHandle())?.contentFrame();
+  if (!frame) throw new Error('game iframe missing');
+  const navigatedAt = await frame.evaluate(() => performance.timeOrigin);
+  const frameAt = await page.evaluate(
+    () => performance.timeOrigin + (window as unknown as { __qaFrameAt: number }).__qaFrameAt,
+  );
+  return frameAt - navigatedAt;
+}
+
 async function frameIntervals(page: Page, game: boolean): Promise<number> {
   const frame = game
     ? await (await page.locator('.game-frame iframe').elementHandle())?.contentFrame()
@@ -158,7 +169,8 @@ async function runSurface(
       } else {
         await page.locator(`[data-game-id="${gameId}"] button`).first().waitFor({ state: 'visible', timeout: 120_000 });
       }
-      times.push(performance.now() - start);
+      // The load budgets are the game's own share: the shell's time before the game frame navigates is not the game's.
+      times.push(game ? await gameShareMs(page) : performance.now() - start);
       record(i === 0 ? 'coldMs' : 'warmMs', times[i]!);
     }
     if (game) {

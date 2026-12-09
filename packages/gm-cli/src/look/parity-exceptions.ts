@@ -1,6 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
 import { CreatorDecision, type ParityException } from '@ogm/contracts';
-import { inventoryFile } from '../decision-inventory.js';
+import { inventoryRecords } from '../decision-inventory.js';
 import type { Image, Rect } from './score.js';
 
 /** A creator-approved parity exception as applied and reported: the decision id and his quote travel with it. */
@@ -15,18 +14,16 @@ export function parityExceptions(
   slug: string,
   screen: string,
 ): { exceptions: AppliedException[]; errors: string[] } {
-  const file = inventoryFile(root, slug);
-  if (!existsSync(file)) return { exceptions: [], errors: [] };
-  const entries = JSON.parse(readFileSync(file, 'utf8')) as unknown;
-  if (!Array.isArray(entries)) return { exceptions: [], errors: ['decision inventory is not an array'] };
   const exceptions: AppliedException[] = [];
   const errors: string[] = [];
-  for (const entry of entries) {
+  for (const { entry, path } of inventoryRecords(root, slug)) {
     if (typeof entry !== 'object' || entry === null || !('parity_exception' in entry)) continue;
     const parsed = CreatorDecision.safeParse(entry);
     const id = 'id' in entry && typeof entry.id === 'string' ? entry.id : '(no id)';
     if (!parsed.success) {
-      errors.push(`parity exception ${id} refused: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`);
+      errors.push(
+        `parity exception ${id} refused in ${path}: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`,
+      );
       continue;
     }
     const exception = parsed.data.parity_exception!;
