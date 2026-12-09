@@ -35,7 +35,7 @@ trap 'rm -rf "$backup"' EXIT
 trap 'tar -xf "$backup/files.tar"' ERR
 ./scripts/bump-core.sh --vendor-only "$core"
 while IFS=$'\t' read -r action g; do
-  if [ "$action" = moved ]; then ./scripts/core-use.sh "$g" "$core"; fi
+  if [ "$action" = moved ]; then ./scripts/core-use.sh "$g" "$core" < /dev/null; fi
 done <<< "$selection"
 # vendor/core.json records the last vendored core, as bump-core.sh writes it.
 node -e 'const fs = require("node:fs"); const [sha] = process.argv.slice(1); fs.writeFileSync("vendor/core.json", `${JSON.stringify(JSON.parse(fs.readFileSync(`vendor/core/${sha.slice(0, 12)}/core.json`)), null, 2)}\n`);' "$core"
