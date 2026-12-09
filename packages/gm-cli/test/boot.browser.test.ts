@@ -37,6 +37,24 @@ describe('gm check boot', () => {
     expect(visible.code).toBe(0);
   }, 120_000);
 
+  it('judges a letterboxed dark title by its canvas, and still rejects a blank one', async () => {
+    /* RestoreBound's phone frame: a 4:3 canvas on top, the rest page background in the title's own colour. */
+    const title = (drawn: boolean) =>
+      `const canvas = document.createElement('canvas');
+canvas.width = 390; canvas.height = 292;
+document.body.prepend(canvas);
+const g = canvas.getContext('2d');
+g.fillStyle = '#0b0b14'; g.fillRect(0, 0, 390, 292);
+if (${drawn}) { g.fillStyle = '#c8b070'; g.fillRect(95, 120, 200, 22); g.fillRect(145, 200, 100, 14); }`;
+    const css = 'body { background: #0b0b14 } canvas { display:block; width:100%; height:auto }';
+    const dark = await gm(['check', 'boot', '--viewport', 'phone'], { cwd: fixture(css, true, title(true)) });
+    expect(dark.err.join(' ')).toBe('');
+    expect(dark.code).toBe(0);
+    const blank = await gm(['check', 'boot', '--viewport', 'phone'], { cwd: fixture(css, true, title(false)) });
+    expect(blank.code).toBe(1);
+    expect(blank.err.join(' ')).toMatch(/near-uniform frame \(100\.0%, 100\.0% in the game canvas\)/);
+  }, 120_000);
+
   it('checks both viewport sizes in the selected build directory', async () => {
     const root = fixture(
       'body { background: green } div { width:50%; height:100%; background:red } @media (min-width:1000px) { div { display:none } }',
