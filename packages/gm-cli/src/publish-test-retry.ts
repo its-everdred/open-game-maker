@@ -7,7 +7,7 @@
 const ANSI = /\u001b\[[0-9;]*m/gu;
 /* Every error line vitest prints when a test, a hook or a pool worker ran out of time. */
 const TIMEOUT_ERROR =
-  /(Test timed out in \d+ms|Hook timed out in \d+ms|Timeout waiting for worker to respond|Failed to start \w+ worker for test files)/u;
+  /(Test timed out in \d+ms|Hook timed out in \d+ms|Timeout waiting for worker to respond|Failed to start \w+ worker for test files|Timeout starting \w+ runner)/u;
 const ERROR_LINE = /\b(?:[A-Z]\w*)?Error\b(?: \[\w+\])?:/u;
 const TEST_FILE = /^(?!-)(?!.*\.\.)[A-Za-z0-9_./@+-]+\.(?:test|spec)\.[cm]?[jt]sx?$/u;
 
@@ -46,4 +46,12 @@ export function failedTestFiles(output: string, gameDir: string): string[] | nul
 /** The host is saturated when its 1-minute load is at least `percent` % of its cores. */
 export function hostSaturated(load: number, cores: number, percent: number): boolean {
   return load * 100 >= percent * Math.max(1, cores);
+}
+
+/**
+ * Test files can be named only when the script ends in `vitest run [--flags]`: pnpm appends the names to the whole
+ * script, so any other last command would get them as its own arguments.
+ */
+export function namesTestFiles(script: string): boolean {
+  return /(?:^|&&)\s*vitest\s+run(?:\s+--?[A-Za-z][\w-]*(?:=\S+)?)*\s*$/u.test(script);
 }

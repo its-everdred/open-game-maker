@@ -229,7 +229,7 @@ beforeAll(async () => {
     writeFileSync(join(origin, 'games', 'blobs', 'tests.sh'), body);
     writeFileSync(
       join(origin, 'games', 'blobs', 'package.json'),
-      '{"name":"blobs","private":true,"scripts":{"build":"sh build.sh","test":"sh tests.sh"}}\n',
+      '{"name":"blobs","private":true,"scripts":{"build":"sh build.sh","test":"vitest run"}}\n',
     );
     git(origin, 'add', '-A');
     git(origin, 'commit', '-qm', `${name} fixture`);
@@ -311,6 +311,9 @@ beforeAll(async () => {
     ].join('\n'),
   );
   chmodSync(join(bin, 'pnpm'), 0o755);
+  /* og#1641 fixtures: `vitest run [files]` runs the commit's tests.sh with the same file arguments. */
+  writeFileSync(join(bin, 'vitest'), '#!/usr/bin/env bash\nshift\nexec sh tests.sh "$@"\n');
+  chmodSync(join(bin, 'vitest'), 0o755);
   // Like the real sandbox, the stand-in delivers nothing the command writes to its stdout or stderr pipes.
   writeFileSync(
     join(bin, 'codex'),

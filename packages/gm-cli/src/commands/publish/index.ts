@@ -43,7 +43,7 @@ import {
 import { safePublishTestScript } from '../../publish-test-script.js';
 import { publishSparsePaths } from '../../publish-worktree.js';
 import { coreOf } from '../../publish-core.js';
-import { failedTestFiles, hostSaturated, onlyTimeouts } from '../../publish-test-retry.js';
+import { failedTestFiles, hostSaturated, namesTestFiles, onlyTimeouts } from '../../publish-test-retry.js';
 
 /*
  * The operator's publish for a game registered against a repository whose own tickets are not Game Maker jobs: no
@@ -672,7 +672,11 @@ export const command: GmCommand = {
       const load = () => loadavg()[0] ?? 0;
       const saturated = () => hostSaturated(load(), availableParallelism(), env.OGM_PUBLISH_SATURATED_LOAD_PCT);
       if (!test.ok && !test.timedOut && onlyTimeouts(`${test.out}\n${test.err}`) && saturated()) {
-        const files = needsTestBuild ? null : failedTestFiles(`${test.out}\n${test.err}`, game);
+        const first = test.failure;
+        const files =
+          needsTestBuild || !namesTestFiles(pkg.scripts.test)
+            ? null
+            : failedTestFiles(`${test.out}\n${test.err}`, game);
         ctx.err(
           `the game's tests timed out at host load ${load().toFixed(0)} on ${availableParallelism()} cores; ` +
             `running ${files ? files.join(' ') : 'them'} again on one worker`,
@@ -689,7 +693,7 @@ export const command: GmCommand = {
           await failCheck('pnpm run test');
           throw new CommandError(
             `inconclusive-host: the game's tests timed out twice at host load ${load().toFixed(0)} on ` +
-              `${availableParallelism()} cores; not a game failure, publish again when the host is quieter:\n${test.failure}`,
+              `${availableParallelism()} cores; not a game failure, publish again when the host is quieter:\n${first}\n--- on one worker:\n${test.failure}`,
           );
         }
       }

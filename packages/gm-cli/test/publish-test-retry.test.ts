@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { failedTestFiles, hostSaturated, onlyTimeouts } from '../src/publish-test-retry.js';
+import { failedTestFiles, hostSaturated, namesTestFiles, onlyTimeouts } from '../src/publish-test-retry.js';
 
 /* Output shapes from the Blobs publishes that failed at host load 76-100 on 2026-12-09 (og#1641). */
 const TEST_TIMEOUT = [
@@ -20,6 +20,7 @@ describe('onlyTimeouts: a host-bound failure, not a game failure', () => {
   it('accepts test and worker timeouts', () => {
     expect(onlyTimeouts(TEST_TIMEOUT)).toBe(true);
     expect(onlyTimeouts(WORKER_TIMEOUT)).toBe(true);
+    expect(onlyTimeouts('Error: [vitest-pool]: Timeout starting forks runner.')).toBe(true);
   });
 
   it('refuses any assertion or thrown error next to a timeout, which a slow host cannot explain', () => {
@@ -55,5 +56,14 @@ describe('hostSaturated', () => {
   it('compares the 1-minute load with a share of the cores', () => {
     expect(hostSaturated(85, 12, 200)).toBe(true);
     expect(hostSaturated(20, 12, 200)).toBe(false);
+  });
+});
+
+describe('namesTestFiles: pnpm appends file names to the whole script', () => {
+  it('names files only when the script ends in vitest run', () => {
+    expect(namesTestFiles('vitest run')).toBe(true);
+    expect(namesTestFiles('node --test tests/*.mjs && vitest run --maxWorkers=2')).toBe(true);
+    expect(namesTestFiles('vitest run && node check.mjs')).toBe(false);
+    expect(namesTestFiles('gm test')).toBe(false);
   });
 });
