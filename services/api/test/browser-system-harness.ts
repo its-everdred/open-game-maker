@@ -143,6 +143,13 @@ export async function startBrowserSystem(appOrigin: string, editorBuildDirectory
           )
           .run(peer.id);
       },
+      givePeerPlayAccess(gameId: string) {
+        deps!.sqlite
+          .prepare(
+            "INSERT INTO game_access (game_id, email, access, updated_by, updated_at) VALUES (?, 'peer@example.test', 'play', 'system-test', '2026-12-09T00:00:00.000Z')",
+          )
+          .run(gameId);
+      },
       configureVoice(url: string) {
         deps!.config.voiceTokenSecret = 'local-test-voice-secret-0123456789';
         deps!.config.voiceWsUrl = url;
