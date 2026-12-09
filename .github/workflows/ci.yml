@@ -45,19 +45,10 @@ jobs:
           MQ_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
           PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: |
-          browser_paths=(
-            apps/web/
-            packages/gm-cli/src/qa-review-checks.ts
-            packages/sdk/
-            packages/contracts/
-            packages/design-log/
-            services/api/
-            services/games-host/
-            templates/
-            pnpm-lock.yaml
-            pnpm-workspace.yaml
-            .github/workflows/
-          )
+          # Every package with browser tests, its workspace dependencies and the shared inputs (#2220).
+          # A plain assignment so a script failure fails the step (an empty list would diff the whole tree).
+          browser_path_list=$(node .github/scripts/browser-paths.mjs)
+          mapfile -t browser_paths <<< "$browser_path_list"
 
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
             base="$PR_BASE_SHA"
@@ -163,12 +154,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The web suite and the gm-cli suite each take about 17 minutes; run them side by side.
+        # Four runners side by side, each well under the limit (#1697): the web Playwright suite (~27 min on one
+        # runner) in two halves, the gm-cli suite (~24 min) alone, and every other package (~9 min).
         include:
-          - shard: web
-            filter: '@ogm/web'
+          - shard: web 1/2
+            filter: '--filter=@ogm/web'
+            web_shard: '1/2'
+          - shard: web 2/2
+            filter: '--filter=@ogm/web'
+            web_shard: '2/2'
+          - shard: gm-cli
+            filter: '--filter=@ogm/gm-cli'
           - shard: packages
-            filter: '!@ogm/web'
+            filter: '--filter=!@ogm/web --filter=!@ogm/gm-cli'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -182,6 +180,7 @@ jobs:
         env:
           BROWSER_CHANGED: ${{ needs.changes.outputs.browser }}
           BROWSER_FILTER: ${{ matrix.filter }}
+          OGM_WEB_E2E_SHARD: ${{ matrix.web_shard }}
         run: |
           if [[ "$BROWSER_CHANGED" != "true" ]]; then
             echo "browser tests skipped: no browser-relevant paths changed"
@@ -191,7 +190,8 @@ jobs:
           browser_package=$(grep -rls '"test:browser"' --include=package.json apps packages services skills templates 2>/dev/null | head -n 1)
           if [[ -n "$browser_package" ]]; then
             pnpm --dir "$(dirname "$browser_package")" exec playwright install --with-deps chromium
-            pnpm -r --workspace-concurrency=1 --filter "$BROWSER_FILTER" --if-present run test:browser
+            read -r -a filters <<< "$BROWSER_FILTER"
+            pnpm -r --workspace-concurrency=1 "${filters[@]}" --if-present run test:browser
           else
             echo "no browser tests"
           fi
