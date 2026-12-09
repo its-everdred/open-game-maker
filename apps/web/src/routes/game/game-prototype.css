@@ -355,6 +355,8 @@
   width: 130px;
   min-width: 130px;
   height: 100%;
+  /* The tray scrolls sideways; an upward drag carries the piece onto the game instead of panning the page (1363). */
+  touch-action: pan-x;
   padding: 4px 4px 8px;
   align-content: end;
   justify-content: center;
