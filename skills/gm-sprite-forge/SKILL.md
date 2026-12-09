@@ -1,6 +1,6 @@
 ---
 name: gm-sprite-forge
-description: Load for lane:clone work and any sprite that must match a pack's pixel style exactly (SmallScaleInt first) - rebuilding or varying a pack sprite, turning a 3D model into an isometric pixel sheet (gm sprite from-model, Blender rigs, finish C4), hero base bodies and gear layers, rigging and attack motion for sprites, and scoring a rebuild against its original with gates.json. Not for creative-lane mocks (gm-image-mock) or general 2D animation craft (gm-sprite-animation).
+description: Load for lane:clone work and any sprite that must match a pack's pixel style exactly - rebuilding or varying a pack sprite, turning a 3D model into an isometric pixel sheet (gm sprite from-model, Blender rigs, finish C4), base bodies and gear layers, rigging and attack motion for sprites, and scoring a rebuild against its original with gates.json. Not for creative-lane mocks (gm-image-mock) or general 2D animation craft (gm-sprite-animation).
 ---
 
 # Sprite forge
@@ -17,7 +17,7 @@ sprite live in `gm-sprite-animation`; this skill adds the clone pipeline and its
 - **A generated 2D image is never the production sprite.** Image generation makes review options and references only.
 - **Pack files leave the machine only as mock references** through gm-image-mock's `request-mock.py`, and only for a
   pack whose rights include `style-reference` (the broker checks). Nothing else (fal, video, upscalers) receives a pack
-  file or a render that embeds pack pixels. The generation rules in full are in `gm-asset-variants` (Generation).
+  file or a render that embeds pack pixels. The generation rules in full are in `gm-image-mock` (Generation).
 - **Mark AI-assisted output** `ai_generated: true` in its manifest or `recipe.json`.
 - **Static before motion** (creator, 2026-11-21): no walk or other animation is rendered, scored or posted for a
   character until the creator has approved its static eight-direction sprite. Review stills one frame per direction;
@@ -43,41 +43,40 @@ Every option of every command is in [pipeline-commands.md](references/pipeline-c
 `gm sprite from-model` needs an isometric `pov` in `gm.lock.json` and an `assets.lock.json`; after it renders, run the
 `gm assets register` line it prints to put the sheet in game builds.
 
-## The house style (SmallScaleInt)
+## The target pack's measured style
 
-Measured facts, not taste: [smallscaleint-style.md](references/smallscaleint-style.md). The ones a worker trips on:
+A clone matches the pack it copies, so measure that pack before rendering anything, never assume one camera or scale
+for every game. Read the pack's doc (gm-core, Context docs: Open-Games `docs/packs/<pack>.md`); if it has no measured
+style yet, measure one original with `scripts/study.py`, `measure_sheet.py` and `spritemetrics.py` and write the result
+there. A worker trips on:
 
-- **Camera:** orthographic, 60° from vertical, yaw 45°; ground tile a 128 × 64 diamond. Directions are rows in the
-  order E, SE, S, SW, W, NW, N, NE; every animation has **15 frames per direction**.
-- **Scale:** Knight 64 cells hold a ~14 × 22 px body with feet at y 42; HD characters ~35 × 56 px in 128 px cells.
-  Characters render at 43 px for `pixel_preview.py`. Never mix pixel scales in one view (no mixels).
-- **Finish:** binary alpha on small characters, 3-4 stepped shade plateaus, a darkened local rim instead of a black
-  outline, hard shade steps (13-52 % of differing neighbours step by dE ≥ 20). Finish **C4** is the default
-  (`presets/finish-c.json`); finish B is kept only to compare. This is the creator's crisp-finish preference
-  (`preferences/pixel-finish.json`, #1338: "sharper edges and sharper shade/color transitions. clear lines separating
-  clothing from skin"). Check it with `spritemetrics.crispness(sm.load(png))`.
-- **Shadows:** contact shadows are near-black partial alpha (~165), in a separate shadow sheet when the pack ships
-  shadowless sheets.
+- **Camera:** projection, angle from vertical, yaw and the ground tile's size, checked with `blender_iso_rig.py` and
+  `carve_hull.py`.
+- **Sheets:** cell size, direction rows and their order, frames per direction.
+- **Scale:** the body's box and foot row in its cell. Never mix pixel scales in one view (no mixels).
+- **Finish:** alpha (binary or soft), shade plateaus, outline or darkened rim, hard-step share
+  (`spritemetrics.crispness(sm.load(png))`). Finish **C4** is the default (`presets/finish-c.json`), tuned to the
+  creator's crisp-finish preference (`preferences/pixel-finish.json`, #1338: "sharper edges and sharper shade/color
+  transitions. clear lines separating clothing from skin"); finish B is kept only to compare.
+- **Shadows:** contact-shadow alpha, and whether the pack ships shadowless sheets with a separate shadow sheet.
 
-## Heroes: base bodies and gear layers
+## Characters with swappable gear: base bodies and gear layers
 
-Heroes are base bodies (creator, 2026-11-22): Warrior, Wizard and Ranger, each male and female, with the pack
-sprite's face, hair, build, proportions, palette and pixel scale, all gear removed, plain white undergarments, in a
-neutral A-pose. Judge the modelling step on body, face, palette and scale only. A stance or pose that differs from the
-pack's Idle is fixed in rigging, never by re-generating the mesh. Add `--cloth-split` to finish C so the white
-undergarments do not merge into pale skin.
+When a game's characters change gear, build each as a base body (the pack sprite's face, hair, build, proportions,
+palette and pixel scale, all gear removed, plain undergarments, neutral A-pose) and judge the modelling step on body,
+face, palette and scale only. A stance or pose that differs from the pack's Idle is fixed in rigging, never by
+re-generating the mesh. Add `--cloth-split` to finish C so pale undergarments do not merge into skin. Which bodies a
+game needs is the game's decision (its `docs/<slug>/CONTEXT.md`).
 
 Armour, weapons, helmets and robes are separate meshes on hand or body bones, rendered through the same camera, scale,
-frame count and direction order as the body, so the game layers them (one SmallScaleInt `createSpriteActor` per layer in a
-fixed draw order; the adapter has no layered-sprite helper yet). KayKit weapons and items read well through the pixel finish; KayKit characters do not
-match. Weapon angle and blade spin are a separate fix from the motion
-([rig-motion.md](references/rig-motion.md#creator-verdict-on-round-3-2026-11-24-the-first-approved-motion)).
+frame count and direction order as the body, so the game layers them in a fixed draw order. A 3D pack can fit one asset
+kind and not another through the pixel finish: pick per kind from a lineup and record it in the pack doc. Weapon angle
+and blade spin are a separate fix from the motion ([rig-motion.md](references/rig-motion.md#what-the-rounds-taught-any-game)).
 
 ## Motion: pick the clip, not the tuning
 
 The creator rejected every round that added our own layers (stance, IK, foot lock, hand keys, retime) and approved
-professional animator or mocap clips retargeted by name and sampled evenly as delivered (2026-11-24: Warrior light =
-Quick chop, main = Big chop, heavy = Hammer slam). When a move reads wrong, find another clip. Hit-stop, flashes and
+professional animator or mocap clips retargeted by name and sampled evenly as delivered (2026-11-24). When a move reads wrong, find another clip. Hit-stop, flashes and
 holds are runtime effects (`gm-sprite-animation`), never edits to the sheet. A body that arrives rigged skips the fit:
 set `rigged` on the cell and check each frame against the pack clip with `scripts/motion/pose_overlay.py`.
 
@@ -102,9 +101,8 @@ set `rigged` on the cell and check each frame against the pack clip with `script
 
 - [pipeline-commands.md](references/pipeline-commands.md): every command's options (from-model, render rigs,
   vegetation, cloth, scoring, pixel preview and finish C, lineup, stacking).
-- [smallscaleint-style.md](references/smallscaleint-style.md): measured projection, sheets, palette, crispness.
 - [review-lane.md](references/review-lane.md): round contents, comparison sheets, checkpoints, calibration.
-- [rig-motion.md](references/rig-motion.md): rigging, motion cells, attacks, verdicts (combat-feel reads it too).
+- [rig-motion.md](references/rig-motion.md): rigging, motion cells, attacks, what the rounds taught (combat-feel reads it too).
 - [gpu-bakeoff.md](references/gpu-bakeoff.md): mesh-source routing, GPU arms, fal ledger.
 - [generated-library.md](references/generated-library.md): promote and rerun approved assets.
 

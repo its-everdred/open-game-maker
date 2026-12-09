@@ -4,7 +4,7 @@ Vendored on-demand sets include AnyMachine (`skills/vendor/anymachine/`), for cu
 
 ## System planning and related work
 
-`gm-new-game-plan` groups a game's streams under system epics and features, and names the prototype where they converge.
+`gm-new-game` (planning) groups a game's streams under system epics and features, and names the prototype where they converge.
 `gm-design-loop` asks workers to inspect in-flight and built work before each round and record whether to build, extend,
 or fold into an owner. Aiur's overlap reviewer supplies advisory dispatch and round verdicts and periodic feature
 scans. `gm work search <feature>` uses the local aiur feature registry, GitHub, the asset catalog and

@@ -55,7 +55,8 @@ renderer.setAnimationLoop((time) => {
 clouds, lights with flicker), `focus` (mode, target, smoothing, strength, range, `hero`), `atmosphere` (haze,
 pixelArt) and `particles` (emitters by preset name, wind, focusDepth). Store it in the game's scene data and read it
 with `parseHd2dScene`: a bad field throws `Hd2dSceneError` with its path. Save it with `serializeHd2dScene`.
-The map maker (#1191) edits the same document. Pass each edit to `hd2d.applyScene(doc)`. It changes the running
+The map maker (#1191) edits the same document, so the map maker and the running game must look the same, and every
+effect must read in real scenes, not only in a test room (Kevin, 2026-11-22). Pass each edit to `hd2d.applyScene(doc)`. It changes the running
 scene without a rebuild. Lighting and focus update in place; any change under `particles` restarts every emitter from
 its seed, so use `hd2d.setWind` for live gusts. Quality is not in the document: it belongs to the
 device.

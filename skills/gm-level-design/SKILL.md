@@ -17,6 +17,8 @@ the vendored `level-design` skill (`skills/vendor/gamedev/level-design`); the ho
 - The set skill named by `gm.lock.json` (`gm-set-<set>`) and its adapter: grid, layers, assemblers, autotiler.
 - The game's hero metrics: speed, reach, attack range, camera view in cells at phone size. Every size below is in
   those units. Measure them from the game, not from memory.
+- No production terrain-transition sheets until the creator has approved the tileset layout, and a mock is never
+  presented as a working engine scene (Kevin, 2026-11-22).
 
 ## 1. Plan the layout (no art yet)
 
@@ -65,7 +67,7 @@ saved lighting exactly as he set it.
 - `gm verify scene <game> <scene> --view 390x844 --min-density <n> --overlay findings.png --out scene-report`
   (connected runs, closed buildings, overlap, facing, routes, placement, density). Zero unexplained findings.
 - `gm build`, `gm test`, then `gm run --frames 0,2,5` stills at phone and desktop size through `gm-verify`; for an
-  approved mock, `gm-scene-clone` and `gm look sheet` beside the target.
+  approved mock, `gm-design-implement/references/scene-clone.md` and `gm look sheet` beside the target.
 - Walk `gm-verify/setting-checklist.md` with pass/fail/unchecked evidence; unchecked is not a pass.
 - Readability squint test: at 25% scale the route, the landmark and the walkable/blocked split still read.
 

@@ -9,8 +9,8 @@ import { TerrainMap } from '@gm/pack-smallscaleint';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SKILL = join(HERE, 'SKILL.md');
-const DESIGN = join(HERE, '../gm-new-game-design/SKILL.md');
-const SPEC = join(HERE, '../gm-new-game-design/references/spec-template.md');
+const DESIGN = join(HERE, '../gm-new-game/SKILL.md');
+const SPEC = join(HERE, '../gm-new-game/references/spec-template.md');
 const ROLES = join(HERE, '../gm-core/references/roles.md');
 const DECISIONS = join(HERE, '../../docs/spec/game-maker-2000-v0.5-decisions.md');
 const NEW_ROUTE = join(HERE, '../../apps/web/src/routes/new');

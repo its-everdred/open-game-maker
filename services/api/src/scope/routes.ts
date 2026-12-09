@@ -116,7 +116,7 @@ const routes = new Hono<ApiBindings>()
             tickets: [
               {
                 key: 'scope',
-                skills: ['gm-scope-options', 'gm-new-game-design'],
+                skills: ['gm-scope-options', 'gm-new-game'],
                 dependsOn: [],
                 acceptanceCriteria: [
                   `.gm/scope/${sessionId}.json written with gm scope done and committed in this pull request`,

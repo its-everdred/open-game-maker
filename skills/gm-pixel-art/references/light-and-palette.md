@@ -9,7 +9,7 @@ Light has one source of truth per pixel:
 
 | art | where its light comes from | never |
 |---|---|---|
-| pack sprites and tiles (SSI) | baked into the pack, from up-screen (84–97°) | paint more shade, a top-left highlight or a glow onto them |
+| pack sprites and tiles | baked into the pack, from the direction its pack doc records | paint more shade, a top-left highlight or a glow onto them |
 | clone renders and 3D-to-pixel sheets | the Blender key; finish C bands the lit/albedo ratio into hard steps | hand-shade the finished sheet |
 | generated or code-drawn art | a key that matches the pack's direction; shade drawn as whole ramp steps, from that key only | pillow shading (a dark rim and a light centre on every shape) |
 | the scene around them | gm-hd2d lights, shafts, clouds and grade | a second lighting system; light drawn as overlays in front of actors |
@@ -65,7 +65,7 @@ Other rules for the palette:
   material along its own ramp.
 - Snap the reference to your palette before painting with it. What the reference loses there, your frame can never
   have. A mean ΔE of about 2 is just noticeable; 4+ means the palette cannot paint that reference.
-- SSI tilesets are not quantised (tens of thousands of colours across a set). For pack scenes this section applies
+- Pack tilesets are often not quantised (tens of thousands of colours across a set). For pack scenes this section applies
   to the art we add and to effects drawn over pack art, not to the pack itself.
 
 **Dither only in seams.** Dither is allowed only where two steps meet along a gradient, in bands of 6 px or less (sky

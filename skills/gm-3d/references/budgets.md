@@ -49,7 +49,7 @@ distance may go below it. Formula: px/m = texture px × (UV island share of 0–
 | Third person | 512 px/m | 512–1024 px/m | 1024 px/m |
 | First person | 1024 px/m | — | 1024–2048 px/m |
 
-Stylised low-poly packs (KayKit, Kenney, Synty, Quaternius) use one small palette atlas with flat colour swatches and
+Stylised low-poly packs often use one small palette atlas with flat colour swatches and
 no real texel density. Keep that convention when you extend them: sample the pack's atlas and never add a
 photographic texture to a palette-atlas set. Measure it with `check_glb.py --texel`, and fail a game's floor with `--texel-min`. Check it by eye in Blender with a UV checker render. Squares of equal size
 across neighbouring objects mean the density matches.

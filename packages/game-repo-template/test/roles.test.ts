@@ -33,7 +33,7 @@ describe('ticket roles', () => {
       'role:vfx': ['gm-core', 'gm-vfx', 'gm-performance', 'gm-verify'],
       'role:qa': ['gm-core', 'gm-qa', 'gm-verify', 'gm-playtest'],
       'role:multiplayer': ['gm-core', 'gm-multiplayer-ready', 'gm-qa'],
-      'role:game-design': ['gm-core', 'gm-new-game-design', 'gm-new-game-plan', 'gm-image-mock', 'gm-scope-options'],
+      'role:game-design': ['gm-core', 'gm-research', 'gm-new-game', 'gm-image-mock'],
       'role:assets': [
         'gm-core',
         'gm-verify',

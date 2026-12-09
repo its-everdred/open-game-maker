@@ -138,10 +138,9 @@ agent:
         - gm-qa
       role:game-design:
         - gm-core
-        - gm-new-game-design
-        - gm-new-game-plan
+        - gm-research
+        - gm-new-game
         - gm-image-mock
-        - gm-scope-options
       role:assets:
         - gm-core
         - gm-verify

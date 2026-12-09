@@ -11,7 +11,7 @@ above its peers will dominate however its `vol` is set.
 
 ## 2. Director tests
 
-Inject a fake audio object into the audio director (the Blobs pattern: `createAudioDirector` takes its dependencies)
+Inject a fake audio object into the audio director (`createAudioDirector` takes its dependencies)
 and test, with the game's own events:
 
 - event to cue mapping, including every layer of a heavy hit and a finisher;

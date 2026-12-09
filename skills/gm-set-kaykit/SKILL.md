@@ -8,6 +8,7 @@ description: Load when gm.lock.json names the kaykit set and the game uses its s
 Confirm `gm.lock.json` has `set: "kaykit"`. Use `gm assets search --set kaykit`, inspect rig and kit facts with
 `gm assets info`, compare candidates with `gm assets sheet`, and fetch focused guidance with
 `gm docs pattern <topic>`.
+Pack doc (measured style, gotchas, learnings; read first, add to it): Open-Games `docs/packs/kaykit.md`.
 
 Characters are the KayKit rigged models (`createRiggedCharacter`), never capsule or box figures. If no KayKit card loads,
 stop and raise it (gm-core, "A pack you cannot reach is a blocker").

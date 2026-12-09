@@ -155,7 +155,7 @@ it affects and what it superseded. An answer on an edit's feature ticket is not 
   re-plan the Build Order.
 - **Late change.** A later answer to the same Command is a new decision whose `supersedes` names the earlier one. Aiur
   keeps the answer the Command was first given; the decision history carries the later choice, and the Executor is
-  messaged with the decision id and affected tickets so it can re-plan with `gm-new-game-plan`. The answer route returns
+  messaged with the decision id and affected tickets so it can re-plan with `gm-new-game`. The answer route returns
   `200` with `status: "superseded"` and the earlier decision's id in `supersedes`.
 - A repeat of the same answer for the same Command records nothing and answers `200` with the answer already standing.
 
