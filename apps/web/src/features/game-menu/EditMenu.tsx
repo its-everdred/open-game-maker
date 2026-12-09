@@ -338,15 +338,15 @@ export function EditMenu({
               ) : null}
               {games ? (
                 <GlassMenuItem
-                  aria-label="Games"
+                  aria-label={games.label}
                   disabled={games.disabled}
                   onClick={() => {
                     onClose();
                     games.onSelect();
                   }}
                 >
-                  <Icon name="games" />
-                  Games
+                  <Icon name={games.icon} />
+                  {games.label}
                 </GlassMenuItem>
               ) : (
                 <Link aria-label="Games" className="ogm-glass-row game-menu-place" to="/all" onClick={onClose}>

@@ -456,7 +456,11 @@ async function runViewport(
           body: JSON.stringify({ grant: scoped[1] }),
         });
       });
-    page.on('pageerror', (error) => errors.push(`pageerror: ${error.message.slice(0, 300)}`));
+    /* WebKit reports a fetch cut off by the walk's own reload as "due to access control checks"; that is not the game. */
+    let reloading = false;
+    page.on('pageerror', (error) => {
+      if (!reloading) errors.push(`pageerror: ${error.message.slice(0, 300)}`);
+    });
     const prefix = `/api/v1/games/${gameId}`;
     const title = manifest.title ?? gameId;
     await page.route(`${app}/api/v1/games/${gameId}**`, async (route) => {
@@ -708,7 +712,12 @@ async function runViewport(
         deadline: deadline - SCREEN_MS,
         timeoutMs: 15_000,
         reload: async () => {
-          await page.goto(`${opening}&fresh=1`, { timeout: left(30_000) });
+          reloading = true;
+          try {
+            await page.goto(`${opening}&fresh=1`, { timeout: left(30_000) });
+          } finally {
+            reloading = false;
+          }
           await page.waitForFunction(
             () => {
               const host = window as unknown as {
