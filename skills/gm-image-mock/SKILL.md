@@ -30,7 +30,6 @@ round is posted: `gm-design-mock` and `gm-design-review`. This skill is how each
 - **Every image is marked AI-generated in its metadata and carries its record** (creator, 2026-11-21; never as a
   visible badge on app screens, preference `ai-asset-markers`, 2026-12-01): commit the broker's
   `<out>/<id>.json` beside the PNG (kind, model, cost, refs, prompt, time); the review page prints it under the image.
-  Each image mock also returns `<id>-nb3.png`, Nano Banana 3 on the same prompt and refs (Kevin 2026-12-08 bake-off, daily cap): show both on the review card, labelled by model.
   A round that recreates or varies an existing asset shows the original beside every candidate.
 - Functional controls stay where they are (preference `preserve-functional-controls`).
 
