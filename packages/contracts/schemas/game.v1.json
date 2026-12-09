@@ -289,6 +289,13 @@
                         "tap",
                         "hold"
                       ]
+                    },
+                    "side": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "right"
+                      ]
                     }
                   },
                   "required": [

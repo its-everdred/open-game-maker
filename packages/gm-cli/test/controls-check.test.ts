@@ -35,6 +35,14 @@ it('requires host control sets and rejects invalid action references', () => {
   expect(checkControls(game(bad)).join(' ')).toMatch(/attack/u);
 });
 
+it('accepts edge sides only on tap sets, where no stick shares the corner', () => {
+  const button = { action: 'attack', icon: 'attack', label: 'Attack', behavior: 'tap', side: 'left' };
+  const tap = { ...inputs, controls: { gameplay: { layout: 'tap', buttons: [button] } } };
+  expect(checkControls(game(tap))).toEqual([]);
+  const stick = { ...inputs, controls: { gameplay: { ...inputs.controls.gameplay, buttons: [button] } } };
+  expect(checkControls(game(stick))).toEqual(['inputs.controls.gameplay: button sides require tap layout']);
+});
+
 it('flags recognizable game-owned on-screen controller markup', () => {
   expect(
     checkControls(game(inputs, '<div class="virtual-joystick"><button class="touch-button">A</button></div>')).join(

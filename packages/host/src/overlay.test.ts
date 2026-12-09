@@ -126,6 +126,75 @@ describe('TouchOverlay', () => {
     overlay.dispose();
   });
 
+  it('lines up a sided menu set at both edges with its own icons and restores the sided gameplay set', () => {
+    /* Blobs' menu: left/right steer on the left edge, back/confirm on the right, nothing over the centred Play button. */
+    const layer = document.createElement('div');
+    const onFrame = vi.fn();
+    const overlay = new TouchOverlay({
+      layer,
+      playerIndex: 0,
+      onFrame,
+      touch: 'stick',
+      coarsePointer: () => true,
+      inputs: {
+        actions: {
+          move: 'stick',
+          left: 'button',
+          right: 'button',
+          back: 'button',
+          confirm: 'button',
+          softDrop: 'button',
+        },
+        icons: { back: 'rotate-ccw', confirm: 'rotate-cw' },
+        controls: {
+          gameplay: {
+            layout: 'tap',
+            buttons: [
+              { action: 'left', icon: 'left', label: 'Left', behavior: 'hold', side: 'left' },
+              { action: 'softDrop', icon: 'down', label: 'Drop', behavior: 'hold', side: 'right' },
+            ],
+          },
+          menu: {
+            layout: 'tap',
+            buttons: [
+              { action: 'left', icon: 'left', label: 'Left', behavior: 'tap', side: 'left' },
+              { action: 'right', icon: 'right', label: 'Right', behavior: 'tap', side: 'left' },
+              { action: 'back', icon: 'back', label: 'Back', behavior: 'tap', side: 'right' },
+              { action: 'confirm', icon: 'confirm', label: 'Confirm', behavior: 'tap', side: 'right' },
+            ],
+          },
+        },
+      },
+    });
+    overlay.setLayout('menu');
+    const placed = [...layer.querySelectorAll<HTMLButtonElement>('button')].map((button) => [
+      button.dataset.action,
+      button.dataset.side,
+      button.style.left,
+      button.style.right,
+      button.querySelector<HTMLElement>('[data-icon]')!.dataset.icon,
+    ]);
+    expect(placed).toEqual([
+      ['left', 'left', '24px', 'auto', 'left'],
+      ['right', 'left', '100px', 'auto', 'right'],
+      ['back', 'right', 'auto', '100px', 'back'],
+      ['confirm', 'right', 'auto', '24px', 'confirm'],
+    ]);
+    expect(layer.querySelector('[data-stick]')).toBeNull();
+    layer
+      .querySelector<HTMLButtonElement>('[data-action="confirm"]')!
+      .dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 0, clientY: 0 }));
+    expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { confirm: true } }));
+    overlay.setLayout('gameplay');
+    expect([...layer.querySelectorAll('button')].map((button) => [button.dataset.action, button.dataset.side])).toEqual(
+      [
+        ['left', 'left'],
+        ['softDrop', 'right'],
+      ],
+    );
+    overlay.dispose();
+  });
+
   it('uses named layouts when both named controls and legacy touch groups are declared', () => {
     const layer = document.createElement('div');
     const overlay = new TouchOverlay({

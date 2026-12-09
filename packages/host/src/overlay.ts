@@ -150,16 +150,26 @@ export class TouchOverlay {
     if (this.inputs.controls && !selected) return this.refreshVisibility();
     const entries = Object.entries(this.inputs.actions);
     if (!selected && this.touch === 'tap') return this.refreshVisibility();
-    const groups = !controls && this.layout === 'gameplay' ? this.inputs.touchGroups : undefined;
-    if (groups) {
+    const touchGroups = !controls && this.layout === 'gameplay' ? this.inputs.touchGroups : undefined;
+    /* A tap set whose buttons name a side lines them up at the edges like touch groups (#1749). */
+    const sided =
+      selected?.layout === 'tap' && selected.buttons.some((button) => button.side) ? selected.buttons : undefined;
+    if (touchGroups || sided) {
       for (const side of ['left', 'right'] as const) {
-        groups[side].forEach((action, index) => {
-          if (this.inputs.actions[action] !== 'button') return;
-          const button = this.createButton(action, 0, EDGE, 2);
+        const group = (
+          sided
+            ? sided
+                .filter((button) => (button.side ?? 'right') === side)
+                .map((button) => [button.action, button] as const)
+            : (touchGroups?.[side] ?? []).map((action) => [action, undefined] as const)
+        ).filter(([action]) => this.inputs.actions[action] === 'button');
+        group.forEach(([action, declaration], index) => {
+          const button = this.createButton(action, 0, EDGE, 2, declaration);
           const physicalSide = this.touchSide === 'left' ? (side === 'left' ? 'right' : 'left') : side;
           button.dataset.side = physicalSide;
           button.dataset.ogmSafeSide = physicalSide;
-          button.style.right = physicalSide === 'right' ? `${EDGE + (1 - index) * BUTTON_PITCH}px` : 'auto';
+          button.style.right =
+            physicalSide === 'right' ? `${EDGE + ((sided ? group.length : 2) - 1 - index) * BUTTON_PITCH}px` : 'auto';
           button.style.left = physicalSide === 'left' ? `${EDGE + index * BUTTON_PITCH}px` : 'auto';
           layer.append(button);
         });

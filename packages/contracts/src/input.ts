@@ -99,6 +99,8 @@ export const controlSetSchema = z.strictObject({
         icon: touchIconSchema,
         label: z.string().min(1).max(80),
         behavior: z.enum(['tap', 'hold']),
+        /** The screen edge for this button in a `tap` set; sided buttons line up at their edge in display order. */
+        side: z.enum(['left', 'right']).optional(),
       }),
     )
     .max(5),
