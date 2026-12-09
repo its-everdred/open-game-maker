@@ -156,6 +156,8 @@ function openEditor(path: string) {
 // badge counts only what is ready for review.
 it("shows only the edited game's work, reviews and badge in its editor", () => {
   const { badge, dialog } = openEditor('/g/g_helm?mode=edit');
+  // The menu's own Sound control is the only one: More must not carry a second (#2155).
+  expect(within(dialog).queryByRole('button', { name: /^(Mute|Unmute)$/, hidden: true })).toBeNull();
   const review = within(dialog).getByRole('region', { name: 'Reviews' });
   fireEvent.click(within(review).getByRole('button', { name: /Reviews/ }));
   const list = screen.getByRole('dialog', { name: 'Reviews' });

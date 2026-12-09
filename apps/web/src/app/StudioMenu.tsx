@@ -494,7 +494,6 @@ export function StudioMenu() {
         ? circles
         : [
             ...(controls?.extras ?? []),
-            ...(!hasStudioHeader ? [volumeCircle] : []),
             ...(session
               ? [
                   <MenuLink
@@ -715,8 +714,8 @@ export function StudioMenu() {
         {renderedCircles.map((circle, index) => (
           <span key={circle.key} className="studio-menu-slot" style={{ '--i': index } as CSSProperties}>
             {circle}
-            {!libraryMenu && !inPause && (circle.key === 'volume' || circle.key === 'catalogue') && (
-              <span className="studio-menu-option-label">{circle.key === 'volume' ? 'Sound' : 'Catalogue'}</span>
+            {!libraryMenu && !inPause && circle.key === 'catalogue' && (
+              <span className="studio-menu-option-label">Catalogue</span>
             )}
           </span>
         ))}
