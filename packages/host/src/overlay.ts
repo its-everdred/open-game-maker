@@ -330,12 +330,16 @@ export class TouchOverlay {
         stick.style.translate = '';
         stick.style.opacity = STICK_REST_OPACITY;
       }
+      /* A flick can land its whole travel on the pointerup with no pointermove before it. */
+      if (event.type === 'pointerup')
+        travel = Math.max(travel, Math.hypot(event.clientX - startX, event.clientY - startY));
       if (tap && event.type === 'pointerup' && travel <= TAP_TRAVEL && this.now() - downAt <= TAP_MS) {
         if (tapTimer) clearTimeout(tapTimer);
         this.actions[tap] = true;
         tapTimer = setTimeout(() => {
           tapTimer = undefined;
-          this.actions[tap] = false;
+          /* An on-screen button for the same action may still be held. */
+          this.actions[tap] = this.heldButtons.has(tap);
           this.emit();
           this.stopKeepaliveIfIdle();
         }, TAP_PULSE_MS);

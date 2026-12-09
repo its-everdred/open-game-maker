@@ -749,6 +749,10 @@ describe('TouchOverlay', () => {
       vi.advanceTimersByTime(400);
       zone.dispatchEvent(pointer('pointerup', { pointerId: 2, clientX: 250, clientY: 400 }));
       vi.advanceTimersByTime(500);
+      /* A flick whose whole travel arrives on the pointerup aims, not attacks. */
+      zone.dispatchEvent(pointer('pointerdown', { pointerId: 3, clientX: 250, clientY: 400 }));
+      zone.dispatchEvent(pointer('pointerup', { pointerId: 3, clientX: 290, clientY: 400 }));
+      vi.advanceTimersByTime(500);
       expect(onFrame.mock.calls.some(([frame]) => frame.actions.attack === true)).toBe(false);
       overlay.dispose();
     });
