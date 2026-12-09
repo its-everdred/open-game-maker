@@ -406,9 +406,7 @@ test('keeps tile badges inside their card and clear of the controls and title', 
   }
 });
 
-test('shows only the settings close while the sheet is open and restores the game close', async ({
-  page,
-}, testInfo) => {
+test('opens the cog tools in place and keeps the game close', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'the overlapping controls are a phone layout');
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/games.json', import.meta.url), 'utf8')) as {
     games: Array<Record<string, unknown>>;
@@ -421,10 +419,7 @@ test('shows only the settings close while the sheet is open and restores the gam
   const closeGame = page.getByRole('button', { name: 'Close game', includeHidden: true });
   await expect(closeGame).toBeVisible();
   await page.getByRole('button', { name: 'Midnight Crumbs settings' }).click();
-  await expect(closeGame).toBeHidden();
-  const closeSheet = page.getByRole('dialog').getByRole('button', { name: 'Close' });
-  await expect(closeSheet).toBeVisible();
-  await closeSheet.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(closeGame).toBeVisible();
   await closeGame.focus();
   await expect(closeGame).toBeFocused();
@@ -446,12 +441,13 @@ for (const viewport of [
     await page.goto('/all?test&spotlight=g_1', { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: 'Midnight Crumbs settings' }).click();
     await page
-      .getByRole('dialog')
+      .locator('.mf-tool, .mf')
       .getByRole('button', { name: /Access/ })
+      .first()
       .click();
     const logo = (await page.locator('.studio-logo').boundingBox())!;
     const heading = (await page.getByRole('heading', { name: 'Access', exact: true }).boundingBox())!;
     expect(heading.y).toBeGreaterThanOrEqual(logo.y + logo.height);
-    await expect(page.getByRole('dialog', { name: 'Access' }).getByRole('button', { name: 'Back' })).toBeVisible();
+    await expect(page.locator('.mf-tool').getByRole('button', { name: 'Back' })).toBeVisible();
   });
 }
