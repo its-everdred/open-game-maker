@@ -320,7 +320,20 @@ describe('qa play-check published build', () => {
                       ],
                     };
             }),
-            getByRole: () => ({ isVisible: async () => false }),
+            /* Try again is never shown; Leave game is found by name (#2213) unless the menu lacks it. */
+            getByRole: (_role: string, options?: { name?: string }) => {
+              const leave = options?.name === 'Leave game' && !noLeaveGame;
+              const found = {
+                isVisible: async () => leave,
+                waitFor: async () => {
+                  if (!leave) throw new Error('not visible');
+                },
+                or: () => found,
+                filter: () => found,
+                first: () => found,
+              };
+              return found;
+            },
             frameLocator: vi.fn(() => ({
               getByText: () => ({
                 filter: () => ({
@@ -342,7 +355,7 @@ describe('qa play-check published build', () => {
                 : {
                     first: () => ({
                       boundingBox: async () => null,
-                      isVisible: async () => !noLeaveGame,
+                      isVisible: async () => false,
                       waitFor: async () => {
                         throw new Error('not visible');
                       },

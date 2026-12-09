@@ -34,7 +34,7 @@ import { niceCapture } from '../run/index.js';
 import { readEnvFile } from '../publish/index.js';
 import { ACCESS_RETRY_MS, AccessUnavailableError, operatorArtifactUrl } from '../../qa-artifact-access.js';
 import { tapGameStep } from '../../qa-tap-path.js';
-import { forgetAway, menuHasLeaveGame, walkBackScreens } from '../../qa-play-screens.js';
+import { forgetAway, keepPageError, menuHasLeaveGame, walkBackScreens } from '../../qa-play-screens.js';
 import { backScreens } from '@ogm/contracts/game';
 import { boundedResume, BrowserStoppedError } from '../../qa-resume-check.js';
 import {
@@ -456,10 +456,11 @@ async function runViewport(
           body: JSON.stringify({ grant: scoped[1] }),
         });
       });
-    /* WebKit reports a fetch cut off by the walk's own reload as "due to access control checks"; that is not the game. */
+    /* While the Back walk reloads the page, WebKit fails the old page's in-flight API calls "due to access control
+       checks" (#2213): the check's own navigation, never the game, so only those are dropped. */
     let reloading = false;
     page.on('pageerror', (error) => {
-      if (!reloading) errors.push(`pageerror: ${error.message.slice(0, 300)}`);
+      if (keepPageError(reloading, error.message)) errors.push(`pageerror: ${error.message.slice(0, 300)}`);
     });
     const prefix = `/api/v1/games/${gameId}`;
     const title = manifest.title ?? gameId;
@@ -715,24 +716,24 @@ async function runViewport(
           reloading = true;
           try {
             await page.goto(`${opening}&fresh=1`, { timeout: left(30_000) });
+            await page.waitForFunction(
+              () => {
+                const host = window as unknown as {
+                  __ogmHost?: { game?: { bridgeState?: string } };
+                  __playTrace?: PlayTraceEntry[];
+                };
+                return (
+                  host.__ogmHost?.game?.bridgeState === 'ready' &&
+                  host.__playTrace?.some((entry) => entry.t === 'load.frame')
+                );
+              },
+              null,
+              { timeout: left(SCREEN_MS) },
+            );
+            await page.waitForTimeout(1_200);
           } finally {
             reloading = false;
           }
-          await page.waitForFunction(
-            () => {
-              const host = window as unknown as {
-                __ogmHost?: { game?: { bridgeState?: string } };
-                __playTrace?: PlayTraceEntry[];
-              };
-              return (
-                host.__ogmHost?.game?.bridgeState === 'ready' &&
-                host.__playTrace?.some((entry) => entry.t === 'load.frame')
-              );
-            },
-            null,
-            { timeout: left(SCREEN_MS) },
-          );
-          await page.waitForTimeout(1_200);
         },
       });
       if (viewport.name === 'phone') observation.screens = walked;

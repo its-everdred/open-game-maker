@@ -14,6 +14,7 @@ export type ScreenResult = { id: string; back: boolean | null; why?: string; unr
 const BACK = '.studio-back-button';
 const MENU = '.studio-menu-button:not(.studio-back-button)';
 const SETTLE_MS = 1_200;
+const BACK_WAIT_MS = 10_000;
 
 const shown = (page: Page, selector: string, timeout: number) =>
   page
@@ -33,6 +34,16 @@ export function forgetAway(): void {
   } catch {
     return;
   }
+}
+
+/** WebKit's error for a fetch the page's own navigation cancelled ("Fetch API cannot load <url> due to access control checks."). */
+export function navigationAbort(message: string): boolean {
+  return /due to access control checks\.?$/u.test(message.trim());
+}
+
+/** Whether a page error counts against the game: a navigation-cancelled fetch during the walk's own reload does not. */
+export function keepPageError(reloading: boolean, message: string): boolean {
+  return !(reloading && navigationAbort(message));
 }
 
 /** Reload to the title before each screen, tap its path and look for the host Back. */
@@ -65,20 +76,31 @@ export async function walkBackScreens(
       );
       continue;
     }
-    const back = await shown(page, BACK, 4_000);
+    /* A loaded host can take seconds to relay the game's Back to the shell; only a passing screen returns early. */
+    const back = await shown(page, BACK, BACK_WAIT_MS);
     /* A browser closed by the deadline shows nothing: that is no verdict on the screen. */
     results.push(!back && page.isClosed() ? { id, back: null, why: 'out of time' } : { id, back });
   }
   return results;
 }
 
-/** Open the game menu the way a player does and look for Leave game; false also when there is no menu to open. */
+/**
+ * Open the game menu the way a player does and look for Leave game; false also when there is no menu to open. Leave game
+ * is found by its accessible name, a button or a link, so the menu's markup can change without breaking the check.
+ */
 export async function menuHasLeaveGame(page: Page, timeoutMs: number): Promise<boolean> {
-  const leave = '[aria-label="Leave game"]';
-  if (await page.locator(leave).first().isVisible()) return true;
+  const leave = page
+    .getByRole('button', { name: 'Leave game', exact: true })
+    .or(page.getByRole('link', { name: 'Leave game', exact: true }))
+    .filter({ visible: true })
+    .first();
+  if (await leave.isVisible()) return true;
   if (!(await shown(page, MENU, timeoutMs))) return false;
   await page.locator(MENU).first().tap({ timeout: timeoutMs });
-  return shown(page, leave, timeoutMs);
+  return leave.waitFor({ state: 'visible', timeout: timeoutMs }).then(
+    () => true,
+    () => false,
+  );
 }
 
 export function judgeScreens(observation: { screens?: ScreenResult[]; leaveGame?: boolean; target?: string }): {
