@@ -462,11 +462,10 @@ for (const viewport of [
       system.seedChat();
       system.exhaustWeeklyJobs();
       await page.goto('/settings', { waitUntil: 'domcontentloaded' });
-      await page.getByRole('region', { name: 'Resources' }).getByRole('link').tap();
-      await expect(page.getByRole('heading', { name: /Minerals and Gas:/ })).toBeVisible();
-      await expect(page.getByText('Interim edit limit', { exact: true })).toBeVisible();
-      await expect(page.getByText(/0 of 0 left.*resets/)).toHaveCount(2);
-      await expect(page.getByText('Actual paid API spend: Unknown')).toBeVisible();
+      await page.getByRole('link', { name: /^Resources/ }).tap();
+      await expect(page.getByRole('region', { name: 'Minerals' })).toBeVisible();
+      await expect(page.getByText(/^Edits/)).toBeVisible();
+      await expect(page.getByText('0 / 0')).toHaveCount(2);
       const refusal = await page.evaluate(async () => {
         const response = await fetch('/api/v1/jobs', {
           method: 'POST',

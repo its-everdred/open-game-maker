@@ -16,7 +16,7 @@ import { codedError, describeComposerError, reportComposerError } from './compos
 import { connectDictation, probeVoice, voiceProbeFailure, type VoiceAvailability } from './voice';
 import type { StreamedChatMessage } from './stream';
 import { beginLiveVoice } from '../voice-preferences/live';
-import { useVoicePreferences } from '../voice-preferences/useVoicePreferences';
+import { ReadAloudToggle } from '../voice-preferences/ReadAloudToggle';
 
 type Props = Pick<ComponentProps<typeof Composer>, 'jobId' | 'voiceTarget' | 'postText' | 'startJob' | 'onPosted'> & {
   reading?: 'inline' | 'stacked';
@@ -25,6 +25,8 @@ type Props = Pick<ComponentProps<typeof Composer>, 'jobId' | 'voiceTarget' | 'po
   onOptimistic?: (message: StreamedChatMessage) => void;
   onFailed?: (messageId: string) => void;
   uploadAttachment?: UploadAttachment;
+  /** Conversations whose replies can be read aloud show that action here. */
+  readAloud?: boolean;
   draftRef?: RefObject<ComposerElement | null>;
   draftOnly?: boolean;
   placeholder?: string;
@@ -54,13 +56,13 @@ export function AiurComposer({
   onFailed,
   uploadAttachment = uploadChatAttachment,
   reading = 'inline',
+  readAloud = false,
   draftRef,
   draftOnly = false,
   placeholder = 'Message',
   initialDraft = '',
   attachmentsEnabled = true,
 }: Props) {
-  const { talkLive } = useVoicePreferences();
   const ref = useRef<ComposerElement>(null);
   const voiceRef = useRef<VoiceClient | undefined>(undefined);
   const releaseLiveRef = useRef<(() => void) | undefined>(undefined);
@@ -90,13 +92,6 @@ export function AiurComposer({
     captions: { you: [], builder: [] },
     order: [],
   });
-  useEffect(() => {
-    if (!talkLive) {
-      voiceRef.current?.end();
-      releaseLiveRef.current?.();
-      releaseLiveRef.current = undefined;
-    }
-  }, [talkLive]);
   useEffect(
     () => () => {
       voiceRef.current?.end();
@@ -391,7 +386,7 @@ export function AiurComposer({
             },
           }
         : {}),
-      ...(voiceTarget && talkLive
+      ...(voiceTarget
         ? {
             voice: {
               start: async ({ onEnd, initialText }) => {
@@ -586,7 +581,7 @@ export function AiurComposer({
       style.remove();
       if (draftRef) draftRef.current = null;
     };
-  }, [jobId, voiceTarget, dictationTarget, reading, talkLive, draftRef, draftOnly, initialDraft, attachmentsEnabled]);
+  }, [jobId, voiceTarget, dictationTarget, reading, draftRef, draftOnly, initialDraft, attachmentsEnabled]);
   const captionsById = new Map<string, OrderedCaption>([
     ...voiceTranscript.captions.you.map((line) => [line.id, { ...line, speaker: 'you' }] as const),
     ...voiceTranscript.captions.builder.map((line) => [line.id, { ...line, speaker: 'agent' }] as const),
@@ -622,6 +617,7 @@ export function AiurComposer({
           </section>
         )}
         {createElement('aiur-composer', { ref, placeholder })}
+        {readAloud && <ReadAloudToggle />}
         {error && <p role="alert">{error}</p>}
       </div>
     </>

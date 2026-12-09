@@ -86,94 +86,137 @@
   max-width: 560px;
   margin: 18px auto 0;
 }
-.settings-glass-content section h2 {
-  margin: 0 0 8px;
-  color: var(--ogm-ink-muted);
-  font: var(--ogm-component-label-font);
-  text-transform: uppercase;
-}
-.settings-glass-content .ogm-glass-row {
-  gap: 12px;
-  margin-bottom: 2px;
-}
-.settings-glass-content .ogm-glass-row > label,
-.settings-glass-content .settings-control-label {
-  flex: 0 0 84px;
-  font: var(--ogm-component-menu-font);
-}
-.settings-glass-content .ogm-glass-slider,
-.settings-glass-content .ogm-glass-segmented {
-  flex: 1;
-  min-width: 0;
-}
-.settings-resource-link {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  color: inherit;
-  text-decoration: none;
-}
 .settings-glass > .settings-glass-header,
 .settings-glass-content {
   position: relative;
 }
-@media (max-height: 540px) and (orientation: landscape) {
-  .settings-glass-content {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    max-width: 1280px;
-  }
-  .resources-screen .resource-summaries {
-    grid-column: 1 / -1;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.settings-glass > .settings-glass-header {
+  display: grid;
+  grid-template-columns: 48px 1fr 48px;
+  padding-bottom: 0;
 }
-.settings-glass-content .settings-voice-label {
+.settings-glass-header h1 {
+  text-align: center;
+}
+.settings-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 14px;
+}
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-row {
+  display: flex;
+  width: 100%;
+  min-height: 58px;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: var(--ogm-radius-md);
+  background: var(--ogm-glass-fill);
+  color: var(--ogm-ink-ink);
+  font: var(--ogm-component-row-title-font);
+  text-align: left;
+  text-decoration: none;
+}
+.settings-group > :not(:first-child) {
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
+}
+.settings-group > :not(:last-child) {
+  border-bottom-right-radius: 6px;
+  border-bottom-left-radius: 6px;
+}
+.settings-grow {
+  display: grid;
+  min-width: 0;
   flex: 1;
+  gap: 2px;
 }
-.settings-glass {
-  padding-top: 64px;
+.settings-grow > small {
+  overflow-wrap: anywhere;
+  color: var(--ogm-ink-muted);
+  font: var(--ogm-component-row-detail-font);
 }
-.settings-account {
-  min-height: 68px;
+.settings-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--ogm-radius-sm);
+  background: color-mix(in srgb, currentcolor 18%, transparent);
+}
+.settings-icon-resources {
+  color: var(--ogm-role-create);
+}
+.settings-icon-activity {
+  color: var(--ogm-role-agents);
+}
+.settings-icon-signout {
+  color: var(--ogm-role-danger);
 }
 .settings-account-avatar {
   display: grid;
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
   place-items: center;
   border-radius: var(--ogm-radius-pill);
   color: var(--ogm-ink-dark);
   background: var(--ogm-glass-gloss), var(--ogm-component-account-avatar-fill);
   font: var(--ogm-component-choice-badge-font);
 }
-.settings-account-details {
-  display: grid;
+.settings-name {
+  display: flex;
   min-width: 0;
-  gap: 2px;
+  align-items: center;
+  gap: 6px;
 }
-.settings-account-details strong {
+.settings-name input {
+  min-width: 0;
+  height: 40px;
+  flex: 1;
+  margin-left: -8px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--ogm-radius-sm);
+  background: transparent;
+  color: inherit;
   font: var(--ogm-component-row-title-font);
-}
-.settings-account-details small {
-  overflow: hidden;
-  color: var(--ogm-ink-muted);
-  font: var(--ogm-component-row-detail-font);
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.settings-glass-content .settings-voice-label {
-  font: var(--ogm-component-menu-font);
+.settings-name input:focus {
+  border-color: var(--ogm-ink-rule);
+  background: var(--ogm-ground-night);
 }
-.settings-glass-content section > .ogm-glass-row:first-of-type:not(:last-of-type) {
-  border-radius: var(--ogm-component-row-radius) var(--ogm-component-row-radius) var(--ogm-component-group-inner-radius)
-    var(--ogm-component-group-inner-radius);
+@media (max-height: 540px) and (orientation: landscape), (min-width: 900px) {
+  .settings-glass-content {
+    display: grid;
+    max-width: 1100px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
 }
-.settings-glass-content section > .ogm-glass-row:last-of-type:not(:first-of-type) {
-  border-radius: var(--ogm-component-group-inner-radius) var(--ogm-component-group-inner-radius)
-    var(--ogm-component-row-radius) var(--ogm-component-row-radius);
+/* The page is the ground itself: no app inset around it, so safe areas are kept here. */
+.app-chrome:has(.settings-glass) {
+  padding: 0;
+}
+.app-chrome main:has(.settings-glass) {
+  width: 100%;
+}
+.settings-glass {
+  padding: calc(var(--safe-t) + 80px) max(14px, var(--safe-r)) max(18px, var(--safe-b)) max(14px, var(--safe-l));
+}
+/* Rows that are links keep the row's ink, not the kit's link colour. */
+.settings-glass .settings-row {
+  color: var(--ogm-ink-ink);
 }
 .settings-glass .icon {
   display: block;
@@ -184,10 +227,4 @@
   display: block;
   width: 100%;
   height: 100%;
-}
-.settings-resource-link .ogm-unknown .ogm-meter-heading {
-  flex-wrap: wrap;
-}
-.settings-resource-link .ogm-unknown .ogm-meter-heading > strong {
-  font: var(--ogm-component-meter-detail-font);
 }

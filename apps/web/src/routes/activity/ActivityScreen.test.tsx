@@ -72,6 +72,7 @@ vi.mock('../../features/worker-builds/TicketConversation', () => ({
   ),
 }));
 vi.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({ refetchQueries: vi.fn() }),
   useQueries: ({ queries }: { queries: Array<{ queryKey: string[] }> }) => {
     if (queries.some((query) => query.queryKey[0] === 'activity-ticket-detail')) state.detailCount = queries.length;
     return queries.map((query) =>
@@ -177,10 +178,9 @@ describe('Activity', () => {
     expect(screen.getByText('own ticket')).toBeInTheDocument();
     state.reviewGames = true;
   });
-  it('shows worker media and does not count cancelled tickets as done', () => {
+  it('keeps a cancelled ticket in history without calling it done', () => {
     state.capability = 'creator';
     state.admin = false;
-    state.workerMedia = true;
     state.cancelled = true;
     state.workCount = 0;
     render(
@@ -188,13 +188,38 @@ describe('Activity', () => {
         <ActivityScreen />
       </MemoryRouter>,
     );
-    expect(screen.getAllByRole('img')[0]).toHaveAttribute('src', `/blobs/sha256/${'a'.repeat(64)}`);
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
-    expect(screen.queryByText('No activity yet.')).not.toBeInTheDocument();
-    expect(screen.getByText(/0 done/)).toBeInTheDocument();
-    state.workerMedia = false;
+    expect(screen.queryByText('Done')).not.toBeInTheDocument();
     state.cancelled = false;
     state.workCount = 1;
+  });
+  // Zero workers is said once: not also "no activity", "0 done" and "unavailable".
+  it('says nothing is running in one line when there is no work', () => {
+    state.capability = 'creator';
+    state.admin = false;
+    state.workCount = 0;
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Nothing running')).toBeInTheDocument();
+    expect(screen.queryByText(/0 done|no activity|unavailable/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    state.workCount = 1;
+  });
+  it('puts a game’s captures inside its card', () => {
+    state.capability = 'creator';
+    state.admin = false;
+    state.workerMedia = true;
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    const card = screen.getByRole('region', { name: 'Own' });
+    expect(card.querySelector('figure img')).toHaveAttribute('src', `/blobs/sha256/${'a'.repeat(64)}`);
+    state.workerMedia = false;
   });
   it('opens another creator’s on-demand conversation for an administrator', () => {
     state.capability = 'creator';
