@@ -150,7 +150,7 @@ describe('admin members, games and mail', () => {
   });
 
   it('delists a member game from the picker; an admin may still edit it', async () => {
-    const { app, call, deps } = await seededApp();
+    const { app, call } = await seededApp();
     expect((await call(X.admin, 'POST', `/games/${X.game}/delist`)).status).toBe(200);
     const picker = (await (await app.request('/api/v1/games', { headers: asUser(X.player.userId) })).json()) as {
       games: { id: string }[];
