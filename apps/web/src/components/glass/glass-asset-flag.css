@@ -1,10 +1,23 @@
 /* Ported from CatFlag.html and catalogue.css. */
+.ogm-asset-flag-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(15, 14, 22, 0.5);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
 .ogm-asset-flag {
-  position: absolute;
+  z-index: 41;
+  position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
-  top: 400px;
+  /* The artboard's sheet: 444px tall on a 844px phone, never over the header in landscape. */
+  top: max(72px, calc(100dvh - 444px));
+  max-width: 560px;
+  margin-inline: auto;
+  box-sizing: border-box;
   border: 1px solid;
   border-color: rgba(255, 255, 255, 0.3) rgba(0, 0, 0, 0.42);
   border-radius: 28px 28px 0 0;
@@ -158,10 +171,27 @@
 .ogm-asset-flag-attach {
   background: rgba(242, 234, 214, 0.08);
 }
+.ogm-asset-flag-button[aria-pressed='true'] {
+  background: #74c8ed;
+  color: #0f1a22;
+}
 .ogm-asset-flag-send {
   background: #74c8ed;
   color: #0f1a22;
 }
 .ogm-asset-flag-send:disabled {
   opacity: 0.5;
+}
+.ogm-asset-flag-error {
+  position: fixed;
+  z-index: 42;
+  left: 14px;
+  right: 14px;
+  top: calc(max(72px, calc(100dvh - 444px)) - 40px);
+  margin: 0;
+  color: #f2ead6;
+  font:
+    700 14px/1.3 Nunito,
+    sans-serif;
+  text-align: center;
 }

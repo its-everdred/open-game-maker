@@ -6,7 +6,13 @@ type FlagGame = FlagImage & { id: string };
 type Props = {
   asset: FlagImage & { pack: string };
   games: FlagGame[];
+  note: string;
   pending?: boolean;
+  attached?: boolean;
+  dictating?: boolean;
+  /** Hides the dictate button where the browser cannot transcribe. */
+  canDictate?: boolean;
+  onNoteChange(note: string): void;
   onClose(): void;
   onAttach(): void;
   onDictate(): void;
@@ -32,9 +38,21 @@ function Icon({ children }: { children: React.ReactNode }) {
 }
 
 /** The catalogue's reusable useful-for-a-game sheet. Delivery is owned by the caller. */
-export function GlassAssetFlag({ asset, games, pending = false, onClose, onAttach, onDictate, onSend }: Props) {
+export function GlassAssetFlag({
+  asset,
+  games,
+  note,
+  pending = false,
+  attached = false,
+  dictating = false,
+  canDictate = true,
+  onNoteChange,
+  onClose,
+  onAttach,
+  onDictate,
+  onSend,
+}: Props) {
   const [selected, setSelected] = useState<string>();
-  const [note, setNote] = useState('');
   const game = games.find((item) => item.id === selected);
   return (
     <section className="ogm-asset-flag" aria-label="Useful for a game">
@@ -75,12 +93,13 @@ export function GlassAssetFlag({ asset, games, pending = false, onClose, onAttac
         ))}
       </div>
       <div className="ogm-asset-flag-composer">
-        <textarea aria-label="Note" value={note} onChange={(event) => setNote(event.target.value)} />
+        <textarea aria-label="Note" value={note} onChange={(event) => onNoteChange(event.target.value)} />
         <div className="ogm-asset-flag-actions">
           <button
             type="button"
             className="ogm-asset-flag-button ogm-asset-flag-attach"
             aria-label="Attach"
+            aria-pressed={attached}
             onClick={onAttach}
           >
             <Icon>
@@ -88,12 +107,20 @@ export function GlassAssetFlag({ asset, games, pending = false, onClose, onAttac
             </Icon>
           </button>
           <span />
-          <button type="button" className="ogm-asset-flag-button" aria-label="Dictate" onClick={onDictate}>
-            <Icon>
-              <rect x="9" y="3" width="6" height="11" rx="3" />
-              <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-            </Icon>
-          </button>
+          {canDictate && (
+            <button
+              type="button"
+              className="ogm-asset-flag-button"
+              aria-label="Dictate"
+              aria-pressed={dictating}
+              onClick={onDictate}
+            >
+              <Icon>
+                <rect x="9" y="3" width="6" height="11" rx="3" />
+                <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+              </Icon>
+            </button>
+          )}
           <button
             type="button"
             className="ogm-asset-flag-button ogm-asset-flag-send"

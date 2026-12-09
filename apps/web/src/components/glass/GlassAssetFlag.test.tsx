@@ -1,6 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { useState, type ComponentProps } from 'react';
 import { expect, it, vi } from 'vitest';
 import { GlassAssetFlag } from './GlassAssetFlag';
+
+type Props = Omit<ComponentProps<typeof GlassAssetFlag>, 'note' | 'onNoteChange'>;
+
+/** The host owns the note (dictation appends to it), so the tests hold it the same way. */
+function Hosted(props: Props) {
+  const [note, setNote] = useState('');
+  return <GlassAssetFlag {...props} note={note} onNoteChange={setNote} />;
+}
 
 it('selects a game and sends its note, while preventing an empty or duplicate submission', () => {
   const onSend = vi.fn();
@@ -16,14 +25,14 @@ it('selects a game and sends its note, while preventing an empty or duplicate su
     onAttach: vi.fn(),
     onDictate: vi.fn(),
   };
-  const { rerender } = render(<GlassAssetFlag {...props} />);
+  const { rerender } = render(<Hosted {...props} />);
   const send = screen.getByRole('button', { name: /send/i });
   expect(send).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Dusk Helm' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Heavy swing' } });
   fireEvent.click(screen.getByRole('button', { name: "Send to Dusk Helm's agent" }));
   expect(onSend).toHaveBeenCalledWith('dusk', 'Heavy swing');
-  rerender(<GlassAssetFlag {...props} pending />);
+  rerender(<Hosted {...props} pending />);
   expect(screen.getByRole('button', { name: "Send to Dusk Helm's agent" })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   expect(onClose).toHaveBeenCalledOnce();
@@ -33,7 +42,7 @@ it('forwards attachment and dictation actions to the host', () => {
   const onAttach = vi.fn();
   const onDictate = vi.fn();
   render(
-    <GlassAssetFlag
+    <Hosted
       asset={{ title: 'Sword attack', pack: 'Quaternius UAL', image: '/sword.png' }}
       games={[]}
       onSend={vi.fn()}
@@ -46,4 +55,19 @@ it('forwards attachment and dictation actions to the host', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Dictate' }));
   expect(onAttach).toHaveBeenCalledOnce();
   expect(onDictate).toHaveBeenCalledOnce();
+});
+
+it('hides dictation where the browser cannot transcribe', () => {
+  render(
+    <Hosted
+      asset={{ title: 'Sword attack', pack: 'Quaternius UAL', image: '/sword.png' }}
+      games={[]}
+      canDictate={false}
+      onSend={vi.fn()}
+      onClose={vi.fn()}
+      onAttach={vi.fn()}
+      onDictate={vi.fn()}
+    />,
+  );
+  expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull();
 });
