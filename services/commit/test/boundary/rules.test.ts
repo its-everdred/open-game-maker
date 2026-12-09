@@ -336,7 +336,7 @@ describe('rights rule', () => {
     );
   });
 
-  it("allows a pack that forbids redistribution only in a private family game's lock in a private repo", () => {
+  it('allows a pack that forbids redistribution only in a private game in a private repo', () => {
     const snivel: LockEntry = {
       ...synty,
       id: 't1:pixel-frog-enemy-pack/snivel@1.0',
@@ -345,9 +345,12 @@ describe('rights rule', () => {
     };
     const files = [file('assets.lock.json')];
     const family = { ...lock([snivel]), audience: 'private' as const };
-    expect(evaluateTree(input({ draft: false, files, lockfile: family }))).toEqual({ allowed: true, reasons: [] });
+    /* A lock that names no audience is a private game too: the instance is family-only (#2193). */
+    for (const lockfile of [family, lock([snivel])]) {
+      expect(evaluateTree(input({ draft: false, files, lockfile }))).toEqual({ allowed: true, reasons: [] });
+    }
     for (const verdict of [
-      evaluateTree(input({ draft: false, files, lockfile: lock([snivel]) })),
+      evaluateTree(input({ draft: false, files, lockfile: { ...family, audience: 'public' as const } })),
       evaluateTree(input({ draft: false, visibility: 'public', files, lockfile: family })),
     ]) {
       expect(verdict.reasons).toContainEqual(

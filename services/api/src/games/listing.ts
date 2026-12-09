@@ -4,11 +4,18 @@ import { schema, type Db } from '@ogm/db';
 import { eq } from 'drizzle-orm';
 import { HttpError } from '../app/errors.js';
 
-/** Ids in `<dir>/assets.lock.json` whose pack forbids redistribution; none when there is no lock. */
+/* Every manifest `gm publish` stages. */
+const MANIFESTS = ['assets.lock.json', 'loading-assets.json', 'host-media/assets.lock.json'];
+
+/** Ids in `<dir>`'s asset manifests whose pack forbids redistribution; none when there is no manifest. */
 export function restrictedAssets(dir: string): string[] {
+  return MANIFESTS.flatMap((name) => restrictedIn(dir, name));
+}
+
+function restrictedIn(dir: string, name: string): string[] {
   let raw: string;
   try {
-    raw = readFileSync(join(dir, 'assets.lock.json'), 'utf8');
+    raw = readFileSync(join(dir, name), 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
@@ -17,7 +24,7 @@ export function restrictedAssets(dir: string): string[] {
   try {
     assets = (JSON.parse(raw) as { assets?: unknown } | null)?.assets;
   } catch {
-    throw new HttpError(409, 'assets_lock_unreadable', 'assets.lock.json is not valid JSON');
+    throw new HttpError(409, 'assets_lock_unreadable', `${name} is not valid JSON`);
   }
   return (
     Array.isArray(assets) ? (assets as Array<{ id?: unknown; rights?: { redistribution?: unknown } } | null>) : []

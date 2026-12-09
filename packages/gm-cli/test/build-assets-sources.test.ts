@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import AdmZip from 'adm-zip';
 import sharp from 'sharp';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
@@ -113,18 +114,18 @@ describe('gm build assets sources', () => {
     expect(Object.keys((JSON.parse(manifest(cwd)) as { assets: object }).assets).sort()).toEqual([SHEET, DOOR].sort());
   });
 
-  /* #2141: a private family game builds a sprite whose pack forbids redistribution; any other game refuses it by id. */
-  it('builds an asset whose pack forbids redistribution only for a private family game', async () => {
+  /* #2141: a private family game builds a sprite whose pack forbids redistribution; a public one refuses it by id. */
+  it('builds an asset whose pack forbids redistribution only for a private game', async () => {
     const blobs = tempDir('gm-build-blobs-');
     const cwd = tempDir('gm-build-family-');
     writeFileSync(
       join(cwd, 'assets.lock.json'),
-      `${JSON.stringify({ version: 1, family: 'chunky-low-poly', pov: 'iso', assets: [] })}\n`,
+      `${JSON.stringify({ version: 1, family: 'chunky-low-poly', pov: 'iso', audience: 'public', assets: [] })}\n`,
     );
     await addBlobEntry(cwd, blobs, 'none');
     const refused = await gm(['build', 'assets', '--no-cache'], { cwd, env: { OGM_BLOB_ROOT: blobs } });
     expect(refused.code).not.toBe(0);
-    expect(refused.err.join('\n')).toContain(`${DOOR}: redistribution none is allowed only in a private game's lock`);
+    expect(refused.err.join('\n')).toContain(`${DOOR}: redistribution none cannot enter a public game's lock`);
 
     const path = join(cwd, 'assets.lock.json');
     writeFileSync(
@@ -134,6 +135,41 @@ describe('gm build assets sources', () => {
     const built = await gm(['build', 'assets', '--no-cache'], { cwd, env: { OGM_BLOB_ROOT: blobs } });
     expect(built.code).toBe(0);
     expect(Object.keys((JSON.parse(manifest(cwd)) as { assets: object }).assets)).toEqual([DOOR]);
+  });
+
+  /* #2193: "16-bit victory" was refused for Goblin Cellar, whose lock names no audience. Usable, never exportable. */
+  it('uses and builds an owned no-redistribution card that export still leaves out', async () => {
+    const root = await libraryWithSheet();
+    const path = join(root, 'packs/kenney-mini-dungeon/collection.card.json');
+    const collection = JSON.parse(readFileSync(path, 'utf8')) as {
+      rights: { audience: string; redistribution: string; basis: Array<{ audience: string; redistribution: string }> };
+    };
+    for (const grant of [collection.rights, ...collection.rights.basis]) {
+      grant.audience = 'private';
+      grant.redistribution = 'none';
+    }
+    writeFileSync(path, JSON.stringify(collection));
+    rmSync(join(root, 'index'), { recursive: true, force: true });
+    const cwd = tempDir('gm-build-owned-');
+    const env = { OGM_ASSETS_ROOT: root };
+
+    await useSheet(cwd, root);
+    const lock = JSON.parse(readFileSync(join(cwd, 'assets.lock.json'), 'utf8')) as AssetsLock;
+    expect(lock.audience).toBeUndefined();
+    expect(lock.assets[0]).toMatchObject({
+      license: 'CC0-1.0',
+      rights: { audience: 'private', redistribution: 'none' },
+      source: 'library',
+    });
+    expect((await gm(['build', 'assets', '--no-cache'], { cwd, env })).code).toBe(0);
+    expect(Object.keys((JSON.parse(manifest(cwd)) as { assets: object }).assets)).toEqual([SHEET]);
+
+    const exported = await gm(['assets', 'export', '--used', '--out', 'out.zip'], { cwd, env });
+    expect(exported.err.join('\n')).toContain(`left out ${SHEET} (redistribution is none)`);
+    const names = new AdmZip(join(cwd, 'out.zip')).getEntries().map((entry) => entry.entryName);
+    expect(names.some((name) => name.endsWith('character-sheet.png'))).toBe(false);
+    const vendored = await gm(['assets', 'vendor', SHEET], { cwd, env });
+    expect(vendored.code).not.toBe(0);
   });
 
   it('fails only the asset whose library file is missing, by id, with the command that restores it', async () => {

@@ -7,7 +7,7 @@ import { hidesHostPause, mountGameFrame, type GameFrameState } from './frame';
 
 afterEach(() => document.body.replaceChildren());
 
-function mount(onPauseRequest: (() => void) | null = vi.fn()) {
+function mount(onPauseRequest: (() => void) | null = vi.fn(), onRootRequest = vi.fn()) {
   const listeners = new Map<string, (payload: never) => void>();
   const stops = new Map<string, () => void>();
   const frame = {
@@ -32,6 +32,7 @@ function mount(onPauseRequest: (() => void) | null = vi.fn()) {
     buildId: 'build',
     mode: 'play',
     hostBack: true,
+    onRootRequest,
     design: { rev: 0, doc: {} as DesignDoc },
     create: (value) => {
       options = value;
@@ -47,7 +48,20 @@ function mount(onPauseRequest: (() => void) | null = vi.fn()) {
   const tell = (visible: boolean) => listeners.get('host.pause.visible')?.({ visible } as never);
   const tellBack = (enabled: boolean, label?: string) => listeners.get('host.back')?.({ enabled, label } as never);
   const requestPause = () => listeners.get('host.pause')?.({} as never);
-  return { controller, states, stops, tell, tellBack, frame, requestPause, onPauseRequest, options };
+  const requestRoot = () => listeners.get('host.root')?.({} as never);
+  return {
+    controller,
+    states,
+    stops,
+    tell,
+    tellBack,
+    frame,
+    requestPause,
+    onPauseRequest,
+    options,
+    requestRoot,
+    onRootRequest,
+  };
 }
 
 it('relays pause requests only while the frame is mounted', () => {
@@ -118,4 +132,13 @@ it('relays Back availability and sends the player action to the game', () => {
   expect(stops.get('host.back')).toHaveBeenCalledOnce();
   tellBack(true);
   expect(controller.state().back?.enabled).toBe(false);
+});
+
+it('relays a Back nobody handled only while the frame is mounted', () => {
+  const { controller, requestRoot, onRootRequest } = mount();
+  requestRoot();
+  expect(onRootRequest).toHaveBeenCalledOnce();
+  controller.dispose();
+  requestRoot();
+  expect(onRootRequest).toHaveBeenCalledOnce();
 });

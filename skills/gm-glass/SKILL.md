@@ -23,16 +23,27 @@ For web craft, load the [impeccable skill](../vendor/impeccable/impeccable/SKILL
 `layout`, `typeset`, `adapt`; gm-core sets its environment). The artboard and the creator's decisions win over its
 suggestions.
 
+## Library upkeep
+
+A PR that adds or changes a reusable app UI component (a shared control, card, sheet, list or overlay) builds it from
+`apps/web/src/components/glass/` and the tokens, adds or updates its row in `components.md` and its screen in
+`screens.md`, and writes `Executor: canvas <component>` in the workpad: workers have no canvas tool, so the Executor
+carries it to the canvas and the export. Building from an exported design is [gm-design-implement](../gm-design-implement/SKILL.md).
+
 ## Creator rules for app UI
 
 - One accent per context; chat is blue (preference `context-accent-colour`). It supersedes older artboards that show
   green or purple chat; show states by shape, icon or opacity.
-- Play view hides all chrome except the glass Menu orb top right, plus Back top left when the game enables it (core
-  #688). Never add chrome there; a game's HUD layout depends on those zones (gm-ui-hud).
-- Functional controls stay put (preference `preserve-functional-controls`).
+- Play view hides all chrome except the glass Menu orb top right, plus Back top left on every game screen but the title
+  and live play (core #688; preference `back-on-every-screen`). The game menu always has Leave game, an icon button. Never add chrome there; a game's HUD layout depends on those zones (gm-ui-hud).
+- Never hide, remove or move a functional control (menu, pause, back) as a visual fix without the creator's request or a
+  decision card (preference `preserve-functional-controls`).
 - On-screen game controls are the host overlay and always icons (preferences `controller-icons`, `controller-layer`).
 - No buttons, toggles, badges or accessible labels for AI-generated assets in app screens (preferences
   `ai-asset-controls`, `ai-asset-markers`, 2026-12-01); the metadata still records it.
+- Icons in circle buttons are always centred (Kevin, 2026-12-08), by construction: use `GlassOrb` (or a class listed in
+  `components/glass/circle-button.css`) with an SVG icon, never a text glyph or a per-icon nudge. Off-centre artwork is
+  fixed in its icon set; `vitest run e2e/icon-centring.test.ts` in `apps/web` fails past 1 px at 1x or 2x.
 - Icon buttons carry no visible label (words in `aria-label`); no taglines, captions or helper sentences.
 - Never stretch an image: the rule and its gate are in gm-ui-hud's image-distortion reference.
 - The edit page always shows the live playable game with the game-agent chat prominent and the one- and two-way voice

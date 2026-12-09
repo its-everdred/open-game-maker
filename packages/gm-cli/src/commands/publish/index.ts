@@ -26,14 +26,20 @@ import { checkPublishDist } from '../../dist-validation.js';
 import { CommandError, EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
 import { printJson } from '../../context.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
-import { inventoryCandidates } from '../../decision-inventory.js';
+import { inventoryCandidates, mergeInventory } from '../../decision-inventory.js';
 import { scanReferences, unlisted } from '../../references.js';
 import { saveMain, scanMain } from '../../used-in.js';
 import { mergePrototypeReviews, parsePrototypeReview } from '../../prototype-review.js';
 import { isTestPath } from '../../pr-review-check.js';
 import { publishSandboxEnv, writePublishSandbox } from '../../publish-sandbox.js';
 import { publishBuildHash } from '../../publish-build-hash.js';
-import { legacyBlobGrants, readPublishLock, stagePublishAssets, stagingError } from '../../publish-assets.js';
+import {
+  legacyBlobGrants,
+  readPublishInventory,
+  readPublishLock,
+  stagePublishAssets,
+  stagingError,
+} from '../../publish-assets.js';
 import { safePublishTestScript } from '../../publish-test-script.js';
 import { publishSparsePaths } from '../../publish-worktree.js';
 
@@ -454,10 +460,10 @@ export const command: GmCommand = {
           .replace(/\/\/[^/@]*@/, '//') || realpathSync(checkout);
       const usedIn =
         assetsRoot && typeof flags.sha !== 'string' ? await scanMain(work, commit, repoSource, ctx.err) : null;
-      const inventoryPath = inventoryCandidates(facts.slug).find(
+      const inventoryPaths = inventoryCandidates(facts.slug).filter(
         (path) => git(['cat-file', '-e', `${commit}:${path}`]).ok,
       );
-      if (!inventoryPath)
+      if (!inventoryPaths.length)
         say(`review gate: no decision inventory for ${facts.slug}; prototype review is not configured`);
       // The game's own build script is its production build; a script that already names a base or a mode keeps it.
       // The base stays relative because the games host serves every build under /g/<gameId>/<buildId>/.
@@ -494,7 +500,8 @@ export const command: GmCommand = {
       try {
         const lock = await readPublishLock(game);
         listed = lock?.assets.map((entry) => entry.id) ?? [];
-        restricted = (lock?.assets ?? [])
+        /* Host media and loading art ship too, from their own manifests. */
+        restricted = ((await readPublishInventory(game))?.assets ?? [])
           .filter((entry) => entry.rights.redistribution === 'none')
           .map((entry) => entry.id);
       } catch (error) {
@@ -942,12 +949,14 @@ export const command: GmCommand = {
             const prs = missingReviewPrs.length ? missingReviewPrs.join(', ') : 'one or more merged PRs';
             publishAttention ||= `${prs} lack a ## Prototype review section; a fallback review is needed.`;
           }
-          const inventory =
-            base && inventoryPath ? git(['show', `${commit}:${inventoryPath}`]) : { ok: false, out: '' };
+          const inventories = base ? inventoryPaths.map((path) => git(['show', `${commit}:${path}`])) : [];
           let decisionIds: string[] = [];
-          if (inventory.ok) {
+          if (inventories.length && inventories.every((inventory) => inventory.ok)) {
             try {
-              const entries = JSON.parse(inventory.out) as { id: string; status: string }[];
+              const [own, shared] = inventories.map(
+                (inventory) => JSON.parse(inventory.out) as { id: string; status: string }[],
+              );
+              const entries = mergeInventory(own!, shared ?? []);
               const statuses = new Map(entries.map((entry) => [entry.id, entry.status]));
               const candidates = review.decisionIds
                 .filter((id) => /^[a-z0-9][a-z0-9_-]{0,63}$/u.test(id))

@@ -25,8 +25,8 @@ cannot see. Add each new verdict there as a label; never re-ask a slot his game 
 
 - Search by kind and situation: `gm assets search --kind audio/music --mood tense --genre chiptune`, effects with
   words (`gm assets search impact wood --kind audio`). Prefer a row whose `search_notes` already says what you need.
-- Read the card with `gm assets info <id>` before you use it: rights (a private-audience or no-redistribution card
-  cannot ship), `tempo_bpm`, `meter`, `key`, `loop_points`, `loopable`, `peak_dbfs` and `cuts` (a `stinger` or `loop`
+- Read the card with `gm assets info <id>` before you use it: rights (an owned private-audience or no-redistribution card ships in a
+  private game, [owned assets](https://github.com/its-everdred/open-game-maker/blob/main/preferences/owned-assets-private-use.json); never raise a licence card for it), `tempo_bpm`, `meter`, `key`, `loop_points`, `loopable`, `peak_dbfs` and `cuts` (a `stinger` or `loop`
   cut of the same piece). Then `gm assets use <id>`; `gm assets unused` finds leftovers.
 - Generated cues: ZzFX for small UI, pickup, movement and impact sounds (section 4); `song.json` for music as data.
   Voices and announcer lines: `gm-voiceover`. Music the library lacks: ask the Executor (Pixabay intake is a host

@@ -46,14 +46,13 @@ it('freezes design and live animations on one clock and hides the whole design h
     const whole = { x: 0, y: 0, w: 390, h: 844 };
     for (const ms of [0, 250]) {
       const clock = { time: Date.parse('2026-12-06T12:00:00Z'), ms };
-      const mock = await captureDesign(browser, design.url, 390, 844, true, clock);
+      const mock = await captureDesign(browser, design.url, 390, 844, clock);
       const live = await captureLive(
         browser,
         shell.url,
         390,
         844,
         'idle',
-        undefined,
         undefined,
         undefined,
         undefined,
@@ -69,8 +68,7 @@ it('freezes design and live animations on one clock and hides the whole design h
       });
     }
     /* Frame 0 and frame 2 differ, so the comparison above would catch a phase mismatch. */
-    const at = async (ms: number) =>
-      image((await captureDesign(browser!, design.url, 390, 844, true, { time: 0, ms })).game);
+    const at = async (ms: number) => image((await captureDesign(browser!, design.url, 390, 844, { time: 0, ms })).game);
     expect(parityImage(await at(0), await at(250), whole).pass).toBe(false);
   } finally {
     await browser?.close();

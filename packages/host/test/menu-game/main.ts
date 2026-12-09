@@ -60,7 +60,7 @@ const game: GameModule<Record<string, never>, Record<string, never>> = {
 window.__started = false;
 await boot(game, { hostOrigin: 'http://127.0.0.1:4173' });
 const title = document.querySelector<HTMLElement>('#title')!;
-const menu = createMenu({ root: title });
+const menu = createMenu({ root: title, rootScreen: true });
 title.querySelector('#play')!.addEventListener('click', () => {
   window.__started = true;
   menu.dispose();

@@ -15,7 +15,7 @@ const duo = (fill: string, body: string) =>
     `<path d="${fill}" opacity="0.2"/><g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">${body}</g>`,
   );
 
-export const ICONS: Record<string, string> = {
+const artwork: Record<string, string> = {
   'ng-shooter': newGame(
     '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
   ),
@@ -331,6 +331,7 @@ export const ICONS: Record<string, string> = {
     '<path d="M216 216H96L44 164a16 16 0 0 1 0-22.6L141.4 44a16 16 0 0 1 22.6 0L212 92a16 16 0 0 1 0 22.6L112 216"/><path d="m92 96 68 68"/>',
   ),
   layers: line('<path d="m32 176 96 56 96-56"/><path d="m32 128 96 56 96-56"/><path d="m32 80 96 56 96-56-96-56Z"/>'),
+  arrowLeft: line('<path d="M208 128H48M104 72l-56 56 56 56"/>'),
   eye: line(
     '<path d="M128 56C48 56 16 128 16 128s32 72 112 72 112-72 112-72-32-72-112-72Z"/><circle cx="128" cy="128" r="40"/>',
   ),
@@ -338,3 +339,84 @@ export const ICONS: Record<string, string> = {
     '<path d="M128 56C48 56 16 128 16 128s32 72 112 72 112-72 112-72-32-72-112-72Z"/><circle cx="128" cy="128" r="40"/><path d="M40 40l176 176"/>',
   ),
 };
+
+/* Where a drawing's bounds miss the middle of its 256 grid, by how much; the viewBox moves to meet it, so every icon
+   centres in a circle button with no per-screen nudge. e2e/icon-centring.test.ts fails on a new off-centre drawing. */
+const CENTRE: Record<string, [number, number]> = {
+  'ng-racing': [-11, 5],
+  'ng-platformer': [0, -5],
+  'ng-rhythm': [-5, 0],
+  edit: [-8, 8],
+  credits: [0, 20],
+  signOut: [-4, 0],
+  versions: [0, -4],
+  publish: [0, -8],
+  rollback: [2, 23],
+  play: [16, 0],
+  replay: [-2, 23],
+  rpg: [-4, 4],
+  platformer: [-4, 4],
+  craft: [12, -4],
+  puzzle: [-12, -8],
+  battle: [0, 4],
+  strategy: [8, 0],
+  racing: [8, 4],
+  rhythm: [-12, -4],
+  sim: [0, -4],
+  retro: [0, -8],
+  future: [-4, 4],
+  cool: [0, -4],
+  cute: [0, 8],
+  creepy: [0, -4],
+  cozy: [8, -8],
+  epic: [0, -12],
+  sketch: [4, -4],
+  retro3d: [0, -12],
+  lowpoly: [-4, 0],
+  dungeon: [4, -4],
+  city: [0, -8],
+  desert: [0, -8],
+  castle: [0, 4],
+  farm: [0, -16],
+  haunted: [0, -4],
+  solo: [0, -4],
+  party: [0, 8],
+  bots: [0, -12],
+  other: [4, -4],
+  pencil: [4, -4],
+  mic: [0, 4],
+  soundOn: [4, 0],
+  soundOff: [4, 0],
+  paperclip: [-4, 0],
+  decisions: [0, 4],
+  chat: [0, 4],
+  caretLeft: [-8, 0],
+  caretRight: [8, 0],
+  thumbsUp: [0, -12],
+  thumbsDown: [0, 12],
+  link: [-3, 7],
+  agent: [0, -4],
+  cloud: [11, -4],
+  rain: [5, -6],
+  leaf: [8, -8],
+  search: [5, 5],
+  ground: [0, -5],
+  fence: [0, 5],
+  roof: [0, 5],
+  chest: [0, 5],
+  sparkle: [5, -11],
+  undo: [-4, -8],
+  redo: [4, -8],
+  check: [0, 4],
+  rotate: [11, -1],
+  trash: [0, -8],
+  pointer: [8, 0],
+  brush: [0, -4],
+};
+
+export const ICONS: Record<string, string> = Object.fromEntries(
+  Object.entries(artwork).map(([name, icon]) => {
+    const [x, y] = CENTRE[name] ?? [0, 0];
+    return [name, icon.replace('viewBox="0 0 256 256"', `viewBox="${x} ${y} 256 256"`)];
+  }),
+);

@@ -32,7 +32,7 @@ export interface GateScreen {
 export type ParityVerdict =
   | { kind: 'skip' }
   | { kind: 'pass'; sheets: string[] }
-  | { kind: 'refuse'; reason: string }
+  | { kind: 'advise'; reason: string; sheets?: string[] }
   | { kind: 'design'; screen: GateScreen };
 
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined);
@@ -88,19 +88,20 @@ function deltas(report: ParityReport): string {
 }
 
 /**
- * Decide whether a game UI round may become a card. Only a round with an approved mock or design source is gated
- * (Kevin 2026-12-05); every other card passes untouched without reading anything.
+ * Judge a game UI round's parity report. Only a round with an approved mock or design source is read
+ * (Kevin 2026-12-05); every other card passes untouched without reading anything. A report never holds a card back
+ * (Kevin 2026-12-08, "Advise only"); only a screen with no design source goes back for the design pass.
  */
 export function parityVerdict(input: Parameters<typeof verdict>[0]): ParityVerdict {
   let result: ParityVerdict;
   try {
     result = verdict(input);
   } catch {
-    // A worker-written report with the wrong shape refuses its own card instead of aborting the page build.
-    result = { kind: 'refuse', reason: 'parity report is incomplete' };
+    // A worker-written report with the wrong shape is advice about its own card, never an aborted page build.
+    result = { kind: 'advise', reason: 'parity report is incomplete' };
   }
-  if (result.kind !== 'refuse') return result;
-  return { kind: 'refuse', reason: result.reason.replace(/\p{Cc}+/gu, ' ').slice(0, 600) };
+  if (result.kind !== 'advise') return result;
+  return { ...result, reason: result.reason.replace(/\p{Cc}+/gu, ' ').slice(0, 600) };
 }
 
 const passed = (frame: Frame) =>
@@ -140,27 +141,29 @@ function verdict(input: {
   }
   const owned = ticketScreens(input.screens(), input.ticket);
   if (!input.reportPath && !(design && approved) && !owned.length) return { kind: 'skip' };
-  if (!input.reportPath && owned.length && !owned.some((screen) => screen.source))
-    return { kind: 'design', screen: owned[0]! };
-  if (!report) return { kind: 'refuse', reason: unreadable ?? 'no parity report' };
+  /* Only a passing report may card a screen the checkout records no design source for; anything less holds it. */
+  const sourceless = owned.length && !owned.some((screen) => screen.source) ? owned[0] : undefined;
+  const advise = (reason: string, sheets?: string[]): ParityVerdict =>
+    sourceless ? { kind: 'design', screen: sourceless } : { kind: 'advise', reason, ...(sheets ? { sheets } : {}) };
+  if (!report) return advise(unreadable ?? 'no parity report');
   if (owned.length && !owned.some((screen) => screen.game === report.game && screen.name === report.screen))
-    return { kind: 'refuse', reason: `parity report is for ${report.game}/${report.screen}, not this ticket's screen` };
+    return advise(`parity report is for ${report.game}/${report.screen}, not this ticket's screen`);
   if (report.version !== 1 || !Array.isArray(report.frames) || !report.frames.length)
-    return { kind: 'refuse', reason: 'parity report is incomplete' };
-  if (!report.build) return { kind: 'refuse', reason: 'parity report is not for a published build' };
+    return advise('parity report is incomplete');
+  if (!report.build) return advise('parity report is not for a published build');
   const playBuild = input.play ? new URL(input.play).searchParams.get('build') : null;
   if (playBuild && playBuild !== report.build)
-    return { kind: 'refuse', reason: `parity report is for build ${report.build}, the round plays ${playBuild}` };
+    return advise(`parity report is for build ${report.build}, the round plays ${playBuild}`);
+  const sheets = report.frames.flatMap((frame) =>
+    frame.sheet ? [join(dirname(realpathSync(input.reportPath!)), frame.sheet)] : [],
+  );
   if (
     report.pass !== true ||
     report.buildVerified !== true ||
     (report.errors?.length ?? 0) > 0 ||
     !report.frames.every(passed)
   )
-    return { kind: 'refuse', reason: deltas(report) };
-  const sheets = report.frames.flatMap((frame) =>
-    frame.sheet ? [join(dirname(realpathSync(input.reportPath!)), frame.sheet)] : [],
-  );
-  if (sheets.length !== report.frames.length) return { kind: 'refuse', reason: 'parity sheet is missing' };
+    return advise(deltas(report), sheets);
+  if (sheets.length !== report.frames.length) return advise('parity sheet is missing');
   return { kind: 'pass', sheets };
 }

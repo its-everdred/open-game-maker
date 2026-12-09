@@ -644,8 +644,8 @@ export const command: GmCommand = {
           ? { path, status: 'pass', detail: 'current design parity passed' }
           : {
               path,
-              status: 'fail',
-              detail: `missing, stale or failing design parity for "${screen.name}"; run gm design parity`,
+              status: 'warning',
+              detail: `missing, stale or failing design parity for "${screen.name}" (advisory); run gm design parity`,
             },
       );
     }

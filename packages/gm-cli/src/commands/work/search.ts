@@ -1,10 +1,10 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { loadIndex, search, searchCatalogue } from '@ogm/asset-cards';
 
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
-import { inventoryFile } from '../../decision-inventory.js';
+import { inventoryRecords } from '../../decision-inventory.js';
 import { workspaceRoot } from '../../outbox.js';
 import { readPreferences, validatePreferences, type Preference } from '../../preferences.js';
 import { terms } from '../../related-work.js';
@@ -51,18 +51,9 @@ function readDecisions(root: string, words: Set<string>): unknown[] {
   }
   const found: unknown[] = [];
   for (const slug of slugs) {
-    const path = inventoryFile(root, slug);
-    if (!existsSync(path)) continue;
-    let data: unknown;
-    try {
-      data = JSON.parse(readFileSync(path, 'utf8'));
-    } catch {
-      throw new CommandError(`invalid decision inventory: ${path}`);
-    }
-    if (!Array.isArray(data)) throw new CommandError(`decision inventory is not an array: ${path}`);
-    for (const decision of data) {
+    for (const { entry: decision, path } of inventoryRecords(root, slug)) {
       const text = JSON.stringify(decision).toLowerCase();
-      if ([...words].some((word) => text.includes(word))) found.push({ path, decision });
+      if ([...words].some((word) => text.includes(word))) found.push({ path: join(root, path), decision });
     }
   }
   return found;

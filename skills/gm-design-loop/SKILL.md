@@ -89,8 +89,8 @@ Kevin 2026-12-05: "prototype is still often far uglier than mocks" (Blobs versus
 - Every round's first media is one sheet at 390x844: approved mock (if any) | design render | live WebKit capture of the
   published build, scored live vs design by `gm design parity --game <slug> --screen <id> --build <id>`. Fix every visible
   difference before the round; a round without the sheet is incomplete. Raise it with
-  `gm command request --parity <parity.json>`: the review page holds back a round on a mocked screen without a passing
-  report and sends you the deltas.
+  `gm command request --parity <parity.json>`: parity advises and never blocks a merge or a round; the card shows any
+  measured differences.
 
 ## Building motion (any step)
 - Attacks, hits and reactions: `gm-combat` ("Animation and timing").

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# og-design-parity.sh (core #2064): an off-design PR to a designed screen fails og-local-ci; Kevin's ship-as-is pick
-# waives it; and, per Kevin 2026-12-05 ("make sure these new gates don't slow down or block unrelated tickets, only
+# og-design-parity.sh (core #2064): an off-design PR to a designed screen is reported but never fails og-local-ci
+# (Kevin 2026-12-08, "Advise only", core #2154); and, per Kevin 2026-12-05 ("make sure these new gates don't slow down or block unrelated tickets, only
 # prototypes that have mocks already"), a PR to a game with no design source runs nothing at all.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -10,7 +10,7 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/design-parity.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 gate="$root/ops/patches/og-design-parity.sh"
 W=$tmp/tree calls=$tmp/calls
-mkdir -p "$W/games/blobs/review" "$W/games/blobs/dist" "$W/games/dusk/review" "$tmp/gm/commands/design" "$tmp/bin"
+mkdir -p "$W/games/blobs/review" "$W/games/blobs/dist" "$W/games/dusk/review" "$tmp/gm/commands/design"
 printf '{"screens":{"title":{"target":"review/t.png"}}}\n' > "$W/games/dusk/review/decisions.json"
 printf '{"screens":{"versus-play":{"target":"review/v.png","source":"design/v/index.html"}}}\n' > "$W/games/blobs/review/decisions.json"
 touch "$tmp/gm/commands/design/changed.js" "$tmp/gm/commands/design/parity.js"
@@ -21,8 +21,7 @@ fs.appendFileSync(process.env.CALLS, process.argv.slice(2).join(' ') + '\n');
 if (process.argv[3] === 'changed') process.stdout.write(process.env.STUB_SCREENS);
 process.exit(process.argv[3] === 'parity' ? Number(process.env.STUB_PARITY) : 0);
 EOF
-printf '#!/usr/bin/env bash\necho "Closes #12"\n' > "$tmp/bin/gh"; chmod +x "$tmp/bin/gh"
-export OG_DESIGN_GM=$tmp/gm/index.js OGM_DESIGN_OVERRIDES=$tmp/overrides.jsonl CALLS=$calls OG_DESIGN_GH=$tmp/bin/gh
+export OG_DESIGN_GM=$tmp/gm/index.js CALLS=$calls
 run() { : > "$calls"; set +e; STUB_SCREENS=$1 STUB_PARITY=$2 bash "$gate" "$W" base 99 "${@:3}" > "$tmp/out" 2>&1; status=$?; set -e; }
 
 # A UI PR to a game whose screens have no design source passes without a single gm call.
@@ -33,23 +32,15 @@ assert_eq 0 "$status"; assert_eq "" "$(cat "$calls")" "docs-only PR must run not
 # A designed game whose PR touches no designed screen runs only the cheap scope check.
 run '' 1 blobs dusk
 assert_eq 0 "$status"; assert_eq "design changed base" "$(cat "$calls")"
-# Touching the designed screen runs parity; on-design passes, off-design fails.
+# Touching the designed screen runs parity; on-design passes quietly, off-design is reported and still passes.
 run 'blobs versus-play' 0 blobs
 assert_eq 0 "$status" "on-design PR must pass"
 assert_eq $'design changed base\ndesign parity --game blobs --screen versus-play --dist dist' "$(cat "$calls")"
 run 'blobs versus-play' 1 blobs
-assert_eq 1 "$status" "off-design PR must fail"; assert_grep '== blobs design-parity versus-play FAILED' "$tmp/out"
-# Only a recorded review-page pick for this PR's ticket waives the failure.
-printf '{"repo":"open-games","ticket":13}\n{"repo":"core","ticket":12}\n' > "$OGM_DESIGN_OVERRIDES"
-run 'blobs versus-play' 1 blobs
-assert_eq 1 "$status" "another ticket's pick must not waive"
-printf '{"repo":"open-games","ticket":12,"key":"k","at":1}\n' >> "$OGM_DESIGN_OVERRIDES"
-run 'blobs versus-play' 1 blobs
-assert_eq 0 "$status" "ship-as-is pick must waive"; assert_grep "waived by Kevin's ship-as-is pick on open-games#12" "$tmp/out"
-# A stack gm without the parity commands fails closed, but only for a designed game.
+assert_eq 0 "$status" "off-design PR must not be blocked"
+assert_grep '== blobs design-parity versus-play differs (advisory)' "$tmp/out"
+# A stack gm without the parity commands says so and does not block.
 rm "$tmp/gm/commands/design/parity.js"
 run 'blobs versus-play' 0 blobs
-assert_eq 1 "$status" "missing parity tool must fail closed"
-run '' 0 dusk
-assert_eq 0 "$status" "missing parity tool must not block a game without a design"
+assert_eq 0 "$status" "missing parity tool must not block"; assert_grep 'has no design parity' "$tmp/out"
 echo "design-parity: ok"

@@ -1,4 +1,4 @@
-/** Thresholds apply to navigation through the Blobs first playable frame, in milliseconds. */
+/** Thresholds apply to the game's own share: game frame navigation to its first playable frame, in milliseconds. */
 export const BLOBS_LOAD_BUDGET_MS = { cold: 8_000, warm: 2_000 } as const;
 
 export interface PhonePerformanceMeasurements {

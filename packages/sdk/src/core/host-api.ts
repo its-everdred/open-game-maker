@@ -1,5 +1,5 @@
 import type { ActionFrame, ActionValue, GmTestHooks, HostApi, PlayerSettings, Viewport } from '@ogm/contracts';
-import { controlGlyph, setMenuControlLayout } from '../menu/host-frames.js';
+import { controlGlyph, currentBackScreen, onBackScreen, setMenuControlLayout } from '../menu/host-frames.js';
 import { SeededRng } from './rng.js';
 
 export type SendEnvelope = (type: string, payload: unknown, replyTo?: string) => void;
@@ -18,6 +18,7 @@ export class SdkHostApi implements HostApi {
   private hooks: GmTestHooks | undefined;
   private readonly backListeners = new Set<() => void>();
   private backEnabled = false;
+  private backLabel: string | undefined;
   private readonly inputListeners = new Map<string, Set<(value: ActionValue) => void>>();
   private readonly settingsListeners = new Set<(settings: PlayerSettings) => void>();
   private readonly viewportListeners = new Set<(viewport: Viewport) => void>();
@@ -28,7 +29,30 @@ export class SdkHostApi implements HostApi {
     private readonly send: SendEnvelope,
     private readonly recordEvent: (kind: string, payload: unknown) => void,
     readonly rng: HostApi['rng'] = new SeededRng(),
-  ) {}
+  ) {
+    if (currentBackScreen()) this.sendBack();
+  }
+
+  private menuCovered = currentBackScreen() !== undefined;
+  private readonly stopBackScreen = onBackScreen(() => {
+    const covered = currentBackScreen() !== undefined;
+    if (covered === this.menuCovered) return;
+    this.menuCovered = covered;
+    /* A screen the game already enabled Back for has nothing new to tell the host. */
+    if (!this.backEnabled) this.sendBack();
+  });
+
+  private sendBack(): void {
+    const enabled = this.backEnabled || currentBackScreen() !== undefined;
+    this.send('host.back', {
+      enabled,
+      ...(this.backEnabled && this.backLabel ? { label: this.backLabel } : {}),
+    });
+  }
+
+  dispose(): void {
+    this.stopBackScreen();
+  }
 
   readonly haptics: HostApi['haptics'] = {
     pulse: (pattern) => {
@@ -85,7 +109,8 @@ export class SdkHostApi implements HostApi {
   readonly back: NonNullable<HostApi['back']> = {
     set: (options) => {
       this.backEnabled = options.enabled;
-      this.send('host.back', options);
+      this.backLabel = options.label;
+      this.sendBack();
     },
     on: (callback) => {
       this.backListeners.add(callback);
@@ -94,7 +119,12 @@ export class SdkHostApi implements HostApi {
   };
 
   dispatchBack(): void {
-    if (this.backEnabled) for (const listener of [...this.backListeners]) listener();
+    if (this.backEnabled && this.backListeners.size) for (const listener of [...this.backListeners]) listener();
+    else {
+      const screen = currentBackScreen();
+      if (screen?.onBack) screen.onBack();
+      else if (screen || this.backEnabled) this.send('host.root', {});
+    }
   }
 
   readonly test: HostApi['test'] = {

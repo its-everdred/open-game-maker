@@ -3,9 +3,9 @@ import type { TouchIcon } from './input.js';
 
 /* Line icons in the app's style (apps/web/src/icons.ts): a 256 grid, 16-unit round strokes, drawn in currentColor. */
 const line = (body: string) =>
-  `<svg viewBox="0 0 256 256" width="100%" height="100%" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">${body}</g></svg>`;
+  `<svg viewBox="0 0 256 256" width="100%" height="100%" aria-hidden="true" focusable="false" style="display:block"><g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">${body}</g></svg>`;
 
-export const TOUCH_ICON_SVG: Record<TouchIcon, string> = {
+const artwork: Record<TouchIcon, string> = {
   talk: line('<path d="M40 48h176v120H112l-48 40v-40H40Z"/><path d="M72 88h112M72 120h80"/>'),
   run: line(
     '<circle cx="160" cy="40" r="16"/><path d="m136 72-40 40 32 24-40 56M136 72l32 32 40 8M128 136l48 24 24 48"/>',
@@ -38,6 +38,25 @@ export const TOUCH_ICON_SVG: Record<TouchIcon, string> = {
   pause: line('<path d="M96 64v128M160 64v128"/>'),
   action: line('<circle cx="128" cy="128" r="48"/>'),
 };
+
+/* Where a drawing's bounds miss the middle of its 256 grid, by how much; the viewBox moves to meet it. */
+const CENTRE: Partial<Record<TouchIcon, [number, number]>> = {
+  run: [20, -12],
+  block: [0, 4],
+  roll: [-12, 0],
+  use: [-27, 4],
+  inventory: [0, -4],
+  jump: [0, 4],
+  'rotate-cw': [-2, 23],
+  'rotate-ccw': [2, 23],
+};
+
+export const TOUCH_ICON_SVG = Object.fromEntries(
+  Object.entries(artwork).map(([name, icon]) => {
+    const [x, y] = CENTRE[name as TouchIcon] ?? [0, 0];
+    return [name, icon.replace('viewBox="0 0 256 256"', `viewBox="${x} ${y} 256 256"`)];
+  }),
+) as Record<TouchIcon, string>;
 
 /** First match wins, so the narrower words (counter-clockwise, hard drop, heavy attack) come before the broader ones. */
 const BY_NAME: [RegExp, TouchIcon][] = [

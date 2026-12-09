@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   AnimationPreview,
   AudioPreview,
@@ -37,6 +37,7 @@ export function CatalogueDetailScreen({
   const [search] = useSearchParams();
   const rigId = search.get('rig') ?? '';
   const navigate = useNavigate();
+  const location = useLocation();
   const [compareAsset, setCompareAsset] = useState<string>();
   const comparing = compareAsset === assetId;
   const [audioChoice, setAudioChoice] = useState<{
@@ -228,7 +229,14 @@ export function CatalogueDetailScreen({
       }
       subtitle={kind === 'map' || comparing || audioKinds.has(kind) ? undefined : item.pack.title}
       overlay={kind === 'map'}
-      onBack={onBack ?? (() => navigate(`/all/catalogue${rigId ? `?rig=${encodeURIComponent(rigId)}` : ''}`))}
+      onBack={
+        onBack ??
+        (() =>
+          // Opened from a catalogue level: return to that level rather than the catalogue's top.
+          (location.state as { catalogue?: boolean } | null)?.catalogue
+            ? navigate(-1)
+            : navigate(`/all/catalogue${rigId ? `?rig=${encodeURIComponent(rigId)}` : ''}`))
+      }
     >
       {player}
     </CatalogueDetail>

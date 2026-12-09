@@ -202,3 +202,31 @@ it('shows the unchecked state without a Play button', async () => {
   expect(dom.window.document.querySelector('#unchecked a.play')).toBeNull();
   dom.window.close();
 });
+
+/* #2154: parity advises through the card's shared media, so every card layout has to draw it. */
+it.each(['multi', 'matrix'] as const)(
+  'draws shared sheets and their differences on a %s card',
+  async (mode) => {
+    const card: Card = {
+      key: mode,
+      repo: 'core',
+      ticket: 1,
+      decision: '',
+      title: 'Review',
+      at: '',
+      mode,
+      shared: [{ kind: 'img', src: 'm/sheet.png', meta: { kind: '390x844 scoreboard: off x14' } }],
+      options: [],
+      groups: [{ id: 'a', label: 'a', media: [], options: [{ id: 'yes', label: 'Yes', media: [] }] }],
+      rows: [{ label: 'a', cells: [{ id: 'b', label: 'b', media: [], orig: false }] }],
+    };
+    const dom = new JSDOM(renderPage(readFileSync(new URL('./page.html', import.meta.url), 'utf8'), [card]), {
+      runScripts: 'dangerously',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(dom.window.document.querySelector('img[src="m/sheet.png"]')).not.toBeNull();
+    expect(dom.window.document.body.textContent).toContain('390x844 scoreboard: off x14');
+    dom.window.close();
+  },
+  30000,
+);

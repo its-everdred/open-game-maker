@@ -1,0 +1,80 @@
+import { launch } from '@ogm/gm-verify';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+
+import { forgetAway, judgeScreens, menuHasLeaveGame, walkBackScreens } from '../src/qa-play-screens.js';
+
+/* A shell in miniature: Settings asks for the host Back, Online VS forgets it (Kevin's Blobs bug, #2180). */
+const game = `<button onclick="parent.screen_(true)">Settings</button><button onclick="parent.screen_(false)">Online VS</button>`;
+const shell = (
+  leave: string,
+) => `<button class="studio-menu-button" onclick="document.body.insertAdjacentHTML('beforeend', '${leave}')">Menu</button>
+<div class="game-frame"><iframe srcdoc='${game}'></iframe></div>
+<script>window.screen_ = (back) => { if (back) document.body.insertAdjacentHTML('afterbegin', '<button class="studio-back-button studio-menu-button">Back</button>'); };</script>`;
+
+let browser: Awaited<ReturnType<typeof launch>>;
+beforeAll(async () => {
+  browser = await launch();
+});
+afterAll(async () => {
+  await browser.close();
+});
+
+async function open(leave: string) {
+  const context = await browser.newContext({ hasTouch: true });
+  const page = await context.newPage();
+  const reload = () => page.setContent(shell(leave));
+  await reload();
+  return { page, reload };
+}
+
+it('fails the broken screen and a menu without Leave game, naming the screen, game and build', async () => {
+  const { page, reload } = await open('<button>Resume</button>');
+  const leaveGame = await menuHasLeaveGame(page, 2_000);
+  const screens = await walkBackScreens(
+    page,
+    [
+      { id: 'settings', tap: ['Settings'] },
+      { id: 'online-lobby', tap: ['Online VS'] },
+    ],
+    { reload, deadline: Date.now() + 300_000, timeoutMs: 30_000 },
+  );
+  expect(judgeScreens({ screens, leaveGame, target: 'game g_blobs, build b_1' })).toEqual({
+    failures: [
+      'screen "online-lobby" has no Back (game g_blobs, build b_1)',
+      'the game menu has no Leave game (game g_blobs, build b_1)',
+    ],
+    unchecked: [],
+  });
+});
+
+it('finds Leave game behind the menu button', async () => {
+  const { page } = await open('<button aria-label=&quot;Leave game&quot;>x</button>');
+  expect(await menuHasLeaveGame(page, 2_000)).toBe(true);
+});
+
+it('does not pass a screen it could not reach or had no time for', async () => {
+  const { page, reload } = await open('');
+  const missing = await walkBackScreens(page, [{ id: 'shop', tap: ['Shop'] }], {
+    reload,
+    deadline: Date.now() + 60_000,
+    timeoutMs: 1_000,
+  });
+  expect(judgeScreens({ screens: missing }).failures).toEqual(['screen "shop" was not reached: could not tap "Shop"']);
+  const late = await walkBackScreens(page, [{ id: 'shop', tap: ['Shop'] }], { reload, deadline: 0, timeoutMs: 1_000 });
+  expect(judgeScreens({ screens: late }).unchecked).toHaveLength(1);
+});
+
+it('a game that declares no screen is reported unchecked, not passed in silence', () => {
+  expect(judgeScreens({ screens: [] }).unchecked).toEqual([
+    'no screen between the title and play is declared, so Back was not checked',
+  ]);
+});
+
+it('drops only the held game before a reload, so the walk opens the title', () => {
+  const store: Record<string, string> = { 'ogm.away.g_blobs': '{}', 'ogm.settings': '{}' };
+  Object.defineProperty(store, 'removeItem', { value: (key: string) => delete store[key] });
+  vi.stubGlobal('sessionStorage', store);
+  forgetAway();
+  expect(Object.keys(store)).toEqual(['ogm.settings']);
+  vi.unstubAllGlobals();
+});

@@ -71,18 +71,7 @@ it('captures the design and the ready scenario in WebKit at the same viewport', 
     const mock = await captureDesign(browser, design.url, 390, 844);
     const early = await captureLive(browser, shell.url, 390, 844, 'arena');
     expect(early.parts.board).toBeUndefined();
-    const live = await captureLive(
-      browser,
-      shell.url,
-      390,
-      844,
-      'arena',
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      1500,
-    );
+    const live = await captureLive(browser, shell.url, 390, 844, 'arena', undefined, undefined, undefined, 1500);
     expect(mock.parts.board).toEqual({ x: 10, y: 20, w: 30, h: 40 });
     expect(mock.assetsVerified).toBe(true);
     expect(Object.keys(mock.assets)).toContain('/');

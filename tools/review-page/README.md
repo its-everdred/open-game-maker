@@ -73,14 +73,14 @@ media is added to a review card, or it is dropped when a choice card already sho
 ticket keep their own cards, and a blocked card never hides its round. A ticket still showing more than one open card
 is logged as `DUPLICATE-REVIEW <repo>#<ticket>: <keys>` and recorded in the state directory's `duplicate-reviews.json`.
 Game UI rounds (`role:ui`, or `role:design` with `design:approved`) on a screen with an approved mock or design
-source must carry a passing `gm design parity` report for the published build: a Command's `<!-- gm-parity:<path> -->`
+source can carry a `gm design parity` report for the published build: a Command's `<!-- gm-parity:<path> -->`
 marker (written by `gm command request --parity`) or a `Parity: <absolute-path>` line in trusted ticket text. A screen is
 the report's, or the one in the source checkout's `games/*/review/decisions.json` whose target or source sits in a
-`<ticket>/` folder. The report and its sheets must lie inside `mediaRoots`. A passing round shows the mock | design |
-live sheets first. A missing, failing or other-build report holds the card back and sends the measured deltas once
-through `decide`; a screen with a target but no design source is labelled `role:design` (dropping `design:approved`)
-and sent back for the design pass instead. Each refusal is appended once to the optional `attention` file. Other cards
-are untouched.
+`<ticket>/` folder. The report and its sheets must lie inside `mediaRoots`. The report advises and never holds a card
+back: the card shows the mock | design | live sheets first, with the measured differences under the first sheet when it
+is off its design. A missing or other-build report adds no sheet and is logged as `PARITY-ADVICE`. A screen with a
+target but no design source is still held, labelled `role:design` (dropping `design:approved`) and sent back for the
+design pass; that is appended once to the optional `attention` file. Other cards are untouched.
 Set each source's `trustedAuthors` to the GitHub logins allowed to contribute
 issue, workpad, and PR media. An omitted or empty list imports none of that
 repository's text media. For a key-only legacy relay ledger, `initialPicks`

@@ -21,6 +21,7 @@ import '../build-chat/chat.css';
 import '../build-chat/command-card.css';
 import '../build-chat/conversation-modal.css';
 import './executor-thread.css';
+import { Icon } from '../../components/Icon';
 
 // Ask and Answer: the creator's thread with the Executor, over whatever screen they are on. Sends carry where
 // they were; replies show their pictures, clips and sounds inline; open review Commands sit in the thread and open the
@@ -94,7 +95,7 @@ export function ExecutorThread({
       onClose={closeThread}
     >
       <button type="button" className="job-conversation-close" aria-label="Close" onClick={closeThread}>
-        <span aria-hidden="true">×</span>
+        <Icon name="close" />
       </button>
       <section className="build-chat-chat" aria-label="Executor">
         <div

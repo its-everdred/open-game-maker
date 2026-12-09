@@ -56,11 +56,12 @@ function sameRights(left: LockRights, right: LockRights): boolean {
 }
 
 /**
- * A family or invite-only game (lock audience private) in a private repository may build assets whose pack forbids
- * redistribution: its builds are served only behind login. The pack's own rights record stays as it is.
+ * The instance is family-only, so a game is private unless its lock says `audience: public` or its repository is
+ * public. A private game may build owned assets whose pack forbids redistribution (preference
+ * owned-assets-private-use): nothing is handed out. The pack's own rights record stays as it is.
  */
 export function privateGame(audience: 'private' | 'public' | undefined, visibility: 'public' | 'private' | undefined) {
-  return audience === 'private' && visibility !== 'public';
+  return audience !== 'public' && visibility !== 'public';
 }
 
 export function refusalsForUse(

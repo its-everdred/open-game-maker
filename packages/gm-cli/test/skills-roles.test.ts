@@ -84,6 +84,39 @@ describe('gm plan check', () => {
     expect(result.err.join('\n')).toContain('game blobs has no valid docs/blobs/decisions.json');
   });
 
+  it('knows a decision recorded only in the root file without demanding every root entry be listed (#2194)', async () => {
+    const base = tempDir('gm-plan-merged-');
+    execFileSync('git', ['init', '-q'], { cwd: base });
+    mkdirSync(join(base, 'docs', 'blobs'), { recursive: true });
+    mkdirSync(join(base, 'games', 'blobs', 'docs'), { recursive: true });
+    const entry = (id: string) => ({
+      id,
+      area: 'look',
+      question: `${id}?`,
+      why: 'Sets the board.',
+      options: [{ label: 'Approve', media: 'review/board.png' }],
+      recommendation: 'Approve',
+      sources: ['#2194'],
+      ticket: null,
+      status: 'answered',
+      answer: 'Approve',
+      answered_at: '2026-12-06',
+    });
+    writeFileSync(join(base, 'games', 'blobs', 'docs', 'decisions.json'), '[]');
+    writeFileSync(
+      join(base, 'docs', 'blobs', 'decisions.json'),
+      JSON.stringify([entry('look-versus-design'), entry('look-old')]),
+    );
+    writeFileSync(
+      join(base, 'issues.json'),
+      JSON.stringify([
+        { number: 20, body: '## Creator decisions\n- look-versus-design\n', labels: ['game:blobs', 'role:qa'] },
+      ]),
+    );
+    const result = await gm(['plan', 'check', '--tickets', 'issues.json', '--game', 'blobs', '--json'], { cwd: base });
+    expect(JSON.parse(result.out[0]!).inventoryProblems).toEqual([]);
+  });
+
   it('rejects malformed inventories and incomplete decision links in game tickets', async () => {
     const base = tempDir('gm-plan-inventory-');
     execFileSync('git', ['init', '-q'], { cwd: base });

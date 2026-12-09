@@ -278,7 +278,7 @@ describe('PlatformHud', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave game' }));
 
     expect(onLeave).toHaveBeenCalledOnce();
   });

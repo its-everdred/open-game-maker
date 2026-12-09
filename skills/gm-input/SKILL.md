@@ -62,7 +62,7 @@ the full access list are in [prompts and access](references/prompts-and-access.m
 ## Menus
 
 Menus are not gameplay. Build each menu (title, class select, dialogs, won and lost) as DOM buttons, open it with
-`createMenu({ root, onBack })` from `@gm/sdk/menu`, and dispose the menu on close. The on-screen stick, a keyboard
+`createMenu({ root, onBack })` from `@gm/sdk/menu` (`rootScreen: true` on the title, so it shows no host Back), and dispose the menu on close. The on-screen stick, a keyboard
 (arrows, Enter or Space, Escape), any gamepad (D-pad or left stick, A, B) and touch then move focus and press. Declare
 a menu control set with the actions that navigate that menu. Mark the main action
 `data-gm-primary` so Enter or a pad's A on the title starts the game, and style `[data-gm-focus]` in the game's UI kit.

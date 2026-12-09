@@ -54,6 +54,8 @@ export type CatalogAsset = {
   rights: Omit<Rights, 'uses'> & { uses: string[]; attribution: string | null };
   aiGenerated: boolean;
   style: string | null;
+  /** The card's narrower type (character, prop, building; ui, loop for audio), when it has one. */
+  type?: string;
   tags: string[];
   previews: CatalogMedia;
   usedIn: UsedInEntry[];
@@ -355,6 +357,7 @@ export function toCatalogAsset(
     rights: { ...card.resolved.rights, attribution: (card.rights ?? collection?.rights)?.attribution ?? null },
     aiGenerated: card.generation?.method === 'ai',
     style: card.resolved.style_family ?? null,
+    ...(catalogType(card.kind, card.subkind) ? { type: catalogType(card.kind, card.subkind) } : {}),
     tags: [
       ...new Set([
         ...(card.describe?.objects ?? []),
@@ -429,6 +432,11 @@ export type CatalogQuery = {
   kind?: CatalogKind;
   pack?: string;
   style?: string;
+  /** Any-of lists: an asset matches when it matches one value; they replace `kind`, `pack` and `style` when set. */
+  kinds?: CatalogKind[];
+  packs?: string[];
+  styles?: string[];
+  types?: string[];
   license?: string;
   rightsFilter?: CatalogRightsFilter;
   use?: string;
@@ -484,6 +492,21 @@ export function searchTokens(text: string): string[] {
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
     .map((word) => (word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word));
+}
+
+/** The narrower type a card's subkind names: its first part, or for audio the part after music/ or sfx/. */
+function catalogType(kind: string | undefined, subkind: string | undefined): string | undefined {
+  if (!subkind) return;
+  const [top, ...rest] = subkind.toLowerCase().split('/');
+  if (kind === 'audio') return top === 'music' || top === 'sfx' ? rest[0] || undefined : undefined;
+  return top || undefined;
+}
+
+/** The style value that selects and counts assets with no style family. */
+const NO_STYLE = 'none';
+
+function anyOf<T>(one: T | undefined, many: readonly T[] | undefined): readonly T[] | undefined {
+  return many?.length ? many : one ? [one] : undefined;
 }
 
 function kindMatches(wanted: CatalogKind, actual: CatalogKind | null): boolean {
@@ -582,17 +605,22 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
     query.allowedIds === undefined && query.allowedPacks === undefined ? undefined : new Set(query.allowedIds ?? []);
   const allowedPacks = new Set(query.allowedPacks ?? []);
   const excludedIds = new Set(query.excludedIds ?? []);
+  const kinds = anyOf(query.kind, query.kinds);
+  const packs = anyOf(query.pack, query.packs);
+  const styles = anyOf(query.style, query.styles);
+  const types = query.types?.length ? query.types : undefined;
   const matches = (asset: CatalogAsset, tokensVerified = false) => {
     if (excludedIds.has(asset.id)) return false;
     if (allowedIds && !allowedIds.has(asset.id) && !allowedPacks.has(asset.pack.id)) return false;
     if (searchableStatus.get(asset) === false) return false;
-    if (query.kind && !kindMatches(query.kind, asset.kind) && !hasKind(collectionKinds.get(asset), query.kind))
+    if (kinds && !kinds.some((kind) => kindMatches(kind, asset.kind) || hasKind(collectionKinds.get(asset), kind)))
       return false;
-    if (query.kind && asset.cardType === 'collection') {
-      if (!hasKind(collectionAllowedKinds.get(asset), query.kind)) return false;
+    if (kinds && asset.cardType === 'collection') {
+      if (!kinds.some((kind) => hasKind(collectionAllowedKinds.get(asset), kind))) return false;
     }
-    if (query.pack && asset.pack.id !== query.pack) return false;
-    if (query.style && asset.style !== query.style) return false;
+    if (packs && !packs.includes(asset.pack.id)) return false;
+    if (styles && !styles.includes(asset.style ?? NO_STYLE)) return false;
+    if (types && (asset.cardType === 'collection' || !types.includes(asset.type as string))) return false;
     if (query.license && asset.license !== query.license) return false;
     if (!matchesCatalogRights(asset, query.rightsFilter)) return false;
     if (query.use && !asset.rights.uses.some((use) => use === query.use)) return false;
@@ -648,6 +676,7 @@ export function searchCatalogPage(
     kind: Object.fromEntries(CATALOG_KINDS.map((value) => [value, 0])),
     pack: Object.create(null) as Record<string, number>,
     style: Object.create(null) as Record<string, number>,
+    type: Object.create(null) as Record<string, number>,
     license: Object.create(null) as Record<string, number>,
     use: Object.create(null) as Record<string, number>,
     aiGenerated: Object.create(null) as Record<string, number>,
@@ -660,7 +689,8 @@ export function searchCatalogPage(
     };
     if (asset.kind) add('kind', asset.kind);
     add('pack', asset.pack.id);
-    if (asset.style) add('style', asset.style);
+    add('style', asset.style ?? NO_STYLE);
+    if (asset.type) add('type', asset.type);
     add('license', asset.license);
     add('aiGenerated', String(asset.aiGenerated));
     for (const use of asset.rights.uses) add('use', use);
@@ -669,18 +699,22 @@ export function searchCatalogPage(
   const pack = index.packs.find((item) => item.id === ATLAS_PACK);
   const collection = index.atlas?.cards.collections[ATLAS_COLLECTION_ID];
   const atlas: CatalogAsset[] = [];
+  const kinds = anyOf(query.kind, query.kinds);
+  const packs = anyOf(query.pack, query.packs);
+  const styles = anyOf(query.style, query.styles);
   if (
     index.atlas &&
     (!query.words?.trim() || normalized.length > 0) &&
     pack &&
     collection &&
-    (!query.kind || query.kind === 'sprite') &&
-    (!query.pack || query.pack === pack.id)
+    (!kinds || kinds.includes('sprite')) &&
+    (!packs || packs.includes(pack.id)) &&
+    !query.types?.length
   ) {
     const packInfo = { id: pack.id, vendor: pack.vendor, title: pack.title, storeUrl: pack.storeUrl };
     const exemplar = toCatalogAsset(collection, 'sprite', packInfo, collection);
     if (
-      (!query.style || exemplar.style === query.style) &&
+      (!styles || styles.includes(exemplar.style ?? NO_STYLE)) &&
       (!query.license || exemplar.license === query.license) &&
       matchesCatalogRights(exemplar, query.rightsFilter) &&
       inGameLock(query, pack.id, exemplar.style) &&

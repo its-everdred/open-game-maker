@@ -179,7 +179,7 @@ export function AnimationPreview({
             }}
           >
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor">
-              <path d={playing ? 'M6.5 5h4v14h-4zM13.5 5h4v14h-4z' : 'M8 5v14l11-7z'} />
+              <path d={playing ? 'M6.5 5h4v14h-4zM13.5 5h4v14h-4z' : 'M6.5 5v14l11-7z'} />
             </svg>
           </GlassButton>
           <GlassSlider

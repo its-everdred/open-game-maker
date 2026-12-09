@@ -38,20 +38,21 @@ recipes: gm-audio; frame budget and pools: gm-performance; generation rights: gm
 ## Mock-to-prototype gates
 
 Kevin, 2026-12-05: "this mock -> prototype should be codified, not just in a skill", scoped the same day to "only
-prototypes that have mocks already". Three gates apply only to work that has an approved mock or design source; every
+prototypes that have mocks already". Three checks apply only to work that has an approved mock or design source (dispatch
+blocks; parity at merge and on the review card advises); every
 other ticket dispatches, merges and is carded exactly as before.
 
 1. **Dispatch:** `gm design gate <ticket>` holds a ticket marked `design:approved` (or a UI or design ticket at
    `phase:build`/`phase:polish`) until its `Design:` line and exported source are in the repository. Aiur's
    `design_required` hold does not call it yet (#2071).
-2. **Merge:** og-local-ci runs `ops/patches/og-design-parity.sh` after the build steps
+2. **Merge (advisory):** og-local-ci runs `ops/patches/og-design-parity.sh` after the build steps
    ([install note](../ops/patches/og-design-parity.md)). For each screen with a `source` that the PR touches
-   (`gm design changed`), `gm design parity` must pass or the PR is red. A PR to a game with no design source runs
+   (`gm design changed`), `gm design parity` runs and its differences are logged; the PR stays green. A PR to a game with no design source runs
    nothing extra.
-3. **Round:** the review card builder refuses a game UI round without a passing parity sheet (#2059).
+3. **Round (advisory):** the review card shows the parity sheets and any measured differences (#2059). Only a screen
+   with no design source is held back.
 
-Only Kevin can waive a parity failure: a "Ship as is" pick on the review page, which the relay records in its private
-state (`design-overrides.jsonl`) and og-local-ci reads for the PR's ticket.
+Parity advises only (Kevin, 2026-12-08, #2154: "Advise only"); it was blocking before that.
 
 ## Core updates for games
 

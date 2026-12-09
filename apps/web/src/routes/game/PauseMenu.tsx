@@ -100,9 +100,8 @@ export function PauseMenu({
                 </GlassButton>
               ) : null}
               {onLeave ? (
-                <GlassButton size="lg" block onClick={onLeave}>
+                <GlassButton size="lg" block aria-label="Leave game" onClick={onLeave}>
                   <Icon name="signOut" />
-                  {playerOnly ? 'Exit' : 'Leave'}
                 </GlassButton>
               ) : null}
             </div>
