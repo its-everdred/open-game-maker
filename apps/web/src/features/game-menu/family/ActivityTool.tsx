@@ -21,8 +21,10 @@ export function ActivityTool({ gameId, onNavigate }: { gameId: string; onNavigat
   const [open, setOpen] = useState<string>();
   const toggle = (id: string) => () => setOpen((current) => (current === id ? undefined : id));
   const reviews = rows.filter((row) => row.state === 'wait').length;
-  const current = rows.filter((row) => row.state !== 'done' && !queued.has(row.key));
-  const next = rows.filter((row) => queued.has(row.key));
+  // Waiting on the creator outranks being queued.
+  const isNext = (row: (typeof rows)[number]) => row.state !== 'wait' && queued.has(row.key);
+  const current = rows.filter((row) => row.state !== 'done' && !isNext(row));
+  const next = rows.filter(isNext);
   // Completed counts the tickets and builds that have closed, finished or not.
   const closed = [
     ...past.tickets.map((ticket) => ({
@@ -51,7 +53,7 @@ export function ActivityTool({ gameId, onNavigate }: { gameId: string; onNavigat
       }}
     >
       <span className="mf-grow">{item.title}</span>
-      <span className={`mf-pill is-${item.state}`}>{queued.has(item.key) ? 'Next' : STATE_LABEL[item.state]}</span>
+      <span className={`mf-pill is-${item.state}`}>{isNext(item) ? 'Next' : STATE_LABEL[item.state]}</span>
     </button>
   );
   return (

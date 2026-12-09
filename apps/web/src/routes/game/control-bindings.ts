@@ -46,7 +46,7 @@ export function loadBindings(
       left.splice(index, 1);
     }
     const unbound = new Set(mappableActions(actions, defaults));
-    for (const action of Object.values(defaults)) unbound.delete(action);
+    for (const [key, action] of Object.entries(defaults)) if (key !== 'Escape') unbound.delete(action);
     if (!left.every((action) => unbound.delete(action))) return { ...defaults };
     return Object.fromEntries(entries) as Record<string, string>;
   } catch {

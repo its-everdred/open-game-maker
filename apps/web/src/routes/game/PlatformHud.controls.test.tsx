@@ -90,3 +90,11 @@ describe('mapping actions the game gives no key', () => {
     }
   });
 });
+
+// Escape always opens the menu, so it must not count as the action's key and wipe the player's own.
+it('keeps a key added to an action whose only default is Escape', () => {
+  const bound = { Escape: 'pause', Space: 'hardDrop' };
+  const stored = { ...bound, KeyP: 'pause' };
+  localStorage.setItem('ogm.controls.g', JSON.stringify(stored));
+  expect(loadBindings('g', bound, { pause: 'button', hardDrop: 'button' })).toEqual(stored);
+});

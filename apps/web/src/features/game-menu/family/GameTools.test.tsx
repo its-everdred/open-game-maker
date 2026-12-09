@@ -9,7 +9,7 @@ vi.mock('../../worker-builds/useWorkers', () => ({
   useWorkers: () => ({
     workers: [
       { ticket: 'g1:41', title: 'Forest road', percent: 55, etaSeconds: null, state: 'in-progress' },
-      { ticket: 'g1:73', title: 'Boss door', percent: 20, etaSeconds: null, state: 'in-progress' },
+      { ticket: 'g1:73', title: 'Boss door', percent: 20, etaSeconds: null, state: 'parked' },
       { ticket: 'g1:16', title: 'UI kit', percent: null, etaSeconds: null, state: 'human-review' },
     ],
     loading: false,
@@ -96,7 +96,7 @@ it('opens Activity and Versions in place, with Back and Escape returning', () =>
   fireEvent.click(screen.getByRole('button', { name: /^Activity/ }));
   expect(screen.getByRole('button', { name: /Forest road/ })).toHaveTextContent('Working');
   expect(screen.getByRole('button', { name: /UI kit/ })).toHaveTextContent('Needs you');
-  // An open decision stops the ticket, so it must not read as work in progress.
+  // An open decision stops even a parked ticket: it must read as waiting, not hide in Build order.
   expect(screen.getByRole('button', { name: /Boss door/ })).toHaveTextContent('Needs you');
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
