@@ -23,7 +23,9 @@ export function catalogMediaRefs(
   prefix = '/api/catalog',
 ): CatalogMedia {
   const result: CatalogMedia = {};
-  const url = (role: CatalogMediaRole) => `${prefix}/assets/${encodeURIComponent(id)}/media/${role}`;
+  const base = `${prefix}/assets/${encodeURIComponent(id)}/media/`;
+  // join copies into one flat string; a template literal keeps a tree of concatenation nodes alive per URL (#2133).
+  const url = (role: CatalogMediaRole) => [base, role].join('');
   for (const role of PREVIEW_ROLES) if (previews[role]) result[role] = url(role);
   if (hasSource) result.source = url('source');
   return result;

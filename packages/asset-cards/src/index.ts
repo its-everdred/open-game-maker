@@ -4,6 +4,7 @@ export { catalogMedia, type CatalogMedia, type CatalogMediaRole } from './catalo
 export { loadCatalog } from './catalog-load.js';
 export { CATALOG_SNAPSHOT_PATH, searchCatalogue, writeCatalogSnapshot, type CatalogHit } from './catalog-snapshot.js';
 export {
+  NO_USAGE,
   USED_IN_PATH,
   readUsedIn,
   usedInByAsset,

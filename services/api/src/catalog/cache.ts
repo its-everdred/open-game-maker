@@ -4,6 +4,7 @@ import { join, relative } from 'node:path';
 
 import {
   INDEX_PATH,
+  NO_USAGE,
   USED_IN_PATH,
   cardFileGroups,
   loadCatalog,
@@ -105,7 +106,7 @@ async function refreshUsage(root: string, current: CatalogIndex): Promise<void> 
   // Commit the new badges and map in one turn so readers cannot observe a
   // mixture of two usage generations.
   for (const asset of current.assets) {
-    asset.usedIn = usage.get(asset.id) ?? [];
+    asset.usedIn = usage.get(asset.id) ?? NO_USAGE;
   }
   current.usedIn = usage;
 }
