@@ -42,6 +42,7 @@ import {
 } from '../../publish-assets.js';
 import { safePublishTestScript } from '../../publish-test-script.js';
 import { publishSparsePaths } from '../../publish-worktree.js';
+import { coreOf } from '../../publish-core.js';
 
 /*
  * The operator's publish for a game registered against a repository whose own tickets are not Game Maker jobs: no
@@ -628,6 +629,9 @@ export const command: GmCommand = {
       }
 
       checks.push({ name: 'production snapshot', result: 'passed' });
+      /* The SDK plugin records the core release the build used (0.0.0-core.<sha12>) as the manifest's sdk. */
+      const coreSha = coreOf(join(productionSnapshot, 'manifest.json'));
+      const core = coreSha ? `, core ${coreSha}` : '';
 
       // The SDK strips its test hooks from published builds. A gm test script needs a test-mode build,
       // while the immutable production snapshot remains outside the game sandbox.
@@ -817,9 +821,13 @@ export const command: GmCommand = {
               buildId,
               jobId: answer.jobId,
               publishResult: outcome,
+              ...(coreSha ? { core: coreSha } : {}),
               play,
             });
-          else ctx.out(`built ${facts.repoPath || '.'} at ${commit}: build ${buildId}; automatic release ${outcome}`);
+          else
+            ctx.out(
+              `built ${facts.repoPath || '.'} at ${commit}: build ${buildId}${core}; automatic release ${outcome}`,
+            );
           return EXIT.ok;
         }
         let reviewState: 'posted' | 'existing' | 'waiting' | 'failed' | 'skipped' = 'skipped';
@@ -1157,6 +1165,7 @@ export const command: GmCommand = {
             buildId,
             jobId: answer.jobId,
             ...(answer.publishResult === 'skipped' ? { publishResult: 'skipped' } : {}),
+            ...(coreSha ? { core: coreSha } : {}),
             play,
             prototypeReview: {
               state: reviewState,
@@ -1166,8 +1175,8 @@ export const command: GmCommand = {
         } else {
           ctx.out(
             answer.publishResult === 'skipped'
-              ? `built ${facts.repoPath || '.'} at ${commit}: build ${buildId}; automatic release skipped`
-              : `published ${facts.repoPath || '.'} at ${commit}: build ${buildId}`,
+              ? `built ${facts.repoPath || '.'} at ${commit}: build ${buildId}${core}; automatic release skipped`
+              : `published ${facts.repoPath || '.'} at ${commit}: build ${buildId}${core}`,
           );
           ctx.out(`play ${play}`);
         }
