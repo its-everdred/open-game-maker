@@ -12,8 +12,11 @@ import type { GateResult } from './gates/index.js';
 const UNIFORM_LIMIT = 0.98;
 /** The ready wait on a quiet host; a loaded host stretches it (see `bootReadyMs`). */
 const READY_MS = 20_000;
-/** The game canvas must cover this share of the viewport before its pixels are judged on their own. */
-const CANVAS_MIN_SHARE = 0.1;
+/**
+ * The game canvas must cover this share of the viewport before its pixels are judged on their own, so a rescued frame
+ * still differs from its dominant colour over at least 0.4% of the viewport (RestoreBound's phone title: 1.2%).
+ */
+const CANVAS_MIN_SHARE = 0.2;
 
 /**
  * The ready wait for this host: 20 s, stretched by the 1-minute load per core up to 2x. Software WebGL on a host
@@ -23,7 +26,8 @@ export function bootReadyMs(load = loadavg()[0] ?? 0, cores = availableParalleli
   return Math.round(READY_MS * Math.max(1, Math.min(2, load / Math.max(1, cores))));
 }
 
-export interface PixelRect {
+/** A region as fractions (0 to 1) of the viewport, so it maps onto the screenshot whatever the page's layout scale. */
+interface ViewportRegion {
   x: number;
   y: number;
   width: number;
@@ -31,8 +35,8 @@ export interface PixelRect {
 }
 
 /** The largest visible canvas, clipped to the viewport, when it covers enough of it to be the game's frame. */
-async function gameCanvasRect(page: Page): Promise<PixelRect | undefined> {
-  const rect = await page
+async function gameCanvasRegion(page: Page): Promise<ViewportRegion | undefined> {
+  const region = await page
     .evaluate((minShare) => {
       const viewW = window.innerWidth;
       const viewH = window.innerHeight;
@@ -46,16 +50,17 @@ async function gameCanvasRect(page: Page): Promise<PixelRect | undefined> {
         if (width <= 0 || height <= 0 || getComputedStyle(canvas).visibility === 'hidden') continue;
         if (!best || width * height > best.width * best.height) best = { x, y, width, height };
       }
-      return best && best.width * best.height >= minShare * viewW * viewH ? best : undefined;
+      if (!best || best.width * best.height < minShare * viewW * viewH) return undefined;
+      return { x: best.x / viewW, y: best.y / viewH, width: best.width / viewW, height: best.height / viewH };
     }, CANVAS_MIN_SHARE)
     .catch(() => undefined);
-  return rect ?? undefined;
+  return region ?? undefined;
 }
 
-/** Measure the screenshot itself, including DOM and canvas pixels, optionally only inside `rect`. */
-async function uniformFraction(page: Page, png: Buffer, rect?: PixelRect): Promise<number> {
+/** Measure the screenshot itself, including DOM and canvas pixels, optionally only inside `region`. */
+async function uniformFraction(page: Page, png: Buffer, region?: ViewportRegion): Promise<number> {
   return page.evaluate(
-    async ({ base64, rect }) => {
+    async ({ base64, region }) => {
       const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
       const img = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
       const canvas = document.createElement('canvas');
@@ -64,11 +69,11 @@ async function uniformFraction(page: Page, png: Buffer, rect?: PixelRect): Promi
       const context = canvas.getContext('2d');
       if (!context) throw new Error('cannot decode boot screenshot');
       context.drawImage(img, 0, 0);
-      /* Clamp to the decoded image so a stale or forged rect can only narrow the region, never read outside it. */
-      const x = Math.min(Math.max(0, rect?.x ?? 0), canvas.width - 1);
-      const y = Math.min(Math.max(0, rect?.y ?? 0), canvas.height - 1);
-      const width = Math.max(1, Math.min(canvas.width - x, rect?.width ?? canvas.width));
-      const height = Math.max(1, Math.min(canvas.height - y, rect?.height ?? canvas.height));
+      /* Clamp to the decoded image so a stale or forged region can only narrow what is read, never leave the image. */
+      const x = Math.min(Math.max(0, Math.floor((region?.x ?? 0) * canvas.width)), canvas.width - 1);
+      const y = Math.min(Math.max(0, Math.floor((region?.y ?? 0) * canvas.height)), canvas.height - 1);
+      const width = Math.max(1, Math.min(canvas.width - x, Math.ceil((region?.width ?? 1) * canvas.width)));
+      const height = Math.max(1, Math.min(canvas.height - y, Math.ceil((region?.height ?? 1) * canvas.height)));
       const data = context.getImageData(x, y, width, height).data;
       const buckets = new Map<number, number>();
       for (let i = 0; i < data.length; i += 4) {
@@ -83,7 +88,7 @@ async function uniformFraction(page: Page, png: Buffer, rect?: PixelRect): Promi
       }
       return close / (width * height);
     },
-    { base64: png.toString('base64'), rect },
+    { base64: png.toString('base64'), region },
   );
 }
 
@@ -185,15 +190,15 @@ export async function runBoot(options: {
          * A dark title drawn in a letterboxed canvas can share its colour with the page around it, so the whole
          * viewport reads near-uniform; the canvas itself still carries the drawing. Judge both and pass on either.
          */
-        const canvasRect = await gameCanvasRect(page);
+        const canvasRegion = await gameCanvasRegion(page);
         // Decode outside the game's realm so its scripts cannot forge pixel data.
         const analysisPage = await context.newPage();
         let fraction: number;
         let canvasFraction: number | undefined;
         try {
           fraction = await uniformFraction(analysisPage, png);
-          if (fraction > UNIFORM_LIMIT && canvasRect)
-            canvasFraction = await uniformFraction(analysisPage, png, canvasRect);
+          if (fraction > UNIFORM_LIMIT && canvasRegion)
+            canvasFraction = await uniformFraction(analysisPage, png, canvasRegion);
         } finally {
           await closeBounded(analysisPage.close());
         }
