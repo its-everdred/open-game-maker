@@ -980,9 +980,10 @@ describe('gm command request', () => {
     });
     expect(three.code, three.err.join('\n')).toBe(0);
     // A later step's image pick keeps the review-option-count floor.
-    const prototype = await gm([...base, '--phase', 'prototype', ...flags.slice(0, 3 * 2), ...flags.slice(4 * 2, 7 * 2)], {
-      cwd: root,
-    });
+    const prototype = await gm(
+      [...base, '--phase', 'prototype', ...flags.slice(0, 3 * 2), ...flags.slice(4 * 2, 7 * 2)],
+      { cwd: root },
+    );
     expect(prototype.code).toBe(2);
     expect(prototype.err.join('\n')).toContain('at least eight options');
     expect((await gm([...base, '--phase', 'sketch', ...flags], { cwd: root })).err.join('\n')).toContain(
