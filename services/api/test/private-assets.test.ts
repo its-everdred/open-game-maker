@@ -58,7 +58,7 @@ describe('assets whose pack forbids redistribution', () => {
   it('publish a private game, but never a listed one whose lock is public, naming the asset', async () => {
     const { deps, source, commit } = setup();
     insertBuild(deps, source);
-    writeLock(artifact(deps));
+    writeLock(artifact(deps), { lock: 'public' });
     setVisibility(deps, 'listed');
     const { app } = await makeApp(deps);
 
@@ -74,7 +74,7 @@ describe('assets whose pack forbids redistribution', () => {
   it('cannot roll a listed game back to a release that holds one', async () => {
     const { deps, source } = setup();
     insertBuild(deps, source);
-    writeLock(artifact(deps));
+    writeLock(artifact(deps), { lock: 'public' });
     const { app } = await makeApp(deps);
     const first = (await (await publish(app)).json()) as { id: string };
     setVisibility(deps, 'listed');
@@ -92,7 +92,7 @@ describe('assets whose pack forbids redistribution', () => {
   it("keep a game unlisted while its live release holds one, though the source's lock is clean", async () => {
     const { deps, source } = setup();
     insertBuild(deps, source);
-    writeLock(artifact(deps));
+    writeLock(artifact(deps), { lock: 'public' });
     const { app } = await makeApp(deps);
     expect((await publish(app)).status).toBe(201);
 
@@ -123,14 +123,14 @@ describe('assets whose pack forbids redistribution', () => {
         createdAt: new Date().toISOString(),
       })
       .run();
-    writeLock(join(checkout, 'games/castle-game'));
+    writeLock(join(checkout, 'games/castle-game'), { lock: 'public' });
     const { app } = await makeApp(deps);
 
     const refused = await list(app);
     expect(refused.status).toBe(409);
     expect(await refused.json()).toMatchObject({ details: { assets: [SNIVEL] } });
 
-    writeLock(join(checkout, 'games/castle-game'), { redistribution: 'free' });
+    writeLock(join(checkout, 'games/castle-game'), { lock: 'public', redistribution: 'free' });
     expect((await list(app)).status).toBe(200);
   });
 
@@ -159,5 +159,26 @@ describe('assets whose pack forbids redistribution', () => {
     const refused = await publish(app);
     expect(refused.status).toBe(422);
     expect(JSON.stringify(await refused.json())).toContain(SNIVEL);
+  });
+
+  it('judge a manifest with no audience by each entry: private allowed, unrecorded refused', async () => {
+    const write = (rights: Record<string, unknown>) =>
+      writeFileSync(
+        join(artifact(deps), 'loading-assets.json'),
+        JSON.stringify({ assets: [{ id: SNIVEL, rights: { redistribution: 'none', ...rights } }] }),
+      );
+    const { deps, source } = setup();
+    insertBuild(deps, source);
+    mkdirSync(artifact(deps), { recursive: true });
+    setVisibility(deps, 'listed');
+    const { app } = await makeApp(deps);
+
+    write({});
+    const refused = await publish(app);
+    expect(refused.status).toBe(422);
+    expect(JSON.stringify(await refused.json())).toContain(SNIVEL);
+
+    write({ audience: 'private' });
+    expect((await publish(app)).status).toBe(201);
   });
 });
