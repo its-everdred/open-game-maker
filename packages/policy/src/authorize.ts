@@ -96,9 +96,9 @@ export function authorize(actor: Actor, action: Action, resource: Resource = {})
   if (action === 'member.invite') {
     if (resource.inviteKind === undefined) return denied('invite_kind_required');
     if (actor.platformRole === 'admin') return allowed();
-    return actor.capability === 'creator' && (resource.inviteKind === 'play' || resource.inviteKind === 'room')
-      ? allowed()
-      : denied('not_allowed');
+    /* Any player may invite to a room they host (the room route checks the host); play access stays a creator's. */
+    if (resource.inviteKind === 'room') return allowed();
+    return actor.capability === 'creator' && resource.inviteKind === 'play' ? allowed() : denied('not_allowed');
   }
 
   if (action === 'game.play') {

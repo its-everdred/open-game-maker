@@ -207,26 +207,64 @@ describe('room lifecycle service', () => {
     expect(relay).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects non-owner creation before contacting the relay', async () => {
+  it('lets any family player host their own room, invite, and get an owner grant only for it', async () => {
+    /* Kevin, 2026-12-09: "any player can host and any other player can join". */
+    const deps = setup();
+    const relay = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(createdRoomResponse('room-owner'))
+      .mockResolvedValueOnce(createdRoomResponse('room-member'));
+
+    const ownerRoom = await createRoom(
+      deps,
+      owner,
+      { gameId: 'g-1', branchId: 'branch-1', buildId: 'build-1' },
+      nowMs,
+      relay,
+    );
+    const memberRoom = await createRoom(
+      deps,
+      member,
+      { gameId: 'g-1', branchId: 'branch-1', buildId: 'build-1' },
+      nowMs,
+      relay,
+    );
+
+    /* Two hosts on the same game branch get two rooms: one host never lands in another's party. */
+    expect(ownerRoom.roomId).toBe('room-owner');
+    expect(memberRoom.roomId).toBe('room-member');
+    expect(JSON.parse(String(relay.mock.calls[1]?.[1]?.body))).toMatchObject({ ownerId: member.userId });
+    expect(await verifyGrant(memberRoom.grant, deps.config.roomGrantSecret, nowMs)).toMatchObject({
+      ok: true,
+      grant: { sub: member.userId, role: 'owner', roomId: 'room-member' },
+    });
+    await expect(createRoomInvitation(deps, member, 'room-member', {}, nowMs)).resolves.toMatchObject({
+      url: expect.stringContaining('/join/'),
+    });
+    await expect(freshRoomGrant(deps, member, 'room-member', nowMs)).resolves.toMatchObject({ roomId: 'room-member' });
+
+    /* Hosting a room gives no say over anyone else's room, the game owner's included. */
+    await expect(createRoomInvitation(deps, member, 'room-owner', {}, nowMs)).rejects.toMatchObject({
+      status: 403,
+      code: 'not_owner',
+    });
+    await expect(
+      revokeRoomAccess(deps, member, 'room-owner', { userId: other.userId }, nowMs, relay),
+    ).rejects.toMatchObject({ status: 403, code: 'not_owner' });
+  });
+
+  it('refuses a host who may not play the game, before contacting the relay', async () => {
     const deps = setup();
     const relay = vi.fn<typeof fetch>();
+    setPlayerCatalogue(deps.db, []);
 
     await expect(
       createRoom(deps, member, { gameId: 'g-1', branchId: 'branch-1', buildId: 'build-1' }, nowMs, relay),
-    ).rejects.toMatchObject({ status: 403, code: 'not_owner' });
-    expect(relay).not.toHaveBeenCalled();
-  });
-
-  it('does not give a downgraded owner an editor grant', async () => {
-    const deps = setup();
-    const relay = vi.fn<typeof fetch>().mockResolvedValue(createdRoomResponse());
-    await createRoom(deps, owner, { gameId: 'g-1', branchId: 'branch-1', buildId: 'build-1' }, nowMs, relay);
-    const downgraded = { ...owner, capability: 'player' as const };
+    ).rejects.toMatchObject({ status: 403, code: 'game_grant_required' });
     await expect(
-      createRoom(deps, downgraded, { gameId: 'g-1', branchId: 'branch-1', buildId: 'build-1' }, nowMs, relay),
-    ).rejects.toMatchObject({ status: 403 });
-    await expect(freshRoomGrant(deps, downgraded, 'room-1', nowMs)).rejects.toMatchObject({ status: 403 });
-    await expect(createRoomInvitation(deps, downgraded, 'room-1', {}, nowMs)).rejects.toMatchObject({ status: 403 });
+      createRoom(deps, friend, { gameId: 'g-1', branchId: 'branch-1', buildId: 'build-1' }, nowMs, relay),
+    ).rejects.toMatchObject({ status: 403, code: 'friends_not_allowed' });
+    expect(relay).not.toHaveBeenCalled();
   });
 
   it('coalesces concurrent creation for the same game branch', async () => {

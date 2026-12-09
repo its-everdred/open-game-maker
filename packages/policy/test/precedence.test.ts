@@ -62,6 +62,16 @@ describe('deny-wins precedence', () => {
     });
   });
 
+  it('lets any player invite to a room they host, but not grant play access (Kevin 2026-12-09)', () => {
+    const player: Actor = { ...creator, capability: 'player' };
+    const base = { familyId: 'family-a' };
+    expect(authorize(player, 'member.invite', { ...base, inviteKind: 'room' })).toEqual({ ok: true });
+    expect(authorize(player, 'member.invite', { ...base, inviteKind: 'play' })).toEqual({
+      ok: false,
+      reason: 'not_allowed',
+    });
+  });
+
   it('requires ownership or an explicit grant to play a private game', () => {
     const base = { familyId: 'family-a', ownerId: 'another-user', visibility: 'private' as const };
     expect(authorize(creator, 'game.play', base)).toEqual({ ok: false, reason: 'private_game' });
