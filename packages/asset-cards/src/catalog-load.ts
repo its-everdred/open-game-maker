@@ -18,7 +18,7 @@ import { loadCatalogLinks } from './catalog-links.js';
 import { recoverCatalogCards } from './catalog-recover.js';
 import { indexUncardedPacks } from './catalog-uncarded.js';
 import type { CardIndex } from './types.js';
-import { readUsedIn, usedInByAsset } from './used-in.js';
+import { NO_USAGE, readUsedIn, usedInByAsset } from './used-in.js';
 
 const catalogueSchema = z.object({
   packs: z.array(
@@ -95,7 +95,7 @@ async function readProjection(
   for (let at = 0; at < result.assets.length; at++) {
     if (at % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     const asset = result.assets[at]!;
-    asset.usedIn = result.usedIn.get(asset.id) ?? [];
+    asset.usedIn = result.usedIn.get(asset.id) ?? NO_USAGE;
   }
   return result;
 }

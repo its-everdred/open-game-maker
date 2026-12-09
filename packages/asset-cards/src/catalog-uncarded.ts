@@ -12,6 +12,7 @@ import { isUnclaimedFile, unclaimedDirectories } from './catalog-ownership.js';
 import { registerSearchText, type CatalogAsset, type CatalogIndex, type CatalogPackInput } from './catalog.js';
 import { packOf } from './families.js';
 import type { CardIndex, ResolvedCard, Rights } from './types.js';
+import { NO_USAGE } from './used-in.js';
 
 const usageSchema = z.object({
   uses: z.array(z.string()),
@@ -19,6 +20,12 @@ const usageSchema = z.object({
   redistribution: z.enum(['none', 'in-build', 'free']),
   attribution: z.string().nullable().optional(),
 });
+/** Shared by every file-only asset: hundreds of thousands of per-file empty arrays cost tens of MB (#2133). */
+const NONE: never[] = Object.freeze([]) as never[];
+const NO_PREVIEWS: Record<string, never> = Object.freeze({});
+/** One flat string from 2+ parts: template literals and path.join keep a tree of concatenation nodes alive (#2133). */
+const flat = (...parts: string[]) => parts.join('');
+
 const generationSchema = z.object({ method: z.string() });
 const manifestSchema = z.object({
   usage_rights: usageSchema.optional(),
@@ -201,10 +208,13 @@ export async function indexUncardedPacks(
               continue;
             }
           }
-          const sourcePath = join('packs', input.id, input.version, 'extracted', local);
-          const id = `t1:${input.id}/file-${createHash('sha256').update(local).digest('hex').slice(0, 24)}@${input.version}`;
+          // `local` is relative() output inside the extracted tree and the id and version passed the regexes above,
+          // so joining with '/' equals path.join.
+          const sourcePath = flat('packs/', input.id, '/', input.version, '/extracted/', local);
+          const hash = createHash('sha256').update(local).digest('hex').slice(0, 24);
+          const id = flat('t1:', input.id, '/file-', hash, '@', input.version);
           const image = ['.png', '.webp', '.jpg', '.jpeg', '.gif'].includes(extname(local).toLowerCase());
-          const previews = image && rights.uses.includes('in-game') ? { thumb: sourcePath } : {};
+          const previews = image && rights.uses.includes('in-game') ? { thumb: sourcePath } : NO_PREVIEWS;
           const title =
             Array.from(basename(local, extname(local)))
               .filter((character) => {
@@ -231,10 +241,10 @@ export async function indexUncardedPacks(
             rights,
             aiGenerated: pack.aiGenerated,
             style: catalogue.collectionStyles.get(`${input.id}\0${input.version}`) ?? null,
-            tags: [],
+            tags: NONE,
             previews: catalogMediaRefs(id, previews, rights.uses.includes('in-game')),
-            usedIn: [],
-            clips: [],
+            usedIn: NO_USAGE,
+            clips: NONE,
             ...(font ? { font } : {}),
           };
           registerSearchText(asset, [local, font?.family, font?.style, ...(font?.categories ?? [])].join(' '));
