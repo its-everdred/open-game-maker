@@ -239,6 +239,38 @@
                 ],
                 "additionalProperties": false
               },
+              "secondStickMode": {
+                "type": "string",
+                "enum": [
+                  "floating",
+                  "fixed"
+                ]
+              },
+              "secondStickZone": {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "number",
+                    "minimum": 0.2,
+                    "maximum": 0.5
+                  },
+                  "height": {
+                    "type": "number",
+                    "minimum": 0.2,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false
+              },
+              "secondStickTap": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
               "buttons": {
                 "maxItems": 5,
                 "type": "array",

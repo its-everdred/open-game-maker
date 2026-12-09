@@ -92,6 +92,14 @@ export const controlSetSchema = z.strictObject({
   stickMode: z.enum(['floating', 'fixed']).optional(),
   /** The floating stick's zone, as fractions of the screen from its lower corner; defaults to half by half. */
   stickZone: z.strictObject({ width: z.number().min(0.2).max(0.5), height: z.number().min(0.2).max(1) }).optional(),
+  /** `floating` re-centres the second stick under the thumb anywhere in its zone (lower right); `fixed` (the default) keeps it put. */
+  secondStickMode: z.enum(['floating', 'fixed']).optional(),
+  /** The floating second stick's zone, as fractions of the screen from its lower corner; defaults to half by half. */
+  secondStickZone: z
+    .strictObject({ width: z.number().min(0.2).max(0.5), height: z.number().min(0.2).max(1) })
+    .optional(),
+  /** A button action a quick tap on the floating second stick fires (little travel, short press); a drag still aims. */
+  secondStickTap: z.string().min(1).max(32).optional(),
   buttons: z
     .array(
       z.strictObject({

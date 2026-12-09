@@ -13,6 +13,11 @@ const BUTTON_PITCH = 76;
 const DOUBLE_DROP_MS = 350;
 /* A floating stick is barely there at rest and takes its full look under the thumb (#1542). */
 const STICK_REST_OPACITY = '0.2';
+/* A touch on a floating aim stick that ends this soon and this close to where it landed is a tap, not an aim (#1590). */
+const TAP_MS = 250;
+const TAP_TRAVEL = 12;
+/* A tap holds its button this long, so a game that samples once per tick still sees the press. */
+const TAP_PULSE_MS = 100;
 /* What `@gm/sdk/menu` reads: the first stick moves focus, the first button confirms and the third goes back. */
 const MENU_BUTTONS = [0, 2];
 
@@ -188,11 +193,16 @@ export class TouchOverlay {
       sticks.forEach((action, index) => {
         if (selected?.layout === 'dpad') return layer.append(this.createDpad(action));
         /* A menu's own buttons may sit in the corner the zone would cover; there the stick only moves focus. */
-        const floating = index === 0 && this.layout !== 'menu' && (selected?.stickMode ?? 'floating') === 'floating';
+        const floating =
+          this.layout !== 'menu' &&
+          (index === 0 ? (selected?.stickMode ?? 'floating') === 'floating' : selected?.secondStickMode === 'floating');
+        const zone = index === 0 ? selected?.stickZone : selected?.secondStickZone;
+        const tap = index === 1 && selected?.secondStickTap;
         const stick = this.createStick(
           action,
           index,
-          floating ? (selected?.stickZone ?? { width: 0.5, height: 0.5 }) : undefined,
+          floating ? (zone ?? { width: 0.5, height: 0.5 }) : undefined,
+          floating && tap && this.inputs.actions[tap] === 'button' ? tap : undefined,
         );
         if (!selected && index > 0) this.outsideMenu.push(stick);
         layer.append(stick);
@@ -220,7 +230,12 @@ export class TouchOverlay {
     this.refreshVisibility();
   }
 
-  private createStick(action: string, index: number, zone?: { width: number; height: number }): HTMLElement {
+  private createStick(
+    action: string,
+    index: number,
+    zone?: { width: number; height: number },
+    tap?: string,
+  ): HTMLElement {
     const stick = this.hostDocument.createElement('div');
     const side = (index === 0) === (this.touchSide === 'right') ? 'left' : 'right';
     stick.dataset.ogmSafeSide = side;
@@ -252,10 +267,14 @@ export class TouchOverlay {
     let pointerId: number | undefined;
     let startX = 0;
     let startY = 0;
+    let downAt = 0;
+    let travel = 0;
+    let tapTimer: ReturnType<typeof setTimeout> | undefined;
     const move = (event: PointerEvent) => {
       let x = event.clientX - startX;
       let y = event.clientY - startY;
       const magnitude = Math.hypot(x, y);
+      travel = Math.max(travel, magnitude);
       if (magnitude > 50) {
         x *= 50 / magnitude;
         y *= 50 / magnitude;
@@ -268,6 +287,8 @@ export class TouchOverlay {
     if (zone)
       this.buttonResets.push(() => {
         pointerId = undefined;
+        if (tapTimer) clearTimeout(tapTimer);
+        tapTimer = undefined;
         nub.style.transform = '';
         stick.style.translate = '';
         stick.style.opacity = STICK_REST_OPACITY;
@@ -277,6 +298,8 @@ export class TouchOverlay {
       pointerId = event.pointerId;
       startX = event.clientX;
       startY = event.clientY;
+      downAt = this.now();
+      travel = 0;
       if (zone) {
         /* Re-centre under the thumb with `translate`, which leaves the safe-area `transform` and the rest box alone. */
         stick.style.translate = '';
@@ -306,6 +329,16 @@ export class TouchOverlay {
       if (zone) {
         stick.style.translate = '';
         stick.style.opacity = STICK_REST_OPACITY;
+      }
+      if (tap && event.type === 'pointerup' && travel <= TAP_TRAVEL && this.now() - downAt <= TAP_MS) {
+        if (tapTimer) clearTimeout(tapTimer);
+        this.actions[tap] = true;
+        tapTimer = setTimeout(() => {
+          tapTimer = undefined;
+          this.actions[tap] = false;
+          this.emit();
+          this.stopKeepaliveIfIdle();
+        }, TAP_PULSE_MS);
       }
       this.emit();
       this.stopKeepaliveIfIdle();
