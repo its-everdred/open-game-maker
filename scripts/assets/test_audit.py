@@ -83,6 +83,18 @@ class Audit(unittest.TestCase):
         self.assertEqual(sorted(Path(d["path"]).name for d in r["downloads"]), ["new-pack", "sfx-pack"])
         self.assertEqual([i["manifest"] for i in r["inbox"]], ["q/open/manifest.json"])
 
+    def test_generic_file_names_and_broken_links_never_hide_a_download(self):
+        # A pack.json naming "readme.txt" must not mark every download holding a readme as imported.
+        write(self.lib / "packs" / "done-sprites" / "pack.json", {"id": "done-sprites", "files": ["Readme.txt"],
+                                                                  "source": {"archive_name": "Done_Sprites.zip"}})
+        write(self.dl / "itch" / "other" / "Readme.txt", "")
+        (self.dl / "itch" / "gone").symlink_to(self.root / "missing-disk")
+        # An archive kept in a pack's originals counts even when pack.json does not name it.
+        write(self.lib / "packs" / "music-loops" / "v1" / "originals" / "Loops[Standard].zip", "")
+        write(self.dl / "itch" / "loops-download" / "Loops[Standard].zip", "")
+        names = sorted(Path(d["path"]).name for d in self.report()["downloads"])
+        self.assertEqual(names, ["gone", "new-pack", "other", "sfx-pack"])
+
     def test_alerts_only_for_gaps_older_than_the_window(self):
         self.assertEqual(audit.alerts(self.report(), 24), [])
         lines = audit.alerts(self.report(now=time.time() + 2 * DAY), 24)

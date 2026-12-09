@@ -15,6 +15,7 @@ from pathlib import Path
 
 DEFAULT_LIBRARY = Path(__file__).resolve().parents[2] / "assets-local"
 DEFAULT_DOWNLOADS = [Path.home() / "Downloads" / d for d in ("humble-assets", "itch", "profantasy")]
+ARCHIVE = re.compile(r"\.(zip|7z|rar|unitypackage|tar|tgz|gz)$", re.I)
 VISUAL = {"2d", "3d", "ui", "icons"}
 # Installers, manuals, stage/output folders and Unreal working copies (-ue, -ue-x) are not packs.
 SKIP_DOWNLOAD = re.compile(r"\.(exe|pdf|deb|msi|log)$|-(stage|out|render)$|(^|-)ue(-x)?(-|$)", re.I)
@@ -26,9 +27,28 @@ def norm(s: str) -> str:
 
 def read_json(p: Path):
     try:
-        return json.loads(p.read_text())
+        data = json.loads(p.read_text())
     except (OSError, ValueError):
         return None
+    return data if isinstance(data, dict) else None
+
+
+def strings(v):
+    if isinstance(v, str):
+        yield v
+    elif isinstance(v, dict):
+        for x in v.values():
+            yield from strings(x)
+    elif isinstance(v, list):
+        for x in v:
+            yield from strings(x)
+
+
+def age_h(p: Path, now: float) -> float:
+    try:
+        return round((now - p.lstat().st_mtime) / 3600, 1)
+    except OSError:
+        return 0.0
 
 
 def pack_missing(d: Path, entry, card) -> list:
@@ -49,7 +69,7 @@ def pack_missing(d: Path, entry, card) -> list:
         if not (card.get("previews") or (d / "lineup.png").exists() or next(d.glob("*contact*"), None)
                 or (d / "sheets").is_dir()):
             missing.append("lineup")
-        describe = card.get("describe") or {}
+        describe = card.get("describe") if isinstance(card.get("describe"), dict) else {}
         if not (describe.get("set") or describe.get("compatible_with")):
             missing.append("set")
     return missing
@@ -58,16 +78,17 @@ def pack_missing(d: Path, entry, card) -> list:
 def audit(library: Path, downloads: list, now: float | None = None) -> dict:
     now = time.time() if now is None else now
     catalog = read_json(library / "catalog.json") or {}
-    entries = {p["id"]: p for p in catalog.get("packs", [])}
-    packs, texts = [], []
-    for pj in sorted((library / "packs").glob("*/pack.json")):
+    entries = {p["id"]: p for p in catalog.get("packs", []) if isinstance(p, dict) and "id" in p}
+    packs, tokens = [], set()
+    for pj in sorted((library / "packs").glob("*/pack.json")) + sorted((library / "inspiration").glob("*/pack.json")):
         d = pj.parent
-        texts.append(d.name + "\n" + pj.read_text(errors="replace").lower())
-        missing = pack_missing(d, entries.get(d.name), read_json(d / "collection.card.json"))
-        packs.append({"id": d.name, "missing": missing, "age_h": round((now - pj.stat().st_mtime) / 3600, 1)})
-    for pj in sorted((library / "inspiration").glob("*/pack.json")):
-        texts.append(pj.parent.name + "\n" + pj.read_text(errors="replace").lower())
-    haystack = "\n".join(texts)
+        # Exact names only: each path part of every string a pack.json records (folders, archives), and the pack id.
+        tokens.update(part for v in strings(read_json(pj)) for part in re.split(r"[/\\]", v.lower()) if part)
+        tokens.update({d.name, norm(d.name)})
+        tokens.update(f.name.lower() for f in d.glob("*/originals/*"))
+        if d.parent.name == "packs":
+            missing = pack_missing(d, entries.get(d.name), read_json(d / "collection.card.json"))
+            packs.append({"id": d.name, "missing": missing, "age_h": age_h(pj, now)})
     found = []
     for root in downloads:
         if not root.is_dir():
@@ -75,29 +96,38 @@ def audit(library: Path, downloads: list, now: float | None = None) -> dict:
         for child in sorted(root.iterdir()):
             if child.name.startswith(".") or SKIP_DOWNLOAD.search(child.name):
                 continue
-            # A bundle folder of pack folders (Humble's game-audio-collection) is listed pack by pack.
-            subs = [c for c in child.iterdir() if not c.name.startswith(".")] if child.is_dir() else []
-            items = subs if subs and all(c.is_dir() for c in subs) else [child]
+            try:
+                # A bundle folder of pack folders (Humble's game-audio-collection) is listed pack by pack.
+                subs = [c for c in child.iterdir() if not c.name.startswith(".")] if child.is_dir() else []
+                items = subs if subs and all(c.is_dir() for c in subs) else [child]
+            except OSError:
+                found.append({"path": str(child), "missing": ["unreadable"], "age_h": age_h(child, now)})
+                continue
             for item in items:
-                name = item.name.lower()
                 # A pack records its download by folder name or by the archive names in its originals.
-                files = [f.name.lower() for f in item.iterdir() if f.is_file()] if item.is_dir() else []
-                if name in haystack or norm(item.stem) in haystack or any(f in haystack for f in files):
+                try:
+                    files = [f.name.lower() for f in item.iterdir() if ARCHIVE.search(f.name)] if item.is_dir() else []
+                except OSError:
+                    found.append({"path": str(item), "missing": ["unreadable"], "age_h": age_h(item, now)})
                     continue
-                found.append({"path": str(item), "missing": ["intake"],
-                              "age_h": round((now - item.stat().st_mtime) / 3600, 1)})
+                names = {item.name.lower(), norm(item.stem)} - {""}
+                if names & tokens or tokens.intersection(files) or {norm(n) for n in names} & tokens:
+                    continue
+                found.append({"path": str(item), "missing": ["intake"], "age_h": age_h(item, now)})
     inbox = []
     queue = library / "inbox" / "queue.jsonl"
     if queue.exists():
-        for line in queue.read_text().splitlines():
+        for line in queue.read_text(errors="replace").splitlines():
             try:
                 q = json.loads(line)
             except ValueError:
                 continue
+            if not isinstance(q, dict):
+                continue
             manifest = library / "inbox" / str(q.get("manifest", ""))
             if q.get("manifest") and not (manifest.parent / "intake.json").exists():
                 inbox.append({"manifest": q["manifest"], "missing": ["intake"],
-                              "age_h": round((now - (manifest.stat().st_mtime if manifest.exists() else now)) / 3600, 1)})
+                              "age_h": age_h(manifest if manifest.exists() else queue, now)})
     return {"packs": packs, "downloads": found, "inbox": inbox}
 
 
