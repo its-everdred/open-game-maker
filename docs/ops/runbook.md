@@ -568,7 +568,8 @@ the app sends to aiur for it is recorded on the host instead of starting an agen
    context for each surface, an Android-sized viewport, 4x CPU slowdown and a 4G network profile (150 ms latency,
    1.6 Mbps down); it is an emulation, not a physical-phone benchmark. Service workers are blocked to prevent writes
    outside the QA save guard, so the repeat load does not measure service-worker caching. It records cold and repeat loads of the games
-   list and Blobs' first frame, then samples animation-frame intervals on the list and in Blobs Endless. A Blobs cold
+   list and Blobs' first frame, then samples animation-frame intervals on the list and in Blobs Endless. A Blobs load is
+   timed from the game frame's navigation to its first playable frame, so the shell's own load is not in it. A Blobs cold
    load above 8 seconds or repeat load above 2 seconds fails the hook. The report is
    `~/.local/state/ogm/qa/phone-performance/latest.json`, with the deploy log in `phone-performance-e2e/<sha>.log`.
    A failed or missing measurement is not a pass. For each budget miss, file a separate performance issue with the
