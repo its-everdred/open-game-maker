@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -9,6 +10,12 @@ function game(screens: object): string {
   writeFileSync(join(root, 'gm.manifest.json'), '{}');
   mkdirSync(join(root, 'review'));
   writeFileSync(join(root, 'review/decisions.json'), JSON.stringify({ screens }));
+  /* Both commands read a committed game repository; CI's temp dir has no parent repository to stand in. */
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd: root });
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-qm', 'fixture');
   return root;
 }
 
