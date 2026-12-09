@@ -30,6 +30,32 @@ export const familyBudgetSettings = sqliteTable(
   ],
 );
 
+// The instance's one budget settings row (id 'instance'); budgets are per account, with no family (core#2270).
+export const budgetSettings = sqliteTable(
+  'budget_settings',
+  {
+    id: text('id').primaryKey(),
+    resetZone: text('reset_zone').notNull(),
+    unitLabel: text('unit_label').notNull(),
+    microUsdPerUnit: integer('micro_usd_per_unit').notNull(),
+    platformCapMicroUsd: integer('platform_cap_micro_usd'),
+    slotsNewGame: integer('slots_new_game').notNull(),
+    slotsEdit: integer('slots_edit').notNull(),
+    hardCapMultiplier: real('hard_cap_multiplier').notNull(),
+  },
+  (table) => [
+    check('budget_settings_singleton', sql`${table.id} = 'instance'`),
+    check(
+      'budget_settings_values',
+      sql`${table.microUsdPerUnit} > 0 AND (${table.platformCapMicroUsd} IS NULL OR ${table.platformCapMicroUsd} >= 0)`,
+    ),
+    check(
+      'budget_settings_slots',
+      sql`${table.slotsNewGame} >= 0 AND ${table.slotsEdit} >= 0 AND ${table.hardCapMultiplier} > 0`,
+    ),
+  ],
+);
+
 export const allowances = sqliteTable(
   'allowances',
   {
