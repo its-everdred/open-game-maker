@@ -59,7 +59,11 @@ describe('pinned bridge protocols', () => {
     expect(protocols.map(({ protocol }) => protocol)).toContain(SDK_PROTOCOL);
   });
 
-  /* packages/host/src/bridge.ts reads hello with gameHelloSchema, then ready with gameToHostSchema. */
+  /*
+   * packages/host/src/bridge.ts reads hello with gameHelloSchema, then ready with gameToHostSchema, and fails any
+   * other protocol than SDK_PROTOCOL. So a protocol bump with an older pinned handshake still here fails on purpose:
+   * the host must keep accepting that protocol before the bump lands.
+   */
   it.each(protocols)('the host completes the $dir handshake', ({ protocol, hello, ready }) => {
     expect(protocol).toBe(SDK_PROTOCOL);
     expect(issues(gameHelloSchema.safeParse(hello))).toEqual([]);
