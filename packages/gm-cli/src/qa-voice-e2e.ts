@@ -37,7 +37,8 @@ export async function startVoiceFromDictation(dialog: ReturnType<Page['getByRole
 }
 
 export async function endVoiceConversation(dialog: ReturnType<Page['getByRole']>): Promise<void> {
-  await dialog.getByRole('button', { name: LABELS.endVoice }).click({ timeout: 20_000 });
+  // The control pulses while the call is live, so WebKit never sees it stable; it is already resolved and visible.
+  await dialog.getByRole('button', { name: LABELS.endVoice }).click({ timeout: 20_000, force: true });
 }
 
 /** Release a failed one-way attempt so it cannot hide the next attempt's microphone. */
