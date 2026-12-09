@@ -66,6 +66,19 @@ target paths relative to the game root in the top-level `retired_targets` array,
 `{"screens":{"play":{"target":null}},"retired_targets":["design/old-play.png"]}`. Retired paths cannot be
 used as screen targets or passed to `gm look sheet --target`.
 
+## Host-owned screens
+
+A game never decides these: no inventory entry, Command, mock or `review/decisions.json` screen for them. The OGM host
+draws them for every game (`gm-ui-hud`; host menu design: core #2155).
+
+- pause
+- settings
+- save
+- bug report
+- leave
+
+The look commands and `gm decisions check` refuse a `review/decisions.json` that lists one.
+
 ## Who writes it
 
 1. **Planning.** For a new game the Executor writes the inventory from the form, the conversation and every ticket's
