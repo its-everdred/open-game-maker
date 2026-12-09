@@ -76,6 +76,80 @@ describe('PlatformHud', () => {
     view.unmount();
     expect(test.frame.resume).toHaveBeenCalledOnce();
   });
+  /* A run starts with the options the game asked for; Play must answer only after the picked values reach the game. */
+  it('shows the run-start sheet, sends picks before Play, and answers Play', async () => {
+    localStorage.clear();
+    const test = frameHarness();
+    const close = vi.fn();
+    const options = [
+      { id: 'hints', label: 'Hints', kind: 'toggle', default: true },
+      {
+        id: 'run-style',
+        label: 'Pieces',
+        kind: 'choice',
+        default: 'tetromino',
+        choices: [
+          { value: 'tetromino', label: 'Blocks' },
+          { value: 'colour-pair', label: 'Blobs' },
+        ],
+      },
+      { id: 'starting-level', label: 'Starting level', kind: 'number', default: 1, min: 1, max: 10, step: 1 },
+    ] as const;
+    render(
+      <MemoryRouter>
+        <PlatformHud
+          build="draft"
+          frame={test.frame}
+          gameId="game"
+          paused={false}
+          saveContext={saveContext}
+          saves={false}
+          gameOptions={[...options]}
+          runOptions={{ title: 'Endless', options: ['starting-level', 'run-style', 'missing'] }}
+          onRunOptionsClose={close}
+          onResume={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    const sheet = screen.getByRole('dialog', { name: 'Endless' });
+    expect(sheet).toBeVisible();
+    expect(screen.queryByLabelText('Hints')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Lower starting level' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Blobs' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Higher starting level' }));
+    await waitFor(() =>
+      expect(test.frame.setSettings).toHaveBeenLastCalledWith(
+        expect.objectContaining({ gameOptions: { hints: true, 'run-style': 'colour-pair', 'starting-level': 2 } }),
+      ),
+    );
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    expect(close).toHaveBeenCalledWith(true);
+    expect(JSON.parse(localStorage.getItem('ogm.game-options.game') ?? '{}')).toMatchObject({ 'starting-level': 2 });
+    localStorage.clear();
+  });
+  it('answers a run-start request naming no declared option so the game falls back', () => {
+    const test = frameHarness();
+    const close = vi.fn();
+    render(
+      <MemoryRouter>
+        <PlatformHud
+          build="draft"
+          frame={test.frame}
+          gameId="game"
+          paused={false}
+          saveContext={saveContext}
+          saves={false}
+          gameOptions={[]}
+          runOptions={{ title: 'Endless', options: ['missing'] }}
+          onRunOptionsClose={close}
+          onResume={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(close).toHaveBeenCalledWith(false);
+  });
   it('shows settings during live room play and persists game switches', async () => {
     localStorage.clear();
     const test = frameHarness();

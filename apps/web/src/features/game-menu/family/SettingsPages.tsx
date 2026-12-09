@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import type { GameManifest, PlayerSettings } from '@ogm/contracts/browser';
 
+import { Icon } from '../../../components/Icon';
 import { assignableKey } from '../../../routes/game/control-keys';
 import { snapOptionNumber } from '../../../routes/game/option-number';
 
@@ -253,6 +254,98 @@ export function GameOptionsPage({
           />
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * The run-start sheet's options (#2187, approved design #2041 `menu=start`): one tile per option, choices as a
+ * segmented row, numbers as a stepper, then Play.
+ */
+export function RunOptionsPage({
+  options,
+  values,
+  onChange,
+  onPlay,
+  playRef,
+}: {
+  options: NonNullable<GameManifest['gameOptions']>;
+  values: Options;
+  onChange(values: Options): void;
+  onPlay(): void;
+  playRef?: React.Ref<HTMLButtonElement>;
+}) {
+  const set = (id: string, value: boolean | string | number) => onChange({ ...values, [id]: value });
+  return (
+    <div className="mf-opts">
+      {options.map((option) => {
+        if (option.kind === 'toggle') {
+          const value = values[option.id];
+          return (
+            <div key={option.id} className="mf-optl is-toggle">
+              <span>{option.label}</span>
+              <Switch
+                label={option.label}
+                checked={typeof value === 'boolean' ? value : option.default}
+                onChange={(next) => set(option.id, next)}
+              />
+            </div>
+          );
+        }
+        if (option.kind === 'choice') {
+          const value = String(values[option.id] ?? option.default);
+          return (
+            <div key={option.id} className="mf-optl">
+              <span>{option.label}</span>
+              <span className="mf-vis" role="group" aria-label={option.label}>
+                {option.choices.map((choice) => (
+                  <button
+                    key={choice.value}
+                    type="button"
+                    aria-pressed={value === choice.value}
+                    onClick={() => set(option.id, choice.value)}
+                  >
+                    {choice.label}
+                  </button>
+                ))}
+              </span>
+            </div>
+          );
+        }
+        const value = Number(values[option.id] ?? option.default);
+        const step = (direction: number) =>
+          set(option.id, snapOptionNumber(value + direction * option.step, option.min, option.max, option.step));
+        return (
+          <div key={option.id} className="mf-optl">
+            <span>{option.label}</span>
+            <span className="mf-stepper">
+              <button
+                type="button"
+                className="mf-orb is-sm mf-glass"
+                aria-label={`Lower ${option.label.toLowerCase()}`}
+                disabled={value <= option.min}
+                onClick={() => step(-1)}
+              >
+                <Icon name="caretLeft" />
+              </button>
+              <output aria-live="polite">{value}</output>
+              <button
+                type="button"
+                className="mf-orb is-sm mf-glass"
+                aria-label={`Higher ${option.label.toLowerCase()}`}
+                disabled={value >= option.max}
+                onClick={() => step(1)}
+              >
+                <Icon name="caretRight" />
+              </button>
+            </span>
+          </div>
+        );
+      })}
+      <button ref={playRef} type="button" className="mf-btn is-go" onClick={onPlay}>
+        <Icon name="play" />
+        Play
+      </button>
     </div>
   );
 }

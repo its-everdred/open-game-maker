@@ -658,3 +658,69 @@
     transition: none !important;
   }
 }
+
+/* The run-start sheet (#2187; design #2041 menu=start): option tiles, two up on a landscape phone. */
+.mf-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mf-optl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--m-fill-2);
+}
+.mf-optl > span:first-child {
+  font: 600 17px / 1.2 var(--m-display);
+}
+.mf-optl.is-toggle {
+  flex-direction: row;
+  align-items: center;
+}
+.mf-vis {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--m-track);
+}
+.mf .mf-vis button {
+  flex: 1;
+  height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--m-ink-2);
+  font: 600 15px / 1 var(--m-display);
+}
+.mf .mf-vis button[aria-pressed='true'] {
+  background: var(--m-ink);
+  color: var(--night);
+}
+.mf-stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mf-stepper output {
+  flex: 1;
+  font: 700 26px / 1 var(--m-display);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .mf-opts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .mf-opts > .mf-btn {
+    grid-column: 1 / -1;
+  }
+  .mf.mf-panel:has(.mf-opts) {
+    width: min(620px, calc(100vw - 20px));
+  }
+}

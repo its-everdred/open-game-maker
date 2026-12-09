@@ -774,6 +774,8 @@ export function GameScreen({
           ? mountSceneryPreview(container, previewSource!, snapshot.doc, setFrameState)
           : mountGameFrame({
               hostBack: true,
+              /* The play HUD shows the run-start sheet; the editor has no HUD to answer it. */
+              runOptions: mode === 'play',
               container,
               gamesOrigin,
               gameId,
@@ -1490,6 +1492,8 @@ export function GameScreen({
             controlBindings={frameState.manifest.controlBindings}
             controlReservedKeys={frameState.manifest.controlReservedKeys}
             gameOptions={frameState.manifest.gameOptions}
+            runOptions={frameState.runOptions}
+            onRunOptionsClose={(play) => frameRef.current?.closeRunOptions?.(play)}
             open={menuOpen || room.snapshot?.matchPause !== undefined}
             paused={
               roomId === undefined

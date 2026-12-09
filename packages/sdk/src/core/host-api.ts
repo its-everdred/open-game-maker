@@ -141,6 +141,24 @@ export class SdkHostApi implements HostApi {
     this.send('host.pause', {});
   }
 
+  private runOptionsAnswer: ((play: boolean) => void) | undefined;
+
+  runOptions(options: { title: string; options: readonly string[] }): Promise<boolean> {
+    if (!this.capabilities.has('host.runOptions')) return Promise.resolve(false);
+    /* A second request replaces the first sheet; the first caller hears that its run did not start. */
+    this.runOptionsAnswer?.(false);
+    return new Promise((resolve) => {
+      this.runOptionsAnswer = resolve;
+      this.send('host.runOptions', { title: options.title, options: [...options.options] });
+    });
+  }
+
+  closeRunOptions(play: boolean): void {
+    const answer = this.runOptionsAnswer;
+    this.runOptionsAnswer = undefined;
+    answer?.(play);
+  }
+
   registeredHooks(): GmTestHooks | undefined {
     return this.hooks;
   }

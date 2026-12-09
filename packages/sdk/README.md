@@ -9,6 +9,11 @@ to deliver the wrapped game's START input after the player resumes from the OGM 
 and does not fire for startup or app switching. Map START to `host.requestPause?.()` on those hosts. On older hosts
 without `host.menuResume`, pass START directly to the wrapped game.
 
+When `host.capabilities.has('host.runOptions')`, call `await host.runOptions?.({ title, options })` as a run starts
+(`options` are manifest `gameOptions` ids). The host shows those options on a sheet with Play; the promise resolves true
+on Play, after the chosen values reach `host.settings.onChange`, and false when the player backs out. Hold the run until
+it resolves. Without the capability it resolves false at once: show the game's own options screen instead.
+
 ## UI sprite measurements
 
 In draft builds, canvas and WebGL UI renderers can report visible sprites to the shell's distortion gate with
