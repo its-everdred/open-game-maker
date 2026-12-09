@@ -360,6 +360,37 @@ describe('related work helpers', () => {
     expect(ids(['game:dusk', 'role:audio'])).toEqual([]);
   });
 
+  it('leaves out a decision that shares one word or only the game name (core #2224: music picks in a shield ticket)', () => {
+    const pick = (id: string, question: string) => ({
+      id,
+      question,
+      options: [{ label: 'A' }],
+      status: 'answered',
+      answer: 'A',
+      answered_at: '2026-12-01T00:00:00Z',
+    });
+    const ids = rank({
+      target: {
+        number: 1525,
+        title: 'Goblin Cellar: player shield with hold-to-block',
+        body: 'Hold to raise the shield in combat; blocked hits push the goblin back.',
+        labels: ['game:goblin-cellar'],
+      },
+      candidates: [],
+      history: new Map(),
+      decisions: [
+        pick('audio-combat-music-cut', 'How should the fight music sound?'),
+        pick('goblin-cellar-title', 'Which goblin cellar title?'),
+        pick('shield-block-hold', 'How long is the shield hold?'),
+      ],
+      screens: [{ name: 'combat-hud', target: 'review/9/hud.png' }],
+      folders: () => ({ media: [], generators: [] }),
+      gamePrefix: '',
+      limit: 5,
+    }).map((item) => (item.kind === 'decision' ? item.id : item.kind));
+    expect(ids).toEqual(['shield-block-hold']);
+  });
+
   it('removes the block when nothing relates', () => {
     const skill = injectBlock('# core\n', ['## Build on this approved work', '- #40']);
     expect(injectBlock(skill, [])).toBe('# core\n');
