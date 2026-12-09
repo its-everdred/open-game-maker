@@ -203,7 +203,7 @@ describe('games routes', () => {
         ownerId: creator.userId,
         title: 'Soon',
         slug: 'soon',
-        visibility: 'private',
+        visibility: 'listed',
         releaseState: 'coming_soon',
         repoVisibility: 'private',
         createdAt: now,
@@ -309,7 +309,7 @@ describe('games routes', () => {
       headers: { ...asUser(creator.userId), 'content-type': 'application/json' },
       body: JSON.stringify({ releaseState: 'released', preserveVisibility: true }),
     });
-    expect(await unmark.json()).toMatchObject({ releaseState: 'released', visibility: 'private' });
+    expect(await unmark.json()).toMatchObject({ releaseState: 'released', visibility: 'listed' });
     deps.db.update(schema.games).set({ releaseState: 'coming_soon' }).where(eq(schema.games.id, 'g-soon')).run();
     const release = await app.request('/api/v1/games/g-soon', {
       method: 'PATCH',
