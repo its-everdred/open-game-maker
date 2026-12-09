@@ -133,9 +133,10 @@ def clip_pack(pack: Path, root: Path, dry_run=False, now=None, measure=loudness_
             if dry_run:
                 summary["clipped"] += 1
                 continue
-            start, length = clip_bounds(measure(source), duration)
+            curve = measure(source)
+            start, length = clip_bounds(curve, duration or float(len(curve)))  # an unmeasured card: the curve's length
             if length <= 0:
-                raise ValueError(f"no duration on the card for {rel}")
+                raise ValueError(f"no audio in {rel}")
             key = derivative_key(prefix, digest, "clip", "ogg", start_s=start, duration_s=length)
             cutter(source, safe_preview(root, key, create=True), start, length)
         except (OSError, RuntimeError, ValueError) as error:
