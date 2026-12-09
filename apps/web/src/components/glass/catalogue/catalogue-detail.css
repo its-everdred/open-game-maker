@@ -67,3 +67,15 @@
     margin-inline: auto;
   }
 }
+/* The detail artboards (CatAnim, CatFlag) own the screen: Back and the flag sit where the studio logo and menu orb
+   would, and the orb blocked the flag on phones. */
+.app-chrome:has(.ogm-catalogue-detail) {
+  padding: 0;
+}
+.app-chrome:has(.ogm-catalogue-detail) main {
+  width: 100%;
+}
+.app-chrome:has(.ogm-catalogue-detail) .studio-logo,
+.app-chrome:has(.ogm-catalogue-detail) .studio-menu-control {
+  display: none;
+}
