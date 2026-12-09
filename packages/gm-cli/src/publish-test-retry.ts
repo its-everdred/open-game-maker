@@ -8,7 +8,7 @@ const ANSI = /\u001b\[[0-9;]*m/gu;
 /* Every error line vitest prints when a test, a hook or a pool worker ran out of time. */
 const TIMEOUT_ERROR =
   /(Test timed out in \d+ms|Hook timed out in \d+ms|Timeout waiting for worker to respond|Failed to start \w+ worker for test files)/u;
-const ERROR_LINE = /\b[A-Z]\w*Error\b(?: \[\w+\])?:/u;
+const ERROR_LINE = /\b(?:[A-Z]\w*)?Error\b(?: \[\w+\])?:/u;
 const TEST_FILE = /^(?!-)(?!.*\.\.)[A-Za-z0-9_./@+-]+\.(?:test|spec)\.[cm]?[jt]sx?$/u;
 
 /** True when the output has a timeout error and no other kind of error: an assertion or a throw is a real failure. */
