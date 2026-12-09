@@ -13,6 +13,7 @@ import type { CatalogKind } from './catalog-kind.js';
 import type { PreparedSearchRank } from './search.js';
 import type { CardIndex, ResolvedCard } from './types.js';
 import { USED_IN_PATH } from './used-in.js';
+import { tagsOfPack } from './pack-tags.js';
 
 /** The persisted search projection: rebuilt by `gm packs index` or the first search after an input changes. */
 export const CATALOG_SNAPSHOT_PATH = join('index', 'catalog-search.sqlite');
@@ -282,7 +283,8 @@ function searchSnapshot(
     soundSets: [],
     errors: [],
   };
-  const packs = JSON.parse(meta.packs!) as CatalogIndex['packs'];
+  // Use tags come from the curated file, not the snapshot, so a snapshot from before a tag edit still filters right.
+  const packs = (JSON.parse(meta.packs!) as CatalogIndex['packs']).map((pack) => ({ ...pack, tags: tagsOfPack(pack.id) }));
   const catalogue = (assets: CatalogAsset[]): CatalogIndex => ({
     assets,
     packs,
