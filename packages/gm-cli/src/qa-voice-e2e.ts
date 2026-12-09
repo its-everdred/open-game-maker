@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openRunningTicket, openTicketBuilds } from './qa-review-checks.js';
+import { disableBackdropFilter } from './qa-play-frame-rate.js';
 
 type Browser = Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launch']>>;
 type Context = Awaited<ReturnType<Browser['newContext']>>;
@@ -438,6 +439,8 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
     if (typeof fixture.draftId !== 'string') throw new StepFailed('voice fixture did not return a New Game draft');
     await context.addCookies([{ ...config.cookie, url: config.origin }]);
     await context.addInitScript(installFakeMic, clips);
+    // Software WebKit drawing the glass on a loaded host starves the page, so taps never settle (#2131).
+    if (webkit) await context.addInitScript(disableBackdropFilter);
     const page = await context.newPage();
     page.on('websocket', (socket) => {
       if (!socket.url().includes('/ws/voice')) return;
