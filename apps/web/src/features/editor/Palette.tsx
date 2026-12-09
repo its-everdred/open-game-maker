@@ -82,6 +82,7 @@ export function Palette({
       if (!overCanvas(event.nativeEvent, event.currentTarget.closest('.editor-palette'))) return;
       press.entered = true;
       replayOnCanvas('pointerdown', event.nativeEvent);
+      return;
     }
     replayOnCanvas('pointermove', event.nativeEvent);
   };
@@ -132,7 +133,7 @@ export function Palette({
                 title={item.hint}
                 onPointerDown={(event) => {
                   onPick(item.prefab);
-                  /* A mouse reaches the canvas on its own; a finger stays captured by the piece it pressed. */
+                  /* A mouse picks, then clicks the game; a finger stays captured by the piece it pressed, so the palette carries it. */
                   carried.current =
                     event.pointerType === 'mouse' ? undefined : { pointerId: event.pointerId, entered: false };
                 }}
