@@ -9,6 +9,7 @@ import { createReplyReader } from '../voice-preferences/reply-reader';
 import { ConversationReviews } from './ConversationReviews';
 import '../build-chat/conversation-modal.css';
 import '../build-chat/chat.css';
+import { Icon } from '../../components/Icon';
 
 export type ConversationTarget =
   { gameId: string; ticket: string; title: string } | { source: 'core'; daemon?: 'pc'; ticket: string; title: string };
@@ -140,7 +141,7 @@ export function TicketConversation({
       onClose={onClose}
     >
       <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
-        ×
+        <Icon name="close" />
       </button>
       {!('source' in ticket) && (
         <div className="conversation-tabs" role="tablist" aria-label="Conversation">

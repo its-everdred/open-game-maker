@@ -9,11 +9,15 @@ vi.mock('../../worker-builds/useWorkers', () => ({
   useWorkers: () => ({
     workers: [
       { ticket: 'g1:41', title: 'Forest road', percent: 55, etaSeconds: null, state: 'in-progress' },
+      { ticket: 'g1:73', title: 'Boss door', percent: 20, etaSeconds: null, state: 'in-progress' },
       { ticket: 'g1:16', title: 'UI kit', percent: null, etaSeconds: null, state: 'human-review' },
     ],
     loading: false,
     error: false,
   }),
+}));
+vi.mock('../../commands-inbox/commands', () => ({
+  useCreatorCommands: () => ({ commands: [{ game_id: 'g1', ticket: '73' }], sessions: [] }),
 }));
 vi.mock('../../build-chat/jobs', () => ({ useMyJobs: () => ({ jobs: [] }), isTerminal: () => false }));
 vi.mock('../../worker-builds/usePastTickets', () => ({
@@ -92,6 +96,8 @@ it('opens Activity and Versions in place, with Back and Escape returning', () =>
   fireEvent.click(screen.getByRole('button', { name: /^Activity/ }));
   expect(screen.getByRole('button', { name: /Forest road/ })).toHaveTextContent('Working');
   expect(screen.getByRole('button', { name: /UI kit/ })).toHaveTextContent('Needs you');
+  // An open decision stops the ticket, so it must not read as work in progress.
+  expect(screen.getByRole('button', { name: /Boss door/ })).toHaveTextContent('Needs you');
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
   expect(screen.getByRole('heading', { name: 'Versions' })).toBeVisible();
@@ -191,4 +197,17 @@ it('lets a non-owner turn Soon off without listing the game', async () => {
   const [, init] = fetcher.mock.calls.find(([, init]) => init?.method === 'PATCH')!;
   expect(JSON.parse(String(init!.body))).toEqual({ releaseState: 'released', preserveVisibility: true });
   game_ = before;
+});
+
+// The rollback dialog is portalled out of the tool: its Escape must close it and leave the cog where it was.
+it('keeps Escape inside the rollback dialog', async () => {
+  const { onEscape } = renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /^v1/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Roll back to v1/ }));
+  const dialog = screen.getByRole('dialog');
+  fireEvent.keyDown(within(dialog).getByRole('button', { name: 'Cancel' }), { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('heading', { name: 'Versions' })).toBeVisible();
+  expect(onEscape).not.toHaveBeenCalled();
 });

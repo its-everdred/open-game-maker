@@ -502,7 +502,7 @@ test('rings Energy in the menu and opens its windows, then its settings', async 
   await installGamesMenuApi(page);
   await page.goto('/all');
 
-  await page.locator('.studio-library-volume button').click({ button: 'right' });
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: /^Minerals .*Gas/ }).click();
   const detail = page.getByRole('link', { name: 'Minerals and Gas settings' });
   await expect(detail).toContainText('20% left');

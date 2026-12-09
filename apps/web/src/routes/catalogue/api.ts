@@ -20,6 +20,7 @@ export type Asset = {
   cardType?: 'collection';
   tags?: string[];
   pack: { id: string; title: string };
+  type?: string;
   license: string;
   rights: { uses: string[]; attribution: string | null };
   aiGenerated: boolean;
@@ -47,10 +48,13 @@ export type Asset = {
 export type Facets = Record<string, Record<string, number>>;
 export type Page = { assets: Asset[]; facets: Facets; nextCursor: string | null };
 export type Filters = { q: string; kind: string; style: string; pack: string; license: string; rights: string };
+/** Kind, style, pack and type take several values: an asset matches any one of them. */
+export type Query = Partial<Record<keyof Filters | 'type', string | string[]>>;
 
-export function cataloguePage(filters: Filters, cursor?: string | null, signal?: AbortSignal): Promise<Page> {
-  const params = new URLSearchParams({ use: 'all', limit: '48' });
-  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+export function cataloguePage(filters: Query, cursor?: string | null, signal?: AbortSignal, limit = 48): Promise<Page> {
+  const params = new URLSearchParams({ use: 'all', limit: String(limit) });
+  for (const [key, value] of Object.entries(filters))
+    for (const item of Array.isArray(value) ? value : [value]) if (item) params.append(key, item);
   if (cursor) params.set('cursor', cursor);
   return catalogRequest<Page>(`/assets?${params}`, signal);
 }

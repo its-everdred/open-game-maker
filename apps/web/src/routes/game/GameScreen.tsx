@@ -1,3 +1,4 @@
+import { Icon } from '../../components/Icon';
 import { applicableOverrideKeys, useEditorBaseline } from '../../features/editor/useEditorBaseline';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -1364,7 +1365,7 @@ export function GameScreen({
             aria-label={frameState.back.label ?? 'Back'}
             onClick={() => frameRef.current?.back?.()}
           >
-            <span aria-hidden="true">←</span>
+            <Icon name="arrowLeft" />
           </button>
         ) : null}
         <div className="game-frame" ref={containerRef} />

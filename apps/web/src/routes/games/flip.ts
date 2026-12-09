@@ -26,7 +26,7 @@ export type TileRects = Map<string, DOMRect>;
 
 // In landscape the opened game's panel is fixed beside the rail; a transform on its cell would re-anchor it there.
 function hasFixedPanel(cell: Element): boolean {
-  const panel = cell.querySelector(':scope > .game-cell-spotlight:not(.game-cell-exiting)');
+  const panel = cell.querySelector(':scope > .game-cell-spotlight');
   return panel !== null && getComputedStyle(panel).position === 'fixed';
 }
 
@@ -110,6 +110,9 @@ export function measureCovers(container: HTMLElement | null): Map<string, CoverR
 // Counter the cell's FLIP so the same cover starts at its own old rectangle.
 export function glideCover(container: HTMLElement, before: TileRects, cover: CoverRect | null): void {
   if (!cover || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  // One fixed panel replacing another cross-fades; a glide would leave the new panel's art empty underneath.
+  const exiting = [...container.querySelectorAll('.game-cell-exiting')];
+  if (exiting.some((layer) => getComputedStyle(layer).position === 'fixed')) return;
   const cell = [...container.querySelectorAll<HTMLElement>('[data-game-id]')].find(
     (item) => item.dataset.gameId === cover.id,
   );

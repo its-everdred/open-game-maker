@@ -63,6 +63,8 @@ test('keeps the cover moving through selection and browser Back', async ({ page 
   await mockGamesRoutes(page);
   await page.route('**/api/v1/jobs?gameId=*', (route) => route.fulfill({ json: { jobs: [] } }));
   await page.route('**/api/v1/me/commands', (route) => route.fulfill({ json: { commands: [] } }));
+  // A dismissed entry keeps any game from opening by itself: this is an opening from the grid, not a switch.
+  await page.addInitScript(() => history.replaceState({ usr: { spotlightDismissed: true }, key: 'grid', idx: 0 }, ''));
   await page.goto('/all?test', { waitUntil: 'domcontentloaded' });
   const tile = page.locator('[data-game-id="g_2"] .game-tile');
   await expect(tile).toBeVisible();
@@ -109,6 +111,31 @@ test('keeps the cover moving through selection and browser Back', async ({ page 
   expect(Math.abs(exiting!.height - expanded!.height)).toBeLessThan(3);
   for (const key of ['x', 'y', 'width', 'height'] as const)
     expect(Math.abs(closing[key] - beforeBack[key]), JSON.stringify({ key, closing, beforeBack })).toBeLessThan(3);
+});
+
+test('keeps the old art over the next panel while switching games in landscape', async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await installAuthRoutes(page, { signedIn: true });
+  await mockGamesRoutes(page);
+  await page.route('**/api/v1/jobs?gameId=*', (route) => route.fulfill({ json: { jobs: [] } }));
+  await page.route('**/api/v1/me/commands', (route) => route.fulfill({ json: { commands: [] } }));
+  await page.goto('/all?test', { waitUntil: 'domcontentloaded' });
+  await page.locator('[data-game-id="g_1"] .game-tile').evaluate((element: HTMLElement) => element.click());
+  await expect(page).toHaveURL(/spotlight=g_1/);
+  // Hold the 300 ms exit layer long enough to inspect it on slow browser runners.
+  await page.evaluate(() => {
+    const original = window.setTimeout.bind(window);
+    window.setTimeout = ((callback: TimerHandler, delay?: number, ...args: unknown[]) =>
+      original(callback, delay === 300 ? 60_000 : delay, ...args)) as typeof window.setTimeout;
+  });
+  await page.locator('[data-game-id="g_2"] .game-tile').evaluate((element: HTMLElement) => element.click());
+  const outgoing = page.locator('[data-game-id="g_1"] .game-cell-exiting');
+  const incoming = page.locator('[data-game-id="g_2"] .game-cell-spotlight');
+  await expect(outgoing.locator('[data-cover-still] > *').first()).toBeAttached();
+  const depth = (element: Element) => Number(getComputedStyle(element).zIndex);
+  expect(await outgoing.evaluate(depth)).toBeGreaterThan(await incoming.evaluate(depth));
+  expect(await outgoing.boundingBox()).toEqual(await incoming.boundingBox());
 });
 
 test('hides the old tile when reduced motion is enabled', async ({ page }) => {

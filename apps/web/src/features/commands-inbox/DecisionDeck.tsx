@@ -10,6 +10,7 @@ import { isReviewDeck, ReviewDeck } from './ReviewDeck';
 import '../build-chat/conversation-modal.css';
 import './commands-inbox.css';
 import './decision-deck.css';
+import { Icon } from '../../components/Icon';
 
 // The menu's decision modal (#596): one open decision at a time, from any of the creator's games. Once it is answered
 // the deck offers the next open decision in the menu's order, so the creator walks the whole inbox without going back
@@ -61,7 +62,7 @@ export function DecisionDeck({
       onClose={onClose}
     >
       <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
-        <span aria-hidden="true">×</span>
+        <Icon name="close" />
       </button>
       <div className="decision-deck-body">
         <p className="commands-inbox-question">{withoutLinks(current.question)}</p>

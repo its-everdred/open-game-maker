@@ -13,6 +13,7 @@ import type { WorkerReview } from './useWorkerReviews';
 import type { FinishedWorker } from './useWorkerFinishes';
 import { useNotify, type Update } from '../../lib/notify/slice';
 import './build-tracker.css';
+import { Icon } from '../../components/Icon';
 
 const EMPTY_UPDATES: readonly Update[] = [];
 
@@ -190,7 +191,7 @@ export function BuildPanel({
             aria-label="Close"
             onClick={() => setModal(undefined)}
           >
-            ×
+            <Icon name="close" />
           </button>
           {historyLoading && <p>Loading completed tickets…</p>}
           {historyError && <p role="alert">Could not load completed tickets.</p>}

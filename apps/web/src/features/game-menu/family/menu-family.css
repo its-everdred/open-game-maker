@@ -256,13 +256,14 @@
   display: grid;
   grid-template-rows: 0fr;
   margin-top: -10px;
-  transition:
-    grid-template-rows 0.28s var(--m-ease),
-    margin 0.28s var(--m-ease);
 }
+/* Only opening animates: closing snaps, so the panel measures its own height. */
 .mf-sound.is-on {
   grid-template-rows: 1fr;
   margin-top: 0;
+  transition:
+    grid-template-rows 0.28s var(--m-ease),
+    margin 0.28s var(--m-ease);
 }
 .mf-sound > div {
   display: flex;

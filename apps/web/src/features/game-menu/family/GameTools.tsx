@@ -171,7 +171,8 @@ export function CogTools({ game, onEscape }: { game: ToolGame; onEscape(): void 
       ref={root}
       className="mf mf-tool"
       onKeyDown={(event) => {
-        if (event.key !== 'Escape') return;
+        // A dialog portalled out of the tool handles its own keys.
+        if (event.key !== 'Escape' || !event.currentTarget.contains(event.target as Node)) return;
         event.preventDefault();
         event.stopPropagation();
         if (tool) setTool(undefined);

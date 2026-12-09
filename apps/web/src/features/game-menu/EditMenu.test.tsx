@@ -153,6 +153,16 @@ describe('edit menu (#1326)', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  // Focus left on a hidden tile falls to the document, where Escape closes the whole menu instead of the page.
+  it('moves focus with the page so Escape steps back one level', () => {
+    const { onClose } = renderMenu();
+    fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Back' }), { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Close menu' })).toHaveFocus();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('shows resource amounts by category and leaves missing gas unknown', () => {
     renderMenu();
     fireEvent.click(screen.getByRole('button', { name: 'More' }));

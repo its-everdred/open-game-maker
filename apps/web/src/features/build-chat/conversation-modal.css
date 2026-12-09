@@ -49,6 +49,11 @@
   cursor: pointer;
 }
 
+.job-conversation-close .icon {
+  width: 18px;
+  height: 18px;
+}
+
 .job-conversation-dialog .build-chat-chat {
   min-height: 0;
   overflow: auto;

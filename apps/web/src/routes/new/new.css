@@ -257,6 +257,10 @@
   color: var(--text);
   font-size: 36px;
 }
+.new-style-style-button .icon {
+  width: 28px;
+  height: 28px;
+}
 .new-style-showcase {
   --new-style-media-size: min(calc((100cqw - 10px) / 2), max(0px, calc(100cqh - 10rem)), 360px);
 
