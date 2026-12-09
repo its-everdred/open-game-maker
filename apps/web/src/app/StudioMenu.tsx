@@ -50,6 +50,7 @@ import { getVolume, onChange, setMuted, setVolume, status } from '../lib/sound';
 import { useAdminMe } from '../routes/admin/api';
 import { requireAdmin } from '../routes/admin/guard';
 import { useGames } from '../routes/games/useGames';
+import type { GameSummary } from '../routes/games/types';
 import { useGameMenu, type GameMenuAction } from './GameMenu';
 import { VolumeCircle } from './VolumeCircle';
 import { BuildPanel, combinedPercent, missingReviewTargets } from '../features/worker-builds/BuildTracker';
@@ -63,7 +64,7 @@ import { usePastTickets } from '../features/worker-builds/usePastTickets';
 import { EditMenu } from '../features/game-menu/EditMenu';
 import { BugComposer } from '../features/game-menu/BugComposer';
 import { NeedsYou } from '../features/game-menu/NeedsYou';
-import { reviewCards, workRows } from '../features/game-menu/model';
+import { reviewCards } from '../features/game-menu/model';
 
 const RECENT_BUILD_MS = 5 * 60 * 1000;
 const MAX_TRACKED_BUILDS = 100;
@@ -90,7 +91,8 @@ export function StudioMenu() {
     return host;
   });
   const location = useLocation();
-  const { controls, setOpen: setGameMenuOpen, setGlobalOpen, moreHost, pausePanelVisible } = useGameMenu();
+  const menu = useGameMenu();
+  const { controls, setOpen: setGameMenuOpen, setGlobalOpen, moreHost, pausePanelVisible, hostsPlayMenu } = menu;
   const [open, setOpen] = useState(false);
   const lastPathname = useRef(location.pathname);
   useEffect(() => {
@@ -156,11 +158,6 @@ export function StudioMenu() {
     );
     return () => setGlobalOpen(false);
   }, [isGameView, controls, location.search, open, setGlobalOpen]);
-  useEffect(() => {
-    if (!gameId || !location.state?.openActivity) return;
-    setSheet('builds');
-    setOpen(true);
-  }, [gameId, location.key, location.state, setOpen]);
   const ownedGames = isShowcase || !actionPrincipal ? [] : builds.games.filter((item) => item.ownerId === creatorId);
   // In a game, builds, reviews and Commands are that game's only; the core's and other games' stay on the library.
   const trackedGames = gameId === undefined ? ownedGames : ownedGames.filter((item) => item.id === gameId);
@@ -279,18 +276,6 @@ export function StudioMenu() {
       (!gameId || commandSource(command) === gameId) &&
       !reviewCommandsAll.some((review) => review.decision_id === command.decision_id),
   );
-  const editRows = trackedGames.flatMap(({ id }) =>
-    workRows(
-      id,
-      workers,
-      visibleJobs,
-      new Set(
-        [...reviewCommands, ...decisions.commands]
-          .filter((command) => commandSource(command) === id)
-          .flatMap((command) => (command.ticket ? [command.ticket] : [])),
-      ),
-    ),
-  );
   const editBadge = editCards.length + editDecisions.length + editSessions.length;
   // Play mode carries no tickets or agent context, so the button shows no count over a game.
   const badge = canCreate ? (isEdit ? editBadge : isGameView ? 0 : menuBadge) : 0;
@@ -319,7 +304,7 @@ export function StudioMenu() {
         root.current?.contains(target) ||
         (target instanceof Element &&
           target.closest(
-            '[data-studio-menu-boundary], .job-conversation-backdrop, .worker-review-sheet-backdrop, .review-deck-reason-backdrop, .review-deck-fullscreen-backdrop',
+            '[data-studio-menu-boundary], .job-conversation-backdrop, .worker-review-sheet-backdrop, .review-deck-reason-backdrop, .review-deck-fullscreen-backdrop, .versioning-dialog-backdrop',
           ))
       ) {
         return;
@@ -509,7 +494,6 @@ export function StudioMenu() {
         ? circles
         : [
             ...(controls?.extras ?? []),
-            ...(!hasStudioHeader ? [volumeCircle] : []),
             ...(session
               ? [
                   <MenuLink
@@ -730,8 +714,8 @@ export function StudioMenu() {
         {renderedCircles.map((circle, index) => (
           <span key={circle.key} className="studio-menu-slot" style={{ '--i': index } as CSSProperties}>
             {circle}
-            {!libraryMenu && !inPause && (circle.key === 'volume' || circle.key === 'catalogue') && (
-              <span className="studio-menu-option-label">{circle.key === 'volume' ? 'Sound' : 'Catalogue'}</span>
+            {!libraryMenu && !inPause && circle.key === 'catalogue' && (
+              <span className="studio-menu-option-label">Catalogue</span>
             )}
           </span>
         ))}
@@ -828,8 +812,8 @@ export function StudioMenu() {
 
   return (
     <div ref={root} className="studio-menu-control">
-      {hasStudioHeader && <div className="studio-library-volume">{volumeCircle}</div>}
-      {hasStudioHeader && (
+      {hasStudioHeader && !libraryMenu && <div className="studio-library-volume">{volumeCircle}</div>}
+      {hasStudioHeader && !libraryMenu && (
         <span id="studio-header-menu-hint" className="sr">
           Long press or Shift+F10 opens the menu
         </span>
@@ -850,6 +834,8 @@ export function StudioMenu() {
         aria-expanded={open}
         aria-controls="studio-menu-panel"
         onClick={() => {
+          // In play, every game opens the same play menu (ticket 2155).
+          if (hostsPlayMenu) return setGameMenuOpen(true);
           openedFromButton.current = true;
           setOpen((current) => !current);
           setSheet(undefined);
@@ -966,7 +952,6 @@ export function StudioMenu() {
           cards={isShowcase ? [] : editCards}
           sessions={isShowcase ? [] : editSessions}
           decisions={isShowcase ? [] : editDecisions}
-          rows={isShowcase ? [] : editRows}
           inbox={{
             workers,
             reviews: carded.reviews,
@@ -1000,8 +985,25 @@ export function StudioMenu() {
                 }
               : undefined
           }
-          sheet={sheetContent}
-          showUtilities={Boolean(controls?.actions.length || controls?.extras.length) || sheet === 'builds'}
+          sheet={
+            sheet === 'volume' ? (
+              <>
+                <button
+                  type="button"
+                  className="mf-orb is-sm mf-glass"
+                  aria-label="Back"
+                  onClick={() => setSheet(undefined)}
+                >
+                  <Icon name="caretLeft" />
+                </button>
+                {sheetContent}
+              </>
+            ) : (
+              sheetContent
+            )
+          }
+          game={listedGame(gamesForCovers.data, gameId)}
+          sound={{ volume, muted: sound === 'off', onVolume: changeVolume, onMute: setMuted }}
           utility={<div ref={traySlot} style={{ display: 'contents' }} />}
           canCreate={
             canCreate &&
@@ -1012,7 +1014,6 @@ export function StudioMenu() {
           signedIn={Boolean(session)}
           signingOut={signingOut}
           actions={controls?.actions ?? []}
-          extras={[]}
           onQuestions={(item) => {
             close();
             if (creatorId) setQuestions({ creatorId, session: item });
@@ -1069,6 +1070,11 @@ export function StudioMenu() {
       ) : null}
     </div>
   );
+}
+
+function listedGame(games: readonly GameSummary[] | undefined, id: string | undefined) {
+  const game = games?.find((item) => item.id === id);
+  return game && { ...game, version: game.stats?.version };
 }
 
 function MenuLink({

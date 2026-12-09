@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -6,10 +7,13 @@ import type { CreatorCommand } from '@ogm/contracts/browser';
 
 import type { WorkerReview } from '../worker-builds/useWorkerReviews';
 import { EditMenu } from './EditMenu';
-import type { ReviewCard, WorkRow } from './model';
+import type { ReviewCard } from './model';
 
-const openConversation = vi.hoisted(() => vi.fn());
-vi.mock('../build-chat/conversation', () => ({ openConversation }));
+vi.mock('../worker-builds/useWorkers', () => ({
+  useWorkers: () => ({ workers: [], loading: false, error: false }),
+}));
+vi.mock('../build-chat/jobs', () => ({ useMyJobs: () => ({ jobs: [] }) }));
+vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: 'u1' } } }) }));
 vi.mock('../energy/api', () => ({
   WINDOW_LABELS: { day: 'Today', week: 'This week', month: 'This month' },
   useEnergy: () => ({
@@ -42,13 +46,8 @@ vi.mock('../worker-builds/ReviewInbox', () => ({
     </div>
   ),
 }));
-vi.mock('../worker-builds/TicketDetail', () => ({
-  TicketDetail: ({ ticket }: { ticket: string }) => <div role="dialog" aria-label={`Ticket ${ticket}`} />,
-}));
-
 afterEach(() => {
   cleanup();
-  openConversation.mockClear();
 });
 
 const review: WorkerReview = {
@@ -57,11 +56,6 @@ const review: WorkerReview = {
   round: { id: 'round-16', ticket: '16', question: 'Orbs?', media: [] },
 };
 const card: ReviewCard = { key: 'g1:round:round-16', title: 'UI kit', sub: '#16', review };
-const rows: WorkRow[] = [
-  { key: 'g1:969', ticket: '969', title: 'Dusk and torch', percent: 80, state: 'wait', last: 'Warmer?', gameId: 'g1' },
-  { key: 'g1:41', ticket: '41', title: 'Forest road', percent: 55, state: 'work', jobId: 'job-41', gameId: 'g1' },
-];
-
 function renderMenu(props: Partial<Parameters<typeof EditMenu>[0]> = {}) {
   const onClose = vi.fn();
   const ask = vi.fn();
@@ -70,38 +64,40 @@ function renderMenu(props: Partial<Parameters<typeof EditMenu>[0]> = {}) {
     onClose,
     cards: [card],
     sessions: [],
-    rows,
     inbox: { workers: [], reviews: [review], commands: [], targets: [], error: false, incomplete: false },
     gamePath: '/g/g1',
     admin: false,
     signedIn: true,
     signingOut: false,
     actions: [{ id: 'ask-change', label: 'Ask for a change', icon: 'speak', onSelect: ask }],
-    extras: [],
     decisions: [],
     onQuestions: vi.fn(),
     onDecision: vi.fn(),
     onSignOut: vi.fn(),
   };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = (next: Partial<Parameters<typeof EditMenu>[0]>) => (
-    <MemoryRouter>
-      <EditMenu {...base} {...props} {...next} />
-    </MemoryRouter>
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <EditMenu {...base} {...props} {...next} />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
   const { rerender } = render(view({}));
   return { onClose, ask, rerender: (next: Partial<Parameters<typeof EditMenu>[0]>) => rerender(view(next)) };
 }
 
 describe('edit menu (#1326)', () => {
-  it('lists ready reviews before the work, then Energy and More, in a paused modal', () => {
+  // Ticket 2155: reviews waiting on the creator come first, then the game's tools; everything else sits behind More.
+  it('lists ready reviews above the game tools, with the rest behind More', () => {
     renderMenu();
     const dialog = screen.getByRole('dialog', { name: 'Menu' });
-    const order = within(dialog)
-      .getAllByRole('region')
-      .map((region) => region.getAttribute('aria-label'));
-    expect(order).toEqual(['Review', 'Work']);
-    expect(within(dialog).getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
-    expect(within(dialog).queryByRole('button', { name: 'More' })).toBeNull();
+    const reviews = within(dialog).getByRole('region', { name: 'Review' });
+    const tile = within(dialog).getByRole('button', { name: 'Activity' });
+    expect(reviews.compareDocumentPosition(tile) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(dialog).queryByRole('link', { name: 'Settings' })).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
   });
 
   it('closes when the scrim is tapped', () => {
@@ -142,10 +138,10 @@ describe('edit menu (#1326)', () => {
     expect(onLeave).toHaveBeenCalledOnce();
   });
 
-  it('uses the game-provided leave action for Games', () => {
+  it('uses the game-provided leave action for Leave', () => {
     const onLeave = vi.fn();
     const { onClose } = renderMenu({ actions: [{ id: 'games', label: 'Games', icon: 'games', onSelect: onLeave }] });
-    fireEvent.click(screen.getByRole('button', { name: 'Games' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave game' }));
     expect(onClose).toHaveBeenCalledOnce();
     expect(onLeave).toHaveBeenCalledOnce();
   });
@@ -156,55 +152,57 @@ describe('edit menu (#1326)', () => {
     expect(screen.getByRole('dialog', { name: 'Review inbox' })).toHaveTextContent('round-16');
   });
 
-  it("opens the agent's chat for a job-owned row, else the ticket", () => {
-    renderMenu();
-    const work = screen.getByRole('region', { name: 'Work' });
-    fireEvent.click(within(work).getByRole('button', { name: /Forest road/ }));
-    expect(openConversation).toHaveBeenCalledWith('job-41');
-    fireEvent.click(within(work).getByRole('button', { name: /Dusk and torch/ }));
-    expect(screen.getByRole('dialog', { name: 'Ticket 969' })).toBeInTheDocument();
+  it('opens Versions in place and comes back to the menu', () => {
+    const { onClose } = renderMenu();
+    fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
+    expect(screen.getByRole('heading', { name: 'Versions' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Publish' })).toHaveAttribute('href', '/g/g1/releases?action=publish');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('button', { name: 'Versions' })).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('shows each row with its progress, state and last line', () => {
-    renderMenu();
-    const row = within(screen.getByRole('region', { name: 'Work' })).getByRole('button', { name: /Dusk and torch/ });
-    expect(row).toHaveTextContent('80%');
-    expect(row).toHaveTextContent('Waiting on you');
-    expect(row).toHaveTextContent('Warmer?');
-    expect(within(row).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '80');
+  // Focus left on a hidden tile falls to the document, where Escape closes the whole menu instead of the page.
+  it('moves focus with the page so Escape steps back one level', () => {
+    const { onClose } = renderMenu();
+    fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Back' }), { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Close menu' })).toHaveFocus();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('shows resource amounts by category and leaves missing gas unknown', () => {
     renderMenu();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.getByRole('link', { name: 'Minerals 38%, Gas –' })).toHaveAttribute('href', '/settings/energy');
   });
 
   it('removes the energy link while the menu is closed', () => {
     const { rerender } = renderMenu();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.getByLabelText('Minerals 38%, Gas –')).toBeInTheDocument();
     rerender({ open: false });
     expect(screen.queryByLabelText('Minerals 38%, Gas –')).toBeNull();
   });
 
   it('offers Ask for a change when nothing is in progress', () => {
-    const { onClose, ask } = renderMenu({ cards: [], rows: [] });
+    const { onClose, ask } = renderMenu({ cards: [] });
     fireEvent.click(screen.getByRole('button', { name: 'Ask for a change' }));
     expect(onClose).toHaveBeenCalled();
     expect(ask).toHaveBeenCalled();
   });
 
-  it('keeps Publish, Versions and Sign out behind More', () => {
-    renderMenu({ showUtilities: true });
-    expect(screen.getByRole('link', { name: 'Publish' })).toHaveAttribute('href', '/g/g1/releases?action=publish');
+  it('keeps Sign out behind More', () => {
+    renderMenu();
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    expect(screen.getByRole('link', { name: 'Publish' })).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Versions' })).toHaveAttribute('href', '/g/g1/versions');
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
   });
 
-  it('links creators to cross-game activity from the editor menu', () => {
-    renderMenu({ showUtilities: true, canCreate: true });
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+  it('links creators to this game’s activity from the Activity tool', () => {
+    renderMenu();
+    fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
     expect(screen.getByRole('link', { name: 'All activity' })).toHaveAttribute('href', '/all/activity?game=g1');
   });
 
@@ -228,13 +226,13 @@ describe('edit menu (#1326)', () => {
 
   it('offers Ask behind More only when the creator has an Executor thread', () => {
     const onAsk = vi.fn();
-    const { onClose } = renderMenu({ onAsk, showUtilities: true });
+    const { onClose } = renderMenu({ onAsk });
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
     fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
     expect(onClose).toHaveBeenCalled();
     expect(onAsk).toHaveBeenCalled();
     cleanup();
-    renderMenu({ showUtilities: true });
+    renderMenu();
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull();
   });
@@ -264,9 +262,8 @@ it('renders a persistent editor setting as a switch', () => {
   const onSelect = vi.fn();
   const { onClose } = renderMenu({
     actions: [{ id: 'demo', label: 'Demo', icon: 'settings', checked: false, onSelect }],
-    showUtilities: true,
   });
-  fireEvent.click(screen.getByRole('button', { name: 'More' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   const toggle = screen.getByRole('switch', { name: 'Demo' });
   expect(toggle).toHaveAttribute('aria-checked', 'false');
   fireEvent.click(toggle);

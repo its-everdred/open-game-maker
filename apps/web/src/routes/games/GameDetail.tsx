@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { CommandsInbox } from '../../features/commands-inbox/CommandsInbox';
 import { openConversation } from '../../features/build-chat/conversation';
 import { Icon } from '../../components/Icon';
@@ -6,7 +6,8 @@ import { Pill } from '../../components/Pill';
 import { Cover } from './Cover';
 import { DisplayImage } from './DisplayImage';
 import { Ambient } from './Ambient';
-import { CogGlyph } from './GameSettings';
+import { CogGlyph } from './CogGlyph';
+import { CogTools } from '../../features/game-menu/family/GameTools';
 import { GameTrailer } from './GameTrailer';
 import showcaseRecords from './showcase-data.json';
 import { gameGenres, gameTags, genreIcon, type GameSummary } from './types';
@@ -93,7 +94,7 @@ export function GameDetail({
   onPlay,
   onEdit,
   editLoading = false,
-  onSettings,
+  canManage = false,
   onClose,
   sharedCover,
   onInitialContentSettled,
@@ -105,8 +106,8 @@ export function GameDetail({
   onEdit?(): void;
   /** The editor is loading behind this list: every action waits so none can abandon the hold. */
   editLoading?: boolean;
-  /** The settings sheet (Versions, Activity, and Access for the owner); without it the cog is absent. */
-  onSettings?(): void;
+  /** Whether the viewer may open the cog (Activity, Versions, and Access for the owner). */
+  canManage?: boolean;
   onInitialContentSettled?(): void;
   initialContentKey?: string;
   onClose(): void;
@@ -115,7 +116,10 @@ export function GameDetail({
   const { description, tags, stats } = detailOf(game);
   const meta = stats.version && `v${stats.version}`;
   const edit = Boolean(onEdit && game.canEdit !== false);
-  const settings = Boolean((game.canManageAccess || game.canManageRelease) && onSettings);
+  const settings = Boolean((game.canManageAccess || game.canManageRelease) && canManage);
+  const cog = useRef<HTMLButtonElement>(null);
+  const [cogOpen, setCogOpen] = useState(false);
+  useEffect(() => setCogOpen(false), [game.id]);
   useLayoutEffect(() => close.current?.focus({ preventScroll: true }), [game.id]);
   return (
     <section
@@ -123,7 +127,8 @@ export function GameDetail({
       aria-live="polite"
       aria-label={`${game.title} spotlight`}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        // A dialog portalled out of a cog tool (rollback, ticket) closes itself; the spotlight stays.
+        if (event.key === 'Escape' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) {
           event.preventDefault();
           onClose();
         }
@@ -152,7 +157,7 @@ export function GameDetail({
           {game.releaseState === 'coming_soon' && <span className="game-new-badge">Coming soon</span>}
         </span>
       </div>
-      <button ref={close} type="button" className="games-close" aria-label="Close game" onClick={onClose}>
+      <button ref={close} type="button" className="games-close mf" aria-label="Close game" onClick={onClose}>
         <Icon name="close" />
       </button>
       <div className="games-spotlight-copy">
@@ -202,16 +207,33 @@ export function GameDetail({
           )}
           {settings && (
             <button
+              ref={cog}
               type="button"
-              className="games-settings"
+              className="games-settings mf"
               aria-label={`${game.title} settings`}
-              onClick={onSettings}
+              aria-expanded={cogOpen}
+              onClick={() => setCogOpen((open) => !open)}
               disabled={editLoading}
             >
               <CogGlyph />
             </button>
           )}
         </div>
+        {settings && cogOpen ? (
+          <CogTools
+            key={game.id}
+            game={{
+              id: game.id,
+              ownerId: game.ownerId,
+              version: stats.version,
+              canManageAccess: game.canManageAccess,
+            }}
+            onEscape={() => {
+              setCogOpen(false);
+              cog.current?.focus();
+            }}
+          />
+        ) : null}
         {/* Decisions sit under the actions so Play and Edit keep their place however many are waiting. */}
         {!game.id.startsWith('showcase:') && (
           <CommandsInbox

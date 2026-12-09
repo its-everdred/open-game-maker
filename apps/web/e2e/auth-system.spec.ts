@@ -104,16 +104,8 @@ async function openChat(page: Page, system: System) {
   system.seedChat();
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Test game' })).toBeVisible({ timeout: 30_000 });
-  const volume = page.locator('.studio-library-volume button');
-  await expect(volume).toBeVisible();
-  const bounds = await volume.boundingBox();
-  if (!bounds) throw new Error('library menu control is missing');
-  const touch = await page.context().newCDPSession(page);
-  const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  await page.getByRole('button', { name: 'Menu', exact: true }).tap();
   await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await touch.detach();
   await page.getByRole('button', { name: 'Activity', exact: true }).tap();
   await page
     .getByRole('list', { name: 'Build progress' })
@@ -529,7 +521,7 @@ for (const viewport of [
         )
         .toBe('ready');
       await page.getByRole('button', { name: 'Menu', exact: true }).tap({ timeout: 120_000 });
-      const menu = page.getByRole('dialog', { name: 'Menu' });
+      const menu = page.getByRole('dialog', { name: /^(Paused|Game menu|File a bug)$/ });
       await menu.getByRole('button', { name: 'Report a bug' }).tap();
       const bug = menu;
       await bug.getByRole('textbox', { name: 'Describe the issue' }).fill('The lantern vanished');
@@ -883,9 +875,9 @@ for (const viewport of [
         });
       await page.getByRole('button', { name: 'Menu', exact: true }).tap();
       const editMenu = page.getByRole('dialog', { name: 'Menu' });
-      await editMenu.getByRole('button', { name: 'Activity', exact: true }).tap();
       await editMenu.getByRole('button', { name: 'More', exact: true }).tap();
       await editMenu.getByRole('button', { name: 'select', exact: true }).tap();
+      await editMenu.getByRole('button', { name: 'Back', exact: true }).tap();
       await editMenu.getByRole('button', { name: 'Close menu', exact: true }).tap();
       await expect.poll(async () => (await snapshot()).mode).toBe('edit');
       const beforePlay = (await snapshot()).tick;
@@ -896,6 +888,7 @@ for (const viewport of [
       const playingTick = await tick();
       expect(playingTick).toBeGreaterThan(beforePlay);
       await page.getByRole('button', { name: 'Menu', exact: true }).tap();
+      // Play inside the editor stays in edit mode, so the menu is the edit menu; opening it still pauses the game.
       const paused = page.getByRole('dialog', { name: 'Menu' });
       await expect(paused).toBeVisible();
       await expect.poll(() => frame.evaluate(() => (window as TestWindow).__gm?.runtime.clock.paused)).toBe(true);

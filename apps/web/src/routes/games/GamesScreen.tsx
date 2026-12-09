@@ -18,8 +18,6 @@ import {
   type TileRects,
 } from './flip';
 import { GameDetail, gameAccent } from './GameDetail';
-import { GameAccess } from './GameAccess';
-import { GameSettings } from './GameSettings';
 import { startTrailer, stopOtherTrailers, stopTrailers } from './trailerVideo';
 import { mergeShowcase } from './showcase';
 import { Tile } from './Tile';
@@ -51,8 +49,6 @@ export function GamesScreen({
   editSnapshot?: { games: GameSummary[]; jobs: JobView[] };
   onCancelEdit?: () => void;
 } = {}) {
-  const [accessGame, setAccessGame] = useState<GameSummary | null>(null);
-  const [settingsGame, setSettingsGame] = useState<GameSummary | null>(null);
   const landscape = useSyncExternalStore(subscribeLandscape, landscapeSnapshot, () => false);
   const navigate = useNavigate();
   const location = useLocation();
@@ -139,10 +135,6 @@ export function GamesScreen({
     !libraryDenied &&
     !creatorRevoked,
   );
-  useEffect(() => {
-    setSettingsGame(null);
-    setAccessGame(null);
-  }, [userId, sessionId, canManage]);
   const jobsQuery = useActiveJobs();
   const editorDowngraded = editLoading && (creatorRevoked || (me.attested && me.data?.capability !== 'creator'));
   const realGames =
@@ -392,7 +384,7 @@ export function GamesScreen({
 
   return (
     <div
-      className={`games-screen glass-controls${fitsThumbnailRow ? ' games-single-row' : ''}${selected ? ' is-open' : ''}${canManage && settingsGame ? ' settings-open' : ''}`}
+      className={`games-screen glass-controls${fitsThumbnailRow ? ' games-single-row' : ''}${selected ? ' is-open' : ''}`}
     >
       {gamesQuery.isError && games.length === 0 ? (
         <RetryLine onRetry={() => void gamesQuery.refetch()} />
@@ -460,7 +452,7 @@ export function GamesScreen({
                           onPlay={() => open(selectedIndex ?? -1, 'play')}
                           onEdit={canCreate && selected.canEdit ? () => open(selectedIndex ?? -1, 'edit') : undefined}
                           editLoading={editLoading}
-                          onSettings={canManage ? () => setSettingsGame(selected) : undefined}
+                          canManage={canManage}
                           onClose={close}
                         />
                       ) : null
@@ -473,22 +465,6 @@ export function GamesScreen({
         </>
       )}
 
-      {canManage && settingsGame && (
-        <GameSettings
-          game={settingsGame}
-          job={activeJobs.get(settingsGame.id)}
-          onVersions={() => navigate(`/g/${encodeURIComponent(settingsGame.id)}/versions`)}
-          onActivity={() => navigate(`/g/${encodeURIComponent(settingsGame.id)}`, { state: { openActivity: true } })}
-          onAccess={() => {
-            setSettingsGame(null);
-            setAccessGame(settingsGame);
-          }}
-          onClose={() => setSettingsGame(null)}
-        />
-      )}
-      {canManage && accessGame && (
-        <GameAccess gameId={accessGame.id} ownerId={accessGame.ownerId} onClose={() => setAccessGame(null)} />
-      )}
       {!selected && canCreate && !editLoading && !libraryDenied && !denied && (
         <button type="button" className="tap-primary games-new" aria-label="New game" onClick={() => navigate('/new')}>
           <span className="plus" aria-hidden="true">

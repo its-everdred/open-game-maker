@@ -670,7 +670,7 @@ describe('GameScreen previews', () => {
     expect(host.mountGameFrame).not.toHaveBeenCalled();
   });
 
-  it('opens shared settings when playing a new empty game', async () => {
+  it('opens the settings pages when playing a new empty game', async () => {
     editorApi.getDesignSnapshot.mockResolvedValue({
       rev: 0,
       buildId: editorApi.NO_BUILD_ID,
@@ -707,8 +707,8 @@ describe('GameScreen previews', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Play$/ }));
     fireEvent.click(screen.getByRole('button', { name: /^Menu$/ }));
     const pause = await screen.findByRole('dialog', { name: 'Paused' });
-    fireEvent.click(within(pause).getByRole('button', { name: 'Settings' }));
-    expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeVisible();
+    fireEvent.click(within(pause).getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('button', { name: 'Accessibility' })).toBeVisible();
   });
 
   it('requests a scenery placement before a playable build', async () => {

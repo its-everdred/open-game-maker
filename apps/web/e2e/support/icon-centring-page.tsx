@@ -26,15 +26,14 @@ import '../../src/features/editor/map/map-editor.css';
 import '../../src/features/worker-builds/review-inbox.css';
 import '../../src/routes/catalogue/catalogue-screen.css';
 import '../../src/routes/game/allowlist/allowlist.css';
-import '../../src/routes/game/shared-settings.css';
-import '../../src/routes/games/game-settings.css';
+import '../../src/features/game-menu/family/menu-family.css';
 import { Icon } from '../../src/components/Icon';
 import { GlassOrb } from '../../src/components/glass';
 import { CatalogueIcon, catalogueIconNames } from '../../src/components/glass/CatalogueIcon';
 import { PreviewIcon } from '../../src/components/glass/catalogue/PreviewIcon';
 import { DevPanelIcon } from '../../src/features/editor/DevPanelIcon';
 import { ICONS } from '../../src/icons';
-import { CogGlyph } from '../../src/routes/games/GameSettings';
+import { CogGlyph } from '../../src/routes/games/CogGlyph';
 import kit from '../../src/routes/glass-kit.module.css';
 
 const preview: Record<Parameters<typeof PreviewIcon>[0]['name'], true> = {
@@ -70,8 +69,9 @@ const circles: [string, string][] = [
   ['menu-circle', ''],
   ['ogm-glass-orb ogm-size-md studio-menu-button', ''],
   ['game-menu-circle', 'game-menu'],
-  ['games-close', 'games-screen'],
-  ['game-settings-close', ''],
+  ['games-close mf', 'games-screen'],
+  ['mf-orb mf-glass', 'mf'],
+  ['mf-orb is-sm mf-glass', 'mf'],
   [`${kit.orb} ${kit.sm} game-access-back`, ''],
   ['new-style-icon-button', ''],
   ['new-style-icon-button new-style-style-button', ''],
@@ -89,12 +89,11 @@ const circles: [string, string][] = [
   ['build-chat-attach', ''],
   ['commands-inbox-open', ''],
   ['map-save', 'map-editor'],
-  ['shared-settings-back', 'platform-pause-dialog'],
 ];
 
 /* Icon-only buttons whose drawing is its own SVG component. */
 const drawn: [string, string, ReactNode][] = [
-  ['games-settings', 'games-screen', <CogGlyph />],
+  ['games-settings mf', 'games-screen', <CogGlyph />],
   ['catalogue-round', '', <CatalogueIcon name="back" size={20} />],
   ['gb round', 'allowlist-screen', <CatalogueIcon name="back" size={20} />],
   ['audio-track-play', '', <PreviewIcon name="play" />],

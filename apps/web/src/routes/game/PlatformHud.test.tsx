@@ -40,9 +40,9 @@ function frameHarness() {
 
 const saveContext = { branch: 'main', buildId: 'build_01BX5ZZKBKACTAV9WEVGEMMVRZ' };
 
-/** Saves and credits live in Settings, not on the pause panel itself. */
+/** Saves and credits live in More, not on the pause panel itself. */
 async function openSettingsSection(name: string) {
-  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  fireEvent.click(screen.getByRole('button', { name: 'More' }));
   fireEvent.click(await screen.findByText(name));
 }
 
@@ -97,7 +97,7 @@ describe('PlatformHud', () => {
     );
     expect(test.frame.pause).not.toHaveBeenCalled();
     expect(test.frame.setSettings).toHaveBeenCalledWith(expect.objectContaining({ gameOptions: { hints: true } }));
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     fireEvent.click(screen.getByText('Game options'));
     fireEvent.click(screen.getByLabelText('Hints'));
     await waitFor(() =>
@@ -143,7 +143,7 @@ describe('PlatformHud', () => {
         />
       </MemoryRouter>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     fireEvent.click(screen.getByText('Controls'));
     fireEvent.click(screen.getByRole('button', { name: 'jump: Space' }));
     fireEvent.keyDown(screen.getByRole('button', { name: 'jump: press a key' }), { code: 'KeyJ' });
@@ -299,7 +299,7 @@ describe('PlatformHud', () => {
       />,
     );
     await waitFor(() => expect(list).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
 
     expect(screen.queryByText('Saves')).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Save slots' })).not.toBeInTheDocument();
@@ -321,7 +321,7 @@ describe('PlatformHud', () => {
       />,
     );
     await waitFor(() => expect(list).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.queryByText('Saves')).not.toBeInTheDocument();
   });
 
@@ -630,7 +630,7 @@ describe('PlatformHud', () => {
         onResume={onResume}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(test.frame.onSaveWrite).not.toHaveBeenCalled();
     await act(async () => finishList({ available: true, value: { slots } }));
     fireEvent.click(await screen.findByText('Saves'));

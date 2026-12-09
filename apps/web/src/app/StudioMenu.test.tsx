@@ -463,6 +463,7 @@ describe('StudioMenu', () => {
       pushUpdate('Other update', 'game-other');
     });
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    openMore();
     fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
     expect(scopedUpdates(notifyState(), 'user-1', 'game-blobs').unread).toBe(0);
     expect(scopedUpdates(notifyState(), 'user-1', 'game-other').unread).toBe(1);
@@ -475,6 +476,7 @@ describe('StudioMenu', () => {
     const view = renderMenu('/g/game-blobs');
     act(() => pushUpdate('Private build update', 'game-blobs'));
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    openMore();
     fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
     expect(screen.getByText('Private build update')).toBeVisible();
     state.admin = { data: { platformRole: 'none', capability: 'player' } };
@@ -496,12 +498,10 @@ describe('StudioMenu', () => {
     expect(workerHooks.observed).toHaveBeenLastCalledWith([{ id: 'mine', title: 'Mine', ownerId: 'user-1' }]);
   });
 
-  it('keeps sound in Settings without a decision badge', () => {
+  it('keeps sound beside the new game without a decision badge', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.decisions = [decision('d1'), decision('d2')];
-    renderMenu('/all');
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    openMore();
+    renderMenu('/new');
     const volume = screen.getByRole('button', { name: 'Mute' });
     expect(volume.querySelector('.studio-menu-badge')).toBeNull();
     fireEvent.click(volume);
@@ -634,7 +634,7 @@ describe('StudioMenu', () => {
     renderMenu('/');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Report a problem' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Report a bug' })).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Credits' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Versions' })).not.toBeInTheDocument();
   });
@@ -662,9 +662,7 @@ describe('StudioMenu', () => {
 
   it('mutes on a tap, sets the level by dragging or arrow keys, and opens the slider on a long press', () => {
     vi.useFakeTimers();
-    renderMenu('/all');
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    openMore();
+    renderMenu('/new');
     const volume = screen.getByRole('button', { name: 'Mute' });
 
     fireEvent.click(volume);
@@ -693,9 +691,7 @@ describe('StudioMenu', () => {
   // A press that never becomes a click (a right-click, a cancelled touch) must not leave the level following the
   // mouse: only a held primary press drags.
   it('changes the level only while the primary button is held', () => {
-    renderMenu('/all');
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    openMore();
+    renderMenu('/new');
     const volume = screen.getByRole('button', { name: 'Mute' });
 
     fireEvent.pointerDown(volume, { clientX: 100, clientY: 100, button: 2 });
@@ -730,30 +726,11 @@ describe('StudioMenu', () => {
     view.unmount();
     renderMenu('/g/game-1?mode=edit');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    // In the editor the menu is the paused modal (#1326); game actions wait behind its quiet More row.
-    openMore();
+    // In the editor the game's versions open in place (#2155), with publishing and branches one tap on.
+    fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
 
-    expect(screen.getByRole('link', { name: 'Versions' })).toHaveAttribute('href', '/g/game-1/versions');
+    expect(screen.getByRole('link', { name: 'All versions' })).toHaveAttribute('href', '/g/game-1/versions');
     expect(screen.getByRole('link', { name: 'Publish' })).toHaveAttribute('href', '/g/game-1/releases?action=publish');
-    expect(screen.getByRole('link', { name: 'Rollback' })).toHaveAttribute(
-      'href',
-      '/g/game-1/releases?action=rollback',
-    );
-  });
-
-  it('opens the game-scoped builds panel from the activity entry', async () => {
-    state.session = { data: { user: { id: 'user-1' } } };
-    render(
-      <MemoryRouter initialEntries={[{ pathname: '/g/game-1', state: { openActivity: true } }]}>
-        <QueryClientProvider client={queryClient}>
-          <GameMenuProvider>
-            <StudioMenu />
-            <TestPlayControls onEdit={vi.fn()} />
-          </GameMenuProvider>
-        </QueryClientProvider>
-      </MemoryRouter>,
-    );
-    expect(await screen.findByRole('region', { name: 'Activity' })).toBeVisible();
   });
 
   it('puts play actions in the icon row and returns focus to the glass menu button after selection', async () => {
@@ -825,24 +802,27 @@ describe('StudioMenu', () => {
     expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
   });
 
-  it.each(['worker-review-sheet-backdrop', 'review-deck-reason-backdrop', 'review-deck-fullscreen-backdrop'])(
-    'keeps the menu open while interacting with %s',
-    (backdrop) => {
-      render(
-        <MemoryRouter>
-          <GameMenuProvider>
-            <StudioMenu />
-            <div className={backdrop}>
-              <button type="button">Send review note</button>
-            </div>
-          </GameMenuProvider>
-        </MemoryRouter>,
-      );
-      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-      fireEvent.pointerDown(screen.getByRole('button', { name: 'Send review note' }));
-      expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
-    },
-  );
+  it.each([
+    'worker-review-sheet-backdrop',
+    'review-deck-reason-backdrop',
+    'review-deck-fullscreen-backdrop',
+    // The rollback confirmation: closing the menu on press would unmount it before the click lands.
+    'versioning-dialog-backdrop',
+  ])('keeps the menu open while interacting with %s', (backdrop) => {
+    render(
+      <MemoryRouter>
+        <GameMenuProvider>
+          <StudioMenu />
+          <div className={backdrop}>
+            <button type="button">Send review note</button>
+          </div>
+        </GameMenuProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Send review note' }));
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+  });
 
   it('leaves the resource ring unknown when only build budget windows are available', () => {
     state.session = { data: { user: { id: 'user-1' } } };
@@ -1233,9 +1213,10 @@ describe('StudioMenu', () => {
     expect(screen.queryByText('Private build update')).not.toBeInTheDocument();
     // Play mode carries no tickets or agent context (#1326), so the button over the game shows no count.
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    openMore();
     fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
     expect(screen.getByText('Private build update')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close activity' }));
     fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
     expect(screen.getByText('Private build update')).toBeVisible();
     view.unmount();
@@ -1427,7 +1408,7 @@ describe('StudioMenu', () => {
     renderMenu('/');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'What went wrong?' }), { target: { value: 'Gate stuck' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
@@ -1435,7 +1416,7 @@ describe('StudioMenu', () => {
     expect(report.sendReport).toHaveBeenCalledWith({ text: 'Gate stuck' });
     expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('form', { name: 'Report a problem' })).not.toBeInTheDocument();
   });
@@ -1447,12 +1428,11 @@ describe('StudioMenu', () => {
       new Promise<{ reportId: string }>((resolve) => (finish = () => resolve({ reportId: 'report' }))),
     );
     state.session = { data: { user: { id: 'user-1' } } };
-    renderMenu('/all');
+    renderMenu('/new');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-    openMore();
     vi.useFakeTimers();
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Mute' }), { clientX: 0, clientY: 0 });
     act(() => vi.advanceTimersByTime(450));
@@ -1464,24 +1444,20 @@ describe('StudioMenu', () => {
     expect(screen.getByRole('slider', { name: 'Volume' })).toBeVisible();
   });
 
-  // Tapping another circle while a report is sending must not lose what was typed or that it failed.
-  it('keeps the report text and its failure across a switch to another circle', async () => {
+  // Closing the report while a report is sending must not lose what was typed or that it failed.
+  it('keeps the report text and its failure across closing and reopening it', async () => {
     let fail: () => void = () => undefined;
     report.sendReport.mockReturnValueOnce(new Promise<void>((_, reject) => (fail = () => reject(new Error('down')))));
     state.session = { data: { user: { id: 'user-1' } } };
     renderMenu('/');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'What went wrong?' }), { target: { value: 'Gate stuck' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-    openMore();
-    vi.useFakeTimers();
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Mute' }), { clientX: 0, clientY: 0 });
-    act(() => vi.advanceTimersByTime(450));
-    vi.useRealTimers();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     await act(async () => fail());
-    fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
 
     const text = screen.getByRole('textbox', { name: 'What went wrong?' });
     expect(text).toHaveValue('Gate stuck');

@@ -30,6 +30,21 @@ describe('useGridNav', () => {
     expect(result.current.tabIndexFor(1)).toBe(0);
   });
 
+  // A dialog opened from a game's cog is portalled out of the list; its Enter must not launch the game.
+  it('ignores keys from outside the list’s own DOM', () => {
+    const onOpen = vi.fn();
+    const { result } = renderHook(() =>
+      useGridNav({ count: 1, selectedIndex: 0, columns: () => 1, onSelect: vi.fn(), onOpen, onClose: vi.fn() }),
+    );
+    const list = document.createElement('div');
+    const enter = (target: Node) =>
+      ({ key: 'Enter', target, currentTarget: list, preventDefault: vi.fn() }) as unknown as KeyboardEvent;
+    act(() => result.current.onKeyDown(enter(document.createElement('button'))));
+    expect(onOpen).not.toHaveBeenCalled();
+    act(() => result.current.onKeyDown(enter(list.appendChild(document.createElement('button')))));
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
   it('does not move keyboard focus into the inert selected tile', () => {
     const onOpen = vi.fn();
     const { result } = renderHook(() =>
