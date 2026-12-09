@@ -284,7 +284,10 @@ function searchSnapshot(
     errors: [],
   };
   // Use tags come from the curated file, not the snapshot, so a snapshot from before a tag edit still filters right.
-  const packs = (JSON.parse(meta.packs!) as CatalogIndex['packs']).map((pack) => ({ ...pack, tags: tagsOfPack(pack.id) }));
+  const packs = (JSON.parse(meta.packs!) as CatalogIndex['packs']).map((pack) => ({
+    ...pack,
+    tags: tagsOfPack(pack.id),
+  }));
   const catalogue = (assets: CatalogAsset[]): CatalogIndex => ({
     assets,
     packs,
