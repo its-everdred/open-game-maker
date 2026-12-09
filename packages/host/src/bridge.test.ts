@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import type { Envelope, HostToGame } from '@ogm/contracts/bridge';
 import type { Bridge, BridgeStats, HostBridgeOptions as TransportOptions } from '@ogm/iframe-bridge';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +14,8 @@ const hello: Extract<HostToGame, { t: 'hello' }>['payload'] = {
   build: 'draft',
   playerIndex: 0,
 };
+
+const liveHandshakes = join(process.cwd(), '../contracts/fixtures/live-builds/bridge');
 
 function ready(id = 'ready-1'): Envelope<'ready', unknown> {
   return {
@@ -435,6 +440,21 @@ describe('HostBridge', () => {
     expect(() => vi.advanceTimersByTime(11)).toThrow('consumer failed');
     expect(onFatal).toHaveBeenCalledOnce();
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  /* The handshakes pinned game builds send (@ogm/contracts fixtures/live-builds, #2075) must still reach ready. */
+  it.each(readdirSync(liveHandshakes))('completes the pinned $0 handshake', async (dir) => {
+    const read = (file: string) => JSON.parse(readFileSync(join(liveHandshakes, dir, file), 'utf8'));
+    const onFatal = vi.fn();
+    const { bridge, inbound, validator } = harness(() => 'player', { onFatal });
+    for (const message of [read('hello.json'), read('ready.json')]) {
+      const valid = validator(message);
+      expect(valid).not.toBeNull();
+      inbound(valid);
+    }
+    await expect(bridge.whenReady).resolves.toMatchObject({ manifest: read('ready.json').payload.manifest });
+    expect(onFatal).not.toHaveBeenCalled();
+    bridge.close();
   });
 
   it('fails after ten transport-limit breaches in ten seconds', () => {
