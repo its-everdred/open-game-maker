@@ -9,6 +9,7 @@ export interface ConfApi {
   /** Set when the frame failed before `ready`. */
   readonly failure: string | null;
   errors: string[];
+  readonly back: boolean;
   saves: SaveData<unknown>[];
   applied: { rev: number; result: string }[];
   placements: { ok: boolean; reason?: string }[];

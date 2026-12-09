@@ -33,7 +33,13 @@ import { mergePrototypeReviews, parsePrototypeReview } from '../../prototype-rev
 import { isTestPath } from '../../pr-review-check.js';
 import { publishSandboxEnv, writePublishSandbox } from '../../publish-sandbox.js';
 import { publishBuildHash } from '../../publish-build-hash.js';
-import { legacyBlobGrants, readPublishLock, stagePublishAssets, stagingError } from '../../publish-assets.js';
+import {
+  legacyBlobGrants,
+  readPublishInventory,
+  readPublishLock,
+  stagePublishAssets,
+  stagingError,
+} from '../../publish-assets.js';
 import { safePublishTestScript } from '../../publish-test-script.js';
 import { publishSparsePaths } from '../../publish-worktree.js';
 
@@ -494,7 +500,8 @@ export const command: GmCommand = {
       try {
         const lock = await readPublishLock(game);
         listed = lock?.assets.map((entry) => entry.id) ?? [];
-        restricted = (lock?.assets ?? [])
+        /* Host media and loading art ship too, from their own manifests. */
+        restricted = ((await readPublishInventory(game))?.assets ?? [])
           .filter((entry) => entry.rights.redistribution === 'none')
           .map((entry) => entry.id);
       } catch (error) {

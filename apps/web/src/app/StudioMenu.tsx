@@ -921,16 +921,17 @@ export function StudioMenu() {
                   <button
                     className="game-menu-big"
                     type="button"
+                    aria-label="Leave game"
                     onClick={() => {
                       close();
                       controls.actions.find((action) => action.id === 'games')?.onSelect();
                     }}
                   >
-                    Exit
+                    <Icon name="signOut" />
                   </button>
                 ) : (
-                  <Link className="game-menu-big" to="/all" onClick={close}>
-                    Exit
+                  <Link className="game-menu-big" to="/all" aria-label="Leave game" onClick={close}>
+                    <Icon name="signOut" />
                   </Link>
                 )}
                 <button className="game-menu-big" type="button" onClick={() => setSheet('bug')}>

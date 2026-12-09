@@ -70,8 +70,8 @@ describe('PlatformHud pause panel', () => {
       within(panel)
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label') ?? button.textContent),
-    ).toEqual(['Resume', 'Restart', 'Leave', 'Sound', 'Report a bug', 'More']);
-    fireEvent.click(within(panel).getByRole('button', { name: 'Leave' }));
+    ).toEqual(['Resume', 'Restart', 'Leave game', 'Sound', 'Report a bug', 'More']);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Leave game' }));
     expect(onLeave).toHaveBeenCalledOnce();
   });
 
@@ -115,7 +115,7 @@ describe('PlatformHud pause panel', () => {
     const names = within(panel)
       .getAllByRole('button')
       .map((button) => button.getAttribute('aria-label') ?? button.textContent);
-    expect(names).toEqual(['Resume', 'Restart', 'Leave', 'Sound', 'Edit', 'Report a bug', 'More']);
+    expect(names).toEqual(['Resume', 'Restart', 'Leave game', 'Sound', 'Edit', 'Report a bug', 'More']);
     expect(within(panel).queryByRole('slider')).not.toBeInTheDocument();
     expect(within(panel).queryByRole('group', { name: 'Save slots' })).not.toBeInTheDocument();
   });
@@ -141,7 +141,7 @@ describe('PlatformHud pause panel', () => {
     renderPaused();
 
     expect(screen.getByRole('button', { name: 'Resume' })).toHaveClass('is-go');
-    expect(screen.getByRole('button', { name: 'Leave' })).not.toHaveClass('is-go');
+    expect(screen.getByRole('button', { name: 'Leave game' })).not.toHaveClass('is-go');
   });
 
   // Kevin, 2026-11-30 (#1700): the OGM pause takes a glass look, so it is the approved OGM Glass sheet, not a solid card.
@@ -216,7 +216,7 @@ describe('PlatformHud pause panel', () => {
     cleanup();
     renderPaused({ onRestart: undefined });
     expect(screen.queryByRole('button', { name: 'Restart' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Leave' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Leave game' })).toBeVisible();
   });
 
   // A room peer cannot switch the shared game into edit mode.

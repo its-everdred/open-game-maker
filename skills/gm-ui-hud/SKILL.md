@@ -33,8 +33,8 @@ anchor elements to corners and edges, never to absolute pixels of one device; se
 so a longer string or a bigger `textScale` grows inward. Re-layout on every viewport change, including rotation.
 
 Budget the HUD to at most 25% of the screen and keep the centre clear for play. Play view has no host bar (core #688):
-the host draws a glass Menu orb (50 px, 12 px inside the top safe inset) that opens pause, and a Back arrow only while
-the game enables `HostApi.back`. The host's Back and Menu occupy the top-left and top-right; leave those corners clear:
+the host draws a glass Menu orb (50 px, 12 px inside the top safe inset) that opens pause, and Back top left on every
+screen but the title and live play (preference `back-on-every-screen`; wiring in [menus](references/menus-and-motion.md#host-back)). The host's Back and Menu occupy the top-left and top-right; leave those corners clear:
 a 140 × 80 CSS px zone top-right always (the review tracker can push the orb 60 px left), and 80 × 80 top-left. On touch screens the host's overlay
 fills the lower-left and lower-right corners. Put score top-centre and prompts bottom-centre. Hide what does not matter
 in the current state.

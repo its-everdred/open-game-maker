@@ -67,9 +67,8 @@ export function PlayRoot({
             </button>
           ) : null}
           {onLeave ? (
-            <button type="button" className="mf-btn mf-glass" onClick={onLeave}>
+            <button type="button" className="mf-btn mf-glass" aria-label="Leave game" onClick={onLeave}>
               <Icon name="signOut" />
-              Leave
             </button>
           ) : null}
         </div>

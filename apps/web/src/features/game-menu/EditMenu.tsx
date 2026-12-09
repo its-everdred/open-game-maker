@@ -209,9 +209,14 @@ export function EditMenu({
           ) : null}
           <div className="mf-pair">
             {games ? (
-              <button type="button" className="mf-btn mf-glass" disabled={games.disabled} onClick={leave}>
+              <button
+                type="button"
+                className="mf-btn mf-glass"
+                aria-label="Leave game"
+                disabled={games.disabled}
+                onClick={leave}
+              >
                 <Icon name="signOut" />
-                Leave
               </button>
             ) : (
               <Link className="mf-btn mf-glass" to="/all" onClick={onClose}>

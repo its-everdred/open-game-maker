@@ -34,8 +34,8 @@ carries it to the canvas and the export. Building from an exported design is [gm
 
 - One accent per context; chat is blue (preference `context-accent-colour`). It supersedes older artboards that show
   green or purple chat; show states by shape, icon or opacity.
-- Play view hides all chrome except the glass Menu orb top right, plus Back top left when the game enables it (core
-  #688). Never add chrome there; a game's HUD layout depends on those zones (gm-ui-hud).
+- Play view hides all chrome except the glass Menu orb top right, plus Back top left on every game screen but the title
+  and live play (core #688; preference `back-on-every-screen`). The game menu always has Leave game, an icon button. Never add chrome there; a game's HUD layout depends on those zones (gm-ui-hud).
 - Never hide, remove or move a functional control (menu, pause, back) as a visual fix without the creator's request or a
   decision card (preference `preserve-functional-controls`).
 - On-screen game controls are the host overlay and always icons (preferences `controller-icons`, `controller-layer`).

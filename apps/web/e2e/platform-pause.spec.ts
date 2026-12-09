@@ -79,7 +79,7 @@ for (const viewport of viewports) {
     // Kevin, 2026-11-18: the studio circles sprayed over the pause panel. Pause shows one panel and nothing on top.
     await expect(page.getByRole('group', { name: 'Menu' })).toBeHidden();
     // Ticket 2155: Resume, Restart and Leave; Sound, Edit, the bug report and More stay quiet circles.
-    for (const name of ['Resume', 'Restart', 'Leave', 'Sound', 'Edit', 'Report a bug', 'More']) {
+    for (const name of ['Resume', 'Restart', 'Leave game', 'Sound', 'Edit', 'Report a bug', 'More']) {
       await expect(pauseDialog.getByRole('button', { name, exact: true })).toBeVisible();
     }
     await expect(pauseDialog).toBeInViewport({ ratio: 1 });
@@ -97,7 +97,7 @@ for (const viewport of viewports) {
     expect(bug!.x).toBeGreaterThan(edit!.x);
     expect(bug!.x).toBeLessThan(moreButton!.x);
     const restart = await pauseDialog.getByRole('button', { name: 'Restart', exact: true }).boundingBox();
-    const leave = await pauseDialog.getByRole('button', { name: 'Leave', exact: true }).boundingBox();
+    const leave = await pauseDialog.getByRole('button', { name: 'Leave game', exact: true }).boundingBox();
     const resume = await pauseDialog.getByRole('button', { name: 'Resume', exact: true }).boundingBox();
     expect(leave?.y).toBe(restart?.y);
     expect(Math.abs(leave!.width - restart!.width)).toBeLessThanOrEqual(1);
@@ -133,7 +133,7 @@ for (const viewport of viewports) {
     const menuRow = more.getByRole('group', { name: 'Menu' });
     // Play mode carries no tickets or agent context (#1326): More holds only the game's own extras.
     await expect(menuRow.getByRole('button', { name: 'Invite', exact: true })).toBeVisible();
-    for (const name of ['Games', 'Edit', 'Ask for a change', 'Report a problem']) {
+    for (const name of ['Leave game', 'Edit', 'Ask for a change', 'Report a problem']) {
       await expect(menuRow.getByRole('button', { name, exact: true })).toHaveCount(0);
     }
     await page.screenshot({

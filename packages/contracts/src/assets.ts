@@ -288,8 +288,8 @@ export const AssetsLockSchema = z
     family: styleFamilyIdSchema,
     pov: povIdSchema,
     /**
-     * Who may play the game. `private` is a family or invite-only game whose builds are served only behind login; only
-     * such a lock may hold entries whose rights forbid redistribution. Absent means public.
+     * Who may play the game. `private` is a family or invite-only game whose builds are served only behind login; a
+     * `public` lock may not hold entries whose rights forbid redistribution. Absent means private.
      */
     audience: z.enum(['private', 'public']).optional(),
     assets: z.array(lockEntrySchema),
@@ -305,11 +305,11 @@ export const AssetsLockSchema = z
         });
       }
       previous = entry.id;
-      if (entry.rights.redistribution === 'none' && lock.audience !== 'private') {
+      if (entry.rights.redistribution === 'none' && lock.audience === 'public') {
         ctx.addIssue({
           code: 'custom',
           path: ['assets', index, 'rights', 'redistribution'],
-          message: `${entry.id}: redistribution none is allowed only in a private game's lock (audience private)`,
+          message: `${entry.id}: redistribution none cannot enter a public game's lock (audience public)`,
         });
       }
       if (entry.source === 'library' && entry.id.startsWith('t3:')) {

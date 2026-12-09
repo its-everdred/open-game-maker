@@ -219,7 +219,7 @@ it('opens the authorized workspace generation at the linked scenario', async () 
   expect(sessionStorage.getItem('ogm.live.away.demo.12')).toBeNull();
   expect(frame.menuResume).toHaveBeenCalledTimes(2);
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Leave game' }));
   expect(screen.getByText('Games library')).toBeTruthy();
 }, 15_000);
 
