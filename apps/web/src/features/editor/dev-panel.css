@@ -260,7 +260,7 @@
   width: 2px;
   margin-left: -1px;
   background: var(--ink);
-  box-shadow: 0 0 12px rgb(0 0 0 / 50%);
+  box-shadow: 0 0 12px var(--shadow-color-strong);
 }
 .dev-compare-handle {
   position: absolute;
