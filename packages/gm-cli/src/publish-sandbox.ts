@@ -91,6 +91,8 @@ export function publishSandboxEnv(env: Record<string, string | undefined>, profi
     'OGM_BLOB_ROOT',
     'GM_ASSET_CACHE_DIR',
     'GM_VERIFY_SOFTWARE_GL',
+    // gm publish runs timed-out tests again on one worker under host load (og#1641).
+    'VITEST_MAX_WORKERS',
     // These harmless paths are used by the publish command's isolated test fixture.
     'PNPM_LOG',
     'BUILD_ARGS_LOG',
