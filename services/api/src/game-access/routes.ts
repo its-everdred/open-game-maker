@@ -10,7 +10,7 @@ import { invalidateArtifactGrants } from '../artifacts/session-grants.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
-import { actorFromPrincipal } from '../accounts/families.js';
+import { actorFromPrincipal } from '../accounts/actor.js';
 import { findVisibleGame } from '../games/games.js';
 import { invalidateGameRoomAccess } from '../rooms/rooms.js';
 

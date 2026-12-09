@@ -12,7 +12,7 @@ import { parseBody } from '../app/validate.js';
 import { owner } from '../commands/core.js';
 import type { Actor } from '@ogm/policy';
 
-import { actorFromPrincipal } from '../accounts/families.js';
+import { actorFromPrincipal } from '../accounts/actor.js';
 import { findVisibleGame } from '../games/games.js';
 import { requirePrincipal } from '../app/principal.js';
 

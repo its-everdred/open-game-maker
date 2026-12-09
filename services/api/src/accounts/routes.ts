@@ -10,7 +10,7 @@ import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { isCommandOwner } from '../commands/owner.js';
 import { parseBody } from '../app/validate.js';
-import { actorFromPrincipal, createFamily, familyForUser, listMembers, requireAuthorization } from './families.js';
+import { actorFromPrincipal, createFamily, familyForUser, listMembers, requireAuthorization } from './actor.js';
 
 export const prefix = '/api/v1';
 

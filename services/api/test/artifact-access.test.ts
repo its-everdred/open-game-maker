@@ -8,7 +8,7 @@ import { createApp as createGamesHost } from '../../games-host/src/server.js';
 import routes from '../src/artifacts/routes.js';
 import { bindPreview, issueGrant, validGrant, validPreview } from '../src/artifacts/grants.js';
 import { issueSessionGrant } from '../src/artifacts/session-grants.js';
-import { setCapability } from '../src/accounts/families.js';
+import { setCapability } from '../src/accounts/actor.js';
 import { setAllowedRole } from '../src/auth/allow-list.js';
 import { signIn } from './auth-helpers.js';
 import { INTERNAL_TOKEN, makeApp } from './helpers.js';

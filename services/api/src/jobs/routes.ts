@@ -6,7 +6,7 @@ import { schema } from '@ogm/db';
 import { authorize } from '@ogm/policy';
 import { and, eq } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { getGameAccess, listGames as listVisibleGames } from '../games/games.js';
 import { authorizedGameById, isCurrentGameEditor } from '../games/authorize.js';
 import { isReviewAdmin } from '../games/review-admin.js';

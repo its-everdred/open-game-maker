@@ -18,7 +18,7 @@ import { authorize, type Actor } from '@ogm/policy';
 import { serveAuthorizedBlob, type BlobHash } from '@ogm/blob-store';
 import { and, countDistinct, eq } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { createRateLimiter } from '../auth/rate-limit.js';
 import { findGame, findVisibleGame, getGameAccess, hasGameGrant } from '../games/games.js';
 import { isReviewAdmin } from '../games/review-admin.js';

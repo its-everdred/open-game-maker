@@ -4,7 +4,7 @@ import { eq, isNull } from 'drizzle-orm';
 
 import { GameCommand, type CreatorCommandsPage, type GameCommandsPage, type Principal } from '@ogm/contracts';
 
-import { actorFromPrincipal } from '../accounts/families.js';
+import { actorFromPrincipal } from '../accounts/actor.js';
 import type { AppDeps } from '../app/types.js';
 import { getChatRow, listCommands, parseCommand, type MediaSigner } from '../build-chat/store.js';
 import { getGameAccess, hasGameGrant, listGames, type GameRow } from '../games/games.js';

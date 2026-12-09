@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createFamily, removeMember } from '../src/accounts/families.js';
+import { createFamily, removeMember } from '../src/accounts/actor.js';
 import { verifyWsToken } from '../src/app/app.js';
 import type { Auth } from '../src/auth/auth.js';
 import { sessionResolver } from '../src/auth/principal.js';

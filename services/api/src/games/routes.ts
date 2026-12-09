@@ -7,7 +7,7 @@ import { schema } from '@ogm/db';
 import { authorize } from '@ogm/policy';
 import { and, count, eq, inArray, lt, sql } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { sameSecret } from '../app/internal-auth.js';
 import { requirePrincipal } from '../app/principal.js';

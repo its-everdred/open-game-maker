@@ -2,7 +2,7 @@ import type { BlobHash } from '@ogm/blob-store';
 import { authorize } from '@ogm/policy';
 import type { Context } from 'hono';
 
-import { actorFromPrincipal } from '../accounts/families.js';
+import { actorFromPrincipal } from '../accounts/actor.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 

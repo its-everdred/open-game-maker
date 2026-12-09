@@ -5,7 +5,7 @@ import { authorize } from '@ogm/policy';
 import { signGrant } from '@ogm/room-protocol';
 import { and, eq, isNull } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import type { AppDeps } from '../app/types.js';
 import { createInvitation } from '../invites/invites.js';

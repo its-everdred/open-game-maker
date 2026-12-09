@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { EnergyCapsUpdate, EnergyLimits, EnergyPreferenceUpdate } from '@ogm/contracts';
 import { authorize } from '@ogm/policy';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { parseBody } from '../app/validate.js';

@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { schema, type Db } from '@ogm/db';
 
 import { HttpError } from '../app/errors.js';
-import { createFamily } from '../accounts/families.js';
+import { createFamily } from '../accounts/actor.js';
 import { normalizeEmail } from '../auth/access.js';
 import type { Auth } from '../auth/auth.js';
 import { createGameRow } from '../games/games.js';

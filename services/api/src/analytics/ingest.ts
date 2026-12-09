@@ -10,7 +10,7 @@ import { schema, type Db } from '@ogm/db';
 import { authorize } from '@ogm/policy';
 import type { ZodError } from 'zod';
 
-import { actorFromPrincipal } from '../accounts/families.js';
+import { actorFromPrincipal } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { resolveGame, type Registry } from '../app/registry.js';
 import type { LogLine } from '../app/types.js';

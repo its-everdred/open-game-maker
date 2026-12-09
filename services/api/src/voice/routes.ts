@@ -15,7 +15,7 @@ import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';

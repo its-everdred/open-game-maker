@@ -12,7 +12,7 @@ import { schema, type Db, type Sqlite } from '@ogm/db';
 import { authorize, type Actor } from '@ogm/policy';
 import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 
-import { requireAuthorization } from '../accounts/families.js';
+import { requireAuthorization } from '../accounts/actor.js';
 import { allowanceRemaining, familyDayTotal, platformRemaining } from '../budget/allowance.js';
 import { reserve } from '../budget/ledger.js';
 import { weeklyJobs } from '../budget/weekly-jobs.js';

@@ -1,7 +1,7 @@
 import { schema } from '@ogm/db';
 import { describe, expect, it } from 'vitest';
 
-import { removeMember, setRole } from '../src/accounts/families.js';
+import { removeMember, setRole } from '../src/accounts/actor.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
 
 const owner: TestUser = {
