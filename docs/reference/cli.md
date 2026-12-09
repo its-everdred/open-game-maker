@@ -304,7 +304,9 @@ it may answer an `open` entry and refuses an `answered` one. `gm decisions sync`
 Aiur API and records likes and notes for raised decisions in `decisions.json`.
 
 `gm check boot` serves the build and checks readiness and visible frames at phone and landscape sizes. Frames with
-more than 98% of pixels near one color fail. It writes
+more than 98% of pixels near one color fail, unless the largest canvas (covering at least a fifth of the viewport)
+passes on its own, so a dark title letterboxed on a page of the same color still counts as drawn. Each size waits
+20 s for the ready signal, stretched by the host's load per core up to 40 s. It writes
 `shots/boot/phone.png` and `shots/boot/tablet-landscape.png`; `--dist` selects a build directory and `--viewport`
 selects both sizes (the default) or one size. Published games signal
 that their first frame is ready by setting `runtime.hooks.ready = true` after loading assets and rendering. Rebuild older
