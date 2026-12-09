@@ -132,6 +132,16 @@ describe('edit menu (#1326)', () => {
     expect(onPlay).toHaveBeenCalledOnce();
   });
 
+  it('names the leave action Leave game while a game is played, so the creator menu offers it as the player menu does', () => {
+    const onLeave = vi.fn();
+    const { onClose } = renderMenu({
+      actions: [{ id: 'games', label: 'Leave game', icon: 'signOut', onSelect: onLeave }],
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Leave game' }));
+    expect(onClose).toHaveBeenCalled();
+    expect(onLeave).toHaveBeenCalledOnce();
+  });
+
   it('uses the game-provided leave action for Games', () => {
     const onLeave = vi.fn();
     const { onClose } = renderMenu({ actions: [{ id: 'games', label: 'Games', icon: 'games', onSelect: onLeave }] });
