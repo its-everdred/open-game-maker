@@ -12,7 +12,7 @@ const listeners = new Set<() => void>();
 let cached: { raw: string | null; value: { userId: string; role: AppRole } | null } = { raw: null, value: null };
 
 function read(): { userId: string; role: AppRole } | null {
-  let raw: string | null = null;
+  let raw: string | null;
   try {
     raw = sessionStorage.getItem(KEY);
   } catch {
