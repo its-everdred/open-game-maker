@@ -36,10 +36,10 @@ references, art brief, aspect sets, critique): `gm-image-mock`. How the round is
    shows the change as a delta on top (Kevin, 2026-11-13).
 3. **Write the art brief** (`gm-image-mock`, `references/art-brief.md`) and pick the moment each option shows
    (`references/moments.md` there).
-4. **Make about ten options per screen** as code artboards for game screens, or image mocks for scenes and moods
-   ([review-option-count](https://github.com/its-everdred/open-game-maker/blob/main/preferences/review-option-count.json),
-   at least eight, at most twelve, the Command limit), each a different axis: never tints of one scene. Generate phone
-   portrait first; make the full aspect set only for options that pass the critique.
+4. **Make at most three options per screen** as code artboards for game screens, or image mocks for scenes and moods
+   ([mockup-options-max-3](https://github.com/its-everdred/open-game-maker/blob/main/preferences/mockup-options-max-3.json), Kevin 2026-12-09: "3 max for mockups"; raise them with `--phase mock`, which refuses a fourth), each a
+   different axis: never tints of one scene. Generate phone portrait first; make the full aspect set only for options
+   that pass the critique.
 5. **Critique and verify** each artboard and image (`gm-image-mock` "Critique" for images, then `gm-verify`) and run the gates below.
 6. **Post one round** (`gm-design-review`, "Post a round"), recommendation first, each option captioned with the axis it
    explores, labelled as a mock-up. End the turn in human-review; build nothing on the pick.
