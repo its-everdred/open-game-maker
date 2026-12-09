@@ -48,8 +48,8 @@ export type Asset = {
 export type Facets = Record<string, Record<string, number>>;
 export type Page = { assets: Asset[]; facets: Facets; nextCursor: string | null };
 export type Filters = { q: string; kind: string; style: string; pack: string; license: string; rights: string };
-/** Kind, style, pack and type take several values: an asset matches any one of them. */
-export type Query = Partial<Record<keyof Filters | 'type', string | string[]>>;
+/** Kind, style, pack and type take several values: an asset matches any one of them. `tag` takes one use tag. */
+export type Query = Partial<Record<keyof Filters | 'type' | 'tag', string | string[]>>;
 
 export function cataloguePage(filters: Query, cursor?: string | null, signal?: AbortSignal, limit = 48): Promise<Page> {
   const params = new URLSearchParams({ use: 'all', limit: String(limit) });

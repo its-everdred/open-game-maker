@@ -14,7 +14,7 @@ import {
   type CatalogRightsFilter,
 } from '@ogm/asset-cards/catalogue-search';
 
-import { CARD_KIND_ALIASES, CATALOG_FILTER_FLAGS, FILTER_FLAGS, toQuery } from '../../assets-query.js';
+import { CARD_KIND_ALIASES, CATALOG_FILTER_FLAGS, FILTER_FLAGS, catalogTag, toQuery } from '../../assets-query.js';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
 
@@ -140,6 +140,7 @@ export const command: GmCommand = {
       ...(typeof flags.pack === 'string' ? { pack: flags.pack } : {}),
       ...(typeof flags.style === 'string' ? { style: flags.style } : {}),
       ...(typeof flags.license === 'string' ? { license: flags.license } : {}),
+      ...catalogTag(flags, 'assets search'),
       ...(typeof flags.rights === 'string' ? { rightsFilter: flags.rights as CatalogRightsFilter } : {}),
       ...(flags['ai-generated'] === true ? { aiGenerated: true } : q.excludeAiGenerated ? { aiGenerated: false } : {}),
     };
