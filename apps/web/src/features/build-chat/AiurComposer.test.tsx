@@ -467,7 +467,7 @@ it('keeps the microphone as a mute control and shows both live voice transcripts
   fake.listeners.get('voice:agent_text')!({
     type: 'agent_text',
     turn_id: 'turn-1',
-    text: '[warm] Run [bridge] started [exhales] [resigned tone] [hesitates].',
+    text: '[cheerful] [warm] Run [bridge] started [exhales] [enthusiastically] [resigned tone] [hesitates].',
     final: true,
   });
   await waitFor(() => expect(container.querySelector('[aria-label="Live voice conversation"]')).not.toBeNull());
@@ -475,6 +475,7 @@ it('keeps the microphone as a mute control and shows both live voice transcripts
   expect(container).toHaveTextContent('Run [bridge] started.');
   expect(container).toHaveTextContent('[bridge]');
   expect(container).not.toHaveTextContent('[warm]');
+  expect(container).not.toHaveTextContent('[cheerful]');
   const transcript = container.querySelector('[aria-label="Live voice conversation"]')!;
   const lines = Array.from(transcript.querySelectorAll('.build-chat-row'));
   expect(lines.map((line) => line.classList.contains('creator'))).toEqual([true, false]);
