@@ -11,7 +11,7 @@ import {
   type CatalogQuery,
   type CatalogRightsFilter,
 } from '@ogm/asset-cards';
-import { useSchema } from '@ogm/contracts';
+import { PACK_USE_TAGS, useSchema } from '@ogm/contracts';
 import { Hono } from 'hono';
 
 import { requirePrincipal } from '../app/principal.js';
@@ -53,6 +53,8 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
       const use = c.req.query('use');
       if (use !== undefined && use !== 'all' && !useSchema.safeParse(use).success)
         return c.json({ error: 'invalid_use' }, 400);
+      const tag = c.req.query('tag');
+      if (tag !== undefined && !PACK_USE_TAGS.some(({ id }) => id === tag)) return c.json({ error: 'invalid_tag' }, 400);
       const rights = c.req.query('rights');
       if (rights && !CATALOG_RIGHTS.includes(rights as CatalogRightsFilter))
         return c.json({ error: 'invalid_rights' }, 400);
@@ -69,6 +71,7 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
         license: c.req.query('license'),
         rightsFilter: rights as CatalogRightsFilter | undefined,
         use: use === 'all' ? undefined : (use ?? 'in-game'),
+        tag,
       };
       const ai = c.req.query('aiGenerated');
       if (ai !== undefined && ai !== 'true' && ai !== 'false') return c.json({ error: 'invalid_ai_generated' }, 400);

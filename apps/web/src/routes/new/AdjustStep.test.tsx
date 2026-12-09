@@ -140,3 +140,53 @@ it('allows selecting an atlas group without expanding its sprites', async () => 
     expect.objectContaining({ set: expect.objectContaining({ 'atlas-set': 'want' }) }),
   );
 });
+
+// Kevin (2026-11-28, #1549): a Tabletop game starts Adjust on tabletop packs from every style; the creator can broaden.
+it('starts the Tabletop assets filter on when the genre suggests it and keeps tagged packs from every style', async () => {
+  const tagged = (id: string, name: string) => ({
+    id,
+    name,
+    thumbnailUrl: null,
+    aiGenerated: false,
+    tags: ['use:tabletop'],
+  });
+  matchPacks.mockResolvedValue(['dice', 'cards', 'dungeon']);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AdjustStep
+        styles={[
+          { id: 'low-poly', label: 'Low poly', familyId: 'low-poly', views: [], packs: [tagged('dice', 'Dice')] },
+          {
+            id: 'cartoon',
+            label: 'Cartoon',
+            familyId: 'cartoon',
+            views: [],
+            packs: [tagged('cards', 'Cards'), { id: 'dungeon', name: 'Dungeon', thumbnailUrl: null, aiGenerated: false }],
+          },
+          {
+            id: 'pixel',
+            label: 'Pixel',
+            familyId: 'pixel',
+            views: [],
+            packs: [{ id: 'dungeon', name: 'Dungeon', thumbnailUrl: null, aiGenerated: false }],
+          },
+        ]}
+        allowAiGenerated
+        selection={emptyAdjustSelection()}
+        onChange={() => {}}
+        onPreview={() => {}}
+        location={{}}
+        onLocationChange={() => {}}
+        suggestedTags={['use:tabletop']}
+      />
+    </QueryClientProvider>,
+  );
+  const chip = await screen.findByRole('button', { name: 'Tabletop assets' });
+  expect(chip).toHaveAttribute('aria-pressed', 'true');
+  expect(await screen.findByRole('button', { name: 'Low poly' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Cartoon' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Pixel' })).toBeNull();
+  fireEvent.click(chip);
+  expect(screen.getByRole('button', { name: 'Pixel' })).toBeVisible();
+  matchPacks.mockResolvedValue(['pack', 'other-pack']);
+});

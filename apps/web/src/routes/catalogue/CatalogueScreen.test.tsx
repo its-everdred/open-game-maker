@@ -181,6 +181,67 @@ describe('catalogue screen', () => {
     );
   }, 60_000);
 
+  // Kevin (2026-11-28, #1549): "Tabletop assets" gathers board-game, card and dice packs from every style.
+  it('offers a Tabletop assets chip that narrows a search across styles and keeps listing assets', async () => {
+    const requests: URL[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const url = new URL(input, 'http://localhost');
+        requests.push(url);
+        if (url.pathname.endsWith('/packs')) return json({ packs: [] });
+        return json({
+          assets: [],
+          facets: { style: { 'chunky-low-poly': 2, 'flat-cartoon': 3 }, tag: { 'use:tabletop': 5 } },
+          nextCursor: null,
+        });
+      }),
+    );
+    renderAt('/all/catalogue?at=art&q=dice');
+    const tags = await screen.findByRole('group', { name: 'Tags' }, { timeout: 30_000 });
+    fireEvent.click(within(tags).getByRole('button', { name: 'Tabletop assets' }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (url) =>
+            url.searchParams.get('limit') === '48' &&
+            url.searchParams.get('tag') === 'use:tabletop' &&
+            url.searchParams.get('q') === 'dice',
+        ),
+      ).toBe(true),
+    );
+    // Clearing the words keeps the tagged list, since the tag spans every style and pack.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search the catalogue' }), { target: { value: '' } });
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (url) =>
+            url.searchParams.get('limit') === '48' &&
+            url.searchParams.get('tag') === 'use:tabletop' &&
+            !url.searchParams.get('q'),
+        ),
+      ).toBe(true),
+    );
+    expect(within(screen.getByRole('group', { name: 'Tags' })).getByRole('button', { name: 'Tabletop assets' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  }, 60_000);
+
+  it('offers no Tabletop assets chip inside one pack', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const url = new URL(input, 'http://localhost');
+        if (url.pathname.endsWith('/packs')) return json({ packs: [] });
+        return json({ assets: [], facets: { kind: { model: 4, animation: 1 }, tag: { 'use:tabletop': 5 } }, nextCursor: null });
+      }),
+    );
+    renderAt(leaf);
+    await screen.findByRole('group', { name: 'Kind' }, { timeout: 30_000 });
+    expect(screen.queryByRole('group', { name: 'Tags' })).toBeNull();
+  }, 60_000);
+
   it('carries the selected game rig into an asset detail', async () => {
     vi.stubGlobal(
       'fetch',
