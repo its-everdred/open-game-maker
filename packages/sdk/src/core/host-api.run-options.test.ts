@@ -28,3 +28,12 @@ it('tells a replaced request that its run did not start', async () => {
   await expect(first).resolves.toBe(false);
   await expect(second).resolves.toBe(true);
 });
+
+it('answers false for a request the bridge would drop, so the run is never held forever', async () => {
+  const send = vi.fn();
+  const host = new SdkHostApi(send, vi.fn());
+  host.setCapabilities(['host.runOptions']);
+  await expect(host.runOptions({ title: 'Endless', options: [] })).resolves.toBe(false);
+  await expect(host.runOptions({ title: '', options: ['run-style'] })).resolves.toBe(false);
+  expect(send).not.toHaveBeenCalled();
+});

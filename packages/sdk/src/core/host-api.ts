@@ -144,12 +144,20 @@ export class SdkHostApi implements HostApi {
   private runOptionsAnswer: ((play: boolean) => void) | undefined;
 
   runOptions(options: { title: string; options: readonly string[] }): Promise<boolean> {
-    if (!this.capabilities.has('host.runOptions')) return Promise.resolve(false);
+    const { title, options: ids } = options;
+    /* The bridge drops a request outside its schema, which would hold the run forever: answer false instead. */
+    const valid =
+      title.length >= 1 &&
+      title.length <= 80 &&
+      ids.length >= 1 &&
+      ids.length <= 8 &&
+      ids.every((id) => id.length >= 1 && id.length <= 64);
+    if (!valid || !this.capabilities.has('host.runOptions')) return Promise.resolve(false);
     /* A second request replaces the first sheet; the first caller hears that its run did not start. */
     this.runOptionsAnswer?.(false);
     return new Promise((resolve) => {
       this.runOptionsAnswer = resolve;
-      this.send('host.runOptions', { title: options.title, options: [...options.options] });
+      this.send('host.runOptions', { title, options: [...ids] });
     });
   }
 
