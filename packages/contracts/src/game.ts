@@ -196,7 +196,7 @@ export const gameManifestSchema = z.looseObject({
     minLogical: z.looseObject({ w: z.number().positive(), h: z.number().positive() }),
     fit: z.enum(['responsive', 'fixed']),
   }),
-  view: viewIdSchema,
+  view: viewIdSchema.refine((v) => String(v) !== 'iso'),
   dimension: z.enum(['2d', '3d']),
   capabilities: z.array(z.string()),
   palette: z.looseObject({
