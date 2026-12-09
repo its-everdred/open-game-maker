@@ -1,7 +1,14 @@
 import { launch } from '@ogm/gm-verify';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
-import { forgetAway, judgeScreens, menuHasLeaveGame, walkBackScreens } from '../src/qa-play-screens.js';
+import {
+  forgetAway,
+  judgeScreens,
+  keepPageError,
+  menuHasLeaveGame,
+  navigationAbort,
+  walkBackScreens,
+} from '../src/qa-play-screens.js';
 
 /* A shell in miniature: Settings asks for the host Back, Online VS forgets it (Kevin's Blobs bug, #2180). */
 const game = `<button onclick="parent.screen_(true)">Settings</button><button onclick="parent.screen_(false)">Online VS</button>`;
@@ -52,6 +59,14 @@ it('finds Leave game behind the menu button', async () => {
   expect(await menuHasLeaveGame(page, 2_000)).toBe(true);
 });
 
+it('finds Leave game by name whatever the menu markup, and never takes Games for it (#2213)', async () => {
+  /* The menu family's play menu labels Leave game on an icon link; prod's creator menu showed only "Games". */
+  const asLink = await open('<a href=&quot;#&quot;>Leave game</a>');
+  expect(await menuHasLeaveGame(asLink.page, 2_000)).toBe(true);
+  const gamesOnly = await open('<button aria-label=&quot;Games&quot;>Games</button><button hidden>Leave game</button>');
+  expect(await menuHasLeaveGame(gamesOnly.page, 2_000)).toBe(false);
+});
+
 it('does not pass a screen it could not reach or had no time for', async () => {
   const { page, reload } = await open('');
   const missing = await walkBackScreens(page, [{ id: 'shop', tap: ['Shop'] }], {
@@ -77,4 +92,19 @@ it('drops only the held game before a reload, so the walk opens the title', () =
   forgetAway();
   expect(Object.keys(store)).toEqual(['ogm.settings']);
   vi.unstubAllGlobals();
+});
+
+it("drops only WebKit's navigation-cancelled fetch error, not a game's own error (#2213)", () => {
+  expect(
+    navigationAbort('Fetch API cannot load https://weaver.makeopen.games/api/v1/me due to access control checks.'),
+  ).toBe(true);
+  expect(navigationAbort('TypeError: undefined is not an object')).toBe(false);
+  expect(navigationAbort('access control checks failed in level 3')).toBe(false);
+});
+
+it('drops the navigation-cancelled fetch error only while the walk reloads (#2213)', () => {
+  const abort = 'Fetch API cannot load https://weaver.makeopen.games/api/v1/me due to access control checks.';
+  expect(keepPageError(true, abort)).toBe(false);
+  expect(keepPageError(false, abort)).toBe(true);
+  expect(keepPageError(true, 'TypeError: game crashed')).toBe(true);
 });
