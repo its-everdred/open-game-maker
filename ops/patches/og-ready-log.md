@@ -3,14 +3,14 @@
 This host change (core #2076) records when each game PR is ready and when its batch starts, so
 `scripts/meta/core-bump-metrics.py` can report `[B5] game PR ready -> batch start` (n, median, p90, max).
 
-The change is two calls in `host-steps.sh` to `og-ready-log.sh`. It ships as a helper plus these steps, not as a
-context diff, because the live `host-steps.sh` is not in this repository.
+The change is one call to `og-ready-log.sh` in `host-steps.sh` and one in `og-batch.sh`. It ships as a helper plus
+these steps, not as a context diff, because the live scripts are not in this repository.
 
 ## Install
 
 Install after this change merges, from a copy of the executor directory:
 
-1. Copy `og-ready-log.sh` beside `host-steps.sh` and make it executable.
+1. Copy `og-ready-log.sh` beside `host-steps.sh` and `og-batch.sh` and make it executable.
 2. **Ready.** Find the loop where `host-steps.sh` reads `gh pr list` and collects the ready Open-Games PRs as
    `<pr>@<head sha>@<branch>` arguments for `og-batch.sh` (non-draft, head not yet in `host-steps.done`). In that loop, for each such
    PR, add:
@@ -19,11 +19,13 @@ Install after this change merges, from a copy of the executor directory:
    `.og-merge.lock` is held and no batch starts. If the `flock -n .og-merge.lock` check comes before the listing,
    move the check below the listing, so a PR's ready time is its first sighting and not the end of the lock wait.
    The helper ignores a repeat sighting of the same PR and head.
-3. **Batch start.** Immediately before host-steps launches `og-batch.sh`, add:
-   `"$D/og-ready-log.sh" batch-start "$ID" <the PR numbers passed to og-batch.sh> || true`
-   `$ID` must be the same batch id that names `og-merge-batch-<id>.log`. If host-steps does not set the id yet, set
-   `ID=$(date -u +%Y%m%dT%H%M%SZ)` there, pass `OG_BATCH_ID=$ID` to `og-batch.sh`, and use the same `$ID` in the log file name.
-4. Run `bash -n host-steps.sh og-ready-log.sh` in the copy. Stage the files beside their destinations, rename them into
+3. **Batch start.** In `og-batch.sh`, directly after the line that takes the merge lock
+   (`exec 9>"$D/.og-merge.lock"; flock 9`), add:
+   `"$D/og-ready-log.sh" batch-start "$ID" "${@%%@*}" || true`
+   This logs the batch when it actually holds the lock, not when host-steps launches it: a bump can take the lock
+   between host-steps' `flock -n` check and og-batch's blocking `flock`. `$ID` is the batch id og-batch already uses,
+   and `"${@%%@*}"` is the PR number of each `<pr>@<head>@<branch>` argument.
+4. Run `bash -n host-steps.sh og-batch.sh og-ready-log.sh` in the copy. Stage the files beside their destinations, rename them into
    place, and restart `ogm-host-steps`.
 
 The helper writes `og-ready.log` beside itself (override with `OG_READY_LOG`). Each event is one `>>` append:

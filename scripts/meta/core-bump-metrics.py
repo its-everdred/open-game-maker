@@ -89,7 +89,7 @@ def ready_to_batch(path, w0, w1):
             events.append((t, 0, int(f[2])))
         elif len(f) >= 4 and f[1] == "batch-start":
             events.append((t, 1, {int(x) for x in f[3:] if x.isdigit()}))
-    events.sort(key=lambda e: (e[0], e[1]))
+    events.sort(key=lambda e: e[0])  # stable: same-second events keep log order
     waiting, waits = {}, []
     for t, kind, v in events:
         if kind == 0:
