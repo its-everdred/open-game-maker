@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { Icon } from '../../components/Icon';
-import { GlassOrb } from '../../components/glass';
+import { GlassOrb, GlassSegmented, GlassTag } from '../../components/glass';
 import { useSaveName } from '../../features/account/NameForm';
-import { useCapability } from '../../lib/api/capability';
+import { useCapability, useRealAccount } from '../../lib/api/capability';
 import { useSession } from '../../lib/api/session';
+import { APP_ROLES, type AppRole, realRole, setViewAs, useViewAs } from '../../lib/api/view-as';
+
+const ROLE_LABELS: Record<AppRole, string> = { player: 'Player', creator: 'Game maker', admin: 'Admin' };
 
 export function SettingsAccount() {
   const { data: session } = useSession();
@@ -11,15 +14,56 @@ export function SettingsAccount() {
   if (!session?.user) return null;
   const name = capability.data?.name || session.user.name || session.user.email;
   return (
-    <div className="settings-row settings-account">
-      <span className="settings-account-avatar" aria-hidden="true">
-        {name.charAt(0).toUpperCase()}
-      </span>
-      <span className="settings-grow">
-        {capability.data ? <NameField key={capability.data.name} initialName={capability.data.name} /> : name}
-        <small>{session.user.email}</small>
-      </span>
-    </div>
+    <>
+      <div className="settings-row settings-account">
+        <span className="settings-account-avatar" aria-hidden="true">
+          {name.charAt(0).toUpperCase()}
+        </span>
+        <span className="settings-grow">
+          {capability.data ? <NameField key={capability.data.name} initialName={capability.data.name} /> : name}
+          <small>{session.user.email}</small>
+        </span>
+      </div>
+      <AccountRole userId={session.user.id} />
+    </>
+  );
+}
+
+/* Role, and "View the app as" for anyone above Player: a client-side lens that never changes the real role. */
+function AccountRole({ userId }: { userId: string }) {
+  const account = useRealAccount();
+  const viewAs = useViewAs(userId);
+  if (!account.data) return null;
+  const real = realRole(account.data);
+  const roles = APP_ROLES.slice(0, APP_ROLES.indexOf(real) + 1);
+  return (
+    <>
+      <section className="settings-section" aria-labelledby="settings-role">
+        <h2 className="settings-cap" id="settings-role">
+          Role
+        </h2>
+        <div className="settings-row settings-tags">
+          {roles.map((role) => (
+            <GlassTag key={role} className={`settings-role-${role}`}>
+              {ROLE_LABELS[role]}
+            </GlassTag>
+          ))}
+        </div>
+      </section>
+      {roles.length > 1 && (
+        <section className="settings-section" aria-labelledby="settings-view-as">
+          <h2 className="settings-cap" id="settings-view-as">
+            View the app as
+          </h2>
+          <GlassSegmented
+            label="View as"
+            value={viewAs ?? real}
+            options={roles.map((role) => ({ value: role, label: ROLE_LABELS[role] }))}
+            onValueChange={(value) => setViewAs(userId, value === real ? null : (value as AppRole))}
+          />
+        </section>
+      )}
+    </>
   );
 }
 
