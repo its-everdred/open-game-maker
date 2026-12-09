@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 
 type Props = {
@@ -13,6 +13,26 @@ export function SplitCompare({ before, root }: Props) {
   const [split, setSplit] = useState(50);
   const layer = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
+  const [handleTop, setHandleTop] = useState<number>();
+  // A full-width panel (phone portrait) covers the lower game, so the handle centres on the part still visible.
+  useLayoutEffect(() => {
+    const place = () => {
+      const box = root.getBoundingClientRect();
+      const panel = document.querySelector('.dev-panel')?.getBoundingClientRect();
+      const covers = panel && panel.left <= box.left + 1 && panel.right >= box.right - 1 && panel.top > box.top;
+      setHandleTop(covers ? (Math.min(panel.top, box.bottom) - box.top) / 2 : undefined);
+    };
+    place();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place);
+    observer?.observe(root);
+    const panel = document.querySelector('.dev-panel');
+    if (panel) observer?.observe(panel);
+    window.addEventListener('resize', place);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', place);
+    };
+  }, [root]);
   const moveTo = (clientX: number) => {
     const box = layer.current?.getBoundingClientRect();
     if (!box || box.width <= 0) return;
@@ -57,7 +77,7 @@ export function SplitCompare({ before, root }: Props) {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(split)}
-        style={{ left: `${split}%` }}
+        style={{ left: `${split}%`, top: handleTop === undefined ? undefined : `${handleTop}px` }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
