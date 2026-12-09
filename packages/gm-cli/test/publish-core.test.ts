@@ -22,6 +22,7 @@ afterEach(() => {
 describe('coreOf', () => {
   it('reads the core commit from a core release sdk', () => {
     expect(coreOf(manifest(JSON.stringify({ sdk: '0.0.0-core.ae5d36c8bf50' })))).toBe('ae5d36c8bf50');
+    expect(coreOf(manifest(JSON.stringify({ sdk: '1.2.3-beta.1.core.ae5d36c8bf50' })))).toBe('ae5d36c8bf50');
   });
 
   it('names no core for an open, explicit, missing or unreadable sdk', () => {

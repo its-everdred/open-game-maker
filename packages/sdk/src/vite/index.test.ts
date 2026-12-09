@@ -352,19 +352,23 @@ describe('manifest sdk', () => {
     const manifest = { ...fixture, sdk } as GameManifest;
     if (sdk === undefined) delete (manifest as { sdk?: string }).sdk;
     const files: Record<string, string> = {};
-    gmBuildArtifacts({ manifest, designDir: design, sdkVersion }).generateBundle.call({
-      emitFile(file) {
-        files[file.fileName] = file.source;
-        return file.fileName;
-      },
-    });
-    rmSync(root, { recursive: true, force: true });
+    try {
+      gmBuildArtifacts({ manifest, designDir: design, sdkVersion }).generateBundle.call({
+        emitFile(file) {
+          files[file.fileName] = file.source;
+          return file.fileName;
+        },
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
     return JSON.parse(files['manifest.json']!).sdk;
   }
 
   it('records the installed core release when the game declares "*" or nothing', () => {
     expect(built('*', '0.0.0-core.ae5d36c8bf50')).toBe('0.0.0-core.ae5d36c8bf50');
     expect(built(undefined, '0.0.0-core.ae5d36c8bf50')).toBe('0.0.0-core.ae5d36c8bf50');
+    expect(built('*', '1.2.3-beta.1.core.ae5d36c8bf50')).toBe('1.2.3-beta.1.core.ae5d36c8bf50');
   });
 
   it('keeps an explicit value and leaves a workspace build at "*"', () => {
