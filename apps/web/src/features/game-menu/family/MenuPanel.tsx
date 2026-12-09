@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 
 import { Icon } from '../../../components/Icon';
 import './menu-family.css';
@@ -33,19 +33,19 @@ export function MenuPanel({
   const panel = useRef<HTMLDivElement>(null);
   const [rootHeight, setRootHeight] = useState<number>();
   const sub = Boolean(onBack) || bare;
+  const [viewport, setViewport] = useState(() => window.innerHeight);
+  useEffect(() => {
+    const resize = () => setViewport(window.innerHeight);
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
   useLayoutEffect(() => {
     const element = panel.current;
-    if (!element || sub) return;
-    const measure = () => {
-      // With Sound open the panel may be clamped to the screen, so only the closed root says where its top belongs.
-      if (element.querySelector('.mf-sound.is-on')) return;
-      if (element.offsetHeight > 0) setRootHeight(element.offsetHeight);
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [sub, children]);
-  const top = rootHeight ? Math.max(10, Math.round((window.innerHeight - rootHeight) / 2)) : undefined;
+    // With Sound open the panel may be clamped to the screen, so only the closed root says where its top belongs.
+    if (!element || sub || element.querySelector('.mf-sound.is-on')) return;
+    if (element.offsetHeight > 0) setRootHeight(element.offsetHeight);
+  }, [sub, children, viewport, rootHeight]);
+  const top = rootHeight ? Math.max(10, Math.round((viewport - rootHeight) / 2)) : undefined;
 
   return (
     <div

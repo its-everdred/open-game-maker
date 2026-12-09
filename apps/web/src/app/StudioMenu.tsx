@@ -304,7 +304,7 @@ export function StudioMenu() {
         root.current?.contains(target) ||
         (target instanceof Element &&
           target.closest(
-            '[data-studio-menu-boundary], .job-conversation-backdrop, .worker-review-sheet-backdrop, .review-deck-reason-backdrop, .review-deck-fullscreen-backdrop',
+            '[data-studio-menu-boundary], .job-conversation-backdrop, .worker-review-sheet-backdrop, .review-deck-reason-backdrop, .review-deck-fullscreen-backdrop, .versioning-dialog-backdrop',
           ))
       ) {
         return;
@@ -985,7 +985,23 @@ export function StudioMenu() {
                 }
               : undefined
           }
-          sheet={sheetContent}
+          sheet={
+            sheet === 'volume' ? (
+              <>
+                <button
+                  type="button"
+                  className="mf-orb is-sm mf-glass"
+                  aria-label="Back"
+                  onClick={() => setSheet(undefined)}
+                >
+                  <Icon name="caretLeft" />
+                </button>
+                {sheetContent}
+              </>
+            ) : (
+              sheetContent
+            )
+          }
           game={listedGame(gamesForCovers.data, gameId)}
           sound={{ volume, muted: sound === 'off', onVolume: changeVolume, onMute: setMuted }}
           utility={<div ref={traySlot} style={{ display: 'contents' }} />}

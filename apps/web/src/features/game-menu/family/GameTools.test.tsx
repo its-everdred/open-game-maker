@@ -9,11 +9,15 @@ vi.mock('../../worker-builds/useWorkers', () => ({
   useWorkers: () => ({
     workers: [
       { ticket: 'g1:41', title: 'Forest road', percent: 55, etaSeconds: null, state: 'in-progress' },
+      { ticket: 'g1:73', title: 'Boss door', percent: 20, etaSeconds: null, state: 'in-progress' },
       { ticket: 'g1:16', title: 'UI kit', percent: null, etaSeconds: null, state: 'human-review' },
     ],
     loading: false,
     error: false,
   }),
+}));
+vi.mock('../../commands-inbox/commands', () => ({
+  useCreatorCommands: () => ({ commands: [{ game_id: 'g1', ticket: '73' }], sessions: [] }),
 }));
 vi.mock('../../build-chat/jobs', () => ({ useMyJobs: () => ({ jobs: [] }), isTerminal: () => false }));
 vi.mock('../../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: 'owner' } } }) }));
@@ -21,6 +25,7 @@ vi.mock('../../../lib/api/session', () => ({ useSession: () => ({ data: { user: 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  releases = [];
 });
 
 const users = [
@@ -29,15 +34,20 @@ const users = [
   { email: 'owner@example.test', name: 'Owner', userId: 'owner', role: 'maker', access: 'edit' },
 ];
 
+const release = (id: string, version: string) => ({
+  id,
+  version,
+  buildId: `build-${id}`,
+  publishedAt: '2026-12-01T00:00:00Z',
+});
+let releases: ReturnType<typeof release>[] = [];
+
 function renderCog(game: Partial<ToolGame> = {}) {
   const fetcher = vi.fn(
     async (url: string, init?: RequestInit) =>
-      new Response(
-        JSON.stringify(init?.method === 'PUT' ? {} : url.includes('/access') ? { users } : { releases: [] }),
-        {
-          headers: { 'content-type': 'application/json' },
-        },
-      ),
+      new Response(JSON.stringify(init?.method === 'PUT' ? {} : url.includes('/access') ? { users } : { releases }), {
+        headers: { 'content-type': 'application/json' },
+      }),
   );
   vi.stubGlobal('fetch', fetcher);
   const onEscape = vi.fn();
@@ -63,6 +73,8 @@ it('opens Activity and Versions in place, with Back and Escape returning', () =>
   fireEvent.click(screen.getByRole('button', { name: /^Activity/ }));
   expect(screen.getByRole('button', { name: /Forest road/ })).toHaveTextContent('Working');
   expect(screen.getByRole('button', { name: /UI kit/ })).toHaveTextContent('Needs you');
+  // An open decision stops the ticket, so it must not read as work in progress.
+  expect(screen.getByRole('button', { name: /Boss door/ })).toHaveTextContent('Needs you');
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
   expect(screen.getByRole('heading', { name: 'Versions' })).toBeVisible();
@@ -98,4 +110,19 @@ it('leaves Access out for someone who can only release the game', () => {
   expect(screen.getByRole('button', { name: /^Versions/ })).toBeVisible();
   expect(screen.queryByRole('button', { name: /^Access/ })).toBeNull();
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+// Making the live version live again is meaningless; an older one must go through the save-impact confirmation.
+it('offers rollback on older versions only, and its dialog keeps Escape and Enter to itself', async () => {
+  releases = [release('r1', '1.0.0'), release('r2', '1.1.0')];
+  const { onEscape } = renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
+  expect(await screen.findByRole('link', { name: 'Play v1.1.0' })).toHaveAttribute('href', '/g/g1?build=build-r2');
+  expect(screen.queryByRole('button', { name: 'Make v1.1.0 live' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Make v1.0.0 live' }));
+  const dialog = screen.getByRole('dialog');
+  fireEvent.keyDown(within(dialog).getByRole('button', { name: 'Cancel' }), { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('heading', { name: 'Versions' })).toBeVisible();
+  expect(onEscape).not.toHaveBeenCalled();
 });

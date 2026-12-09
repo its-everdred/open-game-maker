@@ -48,10 +48,6 @@
   white-space: nowrap;
 }
 
-.game-menu-head.is-center h2 {
-  text-align: center;
-}
-
 .game-menu-circle {
   display: grid;
   flex: none;
@@ -73,11 +69,6 @@
   color: var(--action-primary-text);
 }
 
-/* The mock's Resume triangle is solid. */
-.icon.is-solid path {
-  fill: currentColor;
-}
-
 .game-menu-circle.is-stop {
   background: var(--action-danger);
   color: var(--action-danger-text);
@@ -93,23 +84,11 @@
   overflow: auto;
 }
 
-.game-menu-body.is-edit {
-  grid-template-areas: 'a' 'b' 'c' 'd';
-}
-
 .game-menu-body.is-play {
   grid-template-areas: 'a' 'b';
   gap: 12px;
   align-content: center;
   padding-bottom: 40px;
-}
-
-@media (orientation: landscape) and (max-height: 540px) {
-  .game-menu-body.is-edit {
-    grid-template-areas: 'a b' 'c b' 'd b';
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-    align-items: start;
-  }
 }
 
 .game-menu-sec {
@@ -260,30 +239,6 @@
   }
 }
 
-.game-menu-row {
-  display: block;
-  width: 100%;
-  padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--surface-raised) 55%, transparent);
-  text-align: left;
-  --row-color: var(--blue-b);
-}
-
-.game-menu-row[data-state='wait'] {
-  --row-color: var(--orange-b);
-}
-
-.game-menu-row[data-state='done'] {
-  --row-color: var(--green-b);
-}
-
-.game-menu-row-n {
-  color: var(--text-muted);
-  font: 700 14px var(--body);
-}
-
 .game-menu-energy {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -341,16 +296,12 @@
   height: 20px;
 }
 
-.game-menu-mi.is-out {
-  color: var(--text-danger) !important;
-}
-
-.game-menu .studio-editor-tools {
+.mf-more .studio-editor-tools {
   width: 100%;
   margin-top: 6px;
 }
 
-.game-menu .studio-editor-tools[hidden] {
+.mf-more .studio-editor-tools[hidden] {
   display: none;
 }
 
@@ -571,7 +522,7 @@
   }
 }
 
-.game-menu .studio-menu-tray.is-global {
+.mf-more .studio-menu-tray.is-global {
   position: static;
   align-items: stretch;
   width: 100%;
@@ -579,7 +530,7 @@
   pointer-events: auto;
 }
 
-.game-menu .studio-menu-tray.is-global .studio-menu-row {
+.mf-more .studio-menu-tray.is-global .studio-menu-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   width: 100%;
@@ -588,7 +539,7 @@
   overflow: visible;
 }
 
-.game-menu .studio-menu-tray.is-global .studio-menu-slot {
+.mf-more .studio-menu-tray.is-global .studio-menu-slot {
   display: flex;
   align-items: center;
   min-width: 0;
@@ -598,22 +549,16 @@
   animation: none;
 }
 
-.game-menu .studio-menu-tray.is-global .studio-menu-option-label {
+.mf-more .studio-menu-tray.is-global .studio-menu-option-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.game-menu .studio-menu-tray.is-global .studio-menu-sheet {
+.mf-more .studio-menu-tray.is-global .studio-menu-sheet {
   position: static;
   width: 100%;
   max-height: none;
-}
-
-.game-menu-body.is-edit {
-  display: flex;
-  flex-direction: column;
-  padding: 8px 14px 14px;
 }
 
 .game-menu-rev img,
@@ -622,12 +567,12 @@
   height: 60px;
 }
 
-.game-menu .studio-menu-tray.is-global .studio-menu-slot {
+.mf-more .studio-menu-tray.is-global .studio-menu-slot {
   position: relative;
   min-height: 52px;
 }
 
-.game-menu .studio-menu-tray.is-global .studio-menu-slot > .menu-circle {
+.mf-more .studio-menu-tray.is-global .studio-menu-slot > .menu-circle {
   width: 100%;
   min-height: 52px;
   padding: 0 12px;
@@ -636,11 +581,11 @@
   background: transparent;
 }
 
-.game-menu .studio-menu-tray.is-global .studio-menu-slot .menu-circle-ring {
+.mf-more .studio-menu-tray.is-global .studio-menu-slot .menu-circle-ring {
   display: none;
 }
 
-.game-menu .studio-menu-tray.is-global .studio-menu-option-label {
+.mf-more .studio-menu-tray.is-global .studio-menu-option-label {
   position: absolute;
   left: 48px;
   right: 8px;
@@ -648,14 +593,6 @@
   font: 600 17px/1.2 var(--display);
 }
 
-.game-menu .ogm-glass-orb.ogm-tone-go {
-  color: var(--ogm-ink-dark);
-}
-
-.game-menu .ogm-glass-orb[aria-label='Report a problem'] {
-  color: var(--ogm-role-danger-ink);
-}
-
-.game-menu .studio-menu-tray.is-global .studio-menu-slot:empty {
+.mf-more .studio-menu-tray.is-global .studio-menu-slot:empty {
   display: none;
 }

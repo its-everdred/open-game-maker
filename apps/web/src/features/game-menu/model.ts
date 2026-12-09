@@ -1,4 +1,4 @@
-import { JOB_STAGE_WORDS, type EnergyView, type Job } from '@ogm/contracts/browser';
+import { type EnergyView, type Job } from '@ogm/contracts/browser';
 
 import { isTerminal } from '../build-chat/jobs';
 import type { WorkerBuild } from '../worker-builds/BuildTracker';
@@ -21,7 +21,6 @@ export type WorkRow = {
   title: string;
   percent: number | null;
   state: WorkState;
-  last?: string;
   /** The app job that owns the ticket: its chat is the agent conversation. */
   jobId?: string;
   gameId: string;
@@ -141,7 +140,6 @@ export function workRows(
       title: worker.title,
       percent: worker.percent,
       state: waiting.has(ticket) || (job?.openRequestCount ?? 0) > 0 ? 'wait' : 'work',
-      last: worker.last ?? (job && jobLast(job)),
       jobId: job?.id,
       gameId,
     });
@@ -164,17 +162,11 @@ export function workRows(
         : (ticket !== undefined && waiting.has(ticket)) || (job.openRequestCount ?? 0) > 0
           ? 'wait'
           : 'work',
-      last: jobLast(job),
       jobId: job.id,
       gameId,
     });
   }
   return rows.sort((a, b) => RANK[a.state] - RANK[b.state] || (b.percent ?? -1) - (a.percent ?? -1));
-}
-
-// The job's own words, else the words for its stage ("Waiting for a free slot").
-function jobLast(job: Job): string | undefined {
-  return job.stageText ?? (job.stage ? JOB_STAGE_WORDS[job.stage] : undefined);
 }
 
 /** Only readings representing coding-agent usage or metered API spending. */

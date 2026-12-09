@@ -98,6 +98,7 @@ export function EditMenu({
   onSignOut,
 }: EditMenuProps) {
   const first = useRef<HTMLButtonElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
   const [view, setView] = useState<'more' | ToolName>();
   const [soundOpen, setSoundOpen] = useState(false);
   const [review, setReview] = useState<ReviewCard>();
@@ -120,16 +121,19 @@ export function EditMenu({
 
   useEffect(() => {
     if (open) {
-      first.current?.focus();
+      // A hidden page drops focus to the document, where Escape would close the whole menu.
+      (view ? back : first).current?.focus();
       return;
     }
     // Whatever closes the menu (a room's resume included) takes its review and tool layers with it.
     setView(undefined);
     setSoundOpen(false);
     setReview(undefined);
-  }, [open]);
+  }, [open, view]);
 
   const trapFocus = (event: KeyboardEvent<HTMLDivElement>) => {
+    // A dialog portalled out of the menu handles its own keys.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     if (event.key === 'Escape' && view && !sheet) {
       // Back one level; otherwise the studio menu's own Escape closes it.
       event.preventDefault();
@@ -175,6 +179,7 @@ export function EditMenu({
         onBack={view && !sheet ? () => setView(undefined) : undefined}
         bare={Boolean(sheet)}
         wide
+        backRef={back}
         onKeyDown={trapFocus}
       >
         {sheet ? <div className="mf-body">{sheet}</div> : null}

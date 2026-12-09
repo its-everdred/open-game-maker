@@ -12,6 +12,8 @@ import { RollbackDialog } from '../../../routes/game/releases/RollbackDialog';
 import '../../../routes/game/versions/versioning.css';
 import { openConversation } from '../../build-chat/conversation';
 import { useMyJobs } from '../../build-chat/jobs';
+import { useCreatorCommands } from '../../commands-inbox/commands';
+import { commandSource } from '../../worker-builds/review-command';
 import { TicketDetail } from '../../worker-builds/TicketDetail';
 import { useWorkers } from '../../worker-builds/useWorkers';
 import { workRows, type WorkState } from '../model';
@@ -52,7 +54,14 @@ const useAccess = (gameId: string, enabled: boolean) =>
 
 /** The game's work, one row per ticket; a ticket waiting for review needs the creator. */
 function useActivity(gameId: string) {
-  const creatorId = useSession().data?.user.id;
+  const session = useSession().data;
+  const creatorId = session?.user.id;
+  const { commands } = useCreatorCommands(creatorId, session?.session?.id);
+  const waiting = new Set(
+    commands
+      .filter((command) => commandSource(command) === gameId)
+      .flatMap((command) => (command.ticket ? [command.ticket] : [])),
+  );
   const { workers, loading, error } = useWorkers([{ id: gameId }], undefined, creatorId);
   const { jobs } = useMyJobs();
   const review = workers.filter((worker) => worker.state === 'human-review');
@@ -64,7 +73,7 @@ function useActivity(gameId: string) {
       state: 'wait' as WorkState,
       jobId: undefined as string | undefined,
     })),
-    ...workRows(gameId, workers, jobs, new Set()),
+    ...workRows(gameId, workers, jobs, waiting),
   ];
   return { rows, loading, error, creatorId };
 }
@@ -300,7 +309,8 @@ export function CogTools({ game, onEscape }: { game: ToolGame; onEscape(): void 
       ref={root}
       className="mf mf-tool"
       onKeyDown={(event) => {
-        if (event.key !== 'Escape') return;
+        // A dialog portalled out of the tool handles its own keys.
+        if (event.key !== 'Escape' || !event.currentTarget.contains(event.target as Node)) return;
         event.preventDefault();
         event.stopPropagation();
         if (tool) setTool(undefined);
