@@ -1,4 +1,3 @@
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import type { BoundaryVerdict, CommitOp, CommitResult } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
@@ -57,7 +56,6 @@ describe('release routes', () => {
       .insert(schema.familyMembers)
       .values({ familyId: ids.family, userId: 'u-player', role: 'member', capability: 'player', joinedAt: now })
       .run();
-    setPlayerCatalogue(deps.db, [ids.game]);
     const { app } = await makeApp(deps);
     deps.db.update(schema.games).set({ visibility: 'listed' }).where(eq(schema.games.id, ids.game)).run();
     expect((await app.request(`/api/v1/games/${ids.game}/published`, { headers: asUser('u-player') })).status).toBe(

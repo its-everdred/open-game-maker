@@ -59,8 +59,7 @@ export function sessionDisplayName(name: string, email: string): string {
 export type RoleLookup = (email: string) => 'player' | 'maker' | 'admin' | 'qa' | null;
 
 // A session cookie or `Authorization: Bearer <session token>` (bearer plugin) becomes a `user`. The
-// allow list decides whether the address may sign in at all and which role it holds; the family
-// still supplies the games it can see. `maintainers` is the operator's break-glass set from
+// allow list decides whether the address may sign in at all and which role it holds. `maintainers` is the operator's break-glass set from
 // `OGM_MAINTAINER_EMAILS`, kept as its own audited platform role.
 export function sessionResolver(
   auth: Auth,
@@ -81,7 +80,7 @@ export function sessionResolver(
       recoverMembership(sqlite, session.user.id, email, role);
       member = membership(sqlite, session.user.id);
     }
-    if (role === 'player' || member?.capability === 'player') {
+    if (role === 'player') {
       // Generated defaults have no audit record; preserve deliberate access changes.
       const generated = `email = ? AND access = 'hide' AND NOT EXISTS
         (SELECT 1 FROM game_access_audit a WHERE a.game_id = game_access.game_id AND a.email = game_access.email)`;
@@ -97,8 +96,8 @@ export function sessionResolver(
       displayName: sessionDisplayName(session.user.name, session.user.email),
       familyId: member?.family_id ?? '',
       platformRole,
-      capability:
-        role === 'qa' ? 'creator' : role === 'player' || member?.capability === 'player' ? 'player' : 'creator',
+      // The allow list alone sets the account type (Kevin 2026-12-09: player, maker, admin; no families).
+      capability: role === 'player' ? 'player' : 'creator',
     };
   };
 }

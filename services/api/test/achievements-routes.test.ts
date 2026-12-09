@@ -1,4 +1,3 @@
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { schema } from '@ogm/db';
 import { describe, expect, it } from 'vitest';
 
@@ -61,7 +60,6 @@ function seed(deps: ReturnType<typeof makeDeps>) {
       createdAt: now,
     })
     .run();
-  setPlayerCatalogue(deps.db, ['g-achievements']);
   registerCatalog(
     deps.db,
     'g-achievements',

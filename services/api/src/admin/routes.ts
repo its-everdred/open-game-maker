@@ -25,8 +25,7 @@ import { parseBody, parseQuery } from '../app/validate.js';
 import { markOpened } from '../auth/mail-admin-inbox.js';
 import { allowanceRemaining } from '../budget/allowance.js';
 import { getBudgetSettings } from '../budget/settings.js';
-import { findGame, findGameForFamily, gameResponse } from '../games/games.js';
-import { playerCatalogue, setPlayerCatalogue } from '../games/player-catalogue.js';
+import { findGame, findVisibleGame, gameResponse } from '../games/games.js';
 import { registerExistingGame } from '../games/register.js';
 import { invitationResponse } from '../invites/invites.js';
 import {
@@ -62,7 +61,7 @@ function admin(c: Context<ApiBindings>, action: Action): Actor {
 
 /* Admin > Games lists every family's games to a platform admin, so its row actions must reach them too. */
 function oversightGame(db: Parameters<typeof findGame>[0], actor: Actor, id: string) {
-  return actor.platformRole !== 'none' ? findGame(db, id) : findGameForFamily(db, id, actor.familyId);
+  return actor.platformRole !== 'none' ? findGame(db, id) : findVisibleGame(db, id, actor);
 }
 
 function allowanceResponse(c: Context<ApiBindings>, familyId: string, userId: string) {
@@ -79,28 +78,6 @@ function budgetChanged(c: Context<ApiBindings>, familyId: string, userIds: strin
 }
 
 const routes = new Hono<ApiBindings>()
-  .get('/player-catalogue', (c) => {
-    admin(c, 'admin.members.manage');
-    const db = c.get('deps').db;
-    const games = db
-      .select({ id: schema.games.id, title: schema.games.title })
-      .from(schema.games)
-      .where(isNull(schema.games.delistedAt))
-      .all();
-    return c.json({ gameIds: playerCatalogue(db), games });
-  })
-  .put('/player-catalogue', async (c) => {
-    admin(c, 'admin.members.manage');
-    const { gameIds } = await parseBody(
-      c,
-      z.object({ gameIds: z.array(z.string().min(1).max(128)).max(100) }).strict(),
-    );
-    if (new Set(gameIds).size !== gameIds.length) throw new HttpError(400, 'duplicate_game');
-    const db = c.get('deps').db;
-    for (const id of gameIds) findGame(db, id);
-    setPlayerCatalogue(db, gameIds);
-    return c.json({ gameIds });
-  })
   .get('/members', async (c) => {
     const actor = admin(c, 'admin.members.manage');
     return c.json({ members: await memberRows(c.get('deps'), actor.familyId, new Date()) });

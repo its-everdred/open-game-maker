@@ -7,7 +7,7 @@ import { GameCommand, type CreatorCommandsPage, type GameCommandsPage, type Prin
 import { actorFromPrincipal } from '../accounts/families.js';
 import type { AppDeps } from '../app/types.js';
 import { getChatRow, listCommands, parseCommand, type MediaSigner } from '../build-chat/store.js';
-import { getGameAccess, hasGameAccess, listGames, type GameRow } from '../games/games.js';
+import { getGameAccess, hasGameGrant, listGames, type GameRow } from '../games/games.js';
 import { listJobs } from '../jobs/repo.js';
 import { reviewNumbers } from '../reviews/numbers.js';
 import { gameCommandsFromAiur } from './aiur.js';
@@ -15,7 +15,6 @@ import { withPhases } from './advance.js';
 import { reviewMediaUrl } from '../blobs/review-url.js';
 import { isCreatorCommand } from './audience.js';
 import { isReviewAdmin } from '../games/review-admin.js';
-import { hasCreatorMembership } from '../artifacts/grants.js';
 import { inboxDismissals, questionSnapshot } from './dismissals.js';
 import { reportApprovalCommands } from '../reports/approval.js';
 
@@ -305,24 +304,22 @@ export async function listCreatorCommands(
   includeQuestions = false,
   ownOnly = false,
 ): Promise<CreatorCommandsPage & { unavailable?: boolean }> {
-  if (
-    !isReviewAdmin(deps, principal) &&
-    (principal.capability !== 'creator' || !hasCreatorMembership(deps, principal.familyId, principal.userId))
-  )
+  if (!isReviewAdmin(deps, principal) && principal.capability !== 'creator')
     return { commands: [], question_sessions: [] };
   let unavailable = false;
   const actor = actorFromPrincipal(principal);
   const games =
     includeQuestions && !ownOnly && isReviewAdmin(deps, principal)
       ? deps.db.select().from(schema.games).where(isNull(schema.games.delistedAt)).all()
-      : listGames(deps.db, principal.familyId, principal.userId).filter(
+      : listGames(deps.db, actor).filter(
           (game) =>
+            (!ownOnly || game.ownerId === principal.userId) &&
             authorize(actor, 'game.edit', {
               familyId: game.familyId,
               ownerId: game.ownerId,
               visibility: game.visibility,
               releaseState: game.releaseState,
-              granted: hasGameAccess(deps.db, game.id, principal.userId, principal.capability),
+              granted: hasGameGrant(deps.db, game.id, principal.userId),
               gameAccess: getGameAccess(deps.db, game.id, principal.userId),
             }).ok,
         );

@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { schema } from '@ogm/db';
 
 import { signJobToken } from '../src/app/job-token.js';
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { asUser, installUsers, JOB_SECRET, makeApp, makeDeps } from './helpers.js';
 
 const gameId = 'g_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e01';
@@ -192,11 +191,11 @@ describe('POST /api/v1/analytics/events', () => {
         body: JSON.stringify({ events: [human] }),
       });
 
-    const beforeCatalogue = await send();
-    expect(beforeCatalogue.status).toBe(403);
-    expect(await beforeCatalogue.json()).toEqual({ error: 'game_unresolved' });
+    const beforeListing = await send();
+    expect(beforeListing.status).toBe(403);
+    expect(await beforeListing.json()).toEqual({ error: 'game_unresolved' });
+    deps.sqlite.prepare("UPDATE games SET visibility = 'listed'").run();
 
-    setPlayerCatalogue(deps.db, [gameId]);
     const played = await send();
     expect(played.status).toBe(202);
     expect(await played.json()).toEqual({ accepted: 1, rejected: [] });

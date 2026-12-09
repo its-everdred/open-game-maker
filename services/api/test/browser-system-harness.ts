@@ -11,7 +11,6 @@ import { schema } from '@ogm/db';
 import { createChatJobDirectory } from '../src/build-chat/job-directory.js';
 import { completeBuildCache } from '../src/builds/cache-plan.js';
 import { ensureMainBranch } from '../src/design/store.js';
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { createApp as createGamesHost } from '../../games-host/src/server.js';
 
 import { makeApp, makeDeps } from './helpers.js';
@@ -304,7 +303,6 @@ export async function startBrowserSystem(appOrigin: string, editorBuildDirectory
             createdAt: at,
           })
           .run();
-        setPlayerCatalogue(deps!.db, [gameId]);
         deps!.db
           .insert(schema.gameDaemons)
           .values({

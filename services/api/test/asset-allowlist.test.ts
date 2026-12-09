@@ -90,7 +90,7 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
       body: JSON.stringify({ ids }),
     });
   expect((await app.request(url)).status).toBe(401);
-  expect((await post(other, ['asset-a'])).status).toBe(403);
+  expect((await post(other, ['asset-a'])).status).toBe(404);
   expect((await post(creator, ['missing'])).status).toBe(400);
 
   expect(execute).not.toHaveBeenCalled();
@@ -108,7 +108,7 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
       body: JSON.stringify({ ids }),
     });
   expect((await app.request(url, { method: 'DELETE' })).status).toBe(401);
-  expect((await remove(other, ['asset-a'])).status).toBe(403);
+  expect((await remove(other, ['asset-a'])).status).toBe(404);
   expect((await remove(creator, [])).status).toBe(400);
   expect((await remove(creator, ['asset-a'])).status).toBe(200);
   expect(execute).toHaveBeenLastCalledWith({
@@ -133,7 +133,7 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
       headers: { ...asUser(user), 'content-type': 'application/json' },
       body: JSON.stringify({ packAdditions: [atlas] }),
     });
-  expect((await patchRules(other)).status).toBe(403);
+  expect((await patchRules(other)).status).toBe(404);
   expect((await patchRules(creator)).status).toBe(200);
   expect(execute).toHaveBeenLastCalledWith(
     expect.objectContaining({ packAdditions: [{ id: atlas, addedBy: creator }] }),

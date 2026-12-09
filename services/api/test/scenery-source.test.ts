@@ -272,7 +272,7 @@ describe('no-build scenery source', () => {
     writeScene(game, 'graveyard', 1, [revision(1, 'kevin')]);
     const scenesUrl = `/api/v1/games/${ids.game}/editor/scenes`;
     expect((await app.request(scenesUrl)).status).toBe(401);
-    expect((await app.request(scenesUrl, { headers: asUser(ids.other) })).status).toBe(403);
+    expect((await app.request(scenesUrl, { headers: asUser(ids.other) })).status).toBe(404);
     const scenes = await app.request(scenesUrl, { headers: asUser(ids.creator) });
     expect(scenes.status).toBe(200);
     expect(await scenes.json()).toEqual({
@@ -280,7 +280,7 @@ describe('no-build scenery source', () => {
     });
     const url = `/api/v1/games/${ids.game}/scenery/source`;
     expect((await app.request(url)).status).toBe(401);
-    expect((await app.request(url, { headers: asUser(ids.other) })).status).toBe(403);
+    expect((await app.request(url, { headers: asUser(ids.other) })).status).toBe(404);
     const fallbackUrl = `/api/v1/games/${ids.game}/editor/fallback`;
     const fallbackLockPath = join(game, 'assets.lock.json');
     const fallbackLock = JSON.parse(readFileSync(fallbackLockPath, 'utf8'));
@@ -303,7 +303,7 @@ describe('no-build scenery source', () => {
     };
     writeFileSync(fallbackLockPath, JSON.stringify(fallbackLock));
     expect((await app.request(fallbackUrl)).status).toBe(401);
-    expect((await app.request(fallbackUrl, { headers: asUser(ids.other) })).status).toBe(403);
+    expect((await app.request(fallbackUrl, { headers: asUser(ids.other) })).status).toBe(404);
     const fallback = await app.request(fallbackUrl, { headers: asUser(ids.creator) });
     expect(fallback.status).toBe(200);
     const fallbackBody = await fallback.json();

@@ -1,4 +1,3 @@
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { schema } from '@ogm/db';
 import { describe, expect, it } from 'vitest';
 
@@ -150,14 +149,13 @@ describe('admin members, games and mail', () => {
     expect((await call(X.creator, 'POST', `/games/${X.game}/relist`)).status).toBe(403);
   });
 
-  it('delists a member game from the picker without giving admins an edit path', async () => {
+  it('delists a member game from the picker; an admin may still edit it', async () => {
     const { app, call, deps } = await seededApp();
-    setPlayerCatalogue(deps.db, [X.game]);
     expect((await call(X.admin, 'POST', `/games/${X.game}/delist`)).status).toBe(200);
     const picker = (await (await app.request('/api/v1/games', { headers: asUser(X.player.userId) })).json()) as {
-      games: unknown[];
+      games: { id: string }[];
     };
-    expect(picker.games).toEqual([]);
+    expect(picker.games.map((game) => game.id)).not.toContain(X.game);
     expect((await app.request(`/api/v1/games/${X.game}`, { headers: asUser(X.creator.userId) })).status).toBe(200);
     expect(((await (await call(X.admin, 'GET', '/games')).json()) as { games: unknown[] }).games).toHaveLength(1);
     expect(
@@ -168,15 +166,16 @@ describe('admin members, games and mail', () => {
       headers: { ...asUser(X.admin.userId), 'content-type': 'application/json' },
       body: JSON.stringify({ title: 'Taken over' }),
     });
-    expect(edit.status).toBe(403);
+    // Kevin 2026-12-09: admin sees and does everything, editing included.
+    expect(edit.status).toBe(200);
     await call(X.admin, 'POST', `/games/${X.game}/relist`);
     expect(
       (
         (await (await app.request('/api/v1/games', { headers: asUser(X.player.userId) })).json()) as {
-          games: unknown[];
+          games: { id: string }[];
         }
-      ).games,
-    ).toHaveLength(1);
+      ).games.map((game) => game.id),
+    ).toContain(X.game);
   });
 
   it('lists the link an invite mailed until it is marked opened', async () => {
