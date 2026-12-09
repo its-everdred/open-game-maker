@@ -1415,8 +1415,11 @@ describe('CommitServiceRepoProvisioner', () => {
 });
 
 describe('listing a private family game', () => {
-  /* Kevin 2026-10-30: Blobs is "only playable by myself and my family"; its packs may forbid redistribution. */
-  it('refuses to list a game while its lock holds assets whose pack forbids redistribution, naming them', async () => {
+  /*
+   * Kevin 2026-10-30: Blobs is "only playable by myself and my family"; its packs may forbid redistribution. Such
+   * entries stay listable only inside a family-only lock (#2217); a public lock or public-audience entry is refused.
+   */
+  it('refuses to list a game while a public lock holds assets whose pack forbids redistribution, naming them', async () => {
     const deps = makeDeps();
     seedFamily(deps);
     const game = createGameRow(deps.db, {
@@ -1440,16 +1443,16 @@ describe('listing a private family game', () => {
         createdAt: now,
       })
       .run();
-    const rights = (redistribution: string) => ({
+    const rights = (redistribution: string, audience = 'private') => ({
       uses: ['in-game'],
-      audience: 'private',
+      audience,
       redistribution,
       attribution: null,
     });
     const writeLock = (assets: Array<{ id: string; rights: ReturnType<typeof rights> }>) =>
       writeFileSync(
         join(checkout, game.githubPath!, 'assets.lock.json'),
-        JSON.stringify({ version: 1, family: 'any', pov: 'side', audience: 'private', assets }),
+        JSON.stringify({ version: 1, family: 'any', pov: 'side', audience: 'public', assets }),
       );
     writeLock([
       { id: 't1:kenney-casino-audio/audio/card-shove-1@1.1', rights: rights('free') },
@@ -1485,7 +1488,7 @@ describe('listing a private family game', () => {
     mkdirSync(hostMedia);
     writeFileSync(
       join(hostMedia, 'assets.lock.json'),
-      JSON.stringify({ assets: [{ id: 't1:pixel-frog-enemy-pack/snivel@1.0', rights: rights('none') }] }),
+      JSON.stringify({ assets: [{ id: 't1:pixel-frog-enemy-pack/snivel@1.0', rights: rights('none', 'public') }] }),
     );
     expect((await list()).status).toBe(409);
     rmSync(hostMedia, { recursive: true });
