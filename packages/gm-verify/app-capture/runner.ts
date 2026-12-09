@@ -392,8 +392,6 @@ try {
         await measureImages('menu', 'menu');
         await measure('menu');
         if (editArg === '1') {
-          await press(page.getByRole('button', { name: 'Activity', exact: true }));
-          await press(page.getByRole('button', { name: 'More', exact: true }));
           await press(page.getByRole('button', { name: 'Edit', exact: true }));
           await page.locator('.edit-workspace').waitFor({ timeout: 30_000 });
           await page.waitForFunction(
