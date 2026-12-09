@@ -7,7 +7,12 @@ import { HttpError } from '../app/errors.js';
 /* Every manifest `gm publish` stages. */
 const MANIFESTS = ['assets.lock.json', 'loading-assets.json', 'host-media/assets.lock.json'];
 
-/** Ids in `<dir>`'s asset manifests whose pack forbids redistribution; none when there is no manifest. */
+/**
+ * Ids in `<dir>`'s asset manifests whose pack forbids redistribution and that may reach the public; none when there
+ * is no manifest. A listed game is still family-only (allow-listed sign-in, every build served behind a scoped
+ * grant), so an entry recorded `audience: private` in a manifest that does not declare `audience: public` stays
+ * allowed (#2217; Kevin 2026-12-09: "we aren't shipping the game externally").
+ */
 export function restrictedAssets(dir: string): string[] {
   return MANIFESTS.flatMap((name) => restrictedIn(dir, name));
 }
@@ -20,22 +25,29 @@ function restrictedIn(dir: string, name: string): string[] {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
   }
-  let assets: unknown;
+  let manifest: { audience?: unknown; assets?: unknown } | null;
   try {
-    assets = (JSON.parse(raw) as { assets?: unknown } | null)?.assets;
+    manifest = JSON.parse(raw) as { audience?: unknown; assets?: unknown } | null;
   } catch {
     throw new HttpError(409, 'assets_lock_unreadable', `${name} is not valid JSON`);
   }
+  const assets = manifest?.assets;
+  const publicManifest = manifest?.audience === 'public';
   return (
-    Array.isArray(assets) ? (assets as Array<{ id?: unknown; rights?: { redistribution?: unknown } } | null>) : []
+    Array.isArray(assets)
+      ? (assets as Array<{ id?: unknown; rights?: { redistribution?: unknown; audience?: unknown } } | null>)
+      : []
   )
-    .filter((entry) => entry?.rights?.redistribution === 'none')
+    .filter(
+      (entry) => entry?.rights?.redistribution === 'none' && (publicManifest || entry.rights.audience !== 'private'),
+    )
     .map((entry) => String(entry?.id));
 }
 
 /**
- * A private family game may lock assets whose pack forbids redistribution (its builds are served only behind login).
- * It cannot be listed while it holds any: the refusal names each one so the creator can swap them out first.
+ * A game may lock assets whose pack forbids redistribution only as private-audience entries of a family-only lock
+ * (its builds are served only behind login). It cannot be listed while it holds any other: the refusal names each one
+ * so the creator can swap them out first.
  * `dirs` are the folders whose assets.lock.json would reach listed players: the game's source and its live build.
  */
 export function assertListable(...dirs: Array<string | undefined>): void {
