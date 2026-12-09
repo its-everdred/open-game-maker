@@ -45,14 +45,21 @@ jobs:
           MQ_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
           PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: |
+          # Every package that declares test:browser is listed (ops/test/browser-paths.sh checks it), plus shared inputs.
           browser_paths=(
+            apps/site/
             apps/web/
-            packages/gm-cli/src/qa-review-checks.ts
+            packages/gm-cli/
+            packages/gm-verify/
+            packages/host/
+            packages/iframe-bridge/
             packages/sdk/
             packages/contracts/
             packages/design-log/
+            packages/voice-client/
             services/api/
             services/games-host/
+            services/repair/
             templates/
             pnpm-lock.yaml
             pnpm-workspace.yaml
