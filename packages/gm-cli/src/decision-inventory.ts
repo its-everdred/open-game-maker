@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { basename, join, relative } from 'node:path';
+import { basename, join } from 'node:path';
 
 import { CreatorDecision, DecisionInventory, type DecisionInventory as Inventory } from '@ogm/contracts';
 
@@ -17,10 +17,49 @@ export function inventoryCandidates(slug: string): [string, string] {
   return [`games/${slug}/docs/decisions.json`, `docs/${slug}/decisions.json`];
 }
 
-/** The one rule every reader uses (skills/gm-core/references/decision-inventory.md); the root path when neither exists. */
+/** The file `gm decisions` writes: game-local if it exists, else the root path. Gates read both (`inventoryRecords`). */
 export function inventoryFile(root: string, slug: string): string {
   const [local, shared] = inventoryCandidates(slug).map((path) => join(root, path)) as [string, string];
   return existsSync(local) ? local : shared;
+}
+
+/**
+ * The one rule every gate uses (skills/gm-core/references/decision-inventory.md): both files are one inventory. Every
+ * game-local entry counts, then each root entry whose id the game-local file lacks.
+ */
+export function mergeInventory<T>(local: T[], shared: T[]): T[] {
+  const id = (entry: T) => (entry as { id?: unknown } | null)?.id;
+  const ids = new Set<unknown>(local.map(id).filter((value) => value !== undefined));
+  return [...local, ...shared.filter((entry) => !ids.has(id(entry)))];
+}
+
+/** The merged inventory read leniently, each entry with the root-relative path that records it. */
+export function inventoryRecords(root: string, slug: string): { entry: unknown; path: string }[] {
+  const [local, shared] = inventoryCandidates(slug).map((path) => {
+    const file = join(root, path);
+    if (!existsSync(file)) return [];
+    const value = readInventoryJson(file);
+    if (!Array.isArray(value)) throw new CommandError(`invalid decision inventory: ${path} is not an array`);
+    return value.map((entry: unknown) => ({ entry, path, id: (entry as { id?: unknown } | null)?.id }));
+  }) as [{ entry: unknown; path: string; id: unknown }[], { entry: unknown; path: string; id: unknown }[]];
+  return mergeInventory(local, shared);
+}
+
+/**
+ * `own` (the writable file, read strictly) plus the valid root entries it lacks. These only add lookups, so a root file
+ * the game's PR cannot fix never fails a gate that `own` passes.
+ */
+export function withSharedEntries(root: string, slug: string, own: Inventory): Inventory {
+  const shared = join(root, inventoryCandidates(slug)[1]);
+  if (shared === inventoryFile(root, slug) || !existsSync(shared)) return own;
+  try {
+    return mergeInventory(
+      own,
+      readRenderableInventory(shared, () => {}),
+    );
+  } catch {
+    return own;
+  }
 }
 
 export function readInventory(file: string): Inventory {
@@ -36,7 +75,9 @@ function readInventoryJson(file: string): unknown {
   try {
     value = JSON.parse(readFileSync(file, 'utf8'));
   } catch (error) {
-    throw new CommandError(`cannot read decision inventory: ${error instanceof Error ? error.message : String(error)}`);
+    throw new CommandError(
+      `cannot read decision inventory ${file}: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
   return value;
 }
@@ -150,11 +191,9 @@ export type AnsweredEntry = {
 };
 
 /** Answered entries read leniently (#2134): one that fails the full schema is still the creator's answer. */
-function answeredEntries(file: string, source: string): AnsweredEntry[] {
-  const value = readInventoryJson(file);
-  if (!Array.isArray(value)) throw new CommandError('invalid decision inventory: expected an array');
+function answeredEntries(records: { entry: unknown; path: string }[]): AnsweredEntry[] {
   const text = (entry: Record<string, unknown>, key: string) => (typeof entry[key] === 'string' ? entry[key] : '');
-  return value.flatMap((raw: unknown) => {
+  return records.flatMap(({ entry: raw, path }) => {
     if (typeof raw !== 'object' || raw === null) return [];
     const entry = raw as Record<string, unknown>;
     if (entry.status !== 'answered') return [];
@@ -165,7 +204,7 @@ function answeredEntries(file: string, source: string): AnsweredEntry[] {
         question: text(entry, 'question'),
         answer: text(entry, 'answer'),
         answered_at: text(entry, 'answered_at'),
-        answer_source: text(entry, 'answer_source') || source,
+        answer_source: text(entry, 'answer_source') || path,
       },
     ];
   });
@@ -179,9 +218,7 @@ export function answeredOverlap(
   cwd: string,
   ask: { id?: string; topic: string; question: string },
 ): { repeats: AnsweredEntry[]; related: AnsweredEntry[] } {
-  const { file } = inventoryPath(cwd);
-  if (!existsSync(file)) return { repeats: [], related: [] };
-  const answered = answeredEntries(file, relative(workspaceRoot(cwd), file));
+  const answered = answeredEntries(inventoryRecords(workspaceRoot(cwd), inventoryPath(cwd).slug));
   const repeats = answered.filter(
     (entry) => (ask.id && entry.id === ask.id) || (entry.question && sameText(entry.question, ask.question)),
   );

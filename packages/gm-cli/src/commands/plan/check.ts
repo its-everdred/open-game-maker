@@ -7,7 +7,7 @@ import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { checkRoles, describeProblem } from '../../plan/roles.js';
 import { rolesFor } from '../../skills/catalog.js';
 import { DecisionInventory, duplicateDecisionQuestions } from '@ogm/contracts';
-import { inventoryFile, ticketDecisionIds } from '../../decision-inventory.js';
+import { inventoryFile, ticketDecisionIds, withSharedEntries } from '../../decision-inventory.js';
 import { workspaceRoot } from '../../outbox.js';
 
 const HELP = 'gm help plan check';
@@ -89,6 +89,8 @@ export const command: GmCommand = {
         inventoryProblems.push(`game ${game} has no valid ${shown}`);
       }
       if (inventory) {
+        /* A listed id may be recorded in either file; the whole-inventory rules judge only the writable one. */
+        const known = withSharedEntries(instanceRoot, game, inventory);
         if (flags['first-playable'])
           for (const { first, second } of duplicateDecisionQuestions(inventory))
             inventoryProblems.push(`decisions ${first} and ${second} ask the same question in the same area`);
@@ -103,7 +105,7 @@ export const command: GmCommand = {
           else
             for (const id of ids) {
               listed.add(id);
-              const entry = inventory.find((candidate) => candidate.id === id);
+              const entry = known.find((candidate) => candidate.id === id);
               if (!entry) inventoryProblems.push(`#${ticket.number} lists unknown decision ${id}`);
               else if (entry.ticket !== null && entry.ticket !== ticket.number)
                 inventoryProblems.push(

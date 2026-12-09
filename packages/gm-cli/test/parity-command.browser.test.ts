@@ -9,12 +9,31 @@ import { expect, it } from 'vitest';
 import { gm } from './helpers.js';
 
 /* Kevin's rule: only a designed size can fail. The artboard is drawn 390 wide, so 844x390 never decides the result. */
+/* #2194: Blobs' approved exception sat only in the root inventory, beside a game-local one that lacked it. */
+const QUOTE = 'keep the existing blobs';
+const exception = {
+  id: 'look-versus-design',
+  area: 'look',
+  question: 'Approve the board design?',
+  why: 'Sets the board.',
+  options: [{ label: 'Approve', media: 'target.png' }],
+  recommendation: 'Approve',
+  sources: ['#2194'],
+  ticket: null,
+  status: 'answered',
+  answer: `Approve, ${QUOTE}`,
+  answered_at: '2026-12-06',
+  parity_exception: { screen: 'board', parts: ['board'], quote: QUOTE },
+};
+
 it.each([
-  { name: 'passes when 390x844 matches', x: 0, code: 0 },
-  { name: 'fails when 390x844 deviates', x: 3, code: 1 },
+  { name: 'passes when 390x844 matches', x: 0, ink: false, rootEntries: [], code: 0 },
+  { name: 'fails when 390x844 deviates', x: 3, ink: false, rootEntries: [], code: 1 },
+  { name: 'passes art excepted only in the root inventory', x: 0, ink: true, rootEntries: [exception], code: 0 },
+  { name: 'fails the same art with no record', x: 0, ink: true, rootEntries: [], code: 1 },
 ])(
   'skips the undesigned 844x390 and $name',
-  async ({ x, code }) => {
+  async ({ x, ink, rootEntries, code }) => {
     const root = mkdtempSync(join(tmpdir(), 'gm-parity-command-'));
     const game = join(root, 'games', 'demo'),
       dist = join(game, 'dist');
@@ -49,9 +68,13 @@ it.each([
         join(game, 'review/decisions.json'),
         JSON.stringify({ screens: { board: { source: 'board.html', target: 'target.png' } } }),
       );
+      mkdirSync(join(game, 'docs'), { recursive: true });
+      mkdirSync(join(root, 'docs', 'demo'), { recursive: true });
+      writeFileSync(join(game, 'docs', 'decisions.json'), '[]');
+      writeFileSync(join(root, 'docs', 'demo', 'decisions.json'), JSON.stringify(rootEntries));
       writeFileSync(
         join(site, 'index.html'),
-        '<style>body{margin:0;background:red}canvas{display:none}</style><script type="module" src="./main.js"></script>',
+        `<style>body{margin:0;background:red}canvas{display:none}</style>${ink ? '<div style="position:fixed;left:0;top:0;width:40px;height:40px;background:blue"></div>' : ''}<script type="module" src="./main.js"></script>`,
       );
       writeFileSync(join(site, 'design/design.json'), '{}');
       const core = fileURLToPath(new URL('../../sdk/src/core/index.ts', import.meta.url));
@@ -112,8 +135,10 @@ it.each([
       const line = run.out.join('\n');
       expect(line).toContain('(skipped, not-designed: 844x390)');
       /* The merge log shows only this line: it must name what failed, or the skipped size reads as the cause. */
-      if (code) expect(line).toContain('(off design: 390x844 board)');
-      else expect(line).not.toContain('off design');
+      if (code) {
+        expect(line).toContain('off design: 390x844');
+        expect(line).toContain('on an answered decision in games/demo/docs/decisions.json');
+      } else expect(line).not.toContain('off design');
       expect((await sharp(join(out, report.frames[0].sheet)).metadata()).width).toBe(1170);
     } finally {
       rmSync(root, { recursive: true, force: true });

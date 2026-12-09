@@ -8,9 +8,12 @@ defect, and so is a playable build the creator was never shown.
 ## The inventory
 
 One per game: `games/<slug>/docs/decisions.json` (an array) and its `decisions.md`, rendered from it in the same
-commit. Every reader (the `gm decisions` commands, `gm context`, `gm check` and `gm publish` review filtering) resolves
-it by one rule: the game-local file first, then the instance root's `docs/<slug>/decisions.json`. A games PR may only
-touch `games/<slug>/**`, so a games PR writes the game-local file; the root file is read only when the game has none. The `.md` is
+commit. The instance root's `docs/<slug>/decisions.json` is part of the same inventory. Every gate and search (`gm design
+parity`, `gm check`, `gm decide`, `gm context`, `gm work search`, `gm plan check`, the PR review check and `gm publish`
+review filtering) reads both by one rule: every game-local entry counts, then each root entry whose `id` the game-local
+file lacks. Never copy an entry across to satisfy a gate. The `gm decisions` commands read and write one file, the
+game-local one if it exists, else the root one. A games PR may only touch `games/<slug>/**`, so a games PR writes the
+game-local file. The `.md` is
 grouped by area, one row per decision, including its rationale, sources and answer date.
 Never edit the `.md` by hand. `gm decisions render` warns with the ID of each invalid entry and renders the valid
 entries; fix the warnings before relying on the page as a complete inventory.
