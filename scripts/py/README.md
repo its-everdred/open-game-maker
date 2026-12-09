@@ -77,9 +77,11 @@ python3 -I scripts/py/audio/card_coverage.py --packs assets-local/packs
   any CLAP pass. Run `python3 -I scripts/py/audio/pixabay_cards.py` after `pnpm --filter @ogm/contracts build` (it validates
   every card before writing); it never touches a track that already has a card,
   and `build_audio_cards.py` later replaces these cards under the same ids.
-- **Re-runs** skip a file whose sidecar still matches its sha256. `analyze.py --refresh` redoes them, which is how a new
-  sidecar field (the name tags and the clip, for example) reaches files that were carded before it existed. Run it with
-  `--only` so a refresh stays inside one family.
+- **Re-runs** skip a file whose sidecar still matches its sha256. When only its previews or pack hints are stale (a music
+  sidecar written before music clips existed, for example), the stored measures and embeddings are kept and only the
+  waveform, clip and tile are cut again (`backfill` in the summary, seconds a file instead of minutes).
+  `analyze.py --refresh` redoes everything, which is how a new measured field (the name tags, for example) reaches files
+  that were carded before it existed. Run it with `--only` so a refresh stays inside one family.
 
 From the repository root:
 
