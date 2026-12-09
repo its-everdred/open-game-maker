@@ -77,6 +77,17 @@ describe('mapping actions the game gives no key', () => {
     fireEvent.click(screen.getByRole('button', { name: 'move.down: no key' }));
     fireEvent.keyDown(screen.getByRole('button', { name: 'move.down: press a key' }), { code: 'Space' });
     expect(localStorage.getItem('ogm.controls.game')).toBeNull();
+    // Positive control: the same slot still takes a free key, so the refusal above was the clash, not a dead path.
+    fireEvent.keyDown(screen.getByRole('button', { name: 'move.down: press a key' }), { code: 'KeyS' });
+    expect(loadBindings('game', defaults, actions)).toEqual({ ...defaults, KeyS: 'move.down' });
+  });
+
+  it('cancels capture on Escape and leaves the action unbound', () => {
+    openControls();
+    fireEvent.click(screen.getByRole('button', { name: 'swap: no key' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'swap: press a key' }), { code: 'Escape' });
+    expect(screen.getByRole('button', { name: 'swap: no key' })).toBeTruthy();
+    expect(localStorage.getItem('ogm.controls.game')).toBeNull();
   });
 
   it('drops stored keys that lose a default or name an action the game does not have', () => {
