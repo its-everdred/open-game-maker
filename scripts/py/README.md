@@ -72,6 +72,12 @@ python3 -I scripts/py/audio/card_coverage.py --packs assets-local/packs
   `measured` music cards from the track path and pack title (`Theme08 Nocturnal Vibes Dark Ambient` gives dark,
   ambient). Model-tagged, reviewed and locked cards are left alone. Run `--dry-run` first, then
   `python3 -I scripts/py/audio/name_music_tags.py --only 'humble-*'` and `gm packs index`.
+- **Private previews for old cards** (`privatize_previews.py`, standard library): cards built before the private-preview
+  rule kept clip and waveform keys under `previews/` for private-audience sources. It copies each such file to
+  `private/previews/<same path>` and rewrites the card and sidecar keys, reviewed and locked cards included, rights
+  untouched. Dry run first, then `--apply`, then `gm packs index`:
+  `python3 -I scripts/py/audio/privatize_previews.py --root assets-local --only 'leartes-*' --manifest <file>`. The public
+  copies stay until someone authorises deleting the files listed in the manifest.
 - **Pixabay without the model** (`pixabay_cards.py`, standard library plus ffmpeg): one `measured` card per track from
   the `<uploader>-<song>-<id>` file name, the playlist folder and ffprobe, so `kind=music` search finds a song before
   any CLAP pass. Run `python3 -I scripts/py/audio/pixabay_cards.py` after `pnpm --filter @ogm/contracts build` (it validates
