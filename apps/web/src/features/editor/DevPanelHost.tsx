@@ -167,6 +167,12 @@ export function DevPanelHost({
   const [savedLook, setSavedLook] = useState<string>();
   const [split, setSplit] = useState(false);
   const panelId = panel?.id;
+  const wasUnsaved = useRef(unsaved);
+  useEffect(() => {
+    // After a save or revert the old still no longer shows the saved values; take a new one before offering Split.
+    if (wasUnsaved.current && !unsaved) setSavedLook(undefined);
+    wasUnsaved.current = unsaved;
+  }, [unsaved]);
   useEffect(() => {
     if (!panelId || unsaved || !captureLook) return;
     let current = true;

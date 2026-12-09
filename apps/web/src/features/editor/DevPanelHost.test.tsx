@@ -558,6 +558,18 @@ describe('before/after split', () => {
     expect(screen.queryByRole('group', { name: 'Compare' })).not.toBeInTheDocument();
   });
 
+  it('drops the old still after a save or revert until a new one is taken', async () => {
+    vi.useFakeTimers();
+    const capture = vi.fn().mockResolvedValue('data:image/jpeg;base64,saved');
+    const { rerender } = setup(capture);
+    await settle();
+    rerender(changed);
+    expect(screen.getByRole('group', { name: 'Compare' })).toBeVisible();
+    rerender(shipped);
+    rerender(changed);
+    expect(screen.queryByRole('group', { name: 'Compare' })).not.toBeInTheDocument();
+  });
+
   it('waits for the saved values to settle before taking the still', async () => {
     vi.useFakeTimers();
     const capture = vi.fn().mockResolvedValue('data:image/jpeg;base64,saved');
