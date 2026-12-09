@@ -56,7 +56,9 @@ Parity advises only (Kevin, 2026-12-08, #2154: "Advise only"); it was blocking b
 
 ## Core updates for games
 
-Core fixes reach open-games only on request: run `executor/core-bump-request.sh <ticket> [core-sha]` on the Executor host; the default target is the stack main commit at the first pass. A skipped or unwanted pending request can be cleared with `executor/core-bump-request.sh --cancel`.
+Core fixes reach open-games only on request: run `executor/core-bump-request.sh <ticket> [core-sha] [--game <slug>]...` on the Executor host; the default target is the stack main commit at the first pass. A skipped or unwanted pending request can be cleared with `executor/core-bump-request.sh --cancel`.
+
+A request moves only the games it names. Write an open-games ticket as `open-games#<n>` and its `game:<slug>` labels name them. A request with no games is for game-agnostic core changes: it moves every game whose core closure changed, except the held games listed in `executor/held-games.txt`.
 
 ## App domains
 
