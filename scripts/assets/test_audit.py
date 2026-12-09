@@ -1,0 +1,97 @@
+"""Tests the asset backlog audit (core #1774): every pack and download on disk gets a state, and old gaps alert."""
+
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import audit  # noqa: E402
+
+DAY = 86400
+
+
+def write(p: Path, data) -> Path:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(data if isinstance(data, str) else json.dumps(data))
+    return p
+
+
+class Audit(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.lib = self.root / "lib"
+        self.dl = self.root / "downloads"
+        packs = []
+        # A sprite pack processed to today's standard.
+        done = self.lib / "packs" / "done-sprites"
+        write(done / "pack.json", {"id": "done-sprites", "source": {"archive_name": "Done_Sprites.zip"}})
+        write(done / "collection.card.json", {"status": "tagged", "describe": {"set": "pixel"}})
+        write(done / "cards" / "a.card.json", {"status": "tagged"})
+        write(done / "lineup.png", "")
+        packs.append({"id": "done-sprites", "category": "2d"})
+        # A music pack: tags live on the item cards, the collection card stays a draft.
+        music = self.lib / "packs" / "music-loops"
+        write(music / "pack.json", {"id": "music-loops"})
+        write(music / "collection.card.json", {"status": "draft"})
+        write(music / "cards" / "x" / "t.card.json", {"status": "tagged"})
+        packs.append({"id": "music-loops", "category": "audio"})
+        # A 3D pack that was unpacked but never carded, and is not in the catalog.
+        raw = self.lib / "packs" / "raw-models"
+        write(raw / "pack.json", {"id": "raw-models"})
+        # A visual pack with a draft card only.
+        draft = self.lib / "packs" / "draft-tiles"
+        write(draft / "pack.json", {"id": "draft-tiles"})
+        write(draft / "collection.card.json", {"status": "draft", "describe": {}})
+        packs.append({"id": "draft-tiles", "category": "2d"})
+        write(self.lib / "catalog.json", {"packs": packs, "inspiration": []})
+        # Downloads: one installed under its archive name, one never imported, installers and dotfiles ignored.
+        write(self.dl / "itch" / "done" / "Done_Sprites.zip", "")
+        write(self.dl / "itch" / "new-pack" / "New.zip", "")
+        write(self.dl / "itch" / "Setup.exe", "")
+        write(self.dl / "itch" / ".torrents", "")
+        # A bundle folder of pack folders is listed pack by pack.
+        write(self.dl / "bundle" / "music-loops" / "a.zip", "")
+        write(self.dl / "bundle" / "sfx-pack" / "b.zip", "")
+        write(self.lib / "inbox" / "queue.jsonl",
+              json.dumps({"manifest": "q/open/manifest.json"}) + "\n" + json.dumps({"manifest": "q/done/manifest.json"}) + "\n")
+        write(self.lib / "inbox" / "q" / "open" / "manifest.json", "{}")
+        write(self.lib / "inbox" / "q" / "done" / "manifest.json", "{}")
+        write(self.lib / "inbox" / "q" / "done" / "intake.json", "{}")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def report(self, now=None):
+        return audit.audit(self.lib, [self.dl / "itch", self.dl / "bundle"], now)
+
+    def test_each_pack_lists_the_steps_it_still_lacks(self):
+        missing = {p["id"]: p["missing"] for p in self.report()["packs"]}
+        self.assertEqual(missing["done-sprites"], [])
+        # Tagged item cards count as tagged, so music packs are not flagged for a draft collection card.
+        self.assertEqual(missing["music-loops"], [])
+        self.assertEqual(missing["raw-models"], ["catalog", "card"])
+        self.assertEqual(missing["draft-tiles"], ["tags", "item-cards", "lineup", "set"])
+
+    def test_downloads_and_drops_not_in_the_library_are_listed(self):
+        r = self.report()
+        self.assertEqual(sorted(Path(d["path"]).name for d in r["downloads"]), ["new-pack", "sfx-pack"])
+        self.assertEqual([i["manifest"] for i in r["inbox"]], ["q/open/manifest.json"])
+
+    def test_alerts_only_for_gaps_older_than_the_window(self):
+        self.assertEqual(audit.alerts(self.report(), 24), [])
+        lines = audit.alerts(self.report(now=time.time() + 2 * DAY), 24)
+        self.assertIn("ASSET-GAP card: 1 packs over 24 h, e.g. raw-models", lines)
+        self.assertIn("ASSET-GAP download not in library: 2 over 24 h, e.g. new-pack, sfx-pack", lines)
+        self.assertIn("ASSET-GAP inbox drop without intake.json: 1 over 24 h, e.g. q/open/manifest.json", lines)
+        self.assertFalse(any("done-sprites" in ln or "music-loops" in ln for ln in lines))
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
+    unittest.main()

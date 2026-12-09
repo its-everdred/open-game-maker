@@ -1,0 +1,148 @@
+"""List every pack and download on disk with the preprocessing steps it still lacks (core #1774).
+
+A pack is up to today's standard when it is in catalog.json, has a collection card that is tagged, has item cards, and,
+for visual packs, a lineup or contact sheet and a set (or compatible_with) in its card. A download is anything under
+the download folders that no pack.json or pack id names; an inbox drop is open until it has an intake.json.
+
+Run: python3 -I scripts/assets/audit.py [--library assets-local] [--downloads DIR ...] [--json] [--alerts HOURS]
+--alerts prints one line per kind of gap older than HOURS (silent when none), for the hourly health check.
+"""
+import argparse
+import json
+import re
+import time
+from pathlib import Path
+
+DEFAULT_LIBRARY = Path(__file__).resolve().parents[2] / "assets-local"
+DEFAULT_DOWNLOADS = [Path.home() / "Downloads" / d for d in ("humble-assets", "itch", "profantasy")]
+VISUAL = {"2d", "3d", "ui", "icons"}
+# Installers, manuals, stage/output folders and Unreal working copies (-ue, -ue-x) are not packs.
+SKIP_DOWNLOAD = re.compile(r"\.(exe|pdf|deb|msi|log)$|-(stage|out|render)$|(^|-)ue(-x)?(-|$)", re.I)
+
+
+def norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+
+
+def read_json(p: Path):
+    try:
+        return json.loads(p.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def pack_missing(d: Path, entry, card) -> list:
+    missing = []
+    if entry is None:
+        missing.append("catalog")
+    if card is None:
+        return missing + ["card"]
+    cards = d / "cards"
+    item = next(cards.rglob("*.card.json"), None) if cards.is_dir() else None
+    # Music packs carry their tags (moods, genres) on the item cards and keep the collection card a draft.
+    if card.get("status") != "tagged" and (item is None or (read_json(item) or {}).get("status") != "tagged"):
+        missing.append("tags")
+    if item is None:
+        missing.append("item-cards")
+    category = (entry or {}).get("category")
+    if category in VISUAL:
+        if not (card.get("previews") or (d / "lineup.png").exists() or next(d.glob("*contact*"), None)
+                or (d / "sheets").is_dir()):
+            missing.append("lineup")
+        describe = card.get("describe") or {}
+        if not (describe.get("set") or describe.get("compatible_with")):
+            missing.append("set")
+    return missing
+
+
+def audit(library: Path, downloads: list, now: float | None = None) -> dict:
+    now = time.time() if now is None else now
+    catalog = read_json(library / "catalog.json") or {}
+    entries = {p["id"]: p for p in catalog.get("packs", [])}
+    packs, texts = [], []
+    for pj in sorted((library / "packs").glob("*/pack.json")):
+        d = pj.parent
+        texts.append(d.name + "\n" + pj.read_text(errors="replace").lower())
+        missing = pack_missing(d, entries.get(d.name), read_json(d / "collection.card.json"))
+        packs.append({"id": d.name, "missing": missing, "age_h": round((now - pj.stat().st_mtime) / 3600, 1)})
+    for pj in sorted((library / "inspiration").glob("*/pack.json")):
+        texts.append(pj.parent.name + "\n" + pj.read_text(errors="replace").lower())
+    haystack = "\n".join(texts)
+    found = []
+    for root in downloads:
+        if not root.is_dir():
+            continue
+        for child in sorted(root.iterdir()):
+            if child.name.startswith(".") or SKIP_DOWNLOAD.search(child.name):
+                continue
+            # A bundle folder of pack folders (Humble's game-audio-collection) is listed pack by pack.
+            subs = [c for c in child.iterdir() if not c.name.startswith(".")] if child.is_dir() else []
+            items = subs if subs and all(c.is_dir() for c in subs) else [child]
+            for item in items:
+                name = item.name.lower()
+                # A pack records its download by folder name or by the archive names in its originals.
+                files = [f.name.lower() for f in item.iterdir() if f.is_file()] if item.is_dir() else []
+                if name in haystack or norm(item.stem) in haystack or any(f in haystack for f in files):
+                    continue
+                found.append({"path": str(item), "missing": ["intake"],
+                              "age_h": round((now - item.stat().st_mtime) / 3600, 1)})
+    inbox = []
+    queue = library / "inbox" / "queue.jsonl"
+    if queue.exists():
+        for line in queue.read_text().splitlines():
+            try:
+                q = json.loads(line)
+            except ValueError:
+                continue
+            manifest = library / "inbox" / str(q.get("manifest", ""))
+            if q.get("manifest") and not (manifest.parent / "intake.json").exists():
+                inbox.append({"manifest": q["manifest"], "missing": ["intake"],
+                              "age_h": round((now - (manifest.stat().st_mtime if manifest.exists() else now)) / 3600, 1)})
+    return {"packs": packs, "downloads": found, "inbox": inbox}
+
+
+def alerts(report: dict, hours: float) -> list:
+    lines = []
+    by_step = {}
+    for p in report["packs"]:
+        if p["missing"] and p["age_h"] > hours:
+            for step in p["missing"]:
+                by_step.setdefault(step, []).append(p["id"])
+    for step, ids in sorted(by_step.items()):
+        lines.append(f"ASSET-GAP {step}: {len(ids)} packs over {hours:g} h, e.g. {', '.join(ids[:3])}")
+    old = [d["path"] for d in report["downloads"] if d["age_h"] > hours]
+    if old:
+        lines.append(f"ASSET-GAP download not in library: {len(old)} over {hours:g} h, e.g. {', '.join(Path(p).name for p in old[:3])}")
+    old = [i["manifest"] for i in report["inbox"] if i["age_h"] > hours]
+    if old:
+        lines.append(f"ASSET-GAP inbox drop without intake.json: {len(old)} over {hours:g} h, e.g. {', '.join(old[:3])}")
+    return lines
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--library", type=Path, default=DEFAULT_LIBRARY)
+    ap.add_argument("--downloads", type=Path, nargs="*", default=DEFAULT_DOWNLOADS)
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--alerts", type=float, metavar="HOURS")
+    a = ap.parse_args()
+    report = audit(a.library, a.downloads)
+    if a.alerts is not None:
+        for line in alerts(report, a.alerts):
+            print(line)
+    elif a.json:
+        print(json.dumps(report, indent=1))
+    else:
+        for p in report["packs"]:
+            print(f"pack\t{p['id']}\t{'ok' if not p['missing'] else 'missing ' + ','.join(p['missing'])}")
+        for d in report["downloads"]:
+            print(f"download\t{d['path']}\tmissing intake")
+        for i in report["inbox"]:
+            print(f"inbox\t{i['manifest']}\tmissing intake")
+        gaps = sum(1 for p in report["packs"] if p["missing"])
+        print(f"# {len(report['packs'])} packs, {gaps} with gaps; {len(report['downloads'])} downloads and "
+              f"{len(report['inbox'])} inbox drops not in the library")
+
+
+if __name__ == "__main__":
+    main()
