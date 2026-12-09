@@ -659,8 +659,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     menuResume: () => frame.send('navigation.menuResume', {}),
     closeRunOptions: (play) => {
       if (disposed || !current.runOptions) return;
-      const { runOptions: _closed, ...rest } = current;
-      current = rest;
+      const next = { ...current };
+      delete next.runOptions;
+      current = next;
       publish();
       frame.send('run.options.closed', { play });
     },

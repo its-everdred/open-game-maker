@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 
-import type { SaveSlot } from '@ogm/contracts/browser';
+import type { GameManifest, SaveSlot } from '@ogm/contracts/browser';
 
 import type { GameFrameController } from '../../features/editor/frame';
 import { PlatformHud } from './PlatformHud';
@@ -81,7 +81,7 @@ describe('PlatformHud', () => {
     localStorage.clear();
     const test = frameHarness();
     const close = vi.fn();
-    const options = [
+    const options: NonNullable<GameManifest['gameOptions']> = [
       { id: 'hints', label: 'Hints', kind: 'toggle', default: true },
       {
         id: 'run-style',
@@ -94,7 +94,7 @@ describe('PlatformHud', () => {
         ],
       },
       { id: 'starting-level', label: 'Starting level', kind: 'number', default: 1, min: 1, max: 10, step: 1 },
-    ] as const;
+    ];
     render(
       <MemoryRouter>
         <PlatformHud
@@ -104,7 +104,7 @@ describe('PlatformHud', () => {
           paused={false}
           saveContext={saveContext}
           saves={false}
-          gameOptions={[...options]}
+          gameOptions={options}
           runOptions={{ title: 'Endless', options: ['starting-level', 'run-style', 'missing'] }}
           onRunOptionsClose={close}
           onResume={vi.fn()}
