@@ -34,7 +34,7 @@ Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that 
 | Build order (phone) | [BuildOrder](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-BuildOrder) | Monday | features/aiur/embed | #1452 |
 | Settings | [Settings](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Settings) | existing | `/settings` | #1421 |
 | Minerals + Gas | [Resources](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Resources) | Monday | `/settings/energy` EnergyScreen | #1421, #1429, #1414 |
-| Limit reached | [LimitReached](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-LimitReached) | Monday | energy refusals | #1404, #1429 |
+| Limit reached | [LimitReached](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-LimitReached) | Monday | `LimitReachedSheet` (edit chat, ticket chat, New Game, bug report) | #1404, #1429, #2255 |
 | Publish + access | [Publish](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Publish) | Monday | releases PublishDialog | #1456, #1405, #1447 |
 | Admin | [Admin](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Admin) | existing | `/admin/*` (8 sections → 4 tabs) | #1421 |
 | Admin invite + access | [AdminInvite](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-AdminInvite) | Monday | `/admin/invites` | #1407, #1448, #1404 |
