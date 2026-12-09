@@ -140,6 +140,8 @@ export function GameScreen({
   const { open: menuOpen, globalOpen, setOpen: setMenuOpen, setMoreHost, setCloseLocked } = useGameMenu();
   const branch = searchParams.get('v')?.trim() || 'main';
   const roomId = searchParams.get('room')?.trim() || undefined;
+  /* The play check walks screens from the title, so its reloads must not restore what it just played. */
+  const freshStart = searchParams.has('test') && searchParams.has('fresh');
   const scenario = searchParams.get('scenario');
   const seed = searchParams.get('seed');
   const generatedReplaySeed = useRef<number | undefined>(undefined);
@@ -665,6 +667,39 @@ export function GameScreen({
     },
   });
   useEffect(() => setRoomPeer(room.snapshot?.role === 'peer'), [room.snapshot?.role]);
+  const roomSessionRef = useRef(room.session);
+  roomSessionRef.current = room.session;
+  /* Leaving a room for the title remounts only once the URL has dropped the room, so the new game is a solo one. */
+  const reloadWhenSolo = useRef(false);
+  useEffect(() => {
+    if (!reloadWhenSolo.current || roomId !== undefined) return;
+    reloadWhenSolo.current = false;
+    setFrameAttempt((attempt) => attempt + 1);
+  }, [roomId]);
+  /* Back with no handler in the game: leave any room cleanly, then reload the game at its title. */
+  const returnToRoot = useCallback(async () => {
+    if (roomIdRef.current !== undefined) {
+      try {
+        await roomSessionRef.current?.leave();
+      } catch {
+        pushToast('Could not close room cleanly');
+      }
+      clearRoomGrant();
+      reloadWhenSolo.current = true;
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.delete('room');
+          return next;
+        },
+        { replace: true },
+      );
+      return;
+    }
+    setFrameAttempt((attempt) => attempt + 1);
+  }, [setSearchParams]);
+  const returnToRootRef = useRef(returnToRoot);
+  returnToRootRef.current = returnToRoot;
   const wasMatchPaused = useRef(false);
   useEffect(() => {
     const paused = room.snapshot?.matchPause !== undefined;
@@ -721,7 +756,8 @@ export function GameScreen({
       }
     }
     setFrameState(initialFrameState);
-    const restoreOnStart = mode === 'play' && !isSlice && roomId === undefined && !framePreview && !skipRestore.current;
+    const restoreOnStart =
+      mode === 'play' && !isSlice && roomId === undefined && !framePreview && !skipRestore.current && !freshStart;
     const away = restoreOnStart ? readAway(gameId, snapshot.buildId) : undefined;
     if (away) {
       awayHold.current = true;
@@ -764,6 +800,7 @@ export function GameScreen({
               onSaveWrite: () => setLastSaveAt(new Date().toISOString()),
               onFault: reportFault,
               onPauseRequest: () => setMenuOpen(true),
+              onRootRequest: () => void returnToRootRef.current(),
               onRoomMessage: room.handleGameMessage,
               onLoadDone: (measurement) => reportGameLoad(measurement, 'ok'),
               onLoadStalled: (measurement) => reportGameLoad(measurement, 'fail'),
@@ -795,6 +832,7 @@ export function GameScreen({
     build,
     needsGrant,
     frameAttempt,
+    freshStart,
     gameId,
     gamesOrigin,
     scenario,
@@ -1143,8 +1181,8 @@ export function GameScreen({
                 : []),
               {
                 id: 'games',
-                label: 'Games',
-                icon: 'games',
+                label: mode === 'play' ? 'Leave game' : 'Games',
+                icon: mode === 'play' ? 'signOut' : 'games',
                 onPausePanel: true,
                 onSelect: (): void => void leaveRoom(),
               },

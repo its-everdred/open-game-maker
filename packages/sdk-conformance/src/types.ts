@@ -2,7 +2,7 @@ import type { Patch } from '@ogm/contracts/bridge';
 import type { ControlDecl, GameManifest, SaveData } from '@ogm/contracts/game';
 import type { Insets } from '@ogm/contracts/input';
 
-export const CHECK_IDS = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11'] as const;
+export const CHECK_IDS = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C12'] as const;
 export type CheckId = (typeof CHECK_IDS)[number] | 'C0';
 export type CheckStatus = 'pass' | 'fail' | 'unchecked';
 
@@ -42,6 +42,10 @@ export interface Session {
   saves(): Promise<SaveData<unknown>[]>;
   /** Real time: two animation frames plus `ms`. */
   idle(ms: number): Promise<void>;
+  /** Click one tap-path step in the game: its visible text, or `@x,y` fractions of the canvas. */
+  tap(step: string): Promise<void>;
+  /** Whether the game's latest `host.back` asks for the host Back. */
+  backShown(): Promise<boolean>;
   /** `null` when the game sent no `editor.placement`. */
   validatePlacement(
     prefab: string,

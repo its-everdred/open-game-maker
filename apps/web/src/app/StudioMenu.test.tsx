@@ -315,7 +315,7 @@ describe('StudioMenu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Leave game' }));
     expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
   });
-  it('offers players only resume, exit and report a bug', () => {
+  it('offers players only resume, leave game and report a bug', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.admin = { data: { platformRole: 'none', capability: 'player' }, attested: true };
     renderMenu('/games');
@@ -326,7 +326,7 @@ describe('StudioMenu', () => {
         .getAllByRole('button')
         .map((button) => button.textContent),
     ).toEqual(['Resume', 'Report a bug']);
-    expect(within(dialog).getByRole('link', { name: 'Exit' })).toHaveAttribute('href', '/all');
+    expect(within(dialog).getByRole('link', { name: 'Leave game' })).toHaveAttribute('href', '/all');
     expect(within(dialog).queryByRole('button', { name: 'Activity' })).not.toBeInTheDocument();
   });
 

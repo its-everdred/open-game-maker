@@ -55,6 +55,7 @@ export function MenuPanel({
       role="dialog"
       aria-modal="true"
       aria-label={label}
+      data-part={sub ? undefined : 'panel'}
       data-studio-menu-boundary
       style={
         {

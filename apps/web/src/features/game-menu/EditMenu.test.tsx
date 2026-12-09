@@ -131,7 +131,7 @@ describe('edit menu (#1326)', () => {
   it('uses the game-provided leave action for Leave', () => {
     const onLeave = vi.fn();
     const { onClose } = renderMenu({ actions: [{ id: 'games', label: 'Games', icon: 'games', onSelect: onLeave }] });
-    fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave game' }));
     expect(onClose).toHaveBeenCalledOnce();
     expect(onLeave).toHaveBeenCalledOnce();
   });

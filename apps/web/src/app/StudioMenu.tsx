@@ -494,7 +494,6 @@ export function StudioMenu() {
         ? circles
         : [
             ...(controls?.extras ?? []),
-            ...(!hasStudioHeader ? [volumeCircle] : []),
             ...(session
               ? [
                   <MenuLink
@@ -715,8 +714,8 @@ export function StudioMenu() {
         {renderedCircles.map((circle, index) => (
           <span key={circle.key} className="studio-menu-slot" style={{ '--i': index } as CSSProperties}>
             {circle}
-            {!libraryMenu && !inPause && (circle.key === 'volume' || circle.key === 'catalogue') && (
-              <span className="studio-menu-option-label">{circle.key === 'volume' ? 'Sound' : 'Catalogue'}</span>
+            {!libraryMenu && !inPause && circle.key === 'catalogue' && (
+              <span className="studio-menu-option-label">Catalogue</span>
             )}
           </span>
         ))}
@@ -922,16 +921,17 @@ export function StudioMenu() {
                   <button
                     className="game-menu-big"
                     type="button"
+                    aria-label="Leave game"
                     onClick={() => {
                       close();
                       controls.actions.find((action) => action.id === 'games')?.onSelect();
                     }}
                   >
-                    Exit
+                    <Icon name="signOut" />
                   </button>
                 ) : (
-                  <Link className="game-menu-big" to="/all" onClick={close}>
-                    Exit
+                  <Link className="game-menu-big" to="/all" aria-label="Leave game" onClick={close}>
+                    <Icon name="signOut" />
                   </Link>
                 )}
                 <button className="game-menu-big" type="button" onClick={() => setSheet('bug')}>

@@ -338,8 +338,7 @@ const artwork: Record<string, string> = {
   eyeOff: line(
     '<path d="M128 56C48 56 16 128 16 128s32 72 112 72 112-72 112-72-32-72-112-72Z"/><circle cx="128" cy="128" r="40"/><path d="M40 40l176 176"/>',
   ),
-  haptics:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="4" width="8" height="16" rx="2"></rect><path d="M4 8v8M20 8v8"></path></svg>',
+  haptics: newGame('<rect x="8" y="4" width="8" height="16" rx="2"/><path d="M4 8v8M20 8v8"/>'),
 };
 
 /* Where a drawing's bounds miss the middle of its 256 grid, by how much; the viewBox moves to meet it, so every icon

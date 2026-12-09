@@ -210,6 +210,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
         }),
       );
     runtime.addCleanup(stopFaults);
+    runtime.addCleanup(() => host.dispose());
     runtime.addCleanup(installQa(instance));
     runtime.setLocalPlayerIndex(hello.payload.playerIndex);
     runtimeState.current = runtime;

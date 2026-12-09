@@ -895,10 +895,11 @@ files (`*.test.*`, `*.spec.*`) are not read. `gm assets unused` lists entries wh
 any more; an id built at runtime in a template literal (`` `t3:${game}/voice/${line}` ``) counts as naming every entry
 it can match, but it never fails a build.
 
-An asset whose pack forbids redistribution (`redistribution: none`) may enter the lock only of a private family game:
-the lock's top-level `"audience": "private"` and a private repository, since its builds are served only behind login.
-`gm assets use`, `gm check assets`, `gm build assets` and the commit check refuse it in any other game, naming the
-entry; it is never vendored. `gm publish`, and the API's publish and rollback, refuse a listed game's build holding such entries; the API refuses to
+The instance is family-only, so an owned asset whose pack forbids redistribution (`redistribution: none`) may be used
+by any private game: one whose repository is private and whose lock does not say `"audience": "public"` (an absent
+`audience` means private). Its builds are served only behind login. `gm assets use`, `gm check assets`,
+`gm build assets` and the commit check refuse it in a public game, naming the entry; it is never vendored. The lock
+keeps each entry's licence and rights, so a later export or public release checks them again. `gm publish`, and the API's publish and rollback, refuse a listed game's build holding such entries; the API refuses to
 list a game (or release a coming-soon one) while its source lock or its live release holds them, naming each. The
 pack's rights record is never changed.
 
