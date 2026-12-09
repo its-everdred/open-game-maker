@@ -69,11 +69,12 @@ it('keeps each uncarded pack file small in the loaded catalogue', { timeout: 120
       clips: [],
       previews: { thumb: `${media}/thumb`, source: `${media}/source` },
     });
-    expect(catalogue.recovered.get(id)).toEqual({
-      rights: asset.rights,
-      previews: { thumb: `packs/vendor-fantasy-pack/2024-06-01/extracted/${local}` },
-      sourcePath: `packs/vendor-fantasy-pack/2024-06-01/extracted/${local}`,
-    });
+    // Media and recovered paths are built on read (#2133 second pass): API JSON and media lookups see the same values.
+    expect(JSON.parse(JSON.stringify(asset)).previews).toEqual({ thumb: `${media}/thumb`, source: `${media}/source` });
+    const recovered = catalogue.recovered.get(id)!;
+    expect(recovered.rights).toBe(asset.rights);
+    expect(recovered.previews).toEqual({ thumb: `packs/vendor-fantasy-pack/2024-06-01/extracted/${local}` });
+    expect(recovered.sourcePath).toBe(`packs/vendor-fantasy-pack/2024-06-01/extracted/${local}`);
 
     // Image files, search preparation included: about 1.9 KB each, 2.7 KB before #2133.
     expect(perFile).toBeLessThan(2300);
