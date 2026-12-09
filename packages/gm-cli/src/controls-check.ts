@@ -38,6 +38,14 @@ export function checkControls(game: string): string[] {
       errors.push(`inputs.controls.${name}: secondStick must name a stick action`);
     if (set.layout !== 'tap' && set.buttons.some((button) => button.side))
       errors.push(`inputs.controls.${name}: button sides require tap layout`);
+    if (set.layout !== 'two-stick' && (set.secondStickMode || set.secondStickZone || set.secondStickTap))
+      errors.push(
+        `inputs.controls.${name}: secondStickMode, secondStickZone and secondStickTap require two-stick layout`,
+      );
+    if (set.secondStickTap && actions[set.secondStickTap] !== 'button')
+      errors.push(`inputs.controls.${name}: secondStickTap must name a button action`);
+    if (set.secondStickTap && set.secondStickMode !== 'floating')
+      errors.push(`inputs.controls.${name}: secondStickTap needs secondStickMode floating`);
     const seen = new Set<string>();
     for (const button of set.buttons) {
       if (actions[button.action] !== 'button')
