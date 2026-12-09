@@ -22,7 +22,10 @@ export interface ExternalMediaPolicy {
   allowAddress: (address: string) => boolean;
 }
 
-const blocked = new BlockList();
+// One list per family: a single BlockList matches IPv4 addresses against IPv4-mapped IPv6 rules, so `::ffff:0:0/96`
+// would block every IPv4 address.
+const blocked4 = new BlockList();
+const blocked6 = new BlockList();
 for (const [network, prefix] of [
   ['0.0.0.0', 8],
   ['10.0.0.0', 8],
@@ -40,7 +43,7 @@ for (const [network, prefix] of [
   ['224.0.0.0', 4],
   ['240.0.0.0', 4],
 ] as const)
-  blocked.addSubnet(network, prefix, 'ipv4');
+  blocked4.addSubnet(network, prefix, 'ipv4');
 for (const [network, prefix] of [
   ['::', 127],
   ['::ffff:0:0', 96],
@@ -54,12 +57,12 @@ for (const [network, prefix] of [
   ['fe80::', 10],
   ['ff00::', 8],
 ] as const)
-  blocked.addSubnet(network, prefix, 'ipv6');
+  blocked6.addSubnet(network, prefix, 'ipv6');
 
 export function isPublicAddress(address: string): boolean {
   const family = isIP(address);
   if (family === 0) return false;
-  return !blocked.check(address, family === 4 ? 'ipv4' : 'ipv6');
+  return family === 4 ? !blocked4.check(address, 'ipv4') : !blocked6.check(address, 'ipv6');
 }
 
 export const PUBLIC_HTTPS: ExternalMediaPolicy = { protocols: ['https:'], ports: [''], allowAddress: isPublicAddress };
