@@ -964,6 +964,32 @@ describe('gm command request', () => {
     expect(existsSync(join(outside, '71'))).toBe(false);
   });
 
+  it('caps a mockup round at three options while other image picks still need about ten (#2258)', async () => {
+    const root = workspace();
+    const ids = ['a', 'b', 'c', 'd'];
+    const flags = [...ids.flatMap((id) => ['--option', `${id}=${id}`]), ...(await mediaFlags(root, ids))];
+    const base = ['command', 'request', '--job', JOB_ID, '--question', 'Which look?'];
+    // Kevin 2026-12-09: ten mockups wasted tokens, so a mock round may offer no more than three.
+    const four = await gm([...base, '--phase', 'mock', ...flags], { cwd: root });
+    expect(four.code).toBe(2);
+    expect(four.err.join('\n')).toContain('at most 3 options');
+    expect(existsSync(join(root, '.gm', 'outbox', 'command.jsonl'))).toBe(false);
+    // Three mockups is a complete round, not "too few".
+    const three = await gm([...base, '--phase', 'mock', ...flags.slice(0, 3 * 2), ...flags.slice(4 * 2, 7 * 2)], {
+      cwd: root,
+    });
+    expect(three.code, three.err.join('\n')).toBe(0);
+    // A later step's image pick keeps the review-option-count floor.
+    const prototype = await gm([...base, '--phase', 'prototype', ...flags.slice(0, 3 * 2), ...flags.slice(4 * 2, 7 * 2)], {
+      cwd: root,
+    });
+    expect(prototype.code).toBe(2);
+    expect(prototype.err.join('\n')).toContain('at least eight options');
+    expect((await gm([...base, '--phase', 'sketch', ...flags], { cwd: root })).err.join('\n')).toContain(
+      'invalid --phase sketch',
+    );
+  });
+
   it('refuses three distinct attachments before writing a Command', async () => {
     const root = workspace();
     const ids = ['a', 'b', 'c'];

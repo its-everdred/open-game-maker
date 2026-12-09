@@ -5,7 +5,7 @@ import { alreadyAsked, appendDecision, DECISIONS_FILE, readDecisions } from '../
 import { answeredError } from '../../decision-inventory.js';
 import { gameDir } from '../../outbox.js';
 import { settledAnswers } from '../../settled-answers.js';
-import { decisionKeyFlag, KEY_FLAG, requestCommand, printEmitEvent } from '../command/request.js';
+import { decisionKeyFlag, KEY_FLAG, PHASE_FLAG, requestCommand, printEmitEvent } from '../command/request.js';
 
 function text(flags: Record<string, unknown>, name: string): string {
   const value = flags[name];
@@ -67,6 +67,7 @@ export const command: GmCommand = {
       default: false,
       help: 'block only when the ticket cannot proceed without the answer; picks stay non-blocking',
     },
+    ...PHASE_FLAG,
     ...KEY_FLAG,
   },
   async run(ctx, _args, flags) {
