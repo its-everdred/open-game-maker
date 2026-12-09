@@ -335,8 +335,9 @@ for (const viewport of [
           await completeNameSetup(peer);
           const me = await peer.evaluate(() => fetch('/api/v1/me').then((response) => response.json()));
           expect(me.family).toBeTruthy();
+          // Joining no longer opens the inviter's private games: access is per game (core#2270).
           const games = await peer.evaluate(() => fetch('/api/v1/games').then((response) => response.json()));
-          expect(JSON.stringify(games)).toContain('Test game');
+          expect(JSON.stringify(games)).not.toContain('Test game');
           await peer.evaluate((path) => {
             history.pushState(null, '', path);
             dispatchEvent(new PopStateEvent('popstate'));
@@ -375,7 +376,8 @@ for (const viewport of [
           }
         });
         await signIn(peer, system, 'peer@example.test');
-        system.addPeerToFamily();
+        // A private game's room admits only accounts given access to the game (core#2270).
+        system.givePeerPlayAccess(game.gameId);
         const created = await page.evaluate(async ({ gameId, branchId, buildId }) => {
           const response = await fetch(`/api/v1/games/${gameId}/rooms`, {
             method: 'POST',

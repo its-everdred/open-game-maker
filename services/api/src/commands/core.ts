@@ -4,7 +4,6 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { CommandAnswerBody } from '@ogm/contracts';
 import { schema } from '@ogm/db';
-import { hasCreatorMembership } from '../artifacts/grants.js';
 import { isReviewAdmin } from '../games/review-admin.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
@@ -60,12 +59,7 @@ export function owner(c: import('hono').Context<ApiBindings>): {
   const user = requirePrincipal(c, ['user']);
   const principal = user.userId;
   const ownerId = deps.config.instanceOwnerId;
-  if (
-    !ownerId ||
-    principal !== ownerId ||
-    (!isReviewAdmin(deps, user) &&
-      (user.capability !== 'creator' || !hasCreatorMembership(deps, user.familyId, principal)))
-  )
+  if (!ownerId || principal !== ownerId || (!isReviewAdmin(deps, user) && user.capability !== 'creator'))
     throw new HttpError(403, 'forbidden');
   const daemon = c.req.query('daemon') ?? 'core';
   if (daemon !== 'core' && daemon !== 'pc') throw new HttpError(400, 'invalid_daemon');
@@ -110,8 +104,7 @@ export default new Hono<ApiBindings>()
     if (
       !deps.config.instanceOwnerId ||
       principal !== deps.config.instanceOwnerId ||
-      (!isReviewAdmin(deps, user) &&
-        (user.capability !== 'creator' || !hasCreatorMembership(deps, user.familyId, principal)))
+      (!isReviewAdmin(deps, user) && user.capability !== 'creator')
     )
       throw new HttpError(403, 'forbidden');
     const entries = deps.registry.coreAiurClients.length

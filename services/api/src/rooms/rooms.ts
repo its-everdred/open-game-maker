@@ -10,7 +10,7 @@ import { HttpError } from '../app/errors.js';
 import type { AppDeps } from '../app/types.js';
 import { createInvitation } from '../invites/invites.js';
 import { hashOf } from '../invites/tokens.js';
-import { getGameAccess, hasGameAccess } from '../games/games.js';
+import { getGameAccess, hasGameGrant, requireGameVisibility } from '../games/games.js';
 import { createRelayRoom, invalidateRelayRoomUser, relayRoomOptions, revokeRelayRoom } from './client.js';
 
 const ROOM_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -42,24 +42,16 @@ function requireRoomOwner(room: RoomRow, principal: UserPrincipal): void {
 type GameRow = typeof schema.games.$inferSelect;
 
 /** The right to play a game, shared by hosting and joining its rooms. */
-function requirePlayAccess(
-  deps: AppDeps,
-  principal: UserPrincipal,
-  game: GameRow,
-  family = deps.db.select().from(schema.families).where(eq(schema.families.id, game.familyId)).get(),
-): void {
-  if (principal.familyId !== game.familyId && !family?.friendsAllowed) {
-    throw new HttpError(403, 'friends_not_allowed');
-  }
+// A room is open to anyone who may play its game: no family or friends gate (core#2270).
+function requirePlayAccess(deps: AppDeps, principal: UserPrincipal, game: GameRow): void {
+  const actor = actorFromPrincipal(principal);
+  requireGameVisibility(game, actor);
   requireAuthorization(
-    authorize(actorFromPrincipal(principal), 'game.play', {
+    authorize(actor, 'game.play', {
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
-      granted:
-        principal.capability !== 'player' && game.releaseState !== 'coming_soon'
-          ? true
-          : hasGameAccess(deps.db, game.id, principal.userId, principal.capability),
+      granted: hasGameGrant(deps.db, game.id, principal.userId),
       gameAccess: getGameAccess(deps.db, game.id, principal.userId),
     }),
   );
@@ -261,11 +253,8 @@ export async function joinRoom(
     throw new HttpError(409, 'room_pin_mismatch');
   }
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, room.gameId)).get();
-  const family = game
-    ? deps.db.select().from(schema.families).where(eq(schema.families.id, game.familyId)).get()
-    : undefined;
-  if (!game || !family) throw new HttpError(410, 'invite_gone');
-  requirePlayAccess(deps, principal, game, family);
+  if (!game) throw new HttpError(410, 'invite_gone');
+  requirePlayAccess(deps, principal, game);
 
   if (invitation.email) {
     const directory = deps.registry.userDirectory;
@@ -325,7 +314,8 @@ export async function freshRoomGrant(
         ownerId: game.ownerId,
         visibility: game.visibility,
         releaseState: game.releaseState,
-        granted: hasGameAccess(deps.db, game.id, principal.userId, principal.capability),
+        granted: hasGameGrant(deps.db, game.id, principal.userId),
+        gameAccess: getGameAccess(deps.db, game.id, principal.userId),
       }),
     );
   }

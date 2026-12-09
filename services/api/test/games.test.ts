@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { sweepPlaySessions } from '../src/analytics/retention.js';
 import { createGameRow } from '../src/games/games.js';
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { CommitServiceRepoProvisioner, NullRepoProvisioner } from '../src/games/repo-provisioner.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
 import { writeQaState } from '../src/qa/state.js';
@@ -166,7 +165,6 @@ describe('games routes', () => {
     writeFileSync(join(directory, 'manifest.json'), JSON.stringify({ logoInArt: true }));
     writeFileSync(join(directory, '.complete'), '');
     deps.db.insert(schema.gameEarlyAccess).values({ gameId: game.id, userId: player.userId }).run();
-    setPlayerCatalogue(deps.db, [game.id]);
     const { app } = await makeApp(deps);
     const body = (await (await app.request('/api/v1/games', { headers: asUser(player.userId) })).json()) as {
       games: Array<{ coverUrl: string; logoInArt?: boolean }>;
@@ -205,7 +203,7 @@ describe('games routes', () => {
         ownerId: creator.userId,
         title: 'Soon',
         slug: 'soon',
-        visibility: 'private',
+        visibility: 'listed',
         releaseState: 'coming_soon',
         repoVisibility: 'private',
         createdAt: now,
@@ -260,7 +258,6 @@ describe('games routes', () => {
         })
       ).status,
     ).toBe(204);
-    setPlayerCatalogue(deps.db, ['g-soon']);
     const playerDetail = await app.request('/api/v1/games/g-soon', { headers: asUser(outsider.userId) });
     expect(playerDetail.status).toBe(200);
     expect(await playerDetail.json()).toMatchObject({ canEdit: false, canManageRelease: false });
@@ -276,13 +273,12 @@ describe('games routes', () => {
         })
       ).status,
     ).toBe(204);
-    setPlayerCatalogue(deps.db, []);
     expect((await app.request('/api/v1/games/resolve/soon', { headers: asUser(outsider.userId) })).status).toBe(403);
     const list = await app.request('/api/v1/games', { headers: asUser(player.userId) });
     expect(await list.json()).toMatchObject({ games: [{ id: 'g-soon', canPlay: false, canEdit: false }] });
     const denied = await app.request('/api/v1/games/resolve/soon', { headers: asUser(player.userId) });
     expect(denied.status).toBe(403);
-    expect(await denied.json()).toMatchObject({ error: 'game_grant_required' });
+    expect(await denied.json()).toMatchObject({ error: 'coming_soon' });
     expect((await app.request('/api/v1/games/g-soon', { headers: asUser(player.userId) })).status).toBe(403);
     expect(
       (await app.request('/api/v1/games/g-soon/branches/main/design', { headers: asUser(player.userId) })).status,
@@ -295,10 +291,8 @@ describe('games routes', () => {
     const grantUrl = `/api/v1/admin/games/g-soon/early-access/${player.userId}`;
     expect((await app.request(grantUrl, { method: 'PUT', headers: asUser(player.userId) })).status).toBe(403);
     expect((await app.request(grantUrl, { method: 'PUT', headers: asUser(admin.userId) })).status).toBe(204);
-    setPlayerCatalogue(deps.db, ['g-soon']);
     expect((await app.request('/api/v1/games/resolve/soon', { headers: asUser(player.userId) })).status).toBe(200);
     expect((await app.request(grantUrl, { method: 'DELETE', headers: asUser(admin.userId) })).status).toBe(204);
-    setPlayerCatalogue(deps.db, []);
     expect((await app.request('/api/v1/games/resolve/soon', { headers: asUser(player.userId) })).status).toBe(403);
     expect(
       (
@@ -315,7 +309,7 @@ describe('games routes', () => {
       headers: { ...asUser(creator.userId), 'content-type': 'application/json' },
       body: JSON.stringify({ releaseState: 'released', preserveVisibility: true }),
     });
-    expect(await unmark.json()).toMatchObject({ releaseState: 'released', visibility: 'private' });
+    expect(await unmark.json()).toMatchObject({ releaseState: 'released', visibility: 'listed' });
     deps.db.update(schema.games).set({ releaseState: 'coming_soon' }).where(eq(schema.games.id, 'g-soon')).run();
     const release = await app.request('/api/v1/games/g-soon', {
       method: 'PATCH',
@@ -328,9 +322,9 @@ describe('games routes', () => {
       { gameId: 'g-soon' },
     ]);
     expect(await release.json()).toMatchObject({ releaseState: 'released', visibility: 'listed' });
-    expect((await app.request('/api/v1/games/resolve/soon', { headers: asUser(player.userId) })).status).toBe(403);
+    // Released and listed: every signed-in account plays it (core#2270).
+    expect((await app.request('/api/v1/games/resolve/soon', { headers: asUser(player.userId) })).status).toBe(200);
     expect((await app.request(grantUrl, { method: 'PUT', headers: asUser(admin.userId) })).status).toBe(204);
-    setPlayerCatalogue(deps.db, ['g-soon']);
     expect((await app.request('/api/v1/games/resolve/soon', { headers: asUser(player.userId) })).status).toBe(200);
     for (const visibility of ['private', 'listed']) {
       expect(
@@ -437,7 +431,6 @@ describe('games routes', () => {
     expect(deps.db.select().from(schema.gamePlays).all()).toHaveLength(1);
     deps.db.update(schema.games).set({ visibility: 'listed' }).run();
     deps.db.insert(schema.gameEarlyAccess).values({ gameId: 'g-play', userId: player.userId }).run();
-    setPlayerCatalogue(deps.db, ['g-play']);
     const otherList = await app.request('/api/v1/games', { headers: asUser(player.userId) });
     const otherBody = (await otherList.json()) as { games: { lastPlayedAt: string | null }[] };
     expect(otherBody.games[0]?.lastPlayedAt).toBeNull();
@@ -963,7 +956,7 @@ describe('games routes', () => {
         headers: { ...asUser(userId), 'content-type': 'application/json' },
         body: JSON.stringify({ demo }),
       });
-    expect((await patch(player.userId, true)).status).toBe(403);
+    expect((await patch(player.userId, true)).status).toBe(404);
     const updated = await patch(creator.userId, true);
     expect(updated.status).toBe(200);
     expect(await updated.json()).toMatchObject({ demo: true });
@@ -1058,7 +1051,7 @@ describe('games routes', () => {
     expect(deps.db.select().from(schema.games).all()).toHaveLength(1);
   });
 
-  it('refuses an admin patch of another adult game', async () => {
+  it("lets an admin patch another maker's game (Kevin 2026-12-09: admin does everything)", async () => {
     const deps = makeDeps();
     seedFamily(deps);
     deps.db
@@ -1079,8 +1072,8 @@ describe('games routes', () => {
       headers: { ...asUser(admin.userId), 'content-type': 'application/json' },
       body: JSON.stringify({ title: 'Taken over' }),
     });
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: 'not_owner' });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ title: 'Taken over' });
   });
 
   it('returns the game ID when a slow commit service times out', async () => {
@@ -1336,7 +1329,7 @@ describe('games routes', () => {
     ]);
   });
 
-  it('does not load or list a caller-owned game from another family', async () => {
+  it("lists and loads the caller's own game wherever it was created (no family scope)", async () => {
     const deps = makeDeps();
     seedFamily(deps);
     deps.db
@@ -1357,10 +1350,8 @@ describe('games routes', () => {
       .run();
     const { app } = await makeApp(deps);
     const listed = await app.request('/api/v1/games', { headers: asUser(creator.userId) });
-    expect(await listed.json()).toEqual({ games: [] });
-    const fetched = await app.request('/api/v1/games/g-other', { headers: asUser(creator.userId) });
-    expect(fetched.status).toBe(404);
-    expect(await fetched.json()).toEqual({ error: 'game_not_found' });
+    expect(((await listed.json()) as { games: { id: string }[] }).games.map(({ id }) => id)).toEqual(['g-other']);
+    expect((await app.request('/api/v1/games/g-other', { headers: asUser(creator.userId) })).status).toBe(200);
   });
 });
 

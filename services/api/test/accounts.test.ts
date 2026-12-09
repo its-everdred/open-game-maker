@@ -126,9 +126,9 @@ describe('accounts routes', () => {
     expect(await duplicate.json()).toEqual({ error: 'already_in_family' });
   });
 
-  it('denies cross-family member listing', async () => {
+  it('denies member listing to a non-admin', async () => {
     const deps = makeDeps();
-    const caller = { ...owner, familyId: 'f-a' };
+    const caller = { ...owner, familyId: 'f-a', platformRole: 'none' as const };
     installUsers(deps, [caller]);
     deps.db
       .insert(schema.families)
@@ -150,6 +150,6 @@ describe('accounts routes', () => {
     const { app } = await makeApp(deps);
     const response = await app.request('/api/v1/families/f-b/members', { headers: asUser(caller.userId) });
     expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: 'cross_family' });
+    expect(await response.json()).toEqual({ error: 'admin_required' });
   });
 });

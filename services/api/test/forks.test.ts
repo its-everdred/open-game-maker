@@ -206,6 +206,24 @@ describe('game forks', () => {
     expect(await response.json()).toMatchObject({ error: 'game_hidden' });
     expect(context.runtime.checkRights).not.toHaveBeenCalled();
   });
+  it('refuses a fork of a delisted game to anyone but its owner and admin', async () => {
+    const context = await world();
+    const maker: TestUser = {
+      kind: 'user',
+      userId: 'u_other_maker',
+      displayName: 'Maker',
+      email: 'maker@example.test',
+      familyId: '',
+      platformRole: 'none',
+      capability: 'creator',
+    };
+    installUsers(context.deps, [maker]);
+    context.deps.db.update(schema.games).set({ delistedAt: now }).where(eq(schema.games.id, ids.game)).run();
+    const response = await fork(context.app, {}, maker.userId);
+    expect(response.status).toBe(404);
+    expect(context.runtime.checkRights).not.toHaveBeenCalled();
+  });
+
   it('publishes the complete tested build of a fork', async () => {
     const context = await world();
     await writeFile(join(context.artifactPath, 'index.html'), '<h1>Fork</h1>');
