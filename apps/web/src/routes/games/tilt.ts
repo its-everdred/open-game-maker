@@ -19,6 +19,9 @@ function lean(tile: HTMLElement, event: PointerEvent<HTMLElement>) {
   const max = event.pointerType === 'mouse' ? MOUSE_TILT : MAX_TILT;
   tile.style.setProperty('--tilt-x', `${((0.5 - y) * 2 * max).toFixed(2)}deg`);
   tile.style.setProperty('--tilt-y', `${((x - 0.5) * 2 * max).toFixed(2)}deg`);
+  // Unitless -1..1 offsets for the logo's parallax over the cover (ticket 2282).
+  tile.style.setProperty('--tilt-px', ((x - 0.5) * 2).toFixed(3));
+  tile.style.setProperty('--tilt-py', ((y - 0.5) * 2).toFixed(3));
   tile.classList.add('is-tilting');
 }
 

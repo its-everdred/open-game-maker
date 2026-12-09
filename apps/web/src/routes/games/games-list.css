@@ -85,6 +85,13 @@
   height: calc(100% - var(--logo-top) - var(--logo-bottom));
   transform: none;
   filter: drop-shadow(0 6px 14px var(--shadow-color-strong));
+  transition: transform 0.35s ease-out;
+}
+
+/* Parallax instead of a zoom (ticket 2282): the logo floats toward the pointer over the still cover. */
+.games-screen .game-tile.is-tilting .game-cover .game-logo {
+  transform: translate3d(calc(var(--tilt-px, 0) * 8px), calc(var(--tilt-py, 0) * 8px), 0);
+  transition: transform 0.08s linear;
 }
 
 .games-screen .game-cover:has(.game-logo) .game-tile-meta {
