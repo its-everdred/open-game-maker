@@ -396,7 +396,7 @@ export const command: GmCommand = {
                 signal: AbortSignal.timeout(15000),
               }),
             ]);
-            if (me.ok && game.status === 403) {
+            if (me.ok && (game.status === 403 || game.status === 404)) {
               const account = await me.json();
               const denial = await game.json().catch(() => null);
               return { me: account, denial: denial?.error };
@@ -407,7 +407,7 @@ export const command: GmCommand = {
           if (
             identity &&
             'denial' in identity &&
-            ['game_grant_required', 'private_game'].includes(identity.denial) &&
+            ['game_not_found', 'coming_soon', 'private_game'].includes(identity.denial) &&
             identity.me?.user?.id &&
             identity.me.platformRole !== 'qa' &&
             ((role === 'player' && identity.me.capability === 'player') ||

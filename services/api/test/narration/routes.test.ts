@@ -168,7 +168,7 @@ describe('narration routes', () => {
       headers: { ...asUser(player.userId), 'content-type': 'application/json' },
       body: JSON.stringify(request),
     });
-    expect(deniedPlayer.status).toBe(403);
+    expect(deniedPlayer.status).toBe(404);
 
     const deniedService = await app.request(`/api/v1/games/${gameId}/narration/render`, {
       method: 'POST',

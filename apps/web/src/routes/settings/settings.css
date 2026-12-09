@@ -228,3 +228,33 @@
   width: 100%;
   height: 100%;
 }
+/* Account: Role tags and "View the app as" (Account artboard). */
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.settings-glass .settings-cap {
+  margin: 0;
+  padding: 0 6px;
+  color: var(--ogm-ink-muted);
+  font: var(--ogm-type-cap);
+  letter-spacing: var(--ogm-type-cap-spacing);
+  text-transform: uppercase;
+}
+.settings-tags {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.settings-tags .ogm-glass-tag {
+  color: var(--ogm-ink-ink);
+}
+.settings-tags .settings-role-player {
+  border-color: var(--ogm-role-go);
+}
+.settings-tags .settings-role-creator {
+  border-color: var(--ogm-role-create);
+}
+.settings-tags .settings-role-admin {
+  border-color: var(--ogm-role-agents);
+}

@@ -130,7 +130,6 @@ async function read(deps: ReturnType<typeof makeDeps>, path: string, userId: str
 describe('the creator’s decision inbox', () => {
   it('hides a former creator’s review queue after their capability is changed to player', async () => {
     const deps = seed();
-    deps.sqlite.prepare("UPDATE family_members SET capability = 'player' WHERE user_id = ?").run(ids.user);
     deps.registry.principalResolvers = [
       async (c) => {
         c.set('agentAuthenticated', true);
@@ -139,7 +138,7 @@ describe('the creator’s decision inbox', () => {
           userId: ids.user,
           familyId: ids.family,
           platformRole: 'none',
-          capability: 'creator',
+          capability: 'player',
         };
       },
     ];
@@ -191,7 +190,8 @@ describe('the creator’s decision inbox', () => {
     };
     expect(admin.commands.map((item) => item.decision_id).sort()).toEqual(['d_blobs', 'd_foreign']);
     const own = (await (await request('/me/commands')).json()) as { commands: Array<{ decision_id: string }> };
-    expect(own.commands.map((item) => item.decision_id)).toEqual(['d_blobs']);
+    // An admin's inbox covers every game (Kevin 2026-12-09: admin sees everything).
+    expect(own.commands.map((item) => item.decision_id).sort()).toEqual(['d_blobs', 'd_foreign']);
     const ownReview = (await (await request('/me/commands?includeQuestions=1&owned=1')).json()) as {
       commands: Array<{ decision_id: string }>;
     };

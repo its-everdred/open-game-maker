@@ -58,9 +58,12 @@ function buildResponse(row: BuildRow): Build {
   };
 }
 
-function requireGame(deps: AppDeps, sourceGameId: string) {
+// A delisted game is its owner's and admin's only, so nobody else may fork it.
+function requireGame(deps: AppDeps, sourceGameId: string, actor: Actor) {
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, sourceGameId)).get();
   if (!game) throw new ForkError('game_not_found', 404);
+  if (game.delistedAt !== null && game.ownerId !== actor.userId && actor.platformRole !== 'admin')
+    throw new ForkError('game_not_found', 404);
   return game;
 }
 
@@ -132,7 +135,7 @@ export async function forkGame(
     actor: Actor;
   },
 ): Promise<ForkResult> {
-  const sourceGame = requireGame(deps, input.sourceGameId);
+  const sourceGame = requireGame(deps, input.sourceGameId, input.actor);
   const authorization = authorize(input.actor, 'game.fork', {
     familyId: sourceGame.familyId,
     ownerId: sourceGame.ownerId,

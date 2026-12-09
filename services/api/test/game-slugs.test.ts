@@ -182,14 +182,14 @@ describe('game slugs', () => {
     expect(await response.json()).toEqual({ error: 'game_not_found' });
   });
 
-  it('answers 403 rather than 404 when the game exists outside the caller’s household', async () => {
+  it('answers 403 rather than 404 for an existing private game of another maker', async () => {
     const { app } = await setup();
     const game = await createGame(app, 'Castle Game');
 
     const response = await resolve(app, 'castle-game', stranger.userId);
 
     expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: 'cross_family' });
+    expect(await response.json()).toEqual({ error: 'private_game' });
     expect(game.id).toBeDefined();
   });
 
@@ -200,7 +200,7 @@ describe('game slugs', () => {
     const response = await resolve(app, 'castle-game', sibling.userId);
 
     expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: 'game_grant_required' });
+    expect(await response.json()).toEqual({ error: 'private_game' });
   });
 });
 

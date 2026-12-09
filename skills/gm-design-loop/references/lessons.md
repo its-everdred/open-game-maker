@@ -45,7 +45,8 @@ Reversals (the later rule wins):
 - Review follow-up tickets became the same ticket until approved.
 - Blocking picks became non-blocking picks with media, shipping the recommendation meanwhile.
 - Three variations per step became five rendered options (A–E) when he dislikes a look, then about ten options for
-  every option set (preference `review-option-count`, 2026-12-01).
+  every option set (preference `review-option-count`, 2026-12-01), then at most three for mockups because ten cost
+  too many tokens (preference `mockup-options-max-3`, 2026-12-09); cheap picks (voices, music, sound) keep about ten.
 - Options bundling several screens (Blobs #688: each of A–E held the title, mode and character screens) became one
   option set per screen. Kevin: "first multiple choice set should be per screen, no need to couple screens together".
 - Executor-only stills became the worker's own `gm look shell` and production capture; host stills are off.

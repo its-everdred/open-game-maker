@@ -84,7 +84,7 @@ it('allows an editor to view a live preview and revokes its alias on access remo
   const app = createApp(deps);
   app.route('/api/v1', previewRoutes);
   const request = () => app.request(`http://example.test/api/v1/games/${ids.game}/live/12`);
-  expect((await request()).status).toBe(403);
+  expect((await request()).status).toBe(404);
   deps.db
     .insert(schema.gameAccess)
     .values({ gameId: ids.game, email, access: 'edit', updatedBy: ids.user, updatedAt: now.toISOString() })

@@ -418,6 +418,6 @@ describe('branch merge routes', () => {
       headers: { ...asUser(ids.other), 'content-type': 'application/json' },
       body: JSON.stringify({ sourceBranchId: context.branch.id }),
     });
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(404);
   });
 });

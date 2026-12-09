@@ -21,23 +21,9 @@ export function authorize(actor: Actor, action: Action, resource: Resource = {})
   )
     return denied('release_state_invalid');
   if (actor.platformRole === 'qa') return action === 'game.play' ? allowed() : denied('qa_read_only');
-  if (action === 'game.play' && actor.capability === 'player' && resource.granted !== true)
-    return denied('game_grant_required');
+  /* Admin sees and does everything (Kevin 2026-12-09); the API still hides delisted games from everyone else. */
+  if (actor.platformRole === 'admin') return allowed();
   if (action === 'game.fork' && actor.capability !== 'creator') return denied('creator_required');
-  if (resource.familyId !== undefined && resource.familyId !== actor.familyId) {
-    const earlyAccess =
-      action === 'game.play' &&
-      (resource.granted === true || resource.gameAccess === 'play' || resource.gameAccess === 'edit');
-    const editorAccess =
-      (action === 'game.edit' || action === 'game.publish') &&
-      resource.gameAccess === 'edit' &&
-      actor.capability === 'creator';
-    const adminAccess =
-      action === 'game.play' &&
-      resource.releaseState === 'coming_soon' &&
-      (actor.platformRole === 'admin' || actor.platformRole === 'maintainer');
-    if (!earlyAccess && !editorAccess && !adminAccess) return denied('cross_family');
-  }
   if (ownerActions.has(action) && resource.ownerId === undefined) return denied('owner_required');
 
   if (
@@ -86,16 +72,15 @@ export function authorize(actor: Actor, action: Action, resource: Resource = {})
     return resource.ownerId === actor.userId ? allowed() : denied('not_owner');
   }
 
-  if (adminActions.has(action)) return actor.platformRole === 'admin' ? allowed() : denied('admin_required');
+  if (adminActions.has(action)) return denied('admin_required');
 
   if (action === 'game.delist') {
-    if (actor.platformRole !== 'admin' && actor.capability !== 'creator') return denied('creator_required');
-    return actor.platformRole === 'admin' || resource.ownerId === actor.userId ? allowed() : denied('not_owner');
+    if (actor.capability !== 'creator') return denied('creator_required');
+    return resource.ownerId === actor.userId ? allowed() : denied('not_owner');
   }
 
   if (action === 'member.invite') {
     if (resource.inviteKind === undefined) return denied('invite_kind_required');
-    if (actor.platformRole === 'admin') return allowed();
     /* Any player may invite to a room they host (the room route checks the host); play access stays a creator's. */
     if (resource.inviteKind === 'room') return allowed();
     return actor.capability === 'creator' && resource.inviteKind === 'play' ? allowed() : denied('not_allowed');
@@ -105,9 +90,7 @@ export function authorize(actor: Actor, action: Action, resource: Resource = {})
     if (resource.visibility === undefined) return denied('visibility_required');
     if (resource.gameAccess === 'play' || resource.gameAccess === 'edit') return allowed();
     if (resource.releaseState === 'coming_soon') {
-      return actor.platformRole === 'admin' || resource.ownerId === actor.userId || resource.granted === true
-        ? allowed()
-        : denied('coming_soon');
+      return resource.ownerId === actor.userId || resource.granted === true ? allowed() : denied('coming_soon');
     }
     if (resource.visibility === 'listed') return allowed();
     if (resource.visibility !== 'private') return denied('visibility_required');
@@ -122,6 +105,6 @@ export function authorize(actor: Actor, action: Action, resource: Resource = {})
   }
 
   if (action === 'report.file') return allowed();
-  if (action === 'report.view') return actor.platformRole === 'admin' ? allowed() : denied('admin_required');
+  if (action === 'report.view') return denied('admin_required');
   return denied('not_allowed');
 }

@@ -55,8 +55,8 @@ Before any option set reaches the player, apply `gm-core`'s rejection ledger rul
   (`references/prototype-ladder.md`); here record only the direction the player already gave and
   any hard constraints. There is no question cap; stop asking about details a sensible default covers.
 - **Look starts with mocks.** The first visual review is always generated mock-ups of the player's screen in the
-  chosen kit: about ten options per screen that differ greatly
-  ([review-option-count](https://github.com/its-everdred/open-game-maker/blob/main/preferences/review-option-count.json)),
+  chosen kit: at most three options per screen that differ greatly
+  ([mockup-options-max-3](https://github.com/its-everdred/open-game-maker/blob/main/preferences/mockup-options-max-3.json)),
   made by `gm-design-mock` with `gm-image-mock`. That is the mock step of `gm-design-loop` (mock, prototype,
   implement); the prototype ladder's stages (concepts, dioramas, rendered gameplay clips, real gameplay, iterations)
   map onto those steps for a new game. It may run during the conversation

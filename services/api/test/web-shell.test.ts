@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { createGameRow } from '../src/games/games.js';
 import { schema } from '@ogm/db';
+import { eq } from 'drizzle-orm';
 
 const player: TestUser = {
   kind: 'user',
@@ -31,7 +31,13 @@ describe('web shell authorization', () => {
       title: 'Hidden Game',
       repoVisibility: 'private',
     });
-    setPlayerCatalogue(deps.db, ['game']);
+    const listed = createGameRow(deps.db, {
+      familyId: 'family',
+      ownerId: creator.userId,
+      title: 'Listed Game',
+      repoVisibility: 'private',
+    });
+    deps.db.update(schema.games).set({ visibility: 'listed' }).where(eq(schema.games.id, listed.id)).run();
     installUsers(deps, [player, creator]);
     const { app } = await makeApp(deps);
     const getShell = vi.fn().mockResolvedValue(new Response('<html>app</html>'));
@@ -70,11 +76,13 @@ describe('web shell authorization', () => {
     expect((await app.request('/api/v1/web-shell/g/game?mode=edit', { headers: asUser(creator.userId) })).status).toBe(
       200,
     );
-    expect((await app.request('/api/v1/web-shell/g/game', { headers: asUser(player.userId) })).status).toBe(200);
+    expect((await app.request(`/api/v1/web-shell/g/${listed.id}`, { headers: asUser(player.userId) })).status).toBe(
+      200,
+    );
     expect(getShell).toHaveBeenCalledTimes(2);
   });
 
-  it('allows catalogue games by slug and id while rejecting non-catalogue slugs', async () => {
+  it('allows listed games by slug and id while rejecting private ones', async () => {
     const deps = makeDeps();
     deps.db
       .insert(schema.families)
@@ -86,13 +94,13 @@ describe('web shell authorization', () => {
       title: 'Catalogue Game',
       repoVisibility: 'private',
     });
+    deps.db.update(schema.games).set({ visibility: 'listed' }).where(eq(schema.games.id, game.id)).run();
     const other = createGameRow(deps.db, {
       familyId: 'family',
       ownerId: creator.userId,
       title: 'Other Game',
       repoVisibility: 'private',
     });
-    setPlayerCatalogue(deps.db, [game.id]);
     installUsers(deps, [player, creator]);
     const { app } = await makeApp(deps);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>app</html>')));

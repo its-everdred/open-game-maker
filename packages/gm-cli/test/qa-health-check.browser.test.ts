@@ -76,7 +76,7 @@ beforeAll(async () => {
     }
     if (path === '/api/v1/games/g1') {
       if (gameDenial) {
-        res.statusCode = 403;
+        res.statusCode = gameDenial === 'game_not_found' ? 404 : 403;
         return res.end(JSON.stringify({ error: gameDenial }));
       }
       return res.end(JSON.stringify({ ownerId: 'owner', familyId: 'f' }));
@@ -363,10 +363,11 @@ describe('real tile-to-pause check', () => {
     }
   }, 120_000);
   it.each([
-    ['game_grant_required', true],
+    ['game_not_found', true],
+    ['coming_soon', true],
     ['game_hidden', false],
   ])(
-    'reports the explicit %s denial without guessing from 403',
+    'reports the explicit %s denial without guessing from the status',
     async (denial, missingQaInvite) => {
       playerSession = true;
       gameDenial = denial as string;

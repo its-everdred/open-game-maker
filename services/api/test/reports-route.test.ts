@@ -6,7 +6,6 @@ import { StoredIssueWriter } from '../src/reports/issue-writer.js';
 import { asUser } from './helpers.js';
 import { crash, ids, reportsApp } from './reports-helpers.js';
 import { allowJobCreate } from '../src/jobs/rate-limit.js';
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 
 type Created = { reportId: string; signature: string; route: string; jobId?: string; pendingBudget?: true };
 
@@ -58,7 +57,6 @@ describe('POST /api/v1/reports', () => {
       .where(eq(schema.games.id, ids.game))
       .run();
     deps.db.delete(schema.gameEarlyAccess).where(eq(schema.gameEarlyAccess.gameId, ids.game)).run();
-    setPlayerCatalogue(deps.db, [ids.otherGame]);
     expect((await read(ids.player)).status).not.toBe(200);
   });
 
@@ -383,7 +381,7 @@ describe('POST /api/v1/reports', () => {
   it('refuses players who cannot play the game', async () => {
     const { deps, post } = await reportsApp();
     const response = await post(crash(ids.privateGame), ids.player);
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(404);
     expect(deps.db.select().from(schema.reports).all()).toHaveLength(0);
   });
 

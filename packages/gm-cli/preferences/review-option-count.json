@@ -12,5 +12,6 @@
     "id": "review-option-count"
   },
   "status": "active",
-  "supersedes": ["disliked-look-five-renders"]
+  "supersedes": ["disliked-look-five-renders"],
+  "compatible_with": ["mockup-options-max-3"]
 }

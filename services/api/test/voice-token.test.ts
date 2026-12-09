@@ -204,7 +204,7 @@ describe('POST /api/v1/voice/token', () => {
       session_id: '29000000-0000-4000-8000-000000000001',
     };
     expect((await request(creator, target)).status).toBe(200);
-    expect((await request(sibling, { ...target, creator_id: sibling.userId })).status).toBe(403);
+    expect((await request(sibling, { ...target, creator_id: sibling.userId })).status).toBe(404);
     expect((await request(creator, { ...target, job_id: 'j-other' })).status).toBe(403);
     expect((await request(creator, { ...target, job_id: 'j-1' })).status).toBe(200);
   });
@@ -230,7 +230,7 @@ describe('POST /api/v1/voice/token', () => {
   it("refuses a family member who may not edit the game (403), so the voice host never sees another creator's target", async () => {
     const { request, gameId } = await setup();
     const response = await request(sibling, buildTarget(gameId, sibling.userId));
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(404);
   });
 
   it('refuses a target naming someone else as creator, since the host binds the session to the token subject', async () => {
