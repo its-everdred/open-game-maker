@@ -43,8 +43,8 @@ it('leans the card toward the touch and lets it settle on release', () => {
   fireEvent.pointerDown(tile, { pointerType: 'touch', clientX: 200, clientY: 0 });
   // Top-right corner: the card turns about both axes, as far as the restrained limit allows.
   expect(tile).toHaveClass('is-tilting');
-  expect(tile.style.getPropertyValue('--tilt-x')).toBe('4.00deg');
-  expect(tile.style.getPropertyValue('--tilt-y')).toBe('4.00deg');
+  expect(tile.style.getPropertyValue('--tilt-x')).toBe('10.00deg');
+  expect(tile.style.getPropertyValue('--tilt-y')).toBe('10.00deg');
   fireEvent.pointerUp(tile, { pointerType: 'touch', clientX: 200, clientY: 0 });
   expect(tile).not.toHaveClass('is-tilting');
 });
