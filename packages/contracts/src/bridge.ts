@@ -469,6 +469,9 @@ export const gameToHostSchema = z
   .meta({ id: 'GameToHost' });
 export type GameToHost = z.infer<typeof gameToHostSchema>;
 
+/** The game's opening `hello`; the host reads only its protocol before the game is `ready`. */
+export const gameHelloSchema = envelope('hello', z.looseObject({ protocol: z.number().int().min(1) }));
+
 /** Any bridge message, either direction; the JSON Schema keeps each direction under `$defs`. */
 export const bridgeMessageSchema = z.union([hostToGameSchema, gameToHostSchema]);
 
