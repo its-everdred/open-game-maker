@@ -13,14 +13,20 @@ export function SplitCompare({ before, root }: Props) {
   const [split, setSplit] = useState(50);
   const layer = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
-  const [handleTop, setHandleTop] = useState<number>();
-  // A full-width panel (phone portrait) covers the lower game, so the handle centres on the part still visible.
+  // The part of the game the panel leaves visible: a full-width sheet (phone portrait) hides the bottom, a
+  // full-height drawer (landscape) the right side. The divider, handle and tags stay in that part.
+  const [visible, setVisible] = useState<{ width: number; height: number; frame: number }>();
   useLayoutEffect(() => {
     const place = () => {
       const box = root.getBoundingClientRect();
       const panel = document.querySelector('.dev-panel')?.getBoundingClientRect();
-      const covers = panel && panel.left <= box.left + 1 && panel.right >= box.right - 1 && panel.top > box.top;
-      setHandleTop(covers ? (Math.min(panel.top, box.bottom) - box.top) / 2 : undefined);
+      const sheet = panel && panel.left <= box.left + 1 && panel.right >= box.right - 1 && panel.top > box.top;
+      const drawer = panel && panel.top <= box.top + 1 && panel.bottom >= box.bottom - 1 && panel.left > box.left;
+      setVisible({
+        width: drawer ? Math.min(panel.left, box.right) - box.left : box.width,
+        height: sheet ? Math.min(panel.top, box.bottom) - box.top : box.height,
+        frame: box.width,
+      });
     };
     place();
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place);
@@ -35,8 +41,9 @@ export function SplitCompare({ before, root }: Props) {
   }, [root]);
   const moveTo = (clientX: number) => {
     const box = layer.current?.getBoundingClientRect();
-    if (!box || box.width <= 0) return;
-    setSplit(clamp(((clientX - box.left) / box.width) * 100));
+    const width = visible?.width ?? box?.width ?? 0;
+    if (!box || width <= 0) return;
+    setSplit(clamp(((clientX - box.left) / width) * 100));
   };
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     dragging.current = true;
@@ -65,10 +72,12 @@ export function SplitCompare({ before, root }: Props) {
     event.preventDefault();
     setSplit(clamp(next));
   };
+  // Divider position in px from the frame's left edge, or a percentage before the first measurement.
+  const x = visible ? `${(split / 100) * visible.width}px` : `${split}%`;
   return createPortal(
     <div className="dev-compare" ref={layer} aria-label="Before and after compare">
-      <img className="dev-compare-before" src={before} alt="" style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }} />
-      <span className="dev-compare-line" aria-hidden="true" style={{ left: `${split}%` }} />
+      <img className="dev-compare-before" src={before} alt="" style={{ clipPath: `inset(0 calc(100% - ${x}) 0 0)` }} />
+      <span className="dev-compare-line" aria-hidden="true" style={{ left: x }} />
       <button
         type="button"
         className="ogm-glass-orb ogm-tone-glass ogm-size-md dev-compare-handle"
@@ -77,7 +86,7 @@ export function SplitCompare({ before, root }: Props) {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(split)}
-        style={{ left: `${split}%`, top: handleTop === undefined ? undefined : `${handleTop}px` }}
+        style={{ left: x, top: visible ? `${visible.height / 2}px` : undefined }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -99,7 +108,12 @@ export function SplitCompare({ before, root }: Props) {
         </svg>
       </button>
       <span className="dev-compare-tag is-saved">SAVED</span>
-      <span className="dev-compare-tag is-now">NOW</span>
+      <span
+        className="dev-compare-tag is-now"
+        style={visible ? { right: `${visible.frame - visible.width + 12}px` } : undefined}
+      >
+        NOW
+      </span>
     </div>,
     root,
   );

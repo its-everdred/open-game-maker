@@ -498,6 +498,7 @@ describe('before/after split', () => {
   const changed = { schemaVersion: 1, globals: { 'visuals.grade': 0.6 }, entities: {} };
   function setup(captureLook: () => Promise<string | undefined>) {
     const root = document.createElement('div');
+    root.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 400, height: 800 });
     document.body.append(root);
     const props = {
       panels: [{ id: 'visuals' as const, controls: [grade.id] }],
@@ -531,11 +532,12 @@ describe('before/after split', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Split' }));
     const before = root.querySelector<HTMLImageElement>('.dev-compare-before');
     expect(before?.getAttribute('src')).toBe('data:image/jpeg;base64,saved');
-    expect(before?.style.clipPath).toBe('inset(0 50% 0 0)');
+    expect(before?.style.clipPath).toBe('inset(0 calc(100% - 200px) 0 0)');
     const handle = screen.getByRole('slider', { name: 'Drag to compare' });
     fireEvent.keyDown(handle, { key: 'ArrowRight', shiftKey: true });
     expect(handle).toHaveAttribute('aria-valuenow', '60');
-    expect(before?.style.clipPath).toBe('inset(0 40% 0 0)');
+    expect(before?.style.clipPath).toBe('inset(0 calc(100% - 240px) 0 0)');
+
     fireEvent.click(screen.getByRole('button', { name: 'Off' }));
     expect(root.querySelector('.dev-compare')).toBeNull();
     // Reverting leaves nothing to compare, so the toggle and the split go away.
