@@ -476,9 +476,9 @@ describe('no-build scenery source', () => {
     expect(preview.assets[0].sha256).toBe(sideLock.assets[0].sha256);
     const previewAsset = await app.request(preview.assets[0].url, { headers: asUser(ids.creator) });
     expect(Buffer.from(await previewAsset.arrayBuffer())).toEqual(branchModel);
-    expect((await app.request(`${url}?build=${previewId}`, { headers: asUser(ids.other) })).status).toBe(403);
+    expect((await app.request(`${url}?build=${previewId}`, { headers: asUser(ids.other) })).status).toBe(404);
     expect((await app.request(`${url}?build=unknown`, { headers: asUser(ids.creator) })).status).toBe(404);
-    expect((await app.request(`${url}?build=published-build`, { headers: asUser(ids.other) })).status).toBe(403);
+    expect((await app.request(`${url}?build=published-build`, { headers: asUser(ids.other) })).status).toBe(404);
     writeFileSync(join(game, 'scenery.json'), '{invalid');
     expect((await app.request(fallbackUrl, { headers: asUser(ids.creator) })).status).toBe(200);
     expect((await app.request(url, { headers: asUser(ids.creator) })).status).toBe(404);
@@ -552,7 +552,7 @@ describe('no-build scenery source', () => {
     });
     const stageUrl = `/api/v1/games/${ids.game}/editor/stage`;
     expect((await app.request(stageUrl)).status).toBe(401);
-    expect((await app.request(stageUrl, { headers: asUser(ids.other) })).status).toBe(403);
+    expect((await app.request(stageUrl, { headers: asUser(ids.other) })).status).toBe(404);
     const stage = await app.request(stageUrl, { headers: asUser(ids.creator) });
     expect(await stage.json()).toMatchObject({ stage: { kind: 'image', url: expect.stringContaining('/sha256/') } });
     const otherBranch = await app.request(`${stageUrl}?branch=other`, { headers: asUser(ids.creator) });
