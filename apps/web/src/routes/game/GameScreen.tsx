@@ -247,7 +247,7 @@ export function GameScreen({
   // Games open with the branch id in `v`; job admission only takes the canonical name of the main branch.
   const jobBranch = branches.data?.find(({ id }) => id === branch)?.name === 'main' ? 'main' : branch;
   const containerRef = useRef<HTMLDivElement>(null);
-  const [gameStage, setGameStage] = useState<HTMLDivElement | null>(null);
+  const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null);
   const frameRef = useRef<GameFrameController | undefined>(undefined);
   useEffect(
     () => registerReportCapture(gameId, () => frameRef.current?.captureReport?.() ?? Promise.resolve(undefined)),
@@ -1379,7 +1379,7 @@ export function GameScreen({
       {mode === 'edit' && !mapOpen && (
         <Hd2dPanel report={frameState.hd2d} apply={frameController?.applyHd2d} onSave={saveLighting} />
       )}
-      <div className="game-stage" ref={setGameStage}>
+      <div className="game-stage" ref={setStageElement}>
         {mode === 'edit' && frameController?.seekReplay ? (
           <button
             type="button"
@@ -1625,7 +1625,7 @@ export function GameScreen({
         }}
         panelState={frameState.editorPanels}
         captureLook={captureLook}
-        compareRoot={gameStage}
+        compareRoot={stageElement}
         onPanelRevert={(changes) => {
           const state = sessionStore.getState();
           const commands = changes.flatMap(({ resets }) => resets);
