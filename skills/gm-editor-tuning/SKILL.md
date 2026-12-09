@@ -28,6 +28,17 @@ and declare transient test actions with stable IDs and labels in that panel's `a
 including camera controls only when the game actually supports them. Retire stale controls and actions as features
 change; do not keep adding obsolete knobs. Test declared actions and live controls in the game.
 
+What to expose (Kevin 2026-11-04, spec v0.4):
+- Each system decides what it exposes, so the panel stays one cohesive, game-specific surface: thoughtfully
+  comprehensive, neither a few trivial knobs nor every internal variable.
+- Think dev console: spawn and clear enemies, switch camera, shaders and lighting live, sliders and toggles tuned while
+  playing, then saved.
+- Placing, moving, adding, removing and configuring elements works directly by touch and controller, not mouse drag only.
+- Overrides are keyed by stable control and object ids; after a new build, ask about an out-of-range saved value
+  instead of clamping it silently.
+- Never build an agent that operates existing editor controls from natural language: voice and chat scope new features,
+  manual edits stay manual (spec v0.4).
+
 ## Apply editor changes
 
 `GameInstance.applyDesign` receives the complete next design plus its patches. Read changed tunables from `next`,

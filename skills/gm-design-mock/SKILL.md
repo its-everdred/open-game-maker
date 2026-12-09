@@ -5,11 +5,9 @@ description: Use on a ticket labelled phase:mock, the first step of gm-design-lo
 
 # Mock (`phase:mock`, effort low)
 
-Game screens (HUD, menu, character select, results and title layouts) are code artboards made by the Executor on a
-Claude Design canvas, exported to `games/<slug>/design/<screen>/` with real pack assets and named `data-part` elements.
-An image of a screen is inspiration only: never record it as a `decisions.json` target without a code artboard.
-Image generation remains appropriate for scenes, art direction and moods. A worker without Claude Design asks the
-Executor for the artboards. When a screen already has an image mock, start its artboard from
+Game screens are code artboards and a screen image is inspiration only (`gm-design-loop`, first section); image mocks
+are for scenes, art direction and moods. The Executor makes the artboards on its Claude Design canvas: a worker writes
+`Executor:` in the workpad with the screens it needs and continues the scene and sound options. When a screen already has an image mock, start its artboard from
 `gm design spec <image> --out <dir>` (measured parts, palette and type sizes) and compare its render with the image
 (`gm look score`) before the design pass.
 
@@ -24,7 +22,10 @@ references, art brief, aspect sets, critique): `gm-image-mock`. How the round is
    2026-11-27, core #1485). Read `games/<slug>/design/art-direction.md` when it exists; it is the game's style card.
 2. **List the screens and decisions** the ticket covers: one option set per screen
    ([review-one-pick-per-screen](https://github.com/its-everdred/open-game-maker/blob/main/preferences/review-one-pick-per-screen.json)),
-   each an inventory decision in `docs/<slug>/decisions.json` (`gm-scope-options`, "List the feature's decisions").
+   each an inventory decision in `docs/<slug>/decisions.json` (`gm-editor`, "List the feature's decisions"). A
+   redesigned screen starts from research into how 8–12 other games solve that screen (Kevin, 2026-11-15). A mock of
+   an existing app screen reproduces the real screen from its code (that screen only, at phone and desktop size) and
+   shows the change as a delta on top (Kevin, 2026-11-13).
 3. **Write the art brief** (`gm-image-mock`, `references/art-brief.md`) and pick the moment each option shows
    (`references/moments.md` there).
 4. **Make about ten options per screen** as code artboards for game screens, or image mocks for scenes and moods
@@ -54,7 +55,7 @@ references, art brief, aspect sets, critique): `gm-image-mock`. How the round is
 ## Never
 
 Production code or game source changes, hand-coded SVG logos, generic stand-ins, a lineup or empty field in place of
-a mock, an option without media, a built-in image tool. Screen artboards are design source, not game implementation.
+a mock, an in-engine render offered as a mock, an option without media, a built-in image tool. Screen artboards are design source, not game implementation.
 
 ## Gates before the PR
 

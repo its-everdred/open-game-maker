@@ -49,7 +49,8 @@ When to run it in a round: `gm-playtest`.
 
 ## The real path
 
-"Working" means it boots on iPhone Safari as the owner (Kevin, 2026-11-29). After a publish, on the host:
+"Working" means it boots on iPhone Safari (WebKit) through the signed-in prod app, as the owner and as a player
+(Kevin, 2026-11-29); Chromium QA alone never counts. After a publish, on the host:
 
 - `gm qa health-check <game id> <build id> --role owner --device iphone --expect-build --out <dir>` opens the game
   from its real signed-in tile in iPhone WebKit with the owner's provisioned session

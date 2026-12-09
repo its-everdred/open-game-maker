@@ -48,11 +48,21 @@ for file in "$scratch/env/qa-health-owner.env" "$scratch/env/qa-health-player.en
   assert_grep 'OGM_QA_SESSION_COOKIE=PRIVATE_COOKIE' "$file"
 done
 if grep -q 'PRIVATE_' "$scratch/out"; then fail 'secrets reached stdout'; fi
+expires_in() {
+  sed -i "s/^OGM_QA_SESSION_EXPIRES=.*/OGM_QA_SESSION_EXPIRES=$(date -u -d "+$1 hours" +%Y-%m-%dT%H:%M:%SZ)/" "$scratch/env/qa-health-$2.env"
+}
+expires_in 23 player
+expires_in 25 owner
+rm "$scratch/env/qa-health-family-g1.env"
+OGM_ENV_DIR="$scratch/env" "$repo/ops/bin/ogm-qa-health-sessions" --renew > "$scratch/out"
+assert_eq 4 "$(wc -l < "$scratch/calls")" 'only the session within a day of expiry is renewed'
+assert_grep 'Provisioned player' "$scratch/out"
+[[ ! -e $scratch/env/qa-health-family-g1.env ]] || fail 'renewal must not provision a session nobody asked for'
 touch "$scratch/fail-qa"
 if OGM_ENV_DIR="$scratch/env" "$repo/ops/bin/ogm-qa-health-sessions" > "$scratch/out" 2>&1; then
   fail 'partial provisioning failure must return nonzero'
 fi
-assert_eq 6 "$(wc -l < "$scratch/calls")" 'continue provisioning other sessions after failure'
+assert_eq 7 "$(wc -l < "$scratch/calls")" 'continue provisioning other sessions after failure'
 assert_grep 'Could not provision qa (HTTP 409)' "$scratch/out"
 if grep -q 'PRIVATE_' "$scratch/out"; then fail 'secrets reached failure output'; fi
 printf 'qa-health-sessions: ok\n'

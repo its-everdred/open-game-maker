@@ -4,11 +4,15 @@ Run the renderer locally with Python, Pillow, NumPy, SciPy and ffmpeg (including
 
 ## What every round contains
 
-For every rebuild or variation review, prepare both an image-gen option and a 3D pipeline option for each original (when the creator asks to compare approaches, one labelled option per skill or tool, each with the minutes it took). Make the image option with gm-image-mock's `request-mock.py` (never a built-in `image_gen`; it is off for workers), attaching the original pack frames as references and asking for the same sprite and style (or the requested variation). The broker accepts a pack ref only when the pack's effective rights (`collection.card.json` `rights.uses`, else `pack.json` `usage_rights`) include `style-reference`; the SmallScaleInt packs do, `processing: local-only` included (that field forbids other cloud processing, not mock references; creator 2026-11-20, broker rule 2026-11-24). When the broker refuses a pack, post the 3D option alone and say why in the round; never substitute a different pack's frames. Never post an image option that was generated without the original attached or that covers fewer directions than the original shows. Generated images are review options, not production sprites. Produce a Blender rig render as the 3D pipeline option.
+For every rebuild or variation review, prepare both an image-gen option and a 3D pipeline option for each original (when the creator asks to compare approaches, one labelled option per skill or tool, each with the minutes it took). Make the image option with gm-image-mock's `request-mock.py` (never a built-in `image_gen`; it is off for workers), attaching the original pack frames as references and asking for the same sprite and style (or the requested variation). The broker accepts a pack ref only when the pack's effective rights (`collection.card.json` `rights.uses`, else `pack.json` `usage_rights`) include `style-reference` (the pack doc says whether it does); `processing: local-only` forbids other cloud processing, not mock references (creator 2026-11-20, broker rule 2026-11-24). When the broker refuses a pack, post the 3D option alone and say why in the round; never substitute a different pack's frames. Never post an image option that was generated without the original attached or that covers fewer directions than the original shows. Generated images are review options, not production sprites. Produce a Blender rig render as the 3D pipeline option.
 
 Every review image ships with a sidecar `recipe.json` (or `<image>.meta.json`) naming kind (pack original, image generation, 3D model render, 3D→2D render), model, cost, skill and arm, tools and time, which the review page prints under it, and every candidate is shown next to its original, as one row per candidate (`Original | 3D | 2D pixel`) when it went through a 3D model (creator, 2026-11-21).
 
+Once the creator has chosen a pipeline, later character rounds show looping walks, original beside ours (`compare.py sheet` GIF/MP4 per row) (creator, 2026-11-21).
+
 ## Vegetation review cells
+
+Vegetation gets variations, not replicas: a style rebuild plus a randomized variation set (small batches, rotated, scattered), over detailed ground with varied terrain height and colour (creator, 2026-11-19).
 
 To prepare seven-column vegetation review cells, run:
 

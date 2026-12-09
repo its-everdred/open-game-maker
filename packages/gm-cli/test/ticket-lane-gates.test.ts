@@ -139,6 +139,44 @@ describe('gm check ticket lanes', () => {
       { cwd: join(cwd, 'games/demo') },
     );
     expect(rootOnly.err.join('\n')).toContain('phase:build needs an approved prototype');
+    expect(rootOnly.err.join('\n')).toContain('games/demo/review/decisions.json or docs/demo/decisions.json');
+  });
+
+  it('accepts an approval recorded only in the root file when the game has its own inventory (#2194)', async () => {
+    const { cwd, git } = repo();
+    mkdirSync(join(cwd, 'games/demo/src'), { recursive: true });
+    mkdirSync(join(cwd, 'games/demo/docs'), { recursive: true });
+    mkdirSync(join(cwd, 'docs/demo'), { recursive: true });
+    writeFileSync(join(cwd, 'games/demo/gm.manifest.json'), '{}');
+    writeFileSync(join(cwd, 'games/demo/src/scene.ts'), 'export {};');
+    writeFileSync(join(cwd, 'games/demo/docs/decisions.json'), '[]');
+    writeFileSync(
+      join(cwd, 'docs/demo/decisions.json'),
+      JSON.stringify([
+        {
+          id: 'look-hero',
+          area: 'look',
+          question: 'Which hero?',
+          why: 'The hero is on screen all game.',
+          options: [{ label: 'Knight', media: 'review/knight.png' }],
+          recommendation: 'Knight',
+          sources: ['#7'],
+          phase: 'prototype',
+          ticket: 7,
+          status: 'answered',
+          answer: 'Knight',
+          answered_at: '2026-12-01',
+        },
+      ]),
+    );
+    git('add', '-A');
+    git('commit', '-qm', 'build the hero');
+    writeFileSync(join(cwd, 'games/demo/pr.md'), 'Closes #7\nLabels: lane:creative phase:build');
+    const result = await gm(
+      ['check', '--body', 'pr.md', '--base', 'origin/main', '--lane', 'creative', '--phase', 'build'],
+      { cwd: join(cwd, 'games/demo') },
+    );
+    expect(result.err.join('\n')).not.toContain('phase:build needs an approved prototype');
   });
 
   it('requires a prototype-level review target before build work', async () => {

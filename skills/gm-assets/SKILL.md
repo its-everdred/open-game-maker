@@ -40,7 +40,19 @@ Never choose from filenames. `gm assets sheet <id...> --out <file>` composes exi
 models or label pack names or animations. Inspect every cell, identify pack and animation information from the cards,
 and label the comparison. A missing preview is a placeholder: obtain a real local or in-game render before selection;
 if no render tool or asset is available, report the blocker instead of showing the placeholder. Look at the comparison,
-then show the creator when the choice is visible. Keep the `AI` badge from a card's typed `generation` field visible.
+then show the creator when the choice is visible.
+
+## Rights, sets and provenance
+
+- Mark every AI-generated asset in its metadata (the card's typed `generation` field, `ai_generated`); never as a UI
+  badge or filter toggle (preferences `ai-asset-controls`, `ai-asset-markers`).
+- A pack whose card records `usage_rights` in-game, confirmed by the creator, needs no further licence check.
+- Paid pack files go to cloud processing only as image-mock references (`gm-image-mock`); never commit licensed files.
+- A visual set (`gm-set-<set>`) is one seamless pack: search and pick across its siblings, never one pack unaware of
+  them (Kevin, 2026-11-01). No set is a default for new games: the game's own style choice picks it.
+- An uploaded image needs a stated purpose (reference or asset); strip location metadata, keep only the needed crop
+  (spec v0.4).
+- Before building an effect or tool from scratch, search the packs and the catalogue's tool entries first.
 
 ## Showcase a complete set
 
@@ -65,18 +77,14 @@ craft and pixel standards: `gm-sprite-animation`. Effects: `gm-vfx` (pixelfx is 
 `scripts/fx-sheet.mjs`). Spinnable stacked sprites from four orthographic views: `gm-sprite-forge`
 `references/pipeline-commands.md` (sprite stacking). Run image Python tools with `gm py --`.
 
-For phone review of the title-town pixelfx gallery, run `node apps/web/title-town/tools/pixelfx-previews.mjs --out <directory>` while the gallery is served; it writes a looping GIF and H.264 MP4 for each effect plus an index. Requires local Chromium and ffmpeg. For sheet timing and per-sheet QA, use `gm sprite check <sheet.png> --rows N --cols N`.
+For sheet timing and per-sheet QA, use `gm sprite check <sheet.png> --rows N --cols N`.
 
 ## Structures are assembled, not placed
 
-Fences, walls, buildings, paths and dressing in a SmallScaleInt scene come from the adapter's assemblers
-(`edgeRun`, `building`, `path`, `scatter`, written out with `assemblyMap`; `@gm/pack-smallscaleint` README). Never place
-structural pieces one sprite at a time or hard-code a facing-to-edge table in a game: a missing kind or style goes into
-the adapter as a measured fact with a test, so every game gets it. For an inspected `yMax` fence opening, pass Stone
-A14 facing E at scale 0.4 to `edgeRun` for vertex-aligned posts; source-mask contact is measured, while in-game depth
-and traversal remain unverified. Stone and timber buildings have provisional two-row gables; actor occlusion and
-traversal need game verification. Other post styles, gate orientations and steps are not bound yet.
-Leave those gaps visible rather than hand-placing sprites.
+When the set's adapter has assemblers for fences, walls, buildings, paths and dressing (its set skill and pack doc
+list them), build those from the assemblers. Never place structural pieces one sprite at a time or hard-code a
+facing-to-edge table in a game: a missing kind or style goes into the adapter as a measured fact with a test, so every
+game gets it. Leave an unbound style visible as a gap rather than hand-placing sprites, and record it in the pack doc.
 
 ## Sound
 
@@ -87,6 +95,8 @@ Audio: `gm assets search --kind audio`; how to choose, mix and cue it: `gm-audio
 Nothing ships as the raw pack file. Assets go through a build step that packs and compresses them (one file per kit,
 quantised/meshopt, shared textures), makes per-tier variants for big models (fewer triangles, 1024/512 textures), and
 records them with their licence in a manifest the runtime reads to pick a tier. Load them in parallel, never in a loop.
+Every game image (thumbnail, trailer poster, screen art) ships in several resolutions with mobile variants (AVIF/WebP,
+`srcset`), never one big PNG (Kevin, 2026-11-15).
 Research, commands and budgets: `docs/research/v0.5/C4-mobile-asset-pipeline.md`; working example: the title town's
 `apps/web/title-town/tools/bake.mjs` (one 0.3 MB model pack in place of ~170 GLBs).
 

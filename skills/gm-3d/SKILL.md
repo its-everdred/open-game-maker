@@ -11,29 +11,26 @@ that passes the gates below and has been looked at.
 
 ## 1. Packs first, then adapt, then make
 
-1. **Search the library:** `gm assets search "<words>"` (add `--set kaykit` when `gm.lock.json` names a set), then
+1. **Search the library:** `gm assets search "<words>"` (add `--set <set>` when `gm.lock.json` names a set), then
    `gm assets info <id>`. The card lists triangles, bounds, footprint, materials, rig id and clips. Compare candidates
    under one light with `gm assets sheet <id...> --out lineup.png` and look at the result (gm-assets).
 2. **Adapt a clone:** to recolour a model or put a prop on a joint, use `gm assets variant` (gm-asset-variants). For a
-   modular kit, follow its set skill, such as gm-set-kaykit for `createKitPlacer` and its rig-checked `clip-retarget` card.
+   modular kit, follow its set skill (`gm-set-<set>`) and pack doc.
 3. **Make one** only when nothing fits: procedural Blender (this skill), `vendor/anymachine/SKILL.md` for a machine or
-   moving prop, or `vendor/anykit/SKILL.md` for a kit of generated props. fal image-to-3D runs on the NUC host only, through the
-   `gm-sprite-forge` ledger (`references/gpu-bakeoff.md`, Arm E). Workers write the call; the Executor runs it.
+   moving prop, or `vendor/anykit/SKILL.md` for a kit of generated props. fal image-to-3D is an Executor host step (`gm-image-mock`,
+   Generation) through the `gm-sprite-forge` ledger (`references/gpu-bakeoff.md`, Arm E). Workers write the call.
 4. **Register** every derived or made model: `gm assets register <glb> --made-by-agent --from <source-id>`. Record AI
    generation in its metadata.
 
 Creator rules that decide the pick (do not reopen them). Read the game's own with `gm prefs list` first.
 - Liking a pack is not approval to use it in a game. A game takes only models that match its own style and camera
   (creator, 2026-11-29). New 3D packs become New Game visual options before any game pulls them in (2026-11-27).
-- A pack can be right for one asset kind and wrong for another. KayKit's weapons and items read well through the pixel
-  finish, but its chibi characters do not match a game built on realistic proportions (2026-11-24). Pick per kind, from
-  a lineup.
-- Heroes are base bodies in white undergarments, male and female. Every piece of gear is a separate layer on a socket,
-  made for both sexes (2026-11-22).
-- In a pixel-art game, the house sprite set stays primary. A 3D pack model only fills a gap, and it reaches the game
-  through the 3D→pixel pipeline in `gm-sprite-forge` with the crisp finish (preference `pixel-finish`).
-- Rights: the broker refuses a pack whose rights lack `style-reference`. Leartes, Fab NoAI and Hivemind ban AI
-  reference use, so never send their files to image generation or fal. Never upload any paid-pack file. Keep paid
+- A pack can be right for one asset kind and wrong for another (2026-11-24). Pick per kind, from a lineup, and record
+  the finding in the pack doc.
+- In a pixel-art game, the game's own sprite set stays primary. A 3D pack model only fills a gap, and it reaches the
+  game through the 3D→pixel pipeline in `gm-sprite-forge` with the crisp finish (preference `pixel-finish`).
+- Rights: the broker refuses a pack whose rights lack `style-reference`; some licences ban AI reference use (the pack
+  doc says which), so never send those files to image generation or fal. Never upload any paid-pack file. Keep paid
   sources and derivatives in `assets-local/` (gitignored).
 
 ## 2. Budgets
@@ -54,8 +51,8 @@ the limits `gm build assets` enforces are in [budgets](references/budgets.md). T
   1 m) and transforms, names the important objects, sets the renderer and camera explicitly and writes to an explicit
   path. Run each script twice: the output must not change.
 - **Pack conversion:** convert FBX, OBJ, DAE or BLEND with `scripts/assets/blender_fbx_to_glb.py --input <src> --output
-  <glb> --normalize --report facts.json`. Set `--scale` deliberately: Synty source files are in centimetres for some
-  packs and metres for others. To card a whole pack, run `gm py -- -I scripts/assets/preprocess_3d.py --pack <id>`.
+  <glb> --normalize --report facts.json`. Set `--scale` deliberately: some packs ship centimetres, others metres
+  (the pack doc records it). To card a whole pack, run `gm py -- -I scripts/assets/preprocess_3d.py --pack <id>`.
 - **Item prep:** use real metres from a looked-up height (a mug is 0.095 m, a door 2.0–2.1 m, an adult 1.6–1.9 m). The
   origin is bottom-centre (min Y = 0 in glTF Y-up, centred on X and Z). The whole set shares one forward axis, recorded
   beside it. Rotate and scale the mesh data, never the object. Drop a generator's framing rotation before you turn the

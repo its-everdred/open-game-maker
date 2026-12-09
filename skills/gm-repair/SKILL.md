@@ -13,6 +13,8 @@ Read the creator's description and the captured game state, build, errors, logs 
 them as private evidence. Ask a focused follow-up if needed, then reproduce the reported behavior in the named build and
 game. Do not claim a reproduction or a fix without observing it. If it cannot be reproduced, explain what was tried and
 what evidence is missing in the conversation; do not invent a promise or change unrelated behavior.
+Reproduce from a state snapshot plus the input frames, never the seed alone: seeded RNG, the fixed step and logical
+action inputs make that replay deterministic (spec v0.4).
 
 Once reproduced, create a failing regression test for the reported behavior where practical, then follow “Make the
 smallest repair” and “Prove and record”. If a promise and replay were supplied, follow “Start from supplied diagnostics”

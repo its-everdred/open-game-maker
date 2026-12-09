@@ -38,9 +38,24 @@ try {
   db.close();
 }
 mkdirSync(envDir, { recursive: true, mode: 0o700 });
+const renew = process.argv.includes('--renew');
+// Renewal only re-signs session files an operator already provisioned.
+function due(path) {
+  let text;
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
+  return !(Date.parse(/^OGM_QA_SESSION_EXPIRES=(.*)$/mu.exec(text)?.[1]) - Date.now() > 86_400_000);
+}
 async function save(role, gameId) {
   if (gameId && !/^[A-Za-z0-9_-]+$/u.test(gameId)) throw new Error('invalid game identifier');
   const suffix = gameId ? `-${createHash('sha256').update(gameId).digest('hex').slice(0, 20)}` : '';
+  const name = role === 'qa' ? 'owner' : role;
+  const path = join(envDir, `qa-health-${name}${gameId ? `-${gameId}` : ''}.env`);
+  if (renew && !due(path)) return;
   const email = `qa-health-${role}${suffix}@${host}`;
   const response = await fetch(`http://127.0.0.1:${port}/internal/qa/health-session`, {
     method: 'POST',
@@ -50,8 +65,6 @@ async function save(role, gameId) {
   });
   if (!response.ok) throw new Error(`health session ${role} failed (HTTP ${response.status})`);
   const session = await response.json();
-  const name = role === 'qa' ? 'owner' : role;
-  const path = join(envDir, `qa-health-${name}${gameId ? `-${gameId}` : ''}.env`);
   const tmp = `${path}.tmp-${process.pid}`;
   const body = `OGM_QA_SESSION_COOKIE_NAME=${session.cookie.name}\nOGM_QA_SESSION_COOKIE=${session.cookie.value}\nOGM_QA_SESSION_EXPIRES=${session.expiresAt}\n`;
   writeFileSync(tmp, body, { mode: 0o600 });

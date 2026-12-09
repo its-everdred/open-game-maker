@@ -13,7 +13,7 @@ export function plannerIssue(input: { jobId: string; parentNumber: number; gameS
     throw new RangeError('planner ticket limit must be a positive integer');
   }
   const unsigned = [
-    `Plan the New Game request in #${input.parentNumber} using gm-new-game-plan in automated tester planning mode.`,
+    `Plan the New Game request in #${input.parentNumber} using gm-new-game in automated tester planning mode.`,
     `Private context reference: ${input.jobId}`,
     `Game: ${input.gameSlug}`,
     `Maximum child tickets for this game: ${input.ticketLimit}`,

@@ -52,8 +52,14 @@ that adds input latency is a regression.
 
 Pickup chains and combo tiers get a rising sound and a VFX at each threshold (the pitch ladder and its limits: gm-audio
 [feedback recipes](../gm-audio/references/feedback-recipes.md)). Feedback for upgrades and pickups plays on the spot
-or in a small corner toast; never stop play for it. Toasts are icon-first: no taglines or helper text
-(CLAUDE.md "No needless text"). Sound cues and their layering go through gm-audio, effects through gm-vfx.
+or in a small corner toast; never stop play for it. Toasts are icon-first: no taglines or helper text. Sound cues and their layering go through gm-audio, effects through gm-vfx.
+
+## Motion and destruction
+
+- Motion and physics come from one real simulation or a proven library (SDF/metaball, particle libraries), never a
+  hand-written solver or per-event keyframed curves (Kevin, 2026-11-09).
+- Action and destruction: every blow breaks something, debris timed to the blow, reactions to big hits, varied moves,
+  turns not snaps, no clipping or pop-in, damage rebuilt (Kevin, 2026-10-30).
 
 ## Accessibility and the host
 

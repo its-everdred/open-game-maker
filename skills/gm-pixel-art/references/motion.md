@@ -60,7 +60,7 @@ anticipation, a held key and a settle, even at two frames each.
 
 ## Figure sizes and detail (when no pack sets them)
 
-The pack's own figures set the size in a pack game (SSI: 64 px cells with a ~14×22 px knight, or HD cells). Without
+The pack's own figures set the size in a pack game (the pack doc records its cells and body sizes). Without
 one, at a 360 px short side:
 
 | role | game | scene, film, loop |

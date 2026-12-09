@@ -19,9 +19,10 @@ import sharp from 'sharp';
 import { SCENARIO_NAME } from '@ogm/contracts';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { workspaceRoot } from '../../outbox.js';
+import { inventoryFile } from '../../decision-inventory.js';
 import { reviewScreens, SCREEN } from '../../look/screens.js';
 import { captureDesign, designFile, designUrl, designWidth, serveDesign } from '../../look/parity-design.js';
-import { captureLive, hostPause } from '../../look/parity-live.js';
+import { captureLive } from '../../look/parity-live.js';
 import { scoreParityFrame, type ParityReport } from '../../look/parity-parts.js';
 import { image } from '../../look/score.js';
 import { cleanHead } from '../../look/run-provenance.js';
@@ -77,13 +78,16 @@ export const command: GmCommand = {
       game = resolve(root, 'games', slug);
     const entry = reviewScreens(game).find((item) => item.name === screen);
     if (!entry?.source || !entry.target)
-      throw new UsageError('screen needs an approved target and design source', 'record both in review/decisions.json');
+      throw new UsageError(
+        'screen needs an approved target and design source',
+        `record both in games/${slug}/review/decisions.json`,
+      );
     if (entry.scenario && !SCENARIO_NAME.test(entry.scenario))
-      throw new UsageError('invalid scenario', 'fix review/decisions.json');
+      throw new UsageError('invalid scenario', `fix games/${slug}/review/decisions.json`);
     const target = resolve(game, entry.target),
       source = resolve(game, entry.source);
     if (!existsSync(target) || !existsSync(source))
-      throw new UsageError('target or design source is missing', 'fix review/decisions.json');
+      throw new UsageError('target or design source is missing', `fix games/${slug}/review/decisions.json`);
     const hash = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
     const sourceHash = hash(source),
       targetHash = hash(target);
@@ -148,17 +152,14 @@ export const command: GmCommand = {
           const checked = await verifyLocalBuild(root, game, dist, head);
           localFingerprint = checked.fingerprint;
           if (checked.error) errors.add(checked.error);
-          /* The host's pause menu exists only in the real app, which serves the build itself. */
-          if (entry.host !== 'pause') {
-            gameServer = await verify.serveStatic(dist, { game: true });
-            const gameUrl = new URL(gameServer.url);
-            if (entry.scenario) gameUrl.searchParams.set('scenario', entry.scenario);
-            const shellDir = join(dirname(fileURLToPath(import.meta.resolve('@ogm/gm-verify'))), 'shell');
-            shellServer = await verify.serveStatic(shellDir);
-            const shellUrl = new URL(verify.hostFrameUrl(shellServer.url, gameUrl.href, 'mobile', slug));
-            shellUrl.searchParams.set('published', '1');
-            live = shellUrl.href;
-          }
+          gameServer = await verify.serveStatic(dist, { game: true });
+          const gameUrl = new URL(gameServer.url);
+          if (entry.scenario) gameUrl.searchParams.set('scenario', entry.scenario);
+          const shellDir = join(dirname(fileURLToPath(import.meta.resolve('@ogm/gm-verify'))), 'shell');
+          shellServer = await verify.serveStatic(shellDir);
+          const shellUrl = new URL(verify.hostFrameUrl(shellServer.url, gameUrl.href, 'mobile', slug));
+          shellUrl.searchParams.set('published', '1');
+          live = shellUrl.href;
         } else {
           const home = ctx.home ?? homedir();
           const envDir = ctx.env?.OGM_ENV_DIR || join(home, '.config', 'ogm', 'env');
@@ -186,28 +187,19 @@ export const command: GmCommand = {
             notDesigned.push(`${width}x${height}`);
             continue;
           }
-          const mock = await captureDesign(browser, design, width, height, entry.host !== 'pause', clock);
-          let actual: Awaited<ReturnType<typeof captureLive>>;
-          if (entry.host === 'pause' && localDist) {
-            const paused = await (
-              await hostPause()
-            ).captureHostPause(browser, { dist: localDist, width, height, scenario: entry.scenario });
-            for (const error of paused.errors) errors.add(error);
-            actual = { image: paused.image, game: paused.image, parts: paused.parts, buildVerified: false };
-          } else
-            actual = await captureLive(
-              browser,
-              live,
-              width,
-              height,
-              entry.scenario,
-              storage,
-              typeof flags.build === 'string' ? flags.build : undefined,
-              head,
-              entry.host,
-              clock.ms,
-              clock.time,
-            );
+          const mock = await captureDesign(browser, design, width, height, clock);
+          const actual = await captureLive(
+            browser,
+            live,
+            width,
+            height,
+            entry.scenario,
+            storage,
+            typeof flags.build === 'string' ? flags.build : undefined,
+            head,
+            clock.ms,
+            clock.time,
+          );
           assetsVerified &&= mock.assetsVerified;
           for (const error of mock.errors) errors.add(error);
           buildVerified &&= typeof flags.build === 'string' ? actual.buildVerified : localFingerprint !== null;
@@ -326,6 +318,10 @@ export const command: GmCommand = {
         ctx.out(
           `parity ${report.pass ? 'pass' : 'fail'}: ${join(requestedOut, 'parity.json')}${offDesign.length ? ` (off design: ${offDesign.join('; ')})` : ''}${notDesigned.length ? ` (skipped, not-designed: ${notDesigned.join(', ')})` : ''}${!frames.length ? ' (no requested size is designed)' : ''}${changed ? ' (source or tracked files changed)' : ''}${!buildVerified ? ' (build could not be verified against HEAD)' : ''}${!assetsVerified ? ' (design assets could not be verified)' : ''}`,
         );
+        if (offDesign.length)
+          ctx.out(
+            `a difference the creator approved needs parity_exception for "${screen}" on an answered decision in ${relative(root, inventoryFile(root, slug))}, or on the entry that already records the approval`,
+          );
         return report.pass ? EXIT.ok : EXIT.failed;
       } finally {
         await Promise.allSettled([browser?.close(), shellServer?.close(), gameServer?.close(), designServer?.close()]);

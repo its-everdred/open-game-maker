@@ -14,9 +14,8 @@ Fighter counts the first active frame inside startup; say which you use in the t
 | Parry | 0-2 f | window 6-12 f | 15-25 f on whiff | on success, at once | Success: enemy stagger 40-60 f, heavy or finisher feedback. |
 | Block | 0-3 f | held | 4-8 f | any | Blocked hit: light hit-stop, chip or no damage, pushback. |
 
-Dusk Helm's arena (Open-Games `games/dusk-helm/src/tunables.ts`): attack startup 0.12 s (7 f), recovery 0.24 s
-(14 f), input buffer 0.18 s (11 f), roll 0.32 s with 0.24 s invulnerable, parry window 0.15 s (9 f), hit-stop
-0.07 s (4 f), parry hit-stop 0.12 s (7 f), block hit-stop 0.05 s (3 f).
+A game's tuned values belong in its context doc (gm-core, Context docs), not here; one shipped arena's are in Open-Games
+`docs/dusk-helm/CONTEXT.md`.
 
 ## Rules that make frame data feel right
 

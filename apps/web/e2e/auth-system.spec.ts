@@ -876,6 +876,7 @@ for (const viewport of [
       const editMenu = page.getByRole('dialog', { name: 'Menu' });
       await editMenu.getByRole('button', { name: 'More', exact: true }).tap();
       await editMenu.getByRole('button', { name: 'select', exact: true }).tap();
+      await editMenu.getByRole('button', { name: 'Back', exact: true }).tap();
       await editMenu.getByRole('button', { name: 'Close menu', exact: true }).tap();
       await expect.poll(async () => (await snapshot()).mode).toBe('edit');
       const beforePlay = (await snapshot()).tick;
@@ -886,13 +887,14 @@ for (const viewport of [
       const playingTick = await tick();
       expect(playingTick).toBeGreaterThan(beforePlay);
       await page.getByRole('button', { name: 'Menu', exact: true }).tap();
-      const paused = page.getByRole('dialog', { name: 'Paused' });
+      // Play inside the editor stays in edit mode, so the menu is the edit menu; opening it still pauses the game.
+      const paused = page.getByRole('dialog', { name: 'Menu' });
       await expect(paused).toBeVisible();
       await expect.poll(() => frame.evaluate(() => (window as TestWindow).__gm?.runtime.clock.paused)).toBe(true);
       const pausedTick = await tick();
       await frame.evaluate(() => (window as TestWindow).advanceTime!(500));
       expect(await tick()).toBe(pausedTick);
-      await paused.getByRole('button', { name: 'Resume' }).tap();
+      await paused.getByRole('button', { name: 'Close menu' }).tap();
       await expect(paused).toBeHidden();
       await expect.poll(() => frame.evaluate(() => (window as TestWindow).__gm?.runtime.clock.paused)).toBe(false);
       await frame.evaluate(() => (window as TestWindow).advanceTime!(500));

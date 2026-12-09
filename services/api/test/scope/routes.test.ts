@@ -175,7 +175,7 @@ describe('scope session routes', () => {
     const plan = JSON.parse(job!.plan) as {
       tickets: { skills: string[]; acceptanceCriteria: string[] }[];
     };
-    expect(plan.tickets[0]?.skills).toEqual(['gm-scope-options', 'gm-new-game-design']);
+    expect(plan.tickets[0]?.skills).toEqual(['gm-scope-options', 'gm-new-game']);
     expect(plan.tickets[0]?.acceptanceCriteria).toEqual(
       expect.arrayContaining([
         expect.stringContaining('at least 15 product decisions across five areas'),

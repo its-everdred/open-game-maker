@@ -8,9 +8,12 @@ defect, and so is a playable build the creator was never shown.
 ## The inventory
 
 One per game: `games/<slug>/docs/decisions.json` (an array) and its `decisions.md`, rendered from it in the same
-commit. Every reader (the `gm decisions` commands, `gm context`, `gm check` and `gm publish` review filtering) resolves
-it by one rule: the game-local file first, then the instance root's `docs/<slug>/decisions.json`. A games PR may only
-touch `games/<slug>/**`, so a games PR writes the game-local file; the root file is read only when the game has none. The `.md` is
+commit. The instance root's `docs/<slug>/decisions.json` is part of the same inventory. Every gate and search (`gm design
+parity`, `gm check`, `gm decide`, `gm context`, `gm work search`, `gm plan check`, the PR review check and `gm publish`
+review filtering) reads both by one rule: every game-local entry counts, then each root entry whose `id` the game-local
+file lacks. Never copy an entry across to satisfy a gate. The `gm decisions` commands read and write one file, the
+game-local one if it exists, else the root one. A games PR may only touch `games/<slug>/**`, so a games PR writes the
+game-local file. The `.md` is
 grouped by area, one row per decision, including its rationale, sources and answer date.
 Never edit the `.md` by hand. `gm decisions render` warns with the ID of each invalid entry and renders the valid
 entries; fix the warnings before relying on the page as a complete inventory.
@@ -63,10 +66,23 @@ target paths relative to the game root in the top-level `retired_targets` array,
 `{"screens":{"play":{"target":null}},"retired_targets":["design/old-play.png"]}`. Retired paths cannot be
 used as screen targets or passed to `gm look sheet --target`.
 
+## Host-owned screens
+
+A game never decides these: no inventory entry, Command, mock or `review/decisions.json` screen for them. The OGM host
+draws them for every game (`gm-ui-hud`; host menu design: core #2155).
+
+- pause
+- settings
+- save
+- bug report
+- leave
+
+The look commands and `gm decisions check` refuse a `review/decisions.json` that lists one.
+
 ## Who writes it
 
 1. **Planning.** For a new game the Executor writes the inventory from the form, the conversation and every ticket's
-   spec before queueing tickets (`gm-new-game-plan`). For a feature on an existing game, whoever scopes it adds the
+   spec before queueing tickets (`gm-new-game`, `references/planning.md`). For a feature on an existing game, whoever scopes it adds the
    feature's decisions first (`gm-scope-options`). Each ticket body lists its ids under `## Creator decisions`.
 2. **Building.** At the start of a ticket, raise each of its `open` decisions (`gm decisions raise <id>`) as a
    non-blocking Command with media on every option, set it `asked`, build the recommendation, and continue. A decision
