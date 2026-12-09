@@ -68,6 +68,7 @@ Only aiur main runs on the NUC: fixes reach us by ticket → branch → PR → m
   - an aiur feature under the game's aiur epic (`bo-<root>`), with one lane per stream (`feature create … --lane`, `epic add`, `feature add … --lane`);
   - a queue position.
 - Streams mock separately and converge in one named "<system> prototype" child.
+- **Before working a ticket (every agent, every pickup):** re-check it is still relevant on current main: already fixed (name the PR/sha and close it), obsolete or a duplicate (comment and close), or still real (note where it still shows). Old bugs first (Kevin 2026-12-09).
 - **Before filing:** search open and closed work in that feature (`gm work search` once it exists). Extend existing work; don't duplicate it (Kevin, 2026-11-26: "duplicate work is worse" than duplicate questions).
 - **Kevin's standing preferences** go in the core `preferences/` registry (#1395), never only in memory.
 
