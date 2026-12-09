@@ -7,7 +7,8 @@ export function createPlaybackGate(getEngine: () => { pause(): void; play(): voi
       paused = value;
       const engine = getEngine();
       if (!frameDrawn || !engine) return;
-      if (paused) engine.pause(); else engine.play();
+      if (paused) engine.pause();
+      else engine.play();
     },
     firstFrame(): void {
       if (frameDrawn) return;

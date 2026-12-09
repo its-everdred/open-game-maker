@@ -78,7 +78,8 @@ function equal(a: Uint8Array, b: Uint8Array): boolean {
 
 function encode(bytes: Uint8Array): string {
   let text = '';
-  for (let index = 0; index < bytes.length; index += 0x8000) text += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+  for (let index = 0; index < bytes.length; index += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
   return btoa(text);
 }
 

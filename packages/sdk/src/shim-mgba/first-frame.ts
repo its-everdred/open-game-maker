@@ -16,7 +16,15 @@ export function observeFirstFrame(onFrame: () => void): () => void {
         const canvas = this.canvas;
         if (!(canvas instanceof HTMLCanvasElement) || !canvas.isConnected) return;
         const bounds = canvas.getBoundingClientRect();
-        if (bounds.width <= 0 || bounds.height <= 0 || bounds.right <= 0 || bounds.bottom <= 0 || bounds.left >= innerWidth || bounds.top >= innerHeight) return;
+        if (
+          bounds.width <= 0 ||
+          bounds.height <= 0 ||
+          bounds.right <= 0 ||
+          bounds.bottom <= 0 ||
+          bounds.left >= innerWidth ||
+          bounds.top >= innerHeight
+        )
+          return;
         for (let node: HTMLElement | null = canvas; node; node = node.parentElement) {
           const style = getComputedStyle(node);
           if (style.visibility !== 'visible' || Number(style.opacity) <= 0) return;
@@ -29,10 +37,15 @@ export function observeFirstFrame(onFrame: () => void): () => void {
         queueMicrotask(onFrame);
       };
       Object.defineProperty(proto, name, { configurable: true, writable: true, value: wrapped });
-      restorers.push(() => { if (proto[name] === wrapped) Object.defineProperty(proto, name, { configurable: true, writable: true, value: original }); });
+      restorers.push(() => {
+        if (proto[name] === wrapped)
+          Object.defineProperty(proto, name, { configurable: true, writable: true, value: original });
+      });
     }
   }
-  function dispose() { for (const restore of restorers) restore(); }
+  function dispose() {
+    for (const restore of restorers) restore();
+  }
   return dispose;
 }
 
@@ -44,7 +57,15 @@ function hasVisibleContent(gl: WebGLRenderingContext): boolean {
   let first: number[] | undefined;
   for (const y of [1, 3, 5]) {
     for (const x of [1, 3, 5]) {
-      gl.readPixels(Math.floor((width - 1) * x / 6), Math.floor((height - 1) * y / 6), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      gl.readPixels(
+        Math.floor(((width - 1) * x) / 6),
+        Math.floor(((height - 1) * y) / 6),
+        1,
+        1,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        pixel,
+      );
       if (!first) first = [pixel[0]!, pixel[1]!, pixel[2]!];
       else if (first.some((channel, index) => Math.abs(channel - pixel[index]!) >= 12)) return true;
     }

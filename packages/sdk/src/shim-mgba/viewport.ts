@@ -6,11 +6,7 @@ export const GBA_SCREEN = { width: 240, height: 160 } as const;
 export const TOUCH_ROW_PX = 140;
 
 /** Fit the native framebuffer into the safe region, reserving the host touch row. */
-export function fitViewport(
-  view: Viewport,
-  touch: boolean,
-  screen: { width: number; height: number } = GBA_SCREEN,
-) {
+export function fitViewport(view: Viewport, touch: boolean, screen: { width: number; height: number } = GBA_SCREEN) {
   const { safe } = view;
   const availableWidth = Math.max(0, view.w - safe.left - safe.right);
   const availableHeight = Math.max(0, view.h - safe.top - safe.bottom - (touch ? TOUCH_ROW_PX : 0));

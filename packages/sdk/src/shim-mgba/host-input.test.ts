@@ -13,7 +13,12 @@ it('opens host pause once per START press and delivers START after menu resume',
   input.pause();
   input.menuResume();
   for (let i = 0; i < 6; i++) input.accept({ ...frame, actions: {} });
-  expect(send.mock.calls).toEqual([[0, 8, 1], [0, 8, 0], [0, 3, 1], [0, 3, 0]]);
+  expect(send.mock.calls).toEqual([
+    [0, 8, 1],
+    [0, 8, 0],
+    [0, 3, 1],
+    [0, 3, 0],
+  ]);
 });
 it('passes START directly on older and standalone hosts', () => {
   const send = vi.fn();
@@ -22,7 +27,12 @@ it('passes START directly on older and standalone hosts', () => {
   input.accept(frame);
   input.accept({ ...frame, actions: {} });
   expect(pause).not.toHaveBeenCalled();
-  expect(send.mock.calls).toEqual([[0, 3, 1], [0, 8, 1], [0, 3, 0], [0, 8, 0]]);
+  expect(send.mock.calls).toEqual([
+    [0, 3, 1],
+    [0, 8, 1],
+    [0, 3, 0],
+    [0, 8, 0],
+  ]);
 });
 it('delivers START after host menu resume even without an earlier START press', () => {
   const send = vi.fn();

@@ -72,6 +72,8 @@ export async function bootMgba<D>(options: MgbaBootOptions<D>): Promise<void> {
   const selector = options.root ?? '#game';
   performance.mark('gm-mgba-load-start');
   installStandaloneHost(options.build);
+  // Created after boot, but the engine's pause can arrive during it: a const would throw there (TDZ).
+  // eslint-disable-next-line prefer-const
   let input: ReturnType<typeof createHostInput> | undefined;
   let cleanup = () => {};
   const runtime = await boot(

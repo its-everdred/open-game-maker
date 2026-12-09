@@ -5,7 +5,9 @@ afterEach(() => vi.useRealTimers());
 
 async function settled(promise: Promise<void>): Promise<boolean> {
   let done = false;
-  void promise.then(() => { done = true; });
+  void promise.then(() => {
+    done = true;
+  });
   await Promise.resolve();
   await Promise.resolve();
   return done;

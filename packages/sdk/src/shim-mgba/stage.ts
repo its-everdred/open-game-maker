@@ -81,7 +81,12 @@ export function patchGameManager(source: string): string {
   // A suspended WebAudio context must not stall the game loop before a gesture; video stays vsynced.
   const latency = '"audio_latency = 64\\n" +';
   const idbfs = 'this.FS.mount(this.FS.filesystems.IDBFS, { autoPersist: true }, "/data/saves");';
-  let patched = replaceOnce(source, latency, `${latency}\n            "audio_sync = false\\n" +`, 'audio configuration');
+  let patched = replaceOnce(
+    source,
+    latency,
+    `${latency}\n            "audio_sync = false\\n" +`,
+    'audio configuration',
+  );
   // OGM keeps the battery save; the save directory stays in memory instead of the browser's IndexedDB.
   patched = replaceOnce(patched, idbfs, 'this.FS.mount(this.FS.filesystems.MEMFS, {}, "/data/saves");', 'save mount');
   return patched;
@@ -119,15 +124,25 @@ export function patchEmulator(source: string): string {
   if (!patched.includes(keyListener) || !patched.includes(gamepadStart)) {
     throw new Error('Unexpected EmulatorJS input setup');
   }
-  patched = patched.replace(keyListener, '').replace(gamepadStart, `${gamepadStart}\n        this.gamepad.terminate();`);
+  patched = patched
+    .replace(keyListener, '')
+    .replace(gamepadStart, `${gamepadStart}\n        this.gamepad.terminate();`);
   const updateCheck =
     'if (this.debug || (window.location && ["localhost", "127.0.0.1"].includes(location.hostname))) this.checkForUpdates();';
   if (!patched.includes(updateCheck)) throw new Error('Unexpected EmulatorJS update check');
   patched = patched.replace(updateCheck, '');
   // Opaque draft frames throw on reading localStorage: test the disabled setting first.
   for (const [before, after, count] of [
-    ['!window.localStorage || this.config.disableLocalStorage', 'this.config.disableLocalStorage || !window.localStorage', 3],
-    ['window.localStorage && !this.config.disableLocalStorage', '!this.config.disableLocalStorage && window.localStorage', 1],
+    [
+      '!window.localStorage || this.config.disableLocalStorage',
+      'this.config.disableLocalStorage || !window.localStorage',
+      3,
+    ],
+    [
+      'window.localStorage && !this.config.disableLocalStorage',
+      '!this.config.disableLocalStorage && window.localStorage',
+      1,
+    ],
   ] as const) {
     if (patched.split(before).length !== count + 1) throw new Error('Unexpected EmulatorJS storage guards');
     patched = patched.replaceAll(before, after);

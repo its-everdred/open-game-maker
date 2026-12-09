@@ -5,15 +5,33 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('first frame observation', () => {
   it('ignores empty, offscreen and uniform draws before reporting a visible frame', async () => {
-    class Canvas { isConnected = true; getBoundingClientRect() { return { width: 240, height: 160, right: 240, bottom: 160, left: 0, top: 0 }; } }
+    class Canvas {
+      isConnected = true;
+      getBoundingClientRect() {
+        return { width: 240, height: 160, right: 240, bottom: 160, left: 0, top: 0 };
+      }
+    }
     class GL {
-      FRAMEBUFFER_BINDING = 1; RGBA = 2; UNSIGNED_BYTE = 3;
-      drawingBufferWidth = 240; drawingBufferHeight = 160;
-      canvas = new Canvas(); binding: object | null = null; varied = false;
-      getParameter() { return this.binding; }
-      readPixels(x: number, _y: number, _w: number, _h: number, _format: number, _type: number, pixel: Uint8Array) { pixel.set([this.varied && x > 100 ? 50 : 0, 0, 0, 255]); }
-      drawArrays(_mode: number, _first: number, _count: number) {}
-      drawElements(_mode: number, _count: number, _type: number, _offset: number) {}
+      FRAMEBUFFER_BINDING = 1;
+      RGBA = 2;
+      UNSIGNED_BYTE = 3;
+      drawingBufferWidth = 240;
+      drawingBufferHeight = 160;
+      canvas = new Canvas();
+      binding: object | null = null;
+      varied = false;
+      getParameter() {
+        return this.binding;
+      }
+      readPixels(x: number, _y: number, _w: number, _h: number, _format: number, _type: number, pixel: Uint8Array) {
+        pixel.set([this.varied && x > 100 ? 50 : 0, 0, 0, 255]);
+      }
+      drawArrays(...args: number[]) {
+        void args;
+      }
+      drawElements(...args: number[]) {
+        void args;
+      }
     }
     vi.stubGlobal('HTMLCanvasElement', Canvas);
     vi.stubGlobal('innerWidth', 390);

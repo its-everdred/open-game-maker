@@ -4,7 +4,9 @@
  */
 export function createStartGate() {
   let release!: () => void;
-  const ready = new Promise<void>((resolve) => { release = resolve; });
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   let booting = true;
   let held = false;
   return {

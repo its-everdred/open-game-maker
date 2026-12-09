@@ -86,7 +86,10 @@ describe('mGBA shim module', () => {
     const setSettings = vi.fn();
     const dispose = vi.fn();
     const listeners = new Set<(settings: PlayerSettings) => void>();
-    const module = createMgbaModule({ manifest }, { setPaused: vi.fn(), setSettings, dispose, sram: createSramStore() });
+    const module = createMgbaModule(
+      { manifest },
+      { setPaused: vi.fn(), setSettings, dispose, sram: createSramStore() },
+    );
     const game = await module.mount(host(listeners), module.designSchema.parse(undefined));
     const muted = { mute: true, volume: 1, textScale: 1, reduceMotion: false } as PlayerSettings;
     for (const listener of listeners) listener(muted);
@@ -98,16 +101,20 @@ describe('mGBA shim module', () => {
 
   it('hands a game its editor hooks with the SRAM and refreshes its panels after a save', async () => {
     const schema = z.object({ level: z.number().default(1) }).prefault({});
-    const applyDesign = vi.fn<NonNullable<MgbaGameConfig<z.infer<typeof schema>>['applyDesign']>>((_next, _patches, ctx) => {
-      ctx.sram.replace(new Uint8Array([7]));
-      ctx.saved();
-      return 'restart-scene';
-    });
+    const applyDesign = vi.fn<NonNullable<MgbaGameConfig<z.infer<typeof schema>>['applyDesign']>>(
+      (_next, _patches, ctx) => {
+        ctx.sram.replace(new Uint8Array([7]));
+        ctx.saved();
+        return 'restart-scene';
+      },
+    );
     const panels = vi.fn(() => [{ id: 'tuning', visible: true }]);
     const { emit, setPanels, mounted } = setup({ manifest, designSchema: schema, applyDesign, panels });
     const game = await mounted;
     expect(setPanels).toHaveBeenCalledOnce();
-    expect(game.applyDesign!({ level: 2 }, [{ op: 'replace', path: ['level'], value: 2 }] as never)).toBe('restart-scene');
+    expect(game.applyDesign!({ level: 2 }, [{ op: 'replace', path: ['level'], value: 2 }] as never)).toBe(
+      'restart-scene',
+    );
     expect(applyDesign).toHaveBeenCalledOnce();
     expect(emit).toHaveBeenCalledExactlyOnceWith('checkpoint', {});
     expect(setPanels).toHaveBeenCalledTimes(2);

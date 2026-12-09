@@ -26,14 +26,18 @@ export function createKeypad(send: Send, seat = 0) {
   return {
     accept(frame: ActionFrame) {
       if (frame.playerIndex !== seat) return;
-      if (frame.cancelPending) { release(); return; }
+      if (frame.cancelPending) {
+        release();
+        return;
+      }
       const stick = frame.actions.move;
       const directions = typeof stick === 'object' ? stickDirections(stick) : {};
       for (const button of Object.keys(buttons) as Button[]) {
         const value = frame.actions[button] || directions[button];
         const pressed = value === true || (typeof value === 'number' && value > 0.5);
         if (pressed === held.has(button)) continue;
-        if (pressed) held.add(button); else held.delete(button);
+        if (pressed) held.add(button);
+        else held.delete(button);
         send(0, buttons[button], pressed ? 1 : 0);
       }
     },
