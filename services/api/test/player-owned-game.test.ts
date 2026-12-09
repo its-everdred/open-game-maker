@@ -63,9 +63,12 @@ describe('player access to an owned game', () => {
       .insert(schema.families)
       .values({ id: 'other-family', name: 'Other', ownerUserId: 'creator', createdAt: '2026-01-01T00:00:00.000Z' })
       .run();
-    const [listed, secret, invited, soon] = ['Listed', 'Secret', 'Invited', 'Soon'].map((title) =>
-      createGameRow(deps.db, { familyId: 'other-family', ownerId: 'creator', title, repoVisibility: 'private' }),
-    ) as [GameRow, GameRow, GameRow, GameRow];
+    const [listed, secret, invited, soon, privateSoon] = ['Listed', 'Secret', 'Invited', 'Soon', 'Private soon'].map(
+      (title) =>
+        createGameRow(deps.db, { familyId: 'other-family', ownerId: 'creator', title, repoVisibility: 'private' }),
+    ) as [GameRow, GameRow, GameRow, GameRow, GameRow];
+    // A private game before release (Dusk Helm) must not even show as a coming soon card to other accounts.
+    deps.db.update(schema.games).set({ releaseState: 'coming_soon' }).where(eq(schema.games.id, privateSoon.id)).run();
     deps.db.update(schema.games).set({ visibility: 'listed' }).where(eq(schema.games.id, listed.id)).run();
     deps.db
       .update(schema.games)
@@ -81,7 +84,7 @@ describe('player access to an owned game', () => {
 
     expect(await ids(player.userId)).toEqual([listed.id, invited.id, soon.id].sort());
     expect(await ids(maker.userId)).toEqual([listed.id, soon.id].sort());
-    expect(await ids(admin.userId)).toEqual([listed.id, secret.id, invited.id, soon.id].sort());
+    expect(await ids(admin.userId)).toEqual([listed.id, secret.id, invited.id, soon.id, privateSoon.id].sort());
 
     const status = async (userId: string, gameId: string) =>
       (await app.request(`/api/v1/games/${gameId}`, { headers: asUser(userId) })).status;
@@ -92,6 +95,8 @@ describe('player access to an owned game', () => {
     expect(await status(maker.userId, secret.id)).toBe(404);
     expect(await status(admin.userId, secret.id)).toBe(200);
     expect(await status(player.userId, soon.id)).toBe(403);
+    expect(await status(player.userId, privateSoon.id)).toBe(404);
+    expect(await status(maker.userId, privateSoon.id)).toBe(404);
     // Resolving a share link names the refusal reason rather than hiding it (game-slugs.test.ts).
     expect((await app.request(`/api/v1/games/resolve/${secret.slug}`, { headers: asUser(player.userId) })).status).toBe(
       403,
@@ -144,5 +149,24 @@ describe('player access to an owned game', () => {
         })
       ).status,
     ).toBe(403);
+
+    // Admin sees everything: a hide row (for example a default from before sign-in) never hides a game from admin.
+    deps.db
+      .insert(schema.user)
+      .values({
+        id: admin.userId,
+        email: admin.email,
+        name: 'Admin',
+        emailVerified: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .run();
+    deps.db
+      .insert(schema.gameAccess)
+      .values({ gameId: listed.id, email: admin.email, access: 'hide', updatedBy: 'system', updatedAt: '2026-12-09' })
+      .run();
+    expect(await ids(admin.userId)).toContain(listed.id);
+    expect(await status(admin.userId, listed.id)).toBe(200);
   });
 });

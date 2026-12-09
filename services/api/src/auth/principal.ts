@@ -80,13 +80,12 @@ export function sessionResolver(
       recoverMembership(sqlite, session.user.id, email, role);
       member = membership(sqlite, session.user.id);
     }
-    if (role === 'player') {
-      // Generated defaults have no audit record; preserve deliberate access changes.
-      const generated = `email = ? AND access = 'hide' AND NOT EXISTS
-        (SELECT 1 FROM game_access_audit a WHERE a.game_id = game_access.game_id AND a.email = game_access.email)`;
-      if (sqlite.prepare(`SELECT 1 FROM game_access WHERE ${generated} LIMIT 1`).get(email)) {
-        sqlite.prepare(`DELETE FROM game_access WHERE ${generated}`).run(email);
-      }
+    // Listed games are every account's (core#2270), so generated hide defaults from the family era go at sign-in
+    // for every role. Generated defaults have no audit record; preserve deliberate access changes.
+    const generated = `email = ? AND access = 'hide' AND NOT EXISTS
+      (SELECT 1 FROM game_access_audit a WHERE a.game_id = game_access.game_id AND a.email = game_access.email)`;
+    if (sqlite.prepare(`SELECT 1 FROM game_access WHERE ${generated} LIMIT 1`).get(email)) {
+      sqlite.prepare(`DELETE FROM game_access WHERE ${generated}`).run(email);
     }
     const platformRole: Extract<Principal, { kind: 'user' }>['platformRole'] =
       role === 'qa' ? 'qa' : maintainers.has(email) ? 'maintainer' : role === 'admin' ? 'admin' : 'none';

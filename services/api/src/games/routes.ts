@@ -343,13 +343,6 @@ const routes = new Hono<ApiBindings>()
     const current = c.get('principal');
     if (game.releaseState === 'coming_soon' && current.kind === 'anonymous') throw new HttpError(403, 'coming_soon');
     const principal = requirePrincipal(c, ['user']);
-    if (
-      game.releaseState === 'coming_soon' &&
-      principal.familyId !== game.familyId &&
-      principal.platformRole === 'none' &&
-      !hasGameGrant(c.get('deps').db, game.id, principal.userId)
-    )
-      throw new HttpError(403, 'coming_soon');
     requireAuthorization(
       authorize(actorFromPrincipal(principal), 'game.play', {
         familyId: game.familyId,

@@ -264,6 +264,20 @@ describe('room lifecycle service', () => {
     expect(relay).not.toHaveBeenCalled();
   });
 
+  it('refuses a room for a delisted listed game to anyone but its owner and admin', async () => {
+    const deps = setup();
+    const relay = vi.fn<typeof fetch>();
+    deps.db
+      .update(schema.games)
+      .set({ visibility: 'listed', delistedAt: '2026-12-09T00:00:00.000Z' })
+      .where(eq(schema.games.id, 'g-1'))
+      .run();
+    await expect(
+      createRoom(deps, friend, { gameId: 'g-1', branchId: 'branch-1', buildId: 'build-1' }, nowMs, relay),
+    ).rejects.toMatchObject({ status: 404, code: 'game_not_found' });
+    expect(relay).not.toHaveBeenCalled();
+  });
+
   it('coalesces concurrent creation for the same game branch', async () => {
     const deps = setup();
     let release: ((response: Response) => void) | undefined;

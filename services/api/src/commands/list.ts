@@ -313,7 +313,9 @@ export async function listCreatorCommands(
       ? deps.db.select().from(schema.games).where(isNull(schema.games.delistedAt)).all()
       : listGames(deps.db, actor).filter(
           (game) =>
-            (!ownOnly || game.ownerId === principal.userId) &&
+            (!ownOnly ||
+              game.ownerId === principal.userId ||
+              getGameAccess(deps.db, game.id, principal.userId) === 'edit') &&
             authorize(actor, 'game.edit', {
               familyId: game.familyId,
               ownerId: game.ownerId,

@@ -85,17 +85,16 @@ const isAdmin = (actor: Actor) => actor.platformRole === 'admin' || actor.platfo
 
 // The game as the caller may reach it: every account reaches a listed game; a private one needs ownership, admin or
 // per-game access; a delisted one only its owner and admin. There is no family scope (core#2270). A game the caller
-// cannot reach answers 404, except a coming soon card, which everyone sees and only some may open (403).
+// cannot reach answers 404; a listed coming soon card is reachable and play stays gated by policy.
 export function findVisibleGame(db: Db, id: string, actor: Actor): GameRow {
   const game = findGame(db, id);
   if (actor.platformRole === 'qa' && game.delistedAt === null) return game;
-  const access = game.ownerId === actor.userId ? undefined : getGameAccess(db, id, actor.userId);
-  if (access === 'hide') throw new HttpError(403, 'game_hidden');
   if (game.ownerId === actor.userId || isAdmin(actor)) return game;
+  const access = getGameAccess(db, id, actor.userId);
+  if (access === 'hide') throw new HttpError(403, 'game_hidden');
   if (game.delistedAt !== null) throw new HttpError(404, 'game_not_found');
   if (game.visibility === 'listed' || access === 'play' || access === 'edit' || hasGameGrant(db, id, actor.userId))
     return game;
-  if (game.releaseState === 'coming_soon') throw new HttpError(403, 'coming_soon');
   throw new HttpError(404, 'game_not_found');
 }
 
@@ -104,7 +103,7 @@ export function requireGameVisibility(game: GameRow, actor: Actor): void {
     throw new HttpError(404, 'game_not_found');
 }
 
-// The games list for any account: every listed game, every coming soon card, the caller's own games and games they
+// The games list for any account: every listed game (coming soon cards included), the caller's own games and games they
 // were given access to; an admin sees every game. Delisted games and games hidden from the caller are left out.
 export function listGames(db: Db, actor: Actor): GameRow[] {
   const access = gameAccesses(db, actor.userId);
@@ -119,7 +118,6 @@ export function listGames(db: Db, actor: Actor): GameRow[] {
           ? undefined
           : or(
               eq(schema.games.visibility, 'listed'),
-              eq(schema.games.releaseState, 'coming_soon'),
               eq(schema.games.ownerId, actor.userId),
               inArray(schema.games.id, visibleIds),
               inArray(
@@ -140,7 +138,7 @@ export function listGames(db: Db, actor: Actor): GameRow[] {
       ),
     )
     .all()
-    .filter((game) => game.ownerId === actor.userId || access.get(game.id) !== 'hide');
+    .filter((game) => game.ownerId === actor.userId || isAdmin(actor) || access.get(game.id) !== 'hide');
 }
 
 export function hasGameGrant(db: Db, gameId: string, userId: string): boolean {
