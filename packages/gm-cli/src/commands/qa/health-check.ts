@@ -29,6 +29,7 @@ import {
   healthRoleMatches,
   healthFrameBuildMatches,
   recordCaptureInterval,
+  capturesStarved,
   redactHealthText,
   type CaptureInterval,
 } from '../../qa-health-check.js';
@@ -118,6 +119,7 @@ export const command: GmCommand = {
     let sampleGameFrames: (() => Promise<number>) | undefined;
     let gameTapTimedOut = false;
     let gameFrames: number | undefined;
+    let gameFrameSample: 'timeout' | 'other' | undefined;
     const captureIntervals: CaptureInterval[] = [];
     let frameReadiness:
       | {
@@ -168,7 +170,7 @@ export const command: GmCommand = {
       const inconclusive =
         hostInconclusive &&
         failures.every((failure) =>
-          /^(?:inconclusive: host frame control failed or fell below 20 fps|inconclusive: host frame starvation \(game \d+ frames in 3 s\)|game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?|browser (?:context )?did not close)$/u.test(
+          /^(?:inconclusive: host frame control failed or fell below 20 fps|inconclusive: host frame starvation \(game \d+ frames in 3 s\)|inconclusive: host capture starvation \(\d+ canvas captures timed out\)|game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?|browser (?:context )?did not close)$/u.test(
             failure,
           ),
         );
@@ -178,7 +180,7 @@ export const command: GmCommand = {
       const safeTrace = trace.map((entry) => ({ ...entry, t: safeText(entry.t) }));
       writeFileSync(
         join(out, 'health-check.json'),
-        `${JSON.stringify({ gameId, buildId, observedBuild, observedBuildMatches, role, actualRole, sessionUserHash, missingQaInvite, device, emulatedDeviceScaleFactor, gamesHostMapping, frameControl, gameFrames, frameReadiness, concurrentFrames, captureIntervals, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
+        `${JSON.stringify({ gameId, buildId, observedBuild, observedBuildMatches, role, actualRole, sessionUserHash, missingQaInvite, device, emulatedDeviceScaleFactor, gamesHostMapping, frameControl, gameFrames, gameFrameSample, frameReadiness, concurrentFrames, captureIntervals, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
       );
       if (ctx.json)
         printJson(ctx, {
@@ -450,6 +452,7 @@ export const command: GmCommand = {
                 const frame = await (await iframe.elementHandle())?.contentFrame();
                 observedBuildMatches = frame ? healthFrameBuildMatches(frame.url(), games, gameId, buildId) : undefined;
                 observedBuild = observedBuildMatches ? buildId : undefined;
+                if (frame) sampleGameFrames = () => frame.evaluate(samplePlayFrames);
                 const canvases = frame ? await frame.locator('canvas:visible').all() : [];
                 let painted = false;
                 const loadingVisible = await page
@@ -622,12 +625,21 @@ export const command: GmCommand = {
             }
             if (hostInconclusive) {
               failures.push('inconclusive: host frame control failed or fell below 20 fps');
-            } else if (sampleGameFrames && gameTapTimedOut) {
+            } else if (sampleGameFrames && (gameTapTimedOut || capturesStarved(failures, captureIntervals))) {
               // Game taps wait for animation frames in the game; a starved game frame with healthy controls is the host's.
-              gameFrames = await bounded(sampleGameFrames(), 8_000, 'game frame sample').catch(() => undefined);
+              gameFrames = await bounded(sampleGameFrames(), 8_000, 'game frame sample').catch((error: unknown) => {
+                gameFrameSample = error instanceof Error && error.message.endsWith(' timed out') ? 'timeout' : 'other';
+                return undefined;
+              });
               if (gameFrames !== undefined && gameFrames < 10) {
                 hostInconclusive = true;
                 failures.push(`inconclusive: host frame starvation (game ${gameFrames} frames in 3 s)`);
+              } else if (gameFrames !== undefined && capturesStarved(failures, captureIntervals)) {
+                // Blobs on Android drew 76 game frames in 3 s while all 11 canvas captures timed out (#2260).
+                hostInconclusive = true;
+                failures.push(
+                  `inconclusive: host capture starvation (${captureIntervals.length} canvas captures timed out)`,
+                );
               }
             }
           }

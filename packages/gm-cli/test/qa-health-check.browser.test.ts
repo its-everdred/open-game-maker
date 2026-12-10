@@ -226,9 +226,14 @@ describe('real tile-to-pause check', () => {
       },
       game: { state: 'timeout' },
     });
-    expect(await check('android', 'capture-timeout', 'b2')).toBe(1);
+    /* No capture finished while the game frame kept drawing: the host starved the capture, not the game (#2260). */
+    expect(await check('android', 'capture-timeout', 'b2')).toBe(75);
     const report = JSON.parse(readFileSync(join(root, 'capture-timeout', 'health-check.json'), 'utf8'));
     expect(report.failures, JSON.stringify(report.failures)).toContain('game did not reach a ready first frame');
+    expect(report.gameFrames).toBeGreaterThanOrEqual(10);
+    expect(report.failures).toContain(
+      `inconclusive: host capture starvation (${report.captureIntervals.length} canvas captures timed out)`,
+    );
     expect(report.frameReadiness.spreads).toEqual([null]);
     expect(report.observedBuildMatches).toBe(false);
     expect(report.observedBuild).toBeUndefined();

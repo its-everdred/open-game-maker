@@ -44,6 +44,15 @@ export function recordCaptureInterval(intervals: CaptureInterval[], interval: Ca
   if (intervals.length > 4096) intervals.splice(2048, 1);
 }
 
+/** A first-frame failure where no canvas capture finished: there is no picture to call the game blank. */
+export function capturesStarved(failures: readonly string[], intervals: readonly CaptureInterval[]): boolean {
+  return (
+    failures.includes('game did not reach a ready first frame') &&
+    intervals.length > 0 &&
+    intervals.every((interval) => interval.error === 'timeout')
+  );
+}
+
 /** Retain a bounded failure category without recording Playwright error text or URLs. */
 export async function healthCaptureFrame(
   screenshot: () => Promise<Buffer>,

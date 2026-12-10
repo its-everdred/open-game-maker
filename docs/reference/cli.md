@@ -161,7 +161,11 @@ without storing coordinates. A geometry count is null with fewer than two callba
 or a timed-out sample cannot establish a scheduling comparison. A failed blank or rendered control, or one below 20 fps, returns exit 75 for an
 inconclusive host check; an independently observed game failure still returns exit 1. Taps wait for animation frames
 in the game, so after a tap timeout with healthy controls the check counts the game frame's callbacks over 3 s
-(`gameFrames`); fewer than 10 also returns exit 75, and an unavailable sample leaves the failure. See the ops
+(`gameFrames`); fewer than 10 also returns exit 75, and an unavailable sample leaves the failure (`gameFrameSample` records
+`timeout` or `other`). A first-frame failure where every canvas screenshot timed out is sampled the same way: a game
+drawing 10 or more callbacks reports `inconclusive: host capture starvation` (exit 75), since there is no picture to
+call the game blank (#2260). Save writes (anything but `GET`/`HEAD`) are aborted so a check never overwrites a save, so the shell's
+"Save failed" toast in `menu.png` is expected. See the ops
 runbook for session provisioning and the hourly matrix.
 `gm qa catalogue-check [--app <origin>]` checks each catalogue tab and samples audio playback in WebKit, including items changed since the last successful audit,
 using the QA session. The post-deploy review hook queues it after catalogue changes on the configured app origin.
