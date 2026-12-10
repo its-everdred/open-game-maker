@@ -122,6 +122,21 @@ class MusicClipTests(unittest.TestCase):
         mc.cut(src, out, 0.5, 1.5)
         self.assertGreater(out.stat().st_size, 0)
 
+    @unittest.skipIf(not HAS_FFMPEG, "ffmpeg not installed")
+    def test_latin1_tags_in_ffmpeg_output_do_not_fail_the_card(self):
+        # Humble packs (dark fantasy, horror) tag WAVs in Latin-1 ("\xb3", "\xa9"); ffmpeg echoes the bytes
+        # raw on stderr, and a strict UTF-8 decode failed 566 cards before any clip was cut.
+        src = self.root / "tagged.wav"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=440:d=3", "-metadata", "title=ZZTAGZZ",
+                        str(src)], check=True)
+        raw = src.read_bytes()
+        self.assertIn(b"ZZTAGZZ", raw)
+        src.write_bytes(raw.replace(b"ZZTAGZZ", b"ZZ\xb3\xa9GZZ"))
+        self.assertGreaterEqual(len(mc.loudness_curve(src)), 2)
+        out = self.root / "tagged.ogg"
+        mc.cut(src, out, 0.5, 1.5)
+        self.assertGreater(out.stat().st_size, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

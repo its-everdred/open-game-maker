@@ -41,7 +41,7 @@ def derivative_key(prefix: str, source_hash: str, kind: str, extension: str, **p
 def loudness_curve(path: Path, run=subprocess.run) -> list[float]:
     """Momentary loudness (LUFS) averaged per second, from ffmpeg's ebur128 filter."""
     result = run(["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-i", str(path), "-vn", "-af", "ebur128", "-f", "null", "-"],
-                 capture_output=True, text=True)
+                 capture_output=True, text=True, errors="replace")  # tags can be Latin-1
     if result.returncode != 0:
         tail = " / ".join(result.stderr.strip().splitlines()[-3:]) or "no error output"
         raise RuntimeError(f"ffmpeg could not measure {path.name}: {tail}")
@@ -69,7 +69,7 @@ def cut(source: Path, out: Path, start_s: float, length_s: float, run=subprocess
     staged = out.with_suffix(".part.ogg")
     result = run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{start_s:.3f}", "-t", f"{length_s:.3f}", "-i", str(source),
                   "-vn", "-af", f"afade=t=in:st=0:d={fade:.3f},afade=t=out:st={max(0.0, length_s - fade):.3f}:d={fade:.3f}",
-                  "-c:a", "libvorbis", "-q:a", "4", str(staged)], capture_output=True, text=True)
+                  "-c:a", "libvorbis", "-q:a", "4", str(staged)], capture_output=True, text=True, errors="replace")
     if result.returncode != 0:
         staged.unlink(missing_ok=True)
         tail = " / ".join(result.stderr.strip().splitlines()[-3:]) or "no error output"
