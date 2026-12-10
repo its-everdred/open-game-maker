@@ -1,0 +1,92 @@
+// @vitest-environment node
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { createPreviewServer } from '../tools/preview-server.mjs';
+
+const listen = (server: Server) =>
+  new Promise<string>((done) =>
+    server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)),
+  );
+
+// The internal preview (#1660) must route like the Netlify deploy: a path that reaches the API on prod but the SPA
+// (or a 404) on the preview would make the preview pass where prod fails, or the other way round.
+describe('internal app preview server', () => {
+  const seen: { method?: string; url?: string; headers: IncomingHttpHeaders; body: string }[] = [];
+  let api: Server;
+  let preview: Server;
+  let base = '';
+
+  beforeAll(async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ogm-preview-'));
+    await mkdir(join(dir, 'assets'));
+    await mkdir(join(dir, 'town'));
+    await mkdir(join(dir, 'g'));
+    await writeFile(join(dir, 'index.html'), '<!doctype html><title>app</title>');
+    await writeFile(join(dir, 'assets', 'app-1.js'), 'export {};');
+    await writeFile(join(dir, 'town', 'models.bin.gz'), 'raw');
+    await writeFile(join(dir, 'g', 'abc'), 'a static file the forced web-shell rule must shadow');
+    await writeFile(join(dir, '_headers'), '/*\n  X-Robots-Tag: noindex\n/assets/*\n  Cache-Control: immutable\n');
+    api = createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk: Buffer) => (body += chunk.toString()));
+      req.on('end', () => {
+        seen.push({ method: req.method, url: req.url, headers: req.headers, body });
+        res.writeHead(200, { 'content-type': 'text/plain', 'set-cookie': 'session=1; Secure; HttpOnly' });
+        res.end(`api ${req.url}`);
+      });
+    });
+    const apiBase = await listen(api);
+    preview = createPreviewServer({ dir, api: apiBase, origin: 'https://preview.example.test:8444' });
+    base = await listen(preview);
+  });
+
+  afterAll(() => {
+    api.close();
+    preview.close();
+  });
+
+  it('serves the SPA and static files with their _headers', async () => {
+    const home = await fetch(`${base}/`);
+    expect(await home.text()).toContain('<title>app</title>');
+    expect(home.headers.get('x-robots-tag')).toBe('noindex');
+    const asset = await fetch(`${base}/assets/app-1.js`);
+    expect(asset.headers.get('content-type')).toMatch(/javascript/u);
+    expect(asset.headers.get('cache-control')).toBe('immutable');
+    expect((await fetch(`${base}/assets/gone-2.js`)).status).toBe(404);
+    expect(await (await fetch(`${base}/town/models.bin.gz`)).text()).toBe('raw');
+    expect((await fetch(`${base}/assets/%E0%A4%A`)).status).toBe(404);
+    expect((await fetch(`${base}/`)).status).toBe(200);
+  });
+
+  it('proxies the API, auth and web shell with method, body, query, origin and cookies intact', async () => {
+    const signIn = await fetch(`${base}/auth/sign-in/magic-link?x=1`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'https://preview.example.test:8444',
+        'x-nf-client-connection-ip': '203.0.113.9',
+      },
+      body: '{"email":"kim@example.com"}',
+    });
+    expect(signIn.headers.get('set-cookie')).toContain('session=1');
+    const auth = seen.at(-1)!;
+    expect(auth).toMatchObject({
+      method: 'POST',
+      url: '/auth/sign-in/magic-link?x=1',
+      body: '{"email":"kim@example.com"}',
+    });
+    expect(auth.headers.origin).toBe('https://preview.example.test:8444');
+    expect(auth.headers['x-nf-client-connection-ip']).toBeUndefined();
+
+    expect(await (await fetch(`${base}/api/v1/me`)).text()).toBe('api /api/v1/me');
+    expect(await (await fetch(`${base}/g/abc`)).text()).toBe('api /api/v1/web-shell/g/abc');
+    expect(await (await fetch(`${base}/blobs/edit`)).text()).toBe('api /api/v1/web-shell/blobs/edit');
+    expect(await (await fetch(`${base}/signin`)).text()).toBe('api /api/v1/web-shell/signin/');
+  });
+});

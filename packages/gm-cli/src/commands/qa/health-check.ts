@@ -67,12 +67,13 @@ export const command: GmCommand = {
   name: 'qa health-check',
   summary: 'open a published game from its real signed-in tile on a mobile browser',
   usage:
-    '<game id> <build id> --role <owner|player|maker|admin> --device <iphone|android> --out <dir> [--expect-build]',
+    '<game id> <build id> --role <owner|player|maker|admin> --device <iphone|android> --out <dir> [--expect-build] [--app <origin>]',
   flags: {
     role: { type: 'string', help: 'role session to use' },
     device: { type: 'string', help: 'iphone WebKit or android Chromium' },
     out: { type: 'string', help: 'failure still and diagnostic report directory' },
     'expect-build': { type: 'boolean', help: 'require the selected build to match the supplied build id' },
+    app: { type: 'string', help: 'app origin to open instead of OGM_APP_ORIGIN, such as the internal preview' },
   },
   async run(ctx, args, flags) {
     const [gameId, buildId] = args;
@@ -137,7 +138,7 @@ export const command: GmCommand = {
     const shared = join(envDir, `qa-health-${role}.env`);
     const sessionFile = role === 'owner' && existsSync(shared) ? shared : existsSync(perGame) ? perGame : shared;
     const session = readEnvFile(sessionFile);
-    const app = api.OGM_APP_ORIGIN?.replace(/\/$/u, '');
+    const app = (typeof flags.app === 'string' ? flags.app : api.OGM_APP_ORIGIN)?.replace(/\/$/u, '');
     const games = api.OGM_GAMES_ORIGIN?.replace(/\/$/u, '');
     const safeText = (value: string) => {
       const withoutSession = session.OGM_QA_SESSION_COOKIE

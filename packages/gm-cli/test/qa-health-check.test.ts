@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { command } from '../src/commands/qa/health-check.js';
@@ -211,6 +211,30 @@ describe('health check diagnostics', () => {
       const code = await command.run(ctx, ['g1', 'b1'], { role: 'owner', device: 'iphone', out: 'out' });
       expect(code).not.toBe(0);
       expect(JSON.parse(out[0]!)).toEqual({ verdict: 'fail', failures: ['app or games origin is missing'] });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  // The internal app preview (#1660) is checked with the same session as prod, so the origin must come from the flag.
+  it('opens the app origin given by --app instead of the one in api.env', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'health-app-'));
+    const out: string[] = [];
+    try {
+      writeFileSync(join(root, 'api.env'), 'OGM_GAMES_ORIGIN=https://games.example.test:10000\n');
+      const ctx = {
+        cwd: root,
+        env: { OGM_ENV_DIR: root },
+        json: true,
+        fields: ['verdict', 'failures'],
+        out: (value: string) => out.push(value),
+      } as GmContext;
+      const flags = { role: 'owner', device: 'iphone', out: 'out' };
+      await command.run(ctx, ['g1', 'b1'], flags);
+      await command.run(ctx, ['g1', 'b1'], { ...flags, app: 'https://preview.example.test:8444' });
+      expect(out.map((line) => JSON.parse(line).failures)).toEqual([
+        ['app or games origin is missing'],
+        ['missing owner session'],
+      ]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

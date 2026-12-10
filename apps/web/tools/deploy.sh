@@ -8,10 +8,14 @@ set -euo pipefail
 
 ROOT="$(realpath "$(dirname "${BASH_SOURCE[0]}")/../../..")"
 DRY_RUN=false
+# --stage <dir>: build and stage exactly as a deploy, copy the payload to <dir> for the internal preview (#1660,
+# ops/bin/ogm-web-preview), and stop: no load check, no upload, no publish record, no Netlify credit.
+STAGE_DIR=''
 case "${1:-}" in
   '') ;;
   --dry-run) DRY_RUN=true ;;
-  *) printf 'usage: %s [--dry-run]\n' "$0" >&2; exit 2 ;;
+  --stage) STAGE_DIR="${2:?usage: $0 --stage <dir>}" ;;
+  *) printf 'usage: %s [--dry-run | --stage <dir>]\n' "$0" >&2; exit 2 ;;
 esac
 
 # shellcheck source=deploy-lib.sh
@@ -105,7 +109,7 @@ require_directory "$ROOT/apps/web/title-town/models/variants"
 require_directory "$ROOT/apps/web/title-town/models/candidates"
 require_directory "$ROOT/apps/web/title-town/models/mdungeon"
 
-RECORD_DEPLOY=true
+[[ -n "$STAGE_DIR" ]] || RECORD_DEPLOY=true
 if ! source_unchanged "$ROOT" "$BUILD_GIT_SHA"; then
   record_check 'source integrity' failed
   printf '%s\n' 'deploy: commit or source files changed; commit the changes before deploying' >&2
@@ -202,6 +206,14 @@ for WORKER in "$DEPLOY_DIR/sw.js" "$DEPLOY_DIR/proto/sw.js"; do
     exit 1
   fi
 done
+
+if [[ -n "$STAGE_DIR" ]]; then
+  rm -rf -- "$STAGE_DIR"
+  mkdir -p "$(dirname "$STAGE_DIR")"
+  cp -R "$DEPLOY_DIR" "$STAGE_DIR"
+  printf 'staged: %s at %s\n' "$STAGE_DIR" "$BUILD_GIT_SHA"
+  exit 0
+fi
 
 if [[ "$DRY_RUN" == true ]]; then
   printf '%s\n' 'prototype payload:'
