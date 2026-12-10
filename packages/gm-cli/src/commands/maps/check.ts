@@ -22,6 +22,9 @@ export const command: GmCommand = {
     } catch (error) {
       throw new CommandError(`cannot read layout ${path}: ${error instanceof Error ? error.message : String(error)}`);
     }
+    if (typeof doc !== 'object' || doc === null || Array.isArray(doc)) {
+      throw new CommandError(`layout ${path} is not a JSON object with spawn, goal and rooms`);
+    }
     const report = checkLayout(doc);
     if (ctx.json) printJson(ctx, report);
     else {
