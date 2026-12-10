@@ -292,9 +292,12 @@ fi
 DEPLOY_LOG="${OGM_NETLIFY_DEPLOY_LOG:-$HOME/.local/share/ogm/netlify-deploys.log}"
 mkdir -p "$(dirname "$DEPLOY_LOG")"
 
+SITE_ID="$(<"$ROOT/apps/web/.netlify-site-id")"
+# The deploy serving now; a red load check below restores it (core #1659). Empty when it can't be read.
+PREVIOUS_DEPLOY="$(netlify_published_deploy "$SITE_ID")" || PREVIOUS_DEPLOY=
 PUBLISH_RESULT=failed
 if timed upload netlify deploy --prod --no-build --filter @ogm/web --dir "$DEPLOY_DIR" \
-  --site "$(<"$ROOT/apps/web/.netlify-site-id")"; then
+  --site "$SITE_ID"; then
   PUBLISH_RESULT=published
 else
   exit 1
@@ -309,7 +312,14 @@ if timed load-check load_check; then
   CHECKS_SIZES=390x844
 else
   record_check load-check failed
-  report_attention 'the load check on the uploaded payload failed (see the deploy log)'
+  # A payload that never reaches town-ready must not stay live: put the previous deploy back (core #1659).
+  if [[ -n "$PREVIOUS_DEPLOY" ]] && netlify_restore_deploy "$SITE_ID" "$PREVIOUS_DEPLOY"; then
+    record_check web-restore passed
+    report_attention "the load check on the uploaded payload failed; restored the previous deploy $PREVIOUS_DEPLOY (see the deploy log)"
+  else
+    record_check web-restore failed
+    report_attention 'the load check on the uploaded payload failed and the previous deploy could not be restored (see the deploy log)'
+  fi
 fi
 # Every app domain must frame a game in WebKit, as on an iPhone (#1297): an alias whose 301 is missing, or a games
 # host whose frame-ancestors lacks the app, shows Try again in every game.
