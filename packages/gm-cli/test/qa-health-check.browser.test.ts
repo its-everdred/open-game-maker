@@ -99,7 +99,7 @@ beforeAll(async () => {
       );
     return res.end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div data-game-id="g1"><button id="tile">Game</button></div><script>
       ${checkIphoneDpr ? "if (devicePixelRatio !== 1) console.error('unexpected iphone dpr');" : ''}
-      ${playerSession ? "fetch('/api/v1/jobs'); fetch('/api/v1/games/g1/commands'); fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread'); fetch('/api/v1/games/g1/published');" : ''}
+      ${playerSession || makerSession ? "fetch('/api/v1/jobs'); fetch('/api/v1/games/g1/commands'); fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread'); fetch('/api/v1/games/g1/published');" : ''}
       ${qaSession ? "fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread');" : ''}
       document.querySelector('#tile').onclick = () => {
         document.body.insertAdjacentHTML('beforeend', '<div class="games-spotlight"><button class="games-play">Play game</button></div>');
