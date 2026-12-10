@@ -37,6 +37,7 @@ describe('internal app preview server', () => {
       req.on('data', (chunk: Buffer) => (body += chunk.toString()));
       req.on('end', () => {
         seen.push({ method: req.method, url: req.url, headers: req.headers, body });
+        if (req.url === '/api/v1/web-shell/g/forbidden') return void res.writeHead(403).end('Forbidden');
         res.writeHead(200, { 'content-type': 'text/plain', 'set-cookie': 'session=1; Secure; HttpOnly' });
         res.end(`api ${req.url}`);
       });
@@ -85,8 +86,15 @@ describe('internal app preview server', () => {
     expect(auth.headers['x-nf-client-connection-ip']).toBeUndefined();
 
     expect(await (await fetch(`${base}/api/v1/me`)).text()).toBe('api /api/v1/me');
-    expect(await (await fetch(`${base}/g/abc`)).text()).toBe('api /api/v1/web-shell/g/abc');
-    expect(await (await fetch(`${base}/blobs/edit`)).text()).toBe('api /api/v1/web-shell/blobs/edit');
-    expect(await (await fetch(`${base}/signin`)).text()).toBe('api /api/v1/web-shell/signin/');
+    // The web shell decides access; an allowed page is this build's index.html, not the API's (prod's) copy.
+    expect(await (await fetch(`${base}/g/abc`)).text()).toContain('<title>app</title>');
+    expect(seen.at(-1)!.url).toBe('/api/v1/web-shell/g/abc');
+    expect(await (await fetch(`${base}/blobs/edit`)).text()).toContain('<title>app</title>');
+    expect(seen.at(-1)!.url).toBe('/api/v1/web-shell/blobs/edit');
+    await fetch(`${base}/signin`);
+    expect(seen.at(-1)!.url).toBe('/api/v1/web-shell/signin/');
+    const refused = await fetch(`${base}/g/forbidden`);
+    expect(refused.status).toBe(403);
+    expect(await refused.text()).toBe('Forbidden');
   });
 });

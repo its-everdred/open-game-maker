@@ -151,8 +151,11 @@ ops/bin/ogm-ingress.sh                              # mounts 8444 with `tailscal
 gm qa health-check <game> <build> --role owner --device iphone --app https://<tailnet-host>:8444 --out <dir>
 ```
 
-A PR head: `git worktree add` it, link the host-local inputs `deploy.sh` lists (`assets-local`, title-town models,
-`scripts/audio/.venv`), install, and pass the worktree to `build`. Passkeys and Google sign-in are bound to the
+A PR head (or main while the stack checkout has stray files, which `deploy.sh` refuses): `git worktree add` it, bring in
+the host-local inputs from the stack (symlink `assets-local`, `scripts/audio/.venv` and `prototypes/ui-v0/site/assets`;
+hard-link copy with `cp -al` the directories gitignored with a trailing slash, which a symlink would leave untracked:
+`apps/web/title-town/{models,vendor}` and `prototypes/studio-v0/{art,demo,town}`), `pnpm install --frozen-lockfile
+--offline`, and pass the worktree to `build`. Passkeys and Google sign-in are bound to the
 production origin, so the preview signs in by magic link only.
 
 ## Later, with a domain
