@@ -53,6 +53,9 @@ const artwork: Record<string, string> = {
   versions: line(
     '<path d="M72 48v112a40 40 0 0 0 40 40h72M72 88h48a32 32 0 0 0 32-32v-8M152 48l-20-20M152 48l20-20M184 200l-20-20M184 200l-20 20"/>',
   ),
+  fork: mock(
+    '<circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6 7v2a4 4 0 0 0 4 4h4a4 4 0 0 0 4-4V7M12 13v4"/>',
+  ),
   publish: line('<path d="M128 160V32M80 80l48-48 48 48M48 144v64h160v-64"/>'),
   rollback: line('<path d="M64 72v48h48M66 118a72 72 0 1 1-4 72"/>'),
   pause: line('<path d="M96 64v128M160 64v128"/>'),

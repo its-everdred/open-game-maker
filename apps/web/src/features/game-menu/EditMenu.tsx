@@ -115,6 +115,7 @@ export function EditMenu({
   const tools: ToolName[] = [
     'activity',
     'versions',
+    'variants',
     ...(toolGame?.canManageAccess ? (['access'] as const) : []),
     ...(switches.length ? (['settings'] as const) : []),
   ];
