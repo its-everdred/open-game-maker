@@ -255,7 +255,7 @@ export const command: GmCommand = {
         ctx.out(
           card.license === 'NOASSERTION'
             ? 'licence unknown: quarantined until a licence is recorded (--license after reading LICENSE)'
-            : 'licence not confirmed: only the strict default applies (search with --use all)',
+            : 'licence not confirmed or not in the licence table: only the strict default applies (search with --use all)',
         );
     }
     return EXIT.ok;

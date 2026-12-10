@@ -138,7 +138,8 @@ function rightsFor(input: ToolInput, date: string): { license: string; rights: N
       : [strict];
   const effective = effectiveRights(basis);
   return {
-    license: row?.id ?? 'NOASSERTION',
+    /* A licence with no table row is recorded as given; only the strict default applies until a row exists. */
+    license: row?.id ?? input.license ?? 'NOASSERTION',
     rights: {
       uses: [...effective.uses].sort(),
       audience: effective.audience,
@@ -154,7 +155,7 @@ function rightsFor(input: ToolInput, date: string): { license: string; rights: N
 function keywords(capabilities: string[]): string[] {
   const words = capabilities
     .flatMap((capability) => capability.split(/[.]/))
-    .filter((word) => /^[a-z][a-z0-9-]*$/.test(word));
+    .filter((word) => word.length <= 40 && /^[a-z][a-z0-9-]*$/.test(word));
   return [...new Set(words)].slice(0, 12);
 }
 

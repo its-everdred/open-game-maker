@@ -83,6 +83,15 @@ describe('gm tools add', () => {
     expect(all.out[0]).toContain(ID);
   }, 180_000);
 
+  it('records a licence the table has no row for, at the strict default', async () => {
+    const root = catalogued();
+    expect((await add(root, ['--license', 'Apache-2.0', '--confirmed-by', 'kevin', '--no-index'])).code).toBe(0);
+    const card = JSON.parse(readFileSync(join(root, 'packs/ogm-tools/cards/xprite-phase.card.json'), 'utf8'));
+    expect(card.license).toBe('Apache-2.0');
+    expect(card.status).toBe('measured');
+    expect(card.rights.uses).toEqual(['vision-input']);
+  }, 180_000);
+
   it('quarantines a tool with no known licence', async () => {
     const root = catalogued();
     const added = await add(root);
