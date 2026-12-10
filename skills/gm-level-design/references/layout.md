@@ -7,10 +7,10 @@ starting value to tune by eye and with the creator, not an industry constant.
 
 | Technique | Rule an agent can check | Source |
 |---|---|---|
-| Critical path and golden path | One shortest key-respecting route spawn → goal (`check_layout.py` prints it). Optional rooms hang off it and are never needed to finish. | level-design practice; vendored `level-design` skill |
+| Critical path and golden path | One shortest key-respecting route spawn → goal (`gm maps check` prints it). Optional rooms hang off it and are never needed to finish. | level-design practice; vendored `level-design` skill |
 | Cycles, not trees | 1–2 major cycles per level, minor cycles as short detours. A tree forces backtracking through cleared rooms. | Joris Dormans, *Unexplored* cyclic generation (Control 2016; Boris the Brave, 2021) |
 | Lock and key on a cycle | Short arc ends at the locked door, long arc ends at the key just before it rejoins: the player sees the lock first, then finds the key, and has a short walk back. A key can be an item, a lever, an ability or knowledge. | Dormans; *Zelda* dungeon practice (GMTK *Boss Keys*) |
-| Valves | A one-way drop or door (`one_way: true`) stops backtracking into cleared space; never place one before an unfetched key (`check_layout.py` reports the soft-lock). | David Shaver, *Invisible Intuition*, GDC 2018 |
+| Valves | A one-way drop or door (`one_way: true`) stops backtracking into cleared space; never place one before an unfetched key (`gm maps check` reports the soft-lock). | David Shaver, *Invisible Intuition*, GDC 2018 |
 | Shortcut back | After a long arc, open a one-way shortcut to the hub or the spawn (a door that opens from the far side). | *Dark Souls* practice |
 | Dead ends pay | Every dead end holds a reward, a secret, a view of a landmark or a story vignette; more than a third of rooms as dead ends warns. | house |
 | Secrets | Hinted (a crack, a different stone, a light, a gap in the tree line) and never on the critical path. | level-design practice |
@@ -19,7 +19,7 @@ starting value to tune by eye and with the creator, not an industry constant.
 
 - Tag each room on the critical path with a beat intensity 0–5 in the layout record (`beats`). Rise in a sawtooth:
   build, peak, rest, a higher peak. Never three peaks (≥4) in a row; the path must reach a rest (≤1) at least once in
-  four beats. `check_layout.py` warns on both.
+  four beats. `gm maps check` warns on both.
 - Teach a new mechanic or hazard in four beats (kishōtenketsu, Nintendo): introduce it safely, develop it, twist it
   (combine with another), conclude with a test. The first beat has no fail state.
 - The spawn is calm: no threat within the first screen; the first encounter follows a short walk with a landmark in
@@ -72,6 +72,5 @@ Shaver's eleven principles (GDC 2018), each one checkable in a still:
 }
 ```
 
-Run `python3 -I skills/gm-level-design/scripts/check_layout.py design/layouts/<scene>.layout.json` (in a game
-workspace, the skill sits under `.claude/skills/gm-level-design/`). Errors fail the ticket; fix or explain each warning
+Run `gm maps check design/layouts/<scene>.layout.json`. Errors fail the ticket; fix or explain each warning
 in the workpad.

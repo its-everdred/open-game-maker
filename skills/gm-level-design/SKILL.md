@@ -1,6 +1,6 @@
 ---
 name: gm-level-design
-description: Load for any setting, map, level, dungeon, town, camp or arena ticket (role:setting), and when a scene reads as sparse, confusing, flat or repetitive. Turns a layout into a playable space (critical path, cycles, gating, landmarks, sightlines, encounter spaces, pacing), dresses it naturally, and checks it with check_layout.py and gm verify scene.
+description: Load for any setting, map, level, dungeon, town, camp or arena ticket (role:setting), and when a scene reads as sparse, confusing, flat or repetitive. Turns a layout into a playable space (critical path, cycles, gating, landmarks, sightlines, encounter spaces, pacing), dresses it naturally, and checks it with gm maps check and gm verify scene.
 ---
 
 # Level design: from layout to a space that plays and reads
@@ -35,7 +35,7 @@ techniques with their numbers: [references/layout.md](references/layout.md). Dec
 Then run the checker until it has no errors:
 
 ```sh
-python3 -I .claude/skills/gm-level-design/scripts/check_layout.py design/layouts/<scene>.layout.json
+gm maps check design/layouts/<scene>.layout.json
 ```
 
 It fails a soft-lock (a reachable state that can no longer reach the goal), an unreachable goal or required room, a key
@@ -77,7 +77,7 @@ one still, and the workpad record below.
 ## Workpad record (the hourly pass audits it)
 
 - The `gm maps search` queries run, the shortlist, the chosen source and why (`gm-map-inspiration`).
-- The layout file path, every transformation from the source, and the `check_layout.py` result.
+- The layout file path, every transformation from the source, and the `gm maps check` result.
 - The `gm verify scene` result and the setting checklist with evidence.
 - What is provisional (an unverified facing, a missing asset kind) and the ticket that tracks it.
 
@@ -89,4 +89,4 @@ one still, and the workpad record below.
 - Never hand-place structural pieces or hand-pick terrain edge tiles; a missing kind is an adapter gap to raise.
 
 ## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm build`, `gm context`, `gm look sheet`, `gm maps search`, `gm run`, `gm scene pull`, `gm scene push`, `gm test`, `gm verify scene`; scripts: `scripts/check_layout.py`.
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm build`, `gm context`, `gm look sheet`, `gm maps check`, `gm maps search`, `gm run`, `gm scene pull`, `gm scene push`, `gm test`, `gm verify scene`.
