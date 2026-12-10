@@ -560,6 +560,7 @@
         "sheet": { "$ref": "#/$defs/bucketKey" },
         "waveform": { "$ref": "#/$defs/bucketKey" },
         "clip": { "$ref": "#/$defs/bucketKey" },
+        "phone": { "$ref": "#/$defs/bucketKey" },
         "specimen": { "$ref": "#/$defs/bucketKey" },
         "diorama": { "$ref": "#/$defs/bucketKey" },
         "loop": { "$ref": "#/$defs/bucketKey" },

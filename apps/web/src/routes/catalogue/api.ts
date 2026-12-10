@@ -32,6 +32,7 @@ export type Asset = {
     sheet?: string;
     source?: string;
     clip?: string;
+    phone?: string;
     loop?: string;
   };
   clips?: { name: string; duration_s: number; thumb?: string; canonical?: string }[];
