@@ -71,6 +71,15 @@ async function installMenuData(page: Page) {
       });
     if (path === '/games/game/builds') return json({ builds: [{ id: 'b_3', branchId: 'main', status: 'tested' }] });
     if (path === '/games/game/releases') return json({ releases: [] });
+    if (path === '/games/game/variants')
+      return json({
+        forkedFrom: null,
+        forkReleaseId: 'rel_1',
+        variants: [
+          { id: 'g_night', title: 'Goblin Cellar Night', creatorName: 'Ada', published: true },
+          { id: 'g_mine', title: 'Goblin Cellar Zen', creatorName: 'Kevin', published: false },
+        ],
+      });
     if (path === '/games/game/review-rounds')
       return json({
         rounds: [
@@ -160,6 +169,13 @@ for (const viewport of viewports) {
     // Ticket 2041: Main opens in place and publishes its newest tested build.
     await dialog.getByRole('button', { name: /^Main/ }).click();
     await expect(dialog.getByRole('button', { name: /^Publish/ })).toBeEnabled();
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    // Ticket 1455: the game's copies and Make my own version open in place too.
+    await dialog.getByRole('button', { name: /^Variants/ }).click();
+    await expect(dialog.getByRole('link', { name: /Goblin Cellar Night/ })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Make my own version' })).toBeEnabled();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: testInfo.outputPath(`edit-variants-${viewport.name}.png`), timeout: 400_000 });
     await dialog.getByRole('button', { name: 'Back' }).click();
     await dialog.getByRole('button', { name: 'More' }).click();
     await expect(dialog.getByRole('link', { name: /^Minerals .*Gas / })).toBeVisible();
