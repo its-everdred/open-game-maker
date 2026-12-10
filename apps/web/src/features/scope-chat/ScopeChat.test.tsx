@@ -75,7 +75,7 @@ afterEach(() => cleanup());
 
 describe('ScopeChat offers', () => {
   it('offers a sign-in link when the scope session needs fresh proof', () => {
-    mocks.scopeSession.mockReturnValue({ status: 'reauthenticate', error: '' });
+    mocks.scopeSession.mockReturnValue({ status: 'reauthenticate', error: '', turns: [] });
     render(
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter>
@@ -299,6 +299,52 @@ describe('ScopeChat offers', () => {
 
     expect(send).toHaveBeenCalledWith('Add a moonlit market', undefined);
     getElement.mockRestore();
+  });
+
+  // Kevin never saw an input while the builder was connecting (2026-12-10). The bar is there from the first moment.
+  it('shows the message bar before the builder has joined', async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    mocks.scopeSession.mockReturnValue({
+      sessionId: undefined,
+      jobId: undefined,
+      scope: undefined,
+      turns: [],
+      status: 'connecting',
+      error: '',
+      send,
+      addMessage: vi.fn(),
+    });
+
+    const { container } = renderChat();
+    const composer = container.querySelector('.talk-chat aiur-composer') as AiurComposerElement;
+    expect(composer).not.toBeNull();
+    await waitFor(() => expect(composer.onSend).toBeTypeOf('function'));
+    composer.value = 'A bakery on floating islands';
+    await composer.send();
+    expect(send).toHaveBeenCalledWith('A bakery on floating islands', undefined);
+  });
+
+  // A failure must never take the conversation away (Kevin 2026-12-09: "The builder lost the conversation").
+  it('keeps the conversation on screen beside the error and its retry', () => {
+    const tryAgain = vi.fn();
+    mocks.scopeSession.mockReturnValue({
+      sessionId: 's_1',
+      jobId: undefined,
+      scope: undefined,
+      turns: [{ id: 'm_1', who: 'you', text: 'keep it small' }],
+      status: 'error',
+      error: 'The builder lost the conversation. Try again.',
+      send: vi.fn(),
+      addMessage: vi.fn(),
+      tryAgain,
+    });
+
+    const { container } = renderChat();
+    expect(screen.getByText('keep it small')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent('The builder lost the conversation.');
+    expect(container.querySelector('.talk-chat aiur-composer')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(tryAgain).toHaveBeenCalledOnce();
   });
 });
 

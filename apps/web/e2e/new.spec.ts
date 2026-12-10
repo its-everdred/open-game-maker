@@ -474,7 +474,8 @@ test('form step titles and questions are centered on the screen', async ({ page 
       expect(Math.abs(titleBox!.x + titleBox!.width / 2 - viewport.width / 2), step).toBeLessThanOrEqual(1);
       expect(textLeft, step).toBeGreaterThanOrEqual(backBox!.x + backBox!.width);
       const question = page.locator('.new-ask:visible');
-      if (['genre', 'vibe', 'family', 'sound', 'view', 'world', 'players', 'talk'].includes(step)) {
+      // The talk step asks nothing above its chat (Kevin 2026-12-10: one chat screen, no helper text).
+      if (['genre', 'vibe', 'family', 'sound', 'view', 'world', 'players'].includes(step)) {
         await expect(question).toHaveCount(1);
         const box = await question.boundingBox();
         expect(Math.abs(box!.x + box!.width / 2 - viewport.width / 2), step).toBeLessThanOrEqual(1);
