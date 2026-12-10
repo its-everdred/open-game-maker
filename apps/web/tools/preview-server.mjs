@@ -132,6 +132,14 @@ export function createPreviewServer({ dir, api, origin }) {
       if (req.headers.host) forward['x-forwarded-host'] = req.headers.host;
       const send = upstream.protocol === 'https:' ? httpsRequest : httpRequest;
       const proxied = send(upstream, { method: req.method, headers: forward }, (answer) => {
+        // The web shell checks access, then answers with the production app's index.html, whose hashed assets this
+        // build does not have: an allowed page gets this build's own index.html instead.
+        const index = fileFor('/index.html');
+        if (upstream.pathname.startsWith('/api/v1/web-shell/') && answer.statusCode === 200 && index) {
+          answer.resume();
+          res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store', vary: 'Cookie' });
+          return void createReadStream(index).pipe(res);
+        }
         res.writeHead(answer.statusCode ?? 502, answer.headers);
         answer.pipe(res);
       });
