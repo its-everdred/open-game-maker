@@ -573,6 +573,9 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.talk-log > * {
+  flex: none;
+}
 .talk-log .build-chat-row {
   max-width: 85%;
   margin: 0;

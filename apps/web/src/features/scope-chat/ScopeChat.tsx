@@ -41,6 +41,7 @@ export function ScopeChat({
   const [attempt, setAttempt] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const log = useRef<HTMLDivElement>(null);
   const [admissionError, setAdmissionError] = useState('');
   const [waitingForAdmin, setWaitingForAdmin] = useState(false);
   const budget = useQuery({
@@ -61,6 +62,12 @@ export function ScopeChat({
         : undefined,
     [gameId, scopeSession.sessionId, session?.user.id],
   );
+
+  // Like any chat, the newest line stays in view.
+  const lastTurn = scopeSession.turns.at(-1)?.id;
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [lastTurn, scopeSession.status]);
 
   useEffect(() => {
     if (scopeSession.sessionId) onSession?.(scopeSession.sessionId);
@@ -112,7 +119,7 @@ export function ScopeChat({
   // builder joins waits and goes out once it has (2026-12-10, Kevin: "i never even see an input").
   const conversation = (
     <>
-      <div className="talk-log" role="log" aria-live="polite">
+      <div className="talk-log" ref={log} role="log" aria-live="polite">
         {scopeSession.turns.map(({ id, text, who }) => (
           <p className={`build-chat-row text ${who === 'you' ? 'creator' : 'agent'}`} key={id}>
             {text}
