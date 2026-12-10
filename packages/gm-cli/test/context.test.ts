@@ -357,7 +357,9 @@ describe('gm context', () => {
     library(root, { components: ['button'] });
     const result = await gm(['context', '60'], { cwd: root, env });
     expect(result.code).toBe(0);
-    expect(result.err.join('\n')).toContain('skipped games/dusk/design/ui-library.json: it needs a "gallery" path');
+    expect(result.err.join('\n')).toContain(
+      'skipped games/dusk/design/ui-library.json: it needs to be JSON with a "gallery" path',
+    );
     expect(result.out.join('\n')).not.toContain('UI library');
     expect(result.out.join('\n')).toContain('Decision `ui-kit` (#16)');
   });

@@ -131,7 +131,7 @@ function readScreens(file: string): Screen[] {
 /** Roles whose tickets build UI and so get the game's UI library (core #1476). */
 const UI_ROLES = ['role:ui', 'role:design', 'role:visual'];
 
-export type UiLibrary = { pointer: string; gallery: string; sources: string[]; components: string[] };
+type UiLibrary = { pointer: string; gallery: string; sources: string[]; components: string[] };
 
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item !== '') : [];
@@ -140,7 +140,7 @@ const strings = (value: unknown): string[] =>
  * The game's UI component library, declared in `design/ui-library.json` (paths relative to the game folder). A
  * missing file is no library; a malformed one is reported and skipped, so a before_run refresh never fails on it.
  */
-export function readUiLibrary(ctx: GmContext, gameRoot: string, root: string): UiLibrary | null {
+function readUiLibrary(ctx: GmContext, gameRoot: string, root: string): UiLibrary | null {
   const file = join(gameRoot, 'design', 'ui-library.json');
   if (!existsSync(file)) return null;
   const pointer = relative(root, file);
@@ -151,7 +151,7 @@ export function readUiLibrary(ctx: GmContext, gameRoot: string, root: string): U
     value = null;
   }
   if (typeof value?.gallery !== 'string' || value.gallery === '') {
-    ctx.err(`gm context: skipped ${pointer}: it needs a "gallery" path`);
+    ctx.err(`gm context: skipped ${pointer}: it needs to be JSON with a "gallery" path`);
     return null;
   }
   const path = (p: string) => relative(root, join(gameRoot, p));
@@ -163,7 +163,7 @@ export function readUiLibrary(ctx: GmContext, gameRoot: string, root: string): U
   };
 }
 
-export function renderUiLibrary(library: UiLibrary): string[] {
+function renderUiLibrary(library: UiLibrary): string[] {
   const lines = [
     '## Game UI library',
     '',
