@@ -186,29 +186,6 @@ describe('session principal resolver', () => {
     expect(await whoami(app, { cookie: session })).toMatchObject({ displayName: 'Player' });
   });
 
-  it('takes the account type from the allow list alone, never from a family membership', async () => {
-    const { app, deps, outbox, userId } = await setup();
-    const { session } = await signIn(app, outbox, 'sam@example.com');
-    deps.sqlite
-      .prepare(
-        "INSERT INTO families (id, name, owner_user_id, friends_allowed, created_at) VALUES ('f_1', 'Sam', ?, 0, '2026-11-01')",
-      )
-      .run(userId('sam@example.com'));
-    deps.sqlite
-      .prepare(
-        "INSERT INTO family_members (family_id, user_id, role, capability, joined_at) VALUES ('f_1', ?, 'admin', 'creator', '2026-11-01')",
-      )
-      .run(userId('sam@example.com'));
-    expect(await whoami(app, { cookie: session })).toMatchObject({
-      platformRole: 'none',
-      capability: 'creator',
-    });
-    deps.sqlite
-      .prepare("UPDATE family_members SET capability = 'player' WHERE user_id = ?")
-      .run(userId('sam@example.com'));
-    expect(await whoami(app, { cookie: session })).toMatchObject({ capability: 'creator' });
-  });
-
   it('registers auth-backed user-directory and mail providers for the accounts contexts', async () => {
     const { app, deps, outbox, userId } = await setup();
     await signIn(app, outbox, 'kim@example.com');

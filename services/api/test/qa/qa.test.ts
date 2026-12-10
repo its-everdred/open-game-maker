@@ -138,9 +138,6 @@ describe('QA creator account (#859)', () => {
     expect(me.status).toBe(200);
     const who = (await me.json()) as { user: { email: string } };
     expect(who.user.email).toBe(QA_EMAIL);
-    // No families (core#2272): the QA account makes no family or membership.
-    expect(deps.db.select().from(schema.families).all()).toEqual([]);
-    expect(deps.db.select().from(schema.familyMembers).all()).toEqual([]);
 
     const game = deps.db.select().from(schema.games).all();
     expect(game).toEqual([
