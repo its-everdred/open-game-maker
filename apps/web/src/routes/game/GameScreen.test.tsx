@@ -207,8 +207,13 @@ function GameMenuProbe() {
   );
 }
 
+/* Every search the router showed, in order: a redirect can follow a URL that was only there for one render. */
+const searchHistory: string[] = [];
+
 function LocationProbe() {
-  return <output data-testid="location-search">{useLocation().search}</output>;
+  const { search } = useLocation();
+  searchHistory.push(search);
+  return <output data-testid="location-search">{search}</output>;
 }
 
 function renderGame(
@@ -1415,6 +1420,7 @@ describe('GameScreen', () => {
       get: vi.fn(),
       snapshot: () => ({ route: '/g/game', registered: [] }),
     };
+    searchHistory.length = 0;
     renderGame('/g/game?test');
     type FakeRoom = { fake: { emit(message: unknown): void } };
     const room = await waitFor(() => {
@@ -1443,8 +1449,8 @@ describe('GameScreen', () => {
 
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(screen.getByTestId('location-search')).not.toHaveTextContent('mode=edit');
-    expect(screen.queryByRole('heading', { name: 'Games destination' })).not.toBeInTheDocument();
+    /* The app router sends a player on `?mode=edit` to the games list, so the URL must never carry it. */
+    expect(searchHistory.filter((search) => search.includes('mode=edit'))).toEqual([]);
   });
 
   it('opens declared developer panels and dispatches actions in edit mode', async () => {
