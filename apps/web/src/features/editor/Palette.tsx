@@ -82,6 +82,12 @@ export function Palette({
       if (!overCanvas(event.nativeEvent, event.currentTarget.closest('.editor-palette'))) return;
       press.entered = true;
       replayOnCanvas('pointerdown', event.nativeEvent);
+      /* The canvas captures the press it was handed; keep the finger here so letting go over the palette puts it back. */
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        /* Pointer capture is optional in embedded and test browsers. */
+      }
       return;
     }
     replayOnCanvas('pointermove', event.nativeEvent);
