@@ -34,6 +34,10 @@ approved scenes, not constants.
 - **Stones.** Irregular clusters of 2–6 with pebbles and a tuft at the base; never square-edged tile stones in rows.
   Search other tilesets, then other installed packs; 3D rocks in pixel art go through the pixel finish
   (`gm-sprite-forge`) and stay crisp (preference `pixel-finish`).
+- **Random rotation per instance.** Every scattered instance (rubble and detail tiles, rocks, props, plants) gets its
+  own rotation, seeded by its cell so it is the same on every load; tiles use quarter turns, and two side-by-side copies
+  never face the same way. Add a small flip or scale variance where the renderer handles it cleanly. One model at one
+  facing reads as clones (creator 2026-12-10, Goblin Cellar rubble).
 
 ## Wooded boundaries and off-map (house bands)
 
