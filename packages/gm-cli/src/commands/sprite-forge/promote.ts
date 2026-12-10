@@ -64,6 +64,8 @@ export const command: GmCommand = {
     if (args.length !== 1) throw new UsageError('provide one round directory', 'gm help sprite-forge promote');
     const round = resolve(ctx.cwd, args[0]!);
     const recipe = await readRecipe(join(round, 'recipe.json'));
+    if (recipe.archive && recipe.sheet)
+      throw new UsageError('historical sheets can be replayed but not promoted', 'promote archived views only');
     if (!recipe.approved_by_creator || !recipe.verdict_quote)
       throw new UsageError('round has no creator approval', 'record the creator verdict in recipe.json');
     const [collection, template] = await Promise.all([

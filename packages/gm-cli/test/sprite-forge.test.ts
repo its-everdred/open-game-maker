@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -324,6 +324,102 @@ describe('sprite forge', () => {
     const rerun = await gm(['sprite-forge', 'rerun', join(base, 'recipe.json')]);
     expect(rerun.code).toBe(2);
     expect(rerun.err.join(' ')).toContain('archival and cannot be rerun');
+  }, 30000);
+  it('replays a captured historical round only when its pinned files and approved pixels match', async () => {
+    const root = tempDir();
+    const forge = join(root, 'skills/gm-sprite-forge');
+    mkdirSync(join(forge, 'historical/fake'), { recursive: true });
+    // Stands in for a captured rig: copies the round's input to both archived views.
+    const script = Buffer.from(
+      [
+        'import shutil, sys',
+        'from pathlib import Path',
+        'inputs, out = Path(sys.argv[1]), Path(sys.argv[2])',
+        "for view in 'NE': shutil.copy(inputs / 'source.png', out / f'rebuild_{view}.png')",
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(join(forge, 'historical/fake/replay.py'), script);
+    const bin = join(root, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'blender'), '#!/bin/sh\necho "Blender 4.3.2"\n', { mode: 0o755 });
+    const dir = join(root, 'round');
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'rebuild_N.png'), png);
+    writeFileSync(join(dir, 'rebuild_E.png'), png);
+    writeFileSync(join(dir, 'source.png'), png);
+    writeFileSync(join(dir, 'historical.json'), '{}');
+    const recipe = {
+      ...makeRecipe(),
+      scene: 'historical',
+      output: 'rebuild_N.png',
+      views: 'NE',
+      archive: {
+        record: 'historical.json',
+        record_sha256: hash(Buffer.from('{}')),
+        round: 103,
+        files: [{ path: 'rebuild_E.png', sha256: hash(png) }],
+        replay: {
+          id: 'fake',
+          files: [{ path: 'historical/fake/replay.py', sha256: hash(script) }],
+          inputs: [{ path: 'source.png', sha256: hash(png) }],
+        },
+        gm_rerun_supported: true,
+        created_at_basis: 'archive_capture',
+      },
+    };
+    expect(recipeSchema.safeParse({ ...recipe, archive: { ...recipe.archive, replay: undefined } }).success).toBe(
+      false,
+    );
+    expect(
+      recipeSchema.safeParse({
+        ...recipe,
+        archive: { ...recipe.archive, replay: { ...recipe.archive.replay, files: [] } },
+      }).success,
+    ).toBe(false);
+    json(join(dir, 'recipe.json'), recipe);
+    const env = {
+      GM_SKILLS_DIR: join(root, 'skills'),
+      GM_FORGE_PYTHON: 'python3',
+      // eslint-disable-next-line no-restricted-properties -- the fake blender sits in front of the real PATH (python3)
+      PATH: `${bin}:${process.env.PATH}`,
+    };
+    const rerun = (out: string, extra: string[] = []) =>
+      gm(['sprite-forge', 'rerun', join(dir, 'recipe.json'), '--out', join(root, out), ...extra], { env });
+
+    const ok = await rerun('replay');
+    expect(ok.code, ok.err.join('\n')).toBe(0);
+    expect(readFileSync(join(root, 'replay/rebuild_E.png'))).toEqual(png);
+    expect(JSON.parse(readFileSync(join(root, 'replay/replay.json'), 'utf8'))).toMatchObject({
+      replay: 'fake',
+      pixels_match: true,
+    });
+    expect((await rerun('seeded', ['--seed', '4'])).code).toBe(2);
+
+    // A replay whose pixels differ from the approved round installs nothing.
+    const other = await sharp({ create: { width: 1, height: 1, channels: 4, background: '#ff0000' } })
+      .png()
+      .toBuffer();
+    writeFileSync(join(dir, 'source.png'), other);
+    json(join(dir, 'recipe.json'), {
+      ...recipe,
+      archive: {
+        ...recipe.archive,
+        replay: { ...recipe.archive.replay, inputs: [{ path: 'source.png', sha256: hash(other) }] },
+      },
+    });
+    const drift = await rerun('drift');
+    expect(drift.code).not.toBe(0);
+    expect(drift.err.join(' ')).toContain('replayed pixels differ');
+    expect(existsSync(join(root, 'drift'))).toBe(false);
+
+    // An edited replay script no longer matches its pin and never runs.
+    writeFileSync(join(dir, 'source.png'), png);
+    json(join(dir, 'recipe.json'), recipe);
+    writeFileSync(join(forge, 'historical/fake/replay.py'), Buffer.concat([script, Buffer.from('\n')]));
+    const edited = await rerun('edited');
+    expect(edited.code).not.toBe(0);
+    expect(edited.err.join(' ')).toContain('replay file differs');
   }, 30000);
 });
 
