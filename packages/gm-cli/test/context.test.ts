@@ -43,6 +43,12 @@ const issues = {
     body: 'The inventory grid and item menus, in the game UI kit.',
     labels: labels('game:dusk', 'role:visual', 'feature:dusk'),
   },
+  80: {
+    number: 80,
+    title: 'Cave ambience loop',
+    body: 'Dripping water and wind for the cave.',
+    labels: labels('game:dusk', 'role:audio'),
+  },
   70: { number: 70, title: 'Loose ticket', body: 'No game label.', labels: labels('role:visual') },
 };
 const comments = {
@@ -79,6 +85,7 @@ const comments = {
     },
   ],
   60: [],
+  80: [],
 };
 const REPO = 'https://api.github.com/repos/owner/games';
 const pulls = [
@@ -292,6 +299,67 @@ describe('gm context', () => {
     expect(text).not.toContain('#40 Biome direction');
     expect((await gm(['context', '70', '--inject', '.claude/skills'], { cwd: root, env })).code).toBe(2);
     expect(readFileSync(skill, 'utf8')).toBe('# Game Maker core\n');
+  });
+
+  /*
+   * Core #1476: UI tickets rebuilt buttons and panels the game already had (Blobs' gem-button, Goblin Cellar's states
+   * sheet). A game's declared UI library must reach every UI-building worker's prompt, and only theirs.
+   */
+  const library = (root: string, value: unknown) => {
+    mkdirSync(join(root, 'games', 'dusk', 'design'), { recursive: true });
+    writeFileSync(join(root, 'games', 'dusk', 'design', 'ui-library.json'), JSON.stringify(value));
+  };
+
+  it("gives a UI ticket the game's UI library with its gallery, sources and components", async () => {
+    const { root, env } = fixture();
+    library(root, {
+      gallery: 'design/ui/States.dc.html',
+      sources: ['src/ui/kit.css', 7],
+      components: ['button', 'panel'],
+    });
+    const result = await gm(['context', '60'], { cwd: root, env });
+    expect(result.code).toBe(0);
+    const text = result.out.join('\n');
+    expect(text).toContain('## Game UI library');
+    expect(text).toContain('`games/dusk/design/ui-library.json`');
+    expect(text).toContain('- Gallery: games/dusk/design/ui/States.dc.html');
+    expect(text).toContain('- Sources: games/dusk/src/ui/kit.css\n');
+    expect(text).toContain('- Components: button, panel');
+    /* The related work still comes first. */
+    expect(text.indexOf('Decision `ui-kit`')).toBeLessThan(text.indexOf('## Game UI library'));
+
+    const json = await gm(['context', '60', '--json'], { cwd: root, env });
+    const lines = json.out.map((line) => JSON.parse(line) as { kind: string; gallery?: string });
+    expect(lines.at(-1)).toMatchObject({ kind: 'ui-library', gallery: 'games/dusk/design/ui/States.dc.html' });
+  });
+
+  it('injects the UI library even when no approved work relates, and leaves it out of a non-UI ticket', async () => {
+    const { root, env } = fixture();
+    library(root, { gallery: 'design/ui/States.dc.html' });
+    const skill = join(root, '.claude', 'skills', 'gm-core', 'SKILL.md');
+    mkdirSync(join(skill, '..'), { recursive: true });
+    writeFileSync(skill, '# Game Maker core\n');
+    const ui = { ...issues[60], number: 81, title: 'Settings sheet', body: 'A quiet settings sheet.' };
+    writeFileSync(
+      join(root, 'gh.json'),
+      JSON.stringify({ issues: { ...issues, 81: ui }, comments: { ...comments, 81: [] }, pulls, repo: REPO }),
+    );
+    expect((await gm(['context', '81', '--inject', '.claude/skills'], { cwd: root, env })).code).toBe(0);
+    expect(readFileSync(skill, 'utf8')).toContain('- Gallery: games/dusk/design/ui/States.dc.html');
+
+    const audio = await gm(['context', '80'], { cwd: root, env });
+    expect(audio.code).toBe(0);
+    expect(audio.out.join('\n')).not.toContain('UI library');
+  });
+
+  it('skips a UI library without a gallery and still lists the related work', async () => {
+    const { root, env } = fixture();
+    library(root, { components: ['button'] });
+    const result = await gm(['context', '60'], { cwd: root, env });
+    expect(result.code).toBe(0);
+    expect(result.err.join('\n')).toContain('skipped games/dusk/design/ui-library.json: it needs a "gallery" path');
+    expect(result.out.join('\n')).not.toContain('UI library');
+    expect(result.out.join('\n')).toContain('Decision `ui-kit` (#16)');
   });
 
   it('refuses a ticket that belongs to no game', async () => {

@@ -9,8 +9,12 @@ Follow `gm-design-loop` for every turn; this skill adds only what the implement 
 
 - **Start from the exported source** of the approved prototype (`prototypes/<name>/` or `games/<slug>/design/<name>/`)
   and the shared component library, never a screenshot reconstruction. Adapt it to the production framework and
-  existing contracts while keeping the approved design exactly. Reuse existing components and tokens; put new reusable
-  components in the shared library with a preview entry; keep game-specific styles out of the app's design system.
+  existing contracts while keeping the approved design exactly. Reuse existing components and tokens (a game's library
+  is `games/<slug>/design/ui-library.json`, which `gm context` prints for UI tickets); keep game-specific styles out of
+  the app's design system.
+- **A component the export lacks** goes into the library first, in the same PR: add it with a gallery or preview entry
+  in the export's own classes and tokens, then use it, and list it in the PR as "ahead of canvas" so the design source
+  catches up. Never stop for a missing design tool or canvas access: build from the export you have.
 - **Deliver:** the real thing in the game or app at every screen size (390x844, 844x390, 820x1180, 1180x820), carrying
   every approval note over. Earlier steps' throwaway code is replaced, not polished; approved assets on main win over
   anything baked into a mock.
