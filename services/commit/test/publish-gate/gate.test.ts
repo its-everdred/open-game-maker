@@ -43,17 +43,19 @@ function dependencies(request: GitHubRequest): { app: GitHubApp; api: BoundaryAp
 
 function treeRequest(lockfile: AssetsLock): GitHubRequest {
   const lockBody = JSON.stringify(lockfile);
+  // Git blob shas name their bytes, and release checks cache blob facts by sha.
+  const lockSha = createHash('sha1').update(lockBody).digest('hex');
   return fakeRequest((call) => {
     if (call.route.endsWith('/git/ref/{ref}')) return { object: { sha: 'main-sha' } };
     if (call.route.endsWith('/git/commits/{commit_sha}')) return { tree: { sha: 'tree-sha' } };
     if (call.route.endsWith('/git/trees/{tree_sha}')) {
       return {
         truncated: false,
-        tree: [{ path: 'assets.lock.json', mode: '100644', type: 'blob', sha: 'lock-sha', size: lockBody.length }],
+        tree: [{ path: 'assets.lock.json', mode: '100644', type: 'blob', sha: lockSha, size: lockBody.length }],
       };
     }
     if (call.route.endsWith('/git/blobs/{file_sha}')) {
-      return call.parameters.file_sha === 'lock-sha' ? encoded(lockBody) : encoded('x');
+      return call.parameters.file_sha === lockSha ? encoded(lockBody) : encoded('x');
     }
     throw new Error(`unexpected route ${call.route}`);
   }).request;
