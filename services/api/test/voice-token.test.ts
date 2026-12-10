@@ -24,6 +24,7 @@ const member = (userId: string, capability: 'creator' | 'player' = 'creator'): T
 });
 const creator = member('u-creator');
 const sibling = member('u-sibling');
+const player = member('u-player', 'player');
 
 function decode(token: string) {
   const [prefix, payload, mac] = token.split('.');
@@ -41,7 +42,7 @@ async function setup(
   const deps = makeDeps();
   Object.assign(deps.config, config);
   deps.config.instanceOwnerId = creator.userId;
-  installUsers(deps, [creator, sibling]);
+  installUsers(deps, [creator, sibling, player]);
   const game = createGameRow(deps.db, {
     ownerId: creator.userId,
     title: 'Castle',
@@ -300,8 +301,10 @@ describe('POST /api/v1/voice/dictation-token', () => {
   });
   it('lets a creator dictate on New Game before the draft exists, but never opens a conversation on that target', async () => {
     // The draft waits on aiur; Kevin's mic must not (#2284: "it just says connecting and there is no mic button").
-    const { request } = await setup();
+    const { request, gameId } = await setup();
     const target = { kind: 'scope', game_id: 'new-draft', session_id: 'new-draft', creator_id: creator.userId };
+    // A real conversation's briefing target must survive New Game dictation.
+    expect((await request(creator, buildTarget(gameId))).status).toBe(200);
 
     const allowed = await request(creator, target, '/api/v1/voice/dictation-token');
     expect(allowed.status).toBe(200);
@@ -309,12 +312,17 @@ describe('POST /api/v1/voice/dictation-token', () => {
       scope: 'dictate',
       target,
     });
-    expect((await request(creator, target)).status).toBeGreaterThanOrEqual(400);
-    expect(
-      (await request(creator, { ...target, session_id: 'd_not-yours' }, '/api/v1/voice/dictation-token')).status,
-    ).toBeGreaterThanOrEqual(400);
+    expect(activeTargetFor(creator.userId)).toEqual(buildTarget(gameId));
+    expect((await request(creator, target)).status).toBe(404);
+    expect((await request(creator, { ...target, session_id: 'd_other' }, '/api/v1/voice/dictation-token')).status).toBe(
+      404,
+    );
     expect(
       (await request(sibling, { ...target, creator_id: creator.userId }, '/api/v1/voice/dictation-token')).status,
+    ).toBe(403);
+    // Only someone who may start a game gets the pre-draft mic.
+    expect(
+      (await request(player, { ...target, creator_id: player.userId }, '/api/v1/voice/dictation-token')).status,
     ).toBe(403);
   });
   it('mints a target-bound dictation token for a temporary draft scope session', async () => {

@@ -163,7 +163,7 @@ export function ScopeChat({
       <AiurComposer
         jobId={scopeSession.jobId ?? 'draft:pending'}
         voiceTarget={scopeSession.jobId ? voiceTarget : undefined}
-        voicePending={!failed}
+        voicePending={!failed && !scopeSession.jobId}
         dictationTarget={dictationTarget}
         placeholder="Message the builder"
         attachmentsEnabled={Boolean(scopeSession.jobId)}

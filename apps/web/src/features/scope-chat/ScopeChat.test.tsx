@@ -72,7 +72,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('ScopeChat offers', () => {
   it('offers a sign-in link when the scope session needs fresh proof', () => {
@@ -328,7 +331,7 @@ describe('ScopeChat offers', () => {
   // Kevin on his iPhone (2026-12-10): "remove the mute button, it just says connecting and there is no mic button".
   // The draft waits on aiur; dictation does not, so the mic is there and dictates before the builder joins.
   it('shows the mic and no read-aloud toggle on New Game before the builder has joined', async () => {
-    const supported = vi.spyOn(Dictation, 'isSupported').mockReturnValue(true);
+    vi.spyOn(Dictation, 'isSupported').mockReturnValue(true);
     mocks.session.mockReturnValue({ data: { user: { id: 'u_1' } } });
     mocks.scopeSession.mockReturnValue({
       sessionId: undefined,
@@ -351,7 +354,6 @@ describe('ScopeChat offers', () => {
     const voice = composer.adapters.voice;
     expect(voice).toBeDefined();
     await expect(voice!.start({ onEnd: () => {}, initialText: '' })).rejects.toMatchObject({ code: 'starting' });
-    supported.mockRestore();
   });
 
   it('renders New Game while the session has no user yet', () => {
