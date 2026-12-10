@@ -60,7 +60,7 @@ describe('internal app preview server', () => {
     expect(asset.headers.get('cache-control')).toBe('immutable');
     expect((await fetch(`${base}/assets/gone-2.js`)).status).toBe(404);
     expect(await (await fetch(`${base}/town/models.bin.gz`)).text()).toBe('raw');
-    expect((await fetch(`${base}/town/%E0%A4%A`)).status).toBe(404);
+    expect((await fetch(`${base}/assets/%E0%A4%A`)).status).toBe(404);
     expect((await fetch(`${base}/`)).status).toBe(200);
   });
 
