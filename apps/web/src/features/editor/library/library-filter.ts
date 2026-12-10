@@ -131,7 +131,10 @@ export function tagChips(library: EditorLibrary, filter: LibraryFilter): TagChip
   for (const item of shown) for (const tag of item.tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   return [...counts]
     .filter(([tag, n]) => chosen.includes(tag) || (n > 0 && n < shown.length))
-    .sort((a, b) => Number(chosen.includes(b[0])) - Number(chosen.includes(a[0])) || b[1] - a[1] || a[0].localeCompare(b[0]))
+    .sort(
+      (a, b) =>
+        Number(chosen.includes(b[0])) - Number(chosen.includes(a[0])) || b[1] - a[1] || a[0].localeCompare(b[0]),
+    )
     .map(([value, count]) => ({ value, label: tagLabel(value), count }));
 }
 

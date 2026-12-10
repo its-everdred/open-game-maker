@@ -29,7 +29,14 @@ const library: EditorLibrary = {
   items: [
     ...fences,
     { id: 't1:rural/tiles/tree-a1@1', label: 'Tree A1', group: 'nature', tag: 'Tree', pack: 'rural', tags: ['forest'] },
-    { id: 't1:fantasy/tiles/pine-a1@1', label: 'Pine A1', group: 'nature', tag: 'Pine', pack: 'fantasy', tags: ['forest', 'medieval'] },
+    {
+      id: 't1:fantasy/tiles/pine-a1@1',
+      label: 'Pine A1',
+      group: 'nature',
+      tag: 'Pine',
+      pack: 'fantasy',
+      tags: ['forest', 'medieval'],
+    },
   ],
 };
 
@@ -202,7 +209,11 @@ describe('asset library', { timeout: 15_000 }, () => {
     fireEvent.click(within(browseBy).getByRole('button', { name: 'Tags' }));
     const tags = screen.getByRole('group', { name: 'Tags' });
     /* Forest is on both trees but not the fences, so it narrows; Medieval is on one tree. */
-    expect(within(tags).getAllByRole('button').map((chip) => chip.textContent)).toEqual(['Forest', 'Medieval']);
+    expect(
+      within(tags)
+        .getAllByRole('button')
+        .map((chip) => chip.textContent),
+    ).toEqual(['Forest', 'Medieval']);
     fireEvent.click(within(tags).getByRole('button', { name: 'Forest' }));
     expect(screen.getByText('2')).toBeTruthy();
     expect(item('Tree A1')).toBeTruthy();
