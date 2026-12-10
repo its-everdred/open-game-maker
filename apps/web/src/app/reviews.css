@@ -413,7 +413,7 @@
   }
 }
 
-/* Tasks (core #2197): the instance owner's Executor chat folded to one bar under the list; the whole bar opens it.
+/* Tasks (core ticket 2197): the instance owner's Executor chat folded to one bar under the list; the whole bar opens it.
    Design: prototypes/ogm-glass/TasksKit.html `.xc.fold`. Blue is the chat's one accent. */
 .studio-reviews-page[data-executor] {
   padding-bottom: calc(max(14px, var(--safe-b)) + 100px);
