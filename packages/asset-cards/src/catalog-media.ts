@@ -1,10 +1,11 @@
 import type { ResolvedCard } from './types.js';
 
 /** Named media slots; URLs are issued by the catalogue API and never expose disk paths. */
-export type CatalogMediaRole = 'thumb' | 'sheet' | 'waveform' | 'clip' | 'specimen' | 'diorama' | 'loop' | 'source';
+export type CatalogMediaRole =
+  'thumb' | 'sheet' | 'waveform' | 'clip' | 'phone' | 'specimen' | 'diorama' | 'loop' | 'source';
 export type CatalogMedia = Partial<Record<CatalogMediaRole, string>>;
 
-const PREVIEW_ROLES = ['thumb', 'sheet', 'waveform', 'clip', 'specimen', 'diorama', 'loop'] as const;
+const PREVIEW_ROLES = ['thumb', 'sheet', 'waveform', 'clip', 'phone', 'specimen', 'diorama', 'loop'] as const;
 
 /** Construct API references only for media named by a card; absence means no preview is available. */
 export function catalogMedia(card: ResolvedCard, prefix = '/api/catalog'): CatalogMedia {

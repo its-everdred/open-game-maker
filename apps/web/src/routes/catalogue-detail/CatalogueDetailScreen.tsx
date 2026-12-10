@@ -137,7 +137,22 @@ export function CatalogueDetailScreen({
       ),
   );
   let player = image ? <img src={image} alt={item.title} /> : <p>Preview unavailable</p>;
-  if (kind === 'animation' && source && clips.length)
+  const collectionClip = item.cardType === 'collection' ? catalogueMediaUrl(item.previews.clip) : undefined;
+  const phoneClip = item.cardType === 'collection' ? catalogueMediaUrl(item.previews.phone) : undefined;
+  if (collectionClip)
+    player = (
+      <video
+        controls
+        playsInline
+        preload="metadata"
+        poster={catalogueMediaUrl(item.previews.thumb) ?? image}
+        aria-label={`${item.title} preview`}
+      >
+        {phoneClip && <source src={phoneClip} media="(orientation: portrait)" type="video/mp4" />}
+        <source src={collectionClip} type="video/mp4" />
+      </video>
+    );
+  else if (kind === 'animation' && source && clips.length)
     player = (
       <AnimationPreview
         key={item.id}

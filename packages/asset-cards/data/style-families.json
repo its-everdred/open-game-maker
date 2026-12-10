@@ -198,107 +198,15 @@
     },
     "sets": [
       {
-        "id": "leartes-cosmos",
-        "label": "Leartes Cosmos",
-        "vendors": ["leartes"],
+        "id": "realistic-3d-fantasy",
+        "label": "Realistic 3D fantasy",
+        "vendors": ["hivemind", "leartes"],
         "traits": {
           "polycount_band": "measured per model",
-          "texture_style": "textured materials",
+          "texture_style": "detailed textured materials, realistic to stylized",
           "scale": "pack-defined",
           "perspective": "3d",
-          "judgment": "Pack membership does not imply cross-pack compatibility."
-        },
-        "packs": [
-          {
-            "id": "leartes-abandoned-hospital"
-          },
-          {
-            "id": "leartes-abandoned-village"
-          },
-          {
-            "id": "leartes-ancient-greek-pottery-pack"
-          },
-          {
-            "id": "leartes-colonial-convent-church"
-          },
-          {
-            "id": "leartes-crystals-and-crafting"
-          },
-          {
-            "id": "leartes-cyberpunk-apartment"
-          },
-          {
-            "id": "leartes-dwarven-dungeons"
-          },
-          {
-            "id": "leartes-favela"
-          },
-          {
-            "id": "leartes-forgotten-echoes"
-          },
-          {
-            "id": "leartes-gothic-cathedral"
-          },
-          {
-            "id": "leartes-grand-ossuary"
-          },
-          {
-            "id": "leartes-medieval-castle-interior"
-          },
-          {
-            "id": "leartes-medieval-russian-village"
-          },
-          {
-            "id": "leartes-medieval-tavern"
-          },
-          {
-            "id": "leartes-merlins-cave"
-          },
-          {
-            "id": "leartes-minipoly-modern-island-city"
-          },
-          {
-            "id": "leartes-roman-statues-pack-vol2"
-          },
-          {
-            "id": "leartes-sorcerers-hut"
-          },
-          {
-            "id": "leartes-sourwood-trees"
-          },
-          {
-            "id": "leartes-spanish-cottage"
-          },
-          {
-            "id": "leartes-stylized-ancient-athens"
-          },
-          {
-            "id": "leartes-stylized-ancient-ruins"
-          },
-          {
-            "id": "leartes-stylized-eastern-province"
-          },
-          {
-            "id": "leartes-stylized-lost-civilization"
-          },
-          {
-            "id": "leartes-stylized-village"
-          },
-          {
-            "id": "leartes-vintage-room"
-          }
-        ]
-      },
-      {
-        "id": "hivemind-modular",
-        "label": "Hivemind Modular",
-        "vendors": ["hivemind"],
-        "traits": {
-          "polycount_band": "measured per model",
-          "texture_style": "textured materials",
-          "scale": "pack-defined",
-          "perspective": "3d",
-          "judgment": "Pack membership does not imply cross-pack compatibility."
+          "judgment": "Kevin grouped the rendered packs as one visual set (2026-11-28); lighting, palette and era still vary by pack, so a game can take a subset."
         },
         "packs": [
           {
@@ -327,6 +235,112 @@
           },
           {
             "id": "hivemind-temple-of-cthulhu"
+          },
+          {
+            "id": "leartes-abandoned-village"
+          },
+          {
+            "id": "leartes-colonial-convent-church"
+          },
+          {
+            "id": "leartes-dwarven-dungeons"
+          },
+          {
+            "id": "leartes-gothic-cathedral"
+          },
+          {
+            "id": "leartes-medieval-castle-interior"
+          },
+          {
+            "id": "leartes-medieval-russian-village"
+          },
+          {
+            "id": "leartes-merlins-cave"
+          },
+          {
+            "id": "leartes-stylized-ancient-athens"
+          },
+          {
+            "id": "leartes-vintage-room"
+          }
+        ]
+      },
+      {
+        "id": "stylized-nature",
+        "label": "Stylized nature",
+        "vendors": ["leartes"],
+        "traits": {
+          "polycount_band": "measured per model",
+          "texture_style": "stylized textured foliage",
+          "scale": "pack-defined",
+          "perspective": "3d",
+          "judgment": "Kevin kept Sourwood Trees in a style set of its own (2026-11-28)."
+        },
+        "packs": [
+          {
+            "id": "leartes-sourwood-trees"
+          }
+        ]
+      },
+      {
+        "id": "leartes-cosmos",
+        "label": "Leartes Cosmos",
+        "vendors": ["leartes"],
+        "traits": {
+          "polycount_band": "measured per model",
+          "texture_style": "textured materials",
+          "scale": "pack-defined",
+          "perspective": "3d",
+          "judgment": "Pack membership does not imply cross-pack compatibility."
+        },
+        "packs": [
+          {
+            "id": "leartes-abandoned-hospital"
+          },
+          {
+            "id": "leartes-ancient-greek-pottery-pack"
+          },
+          {
+            "id": "leartes-crystals-and-crafting"
+          },
+          {
+            "id": "leartes-cyberpunk-apartment"
+          },
+          {
+            "id": "leartes-favela"
+          },
+          {
+            "id": "leartes-forgotten-echoes"
+          },
+          {
+            "id": "leartes-grand-ossuary"
+          },
+          {
+            "id": "leartes-medieval-tavern"
+          },
+          {
+            "id": "leartes-minipoly-modern-island-city"
+          },
+          {
+            "id": "leartes-roman-statues-pack-vol2"
+          },
+          {
+            "id": "leartes-sorcerers-hut"
+          },
+          {
+            "id": "leartes-spanish-cottage"
+          },
+          {
+            "id": "leartes-stylized-ancient-ruins"
+          },
+          {
+            "id": "leartes-stylized-eastern-province"
+          },
+          {
+            "id": "leartes-stylized-lost-civilization"
+          },
+          {
+            "id": "leartes-stylized-village"
           }
         ]
       }
