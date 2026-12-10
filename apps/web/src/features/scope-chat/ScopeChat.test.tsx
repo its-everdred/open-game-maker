@@ -26,6 +26,7 @@ vi.mock('../../lib/api/session', () => ({ useSession: mocks.session }));
 import { AIUR_CONVERSATION_TAG } from '../aiur/embed';
 import type { AiurComposer as AiurComposerElement } from '@aiur/conversation';
 import { ScopeChat } from './ScopeChat';
+import { Dictation } from '@ogm/voice-client';
 
 const scope: AgreedScope = {
   session_id: 's_1',
@@ -324,6 +325,35 @@ describe('ScopeChat offers', () => {
     expect(send).toHaveBeenCalledWith('A bakery on floating islands', undefined);
   });
 
+  // Kevin on his iPhone (2026-12-10): "remove the mute button, it just says connecting and there is no mic button".
+  // The draft waits on aiur; dictation does not, so the mic is there and dictates before the builder joins.
+  it('shows the mic and no read-aloud toggle on New Game before the builder has joined', async () => {
+    const supported = vi.spyOn(Dictation, 'isSupported').mockReturnValue(true);
+    mocks.session.mockReturnValue({ data: { user: { id: 'u_1' } } });
+    mocks.scopeSession.mockReturnValue({
+      sessionId: undefined,
+      jobId: undefined,
+      scope: undefined,
+      turns: [],
+      status: 'connecting',
+      error: '',
+      send: vi.fn(),
+      addMessage: vi.fn(),
+    });
+
+    const { container } = renderChat('new-draft');
+    const composer = container.querySelector('.talk-chat aiur-composer') as AiurComposerElement;
+    await waitFor(() =>
+      expect(composer.shadowRoot?.querySelector<HTMLButtonElement>('[part="mic"]')?.hidden).toBe(false),
+    );
+    expect(screen.queryByRole('button', { name: /read replies aloud/i })).toBeNull();
+    // Switching to two-way voice before the builder joins says so instead of hiding the switch.
+    const voice = composer.adapters.voice;
+    expect(voice).toBeDefined();
+    await expect(voice!.start({ onEnd: () => {}, initialText: '' })).rejects.toMatchObject({ code: 'starting' });
+    supported.mockRestore();
+  });
+
   // A failure must never take the conversation away (Kevin 2026-12-09: "The builder lost the conversation").
   it('keeps the conversation on screen beside the error and its retry', () => {
     const tryAgain = vi.fn();
@@ -348,17 +378,17 @@ describe('ScopeChat offers', () => {
   });
 });
 
-function renderChat() {
+function renderChat(gameId = 'g_1') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(chat(queryClient));
+  return render(chat(queryClient, gameId));
 }
 
-function chat(queryClient: QueryClient) {
+function chat(queryClient: QueryClient, gameId = 'g_1') {
   return (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <ScopeChat
-          gameId="g_1"
+          gameId={gameId}
           choices={{
             genre: 'Adventure',
             vibe: 'Cozy',

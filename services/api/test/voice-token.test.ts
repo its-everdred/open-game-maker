@@ -298,6 +298,25 @@ describe('POST /api/v1/voice/dictation-token', () => {
       (await request(sibling, { ...target, creator_id: sibling.userId }, '/api/v1/voice/dictation-token')).status,
     ).toBe(403);
   });
+  it('lets a creator dictate on New Game before the draft exists, but never opens a conversation on that target', async () => {
+    // The draft waits on aiur; Kevin's mic must not (#2284: "it just says connecting and there is no mic button").
+    const { request } = await setup();
+    const target = { kind: 'scope', game_id: 'new-draft', session_id: 'new-draft', creator_id: creator.userId };
+
+    const allowed = await request(creator, target, '/api/v1/voice/dictation-token');
+    expect(allowed.status).toBe(200);
+    expect(decode(((await allowed.json()) as { token: string }).token).claims).toMatchObject({
+      scope: 'dictate',
+      target,
+    });
+    expect((await request(creator, target)).status).toBeGreaterThanOrEqual(400);
+    expect(
+      (await request(creator, { ...target, session_id: 'd_not-yours' }, '/api/v1/voice/dictation-token')).status,
+    ).toBeGreaterThanOrEqual(400);
+    expect(
+      (await request(sibling, { ...target, creator_id: creator.userId }, '/api/v1/voice/dictation-token')).status,
+    ).toBe(403);
+  });
   it('mints a target-bound dictation token for a temporary draft scope session', async () => {
     const { request, draftId } = await setup();
     const target = {
