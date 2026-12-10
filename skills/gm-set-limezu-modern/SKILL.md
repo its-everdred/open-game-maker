@@ -19,6 +19,7 @@ Pack doc (measured style, gotchas, learnings; read first, add to it): Open-Games
 | `createSpriteActor4`, `facing4` | four-direction sheet binding over plain state |
 | `composeLayers`, `farmerLayers` | creator-piece composition using verified order |
 | `palette` | card-derived editor prefabs |
+| `scatterProps` | natural dressing as Tiled objects: seeded clusters, denser at boundaries, off avoided cells |
 
 Keep source crops and cell sizes from card metadata; do not infer them at runtime. Preserve the sheet's direction
 order and use a stable previous facing while velocity is zero. Autotile masks describe adjacency only: gameplay

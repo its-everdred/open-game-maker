@@ -46,8 +46,14 @@ it('writes props that TopdownMap reads as objects and collides without touching 
 
 it('rejects a prop without a whole cell size', () => {
   expect(() =>
-    scatterProps(region, [{ asset: 'x', w: 0.5, h: 1 }], 1, { seed: 1, avoid: [], boundaries: [], boundaryDensity: 0 }, {
-      scale: 32,
-    }),
+    scatterProps(
+      region,
+      [{ asset: 'x', w: 0.5, h: 1 }],
+      1,
+      { seed: 1, avoid: [], boundaries: [], boundaryDensity: 0 },
+      {
+        scale: 32,
+      },
+    ),
   ).toThrow(/whole size/);
 });

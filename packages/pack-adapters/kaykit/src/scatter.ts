@@ -48,6 +48,6 @@ export function scatterKit(
     asset: item.piece.asset,
     cell: [cell.x, cell.y],
     z: item.piece.z ?? 0,
-    turns: (((item.turns % 4) + 4) % 4),
+    turns: ((item.turns % 4) + 4) % 4,
   }));
 }

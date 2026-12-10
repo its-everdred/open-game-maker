@@ -13,9 +13,7 @@ describe('scatter', () => {
     const key = ({ cell, item }: { cell: Cell; item: string }) => `${cell.x},${cell.y}:${item}`;
     expect(forward.map(key).sort()).toEqual(backward.map(key).sort());
     expect(forward.length).toBeGreaterThan(0);
-    expect(scatter(grid(12, 12), ['a', 'b', 'c'], 0.4, { ...rules, seed: 10 }).map(key)).not.toEqual(
-      forward.map(key),
-    );
+    expect(scatter(grid(12, 12), ['a', 'b', 'c'], 0.4, { ...rules, seed: 10 }).map(key)).not.toEqual(forward.map(key));
   });
 });
 
@@ -23,17 +21,23 @@ describe('scatterFootprints', () => {
   // A 2x2 prop must never cover a path cell next to its origin, nor overlap another prop: either reads as a bug.
   it('keeps whole footprints off avoided cells and off each other', () => {
     const path = Array.from({ length: 10 }, (_, x) => ({ x, y: 5 }));
-    const placed = scatterFootprints(grid(10, 10), [{ size: 2 }], 1, {
-      seed: 3,
-      avoid: path,
-      boundaries: [],
-      boundaryDensity: 0,
-    }, () => [
-      { x: 0, y: 0 },
-      { x: 1, y: 0 },
-      { x: 0, y: 1 },
-      { x: 1, y: 1 },
-    ]);
+    const placed = scatterFootprints(
+      grid(10, 10),
+      [{ size: 2 }],
+      1,
+      {
+        seed: 3,
+        avoid: path,
+        boundaries: [],
+        boundaryDensity: 0,
+      },
+      () => [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 0, y: 1 },
+        { x: 1, y: 1 },
+      ],
+    );
     const covered = placed.flatMap(({ cell }) => [
       `${cell.x},${cell.y}`,
       `${cell.x + 1},${cell.y}`,

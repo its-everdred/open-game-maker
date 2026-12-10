@@ -24,8 +24,9 @@ approved scenes, not constants.
 - **Spacing plus density.** Natural placement is blue noise (a minimum spacing) modulated by a low-frequency density
   field, never uniform random (reads as static) and never a grid. Sample density with `createNoise` / `fbm` from
   `@gm/sdk/proc` at a scale of roughly 6–12 cells per blob (house), then place with a per-species minimum spacing.
-  When the set's adapter has a scatter assembler, use it for seeded, clustered placement denser near the boundaries;
-  pass paths, entries, doors and every structure cell as avoided cells.
+  Use the set's scatter assembler (SmallScaleInt `scatter`, KayKit `scatterKit`, LimeZu `scatterProps`; any other set:
+  `scatterFootprints` from `@gm/sdk/proc`) for seeded, clustered placement denser near the boundaries; pass paths,
+  entries, doors and every structure cell as avoided cells.
 - **Clusters by size.** Group in odd counts (3, 5, 7) of one large, two or three medium, several small, overlapping
   their footprints slightly; a lone large prop gets small satellites at its base.
 - **Species mix.** In any 5×5-cell window of forest, at least three distinct tree or bush species and no identical

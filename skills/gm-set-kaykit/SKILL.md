@@ -22,6 +22,7 @@ stop and raise it (gm-core, "A pack you cannot reach is a blocker").
 | `createKitPlacer` | `snap` to the card's `grid_m` in 90° steps, footprint, collider suggestion |
 | `kitPiece` | one card's mesh from a packed kit file |
 | `parseKitMap` / `writeKitMap` | the Tiled JSON subset kits are authored in |
+| `scatterKit` | natural dressing: seeded clusters, denser at boundaries, off avoided cells, facings varied |
 | `kitPalette` | card-derived editor prefabs |
 
 Use one scale convention for the whole game. Confirm rig ids before clip reuse; a similar joint list is not proof.
