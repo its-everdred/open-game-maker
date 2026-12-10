@@ -19,7 +19,7 @@ describe('scoped build order', () => {
     );
     await expect(createAiurClient(daemon, fetchImpl).buildOrderFeatures()).resolves.toEqual(['roads']);
     expect(JSON.parse(String(fetchImpl.mock.calls[0]![1]?.body))).toMatchObject({
-      expression: 'feature(op: :show, json: true)',
+      expression: 'Aiur.AgentControlCLI.feature(op: :show, json: true)',
       max_scope: 'read',
     });
   });
