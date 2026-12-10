@@ -66,6 +66,24 @@ test('previews affected saves before rollback', async ({ page }) => {
   await expect.poll(() => api.rollbacks).toEqual([{ releaseId: 'release_200' }]);
 });
 
+// Kevin 2026-11-26 (core #1453): the live release and the one before it stay playable; older ones are history only.
+test('plays the live and kept releases, older ones are history only', async ({ page }, testInfo) => {
+  await installVersioningRoutes(page);
+  await installAuthRoutes(page, { signedIn: true });
+  await page.goto('/g/game/releases?v=main');
+
+  await expect(page.getByRole('article', { name: '2.1.0 release' })).toContainText('Live');
+  await expect(page.getByRole('article', { name: '2.0.0 release' })).toContainText('Kept');
+  await expect(page.getByRole('article', { name: '1.9.0 release' })).toContainText('History only');
+  await expect(page.getByRole('button', { name: 'Play 1.9.0' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Roll back to 1.9.0' })).toHaveCount(0);
+  if (testInfo.project.name === 'phone') await expectTarget(page.getByRole('button', { name: 'Play 2.0.0' }), 44);
+  await page.screenshot({ path: testInfo.outputPath('releases-kept.png'), fullPage: true });
+
+  await page.getByRole('button', { name: 'Play 2.0.0' }).click();
+  await expect(page).toHaveURL(/\/g\/game\?build=build_old$/);
+});
+
 test('resolves the AE3 conflict, previews, and lands with one target lease', async ({ page }, testInfo) => {
   const api = await installVersioningRoutes(page);
   await installAuthRoutes(page, { signedIn: true });
