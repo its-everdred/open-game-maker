@@ -473,7 +473,7 @@ test('review choice and note reach the worker and open its conversation', async 
       );
       await page.goto(`${webOrigin}/all`, { waitUntil: 'domcontentloaded' });
       await page.getByRole('button', { name: 'Menu', exact: true }).click();
-      await page.getByRole('button', { name: /Reviews, 1 open/ }).click();
+      await page.getByRole('button', { name: /Tasks, 1 open/ }).click();
       await page.getByRole('button', { name: /^Which design\?/ }).click();
       await page.getByRole('button', { name: 'Pick A: Blue' }).click();
       await page.getByRole('dialog', { name: 'Pick A: Blue' }).getByRole('textbox').fill('More contrast');
