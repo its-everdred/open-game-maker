@@ -70,7 +70,10 @@ function screensAt(root: string, rev: string, path: string): Record<string, unkn
  */
 export function touchedDesignScreens(root: string, base: string): { game: string; screen: string }[] {
   const diff = (filter: string) =>
-    execFileSync('git', ['diff', '--name-only', `--diff-filter=${filter}`, base, 'HEAD'], { cwd: root, encoding: 'utf8' })
+    execFileSync('git', ['diff', '--name-only', `--diff-filter=${filter}`, base, 'HEAD'], {
+      cwd: root,
+      encoding: 'utf8',
+    })
       .split('\n')
       .filter(Boolean);
   /* #2350: deleting review media under `review/149/select/` says nothing about the select screen; only a deleted
