@@ -692,19 +692,19 @@ visible canvas (for example, `@0.5,0.8`).
 Signed-in game-list media uses the app's API origin, which forwards media to the games host with its existing grant.
 The game frame remains on the separate games origin.
 
-Run `ops/bin/ogm-qa-health-sessions` on the host to provision dedicated QA and player sessions and a family session
-for each released game. It writes the session files with mode `0600` and never prints cookies. Run it once, and again
-after adding a game. The hourly and publish drain then runs it with `--renew`, which only re-signs existing session files
+Run `ops/bin/ogm-qa-health-sessions` on the host to provision a dedicated QA owner session and one session per account
+type: player, maker and admin. Each is a new account made for the check, never an existing one. It writes the session
+files with mode `0600` and never prints cookies. Run it once. The hourly and publish drain then runs it with `--renew`, which only re-signs existing session files
 within a day of their seven-day expiry and never writes a new one; a failed renewal adds one Executor attention
 line. The QA account can read games across families but cannot edit, publish,
-delete, change access or spend; its play-record request is refused so QA does not change play counts. The family session
-is a separate member of the game's family. The health report
+delete, change access or spend; its play-record request is refused so QA does not change play counts. The maker and admin
+legs must not own the game. The health report
 records the role actually used for each leg. A shared `qa-health-owner.env` takes precedence over older per-game
-owner files; per-game family files take precedence over a shared family file. Install the hourly timer with
+owner files. Install the hourly timer with
 `ops/bin/ogm-host-setup.sh`. Deploy runs the matrix; game-publish queues it. Failures append P0 lines to the
 configured Executor attention file and retain a still, console and network log in a unique run directory under
-`assets-local/review/app/game-health/`. Missing player and family sessions leave the check incomplete; missing owner sessions are reported
-as skipped so operators can provision the QA account and restore owner coverage.
+`assets-local/review/app/game-health/`. A missing player session leaves the check incomplete; missing owner, maker and admin sessions are
+reported as skipped until an operator provisions them.
 Set `OGM_QA_ATTENTION` in `qa-hook.env` to the writable Executor attention file, or configure the remembered
 `attention-path` under the QA state directory. Without a writable destination, requests stay pending and cannot
 alert the Executor.
