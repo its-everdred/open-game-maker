@@ -33,7 +33,7 @@ and the clip stay host-local: Leartes is NoAI, so only the engine and the export
 
 ## Numbers
 
-Three runs per row at CPU 1×, medians. "Drawn" is what three.js reported for the tour view.
+Three runs per row at CPU 1×, medians (the 4K PNG row ran once). "Drawn" is what three.js reported for the tour view; "First frame" is from page start on localhost.
 
 | Variant | Download | GPU textures | Triangles in scene | Drawn | Draw calls | GPU ms p50 | First frame |
 |---|---|---|---|---|---|---|---|
