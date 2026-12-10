@@ -3915,7 +3915,7 @@
                                     "label",
                                     "behavior"
                                   ],
-                                  "additionalProperties": false
+                                  "additionalProperties": {}
                                 }
                               }
                             },
@@ -3923,7 +3923,7 @@
                               "layout",
                               "buttons"
                             ],
-                            "additionalProperties": false
+                            "additionalProperties": {}
                           }
                         },
                         "icons": {

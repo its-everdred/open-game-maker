@@ -23,9 +23,10 @@ import type {
   SaveData,
   TargetRef,
 } from '@ogm/contracts/browser';
-import { hostToGameSchema, SDK_PROTOCOL } from '@ogm/contracts/browser';
+import { hostToGameSchema, SDK_PROTOCOL, unknownControlKeys } from '@ogm/contracts/browser';
 
 import { ctx as appAudio, master, node, ramp, getVolume, isMuted, onChange } from '../../lib/sound/context';
+import { breadcrumb } from '../telemetry/telemetry';
 
 type FrameLike = Pick<GameFrame, 'dispose' | 'on' | 'send' | 'setMode' | 'setSettings' | 'restoreSave'> & {
   iframe?: HTMLIFrameElement;
@@ -353,6 +354,12 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       readyTimeoutMs: 30_000,
       onReady: (manifest, marks, startupHold) => {
         if (current.bridgeState === 'error') return;
+        /* A game built on a newer core than this app: it plays with today's controls; the note rides with any crash. */
+        const ignored = unknownControlKeys(manifest.inputs.controls);
+        if (ignored.length > 0) {
+          console.warn(`game manifest: ignored control keys this app does not know: ${ignored.join(', ')}`);
+          breadcrumb(`manifest ignored control keys ${ignored.join(',')}`);
+        }
         // The games host forwards the existing game-ready event for legacy builds; new SDKs also send load.frame.
         expectsFirstFrame = true;
         frame.send('design.apply', { rev: options.design.rev, doc: options.design.doc, patches: [] });
