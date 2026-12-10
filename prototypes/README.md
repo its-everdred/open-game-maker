@@ -21,3 +21,7 @@ The title-city prototype proved the castle-town look and its mobile loading pipe
 ## Capture tools
 
 The prototype-only capture scripts are superseded by OGM-090's `@ogm/gm-verify` commands: `gm run`, `gm shot`, and `gm perf`. The copies under `apps/web/title-town/tools` remain only for maintaining the town.
+
+## `neo-tokyo-mobile-spike` (spike, #1372)
+
+Export, viewer and measurement scripts for one Neo Tokyo street block on a phone profile. Findings: [`docs/research/neo-tokyo-mobile-spike.md`](../docs/research/neo-tokyo-mobile-spike.md). The pack and its exports stay host-local.
