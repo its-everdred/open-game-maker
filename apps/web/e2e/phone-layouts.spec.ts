@@ -128,7 +128,7 @@ for (const [device, viewport] of Object.entries(landscapes)) {
 
     // With the game closed the menu and its decisions are back.
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
-    await page.getByRole('button', { name: 'Reviews, 3 open' }).click();
+    await page.getByRole('button', { name: 'Tasks, 3 open' }).click();
     await expect(page.getByRole('button', { name: /^Which character voices/ })).toBeVisible();
   });
 }

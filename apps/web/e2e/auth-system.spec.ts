@@ -149,28 +149,35 @@ for (const viewport of [
       expect(system.reviewLog()).toContain('creator_commands');
     });
 
-    test.describe('member invitation', () => {
+    test.describe('play invitation', () => {
       // eslint-disable-next-line no-restricted-properties -- local test server port.
       test.use({ baseURL: `http://localhost:${process.env.OGM_WEB_E2E_PORT ?? '23170'}` });
-      test('a member signs in through a slow cached invite page and reopens it', async ({ page, system, browser }) => {
+      test('an invitee signs in through a slow cached invite page and reopens it', async ({
+        page,
+        system,
+        browser,
+      }) => {
         test.setTimeout(600_000);
         await signIn(page, system);
         system.seedChat();
         system.makeAdmin('player@example.test');
+        // seedChat's private game.
+        const game = { gameId: 'g_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e01' };
         const sent = system.outbox().length;
         const created = await page.evaluate(
-          async () =>
+          async (gameId) =>
             (
               await fetch('/api/v1/invites', {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ kind: 'member', email: 'peer@example.test', capability: 'player' }),
+                body: JSON.stringify({ kind: 'play', email: 'peer@example.test', gameId }),
               })
             ).status,
+          game.gameId,
         );
         expect(created).toBe(201);
         const invitation = system.outbox()[sent]?.text.match(/https?:\/\/\S+/)?.[0];
-        if (!invitation) throw new Error('missing member invitation');
+        if (!invitation) throw new Error('missing play invitation');
         const invitePath = new URL(invitation).pathname;
         const shellUrl = new URL(`/api/v1/web-shell${invitePath}`, system.origin);
         const originalFetch = globalThis.fetch;
@@ -236,14 +243,14 @@ for (const viewport of [
             history.pushState(null, '', path);
             dispatchEvent(new PopStateEvent('popstate'));
           }, invitePath);
-          await expect(peer).not.toHaveURL(/\/join\//, { timeout: 120_000 });
+          await expect(peer).toHaveURL(new RegExp(`/g/${game.gameId}`), { timeout: 120_000 });
           await expect(peer.getByText('Link expired or already used')).toHaveCount(0);
         } finally {
           await context.close();
         }
       });
 
-      test('a member recovers from a failed join page and reopens the invitation', async ({
+      test('an invitee recovers from a failed join page and reopens the invitation', async ({
         page,
         system,
         browser,
@@ -252,20 +259,23 @@ for (const viewport of [
         await signIn(page, system);
         system.seedChat();
         system.makeAdmin('player@example.test');
+        // seedChat's private game.
+        const game = { gameId: 'g_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e01' };
         const sent = system.outbox().length;
         const status = await page.evaluate(
-          async () =>
+          async (gameId) =>
             (
               await fetch('/api/v1/invites', {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ kind: 'member', email: 'peer@example.test', capability: 'player' }),
+                body: JSON.stringify({ kind: 'play', email: 'peer@example.test', gameId }),
               })
             ).status,
+          game.gameId,
         );
         expect(status).toBe(201);
         const inviteUrl = system.outbox()[sent]?.text.match(/https?:\/\/\S+/)?.[0];
-        if (!inviteUrl) throw new Error('missing member invitation');
+        if (!inviteUrl) throw new Error('missing play invitation');
         const invitePath = new URL(inviteUrl).pathname;
         const shellUrl = new URL(`/api/v1/web-shell${invitePath}`, system.origin);
         const originalFetch = globalThis.fetch;
@@ -317,7 +327,7 @@ for (const viewport of [
               automaticPresenceSimulation: true,
             },
           });
-          // Model a join page that could not load; independent email sign-in must recover membership.
+          // Model a join page that could not load; the open invitation still lets the invitee sign in by email.
           await peer.route('**/join/*', (route) => route.fulfill({ status: 503, body: 'Application unavailable' }), {
             times: 1,
           });
@@ -333,15 +343,14 @@ for (const viewport of [
           await peer.getByRole('button', { name: 'Add a passkey' }).tap();
           await expect(peer).not.toHaveURL(/\/signin/, { timeout: 120_000 });
           await completeNameSetup(peer);
-          const me = await peer.evaluate(() => fetch('/api/v1/me').then((response) => response.json()));
-          expect(me.family).toBeTruthy();
+          // Signing in does not accept the invitation: access is per game and comes from the link (core#2270).
           const games = await peer.evaluate(() => fetch('/api/v1/games').then((response) => response.json()));
-          expect(JSON.stringify(games)).toContain('Test game');
+          expect(JSON.stringify(games)).not.toContain(game.gameId);
           await peer.evaluate((path) => {
             history.pushState(null, '', path);
             dispatchEvent(new PopStateEvent('popstate'));
           }, invitePath);
-          await expect(peer).not.toHaveURL(/\/join\//, { timeout: 120_000 });
+          await expect(peer).toHaveURL(new RegExp(`/g/${game.gameId}`), { timeout: 120_000 });
           await expect(peer.getByText('Link expired or already used')).toHaveCount(0);
         } finally {
           await context.close();
@@ -375,7 +384,8 @@ for (const viewport of [
           }
         });
         await signIn(peer, system, 'peer@example.test');
-        system.addPeerToFamily();
+        // A private game's room admits only accounts given access to the game (core#2270).
+        system.givePeerPlayAccess(game.gameId);
         const created = await page.evaluate(async ({ gameId, branchId, buildId }) => {
           const response = await fetch(`/api/v1/games/${gameId}/rooms`, {
             method: 'POST',
@@ -462,11 +472,10 @@ for (const viewport of [
       system.seedChat();
       system.exhaustWeeklyJobs();
       await page.goto('/settings', { waitUntil: 'domcontentloaded' });
-      await page.getByRole('region', { name: 'Resources' }).getByRole('link').tap();
-      await expect(page.getByRole('heading', { name: /Minerals and Gas:/ })).toBeVisible();
-      await expect(page.getByText('Interim edit limit', { exact: true })).toBeVisible();
-      await expect(page.getByText(/0 of 0 left.*resets/)).toHaveCount(2);
-      await expect(page.getByText('Actual paid API spend: Unknown')).toBeVisible();
+      await page.getByRole('link', { name: /^Resources/ }).tap();
+      await expect(page.getByRole('region', { name: 'Minerals' })).toBeVisible();
+      await expect(page.getByText(/^Edits/)).toBeVisible();
+      await expect(page.getByText('0 / 0')).toHaveCount(2);
       const refusal = await page.evaluate(async () => {
         const response = await fetch('/api/v1/jobs', {
           method: 'POST',
@@ -641,8 +650,7 @@ for (const viewport of [
           }
         });
         await signIn(peer, system, 'peer@example.test');
-        system.addPeerToFamily();
-        system.publishForFamily();
+        system.publishListed();
         system.configureRooms(`http://127.0.0.1:${address.port}`, INTERNAL_SECRET, GRANT_SECRET);
         const created = await page.evaluate(async ({ gameId, branchId, buildId }) => {
           const response = await fetch(`/api/v1/games/${gameId}/rooms`, {

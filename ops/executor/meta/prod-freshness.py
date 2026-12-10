@@ -2,14 +2,15 @@
 """Hourly retro check: is every Open-Games game's merged work actually live?
 
 For each game, compares the newest commit on origin main touching games/<slug>/ with the newest successful
-publish recorded in the Executor's og-merge/og-publish logs, and counts failed publishes since that success.
+publish in the publish ledger (one JSON line per og-publish.sh attempt, core #1593), and counts failed publishes
+since that success. The ledger's own times count, never log file dates: a later append to a log moved them.
 Prints one line per game; a game whose main is ahead of its last good publish for more than an hour, or with
 2+ failed publishes since, is a P0 (Kevin 2026-11-21: Dusk Helm sat unpublished for a day; the retro must find
 AND fix it).  Exit 1 when any game is stale.
 """
-import glob, os, re, subprocess, sys, time
+import json, os, re, subprocess, sys, time
 
-EXEC = os.path.expanduser('~/.aiur/repo/its-everdred/open-game-maker-2000/executor')
+LEDGER = os.environ.get('OGM_PUBLISH_LEDGER') or os.path.expanduser('~/.local/state/ogm/publishes.ndjson')
 OG = os.path.expanduser('~/games/open-games')
 # Own ref, not the fetch-head file: og-local-ci fetches PR heads into the same checkout without a lock (#1590).
 MAIN_REF = 'refs/remotes/prod-freshness/main'
@@ -32,14 +33,18 @@ def main():
     games = sorted(p.split('/')[1] for p in tree if re.fullmatch(r'games/[^/]+/package\.json', p))
     if not games:
         sys.exit('P0 prod-freshness: no games found on open-games main')
-    # (mtime, slug, ok) for every publish result line in the logs
+    # (ended, slug, ok) for every ledger line: {"slug","sha","started","ended","exit","build_id"}, times in epoch seconds
     results = []
-    for f in glob.glob(EXEC + '/og-merge-*.log') + glob.glob(EXEC + '/og-publish*.log'):
-        mt = os.path.getmtime(f)
-        for line in open(f, errors='ignore'):
-            m = re.match(r'exit=(\d+) og-publish (\S+)', line.strip())
-            if m:
-                results.append((mt, m.group(2), m.group(1) == '0'))
+    try:
+        with open(LEDGER, errors='ignore') as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                    results.append((float(e['ended']), str(e['slug']), int(e['exit']) == 0))
+                except (ValueError, KeyError, TypeError):
+                    continue   # a torn or hand-edited line must not hide the rest
+    except FileNotFoundError:
+        pass   # no ledger yet: every game reads "never", which is P0 once main is an hour old
     results.sort()
     stale = 0
     now = time.time()

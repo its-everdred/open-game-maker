@@ -83,7 +83,7 @@ export async function openClosedTicket(page: Page, title: string, timeout = 20_0
 }
 
 /**
- * Open Reviews from the menu and select an item. The app's PR-CI spec
+ * Open Tasks (the reviews list) from the menu and select an item. The app's PR-CI spec
  * (apps/web/e2e/studio-menu.spec.ts) opens the deck through this same step, so a change to the path fails CI before it
  * reaches the prod E2E (#891).
  */
@@ -91,7 +91,7 @@ export async function openClosedTicket(page: Page, title: string, timeout = 20_0
 export async function openReviewItem(page: Page, title: string, timeout = 20_000): Promise<Locator> {
   await reviewStep(`select review row ${title}`, () =>
     page
-      .getByRole('dialog', { name: 'Reviews' })
+      .getByRole('dialog', { name: 'Tasks' })
       .locator('.game-menu-rev')
       .filter({ has: page.getByText(title, { exact: true }) })
       .click({ timeout }),
@@ -118,7 +118,7 @@ export async function openReviewDeck(
     );
     await page.getByRole('button', { name: 'Close activity' }).click({ timeout });
   }
-  const group = page.getByRole('dialog', { name: 'Reviews' });
+  const group = page.getByRole('dialog', { name: 'Tasks' });
   if (!(await group.isVisible())) {
     const menu = page.locator('button[aria-label="Menu"]');
     await reviewStep('wait for Menu button', () =>
@@ -126,7 +126,7 @@ export async function openReviewDeck(
     );
     if ((await menu.getAttribute('aria-expanded')) !== 'true')
       await menu.click({ timeout: Math.max(timeout, SLOW_HOST_ACTION_TIMEOUT_MS) });
-    await reviewStep('open Reviews', () => page.getByRole('button', { name: /^Reviews, \d+ open/ }).click({ timeout }));
+    await reviewStep('open Tasks', () => page.getByRole('button', { name: /^Tasks, \d+ open/ }).click({ timeout }));
   }
   const items = group.locator('.game-menu-rev');
   if (expected) {

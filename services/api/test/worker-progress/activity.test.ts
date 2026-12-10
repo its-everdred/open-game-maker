@@ -32,7 +32,6 @@ it('includes scoped queued tickets in the activity feed without changing the wor
     {
       kind: 'user',
       userId: 'u_qa_player',
-      familyId: ids.family,
       platformRole: 'qa',
       capability: 'player',
       email: 'qa@example.test',

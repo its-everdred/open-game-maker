@@ -30,7 +30,6 @@ it('reads repeated kind, pack and style parameters as any-of filters', async () 
         userId: 'u_multi',
         email: 'multi@example.test',
         displayName: 'Multi',
-        familyId: null,
         platformRole: 'none',
         capability: 'creator',
       },
@@ -53,6 +52,12 @@ it('reads repeated kind, pack and style parameters as any-of filters', async () 
     const bad = await app.request('/api/catalog/assets?kind=model&kind=nope', { headers: asUser('u_multi') });
     expect(bad.status).toBe(400);
     expect(await bad.json()).toEqual({ error: 'invalid_kind' });
+    // #1549: the Tabletop assets filter narrows to curated packs; the fixture pack has no use tag.
+    expect(models.facets).toHaveProperty('tag');
+    expect((await ids('kind=model&tag=use:tabletop')).ids).toEqual([]);
+    const badTag = await app.request('/api/catalog/assets?tag=use:nope', { headers: asUser('u_multi') });
+    expect(badTag.status).toBe(400);
+    expect(await badTag.json()).toEqual({ error: 'invalid_tag' });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -34,18 +34,16 @@ describe('analytics retention', () => {
     const deps = makeDeps();
     const insert = deps.sqlite.prepare(
       `INSERT INTO activity_events
-        (id, ts, received_at, family_id, game_id, job_id, actor, activity, boundary, source, meta_json,
+        (id, ts, received_at, game_id, job_id, actor, activity, boundary, source, meta_json,
          principal_kind, principal_id)
-       VALUES (?, ?, ?, ?, ?, ?, 'agent', 'playtesting', 'point', 'skill', '{}', 'job', ?)`,
+       VALUES (?, ?, ?, ?, ?, 'agent', 'playtesting', 'point', 'skill', '{}', 'job', ?)`,
     );
-    const familyId = 'f_00000000-0000-4000-8000-000000000001';
     const gameId = 'g_00000000-0000-4000-8000-000000000001';
     const jobId = 'j_00000000-0000-4000-8000-000000000001';
     insert.run(
       'i_00000000-0000-4000-8000-000000000001',
       '2026-07-01T00:00:00.000Z',
       '2026-07-01T00:00:00.000Z',
-      familyId,
       gameId,
       jobId,
       jobId,
@@ -54,7 +52,6 @@ describe('analytics retention', () => {
       'i_00000000-0000-4000-8000-000000000002',
       '2026-10-01T00:00:00.000Z',
       '2026-10-01T00:00:00.000Z',
-      familyId,
       gameId,
       jobId,
       jobId,

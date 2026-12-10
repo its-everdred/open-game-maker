@@ -13,7 +13,6 @@ import { asUser, installUsers, makeApp, makeDeps } from '../helpers.js';
 // without an aiur credential.
 
 const ids = {
-  family: 'f_87300000-0000-4000-8000-000000000001',
   user: 'u_87300000-0000-4000-8000-000000000001',
   outsider: 'u_87300000-0000-4000-8000-000000000002',
   game: 'g_87300000-0000-4000-8000-000000000001',
@@ -59,16 +58,10 @@ const detail = (identifier: string): TicketDetail => ({
 
 async function setup(read: (id: string) => Promise<TicketDetail>) {
   const deps = makeDeps();
-  deps.db.insert(schema.families).values({ id: ids.family, name: 'F', ownerUserId: ids.user, createdAt: AT }).run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({ familyId: ids.family, userId: ids.user, role: 'owner', capability: 'creator', joinedAt: AT })
-    .run();
   deps.db
     .insert(schema.games)
     .values({
       id: ids.game,
-      familyId: ids.family,
       ownerId: ids.user,
       title: 'Blobs',
       slug: 'blobs',
@@ -83,7 +76,6 @@ async function setup(read: (id: string) => Promise<TicketDetail>) {
     {
       kind: 'user',
       userId: ids.user,
-      familyId: ids.family,
       platformRole: 'none',
       capability: 'creator',
       email: 'a@example.test',
@@ -91,7 +83,6 @@ async function setup(read: (id: string) => Promise<TicketDetail>) {
     {
       kind: 'user',
       userId: ids.outsider,
-      familyId: 'f_87300000-0000-4000-8000-000000000002',
       platformRole: 'none',
       capability: 'creator',
       email: 'b@example.test',

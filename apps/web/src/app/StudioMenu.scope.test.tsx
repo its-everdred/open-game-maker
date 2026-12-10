@@ -94,6 +94,7 @@ vi.mock('../features/executor-thread/thread', () => ({
   openThread: vi.fn(),
   useThreadAccess: () => false,
   useThreadPolling: vi.fn(),
+  useNewestThreadText: () => undefined,
   useUnreadReplies: () => 0,
 }));
 vi.mock('../lib/sound', () => ({
@@ -130,7 +131,7 @@ function openBuilds(path: string) {
   const badge = menu.querySelector('.studio-menu-badge')?.textContent;
   fireEvent.click(menu);
   expect(document.getElementById(menu.getAttribute('aria-controls')!)).toHaveAttribute('role', 'dialog');
-  const needsYou = screen.getByRole('region', { name: 'Reviews' });
+  const needsYou = screen.getByRole('region', { name: 'Tasks' });
   fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
   return { badge, needsYou, panel: screen.getByRole('region', { name: 'Activity' }) };
 }
@@ -158,9 +159,9 @@ it("shows only the edited game's work, reviews and badge in its editor", () => {
   const { badge, dialog } = openEditor('/g/g_helm?mode=edit');
   // The menu's own Sound control is the only one: More must not carry a second (#2155).
   expect(within(dialog).queryByRole('button', { name: /^(Mute|Unmute)$/, hidden: true })).toBeNull();
-  const review = within(dialog).getByRole('region', { name: 'Reviews' });
-  fireEvent.click(within(review).getByRole('button', { name: /Reviews/ }));
-  const list = screen.getByRole('dialog', { name: 'Reviews' });
+  const review = within(dialog).getByRole('region', { name: 'Tasks' });
+  fireEvent.click(within(review).getByRole('button', { name: /Tasks/ }));
+  const list = screen.getByRole('dialog', { name: 'Tasks' });
   fireEvent.pointerDown(list);
   expect(list).toBeVisible();
   expect(within(list).getByText('Helm sky')).toBeTruthy();
@@ -177,8 +178,8 @@ it("shows only the edited game's work, reviews and badge in its editor", () => {
 it('keeps every game and the core in the app-wide view', () => {
   const { panel, needsYou, badge } = openBuilds('/all');
   expect(badge).toBe('3');
-  fireEvent.click(within(needsYou).getByRole('button', { name: /Reviews/ }));
-  const list = screen.getByRole('dialog', { name: 'Reviews' });
+  fireEvent.click(within(needsYou).getByRole('button', { name: /Tasks/ }));
+  const list = screen.getByRole('dialog', { name: 'Tasks' });
   expect(within(list).getByText('Helm sky')).toBeTruthy();
   expect(within(list).getByText('Blobs colours')).toBeTruthy();
   expect(within(list).getByText('Review the published blobs build')).toBeTruthy();
@@ -201,7 +202,7 @@ it('does not expose creator reviews or activity in a showcase', () => {
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-  expect(screen.queryByRole('region', { name: 'Reviews' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Tasks' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Activity' })).toBeNull();
 });
 
@@ -209,8 +210,8 @@ it('includes waiting tickets when their review media has not arrived', () => {
   workerState.waiting = true;
   const { needsYou, badge } = openBuilds('/all');
   expect(badge).toBe('5');
-  fireEvent.click(within(needsYou).getByRole('button', { name: /Reviews, 5 open/ }));
-  const list = screen.getByRole('dialog', { name: 'Reviews' });
+  fireEvent.click(within(needsYou).getByRole('button', { name: /Tasks, 5 open/ }));
+  const list = screen.getByRole('dialog', { name: 'Tasks' });
   expect(within(list).getByText('g_helm build')).toBeVisible();
   expect(within(list).getByText('g_blobs build')).toBeVisible();
 });
@@ -219,9 +220,9 @@ it('includes waiting tickets when their review media has not arrived', () => {
 it('keeps what loaded in the editor menu when a source failed', () => {
   workerState.error = true;
   const { dialog } = openEditor('/g/g_helm?mode=edit');
-  const review = within(dialog).getByRole('region', { name: 'Reviews' });
-  fireEvent.click(within(review).getByRole('button', { name: /Reviews/ }));
-  expect(within(screen.getByRole('dialog', { name: 'Reviews' })).getByText('Helm sky')).toBeTruthy();
+  const review = within(dialog).getByRole('region', { name: 'Tasks' });
+  fireEvent.click(within(review).getByRole('button', { name: /Tasks/ }));
+  expect(within(screen.getByRole('dialog', { name: 'Tasks' })).getByText('Helm sky')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /^Activity/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Build history' }));
   expect(within(screen.getByRole('region', { name: 'Activity' })).getByText('g_helm build')).toBeTruthy();

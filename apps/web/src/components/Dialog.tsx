@@ -33,6 +33,8 @@ export function Dialog({
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault();
+      // Portals bubble through React: Escape must not also close whatever opened this dialog.
+      event.stopPropagation();
       onClose();
       return;
     }

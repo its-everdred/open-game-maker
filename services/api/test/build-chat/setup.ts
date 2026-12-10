@@ -8,34 +8,29 @@ import { makeApp, makeDeps } from '../helpers.js';
 export const FIXTURES = new URL('./fixtures/', import.meta.url);
 export const JOB_ID = 'j_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f';
 export const OTHER_JOB_ID = 'j_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e70';
-const FAMILY = 'f_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e02';
 
 export const users = {
   owner: {
     kind: 'user',
     userId: 'u_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e03',
-    familyId: FAMILY,
     platformRole: 'none',
     capability: 'creator',
   },
   sibling: {
     kind: 'user',
     userId: 'u_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e04',
-    familyId: FAMILY,
     platformRole: 'none',
     capability: 'creator',
   },
   player: {
     kind: 'user',
     userId: 'u_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e05',
-    familyId: FAMILY,
     platformRole: 'none',
     capability: 'player',
   },
   maintainer: {
     kind: 'user',
     userId: 'u_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e06',
-    familyId: FAMILY,
     platformRole: 'maintainer',
     capability: 'creator',
   },
@@ -45,7 +40,6 @@ export function chatJob(overrides: Partial<ChatJob> = {}): ChatJob {
   return {
     jobId: JOB_ID,
     gameId: 'g_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e01',
-    familyId: FAMILY,
     ownerId: users.owner.userId,
     kind: 'feature',
     state: 'running',
@@ -74,24 +68,9 @@ export function makeChatDeps(jobs = jobTable(chatJob()), client?: FakeAiur, seed
   const now = '2026-11-01T00:00:00.000Z';
   if (seedGame) {
     deps.db
-      .insert(schema.families)
-      .values({ id: FAMILY, name: 'Family', ownerUserId: users.owner.userId, createdAt: now })
-      .run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({
-        familyId: FAMILY,
-        userId: users.owner.userId,
-        role: 'owner',
-        capability: 'creator',
-        joinedAt: now,
-      })
-      .run();
-    deps.db
       .insert(schema.games)
       .values({
         id: chatJob().gameId,
-        familyId: FAMILY,
         ownerId: users.owner.userId,
         title: 'Game',
         visibility: 'private',

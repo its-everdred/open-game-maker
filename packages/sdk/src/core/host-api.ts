@@ -21,6 +21,7 @@ export class SdkHostApi implements HostApi {
   private backLabel: string | undefined;
   private readonly inputListeners = new Map<string, Set<(value: ActionValue) => void>>();
   private readonly settingsListeners = new Set<(settings: PlayerSettings) => void>();
+  private currentSettings: PlayerSettings | undefined;
   private readonly viewportListeners = new Set<(viewport: Viewport) => void>();
   // Checkpoints delegate to the save machine so it can persist before transport.
   private saveHandler: (() => void) | undefined;
@@ -88,8 +89,10 @@ export class SdkHostApi implements HostApi {
   };
 
   readonly settings: HostApi['settings'] = {
+    // The host sends settings once, right after ready; a game that subscribes later (after loading its assets) still gets them.
     onChange: (callback) => {
       this.settingsListeners.add(callback);
+      if (this.currentSettings) callback(this.currentSettings);
       return () => this.settingsListeners.delete(callback);
     },
   };
@@ -141,6 +144,32 @@ export class SdkHostApi implements HostApi {
     this.send('host.pause', {});
   }
 
+  private runOptionsAnswer: ((play: boolean) => void) | undefined;
+
+  runOptions(options: { title: string; options: readonly string[] }): Promise<boolean> {
+    const { title, options: ids } = options;
+    /* The bridge drops a request outside its schema, which would hold the run forever: answer false instead. */
+    const valid =
+      title.length >= 1 &&
+      title.length <= 80 &&
+      ids.length >= 1 &&
+      ids.length <= 8 &&
+      ids.every((id) => id.length >= 1 && id.length <= 64);
+    if (!valid || !this.capabilities.has('host.runOptions')) return Promise.resolve(false);
+    /* A second request replaces the first sheet; the first caller hears that its run did not start. */
+    this.runOptionsAnswer?.(false);
+    return new Promise((resolve) => {
+      this.runOptionsAnswer = resolve;
+      this.send('host.runOptions', { title, options: [...ids] });
+    });
+  }
+
+  closeRunOptions(play: boolean): void {
+    const answer = this.runOptionsAnswer;
+    this.runOptionsAnswer = undefined;
+    answer?.(play);
+  }
+
   registeredHooks(): GmTestHooks | undefined {
     return this.hooks;
   }
@@ -171,6 +200,7 @@ export class SdkHostApi implements HostApi {
   }
 
   updateSettings(settings: PlayerSettings): void {
+    this.currentSettings = settings;
     for (const listener of this.settingsListeners) listener(settings);
   }
 }

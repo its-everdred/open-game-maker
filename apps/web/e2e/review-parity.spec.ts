@@ -567,7 +567,6 @@ async function install(page: Page): Promise<Api> {
     if (path === `/api/v1/games/${gameId}`)
       return json(route, {
         id: gameId,
-        familyId: 'family-1',
         ownerId: 'u1',
         title: 'Moon Vault',
         visibility: 'private',
@@ -585,7 +584,6 @@ async function install(page: Page): Promise<Api> {
         games: [
           {
             id: gameId,
-            familyId: 'family-1',
             ownerId: 'u1',
             title: 'Moon Vault',
             repo: null,

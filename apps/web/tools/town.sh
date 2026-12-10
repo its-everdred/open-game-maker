@@ -52,6 +52,26 @@ for i in "${!EDITOR_FILES[@]}"; do
     rm -f "$target"
   fi
 done
+# Editor action sounds (#1732, features/editor/sfx.ts): Kevin's picks from the review page (2026-12-09); Humble packs are
+# private-use only, so a public build has none and the editor stays silent.
+mkdir -p "$A/sfx"
+SFX_ACTIONS=(drop pickup delete setting confirm undo)
+SFX_SOURCES=(
+  "$K/humble-audio-card-and-board-games-sfx-and-music/v1/extracted/AUDIO/SFX/In-game SFX/Tile Place/Tile_Place_on_Cardboard_Box/SFX_TABLETOPGAME_Tile_Place_onCardboardBox_001.wav"
+  "$K/humble-audio-card-and-board-games-sfx-and-music/v1/extracted/AUDIO/SFX/In-game SFX/Rummikub/Rummikub_Tile_Pull_From_Rack/SFX_TABLETOPGAME_Tile_Rummikub_Pull_fromRack_001.wav"
+  "$K/humble-audio-industrial-sound-effects-bundle/v1/extracted/Wood/Small Wooden Clutter Drop 1.wav"
+  "$K/humble-audio-industrial-sound-effects-bundle/v1/extracted/Buttons & Switches/Plastic Switch 1.wav"
+  "$K/humble-audio-pixel-game-sounds/v1/extracted/Wave/96kHz-24bit/03_Short_Tonal_Sfx/Grp16_HighKey_Bell_Coin_10_Retro_8_Bit_Chiptune.wav"
+  "$K/humble-audio-mobile-game-audio-ui-sounds-pack/v1/extracted/Wave/44_1kHz-24bit/Vinyl Scratch (1), UI SFX, MGUSP1.wav"
+)
+for i in "${!SFX_ACTIONS[@]}"; do
+  target="$A/sfx/editor-${SFX_ACTIONS[$i]}.mp3"
+  if [[ "$PUBLIC" == 0 && -f "${SFX_SOURCES[$i]}" ]]; then
+    ffmpeg -loglevel error -y -i "${SFX_SOURCES[$i]}" -af loudnorm=I=-16:TP=-2 -ar 44100 -codec:a libmp3lame -q:a 4 "$target"
+  else
+    rm -f "$target"
+  fi
+done
 "$PY" -I -c "import sys; from PIL import Image; im = Image.open(sys.argv[1]); im.thumbnail((1400, 1400)); im.save(sys.argv[2], quality=88)" \
   "$ROOT/prototypes/ui-v0/site/assets/img/logo.png" "$A/logo.webp"
 

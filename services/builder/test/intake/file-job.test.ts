@@ -21,13 +21,9 @@ function plan(twoTickets = false) {
 }
 
 function seed(db: Db, twoTickets = false, kind: 'feature' | 'scope' = 'feature') {
-  db.insert(schema.families)
-    .values({ id: 'f_1', name: 'Family', ownerUserId: 'u_1', createdAt: NOW.toISOString() })
-    .run();
   db.insert(schema.games)
     .values({
       id: 'g_1',
-      familyId: 'f_1',
       ownerId: 'u_1',
       title: 'Game',
       // The game's slug keys its daemon and prefixes its lifecycle labels.
@@ -45,7 +41,6 @@ function seed(db: Db, twoTickets = false, kind: 'feature' | 'scope' = 'feature')
       id: 'j_1',
       gameId: 'g_1',
       branchId: 'main',
-      familyId: 'f_1',
       creatorId: 'u_1',
       kind,
       complexity: kind === 'scope' ? 1 : 3,

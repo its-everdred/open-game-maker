@@ -13,7 +13,6 @@ it('recognizes an allow-list admin under the maintainer role and revokes access 
   const principal = {
     kind: 'user' as const,
     userId: 'maintainer',
-    familyId: 'other',
     platformRole: 'maintainer' as const,
     capability: 'creator' as const,
   };

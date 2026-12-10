@@ -2,9 +2,50 @@ import { AssetsLockSchema, StrictDesignDocSchema, gameSourcePath, type DesignDoc
 import { sceneryFromDesign } from '@gm/sdk/scenery';
 import { DESIGN_DIR_NON_DOCS } from '@gm/sdk/vite';
 import type { GameRepository, GitHubRequest } from '../types.js';
-import { readGameFolder } from './game-folder.js';
+import { readGameFolder, type FolderEntry } from './game-folder.js';
 
 const nonDocs = new Set(DESIGN_DIR_NON_DOCS);
+const VITE_CONFIG = /^vite\.config\.[cm]?[jt]s$/u;
+/* The form every game's vite config passes to gmBuildArtifacts: `designDir: fileURLToPath(new URL('./design/', …))`. */
+const DESIGN_DIR = /designDir:\s*fileURLToPath\(\s*new URL\(\s*['"]\.\/([A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)\/?['"]/gu;
+
+/* Key order is not content: the built artifact orders keys its own way, and rewriting an unchanged file churned all
+ * 676 lines of Blobs' level.json into a fold commit that reviewers read as an older copy (58c7f00a, og#1641). */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    item && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : item,
+  );
+}
+
+async function readBlob(request: GitHubRequest, repository: GameRepository, entry: FolderEntry, what: string) {
+  if (entry.type !== 'blob' || entry.mode !== '100644') throw new Error(`invalid ${what}: ${entry.path}`);
+  const blob = await request<{ content: string; encoding: string }>('GET /repos/{owner}/{repo}/git/blobs/{file_sha}', {
+    ...repository,
+    repo: repository.name,
+    file_sha: entry.sha,
+  });
+  if (blob.data.encoding !== 'base64') throw new Error(`invalid ${what} encoding: ${entry.path}`);
+  return Buffer.from(blob.data.content, 'base64').toString('utf8');
+}
+
+/*
+ * The folder the game's build folds its design from: the `designDir` its vite config gives gmBuildArtifacts, else
+ * `design`. Blobs keeps its design docs in `design/game/` (og#1641: every Blobs release failed with "invalid design
+ * file: design/code-credits.json" because this read `design/`, which holds Blobs' mocks and two symlinks).
+ */
+async function designSourceDir(request: GitHubRequest, repository: GameRepository, entries: FolderEntry[]) {
+  const config = entries.find(({ path }) => VITE_CONFIG.test(path));
+  if (!config) return 'design';
+  const source = await readBlob(request, repository, config, 'vite config');
+  if (!source.includes('designDir')) return 'design';
+  /* Exactly one: a second (say a commented-out old one) could fold into the wrong folder. */
+  const matches = [...source.matchAll(DESIGN_DIR)];
+  if (matches.length !== 1)
+    throw new Error(`${config.path}: designDir is not one literal ./<folder>/ URL (letters, digits, _ and - only)`);
+  return matches[0]![1]!;
+}
 
 /** Split the effective artifact back over the source documents that own its keys. */
 export async function distributeDesign(
@@ -15,24 +56,16 @@ export async function distributeDesign(
 ) {
   const folder = await readGameFolder({ request, repository, sha: base, gamePath: repository.path });
   if (folder.truncated) throw new Error('design source tree is truncated');
-  const entries = folder.entries.filter(
-    (entry) => /^design\/[^/]+\.json$/u.test(entry.path) && !nonDocs.has(entry.path.slice(7)),
-  );
+  const dir = `${await designSourceDir(request, repository, folder.entries)}/`;
+  const entries = folder.entries.filter((entry) => {
+    const name = entry.path.startsWith(dir) ? entry.path.slice(dir.length) : '';
+    return /^[^/]+\.json$/u.test(name) && !nonDocs.has(name);
+  });
   const documents = await Promise.all(
     entries.map(async (entry) => {
-      if (entry.type !== 'blob' || entry.mode !== '100644') throw new Error(`invalid design file: ${entry.path}`);
-      const blob = await request<{ content: string; encoding: string }>(
-        'GET /repos/{owner}/{repo}/git/blobs/{file_sha}',
-        {
-          ...repository,
-          repo: repository.name,
-          file_sha: entry.sha,
-        },
-      );
-      if (blob.data.encoding !== 'base64') throw new Error(`invalid design encoding: ${entry.path}`);
-      const doc = StrictDesignDocSchema.parse(JSON.parse(Buffer.from(blob.data.content, 'base64').toString('utf8')));
+      const doc = StrictDesignDocSchema.parse(JSON.parse(await readBlob(request, repository, entry, 'design file')));
       if (doc.schemaVersion !== effective.schemaVersion) throw new Error(`design schema mismatch: ${entry.path}`);
-      return { path: entry.path, doc };
+      return { path: entry.path, doc, before: canonical(doc) };
     }),
   );
   const pending: DesignDoc = structuredClone(effective);
@@ -80,11 +113,12 @@ export async function distributeDesign(
       }
     }
   }
-  let destination = documents.find(({ path }) => path === 'design/design.json');
+  let destination = documents.find(({ path }) => path === `${dir}design.json`);
   if (!destination && (Object.keys(pending.globals).length || Object.keys(pending.entities).length)) {
     destination = {
-      path: 'design/design.json',
+      path: `${dir}design.json`,
       doc: { schemaVersion: effective.schemaVersion, globals: {}, entities: {} },
+      before: '',
     };
     documents.push(destination);
   }
@@ -94,9 +128,11 @@ export async function distributeDesign(
   }
   return [
     ...extraFiles,
-    ...documents.map(({ path, doc }) => ({
-      path: gameSourcePath(repository.path, path),
-      content: `${JSON.stringify(doc, null, 2)}\n`,
-    })),
+    ...documents
+      .filter(({ doc, before }) => canonical(doc) !== before)
+      .map(({ path, doc }) => ({
+        path: gameSourcePath(repository.path, path),
+        content: `${JSON.stringify(doc, null, 2)}\n`,
+      })),
   ];
 }

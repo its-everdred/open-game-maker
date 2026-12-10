@@ -10,7 +10,6 @@ const ACTIVE_CHAT_STATES: JobState[] = ['filed', 'running', 'paused_budget'];
 type ChatJobRow = {
   jobId: string;
   gameId: string;
-  familyId: string;
   ownerId: string;
   kind: JobKind;
   state: JobState;
@@ -22,7 +21,6 @@ function toChatJob(row: ChatJobRow): ChatJob {
   return {
     jobId: row.jobId,
     gameId: row.gameId,
-    familyId: row.familyId,
     ownerId: row.ownerId,
     kind: row.kind,
     state: row.state,
@@ -39,7 +37,6 @@ export function createChatJobDirectory(db: Db): ChatJobDirectory {
   const selection = {
     jobId: schema.jobs.id,
     gameId: schema.jobs.gameId,
-    familyId: schema.jobs.familyId,
     ownerId: schema.jobs.creatorId,
     kind: schema.jobs.kind,
     state: schema.jobs.state,
@@ -64,7 +61,6 @@ export function createChatJobDirectory(db: Db): ChatJobDirectory {
       return {
         jobId,
         gameId: draft.id,
-        familyId: draft.familyId,
         ownerId: draft.creatorId,
         kind: 'scope',
         state: 'running',
@@ -97,7 +93,6 @@ export function createChatJobDirectory(db: Db): ChatJobDirectory {
                 {
                   jobId: `draft:${draft.id}`,
                   gameId: draft.id,
-                  familyId: draft.familyId,
                   ownerId: draft.creatorId,
                   kind: 'scope',
                   state: 'running',

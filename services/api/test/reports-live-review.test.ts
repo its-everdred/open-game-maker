@@ -5,14 +5,8 @@ import { expect, it } from 'vitest';
 import { answerRound, postRound } from '../src/review-rounds/store.js';
 import { BUILD_HASH, ids, reportsApp } from './reports-helpers.js';
 
-it('permits a review admin to file only for an open live review', async () => {
+it('lets an admin file on any game, while others need an open live review', async () => {
   const { deps, post } = await reportsApp();
-  const family = 'f_70000000-0000-4000-8000-000000000002';
-  deps.db
-    .insert(schema.families)
-    .values({ id: family, name: 'Other', ownerUserId: ids.outsider, createdAt: '2026-11-01T00:00:00Z' })
-    .run();
-  deps.db.update(schema.games).set({ familyId: family }).where(eq(schema.games.id, ids.privateGame)).run();
   postRound(deps.db, {
     id: 'live-round',
     gameId: ids.privateGame,
@@ -33,9 +27,10 @@ it('permits a review admin to file only for an open live review', async () => {
     skipRepair: true,
   };
   expect((await post(report, ids.admin)).status).toBe(201);
-  expect((await post({ ...report, skipRepair: false }, ids.admin)).status).toBe(404);
-  expect((await post({ ...report, error: { type: 'Error', message: 'x', frames: [] } }, ids.admin)).status).toBe(404);
-  expect((await post({ ...report, liveTicket: '43' }, ids.admin)).status).toBe(404);
+  // Kevin 2026-12-09: admin sees and does everything, so an admin may also file outside a live review.
+  expect((await post({ ...report, skipRepair: false }, ids.admin)).status).toBe(201);
+  expect((await post({ ...report, error: { type: 'Error', message: 'x', frames: [] } }, ids.admin)).status).toBe(201);
+  expect((await post({ ...report, liveTicket: '43' }, ids.admin)).status).toBe(201);
   expect((await post(report, ids.outsider)).status).toBe(404);
   deps.db
     .update(schema.games)
@@ -50,5 +45,5 @@ it('permits a review admin to file only for an open live review', async () => {
     source: 'preview',
     at: '2026-11-15T00:00:00Z',
   });
-  expect((await post(report, ids.admin)).status).toBe(404);
+  expect((await post(report, ids.admin)).status).toBe(201);
 });

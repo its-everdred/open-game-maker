@@ -6,7 +6,7 @@ import { formatUnits } from '../../features/build-chat/units';
 import { adminKeys, adminRequest, invalidateAdmin, useAdminBudget, useAdminSettings } from './api';
 import { ConfirmDialog } from './ConfirmDialog';
 import { UserBudgetSettings } from './UserBudgetSettings';
-import type { AdminBudget, AdminMember, AdminSettings } from './types';
+import type { AdminBudget, AdminBudgetAccount, AdminSettings } from './types';
 
 export function parseUnits(text: string, microUsdPerUnit: number): number | null {
   const value = text.trim();
@@ -113,7 +113,7 @@ function BudgetContent({ settings, budget }: { settings: AdminSettings; budget: 
   const saveAllowance = useMutation({
     mutationFn: ({ userId, dailyMicroUsd }: { userId: string; dailyMicroUsd: number }) =>
       adminRequest(`/admin/allowances/${encodeURIComponent(userId)}`, { method: 'PUT', json: { dailyMicroUsd } }),
-    onSuccess: () => invalidateAdmin(adminKeys.members(), adminKeys.settings(), adminKeys.budget()),
+    onSuccess: () => invalidateAdmin(adminKeys.settings(), adminKeys.budget()),
   });
   const settingsValid = settingsPatch !== null;
   const zones = [settings.resetZone, 'UTC', ...Intl.supportedValuesOf('timeZone')].filter(
@@ -122,7 +122,7 @@ function BudgetContent({ settings, budget }: { settings: AdminSettings; budget: 
 
   return (
     <section>
-      <p className="admin-kicker">Family</p>
+      <p className="admin-kicker">Instance</p>
       <h2>Budgets</h2>
       <UserBudgetSettings />
       <div className="admin-card admin-settings-grid">
@@ -179,14 +179,14 @@ function BudgetContent({ settings, budget }: { settings: AdminSettings; budget: 
         <table className="admin-table">
           <thead>
             <tr>
-              <th scope="col">Member</th>
+              <th scope="col">Account</th>
               <th scope="col">Daily allowance</th>
               <th scope="col">Remaining today</th>
               <th scope="col">Actions</th>
             </tr>
           </thead>
           <tbody>
-            {budget.members.map((member) => (
+            {budget.accounts.map((member) => (
               <BudgetMemberRow
                 key={member.userId}
                 busy={saveAllowance.isPending}
@@ -204,7 +204,7 @@ function BudgetContent({ settings, budget }: { settings: AdminSettings; budget: 
         <ConfirmDialog
           busy={saveSettings.isPending}
           error={saveSettings.isError ? 'Change could not be saved. Try again.' : undefined}
-          title="Save family budget settings?"
+          title="Save budget settings?"
           onCancel={() => setConfirmSettings(false)}
           onConfirm={() => saveSettings.mutate()}
         >
@@ -227,7 +227,7 @@ function BudgetMemberRow({
 }: {
   busy: boolean;
   error: boolean;
-  member: AdminMember;
+  member: AdminBudgetAccount;
   settings: AdminSettings;
   onSave(value: number): Promise<unknown>;
   onPrepare(): void;
@@ -237,7 +237,7 @@ function BudgetMemberRow({
   const parsed = parseUnits(value, settings.microUsdPerUnit);
   return (
     <tr>
-      <td data-label="Member">{member.email}</td>
+      <td data-label="Account">{member.email}</td>
       <td data-label="Daily allowance">
         <input
           aria-label={`Daily allowance for ${member.email}`}

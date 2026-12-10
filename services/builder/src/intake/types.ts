@@ -34,7 +34,7 @@ export type IntakeDeps = {
   failJob: (jobId: string) => void;
   cancelJob?: (jobId: string) => void;
   subscribeAdmitted?: (listener: (jobId: string) => void) => () => void;
-  onJobChanged?: (event: { jobId: string; gameId: string; familyId: string; state: 'filed' | 'paused_budget' }) => void;
+  onJobChanged?: (event: { jobId: string; gameId: string; state: 'filed' | 'paused_budget' }) => void;
   alert?: (event: IntakeAlert) => void | Promise<void>;
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;

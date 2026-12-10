@@ -26,7 +26,7 @@ export const prefix = '/internal/qa';
 const RUN = /^[a-z0-9-]{1,40}$/u;
 const SessionBody = z.object({ email: z.string().email(), provisionOnly: z.boolean().optional() }).strict();
 const HealthSessionBody = z
-  .object({ email: z.string().email(), role: z.enum(['qa', 'player', 'family']), gameId: z.string().optional() })
+  .object({ email: z.string().email(), role: z.enum(['qa', 'player', 'maker', 'admin']) })
   .strict();
 const Base64 = z.string().min(1).max(4_000_000);
 const RunBody = z.object({ run: z.string().regex(RUN) }).strict();

@@ -15,7 +15,7 @@
 /* The top controls sit in their own strip, off the game art. */
 .games-screen::before {
   position: fixed;
-  z-index: 3;
+  z-index: 5;
   top: 0;
   right: 0;
   left: 0;
@@ -568,7 +568,9 @@
     flex: none;
     justify-content: safe center;
     width: var(--column);
-    padding: var(--bar) 16px calc(14px + var(--safe-b)) calc(16px + var(--safe-l));
+    /* A margin, not padding: scrolled content must stop below the GM logo instead of sliding under it. */
+    margin-top: var(--bar);
+    padding: 0 16px calc(14px + var(--safe-b)) calc(16px + var(--safe-l));
   }
 
   .games-screen.is-open .games-close {

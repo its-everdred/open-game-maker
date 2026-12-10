@@ -221,7 +221,6 @@ describe('QA voice fixtures (#879)', () => {
       transcript: async () => [],
     };
     const earlierDraft = gameDrafts.create(deps.db, {
-      familyId: readQaState(deps.db)!.familyId,
       creatorId: readQaState(deps.db)!.userId,
       choices: {
         genre: 'Open-ended',

@@ -8,7 +8,7 @@ import { schema } from '@ogm/db';
 import { buildDir, markComplete, precompressBuild } from '@ogm/games-host/layout';
 import { and, eq, inArray } from 'drizzle-orm';
 
-import { budgetDefaults } from '../admin/family.js';
+import { budgetDefaults } from '../budget/accounts.js';
 import type { AppDeps } from '../app/types.js';
 import { switchBranchBuild } from '../design/reapply.js';
 import { scanBuild } from '../gameplay/paid-integrations.js';

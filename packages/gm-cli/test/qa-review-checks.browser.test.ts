@@ -196,17 +196,17 @@ describe('opening the reviews list', () => {
     const page = await context.newPage();
     try {
       await page.setContent(`<button aria-label="Menu" aria-expanded="false">Menu</button>
-        <button aria-label="Reviews, 2 open" hidden>Reviews</button>
+        <button aria-label="Tasks, 2 open" hidden>Tasks</button>
         <button aria-label="Activity" hidden>Activity</button>
         <div role="region" aria-label="Activity" hidden>Progress</div>
-        <div role="dialog" aria-label="Reviews" hidden>
+        <div role="dialog" aria-label="Tasks" hidden>
           <button class="game-menu-rev"><span>Castle [A]+</span> Review</button>
           <button class="game-menu-rev"><span>Castle [A]+ sequel</span> Review</button>
         </div><div role="dialog" aria-label="Needs Review" hidden>Review content</div>
         <script>
           const menu = document.querySelector('[aria-label="Menu"]');
-          const entry = document.querySelector('[aria-label^="Reviews,"]');
-          const list = document.querySelector('[aria-label="Reviews"]');
+          const entry = document.querySelector('[aria-label^="Tasks,"]');
+          const list = document.querySelector('[aria-label="Tasks"]');
           const detail = document.querySelector('[aria-label="Needs Review"]');
           const activity = document.querySelector('button[aria-label="Activity"]');
           const panel = document.querySelector('[role="region"][aria-label="Activity"]');

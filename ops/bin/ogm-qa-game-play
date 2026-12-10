@@ -2,8 +2,8 @@
 """OGM post-deploy game play check (#1272): play every published game's latest tested build in the production app shell.
 
 ogm-qa-game-boot only proves a game's files return 200; on 2026-11-22 every game still showed "Try again" for a day
-(#1252, #1266, #1267). For each released game with a tested build, private family games included (the QA account is a family member
-with play invites; 2026-11-28 the check skipped Blobs and Dusk Helm), QA games excluded, this runs `gm qa play-check`: the
+(#1252, #1266, #1267). For each released game with a tested build, private games included (the QA account has
+play invites; 2026-11-28 the check skipped Blobs and Dusk Helm), QA games excluded, this runs `gm qa play-check`: the
 production shell at 390x844 and 844x390 with the QA session, the bridge handshake and first frame, the game's first tap path, and
 one input that must change the frame. One game at a time; each orientation has a load-adjusted wall-time budget capped at 340 s. A game that
 fails is played once more and fails only if both plays fail: a loaded host can miss one boot, a broken game misses both.

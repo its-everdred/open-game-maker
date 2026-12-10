@@ -44,6 +44,7 @@ vi.mock('../features/executor-thread/thread', () => ({
   openThread: vi.fn(),
   useThreadAccess: () => false,
   useThreadPolling: vi.fn(),
+  useNewestThreadText: () => undefined,
   useUnreadReplies: () => 0,
 }));
 

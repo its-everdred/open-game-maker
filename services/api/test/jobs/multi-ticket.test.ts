@@ -16,12 +16,10 @@ import { makeDeps } from '../helpers.js';
 function setup() {
   const deps = makeDeps();
   const at = '2026-11-01T00:00:00.000Z';
-  deps.db.insert(schema.families).values({ id: 'f_1', name: 'Family', ownerUserId: 'u_1', createdAt: at }).run();
   deps.db
     .insert(schema.games)
     .values({
       id: 'g_1',
-      familyId: 'f_1',
       ownerId: 'u_1',
       title: 'Game',
       slug: 'game',
@@ -52,7 +50,6 @@ function setup() {
       id: 'j_1',
       gameId: 'g_1',
       branchId: 'main',
-      familyId: 'f_1',
       creatorId: 'u_1',
       kind: 'feature',
       complexity: 1,

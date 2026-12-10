@@ -21,7 +21,6 @@ it('returns a session-bound alias and forbids caching the live capability', asyn
         ? {
             kind: 'user',
             userId: ids.user,
-            familyId: ids.family,
             displayName: 'Owner',
             platformRole: 'none',
             capability: 'creator',
@@ -74,7 +73,6 @@ it('allows an editor to view a live preview and revokes its alias on access remo
       return {
         kind: 'user',
         userId: 'editor',
-        familyId: ids.family,
         displayName: 'Editor',
         platformRole: 'none',
         capability: 'creator',
@@ -84,7 +82,7 @@ it('allows an editor to view a live preview and revokes its alias on access remo
   const app = createApp(deps);
   app.route('/api/v1', previewRoutes);
   const request = () => app.request(`http://example.test/api/v1/games/${ids.game}/live/12`);
-  expect((await request()).status).toBe(403);
+  expect((await request()).status).toBe(404);
   deps.db
     .insert(schema.gameAccess)
     .values({ gameId: ids.game, email, access: 'edit', updatedBy: ids.user, updatedAt: now.toISOString() })
@@ -110,7 +108,6 @@ it('revokes a cross-game administrator preview when the administrator is demoted
       return {
         kind: 'user',
         userId: 'admin-user',
-        familyId: 'other-family',
         platformRole: admin ? 'admin' : 'none',
         capability: 'creator',
       };
@@ -131,7 +128,6 @@ it('allows only an administrator to resolve and open another game’s active liv
       return {
         kind: 'user',
         userId: 'other',
-        familyId: 'other-family',
         platformRole: admin ? 'admin' : 'none',
         capability: 'creator',
       };

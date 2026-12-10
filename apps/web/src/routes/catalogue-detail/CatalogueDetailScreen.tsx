@@ -19,6 +19,7 @@ import {
   type Asset,
 } from '../catalogue/api';
 import { gameRigSource } from './game-rig';
+import { FlagForGame } from './FlagForGame';
 
 const audioKinds = new Set(['music', 'sfx', 'voice']);
 const emptyFilters = { q: '', kind: '', style: '', pack: '', license: '', rights: '' };
@@ -39,6 +40,7 @@ export function CatalogueDetailScreen({
   const navigate = useNavigate();
   const location = useLocation();
   const [compareAsset, setCompareAsset] = useState<string>();
+  const [flagging, setFlagging] = useState<string>();
   const comparing = compareAsset === assetId;
   const [audioChoice, setAudioChoice] = useState<{
     assetId: string;
@@ -137,7 +139,23 @@ export function CatalogueDetailScreen({
       ),
   );
   let player = image ? <img src={image} alt={item.title} /> : <p>Preview unavailable</p>;
-  if (kind === 'animation' && source && clips.length)
+  // Only rendered video packs carry a portrait clip; most collection clips are OGG audio samples, not video.
+  const phoneClip = item.cardType === 'collection' ? catalogueMediaUrl(item.previews.phone) : undefined;
+  const collectionClip = phoneClip ? catalogueMediaUrl(item.previews.clip) : undefined;
+  if (phoneClip && collectionClip)
+    player = (
+      <video
+        controls
+        playsInline
+        preload="metadata"
+        poster={catalogueMediaUrl(item.previews.thumb) ?? image}
+        aria-label={`${item.title} preview`}
+      >
+        <source src={phoneClip} media="(orientation: portrait)" type="video/mp4" />
+        <source src={collectionClip} type="video/mp4" />
+      </video>
+    );
+  else if (kind === 'animation' && source && clips.length)
     player = (
       <AnimationPreview
         key={item.id}
@@ -229,6 +247,7 @@ export function CatalogueDetailScreen({
       }
       subtitle={kind === 'map' || comparing || audioKinds.has(kind) ? undefined : item.pack.title}
       overlay={kind === 'map'}
+      onFlag={() => setFlagging(assetId)}
       onBack={
         onBack ??
         (() =>
@@ -239,6 +258,13 @@ export function CatalogueDetailScreen({
       }
     >
       {player}
+      {flagging === assetId && (
+        <FlagForGame
+          asset={{ id: item.id, title: item.title, pack: item.pack.title }}
+          image={previewUrl(item)}
+          onClose={() => setFlagging(undefined)}
+        />
+      )}
     </CatalogueDetail>
   );
 }

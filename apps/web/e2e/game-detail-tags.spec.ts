@@ -28,7 +28,6 @@ const games = [
 ].map((game, index) => ({
   ownerId: 'u1',
   canEdit: true,
-  familyId: `f_${index}`,
   repo: null,
   coverUrl: 'https://example.test/cover.png',
   publishedReleaseId: null,

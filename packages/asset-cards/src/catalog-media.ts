@@ -1,10 +1,11 @@
 import type { ResolvedCard } from './types.js';
 
 /** Named media slots; URLs are issued by the catalogue API and never expose disk paths. */
-export type CatalogMediaRole = 'thumb' | 'sheet' | 'waveform' | 'clip' | 'specimen' | 'diorama' | 'loop' | 'source';
+export type CatalogMediaRole =
+  'thumb' | 'sheet' | 'waveform' | 'clip' | 'phone' | 'specimen' | 'diorama' | 'loop' | 'source';
 export type CatalogMedia = Partial<Record<CatalogMediaRole, string>>;
 
-const PREVIEW_ROLES = ['thumb', 'sheet', 'waveform', 'clip', 'specimen', 'diorama', 'loop'] as const;
+const PREVIEW_ROLES = ['thumb', 'sheet', 'waveform', 'clip', 'phone', 'specimen', 'diorama', 'loop'] as const;
 
 /** Construct API references only for media named by a card; absence means no preview is available. */
 export function catalogMedia(card: ResolvedCard, prefix = '/api/catalog'): CatalogMedia {
@@ -23,8 +24,13 @@ export function catalogMediaRefs(
   prefix = '/api/catalog',
 ): CatalogMedia {
   const result: CatalogMedia = {};
-  const url = (role: CatalogMediaRole) => `${prefix}/assets/${encodeURIComponent(id)}/media/${role}`;
-  for (const role of PREVIEW_ROLES) if (previews[role]) result[role] = url(role);
-  if (hasSource) result.source = url('source');
+  for (const role of PREVIEW_ROLES) if (previews[role]) result[role] = catalogMediaUrl(id, role, prefix);
+  if (hasSource) result.source = catalogMediaUrl(id, 'source', prefix);
   return result;
+}
+
+/** One media slot's API reference. */
+export function catalogMediaUrl(id: string, role: CatalogMediaRole, prefix = '/api/catalog'): string {
+  // join copies into one flat string; a template literal keeps a tree of concatenation nodes alive per URL (#2133).
+  return [prefix, '/assets/', encodeURIComponent(id), '/media/', role].join('');
 }

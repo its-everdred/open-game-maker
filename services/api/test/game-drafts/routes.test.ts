@@ -14,7 +14,6 @@ import { markPendingDispatch, pendingDispatches } from '../../src/game-drafts/pe
 const user = {
   kind: 'user' as const,
   userId: 'u_draft-owner',
-  familyId: 'f_draft-family',
   platformRole: 'none' as const,
   capability: 'creator' as const,
   email: 'owner@example.test',
@@ -33,11 +32,6 @@ const agreed = JSON.parse(
 
 async function setup() {
   const deps = makeDeps();
-  const at = '2026-11-20T12:00:00.000Z';
-  deps.db
-    .insert(schema.families)
-    .values({ id: user.familyId, name: 'Family', ownerUserId: user.userId, createdAt: at })
-    .run();
   installUsers(deps, [user]);
   let latestDraftId = '';
   const create = vi.fn(async ({ draftId }: { draftId: string }) => {
@@ -56,7 +50,6 @@ describe('temporary game drafts', () => {
   it('releases a reservation after a crash before dispatch was attempted', async () => {
     const { deps, close } = await setup();
     const draft = gameDrafts.create(deps.db, {
-      familyId: user.familyId,
       creatorId: user.userId,
       choices,
     });
@@ -64,7 +57,6 @@ describe('temporary game drafts', () => {
       .insert(schema.draftBudget)
       .values({
         draftId: draft.id,
-        familyId: user.familyId,
         userId: user.userId,
         capMicroUsd: 1_000_000,
         startedAt: new Date().toISOString(),
@@ -175,7 +167,6 @@ describe('temporary game drafts', () => {
   it('blocks agent routes until a legacy draft worker is confirmed stopped', async () => {
     const { app, deps, close } = await setup();
     const draft = gameDrafts.create(deps.db, {
-      familyId: user.familyId,
       creatorId: user.userId,
       choices,
     });
@@ -327,7 +318,6 @@ describe('temporary game drafts', () => {
     const { deps, close } = await setup();
     const expiredAt = new Date('2026-11-19T12:00:00.000Z');
     const draft = gameDrafts.create(deps.db, {
-      familyId: user.familyId,
       creatorId: user.userId,
       choices,
 
@@ -356,7 +346,6 @@ describe('temporary game drafts', () => {
       );
 
     const promotedDraft = gameDrafts.create(deps.db, {
-      familyId: user.familyId,
       creatorId: user.userId,
       choices,
 
@@ -365,7 +354,6 @@ describe('temporary game drafts', () => {
     gameDrafts.attachTicket(deps.db, promotedDraft.id, 'owner/instance', 43, expiredAt.toISOString());
     gameDrafts.agree(deps.db, promotedDraft.id, { ...agreed, session_id: promotedDraft.id }, expiredAt.toISOString());
     const game = createGameRow(deps.db, {
-      familyId: user.familyId,
       ownerId: user.userId,
       title: 'Finished bakery',
       repoVisibility: 'private',
@@ -382,7 +370,6 @@ describe('temporary game drafts', () => {
     });
 
     const attachedDraft = gameDrafts.create(deps.db, {
-      familyId: user.familyId,
       creatorId: user.userId,
       choices,
 
@@ -391,7 +378,6 @@ describe('temporary game drafts', () => {
     gameDrafts.attachTicket(deps.db, attachedDraft.id, 'owner/instance', 44, expiredAt.toISOString());
     gameDrafts.agree(deps.db, attachedDraft.id, { ...agreed, session_id: attachedDraft.id }, expiredAt.toISOString());
     const attachedGame = createGameRow(deps.db, {
-      familyId: user.familyId,
       ownerId: user.userId,
       title: 'Attached bakery',
       repoVisibility: 'private',
@@ -424,7 +410,6 @@ describe('temporary game drafts', () => {
   it('keeps an expired draft when ticket closure fails so a later sweep can retry', async () => {
     const { deps, close } = await setup();
     const draft = gameDrafts.create(deps.db, {
-      familyId: user.familyId,
       creatorId: user.userId,
       choices,
 
@@ -470,7 +455,6 @@ describe('temporary game drafts', () => {
     const { draftId } = (await started.json()) as { draftId: string };
     expect((await app.request(`/api/v1/game-drafts/${draftId}`, { headers: asUser(user.userId) })).status).toBe(200);
     const game = createGameRow(deps.db, {
-      familyId: user.familyId,
       ownerId: user.userId,
       title: 'Moonlit Bakery',
       repoVisibility: 'private',
@@ -530,7 +514,6 @@ describe('temporary game drafts', () => {
     await vi.waitFor(() => expect(close).toHaveBeenCalled());
 
     const game = createGameRow(deps.db, {
-      familyId: user.familyId,
       ownerId: user.userId,
       title: 'Moonlit bakery',
       repoVisibility: 'private',

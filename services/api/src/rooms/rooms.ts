@@ -5,12 +5,12 @@ import { authorize } from '@ogm/policy';
 import { signGrant } from '@ogm/room-protocol';
 import { and, eq, isNull } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import type { AppDeps } from '../app/types.js';
 import { createInvitation } from '../invites/invites.js';
 import { hashOf } from '../invites/tokens.js';
-import { getGameAccess, hasGameAccess } from '../games/games.js';
+import { getGameAccess, hasGameGrant, requireGameVisibility } from '../games/games.js';
 import { createRelayRoom, invalidateRelayRoomUser, relayRoomOptions, revokeRelayRoom } from './client.js';
 
 const ROOM_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -34,8 +34,27 @@ function pendingFor(deps: AppDeps): Map<string, Promise<RoomRow>> {
   return created;
 }
 
+/** The room's host: whoever created it. Any player who may play the game can host its rooms (Kevin, 2026-12-09). */
 function requireRoomOwner(room: RoomRow, principal: UserPrincipal): void {
-  if (room.ownerId !== principal.userId || principal.capability !== 'creator') throw new HttpError(403, 'not_owner');
+  if (room.ownerId !== principal.userId) throw new HttpError(403, 'not_owner');
+}
+
+type GameRow = typeof schema.games.$inferSelect;
+
+/** The right to play a game, shared by hosting and joining its rooms. */
+// A room is open to anyone who may play its game: no family or friends gate (core#2270).
+function requirePlayAccess(deps: AppDeps, principal: UserPrincipal, game: GameRow): void {
+  const actor = actorFromPrincipal(principal);
+  requireGameVisibility(game, actor);
+  requireAuthorization(
+    authorize(actor, 'game.play', {
+      ownerId: game.ownerId,
+      visibility: game.visibility,
+      releaseState: game.releaseState,
+      granted: hasGameGrant(deps.db, game.id, principal.userId),
+      gameAccess: getGameAccess(deps.db, game.id, principal.userId),
+    }),
+  );
 }
 
 function requireName(name: string): string {
@@ -90,16 +109,9 @@ export async function createRoom(
 ): Promise<RoomGrantResponse> {
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, input.gameId)).get();
   if (!game) throw new HttpError(404, 'game_not_found');
-  if (game.ownerId !== principal.userId || principal.capability !== 'creator') throw new HttpError(403, 'not_owner');
-  requireAuthorization(
-    authorize(actorFromPrincipal(principal), 'game.play', {
-      familyId: game.familyId,
-      ownerId: game.ownerId,
-      visibility: game.visibility,
-      releaseState: game.releaseState,
-      granted: hasGameAccess(deps.db, game.id, principal.userId, principal.capability),
-    }),
-  );
+  /* "Any player can host and any other player can join" (Kevin, 2026-12-09): hosting needs only the right to play,
+   * checked exactly as joining checks it. The host owns the room, never the game. */
+  requirePlayAccess(deps, principal, game);
 
   const existing = deps.db
     .select()
@@ -108,6 +120,7 @@ export async function createRoom(
       and(
         eq(schema.rooms.gameId, input.gameId),
         eq(schema.rooms.branchId, input.branchId),
+        eq(schema.rooms.ownerId, principal.userId),
         isNull(schema.rooms.endedAt),
       ),
     )
@@ -117,7 +130,7 @@ export async function createRoom(
     return grantResponse(deps, existing, principal.userId, 'owner', principal.displayName, nowMs);
   }
 
-  const key = `${input.gameId}\0${input.branchId}`;
+  const key = `${input.gameId}\0${input.branchId}\0${principal.userId}`;
   const pending = pendingFor(deps);
   let creation = pending.get(key);
   const sharedCreation = creation !== undefined;
@@ -133,7 +146,7 @@ export async function createRoom(
           gameId: input.gameId,
           branchId: input.branchId,
           buildId: input.buildId,
-          ownerId: game.ownerId,
+          ownerId: principal.userId,
           maxPlayers,
           ...(input.protocol === undefined ? {} : { protocol: input.protocol }),
           ...(input.teams === undefined ? {} : { teams: input.teams }),
@@ -149,7 +162,7 @@ export async function createRoom(
         gameId: input.gameId,
         branchId: input.branchId,
         buildId: input.buildId,
-        ownerId: game.ownerId,
+        ownerId: principal.userId,
         maxPlayers,
         createdAt: new Date(nowMs).toISOString(),
         endedAt: null,
@@ -240,25 +253,8 @@ export async function joinRoom(
     throw new HttpError(409, 'room_pin_mismatch');
   }
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, room.gameId)).get();
-  const family = game
-    ? deps.db.select().from(schema.families).where(eq(schema.families.id, game.familyId)).get()
-    : undefined;
-  if (!game || !family) throw new HttpError(410, 'invite_gone');
-  if (principal.familyId !== game.familyId && !family.friendsAllowed) {
-    throw new HttpError(403, 'friends_not_allowed');
-  }
-  requireAuthorization(
-    authorize(actorFromPrincipal(principal), 'game.play', {
-      ownerId: game.ownerId,
-      visibility: game.visibility,
-      releaseState: game.releaseState,
-      granted:
-        principal.capability !== 'player' && game.releaseState !== 'coming_soon'
-          ? true
-          : hasGameAccess(deps.db, game.id, principal.userId, principal.capability),
-      gameAccess: getGameAccess(deps.db, game.id, principal.userId),
-    }),
-  );
+  if (!game) throw new HttpError(410, 'invite_gone');
+  requirePlayAccess(deps, principal, game);
 
   if (invitation.email) {
     const directory = deps.registry.userDirectory;
@@ -314,11 +310,11 @@ export async function freshRoomGrant(
     if (!game) throw new HttpError(404, 'game_not_found');
     requireAuthorization(
       authorize(actorFromPrincipal(principal), 'game.play', {
-        familyId: game.familyId,
         ownerId: game.ownerId,
         visibility: game.visibility,
         releaseState: game.releaseState,
-        granted: hasGameAccess(deps.db, game.id, principal.userId, principal.capability),
+        granted: hasGameGrant(deps.db, game.id, principal.userId),
+        gameAccess: getGameAccess(deps.db, game.id, principal.userId),
       }),
     );
   }

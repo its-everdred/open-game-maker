@@ -2,33 +2,23 @@ import type { Context } from 'hono';
 
 import { authorize, type Action } from '@ogm/policy';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import type { Principal } from '@ogm/contracts';
-import {
-  findGame,
-  findGameForFamily,
-  findGameForPlay,
-  getGameAccess,
-  hasGameAccess,
-  requireGameFamilyVisibility,
-  type GameRow,
-} from './games.js';
+import { findGame, findVisibleGame, getGameAccess, hasGameGrant, type GameRow } from './games.js';
 import { isReviewAdmin } from './review-admin.js';
-import { hasCreatorMembership } from '../artifacts/grants.js';
 
-// Edit rights as they stand now: the owner while still a creator in the game's family, or a creator the owner set to
-// Edit (capability is re-resolved from the allow list on every request, and need not come from a family membership).
+// Edit rights as they stand now: the owner while still a maker, an admin, or a maker the owner set to Edit (capability
+// is re-resolved from the allow list on every request).
 export function isCurrentGameEditor(
   deps: ApiBindings['Variables']['deps'],
   game: GameRow,
   principal: Extract<Principal, { kind: 'user' }>,
 ): boolean {
   if (principal.capability !== 'creator') return false;
-  if (principal.userId === game.ownerId)
-    return principal.familyId === game.familyId && hasCreatorMembership(deps, game.familyId, principal.userId);
+  if (principal.userId === game.ownerId || principal.platformRole === 'admin') return true;
   return getGameAccess(deps.db, game.id, principal.userId) === 'edit';
 }
 
@@ -67,8 +57,8 @@ export function authorizedCreatorReviewGame(c: Context<ApiBindings>): GameRow {
   return game;
 }
 
-// The game the caller may act on, checked against the caller's family and per-game grants. Every route that names a
-// game in its path reads the row through here, so the family and grant rules live in one place.
+// The game the caller may act on, checked against its visibility and per-game grants. Every route that names a game in
+// its path reads the row through here, so the access rules live in one place.
 export function authorizedGame(c: Context<ApiBindings>, action: Action): GameRow {
   const gameId = c.req.param('gameId');
   if (!gameId) throw new HttpError(400, 'invalid_request');
@@ -90,20 +80,13 @@ export function authorizedGameById(c: Context<ApiBindings>, action: Action, game
     return game;
   }
   const access = getGameAccess(c.get('deps').db, gameId, principal.userId);
-  const game =
-    action === 'game.play'
-      ? findGameForPlay(c.get('deps').db, gameId, actorFromPrincipal(principal))
-      : (action === 'game.edit' || action === 'game.publish') && access === 'edit' && principal.capability === 'creator'
-        ? findGame(c.get('deps').db, gameId)
-        : findGameForFamily(c.get('deps').db, gameId, principal.familyId);
-  requireGameFamilyVisibility(game, principal.familyId);
+  const game = findVisibleGame(c.get('deps').db, gameId, actorFromPrincipal(principal));
   requireAuthorization(
     authorize(actorFromPrincipal(principal), action, {
-      familyId: game.familyId,
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
-      granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
+      granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
       gameAccess: access,
     }),
   );

@@ -16,7 +16,7 @@ vi.mock('./api', () => ({
       games: [
         { id: 'g', ownerId: 'o', title: 'Soon', visibility: 'listed', releaseState: 'coming_soon', delistedAt: null },
       ],
-      members: [{ userId: 'tester', email: 'tester@example.test' }],
+      accounts: [{ userId: 'tester', email: 'tester@example.test' }],
     },
   }),
 }));

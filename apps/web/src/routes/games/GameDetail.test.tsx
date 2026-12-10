@@ -25,7 +25,6 @@ const curatedFixtures = () =>
       id: `fixture:${record.id}`,
       slug: record.id,
       title: record.title,
-      familyId: 'f',
       ownerId: 'o',
       repo: null,
       createdAt: '',
@@ -35,7 +34,6 @@ const curatedFixtures = () =>
 const blobs: GameSummary = {
   id: 'g-blobs',
   slug: 'blobs',
-  familyId: 'f',
   ownerId: 'o',
   repo: null,
   title: 'Blobs',

@@ -13,10 +13,8 @@ import { listReviews } from '../../src/reviews/store.js';
 import { asUser, installUsers, makeApp, makeDeps } from '../helpers.js';
 
 const ids = {
-  family: 'f_60000000-0000-4000-8000-000000000001',
   user: 'u_60000000-0000-4000-8000-000000000001',
   outsider: 'u_60000000-0000-4000-8000-000000000002',
-  otherFamily: 'f_60000000-0000-4000-8000-000000000003',
   game: 'g_60000000-0000-4000-8000-000000000001',
   otherGame: 'g_60000000-0000-4000-8000-000000000002',
   job: 'j_60000000-0000-4000-8000-000000000001',
@@ -31,20 +29,11 @@ const MEDIA_ID = '01JBX2Q7M3K8V5N4R6T9W0YZAC';
 function seed() {
   const deps = makeDeps();
   deps.config.instanceOwnerId = ids.user;
-  deps.db
-    .insert(schema.families)
-    .values({ id: ids.family, name: 'Family', ownerUserId: ids.user, createdAt: AT })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({ familyId: ids.family, userId: ids.user, role: 'owner', capability: 'creator', joinedAt: AT })
-    .run();
   for (const id of [ids.game, ids.otherGame]) {
     deps.db
       .insert(schema.games)
       .values({
         id,
-        familyId: ids.family,
         ownerId: ids.user,
         title: `Game ${id.slice(-1)}`,
         slug: `game-${id.slice(-1)}`,
@@ -60,7 +49,6 @@ function seed() {
     {
       kind: 'user',
       userId: ids.user,
-      familyId: ids.family,
       platformRole: 'none',
       capability: 'creator',
       email: 'creator@example.test',
@@ -68,7 +56,6 @@ function seed() {
     {
       kind: 'user',
       userId: ids.outsider,
-      familyId: ids.otherFamily,
       platformRole: 'none',
       capability: 'creator',
       email: 'outsider@example.test',
@@ -84,7 +71,6 @@ function job(deps: ReturnType<typeof makeDeps>, id: string, gameId: string, crea
       id,
       gameId,
       branchId: 'main',
-      familyId: ids.family,
       creatorId: ids.user,
       kind: 'feature',
       complexity: 2,
@@ -410,7 +396,6 @@ describe('answering from the inbox', () => {
     const chatJob = {
       jobId: ids.job,
       gameId: ids.game,
-      familyId: ids.family,
       ownerId: ids.user,
       kind: 'feature' as const,
       state: 'running',

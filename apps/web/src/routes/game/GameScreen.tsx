@@ -247,6 +247,7 @@ export function GameScreen({
   // Games open with the branch id in `v`; job admission only takes the canonical name of the main branch.
   const jobBranch = branches.data?.find(({ id }) => id === branch)?.name === 'main' ? 'main' : branch;
   const containerRef = useRef<HTMLDivElement>(null);
+  const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null);
   const frameRef = useRef<GameFrameController | undefined>(undefined);
   useEffect(
     () => registerReportCapture(gameId, () => frameRef.current?.captureReport?.() ?? Promise.resolve(undefined)),
@@ -774,6 +775,8 @@ export function GameScreen({
           ? mountSceneryPreview(container, previewSource!, snapshot.doc, setFrameState)
           : mountGameFrame({
               hostBack: true,
+              /* The play HUD shows the run-start sheet; the editor has no HUD to answer it. */
+              runOptions: mode === 'play',
               container,
               gamesOrigin,
               gameId,
@@ -1057,6 +1060,7 @@ export function GameScreen({
     const images = await Promise.all(requests.map(([offsetMs]) => frame.captureStill(offsetMs)));
     return requests.flatMap((request, index) => (images[index] ? [{ label: request[1], ...images[index]! }] : []));
   }, []);
+  const captureLook = useCallback(async () => (await frameRef.current?.captureStill(0))?.image, []);
   const captureBugReplay = useCallback(
     async (): Promise<BugReplay | undefined> => frameRef.current?.captureReplay?.(),
     [],
@@ -1377,7 +1381,7 @@ export function GameScreen({
       {mode === 'edit' && !mapOpen && (
         <Hd2dPanel report={frameState.hd2d} apply={frameController?.applyHd2d} onSave={saveLighting} />
       )}
-      <div className="game-stage">
+      <div className="game-stage" ref={setStageElement}>
         {mode === 'edit' && frameController?.seekReplay ? (
           <button
             type="button"
@@ -1424,7 +1428,7 @@ export function GameScreen({
         frameState.bridgeState !== 'error' ? (
           <LoadingLayer
             key={`${linkedSnapshot?.buildId ?? activePreview?.accessId ?? activeSnapshot?.buildId ?? 'pending'}-${frameAttempt}`}
-            game={game.data ?? listedGame ?? { familyId: '', title: '' }}
+            game={game.data ?? listedGame ?? { title: '' }}
             gameId={gameId}
             buildId={linkedSnapshot?.buildId ?? activePreview?.buildId ?? activeSnapshot?.buildId}
             metadataReady={!!(game.data ?? listedGame) || game.isError}
@@ -1490,6 +1494,8 @@ export function GameScreen({
             controlBindings={frameState.manifest.controlBindings}
             controlReservedKeys={frameState.manifest.controlReservedKeys}
             gameOptions={frameState.manifest.gameOptions}
+            runOptions={frameState.runOptions}
+            onRunOptionsClose={(play) => frameRef.current?.closeRunOptions?.(play)}
             open={menuOpen || room.snapshot?.matchPause !== undefined}
             paused={
               roomId === undefined
@@ -1622,6 +1628,8 @@ export function GameScreen({
           if (editorPlaying) frameRef.current?.setMode('play');
         }}
         panelState={frameState.editorPanels}
+        captureLook={captureLook}
+        compareRoot={stageElement}
         onPanelRevert={(changes) => {
           const state = sessionStore.getState();
           const commands = changes.flatMap(({ resets }) => resets);

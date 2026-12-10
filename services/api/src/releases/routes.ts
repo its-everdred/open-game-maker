@@ -5,13 +5,13 @@ import type { ChangeNote } from '@ogm/contracts';
 import { deriveVersion } from '@ogm/design-log';
 import { authorize } from '@ogm/policy';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { requirePrincipal } from '../app/principal.js';
 import { HttpError } from '../app/errors.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
 import { FsBaseDocSource } from '../design/base-doc.js';
-import { findGameForPlay, getGameAccess, hasGameAccess } from '../games/games.js';
+import { findVisibleGame, getGameAccess, hasGameGrant } from '../games/games.js';
 import { authorizedGameById, isCurrentGameEditor } from '../games/authorize.js';
 import { countSavesAboveSchema } from '../saves/store.js';
 import { CommitUnavailable, HttpCommitClient } from './commit-client.js';
@@ -79,14 +79,13 @@ function requireBuilder(c: Parameters<typeof requirePrincipal>[0]): void {
 
 function requirePlayer(c: Parameters<typeof requirePrincipal>[0], gameId: string) {
   const principal = requirePrincipal(c, ['user']);
-  const game = findGameForPlay(c.get('deps').db, gameId, actorFromPrincipal(principal));
+  const game = findVisibleGame(c.get('deps').db, gameId, actorFromPrincipal(principal));
   requireAuthorization(
     authorize(actorFromPrincipal(principal), 'game.play', {
-      familyId: game.familyId,
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
-      granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
+      granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
       gameAccess: getGameAccess(c.get('deps').db, game.id, principal.userId),
     }),
   );

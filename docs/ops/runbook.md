@@ -82,10 +82,10 @@ copied from `services/commit/ops/ogm-commit.env.example` ([services/commit/READM
 The API file must set `OGM_APP_ORIGIN`, `OGM_COMMIT_INTERNAL_URL`, and `OGM_COMMIT_SERVICE_TOKEN`;
 `OGM_GAME_TEMPLATE_REF` defaults to `game-2d@1` when left blank. Job admission defaults each member to
 `OGM_DEFAULT_DAILY_ALLOWANCE_MICROUSD=5000000` and resets that allowance at midnight in
-`OGM_RESET_ZONE_DEFAULT` (the host's IANA time zone when blank). Family budget settings override both defaults.
-`OGM_CREATOR_JOB_LIMIT` sets the maximum concurrent in-flight jobs per creator across games and families. It defaults
+`OGM_RESET_ZONE_DEFAULT` (the host's IANA time zone when blank). The instance budget settings (Admin) override both defaults.
+`OGM_CREATOR_JOB_LIMIT` sets the maximum concurrent in-flight jobs per creator across games. It defaults
 to 1; set it to 0 to disable the limit. Queued jobs start when the creator has room under the limit.
-`OGM_TESTER_NEW_GAMES_PER_DAY` limits each non-admin creator's game creations and New Game requests per day in the family's
+`OGM_TESTER_NEW_GAMES_PER_DAY` limits each non-admin creator's game creations and New Game requests per day in the instance's
 reset zone; it defaults to 1. A provisioning retry uses its existing game record and does not consume another slot.
 Set it to a positive integer in `api.env` and restart the API to change it. Admins and maintainers are exempt.
 `OGM_NEW_GAME_PLAN_TICKET_LIMIT` sets the automated planner's maximum child tickets per game, defaulting to 1 for the
@@ -296,14 +296,14 @@ one — a game in an Open-Games monorepo, say — is registered instead, so noth
 folder is touched. Registration is an admin API call, never a hand-edited row:
 
 ```
-POST /api/v1/admin/games/import   # signed in as the family's owner or admin
+POST /api/v1/admin/games/import   # signed in as an admin
 {"title":"Blobs",
  "repo":{"owner":"<owner>","name":"<repository>","path":"games/blobs"},
  "daemon":{"port":4011,"checkoutPath":"<instance checkout>"},
  "repoVisibility":"private"}
 ```
 
-`ownerId` defaults to the admin who calls it and must be a member of that admin's family. `visibility` defaults to
+`ownerId` defaults to the admin who calls it and must be a signed-up maker or admin on the allow list. `visibility` defaults to
 `private`. `repoVisibility` is required and must match the repository's GitHub visibility: publish refuses
 private-audience assets in a `public` game. The daemon's `unit` and `envFile` default to the builder's convention for
 the instance repository — `ogm-aiur@<repository>.service` and `<home>/.config/ogm/env/ogm-aiur@<repository>.env` — so
@@ -323,7 +323,7 @@ else changes — the game appears in the games picker and opens from its play li
 
 ## Register an existing game as an operator
 
-Run `gm games register <slug> --repo <owner>/<repo> --folder games/<slug> --title "<title>"` on the API host. It reads the API token from `api.env` and the daemon port from the checkout's `.aiur/config`; the checkout defaults to `~/games/<repo>` and can be set with `--checkout`. The repository origin must match `--repo`. The owner defaults to `OGM_INSTANCE_OWNER_ID` in the API environment, or the sole family owner when only one exists. Set that value to the instance owner’s app user ID for installations with multiple families, or pass `--owner <user-id>` for a specific registration. Use `--visibility listed` to show the game in the picker (the default is private). The repository's visibility is read from GitHub with `gh`; when `gh` cannot read it, the command stops and asks for `--repo-visibility public|private`. Repeating the command updates the title, owner, visibility, repository visibility and daemon details for the same game; conflicting slugs or daemon registrations are refused. Daemon endpoint changes are refused while an open or agreed New Game draft uses that repository; finish or abandon the draft before changing the endpoint.
+Run `gm games register <slug> --repo <owner>/<repo> --folder games/<slug> --title "<title>"` on the API host. It reads the API token from `api.env` and the daemon port from the checkout's `.aiur/config`; the checkout defaults to `~/games/<repo>` and can be set with `--checkout`. The repository origin must match `--repo`. Without `--owner`, a game already registered keeps its owner; a new game takes `OGM_INSTANCE_OWNER_ID` from the API environment, or the one owner of the repository's other games, and is refused when neither settles it. The owner must be a signed-up maker or admin on the allow list. Use `--visibility listed` to show the game in the picker (the default is private). The repository's visibility is read from GitHub with `gh`; when `gh` cannot read it, the command stops and asks for `--repo-visibility public|private`. Repeating the command updates the title, owner, visibility, repository visibility and daemon details for the same game; conflicting slugs or daemon registrations are refused. Daemon endpoint changes are refused while an open or agreed New Game draft uses that repository; finish or abandon the draft before changing the endpoint.
 
 A standalone game whose source is its whole repository (an imported fork, for example) registers with `--folder .`. Its slug is the one you pass, not a folder name; publish builds from the repository root, and the pull-request boundary lets that game's changes touch any file in the repository except protected paths such as workflows. A standalone game never shares its repository with another game: registering one into a repository that already has games is refused, and so is the reverse. Its daemon runs from the operator's full checkout; the fleet does not render a sparse `games/<slug>` profile for it.
 
@@ -467,20 +467,18 @@ every row passed: a failed or skipped test is NO-GO. Exit codes: 0 GO, 1 NO-GO, 
 ## Sign the QA account in
 
 Headless capture of the app shell (`gm run --frame app`, the Executor's `executor/shell-shots.mjs` with `STORAGE=…`)
-lands on the Sign in card unless it carries a signed-in Playwright storage state. The QA account is a member of the
-family like any player, and its state lives outside git at `~/.config/ogm/qa/storage.json` (directory 700, file 600):
+lands on the Sign in card unless it carries a signed-in Playwright storage state. The QA account is an allow-list account
+like any other, and its state lives outside git at `~/.config/ogm/qa/storage.json` (directory 700, file 600):
 
 1. Put the QA address on the allow list (Admin › Users) and in `api.env`: `OGM_QA_EMAILS=<address>`, then restart the
    API. Mail to that address stays in the admin inbox even with `SMTP_URL` set, so the host can read its links.
-2. Invite the address to the family once (Admin › Invites, member).
-3. Run `ops/bin/ogm-qa-signin`. It asks the app for a magic link, reads it from the admin inbox in the database, opens it
-   in Chromium, accepts the pending invitation while the account has no family, and saves the state. It prints the
-   account and its family, never the cookie.
+2. Run `ops/bin/ogm-qa-signin`. It asks the app for a magic link, reads it from the admin inbox in the database, opens it
+   in Chromium and saves the state. It prints the account and its type, never the cookie.
 
 To exercise the tester journey, run `ops/bin/ogm-qa-signin --admin-state <admin-storage.json>` on the host. The
-admin storage state must contain a signed-in administrator who belongs to the target family. The QA address must be in
+admin storage state must contain a signed-in administrator. The QA address must be in
 `OGM_QA_EMAILS`; the command adds a fresh address as a player from Admin › Users, opens the emailed link at
-phone size, follows the title and game-selection screens, and starts Blobs Endless. The QA address must not already be on the allow list or belong to a family. The check removes the membership and allow-list entry it created, then removes its uniquely identified invitation from the local database so repeated checks do not exhaust the daily invite limit. It does not save a session state in this mode.
+phone size, follows the title and game-selection screens, and starts Blobs Endless. The QA address must not already be on the allow list. The check removes the allow-list entry it created. It does not save a session state in this mode.
 
 Sessions last 7 days: run it again when a capture shows Sign in. `--origin http://127.0.0.1:5173` signs in to the local
 stack instead of `OGM_APP_ORIGIN`; `--out` writes elsewhere. Exit codes: 0 saved, 1 sign-in failed, 64 bad usage, 65 no
@@ -528,8 +526,8 @@ removes its probe report. If the command is interrupted, run `ops/bin/qa-energy-
 ## Check the review deck on prod
 
 `gm qa review-e2e` checks a review round and a three-option Command in the deployed app. Review decisions and
-Command answers require the configured instance owner; the dedicated QA maker cannot perform those owner-only steps. The current QA creator is its own account: a maker in a family of its own
-that owns one private game (`QA Review`), never a person's account. It is separate from the family-member account used
+Command answers require the configured instance owner; the dedicated QA maker cannot perform those owner-only steps. The current QA creator is its own account: a maker
+that owns one private game (`QA Review`), never a person's account. It is separate from the account used
 for play checks. The QA game has no repository and no aiur instance: its rounds and Commands are seeded on the host, and what
 the app sends to aiur for it is recorded on the host instead of starting an agent.
 
@@ -667,7 +665,7 @@ endpoint listens on its internal port, which no ingress exposes, behind the inte
 ## Check every game plays on prod
 
 `ops/bin/ogm-qa-game-health --repo <checkout>` checks each released game through the real signed-in games list,
-tile, published build, manifest tap path, one input and pause menu. It runs the owner, player and family sessions
+tile, published build, manifest tap path, one input and pause menu. It runs the owner, player, maker and admin sessions
 in WebKit with an iPhone profile and Chromium with an Android profile. The iPhone profile uses emulated DPR 1;
 matrix output and the saved report identify the emulated DPR. Check native-DPR rendering on a physical iPhone separately.
 Launch API calls and artifact grants are not mocked;
@@ -682,29 +680,29 @@ game failures remain failures. The report retains the measured frame rates and a
 The report records every HTTP error URL with grants and query strings redacted. A request that fails without a
 response is recorded with its Chromium `net::ERR_*` code or as `cancelled`, `timeout`, `connection`, `other` or
 `unknown`, never with the browser's error text. Expected read-only denials for
-player and family sessions remain in the report without failing the check; unexpected errors still fail it.
-An explicit missing game grant for an authenticated, verified player or family session is reported once per game as
+player, maker and admin sessions remain in the report without failing the check; unexpected errors still fail it.
+An explicit missing game grant for an authenticated, verified player, maker or admin session is reported once per game as
 `skipped (no QA invite)` and leaves the matrix incomplete (exit 3), without repeatedly alerting or holding the queue.
-The notice rearms after all player and family legs pass. Unrelated failures and unverified identities are still reported;
+The notice rearms after all player, maker and admin legs pass. Unrelated failures and unverified identities are still reported;
 a 404 alone does not establish a missing invite.
 Canvas-only title controls can use `@x,y` in the tap path, where each coordinate is a fraction from 0 to 1 of the
 visible canvas (for example, `@0.5,0.8`).
 Signed-in game-list media uses the app's API origin, which forwards media to the games host with its existing grant.
 The game frame remains on the separate games origin.
 
-Run `ops/bin/ogm-qa-health-sessions` on the host to provision dedicated QA and player sessions and a family session
-for each released game. It writes the session files with mode `0600` and never prints cookies. Run it once, and again
-after adding a game. The hourly and publish drain then runs it with `--renew`, which only re-signs existing session files
+Run `ops/bin/ogm-qa-health-sessions` on the host to provision a dedicated QA owner session and one session per account
+type: player, maker and admin. Each is a new account made for the check, never an existing one. It writes the session
+files with mode `0600` and never prints cookies. Run it once. The hourly and publish drain then runs it with `--renew`, which only re-signs existing session files
 within a day of their seven-day expiry and never writes a new one; a failed renewal adds one Executor attention
-line. The QA account can read games across families but cannot edit, publish,
-delete, change access or spend; its play-record request is refused so QA does not change play counts. The family session
-is a separate member of the game's family. The health report
+line. The QA account can read every game but cannot edit, publish,
+delete, change access or spend; its play-record request is refused so QA does not change play counts. The maker and admin
+legs must not own the game. The health report
 records the role actually used for each leg. A shared `qa-health-owner.env` takes precedence over older per-game
-owner files; per-game family files take precedence over a shared family file. Install the hourly timer with
+owner files. Install the hourly timer with
 `ops/bin/ogm-host-setup.sh`. Deploy runs the matrix; game-publish queues it. Failures append P0 lines to the
 configured Executor attention file and retain a still, console and network log in a unique run directory under
-`assets-local/review/app/game-health/`. Missing player and family sessions leave the check incomplete; missing owner sessions are reported
-as skipped so operators can provision the QA account and restore owner coverage.
+`assets-local/review/app/game-health/`. A missing player session leaves the check incomplete; missing owner, maker and admin sessions are
+reported as skipped until an operator provisions them.
 Set `OGM_QA_ATTENTION` in `qa-hook.env` to the writable Executor attention file, or configure the remembered
 `attention-path` under the QA state directory. Without a writable destination, requests stay pending and cannot
 alert the Executor.
@@ -777,7 +775,7 @@ stick. One game plays at a time, in the capture slot, and
 each play has a load-adjusted wall-time budget capped at 340 s; capture-slot waiting is capped at 90 s. Published JSON fetches retry transient failures and report their final cause. A boot timeout is inconclusive. After a failure, a shell frame probe below 10 frames in 3 s, or one that cannot run, makes the result inconclusive (exit 75), but not after a failed tap, a page error, a replay mismatch, a tab crash or a page over 4 GB: those stay game failures (#2118). Before each tap, and again when a tap times out, the check waits up to 20 s for two animation frames within 1 s; a timed-out tap without them is `inconclusive: renderer starved (software compositing)` with the measured frame gaps (exit 75), since Playwright's tap needs consecutive frames to settle and software WebKit drawing `backdrop-filter` can fire one every ~10 s (#2124). The check's browser also turns `backdrop-filter` off in the shell and the game (an init script), because software WebKit drawing it on a loaded host starved every Blobs play (#2131); the published game is unchanged, its stills show the glass flat, and `play-check.json` records `backdropFilter: "off"`. A game that fails is played once more and fails only when both plays fail: a loaded host
 can miss one boot, a broken game misses both.
 
-The QA account cannot read another family's private game, so the check answers that game's own API routes from its
+The QA account cannot read a private game it has no access to, so the check answers that game's own API routes from its
 published build (`design/design.json`) and absorbs its writes; the shell, auth, the rest of the API and the games host
 are production's. Stills (`play.png`, `ingame.png`, `input.png`, `end.png`) and `play-check.json` (verdict, bridge
 trace, page errors) land in `assets-local/review/app/play-check/<build>/`, with per-orientation evidence in `phone/` and `phone-landscape/`.

@@ -12,8 +12,8 @@ import { schema, type Db, type Sqlite } from '@ogm/db';
 import { authorize, type Actor } from '@ogm/policy';
 import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 
-import { requireAuthorization } from '../accounts/families.js';
-import { allowanceRemaining, familyDayTotal, platformRemaining } from '../budget/allowance.js';
+import { requireAuthorization } from '../accounts/actor.js';
+import { allowanceRemaining, platformDayTotal, platformRemaining } from '../budget/allowance.js';
 import { reserve } from '../budget/ledger.js';
 import { weeklyJobs } from '../budget/weekly-jobs.js';
 import { dayKey, nextReset } from '../budget/reset.js';
@@ -25,7 +25,7 @@ import {
 } from '../budget/settings.js';
 import { HttpError } from '../app/errors.js';
 import { insertChatRow } from '../build-chat/store.js';
-import { getGameAccess, requireGameFamilyVisibility } from '../games/games.js';
+import { getGameAccess, requireGameVisibility } from '../games/games.js';
 import { energySource } from '../energy/source.js';
 import { energyBlock } from '../energy/view.js';
 import type { AppEvents } from '../app/events.js';
@@ -107,14 +107,13 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
   const now = (deps.now ?? (() => new Date()))();
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, request.gameId)).get();
   if (!game) throw new HttpError(404, 'game_not_found');
-  requireGameFamilyVisibility(game, actor.familyId);
-  const ownJob = authorize(actor, 'job.create', { gameId: game.id, familyId: game.familyId, ownerId: game.ownerId });
+  requireGameVisibility(game, actor);
+  const ownJob = authorize(actor, 'job.create', { gameId: game.id, ownerId: game.ownerId });
   if (!ownJob.ok) {
     if (request.kind !== 'feature' && request.kind !== 'repair') requireAuthorization(ownJob);
     requireAuthorization(
       authorize(actor, 'game.edit', {
         gameId: game.id,
-        familyId: game.familyId,
         ownerId: game.ownerId,
         gameAccess: getGameAccess(deps.db, game.id, actor.userId),
       }),
@@ -209,7 +208,7 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
         }
       }
 
-      const settings = getBudgetSettings(deps.db, game.familyId, deps.defaults);
+      const settings = getBudgetSettings(deps.db, deps.defaults);
       const reservation = reservationFor(deps.db, request.kind, request.complexity);
       const resetAt = nextReset(now, settings.resetZone);
       const resetsAt = resetAt.toISOString();
@@ -232,13 +231,12 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
       }
       const allowance = allowanceRemaining({
         db: deps.db,
-        familyId: game.familyId,
         userId: actor.userId,
         now: targetAt,
         defaults: deps.defaults,
       });
       if (
-        (deps.defaults.defaultAllowanceConfigured || hasExplicitAllowance(deps.db, game.familyId, actor.userId)) &&
+        (deps.defaults.defaultAllowanceConfigured || hasExplicitAllowance(deps.db, actor.userId)) &&
         reservation.amountMicroUsd > allowance.remainingMicroUsd
       ) {
         refusal(
@@ -248,11 +246,10 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
           request.start === 'at_reset' ? ['trim', 'split'] : undefined,
         );
       }
-      const platformLeft = platformRemaining(deps.db, game.familyId, targetAt, deps.defaults);
+      const platformLeft = platformRemaining(deps.db, targetAt, deps.defaults);
       if (
-        (deps.defaults.defaultAllowanceConfigured || hasExplicitPlatformCap(deps.db, game.familyId)) &&
-        familyDayTotal(deps.db, game.familyId, targetAt, deps.defaults) + reservation.amountMicroUsd >
-          settings.platformCapMicroUsd
+        (deps.defaults.defaultAllowanceConfigured || hasExplicitPlatformCap(deps.db)) &&
+        platformDayTotal(deps.db, targetAt, deps.defaults) + reservation.amountMicroUsd > settings.platformCapMicroUsd
       ) {
         refusal('platform_cap_reached', platformLeft, resetsAt);
       }
@@ -279,23 +276,15 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
       const held = deps.db
         .select({ id: schema.jobs.id })
         .from(schema.jobs)
-        .where(
-          and(
-            eq(schema.jobs.familyId, game.familyId),
-            eq(schema.jobs.slot, slot),
-            inArray(schema.jobs.state, SLOT_STATES),
-            isNull(schema.jobs.releasedAt),
-          ),
-        )
+        .where(and(eq(schema.jobs.slot, slot), inArray(schema.jobs.state, SLOT_STATES), isNull(schema.jobs.releasedAt)))
         .all().length;
-      // A just-freed slot belongs to the creator's older ready request in this same family and slot.
+      // A just-freed slot belongs to the creator's older ready request in this same slot.
       const earlierReady = deps.db
         .select({ id: schema.jobs.id })
         .from(schema.jobs)
         .where(
           and(
             eq(schema.jobs.creatorId, actor.userId),
-            eq(schema.jobs.familyId, game.familyId),
             eq(schema.jobs.slot, slot),
             eq(schema.jobs.state, 'queued'),
             or(eq(schema.jobs.start, 'now'), lte(schema.jobs.startAt, now.toISOString())),
@@ -318,7 +307,6 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
           id,
           gameId: game.id,
           branchId: request.branchId,
-          familyId: game.familyId,
           creatorId: actor.userId,
           kind: request.kind,
           complexity: request.complexity,
@@ -374,7 +362,6 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
     deps.events.emit('job.changed', {
       jobId: outcome.response.jobId,
       gameId: game.id,
-      familyId: game.familyId,
       state: outcome.response.state,
     });
   }

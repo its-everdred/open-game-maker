@@ -13,7 +13,6 @@ const job = {
   id: jobId,
   gameId: 'g_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   branchId: 'main',
-  familyId: 'f_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   creatorId: 'u1',
   kind: 'feature',
   complexity: 3,
@@ -333,6 +332,11 @@ test('asking for a change with no build running starts an edit job and streams i
     .getByRole('dialog', { name: 'Menu' })
     .getByRole('button', { name: /^Activity/ })
     .click();
+  // An admitted job waits in Build order until it starts (ticket 2041).
+  await page
+    .getByRole('dialog', { name: 'Menu' })
+    .getByRole('button', { name: /^Build order/ })
+    .click();
   await expect(
     page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: /Make the door glow/ }),
   ).toBeVisible({ timeout: 2_000 });
@@ -434,7 +438,6 @@ async function installBuildRoutes(page: Page, options: { brokenPicker?: boolean;
             {
               id: job.gameId,
               title: { broken: true },
-              familyId: job.familyId,
               ownerId: job.creatorId,
               repo: null,
               createdAt: job.createdAt,

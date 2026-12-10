@@ -16,8 +16,6 @@ export function voiceActor(db: Db, target: VoiceTarget): Actor | null {
   if (!user) return null;
   const role = roleForEmail(db, user.email);
   if (!role || role === 'player' || role === 'qa') return null;
-  const member = db.select().from(schema.familyMembers).where(eq(schema.familyMembers.userId, user.id)).get();
-  if (member?.capability === 'player') return null;
   const env = loadEnv('api', { OGM_MAINTAINER_EMAILS: { kind: 'string', required: false } });
   const platformRole = parseEmailList(env.OGM_MAINTAINER_EMAILS).has(normalizeEmail(user.email))
     ? 'maintainer'
@@ -26,23 +24,20 @@ export function voiceActor(db: Db, target: VoiceTarget): Actor | null {
       : 'none';
   const actor: Actor = {
     userId: user.id,
-    familyId: member?.familyId ?? '',
     capability: 'creator',
     platformRole,
   };
   if (target.kind === 'scope') {
     const draft = gameDrafts.get(db, target.session_id);
     if (draft?.id === target.game_id) {
-      return ['open', 'agreed'].includes(draft.status) &&
-        authorize(actor, 'game.edit', { familyId: draft.familyId, ownerId: draft.creatorId }).ok
+      return ['open', 'agreed'].includes(draft.status) && authorize(actor, 'game.edit', { ownerId: draft.creatorId }).ok
         ? actor
         : null;
     }
   }
   const game = db.select().from(schema.games).where(eq(schema.games.id, target.game_id)).get();
-  if (!game || (game.familyId !== actor.familyId && game.delistedAt !== null)) return null;
+  if (!game || (game.delistedAt !== null && game.ownerId !== user.id && platformRole === 'none')) return null;
   return authorize(actor, 'game.edit', {
-    familyId: game.familyId,
     ownerId: game.ownerId,
     gameAccess: getGameAccess(db, game.id, user.id),
   }).ok

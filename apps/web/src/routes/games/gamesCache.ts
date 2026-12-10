@@ -92,7 +92,7 @@ function isCachedGame(value: unknown): value is GameSummary {
     if (stats.version != null && typeof stats.version !== 'string') return false;
     if (stats.plays != null && typeof stats.plays !== 'number') return false;
   }
-  if (!['id', 'familyId', 'ownerId', 'title', 'createdAt'].every((key) => typeof game[key] === 'string')) return false;
+  if (!['id', 'ownerId', 'title', 'createdAt'].every((key) => typeof game[key] === 'string')) return false;
   for (const key of ['slug', 'updatedAt', 'lastPlayedAt', 'coverUrl', 'logoUrl', 'trailerUrl', 'tagline']) {
     if (game[key] != null && typeof game[key] !== 'string') return false;
   }

@@ -77,9 +77,9 @@ describe('buildBriefing', () => {
   it('matches the cross-language worked budget fixture exactly', async () => {
     const deps = worked();
     deps.db
-      .insert(schema.familyBudgetSettings)
+      .insert(schema.budgetSettings)
       .values({
-        familyId: ids.family,
+        id: 'instance',
         resetZone: budgetFixture.reset_zone,
         unitLabel: budgetFixture.unit_label,
         microUsdPerUnit: budgetFixture.micro_usd_per_unit,
@@ -426,12 +426,12 @@ describe('subscriptions', () => {
     registerVoiceTarget(scope);
     await expect.poll(() => host.received.length).toBe(1);
 
-    deps.events.emit('budget.changed', { familyId: ids.family, userId: ids.creator });
-    deps.events.emit('budget.changed', { familyId: ids.family, userId: ids.creator });
-    deps.events.emit('budget.changed', { familyId: ids.family, userId: ids.other });
+    deps.events.emit('budget.changed', { userId: ids.creator });
+    deps.events.emit('budget.changed', { userId: ids.creator });
+    deps.events.emit('budget.changed', { userId: ids.other });
     await expect.poll(() => host.received.length).toBe(2);
 
-    deps.events.emit('job.changed', { jobId: ids.running, gameId: ids.game, familyId: ids.family, state: 'running' });
+    deps.events.emit('job.changed', { jobId: ids.running, gameId: ids.game, state: 'running' });
     await expect.poll(() => host.received.length).toBe(3);
   });
 
@@ -450,7 +450,7 @@ describe('subscriptions', () => {
       }),
     );
     registerVoiceTarget(scope, 0);
-    deps.events.emit('budget.changed', { familyId: ids.family, userId: ids.creator });
+    deps.events.emit('budget.changed', { userId: ids.creator });
     await settle(150);
     expect(host.received).toHaveLength(1); // the registration push only
   });

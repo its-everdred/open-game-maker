@@ -11,8 +11,8 @@ import { AiurComposer } from '../build-chat/AiurComposer';
 import { formatUnits } from '../build-chat/units';
 import { AiurConversation, draftJobScope, jobScope, type AiurCommandAnswer } from '../aiur/embed';
 import { admitNewGame, type AdmissionResult, type SupportedOffer } from './admit';
-import { Captions } from './Captions';
 import { energyRefusalText } from '../energy/api';
+import { LimitReachedSheet } from '../energy/LimitReached';
 import { Offers } from './Offers';
 import { useScopeSession } from './useScopeSession';
 
@@ -37,11 +37,11 @@ export function ScopeChat({
   const navigate = useNavigate();
   const { data: session } = useSession();
   const scopeSession = useScopeSession(gameId, choices);
-  const conversationSection = useRef<HTMLElement>(null);
   const [refusal, setRefusal] = useState<Extract<AdmissionResult, { kind: 'refused' }>>();
   const [attempt, setAttempt] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const log = useRef<HTMLDivElement>(null);
   const [admissionError, setAdmissionError] = useState('');
   const [waitingForAdmin, setWaitingForAdmin] = useState(false);
   const budget = useQuery({
@@ -63,13 +63,15 @@ export function ScopeChat({
     [gameId, scopeSession.sessionId, session?.user.id],
   );
 
+  // Like any chat, the newest line stays in view.
+  const lastTurn = scopeSession.turns.at(-1)?.id;
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [lastTurn, scopeSession.status]);
+
   useEffect(() => {
     if (scopeSession.sessionId) onSession?.(scopeSession.sessionId);
   }, [onSession, scopeSession.sessionId]);
-
-  useEffect(() => {
-    conversationSection.current?.querySelector('aiur-composer')?.setAttribute('placeholder', 'Message the builder');
-  }, [scopeSession.jobId]);
 
   const admit = async (start: 'now' | 'at_reset') => {
     if (submittingRef.current || !scopeSession.sessionId || !scopeSession.scope) return;
@@ -106,14 +108,25 @@ export function ScopeChat({
     setWaitingForAdmin(true);
   };
 
-  if (
+  const answer = (detail: AiurCommandAnswer) => {
+    void answerJobCommand(detail.job_id, detail.command_id, detail.option_id, detail.review);
+  };
+  const failed =
     scopeSession.status === 'unavailable' ||
     scopeSession.status === 'error' ||
-    scopeSession.status === 'reauthenticate'
-  ) {
-    return (
-      <div className="talk-host">
-        <section className="vs two" aria-label="Scope conversation">
+    scopeSession.status === 'reauthenticate';
+  // One chat: the transcript, then the input bar. The bar is there from the first moment; what is typed before the
+  // builder joins waits and goes out once it has (2026-12-10, Kevin: "i never even see an input").
+  const conversation = (
+    <>
+      <div className="talk-log" ref={log} role="log" aria-live="polite">
+        {scopeSession.turns.map(({ id, text, who }) => (
+          <p className={`build-chat-row text ${who === 'you' ? 'creator' : 'agent'}`} key={id}>
+            {text}
+          </p>
+        ))}
+        {scopeSession.status === 'connecting' ? <p className="talk-status">Connecting…</p> : null}
+        {failed ? (
           <p className="scope-error" role="alert">
             {scopeSession.status === 'reauthenticate' ? (
               <a
@@ -122,42 +135,33 @@ export function ScopeChat({
                 Sign in again
               </a>
             ) : (
-              scopeSession.error
+              <>
+                {scopeSession.error}{' '}
+                <button className="tap-secondary" type="button" onClick={scopeSession.tryAgain}>
+                  Try again
+                </button>
+              </>
             )}
           </p>
-          <footer className="scope-controls">
-            <span className="grow" />
-            <button className="scope-finish tap-primary" type="button" disabled>
-              Finish
-            </button>
-          </footer>
-        </section>
+        ) : null}
       </div>
-    );
-  }
-
-  const answer = (detail: AiurCommandAnswer) => {
-    void answerJobCommand(detail.job_id, detail.command_id, detail.option_id, detail.review);
-  };
-  const conversation = (
-    <>
-      <Captions turns={scopeSession.turns} status={scopeSession.status} />
-      {scopeSession.jobId ? (
-        <AiurComposer
-          jobId={scopeSession.jobId}
-          voiceTarget={voiceTarget}
-          postText={(_jobId, text, attachments) => scopeSession.send(text, attachments)}
-          onOptimistic={scopeSession.addMessage}
-        />
-      ) : null}
+      <AiurComposer
+        readAloud
+        jobId={scopeSession.jobId ?? 'draft:pending'}
+        voiceTarget={scopeSession.jobId ? voiceTarget : undefined}
+        placeholder="Message the builder"
+        attachmentsEnabled={Boolean(scopeSession.jobId)}
+        postText={(_jobId, text, attachments) => scopeSession.send(text, attachments)}
+        onOptimistic={scopeSession.jobId ? scopeSession.addMessage : undefined}
+      />
     </>
   );
 
   return (
     <div className="talk-host">
-      <section ref={conversationSection} className="vs two" aria-label="Scope conversation">
+      <section className="talk-chat" aria-label="Scope conversation">
         {scopeSession.jobId ? (
-          // New Game creation uses the same conversation component as the job modal; aiur replaces the captions and
+          // New Game creation uses the same conversation component as the job modal; aiur replaces the transcript and
           // composer once its element is installed, and the admission controls stay Open Game Maker's.
           <AiurConversation
             scope={
@@ -173,10 +177,19 @@ export function ScopeChat({
         ) : (
           conversation
         )}
-        {refusal && !waitingForAdmin ? (
+        {refusal?.error === 'energy_limit_reached' ? (
+          // The agreed scope stays in this draft, so the sheet shows it saved (#2255).
+          <LimitReachedSheet
+            resetsAt={refusal.resetsAt}
+            request={scopeSession.scope?.title}
+            onEditByHand={
+              gameId === 'new-draft' ? undefined : () => void navigate(`/g/${encodeURIComponent(gameId)}?mode=edit`)
+            }
+            onClose={() => setRefusal(undefined)}
+          />
+        ) : refusal && !waitingForAdmin ? (
           <Offers
             offers={refusal.offers}
-            energyLimit={refusal.error === 'energy_limit_reached'}
             message={energyRefusalText(refusal.window, refusal.resetsAt, refusal.reason)}
             disabled={submitting}
             onChoose={(offer) => void choose(offer)}

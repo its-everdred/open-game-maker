@@ -1,4 +1,5 @@
 import { createReadStream, existsSync } from 'node:fs';
+import { lstat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 
 import {
@@ -19,7 +20,7 @@ import { FsBlobStore, type BlobHash } from '@ogm/blob-store';
 
 import { EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
-import { PREVIEW_KINDS, sha256File, walk, type PreviewKind } from '../../packs/hashwalk.js';
+import { PREVIEW_KINDS, libraryPath, sha256File, walk, type PreviewKind } from '../../packs/hashwalk.js';
 import { MIME } from '../../packs/mime.js';
 import { indexedSpecs } from '../../maps/specs.js';
 
@@ -59,14 +60,38 @@ export async function importPreviews(root: string, blobRoot: string, index: Card
     }
   }
 
+  // A public collection's own preview often lives in its pack folder (packs/<id>/icon.png), outside the copied
+  // prefixes; copy just that file so the New Game tiles can show it (#1867). Paid and private packs never qualify.
+  const importOwnPreview = async (key: string): Promise<BlobHash | undefined> => {
+    const abs = libraryPath(root, key);
+    if (!abs) return undefined;
+    const info = await lstat(abs).catch(() => undefined);
+    if (!info?.isFile()) return undefined;
+    const hash: BlobHash = `sha256:${await sha256File(abs)}`;
+    keyToHash.set(key, hash);
+    if (await store.head(hash)) {
+      stats.skipped += 1;
+      return hash;
+    }
+    const stored = await store.put(
+      createReadStream(abs),
+      MIME[extname(abs).toLowerCase()] ?? 'application/octet-stream',
+    );
+    if (stored.hash !== hash) throw new Error(`${key} changed while importing`);
+    stats.put += 1;
+    return hash;
+  };
+
   for (const card of index.cards) {
     const entry = card as typeof card & PreviewBlobs;
     if (!entry.previews) continue;
     const blob: Partial<Record<PreviewKind, BlobHash>> = {};
     let isPrivate = false;
+    const ownPreviews = card.card_type === 'collection' && card.resolved.rights.audience === 'public';
     for (const kind of PREVIEW_KINDS) {
       const key = card.previews?.[kind];
-      const hash = key ? keyToHash.get(key) : undefined;
+      let hash = key ? keyToHash.get(key) : undefined;
+      if (key && !hash && ownPreviews && !key.startsWith('private/')) hash = await importOwnPreview(key);
       if (!key || !hash) continue;
       blob[kind] = hash;
       if (key.startsWith('private/')) isPrivate = true;

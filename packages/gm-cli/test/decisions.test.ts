@@ -121,6 +121,34 @@ describe('gm decisions', () => {
     expect(result.err.join('\n')).toContain('at least eight media options');
   });
 
+  it('caps a mock-phase image decision at three options and raises three (#2258)', async () => {
+    const root = game();
+    const file = join(root, 'docs', basename(root), 'decisions.json');
+    writeFileSync(
+      join(root, 'look.png'),
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    );
+    const mock = (labels: string) => [
+      {
+        ...data[0],
+        phase: 'mock',
+        options: labels.split('').map((label) => ({ label, media: 'look.png' })),
+        recommendation: 'A: best',
+      },
+    ];
+    writeFileSync(file, JSON.stringify(mock('ABCD')));
+    const four = await gm(['decisions', 'raise', 'enemy-style'], { cwd: root });
+    expect(four.code).toBe(2);
+    expect(four.err.join('\n')).toContain('at most 3 options');
+    writeFileSync(file, JSON.stringify(mock('ABC')));
+    const three = await gm(['decisions', 'raise', 'enemy-style', '--json'], { cwd: root });
+    expect(three.code, three.err.join('\n')).toBe(0);
+    expect(JSON.parse(three.out[0]!).emit_event.payload.options).toHaveLength(3);
+  });
+
   it('raises workspace PNG choices without a build job', async () => {
     const root = game();
     const file = join(root, 'docs', basename(root), 'decisions.json');

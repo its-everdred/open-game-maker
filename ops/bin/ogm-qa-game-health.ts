@@ -1,5 +1,4 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -89,7 +88,7 @@ function argsOf(argv: string[]): Record<string, string> {
   return args;
 }
 
-type Row = { id: string; slug: string | null; build: string | null; familyId: string; ownerId: string };
+type Row = { id: string; slug: string | null; build: string | null };
 async function main(): Promise<number> {
   const args = argsOf(process.argv.slice(2));
   const attention = args['--attention'] || attentionPath();
@@ -129,7 +128,7 @@ async function main(): Promise<number> {
         : `(select br.latest_build_id from branches br where br.game_id = g.id and br.name = 'main')`;
       rows = db
         .prepare(
-          `select g.id, g.slug, g.family_id as familyId, g.owner_id as ownerId, ${buildExpr} as build from games g where g.delisted_at is null and g.release_state = 'released' and (g.slug is null or g.slug not like 'qa-%') order by g.slug, g.id`,
+          `select g.id, g.slug, ${buildExpr} as build from games g where g.delisted_at is null and g.release_state = 'released' and (g.slug is null or g.slug not like 'qa-%') order by g.slug, g.id`,
         )
         .all() as Row[];
       if (args['--game']) {
@@ -180,6 +179,7 @@ async function main(): Promise<number> {
       const identities = new Map<string, string>();
       let missingInviteReported = false;
       let passedNonOwnerLegs = 0;
+      let ranNonOwnerLegs = 0;
       const markerDir = join(process.env.OGM_QA_ROOT || join(homedir(), '.local/state/ogm/qa'), 'missing-invites');
       const slug = row.slug || row.id,
         build = args['--build'] || row.build;
@@ -188,7 +188,7 @@ async function main(): Promise<number> {
         failed = true;
         continue;
       }
-      for (const role of ['owner', 'player', 'family'])
+      for (const role of ['owner', 'player', 'maker', 'admin'])
         for (const device of ['iphone', 'android']) {
           const parent = join(repo, 'assets-local/review/app/game-health', build!, role, device);
           mkdirSync(parent, { recursive: true });
@@ -219,7 +219,6 @@ async function main(): Promise<number> {
               actualRole?: unknown;
               emulatedDeviceScaleFactor?: unknown;
               sessionUserHash?: unknown;
-              sessionFamilyHash?: unknown;
               missingQaInvite?: unknown;
             };
             if (!Array.isArray(report.failures)) throw new Error('invalid report');
@@ -240,28 +239,22 @@ async function main(): Promise<number> {
                 if ([...identities].some(([otherRole, hash]) => otherRole !== role && hash === report.sessionUserHash))
                   failures.push('two role legs use the same account');
                 identities.set(role, report.sessionUserHash);
-                if (
-                  missingQaInvite &&
-                  role === 'family' &&
-                  (report.sessionFamilyHash !== createHash('sha256').update(row.familyId).digest('hex') ||
-                    report.sessionUserHash === createHash('sha256').update(row.ownerId).digest('hex'))
-                ) {
-                  failures.push('session is not the requested family for this game');
-                }
               }
             }
             if (
               typeof report.actualRole === 'string' &&
-              ['qa', 'owner', 'player', 'family'].includes(report.actualRole)
+              ['qa', 'owner', 'player', 'maker', 'admin'].includes(report.actualRole)
             )
               actualRole = report.actualRole;
           } catch {
             failures = ['check did not produce a valid report'];
           }
-          if (role === 'owner' && failures.length === 1 && failures[0] === 'missing owner session') {
-            process.stdout.write(`${slug} ${role}/${device}: skipped (owner QA session is not provisioned)\n`);
+          // Owner, maker and admin sessions exist only once an operator provisions them; the player leg is always on.
+          if (role !== 'player' && failures.length === 1 && failures[0] === `missing ${role} session`) {
+            process.stdout.write(`${slug} ${role}/${device}: skipped (${role} QA session is not provisioned)\n`);
             continue;
           }
+          if (role !== 'owner') ranNonOwnerLegs++;
           const deniedGameResponse = (item: unknown): boolean => {
             if (typeof item !== 'string' || !item.startsWith('HTTP 403 ')) return false;
             try {
@@ -298,9 +291,9 @@ async function main(): Promise<number> {
           if (
             result.status === 75 &&
             !result.error &&
-            failures.some((failure) => String(failure).startsWith('inconclusive: host frame ')) &&
+            failures.some((failure) => /^inconclusive: host (?:frame|capture) /u.test(String(failure))) &&
             failures.every((failure) =>
-              /^(?:inconclusive: host frame control failed or fell below 20 fps|inconclusive: host frame starvation \(game \d+ frames in 3 s\)|game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?|browser (?:context )?did not close)$/u.test(
+              /^(?:inconclusive: host frame control failed or fell below 20 fps|inconclusive: host frame starvation \(game \d+ frames in 3 s\)|inconclusive: host capture starvation \(\d+ canvas captures timed out\)|game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?|browser (?:context )?did not close)$/u.test(
                 String(failure),
               ),
             )
@@ -318,7 +311,7 @@ async function main(): Promise<number> {
                   /^(?:(?:page|locator|frame)\.[\w]+: )?(?:Target page, context or browser has been closed|Timeout \d+ms exceeded\.?)/u.test(
                     String(item),
                   )) ||
-                /^(?:no free capture slot after \d+ ms|health check exceeded its browser deadline|public games host DNS unavailable|(?:page\.evaluate: )?TimeoutError.*|browser (?:launch|context|page) timed out|browser (?:context )?did not close|(?:(?:page|locator|frame)\.[\w]+: )?Target page, context or browser has been closed|check did not produce a valid report|app or games origin is missing|missing (?:or expired )?(?:owner|player|family) session|(?:owner|player|family) session file must have mode 0600|session is not the requested (?:owner|player|family) for this game|session identity was not recorded|role uses different accounts across devices|two role legs use the same account)$/u.test(
+                /^(?:no free capture slot after \d+ ms|health check exceeded its browser deadline|public games host DNS unavailable|(?:page\.evaluate: )?TimeoutError.*|browser (?:launch|context|page) timed out|browser (?:context )?did not close|(?:(?:page|locator|frame)\.[\w]+: )?Target page, context or browser has been closed|check did not produce a valid report|app or games origin is missing|missing (?:or expired )?(?:owner|player|maker|admin) session|(?:owner|player|maker|admin) session file must have mode 0600|session is not the requested (?:owner|player|maker|admin) for this game|session identity was not recorded|role uses different accounts across devices|two role legs use the same account)$/u.test(
                   String(item),
                 ),
             );
@@ -349,7 +342,8 @@ async function main(): Promise<number> {
             );
           }
         }
-      if (passedNonOwnerLegs === 4) rmSync(join(markerDir, row.id), { force: true });
+      if (ranNonOwnerLegs > 0 && passedNonOwnerLegs === ranNonOwnerLegs)
+        rmSync(join(markerDir, row.id), { force: true });
     }
     const exit = failed ? 1 : incomplete ? 2 : hostInconclusive ? 75 : noAccess ? 3 : 0;
     process.stdout.write(`exit=${exit} qa-game-health\n`);

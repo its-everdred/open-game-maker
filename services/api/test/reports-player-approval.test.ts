@@ -226,9 +226,7 @@ describe('player report approval', () => {
     );
     expect(deps.db.select().from(schema.buildChatAttachments).all()).toHaveLength(1);
     const message = vi.fn().mockResolvedValue({ request_id: 'r1' });
-    deps.registry.chatJobs = jobTable(
-      chatJob({ jobId, gameId: ids.game, familyId: ids.family, ownerId: ids.owner }),
-    ).directory;
+    deps.registry.chatJobs = jobTable(chatJob({ jobId, gameId: ids.game, ownerId: ids.owner })).directory;
     deps.registry.aiurClientFor = () => ({ message, progress: vi.fn() }) as unknown as FakeAiur;
     await vi.waitFor(() => expect(message).toHaveBeenCalledOnce(), { timeout: 100000, interval: 500 });
     expect(message.mock.calls[0]?.[4]).toHaveLength(1);

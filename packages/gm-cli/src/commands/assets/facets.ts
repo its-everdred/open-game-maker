@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { CATALOG_KINDS, facets, loadCatalog, loadIndex, searchCatalogPage, type CatalogKind } from '@ogm/asset-cards';
 
-import { CARD_KIND_ALIASES, CATALOG_FILTER_FLAGS, FILTER_FLAGS, toQuery } from '../../assets-query.js';
+import { CARD_KIND_ALIASES, CATALOG_FILTER_FLAGS, FILTER_FLAGS, catalogTag, toQuery } from '../../assets-query.js';
 import { EXIT, type GmCommand } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
 
@@ -41,6 +41,7 @@ export const command: GmCommand = {
       flags.pack ||
       flags.style ||
       flags.license ||
+      flags.tag ||
       flags['ai-generated'] ||
       flags['exclude-ai-generated'] ||
       flags.use === 'all';
@@ -66,6 +67,7 @@ export const command: GmCommand = {
           ...(typeof flags.pack === 'string' ? { pack: flags.pack } : {}),
           ...(typeof flags.style === 'string' ? { style: flags.style } : {}),
           ...(typeof flags.license === 'string' ? { license: flags.license } : {}),
+          ...catalogTag(flags, 'assets facets'),
           ...(flags.use !== 'all' ? { use: String(flags.use ?? 'in-game') } : {}),
           ...(flags['ai-generated'] === true
             ? { aiGenerated: true }

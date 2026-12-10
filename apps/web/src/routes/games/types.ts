@@ -16,7 +16,6 @@ export type GameSummary = {
   showcase?: Showcase;
   id: string;
   creationStatus?: 'creating' | 'failed' | 'ready';
-  familyId: string;
   ownerId: string;
   title: string;
   creatorName?: string;

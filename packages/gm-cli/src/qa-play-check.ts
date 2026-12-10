@@ -137,7 +137,7 @@ export function moveKey(manifest: PlayManifest): string | undefined {
 }
 
 /**
- * The target game's API answers, from its published build. The QA account cannot read another family's private game,
+ * The target game's API answers, from its published build. The QA account cannot read a private game it has no access to,
  * so the check answers only that game's own routes and lets every other request reach the real API. Writes are
  * absorbed so a QA run never records a play or a save on someone's game.
  */
@@ -156,7 +156,6 @@ export function gameApiAnswer(input: {
       status: 200,
       body: {
         id: input.gameId,
-        familyId: 'qa-play-check',
         ownerId: 'qa-play-check',
         title: input.title,
         slug: null,
@@ -223,6 +222,21 @@ export function stateMoved(change: StateInputChange | null | undefined, inputCha
     change.inputTicks > 0 &&
     change.idleTicks >= INPUT_OVER_IDLE * change.inputTicks &&
     inputChange >= MIN_SMALL_INPUT_CHANGE
+  );
+}
+
+/**
+ * The game's own state says the input did nothing: it changed no field the idle samples left alone, over idle samples
+ * long enough (`INPUT_OVER_IDLE` times the input's ticks) to have seen the game's periodic changes. A falling piece can
+ * still change the frame by the small-change rule while a dead key is held (Blobs phone, #2166), so this vetoes a
+ * frame-only pass.
+ */
+export function stateUnmoved(change: StateInputChange | null | undefined): boolean {
+  return (
+    !!change &&
+    change.novel.length === 0 &&
+    change.inputTicks > 0 &&
+    change.idleTicks >= INPUT_OVER_IDLE * change.inputTicks
   );
 }
 
@@ -301,17 +315,20 @@ export function judgePlay(observation: PlayObservation, errors: readonly string[
       ? `; state ${state.novel.length ? state.novel.slice(0, 3).join(', ') : 'no new field'} over ${state.inputTicks} ticks, idle ${state.idleTicks}`
       : '';
     const measured = `idle ${share(observation.idleChange)}${peak}, input ${share(observation.inputChange)}${stateLine}`;
-    const moved =
+    const frameMoved =
       observation.inputChange - observation.idleChange >= MIN_INPUT_CHANGE ||
       (observation.inputChange >= MIN_SMALL_INPUT_CHANGE &&
-        observation.inputChange >= INPUT_OVER_IDLE * Math.max(observation.idleChange, observation.idlePeak ?? 0)) ||
-      stateMoved(state, observation.inputChange);
+        observation.inputChange >= INPUT_OVER_IDLE * Math.max(observation.idleChange, observation.idlePeak ?? 0));
+    const vetoed = frameMoved && stateUnmoved(state);
+    const moved = (frameMoved && !vetoed) || stateMoved(state, observation.inputChange);
     // Without a host stick or a move key the swipe is a guess at the game's controls: a still frame is not proof it broke.
     if (!moved && observation.input === 'swipe' && !observation.expectsStick)
       unchecked.push(`no host stick or move key to try, and a swipe changed nothing (${measured})`);
     else if (!moved && observation.unsettled)
       // Not a movement failure, but no pass either: a moving scene with dead controls must not go green.
       failures.push(`inconclusive: the frame never settled before the input, so movement was not judged (${measured})`);
+    else if (vetoed)
+      failures.push(`one ${observation.input ?? 'input'} changed the frame but not the game state (${measured})`);
     else if (!moved) failures.push(`one ${observation.input ?? 'input'} did not change the frame (${measured})`);
   } else if (!failures.length) failures.push('no input was tried');
   const screens = judgeScreens(observation);

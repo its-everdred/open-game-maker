@@ -53,7 +53,11 @@ let hostMediaSha: string;
 let gameVisibility: 'listed' | 'private' = 'private';
 let slowSha: string;
 let failingTestSha: string;
+let hostTimeoutSha: string;
+let stuckTimeoutSha: string;
+let assertionSha: string;
 let failingInstallSha: string;
+let slowInstallSha: string;
 let captureSymlinkSha: string;
 let smokeTestSha: string;
 let wrongServeSha: string;
@@ -206,6 +210,11 @@ beforeAll(async () => {
   git(origin, 'add', '-A');
   git(origin, 'commit', '-qm', 'failing install fixture');
   failingInstallSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-qc', 'slow-install', 'main');
+  writeFileSync(join(origin, '.slow-install'), 'yes');
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '-qm', 'slow install fixture');
+  slowInstallSha = git(origin, 'rev-parse', 'HEAD');
   git(origin, 'switch', '-qc', 'capture-symlink', 'main');
   writeFileSync(
     join(origin, 'games', 'blobs', 'build.sh'),
@@ -220,6 +229,29 @@ beforeAll(async () => {
   );
   git(origin, 'commit', '-qam', 'failing test fixture');
   failingTestSha = git(origin, 'rev-parse', 'HEAD');
+  /* og#1641: a test file that times out under host load, passes when it runs again alone on one worker. */
+  const testScript = (name: string, body: string) => {
+    git(origin, 'switch', '-qc', name, 'main');
+    writeFileSync(join(origin, 'games', 'blobs', 'tests.sh'), body);
+    writeFileSync(
+      join(origin, 'games', 'blobs', 'package.json'),
+      '{"name":"blobs","private":true,"scripts":{"build":"sh build.sh","test":"vitest run"}}\n',
+    );
+    git(origin, 'add', '-A');
+    git(origin, 'commit', '-qm', `${name} fixture`);
+    return git(origin, 'rev-parse', 'HEAD');
+  };
+  const slowFile = 'printf " FAIL  tests/slow.test.ts > plays two simulations\\nError: Test timed out in 120000ms.\\n"';
+  hostTimeoutSha = testScript(
+    'host-timeout',
+    `printf "tests workers=%s files=%s\\n" "\${VITEST_MAX_WORKERS:-}" "$*" >> "$PNPM_LOG"\n` +
+      `if [ "\${VITEST_MAX_WORKERS:-}" = 1 ] && [ "$*" = tests/slow.test.ts ]; then exit 0; fi\n${slowFile}\nexit 1\n`,
+  );
+  stuckTimeoutSha = testScript('stuck-timeout', `${slowFile}\nexit 1\n`);
+  assertionSha = testScript(
+    'assertion-failure',
+    `${slowFile}\nprintf " FAIL  tests/rules.test.ts > scores\\nAssertionError: expected 1 to be 2\\n"\nexit 1\n`,
+  );
   git(origin, 'switch', '-qc', 'smoke-test', 'main');
   writeFileSync(
     join(origin, 'games', 'blobs', 'package.json'),
@@ -273,11 +305,13 @@ beforeAll(async () => {
       'if [[ "$*" == "store path" ]]; then printf "%s\\n" "$HOME/.local/share/pnpm/store/v10"; exit 0; fi',
       'printf "%s %s\\n" "${SANDBOX_PROFILE:-host}" "$*" >> "$PNPM_LOG"',
       'if [[ ${1:-} == install ]] && [[ -f .fail-install ]]; then echo "ERR_PNPM_EROFS cannot link the project" >&2; exit 9; fi',
+      'if [[ ${1:-} == install ]] && [[ -f .slow-install ]]; then sleep 3; fi',
       '[[ ${1:-} == install ]] && exit 0',
       'if [[ ${1:-} == exec ]]; then touch dist/.test-mode; exit 0; fi',
       '[[ ${1:-} == run ]] && shift',
       'if [[ ${1:-} == test ]] && [[ "$(node -p \'require("./package.json").scripts.test\')" == "gm test" ]]; then test -f dist/.test-mode; if [[ -f .mutate-test ]]; then printf changed > dist/index.html; fi; exit; fi',
-      'if [[ ${1:-} == test ]]; then exec sh -c "$(node -p \'require("./package.json").scripts.test\')"; fi',
+      /* Like pnpm 10, pass a `--` on to the test script instead of dropping it. */
+      'if [[ ${1:-} == test ]]; then shift; exec sh -c "$(node -p \'require("./package.json").scripts.test\') \\"\\$@\\"" sh "$@"; fi',
       '[[ ${1:-} == build ]] && shift',
       '[[ ${1:-} == -- ]] && shift',
       'exec sh -c "$(node -p \'require("./package.json").scripts.build\') $*"',
@@ -285,6 +319,9 @@ beforeAll(async () => {
     ].join('\n'),
   );
   chmodSync(join(bin, 'pnpm'), 0o755);
+  /* og#1641 fixtures: `vitest run [files]` runs the commit's tests.sh with the same file arguments. */
+  writeFileSync(join(bin, 'vitest'), '#!/usr/bin/env bash\nshift\nexec sh tests.sh "$@"\n');
+  chmodSync(join(bin, 'vitest'), 0o755);
   // Like the real sandbox, the stand-in delivers nothing the command writes to its stdout or stderr pipes.
   writeFileSync(
     join(bin, 'codex'),
@@ -1040,6 +1077,20 @@ describe('gm publish', () => {
     expect(readdirSync(join(run.home, '.local', 'state', 'ogm', 'publish'))).toEqual([]);
   });
 
+  // og#1641: at host load 70-100 the offline install outran a fixed 300 s and failed Blobs publishes. The install
+  // must get the configured build budget, so a 1 s budget stops a 3 s install (the fixed 300 s would let it finish).
+  it('gives the dependency install the configured build budget, not a fixed one', async () => {
+    const run = await publish(['blobs', '--sha', slowInstallSha, '--api', api], {
+      env: { OGM_PUBLISH_BUILD_TIMEOUT_MS: '1000' },
+    });
+
+    expect(run.code).toBe(1);
+    const message = run.err.join('\n');
+    expect(message).toContain('pnpm install failed in the worktree');
+    expect(message).toContain('signal SIGTERM');
+    expect(requests.map((r) => r.method)).toEqual(['GET']);
+  });
+
   it('does not follow a sandboxed command replacing its output with a host credential symlink', async () => {
     const run = await publish(['blobs', '--sha', captureSymlinkSha, '--api', api]);
 
@@ -1055,6 +1106,46 @@ describe('gm publish', () => {
 
     expect(run.code, run.err.join('\n')).toBe(0);
     expect(existsSync(join(run.home, '.local', 'share', 'pnpm', 'store', 'v10', 'projects'))).toBe(true);
+  });
+
+  describe('game tests that time out on a saturated host (og#1641)', () => {
+    const saturated = { OGM_PUBLISH_SATURATED_LOAD_PCT: '0' };
+
+    it('runs only the timed-out files again on one worker and publishes when they pass', async () => {
+      uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_publish","buildId":"build_publish"}' };
+      const run = await publish(['blobs', '--sha', hostTimeoutSha, '--api', api], { env: saturated });
+
+      expect(run.code, run.err.join('\n')).toBe(0);
+      expect(run.err.join('\n')).toContain('running tests/slow.test.ts again on one worker');
+      expect(run.pnpm).toContain('tests workers= files=\n');
+      expect(run.pnpm).toContain('tests workers=1 files=tests/slow.test.ts\n');
+    });
+
+    it("fails a timeout on a quiet host as the game's, without running it again", async () => {
+      const run = await publish(['blobs', '--sha', hostTimeoutSha, '--api', api], {
+        env: { OGM_PUBLISH_SATURATED_LOAD_PCT: '100000' },
+      });
+
+      expect(run.code).toBe(1);
+      expect(run.err.join('\n')).toContain("the game's tests failed");
+      expect(run.pnpm).not.toContain('workers=1');
+    });
+
+    it('reports a second timeout on a saturated host as inconclusive-host, and uploads nothing', async () => {
+      const run = await publish(['blobs', '--sha', stuckTimeoutSha, '--api', api], { env: saturated });
+
+      expect(run.code).toBe(1);
+      expect(run.err.join('\n')).toContain("inconclusive-host: the game's tests timed out twice");
+      expect(requests.map((request) => request.method)).toEqual(['GET']);
+    });
+
+    it('never runs an assertion failure again, whatever the load', async () => {
+      const run = await publish(['blobs', '--sha', assertionSha, '--api', api], { env: saturated });
+
+      expect(run.code).toBe(1);
+      expect(run.err.join('\n')).toContain("the game's tests failed");
+      expect(run.err.join('\n')).not.toContain('again on one worker');
+    });
   });
 
   it('does not upload when the game tests fail', async () => {

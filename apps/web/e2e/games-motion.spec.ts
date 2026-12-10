@@ -18,7 +18,6 @@ test('shows the selected cover as still ambient art behind the landscape panel o
             id: 'g_1',
             title: 'Midnight Crumbs',
             ownerId: 'u_1',
-            familyId: 'f_1',
             repo: null,
             coverUrl: 'https://example.test/cover.png',
             createdAt: '2026-11-01T05:00:00Z',

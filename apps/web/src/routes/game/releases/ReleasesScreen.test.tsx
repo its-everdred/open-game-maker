@@ -76,7 +76,6 @@ describe('ReleasesScreen', () => {
       resolveGame(
         json({
           id: 'game',
-          familyId: 'family',
           ownerId: 'user',
           title: 'Goblin Cellar',
           visibility: 'private',
@@ -162,7 +161,6 @@ function stubReleaseApi(
           Promise.resolve(
             json({
               id: 'game',
-              familyId: 'family',
               ownerId: 'user',
               title: 'Goblin Cellar',
               visibility: 'private',

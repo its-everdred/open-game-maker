@@ -1,4 +1,3 @@
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { homedir } from 'node:os';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import { NullRepoProvisioner } from '../src/games/repo-provisioner.js';
 import { registeredSlug } from '../src/games/register.js';
-import { X, seededApp } from './admin-fixture.js';
+import { X, Y, seededApp } from './admin-fixture.js';
 import { asUser } from './helpers.js';
 
 // A game whose repository already exists: `games/blobs` in a monorepo someone else owns, already built by that
@@ -81,7 +80,6 @@ describe('registering a game whose repository already exists', () => {
       daemon: { slug: 'blobs', port: 4011, repo: 'open-games/instance-repo' },
     });
     expect(gameRow(deps, 'blobs')).toMatchObject({
-      familyId: X.family,
       ownerId: X.admin.userId,
       title: 'Blobs',
       slug: 'blobs',
@@ -107,11 +105,11 @@ describe('registering a game whose repository already exists', () => {
     expect(provisioner.calls).toEqual([]);
   });
 
-  it('registers for another member of the same family', async () => {
+  it('registers for another maker', async () => {
     const { deps, call } = await seededApp();
     const response = await call(X.admin, 'POST', '/games/import', { ...blobs, ownerId: X.creator.userId });
     expect(response.status).toBe(201);
-    expect(gameRow(deps, 'blobs')).toMatchObject({ ownerId: X.creator.userId, familyId: X.family });
+    expect(gameRow(deps, 'blobs')).toMatchObject({ ownerId: X.creator.userId });
   });
 
   it('opens from the games picker and its play link', async () => {
@@ -124,7 +122,6 @@ describe('registering a game whose repository already exists', () => {
     });
     expect(registered.status).toBe(201);
 
-    setPlayerCatalogue(deps.db, [gameRow(deps, 'blobs')!.id]);
     const picker = await app.request('/api/v1/games', { headers: asUser(X.player.userId) });
     expect(picker.status).toBe(200);
     const { games } = (await picker.json()) as { games: { slug: string; title: string }[] };
@@ -188,7 +185,6 @@ describe('registering a game whose repository already exists', () => {
         .insert(schema.games)
         .values({
           id: id!,
-          familyId: X.family,
           ownerId: X.owner.userId,
           title: slug!,
           slug: slug!,
@@ -222,7 +218,6 @@ describe('registering a game whose repository already exists', () => {
       .insert(schema.games)
       .values({
         id: 'g-other-blobs',
-        familyId: X.family,
         ownerId: X.owner.userId,
         title: 'Other blobs',
         slug: 'blobs',
@@ -279,11 +274,21 @@ describe('registering a game whose repository already exists', () => {
     expect(await response.json()).toEqual({ error: 'daemon_port_taken' });
   });
 
-  it('refuses an owner who is not in the caller family', async () => {
+  // The owner edits the game, so it must be a signed-up maker or admin on the allow list (core#2272).
+  it('refuses an owner who is not a signed-up maker or admin', async () => {
     const { call } = await seededApp();
-    const response = await call(X.admin, 'POST', '/games/import', { ...blobs, ownerId: 'u-not-in-family' });
-    expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({ error: 'member_not_found' });
+    for (const ownerId of ['u-unknown', X.player.userId]) {
+      const response = await call(X.admin, 'POST', '/games/import', { ...blobs, ownerId });
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: 'account_not_found' });
+    }
+  });
+
+  it('registers for a maker from another family', async () => {
+    const { deps, call } = await seededApp();
+    const response = await call(X.admin, 'POST', '/games/import', { ...blobs, ownerId: Y.admin.userId });
+    expect(response.status).toBe(201);
+    expect(gameRow(deps, 'blobs')).toMatchObject({ ownerId: Y.admin.userId });
   });
 
   it('refuses a player', async () => {

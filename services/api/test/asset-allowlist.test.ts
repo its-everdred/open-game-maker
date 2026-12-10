@@ -7,7 +7,6 @@ import { allowlistRoutes, prefix } from '../src/asset-allowlist/routes.js';
 import { CommitUnavailable } from '../src/releases/commit-client.js';
 import { asUser, installUsers, makeDeps } from './helpers.js';
 
-const family = 'f_01K8Z6Y7X8P9Q0R1S2T3V4W5X6';
 const creator = 'u_01K8Z6Y7X8P9Q0R1S2T3V4W5X7';
 const other = 'u_01K8Z6Y7X8P9Q0R1S2T3V4W5X8';
 const game = 'g_01K8Z6Y7X8P9Q0R1S2T3V4W5X9';
@@ -22,30 +21,15 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
       userId,
       email: `${userId}@example.test`,
       displayName: 'Creator',
-      familyId: family,
       platformRole: 'none' as const,
       capability: 'creator' as const,
     })),
   );
   const now = '2026-11-01T00:00:00.000Z';
-  deps.db.insert(schema.families).values({ id: family, name: 'Family', ownerUserId: creator, createdAt: now }).run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values(
-      [creator, other].map((userId) => ({
-        familyId: family,
-        userId,
-        role: userId === creator ? ('owner' as const) : ('member' as const),
-        capability: 'creator' as const,
-        joinedAt: now,
-      })),
-    )
-    .run();
   deps.db
     .insert(schema.games)
     .values({
       id: game,
-      familyId: family,
       ownerId: creator,
       slug: 'sample',
       githubOwner: 'example',
@@ -90,7 +74,7 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
       body: JSON.stringify({ ids }),
     });
   expect((await app.request(url)).status).toBe(401);
-  expect((await post(other, ['asset-a'])).status).toBe(403);
+  expect((await post(other, ['asset-a'])).status).toBe(404);
   expect((await post(creator, ['missing'])).status).toBe(400);
 
   expect(execute).not.toHaveBeenCalled();
@@ -108,7 +92,7 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
       body: JSON.stringify({ ids }),
     });
   expect((await app.request(url, { method: 'DELETE' })).status).toBe(401);
-  expect((await remove(other, ['asset-a'])).status).toBe(403);
+  expect((await remove(other, ['asset-a'])).status).toBe(404);
   expect((await remove(creator, [])).status).toBe(400);
   expect((await remove(creator, ['asset-a'])).status).toBe(200);
   expect(execute).toHaveBeenLastCalledWith({
@@ -133,7 +117,7 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
       headers: { ...asUser(user), 'content-type': 'application/json' },
       body: JSON.stringify({ packAdditions: [atlas] }),
     });
-  expect((await patchRules(other)).status).toBe(403);
+  expect((await patchRules(other)).status).toBe(404);
   expect((await patchRules(creator)).status).toBe(200);
   expect(execute).toHaveBeenLastCalledWith(
     expect.objectContaining({ packAdditions: [{ id: atlas, addedBy: creator }] }),

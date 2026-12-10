@@ -146,9 +146,7 @@ export function refusalsForCheck(
     );
   }
   if (entry.rights.redistribution === 'none' && !privateGame(options.audience, options.visibility)) {
-    result.push(
-      refusal(entry.id, 'no-redistribution', 'lock rights prohibit redistribution outside a private family game'),
-    );
+    result.push(refusal(entry.id, 'no-redistribution', 'lock rights prohibit redistribution outside a private game'));
   }
   if (options.publish && options.visibility === 'public' && entry.rights.audience === 'private') {
     result.push(refusal(entry.id, 'private-in-public', 'private-audience asset cannot enter a public repository'));

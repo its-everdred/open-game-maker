@@ -307,6 +307,7 @@ export function NewGameScreen() {
               onLocationChange={setAdjustLocation}
               view={adjustView}
               onViewChange={setAdjustView}
+              suggestedTags={suggestedTags}
               worlds={[...choiceLabels('world', choices.world), ...(choices.world?.other ? [choices.world.other] : [])]}
               vibes={[...choiceLabels('vibe', choices.vibe), ...(choices.vibe?.other ? [choices.vibe.other] : [])]}
             />
@@ -524,26 +525,17 @@ function TalkStep({
   });
   return (
     <>
-      <p className="new-ask">Tell the builder about your game</p>
-      <p className="new-hint">Talk or type. Press Finish whenever you have said enough.</p>
-      <div className="new-summary">
-        {rows.length > 0 ? (
-          rows.map((row) => (
-            <span className="new-summary-row" key={row.key}>
-              <b>{row.key === 'family' ? 'Style' : row.key === 'sound' ? 'Sound' : row.key}</b>
-              {row.labels.map((label) => (
-                <span className="new-chip" key={label}>
-                  {label}
-                </span>
-              ))}
-            </span>
-          ))
-        ) : (
-          <span className="new-summary-row muted">
-            No picks yet. That is fine: just tell the builder about your game.
-          </span>
-        )}
-      </div>
+      {rows.length > 0 ? (
+        <div className="new-summary talk-picks" aria-label="Your picks">
+          {rows.flatMap((row) =>
+            row.labels.map((label) => (
+              <span className="new-chip" key={`${row.key}-${label}`}>
+                {label}
+              </span>
+            )),
+          )}
+        </div>
+      ) : null}
       <ScopeChat
         gameId="new-draft"
         choices={scopeChoicesFrom(choices, camera, Object.keys(fonts).length ? fonts : undefined)}

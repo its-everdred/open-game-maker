@@ -32,10 +32,15 @@ import { Icon } from '../../components/Icon';
 import { useOptionalGameMenu } from '../../app/GameMenu';
 import { CreditsList } from './CreditsList';
 import { getCredits } from './credits';
-import { assignableKey } from './control-keys';
+import { loadBindings } from './control-bindings';
 import { MenuPanel } from '../../features/game-menu/family/MenuPanel';
 import { PlayRoot } from '../../features/game-menu/family/PlayRoot';
-import { AccessibilityPage, ControlsPage, GameOptionsPage } from '../../features/game-menu/family/SettingsPages';
+import {
+  AccessibilityPage,
+  ControlsPage,
+  GameOptionsPage,
+  RunOptionsPage,
+} from '../../features/game-menu/family/SettingsPages';
 import '../../features/game-menu/game-menu.css';
 import './pause-menu.css';
 import { BugComposer, type BugCapture, type BugReplay, type FileBug } from '../../features/game-menu/BugComposer';
@@ -57,6 +62,10 @@ type PlatformHudProps = {
   controlBindings?: GameManifest['controlBindings'];
   controlReservedKeys?: GameManifest['controlReservedKeys'];
   gameOptions?: GameManifest['gameOptions'];
+  /** The game's open run-start request (`host.runOptions`); the sheet shows while the pause menu is closed. */
+  runOptions?: { title: string; options: readonly string[] };
+  /** Answers the run-start sheet: Play, or backed out. */
+  onRunOptionsClose?(play: boolean): void;
   open?: boolean;
   /** The global game menu pauses solo play while it is open; room play remains live. */
   paused: boolean;
@@ -99,30 +108,6 @@ type PlatformHudProps = {
 const defaultSaveApi: PlatformSaveApi = { list: getOptionalSaves, read: getSave, write: putSave };
 const defaultCreditsApi = (gameId: string, buildId: string) => getCredits(gameId, buildId);
 
-function loadBindings(
-  gameId: string,
-  defaults: GameManifest['controlBindings'],
-  reserved: readonly string[] = [],
-): Record<string, string> {
-  if (!defaults) return {};
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(`ogm.controls.${gameId}`) ?? 'null');
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) return { ...defaults };
-    const entries = Object.entries(value);
-    const actions = Object.values(defaults).sort();
-    if (
-      entries.some(
-        ([key, action]) => typeof action !== 'string' || (defaults[key] !== action && !assignableKey(key, reserved)),
-      )
-    )
-      return { ...defaults };
-    if (JSON.stringify(entries.map(([, action]) => action).sort()) !== JSON.stringify(actions)) return { ...defaults };
-    return Object.fromEntries(entries) as Record<string, string>;
-  } catch {
-    return { ...defaults };
-  }
-}
-
 function loadGameOptions(gameId: string, options: NonNullable<GameManifest['gameOptions']>) {
   let stored: unknown;
   try {
@@ -164,6 +149,8 @@ export function PlatformHud({
   controlBindings,
   controlReservedKeys,
   gameOptions,
+  runOptions,
+  onRunOptionsClose,
   open,
   paused,
   resumeDisabled,
@@ -221,7 +208,7 @@ export function PlatformHud({
     loadGameOptions(gameId, gameOptions ?? []),
   );
   const [bindings, setBindings] = useState<Record<string, string>>(() =>
-    loadBindings(gameId, controlBindings, controlReservedKeys),
+    loadBindings(gameId, controlBindings, actions, controlReservedKeys),
   );
   const [credits, setCredits] = useState<CreditsDocument>();
   const [creditsFailed, setCreditsFailed] = useState(false);
@@ -233,6 +220,7 @@ export function PlatformHud({
     return () => clearInterval(timer);
   }, [resumeAt]);
   const resumeRef = useRef<HTMLButtonElement>(null);
+  const playRef = useRef<HTMLButtonElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
   const slotsRef = useRef(slots);
   const selectedSlotRef = useRef(selectedSlot);
@@ -273,8 +261,8 @@ export function PlatformHud({
   }, [gameId, gameOptions]);
 
   useEffect(() => {
-    setBindings(loadBindings(gameId, controlBindings, controlReservedKeys));
-  }, [gameId, controlBindings, controlReservedKeys]);
+    setBindings(loadBindings(gameId, controlBindings, actions, controlReservedKeys));
+  }, [gameId, controlBindings, actions, controlReservedKeys]);
 
   useEffect(() => {
     const normalized = saveSettings(settings);
@@ -359,6 +347,20 @@ export function PlatformHud({
   useEffect(() => {
     if (!visible) setPage('pause');
   }, [visible]);
+
+  /* Requested ids in the game's order; ids the manifest does not declare are dropped. */
+  const runOptionList = runOptions
+    ? runOptions.options.flatMap((id) => gameOptions?.find((option) => option.id === id) ?? [])
+    : [];
+  const runSheet = runOptions !== undefined && runOptionList.length > 0 && !visible;
+  /* A request naming no declared option has nothing to show: answer it so the game falls back to its own screen. */
+  const runOptionsUnknown = runOptions !== undefined && runOptionList.length === 0;
+  useEffect(() => {
+    if (runOptionsUnknown) onRunOptionsClose?.(false);
+  }, [runOptionsUnknown, onRunOptionsClose]);
+  useEffect(() => {
+    if (runSheet) playRef.current?.focus();
+  }, [runSheet]);
 
   useEffect(() => {
     if (!paused) return;
@@ -479,6 +481,7 @@ export function PlatformHud({
     body = (
       <ControlsPage
         actions={actions ?? {}}
+        defaults={controlBindings}
         bindings={controlBindings ? bindings : undefined}
         reservedKeys={controlReservedKeys}
         onChange={(next) => {
@@ -551,6 +554,31 @@ export function PlatformHud({
 
   return (
     <div className="platform-hud">
+      {runSheet ? (
+        <div className="platform-pause-shade mf mf-shade" data-gm-overlay-allowed>
+          <MenuPanel
+            className="platform-pause-dialog"
+            label={runOptions.title}
+            title={runOptions.title}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || event.defaultPrevented) return;
+              event.preventDefault();
+              onRunOptionsClose?.(false);
+            }}
+          >
+            <RunOptionsPage
+              options={runOptionList}
+              values={optionValues}
+              playRef={playRef}
+              onChange={(values) => {
+                setOptionValues(values);
+                store(`ogm.game-options.${gameId}`, values);
+              }}
+              onPlay={() => onRunOptionsClose?.(true)}
+            />
+          </MenuPanel>
+        </div>
+      ) : null}
       {visible ? (
         <div
           className="platform-pause-shade mf mf-shade"

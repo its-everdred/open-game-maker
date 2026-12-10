@@ -88,7 +88,6 @@ async function withChatCommand(deps: ReturnType<typeof fixture>) {
   const job = {
     jobId: ids.running,
     gameId: ids.game,
-    familyId: 'family',
     ownerId: ids.creator,
     kind: 'feature' as const,
     state: 'running' as const,

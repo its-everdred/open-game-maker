@@ -18,7 +18,6 @@ export function toJob(
     id: row.id,
     gameId: row.gameId,
     branchId: row.branchId,
-    familyId: row.familyId,
     creatorId: row.creatorId,
     kind: row.kind,
     complexity: row.complexity,

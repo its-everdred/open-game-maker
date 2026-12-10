@@ -3,18 +3,16 @@ import { expect, test, type Locator, type Page, type Route } from '@playwright/t
 import { installAuthRoutes } from './fixtures/auth-routes';
 
 const ids = {
-  family: 'f_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   game: 'g_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   job: 'j_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   invite: 'i_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   member: 'u_member',
 };
 
-const owner = member('u1', 'owner@example.com', 'owner');
-const familyMember = member(ids.member, 'member@example.com', 'member');
+const owner = account('u1', 'owner@example.com', 'admin');
+const player = account(ids.member, 'member@example.com', 'player');
 const game = {
   id: ids.game,
-  familyId: ids.family,
   ownerId: 'u1',
   title: 'Moonlight Door',
   visibility: 'private',
@@ -27,7 +25,6 @@ const job = {
   id: ids.job,
   gameId: ids.game,
   branchId: 'main',
-  familyId: ids.family,
   creatorId: ids.member,
   kind: 'feature',
   complexity: 3,
@@ -58,20 +55,6 @@ test('redirects a non-admin session out of the admin surface', async ({ page }) 
   await page.goto('/admin');
 
   await expect(page).toHaveURL(/\/all$/);
-});
-
-test('protects the owner and confirms member removal', async ({ page }) => {
-  await installAuthRoutes(page, { signedIn: true });
-  const requests = await installAdminRoutes(page);
-
-  await page.goto('/admin/members?test');
-
-  const ownerRow = page.getByText(owner.email).locator('..');
-  await expect(ownerRow).not.toContainText('Remove member');
-  await activate(page.getByRole('button', { name: `Remove ${familyMember.email}` }));
-  expect(requests.memberDeletes).toBe(0);
-  await activate(page.getByRole('button', { name: 'Confirm' }));
-  await expect.poll(() => requests.memberDeletes).toBe(1);
 });
 
 test('shows a responsive build timeline and the complete activity set', async ({ page }) => {
@@ -116,29 +99,23 @@ test('persists confirmed admin changes, retries failures, and refetches their vi
   await installAuthRoutes(page, { signedIn: true });
   const requests = await installAdminRoutes(page);
 
+  // Families are gone (core#2272): no Members screen, and Admin > Invites lists play and room invitations to revoke.
   await page.goto('/admin/invites?test');
   await expect(page.getByRole('heading', { name: 'Invitations' })).toBeVisible();
-  await expect(page.getByRole('switch', { name: /Friends can receive play invites/ })).toHaveCount(0);
-  await page.getByLabel('Email').fill('new-member@example.com');
-  await activate(page.getByRole('button', { name: 'Create invite' }));
-  requests.failInviteCreates = true;
-  await activate(page.getByRole('button', { name: 'Confirm' }));
-  await expect(page.getByRole('alert')).toHaveText('Change could not be saved. Try again.');
-  requests.failInviteCreates = false;
-  await activate(page.getByRole('button', { name: 'Confirm' }));
-  await expect.poll(() => requests.inviteCreates).toHaveLength(2);
-  expect(requests.inviteCreates[1]).toEqual({
-    kind: 'member',
-    email: 'new-member@example.com',
-    capability: 'player',
-  });
-  // The dialog closes only after the successful mutation has refetched invitations.
-  await expect(page.getByRole('alertdialog')).not.toBeVisible({ timeout: 15_000 });
-  const inviteRow = page.getByRole('row').filter({ hasText: 'new-member@example.com' });
+  await expect(page.getByRole('link', { name: 'Members' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Create invite' })).toHaveCount(0);
+  const inviteRow = page.getByRole('row').filter({ hasText: 'friend@example.com' });
+  await expect(inviteRow).toContainText('play');
   await expect(inviteRow).toContainText('pending');
   await activate(inviteRow.getByRole('button', { name: 'Revoke' }));
+  requests.failInviteRevokes = true;
   await activate(page.getByRole('button', { name: 'Confirm' }));
-  await expect.poll(() => requests.inviteRevokes).toBe(1);
+  await expect(page.getByRole('alert')).toHaveText('Change could not be saved. Try again.');
+  requests.failInviteRevokes = false;
+  await activate(page.getByRole('button', { name: 'Confirm' }));
+  await expect.poll(() => requests.inviteRevokes).toBe(2);
+  // The dialog closes only after the successful mutation has refetched invitations.
+  await expect(page.getByRole('alertdialog')).not.toBeVisible({ timeout: 15_000 });
   await expect(inviteRow).toContainText('revoked');
 
   await page.goto('/admin/budgets?test');
@@ -169,7 +146,7 @@ test('persists confirmed admin changes, retries failures, and refetches their vi
   await expect(page.getByRole('button', { name: 'Saving…' })).toBeDisabled();
   if (!requests.releaseFlag) throw new Error('Flag request was not held');
   const refreshes = Promise.all(
-    ['/api/v1/admin/builds', '/api/v1/admin/games', '/api/v1/admin/members'].map((path) =>
+    ['/api/v1/admin/builds', '/api/v1/admin/games', '/api/v1/admin/budget'].map((path) =>
       page.waitForResponse(
         (response) => response.request().method() === 'GET' && new URL(response.url()).pathname === path,
       ),
@@ -255,27 +232,29 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
   const requests = {
     buildGets: 0,
     delists: 0,
-    failInviteCreates: false,
+    failInviteRevokes: false,
     flags: 0,
     holdFlags: false,
-    inviteCreates: [] as unknown[],
     inviteRevokes: 0,
-    memberDeletes: 0,
     releaseFlag: undefined as undefined | (() => void),
     settingsPatches: [] as unknown[],
   };
   let currentGame = { ...game };
   let currentSettings = { ...settings, slots: { ...settings.slots } };
-  let invitations: Array<{
-    id: string;
-    kind: 'member';
-    email: string;
-    capability: 'creator' | 'player';
-    expiresAt: string;
-    acceptedAt: string | null;
-    revokedAt: string | null;
-    createdAt: string;
-  }> = [];
+  let invitations = [
+    {
+      id: ids.invite,
+      kind: 'play' as const,
+      email: 'friend@example.com',
+      gameId: ids.game,
+      roomId: null,
+      inviterId: 'u1',
+      expiresAt: '2099-12-01T00:00:00.000Z',
+      acceptedAt: null,
+      revokedAt: null as string | null,
+      createdAt: '2026-11-01T00:00:00.000Z',
+    },
+  ];
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -283,40 +262,16 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
     if (path === '/api/v1/me') {
       return json(route, {
         user: { id: 'u1', email: owner.email },
-        family: { id: ids.family, name: 'Door Family', role: 'owner', capability: 'creator' },
         platformRole,
         capability: 'creator',
       });
     }
-    if (path === '/api/v1/admin/members' && request.method() === 'GET') {
-      return json(route, { members: [owner, familyMember] });
-    }
-    if (path === `/api/v1/admin/members/${ids.member}` && request.method() === 'DELETE') {
-      requests.memberDeletes += 1;
-      return route.fulfill({ status: 204, body: '' });
-    }
     if (path === '/api/v1/admin/invites' && request.method() === 'GET') {
       return json(route, { invitations });
     }
-    if (path === '/api/v1/invites' && request.method() === 'POST') {
-      const payload = request.postDataJSON() as { email: string; capability: 'creator' | 'player' };
-      requests.inviteCreates.push(payload);
-      if (requests.failInviteCreates) return json(route, { error: 'send_failed' }, 500);
-      const invitation = {
-        id: ids.invite,
-        kind: 'member' as const,
-        email: payload.email,
-        capability: payload.capability,
-        expiresAt: '2099-12-01T00:00:00.000Z',
-        acceptedAt: null,
-        revokedAt: null,
-        createdAt: '2026-11-01T00:00:00.000Z',
-      };
-      invitations = [invitation, ...invitations];
-      return json(route, invitation, 201);
-    }
     if (path === `/api/v1/admin/invites/${ids.invite}` && request.method() === 'DELETE') {
       requests.inviteRevokes += 1;
+      if (requests.failInviteRevokes) return json(route, { error: 'send_failed' }, 500);
       invitations = invitations.map((invitation) =>
         invitation.id === ids.invite ? { ...invitation, revokedAt: '2026-11-02T00:00:00.000Z' } : invitation,
       );
@@ -337,7 +292,7 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
     }
     if (path === '/api/v1/admin/budget') {
       return json(route, {
-        familyDayMicroUsd: 300_000,
+        dayMicroUsd: 300_000,
         platformCapMicroUsd: currentSettings.platformCapMicroUsd,
         resetsAt: '2026-11-02T00:00:00.000Z',
         unitLabel: 'stars',
@@ -345,7 +300,7 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
         slots: currentSettings.slots,
         inUse: { new_game: 1, edit: 1 },
         queued: [],
-        members: [owner, familyMember],
+        accounts: [owner, player],
       });
     }
     if (path === `/api/v1/admin/games/${ids.game}/delist` && request.method() === 'POST') {
@@ -366,9 +321,7 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
     if (path === '/api/v1/admin/builds') {
       requests.buildGets += 1;
       return json(route, {
-        builds: [
-          { job, game: currentGame, member: { userId: familyMember.userId, email: familyMember.email }, retries: 1 },
-        ],
+        builds: [{ job, game: currentGame, member: { userId: player.userId, email: player.email }, retries: 1 }],
       });
     }
     if (path === `/api/v1/analytics/builds/${ids.job}/timeline`) return json(route, timeline());
@@ -385,23 +338,19 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
 }
 
 const settings = {
-  familyId: ids.family,
   resetZone: 'UTC',
   unitLabel: 'stars',
   microUsdPerUnit: 100_000,
   platformCapMicroUsd: 1_000_000,
   slots: { new_game: 2, edit: 2 },
   hardCapMultiplier: 2,
-  friendsAllowed: false,
 };
 
-function member(userId: string, email: string, role: 'owner' | 'member') {
+function account(userId: string, email: string, role: 'admin' | 'player') {
   return {
     userId,
     email,
     role,
-    capability: role === 'owner' ? 'creator' : 'player',
-    joinedAt: '2026-10-01T00:00:00.000Z',
     dailyMicroUsd: 200_000,
     remainingMicroUsd: 150_000,
   };

@@ -27,7 +27,6 @@ it('serves review media only to a user with current review rights', async () => 
       userId: 'other-reviewer',
       displayName: 'Other',
       email: 'other@example.test',
-      familyId: 'other-family',
       platformRole: 'none',
       capability: 'creator',
     },

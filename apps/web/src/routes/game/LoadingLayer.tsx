@@ -7,7 +7,6 @@ import { DisplayImage as ResponsiveImage } from '../games/DisplayImage';
 import type { DisplayImage } from '../games/types';
 
 type LoadingGame = {
-  familyId: string;
   title: string;
   coverUrl?: string | null;
   logoUrl?: string | null;
@@ -50,6 +49,8 @@ export function LoadingLayer({
     setCurrentArtKey(artKey);
     setArtStatus('pending');
   }
+  /* Art with the title painted in is shown whole; a separate logo lets every shape crop the art edge to edge. */
+  const cover = !game.logoInArt && fillsBothOrientations(art);
   const neutral = !metadataReady || (artKey !== '' && (currentArtKey !== artKey || artStatus === 'pending'));
 
   useEffect(() => {
@@ -84,14 +85,14 @@ export function LoadingLayer({
     load === undefined || load.total <= 0 ? 0 : Math.round(Math.min(1, Math.max(0, load.loaded / load.total)) * 100);
   return (
     <div
-      className={`game-loading-layer${neutral ? ' is-neutral' : ''}${done && phase === 'leaving' ? ' is-done' : ''}`}
+      className={`game-loading-layer${cover ? ' is-cover' : ''}${neutral ? ' is-neutral' : ''}${done && phase === 'leaving' ? ' is-done' : ''}`}
     >
       <div className="game-loading-cover">
         <Cover game={game} />
       </div>
       {artKey !== '' && (
         <>
-          <ResponsiveLoadingArt art={art} gameId={gameId} buildId={buildId} fill />
+          {cover ? null : <ResponsiveLoadingArt art={art} gameId={gameId} buildId={buildId} fill />}
           <ResponsiveLoadingArt art={art} gameId={gameId} buildId={buildId} onStatus={setArtStatus} />
         </>
       )}
@@ -184,6 +185,12 @@ const LOADING_BUCKETS: ReadonlyArray<readonly [ViewportId, string | undefined]> 
 ];
 
 const portraitShape = (id: ViewportId) => VIEWPORTS[id].height > VIEWPORTS[id].width;
+
+/** Every screen shape then gets art of its own orientation, so cropping it to cover never loses half the picture. */
+function fillsBothOrientations(art: LoadingArt): boolean {
+  const staged = Object.keys(art) as ViewportId[];
+  return staged.some(portraitShape) && staged.some((id) => !portraitShape(id));
+}
 
 /** The staged variant nearest a screen shape: same orientation first, then the closest reference size. */
 export function closestLoadingVariant(target: ViewportId, staged: readonly ViewportId[]): ViewportId | undefined {

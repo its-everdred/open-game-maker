@@ -9,7 +9,7 @@ import { schema } from '@ogm/db';
 import { authorize } from '@ogm/policy';
 import { eq } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
@@ -39,7 +39,6 @@ function requireOwner(draft: ReturnType<typeof gameDrafts.get>, principal: UserP
   requireAuthorization(
     authorize(actorFromPrincipal(principal), 'job.create', {
       gameId: draft.id,
-      familyId: draft.familyId,
       ownerId: draft.creatorId,
     }),
   );
@@ -51,7 +50,7 @@ const createBody = z.object({ choices: ScopeChoices }).strict();
 const routes = new Hono<ApiBindings>()
   .post('/', async (c) => {
     const principal = requirePrincipal(c, ['user']);
-    requireAuthorization(authorize(actorFromPrincipal(principal), 'game.create', { familyId: principal.familyId }));
+    requireAuthorization(authorize(actorFromPrincipal(principal), 'game.create', {}));
     const body = await parseBody(c, createBody);
     const deps = c.get('deps');
     const assistant = deps.registry.draftScopeAssistant;
@@ -79,19 +78,15 @@ const routes = new Hono<ApiBindings>()
             dailyAllowanceMicroUsd: deps.config.defaultDailyAllowanceMicroUsd,
             resetZone: deps.config.resetZoneDefault,
           };
-          const settings = getBudgetSettings(deps.db, principal.familyId, defaults);
+          const settings = getBudgetSettings(deps.db, defaults);
           const cap = Math.round(sizeClassRow(deps.db, 'scope', 'small').p80MicroUsd * settings.hardCapMultiplier);
           const allowance = allowanceRemaining({
             db: deps.db,
-            familyId: principal.familyId,
             userId: principal.userId,
             now,
             defaults,
           });
-          const remaining = Math.min(
-            allowance.remainingMicroUsd,
-            platformRemaining(deps.db, principal.familyId, now, defaults),
-          );
+          const remaining = Math.min(allowance.remainingMicroUsd, platformRemaining(deps.db, now, defaults));
           if (!Number.isSafeInteger(cap) || cap <= 0 || cap > remaining) {
             throw new AdmissionRefused({
               error: 'allowance_exceeded',
@@ -111,7 +106,6 @@ const routes = new Hono<ApiBindings>()
             });
           }
           const created = gameDrafts.create(deps.db, {
-            familyId: principal.familyId,
             creatorId: principal.userId,
             choices: body.choices,
           });
@@ -119,7 +113,6 @@ const routes = new Hono<ApiBindings>()
             .insert(schema.draftBudget)
             .values({
               draftId: created.id,
-              familyId: principal.familyId,
               userId: principal.userId,
               capMicroUsd: cap,
               startedAt: now.toISOString(),
@@ -176,7 +169,14 @@ const routes = new Hono<ApiBindings>()
           }
           gameDrafts.delete(deps.db, draft.id);
         }
-        deps.log({ event: 'draft-scope-create-failed', draftId: draft.id, error: (error as Error).name });
+        const cause = (error as Error).cause;
+        deps.log({
+          event: 'draft-scope-create-failed',
+          draftId: draft.id,
+          error: (error as Error).name,
+          reason: (error as Error).message.slice(0, 200),
+          ...(cause instanceof Error ? { cause: cause.name, causeReason: cause.message.slice(0, 200) } : {}),
+        });
         throw new HttpError(503, 'draft_scope_unavailable');
       }
     });
@@ -247,7 +247,7 @@ const routes = new Hono<ApiBindings>()
     const draft = requireOwner(gameDrafts.get(deps.db, c.req.param('id')), principal);
     const { gameId } = await parseBody(c, attachGameBody);
     const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
-    if (!game || game.familyId !== draft.familyId || game.ownerId !== draft.creatorId) {
+    if (!game || game.ownerId !== draft.creatorId) {
       throw new HttpError(404, 'game_not_found');
     }
     if (draft.status !== 'agreed' || !gameDrafts.attachGame(deps.db, draft.id, gameId)) {

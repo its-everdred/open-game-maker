@@ -42,7 +42,7 @@ export function principalMiddleware(): MiddlewareHandler<ApiBindings> {
       principal = { kind: 'service', service };
     } else if (token?.startsWith('gmj1.')) {
       const claims = verifyJobToken(token, deps.config.jobTokenSecret);
-      if (claims) principal = { kind: 'job', jobId: claims.jobId, gameId: claims.gameId, familyId: claims.familyId };
+      if (claims) principal = { kind: 'job', jobId: claims.jobId, gameId: claims.gameId };
     }
 
     for (const resolve of deps.registry.principalResolvers) {

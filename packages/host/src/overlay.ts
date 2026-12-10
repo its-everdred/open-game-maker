@@ -13,6 +13,15 @@ const BUTTON_PITCH = 76;
 const DOUBLE_DROP_MS = 350;
 /* A floating stick is barely there at rest and takes its full look under the thumb (#1542). */
 const STICK_REST_OPACITY = '0.2';
+/* A touch on a floating aim stick that ends this soon and this close to where it landed is a tap, not an aim (#1590). */
+const TAP_MS = 250;
+const TAP_TRAVEL = 12;
+/* A tap holds its button this long, so a game that samples once per tick still sees the press. */
+const TAP_PULSE_MS = 100;
+/* After a release the floating aim stick stays put this long, and a thumb landing this close reuses it (#1531 r3). */
+const ANCHOR_HOLD_MS = 1500;
+const ANCHOR_REACH = 70;
+const STICK_HELD_OPACITY = '0.6';
 /* What `@gm/sdk/menu` reads: the first stick moves focus, the first button confirms and the third goes back. */
 const MENU_BUTTONS = [0, 2];
 
@@ -150,16 +159,26 @@ export class TouchOverlay {
     if (this.inputs.controls && !selected) return this.refreshVisibility();
     const entries = Object.entries(this.inputs.actions);
     if (!selected && this.touch === 'tap') return this.refreshVisibility();
-    const groups = !controls && this.layout === 'gameplay' ? this.inputs.touchGroups : undefined;
-    if (groups) {
+    const touchGroups = !controls && this.layout === 'gameplay' ? this.inputs.touchGroups : undefined;
+    /* A tap set whose buttons name a side lines them up at the edges like touch groups (#1749). */
+    const sided =
+      selected?.layout === 'tap' && selected.buttons.some((button) => button.side) ? selected.buttons : undefined;
+    if (touchGroups || sided) {
       for (const side of ['left', 'right'] as const) {
-        groups[side].forEach((action, index) => {
-          if (this.inputs.actions[action] !== 'button') return;
-          const button = this.createButton(action, 0, EDGE, 2);
+        const group = (
+          sided
+            ? sided
+                .filter((button) => (button.side ?? 'right') === side)
+                .map((button) => [button.action, button] as const)
+            : (touchGroups?.[side] ?? []).map((action) => [action, undefined] as const)
+        ).filter(([action]) => this.inputs.actions[action] === 'button');
+        group.forEach(([action, declaration], index) => {
+          const button = this.createButton(action, 0, EDGE, 2, declaration);
           const physicalSide = this.touchSide === 'left' ? (side === 'left' ? 'right' : 'left') : side;
           button.dataset.side = physicalSide;
           button.dataset.ogmSafeSide = physicalSide;
-          button.style.right = physicalSide === 'right' ? `${EDGE + (1 - index) * BUTTON_PITCH}px` : 'auto';
+          button.style.right =
+            physicalSide === 'right' ? `${EDGE + ((sided ? group.length : 2) - 1 - index) * BUTTON_PITCH}px` : 'auto';
           button.style.left = physicalSide === 'left' ? `${EDGE + index * BUTTON_PITCH}px` : 'auto';
           layer.append(button);
         });
@@ -178,11 +197,16 @@ export class TouchOverlay {
       sticks.forEach((action, index) => {
         if (selected?.layout === 'dpad') return layer.append(this.createDpad(action));
         /* A menu's own buttons may sit in the corner the zone would cover; there the stick only moves focus. */
-        const floating = index === 0 && this.layout !== 'menu' && (selected?.stickMode ?? 'floating') === 'floating';
+        const floating =
+          this.layout !== 'menu' &&
+          (index === 0 ? (selected?.stickMode ?? 'floating') === 'floating' : selected?.secondStickMode === 'floating');
+        const zone = index === 0 ? selected?.stickZone : selected?.secondStickZone;
+        const tap = index === 1 && selected?.secondStickTap;
         const stick = this.createStick(
           action,
           index,
-          floating ? (selected?.stickZone ?? { width: 0.5, height: 0.5 }) : undefined,
+          floating ? (zone ?? { width: 0.5, height: 0.5 }) : undefined,
+          floating && tap && this.inputs.actions[tap] === 'button' ? tap : undefined,
         );
         if (!selected && index > 0) this.outsideMenu.push(stick);
         layer.append(stick);
@@ -202,6 +226,21 @@ export class TouchOverlay {
     const columns = aboveStick ? 3 : 2;
     buttons.forEach(([action, declaration], index) => {
       const button = this.createButton(action, index, base, columns, declaration);
+      if (declaration?.position === 'bottom-center') {
+        /* Centred on the bottom edge whatever the hand, lifted over the home indicator. */
+        delete button.dataset.side;
+        delete button.dataset.ogmSafeSide;
+        Object.assign(button.style, {
+          left: '50%',
+          right: 'auto',
+          bottom: `${EDGE}px`,
+          width: '64px',
+          height: '64px',
+          transform: 'translate(-50%, calc(-1 * env(safe-area-inset-bottom, 0px)))',
+        });
+        layer.append(button);
+        return;
+      }
       if (!aboveStick) button.dataset.ogmCompactButton = '';
       if (!selected && !MENU_BUTTONS.includes(index)) this.outsideMenu.push(button);
       layer.append(button);
@@ -210,7 +249,12 @@ export class TouchOverlay {
     this.refreshVisibility();
   }
 
-  private createStick(action: string, index: number, zone?: { width: number; height: number }): HTMLElement {
+  private createStick(
+    action: string,
+    index: number,
+    zone?: { width: number; height: number },
+    tap?: string,
+  ): HTMLElement {
     const stick = this.hostDocument.createElement('div');
     const side = (index === 0) === (this.touchSide === 'right') ? 'left' : 'right';
     stick.dataset.ogmSafeSide = side;
@@ -238,19 +282,51 @@ export class TouchOverlay {
     nub.style.margin = '28px';
     nub.style.borderRadius = '50%';
     nub.style.background = 'rgba(255, 255, 255, 0.6)';
+    if (tap) {
+      /* The stick is also the tap action's button, so it carries that action's icon. */
+      const icon = this.hostDocument.createElement('span');
+      icon.setAttribute('aria-hidden', 'true');
+      const name = actionIcon(tap, this.inputs.icons);
+      icon.dataset.icon = name;
+      icon.innerHTML = TOUCH_ICON_SVG[name];
+      Object.assign(icon.style, {
+        display: 'block',
+        width: '24px',
+        height: '24px',
+        margin: '10px',
+        color: 'rgba(0, 0, 0, 0.7)',
+      });
+      nub.append(icon);
+    }
     stick.append(nub);
     let pointerId: number | undefined;
     let startX = 0;
     let startY = 0;
+    let downAt = 0;
+    let travel = 0;
+    let tapTimer: ReturnType<typeof setTimeout> | undefined;
+    /* Where a tap stick was last anchored, kept for ANCHOR_HOLD_MS after the thumb lifts. */
+    let anchor: { x: number; y: number; until: number } | undefined;
+    let anchorTimer: ReturnType<typeof setTimeout> | undefined;
+    const rest = () => {
+      anchor = undefined;
+      if (anchorTimer) clearTimeout(anchorTimer);
+      anchorTimer = undefined;
+      stick.style.translate = '';
+      stick.style.opacity = STICK_REST_OPACITY;
+    };
     const move = (event: PointerEvent) => {
       let x = event.clientX - startX;
       let y = event.clientY - startY;
       const magnitude = Math.hypot(x, y);
+      travel = Math.max(travel, magnitude);
       if (magnitude > 50) {
         x *= 50 / magnitude;
         y *= 50 / magnitude;
       }
-      this.actions[action] = { x: x / 50, y: y / 50 };
+      /* A tap stick aims only once the thumb has moved past a tap's travel, so a tap's wobble never turns the hero. */
+      const aiming = !tap || travel > TAP_TRAVEL;
+      this.actions[action] = aiming ? { x: x / 50, y: y / 50 } : { x: 0, y: 0 };
       nub.style.transform = `translate(${x}px, ${y}px)`;
       this.emit();
     };
@@ -258,20 +334,33 @@ export class TouchOverlay {
     if (zone)
       this.buttonResets.push(() => {
         pointerId = undefined;
+        if (tapTimer) clearTimeout(tapTimer);
+        tapTimer = undefined;
         nub.style.transform = '';
-        stick.style.translate = '';
-        stick.style.opacity = STICK_REST_OPACITY;
+        rest();
       });
     const start = (event: PointerEvent, target: HTMLElement) => {
       if (!this.shown(stick) || (zone && pointerId !== undefined)) return;
       pointerId = event.pointerId;
       startX = event.clientX;
       startY = event.clientY;
+      downAt = this.now();
+      travel = 0;
       if (zone) {
-        /* Re-centre under the thumb with `translate`, which leaves the safe-area `transform` and the rest box alone. */
-        stick.style.translate = '';
-        const rest = stick.getBoundingClientRect();
-        stick.style.translate = `${startX - rest.left - rest.width / 2}px ${startY - rest.top - rest.height / 2}px`;
+        /* A tap stick still held near this touch stays where it is, so it never jumps out from under the thumb. */
+        const keep =
+          anchor !== undefined &&
+          downAt <= anchor.until &&
+          Math.hypot(startX - anchor.x, startY - anchor.y) <= ANCHOR_REACH;
+        if (anchorTimer) clearTimeout(anchorTimer);
+        anchorTimer = undefined;
+        if (!keep) {
+          /* Re-centre under the thumb with `translate`, which leaves the safe-area `transform` and the rest box alone. */
+          stick.style.translate = '';
+          const box = stick.getBoundingClientRect();
+          stick.style.translate = `${startX - box.left - box.width / 2}px ${startY - box.top - box.height / 2}px`;
+          anchor = { x: startX, y: startY, until: 0 };
+        }
         stick.style.opacity = '1';
       }
       try {
@@ -293,9 +382,25 @@ export class TouchOverlay {
       pointerId = undefined;
       this.actions[action] = { x: 0, y: 0 };
       nub.style.transform = '';
-      if (zone) {
-        stick.style.translate = '';
-        stick.style.opacity = STICK_REST_OPACITY;
+      if (zone && tap && anchor) {
+        anchor.until = this.now() + ANCHOR_HOLD_MS;
+        stick.style.opacity = STICK_HELD_OPACITY;
+        if (anchorTimer) clearTimeout(anchorTimer);
+        anchorTimer = setTimeout(rest, ANCHOR_HOLD_MS);
+      } else if (zone) rest();
+      /* A flick can land its whole travel on the pointerup with no pointermove before it. */
+      if (event.type === 'pointerup')
+        travel = Math.max(travel, Math.hypot(event.clientX - startX, event.clientY - startY));
+      if (tap && event.type === 'pointerup' && travel <= TAP_TRAVEL && this.now() - downAt <= TAP_MS) {
+        if (tapTimer) clearTimeout(tapTimer);
+        this.actions[tap] = true;
+        tapTimer = setTimeout(() => {
+          tapTimer = undefined;
+          /* An on-screen button for the same action may still be held. */
+          this.actions[tap] = this.heldButtons.has(tap);
+          this.emit();
+          this.stopKeepaliveIfIdle();
+        }, TAP_PULSE_MS);
       }
       this.emit();
       this.stopKeepaliveIfIdle();
@@ -456,9 +561,18 @@ export class TouchOverlay {
         : undefined;
     let pointerId: number | undefined;
     let dropping = false;
+    /* A button with a drag stick steers that stick while held, once the thumb moves past a tap's travel. */
+    const dragStick =
+      declaration?.dragStick && this.inputs.actions[declaration.dragStick] === 'stick'
+        ? declaration.dragStick
+        : undefined;
+    let dragX = 0;
+    let dragY = 0;
+    let dragging = false;
     this.buttonResets.push(() => {
       pointerId = undefined;
       dropping = false;
+      dragging = false;
     });
     icon.dataset.icon = name;
     icon.innerHTML = TOUCH_ICON_SVG[name];
@@ -492,6 +606,9 @@ export class TouchOverlay {
       event.preventDefault();
       if (!this.shown(button) || pointerId !== undefined) return;
       pointerId = event.pointerId;
+      dragX = event.clientX;
+      dragY = event.clientY;
+      dragging = false;
       try {
         button.setPointerCapture?.(event.pointerId);
       } catch {
@@ -511,9 +628,26 @@ export class TouchOverlay {
       this.startKeepalive();
       this.emit();
     });
+    if (dragStick)
+      button.addEventListener('pointermove', (event) => {
+        if (event.pointerId !== pointerId || !this.shown(button)) return;
+        let x = event.clientX - dragX;
+        let y = event.clientY - dragY;
+        const magnitude = Math.hypot(x, y);
+        dragging ||= magnitude > TAP_TRAVEL;
+        if (!dragging) return;
+        if (magnitude > 50) {
+          x *= 50 / magnitude;
+          y *= 50 / magnitude;
+        }
+        this.actions[dragStick] = { x: x / 50, y: y / 50 };
+        this.emit();
+      });
     const release = (event: PointerEvent) => {
       if (event.pointerId !== pointerId) return;
       pointerId = undefined;
+      if (dragStick && dragging) this.actions[dragStick] = { x: 0, y: 0 };
+      dragging = false;
       this.heldButtons.delete(action);
       this.actions[action] = this.shortcutDrop === action;
       if (hardDrop && dropping) {

@@ -41,7 +41,6 @@ it('searches the shared index inside a game repo, with the lock as a filter on t
         userId: 'u_lock',
         email: 'lock@example.test',
         displayName: 'Lock',
-        familyId: null,
         platformRole: 'none',
         capability: 'creator',
       },

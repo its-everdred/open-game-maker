@@ -16,7 +16,7 @@ import {
   renameSync,
   rmSync,
 } from 'node:fs';
-import { homedir } from 'node:os';
+import { availableParallelism, homedir, loadavg } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -43,6 +43,7 @@ import {
 import { safePublishTestScript } from '../../publish-test-script.js';
 import { publishSparsePaths } from '../../publish-worktree.js';
 import { coreOf } from '../../publish-core.js';
+import { failedTestFiles, hostSaturated, namesTestFiles, onlyTimeouts } from '../../publish-test-retry.js';
 
 /*
  * The operator's publish for a game registered against a repository whose own tickets are not Game Maker jobs: no
@@ -59,6 +60,8 @@ const ENV = {
   OGM_ASSETS_ROOT: { kind: 'path', required: false },
   OGM_BLOB_ROOT: { kind: 'path', required: false },
   OGM_PUBLISH_BUILD_TIMEOUT_MS: { kind: 'int', default: '1800000' },
+  // 1-minute load, as % of the cores, at which a test timeout counts as the host's, not the game's (og#1641).
+  OGM_PUBLISH_SATURATED_LOAD_PCT: { kind: 'int', default: '200' },
 } as const;
 
 const OUTPUT_BYTES = 64 * 1024 * 1024;
@@ -71,7 +74,7 @@ type Facts = {
   slug: string;
   repoPath: string;
   repoVisibility: 'public' | 'private';
-  /** Listed in the public catalogue; a private family game is not. */
+  /** Listed in the public catalogue; a private game is not. */
   listed: boolean;
   checkout: string;
   repo: { owner: string; name: string };
@@ -574,12 +577,14 @@ export const command: GmCommand = {
         ctx.err(`asset cache not reused: ${error instanceof Error ? error.message : String(error)}`);
       }
 
+      /* At host load 70-100 the offline install outran a fixed 300 s (og#1641, 04:22Z): it gets the build's budget. */
+      const buildTimeout = env.OGM_PUBLISH_BUILD_TIMEOUT_MS;
       const install = exec(
         'pnpm',
         ['install', '--frozen-lockfile', '--offline'],
         work,
         buildEnv,
-        undefined,
+        buildTimeout,
         'gameinstall',
       );
       if (!install.ok) {
@@ -587,7 +592,6 @@ export const command: GmCommand = {
         throw new CommandError(`pnpm install failed in the worktree:\n${install.failure}`);
       }
       checks.push({ name: 'dependency install', result: 'passed' });
-      const buildTimeout = env.OGM_PUBLISH_BUILD_TIMEOUT_MS;
       const build = exec(
         'pnpm',
         ['run', 'build', ...(extra.length ? ['--', ...extra] : [])],
@@ -664,7 +668,37 @@ export const command: GmCommand = {
         testArtifactSha256 = createHash('sha256').update(readFileSync(testArchive)).digest('hex');
         testBuildHash = publishBuildHash(dist);
       }
-      const test = exec('pnpm', ['run', 'test'], game, buildEnv, buildTimeout, 'gametest');
+      let test = exec('pnpm', ['run', 'test'], game, buildEnv, buildTimeout, 'gametest');
+      /* Timeouts on a saturated host: run the timed-out files once more on one worker (og#1641). */
+      const load = () => loadavg()[0] ?? 0;
+      const saturated = () => hostSaturated(load(), availableParallelism(), env.OGM_PUBLISH_SATURATED_LOAD_PCT);
+      if (!test.ok && !test.timedOut && onlyTimeouts(`${test.out}\n${test.err}`) && saturated()) {
+        const first = test.failure;
+        const files =
+          needsTestBuild || !namesTestFiles(pkg.scripts.test)
+            ? null
+            : failedTestFiles(`${test.out}\n${test.err}`, game);
+        ctx.err(
+          `the game's tests timed out at host load ${load().toFixed(0)} on ${availableParallelism()} cores; ` +
+            `running ${files ? files.join(' ') : 'them'} again on one worker`,
+        );
+        test = exec(
+          'pnpm',
+          /* No `--`: pnpm 10 passes it on to the script, and `vitest run -- <files>` then runs every file. */
+          ['run', 'test', ...(files ?? [])],
+          game,
+          { ...buildEnv, VITEST_MAX_WORKERS: '1' },
+          buildTimeout,
+          'gametest',
+        );
+        if (!test.ok && !test.timedOut && onlyTimeouts(`${test.out}\n${test.err}`) && saturated()) {
+          await failCheck('pnpm run test');
+          throw new CommandError(
+            `inconclusive-host: the game's tests timed out twice at host load ${load().toFixed(0)} on ` +
+              `${availableParallelism()} cores; not a game failure, publish again when the host is quieter:\n${first}\n--- on one worker:\n${test.failure}`,
+          );
+        }
+      }
       if (!test.ok) await failCheck('pnpm run test');
       if (test.timedOut)
         throw new CommandError(

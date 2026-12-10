@@ -66,8 +66,14 @@ export async function deliverQaReport(
     .where(eq(schema.appMeta.key, `qa-report-authorized:${reportId}`))
     .get();
   const game = report ? deps.db.select().from(schema.games).where(eq(schema.games.id, report.gameId)).get() : undefined;
-  const member = report
-    ? deps.db.select().from(schema.familyMembers).where(eq(schema.familyMembers.userId, report.reporterId)).get()
+  // The reporter must be a maker or admin on the allow list (core#2272: no families).
+  const account = report
+    ? deps.db
+        .select({ role: schema.allowedUsers.role })
+        .from(schema.user)
+        .innerJoin(schema.allowedUsers, sql`lower(${schema.user.email}) = ${schema.allowedUsers.email}`)
+        .where(eq(schema.user.id, report.reporterId))
+        .get()
     : undefined;
   if (
     !report ||
@@ -75,7 +81,8 @@ export async function deliverQaReport(
     authorization.value !== report.reporterId ||
     report.reporterId !== deps.config.instanceOwnerId ||
     game?.ownerId !== report.reporterId ||
-    member?.capability !== 'creator'
+    account === undefined ||
+    account.role === 'player'
   ) {
     deps.db
       .update(schema.platformIssueQueue)

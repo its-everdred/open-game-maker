@@ -541,7 +541,9 @@ function sortGames(games: GameSummary[], jobs: ReadonlyMap<string, JobView>): Ga
     if (leftPlaceholder && rightPlaceholder) return 0;
     if (leftPlaceholder) return 1;
     if (rightPlaceholder) return -1;
-    const recency = (right.lastPlayedAt ?? right.createdAt).localeCompare(left.lastPlayedAt ?? left.createdAt);
+    // Ticket 2267: the player's played games lead, last played first; games they never played follow, newest first.
+    if (Boolean(left.lastPlayedAt) !== Boolean(right.lastPlayedAt)) return left.lastPlayedAt ? -1 : 1;
+    const recency = (right.lastPlayedAt || right.createdAt).localeCompare(left.lastPlayedAt || left.createdAt);
     if (recency) return recency;
     const building = Number(jobs.has(right.id)) - Number(jobs.has(left.id));
     return building || right.createdAt.localeCompare(left.createdAt) || left.title.localeCompare(right.title);

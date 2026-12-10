@@ -3,6 +3,7 @@ import { apply, canonical } from '@ogm/design-log/browser';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { ApiError } from '../../lib/api/client';
 import { previewInstanceReset } from './preview-instance-reset';
+import { intentSfx, type EditorSfx } from './sfx';
 
 import type { DesignSnapshot, InstanceResetRequest, TransactionBody, TransactionPostResult } from './api';
 import {
@@ -56,6 +57,8 @@ export type EditorSessionOptions = {
   applyDesign?(doc: DesignDoc, patches: readonly Patch[], rev: number): void;
   retryDelayMs?: number;
   maxTransportRetries?: number;
+  /** Plays when the creator acts, before the write is queued, so the sound lands on the tap. */
+  sound?(action: EditorSfx): void;
   sleep?(milliseconds: number): Promise<void>;
 };
 
@@ -80,8 +83,14 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
     canRedo: false,
     selection: [],
     tool: 'select',
-    submit: (intent) => enqueue(() => persist(intent, { kind: 'normal' })),
-    commitStroke: (intents, label) => enqueue(() => persist(coalesceIntents(intents, label), { kind: 'normal' })),
+    submit: (intent) => {
+      cueIntent(intent);
+      return enqueue(() => persist(intent, { kind: 'normal' }));
+    },
+    commitStroke: (intents, label) => {
+      cueIntent({ commands: intents.flatMap((intent) => intent.commands) });
+      return enqueue(() => persist(coalesceIntents(intents, label), { kind: 'normal' }));
+    },
     resetInstances: (input) =>
       enqueue(async () => {
         const before = get();
@@ -155,8 +164,9 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
           }
         }
       }),
-    undo: () =>
-      enqueue(async () => {
+    undo: () => {
+      if (get().canUndo && !get().readOnly) options.sound?.('undo');
+      return enqueue(async () => {
         const entry = history.at(-1);
         if (entry === undefined || get().readOnly) return;
         if (
@@ -174,9 +184,11 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
           return;
         }
         await persist(inverseIntent(entry, get().doc), { kind: 'undo', entry });
-      }),
-    redo: () =>
-      enqueue(async () => {
+      });
+    },
+    redo: () => {
+      if (get().canRedo && !get().readOnly) options.sound?.('undo');
+      return enqueue(async () => {
         const entry = redoHistory.at(-1);
         if (entry === undefined || get().readOnly) return;
         try {
@@ -186,7 +198,8 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         } catch (error) {
           set({ saved: 'not-saved', error: error instanceof Error ? error.message : 'Could not redo.' });
         }
-      }),
+      });
+    },
     receive: (transaction) => {
       const state = get();
       if (transaction.rev <= state.headRev) return;
@@ -206,6 +219,12 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
     setSelection: (ids) => set({ selection: [...ids] }),
     setTool: (tool) => set({ tool }),
   }));
+
+  function cueIntent(intent: Pick<EditorIntent, 'commands'>): void {
+    if (store.getState().readOnly) return;
+    const action = intentSfx(intent);
+    if (action) options.sound?.(action);
+  }
 
   function enqueue(work: () => Promise<void>): Promise<void> {
     const next = writeQueue.then(work, work);

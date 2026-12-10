@@ -18,9 +18,9 @@ import { authorize, type Actor } from '@ogm/policy';
 import { serveAuthorizedBlob, type BlobHash } from '@ogm/blob-store';
 import { and, countDistinct, eq } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { createRateLimiter } from '../auth/rate-limit.js';
-import { findGame, findGameForPlay, getGameAccess, hasGameAccess } from '../games/games.js';
+import { findGame, findVisibleGame, getGameAccess, hasGameGrant } from '../games/games.js';
 import { isReviewAdmin } from '../games/review-admin.js';
 import { latestRoundForTicket } from '../review-rounds/store.js';
 import { HttpError } from '../app/errors.js';
@@ -73,9 +73,9 @@ function context(deps: AppDeps): ReportsContext {
   return found;
 }
 
-function requireViewer(actor: Actor, game: { familyId: string; ownerId: string }): void {
-  if (game.ownerId === actor.userId && game.familyId === actor.familyId) return;
-  requireAuthorization(authorize(actor, 'report.view', { familyId: game.familyId }));
+function requireViewer(actor: Actor, game: { ownerId: string }): void {
+  if (game.ownerId === actor.userId) return;
+  requireAuthorization(authorize(actor, 'report.view', {}));
 }
 
 // Only redacted, normalised error metadata; never the reporter's text or bundle.
@@ -106,7 +106,7 @@ const LIVE_JOB_STATES = new Set(['queued', 'admitted', 'filed', 'running', 'paus
 export async function routeRepair(
   deps: AppDeps,
   { report, signature: sig }: Pick<Intake, 'report' | 'signature'>,
-  game: { id: string; ownerId: string; familyId: string },
+  game: { id: string; ownerId: string },
   qaEnergyProbe = false,
 ): Promise<{
   route?: ReportRoute;
@@ -146,7 +146,6 @@ export async function routeRepair(
       {
         gameId: game.id,
         ownerId: game.ownerId,
-        familyId: game.familyId,
         reportId: report.id,
         releaseId: report.releaseId,
         signature: sig.signature,
@@ -211,15 +210,14 @@ const routes = new Hono<ApiBindings>()
           (item) => item.kind === 'build' && item.ref === `live-${round.id}`,
         ),
       );
-      const game = liveReview ? findGame(deps.db, body.gameId) : findGameForPlay(deps.db, body.gameId, actor);
+      const game = liveReview ? findGame(deps.db, body.gameId) : findVisibleGame(deps.db, body.gameId, actor);
       if (liveReview && game.delistedAt !== null) throw new HttpError(404, 'game_not_found');
       const resource = {
         gameId: game.id,
-        familyId: game.familyId,
         ownerId: game.ownerId,
         visibility: game.visibility,
         releaseState: game.releaseState,
-        granted: hasGameAccess(deps.db, game.id, actor.userId, actor.capability),
+        granted: hasGameGrant(deps.db, game.id, actor.userId),
         gameAccess: getGameAccess(deps.db, game.id, actor.userId),
       };
       if (!liveReview) requireAuthorization(authorize(actor, 'game.play', resource));
@@ -396,15 +394,14 @@ const routes = new Hono<ApiBindings>()
     const report = own ?? findReport(deps.db, c.req.param('id'));
     if (!admin.ok) {
       const actor = actorFromPrincipal(principal);
-      const game = findGameForPlay(deps.db, report.gameId, actor);
+      const game = findVisibleGame(deps.db, report.gameId, actor);
       requireAuthorization(
         authorize(actor, 'game.play', {
           gameId: game.id,
-          familyId: game.familyId,
           ownerId: game.ownerId,
           visibility: game.visibility,
           releaseState: game.releaseState,
-          granted: hasGameAccess(deps.db, game.id, actor.userId, actor.capability),
+          granted: hasGameGrant(deps.db, game.id, actor.userId),
           gameAccess: getGameAccess(deps.db, game.id, actor.userId),
         }),
       );
@@ -427,8 +424,7 @@ const routes = new Hono<ApiBindings>()
     const principal = requirePrincipal(c, ['user']);
     const deps = c.get('deps');
     const report = findReport(deps.db, c.req.param('id'));
-    const game = findGame(deps.db, report.gameId);
-    requireAuthorization(authorize(actorFromPrincipal(principal), 'report.view', { familyId: game.familyId }));
+    requireAuthorization(authorize(actorFromPrincipal(principal), 'report.view', {}));
     if (report.bundleKey === null) throw new HttpError(404, 'bundle_not_found');
     return c.redirect(`/blobs/sha256/${report.bundleKey.slice(7)}`, 302);
   })

@@ -9,10 +9,8 @@ import { markReviewAnswered, observeReviewState } from '../../src/review-rounds/
 import { describe, expect, it, vi } from 'vitest';
 import { asUser, installUsers, makeApp, makeDeps } from '../helpers.js';
 
-const family = 'f_60000000-0000-4000-8000-000000000001';
 const user = 'u_60000000-0000-4000-8000-000000000001';
 const outsider = 'u_60000000-0000-4000-8000-000000000002';
-const otherFamily = 'f_60000000-0000-4000-8000-000000000002';
 const game = 'g_60000000-0000-4000-8000-000000000001';
 const at = '2026-11-01T00:00:00.000Z';
 
@@ -20,16 +18,10 @@ describe('worker progress route', () => {
   it('returns empty progress and commands for a game without a repository', async () => {
     const deps = makeDeps();
     deps.config.instanceOwnerId = user;
-    deps.db.insert(schema.families).values({ id: family, name: 'Family', ownerUserId: user, createdAt: at }).run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: family, userId: user, role: 'owner', capability: 'creator', joinedAt: at })
-      .run();
     deps.db
       .insert(schema.games)
       .values({
         id: game,
-        familyId: family,
         ownerId: user,
         title: 'Draft',
         slug: 'draft',
@@ -42,7 +34,6 @@ describe('worker progress route', () => {
       {
         kind: 'user',
         userId: user,
-        familyId: family,
         platformRole: 'none',
         capability: 'creator',
         email: 'owner@example.test',
@@ -68,16 +59,10 @@ describe('worker progress route', () => {
   it('does not report an absent daemon for a linked game with no open tickets', async () => {
     const deps = makeDeps();
     deps.config.instanceOwnerId = user;
-    deps.db.insert(schema.families).values({ id: family, name: 'Family', ownerUserId: user, createdAt: at }).run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: family, userId: user, role: 'owner', capability: 'creator', joinedAt: at })
-      .run();
     deps.db
       .insert(schema.games)
       .values({
         id: game,
-        familyId: family,
         ownerId: user,
         title: 'Idle',
         slug: 'idle',
@@ -92,7 +77,6 @@ describe('worker progress route', () => {
       {
         kind: 'user',
         userId: user,
-        familyId: family,
         platformRole: 'none',
         capability: 'creator',
         email: 'owner@example.test',
@@ -129,16 +113,10 @@ describe('worker progress route', () => {
 
   it('only exposes a game worker summary to an authorized creator', async () => {
     const deps = makeDeps();
-    deps.db.insert(schema.families).values({ id: family, name: 'Family', ownerUserId: user, createdAt: at }).run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: family, userId: user, role: 'owner', capability: 'creator', joinedAt: at })
-      .run();
     deps.db
       .insert(schema.games)
       .values({
         id: game,
-        familyId: family,
         ownerId: user,
         title: 'Game',
         slug: 'test-game',
@@ -164,7 +142,6 @@ describe('worker progress route', () => {
       {
         kind: 'user',
         userId: user,
-        familyId: family,
         platformRole: 'none',
         capability: 'creator',
         email: 'owner@example.test',
@@ -172,7 +149,6 @@ describe('worker progress route', () => {
       {
         kind: 'user',
         userId: outsider,
-        familyId: otherFamily,
         platformRole: 'none',
         capability: 'creator',
         email: 'other@example.test',
@@ -427,7 +403,6 @@ describe('worker progress route', () => {
         id: 'j_stale',
         gameId: game,
         branchId: 'main',
-        familyId: family,
         creatorId: user,
         kind: 'new_game',
         complexity: 1,

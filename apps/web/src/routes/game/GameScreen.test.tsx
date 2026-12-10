@@ -992,7 +992,7 @@ describe('GameScreen', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData(
       ['games', 'owner', 'creator'],
-      [{ id: 'game', familyId: 'f', title: 'Goblin Cellar', coverUrl: '/cover.png', logoUrl: '/logo.png' }],
+      [{ id: 'game', title: 'Goblin Cellar', coverUrl: '/cover.png', logoUrl: '/logo.png' }],
     );
     const { container } = renderGame('/g/game', client);
     await waitFor(() => expect(screen.getByRole('progressbar', { name: 'Loading' })).toBeInTheDocument());
@@ -1658,7 +1658,7 @@ describe('loading music', () => {
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
         const body = url.endsWith('/api/v1/games')
-          ? { games: [{ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', familyId: 'family', canEdit: true }] }
+          ? { games: [{ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', canEdit: true }] }
           : url.includes('/jobs')
             ? { jobs: [] }
             : { branches: [] };
@@ -1703,7 +1703,7 @@ describe('loading music', () => {
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
         const body = url.endsWith('/api/v1/games')
-          ? { games: [{ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', familyId: 'family', canEdit: true }] }
+          ? { games: [{ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', canEdit: true }] }
           : url.includes('/jobs')
             ? { jobs: [] }
             : { branches: [] };

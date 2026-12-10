@@ -5,32 +5,21 @@ import { expect, it, vi } from 'vitest';
 
 import { deliverQaReport } from '../src/reports/qa-outbox.js';
 import { recordReport } from '../src/reports/store.js';
-import { makeDeps } from './helpers.js';
+import { makeDeps, seedAccounts } from './helpers.js';
 import { crash, ids } from './reports-helpers.js';
 
 function queuedReport() {
   const deps = makeDeps();
   deps.config.instanceOwnerId = ids.owner;
   const at = new Date('2026-11-01T16:00:00.000Z');
-  deps.db
-    .insert(schema.families)
-    .values({ id: ids.family, name: 'Family', ownerUserId: ids.owner, createdAt: at.toISOString() })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({
-      familyId: ids.family,
-      userId: ids.owner,
-      role: 'owner',
-      capability: 'creator',
-      joinedAt: at.toISOString(),
-    })
-    .run();
+  // The reporting owner is a maker on the allow list (core#2272: no family membership).
+  seedAccounts(deps, [
+    { kind: 'user', userId: ids.owner, platformRole: 'none', capability: 'creator', email: 'o@example.test' },
+  ]);
   deps.db
     .insert(schema.games)
     .values({
       id: ids.game,
-      familyId: ids.family,
       ownerId: ids.owner,
       title: 'Game',
       visibility: 'listed',

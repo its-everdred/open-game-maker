@@ -38,7 +38,6 @@ for (const viewport of [
       route.fulfill({
         json: {
           id: 'game',
-          familyId: 'family',
           ownerId: 'u1',
           title: 'Goblin Cellar',
           canEdit: true,

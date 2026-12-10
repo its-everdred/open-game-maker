@@ -4,7 +4,7 @@ import type { JobPlan, Reservation } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
 
-import { budgetDefaults } from '../admin/family.js';
+import { budgetDefaults } from '../budget/accounts.js';
 import type { AppDeps } from '../app/types.js';
 import { type PublishOutcome, publishStaged, stageArtifact } from '../builds/publish.js';
 import { BadArchive } from '../builds/untar.js';
@@ -51,7 +51,6 @@ export function createPublishJob(deps: AppDeps, game: GameRow, gitSha: string, j
       id,
       gameId: game.id,
       branchId: 'main',
-      familyId: game.familyId,
       creatorId: PUBLISH_ACTOR,
       kind: 'feature',
       complexity: 1,

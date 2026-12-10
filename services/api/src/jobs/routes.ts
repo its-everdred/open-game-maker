@@ -6,7 +6,7 @@ import { schema } from '@ogm/db';
 import { authorize } from '@ogm/policy';
 import { and, eq } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { getGameAccess, listGames as listVisibleGames } from '../games/games.js';
 import { authorizedGameById, isCurrentGameEditor } from '../games/authorize.js';
 import { isReviewAdmin } from '../games/review-admin.js';
@@ -97,13 +97,12 @@ const routes = new Hono<ApiBindings>()
     const admin = isReviewAdmin(deps, principal);
     const games = admin
       ? deps.db.select().from(schema.games).all()
-      : listVisibleGames(deps.db, principal.familyId, principal.userId);
+      : listVisibleGames(deps.db, actorFromPrincipal(principal));
     const visibleGameIds = games
       .filter(
         (game) =>
           admin ||
           (authorize(actorFromPrincipal(principal), 'game.edit', {
-            familyId: game.familyId,
             ownerId: game.ownerId,
             visibility: game.visibility,
             releaseState: game.releaseState,
@@ -142,7 +141,7 @@ const routes = new Hono<ApiBindings>()
     const principal = requirePrincipal(c, ['user']);
     const deps = c.get('deps');
     const row = findJobRow(deps.db, c.req.param('id'));
-    requireAuthorization(authorize(actorFromPrincipal(principal), 'admin.budget.set', { familyId: row.familyId }));
+    requireAuthorization(authorize(actorFromPrincipal(principal), 'admin.budget.set', {}));
     if (row.aiurRepo === null) throw new HttpError(409, 'job_not_filed');
     const { amountMicroUsd } = await parseBody(c, raiseBody);
     const aiur = await deps.aiurClientForGame(row.gameId);

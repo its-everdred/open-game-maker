@@ -35,7 +35,6 @@ export async function deliverReportCaptures(deps: AppDeps, reportId: string): Pr
       game.ownerId !== report.reporterId ||
       job.creatorId !== game.ownerId ||
       job.gameId !== game.id ||
-      job.familyId !== game.familyId ||
       job.kind !== 'feature' ||
       job.branchId !== 'main' ||
       !report.requestKey?.startsWith('bug-') ||

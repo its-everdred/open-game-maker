@@ -9,7 +9,6 @@ import { effectiveTransactions } from '../src/design/reapply.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
 
 const ids = {
-  family: 'f_01K8Z6Y7X8P9Q0R1S2T3V4W5X6',
   user: 'u_01K8Z6Y7X8P9Q0R1S2T3V4W5X7',
   game: 'g_01K8Z6Y7X8P9Q0R1S2T3V4W5X9',
   build: 'build_01K8Z6Y7X8P9Q0R1S2T3V4W5XA',
@@ -22,7 +21,6 @@ const user: TestUser = {
   kind: 'user',
   userId: ids.user,
   email: 'creator@example.test',
-  familyId: ids.family,
   platformRole: 'none',
   capability: 'creator',
 };
@@ -73,18 +71,9 @@ async function setup(badInverse = false) {
   const deps = makeDeps();
   installUsers(deps, [user]);
   deps.db
-    .insert(schema.families)
-    .values({ id: ids.family, name: 'Family', ownerUserId: ids.user, createdAt: now })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({ familyId: ids.family, userId: ids.user, role: 'owner', capability: 'creator', joinedAt: now })
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: ids.game,
-      familyId: ids.family,
       ownerId: ids.user,
       title: 'Game',
       visibility: 'private',

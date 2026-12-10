@@ -7,6 +7,8 @@ import { queryClient } from '../../app/query';
 import { api } from '../../lib/api/client';
 import { admitJob, type AdmissionResult, type SupportedOffer } from '../scope-chat/admit';
 import { energyRefusalText } from '../energy/api';
+import { LimitReachedSheet } from '../energy/LimitReached';
+import { clearSavedRequest, readSavedRequest, saveRefusedRequest, type SavedRequest } from '../energy/saved-request';
 import { createReplyReader } from '../voice-preferences/reply-reader';
 import { Offers } from '../scope-chat/Offers';
 import { AllowanceStatus } from '../scope-chat/ScopeChat';
@@ -65,6 +67,13 @@ export function Chat({
   const admissionKeyRef = useRef<{ text: string; key: string }>(undefined);
   const admissionReused = useRef(false);
   const mountedRef = useRef(true);
+  // A request refused at zero Minerals is kept for this conversation: the sheet shows it until the reset, and the
+  // composer offers it again after (#2255).
+  const limitScope = draft ? `edit-${target.gameId}-${target.branchId}` : `job-${job?.id ?? streamId ?? ''}`;
+  const [savedRequest] = useState(() => readSavedRequest(limitScope));
+  const savedReady = savedRequest !== undefined && Date.parse(savedRequest.resetsAt) <= Date.now();
+  const [limit, setLimit] = useState<SavedRequest | undefined>(() => (savedReady ? undefined : savedRequest));
+  const editUrl = `/g/${encodeURIComponent(target.gameId)}?mode=edit`;
   const budget = useQuery({
     queryKey: ['build-chat', 'edit-budget', target.gameId],
     queryFn: () => api<BudgetStatus>('/budget/status'),
@@ -143,9 +152,17 @@ export function Chat({
       const result = await admitJob(editJobRequest(target, text, start, admissionKeyRef.current.key));
       if (result.kind === 'refused') {
         setPendingText(text);
-        setRefusal(result);
+        if (result.error === 'energy_limit_reached') {
+          const saved = { text, resetsAt: result.resetsAt };
+          saveRefusedRequest(limitScope, saved);
+          setLimit(saved);
+          setRefusal(undefined);
+        } else {
+          setRefusal(result);
+        }
         return undefined;
       }
+      clearSavedRequest(limitScope);
       admissionKeyRef.current = undefined;
       admissionReused.current = result.reused === true && result.samePlan !== true;
       setRefusal(undefined);
@@ -218,10 +235,21 @@ export function Chat({
       )}
       <div style={{ display: tab === 'chat' ? 'contents' : 'none' }}>
         <MessageList messages={messages} />
+        {limit ? (
+          <LimitReachedSheet
+            resetsAt={limit.resetsAt}
+            request={limit.text}
+            remindUrl={editUrl}
+            onEditByHand={() => {
+              setLimit(undefined);
+              if (`${window.location.pathname}${window.location.search}` !== editUrl) window.location.assign(editUrl);
+            }}
+            onClose={() => setLimit(undefined)}
+          />
+        ) : null}
         {refusal && !waitingForAdmin ? (
           <Offers
             offers={refusal.offers}
-            energyLimit={refusal.error === 'energy_limit_reached'}
             message={energyRefusalText(refusal.window, refusal.resetsAt, refusal.reason)}
             disabled={submitting}
             onChoose={(offer) => void choose(offer)}
@@ -243,7 +271,9 @@ export function Chat({
         ) : null}
         {useAiurComposer ? (
           <AiurComposer
+            readAloud
             reading={composerReading}
+            initialDraft={savedReady ? savedRequest?.text : undefined}
             dictationTarget={dictationTarget}
             jobId={streamId ?? `edit-${target.gameId}-${target.branchId}`}
             voiceTarget={voiceTarget}

@@ -20,7 +20,6 @@ function reservationAmount(raw: string): number {
 function insert(
   db: Db,
   input: {
-    familyId: string;
     userId: string;
     jobId: string;
     kind: 'reservation' | 'release' | 'usage' | 'adjustment';
@@ -34,7 +33,6 @@ function insert(
   db.insert(schema.budgetLedger)
     .values({
       id: `l_${randomUUID()}`,
-      familyId: input.familyId,
       userId: input.userId,
       jobId: input.jobId,
       kind: input.kind,
@@ -65,7 +63,6 @@ export function reserve(input: {
   if (existing) return existing.amountMicroUsd;
   const amount = input.amountMicroUsd ?? reservationAmount(row.reservation);
   insert(input.db, {
-    familyId: row.familyId,
     userId: row.creatorId,
     jobId: row.id,
     kind: 'reservation',
@@ -104,7 +101,6 @@ export function recordUsage(input: {
     tx.insert(schema.budgetLedger)
       .values({
         id: `l_${randomUUID()}`,
-        familyId: row.familyId,
         userId: row.creatorId,
         jobId: row.id,
         kind: 'usage',
@@ -147,7 +143,6 @@ export function releaseReservation(input: { db: Db; jobId: string; at: Date; zon
   const unused = Math.max(0, reserved - Math.min(usageOnReservationDay, reserved) - released);
   if (unused === 0) return 0;
   insert(input.db, {
-    familyId: row.familyId,
     userId: row.creatorId,
     jobId: row.id,
     kind: 'release',
@@ -169,7 +164,6 @@ export function recordAdjustment(input: {
   if (input.amountMicroUsd === 0) return;
   const row = job(input.db, input.jobId);
   insert(input.db, {
-    familyId: row.familyId,
     userId: row.creatorId,
     jobId: row.id,
     kind: 'adjustment',

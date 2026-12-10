@@ -58,7 +58,6 @@ async function installMenuData(page: Page) {
     if (path === '/games/game' && route.request().method() === 'GET')
       return json({
         id: 'game',
-        familyId: 'family',
         ownerId: 'u1',
         title: 'Goblin Cellar',
         visibility: 'private',
@@ -66,6 +65,12 @@ async function installMenuData(page: Page) {
         repoVisibility: 'private',
       });
     if (path === '/games/game/workers') return json({ workers });
+    if (path === '/games/game/branches')
+      return json({
+        branches: [{ id: 'main', name: 'main', status: 'active', version: '3', latestBuildId: 'b_3' }],
+      });
+    if (path === '/games/game/builds') return json({ builds: [{ id: 'b_3', branchId: 'main', status: 'tested' }] });
+    if (path === '/games/game/releases') return json({ releases: [] });
     if (path === '/games/game/review-rounds')
       return json({
         rounds: [
@@ -138,12 +143,12 @@ for (const viewport of viewports) {
     await menu.click();
     const dialog = page.getByRole('dialog', { name: 'Menu' });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Reviews, 1 open' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Tasks, 1 open' })).toBeVisible();
     await page.waitForTimeout(800);
     await page.screenshot({ path: testInfo.outputPath(`edit-menu-${viewport.name}.png`), timeout: 400_000 });
 
-    await dialog.getByRole('button', { name: 'Reviews, 1 open' }).click();
-    const reviews = page.getByRole('dialog', { name: 'Reviews' });
+    await dialog.getByRole('button', { name: 'Tasks, 1 open' }).click();
+    const reviews = page.getByRole('dialog', { name: 'Tasks' });
     await expect(reviews).toContainText('Liquid orbs, round 4');
     await reviews.getByRole('button', { name: 'Back' }).click();
 
@@ -152,7 +157,9 @@ for (const viewport of viewports) {
     await expect(dialog.getByRole('button', { name: /Dusk and torch/ })).toBeVisible();
     await dialog.getByRole('button', { name: 'Back' }).click();
     await dialog.getByRole('button', { name: /^Versions/ }).click();
-    await expect(dialog.getByRole('link', { name: 'Publish' })).toBeVisible();
+    // Ticket 2041: Main opens in place and publishes its newest tested build.
+    await dialog.getByRole('button', { name: /^Main/ }).click();
+    await expect(dialog.getByRole('button', { name: /^Publish/ })).toBeEnabled();
     await dialog.getByRole('button', { name: 'Back' }).click();
     await dialog.getByRole('button', { name: 'More' }).click();
     await expect(dialog.getByRole('link', { name: /^Minerals .*Gas / })).toBeVisible();

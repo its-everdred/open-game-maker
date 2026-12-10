@@ -29,6 +29,7 @@ await build({
     'proc/index': 'src/proc/index.ts',
     'saves/index': 'src/saves/index.ts',
     'scenery/index': 'src/scenery/index.ts',
+    'shim-mgba/index': 'src/shim-mgba/index.ts',
     'test/index': 'src/test/index.ts',
     'three/index': 'src/three/index.ts',
     'vfx/index': 'src/vfx/index.ts',

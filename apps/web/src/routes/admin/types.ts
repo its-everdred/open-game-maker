@@ -14,30 +14,14 @@ export const adminActivities = [
 
 export type AdminMe = {
   user: { id: string; email: string };
-  family: {
-    id: string;
-    name: string;
-    role: 'owner' | 'admin' | 'member';
-    capability: 'creator' | 'player';
-  } | null;
   platformRole: 'maintainer' | 'admin' | 'qa' | 'none';
   capability: 'creator' | 'player';
   commandOwner?: boolean;
 };
 
-export type AdminMember = {
-  userId: string;
-  email: string;
-  role: 'owner' | 'admin' | 'member';
-  capability: 'creator' | 'player';
-  joinedAt: string;
-  dailyMicroUsd: number;
-  remainingMicroUsd: number;
-};
-
 export type AllowListRole = 'player' | 'maker' | 'admin';
 
-// One row of `GET /admin/users`: the instance sign-in allow list, not the family roster.
+// One row of `GET /admin/users`: the instance sign-in allow list.
 export type AdminAllowedUser = {
   email: string;
   role: AllowListRole | 'qa';
@@ -50,9 +34,8 @@ export type AdminAllowedUser = {
 
 export type AdminInvitation = {
   id: string;
-  kind: 'member' | 'play' | 'room';
+  kind: 'play' | 'room';
   email: string;
-  capability: 'creator' | 'player' | null;
   expiresAt: string;
   acceptedAt: string | null;
   revokedAt: string | null;
@@ -60,18 +43,24 @@ export type AdminInvitation = {
 };
 
 export type AdminSettings = {
-  familyId: string;
   resetZone: string;
   unitLabel: string;
   microUsdPerUnit: number;
   platformCapMicroUsd: number;
   slots: { new_game: number; edit: number };
   hardCapMultiplier: number;
-  friendsAllowed: boolean;
+};
+
+export type AdminBudgetAccount = {
+  userId: string;
+  email: string;
+  role: AllowListRole;
+  dailyMicroUsd: number;
+  remainingMicroUsd: number;
 };
 
 export type AdminBudget = {
-  familyDayMicroUsd: number;
+  dayMicroUsd: number;
   platformCapMicroUsd: number;
   resetsAt: string;
   unitLabel: string;
@@ -79,7 +68,7 @@ export type AdminBudget = {
   slots: { new_game: number; edit: number };
   inUse: { new_game: number; edit: number };
   queued: string[];
-  members: AdminMember[];
+  accounts: AdminBudgetAccount[];
 };
 
 export type AdminGame = {
@@ -117,7 +106,7 @@ export type AdminBuild = {
 export type AdminBuildData = {
   builds: AdminBuild[];
   games: AdminGame[];
-  members: AdminMember[];
+  accounts: Pick<AdminBudgetAccount, 'userId' | 'email'>[];
 };
 
 export type RollupRow = { id: string; label: string; rollup: Rollup };

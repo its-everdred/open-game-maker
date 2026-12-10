@@ -309,22 +309,26 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     for (const action of sticks) {
       if (action && controlInputs.actions[action] === 'stick') actions[action] = 'stick';
     }
-    for (const button of selected.buttons) {
+    /* A floating aim stick's tap action has no on-screen button; a pad still gets a face button for it (#1590). */
+    const tap = selected.layout === 'two-stick' ? selected.secondStickTap : undefined;
+    const buttons: { action: string; icon?: string }[] = [
+      ...selected.buttons,
+      ...(tap && !selected.buttons.some((button) => button.action === tap) ? [{ action: tap }] : []),
+    ];
+    for (const button of buttons) {
       if (controlInputs.actions[button.action] === 'button') actions[button.action] = 'button';
     }
     const explicit = options.inputMapping?.gamepad ?? {};
     const bindings: Record<string, string> = Object.create(null) as Record<string, string>;
-    const used = new Set(
-      selected.buttons.flatMap(({ action }) => (Object.hasOwn(explicit, action) ? [explicit[action]!] : [])),
-    );
-    for (const { action, icon } of selected.buttons) {
+    const used = new Set(buttons.flatMap(({ action }) => (Object.hasOwn(explicit, action) ? [explicit[action]!] : [])));
+    for (const { action, icon } of buttons) {
       const preferred = icon === 'confirm' ? 'a' : icon === 'back' ? 'b' : undefined;
       if (!Object.hasOwn(explicit, action) && preferred && !used.has(preferred)) {
         bindings[action] = preferred;
         used.add(preferred);
       }
     }
-    for (const { action } of selected.buttons) {
+    for (const { action } of buttons) {
       if (Object.hasOwn(explicit, action) || Object.hasOwn(bindings, action)) continue;
       const available = ['a', 'x', 'b', 'y', 'lb', 'rb'].find((button) => !used.has(button));
       if (available) {

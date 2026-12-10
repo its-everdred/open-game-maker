@@ -14,6 +14,7 @@ import {
 import type { GameFrameController } from './frame';
 import { LeaseController } from './lease';
 import { bootstrapScenery } from './scenery-bootstrap';
+import { editorSfx } from './sfx';
 import { createEditorSession, type EditorSessionState } from './session';
 import { connectTransactionStream } from './stream';
 import { toTransactionBody } from './transactions';
@@ -196,5 +197,6 @@ function createSession(
       resetInstances: previewOnly ? undefined : (body) => resetInstanceCount(gameId, branch, body),
     },
     applyDesign: (doc, patches, rev) => frameRef.current?.applyDesign(rev, doc, patches),
+    sound: editorSfx,
   });
 }

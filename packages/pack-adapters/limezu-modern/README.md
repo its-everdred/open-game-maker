@@ -17,6 +17,9 @@ top-down 2D on Phaser. It reads layout from the asset manifest through `@gm/sdk/
 - `composeLayers(layers)` and `farmerLayers(pieces)`: engine-free Canvas 2D compositor for the farmer generator.
 - `lockedScale(gmLock, assetsLock)`: one scale per game (16, 32 or 48), `scale` in `gm.lock.json`.
 - `palette(manifest, scale)`: props, animals, crops and vehicles the editor may place.
+- `scatterProps(region, palette, density, rules, { scale })`: natural dressing as objects for one object layer
+  (seeded clusters, denser next to `rules.boundaries`, never on `rules.avoid` cells, props never overlapping), each
+  carrying its `asset` property so `solidFromCards` decides collision.
 - `conventions` (every fact with how it was measured) and `vocabulary` (roles, crop stages, battler variants).
 
 ## Leaves to the game

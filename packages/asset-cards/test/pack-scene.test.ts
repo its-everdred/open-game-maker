@@ -33,6 +33,11 @@ describe('pack scene metadata', () => {
     expect(packSettings(card({ settings: [] }))).toBeUndefined();
   });
 
+  // Intake leaves `settings: []` on packs whose file names name no setting (Hivemind); their tagged settings must still dim New Game worlds.
+  it('falls back to the tagged settings when the pack card lists none', () => {
+    expect(packSettings(card({ settings: [] }, { settings: ['horror', 'fantasy'] }))).toEqual(['horror', 'fantasy']);
+  });
+
   it('only counts installed packs cleared for in-game use', () => {
     expect(isGamePack(card())).toBe(true);
     expect(isGamePack(card({ status: 'quarantined' }))).toBe(false);
