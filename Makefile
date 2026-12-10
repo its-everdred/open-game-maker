@@ -31,6 +31,7 @@ test-py:
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I skills/gm-sprite-forge/tests/test_route_media_broker.py
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I skills/gm-sprite-forge/tests/test_recipe.py
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I skills/gm-vfx/tests/test_efkgen.py
+	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I services/mock-broker/test_mock_broker.py
 	$(MAKE) py-compile
 
 test-py-models:
