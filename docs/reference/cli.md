@@ -489,14 +489,18 @@ Checks, each with a stable id: `connected-runs` (fence and wall runs end at a po
 one depth band, characters inside solids), `facing` (shipped facings, edge pieces along their run, doors onto walkable
 cells), `traversable` (the spawn reaches every character, door and gate; paths connect two places),
 `natural-placement` (density, regular grids unless tagged `formal`, pieces over the void, void inside the frame, a
-single-file line of five or more trees unless tagged `formal`, one species for three quarters of the trees) and,
-with `--mock`, `framing`. Tiles may carry `role`, `tags` (`ruin`, `formal`, `gate`, `exit`) and `elevation`. A failing
+single-file line of five or more trees unless tagged `formal`, one species for three quarters of the trees),
+`landmarks` (a piece tagged `landmark` is inside the camera's frame, at least twice `--character-height`, and with
+`--frame` brighter than half the frame), `lighting` (with `--frame`, the brightest tagged `exit` in view outshines three
+quarters of the frame) and, with `--mock`, `framing`. `--frame` is a render of the game at the same camera, any pixel
+density of the `--view` aspect. Tiles may carry `role`, `tags` (`ruin`, `formal`, `gate`, `exit`, `landmark`) and
+`elevation`. A failing
 high finding exits 1 unless `--allow` lists its id or check as a known limitation. `--out <base>` writes `<base>.json`
 and `<base>.md`; `--overlay` writes a numbered diagnostic map.
 
 ```text
 gm verify scene <game> <scene> [--under <map.json>@dx,dy] [--view WxH] [--zoom <n>] [--center x,y]
-  [--mock <png> [--mock-character <px> --character-height <px>]] [--min-density <n>] [--allow <id>]
+  [--mock <png> [--mock-character <px>]] [--character-height <px>] [--frame <png>] [--min-density <n>] [--allow <id>]
   [--out <base>] [--overlay <png>] [--json]
 ```
 

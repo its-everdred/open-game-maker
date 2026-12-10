@@ -15,6 +15,7 @@ type InspectorProps = {
   onDuplicate?(entityId: string): void;
   onInstanceCount?(change: InstanceCountChange): Promise<PlacementResult>;
   onSelect?(ids: string[]): void;
+  onPickAsset?(context: ControlContext): void;
 };
 
 export type ControlContext = {
@@ -34,6 +35,7 @@ export function Inspector({
   onDuplicate,
   onInstanceCount,
   onSelect,
+  onPickAsset,
 }: InspectorProps) {
   const selected = selectedIds.map((id) => doc.entities[id]).find((entity) => entity !== undefined);
   const visible = controls.flatMap((control) => {
@@ -80,7 +82,12 @@ export function Inspector({
             <span>{context.control.label}</span>
             <small>{context.scopeLabel}</small>
           </div>
-          <ControlWidget context={context} onCommand={onCommand} onInstanceCount={onInstanceCount} />
+          <ControlWidget
+            context={context}
+            onCommand={onCommand}
+            onInstanceCount={onInstanceCount}
+            onPickAsset={onPickAsset}
+          />
         </div>
       ))}
       {doc.globals['scenery.backdrop'] ? (
@@ -103,16 +110,24 @@ export function ControlWidget({
   context,
   onCommand,
   onInstanceCount,
+  onPickAsset,
 }: {
   context: ControlContext;
   onCommand(command: EditorCommand): void;
   onInstanceCount?(change: InstanceCountChange): Promise<PlacementResult>;
+  onPickAsset?(context: ControlContext): void;
 }) {
   const { control, targets } = context;
   const [instanceError, setInstanceError] = useState<string>();
   const [changingInstances, setChangingInstances] = useState(false);
   const set = (value: unknown) => onCommand({ op: 'set', control: control.id, targets, value });
   switch (control.widget.kind) {
+    case 'asset':
+      return (
+        <button className="tap-secondary" type="button" disabled={!onPickAsset} onClick={() => onPickAsset?.(context)}>
+          {control.label}
+        </button>
+      );
     case 'toggle': {
       const value = context.value === true;
       return (

@@ -14,6 +14,14 @@ When `host.capabilities.has('host.runOptions')`, call `await host.runOptions?.({
 on Play, after the chosen values reach `host.settings.onChange`, and false when the player backs out. Hold the run until
 it resolves. Without the capability it resolves false at once: show the game's own options screen instead.
 
+## Editor asset slots
+
+Games may declare a control with `widget: { kind: 'asset', assetKind: 'animation' | 'music' | 'sfx' }`.
+Animation values are `{ id, clip }`; music and SFX values are `{ id }`. The game must declare the same shape in its
+design schema and apply it when the design changes and when play starts. Selected assets must be available to the game
+build: adding a card to the allowlist does not include its media. An animation slot may declare `rigId` to filter cards
+by their target rig.
+
 ## UI sprite measurements
 
 In draft builds, canvas and WebGL UI renderers can report visible sprites to the shell's distortion gate with

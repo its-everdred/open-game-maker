@@ -8,10 +8,14 @@ set -euo pipefail
 
 ROOT="$(realpath "$(dirname "${BASH_SOURCE[0]}")/../../..")"
 DRY_RUN=false
+# --stage <dir>: build and stage exactly as a deploy, copy the payload to <dir> for the internal preview (#1660,
+# ops/bin/ogm-web-preview), and stop: no load check, no upload, no publish record, no Netlify credit.
+STAGE_DIR=''
 case "${1:-}" in
   '') ;;
   --dry-run) DRY_RUN=true ;;
-  *) printf 'usage: %s [--dry-run]\n' "$0" >&2; exit 2 ;;
+  --stage) STAGE_DIR="${2:?usage: $0 --stage <dir>}" ;;
+  *) printf 'usage: %s [--dry-run | --stage <dir>]\n' "$0" >&2; exit 2 ;;
 esac
 
 # shellcheck source=deploy-lib.sh
@@ -105,7 +109,7 @@ require_directory "$ROOT/apps/web/title-town/models/variants"
 require_directory "$ROOT/apps/web/title-town/models/candidates"
 require_directory "$ROOT/apps/web/title-town/models/mdungeon"
 
-RECORD_DEPLOY=true
+[[ -n "$STAGE_DIR" ]] || RECORD_DEPLOY=true
 if ! source_unchanged "$ROOT" "$BUILD_GIT_SHA"; then
   record_check 'source integrity' failed
   printf '%s\n' 'deploy: commit or source files changed; commit the changes before deploying' >&2
@@ -203,6 +207,14 @@ for WORKER in "$DEPLOY_DIR/sw.js" "$DEPLOY_DIR/proto/sw.js"; do
   fi
 done
 
+if [[ -n "$STAGE_DIR" ]]; then
+  rm -rf -- "$STAGE_DIR"
+  mkdir -p "$(dirname "$STAGE_DIR")"
+  cp -R "$DEPLOY_DIR" "$STAGE_DIR"
+  printf 'staged: %s at %s\n' "$STAGE_DIR" "$BUILD_GIT_SHA"
+  exit 0
+fi
+
 if [[ "$DRY_RUN" == true ]]; then
   printf '%s\n' 'prototype payload:'
   find "$DEPLOY_DIR/proto" -type f -printf 'proto/%P\n' | LC_ALL=C sort
@@ -280,9 +292,12 @@ fi
 DEPLOY_LOG="${OGM_NETLIFY_DEPLOY_LOG:-$HOME/.local/share/ogm/netlify-deploys.log}"
 mkdir -p "$(dirname "$DEPLOY_LOG")"
 
+SITE_ID="$(<"$ROOT/apps/web/.netlify-site-id")"
+# The deploy serving now; a red load check below restores it (core #1659). Empty when it can't be read.
+PREVIOUS_DEPLOY="$(netlify_published_deploy "$SITE_ID")" || PREVIOUS_DEPLOY=
 PUBLISH_RESULT=failed
 if timed upload netlify deploy --prod --no-build --filter @ogm/web --dir "$DEPLOY_DIR" \
-  --site "$(<"$ROOT/apps/web/.netlify-site-id")"; then
+  --site "$SITE_ID"; then
   PUBLISH_RESULT=published
 else
   exit 1
@@ -297,7 +312,14 @@ if timed load-check load_check; then
   CHECKS_SIZES=390x844
 else
   record_check load-check failed
-  report_attention 'the load check on the uploaded payload failed (see the deploy log)'
+  # A payload that never reaches town-ready must not stay live: put the previous deploy back (core #1659).
+  if [[ -n "$PREVIOUS_DEPLOY" ]] && netlify_restore_deploy "$SITE_ID" "$PREVIOUS_DEPLOY"; then
+    record_check web-restore passed
+    report_attention "the load check on the uploaded payload failed; restored the previous deploy $PREVIOUS_DEPLOY (see the deploy log)"
+  else
+    record_check web-restore failed
+    report_attention 'the load check on the uploaded payload failed and the previous deploy could not be restored (see the deploy log)'
+  fi
 fi
 # Every app domain must frame a game in WebKit, as on an iPhone (#1297): an alias whose 301 is missing, or a games
 # host whose frame-ancestors lacks the app, shows Try again in every game.

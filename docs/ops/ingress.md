@@ -131,6 +131,33 @@ and move the services' mount prefix if it is stripped.
 `ops/bin/ogm-ingress.sh --tailnet-only` keeps the same map reachable only from devices on the tailnet. Invites to
 friends off the tailnet stop working; everything else is unchanged.
 
+## Internal app preview (#1660)
+
+A built `apps/web` from main (or a PR head's worktree) on `https://<tailnet-host>:8444`, tailnet-only, against this
+host's API and games host. Nothing is uploaded to Netlify. `apps/web/tools/preview-server.mjs` serves the staged build
+with the same `_redirects` rules (`redirects.mjs`) and `_headers` as the deploy, proxying the API to
+`127.0.0.1:$OGM_PUBLIC_API_PORT`.
+
+| File | Line |
+|---|---|
+| `web.env` | `OGM_WEB_PREVIEW_PORT=<local port>` and `OGM_WEB_PREVIEW_ORIGIN=https://<tailnet-host>:8444` |
+| `api.env` | `OGM_PREVIEW_ORIGINS=https://<tailnet-host>:8444` (sign-in; magic links asked for there open there) |
+| `games.env` | add the same origin to `OGM_APP_ORIGIN` (frame-ancestors) |
+
+```sh
+ops/bin/ogm-web-preview build [<checkout>]          # deploy.sh --stage; default $OGM_REPO (main on the host stack)
+systemctl --user enable --now ogm-web-preview       # once; a new build is served without a restart
+ops/bin/ogm-ingress.sh                              # mounts 8444 with `tailscale serve`, never Funnel
+gm qa health-check <game> <build> --role owner --device iphone --app https://<tailnet-host>:8444 --out <dir>
+```
+
+A PR head (or main while the stack checkout has stray files, which `deploy.sh` refuses): `git worktree add` it, bring in
+the host-local inputs from the stack (symlink `assets-local`, `scripts/audio/.venv` and `prototypes/ui-v0/site/assets`;
+hard-link copy with `cp -al` the directories gitignored with a trailing slash, which a symlink would leave untracked:
+`apps/web/title-town/{models,vendor}` and `prototypes/studio-v0/{art,demo,town}`), `pnpm install --frozen-lockfile
+--offline`, and pass the worktree to `build`. Passkeys and Google sign-in are bound to the
+production origin, so the preview signs in by magic link only.
+
 ## Later, with a domain
 
 A domain would allow cloudflared or Caddy with DNS-01 and per-game subdomains. Not V1.

@@ -59,13 +59,16 @@ with lush edges; one story vignette per area. Assets come from packs first (`gm-
 ## 4. Light for play
 
 Light the way forward brightest and leave dead ends and off-map darker; put light on landmarks and on interactables.
+Tag exit tiles `exit` and each landmark piece `landmark` so `gm verify scene --frame` can check both are lit.
 With HD-2D, follow `gm-hd2d` and its [lighting design](../gm-hd2d/references/lighting-design.md). Keep the creator's
 saved lighting exactly as he set it.
 
 ## 5. Verify
 
 - `gm verify scene <game> <scene> --view 390x844 --min-density <n> --overlay findings.png --out scene-report`
-  (connected runs, closed buildings, overlap, facing, routes, placement, density). Zero unexplained findings.
+  (connected runs, closed buildings, overlap, facing, routes, placement, density). Add `--frame <still>` (a 390x844
+  aspect render at the same camera) and `--character-height <px>` to check lit exits and landmark size and light.
+  Zero unexplained findings.
 - `gm build`, `gm test`, then `gm run --frames 0,2,5` stills at phone and desktop size through `gm-verify`; for an
   approved mock, `gm-design-implement/references/scene-clone.md` and `gm look sheet` beside the target.
 - Walk `gm-verify/setting-checklist.md` with pass/fail/unchecked evidence; unchecked is not a pass.

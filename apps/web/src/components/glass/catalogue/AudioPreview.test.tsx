@@ -130,3 +130,29 @@ it('keeps the primary track playable when the comparison cannot load', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Play' }));
   await waitFor(() => expect(calls.play).toHaveBeenCalledOnce());
 });
+
+it('drops panes, times and licences from the compact editor layout', async () => {
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      decodeAudioData = vi.fn().mockResolvedValue({ duration: 10 });
+      close = vi.fn();
+    },
+  );
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, arrayBuffer: async () => new ArrayBuffer(1) }));
+  const view = render(
+    <AudioPreview
+      compact
+      tracks={[{ url: '/a', title: 'A song', pack: 'Pack', license: 'CC0', note: 'now' }]}
+      candidates={[{ url: '/c', title: 'C song', pack: 'Loops', license: 'CC0', duration: 52 }]}
+      onChoose={vi.fn()}
+    />,
+  );
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled());
+  expect(screen.getByText('· now')).toBeInTheDocument();
+  expect(screen.queryByText('0:10')).not.toBeInTheDocument();
+  expect(screen.queryByText('Pack')).not.toBeInTheDocument();
+  expect(screen.getAllByText('CC0')).toHaveLength(1);
+  expect(screen.getByText('0:52')).toBeInTheDocument();
+  view.unmount();
+});

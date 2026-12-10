@@ -144,4 +144,20 @@ assert_grep '/auth/*  https://<tailnet-host>:8443/auth/:splat  200' "$doc"
 assert_grep 'frame-src https://<tailnet-host>:10000' "$doc"
 assert_grep 'wss://<tailnet-host>:8443' "$doc"
 
+# The internal app preview (#1660) mounts on 8444 only when web.env names its port, and never through Funnel.
+printf 'OGM_WEB_PREVIEW_PORT=3500\n' >> "$env_dir/web.env"
+: > "$log"
+run_ingress > /dev/null
+assert_grep 'serve --bg --yes --https=8444 http://127.0.0.1:3500' "$log"
+assert_not_grep 'funnel --bg --yes --https=8444' "$log"
+: > "$log"
+run_ingress --off > /dev/null
+assert_grep 'serve --yes --https=8444 off' "$log"
+printf 'OGM_WEB_PREVIEW_PORT=nope\n' >> "$env_dir/web.env"
+if run_ingress --dry-run > /dev/null 2> "$scratch/preview.err"; then
+  fail "an invalid preview port should fail"
+fi
+assert_grep 'OGM_WEB_PREVIEW_PORT' "$scratch/preview.err"
+
 printf 'ingress: ok\n'
+

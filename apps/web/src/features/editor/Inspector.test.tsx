@@ -46,6 +46,30 @@ function control(overrides: Partial<ControlDecl>): ControlDecl {
 afterEach(cleanup);
 
 describe('Inspector', () => {
+  it('opens the selected entity asset slot with its value and target', () => {
+    const onPickAsset = vi.fn();
+    const value = { id: 't3:game/attack', clip: 'Slash' };
+    const design = doc();
+    design.entities[skeletonA]!.props['enemy.attack'] = value;
+    render(
+      <Inspector
+        doc={design}
+        selectedIds={[skeletonA]}
+        controls={[
+          control({
+            id: 'enemy.attack',
+            label: 'Attack',
+            widget: { kind: 'asset', assetKind: 'animation' },
+            default: value,
+          }),
+        ]}
+        onCommand={vi.fn()}
+        onPickAsset={onPickAsset}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Attack' }));
+    expect(onPickAsset).toHaveBeenCalledWith(expect.objectContaining({ value, targets: [skeletonA] }));
+  });
   it('labels instance and prefab scopes and targets the correct entities', () => {
     const onCommand = vi.fn();
     render(

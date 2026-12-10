@@ -17,7 +17,7 @@ const ROLES: ReadonlySet<string> = new Set<Role>([
   'seat',
   'prop',
 ]);
-const TAGS = ['ruin', 'formal', 'gate', 'exit'] as const;
+const TAGS = ['ruin', 'formal', 'gate', 'exit', 'landmark'] as const;
 
 const property = z.object({ name: z.string(), value: z.unknown() });
 const tiledMap = z.object({

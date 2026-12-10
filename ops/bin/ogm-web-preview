@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Internal app preview (#1660): a built apps/web on a tailnet-only URL, against this host's API and games host.
+#   ogm-web-preview build [<checkout>]  stage <checkout> (default $OGM_REPO: main on the host stack, or a PR head's
+#                                       worktree) with apps/web/tools/deploy.sh --stage, then point `current` at it
+#   ogm-web-preview serve               serve `current` on 127.0.0.1:$OGM_WEB_PREVIEW_PORT (the ogm-web-preview unit)
+# web.env: OGM_WEB_PREVIEW_PORT and OGM_WEB_PREVIEW_ORIGIN (the tailnet URL ogm-ingress.sh serves it on). That origin
+# must also be in api.env OGM_PREVIEW_ORIGINS (sign-in) and games.env OGM_APP_ORIGIN (frame-ancestors).
+set -euo pipefail
+
+usage() {
+  printf 'usage: ogm-web-preview build [<checkout>] | serve\n' >&2
+  exit 64
+}
+
+env_dir=${OGM_ENV_DIR:-$HOME/.config/ogm/env}
+state=${OGM_WEB_PREVIEW_DIR:-$HOME/.local/share/ogm/web-preview}
+
+# Read one value by name; the env files also hold secrets, so never source them or print other lines.
+value() {
+  grep -E "^$2=" "$env_dir/$1.env" 2> /dev/null | tail -n 1 | cut -d= -f2- | tr -d "\"'" | xargs || true
+}
+
+[[ $# -ge 1 ]] || usage
+case "$1" in
+  build)
+    checkout=$(realpath "${2:-${OGM_REPO:?OGM_REPO or a checkout must be given}}")
+    sha=$(git -C "$checkout" rev-parse --short=12 HEAD)
+    mkdir -p "$state"
+    # Builds write apps/web/dist in the checkout, so they share the deploy's lock when one is configured.
+    lock=${OGM_WEB_DEPLOY_LOCK:-$state/.build.lock}
+    flock -w 3600 "$lock" "$checkout/apps/web/tools/deploy.sh" --stage "$state/$sha"
+    ln -sfn "$sha" "$state/current.new"
+    mv -T "$state/current.new" "$state/current"
+    # Keep the newest three stages; the served one is `current`.
+    find "$state" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %f\n' | sort -rn | tail -n +4 | cut -d' ' -f2 |
+      while read -r old; do [[ $old == "$sha" ]] || rm -rf -- "${state:?}/$old"; done
+    printf 'preview: current is %s\n' "$sha"
+    ;;
+  serve)
+    port=$(value web OGM_WEB_PREVIEW_PORT)
+    origin=$(value web OGM_WEB_PREVIEW_ORIGIN)
+    api_port=$(value api OGM_PUBLIC_API_PORT)
+    [[ $port =~ ^[0-9]+$ && $api_port =~ ^[0-9]+$ && $origin == https://* ]] || {
+      printf 'ogm-web-preview: set OGM_WEB_PREVIEW_PORT and OGM_WEB_PREVIEW_ORIGIN in web.env\n' >&2
+      exit 1
+    }
+    [[ -d $state/current ]] || {
+      printf 'ogm-web-preview: nothing staged yet; run ogm-web-preview build\n' >&2
+      exit 1
+    }
+    repo=${OGM_REPO:-$(realpath "$(dirname -- "${BASH_SOURCE[0]}")/../..")}
+    exec node "$repo/apps/web/tools/preview-server.mjs" --dir "$state/current/" --port "$port" \
+      --api "http://127.0.0.1:$api_port" --origin "$origin"
+    ;;
+  *) usage ;;
+esac

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_ORIGIN, followLink, requestMagicLink, SESSION_COOKIE, cookiePair, signIn } from './auth-helpers.js';
-import { createAuth, createAuthLogger } from '../src/auth/auth.js';
+import { createAuth, createAuthLogger, parsePreviewOrigins } from '../src/auth/auth.js';
 import { loadAuthEnv } from '../src/auth/env.js';
 import { makeApp, makeDeps } from './helpers.js';
 import { hasAgentProof } from '../src/auth/agent-proof.js';
@@ -309,6 +309,46 @@ describe('sign-in methods', () => {
     expect(deps.lines).toContainEqual(
       expect.objectContaining({ event: 'auth-ready', mailSender: 'admin-inbox', google: false }),
     );
+  });
+
+  // An internal preview of the app (#1660) is another origin: its magic link must open on the preview, or the
+  // production app would get the session instead.
+  it('sends a preview its own magic link and returns the session to the preview', async () => {
+    const preview = 'https://preview.example.test:8444';
+    vi.stubEnv('OGM_PREVIEW_ORIGINS', `${preview} https://other-preview.example.test`);
+    const { app, deps } = await makeApp();
+    const ask = (origin: string) =>
+      app.request('/auth/sign-in/magic-link', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin },
+        body: JSON.stringify({ email: 'kim@example.com', callbackURL: `${origin}/signin?magic=1` }),
+      });
+
+    expect((await ask(preview)).status).toBe(200);
+    const link = mailLink(outbox(deps)().at(-1)!.text);
+    expect(link.origin).toBe(preview);
+    expect(link.pathname).toBe('/auth/magic-link/verify');
+    const verified = await app.request(`${link.pathname}${link.search}`);
+    expect(verified.headers.get('location')).toBe(`${preview}/signin?magic=1`);
+    expect(cookiePair(verified, SESSION_COOKIE)).toBeDefined();
+
+    expect((await ask(APP_ORIGIN)).status).toBe(200);
+    expect(mailLink(outbox(deps)().at(-1)!.text).origin).toBe(APP_ORIGIN);
+
+    // Only listed previews get their own link; Better Auth skips its callback origin check under test, so the
+    // trustedOrigins half is proven on the host (docs/ops/ingress.md).
+    await ask('https://evil.example.test');
+    expect(mailLink(outbox(deps)().at(-1)!.text).origin).toBe(APP_ORIGIN);
+  });
+
+  it('refuses a preview origin list with a path or a non-HTTP scheme at boot', () => {
+    expect(parsePreviewOrigins(undefined)).toEqual([]);
+    expect(parsePreviewOrigins(' https://a.test:8444/  https://b.test ')).toEqual([
+      'https://a.test:8444',
+      'https://b.test',
+    ]);
+    expect(() => parsePreviewOrigins('https://a.test/app')).toThrow(/OGM_PREVIEW_ORIGINS/);
+    expect(() => parsePreviewOrigins('ftp://a.test')).toThrow(/OGM_PREVIEW_ORIGINS/);
   });
 
   it('ignores the retired age-cookie secret in old env files', () => {

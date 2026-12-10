@@ -22,7 +22,7 @@ export interface Piece {
   facing: Facing;
   solid: boolean;
   role: Role;
-  /** Free-form tile tags: `ruin`, `formal`, `gate`, `exit`. */
+  /** Free-form tile tags: `ruin`, `formal`, `gate`, `exit`, `landmark`. */
   tags: ReadonlySet<string>;
   elevation: number;
   /** Uniform scale about the pack's image anchor. */
@@ -78,6 +78,8 @@ export type CheckId =
   | 'facing'
   | 'traversable'
   | 'natural-placement'
+  | 'landmarks'
+  | 'lighting'
   | 'framing'
   | 'facts';
 
@@ -88,6 +90,8 @@ export const CHECK_ORDER: readonly CheckId[] = [
   'facing',
   'traversable',
   'natural-placement',
+  'landmarks',
+  'lighting',
   'framing',
   'facts',
 ];

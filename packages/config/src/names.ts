@@ -111,6 +111,18 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     doc: 'other app domains (space-separated); deploy.sh 301s each to OGM_PUBLIC_APP_ORIGIN',
   },
   {
+    name: 'OGM_WEB_PREVIEW_PORT',
+    unit: 'web',
+    kind: 'int',
+    doc: 'local port of the internal app preview (optional; ops/bin/ogm-web-preview, mounted on 8444)',
+  },
+  {
+    name: 'OGM_WEB_PREVIEW_ORIGIN',
+    unit: 'web',
+    kind: 'url',
+    doc: 'https://<tailnet-host>:8444, the internal app preview (optional)',
+  },
+  {
     name: 'OGM_INSTANCE_ALL_ASSETS',
     unit: 'web',
     kind: 'bool',
@@ -295,6 +307,12 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     unit: 'api',
     kind: 'string',
     doc: 'QA accounts whose mail stays in the admin inbox, for ops/bin/ogm-qa-signin (optional)',
+  },
+  {
+    name: 'OGM_PREVIEW_ORIGINS',
+    unit: 'api',
+    kind: 'string',
+    doc: 'internal app preview origins (space-separated) that may sign in (optional)',
   },
   { name: 'OGM_ASSETS_ROOT', unit: 'shared', kind: 'path', doc: 'assets-local library root for gm and intake' },
   { name: 'OGM_STATE_DIR', unit: 'intake', kind: 'path', doc: '~/.local/state/ogm (intake status root)' },
