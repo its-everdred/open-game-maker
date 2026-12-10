@@ -8,7 +8,6 @@ import { NewGameScreen } from './NewGameScreen';
 vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: null }) }));
 vi.mock('./catalog', () => ({
   useCatalog: () => ({ data: [] }),
-  useAudioStyles: () => ({ data: [], isLoading: false }),
   styleChoices: () => [],
   adjustStyleChoices: () => [],
 }));
@@ -51,10 +50,13 @@ it('retains both font choices when moving back and sends them into the scope dra
     within(screen.getByRole('region', { name: 'Game text font' })).getByRole('button', { name: 'Beryl' }),
   );
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(await screen.findByRole('heading', { name: 'Sound' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
   expect(JSON.parse(screen.getByTestId('scope').textContent!).fonts).toEqual({
     title: { assetId: 'a', bold: false, italic: false },
     gameText: { assetId: 'b', bold: false, italic: false },
   });
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(
     within(screen.getByRole('region', { name: 'Title font' })).getByRole('button', { name: 'Atlas' }),

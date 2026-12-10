@@ -17,7 +17,7 @@ import { tagsOfPack } from './pack-tags.js';
 
 /** The persisted search projection: rebuilt by `gm packs index` or the first search after an input changes. */
 export const CATALOG_SNAPSHOT_PATH = join('index', 'catalog-search.sqlite');
-const SNAPSHOT_VERSION = '5';
+const SNAPSHOT_VERSION = '6'; // 6: lean rows carry audio genres (core #1693)
 const TOPS = ['packs', 'inspiration', 'sets'];
 
 type Dep = [path: string, mtimeMs: number, size: number];
@@ -35,7 +35,7 @@ export type CatalogHit = { asset: CatalogAsset; card?: ResolvedCard };
 const LEAN_REDUCED = ['tags', 'previews', 'usedIn', 'clips', 'pack'];
 /** Only what filtering and ranking read; media, clips and the card load for the final page alone. */
 function leanOf(asset: CatalogAsset): CatalogAsset {
-  const { id, title, kind, cardType, kinds, pack, license, rights, aiGenerated, style } = asset;
+  const { id, title, kind, cardType, kinds, pack, license, rights, aiGenerated, style, genres } = asset;
   return {
     id,
     title,
@@ -47,6 +47,7 @@ function leanOf(asset: CatalogAsset): CatalogAsset {
     rights,
     aiGenerated,
     style,
+    ...(genres ? { genres } : {}),
     tags: [],
     previews: {},
     usedIn: [],

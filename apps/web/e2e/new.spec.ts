@@ -130,6 +130,8 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await activate(page, 'Next');
   await expect(page.getByRole('heading', { name: 'Fonts' })).toBeVisible();
   await activate(page, 'Skip');
+  await expect(page.getByRole('heading', { name: 'Sound' })).toBeVisible();
+  await activate(page, 'Skip');
 
   await expect(page.getByText('“Moonlit”')).toBeVisible();
   await expect(page.getByText('Three small islands will make a good first version.')).toBeVisible();

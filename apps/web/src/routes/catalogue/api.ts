@@ -19,7 +19,9 @@ export type Asset = {
   kind: string | null;
   cardType?: 'collection';
   tags?: string[];
-  pack: { id: string; title: string };
+  /** Music genres (`describe.genre`), on audio assets. */
+  genres?: string[];
+  pack: { id: string; title: string; vendor?: string };
   type?: string;
   license: string;
   rights: { uses: string[]; attribution: string | null };
@@ -50,7 +52,7 @@ export type Facets = Record<string, Record<string, number>>;
 export type Page = { assets: Asset[]; facets: Facets; nextCursor: string | null };
 export type Filters = { q: string; kind: string; style: string; pack: string; license: string; rights: string };
 /** Kind, style, pack and type take several values: an asset matches any one of them. `tag` takes one use tag. */
-export type Query = Partial<Record<keyof Filters | 'type' | 'tag', string | string[]>>;
+export type Query = Partial<Record<keyof Filters | 'type' | 'tag' | 'genre', string | string[]>>;
 
 export function cataloguePage(filters: Query, cursor?: string | null, signal?: AbortSignal, limit = 48): Promise<Page> {
   const params = new URLSearchParams({ use: 'all', limit: String(limit) });
@@ -63,6 +65,7 @@ export function cataloguePage(filters: Query, cursor?: string | null, signal?: A
 export type CataloguePack = {
   id: string;
   title: string;
+  vendor?: string;
   license?: string;
   rights?: { uses: string[]; attribution: string | null } | null;
 };

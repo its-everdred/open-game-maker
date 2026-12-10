@@ -6,7 +6,6 @@ import { GENRE_SUGGESTED_TAGS, suggestedTagsFor } from '@ogm/contracts/browser';
 
 import { registerTestApi } from '../../app/testHook';
 import { ScopeChat } from '../../features/scope-chat';
-import { AudioStyleStep } from './AudioStyleStep';
 import { CatalogueDetailScreen } from '../catalogue-detail/CatalogueDetailScreen';
 import { AdjustStep, initialAdjustView } from './AdjustStep';
 import { AdjustSummary } from './AdjustSummary';
@@ -14,7 +13,8 @@ import { emptyAdjustSelection, countAdjustChoices } from './adjust-selection';
 import { loadAdjustInventory } from './adjust-inventory';
 import { emptyAdjustSaveState, saveAdjustSelection } from './adjust-save';
 import { FontsStep } from './FontsStep';
-import { adjustStyleChoices, styleChoices, useAudioStyles, useCatalog, type CatalogPack } from './catalog';
+import { adjustStyleChoices, styleChoices, useCatalog, type CatalogPack } from './catalog';
+import { SoundStep } from './SoundStep';
 import { OptionTile } from './OptionTile';
 import { OtherTile } from './OtherTile';
 import { StyleStep } from './StyleStep';
@@ -53,6 +53,7 @@ const PROTOTYPE_STEPS: StepKey[] = [
   'adjust',
   'summary',
   'fonts',
+  'sound',
   'talk',
 ];
 
@@ -79,12 +80,10 @@ export function NewGameScreen() {
   const [limitFeedback, setLimitFeedback] = useState(0);
   const ensureGame = useCreateGame();
   const catalog = useCatalog();
-  const audio = useAudioStyles();
   const families = useMemo(() => styleChoices(catalog.data ?? []), [catalog.data]);
   const adjustStyles = useMemo(() => adjustStyleChoices(catalog.data ?? []), [catalog.data]);
-  const audioFamilies = audio.data ?? [];
   const step = validStep(search.get('step'));
-  const stepIndex = step === 'sound' ? 2 : PROTOTYPE_STEPS.indexOf(step);
+  const stepIndex = PROTOTYPE_STEPS.indexOf(step);
   const selectedFamily = families.find(({ id }) => id === choices.family?.picks[0]);
   const availableSettings = selectedFamily?.packs.some((pack) => pack.settings?.length)
     ? selectedFamily.packs.flatMap((pack) => pack.settings ?? [])
@@ -222,17 +221,11 @@ export function NewGameScreen() {
       return;
     }
     if (stepIndex === 0) navigate('/all');
-    else go(step === 'sound' ? 'family' : PROTOTYPE_STEPS[stepIndex - 1]!);
+    else go(PROTOTYPE_STEPS[stepIndex - 1]!);
   };
 
-  // A Sound step with no carded audio offers no tiles; skip past it rather than show an empty screen.
-  useEffect(() => {
-    if (step !== 'sound' || audio.isLoading || audioFamilies.length > 0) return;
-    go('world');
-  }, [audio.isLoading, audioFamilies.length, go, step]);
-
   const current =
-    step === 'talk' || step === 'fonts' || step === 'adjust' || step === 'summary'
+    step === 'talk' || step === 'fonts' || step === 'sound' || step === 'adjust' || step === 'summary'
       ? undefined
       : stepDefinition(step, families, availableSettings, worldImage);
   const selected = current ? (choices[current.key] ?? { picks: [] }) : undefined;
@@ -251,11 +244,13 @@ export function NewGameScreen() {
             ? 'Talk it through'
             : step === 'fonts'
               ? 'Fonts'
-              : step === 'summary'
-                ? 'Start with'
-                : step === 'adjust'
-                  ? 'Adjust'
-                  : current?.title}
+              : step === 'sound'
+                ? 'Sound'
+                : step === 'summary'
+                  ? 'Start with'
+                  : step === 'adjust'
+                    ? 'Adjust'
+                    : current?.title}
         </h1>
         <div className="new-dots" role="img" aria-label={`Step ${stepIndex + 1} of ${PROTOTYPE_STEPS.length}`}>
           {PROTOTYPE_STEPS.map((key, index) => (
@@ -323,6 +318,8 @@ export function NewGameScreen() {
             }}
             onReady={setSummaryReady}
           />
+        ) : step === 'sound' ? (
+          <SoundStep selection={adjust} onChange={setAdjust} />
         ) : step === 'fonts' ? (
           <FontsStep
             title={
@@ -343,19 +340,7 @@ export function NewGameScreen() {
           <>
             <p className="new-ask">{current?.ask}</p>
             {current?.hint ? <p className="new-hint">{current.hint}</p> : null}
-            {step === 'sound' ? (
-              <AudioStyleStep
-                families={audioFamilies}
-                selected={selected?.picks ?? []}
-                other={selected?.other}
-                full={count >= (current?.max ?? 1)}
-                onFull={rejectLimit}
-                onOtherChange={(other) =>
-                  setChoice('sound', { picks: selected?.picks ?? [], ...(other ? { other } : {}) })
-                }
-                onSelect={(id) => setChoice('sound', { picks: [id] })}
-              />
-            ) : step === 'family' && catalog.isError ? (
+            {step === 'family' && catalog.isError ? (
               <p className="new-retry" role="alert">
                 Style choices are unavailable.{' '}
                 <button type="button" onClick={() => void catalog.refetch()}>
@@ -430,10 +415,10 @@ export function NewGameScreen() {
             className="new-next tap-primary"
             type="button"
             disabled={step === 'summary' && !summaryReady}
-            onClick={() => go(step === 'sound' ? 'world' : (PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk'))}
+            onClick={() => go(PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk')}
           >
             {count ||
-            ((step === 'adjust' || step === 'summary') &&
+            ((step === 'adjust' || step === 'summary' || step === 'sound') &&
               (countAdjustChoices(adjust).want || countAdjustChoices(adjust).avoid)) ||
             (step === 'fonts' && (fonts.title || fonts.gameText))
               ? 'Next'
@@ -464,7 +449,7 @@ function validStep(value: string | null): StepKey {
 }
 
 function stepDefinition(
-  step: Exclude<StepKey, 'adjust' | 'summary' | 'fonts' | 'talk'>,
+  step: Exclude<StepKey, 'adjust' | 'summary' | 'fonts' | 'sound' | 'talk'>,
   families: { id: string; label: string }[],
   availableSettings: string[] | undefined,
   worldImage: (settings: string[]) => string | null,
@@ -478,9 +463,6 @@ function stepDefinition(
       max: 1,
       options: families,
     };
-  }
-  if (step === 'sound') {
-    return { key: 'sound', title: 'Sound', ask: 'How should it sound?', hint: 'Pick one', max: 1, options: [] };
   }
   if (step === 'world') {
     return {
