@@ -326,3 +326,18 @@ it('plays a collection clip, its portrait version first on phones, with the stil
   expect(sources[0]).toHaveAttribute('media', '(orientation: portrait)');
   expect(sources[1]).toHaveAttribute('src', asset.previews.clip);
 });
+
+it('keeps the still for a collection whose clip is an audio sample', async () => {
+  const asset = {
+    ...item('music', 'audio'),
+    cardType: 'collection',
+    previews: { clip: '/api/catalog/assets/music/media/clip', thumb: '/api/catalog/assets/music/media/thumb' },
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify(asset))),
+  );
+  mount('music');
+  await screen.findAllByText('music');
+  expect(screen.queryByLabelText('music preview')).toBeNull();
+});

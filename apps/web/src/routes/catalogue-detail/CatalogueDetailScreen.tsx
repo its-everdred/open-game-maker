@@ -137,9 +137,10 @@ export function CatalogueDetailScreen({
       ),
   );
   let player = image ? <img src={image} alt={item.title} /> : <p>Preview unavailable</p>;
-  const collectionClip = item.cardType === 'collection' ? catalogueMediaUrl(item.previews.clip) : undefined;
+  // Only rendered video packs carry a portrait clip; most collection clips are OGG audio samples, not video.
   const phoneClip = item.cardType === 'collection' ? catalogueMediaUrl(item.previews.phone) : undefined;
-  if (collectionClip)
+  const collectionClip = phoneClip ? catalogueMediaUrl(item.previews.clip) : undefined;
+  if (phoneClip && collectionClip)
     player = (
       <video
         controls
@@ -148,7 +149,7 @@ export function CatalogueDetailScreen({
         poster={catalogueMediaUrl(item.previews.thumb) ?? image}
         aria-label={`${item.title} preview`}
       >
-        {phoneClip && <source src={phoneClip} media="(orientation: portrait)" type="video/mp4" />}
+        <source src={phoneClip} media="(orientation: portrait)" type="video/mp4" />
         <source src={collectionClip} type="video/mp4" />
       </video>
     );
