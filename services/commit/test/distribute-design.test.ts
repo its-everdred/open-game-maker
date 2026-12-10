@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { foldDesignFiles, gmBuildArtifacts, sceneryEntityId } from '../../../packages/sdk/src/vite/index.js';
 import type { GameManifest } from '@ogm/contracts';
+import { distributeDesign } from '../src/ops/distribute-design.js';
 import { foldDesign } from '../src/ops/fold-design.js';
 import { contextWith, fakeRequest } from './helpers.js';
 
@@ -95,6 +96,60 @@ describe('distributeDesign', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  /*
+   * Blobs builds from design/game/ (its vite config's designDir) and keeps mocks, an array file and symlinks in design/.
+   * Reading design/ failed every Blobs release with "invalid design file: design/code-credits.json" (og#1641).
+   */
+  function nestedDesignTree(viteConfig: string) {
+    const level = { schemaVersion: 1, globals: { speed: 1 }, entities: {} };
+    const blobs: Record<string, string> = {
+      vite: viteConfig,
+      level: JSON.stringify(level),
+      spawns: JSON.stringify([{ at: 1 }]),
+    };
+    return fakeRequest((call) => {
+      if (call.route.endsWith('/git/commits/{commit_sha}')) return { tree: { sha: 'tree' } };
+      if (call.route.endsWith('/git/trees/{tree_sha}'))
+        return {
+          truncated: false,
+          tree: [
+            { path: 'games/castle/vite.config.ts', type: 'blob', mode: '100644', sha: 'vite' },
+            { path: 'games/castle/design/game/level.json', type: 'blob', mode: '100644', sha: 'level' },
+            { path: 'games/castle/design/spawns.json', type: 'blob', mode: '100644', sha: 'spawns' },
+            { path: 'games/castle/design/code-credits.json', type: 'blob', mode: '120000', sha: 'link' },
+          ],
+        };
+      if (call.route.endsWith('/git/blobs/{file_sha}')) {
+        const content = blobs[call.parameters.file_sha as string];
+        if (content === undefined) throw new Error(`read ${String(call.parameters.file_sha)}`);
+        return { encoding: 'base64', content: Buffer.from(content).toString('base64') };
+      }
+      throw new Error(call.route);
+    });
+  }
+
+  it("distributes over the folder the game's vite config folds, not design/", async () => {
+    const { request } = nestedDesignTree(
+      "plugins: [gmBuildArtifacts({ manifest, designDir: fileURLToPath(new URL('./design/game/', import.meta.url)) })]",
+    );
+    const files = await distributeDesign(request, repository, 'base', {
+      schemaVersion: 1,
+      globals: { speed: 2, fresh: true },
+      entities: {},
+    });
+    expect(files.map(({ path, content }) => [path, JSON.parse(content).globals])).toEqual([
+      ['games/castle/design/game/level.json', { speed: 2 }],
+      ['games/castle/design/game/design.json', { fresh: true }],
+    ]);
+  });
+
+  it('refuses a designDir it cannot read rather than folding into the wrong folder', async () => {
+    const { request } = nestedDesignTree('designDir: resolve(root, "design/game"),');
+    await expect(
+      distributeDesign(request, repository, 'base', { schemaVersion: 1, globals: {}, entities: {} }),
+    ).rejects.toThrow('vite.config.ts: designDir is not a literal ./<folder>/ URL');
   });
 });
 
