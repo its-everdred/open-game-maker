@@ -999,11 +999,16 @@ export function GameScreen({
   const setMode = useCallback(
     (nextMode: 'play' | 'edit') => {
       if (mode === nextMode) return;
+      /* A room starts in its editing phase and the room layer follows the phase, but only an account that can open
+         edit mode (as `mode` below decides) may follow it there. `?mode=edit` is a creator page: a player who hosted
+         or joined a room was sent to the games list by the router; a creator hosting a game it cannot edit swapped
+         `mode=edit` and `mode=play` with the access effect thousands of times (open-games #1528, 2026-12-10). */
+      if (nextMode === 'edit' && !(canCreate && (canEdit || roomPeer))) return;
       const next = new URLSearchParams(searchParams);
       next.set('mode', nextMode);
       setSearchParams(next, { replace: true });
     },
-    [mode, searchParams, setSearchParams],
+    [canCreate, canEdit, mode, roomPeer, searchParams, setSearchParams],
   );
   const requestMode = useCallback(
     (nextMode: 'play' | 'edit') => {
