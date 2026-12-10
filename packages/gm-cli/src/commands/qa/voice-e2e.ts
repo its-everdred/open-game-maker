@@ -4,7 +4,7 @@ import { join, relative, resolve } from 'node:path';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
-import { withBrowser } from '../../qa.js';
+import { withBrowser, withWebkit } from '../../qa.js';
 import { costLine, elevenLabsUsage, voiceE2e, voiceE2eStepsPassed } from '../../qa-voice-e2e.js';
 import { readEnvFile } from '../publish/index.js';
 
@@ -23,10 +23,11 @@ function headSha(cwd: string): string {
 export const command: GmCommand = {
   name: 'qa voice-e2e',
   summary: 'dictate into a build chat and hold a short voice session as the QA creator, on the deployed app',
-  usage: '[--sha <deployed sha>] [--origin <app origin>] [--api <url>] [--out <dir>]',
+  usage: '[--sha <deployed sha>] [--browser chromium|webkit] [--origin <app origin>] [--api <url>] [--out <dir>]',
   example: 'qa voice-e2e --sha 56d3dc1a2',
   flags: {
     sha: { type: 'string', help: 'the deployed commit, which names the stills folder (default: this checkout)' },
+    browser: { type: 'string', help: 'chromium (default) or webkit, the engine of every iPhone browser' },
     origin: { type: 'string', help: 'the app origin (default: OGM_APP_ORIGIN in api.env)' },
     api: { type: 'string', help: 'the API the host reaches (default: http://127.0.0.1:<OGM_API_PORT>)' },
     out: { type: 'string', help: 'stills and log folder (default: assets-local/review/app/voice-e2e/<sha>)' },
@@ -59,6 +60,9 @@ export const command: GmCommand = {
       ctx.err('qa voice-e2e: the QA session expired; run ops/bin/ogm-qa-session');
       return done(EXIT.failed);
     }
+    const engine = (flags.browser as string | undefined) ?? 'chromium';
+    if (engine !== 'chromium' && engine !== 'webkit')
+      throw new UsageError('--browser must be chromium or webkit', 'gm help qa voice-e2e');
     const sha = (flags.sha as string | undefined) ?? headSha(ctx.cwd);
     const out = resolve(ctx.cwd, (flags.out as string | undefined) ?? join('assets-local/review/app/voice-e2e', sha));
     let result: Awaited<ReturnType<typeof voiceE2e>>;
@@ -75,8 +79,9 @@ export const command: GmCommand = {
         if (!error.message.startsWith('no free capture slot')) throw error;
         throw new Error(`another voice E2E still held the QA game after ${waitMs} ms`);
       });
-      result = await withBrowser(ctx, (browser) =>
+      const run = (browser: Parameters<typeof voiceE2e>[0]) =>
         voiceE2e(browser, {
+          browser: engine,
           origin,
           api: apiUrl.replace(/\/$/, ''),
           internalToken: api.OGM_INTERNAL_TOKEN!,
@@ -87,8 +92,8 @@ export const command: GmCommand = {
             .toLowerCase()
             .replace(/[^a-z0-9]/g, '')}-${Date.now().toString(36)}`,
           ...(voice.ELEVENLABS_API_KEY ? { usage: elevenLabsUsage(voice.ELEVENLABS_API_KEY) } : {}),
-        }),
-      );
+        });
+      result = engine === 'webkit' ? await withWebkit(ctx, run) : await withBrowser(ctx, run);
     } catch (error) {
       ctx.err(`qa voice-e2e: ${(error as Error).message}`);
       return done(EXIT.failed);

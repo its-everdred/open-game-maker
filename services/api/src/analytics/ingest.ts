@@ -14,7 +14,7 @@ import { actorFromPrincipal } from '../accounts/families.js';
 import { HttpError } from '../app/errors.js';
 import { resolveGame, type Registry } from '../app/registry.js';
 import type { LogLine } from '../app/types.js';
-import { findGameForPlay, getGameAccess, hasGameAccess } from '../games/games.js';
+import { findVisibleGame, getGameAccess, hasGameGrant } from '../games/games.js';
 
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_FUTURE_MS = 5 * 60 * 1000;
@@ -48,13 +48,13 @@ function validationReason(error: ZodError): string {
 function canPlayGame(db: Db, gameId: string, principal: Extract<Principal, { kind: 'user' }>): boolean {
   const actor = actorFromPrincipal(principal);
   try {
-    const game = findGameForPlay(db, gameId, actor);
+    const game = findVisibleGame(db, gameId, actor);
     return authorize(actor, 'game.play', {
       familyId: game.familyId,
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
-      granted: hasGameAccess(db, game.id, principal.userId, principal.capability),
+      granted: hasGameGrant(db, game.id, principal.userId),
       gameAccess: getGameAccess(db, game.id, principal.userId),
     }).ok;
   } catch (error) {

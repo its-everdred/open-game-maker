@@ -1,0 +1,157 @@
+import { createHash } from 'node:crypto';
+import { copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+
+/** The EmulatorJS release the patches below were written against; the game pins the same version. */
+export const EMULATORJS_VERSION = '4.2.3';
+
+export interface StageMgbaOptions {
+  /** The game folder: its `package.json` resolves `@emulatorjs/emulatorjs`, and `public/` receives the runtime. */
+  gameDir: string;
+  /**
+   * Content-addressed files from the game's `assets.lock.json` (`source: "blob"`), each written to `public/<path>`
+   * after its sha256 is checked. Must cover the ROM (`runtime/game.gba`) and the pinned core
+   * (`runtime/data/cores/mgba_libretro.{js,wasm}`).
+   */
+  blobs: { root: string; ids: string[] };
+  /** The core's build report and licence, copied beside the core. */
+  coreReport: string;
+  coreLicense: string;
+}
+
+type LockEntry = { id: string; source: string; path: string; sha256: string };
+
+/**
+ * Stage EmulatorJS and the mGBA core into `<gameDir>/public/runtime` for `bootMgba`, patched to run inside the OGM
+ * host: no blob: or eval scripts (host CSP), no EmulatorJS keyboard, gamepad or update polling (the host owns input),
+ * saves in memory (OGM owns them through save.write/save.restore), and a hook to restore a save before the ROM loads.
+ * Every patch checks its anchor and throws on an unexpected EmulatorJS build.
+ */
+export async function stageMgbaRuntime(options: StageMgbaOptions): Promise<void> {
+  const { gameDir } = options;
+  const require = createRequire(join(gameDir, 'package.json'));
+  const ejsPackage = require.resolve('@emulatorjs/emulatorjs/package.json');
+  const { version } = JSON.parse(await readFile(ejsPackage, 'utf8')) as { version: string };
+  if (version !== EMULATORJS_VERSION) {
+    throw new Error(`@emulatorjs/emulatorjs ${version} is not the supported ${EMULATORJS_VERSION}`);
+  }
+  const ejs = dirname(ejsPackage);
+  const runtime = join(gameDir, 'public/runtime');
+  await mkdir(runtime, { recursive: true });
+  await cp(join(ejs, 'data'), join(runtime, 'data'), { recursive: true });
+
+  const lock = JSON.parse(await readFile(join(gameDir, 'assets.lock.json'), 'utf8')) as { assets: LockEntry[] };
+  for (const id of options.blobs.ids) {
+    const asset = lock.assets.find((entry) => entry.id === id && entry.source === 'blob');
+    if (!asset) throw new Error(`Missing runtime asset ${id}`);
+    const data = await readFile(join(options.blobs.root, 'blobs/sha256', asset.sha256));
+    if (createHash('sha256').update(data).digest('hex') !== asset.sha256) throw new Error(`Corrupt blob ${id}`);
+    const destination = join(gameDir, 'public', asset.path);
+    await mkdir(dirname(destination), { recursive: true });
+    await writeFile(destination, data);
+  }
+
+  const data = join(runtime, 'data');
+  await patchFile(join(data, 'cores/mgba_libretro.js'), patchCoreGlue);
+  await mkdir(join(data, 'cores/reports'), { recursive: true });
+  await copyFile(options.coreReport, join(data, 'cores/reports/mgba.json'));
+  await copyFile(options.coreLicense, join(data, 'cores/mgba-license.txt'));
+  await copyFile(join(ejs, 'LICENSE'), join(data, 'emulatorjs-license.txt'));
+  await patchFile(join(data, 'src/GameManager.js'), patchGameManager);
+  await patchFile(join(data, 'src/emulator.js'), patchEmulator);
+}
+
+async function patchFile(path: string, patch: (source: string) => string): Promise<void> {
+  await writeFile(path, patch(await readFile(path, 'utf8')));
+}
+
+function replaceOnce(source: string, before: string, after: string, what: string): string {
+  if (source.split(before).length !== 2) throw new Error(`Unexpected EmulatorJS ${what}`);
+  return source.replace(before, () => after);
+}
+
+/** Wake Lock may be denied in an embedded frame; the upstream glue leaves that rejection unhandled. */
+export function patchCoreGlue(source: string): string {
+  const wakeLock = 'navigator.wakeLock.request("screen")';
+  return replaceOnce(source, wakeLock, `${wakeLock}.catch(() => null)`, 'mGBA Wake Lock glue');
+}
+
+export function patchGameManager(source: string): string {
+  // A suspended WebAudio context must not stall the game loop before a gesture; video stays vsynced.
+  const latency = '"audio_latency = 64\\n" +';
+  const idbfs = 'this.FS.mount(this.FS.filesystems.IDBFS, { autoPersist: true }, "/data/saves");';
+  let patched = replaceOnce(
+    source,
+    latency,
+    `${latency}\n            "audio_sync = false\\n" +`,
+    'audio configuration',
+  );
+  // OGM keeps the battery save; the save directory stays in memory instead of the browser's IndexedDB.
+  patched = replaceOnce(patched, idbfs, 'this.FS.mount(this.FS.filesystems.MEMFS, {}, "/data/saves");', 'save mount');
+  return patched;
+}
+
+export function patchEmulator(source: string): string {
+  const begin = source.indexOf('    downloadGameCore() {');
+  const end = source.indexOf('    initGameCore(js, wasm, thread) {', begin);
+  if (begin < 0 || end < 0) throw new Error('Unexpected EmulatorJS core loader');
+  // Load the pinned, unpacked core directly: the upstream 7z extractor needs unsafe-eval, which the host refuses.
+  let patched =
+    source.slice(0, begin) +
+    `    async downloadGameCore() {
+        this.defaultCoreOpts = {};
+        this.extensions = ["gb", "gbc", "gba"];
+        this.coreName = "mgba";
+        this.repository = "https://github.com/EmulatorJS/mgba";
+        this.saveFileExt = "srm";
+        const response = await fetch(this.config.dataPath + "cores/mgba_libretro.wasm");
+        if (!response.ok) throw new Error("Failed to load mGBA core");
+        this.initGameCore(null, new Uint8Array(await response.arrayBuffer()), null);
+    }
+` +
+    source.slice(end);
+  // The host CSP permits same-origin scripts but not blob: scripts; the core JS is staged beside the wasm.
+  patched = replaceOnce(
+    patched,
+    'script.src = URL.createObjectURL(new Blob([js], { type: "application/javascript" }));',
+    'script.src = this.config.dataPath + "cores/mgba_libretro.js";',
+    'script loader',
+  );
+  // The host owns keyboard and gamepad input.
+  const keyListener = 'this.addEventListener(this.elements.parent, "keydown keyup", this.keyChange.bind(this));';
+  const gamepadStart = 'this.gamepad = new GamepadHandler();';
+  if (!patched.includes(keyListener) || !patched.includes(gamepadStart)) {
+    throw new Error('Unexpected EmulatorJS input setup');
+  }
+  patched = patched
+    .replace(keyListener, '')
+    .replace(gamepadStart, `${gamepadStart}\n        this.gamepad.terminate();`);
+  const updateCheck =
+    'if (this.debug || (window.location && ["localhost", "127.0.0.1"].includes(location.hostname))) this.checkForUpdates();';
+  if (!patched.includes(updateCheck)) throw new Error('Unexpected EmulatorJS update check');
+  patched = patched.replace(updateCheck, '');
+  // Opaque draft frames throw on reading localStorage: test the disabled setting first.
+  for (const [before, after, count] of [
+    [
+      '!window.localStorage || this.config.disableLocalStorage',
+      'this.config.disableLocalStorage || !window.localStorage',
+      3,
+    ],
+    [
+      'window.localStorage && !this.config.disableLocalStorage',
+      '!this.config.disableLocalStorage && window.localStorage',
+      1,
+    ],
+  ] as const) {
+    if (patched.split(before).length !== count + 1) throw new Error('Unexpected EmulatorJS storage guards');
+    patched = patched.replaceAll(before, after);
+  }
+  // Let the shim write a restored save before the core loads the ROM.
+  return replaceOnce(
+    patched,
+    '            await this.downloadGamePatch();\n            this.startGame();',
+    '            await this.downloadGamePatch();\n            if (typeof window.EJS_beforeStart === "function") await window.EJS_beforeStart();\n            this.startGame();',
+    'start sequence',
+  );
+}

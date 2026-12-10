@@ -242,7 +242,7 @@ describe('build chat job directory', () => {
     const assistant = createDraftScopeAssistant({ db: deps.db, repo: 'owner/instance', issues, clientForSlug });
     await assistant.create({ draftId: draft.id, choices: JSON.parse(draft.choices), hardCapMicroUsd: 1_000_000 });
     expect(clientForSlug).toHaveBeenCalledWith('instance-daemon');
-    expect(enqueueTodo).toHaveBeenCalledWith(['143']);
+    expect(enqueueTodo).toHaveBeenCalledWith(['143'], expect.any(AbortSignal));
     expect(await assistant.usageAvailable!({ repo: 'owner/instance', ticket: '143' })).toBe(true);
     expect(usage).not.toHaveBeenCalled();
     state.mockResolvedValue({ running: [{ issue_identifier: '143' }] });

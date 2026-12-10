@@ -10,7 +10,10 @@ import { readBoundedBody } from '../app/read-body.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
 import { owner } from '../commands/core.js';
-import { findGameForFamily } from '../games/games.js';
+import type { Actor } from '@ogm/policy';
+
+import { actorFromPrincipal } from '../accounts/families.js';
+import { findVisibleGame } from '../games/games.js';
 import { requirePrincipal } from '../app/principal.js';
 
 // The creator's conversation with the Executor (#854), on the core daemon's thread API (aiur-team/aiur#8034). Only the
@@ -80,13 +83,13 @@ function present(message: ExecutorThreadMessage): ThreadMessage {
   return { ...message, attachments };
 }
 
-function contextLine(deps: AppDeps, familyId: string, context: z.output<typeof SendBody>['context']): string | null {
+function contextLine(deps: AppDeps, actor: Actor, context: z.output<typeof SendBody>['context']): string | null {
   if (!context) return null;
   const parts: string[] = [];
   if (context.game_id) {
-    let game: ReturnType<typeof findGameForFamily> | undefined;
+    let game: ReturnType<typeof findVisibleGame> | undefined;
     try {
-      game = findGameForFamily(deps.db, context.game_id, familyId);
+      game = findVisibleGame(deps.db, context.game_id, actor);
     } catch {
       game = undefined;
     }
@@ -134,8 +137,7 @@ export default new Hono<ApiBindings>()
   .post('/me/executor/thread/messages', async (c) => {
     const { client } = owner(c);
     const body = await parseBody(c, SendBody);
-    const familyId = requirePrincipal(c, ['user']).familyId;
-    const line = contextLine(c.get('deps'), familyId, body.context);
+    const line = contextLine(c.get('deps'), actorFromPrincipal(requirePrincipal(c, ['user'])), body.context);
     const message = await call(() =>
       client.sendExecutorThreadMessage(
         {

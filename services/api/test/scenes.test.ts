@@ -185,7 +185,7 @@ describe('shared scene store', () => {
     const sceneUrl = `/api/v1/games/${ids.game}/editor/scenes/goblin-cave`;
 
     expect((await app.request(sceneUrl)).status).toBe(401);
-    expect((await app.request(sceneUrl, { headers: asUser(ids.other) })).status).toBe(403);
+    expect((await app.request(sceneUrl, { headers: asUser(ids.other) })).status).toBe(404);
     const opened = await app.request(sceneUrl, { headers: asUser(ids.creator) });
     expect(opened.status).toBe(200);
     const open = (await opened.json()) as { rev: number; doc: SceneDoc; author: string; sprites: unknown };
@@ -208,7 +208,7 @@ describe('shared scene store', () => {
     edited.layers.decor!.tiles!['2,2'] = { asset: CHEST, facing: 'N' };
     edited.layers.floor!.tiles!['1,0'] = { asset: GROUND, facing: 'E' };
     const saveUrl = `${sceneUrl}/revisions`;
-    expect((await app.request(saveUrl, json({ baseRev: 1, doc: edited }, asUser(ids.other)))).status).toBe(403);
+    expect((await app.request(saveUrl, json({ baseRev: 1, doc: edited }, asUser(ids.other)))).status).toBe(404);
     const saved = await app.request(
       saveUrl,
       json({ baseRev: 1, doc: edited, label: 'Moved the chest' }, asUser(ids.creator)),

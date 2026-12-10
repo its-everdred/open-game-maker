@@ -66,7 +66,8 @@ async function bounded<T>(promise: Promise<T>, milliseconds: number, stage: stri
 export const command: GmCommand = {
   name: 'qa health-check',
   summary: 'open a published game from its real signed-in tile on a mobile browser',
-  usage: '<game id> <build id> --role <owner|player|family> --device <iphone|android> --out <dir> [--expect-build]',
+  usage:
+    '<game id> <build id> --role <owner|player|maker|admin> --device <iphone|android> --out <dir> [--expect-build]',
   flags: {
     role: { type: 'string', help: 'role session to use' },
     device: { type: 'string', help: 'iphone WebKit or android Chromium' },
@@ -129,7 +130,6 @@ export const command: GmCommand = {
           captureErrors?: ('timeout' | 'other' | null)[];
         }
       | undefined;
-    let sessionFamilyHash: string | undefined;
     let gamesHostMapping: { hostname: string; address: string } | undefined;
     const envDir = ctx.env?.OGM_ENV_DIR || join(ctx.home ?? homedir(), '.config', 'ogm', 'env');
     const api = readEnvFile(join(envDir, 'api.env'));
@@ -180,7 +180,7 @@ export const command: GmCommand = {
       const safeTrace = trace.map((entry) => ({ ...entry, t: safeText(entry.t) }));
       writeFileSync(
         join(out, 'health-check.json'),
-        `${JSON.stringify({ gameId, buildId, observedBuild, observedBuildMatches, role, actualRole, sessionUserHash, sessionFamilyHash, missingQaInvite, device, emulatedDeviceScaleFactor, gamesHostMapping, frameControl, gameFrames, gameFrameSample, frameReadiness, concurrentFrames, captureIntervals, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
+        `${JSON.stringify({ gameId, buildId, observedBuild, observedBuildMatches, role, actualRole, sessionUserHash, missingQaInvite, device, emulatedDeviceScaleFactor, gamesHostMapping, frameControl, gameFrames, gameFrameSample, frameReadiness, concurrentFrames, captureIntervals, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
       );
       if (ctx.json)
         printJson(ctx, {
@@ -358,7 +358,7 @@ export const command: GmCommand = {
             httpResponses.push(recorded);
             const deniedUrl = new URL(recorded.url);
             if (
-              role === 'family' &&
+              (role === 'maker' || role === 'admin') &&
               recorded.method === 'GET' &&
               status === 401 &&
               deniedUrl.origin === app &&
@@ -398,7 +398,7 @@ export const command: GmCommand = {
                 signal: AbortSignal.timeout(15000),
               }),
             ]);
-            if (me.ok && game.status === 403) {
+            if (me.ok && (game.status === 403 || game.status === 404)) {
               const account = await me.json();
               const denial = await game.json().catch(() => null);
               return { me: account, denial: denial?.error };
@@ -409,16 +409,14 @@ export const command: GmCommand = {
           if (
             identity &&
             'denial' in identity &&
-            ['game_grant_required', 'private_game'].includes(identity.denial) &&
+            ['game_not_found', 'coming_soon', 'private_game'].includes(identity.denial) &&
             identity.me?.user?.id &&
-            identity.me.platformRole !== 'qa' &&
+            identity.me.platformRole === 'none' &&
             ((role === 'player' && identity.me.capability === 'player') ||
-              (role === 'family' && identity.me.family?.id))
+              (role === 'maker' && identity.me.capability === 'creator'))
           ) {
             missingQaInvite = true;
             sessionUserHash = createHash('sha256').update(identity.me.user.id).digest('hex');
-            if (identity.me.family?.id)
-              sessionFamilyHash = createHash('sha256').update(identity.me.family.id).digest('hex');
           }
           if (!identity || !('game' in identity) || !healthRoleMatches(role, identity.me, identity.game))
             throw new Error(`session is not the requested ${role} for this game`);

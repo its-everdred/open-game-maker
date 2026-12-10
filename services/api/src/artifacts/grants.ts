@@ -6,7 +6,7 @@ import type { ApiBindings, AppDeps } from '../app/types.js';
 import { principalMiddleware } from '../app/principal.js';
 import { authorize } from '@ogm/policy';
 import { actorFromPrincipal } from '../accounts/families.js';
-import { getGameAccess, hasGameAccess } from '../games/games.js';
+import { getGameAccess, hasGameGrant } from '../games/games.js';
 import { isReviewAdmin } from '../games/review-admin.js';
 import { currentPublishedBuild, publishedBuilds, recentlySupersededBuild } from './published.js';
 import { HttpError } from '../app/errors.js';
@@ -39,16 +39,6 @@ const DRAFT_TTL_MS = 30 * 60_000;
 const PREVIEW_TTL_MS = 30 * 60_000;
 const timers = new WeakMap<Map<string, Grant>, Map<string, NodeJS.Timeout>>();
 
-export function hasCreatorMembership(deps: AppDeps, familyId: string, userId: string): boolean {
-  return (
-    deps.db
-      .select({ capability: schema.familyMembers.capability })
-      .from(schema.familyMembers)
-      .where(and(eq(schema.familyMembers.familyId, familyId), eq(schema.familyMembers.userId, userId)))
-      .get()?.capability === 'creator'
-  );
-}
-
 export function canAccessDraft(
   deps: AppDeps,
   game: typeof schema.games.$inferSelect,
@@ -56,8 +46,7 @@ export function canAccessDraft(
 ): boolean {
   if (principal.platformRole === 'qa') return game.delistedAt === null;
   if (principal.capability !== 'creator') return false;
-  if (principal.userId === game.ownerId)
-    return principal.familyId === game.familyId && hasCreatorMembership(deps, game.familyId, principal.userId);
+  if (principal.userId === game.ownerId) return true;
   return (
     game.delistedAt === null &&
     authorize(actorFromPrincipal(principal), 'game.edit', {
@@ -297,7 +286,7 @@ async function validOwner(deps: AppDeps, grant: Grant): Promise<boolean> {
             ownerId: game.ownerId,
             visibility: game.visibility,
             releaseState: game.releaseState,
-            granted: hasGameAccess(deps.db, game.id, principal.userId, principal.capability),
+            granted: hasGameGrant(deps.db, game.id, principal.userId),
             gameAccess: getGameAccess(deps.db, game.id, principal.userId),
           }).ok
         : (Boolean(grant.previewSource) && isReviewAdmin(deps, principal)) || canAccessDraft(deps, game, principal);

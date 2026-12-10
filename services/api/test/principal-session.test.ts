@@ -136,7 +136,8 @@ describe('session principal resolver', () => {
         "INSERT INTO invitations (id, family_id, kind, email, token_hash, capability, inviter_id, expires_at, created_at) VALUES ('i_1', 'f_invite', 'member', 'kim@example.com', 'hash', 'player', 'owner', '2099-01-01', '2026-01-01')",
       )
       .run();
-    expect(await whoami(app, { cookie: session })).toMatchObject({ familyId: 'f_invite', capability: 'player' });
+    // The membership is still recovered; the account type comes from the allow list alone (core#2270).
+    expect(await whoami(app, { cookie: session })).toMatchObject({ familyId: 'f_invite', capability: 'creator' });
     expect(deps.sqlite.prepare("SELECT accepted_by FROM invitations WHERE id = 'i_1'").get()).toEqual({
       accepted_by: userId('kim@example.com'),
     });
@@ -291,7 +292,7 @@ describe('session principal resolver', () => {
     expect(await whoami(app, { cookie: session })).toMatchObject({ displayName: 'Player' });
   });
 
-  it("reads the family from OGM-012's family_members and the role from the allow list", async () => {
+  it('takes the account type from the allow list alone, never from a family membership', async () => {
     const { app, deps, outbox, userId } = await setup();
     const { session } = await signIn(app, outbox, 'sam@example.com');
     deps.sqlite
@@ -304,7 +305,6 @@ describe('session principal resolver', () => {
         "INSERT INTO family_members (family_id, user_id, role, capability, joined_at) VALUES ('f_1', ?, 'admin', 'creator', '2026-11-01')",
       )
       .run(userId('sam@example.com'));
-    // Both the allow list and current family membership constrain creator capability.
     expect(await whoami(app, { cookie: session })).toMatchObject({
       familyId: 'f_1',
       platformRole: 'none',
@@ -313,7 +313,7 @@ describe('session principal resolver', () => {
     deps.sqlite
       .prepare("UPDATE family_members SET capability = 'player' WHERE user_id = ?")
       .run(userId('sam@example.com'));
-    expect(await whoami(app, { cookie: session })).toMatchObject({ capability: 'player' });
+    expect(await whoami(app, { cookie: session })).toMatchObject({ capability: 'creator' });
   });
 
   it('registers auth-backed user-directory and mail providers for the accounts contexts', async () => {

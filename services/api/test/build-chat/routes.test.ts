@@ -143,7 +143,7 @@ describe('build chat routes', () => {
   });
 
   it.each([
-    ['another family member', 'sibling', 403],
+    ['another maker (private game)', 'sibling', 404],
     ['a player', 'player', 403],
   ] as const)('refuses %s', async (_label, user, status) => {
     const { app } = await makeChatApp();

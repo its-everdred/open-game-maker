@@ -9,12 +9,12 @@ mkdir -p "$scratch/repo"
 python3 - "$scratch/db" <<'PY'
 import sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
-c.execute('create table games (id text, slug text, delisted_at text, release_state text, family_id text, owner_id text)')
+c.execute('create table games (id text, slug text, delisted_at text, release_state text)')
 c.execute('create table builds (id text, game_id text, status text, created_at text)')
 c.execute('create table branches (game_id text, name text, latest_build_id text)')
-c.execute("insert into games values ('g1', 'blobs', null, 'released', 'f1', 'owner')")
-c.execute("insert into games values ('g2', null, null, 'released', 'f1', 'owner')")
-c.execute("insert into games values ('g3', 'soon', null, 'coming_soon', 'f1', 'owner')")
+c.execute("insert into games values ('g1', 'blobs', null, 'released')")
+c.execute("insert into games values ('g2', null, null, 'released')")
+c.execute("insert into games values ('g3', 'soon', null, 'coming_soon')")
 c.execute("insert into builds values ('b1', 'g1', 'tested', '2026-01-01')")
 c.execute("insert into builds values ('b2', 'g2', 'tested', '2026-01-01')")
 c.execute("insert into builds values ('draft', 'g1', 'tested', '2026-02-01')")
@@ -42,8 +42,8 @@ if [[ $role == player && $device == android && ${DNS_FAIL:-} == 1 ]]; then
   printf '{"failures":["public games host DNS unavailable"]}\n' > "$out/health-check.json"
   exit 1
 fi
-if [[ $role == owner && ${MISSING_OWNER:-} == 1 ]]; then
-  printf '{"failures":["missing owner session"]}\n' > "$out/health-check.json"
+if [[ $role == owner && ${MISSING_OWNER:-} == 1 ]] || [[ " ${MISSING_ROLES:-} " == *" $role "* ]]; then
+  printf '{"failures":["missing %s session"]}\n' "$role" > "$out/health-check.json"
   exit 1
 fi
 if [[ $role == player && ${NO_INVITE:-} == 1 ]]; then
@@ -60,13 +60,9 @@ if [[ $role == player && ${NO_INVITE:-} == 1 ]]; then
   fi
   exit "${NO_INVITE_EXIT:-1}"
 fi
-if [[ $role == family && ${FAMILY_NO_INVITE:-} == 1 ]]; then
-  user=family family=f1
-  [[ ${WRONG_FAMILY:-} != 1 ]] || family=other
-  [[ ${FAMILY_OWNER:-} != 1 ]] || user=owner
-  user_hash=$(printf '%s' "$user" | sha256sum | cut -d ' ' -f1)
-  family_hash=$(printf '%s' "$family" | sha256sum | cut -d ' ' -f1)
-  printf '{"sessionUserHash":"%s","sessionFamilyHash":"%s","missingQaInvite":true,"failures":["session is not the requested family for this game","HTTP 403 https://app.example/api/v1/games/g1"]}\n' "$user_hash" "$family_hash" > "$out/health-check.json"
+if [[ $role == maker && ${MAKER_NO_INVITE:-} == 1 ]]; then
+  user_hash=$(printf '%s' maker | sha256sum | cut -d ' ' -f1)
+  printf '{"sessionUserHash":"%s","missingQaInvite":true,"failures":["session is not the requested maker for this game","HTTP 403 https://app.example/api/v1/games/g1"]}\n' "$user_hash" > "$out/health-check.json"
   exit 1
 fi
 if [[ $role == player && ${TIMEOUT:-} == 1 ]]; then
@@ -89,8 +85,8 @@ if [[ $role == player && $device == iphone && ${FAIL:-} == 1 ]]; then
 fi
 actual=$role
 [[ $role != owner ]] || actual=qa
-case $role in owner) digit=a ;; player) digit=b ;; family) digit=c ;; esac
-[[ ${SAME_ACCOUNT:-} != 1 || $role != family ]] || digit=b
+case $role in owner) digit=a ;; player) digit=b ;; maker) digit=c ;; admin) digit=d ;; esac
+[[ ${SAME_ACCOUNT:-} != 1 || $role != maker ]] || digit=b
 printf -v hash '%064d' 0
 hash=${hash//0/$digit}
 scale=2.75
@@ -101,10 +97,12 @@ chmod +x "$scratch/gm"
 mkdir -p "$scratch/env"
 export OGM_QA_GM=$scratch/gm CALLS=$scratch/calls OGM_ENV_DIR=$scratch/env OGM_QA_ROOT=$scratch/qa
 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --attention "$scratch/attention" > "$scratch/out"
-assert_eq 12 "$(wc -l < "$scratch/calls")" 'every role and browser is checked, including games with no slug'
+assert_eq 16 "$(wc -l < "$scratch/calls")" 'every account type and browser is checked, including games with no slug'
 assert_grep 'blobs owner/iphone: ok (emulated DPR: 1; session role: qa)' "$scratch/out"
-assert_grep 'blobs family/android: ok (emulated DPR: 2.75; session role: family)' "$scratch/out"
-assert_grep 'g2 family/android: ok' "$scratch/out"
+assert_grep 'blobs maker/android: ok (emulated DPR: 2.75; session role: maker)' "$scratch/out"
+assert_grep 'blobs admin/iphone: ok (emulated DPR: 1; session role: admin)' "$scratch/out"
+assert_grep 'g2 admin/android: ok' "$scratch/out"
+if grep -Fq 'family' "$scratch/calls"; then fail 'no family leg remains'; fi
 set +e
 STARVED=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
 rc=$?
@@ -136,6 +134,16 @@ assert_grep 'P0 game health failed: blobs player/iphone: bridge error' "$scratch
 assert_grep 'qa health-check g1 b1' "$scratch/calls"
 MISSING_OWNER=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
 assert_grep 'owner/iphone: skipped (owner QA session is not provisioned)' "$scratch/out"
+# Maker and admin accounts exist only once an operator provisions them; until then their legs are skipped, not alarms.
+MISSING_ROLES='maker admin' "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+assert_grep 'blobs maker/iphone: skipped (maker QA session is not provisioned)' "$scratch/out"
+assert_grep 'blobs admin/android: skipped (admin QA session is not provisioned)' "$scratch/out"
+assert_grep 'exit=0 qa-game-health' "$scratch/out"
+set +e
+MISSING_ROLES=player "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 2 "$rc" 'the player leg always runs: a missing player session leaves the matrix incomplete'
 NO_INVITE=1 BACKGROUND_DENIAL=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out" || [[ $? == 3 ]]
 assert_grep 'blobs: skipped (no QA invite)' "$scratch/out"
 NO_INVITE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out" || [[ $? == 3 ]]
@@ -156,7 +164,7 @@ NO_INVITE=1 SAME_ACCOUNT=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/r
 rc=$?
 set -e
 assert_eq 2 "$rc" 'a skipped player still participates in distinct-account validation'
-FAMILY_NO_INVITE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out" || [[ $? == 3 ]]
+MAKER_NO_INVITE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out" || [[ $? == 3 ]]
 if grep -Fq 'P0 game health failed:' "$scratch/attention"; then fail 'no-access game must not produce a P0 alert'; fi
 assert_eq 2 "$(grep -c 'Game health no access: blobs' "$scratch/attention")" 'no-access notice is rearmed only after access returns'
 rm -f "$OGM_QA_ROOT/missing-invites/g1"
@@ -168,14 +176,6 @@ second=$!
 wait "$first" || [[ $? == 3 ]]
 wait "$second" || [[ $? == 3 ]]
 assert_eq 1 "$(grep -c 'Game health no access: blobs' "$scratch/attention")" 'concurrent runs emit one notice'
-for invalid in WRONG_FAMILY FAMILY_OWNER; do
-  set +e
-  env FAMILY_NO_INVITE=1 "$invalid"=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
-  rc=$?
-  set -e
-  assert_eq 2 "$rc" 'a family account must match the family and not be the owner'
-  if grep -Fq 'family/iphone: skipped' "$scratch/out"; then fail 'invalid family identity was skipped'; fi
-done
 set +e
 NO_INVITE=1 EXTRA_FAILURE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
 rc=$?
@@ -226,7 +226,7 @@ assert_grep 'blobs: health check skipped (on hold)' "$scratch/out"
 [[ ! -s "$scratch/calls" ]] || fail 'held game must not launch a check'
 : > "$scratch/calls"
 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --build b1 --attention "$scratch/attention" > "$scratch/out"
-assert_eq 6 "$(wc -l < "$scratch/calls")" 'a publish checks only the selected game'
+assert_eq 8 "$(wc -l < "$scratch/calls")" 'a publish checks only the selected game'
 assert_eq 2 "$(grep -c -- '--expect-build' "$scratch/calls")" 'both Player devices must open the published build'
 : > "$scratch/calls"
 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game soon --build b1 --attention "$scratch/attention" > "$scratch/out"
