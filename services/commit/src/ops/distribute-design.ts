@@ -7,7 +7,7 @@ import { readGameFolder, type FolderEntry } from './game-folder.js';
 const nonDocs = new Set(DESIGN_DIR_NON_DOCS);
 const VITE_CONFIG = /^vite\.config\.[cm]?[jt]s$/u;
 /* The form every game's vite config passes to gmBuildArtifacts: `designDir: fileURLToPath(new URL('./design/', …))`. */
-const DESIGN_DIR = /designDir:\s*fileURLToPath\(\s*new URL\(\s*['"]\.\/([A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)\/?['"]/u;
+const DESIGN_DIR = /designDir:\s*fileURLToPath\(\s*new URL\(\s*['"]\.\/([A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)\/?['"]/gu;
 
 async function readBlob(request: GitHubRequest, repository: GameRepository, entry: FolderEntry, what: string) {
   if (entry.type !== 'blob' || entry.mode !== '100644') throw new Error(`invalid ${what}: ${entry.path}`);
@@ -30,9 +30,11 @@ async function designSourceDir(request: GitHubRequest, repository: GameRepositor
   if (!config) return 'design';
   const source = await readBlob(request, repository, config, 'vite config');
   if (!source.includes('designDir')) return 'design';
-  const match = DESIGN_DIR.exec(source);
-  if (!match) throw new Error(`${config.path}: designDir is not a literal ./<folder>/ URL`);
-  return match[1]!;
+  /* Exactly one: a second (say a commented-out old one) could fold into the wrong folder. */
+  const matches = [...source.matchAll(DESIGN_DIR)];
+  if (matches.length !== 1)
+    throw new Error(`${config.path}: designDir is not one literal ./<folder>/ URL (letters, digits, _ and - only)`);
+  return matches[0]![1]!;
 }
 
 /** Split the effective artifact back over the source documents that own its keys. */

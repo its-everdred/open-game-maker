@@ -149,7 +149,16 @@ describe('distributeDesign', () => {
     const { request } = nestedDesignTree('designDir: resolve(root, "design/game"),');
     await expect(
       distributeDesign(request, repository, 'base', { schemaVersion: 1, globals: {}, entities: {} }),
-    ).rejects.toThrow('vite.config.ts: designDir is not a literal ./<folder>/ URL');
+    ).rejects.toThrow('vite.config.ts: designDir is not one literal ./<folder>/ URL');
+  });
+
+  it('refuses two designDir URLs, such as a commented-out old one, rather than guess', async () => {
+    const { request } = nestedDesignTree(
+      "// designDir: fileURLToPath(new URL('./old/', import.meta.url)),\ndesignDir: fileURLToPath(new URL('./design/game/', import.meta.url)),",
+    );
+    await expect(
+      distributeDesign(request, repository, 'base', { schemaVersion: 1, globals: {}, entities: {} }),
+    ).rejects.toThrow('designDir is not one literal');
   });
 });
 
