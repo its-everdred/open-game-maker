@@ -17,6 +17,10 @@ type CreateRelayRoom = {
 
 type RevokeRelayRoom = { jti?: string; userId?: string };
 
+/* The room service runs on a host at load 70-100; its room create regularly needs more than 2 s there (core #2370).
+   The app's proxy allows 26 s. */
+export const ROOMS_REQUEST_TIMEOUT_MS = 10_000;
+
 async function request(
   deps: AppDeps,
   path: string,
@@ -31,7 +35,7 @@ async function request(
         'content-type': 'application/json',
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(2_000),
+      signal: AbortSignal.timeout(ROOMS_REQUEST_TIMEOUT_MS),
     });
   } catch {
     throw new HttpError(503, 'rooms_unavailable');
@@ -70,7 +74,7 @@ export async function relayRoomOptions(
       `${deps.config.roomsInternalUrl.replace(/\/$/, '')}/internal/rooms/${encodeURIComponent(roomId)}/options`,
       {
         headers: { authorization: `Bearer ${deps.config.roomsInternalSecret}` },
-        signal: AbortSignal.timeout(2_000),
+        signal: AbortSignal.timeout(ROOMS_REQUEST_TIMEOUT_MS),
       },
     );
   } catch {

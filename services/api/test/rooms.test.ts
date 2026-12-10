@@ -279,7 +279,7 @@ describe('room lifecycle service', () => {
     expect(deps.db.select().from(schema.rooms).all()).toHaveLength(1);
   });
 
-  it('maps the two-second rooms-service abort to an unavailable response', async () => {
+  it('waits ten seconds for the rooms service before answering unavailable', async () => {
     const deps = setup();
     const controller = new AbortController();
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
@@ -302,7 +302,7 @@ describe('room lifecycle service', () => {
       controller.abort();
 
       await expect(creation).rejects.toMatchObject({ status: 503, code: 'rooms_unavailable' });
-      expect(timeout).toHaveBeenCalledWith(2_000);
+      expect(timeout).toHaveBeenCalledWith(10_000);
       expect(relay).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ signal: controller.signal }));
     } finally {
       timeout.mockRestore();
