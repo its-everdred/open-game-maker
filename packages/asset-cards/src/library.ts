@@ -103,6 +103,7 @@ export function editorLibrary(
     thumbs.set(card.id, thumb);
     if (source.set !== undefined && card.resolved.set === source.set) inSet.add(card.id);
     const size = sizeOf(card);
+    const tags = tagsOf(card);
     items.push({
       id: card.id,
       label: card.title.trim().slice(0, 120) || card.id,
@@ -110,6 +111,7 @@ export function editorLibrary(
       group: groupOf(card),
       tag: tagOf(card.title),
       ...(size ? { size } : {}),
+      ...(tags.length > 0 ? { tags } : {}),
     });
     if (!packLabels.has(pack)) {
       const collection = card.collection ? index.collections[card.collection] : undefined;
@@ -171,6 +173,24 @@ export function tagOf(title: string): string {
   const first = title.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[\s_-]+/)[0] ?? '';
   if (!/^[A-Za-z]{2,}$/.test(first)) return 'Other';
   return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
+}
+
+/** Environment and setting words carry no meaning when a card is tagged for anywhere. */
+const PLACELESS = new Set(['neutral']);
+
+/**
+ * The tags a piece shares across kinds and packs: where it belongs (`forest`, `tavern`) and its setting (`medieval`),
+ * from the card and what it inherits from its pack.
+ */
+export function tagsOf(card: ResolvedCard): string[] {
+  const tags = new Set<string>([
+    ...(card.describe?.environments ?? []),
+    ...(card.resolved.environments ?? []),
+    ...(card.describe?.settings ?? []),
+    ...(card.resolved.settings ?? []),
+  ]);
+  for (const tag of PLACELESS) tags.delete(tag);
+  return [...tags].sort();
 }
 
 /** `2D HD Zombie Rural Tileset (Smallscaleint)` → `Zombie Rural`. */
