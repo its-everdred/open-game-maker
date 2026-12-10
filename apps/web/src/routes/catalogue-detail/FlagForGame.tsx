@@ -30,6 +30,11 @@ export function FlagForGame({ asset, image, onClose }: { asset: FlaggedAsset; im
   const [listening, setListening] = useState<Recognition>();
   const picker = useRef<HTMLInputElement>(null);
   useEffect(() => () => listening?.stop(), [listening]);
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [onClose]);
   const editable = (games.data?.games ?? []).filter((game) => game.canEdit && game.creationStatus !== 'creating');
   const Speech = recognition();
 

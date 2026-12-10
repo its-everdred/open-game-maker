@@ -57,8 +57,7 @@ test('flagging an asset sends the note, asset id and preview link to the chosen 
     if (path === '/me') return json(route, { user: { id: 'u1' }, platformRole: 'none', capability: 'creator' });
     if (path === '/notifications/stream') return route.fulfill({ contentType: 'text/event-stream', body: '' });
     if (path === '/notifications') return json(route, []);
-    if (path === '/games' && request.method() === 'GET')
-      return json(route, { games: GAMES.map(({ hue: _hue, ...game }) => game) });
+    if (path === '/games' && request.method() === 'GET') return json(route, { games: GAMES });
     if (path === '/games/blobs/workers') return json(route, { workers: [{ ticket: '1612', running: true }] });
     if (path === '/telemetry/client-events') return json(route, {});
     if (request.method() === 'POST') {
@@ -74,6 +73,11 @@ test('flagging an asset sends the note, asset id and preview link to the chosen 
   await expect(sheet).toBeVisible();
   // CatFlag: the header's flag orb gives way to the open sheet.
   await expect(page.getByRole('button', { name: 'Useful for a game' })).toBeHidden();
+  // Escape closes it like the Close orb, and the flag orb opens it again.
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole('button', { name: 'Useful for a game' }).click();
+  await expect(sheet).toBeVisible();
   // Only games the creator can edit are offered.
   await expect(sheet.getByRole('button', { name: 'Not mine' })).toHaveCount(0);
   await sheet.getByRole('button', { name: 'Blobs VS Blocks' }).click();
