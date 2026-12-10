@@ -67,9 +67,11 @@ export function finerChips(library: EditorLibrary, filter: LibraryFilter): Finer
   const bySet = filter.browse === 'set';
   if (filter.browse === 'tags' || (bySet ? filter.pack : filter.group) === undefined) return [];
   const base = filterLibrary(library, bySet ? { pack: filter.pack, query: '' } : { group: filter.group, query: '' });
-  const count = (key: (item: EditorLibraryItem) => string | undefined) => {
+  /* By set, family words and sizes follow the open kind as well, so they never offer pieces of another kind. */
+  const narrowed = bySet && filter.group !== undefined ? base.filter((item) => item.group === filter.group) : base;
+  const count = (key: (item: EditorLibraryItem) => string | undefined, items = narrowed) => {
     const counts = new Map<string, number>();
-    for (const item of base) {
+    for (const item of items) {
       const value = key(item);
       if (value !== undefined) counts.set(value, (counts.get(value) ?? 0) + 1);
     }
@@ -97,7 +99,7 @@ export function finerChips(library: EditorLibrary, filter: LibraryFilter): Finer
   if (bySet) {
     const groupLabels = new Map(library.groups.map((group) => [group.id, group.label]));
     const kinds = keep(
-      count((item) => item.group),
+      count((item) => item.group, base),
       filter.group,
     )
       /* Kinds keep the sheet's own order, not the count order, so they read like the kind row. */
@@ -139,7 +141,7 @@ export function tagChips(library: EditorLibrary, filter: LibraryFilter): TagChip
 }
 
 /** `post-apocalyptic` → `Post-apocalyptic`. */
-export function tagLabel(tag: string): string {
+function tagLabel(tag: string): string {
   return tag.charAt(0).toUpperCase() + tag.slice(1);
 }
 

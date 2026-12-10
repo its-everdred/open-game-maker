@@ -103,6 +103,8 @@ describe('library filter', () => {
     ]);
     const ruralNature = toggleChip({ ...bySet, query: '' }, { step: 'group', value: 'nature' });
     expect(filterLibrary(library, ruralNature).map((piece) => piece.id)).toEqual(['Tree B4']);
+    /* With a kind open, the family words are that kind's only: no Fence chip under Nature. */
+    expect(finerChips(library, ruralNature).map((chip) => chip.value)).toEqual(['fences', 'nature']);
     /* No pack chosen yet: nothing finer to offer. */
     expect(finerChips(library, { browse: 'set', query: '' })).toEqual([]);
   });
