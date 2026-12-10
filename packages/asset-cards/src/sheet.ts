@@ -1,5 +1,5 @@
 import { access, writeFile } from 'node:fs/promises';
-import { dirname, extname, join, parse } from 'node:path';
+import { dirname, join, parse } from 'node:path';
 
 import sharp from 'sharp';
 
@@ -127,7 +127,7 @@ export async function writeCollectionSheets(
   }
   const groups: CollectionGroup[] = [];
   for (const [key, group] of grouped) {
-    const file = join(dir, `${stem}-${key}${extname(out) || '.png'}`);
+    const file = join(dir, `${stem}-${key}.png`);
     const columns = Math.min(COLUMNS, group.cards.length);
     const width = Math.max(columns * CELL, 2 * CELL);
     const rows = Math.ceil(group.cards.length / columns);
