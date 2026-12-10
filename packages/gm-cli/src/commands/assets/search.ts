@@ -59,6 +59,21 @@ function lockContext(cwd: string): { family: string; sets: string[]; packs: stri
   return { family: lock.family, sets: [...sets], packs: [...packs] };
 }
 
+/**
+ * One stderr line after a worded search: how many matched, from which packs, and how to page (#1665). Agents read
+ * only the first page; without this they never learned that a second pack had the same thing.
+ */
+export function matchSummary(packs: Record<string, number>, offset: number, shown: number): string | undefined {
+  const total = Object.values(packs).reduce((sum, n) => sum + n, 0);
+  if (total === 0 || (offset === 0 && shown >= total)) return undefined;
+  const ranked = Object.entries(packs).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const listed = ranked.slice(0, 8).map(([pack, n]) => `${pack} ${n}`);
+  if (ranked.length > 8) listed.push(`${ranked.length - 8} more packs`);
+  const range = shown > 0 ? `showing ${offset + 1}-${offset + shown}` : `none at --offset ${offset}`;
+  const next = offset + shown < total ? `; next page: --offset ${offset + shown}` : '';
+  return `${total} matches in ${ranked.length} pack${ranked.length === 1 ? '' : 's'} (${range}): ${listed.join(', ')}${next}`;
+}
+
 export const command: GmCommand = {
   name: 'assets search',
   summary: 'find assets and collections by words and filters (in-game rights by default)',
@@ -72,6 +87,7 @@ export const command: GmCommand = {
     'any-family': { type: 'boolean', default: false, help: "search outside this game's style family (needs --reason)" },
     reason: { type: 'string', help: "why the search leaves this game's family (logged)" },
     allowed: { type: 'boolean', default: false, help: "only assets on this game's allowlist" },
+    offset: { type: 'number', default: 0, help: 'skip the first N results (the next page starts at --offset <limit>)' },
   },
   async run(ctx, args, flags) {
     const assetsRoot = requireAssetsRoot(ctx);
@@ -85,6 +101,10 @@ export const command: GmCommand = {
     const allowedPacks = new Set(rules?.packs.map((entry) => entry.id) ?? []);
     const excluded = new Set(rules?.excluded ?? []);
     const allUses = flags.use === 'all';
+    const offset = Number(flags.offset ?? 0);
+    if (!Number.isInteger(offset) || offset < 0)
+      throw new UsageError('--offset must be a whole number, 0 or more', 'gm assets search <words> --offset 10');
+    const worded = args.length > 0;
     const q = toQuery('assets search', args, allUses ? { ...flags, use: 'in-game' } : flags);
     // R55: inside a game repo, search stays in the lockfile's family (plus `any`) unless an exception is logged.
     const anyFamily = flags['any-family'] === true;
@@ -158,7 +178,8 @@ export const command: GmCommand = {
         excludedIds: allowed ? [...excluded].sort() : undefined,
       };
       // A persisted snapshot: rebuilding the full projection per call took a minute on the real library (#1771).
-      const hits = await searchCatalogue(assetsRoot, query, ctx.limit);
+      const matches: Record<string, number> = {};
+      const hits = (await searchCatalogue(assetsRoot, query, offset + ctx.limit, matches)).slice(offset);
       for (const { asset: hit, card } of hits) {
         if (ctx.json) printJson(ctx, card ?? hit);
         else
@@ -166,7 +187,10 @@ export const command: GmCommand = {
             card ? formatRow(card) : `${hit.id}  ${hit.kind}  ${hit.title}${hit.aiGenerated ? '  [AI-generated]' : ''}`,
           );
       }
-      if (!hits.length && !ctx.json) ctx.err('no hits. Try: fewer words, --include-draft, or gm assets facets');
+      if (!hits.length && !ctx.json && offset === 0)
+        ctx.err('no hits. Try: fewer words, --include-draft, or gm assets facets');
+      const line = worded && !ctx.json ? matchSummary(matches, offset, hits.length) : undefined;
+      if (line) ctx.err(line);
       ctx.emit('assets.search', { args, flags: { ...flags, help: undefined }, hits: hits.length });
       return EXIT.ok;
     }
@@ -196,9 +220,10 @@ export const command: GmCommand = {
             .map((id) => cardById(assetsRoot, index, id))
             .filter((card): card is ResolvedCard => card !== undefined && packOf(card.id) === ATLAS_PACK)
         : undefined;
+    const want = offset + ctx.limit;
     const atlas = allowedAtlas
-      ? search({ ...index, cards: allowedAtlas.filter((card) => !excluded.has(card.id)) }, { ...q, limit: ctx.limit })
-      : searchAtlas(assetsRoot, index, { ...q, limit: ctx.limit }, allowed ? [...excluded] : undefined);
+      ? search({ ...index, cards: allowedAtlas.filter((card) => !excluded.has(card.id)) }, { ...q, limit: want })
+      : searchAtlas(assetsRoot, index, { ...q, limit: want }, allowed ? [...excluded] : undefined);
     const atlasSubjectPrefix = `t1:${ATLAS_PACK}/subjects/`;
     const indexed = search(
       {
@@ -210,17 +235,24 @@ export const command: GmCommand = {
             (!allowed || allowed.has(card.id) || allowedPacks.has(packOf(card.id) ?? '')),
         ),
       },
-      { ...q, limit: ctx.limit },
+      { ...q, limit: undefined },
     );
-    const hits: typeof indexed = [];
+    const merged: typeof indexed = [];
     const seen = new Set<string>();
-    for (let at = 0; hits.length < ctx.limit && (at < indexed.length || at < atlas.length); at += 1) {
+    for (let at = 0; merged.length < want && (at < indexed.length || at < atlas.length); at += 1) {
       for (const card of [indexed[at], atlas[at]]) {
-        if (card && !seen.has(card.id) && hits.length < ctx.limit) {
+        if (card && !seen.has(card.id) && merged.length < want) {
           seen.add(card.id);
-          hits.push(card);
+          merged.push(card);
         }
       }
+    }
+    const hits = merged.slice(offset);
+    const matches: Record<string, number> = {};
+    const indexedIds = new Set(indexed.map((card) => card.id));
+    for (const card of [...indexed, ...atlas.filter((card) => !indexedIds.has(card.id))]) {
+      const pack = packOf(card.id) ?? card.id;
+      matches[pack] = (matches[pack] ?? 0) + 1;
     }
     for (const card of hits) {
       if (ctx.json) printJson(ctx, card);
@@ -229,7 +261,10 @@ export const command: GmCommand = {
         ctx.out(`${formatRow(card)}${subject ? `  [subject: ${subject}]` : ''}`);
       }
     }
-    if (hits.length === 0 && !ctx.json) ctx.err('no hits. Try: fewer words, --include-draft, or gm assets facets');
+    if (hits.length === 0 && !ctx.json && offset === 0)
+      ctx.err('no hits. Try: fewer words, --include-draft, or gm assets facets');
+    const line = worded && !ctx.json ? matchSummary(matches, offset, hits.length) : undefined;
+    if (line) ctx.err(line);
     ctx.emit('assets.search', { args, flags: { ...flags, help: undefined }, hits: hits.length });
     return EXIT.ok;
   },

@@ -395,3 +395,41 @@ describe('landmarks and lighting', () => {
     expect(ours.map((f) => f.severity)).toEqual(['info', 'info']);
   });
 });
+
+describe('variety', () => {
+  const EXTRA = [
+    [6, 6],
+    [7, 6],
+    [8, 6],
+    [6, 8],
+    [7, 8],
+    [8, 8],
+    [11, 8],
+    [11, 2],
+  ] as const;
+
+  it('flags one asset making up most of the dressing: one tree was 155 of a surround (#1665)', () => {
+    const dressed = yard();
+    for (const [x, y] of EXTRA) dressed.pieces.push({ layer: 'decor', x, y, asset: 'pack:flower', solid: false });
+    const report = checkScene('yard', scene(dressed), options);
+    const variety = report.findings.filter((finding) => finding.check === 'variety');
+    expect(variety.map((finding) => finding.id)).toEqual(['variety/one-asset-dominates', 'variety/few-kinds']);
+    expect(variety[0]!.message).toContain("pack:flower is 100% of the scene's 24 dressing placements");
+    // Advisory: it never fails a scene on its own.
+    expect(variety.every((finding) => finding.severity === 'medium')).toBe(true);
+  });
+
+  it('passes the same scene dressed from many kinds', () => {
+    const dressed = yard();
+    for (const [x, y] of EXTRA) dressed.pieces.push({ layer: 'decor', x, y, asset: 'pack:flower', solid: false });
+    let n = 0;
+    dressed.pieces = dressed.pieces.map((piece) =>
+      piece.asset === 'pack:flower' ? { ...piece, asset: `pack:plant-${n++ % 12}` } : piece,
+    );
+    expect(ids(scene(dressed)).filter((id) => id.startsWith('variety/'))).toEqual([]);
+  });
+
+  it('leaves small scenes alone: the clean yard has 16 flowers', () => {
+    expect(ids(scene(yard())).filter((id) => id.startsWith('variety/'))).toEqual([]);
+  });
+});

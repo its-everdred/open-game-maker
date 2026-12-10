@@ -15,6 +15,13 @@ Use `gm assets search <words> --allowed` in a game workspace and `gm assets info
 Compare suitable packs privately; never ask the creator to choose a library or tileset. Use `gm assets sheet <id> --out
 <file>` to inspect existing previews before selection. Keep licensed source images on approved private surfaces.
 
+**Search the whole set for variety before reusing a kit.** Search by what the thing is (`tree`, `bush`, `rock`,
+`ledge`, `shore`), not by vendor codes. Equal matches alternate between packs, and after the first page a line on
+stderr says how many matched in each pack and where the next page starts (`--offset <n>`): read past page one
+whenever another pack has the kind. For a variety lineup of one kind across the set, pass the ids of that search to
+`gm assets sheet <ids...> --collections --type <kind> --out <file>` (one numbered image per pack, up to 120 ids).
+A scene's palette is several kinds per category from more than one pack, not the first pack's first ten.
+
 ## Environment assets
 
 Apply [natural environments](https://github.com/its-everdred/open-game-maker/blob/main/preferences/natural-environments.json)
