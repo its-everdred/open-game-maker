@@ -38,7 +38,7 @@ describe('agent-only map building', () => {
     expect(text).not.toContain('gm decide');
     // Settings came out as props with no readable shape until a checked layout came first (2026-11-24 camp).
     expect(text).toContain('gm-level-design');
-    expect(text).toContain('check_layout.py');
+    expect(text).toContain('gm maps check');
     expect(text).toContain('gm verify scene');
     expect(checkSkill(SKILL, { commands, sdkExports: { TerrainMap } })).toEqual({ commands: [], sdk: [] });
   }, 300_000);
