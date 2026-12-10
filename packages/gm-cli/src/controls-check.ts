@@ -36,6 +36,8 @@ export function checkControls(game: string): string[] {
       errors.push(`inputs.controls.${name}: stick actions must differ`);
     if (set.layout === 'two-stick' && (!set.secondStick || actions[set.secondStick] !== 'stick'))
       errors.push(`inputs.controls.${name}: secondStick must name a stick action`);
+    if (set.buttons.filter((button) => button.position === 'bottom-center').length > 1)
+      errors.push(`inputs.controls.${name}: only one button can sit at bottom-center`);
     if (set.layout !== 'tap' && set.buttons.some((button) => button.side))
       errors.push(`inputs.controls.${name}: button sides require tap layout`);
     if (set.layout !== 'two-stick' && (set.secondStickMode || set.secondStickZone || set.secondStickTap))
@@ -51,6 +53,8 @@ export function checkControls(game: string): string[] {
       if (actions[button.action] !== 'button')
         errors.push(`inputs.controls.${name}: ${button.action} must name a button action`);
       if (seen.has(button.action)) errors.push(`inputs.controls.${name}: duplicate button ${button.action}`);
+      if (button.dragStick && actions[button.dragStick] !== 'stick')
+        errors.push(`inputs.controls.${name}: ${button.action} dragStick must name a stick action`);
       seen.add(button.action);
     }
   }

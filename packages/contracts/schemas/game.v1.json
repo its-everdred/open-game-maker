@@ -328,6 +328,17 @@
                         "left",
                         "right"
                       ]
+                    },
+                    "position": {
+                      "type": "string",
+                      "enum": [
+                        "bottom-center"
+                      ]
+                    },
+                    "dragStick": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
                     }
                   },
                   "required": [

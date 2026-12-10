@@ -109,6 +109,10 @@ export const controlSetSchema = z.strictObject({
         behavior: z.enum(['tap', 'hold']),
         /** The screen edge for this button in a `tap` set; sided buttons line up at their edge in display order. */
         side: z.enum(['left', 'right']).optional(),
+        /** `bottom-center` pins the button at the bottom middle of the screen instead of the button cluster. */
+        position: z.enum(['bottom-center']).optional(),
+        /** A stick action a drag from this button steers while it is held (turn while blocking). */
+        dragStick: z.string().min(1).max(32).optional(),
       }),
     )
     .max(5),

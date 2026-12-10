@@ -717,9 +717,41 @@ describe('TouchOverlay', () => {
       expect(aim.style.translate).toBe('-46px -106px');
       expect(aim.style.opacity).toBe('1');
       zone.dispatchEvent(pointer('pointerup', { pointerId: 1, clientX: 200, clientY: 300 }));
-      expect(aim.style.opacity).toBe('0.2');
+      /* A touch well away from where it sits re-anchors at once. */
       zone.dispatchEvent(pointer('pointerdown', { pointerId: 2, clientX: 280, clientY: 440 }));
       expect(aim.style.translate).toBe('34px 34px');
+      overlay.dispose();
+    });
+
+    /* Kevin (#1531 r3): "a debounce to avoid the button teleporting out from under me". */
+    it('stays under the thumb after a release, so the next tap lands on it, then goes back to rest', () => {
+      const { overlay, aim, zone } = setup();
+      zone.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 200, clientY: 300 }));
+      zone.dispatchEvent(pointer('pointerup', { pointerId: 1, clientX: 200, clientY: 300 }));
+      expect([aim.style.translate, aim.style.opacity]).toEqual(['-46px -106px', '0.6']);
+      vi.advanceTimersByTime(1000);
+      /* A thumb landing a little off the last spot keeps the control where it is. */
+      zone.dispatchEvent(pointer('pointerdown', { pointerId: 2, clientX: 240, clientY: 330 }));
+      expect([aim.style.translate, aim.style.opacity]).toEqual(['-46px -106px', '1']);
+      zone.dispatchEvent(pointer('pointerup', { pointerId: 2, clientX: 240, clientY: 330 }));
+      vi.advanceTimersByTime(1499);
+      expect(aim.style.translate).toBe('-46px -106px');
+      vi.advanceTimersByTime(1);
+      expect([aim.style.translate, aim.style.opacity]).toEqual(['', '0.2']);
+      /* Once at rest, the next touch anchors fresh under the thumb. */
+      zone.dispatchEvent(pointer('pointerdown', { pointerId: 3, clientX: 240, clientY: 330 }));
+      expect(aim.style.translate).toBe('-6px -76px');
+      overlay.dispose();
+    });
+
+    it('shows the tap action icon on the stick and ignores a tap wobble until the thumb really drags', () => {
+      const { overlay, aim, zone, last } = setup();
+      expect(aim.querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('attack');
+      zone.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 250, clientY: 400 }));
+      zone.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 258, clientY: 400 }));
+      expect(last()).toMatchObject({ aim: { x: 0, y: 0 } });
+      zone.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 275, clientY: 400 }));
+      expect(last()).toMatchObject({ aim: { x: 0.5, y: 0 } });
       overlay.dispose();
     });
 
@@ -795,6 +827,58 @@ describe('TouchOverlay', () => {
       expect(layer.querySelector<HTMLElement>('[data-stick="aim"]')!.style.opacity).toBe('');
       overlay.dispose();
     });
+  });
+
+  /* Kevin (#1531 r3): the shield sits fixed at bottom middle, and dragging it turns the hero while blocking. */
+  it('pins a bottom-center button and steers its drag stick while it is held', () => {
+    const layer = document.createElement('div');
+    const onFrame = vi.fn();
+    const overlay = new TouchOverlay({
+      layer,
+      inputs: {
+        actions: { move: 'stick', aim: 'stick', block: 'button', potion: 'button' },
+        controls: {
+          gameplay: {
+            layout: 'two-stick',
+            stick: 'move',
+            secondStick: 'aim',
+            secondStickMode: 'floating',
+            buttons: [
+              {
+                action: 'block',
+                icon: 'block',
+                label: 'Block',
+                behavior: 'hold',
+                position: 'bottom-center',
+                dragStick: 'aim',
+              },
+              { action: 'potion', icon: 'potion', label: 'Potion', behavior: 'tap' },
+            ],
+          },
+        },
+      },
+      touch: 'two-stick',
+      playerIndex: 0,
+      onFrame,
+      coarsePointer: () => true,
+    });
+    const block = layer.querySelector<HTMLElement>('[data-action="block"]')!;
+    expect([block.style.left, block.style.bottom, block.style.width]).toEqual(['50%', '24px', '64px']);
+    expect(block.style.transform).toContain('translate(-50%');
+    expect(block.dataset.ogmSafeSide).toBeUndefined();
+    /* The other buttons keep the places they had. */
+    expect(layer.querySelector<HTMLElement>('[data-action="potion"]')!.style.bottom).toBe('146px');
+    const last = () => onFrame.mock.lastCall![0].actions as Record<string, unknown>;
+    block.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 160, clientY: 420 }));
+    block.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 165, clientY: 420 }));
+    expect(last().block).toBe(true);
+    const aim = last().aim as { x: number; y: number } | undefined;
+    expect(aim ?? { x: 0, y: 0 }).toEqual({ x: 0, y: 0 });
+    block.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 160, clientY: 395 }));
+    expect(last()).toMatchObject({ block: true, aim: { x: 0, y: -0.5 } });
+    block.dispatchEvent(pointer('pointerup', { pointerId: 1, clientX: 160, clientY: 395 }));
+    expect(last()).toMatchObject({ block: false, aim: { x: 0, y: 0 } });
+    overlay.dispose();
   });
 
   it.each([
