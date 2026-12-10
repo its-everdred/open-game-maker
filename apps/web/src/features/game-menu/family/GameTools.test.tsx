@@ -48,6 +48,15 @@ const releases = [1, 2].map((n) => ({
   publishedAt: '2026-12-01T00:00:00Z',
   changelog: { summary: `Change ${n}`, items: [] },
 }));
+let variants_: object = {
+  forkedFrom: { id: 'g0', title: 'Blobs VS Blocks' },
+  forkReleaseId: 'r2',
+  variants: [
+    { id: 'g2', title: 'Blobs Zen', creatorName: 'Ada', published: true, mine: false },
+    { id: 'g3', title: 'Blobs Night', creatorName: 'Owner', published: false, mine: true },
+  ],
+};
+let forkStatus = 201;
 let game_ = { id: 'g1', ownerId: 'owner', visibility: 'private', releaseState: 'released', canManageRelease: true };
 
 function renderCog(game: Partial<ToolGame> = {}) {
@@ -57,17 +66,24 @@ function renderCog(game: Partial<ToolGame> = {}) {
         JSON.stringify(
           init?.method === 'PUT'
             ? {}
-            : url.includes('/access')
-              ? { users }
-              : url.endsWith('/branches')
-                ? { branches: [{ id: 'main', name: 'main', status: 'active', version: '3', latestBuildId: null }] }
-                : url.endsWith('/builds')
-                  ? { builds: [] }
-                  : url.endsWith('/releases')
-                    ? { releases }
-                    : game_,
+            : url.endsWith('/fork')
+              ? forkStatus === 201
+                ? { game: { id: 'g9' } }
+                : { rights: [{ asset: 'pack/hero.png' }] }
+              : url.endsWith('/variants')
+                ? variants_
+                : url.includes('/access')
+                  ? { users }
+                  : url.endsWith('/branches')
+                    ? { branches: [{ id: 'main', name: 'main', status: 'active', version: '3', latestBuildId: null }] }
+                    : url.endsWith('/builds')
+                      ? { builds: [] }
+                      : url.endsWith('/releases')
+                        ? { releases }
+                        : game_,
         ),
         {
+          status: url.endsWith('/fork') ? forkStatus : 200,
           headers: { 'content-type': 'application/json' },
         },
       ),
@@ -210,4 +226,36 @@ it('keeps Escape inside the rollback dialog', async () => {
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.getByRole('heading', { name: 'Versions' })).toBeVisible();
   expect(onEscape).not.toHaveBeenCalled();
+});
+
+// Ticket 1455: a game's copies sit under it; someone else's shows once published, and anyone may make their own.
+it('lists the original and the variants, and makes your own version from the published release', async () => {
+  forkStatus = 201;
+  const { fetcher, path } = renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Variants/ }));
+  expect(await screen.findByRole('link', { name: /Blobs VS Blocks\s*Original/ })).toHaveAttribute('href', '/g/g0');
+  expect(screen.getByRole('link', { name: /Blobs Zen\s*Ada$/ })).toHaveAttribute('href', '/g/g2?mode=play');
+  expect(screen.getByRole('link', { name: /Blobs Night/ })).toHaveTextContent('Not published');
+  fireEvent.click(screen.getByRole('button', { name: 'Make my own version' }));
+  await waitFor(() => expect(path()).toBe('/g/g9'));
+  expect(fetcher).toHaveBeenCalledWith(
+    '/api/v1/games/g1/fork',
+    expect.objectContaining({ method: 'POST', body: JSON.stringify({ releaseId: 'r2', visibility: 'private' }) }),
+  );
+});
+
+it('says why a game whose assets are protected cannot be copied', async () => {
+  forkStatus = 422;
+  renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Variants/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Make my own version' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('This game uses assets that can’t be copied');
+});
+
+it('offers no copy when the game cannot be copied', async () => {
+  variants_ = { forkedFrom: null, forkReleaseId: null, variants: [] };
+  renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Variants/ }));
+  expect(await screen.findByText('No variants yet')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Make my own version' })).toBeNull();
 });

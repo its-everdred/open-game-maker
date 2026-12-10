@@ -8,9 +8,10 @@ import { authorize, type Actor } from '@ogm/policy';
 import { and, eq } from 'drizzle-orm';
 
 import { copyCatalog } from '../achievements/catalog.js';
+import { HttpError } from '../app/errors.js';
 import type { AppDeps } from '../app/types.js';
 import { ensureMainBranch, stableId } from '../design/store.js';
-import { getGameAccess } from '../games/games.js';
+import { findVisibleGame, gameCreatorNames, getGameAccess, listGames } from '../games/games.js';
 import { assignSlug } from '../games/slug.js';
 import { CommitUnavailable } from '../releases/commit-client.js';
 import type { RightsReason } from '../releases/rights.js';
@@ -225,5 +226,57 @@ export async function forkGame(
     },
     build: buildResponse(build as BuildRow),
     release: null,
+  };
+}
+
+export type VariantsResult = {
+  /** The game this one was copied from, when the caller may see it. */
+  forkedFrom: { id: string; title: string } | null;
+  /** The release "Make my own version" copies: set only when the caller may fork this game now. */
+  forkReleaseId: string | null;
+  variants: Array<{ id: string; title: string; creatorName: string; published: boolean; mine: boolean }>;
+};
+
+/**
+ * The game's variants: copies made from it. Another creator's copy shows once it is published (has a live release);
+ * the caller's own copies show from the start, so a maker finds the one they just made.
+ */
+export function listVariants(deps: AppDeps, gameId: string, actor: Actor): VariantsResult {
+  const game = findVisibleGame(deps.db, gameId, actor);
+  const admin = actor.platformRole === 'admin';
+  const variants = listGames(deps.db, actor).filter(
+    (row) =>
+      row.forkedFromGameId === game.id && (row.publishedReleaseId !== null || row.ownerId === actor.userId || admin),
+  );
+  const names = gameCreatorNames(deps.db, variants);
+  let forkedFrom: VariantsResult['forkedFrom'] = null;
+  if (game.forkedFromGameId !== null) {
+    try {
+      const original = findVisibleGame(deps.db, game.forkedFromGameId, actor);
+      forkedFrom = { id: original.id, title: original.title };
+    } catch (error) {
+      // An original the caller cannot see stays unnamed.
+      if (!(error instanceof HttpError)) throw error;
+    }
+  }
+  const canFork =
+    game.forkable &&
+    game.publishedReleaseId !== null &&
+    authorize(actor, 'game.fork', {
+      ownerId: game.ownerId,
+      visibility: game.visibility,
+      releaseState: game.releaseState,
+      gameAccess: getGameAccess(deps.db, game.id, actor.userId),
+    }).ok;
+  return {
+    forkedFrom,
+    forkReleaseId: canFork ? game.publishedReleaseId : null,
+    variants: variants.map((row) => ({
+      id: row.id,
+      title: row.title,
+      creatorName: names.get(row.id) ?? 'Player',
+      published: row.publishedReleaseId !== null,
+      mine: row.ownerId === actor.userId,
+    })),
   };
 }

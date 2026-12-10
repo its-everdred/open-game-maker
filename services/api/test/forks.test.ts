@@ -419,4 +419,82 @@ describe('game forks', () => {
     expect((await fork(context.app)).status).toBe(403);
     expect(context.operations).toEqual([]);
   });
+
+  describe('variants', () => {
+    const makers: TestUser[] = ['a', 'b'].map((key) => ({
+      kind: 'user',
+      userId: `u_maker_${key}`,
+      displayName: `Maker ${key}`,
+      email: `maker-${key}@example.test`,
+      platformRole: 'none',
+      capability: 'creator',
+    }));
+    const [forker, viewer] = makers as [TestUser, TestUser];
+
+    async function variants(app: Awaited<ReturnType<typeof makeApp>>['app'], gameId: string, userId: string) {
+      const response = await app.request(`/api/v1/games/${gameId}/variants`, { headers: asUser(userId) });
+      expect(response.status).toBe(200);
+      return (await response.json()) as {
+        forkedFrom: { id: string; title: string } | null;
+        forkReleaseId: string | null;
+        variants: Array<{ id: string; title: string; published: boolean; mine: boolean }>;
+      };
+    }
+
+    async function forkedWorld() {
+      const context = await world();
+      installUsers(context.deps, makers);
+      context.deps.db
+        .update(schema.games)
+        .set({ publishedReleaseId: releaseId })
+        .where(eq(schema.games.id, ids.game))
+        .run();
+      const response = await fork(context.app, { visibility: 'private', name: 'Spooky night' }, forker.userId);
+      expect(response.status).toBe(201);
+      const forkId = ((await response.json()) as { game: { id: string } }).game.id;
+      return { ...context, forkId };
+    }
+
+    it('shows a copy to its maker at once and to everyone else only once it is published', async () => {
+      const context = await forkedWorld();
+
+      expect((await variants(context.app, ids.game, forker.userId)).variants).toEqual([
+        expect.objectContaining({ id: context.forkId, title: 'Spooky night', published: false, mine: true }),
+      ]);
+      expect((await variants(context.app, ids.game, viewer.userId)).variants).toEqual([]);
+
+      // Listed but never published still stays hidden: a variant is visible once it is published.
+      context.deps.db
+        .update(schema.games)
+        .set({ visibility: 'listed' })
+        .where(eq(schema.games.id, context.forkId))
+        .run();
+      expect((await variants(context.app, ids.game, viewer.userId)).variants).toEqual([]);
+
+      context.deps.db
+        .update(schema.games)
+        .set({ publishedReleaseId: 'rel_fork' })
+        .where(eq(schema.games.id, context.forkId))
+        .run();
+      expect((await variants(context.app, ids.game, viewer.userId)).variants).toEqual([
+        expect.objectContaining({ id: context.forkId, published: true, mine: false }),
+      ]);
+    });
+
+    it('names the original from the copy', async () => {
+      const context = await forkedWorld();
+      expect(await variants(context.app, context.forkId, forker.userId)).toMatchObject({
+        forkedFrom: { id: ids.game, title: 'Spooky Castle' },
+        variants: [],
+      });
+    });
+
+    it('offers the published release to copy only while the original allows copies', async () => {
+      const context = await forkedWorld();
+      expect((await variants(context.app, ids.game, viewer.userId)).forkReleaseId).toBe(releaseId);
+
+      context.deps.db.update(schema.games).set({ forkable: false }).where(eq(schema.games.id, ids.game)).run();
+      expect((await variants(context.app, ids.game, viewer.userId)).forkReleaseId).toBeNull();
+    });
+  });
 });
