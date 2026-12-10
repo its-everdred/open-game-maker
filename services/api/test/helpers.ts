@@ -119,3 +119,32 @@ export function demoteToPlayer(deps: AppDeps, email: string): void {
     .onConflictDoUpdate({ target: schema.allowedUsers.email, set: { role: 'player' } })
     .run();
 }
+
+// Sign-up and allow-list rows for test users whose account type the API reads from the database (core#2272): admin
+// for a platform admin, player for a player, maker otherwise.
+export function seedAccounts(deps: AppDeps, users: readonly TestUser[]): void {
+  for (const user of users) {
+    deps.db
+      .insert(schema.user)
+      .values({
+        id: user.userId,
+        email: user.email,
+        name: user.displayName ?? user.userId,
+        emailVerified: true,
+        createdAt: new Date(0),
+        updatedAt: new Date(0),
+      })
+      .onConflictDoNothing()
+      .run();
+    deps.db
+      .insert(schema.allowedUsers)
+      .values({
+        email: user.email.toLowerCase(),
+        role: user.platformRole === 'admin' ? 'admin' : user.capability === 'player' ? 'player' : 'maker',
+        addedBy: 'test',
+        addedAt: '2026-01-01T00:00:00.000Z',
+      })
+      .onConflictDoNothing()
+      .run();
+  }
+}

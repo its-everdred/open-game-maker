@@ -12,7 +12,7 @@ import { HttpError } from '../../src/app/errors.js';
 import type { IssueStateWriter } from '../../src/app/registry.js';
 import { createControlsRoutes } from '../../src/jobs/controls.js';
 import { markRunning, markTerminal } from '../../src/jobs/spend-cap.js';
-import { asUser, demoteToPlayer, installUsers, makeDeps } from '../helpers.js';
+import { asUser, demoteToPlayer, installUsers, seedAccounts, type TestUser, makeDeps } from '../helpers.js';
 
 const NOW = new Date('2026-11-01T22:00:00.000Z');
 const ids = { owner: 'u_1', other: 'u_2', game: 'g_1', job: 'j_1' };
@@ -20,8 +20,6 @@ const ids = { owner: 'u_1', other: 'u_2', game: 'g_1', job: 'j_1' };
 function setup(state: 'queued' | 'filed' | 'running' | 'paused_budget' = 'running') {
   const deps = makeDeps();
   deps.config.instanceOwnerId = ids.owner;
-  for (const userId of [ids.owner, ids.other]) {
-  }
   deps.db
     .insert(schema.games)
     .values({
@@ -61,7 +59,7 @@ function setup(state: 'queued' | 'filed' | 'running' | 'paused_budget' = 'runnin
       updatedAt: NOW.toISOString(),
     })
     .run();
-  installUsers(deps, [
+  const accounts: TestUser[] = [
     {
       kind: 'user',
       userId: ids.owner,
@@ -76,7 +74,10 @@ function setup(state: 'queued' | 'filed' | 'running' | 'paused_budget' = 'runnin
       capability: 'creator',
       email: 'other@example.test',
     },
-  ]);
+  ];
+  installUsers(deps, accounts);
+  // Sign-up and allow-list rows: the account type comes from the allow list (core#2272: no family rows).
+  seedAccounts(deps, accounts);
   return deps;
 }
 

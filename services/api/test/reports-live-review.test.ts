@@ -7,7 +7,6 @@ import { BUILD_HASH, ids, reportsApp } from './reports-helpers.js';
 
 it('lets an admin file on any game, while others need an open live review', async () => {
   const { deps, post } = await reportsApp();
-  deps.db.update(schema.games).set({}).where(eq(schema.games.id, ids.privateGame)).run();
   postRound(deps.db, {
     id: 'live-round',
     gameId: ids.privateGame,

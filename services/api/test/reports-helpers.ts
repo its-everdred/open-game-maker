@@ -1,6 +1,6 @@
 import { schema } from '@ogm/db';
 
-import { asUser, installUsers, makeApp, makeDeps } from './helpers.js';
+import { asUser, installUsers, makeApp, makeDeps, seedAccounts, type TestUser } from './helpers.js';
 
 export const ids = {
   owner: 'u_70000000-0000-4000-8000-000000000001',
@@ -31,14 +31,6 @@ export function crash(gameId: string = ids.game, file = `/g/${gameId}/b_1f2e3d4c
 export async function reportsApp(input: { ownerDaily?: number } = {}) {
   const deps = makeDeps();
   deps.config.instanceOwnerId = ids.owner;
-  const members = [
-    { userId: ids.owner, role: 'owner' as const, capability: 'creator' as const },
-    { userId: ids.player, role: 'member' as const, capability: 'player' as const },
-    { userId: ids.admin, role: 'admin' as const, capability: 'creator' as const },
-    { userId: ids.outsider, role: 'member' as const, capability: 'player' as const },
-  ];
-  for (const member of members) {
-  }
   for (const [id, visibility] of [
     [ids.game, 'listed'],
     [ids.otherGame, 'listed'],
@@ -66,7 +58,7 @@ export async function reportsApp(input: { ownerDaily?: number } = {}) {
   if (input.ownerDaily !== undefined) {
     deps.db.insert(schema.allowances).values({ userId: ids.owner, dailyMicroUsd: input.ownerDaily }).run();
   }
-  installUsers(deps, [
+  const users: TestUser[] = [
     {
       kind: 'user',
       userId: ids.owner,
@@ -95,7 +87,10 @@ export async function reportsApp(input: { ownerDaily?: number } = {}) {
       capability: 'player',
       email: 'x@example.test',
     },
-  ]);
+  ];
+  installUsers(deps, users);
+  // The repair owner and the reporters are signed-up accounts on the allow list (core#2272: no family rows).
+  seedAccounts(deps, users);
   const { app } = await makeApp(deps);
   const post = (body: unknown, user: string = ids.player) =>
     app.request('/api/v1/reports', {

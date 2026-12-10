@@ -19,8 +19,6 @@ const KEY = 'dec_blobs_voices:1';
 async function setup() {
   const deps = makeDeps();
   deps.config.instanceOwnerId = ids.owner;
-  for (const userId of [ids.owner, ids.other]) {
-  }
   deps.db
     .insert(schema.games)
     .values({
