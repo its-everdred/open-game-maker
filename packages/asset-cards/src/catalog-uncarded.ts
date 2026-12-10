@@ -7,9 +7,10 @@ import { measureFont } from '@ogm/asset-measure/font';
 
 import { ATLAS_PACK } from './atlas.js';
 import { sourceFileKind, type CatalogKind } from './catalog-kind.js';
-import { catalogMediaRefs } from './catalog-media.js';
+import { catalogMediaUrl, type CatalogMedia } from './catalog-media.js';
 import { isUnclaimedFile, unclaimedDirectories } from './catalog-ownership.js';
 import { registerSearchText, type CatalogAsset, type CatalogIndex, type CatalogPackInput } from './catalog.js';
+import type { RecoveredMedia } from './catalog-recover.js';
 import { packOf } from './families.js';
 import type { CardIndex, ResolvedCard, Rights } from './types.js';
 import { NO_USAGE } from './used-in.js';
@@ -25,6 +26,66 @@ const NONE: never[] = Object.freeze([]) as never[];
 const NO_PREVIEWS: Record<string, never> = Object.freeze({});
 /** One flat string from 2+ parts: template literals and path.join keep a tree of concatenation nodes alive (#2133). */
 const flat = (...parts: string[]) => parts.join('');
+/** A standalone copy: path.relative returns a slice that keeps the whole absolute path alive (#2133). */
+const own = (text: string) => Buffer.from(text, 'utf8').toString('utf8');
+const IMAGES = ['.png', '.webp', '.jpg', '.jpeg', '.gif'];
+const isImage = (local: string) => IMAGES.includes(extname(local).toLowerCase());
+
+/** What one pack version's file-only assets share, so each file holds only its path inside `extracted`. */
+type UncardedPack = { readonly extracted: string; readonly rights: CatalogAsset['rights']; readonly inGame: boolean };
+
+/**
+ * A file-only asset's recovered media, derived on read. ~416k files each held a recovered object, a preview object and
+ * a full source path before (#2133).
+ */
+class UncardedSource implements RecoveredMedia {
+  readonly #pack: UncardedPack;
+  readonly #local: string;
+  constructor(pack: UncardedPack, local: string) {
+    this.#pack = pack;
+    this.#local = local;
+  }
+  get rights(): RecoveredMedia['rights'] {
+    return this.#pack.rights;
+  }
+  get sourcePath(): string {
+    return flat(this.#pack.extracted, this.#local);
+  }
+  get previews(): RecoveredMedia['previews'] {
+    return this.#pack.inGame && isImage(this.#local) ? { thumb: this.sourcePath } : NO_PREVIEWS;
+  }
+}
+
+/** A file-only asset's `source` media reference, built on read rather than stored per file (#2133). */
+class UncardedMedia {
+  readonly #id: string;
+  constructor(id: string) {
+    this.#id = id;
+  }
+  get source(): string {
+    return catalogMediaUrl(this.#id, 'source');
+  }
+  toJSON(): CatalogMedia {
+    return { source: this.source };
+  }
+}
+
+/** An image file's `thumb` and `source` references (a separate class, so `'thumb' in` stays false for other files). */
+class UncardedImageMedia {
+  readonly #id: string;
+  constructor(id: string) {
+    this.#id = id;
+  }
+  get thumb(): string {
+    return catalogMediaUrl(this.#id, 'thumb');
+  }
+  get source(): string {
+    return catalogMediaUrl(this.#id, 'source');
+  }
+  toJSON(): CatalogMedia {
+    return { thumb: this.thumb, source: this.source };
+  }
+}
 
 const generationSchema = z.object({ method: z.string() });
 const manifestSchema = z.object({
@@ -164,6 +225,12 @@ export async function indexUncardedPacks(
               attribution: declared!.attribution ?? null,
             };
         pack.rights = rights;
+        // id and version passed the regexes above, so joining with '/' equals path.join.
+        const shared: UncardedPack = {
+          extracted: flat('packs/', input.id, '/', input.version, '/extracted/'),
+          rights,
+          inGame: rights.uses.includes('in-game'),
+        };
         const discovered: Partial<Record<CatalogKind, number>> = {};
         const packSummary = { id: pack.id, vendor: pack.vendor, title: pack.title, storeUrl: pack.storeUrl };
         const entries = await readdir(extractedPath, { recursive: true, withFileTypes: true });
@@ -208,13 +275,8 @@ export async function indexUncardedPacks(
               continue;
             }
           }
-          // `local` is relative() output inside the extracted tree and the id and version passed the regexes above,
-          // so joining with '/' equals path.join.
-          const sourcePath = flat('packs/', input.id, '/', input.version, '/extracted/', local);
           const hash = createHash('sha256').update(local).digest('hex').slice(0, 24);
           const id = flat('t1:', input.id, '/file-', hash, '@', input.version);
-          const image = ['.png', '.webp', '.jpg', '.jpeg', '.gif'].includes(extname(local).toLowerCase());
-          const previews = image && rights.uses.includes('in-game') ? { thumb: sourcePath } : NO_PREVIEWS;
           const title =
             Array.from(basename(local, extname(local)))
               .filter((character) => {
@@ -242,14 +304,19 @@ export async function indexUncardedPacks(
             aiGenerated: pack.aiGenerated,
             style: catalogue.collectionStyles.get(`${input.id}\0${input.version}`) ?? null,
             tags: NONE,
-            previews: catalogMediaRefs(id, previews, rights.uses.includes('in-game')),
+            previews: !shared.inGame
+              ? NO_PREVIEWS
+              : isImage(local)
+                ? new UncardedImageMedia(id)
+                : new UncardedMedia(id),
             usedIn: NO_USAGE,
             clips: NONE,
             ...(font ? { font } : {}),
           };
           registerSearchText(asset, [local, font?.family, font?.style, ...(font?.categories ?? [])].join(' '));
           catalogue.assets.push(asset);
-          catalogue.recovered.set(id, { rights, previews, sourcePath });
+          // `local` is relative() output inside the extracted tree, so prefix + local equals the old joined path.
+          catalogue.recovered.set(id, new UncardedSource(shared, own(local)));
           discovered[kind] = (discovered[kind] ?? 0) + 1;
         }
         for (const [kind, count] of Object.entries(discovered)) {

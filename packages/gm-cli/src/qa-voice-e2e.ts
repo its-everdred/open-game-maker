@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openRunningTicket, openTicketBuilds } from './qa-review-checks.js';
+import { disableBackdropFilter } from './qa-play-frame-rate.js';
 
 type Browser = Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launch']>>;
 type Context = Awaited<ReturnType<Browser['newContext']>>;
@@ -19,6 +20,8 @@ export const CLIP_SECONDS = { dictate: 1.61, talk: 1.62 } as const;
 export const DICTATED = /\bmake\b.*\bthe\b.*\bsk(?:y|ies)\b.*\bblue\b/iu;
 const MEDIA_DIR = new URL('../qa/voice-e2e/', import.meta.url);
 const VIEWPORT = { width: 390, height: 844 };
+const IPHONE_UA =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1';
 const TITLE = 'QA voice';
 /** The vendored aiur composer's button names (apps/web/vendor/aiur-conversation); a renamed button blinds this check. */
 export const LABELS = {
@@ -34,7 +37,8 @@ export async function startVoiceFromDictation(dialog: ReturnType<Page['getByRole
 }
 
 export async function endVoiceConversation(dialog: ReturnType<Page['getByRole']>): Promise<void> {
-  await dialog.getByRole('button', { name: LABELS.endVoice }).click({ timeout: 20_000 });
+  // The control pulses while the call is live, so WebKit never sees it stable; it is already resolved and visible.
+  await dialog.getByRole('button', { name: LABELS.endVoice }).click({ timeout: 20_000, force: true });
 }
 
 /** Release a failed one-way attempt so it cannot hide the next attempt's microphone. */
@@ -45,6 +49,8 @@ export async function cancelFailedDictation(page: Page, dialog: ReturnType<Page[
 }
 
 export type VoiceE2eConfig = {
+  /** 'webkit' runs the iPhone engine with a phone's user agent; Chromium alone passed while Kevin's iPhone failed (#2284). */
+  browser?: 'chromium' | 'webkit';
   origin: string;
   api: string;
   internalToken: string;
@@ -416,16 +422,26 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
     Object.entries(CLIPS).map(([name, file]) => [name, readFileSync(new URL(file, MEDIA_DIR)).toString('base64')]),
   );
   const before = (await config.usage?.()) ?? null;
-  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, hasTouch: true });
+  const webkit = config.browser === 'webkit';
+  const context = await browser.newContext({
+    viewport: VIEWPORT,
+    deviceScaleFactor: 2,
+    hasTouch: true,
+    // WebKit does not route a service worker's requests, so the draft fixture below would miss and a real draft
+    // (with real aiur work) would be created on prod: keep the app's worker out of the check.
+    ...(webkit ? { isMobile: true, userAgent: IPHONE_UA, serviceWorkers: 'block' as const } : {}),
+  });
   try {
     // The host resolves its Funnel name to a local Tailnet address. Headless Chromium cannot accept the local-network
     // permission prompt, so grant it for this QA app origin as a user would when connecting to that address.
-    await context.grantPermissions(['local-network-access'], { origin: config.origin });
+    if (!webkit) await context.grantPermissions(['local-network-access'], { origin: config.origin });
     // A dead run's build would list beside this one; the seed replaces it.
     const fixture = await internal(config, '/voice-fixtures', { method: 'POST', body: JSON.stringify({ run }) });
     if (typeof fixture.draftId !== 'string') throw new StepFailed('voice fixture did not return a New Game draft');
     await context.addCookies([{ ...config.cookie, url: config.origin }]);
     await context.addInitScript(installFakeMic, clips);
+    // Software WebKit drawing the glass on a loaded host starves the page, so taps never settle (#2131).
+    if (webkit) await context.addInitScript(disableBackdropFilter);
     const page = await context.newPage();
     page.on('websocket', (socket) => {
       if (!socket.url().includes('/ws/voice')) return;

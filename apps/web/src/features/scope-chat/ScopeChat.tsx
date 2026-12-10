@@ -13,6 +13,7 @@ import { AiurConversation, draftJobScope, jobScope, type AiurCommandAnswer } fro
 import { admitNewGame, type AdmissionResult, type SupportedOffer } from './admit';
 import { Captions } from './Captions';
 import { energyRefusalText } from '../energy/api';
+import { LimitReachedSheet } from '../energy/LimitReached';
 import { Offers } from './Offers';
 import { useScopeSession } from './useScopeSession';
 
@@ -126,6 +127,11 @@ export function ScopeChat({
             )}
           </p>
           <footer className="scope-controls">
+            {scopeSession.status === 'reauthenticate' ? null : (
+              <button className="tap-secondary" type="button" onClick={scopeSession.tryAgain}>
+                Try again
+              </button>
+            )}
             <span className="grow" />
             <button className="scope-finish tap-primary" type="button" disabled>
               Finish
@@ -174,10 +180,19 @@ export function ScopeChat({
         ) : (
           conversation
         )}
-        {refusal && !waitingForAdmin ? (
+        {refusal?.error === 'energy_limit_reached' ? (
+          // The agreed scope stays in this draft, so the sheet shows it saved (#2255).
+          <LimitReachedSheet
+            resetsAt={refusal.resetsAt}
+            request={scopeSession.scope?.title}
+            onEditByHand={
+              gameId === 'new-draft' ? undefined : () => void navigate(`/g/${encodeURIComponent(gameId)}?mode=edit`)
+            }
+            onClose={() => setRefusal(undefined)}
+          />
+        ) : refusal && !waitingForAdmin ? (
           <Offers
             offers={refusal.offers}
-            energyLimit={refusal.error === 'energy_limit_reached'}
             message={energyRefusalText(refusal.window, refusal.resetsAt, refusal.reason)}
             disabled={submitting}
             onChoose={(offer) => void choose(offer)}

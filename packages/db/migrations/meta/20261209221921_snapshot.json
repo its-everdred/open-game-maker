@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1ffdba13-a3c3-4a1f-9b56-c0c5f6eee082",
+  "id": "82d8a2de-28d6-477c-b1c0-6cbe82264852",
   "prevId": "31663b44-f063-497c-9475-cf5019970e9a",
   "tables": {
     "app_meta": {
@@ -2979,85 +2979,6 @@
         "budget_ledger_amount": {
           "name": "budget_ledger_amount",
           "value": "\"budget_ledger\".\"amount_micro_usd\" >= 0"
-        }
-      }
-    },
-    "budget_settings": {
-      "name": "budget_settings",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "reset_zone": {
-          "name": "reset_zone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "unit_label": {
-          "name": "unit_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "micro_usd_per_unit": {
-          "name": "micro_usd_per_unit",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "platform_cap_micro_usd": {
-          "name": "platform_cap_micro_usd",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "slots_new_game": {
-          "name": "slots_new_game",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "slots_edit": {
-          "name": "slots_edit",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "hard_cap_multiplier": {
-          "name": "hard_cap_multiplier",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "budget_settings_singleton": {
-          "name": "budget_settings_singleton",
-          "value": "\"budget_settings\".\"id\" = 'instance'"
-        },
-        "budget_settings_values": {
-          "name": "budget_settings_values",
-          "value": "\"budget_settings\".\"micro_usd_per_unit\" > 0 AND (\"budget_settings\".\"platform_cap_micro_usd\" IS NULL OR \"budget_settings\".\"platform_cap_micro_usd\" >= 0)"
-        },
-        "budget_settings_slots": {
-          "name": "budget_settings_slots",
-          "value": "\"budget_settings\".\"slots_new_game\" >= 0 AND \"budget_settings\".\"slots_edit\" >= 0 AND \"budget_settings\".\"hard_cap_multiplier\" > 0"
         }
       }
     },
@@ -6967,6 +6888,69 @@
           "value": "\"energy_preferences\".\"preference\" IN ('save', 'balanced', 'best')"
         }
       }
+    },
+    "energy_reminders": {
+      "name": "energy_reminders",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "due_at": {
+          "name": "due_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "request": {
+          "name": "request",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "energy_reminders_due": {
+          "name": "energy_reminders_due",
+          "columns": ["due_at"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "energy_reminders_user_id_due_at_pk": {
+          "columns": ["user_id", "due_at"],
+          "name": "energy_reminders_user_id_due_at_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
     },
     "energy_samples": {
       "name": "energy_samples",

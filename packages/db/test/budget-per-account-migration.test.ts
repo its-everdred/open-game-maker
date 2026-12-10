@@ -17,7 +17,7 @@ afterEach(() => {
 
 // Budgets stop being per family (core#2272): nothing an admin configured or a creator spent may be lost.
 it('carries budget settings, allowances, ledger and draft charges over to per-account budgets', () => {
-  const migration = '20261209233713_budget_settings.sql';
+  const migration = '20261210013602_budget_settings.sql';
   const dir = tempDir();
   for (const file of readdirSync(MIGRATIONS_DIR).filter((file) => file.endsWith('.sql') && file < migration)) {
     copyFileSync(join(MIGRATIONS_DIR, file), join(dir, file));
@@ -49,7 +49,7 @@ it('carries budget settings, allowances, ledger and draft charges over to per-ac
       INSERT INTO draft_budget (draft_id, family_id, user_id, cap_micro_usd, started_at) VALUES
         ('d1', 'small', 'u2', 400, '2026-12-09T00:00:00.000Z');
     `);
-    expect(migrate({ sqlite }).applied).toEqual([migration, '20261209233726_budget_per_account.sql']);
+    expect(migrate({ sqlite }).applied).toEqual([migration, '20261210013621_budget_per_account.sql']);
 
     // The family holding the most games gives the instance its settings.
     expect(sqlite.prepare('SELECT * FROM budget_settings').all()).toEqual([
