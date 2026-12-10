@@ -514,10 +514,15 @@ describe('game folder rule', () => {
       allowed: true,
       reasons: [],
     });
+    expect(evaluateDiff(input({ files: [file('docs/castle-game/assets.scope.json')], gamePath }))).toEqual({
+      allowed: true,
+      reasons: [],
+    });
     for (const path of [
       'docs/castle-game/other.json',
       'docs/other/assets.allow.json',
       'docs/other/assets.pack-rules.json',
+      'docs/other/assets.scope.json',
     ]) {
       expect(evaluateDiff(input({ files: [file(path)], gamePath })).reasons).toEqual(
         expect.arrayContaining([expect.objectContaining({ code: 'path', path })]),

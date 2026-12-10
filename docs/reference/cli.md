@@ -846,6 +846,7 @@ gm packs tag --kind audio --only drive-barbarian-chiptune --workers 4 --json
 gm assets search <words...> [--family <id>] [--set <id>] [--kind <kind/subkind>] [--pov <id>] [--use <use>]
                  [--pack <id>] [--style <id>] [--license <id>] [--tag <use-tag>] [--rights <category>]
                  [--ai-generated] [--directions <count>] [--exclude-ai-generated] [--allowed]
+                 [--game <slug>] [--any-scope --reason <why>]
 ```
 
 Catalogue searches accept `--kind sprite`, `sheet`, `model`, `animation`, `map`, `tile`, `effect`, `music`, `sfx`,
@@ -908,6 +909,19 @@ Because those choices were explicitly approved, `--allowed` searches them even w
 style lock.
 If an interrupted update leaves a lock, first confirm no `gm assets allow` is running; remove the reported stale lock
 and retry the command to recover the pending update.
+
+```text
+gm assets scope [--game <slug>] [--json]
+gm assets scope <include|exclude|drop> <artist|style|pack|subpack> <id...> [--game <slug>]
+```
+
+A game's asset scope, `docs/<slug>/assets.scope.json` (the app's asset scope screen edits the same file), names the
+artists, style sets, packs and sub-packs it draws from. A pack is in scope when it is included by id, has an included
+sub-pack (then only that sub-pack), or matches every non-empty one of the included artists and styles; with nothing
+included every pack is. Excludes always win. A pack's artist, styles and sub-packs come from `catalog.json`
+(`artist`, falling back to the vendor; `styles` plus its style-family set; `subpacks` as `<pack>/<folder>`).
+`gm assets search` inside a game, or with `--game <slug>` from anywhere in the workspace, returns only in-scope assets;
+`--any-scope --reason "<why>"` searches outside it and logs the exception. `--allowed` searches the allowlist instead.
 
 ## Reference and vendor game assets
 
