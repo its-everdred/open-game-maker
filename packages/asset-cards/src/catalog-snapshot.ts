@@ -264,6 +264,7 @@ function searchSnapshot(
   meta: Record<string, string>,
   query: CatalogQuery,
   limit: number,
+  matches?: Record<string, number>,
 ): CatalogHit[] {
   const tokens = [...new Set(searchTokens(query.words ?? ''))];
   if (query.words?.trim() && !tokens.length) return [];
@@ -325,7 +326,9 @@ function searchSnapshot(
   }
   const fullAsset = db.prepare('SELECT rest FROM assets WHERE position = ?');
   const fullCard = db.prepare('SELECT data FROM cards WHERE id = ?');
-  return searchCatalogPage(catalogue(assets), query, limit, undefined, false).assets.map((hit) => {
+  const page = searchCatalogPage(catalogue(assets), query, limit, undefined, false);
+  if (matches) Object.assign(matches, page.matches);
+  return page.assets.map((hit) => {
     const position = positions.get(hit);
     let asset = hit;
     if (position !== undefined) {
@@ -345,11 +348,16 @@ function searchSnapshot(
  * Ordinary catalogue search for one-shot callers (the CLI). Reads the persisted snapshot; when it is missing or
  * stale, rebuilds it once and saves it, or searches the fresh in-memory projection when the library is read-only.
  */
-export async function searchCatalogue(root: string, query: CatalogQuery, limit: number): Promise<CatalogHit[]> {
+export async function searchCatalogue(
+  root: string,
+  query: CatalogQuery,
+  limit: number,
+  matches?: Record<string, number>,
+): Promise<CatalogHit[]> {
   const open = await openFresh(root);
   if (open) {
     try {
-      const hits = searchSnapshot(root, open.db, open.meta, query, limit);
+      const hits = searchSnapshot(root, open.db, open.meta, query, limit, matches);
       const cards = hits.flatMap((hit) => (hit.card ? [hit.card] : []));
       if (!open.verify || (await cardsUnchanged(root, cards))) return hits;
     } catch {
@@ -372,7 +380,13 @@ export async function searchCatalogue(root: string, query: CatalogQuery, limit: 
     );
   }
   const byId = new Map(index.cards.map((card) => [card.id, card]));
-  return searchCatalogPage(catalogue, query, limit, undefined, false).assets.map((asset) => ({
+  const page = searchCatalogPage(catalogue, query, limit, undefined, false);
+  if (matches) {
+    // A discarded snapshot result may have filled it already.
+    for (const key of Object.keys(matches)) delete matches[key];
+    Object.assign(matches, page.matches);
+  }
+  return page.assets.map((asset) => ({
     asset,
     card: byId.get(asset.id) ?? cardById(root, index, asset.id),
   }));

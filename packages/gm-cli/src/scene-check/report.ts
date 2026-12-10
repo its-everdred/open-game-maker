@@ -8,6 +8,7 @@ import { noOverlap } from './overlap.js';
 import { naturalPlacement } from './placement.js';
 import { connectedRuns, unmeasured } from './runs.js';
 import { traversable } from './traverse.js';
+import { variety } from './variety.js';
 
 export interface CheckOptions {
   camera: Camera;
@@ -43,6 +44,7 @@ export function checkScene(name: string, scene: Scene, options: CheckOptions): S
     ...landmarks(grid, options.camera, options.frame, options.characterHeight),
     ...brightestExit(grid, options.camera, options.frame),
     ...(options.mock ? framing(grid, options.camera, options.mock) : []),
+    ...variety(grid),
     ...unmeasured(grid),
     ...scene.notes,
   ];
