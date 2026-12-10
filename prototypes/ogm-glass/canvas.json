@@ -69,6 +69,10 @@
   {
    "id": "pending",
    "name": "Pending review"
+  },
+  {
+   "id": "tasks",
+   "name": "Tasks & review scopes"
   }
  ],
  "boards": {
@@ -828,15 +832,6 @@
    "page": "newgame",
    "radius": 38
   },
-  "NgFontsFilter.dc.html": {
-   "x": 0,
-   "y": 2948,
-   "w": 390,
-   "h": 844,
-   "title": "Fonts: a style filter, Bold / Italic on the pick · new",
-   "page": "newgame",
-   "radius": 38
-  },
   "NgFontsLandscape.dc.html": {
    "x": 1410,
    "y": 1984,
@@ -853,24 +848,6 @@
    "h": 900,
    "title": "Fonts · desktop",
    "page": "newgame"
-  },
-  "TitleSound.dc.html": {
-   "x": 0,
-   "y": 924,
-   "w": 390,
-   "h": 844,
-   "title": "Title: Tap for sound until audio starts · Monday",
-   "page": "entry",
-   "radius": 38
-  },
-  "TitleSoundLandscape.dc.html": {
-   "x": 0,
-   "y": 1848,
-   "w": 844,
-   "h": 390,
-   "title": "Title: Tap for sound · landscape · Monday",
-   "page": "entry",
-   "radius": 24
   },
   "DsMenufamily01.dc.html": {
    "x": 0,
@@ -1230,6 +1207,222 @@
    "h": 900,
    "title": "Components shipped 2026-12-08",
    "page": "system"
+  },
+  "TitleSound.dc.html": {
+   "x": 0,
+   "y": 924,
+   "w": 390,
+   "h": 844,
+   "title": "Title: Tap for sound until audio starts · Monday",
+   "page": "entry",
+   "radius": 38
+  },
+  "TitleSoundLandscape.dc.html": {
+   "x": 0,
+   "y": 1848,
+   "w": 844,
+   "h": 390,
+   "title": "Title: Tap for sound · landscape · Monday",
+   "page": "entry",
+   "radius": 24
+  },
+  "NgFontsFilter.dc.html": {
+   "x": 0,
+   "y": 2948,
+   "w": 390,
+   "h": 844,
+   "title": "Fonts: a style filter, Bold / Italic on the pick · new",
+   "page": "newgame",
+   "radius": 38
+  },
+  "GamesListOpen.dc.html": {
+   "x": 0,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "Games list, one per row: a game opened · pass 2, awaiting review",
+   "page": "home",
+   "radius": 38
+  },
+  "GamesListClosed.dc.html": {
+   "x": 470,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "Games list, one per row: closed · pass 2, awaiting review",
+   "page": "home",
+   "radius": 38
+  },
+  "GamesListLandscape.dc.html": {
+   "x": 940,
+   "y": 964,
+   "w": 844,
+   "h": 390,
+   "title": "Games list: phone landscape, a game opened · pass 2, awaiting review",
+   "page": "home",
+   "radius": 24
+  },
+  "GamesListTablet.dc.html": {
+   "x": 1864,
+   "y": 964,
+   "w": 1180,
+   "h": 820,
+   "title": "Games list: tablet landscape, a game opened · pass 2, awaiting review",
+   "page": "home",
+   "radius": 24
+  },
+  "WorkflowProgress.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Workflow progress: stages, lanes, review gates · new, awaiting review",
+   "page": "activity",
+   "radius": 38
+  },
+  "VisualUpdates.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Visual updates with capture time · new, awaiting review",
+   "page": "activity",
+   "radius": 38
+  },
+  "ChatReviews.dc.html": {
+   "x": 2820,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Chat with an embedded review · new, awaiting review",
+   "page": "activity",
+   "radius": 38
+  },
+  "TasksGames.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Tasks: game select, menu orb with the open count · layout approved",
+   "page": "tasks",
+   "radius": 38
+  },
+  "TasksMenu.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Tasks: menu, the Tasks row · layout approved",
+   "page": "tasks",
+   "radius": 38
+  },
+  "Tasks.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Tasks: admin list, Executor chat folded to one bar · layout approved",
+   "page": "tasks",
+   "radius": 38
+  },
+  "TasksChat.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Tasks: Executor chat open · layout approved",
+   "page": "tasks",
+   "radius": 38
+  },
+  "TasksPlayer.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Tasks: player, the list only · layout approved",
+   "page": "tasks",
+   "radius": 38
+  },
+  "TasksKit.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Tasks: components · layout approved",
+   "page": "tasks",
+   "radius": 38
+  },
+  "TasksScopeChat.dc.html": {
+   "x": 2820,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Tasks scope: this chat, open round and earlier rounds · new, awaiting review",
+   "page": "tasks",
+   "radius": 38
+  },
+  "TasksScopeGame.dc.html": {
+   "x": 3290,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Tasks scope: one game, by part of the game · new, awaiting review",
+   "page": "tasks",
+   "radius": 38
+  },
+  "TasksScopeAll.dc.html": {
+   "x": 3760,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Tasks scope: all games, by section · new, awaiting review",
+   "page": "tasks",
+   "radius": 38
+  },
+  "ReviewsList.dc.html": {
+   "x": 0,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "Tasks list: one card per round · awaiting review",
+   "page": "tasks",
+   "radius": 38
+  },
+  "ReviewsListSwipe.dc.html": {
+   "x": 470,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "Tasks list: swiping a card away · awaiting review",
+   "page": "tasks",
+   "radius": 38
+  },
+  "ReviewsListUndo.dc.html": {
+   "x": 940,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "Tasks list: dismissed, with undo · awaiting review",
+   "page": "tasks",
+   "radius": 38
+  },
+  "TasksLandscape.dc.html": {
+   "x": 1410,
+   "y": 964,
+   "w": 844,
+   "h": 390,
+   "title": "Tasks: phone landscape, list and chat · layout approved",
+   "page": "tasks",
+   "radius": 24
+  },
+  "ReviewsListDesktop.dc.html": {
+   "x": 0,
+   "y": 1928,
+   "w": 1440,
+   "h": 900,
+   "title": "Tasks list · desktop · awaiting review",
+   "page": "tasks",
+   "radius": 24
   }
  },
  "order": [
@@ -1257,6 +1450,23 @@
   "Activity.dc.html",
   "TicketChat.dc.html",
   "BuildOrder.dc.html",
+  "WorkflowProgress.dc.html",
+  "VisualUpdates.dc.html",
+  "ChatReviews.dc.html",
+  "TasksGames.dc.html",
+  "TasksMenu.dc.html",
+  "Tasks.dc.html",
+  "TasksChat.dc.html",
+  "TasksPlayer.dc.html",
+  "TasksKit.dc.html",
+  "TasksScopeChat.dc.html",
+  "TasksScopeGame.dc.html",
+  "TasksScopeAll.dc.html",
+  "ReviewsList.dc.html",
+  "ReviewsListSwipe.dc.html",
+  "ReviewsListUndo.dc.html",
+  "TasksLandscape.dc.html",
+  "ReviewsListDesktop.dc.html",
   "Settings.dc.html",
   "Resources.dc.html",
   "LimitReached.dc.html",
@@ -1360,6 +1570,10 @@
   "DsWorkflowinchat04.dc.html",
   "DsWorkflowinchat05.dc.html",
   "HomeTilt.dc.html",
+  "GamesListOpen.dc.html",
+  "GamesListClosed.dc.html",
+  "GamesListLandscape.dc.html",
+  "GamesListTablet.dc.html",
   "PlayStick.dc.html",
   "PauseCredits.dc.html",
   "ComponentsShipped.dc.html"

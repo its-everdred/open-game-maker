@@ -4,7 +4,7 @@ These prototypes are frozen; do not port them into production code. Read their w
 
 ## `ogm-glass` (live, not archived)
 
-Approved OGM UI: [`ogm-glass/`](ogm-glass/) (open `index.html`); match it exactly. It is refreshed from the Claude Design canvas, never edited by hand; see its README.
+Approved OGM UI: [`ogm-glass/`](ogm-glass/) (open `index.html`); match it exactly. It is refreshed from the Claude Design canvas. A board made in the export instead of on the canvas is carried back to the canvas (`tools/to_canvas.py`) before the next refresh, or the refresh drops it; see its README.
 
 ## `studio-v0`
 
