@@ -64,10 +64,10 @@ export async function playRun(
   const checkEvery = options.checkEvery ?? 30;
   const stopAtFloor = options.stopAtFloor ?? Infinity;
   const game = await start(options.seed);
-  let hp = game.snapshot().hp;
+  let snapshot = game.snapshot();
+  let hp = snapshot.hp;
   let deathCause: string | null = null;
   let ticks = 0;
-  let snapshot = game.snapshot();
   while (ticks < maxTicks) {
     game.advance(dt, []);
     ticks += 1;
