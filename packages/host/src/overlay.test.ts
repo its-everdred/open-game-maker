@@ -769,23 +769,41 @@ describe('TouchOverlay', () => {
       overlay.dispose();
     });
 
-    it('aims on a drag without attacking, and a slow press is not a tap', () => {
+    it('aims on a drag without attacking, even when the drag outlasts a tap', () => {
       const { overlay, zone, onFrame, last } = setup();
       zone.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 250, clientY: 400 }));
       zone.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 275, clientY: 400 }));
       expect(last()).toMatchObject({ aim: { x: 0.5, y: 0 } });
+      vi.advanceTimersByTime(400);
       /* Back near the anchor before release: travel, not the end point, decides it was an aim. */
       zone.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 251, clientY: 400 }));
       zone.dispatchEvent(pointer('pointerup', { pointerId: 1, clientX: 251, clientY: 400 }));
-      zone.dispatchEvent(pointer('pointerdown', { pointerId: 2, clientX: 250, clientY: 400 }));
-      vi.advanceTimersByTime(400);
-      zone.dispatchEvent(pointer('pointerup', { pointerId: 2, clientX: 250, clientY: 400 }));
       vi.advanceTimersByTime(500);
       /* A flick whose whole travel arrives on the pointerup aims, not attacks. */
       zone.dispatchEvent(pointer('pointerdown', { pointerId: 3, clientX: 250, clientY: 400 }));
       zone.dispatchEvent(pointer('pointerup', { pointerId: 3, clientX: 290, clientY: 400 }));
       vi.advanceTimersByTime(500);
       expect(onFrame.mock.calls.some(([frame]) => frame.actions.attack === true)).toBe(false);
+      overlay.dispose();
+    });
+
+    /* #1665: holding the sword control still charges a spin, so a still press past a tap holds attack until it lifts. */
+    it('holds the tap action while a still press stays down, and lets go when the thumb lifts', () => {
+      const { overlay, zone, last } = setup();
+      zone.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 250, clientY: 400 }));
+      vi.advanceTimersByTime(249);
+      expect(last()).toMatchObject({ attack: false });
+      vi.advanceTimersByTime(1);
+      expect(last()).toMatchObject({ attack: true, aim: { x: 0, y: 0 } });
+      /* A wobble under the thumb keeps the hold. */
+      zone.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 255, clientY: 403 }));
+      vi.advanceTimersByTime(600);
+      expect(last()).toMatchObject({ attack: true });
+      zone.dispatchEvent(pointer('pointerup', { pointerId: 1, clientX: 255, clientY: 403 }));
+      expect(last()).toMatchObject({ attack: false });
+      /* No tap pulse follows a hold. */
+      vi.advanceTimersByTime(100);
+      expect(last()).toMatchObject({ attack: false });
       overlay.dispose();
     });
 
