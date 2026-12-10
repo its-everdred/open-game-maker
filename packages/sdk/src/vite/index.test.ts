@@ -55,6 +55,14 @@ describe('foldDesignFiles', () => {
     expect(foldDesignFiles(dir)).toEqual({ schemaVersion: 1, globals: { width: 10 }, entities: { [A]: entity(A) } });
   });
 
+  it('leaves the UI library pointer out of the design doc, so declaring a library never breaks the build', () => {
+    const dir = designDir({
+      'a.json': { schemaVersion: 1, globals: { width: 10 }, entities: { [A]: entity(A) } },
+      'ui-library.json': { gallery: 'design/ui/States.dc.html', sources: ['src/ui.css'], components: ['chip'] },
+    });
+    expect(foldDesignFiles(dir)).toEqual({ schemaVersion: 1, globals: { width: 10 }, entities: { [A]: entity(A) } });
+  });
+
   it('refuses an entity defined by two files instead of silently keeping one', () => {
     const doc = { schemaVersion: 1, globals: {}, entities: { [A]: entity(A) } };
     expect(() => foldDesignFiles(designDir({ 'a.json': doc, 'b.json': doc }))).toThrow(
