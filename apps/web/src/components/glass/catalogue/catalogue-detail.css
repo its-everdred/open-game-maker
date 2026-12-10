@@ -79,3 +79,7 @@
 .app-chrome:has(.ogm-catalogue-detail) .studio-menu-control {
   display: none;
 }
+/* CatFlag: the header keeps Back and the title while the sheet is open; the flag orb gives way to the sheet. */
+.ogm-catalogue-detail:has(.ogm-asset-flag) .ogm-catalogue-detail-header > :last-child {
+  visibility: hidden;
+}

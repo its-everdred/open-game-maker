@@ -17,10 +17,10 @@ const ASSET = {
   previews: { thumb: '/api/catalog/media/sword.svg' },
 };
 const GAMES = [
-  { id: 'dusk', title: 'Dusk Helm', canEdit: true, coverUrl: '/covers/dusk.svg', hue: 28 },
-  { id: 'blobs', title: 'Blobs VS Blocks', canEdit: true, coverUrl: '/covers/blobs.svg', hue: 300 },
-  { id: 'goblin', title: 'Goblin Cellar', canEdit: true, coverUrl: '/covers/goblin.svg', hue: 120 },
-  { id: 'theirs', title: 'Not mine', canEdit: false, coverUrl: '/covers/theirs.svg', hue: 200 },
+  { id: 'dusk', title: 'Dusk Helm', canEdit: true, coverUrl: '/api/catalog/media/cover-dusk.svg', hue: 28 },
+  { id: 'blobs', title: 'Blobs VS Blocks', canEdit: true, coverUrl: '/api/catalog/media/cover-blobs.svg', hue: 300 },
+  { id: 'goblin', title: 'Goblin Cellar', canEdit: true, coverUrl: '/api/catalog/media/cover-goblin.svg', hue: 120 },
+  { id: 'theirs', title: 'Not mine', canEdit: false, coverUrl: '/api/catalog/media/cover-theirs.svg', hue: 200 },
 ];
 
 function svg(hue: number) {
@@ -41,13 +41,11 @@ test('flagging an asset sends the note, asset id and preview link to the chosen 
   await page.route('https://fonts.gstatic.com/**', (route) => route.abort());
   await installAuthRoutes(page, { signedIn: true });
   const sent: { path: string; body: Record<string, unknown> }[] = [];
-  await page.route('**/covers/*.svg', (route) => {
-    const game = GAMES.find((entry) => route.request().url().endsWith(entry.coverUrl));
-    return route.fulfill({ contentType: 'image/svg+xml', body: svg(game?.hue ?? 0) });
-  });
   await page.route('**/api/catalog/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/catalog/media/sword.svg') return route.fulfill({ contentType: 'image/svg+xml', body: svg(210) });
+    const cover = GAMES.find((game) => game.coverUrl === path);
+    if (cover) return route.fulfill({ contentType: 'image/svg+xml', body: svg(cover.hue) });
     if (path === `/api/catalog/assets/${encodeURIComponent(ASSET.id)}`) return json(route, ASSET);
     if (path === '/api/catalog/assets') return json(route, { assets: [ASSET], facets: {}, nextCursor: null });
     if (path === '/api/catalog/packs') return json(route, { packs: [] });
@@ -62,6 +60,7 @@ test('flagging an asset sends the note, asset id and preview link to the chosen 
     if (path === '/games' && request.method() === 'GET')
       return json(route, { games: GAMES.map(({ hue: _hue, ...game }) => game) });
     if (path === '/games/blobs/workers') return json(route, { workers: [{ ticket: '1612', running: true }] });
+    if (path === '/telemetry/client-events') return json(route, {});
     if (request.method() === 'POST') {
       sent.push({ path, body: request.postDataJSON() as Record<string, unknown> });
       return json(route, { status: 'sent' });
@@ -73,6 +72,8 @@ test('flagging an asset sends the note, asset id and preview link to the chosen 
   await page.getByRole('button', { name: 'Useful for a game' }).click();
   const sheet = page.getByRole('region', { name: 'Useful for a game' });
   await expect(sheet).toBeVisible();
+  // CatFlag: the header's flag orb gives way to the open sheet.
+  await expect(page.getByRole('button', { name: 'Useful for a game' })).toBeHidden();
   // Only games the creator can edit are offered.
   await expect(sheet.getByRole('button', { name: 'Not mine' })).toHaveCount(0);
   await sheet.getByRole('button', { name: 'Blobs VS Blocks' }).click();
