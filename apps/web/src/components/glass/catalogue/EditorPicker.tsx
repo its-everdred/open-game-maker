@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { GlassButton, GlassPane } from '../Glass';
 import { AnimationPreview } from './AnimationPreview';
 import { AudioPreview } from './AudioPreview';
+import { PreviewIcon } from './PreviewIcon';
 import './editor-picker.css';
 
 export type EditorPickerAsset = {
@@ -63,11 +64,11 @@ export function EditorPicker({
       : [];
 
   return (
-    <GlassPane className="ogm-editor-picker" aria-label={title}>
+    <GlassPane strong className="ogm-editor-picker" aria-label={title}>
       <header className="ogm-editor-picker-header">
         <h2>{title}</h2>
         <GlassButton aria-label="Add from the catalogue" onClick={onAdd}>
-          +
+          <PreviewIcon name="add" />
         </GlassButton>
       </header>
       {kind === 'animation' && clips.length > 0 ? (
@@ -97,7 +98,7 @@ export function EditorPicker({
       ) : null}
       <footer className="ogm-editor-picker-actions">
         <GlassButton aria-label="Undo" onClick={onUndo}>
-          ↶
+          <PreviewIcon name="undo" />
         </GlassButton>
         <GlassButton
           tone="info"
@@ -105,7 +106,7 @@ export function EditorPicker({
           disabled={!selected || sameSelection(selected, current)}
           onClick={() => selected && onSwap({ id: selected.id, ...(selected.clip ? { clip: selected.clip } : {}) })}
         >
-          ✓
+          <PreviewIcon name="check" />
         </GlassButton>
       </footer>
     </GlassPane>
