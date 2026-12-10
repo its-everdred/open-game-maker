@@ -577,12 +577,14 @@ export const command: GmCommand = {
         ctx.err(`asset cache not reused: ${error instanceof Error ? error.message : String(error)}`);
       }
 
+      /* At host load 70-100 the offline install outran a fixed 300 s (og#1641, 04:22Z): it gets the build's budget. */
+      const buildTimeout = env.OGM_PUBLISH_BUILD_TIMEOUT_MS;
       const install = exec(
         'pnpm',
         ['install', '--frozen-lockfile', '--offline'],
         work,
         buildEnv,
-        undefined,
+        buildTimeout,
         'gameinstall',
       );
       if (!install.ok) {
@@ -590,7 +592,6 @@ export const command: GmCommand = {
         throw new CommandError(`pnpm install failed in the worktree:\n${install.failure}`);
       }
       checks.push({ name: 'dependency install', result: 'passed' });
-      const buildTimeout = env.OGM_PUBLISH_BUILD_TIMEOUT_MS;
       const build = exec(
         'pnpm',
         ['run', 'build', ...(extra.length ? ['--', ...extra] : [])],
