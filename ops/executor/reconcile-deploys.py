@@ -40,12 +40,13 @@ def ledger():
             for line in f:
                 try:
                     e = json.loads(line)
-                    out.append((float(e['ended']), str(e['slug']), int(e['exit']), e.get('sha') or ''))
+                    out.append((float(e['ended']), len(out), str(e['slug']), int(e['exit']), e.get('sha') or ''))
                 except (ValueError, KeyError, TypeError):
                     continue
     except FileNotFoundError:
         pass
-    return sorted(out)
+    # Ledger order breaks ties: two publishes can end in the same second.
+    return [(t, slug, rc, sha) for t, _, slug, rc, sha in sorted(out)]
 
 
 def publishing(slug):
@@ -94,8 +95,8 @@ def main():
     reported = dict(stuck)
     for g in games:
         mine = [e for e in entries if e[1] == g]
-        ok = [e for e in mine if e[2] == 0 and e[3]]
-        have = ok[-1][3] if ok else ''
+        good = [i for i, e in enumerate(mine) if e[2] == 0 and e[3]]
+        have = mine[good[-1]][3] if good else ''
         if have and git('cat-file', '-e', f'{have}^{{commit}}').returncode == 0:
             picked = affected(have, main_sha)
             if picked is None:
@@ -111,8 +112,8 @@ def main():
         if publishing(g):
             print(f'RECONCILE skip {g} a publish is running')
             continue
-        last_ok = ok[-1][0] if ok else 0
-        fails = sum(1 for e in mine if e[2] != 0 and e[0] > last_ok and e[3] == main_sha)
+        since = mine[good[-1] + 1:] if good else mine
+        fails = sum(1 for e in since if e[2] != 0 and e[3] == main_sha)
         if fails >= MAX_FAILS:
             line = f'RECONCILE-STUCK {g} {fails} failed publishes at main {main_sha[:9]}; last good {have[:9] or "never"}'
             print(line)

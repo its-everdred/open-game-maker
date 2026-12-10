@@ -24,7 +24,8 @@ c1=$(commit base)
 g clone -q "$tmp/origin" "$HOME/games/open-games"
 g config --file "$GIT_CONFIG_GLOBAL" url."$tmp/origin".insteadOf https://github.com/its-everdred/open-games
 
-# og-publish.sh stand-in: records the call and its ledger line like the real one (exit from $tmp/publish-exit).
+# og-publish.sh stand-in: records the call and its ledger line like the real one (exit from $tmp/publish-exit). Every
+# line ends at the same second, as fast publishes do: ledger order, not the sha, must pick the newest.
 exec_dir="$tmp/exec"
 mkdir -p "$exec_dir" "$HOME/.local/state/ogm"
 ledger="$HOME/.local/state/ogm/publishes.ndjson"
@@ -32,7 +33,7 @@ cat >"$exec_dir/og-publish.sh" <<EOF
 #!/usr/bin/env bash
 sha=\$("$real_git" -C "$tmp/origin" rev-parse main); rc=\$(cat "$tmp/publish-exit" 2>/dev/null || echo 0)
 echo "\$1" >>"$tmp/published"
-printf '{"slug":"%s","sha":"%s","started":%s,"ended":%s,"exit":%s,"build_id":null}\n' "\$1" "\$sha" "\$(date +%s)" "\$(date +%s)" "\$rc" >>"$ledger"
+printf '{"slug":"%s","sha":"%s","started":%s,"ended":%s,"exit":%s,"build_id":null}\n' "\$1" "\$sha" 100 100 "\$rc" >>"$ledger"
 exit "\$rc"
 EOF
 chmod +x "$exec_dir/og-publish.sh"
