@@ -14,8 +14,10 @@ export function genreFacet(type: SoundType): 'genre' | 'type' {
   return type === 'sfx' ? 'type' : 'genre';
 }
 
+/** Only sounds a game may ship: a liked song becomes a wanted asset, and Finish refuses one without in-game rights. */
 export function soundQuery(filters: SoundFilters, words: string): Query {
   return {
+    use: 'in-game',
     kind: filters.type === 'all' ? ['music', 'sfx'] : filters.type,
     ...(filters.genres.length ? { [genreFacet(filters.type)]: filters.genres } : {}),
     ...(words.trim() ? { q: words.trim() } : {}),

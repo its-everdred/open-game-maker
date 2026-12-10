@@ -521,7 +521,8 @@ describe('NewGameScreen', () => {
       (node) => node.textContent,
     );
     expect(artists).toEqual(['Kenney', 'Sidetrax']);
-    expect(requests.some((path) => path.includes('kind=music'))).toBe(true);
+    expect(requests.some((path) => path.includes('kind=music') && path.includes('use=in-game'))).toBe(true);
+    expect(requests.some((path) => path.includes('use=all'))).toBe(false);
 
     fireEvent.click(screen.getByRole('button', { name: /Serenity/ }));
     const rows = await screen.findAllByRole('button', { name: /^Play / }, { timeout: 10_000 });

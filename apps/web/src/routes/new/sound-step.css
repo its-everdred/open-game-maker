@@ -1,7 +1,11 @@
 /* New Game Sound step, from prototypes/ogm-glass/NgSoundA.html + music.css/music2.css (core #1693). */
-.new-sound {
+.new-sound,
+.new-sound-sheet {
   --sound-acc: var(--ogm-role-working);
   --sound-acc-ink: #0f1a22;
+}
+.new-sound {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -22,21 +26,23 @@
 .new-sound-filters .ogm-glass-segmented {
   flex: none;
 }
-.new-sound-filters .ogm-glass-segmented button {
+.new-sound-filters .ogm-glass-segmented > button {
   height: 36px;
   padding: 0 12px;
   font-size: 14px;
 }
-.new-sound .ogm-glass-button.new-sound-drop {
+:is(.new-sound, .new-sound-sheet) .ogm-glass-button.new-sound-drop {
+  min-height: 40px;
   height: 40px;
+  min-width: 0;
   padding: 0 8px 0 12px;
   gap: 4px;
   font: 700 14px/1 var(--ogm-font-body);
 }
-.new-sound .ogm-glass-button.new-sound-drop svg {
+:is(.new-sound, .new-sound-sheet) .ogm-glass-button.new-sound-drop svg {
   opacity: 0.8;
 }
-.new-sound .ogm-glass-button.new-sound-drop[aria-pressed='true'] {
+:is(.new-sound, .new-sound-sheet) .ogm-glass-button.new-sound-drop[aria-pressed='true'] {
   background: color-mix(in srgb, var(--sound-acc) 26%, rgba(40, 36, 52, 0.62));
   color: #fff;
   box-shadow:
@@ -44,6 +50,7 @@
     inset 0 0 0 2px var(--sound-acc);
 }
 .new-sound .ogm-glass-button.new-sound-sort {
+  flex: none;
   margin-left: auto;
   width: 40px;
   min-width: 40px;
@@ -169,6 +176,7 @@
 .new-sound-choices .ogm-glass-button {
   width: 40px;
   min-width: 40px;
+  min-height: 36px;
   height: 36px;
   padding: 0;
   box-shadow: none;
@@ -187,7 +195,7 @@
 .new-sound-scrim {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: 1000;
   background: rgba(8, 7, 12, 0.55);
 }
 .new-sound-sheet {
@@ -195,7 +203,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 41;
+  z-index: 1001;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -258,7 +266,8 @@
   flex-wrap: wrap;
   gap: 6px;
 }
-.new-sound .new-sound-genres .ogm-glass-button.new-sound-drop {
+.new-sound-sheet .new-sound-genres .ogm-glass-button.new-sound-drop {
+  min-height: 34px;
   height: 34px;
   padding: 0 12px;
   font-size: 13px;
@@ -311,6 +320,7 @@
   gap: 10px;
 }
 .new-sound-sheet-foot .ogm-glass-button {
+  min-height: 52px;
   height: 52px;
 }
 .new-sound-sheet-foot .new-sound-apply {

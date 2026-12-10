@@ -29,11 +29,13 @@ describe('the Sound step list (#1693)', () => {
 
   it('filters effects by their type and music by genre', () => {
     expect(soundQuery({ ...defaultSoundFilters, genres: ['ambient'] }, ' rain ')).toEqual({
+      use: 'in-game',
       kind: 'music',
       genre: ['ambient'],
       q: 'rain',
     });
     expect(soundQuery({ ...defaultSoundFilters, type: 'sfx', genres: ['ui'] }, '')).toEqual({
+      use: 'in-game',
       kind: 'sfx',
       type: ['ui'],
     });

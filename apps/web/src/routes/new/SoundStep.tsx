@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import { CatalogueIcon, CatalogueSearch, GlassButton, GlassSegmented } from '../../components/glass';
@@ -364,14 +365,22 @@ function SoundFilterSheet({
   const [draft, setDraft] = useState(filters);
   const toggle = (list: string[], value: string) =>
     list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
-  return (
+  return createPortal(
     <>
       <div className="new-sound-scrim" aria-hidden="true" onClick={onClose} />
-      <section className="new-sound-sheet" role="dialog" aria-modal="true" aria-label="Sort and filter">
+      <section
+        className="new-sound-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Sort and filter"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') onClose();
+        }}
+      >
         <span className="new-sound-grab" aria-hidden="true" />
         <div className="new-sound-sheet-head">
           <h3>Sort and filter</h3>
-          <button type="button" className="new-sound-close" aria-label="Close" onClick={onClose}>
+          <button type="button" className="new-sound-close" aria-label="Close" onClick={onClose} autoFocus>
             <CatalogueIcon name="close" size={20} />
           </button>
         </div>
@@ -439,6 +448,7 @@ function SoundFilterSheet({
           </GlassButton>
         </div>
       </section>
-    </>
+    </>,
+    document.body,
   );
 }
