@@ -1059,14 +1059,26 @@ export const command: GmCommand = {
                       'playtest',
                       game,
                       '--all-modes',
+                      '--review-clip',
+                      '--timeout',
+                      '570',
                       '--url',
                       url,
                       '--out',
                       captureDir,
                     ];
               const capture = exec(qaExecutable, qaArgs, work, {}, 600_000);
-              if (!capture.ok)
-                publishAttention ||= `Prototype playtest capture failed for ${facts.slug}; fallback media will be used.`;
+              if (!capture.ok) {
+                /* Say why (core #2363): a bare "capture failed" hid a 600 s timeout on 14 Goblin Cellar publishes. */
+                const cause = capture.timedOut ? 'timed out after 600 s' : capture.failure.split('\n').pop()!;
+                const lines = `${capture.out}\n${capture.err}`
+                  .split('\n')
+                  .filter((line) => line.trim() && !/ExperimentalWarning|--trace-warnings/u.test(line));
+                ctx.err(`prototype playtest capture: ${cause}\n${lines.slice(-12).join('\n')}`);
+                /* Exit 1 with results means the bot found defects; the clip still serves the review. */
+                if (!existsSync(join(captureDir, 'playtest.json')))
+                  publishAttention ||= `Prototype playtest capture failed for ${facts.slug} (${cause}${lines.length ? `: ${lines.at(-1)!.slice(0, 200)}` : ''}); fallback media will be used.`;
+              }
               let clipPath: string | null = null;
               if (existsSync(join(captureDir, 'playtest.json'))) {
                 try {
@@ -1102,8 +1114,10 @@ export const command: GmCommand = {
                   if (hash) media.push({ kind: 'still', ref: hash });
                 }
               }
-            } catch {
-              publishAttention ||= `Prototype playtest capture failed for ${facts.slug}; fallback media will be used.`;
+            } catch (error) {
+              const reason = error instanceof Error ? error.message : String(error);
+              ctx.err(`prototype playtest capture failed: ${reason}`);
+              publishAttention ||= `Prototype playtest capture failed for ${facts.slug} (${reason.slice(0, 200)}); fallback media will be used.`;
             }
           } else publishAttention ||= 'The games origin is unavailable; published prototype capture was skipped.';
           if (media.length === 1 && ctx.env?.OGM_QA_GM !== 'true')
