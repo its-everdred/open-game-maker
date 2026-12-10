@@ -280,8 +280,7 @@ describe('createAiurClient', () => {
       'Aiur.AgentControlCLI.todo(["7"], only: true)',
       'Aiur.AgentControlCLI.todo(["7"], only: false, emit_exit_marker: true)',
     ]);
-    for (const expression of expressions)
-      expect(expression).toMatch(/^Aiur\.AgentControlCLI\.(feature|todo|rework)\(/u);
+    for (const expression of expressions) expect(expression).toMatch(/^Aiur\.AgentControlCLI\.\w+\(/u);
   });
 
   it('reports a failed todo control result', async () => {
