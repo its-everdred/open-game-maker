@@ -1,0 +1,125 @@
+"""Synthetic coverage for the weekly pack watch's state, keys, artists and card shape.
+
+Run: python3 -I scripts/assets/test_pack_watch.py -v
+"""
+
+from __future__ import annotations
+
+import json
+import stat
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import pack_watch  # noqa: E402
+
+SET = {"name": "mine shaft set", "items": ["rails", "cart", "ore", "supports", "ladder"], "preview": "sets/mine.png"}
+
+
+def finding(**overrides: object) -> dict:
+    base = {
+        "kind": "new-pack",
+        "artist": "Kenney",
+        "title": "Mini Shop",
+        "url": "https://kenney.nl/assets/mini-shop",
+        "price": "free",
+        "licence": "CC0-1.0",
+        "change": "new kit, 30 models",
+        "sets": [SET],
+    }
+    return {**base, **overrides}
+
+
+class CardShapeTest(unittest.TestCase):
+    def test_a_themed_set_of_five_is_a_card(self) -> None:
+        self.assertEqual(pack_watch.problems(finding()), [])
+
+    def test_single_items_or_small_sets_never_reach_a_card(self) -> None:
+        small = {**SET, "items": ["rails", "cart", "ore", "ore", "ladder"]}
+        self.assertIn("mine shaft set has 4 pieces; a set needs 5+", pack_watch.problems(finding(sets=[small])))
+        self.assertTrue(pack_watch.problems(finding(sets=[])))
+        self.assertIn("set 1 has no name", pack_watch.problems(finding(sets=[{**SET, "name": ""}])))
+        self.assertIn("mine shaft set has no preview image", pack_watch.problems(finding(sets=[{**SET, "preview": ""}])))
+
+    def test_download_links_and_missing_terms_are_refused(self) -> None:
+        errors = pack_watch.problems(finding(url="https://kenney.itch.io/x/download/abc", licence=""))
+        self.assertIn("licence is missing", errors)
+        self.assertIn("url must be a public https store page (no download link)", errors)
+        self.assertTrue(pack_watch.problems(finding(url="http://kenney.nl/assets/mini-shop")))
+
+    def test_an_update_names_its_pack_and_release(self) -> None:
+        errors = pack_watch.problems(finding(kind="update"))
+        self.assertIn("an update names the owned pack id", errors)
+        self.assertIn("an update names its version or release date", errors)
+
+
+class StateTest(unittest.TestCase):
+    def test_a_surfaced_finding_is_never_carded_again(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "state" / "state.json"
+            first = [finding()]
+            new, invalid = pack_watch.fresh(pack_watch.load_state(state_path), first)
+            self.assertEqual((len(new), invalid), (1, {}))
+            pack_watch.save_state(
+                state_path,
+                pack_watch.record(pack_watch.load_state(state_path), first, {"kenney": "2026-12-14"}, "2026-12-14"),
+            )
+            self.assertEqual(stat.S_IMODE(state_path.stat().st_mode), 0o600)
+            again = [finding(url="https://KENNEY.nl/assets/mini-shop/?ref=x")]
+            new, _ = pack_watch.fresh(pack_watch.load_state(state_path), again)
+            self.assertEqual(new, [])
+            self.assertEqual(pack_watch.load_state(state_path)["sources"], {"kenney": "2026-12-14"})
+
+    def test_an_update_is_new_once_per_release(self) -> None:
+        state = {"surfaced": {}, "sources": {}}
+        update = finding(kind="update", pack="kenney-watercraft-pack", version="2.1")
+        pack_watch.record(state, [update], {}, "2026-12-14")
+        self.assertEqual(pack_watch.fresh(state, [finding(kind="update", pack="p", version="v2.1.0")])[0], [])
+        self.assertEqual(len(pack_watch.fresh(state, [finding(kind="update", pack="p", version="2.2")])[0]), 1)
+
+    def test_duplicates_within_one_run_make_one_card_and_invalid_ones_are_reported(self) -> None:
+        new, invalid = pack_watch.fresh({"surfaced": {}, "sources": {}}, [finding(), finding(), finding(sets=[])])
+        self.assertEqual(len(new), 1)
+        self.assertEqual(list(invalid), ["Mini Shop"])
+
+    def test_record_skips_invalid_findings(self) -> None:
+        state = pack_watch.record({"surfaced": {}, "sources": {}}, [finding(sets=[])], {}, "2026-12-14")
+        self.assertEqual(state["surfaced"], {})
+
+
+class OwnedTest(unittest.TestCase):
+    def test_artists_come_from_tags_then_vendor(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tagged = root / "packs" / "kaykit-dungeon-pack"
+            plain = root / "packs" / "kenney-mini-market"
+            for folder in (tagged, plain):
+                folder.mkdir(parents=True)
+            (tagged / "pack.json").write_text(json.dumps({"id": "kaykit-dungeon-pack", "vendor": "kaykit", "current": "1.0"}))
+            (tagged / "collection.card.json").write_text(json.dumps({"artist": "Kay Lousberg"}))
+            (plain / "pack.json").write_text(
+                json.dumps(
+                    {
+                        "id": "kenney-mini-market",
+                        "vendor": "kenney",
+                        "title": "Mini Market",
+                        "current": "1.0",
+                        "versions": {"1.0": {"source": {"official": "https://kenney.nl/assets/mini-market?x=1"}}},
+                    }
+                )
+            )
+            artists = pack_watch.owned(root)
+            self.assertEqual(sorted(artists), ["kay lousberg", "kenney"])
+            self.assertEqual(
+                artists["kenney"],
+                [{"id": "kenney-mini-market", "title": "Mini Market", "version": "1.0", "url": "https://kenney.nl/assets/mini-market"}],
+            )
+            self.assertEqual(artists["kay lousberg"][0]["url"], "https://kaylousberg.itch.io/kaykit-dungeon-pack")
+
+
+if __name__ == "__main__":
+    unittest.main()
