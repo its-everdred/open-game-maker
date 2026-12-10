@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import type { Envelope, HostToGame } from '@ogm/contracts/bridge';
 import type { Bridge, BridgeStats, HostBridgeOptions as TransportOptions } from '@ogm/iframe-bridge';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +14,8 @@ const hello: Extract<HostToGame, { t: 'hello' }>['payload'] = {
   build: 'draft',
   playerIndex: 0,
 };
+
+const liveHandshakes = join(process.cwd(), '../contracts/fixtures/live-builds/bridge');
 
 function ready(id = 'ready-1'): Envelope<'ready', unknown> {
   return {
@@ -42,11 +47,14 @@ function ready(id = 'ready-1'): Envelope<'ready', unknown> {
 function harness(
   role: () => 'owner' | 'editor' | 'player' | 'watcher',
   options: Partial<Pick<HostBridgeOptions, 'monitorIntervalMs' | 'now' | 'onFatal' | 'readyTimeoutMs'>> = {},
+  captureUnavailable = false,
+  captureResponse?: unknown,
 ) {
   let inbound!: TransportOptions['onMessage'];
   let validator!: TransportOptions['validate'];
   const sent: Envelope<string, unknown>[] = [];
   const requests: Envelope<string, unknown>[] = [];
+  const requestTimeouts: (number | undefined)[] = [];
   const stats: BridgeStats = { dropped: { tooLarge: 0, rateLimited: 0, invalid: 0 }, sent: 0, received: 0 };
   const close = vi.fn();
   const transport: Bridge = {
@@ -55,34 +63,54 @@ function harness(
       sent.push(message);
       stats.sent += 1;
     },
-    request: async <R>(message: Envelope<string, unknown>) => {
+    request: async <R>(message: Envelope<string, unknown>, timeout?: number) => {
       requests.push(message);
+      requestTimeouts.push(timeout);
+      if (message.t === 'capture.still' && captureUnavailable) throw new Error('capture unavailable');
+      if (message.t === 'capture.still' && captureResponse !== undefined)
+        return { ...(captureResponse as object), replyTo: message.id } as R;
+      if (message.t === 'report.capture')
+        return {
+          v: 1,
+          id: 'capture-1',
+          replyTo: message.id,
+          t: 'report.captured',
+          payload: { screenshot: 'data:image/webp;base64,UklGRg==' },
+        } as R;
       return (
-        message.t === 'save.restore'
-          ? { v: 1, id: 'restored-1', replyTo: message.id, t: 'save.restored', payload: { save: message.payload } }
-          : message.t === 'editor.project'
-            ? {
-                v: 1,
-                id: 'projected-1',
-                replyTo: message.id,
-                t: 'editor.projected',
-                payload: { position: [2, 0, -1] },
-              }
-            : message.t === 'editor.pick'
+        message.t === 'capture.still'
+          ? {
+              v: 1,
+              id: 'capture-1',
+              replyTo: message.id,
+              t: 'capture.frame',
+              payload: { image: 'data:image/webp;base64,YWJj', capturedAt: 1_000 },
+            }
+          : message.t === 'save.restore'
+            ? { v: 1, id: 'restored-1', replyTo: message.id, t: 'save.restored', payload: { save: message.payload } }
+            : message.t === 'editor.project'
               ? {
                   v: 1,
-                  id: 'picked-1',
+                  id: 'projected-1',
                   replyTo: message.id,
-                  t: 'editor.picked',
-                  payload: { targets: [{ kind: 'entity', id: 'tree' }] },
+                  t: 'editor.projected',
+                  payload: { position: [2, 0, -1] },
                 }
-              : {
-                  v: 1,
-                  id: 'result-1',
-                  replyTo: message.id,
-                  t: 'test.result',
-                  payload: { ok: true, value: { rendered: true } },
-                }
+              : message.t === 'editor.pick'
+                ? {
+                    v: 1,
+                    id: 'picked-1',
+                    replyTo: message.id,
+                    t: 'editor.picked',
+                    payload: { targets: [{ kind: 'entity', id: 'tree' }] },
+                  }
+                : {
+                    v: 1,
+                    id: 'result-1',
+                    replyTo: message.id,
+                    t: 'test.result',
+                    payload: { ok: true, value: { rendered: true } },
+                  }
       ) as R;
     },
     close,
@@ -108,6 +136,7 @@ function harness(
     validator,
     sent,
     requests,
+    requestTimeouts,
     stats,
   };
 }
@@ -139,6 +168,32 @@ describe('HostBridge', () => {
     owner.bridge.send('design.apply', { rev: 1, doc: {}, patches: [] });
     expect(owner.sent).toEqual([expect.objectContaining({ v: 1, t: 'design.apply' })]);
     owner.bridge.close();
+  });
+
+  it('restricts editor actions to editors', async () => {
+    const watcher = harness(() => 'watcher');
+    watcher.inbound(ready());
+    await watcher.bridge.whenReady;
+    expect(watcher.bridge.send('editor.action', { id: 'enemy.clear' })).toBe(false);
+    expect(watcher.sent).toHaveLength(0);
+    watcher.bridge.close();
+    const editor = harness(() => 'editor');
+    editor.inbound(ready());
+    await editor.bridge.whenReady;
+    expect(editor.bridge.send('editor.action', { id: 'enemy.clear' })).toBe(true);
+    expect(editor.sent).toEqual([expect.objectContaining({ t: 'editor.action' })]);
+    editor.bridge.close();
+  });
+
+  it('drops an action queued before a role is revoked', async () => {
+    let role: 'editor' | 'watcher' = 'editor';
+    const test = harness(() => role);
+    test.bridge.send('editor.action', { id: 'enemy.clear' });
+    role = 'watcher';
+    test.inbound(ready());
+    await test.bridge.whenReady;
+    expect(test.sent).toHaveLength(0);
+    test.bridge.close();
   });
 
   // HD-2D edits change the scene the way a design edit does: a room watcher must not relight it for everyone.
@@ -202,6 +257,89 @@ describe('HostBridge', () => {
     bridge.close();
   });
 
+  it('requests an optional still from the game without failing when the SDK cannot answer', async () => {
+    const { bridge, inbound, requests } = harness(() => 'owner');
+    inbound(ready());
+    await bridge.whenReady;
+    await expect(bridge.captureStill(5_000)).resolves.toEqual({ image: 'data:image/webp;base64,YWJj' });
+    expect(requests.at(-1)).toMatchObject({ t: 'capture.still', payload: { offsetMs: 5_000 } });
+    bridge.close();
+  });
+
+  it('uses a short timeout for legacy games and allows advertised asynchronous captures to finish', async () => {
+    const legacy = harness(() => 'owner');
+    legacy.inbound(ready());
+    await legacy.bridge.whenReady;
+    await legacy.bridge.captureStill(0);
+    expect(legacy.requestTimeouts.at(-1)).toBe(500);
+    legacy.bridge.close();
+
+    const modern = harness(() => 'owner');
+    const message = ready();
+    modern.inbound({ ...message, payload: { ...(message.payload as object), reportCaptureAsync: true } });
+    await modern.bridge.whenReady;
+    await modern.bridge.captureStill(0);
+    expect(modern.requestTimeouts.at(-1)).toBe(55_000);
+    modern.bridge.close();
+  });
+
+  it('returns no still for an unready bridge or a missing game response', async () => {
+    const unready = harness(() => 'owner');
+    await expect(unready.bridge.captureStill(0)).resolves.toBeUndefined();
+    unready.bridge.close();
+
+    const unavailable = harness(() => 'owner', {}, true);
+    unavailable.inbound(ready());
+    await unavailable.bridge.whenReady;
+    await expect(unavailable.bridge.captureStill(5_000)).resolves.toBeUndefined();
+    unavailable.bridge.close();
+  });
+
+  it('rejects malformed and oversized still replies', async () => {
+    for (const response of [
+      { v: 1, id: 'capture-invalid', t: 'capture.unknown', payload: {} },
+      {
+        v: 1,
+        id: 'capture-oversized',
+        t: 'capture.frame',
+        payload: { image: `data:image/webp;base64,${'a'.repeat(3_145_729)}` },
+      },
+    ]) {
+      const { bridge, inbound } = harness(() => 'owner', {}, false, response);
+      inbound(ready());
+      await bridge.whenReady;
+      await expect(bridge.captureStill(0)).resolves.toBeUndefined();
+      bridge.close();
+    }
+  });
+
+  it('accepts a report frame larger than a save thumbnail', async () => {
+    const image = `data:image/webp;base64,${'a'.repeat(65_536)}`;
+    const { bridge, inbound } = harness(() => 'owner', {}, false, {
+      v: 1,
+      id: 'capture-large',
+      t: 'capture.frame',
+      payload: { image },
+    });
+    inbound(ready());
+    await bridge.whenReady;
+    await expect(bridge.captureStill(0)).resolves.toEqual({ image });
+    bridge.close();
+  });
+
+  it('preserves the fallback marker on a captured report frame', async () => {
+    const { bridge, inbound } = harness(() => 'owner', {}, false, {
+      v: 1,
+      id: 'capture-fallback',
+      t: 'capture.frame',
+      payload: { image: 'data:image/webp;base64,YWJj', fallback: true },
+    });
+    inbound(ready());
+    await bridge.whenReady;
+    await expect(bridge.captureStill(0)).resolves.toEqual({ image: 'data:image/webp;base64,YWJj', fallback: true });
+    bridge.close();
+  });
+
   it('returns the state confirmed by a correlated save restore', async () => {
     const { bridge, inbound, requests } = harness(() => 'owner');
     inbound(ready());
@@ -209,6 +347,15 @@ describe('HostBridge', () => {
     const save = { saveSchemaVersion: 1, data: { checkpoint: 2 } };
     await expect(bridge.restoreSave(save)).resolves.toEqual(save);
     expect(requests.at(-1)).toMatchObject({ t: 'save.restore', payload: save });
+    bridge.close();
+  });
+
+  it('requests a screenshot from the running game', async () => {
+    const { bridge, inbound, requests } = harness(() => 'player');
+    inbound(ready());
+    await bridge.whenReady;
+    await expect(bridge.captureReport()).resolves.toBe('data:image/webp;base64,UklGRg==');
+    expect(requests.at(-1)).toMatchObject({ t: 'report.capture', payload: {} });
     bridge.close();
   });
 
@@ -293,6 +440,21 @@ describe('HostBridge', () => {
     expect(() => vi.advanceTimersByTime(11)).toThrow('consumer failed');
     expect(onFatal).toHaveBeenCalledOnce();
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  /* The handshakes pinned game builds send (@ogm/contracts fixtures/live-builds, #2075) must still reach ready. */
+  it.each(readdirSync(liveHandshakes))('completes the pinned $0 handshake', async (dir) => {
+    const read = (file: string) => JSON.parse(readFileSync(join(liveHandshakes, dir, file), 'utf8'));
+    const onFatal = vi.fn();
+    const { bridge, inbound, validator } = harness(() => 'player', { onFatal });
+    for (const message of [read('hello.json'), read('ready.json')]) {
+      const valid = validator(message);
+      expect(valid).not.toBeNull();
+      inbound(valid);
+    }
+    await expect(bridge.whenReady).resolves.toMatchObject({ manifest: read('ready.json').payload.manifest });
+    expect(onFatal).not.toHaveBeenCalled();
+    bridge.close();
   });
 
   it('fails after ten transport-limit breaches in ten seconds', () => {

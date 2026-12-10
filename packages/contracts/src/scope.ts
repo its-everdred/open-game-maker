@@ -27,6 +27,13 @@ export const ScopeChoices = z
     players: z.enum(['single', 'multi']),
     pov: shortText,
     audio: AudioDirection.optional(),
+    fonts: z
+      .object({
+        title: z.object({ assetId: shortText, bold: z.boolean(), italic: z.boolean() }).strict().optional(),
+        gameText: z.object({ assetId: shortText, bold: z.boolean(), italic: z.boolean() }).strict().optional(),
+      })
+      .strict()
+      .optional(),
     other: z.string().trim().min(1).max(2000).optional(),
   })
   .strict();

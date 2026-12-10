@@ -22,7 +22,7 @@ test('scripts watcher catch-up, phases, and host-left through the fake session',
   /* The watcher has no edit access of its own; it still follows the host into the read-only edit view. */
   await page.route('**/api/v1/games/game', (route) =>
     route.request().method() === 'GET'
-      ? json(route, { id: 'game', familyId: 'family', ownerId: 'owner', title: 'Goblin Cellar', canEdit: false })
+      ? json(route, { id: 'game', ownerId: 'owner', title: 'Goblin Cellar', canEdit: false })
       : route.fallback(),
   );
   await page.route('**/api/v1/games/game/branches/main', (route) =>
@@ -168,7 +168,7 @@ test('copies a fresh owner invite when the share sheet is unavailable', async ({
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
 
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: 'Invite' }).click();
   await expect(page.getByText('Copied')).toBeVisible();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('/join/');

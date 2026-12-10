@@ -2,7 +2,6 @@ import { savesPath } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { describe, expect, it } from 'vitest';
 
-import { setPlayerCatalogue } from '../../src/games/player-catalogue.js';
 import { setPaidApisDuringGameplay } from '../../src/gameplay/policy.js';
 import { seededApp, X, Y } from '../admin-fixture.js';
 import { asUser } from '../helpers.js';
@@ -107,8 +106,7 @@ describe('creation Energy and play', () => {
   // Energy pays for building; a finished game must stay playable when a member has none left.
   it('still lets a member with no Energy left play and save', async () => {
     const { app, deps } = await seededApp();
-    setPlayerCatalogue(deps.db, [X.game]);
-    deps.db.insert(schema.allowances).values({ familyId: X.family, userId: X.player.userId, dailyMicroUsd: 0 }).run();
+    deps.db.insert(schema.allowances).values({ userId: X.player.userId, dailyMicroUsd: 0 }).run();
     const response = await app.request(`/api/v1${savesPath(X.game)}/lease`, {
       method: 'POST',
       headers: { ...asUser(X.player.userId), 'content-type': 'application/json' },

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { Decision, TicketDetail } from '@ogm/aiur-client';
 import { schema, type Db } from '@ogm/db';
 
-// The QA creator account (#859): one dedicated user, in a family of its own, owning one private game. Its ids, the
+// The QA creator account (#859): one dedicated user owning one private game. Its ids, the
 // Commands a review E2E seeded and what reached its aiur boundary live in one `app_meta` row, so the boundary needs no
 // table of its own and a restart keeps them.
 export const QA_STATE_KEY = 'qa:review';
@@ -28,7 +28,6 @@ export type QaReceived =
 export type QaState = {
   userId: string;
   email: string;
-  familyId: string;
   gameId: string;
   decisions: Decision[];
   received: QaReceived[];

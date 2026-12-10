@@ -1,7 +1,7 @@
 import { effectiveRights } from '@ogm/contracts';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { buildIndex, formatRow, info, search, statusAllowed, type CardIndex } from '../src/index.js';
+import { buildIndex, formatRow, info, passes, search, statusAllowed, type CardIndex } from '../src/index.js';
 import { FIXTURE } from './helpers.js';
 
 const ORC = 't1:kenney-mini-dungeon/character-orc@2.0';
@@ -26,6 +26,38 @@ beforeAll(async () => {
 });
 
 describe('search', () => {
+  it('retains source-only sheet filters on specialist searches', () => {
+    const original = index.cards.find((card) => card.id === ORC)!;
+    const source = structuredClone(original);
+    source.kind = 'sprite';
+    source.subkind = 'prop';
+    source.provenance['*']!.tool = 'limezu-source-cards@0.1';
+    source.source!.files[0]!.path = 'Sheet/hero.png';
+    source.resolved.rights.uses.push('derive-layout');
+    if (!source.resolved.rights.uses.includes('placeholder')) source.resolved.rights.uses.push('placeholder');
+    const scoped = { ...index, cards: [source] };
+    expect(search(scoped, { kind: 'sprite', subkind: 'sheet', collection: source.collection })).toContain(source);
+    expect(formatRow(source)).toContain('sprite/sheet');
+    for (const [path, kind, subkind] of [
+      ['UI/icon.png', 'ui', undefined],
+      ['Effects/fire.png', 'vfx', undefined],
+      ['Maps/room.png', 'inspiration', 'map'],
+    ] as const) {
+      source.source!.files[0]!.path = path;
+      const use = kind === 'inspiration' ? 'derive-layout' : 'in-game';
+      expect(search(scoped, { kind, subkind, use, collection: source.collection })).toContain(source);
+      expect(search(scoped, { kind: 'sprite', collection: source.collection })).not.toContain(source);
+      if (kind === 'inspiration') {
+        expect(search(scoped, { collection: source.collection })).not.toContain(source);
+        for (const prohibited of ['in-game', 'placeholder'] as const) {
+          expect(search(scoped, { kind, subkind, use: prohibited, collection: source.collection })).not.toContain(
+            source,
+          );
+        }
+      }
+    }
+  });
+
   it('matches a parent subkind and its nested variants', () => {
     expect(ids({ kind: 'audio', subkind: 'music' })).toContain(LOOP);
     expect(ids({ kind: 'audio', subkind: 'music' })).not.toContain(DRAFT_LOOP);
@@ -362,6 +394,16 @@ describe('search', () => {
     expect(rigIds({ words: [], rigId: 'rig:a83c5e75e523' })).toEqual([mannequin.id]);
   });
 
+  it('does not scan the index for a rigless source card in a rig-filtered search', () => {
+    const base = index.cards.find((card) => card.id === ORC)!;
+    const rigless = { ...base, rig: undefined };
+    const cards = [rigless, base];
+    const lookup = vi.spyOn(cards, 'find');
+    expect(passes({ ...index, cards }, rigless, { sameRigAs: ORC })).toBe(false);
+    expect(lookup).not.toHaveBeenCalled();
+    lookup.mockRestore();
+  });
+
   it('filters directional sprites by the facing count their card records', () => {
     const tile = index.cards.find((card) => card.id === TILE);
     if (!tile?.sprite) throw new Error('fixture sprite missing');
@@ -383,6 +425,22 @@ describe('search', () => {
 });
 
 describe('audio direction', () => {
+  it('ranks the local tagger’s strongest mood first when no words are supplied', () => {
+    const base = index.cards.find((card) => card.id === LOOP);
+    if (!base) throw new Error('fixture music missing');
+    const modelSource = { by: 'model', tool: 'build_audio_cards@0.1' };
+    const provenance = { ...base.provenance, describe: modelSource, 'describe.moods': modelSource };
+    const weaker = { ...base, id: 'a', describe: { ...base.describe, moods: ['energetic', 'dark'] }, provenance };
+    const stronger = { ...base, id: 'z', describe: { ...base.describe, moods: ['dark', 'energetic'] }, provenance };
+    expect(
+      search({ ...index, cards: [weaker, stronger] } as CardIndex, { moods: ['dark'] }).map((card) => card.id),
+    ).toEqual(['z', 'a']);
+    const humanOverride = { ...weaker, provenance: { ...provenance, 'describe.moods': { by: 'human', locked: true } } };
+    expect(
+      search({ ...index, cards: [humanOverride, stronger] } as CardIndex, { moods: ['dark'] }).map((card) => card.id),
+    ).toEqual(['a', 'z']);
+  });
+
   it('finds music by mood and by kind without any search words', () => {
     expect(ids({ words: [], kind: 'audio', moods: ['tense'] })).toEqual([LOOP]);
     expect(ids({ words: [], kind: 'audio', moods: ['tense', 'mysterious'] })).toEqual([LOOP]);

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { StyleShowcase } from '@ogm/contracts';
+import { blobUrl } from '../../lib/blob-url';
 
 export type CatalogPack = {
   id: string;
@@ -9,6 +10,8 @@ export type CatalogPack = {
   compatibleWith?: string[];
   /** Cross-style use tags, e.g. `use:tabletop` (#1540). */
   tags?: string[];
+  cameras?: string[];
+  settings?: string[];
 };
 
 export type CatalogSet = {
@@ -19,12 +22,14 @@ export type CatalogSet = {
   traits: Record<string, string | undefined>;
   packs: CatalogPack[];
   showcase?: CatalogShowcase;
+  showcasePack?: string;
 };
 
 export type CatalogShowcase = StyleShowcase;
 
 export type CatalogFamily = {
   id: string;
+  dimension?: '2d' | '3d';
   label: string;
   views: string[];
   creationChoice: boolean;
@@ -39,6 +44,8 @@ export type StyleChoice = {
   views: string[];
   packs: CatalogPack[];
   showcase?: CatalogShowcase;
+  showcasePack?: string;
+  perspective?: string;
 };
 
 export type PickerFamily = Pick<CatalogFamily, 'id' | 'label'> & { suggested: boolean };
@@ -78,29 +85,29 @@ export function useCatalog() {
   });
 }
 
-export function styleChoices(families: CatalogFamily[], allowAiGenerated = true): StyleChoice[] {
+export function styleChoices(families: CatalogFamily[]): StyleChoice[] {
   return families.flatMap((family) => {
     if (!family.creationChoice) return [];
-    if (family.sets.length === 0) {
-      const choice = allowedChoice(choiceForFamily(family), allowAiGenerated);
-      return choice ? [choice] : [];
-    }
-    return family.sets.flatMap((set) => {
-      const choice = allowedChoice(choiceFor(family, set), allowAiGenerated);
-      return choice ? [choice] : [];
-    });
+    return family.sets.length === 0 ? [choiceForFamily(family)] : family.sets.map((set) => choiceFor(family, set));
   });
 }
 
-export function pickerFamilies(
-  families: CatalogFamily[],
-  allowAiGenerated = true,
-  suggestedTags: readonly string[] = [],
-): PickerFamily[] {
-  const suggested = (id: string) =>
-    setsForFamily(families, id, allowAiGenerated, suggestedTags).some(isSuggested(suggestedTags));
+/** Adjust can browse every available set, including families not offered as an initial art choice. */
+export function adjustStyleChoices(families: CatalogFamily[]): StyleChoice[] {
+  const all = styleChoices(families.map((family) => ({ ...family, creationChoice: true })));
+  for (const family of families) {
+    if (!family.sets.length) continue;
+    const covered = new Set(family.sets.flatMap((set) => set.packs.map((pack) => pack.id)));
+    const packs = family.packs.filter((pack) => !covered.has(pack.id));
+    if (packs.length) all.push({ ...choiceForFamily(family), id: `family:${family.id}`, packs });
+  }
+  return [...new Map(all.map((choice) => [choice.id, choice])).values()];
+}
+
+export function pickerFamilies(families: CatalogFamily[], suggestedTags: readonly string[] = []): PickerFamily[] {
+  const suggested = (id: string) => setsForFamily(families, id, suggestedTags).some(isSuggested(suggestedTags));
   return families
-    .filter((family) => family.creationChoice && setsForFamily(families, family.id, allowAiGenerated).length > 0)
+    .filter((family) => family.creationChoice && setsForFamily(families, family.id).length > 0)
     .sort((a, b) => Number(suggested(b.id)) - Number(suggested(a.id)))
     .map((family) => ({
       id: family.id,
@@ -112,7 +119,6 @@ export function pickerFamilies(
 export function setsForFamily(
   families: CatalogFamily[],
   familyId: string,
-  allowAiGenerated = true,
   suggestedTags: readonly string[] = [],
 ): StyleChoice[] {
   const family = families.find((candidate) => candidate.id === familyId && candidate.creationChoice);
@@ -121,12 +127,7 @@ export function setsForFamily(
   const aliased = families.flatMap((owner) =>
     owner.sets.filter((set) => set.pickerFamilies.includes(familyId)).map((set) => choiceFor(owner, set)),
   );
-  const choices = [...new Map([...direct, ...aliased].map((choice) => [choice.id, choice])).values()].flatMap(
-    (choice) => {
-      const allowed = allowedChoice(choice, allowAiGenerated);
-      return allowed ? [allowed] : [];
-    },
-  );
+  const choices = [...new Map([...direct, ...aliased].map((choice) => [choice.id, choice])).values()];
   return suggestFirst(choices, suggestedTags);
 }
 
@@ -147,13 +148,6 @@ function suggestFirst(choices: StyleChoice[], tags: readonly string[]): StyleCho
     .sort(rank(isSuggested(tags)));
 }
 
-function allowedChoice(choice: StyleChoice, allowAiGenerated: boolean): StyleChoice | undefined {
-  if (allowAiGenerated) return choice;
-  const packs = choice.packs.filter((pack) => !pack.aiGenerated);
-  if (choice.packs.length > 0 && packs.length === 0) return undefined;
-  return { ...choice, packs };
-}
-
 function choiceForFamily(family: CatalogFamily): StyleChoice {
   return {
     id: family.id,
@@ -161,25 +155,43 @@ function choiceForFamily(family: CatalogFamily): StyleChoice {
     familyId: family.id,
     views: family.views,
     packs: family.packs,
+    ...(family.dimension === '3d' ? { perspective: '3d' } : {}),
   };
 }
 
 function choiceFor(family: CatalogFamily, set: CatalogSet): StyleChoice {
-  // A mixed showcase cannot identify which pixels came from which pack.
-  // Use individual pack previews so generated content can be labeled or hidden.
-  const mixedProvenance = set.packs.some((pack) => pack.aiGenerated) && set.packs.some((pack) => !pack.aiGenerated);
   return {
     id: set.id,
     label: set.label,
     familyId: family.id,
     views: family.views,
     packs: set.packs,
-    ...(set.showcase && !mixedProvenance ? { showcase: set.showcase } : {}),
+    ...(set.showcase
+      ? { showcase: set.showcase, ...(set.showcasePack ? { showcasePack: set.showcasePack } : {}) }
+      : {}),
+    ...(set.traits.perspective ? { perspective: set.traits.perspective } : {}),
   };
 }
 
 async function fetchStyleFamilies(): Promise<CatalogFamily[]> {
   const response = await fetch('/api/catalog/style-families', { credentials: 'include' });
   if (!response.ok) throw new Error(`catalog ${response.status}`);
-  return (await response.json()) as CatalogFamily[];
+  type ApiPack = Omit<CatalogPack, 'thumbnailUrl'> & { thumbnailId: string | null };
+  type ApiFamily = Omit<CatalogFamily, 'packs' | 'sets'> & {
+    packs: ApiPack[];
+    sets: (Omit<CatalogSet, 'packs'> & { packs: ApiPack[] })[];
+  };
+  const toPack = ({ thumbnailId, ...pack }: ApiPack): CatalogPack => ({
+    ...pack,
+    thumbnailUrl: thumbnailBlobUrl(thumbnailId),
+  });
+  return ((await response.json()) as ApiFamily[]).map((family) => ({
+    ...family,
+    packs: family.packs.map(toPack),
+    sets: family.sets.map((set) => ({ ...set, packs: set.packs.map(toPack) })),
+  }));
+}
+
+export function thumbnailBlobUrl(id: string | null): string | null {
+  return blobUrl(id) ?? null;
 }

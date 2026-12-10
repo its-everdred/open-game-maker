@@ -38,11 +38,13 @@ for (const viewport of [
       route.fulfill({
         json: {
           id: 'game',
-          familyId: 'family',
           ownerId: 'u1',
           title: 'Goblin Cellar',
           canEdit: true,
-          loadingUrls: { portrait: '/cold-portrait.png', landscape: '/cold-landscape.png' },
+          loadingUrls: {
+            portrait: '/api/v1/artifacts/media/d/game/build/media/cold-portrait.png',
+            landscape: '/api/v1/artifacts/media/d/game/build/media/cold-landscape.png',
+          },
         },
       }),
     );
@@ -50,7 +52,7 @@ for (const viewport of [
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    await page.route('**/cold-*.png', async (route) => {
+    await page.route('**/media/cold-*.png?loadingPreview=1', async (route) => {
       await held;
       await route.fulfill({
         contentType: 'image/svg+xml',

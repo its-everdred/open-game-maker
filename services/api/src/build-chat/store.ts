@@ -58,7 +58,7 @@ export type StoredCommand = ChatCommand & {
   answer_origin?: 'player' | 'skip' | 'default' | 'unknown';
 };
 
-// Mints a short-lived URL for a blob hash (the blob store's signed GET).
+// Resolves a blob hash for command media that still uses URL-shaped payloads.
 export type MediaSigner = (hash: BlobHash) => Promise<string>;
 
 const columns = `
@@ -139,6 +139,13 @@ export function listSince(sqlite: Sqlite, jobId: string, since: number, limit = 
     .all(jobId, since, limit) as ChatRow[];
 }
 
+export function latestSequence(sqlite: Sqlite, jobId: string): number {
+  const row = sqlite.prepare('SELECT MAX(seq) AS seq FROM build_chat_messages WHERE job_id = ?').get(jobId) as {
+    seq: number | null;
+  };
+  return row.seq ?? 0;
+}
+
 export function markMirror(sqlite: Sqlite, id: string, state: MirrorState): void {
   sqlite.prepare('UPDATE build_chat_messages SET mirror_state = ? WHERE id = ?').run(state, id);
 }
@@ -175,15 +182,17 @@ export function updateCommand(sqlite: Sqlite, id: string, patch: Partial<StoredC
 
 export async function toMessage(
   row: ChatRow,
-  sign: MediaSigner,
+  appOrigin: string,
   attachments: ChatAttachment[] = [],
 ): Promise<BuildChatMessage> {
+  const blobUrl = (hash: string) => `${appOrigin.replace(/\/$/u, '')}/blobs/sha256/${hash.slice(7)}`;
   const media =
     row.mediaHash === null || row.width === null || row.height === null
       ? undefined
       : {
-          url: await sign(row.mediaHash),
-          ...(row.posterHash === null ? {} : { poster: await sign(row.posterHash) }),
+          id: row.mediaHash,
+          url: blobUrl(row.mediaHash),
+          ...(row.posterHash === null ? {} : { poster_id: row.posterHash, poster: blobUrl(row.posterHash) }),
           width: row.width,
           height: row.height,
           ...(row.durationMs === null ? {} : { duration_ms: row.durationMs }),

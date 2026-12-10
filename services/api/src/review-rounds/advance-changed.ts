@@ -1,7 +1,6 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { FidelityPhase, phaseEffort, type ReviewTrack } from '@ogm/contracts';
 import { schema, type Db } from '@ogm/db';
-import { reviewAllowsClose, reviewApprovalsSettled } from './close-gate.js';
 import { assignPhaseOwner, otherPhaseInProgress, phaseOwner } from './owners.js';
 import type { ReviewRound } from './store.js';
 import type { ReworkDelivery } from './rework.js';
@@ -13,7 +12,7 @@ export async function advanceChanged(input: {
   round: ReviewRound;
   track: ReviewTrack;
   repo: string;
-  issues: Pick<ReviewIssues, 'integrated' | 'setFidelity' | 'close'>;
+  issues: Pick<ReviewIssues, 'integrated' | 'setFidelity' | 'close' | 'held'>;
   delivery: ReworkDelivery;
 }): Promise<void> {
   const { db, round, track, repo, issues, delivery } = input;
@@ -59,6 +58,12 @@ export async function advanceChanged(input: {
     .where(eq(schema.appMeta.key, `review:changed-pr:${round.id}:${round.ticket}`))
     .get();
   if (current?.changedPerNotesSha !== round.changedPerNotesSha || currentPr?.value !== pr.value) return;
+  const next = track.phases[index + 1];
+  const marker = `<!-- gm-review-changed-next:${round.id} -->`;
+  const found = next && !alreadyAdvanced ? await delivery.findMarker(round.ticket, marker) : null;
+  // Check immediately before taking the durable transition lock. A refusal must
+  // leave the round editable, and there is no asynchronous gap before locking.
+  if (next && !alreadyAdvanced && (await issues.held(repo, round.ticket))) throw new Error('review_ticket_held');
   const locked = db.transaction((tx) => {
     const latest = tx
       .select()
@@ -97,7 +102,6 @@ export async function advanceChanged(input: {
     return true;
   });
   if (!locked) return;
-  const next = track.phases[index + 1];
   if (next && !alreadyAdvanced) {
     if (otherPhaseInProgress(db, round)) return;
     const parsed = FidelityPhase.safeParse(next.id);
@@ -111,11 +115,10 @@ export async function advanceChanged(input: {
       ticket: round.ticket,
       sourceRoundId: round.id,
     });
-    const marker = `<!-- gm-review-changed-next:${round.id} -->`;
-    const found = await delivery.findMarker(round.ticket, marker);
-    if (!found) {
+    let replacementRun: string | void = undefined;
+    if (!found || found.terminal) {
       await issues.setFidelity(repo, round.ticket, rung, effort);
-      await delivery.rework(
+      replacementRun = await delivery.rework(
         round.ticket,
         [
           marker,
@@ -124,10 +127,11 @@ export async function advanceChanged(input: {
           `Changed per notes: ${round.id}`,
           `Commit: ${round.changedPerNotesSha}`,
         ].join('\n\n'),
+        round,
       );
-      return;
+      if (!replacementRun) return;
     }
-    if (!found.runId) return;
+    if (!replacementRun && !found?.runId) return;
   }
   db.transaction((tx) => {
     const current = tx.select().from(schema.reviewRounds).where(eq(schema.reviewRounds.id, round.id)).get();
@@ -162,36 +166,6 @@ export async function advanceChanged(input: {
   });
   const saved = db.select().from(schema.appMeta).where(eq(schema.appMeta.key, key)).get();
   if (saved?.value !== round.changedPerNotesSha) return;
-  if (!next) {
-    const rounds = db.select().from(schema.reviewRounds).where(eq(schema.reviewRounds.gameId, round.gameId)).all();
-    const owners = db
-      .select()
-      .from(schema.reviewPhaseOwners)
-      .where(eq(schema.reviewPhaseOwners.gameId, round.gameId))
-      .all()
-      .map((owner) => ({ ...owner, status: '' }));
-    const intents = db
-      .select()
-      .from(schema.reviewDispatchIntents)
-      .where(eq(schema.reviewDispatchIntents.ticket, round.ticket))
-      .all();
-    const integrated = new Set(
-      rounds.flatMap((item) => {
-        const marker = db
-          .select()
-          .from(schema.appMeta)
-          .where(eq(schema.appMeta.key, `review:changed-advance:${item.id}`))
-          .get();
-        return item.changedPerNotesSha && marker?.value === item.changedPerNotesSha ? [item.changedPerNotesSha] : [];
-      }),
-    );
-    if (
-      !reviewApprovalsSettled(round.ticket, rounds, intents) ||
-      !reviewAllowsClose(round.ticket, round.gameId, owners, rounds, integrated)
-    )
-      return;
-    await issues.close(repo, round.ticket);
-  }
   db.insert(schema.appMeta)
     .values({ key: `review:changed-close:${round.id}`, value: round.changedPerNotesSha })
     .onConflictDoUpdate({ target: schema.appMeta.key, set: { value: round.changedPerNotesSha } })

@@ -13,9 +13,9 @@ it('notifies the owner once after a planner child produces a tested build, retry
   deps.sqlite
     .prepare(
       `INSERT INTO jobs
-    (id, game_id, branch_id, family_id, creator_id, kind, complexity, state, start, slot, plan, reservation,
+    (id, game_id, branch_id, creator_id, kind, complexity, state, start, slot, plan, reservation,
      hard_cap_micro_usd, created_at, updated_at)
-    SELECT ?, game_id, branch_id, family_id, creator_id, 'new_game', complexity, 'done', start, slot, plan,
+    SELECT ?, game_id, branch_id, creator_id, 'new_game', complexity, 'done', start, slot, plan,
       reservation, hard_cap_micro_usd, created_at, updated_at FROM jobs WHERE id = ?`,
     )
     .run('j_parent', ids.job);

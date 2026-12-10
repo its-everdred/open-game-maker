@@ -44,3 +44,142 @@ test('a menu layout keeps the stick, A and B and hides the rest', async ({ page 
   await expect(page.locator('[data-action="charge"]')).toBeVisible();
   await expect(page.locator('[data-action="block"]')).toBeHidden();
 });
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+]) {
+  test(`declared D-pad and three actions fit without overlap at ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await open(page, 'controls=gameplay');
+    // The fixture omits the viewport meta tag supplied by the real shell.
+    await page.evaluate(() => {
+      const meta = document.createElement('meta');
+      meta.name = 'viewport';
+      meta.content = 'width=device-width, initial-scale=1';
+      document.head.append(meta);
+    });
+    await expect.poll(() => page.evaluate(() => window.__host.ready.length)).toBe(1);
+    await page.evaluate(() => {
+      const overlay = window.__host.frame.overlay;
+      overlay.setInputs(
+        {
+          actions: { move: 'stick', attack: 'button', block: 'button', run: 'button' },
+          controls: {
+            gameplay: {
+              layout: 'dpad',
+              stick: 'move',
+              buttons: [
+                { action: 'attack', icon: 'attack', label: 'Attack', behavior: 'tap' },
+                { action: 'block', icon: 'block', label: 'Block', behavior: 'hold' },
+                { action: 'run', icon: 'run', label: 'Run', behavior: 'hold' },
+              ],
+            },
+          },
+        },
+        'stick',
+      );
+      overlay.setLayout('gameplay');
+    });
+    const elements = page.locator('[data-ogm-dpad] [data-direction], [data-action]');
+    await expect(elements).toHaveCount(7);
+    const boxes = await elements.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const rect = node.getBoundingClientRect();
+        return {
+          left: rect.left,
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+          width: rect.width,
+          height: rect.height,
+        };
+      }),
+    );
+    for (const [index, box] of boxes.entries()) {
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.left).toBeGreaterThanOrEqual(0);
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(viewport.width);
+      expect(box.bottom).toBeLessThanOrEqual(viewport.height);
+      for (const other of boxes.slice(index + 1)) {
+        expect(
+          box.right <= other.left || other.right <= box.left || box.bottom <= other.top || other.bottom <= box.top,
+        ).toBe(true);
+      }
+    }
+  });
+}
+
+/* Kevin (#1542): a thumb anywhere in the lower-left anchors the stick there; at rest it is barely visible. */
+test('a thumb anywhere in the lower-left re-centres the stick under it, and release puts it back', async ({ page }) => {
+  await open(page, 'controls=gameplay');
+  // The fixture omits the viewport meta tag supplied by the real shell.
+  await page.evaluate(() => {
+    const meta = document.createElement('meta');
+    meta.name = 'viewport';
+    meta.content = 'width=device-width, initial-scale=1';
+    document.head.append(meta);
+  });
+  const stick = page.locator('[data-stick="move"]');
+  await expect(stick).toBeVisible();
+  const zone = (await page.locator('[data-ogm-stick-zone="move"]').boundingBox())!;
+  expect(zone).toMatchObject({ x: 0, width: 195, height: 422 });
+  const centre = async () => {
+    const box = (await stick.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const rest = await centre();
+  await expect(stick).toHaveCSS('opacity', '0.2');
+  await page.screenshot({ path: test.info().outputPath('rest.png') });
+
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number, y?: number) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y: y!, id: 1 }] });
+  /* Well away from the stick's resting spot, still inside the zone. */
+  const thumb = { x: 150, y: 520 };
+  await touch('touchStart', thumb.x, thumb.y);
+  await expect(stick).toHaveCSS('opacity', '1');
+  const anchored = await centre();
+  expect(Math.abs(anchored.x - thumb.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(anchored.y - thumb.y)).toBeLessThanOrEqual(1);
+  await touch('touchMove', thumb.x + 40, thumb.y - 10);
+  const nub = await stick.locator('span').boundingBox();
+  expect(nub!.x + nub!.width / 2 - thumb.x).toBeGreaterThan(30);
+  await page.screenshot({ path: test.info().outputPath('active.png') });
+
+  await touch('touchEnd');
+  await expect(stick).toHaveCSS('opacity', '0.2');
+  expect(await centre()).toEqual(rest);
+});
+
+/* On a phone the left thumb steers while the right thumb holds a button; neither may take the other's touch. */
+test('a button held by the other thumb leaves the floating stick steering', async ({ page }) => {
+  await open(page, 'controls=gameplay');
+  // The fixture omits the viewport meta tag supplied by the real shell.
+  await page.evaluate(() => {
+    const meta = document.createElement('meta');
+    meta.name = 'viewport';
+    meta.content = 'width=device-width, initial-scale=1';
+    document.head.append(meta);
+  });
+  const stick = page.locator('[data-stick="move"]');
+  await expect(stick).toBeVisible();
+  const attack = (await page.locator('[data-action="attack"]').boundingBox())!;
+  const button = { x: attack.x + attack.width / 2, y: attack.y + attack.height / 2, id: 2 };
+  const cdp = await page.context().newCDPSession(page);
+  const touches = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number; id: number }[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  await touches('touchStart', [{ x: 150, y: 520, id: 1 }]);
+  await touches('touchStart', [{ x: 150, y: 520, id: 1 }, button]);
+  await touches('touchMove', [{ x: 190, y: 520, id: 1 }, button]);
+  await expect(stick).toHaveCSS('opacity', '1');
+  const nub = (await stick.locator('span').boundingBox())!;
+  expect(nub.x + nub.width / 2 - 150).toBeGreaterThan(30);
+  await touches('touchEnd', [{ x: 190, y: 520, id: 1 }]);
+  await touches('touchEnd', []);
+  await expect(stick).toHaveCSS('opacity', '0.2');
+});

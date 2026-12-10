@@ -80,7 +80,6 @@ export const Job = z.object({
   id: Id,
   gameId: Id,
   branchId: z.string(),
-  familyId: Id,
   creatorId: Id,
   kind: JobKind,
   complexity: z.number().int(),
@@ -100,6 +99,7 @@ export const Job = z.object({
   createdAt: IsoTime,
   updatedAt: IsoTime,
   terminalAt: IsoTime.nullable(),
+  failureReasons: z.array(z.string()).optional(),
   stage: JobStage.optional(),
   stageText: z.string().optional(),
   phase: z.enum(['brainstorm', 'plan', 'work', 'review']).optional(),
@@ -124,7 +124,7 @@ export const JOB_STAGE_WORDS = {
   cancelled: 'Stopped',
 } as const satisfies Record<z.infer<typeof JobStage>, string>;
 export const JOB_WAITING_FOR_ANSWER = 'Waiting for your answer';
-export const JobTokenClaims = z.object({ jobId: Id, gameId: Id, familyId: Id, exp: z.number().int() }); // bearer "gmj1.<b64url json>.<b64url hmac>"
+export const JobTokenClaims = z.object({ jobId: Id, gameId: Id, exp: z.number().int() }); // bearer "gmj1.<b64url json>.<b64url hmac>"
 
 export type JobKind = z.infer<typeof JobKind>;
 export type JobState = z.infer<typeof JobState>;

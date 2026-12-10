@@ -1,9 +1,9 @@
 # `@ogm/api`
 
-The platform API: Hono on `127.0.0.1:$OGM_API_PORT`, the only process that opens the SQLite database
+The platform API: Hono on private `127.0.0.1:$OGM_API_PORT` and public-ingress `127.0.0.1:$OGM_PUBLIC_API_PORT`, the only process that opens the SQLite database
 (`$OGM_DATA_DIR/ogm.sqlite3`). Boot runs the `@ogm/db` migrations, then mounts every context.
 
-Env (through `@ogm/config`): `OGM_API_PORT`, `OGM_ANALYTICS_RETENTION_DAYS` (default `90`), `OGM_DATA_DIR`,
+Env (through `@ogm/config`): `OGM_API_PORT`, `OGM_PUBLIC_API_PORT`, `OGM_ANALYTICS_RETENTION_DAYS` (default `90`), `OGM_DATA_DIR`,
 `OGM_GAMES_ROOT` (optional; defaults to the `games` directory beside `OGM_DATA_DIR`),
 `OGM_GAMES_ORIGIN`, `OGM_INTERNAL_TOKEN`, `OGM_JOB_TOKEN_SECRET`, `OGM_BLOB_ROOT`, `OGM_BLOB_SIGNING_KEY`,
 `OGM_PUBLIC_ORIGIN`; the auth
@@ -18,6 +18,15 @@ nothing and an empty table admits nobody (one `auth-allow-list-empty` warning at
 `OGM_MAINTAINER_EMAILS` also stays a break-glass platform role read from the environment on every boot.
 Roles reach the API as `capability` (a `player` cannot create or edit) and `platformRole` (`admin` manages users),
 never as hidden buttons.
+Agent-facing routes require a creator session authenticated by passkey or magic link within the past 24 hours.
+Commands and the Executor thread also require the configured instance owner. Players can still play and submit reports.
+The public listener rejects internal paths; only the private listener serves them. See `docs/ops/ingress.md` for rollout order.
+Temporary game-scope tickets reserve their full hard cap against the creator and family before dispatch. The reservation
+stays charged for each day the worker may run, including its confirmed stop day; cleanup retains it if cancellation
+cannot be confirmed. This is conservative when exact draft usage is unavailable.
+The API schedules checks of active draft usage every 10 seconds (up to 16 at once) and requests cancellation if coverage is incomplete or unavailable.
+Aiur can continue a running worker while usage is unavailable, so spending can exceed the reservation during detection,
+cancellation, or an API outage; daemon-side fail-closed enforcement is needed to close that gap.
 The API also reads `OGM_COMMIT_INTERNAL_URL`, `OGM_COMMIT_SERVICE_TOKEN`, `OGM_GAME_TEMPLATE_REF` (defaults to
 `game-2d@1`), `OGM_INSTANCE_REPO` (`owner/repository` of the one repository every game's folder lives in),
 `OGM_VAPID_KEY_FILE`, `OGM_VAPID_SUBJECT`, `OGM_BUILDER_WORKSPACES_ROOT` (optional), and
@@ -59,7 +68,7 @@ workspaces and lines naming another job are rejected.
 of an open scope session. Set `Content-Type` to an `image/*` media type; do not send multipart data. The compressed
 request body is limited to 10 MiB and uploads are limited to 10 per session and creator per minute. The API applies
 the source orientation, re-encodes the pixels as WebP without source metadata, appends a creator image message to the
-session's existing build-chat stream, mirrors a time-limited signed image reference to the scope worker, and returns:
+session's existing build-chat stream, mirrors the image as an authenticated attachment to the scope worker, and returns:
 
 ```json
 { "imageId": "m_…" }
@@ -85,7 +94,7 @@ returns `422 attachment_not_found` and stores nothing.
 The worker gets each file three ways: the job bundle lists it (`attachments[]`) and the after_create hook downloads it
 from `/internal/jobs/by-ticket/:ticket/attachments/:id` into `.gm/inbox/attachments/`; a message posted after the
 workspace is pinned copies its files there directly; and the aiur message inlines text files that fit within its
-8,000 characters and names every file by that path (images also carry a signed URL).
+8,000 characters and sends images as authenticated message attachments. It names workspace paths when available.
 
 Tier-3 game assets (agent-made or edited) live in the blob store, not the game repo. A game daemon puts and gets them
 by sha256 at `PUT|GET /blobs/daemon/sha256/:hex` with its hook secret as the bearer (`gm assets register`
@@ -101,6 +110,10 @@ Creator Commands use the same workspace pin. The API polls each active job's aiu
 pnpm --filter @ogm/api build && pnpm --filter @ogm/api start   # or: pnpm --filter @ogm/api dev
 curl -s http://127.0.0.1:$OGM_API_PORT/healthz
 ```
+
+After the draft-budget migration, agent routes return `503 legacy_draft_cleanup_pending` while the API stops
+ticket-backed drafts created before reservations existed. Cleanup retries until cancellation is confirmed; ordinary
+play remains available. Check `draft-scope-cleanup-failed` logs and restore access to the affected daemon if it persists.
 
 ## Adding a context
 

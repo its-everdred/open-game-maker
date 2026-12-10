@@ -18,15 +18,27 @@ import {
 import {
   HEALTH_DEVICES,
   HEALTH_ROLES,
+  drainHealthResponseReadings,
   expectedHealthHttpError,
+  healthCaptureFrame,
   healthFrameReady,
+  healthMenuError,
   healthAssetFailure,
   healthResource,
+  healthRequestFailure,
   healthRoleMatches,
+  healthFrameBuildMatches,
+  recordCaptureInterval,
+  capturesStarved,
   redactHealthText,
+  type CaptureInterval,
 } from '../../qa-health-check.js';
 import { readEnvFile } from '../publish/index.js';
 import { tapGameStep } from '../../qa-tap-path.js';
+import { healthChromiumDns } from '../../qa-health-dns.js';
+import { measureBlankFrameRate, measureRenderedFrameRate } from '../../qa-frame-control.js';
+import { samplePlayFrames } from '../../qa-play-frame-rate.js';
+import { measureScopedConcurrentFrames, sampleCanvasFrames } from '../../qa-concurrent-frame-control.js';
 
 const USER_AGENTS = {
   iphone:
@@ -54,7 +66,8 @@ async function bounded<T>(promise: Promise<T>, milliseconds: number, stage: stri
 export const command: GmCommand = {
   name: 'qa health-check',
   summary: 'open a published game from its real signed-in tile on a mobile browser',
-  usage: '<game id> <build id> --role <owner|player|family> --device <iphone|android> --out <dir> [--expect-build]',
+  usage:
+    '<game id> <build id> --role <owner|player|maker|admin> --device <iphone|android> --out <dir> [--expect-build]',
   flags: {
     role: { type: 'string', help: 'role session to use' },
     device: { type: 'string', help: 'iphone WebKit or android Chromium' },
@@ -82,12 +95,42 @@ export const command: GmCommand = {
     const consoleLog: string[] = [];
     const network: string[] = [];
     const httpErrors: string[] = [];
-    const httpResponses: { url: string; method: string; status: number }[] = [];
+    const httpResponses: { url: string; method: string; status: number; errorCode?: string }[] = [];
+    const responseReadings: Promise<void>[] = [];
+    const markResponseOverflow = () => {
+      if (!failures.includes('health response collection exceeded limit'))
+        failures.push('health response collection exceeded limit');
+    };
+    const drainResponses = async () => {
+      if (!(await drainHealthResponseReadings(responseReadings))) markResponseOverflow();
+    };
     let resourceConsoleErrors = 0;
     let trace: PlayTraceEntry[] = [];
     let observedBuild: string | undefined;
+    let observedBuildMatches: boolean | undefined;
     let actualRole: string | undefined;
     let sessionUserHash: string | undefined;
+    let missingQaInvite = false;
+    let hostInconclusive = false;
+    const emulatedDeviceScaleFactor = device === 'iphone' ? 1 : 2.75;
+    const frameControl: { blank?: number; rendered?: number; postBlank?: number; postRendered?: number } = {};
+    let concurrentFrames: Awaited<ReturnType<typeof measureScopedConcurrentFrames>> | undefined;
+    let concurrentProbe: Promise<NonNullable<typeof concurrentFrames>> | undefined;
+    let sampleGameFrames: (() => Promise<number>) | undefined;
+    let gameTapTimedOut = false;
+    let gameFrames: number | undefined;
+    let gameFrameSample: 'timeout' | 'other' | undefined;
+    const captureIntervals: CaptureInterval[] = [];
+    let frameReadiness:
+      | {
+          iframeVisible: boolean | null;
+          canvasCount?: number;
+          loadingVisible?: boolean | null;
+          spreads?: (number | null)[];
+          captureErrors?: ('timeout' | 'other' | null)[];
+        }
+      | undefined;
+    let gamesHostMapping: { hostname: string; address: string } | undefined;
     const envDir = ctx.env?.OGM_ENV_DIR || join(ctx.home ?? homedir(), '.config', 'ogm', 'env');
     const api = readEnvFile(join(envDir, 'api.env'));
     const perGame = join(envDir, `qa-health-${role}-${gameId}.env`);
@@ -114,6 +157,7 @@ export const command: GmCommand = {
             gameId,
             api.OGM_ARTIFACT_RELEASE_GATE === 'true' || api.OGM_ARTIFACT_RELEASE_GATE === '1',
             actualRole,
+            response.errorCode,
           )
         ) {
           const failure =
@@ -123,31 +167,43 @@ export const command: GmCommand = {
         }
       }
       const safeFailures = failures.map(safeText);
+      const inconclusive =
+        hostInconclusive &&
+        failures.every((failure) =>
+          /^(?:inconclusive: host frame control failed or fell below 20 fps|inconclusive: host frame starvation \(game \d+ frames in 3 s\)|inconclusive: host capture starvation \(\d+ canvas captures timed out\)|game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?|browser (?:context )?did not close)$/u.test(
+            failure,
+          ),
+        );
       const safeConsole = consoleLog.map(safeText);
       const safeNetwork = network.map(safeText);
       const safeHttpErrors = httpErrors.map(safeText);
       const safeTrace = trace.map((entry) => ({ ...entry, t: safeText(entry.t) }));
       writeFileSync(
         join(out, 'health-check.json'),
-        `${JSON.stringify({ gameId, buildId, observedBuild, role, actualRole, sessionUserHash, device, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
+        `${JSON.stringify({ gameId, buildId, observedBuild, observedBuildMatches, role, actualRole, sessionUserHash, missingQaInvite, device, emulatedDeviceScaleFactor, gamesHostMapping, frameControl, gameFrames, gameFrameSample, frameReadiness, concurrentFrames, captureIntervals, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
       );
       if (ctx.json)
         printJson(ctx, {
-          verdict: failures.length ? 'fail' : 'pass',
+          verdict: inconclusive ? 'inconclusive' : failures.length ? 'fail' : 'pass',
           out,
           gameId,
           buildId,
           observedBuild,
+          observedBuildMatches,
           role,
           actualRole,
+          missingQaInvite,
           device,
+          emulatedDeviceScaleFactor,
           failures: safeFailures,
         });
       else {
         for (const failure of safeFailures) ctx.out(`fail: ${failure}`);
-        ctx.out(`${failures.length ? 'fail' : 'pass'}: health check ${role}/${device}; evidence in ${out}`);
+        ctx.out(
+          `${inconclusive ? 'inconclusive' : failures.length ? 'fail' : 'pass'}: health check ${role}/${device}; evidence in ${out}`,
+        );
       }
-      return failures.length ? EXIT.failed : EXIT.ok;
+      return inconclusive ? EXIT.host : failures.length ? EXIT.failed : EXIT.ok;
     };
     if (
       !app ||
@@ -183,17 +239,40 @@ export const command: GmCommand = {
       const slot = await verify.acquireSlot({ runtimeDir: ctx.config.runtimeDir, waitMs: 90_000 });
       let browser: Awaited<ReturnType<typeof verify.launch>> | undefined;
       try {
-        const launch = device === 'iphone' ? verify.launchWebkit() : verify.launch(ctx.config.verifySoftwareGl);
+        let dns: Awaited<ReturnType<typeof healthChromiumDns>> | undefined;
+        if (device === 'android') {
+          try {
+            dns = await bounded(healthChromiumDns(games), 15_000, 'public DNS');
+          } catch {
+            throw new Error('public games host DNS unavailable');
+          }
+        }
+        gamesHostMapping = dns?.mapping;
+        const launch =
+          device === 'iphone'
+            ? verify.launchWebkit()
+            : verify.launch(ctx.config.verifySoftwareGl, false, true, dns?.args);
         try {
           browser = await bounded(launch, 30_000, 'browser launch');
         } catch (error) {
           void launch.then((late) => late.close()).catch(() => undefined);
           throw error;
         }
+        try {
+          const viewport = { width: 390, height: 844 };
+          frameControl.blank = await measureBlankFrameRate(browser, viewport);
+          frameControl.rendered = await measureRenderedFrameRate(browser, viewport);
+          if (![frameControl.blank, frameControl.rendered].every((fps) => Number.isFinite(fps) && fps >= 20))
+            throw new Error('host frame starvation');
+        } catch {
+          hostInconclusive = true;
+          throw new Error('inconclusive: host frame control failed or fell below 20 fps');
+        }
         const context = await bounded(
           browser.newContext({
             viewport: { width: 390, height: 844 },
-            deviceScaleFactor: device === 'iphone' ? 3 : 2.75,
+            // Keep the CSS viewport while avoiding software WebKit's DPR 3 compositing starvation.
+            deviceScaleFactor: emulatedDeviceScaleFactor,
             isMobile: true,
             hasTouch: true,
             userAgent: USER_AGENTS[device],
@@ -265,14 +344,49 @@ export const command: GmCommand = {
         page.on('response', (response) => {
           const status = response.status();
           if (status >= 400) {
+            if (httpResponses.length >= 2000) {
+              markResponseOverflow();
+              return;
+            }
             const detail = `HTTP ${status} ${healthResource(response.url())}`;
             httpErrors.push(detail);
-            httpResponses.push({ url: response.url(), method: response.request().method(), status });
+            const recorded: (typeof httpResponses)[number] = {
+              url: response.url(),
+              method: response.request().method(),
+              status,
+            };
+            httpResponses.push(recorded);
+            const deniedUrl = new URL(recorded.url);
+            if (
+              (role === 'maker' || role === 'admin') &&
+              recorded.method === 'GET' &&
+              status === 401 &&
+              deniedUrl.origin === app &&
+              [
+                '/api/v1/me/core-commands',
+                '/api/v1/me/executor/thread',
+                '/api/v1/jobs',
+                '/api/v1/energy',
+                `/api/v1/games/${gameId}/commands`,
+              ].includes(deniedUrl.pathname)
+            ) {
+              responseReadings.push(
+                bounded(response.json(), 2_000, 'denial body')
+                  .then((body: unknown) => {
+                    const code = (body as { error?: unknown } | null)?.error;
+                    if (code === 'fresh_sign_in_required') recorded.errorCode = code;
+                  })
+                  .catch(() => undefined),
+              );
+            }
           }
           if (network.length < 2000) network.push(`HTTP ${response.status()} ${healthResource(response.url())}`);
         });
         page.on('requestfailed', (request) => {
-          if (network.length < 2000) network.push(`request failed ${healthResource(request.url())}`);
+          if (network.length < 2000)
+            network.push(
+              `request failed (${healthRequestFailure(request.failure()?.errorText)}) ${healthResource(request.url())}`,
+            );
         });
         try {
           await page.goto(`${app}/all`, { timeout: 60_000 });
@@ -284,10 +398,27 @@ export const command: GmCommand = {
                 signal: AbortSignal.timeout(15000),
               }),
             ]);
+            if (me.ok && (game.status === 403 || game.status === 404)) {
+              const account = await me.json();
+              const denial = await game.json().catch(() => null);
+              return { me: account, denial: denial?.error };
+            }
             if (!me.ok || !game.ok) return null;
             return { me: await me.json(), game: await game.json() };
           }, gameId);
-          if (!identity || !healthRoleMatches(role, identity.me, identity.game))
+          if (
+            identity &&
+            'denial' in identity &&
+            ['game_not_found', 'coming_soon', 'private_game'].includes(identity.denial) &&
+            identity.me?.user?.id &&
+            identity.me.platformRole === 'none' &&
+            ((role === 'player' && identity.me.capability === 'player') ||
+              (role === 'maker' && identity.me.capability === 'creator'))
+          ) {
+            missingQaInvite = true;
+            sessionUserHash = createHash('sha256').update(identity.me.user.id).digest('hex');
+          }
+          if (!identity || !('game' in identity) || !healthRoleMatches(role, identity.me, identity.game))
             throw new Error(`session is not the requested ${role} for this game`);
           actualRole = identity.me.platformRole === 'qa' ? 'qa' : role;
           sessionUserHash = createHash('sha256').update(identity.me.user.id).digest('hex');
@@ -315,13 +446,43 @@ export const command: GmCommand = {
             if (state.bridge === 'error') throw new Error('bridge error');
             if (trace.some((entry) => entry.dir === 'in' && (entry.t === 'load.done' || entry.t === 'load.frame'))) {
               const iframe = page.locator('.game-frame iframe');
-              if (await iframe.isVisible().catch(() => false)) {
+              const iframeVisible = await iframe.isVisible().catch(() => null);
+              frameReadiness = { iframeVisible };
+              if (iframeVisible) {
                 const frame = await (await iframe.elementHandle())?.contentFrame();
+                observedBuildMatches = frame ? healthFrameBuildMatches(frame.url(), games, gameId, buildId) : undefined;
+                observedBuild = observedBuildMatches ? buildId : undefined;
+                if (frame) sampleGameFrames = () => frame.evaluate(samplePlayFrames);
                 const canvases = frame ? await frame.locator('canvas:visible').all() : [];
                 let painted = false;
+                const loadingVisible = await page
+                  .locator('.game-loading-layer')
+                  .isVisible()
+                  .catch(() => null);
+                frameReadiness.canvasCount = canvases.length;
+                frameReadiness.loadingVisible = loadingVisible;
+                frameReadiness.spreads = [];
+                frameReadiness.captureErrors = [];
                 for (const canvas of canvases.slice(0, 8)) {
-                  const image = await canvas.screenshot({ timeout: 5_000 }).catch(() => undefined);
-                  if (image && healthFrameReady(trace, await frameStddev(image), BLANK_STDDEV)) {
+                  const startedAtMs = Date.now();
+                  const { image, error } = await healthCaptureFrame(() => canvas.screenshot({ timeout: 5_000 }));
+                  recordCaptureInterval(captureIntervals, { startedAtMs, endedAtMs: Date.now(), error });
+                  frameReadiness.captureErrors.push(error);
+                  if (error === 'timeout' && !concurrentProbe) {
+                    concurrentProbe = measureScopedConcurrentFrames(
+                      verify,
+                      {
+                        runtimeDir: ctx.config.runtimeDir,
+                        device,
+                        software: ctx.config.verifySoftwareGl,
+                        dnsArgs: dns?.args,
+                      },
+                      () => canvas.evaluate(sampleCanvasFrames),
+                    );
+                  }
+                  const spread = image ? await frameStddev(image) : null;
+                  frameReadiness.spreads.push(spread);
+                  if (spread !== null && healthFrameReady(trace, spread, BLANK_STDDEV, loadingVisible !== false)) {
                     painted = true;
                     break;
                   }
@@ -343,19 +504,21 @@ export const command: GmCommand = {
           const iframe = page.locator('.game-frame iframe');
           await iframe.waitFor({ state: 'visible', timeout: 30_000 });
           const frame = await (await iframe.elementHandle())?.contentFrame();
-          const frameUrl = frame ? new URL(frame.url()) : undefined;
-          const parts = frameUrl?.pathname.split('/') ?? [];
-          if (
-            !frame ||
-            frameUrl?.origin !== new URL(games).origin ||
-            !['d', 'g'].includes(parts[1] ?? '') ||
-            parts[2] !== gameId ||
-            !parts[3]
-          )
+          observedBuildMatches = frame ? healthFrameBuildMatches(frame.url(), games, gameId, buildId) : undefined;
+          observedBuild = observedBuildMatches ? buildId : undefined;
+          if (!frame || observedBuildMatches === undefined)
             throw new Error('game frame did not load a build from the games host');
-          observedBuild = parts[3];
-          if (flags['expect-build'] && observedBuild !== buildId)
+          if (flags['expect-build'] && !observedBuildMatches)
             throw new Error('the tile opened a different build than the one published');
+          sampleGameFrames = () => frame.evaluate(samplePlayFrames);
+          const menu = page.getByRole('button', { name: 'Menu', exact: true });
+          if (!(await menu.isVisible())) throw new Error('the host menu button is missing');
+          try {
+            await menu.tap({ trial: true, timeout: 5_000 });
+          } catch (error) {
+            throw healthMenuError(error, failures.includes('health check exceeded its browser deadline'));
+          }
+          await page.screenshot({ path: join(out, 'menu.png'), scale: 'css', timeout: 5_000 });
           const manifest = (await frame.evaluate(async () => {
             const response = await fetch(new URL('manifest.json', location.href), {
               signal: AbortSignal.timeout(15000),
@@ -366,7 +529,10 @@ export const command: GmCommand = {
           if (!hasTapPath(manifest)) throw new Error('manifest names no play tap path');
           const tapPath = firstTapPath(manifest);
           for (const text of tapPath) {
-            await tapGameStep(page.frameLocator('.game-frame iframe'), text, 30_000);
+            await tapGameStep(page, page.frameLocator('.game-frame iframe'), text, 30_000).catch((error: unknown) => {
+              gameTapTimedOut = error instanceof Error && error.message.startsWith('locator.tap: Timeout');
+              throw error;
+            });
             await page.waitForTimeout(1200);
             if (
               await page
@@ -377,8 +543,10 @@ export const command: GmCommand = {
               throw new Error('the shell shows Try again');
           }
           const stick = page.locator('[data-stick="move"]').first();
-          const stickBox = await stick.boundingBox().catch(() => null);
-          if (expectsHostStick(manifest) && !stickBox) throw new Error('the required mobile move stick is missing');
+          const requiresStick = expectsHostStick(manifest);
+          const stickBox =
+            requiresStick || (await stick.isVisible()) ? await stick.boundingBox().catch(() => null) : null;
+          if (requiresStick && !stickBox) throw new Error('the required mobile move stick is missing');
           const revision = () =>
             frame.evaluate(
               () => (window as unknown as { __ogmHealth?: { inputRevision?: unknown } }).__ogmHealth?.inputRevision,
@@ -401,9 +569,9 @@ export const command: GmCommand = {
             (!Number.isSafeInteger(afterRevision) || (afterRevision as number) <= (beforeRevision as number))
           )
             throw new Error('game did not acknowledge an input-driven state change');
-          await page.getByRole('button', { name: 'Menu', exact: true }).tap({ timeout: 30_000 });
+          await menu.tap({ timeout: 30_000 });
           await page
-            .getByRole('dialog', { name: /^(Paused|Game menu)$/u })
+            .getByRole('dialog', { name: /^(Paused|Game menu|Menu)$/u })
             .waitFor({ state: 'visible', timeout: 15_000 });
           const finalBridge = await page.evaluate(
             () =>
@@ -421,14 +589,68 @@ export const command: GmCommand = {
           failures.push(clean(error instanceof Error ? error.message.split('\n')[0]! : String(error)));
         } finally {
           clearTimeout(deadline);
+          if (concurrentProbe) concurrentFrames = await concurrentProbe;
+          await drainResponses();
           if (resourceConsoleErrors > httpErrors.length)
             failures.push('an HTTP resource error had no attributable response');
+          if (
+            failures.length > 0 &&
+            failures.every((failure) =>
+              /^(?:game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?)$/u.test(failure),
+            ) &&
+            httpResponses.every((response) =>
+              expectedHealthHttpError(
+                role,
+                response.method,
+                response.url,
+                app,
+                response.status,
+                gameId,
+                api.OGM_ARTIFACT_RELEASE_GATE === 'true' || api.OGM_ARTIFACT_RELEASE_GATE === '1',
+                actualRole,
+                response.errorCode,
+              ),
+            )
+          ) {
+            try {
+              const viewport = { width: 390, height: 844 };
+              frameControl.postBlank = await measureBlankFrameRate(browser, viewport);
+              frameControl.postRendered = await measureRenderedFrameRate(browser, viewport);
+              if (
+                ![frameControl.postBlank, frameControl.postRendered].every((fps) => Number.isFinite(fps) && fps >= 20)
+              )
+                hostInconclusive = true;
+            } catch {
+              hostInconclusive = true;
+            }
+            if (hostInconclusive) {
+              failures.push('inconclusive: host frame control failed or fell below 20 fps');
+            } else if (sampleGameFrames && (gameTapTimedOut || capturesStarved(failures, captureIntervals))) {
+              // Game taps wait for animation frames in the game; a starved game frame with healthy controls is the host's.
+              gameFrames = await bounded(sampleGameFrames(), 8_000, 'game frame sample').catch((error: unknown) => {
+                gameFrameSample = error instanceof Error && error.message.endsWith(' timed out') ? 'timeout' : 'other';
+                return undefined;
+              });
+              if (gameFrames !== undefined && gameFrames < 10) {
+                hostInconclusive = true;
+                failures.push(`inconclusive: host frame starvation (game ${gameFrames} frames in 3 s)`);
+              } else if (gameFrames !== undefined && capturesStarved(failures, captureIntervals)) {
+                // Blobs on Android drew 76 game frames in 3 s while all 11 canvas captures timed out (#2260).
+                hostInconclusive = true;
+                failures.push(
+                  `inconclusive: host capture starvation (${captureIntervals.length} canvas captures timed out)`,
+                );
+              }
+            }
+          }
           await page.screenshot({ path: join(out, 'end.png'), scale: 'css', timeout: 5_000 }).catch(() => undefined);
+          await drainResponses();
           await bounded(context.close(), 5_000, 'browser context close').catch(() => {
             failures.push('browser context did not close');
           });
         }
       } finally {
+        if (browser && (await verify.pageExceededMemory(browser))) failures.push('page exceeded 4 GB');
         if (browser)
           await bounded(browser.close(), 5_000, 'browser close').catch(() => {
             failures.push('browser did not close');
@@ -438,6 +660,8 @@ export const command: GmCommand = {
     } catch (error) {
       failures.push(error instanceof Error ? error.message.split('\n')[0]! : 'health check failed');
     }
+    // Responses can arrive while the final screenshot and context shutdown are in progress.
+    await drainResponses();
     return finish();
   },
 };

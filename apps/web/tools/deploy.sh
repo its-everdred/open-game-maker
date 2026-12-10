@@ -155,9 +155,9 @@ else
     exit 1
   fi
 fi
-# VITE_APP_VERSION tags every telemetry event with the commit that is live (#1318).
+# The short version tags telemetry; API calls identify the same build with the full marker SHA.
 if timed web-build env VITE_GAMES_ORIGIN="$GAMES_ORIGIN" VITE_INSTANCE_LOGO_URL="$INSTANCE_LOGO_URL" \
-  VITE_APP_VERSION="$BUILD_GIT_SHORT" \
+  VITE_APP_VERSION="$BUILD_GIT_SHORT" VITE_WEB_BUILD_SHA="$BUILD_GIT_SHA" \
   pnpm --dir "$ROOT/apps/web" exec vite build; then
   record_check web-build passed
 else
@@ -183,8 +183,9 @@ record_check 'source integrity' passed
 
 STAGE_STARTED="$(date +%s)"
 cp -R "$ROOT/apps/web/dist/." "$DEPLOY_DIR/"
+write_build_marker "$DEPLOY_DIR" "$BUILD_GIT_SHA"
 node "$ROOT/apps/web/tools/stage-prototype.mjs" \
-  "$ROOT/prototypes/studio-v0" "$ROOT/prototypes/ui-v0/site" "$DEPLOY_DIR/proto" "${ASSET_FILTER_ARGS[@]}"
+  "$ROOT/prototypes/studio-v0" "$ROOT/apps/web/public" "$DEPLOY_DIR/proto" "${ASSET_FILTER_ARGS[@]}"
 # Keep the checked-in showcase images when the archived prototype build lacks
 # its separately captured Goblin Cellar stills.
 cp -R "$ROOT/apps/web/public/proto/art/." "$DEPLOY_DIR/proto/art/"
@@ -304,14 +305,33 @@ fi
 if timed frame-check env OGM_QA_ATTENTION= "$ROOT/ops/bin/ogm-qa-game-play" --frames-only --repo "$ROOT"; then
   record_check frame-check passed
 else
-  record_check frame-check failed
-  report_attention 'the frame check on the app domains failed (see the deploy log)'
+  frame_rc=$?
+  if ((frame_rc == 75)); then
+    record_check frame-check-host-incomplete failed
+    report_attention 'the frame check was inconclusive because of a check/host problem (see the deploy log)'
+  else
+    record_check frame-check failed
+    report_attention 'the frame check on the app domains failed (see the deploy log)'
+  fi
 fi
 # Run the real role/device matrix after the uploaded app is live.
 if timed game-health "$ROOT/ops/bin/ogm-qa-game-health" --repo "$ROOT"; then
   record_check game-health passed
 else
+  health_rc=$?
   record_check game-health failed
-  report_attention 'P0 game health check failed after web deploy (see the deploy log and game-health evidence)'
+  if ((health_rc == 1)); then
+    report_attention 'P0 game health check failed after web deploy (see the deploy log and game-health evidence)'
+  else
+    report_attention 'Game health check incomplete after web deploy (see the deploy log and game-health evidence)'
+  fi
+fi
+# The review hook can run before this upload. Queue again after the web payload is live so
+# the audit observes the deployed build; the worker records its actual web and API identities.
+if "$ROOT/ops/bin/ogm-qa-catalogue-queue" --repo "$ROOT" --sha "$BUILD_GIT_SHA" --event web; then
+  record_check catalogue-queued passed
+else
+  record_check catalogue-queued failed
+  report_attention 'Catalogue audit could not be queued after web deploy (see the deploy log)'
 fi
 total done

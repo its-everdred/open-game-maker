@@ -120,6 +120,26 @@ describe('voice inside a decision', () => {
     expect(onLive).toHaveBeenLastCalledWith(false);
   });
 
+  // The setting is gone, but someone who had turned live talk off must not find the microphone opening by itself.
+  it('does not start on its own after live talk was turned off', async () => {
+    localStorage.setItem('ogm.voice-preferences', JSON.stringify({ talkLive: false }));
+    const createVoiceClient = vi.fn(() => fakeClient().client);
+    render(
+      <DecisionVoice
+        target={{ kind: 'questions', game_id: 'g_1', creator_id: 'u_1' }}
+        autoStart
+        onLive={vi.fn()}
+        onSpeaking={vi.fn()}
+        onHeard={vi.fn()}
+        probe={available}
+        createVoiceClient={createVoiceClient}
+      />,
+    );
+    await screen.findByRole('button', { name: 'Start quick voice chat' });
+    expect(createVoiceClient).not.toHaveBeenCalled();
+    localStorage.clear();
+  });
+
   // Kevin (#612): opening a quick question session starts the two-way chat; ending it does not start another.
   it('starts a question session on its own once, and ends it on a press', async () => {
     const { client } = fakeClient();

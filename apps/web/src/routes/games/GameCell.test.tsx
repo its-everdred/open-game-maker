@@ -17,7 +17,7 @@ it('keeps the settled spotlight size when a render occurs during expansion', () 
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(800);
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 200, height: 150 } as DOMRect);
-  const game = { id: 'g', title: 'Game', createdAt: '', ownerId: '', familyId: '', repo: null } as GameSummary;
+  const game = { id: 'g', title: 'Game', createdAt: '', ownerId: '', repo: null } as GameSummary;
   const tile = (
     <button>
       <span data-cover-slot />

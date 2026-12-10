@@ -1,0 +1,117 @@
+.activity-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 14px;
+}
+.settings-glass-content:has(> .activity-content) {
+  display: flex;
+  max-width: 560px;
+}
+.activity-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--ogm-radius-lg);
+  background: var(--ogm-glass-fill);
+}
+.activity-card > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.activity-card > header img {
+  width: 64px;
+  height: 36px;
+  flex: none;
+  border-radius: var(--ogm-radius-xs);
+  object-fit: cover;
+}
+.activity-card h2 {
+  margin: 0;
+  font: var(--ogm-component-row-title-font);
+}
+.activity-card header small {
+  color: var(--ogm-ink-muted);
+  font: var(--ogm-component-row-detail-font);
+}
+.activity-card > summary {
+  min-height: 32px;
+  align-content: center;
+  cursor: pointer;
+  font: var(--ogm-component-row-title-font);
+}
+.activity-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.activity-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px 4px 10px;
+  border: 0;
+  border-radius: var(--ogm-radius-sm);
+  background: var(--ogm-ground-night);
+  color: inherit;
+  font: var(--ogm-component-menu-font);
+  text-align: left;
+  cursor: pointer;
+}
+.activity-row > span:first-child {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.activity-idle,
+.activity-error {
+  flex-direction: row;
+  align-items: center;
+  font: var(--ogm-component-row-title-font);
+}
+.activity-error {
+  border: 1px solid var(--ogm-role-danger);
+  background: color-mix(in srgb, var(--ogm-role-danger) 18%, transparent);
+}
+.activity-error > span:not(.icon) {
+  flex: 1;
+}
+.activity-artifacts {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+.activity-artifacts figure {
+  display: flex;
+  width: 112px;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+.activity-artifacts img,
+.activity-artifacts video {
+  width: 112px;
+  height: 64px;
+  border-radius: var(--ogm-radius-sm);
+  object-fit: cover;
+}
+.activity-artifacts figcaption {
+  overflow: hidden;
+  color: var(--ogm-ink-muted);
+  font: var(--ogm-component-meter-detail-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.activity-closed-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

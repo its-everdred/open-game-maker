@@ -9,15 +9,18 @@ import { cachePlanSchema } from '@ogm/contracts';
 
 import { gameHeaders, healthHeaders } from './headers.js';
 import { FRAME_OBSERVER, FRAME_OBSERVER_FILE, observeFrameHtml } from './frame-observer.js';
-import { BadBlobName, BadId, blobPath, buildDir, isComplete, resolveFile } from './layout.js';
+import { BadBlobName, BadId, blobPath, buildDir, isComplete, isServableId, resolveFile } from './layout.js';
 import { isCompressiblePath, mimeForPath } from './mime.js';
 import { liveAsset, liveEntry } from './live-route.js';
 import { bootstrapPreviewHtml, PREVIEW_BOOTSTRAP, PREVIEW_BOOTSTRAP_FILE } from './preview-bootstrap.js';
 import { artifactBlobIndex } from './blob-index.js';
+import { isVerifiedAsset } from './verified-asset.js';
 import { AUDIO_DIAG_HTML, AUDIO_DIAG_JS } from './audio-diag.js';
 import { AUDIO_OUTPUT, AUDIO_OUTPUT_FILE } from './audio-output.js';
+import { ENTRY_AUDIO, ENTRY_AUDIO_FILE } from './entry-audio.js';
 import { rewriteRootReferences } from './root-references.js';
 import { scanLegacyText } from './text-scan.js';
+import { authorizationResource, type AuthorizationDiagnostic } from './auth-diagnostics.js';
 
 export interface GamesHostOptions {
   appOrigin: string;
@@ -35,7 +38,10 @@ export interface GamesHostOptions {
     blob?: string;
     grant?: string;
     preview?: string;
-  }) => Promise<boolean>;
+  }) => Promise<boolean | { allowed: boolean; cacheable?: boolean }>;
+  onAuthorizationFailure?: (diagnostic: AuthorizationDiagnostic) => void;
+  /** How long an allowed check is reused for the same request (default 10 s). Denials and failures are never reused. */
+  authorizationReuseMs?: number;
   resolvePreview?: (gameId: string, accessId: string) => Promise<string | null>;
   /** Off only to switch the iPhone audio hand-off off without a deploy (audio-output.ts; OGM_GAMES_AUDIO_OUTPUT=false). */
   audioOutput?: boolean;
@@ -47,21 +53,92 @@ export function createApp(options: GamesHostOptions): Hono {
   const app = new Hono();
   const gameHeaderEntries = Object.entries(gameHeaders(options.appOrigin));
   const uptimeSec = options.uptimeSec ?? (() => process.uptime());
+  const reported = new WeakSet<Request>();
+  const fileChecks = new WeakSet<Request>();
+  const cacheableFiles = new WeakSet<Request>();
+  const immutableFiles = new WeakSet<Request>();
+  const reportFailure = (context: Context, diagnostic: AuthorizationDiagnostic) => {
+    reported.add(context.req.raw);
+    options.onAuthorizationFailure?.(diagnostic);
+  };
   /* A game boot fetches hundreds of files through one draft grant at once; each used to make its own API call, and on a
-   * loaded host most timed out and 404ed (Blobs: 264 of 329 blobs, 2026-11-29). Identical checks in flight share one call;
-   * a check that settles is never reused, so every later request is checked again. */
-  const inFlight = new Map<string, Promise<boolean>>();
+   * loaded host most timed out and 404ed (Blobs: 264 of 329 blobs, 2026-11-29). Identical checks in flight share one call.
+   * Sharing only in-flight calls still cost one API round trip per wave of files: at load ~70 each took ~4.5 s and some hit
+   * the 8 s timeout, so Blobs took over a minute to load and a 503 file could stall its boot (2026-12-03). An allowed
+   * result is therefore reused for a few seconds; a denial or failure is never reused, so revocation lags by at most that. */
+  const reuseMs = options.authorizationReuseMs ?? 10_000;
+  type Authorization = { allowed: boolean; cacheable?: boolean };
+  const inFlight = new Map<string, Promise<Authorization>>();
+  const allowedUntil = new Map<string, { until: number; result: Authorization }>();
   const authorize = options.authorize
-    ? (request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0]): Promise<boolean> => {
+    ? (request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0], fresh = false): Promise<Authorization> => {
         const key = JSON.stringify(request);
+        const until = allowedUntil.get(key);
+        if (until !== undefined && !fresh) {
+          if (until.until > Date.now()) return Promise.resolve(until.result);
+          allowedUntil.delete(key);
+        }
         const existing = inFlight.get(key);
         if (existing) return existing;
-        const check = options.authorize!(request).finally(() => inFlight.delete(key));
+        const check = options.authorize!(request)
+          .then((response) => {
+            const result = typeof response === 'boolean' ? { allowed: response } : response;
+            if (result.allowed && reuseMs > 0) allowedUntil.set(key, { until: Date.now() + reuseMs, result });
+            else if (!result.allowed) allowedUntil.delete(key);
+            return result;
+          })
+          .catch((error: unknown) => {
+            allowedUntil.delete(key);
+            throw error;
+          })
+          .finally(() => inFlight.delete(key));
         inFlight.set(key, check);
         return check;
       }
     : undefined;
+  const checkAuthorization = async (
+    context: Context,
+    request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0],
+    fresh = false,
+  ): Promise<'allowed' | 'denied' | 'unavailable'> => {
+    let outcome: AuthorizationDiagnostic['outcome'] = 'not_allowed';
+    try {
+      const result = await authorize?.(request, fresh);
+      if (result?.allowed) {
+        if (result.cacheable === true) cacheableFiles.add(context.req.raw);
+        return 'allowed';
+      }
+    } catch (error) {
+      outcome = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'unavailable';
+    }
+    reportFailure(context, {
+      ...(request.gameId ? { gameId: request.gameId } : {}),
+      ...(request.buildId ? { buildId: request.buildId } : {}),
+      resource: authorizationResource(new URL(context.req.url).pathname),
+      outcome,
+    });
+    return outcome === 'not_allowed' ? 'denied' : 'unavailable';
+  };
+  const authFailure = (context: Context, result: 'denied' | 'unavailable'): Response =>
+    result === 'denied'
+      ? context.text('Not Found', 404)
+      : context.text('Service Unavailable', 503, { 'Retry-After': '1' });
 
+  app.use('*', async (context, next) => {
+    await next();
+    if (context.res.status === 404 && !reported.has(context.req.raw)) {
+      const pathname = new URL(context.req.url).pathname;
+      const scopedBuild = /^\/(?:d|g)\//u.test(pathname);
+      const gameId = scopedBuild ? context.req.param('gameId') : undefined;
+      const buildId = scopedBuild ? context.req.param('buildId') : undefined;
+      reportFailure(context, {
+        ...(gameId && isServableId(gameId) ? { gameId } : {}),
+        ...(buildId && isServableId(buildId) ? { buildId } : {}),
+        resource: authorizationResource(pathname),
+        outcome: fileChecks.has(context.req.raw) ? 'file_miss' : 'not_found',
+      });
+    }
+  });
   const secureResponse: MiddlewareHandler = async (context, next) => {
     await next();
     for (const [name, value] of gameHeaderEntries) {
@@ -84,7 +161,9 @@ export function createApp(options: GamesHostOptions): Hono {
       if (scoped)
         context.res.headers.set('Content-Security-Policy', `${scoped}; sandbox allow-scripts allow-pointer-lock`);
     }
-    if (
+    if (context.res.status === 200 && cacheableFiles.has(context.req.raw) && immutableFiles.has(context.req.raw)) {
+      context.res.headers.set('Cache-Control', 'private, max-age=31536000, immutable');
+    } else if (
       context.res.status !== 200 ||
       /^(?:\/p\/|\/d\/|\/l\/|\/g\/|\/a\/|\/diag\/)/u.test(new URL(context.req.url).pathname)
     ) {
@@ -150,20 +229,51 @@ export function createApp(options: GamesHostOptions): Hono {
     }
 
     if (!(await isComplete(directory))) {
+      if (new URL(context.req.url).pathname.startsWith('/d/'))
+        reportFailure(context, {
+          gameId,
+          buildId,
+          resource: authorizationResource(new URL(context.req.url).pathname),
+          outcome: 'incomplete',
+        });
       return context.text('Not Found', 404);
     }
 
     const isDraft = new URL(context.req.url).pathname.startsWith('/d/');
     const grant = isDraft ? context.req.param('grant') : undefined;
-    if (isDraft && (!grant || !/^[A-Za-z0-9_-]{43,2048}$/u.test(grant))) return context.text('Not Found', 404);
-    if (
-      !new URL(context.req.url).pathname.startsWith('/p/') &&
-      (options.releaseGate || isDraft) &&
-      !(await authorize?.({ gameId, buildId, ...(grant ? { grant } : {}) }).catch(() => false))
-    ) {
+    if (isDraft && (!grant || !/^[A-Za-z0-9_-]{43,2048}$/u.test(grant))) {
+      reportFailure(context, {
+        gameId,
+        buildId,
+        resource: authorizationResource(new URL(context.req.url).pathname),
+        outcome: 'invalid_grant',
+      });
       return context.text('Not Found', 404);
     }
+    if (!new URL(context.req.url).pathname.startsWith('/p/') && (options.releaseGate || isDraft)) {
+      const rawPath = new URL(context.req.url).pathname
+        .split('/')
+        .slice(isDraft ? 5 : 4)
+        .join('/');
+      let path: string;
+      try {
+        path = decodeURIComponent(rawPath);
+      } catch {
+        return context.text('Not Found', 404);
+      }
+      const cacheCandidate =
+        isDraft &&
+        (/^a\/[0-9a-f]{64}\.[a-z0-9]{1,12}$/u.test(path) ||
+          /^assets\/[a-zA-Z0-9_-]+-[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9]+$/u.test(path));
+      const result = await checkAuthorization(
+        context,
+        { gameId, buildId, ...(grant ? { grant } : {}) },
+        cacheCandidate,
+      );
+      if (result !== 'allowed') return authFailure(context, result);
+    }
     const isPreview = new URL(context.req.url).pathname.startsWith('/p/');
+    fileChecks.add(context.req.raw);
     const draftIndex = !isPreview ? await artifactBlobIndex(directory, gameId, buildId) : undefined;
     const forkSource =
       draftIndex?.source && (draftIndex.source.gameId !== gameId || draftIndex.source.buildId !== buildId)
@@ -199,12 +309,22 @@ export function createApp(options: GamesHostOptions): Hono {
       return context.body(FRAME_OBSERVER, 200, { 'content-type': 'text/javascript; charset=utf-8' });
     if (urlPath === AUDIO_OUTPUT_FILE)
       return context.body(AUDIO_OUTPUT, 200, { 'content-type': 'text/javascript; charset=utf-8' });
+    if (urlPath === ENTRY_AUDIO_FILE)
+      return context.body(ENTRY_AUDIO, 200, { 'content-type': 'text/javascript; charset=utf-8' });
     if ((isPreview || isDraft) && urlPath === PREVIEW_BOOTSTRAP_FILE)
       return context.body(PREVIEW_BOOTSTRAP, 200, { 'content-type': 'text/javascript; charset=utf-8' });
     let file = await resolveFile(directory, urlPath);
-    if (isDraft && file === null && /^a\/[0-9a-f]{64}\.[a-z0-9]{1,12}$/u.test(urlPath)) {
+    if (isDraft && /^a\/[0-9a-f]{64}\.[a-z0-9]{1,12}$/u.test(urlPath)) {
       const name = urlPath.slice(2);
-      if (draftIndex?.names.has(name)) file = blobPath(options.root, name);
+      if (draftIndex?.names.has(name) || draftIndex?.privateNames.has(name)) {
+        const binary = !isCompressiblePath(name) && !name.endsWith('.svg');
+        if (file === null && draftIndex.names.has(name)) {
+          file = blobPath(options.root, name);
+        }
+        if (file && binary && cacheableFiles.has(context.req.raw) && (await isVerifiedAsset(file, name.slice(0, 64)))) {
+          immutableFiles.add(context.req.raw);
+        }
+      }
     }
     if (file === null) {
       return context.text('Not Found', 404);
@@ -214,12 +334,25 @@ export function createApp(options: GamesHostOptions): Hono {
     // directory. URL resolution must instead follow the requested build path.
     const decodedPath = decodeURIComponent(urlPath);
     const relativePath = !decodedPath || decodedPath.endsWith('/') ? `${decodedPath}index.html` : decodedPath;
+    const markHashedAsset = async () => {
+      const hash = draftIndex?.hashedAssets.get(relativePath);
+      if (!isDraft || !hash || !cacheableFiles.has(context.req.raw)) return;
+      // A precompressed sidecar is served independently and has not been checked against the plan.
+      const sidecar =
+        preferredEncoding(context.req.header('Accept-Encoding')) === 'br' && (await regularFileStat(`${file}.br`));
+      if (!sidecar && (await isVerifiedAsset(file!, hash))) immutableFiles.add(context.req.raw);
+    };
     const observeFrame = new URL(context.req.url).searchParams.get('frameObserver') === '2';
     if ((isPreview || observeFrame) && relativePath === 'index.html') {
       let html = await readFile(file, 'utf8').catch(() => null);
       if (html === null) return context.text('Not Found', 404);
       if (isPreview || isDraft) html = bootstrapPreviewHtml(html);
-      if (observeFrame) html = observeFrameHtml(html, options.audioOutput !== false);
+      if (observeFrame)
+        html = observeFrameHtml(
+          html,
+          options.audioOutput !== false,
+          new URL(context.req.url).searchParams.get('entryAudio') === 'hold',
+        );
       if (isDraft) html = scopeLegacyAssets(html, gameId, buildId, 'index.html', draftIndex?.source);
       else if (forkSource) html = scopeForkAssets(html, gameId, buildId, forkSource, false, true);
       context.header('content-type', 'text/html; charset=utf-8');
@@ -248,8 +381,10 @@ export function createApp(options: GamesHostOptions): Hono {
             : text;
       const scan = relativePath === 'index.html' ? undefined : await scanLegacyText(file, scope, roots, rewrite);
       if (scan?.status === 'missing') return context.text('Not Found', 404);
-      if (scan?.status === 'unchanged')
+      if (scan?.status === 'unchanged') {
+        await markHashedAsset();
         return serveFile(context, file, { ETag: `"${buildId}:${encodeURIComponent(relativePath)}"` });
+      }
       if (scan?.status === 'rewritten') return serveTransformed(context, scan.text, mimeForPath(file));
       let text = await readFile(file, 'utf8').catch(() => null);
       if (text === null) return context.text('Not Found', 404);
@@ -257,10 +392,12 @@ export function createApp(options: GamesHostOptions): Hono {
       if (relativePath === 'index.html' && isDraft) text = bootstrapPreviewHtml(text);
       text = rewrite(text);
       if (text === original) {
+        await markHashedAsset();
         return serveFile(context, file, { ETag: `"${buildId}:${encodeURIComponent(relativePath)}"` });
       }
       return serveTransformed(context, text, mimeForPath(file));
     }
+    await markHashedAsset();
     return serveFile(context, file, {
       ETag: `"${buildId}:${encodeURIComponent(relativePath)}"`,
     });
@@ -278,8 +415,11 @@ export function createApp(options: GamesHostOptions): Hono {
       throw error;
     }
 
-    if (options.releaseGate && !(await authorize?.({ blob: file }).catch(() => false)))
-      return context.text('Not Found', 404);
+    if (options.releaseGate) {
+      const result = await checkAuthorization(context, { blob: file });
+      if (result !== 'allowed') return authFailure(context, result);
+    }
+    fileChecks.add(context.req.raw);
     return serveFile(context, path, { ETag: `"${file.slice(0, 64)}"` });
   };
 
@@ -294,8 +434,10 @@ export function createApp(options: GamesHostOptions): Hono {
       }
       throw error;
     }
-    if (options.releaseGate && !(await authorize?.({ gameId, buildId }).catch(() => false)))
-      return context.text('Not Found', 404);
+    if (options.releaseGate) {
+      const result = await checkAuthorization(context, { gameId, buildId });
+      if (result !== 'allowed') return authFailure(context, result);
+    }
     return context.redirect(`/g/${gameId}/${buildId}/`, 308);
   });
   app.on(['GET', 'HEAD'], '/g/:gameId/:buildId/*', serveGame);

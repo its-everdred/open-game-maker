@@ -27,6 +27,7 @@ const scopeTarget = {
 
 function fixture() {
   const deps = worked();
+  deps.config.instanceOwnerId = ids.creator;
   deps.db
     .update(schema.jobs)
     .set({ aiurRepo: 'owner/game', aiurIssueNumber: 7 })
@@ -87,7 +88,6 @@ async function withChatCommand(deps: ReturnType<typeof fixture>) {
   const job = {
     jobId: ids.running,
     gameId: ids.game,
-    familyId: 'family',
     ownerId: ids.creator,
     kind: 'feature' as const,
     state: 'running' as const,
@@ -108,6 +108,13 @@ async function withChatCommand(deps: ReturnType<typeof fixture>) {
 }
 
 describe('answerVoiceCommand', () => {
+  it('rejects a creator who is not the instance owner', async () => {
+    const deps = fixture();
+    deps.config.instanceOwnerId = ids.other;
+    await expect(
+      answerVoiceCommand(deps, { target, command_id: 'decision-1', choice: 'ship', idempotency_key: 'not-owner' }),
+    ).resolves.toEqual({ status: 'failed' });
+  });
   it('rejects an old voice session after a creator is downgraded', async () => {
     const deps = fixture();
     deps.db

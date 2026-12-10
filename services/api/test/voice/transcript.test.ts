@@ -170,7 +170,6 @@ describe('POST /internal/voice/transcript', () => {
   it('routes pre-Finish draft dictation to its temporary chat without a game row', async () => {
     const { deps, request } = await setup();
     const draft = gameDrafts.create(deps.db, {
-      familyId: ids.family,
       creatorId: ids.creator,
       choices: {
         genre: 'platformer',
@@ -180,7 +179,6 @@ describe('POST /internal/voice/transcript', () => {
         players: 'single',
         pov: 'side-on',
       },
-      allowAiGeneratedAssets: true,
     });
     gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', 42);
     const target: VoiceTarget = {

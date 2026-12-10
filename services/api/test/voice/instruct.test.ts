@@ -8,6 +8,7 @@ import { createChatJobDirectory } from '../../src/build-chat/job-directory.js';
 import { writeLimits } from '../../src/energy/store.js';
 import { buildBriefing, clearVoiceWaitingOn, type VoiceTarget } from '../../src/voice/briefing-push.js';
 import { gameDrafts } from '../../src/new-game/drafts.js';
+import { allowJobCreate } from '../../src/jobs/rate-limit.js';
 import { ids, NOW } from '../budget/fixture.js';
 import { worked } from './access-fixture.js';
 import { makeApp } from '../helpers.js';
@@ -54,16 +55,20 @@ async function setup() {
 }
 
 describe('POST /internal/voice/instruct', () => {
-  it('refuses a voice instruction after family capability is downgraded', async () => {
-    const { deps, message, request } = await setup();
-    deps.db
-      .update(schema.familyMembers)
-      .set({ capability: 'player' })
-      .where(eq(schema.familyMembers.userId, ids.creator))
-      .run();
-    expect((await request(build, 'Make the door red')).status).toBe(403);
-    expect(message).not.toHaveBeenCalled();
-  });
+  it('applies the job creation rate limit to voice edit sessions', async () => {
+    const { deps, request } = await setup();
+    const before = deps.db.select().from(schema.jobs).all().length;
+    for (let i = 0; i < 10; i++) expect(allowJobCreate(deps, ids.creator)).toBe(true);
+    const target: VoiceTarget = {
+      kind: 'edit',
+      game_id: ids.game,
+      creator_id: ids.creator,
+      session_id: '29000000-0000-4000-8000-000000000003',
+    };
+    const response = await request(target, 'Add a bridge');
+    expect(await response.json()).toMatchObject({ status: 'needs_choice' });
+    expect(deps.db.select().from(schema.jobs).all()).toHaveLength(before);
+  }, 120_000);
   it('refuses a voice instruction after the account is demoted to Player', async () => {
     const { deps, message, request } = await setup();
     deps.db
@@ -86,16 +91,6 @@ describe('POST /internal/voice/instruct', () => {
   });
   it('allows an editor to instruct on the owner’s build, then rejects revoked access and demotion', async () => {
     const { deps, message, request } = await setup();
-    const otherFamily = 'f_18000000-0000-4000-8000-000000000099';
-    deps.db
-      .insert(schema.families)
-      .values({ id: otherFamily, name: 'Other', ownerUserId: ids.other, createdAt: NOW.toISOString() })
-      .run();
-    deps.db
-      .update(schema.familyMembers)
-      .set({ familyId: otherFamily })
-      .where(eq(schema.familyMembers.userId, ids.other))
-      .run();
     const target = { ...build, creator_id: ids.other } as VoiceTarget;
     deps.db
       .insert(schema.gameAccess)
@@ -141,6 +136,30 @@ describe('POST /internal/voice/instruct', () => {
     const response = await request(target, 'Make the door red');
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({ status: 'failed' });
+    expect(listSince(deps.sqlite, ids.running, 0)).toEqual([
+      expect.objectContaining({ text: 'Make the door red', mirrorState: 'pending' }),
+    ]);
+  });
+  // A bug report or edit waits in the queue before Aiur files its ticket. Its conversation now takes two-way voice as
+  // the job's edit (#2096); the instruction waits in the chat and goes to Aiur when the job is filed, so the creator must
+  // not hear that it failed.
+  it('reports an edit instruction for a job still waiting for its ticket as delivered', async () => {
+    const { deps, request } = await setup();
+    deps.db
+      .update(schema.jobs)
+      .set({ aiurRepo: null, aiurIssueNumber: null })
+      .where(eq(schema.jobs.id, ids.running))
+      .run();
+    const target: VoiceTarget = {
+      kind: 'edit',
+      game_id: ids.game,
+      creator_id: ids.creator,
+      session_id: '29000000-0000-4000-8000-000000000004',
+      job_id: ids.running,
+    };
+    const response = await request(target, 'Make the door red');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ status: 'delivered' });
     expect(listSince(deps.sqlite, ids.running, 0)).toEqual([
       expect.objectContaining({ text: 'Make the door red', mirrorState: 'pending' }),
     ]);
@@ -201,7 +220,6 @@ describe('POST /internal/voice/instruct', () => {
     deps.registry.coreAiurClient = client;
     deps.registry.aiurClientFor = async () => client;
     const draft = gameDrafts.create(deps.db, {
-      familyId: ids.family,
       creatorId: ids.creator,
       choices: {
         genre: 'Adventure',
@@ -211,9 +229,18 @@ describe('POST /internal/voice/instruct', () => {
         players: 'single',
         pov: 'iso',
       },
-      allowAiGeneratedAssets: true,
+
       at: new Date(NOW),
     });
+    deps.db
+      .insert(schema.draftBudget)
+      .values({
+        draftId: draft.id,
+        userId: ids.creator,
+        capMicroUsd: 1_000_000,
+        startedAt: NOW.toISOString(),
+      })
+      .run();
     gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', 42, NOW.toISOString());
     deps.db
       .insert(schema.gameDaemons)
@@ -257,10 +284,7 @@ describe('POST /internal/voice/instruct', () => {
 
   it('keeps a refused scope draft pending with the four next choices', async () => {
     const { deps, request } = await setup();
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.creator, dailyMicroUsd: 3_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.creator, dailyMicroUsd: 3_000_000 }).run();
 
     const response = await request(scope, 'Add lanterns', 'voice-over-budget');
 
@@ -274,7 +298,7 @@ describe('POST /internal/voice/instruct', () => {
 
   it('says which Energy window a refused draft does not fit and offers only what admission offered', async () => {
     const { deps, request } = await setup();
-    deps.db.insert(schema.allowances).values({ familyId: ids.family, userId: ids.creator, dailyMicroUsd: 1e9 }).run();
+    deps.db.insert(schema.allowances).values({ userId: ids.creator, dailyMicroUsd: 1e9 }).run();
     writeLimits(deps.db, { day: null, week: 3_000_000, month: null, voice: null, images: null }, NOW);
 
     const response = await request(scope, 'Add lanterns', 'voice-over-energy');

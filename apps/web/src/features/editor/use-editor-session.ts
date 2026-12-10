@@ -6,6 +6,7 @@ import {
   heartbeatLease,
   NO_BUILD_ID,
   postTransaction,
+  resetInstanceCount,
   releaseLease,
   type DesignSnapshot,
   type ScenerySource,
@@ -13,6 +14,7 @@ import {
 import type { GameFrameController } from './frame';
 import { LeaseController } from './lease';
 import { bootstrapScenery } from './scenery-bootstrap';
+import { editorSfx } from './sfx';
 import { createEditorSession, type EditorSessionState } from './session';
 import { connectTransactionStream } from './stream';
 import { toTransactionBody } from './transactions';
@@ -192,7 +194,9 @@ function createSession(
       postTransaction: (body) =>
         previewOnly ? Promise.resolve({ ok: true as const, rev: ++previewRev }) : postTransaction(gameId, branch, body),
       getSnapshot: () => getDesignSnapshot(gameId, branch),
+      resetInstances: previewOnly ? undefined : (body) => resetInstanceCount(gameId, branch, body),
     },
     applyDesign: (doc, patches, rev) => frameRef.current?.applyDesign(rev, doc, patches),
+    sound: editorSfx,
   });
 }

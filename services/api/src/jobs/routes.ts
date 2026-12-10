@@ -6,7 +6,7 @@ import { schema } from '@ogm/db';
 import { authorize } from '@ogm/policy';
 import { and, eq } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { getGameAccess, listGames as listVisibleGames } from '../games/games.js';
 import { authorizedGameById, isCurrentGameEditor } from '../games/authorize.js';
 import { isReviewAdmin } from '../games/review-admin.js';
@@ -20,6 +20,9 @@ import { createControlsRoutes, storedDaemonFor } from './controls.js';
 import { findJob, findJobRow, listJobs } from './repo.js';
 import { raiseCap } from './spend-cap.js';
 import { isTerminal } from './state.js';
+import { allowJobCreate } from './rate-limit.js';
+import { prepareOwnerCaptures } from '../reports/owner-captures.js';
+import { scheduleReportCaptures } from '../reports/capture-delivery.js';
 
 export const prefix = '/api/v1';
 
@@ -51,25 +54,32 @@ function requireEdit(c: Context<ApiBindings>, gameId: string) {
 const routes = new Hono<ApiBindings>()
   .post('/jobs', async (c) => {
     const principal = requirePrincipal(c, ['user']);
+    if (principal.capability !== 'creator') throw new HttpError(403, 'forbidden');
+    if (!allowJobCreate(c.get('deps'), principal.userId)) throw new HttpError(429, 'rate_limited');
     const body = await parseBody(c, CreateJobRequest);
     if (body.kind === 'scope') throw new HttpError(403, 'scope_job_not_allowed');
     const deps = c.get('deps');
     try {
-      return c.json(
-        await admit(
-          {
-            db: deps.db,
-            sqlite: deps.sqlite,
-            events: deps.events,
-            defaults: defaults(deps),
-            newGameDailyLimit: deps.config.testerNewGamesPerDay,
-            qaEnergyProbe: isEnergyProbe(c, principal.userId),
-          },
-          body,
-          actorFromPrincipal(principal),
-        ),
-        202,
+      const bindReportCaptures =
+        body.kind === 'feature' && body.branchId === 'main'
+          ? await prepareOwnerCaptures(deps, body.gameId, principal.userId, body.idempotencyKey)
+          : undefined;
+      const accepted = await admit(
+        {
+          db: deps.db,
+          sqlite: deps.sqlite,
+          events: deps.events,
+          defaults: defaults(deps),
+          newGameDailyLimit: deps.config.testerNewGamesPerDay,
+          qaEnergyProbe: isEnergyProbe(c, principal.userId),
+          recordTypedOpening: true,
+          ...(bindReportCaptures ? { bindReportCaptures: bindReportCaptures.bind } : {}),
+        },
+        body,
+        actorFromPrincipal(principal),
       );
+      if (bindReportCaptures) scheduleReportCaptures(deps, bindReportCaptures.reportId);
+      return c.json(accepted, 202);
     } catch (error) {
       if (error instanceof AdmissionRefused) return c.json(error.body, 402);
       throw error;
@@ -87,13 +97,12 @@ const routes = new Hono<ApiBindings>()
     const admin = isReviewAdmin(deps, principal);
     const games = admin
       ? deps.db.select().from(schema.games).all()
-      : listVisibleGames(deps.db, principal.familyId, principal.userId);
+      : listVisibleGames(deps.db, actorFromPrincipal(principal));
     const visibleGameIds = games
       .filter(
         (game) =>
           admin ||
           (authorize(actorFromPrincipal(principal), 'game.edit', {
-            familyId: game.familyId,
             ownerId: game.ownerId,
             visibility: game.visibility,
             releaseState: game.releaseState,
@@ -132,7 +141,7 @@ const routes = new Hono<ApiBindings>()
     const principal = requirePrincipal(c, ['user']);
     const deps = c.get('deps');
     const row = findJobRow(deps.db, c.req.param('id'));
-    requireAuthorization(authorize(actorFromPrincipal(principal), 'admin.budget.set', { familyId: row.familyId }));
+    requireAuthorization(authorize(actorFromPrincipal(principal), 'admin.budget.set', {}));
     if (row.aiurRepo === null) throw new HttpError(409, 'job_not_filed');
     const { amountMicroUsd } = await parseBody(c, raiseBody);
     const aiur = await deps.aiurClientForGame(row.gameId);

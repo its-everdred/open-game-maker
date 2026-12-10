@@ -1,4 +1,6 @@
-export type ApiInit = RequestInit & { json?: unknown };
+/// <reference types="vite/client" />
+
+export type ApiInit = RequestInit & { json?: unknown; reauthenticate?: boolean };
 
 export class ApiError extends Error {
   constructor(
@@ -22,8 +24,10 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
 
 export async function apiFetch(path: string, init: ApiInit = {}): Promise<Response> {
   requireApiPath(path);
-  const { json, ...requestInit } = init;
+  const { json, reauthenticate = false, ...requestInit } = init;
   const headers = new Headers(requestInit.headers);
+  const webBuild = import.meta.env.VITE_WEB_BUILD_SHA as string | undefined;
+  if (webBuild && /^[0-9a-f]{40}$/u.test(webBuild)) headers.set('x-ogm-web-build', webBuild);
   let body = requestInit.body;
   if (json !== undefined) {
     headers.set('content-type', 'application/json');
@@ -35,6 +39,22 @@ export async function apiFetch(path: string, init: ApiInit = {}): Promise<Respon
     credentials: 'include',
     headers,
   });
+  if (reauthenticate && response.status === 401 && typeof window !== 'undefined') {
+    const body: unknown = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    if (body && typeof body === 'object' && 'error' in body && body.error === 'fresh_sign_in_required') {
+      window.dispatchEvent(new Event('ogm:fresh-sign-in-required'));
+      const next = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      const params = new URLSearchParams({ next, reauth: '1' });
+      try {
+        window.location.assign(`/signin?${params}`);
+      } catch {
+        // Embedded shells can reject navigation; preserve the API error for the page fallback.
+      }
+    }
+  }
   const userId = response.headers.get('x-ogm-user-id');
   const capability = response.headers.get('x-ogm-capability');
   const platformRole = response.headers.get('x-ogm-platform-role');

@@ -1,3 +1,4 @@
+import { AdminError } from '../../routes/admin/AdminError';
 import { useState } from 'react';
 
 import type {
@@ -62,7 +63,7 @@ const day = (iso: string | null) =>
 export function EnergyAdmin() {
   const admin = useEnergyAdmin();
   if (admin.isPending) return <p className="admin-state">Loading…</p>;
-  if (admin.isError) return <p className="admin-state">Not allowed</p>;
+  if (admin.isError) return <AdminError errors={[admin.error]} />;
   return <EnergyDashboard view={admin.data} />;
 }
 

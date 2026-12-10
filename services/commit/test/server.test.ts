@@ -156,11 +156,12 @@ describe('commit HTTP service', () => {
     expect(execute).toHaveBeenCalledTimes(2);
   });
 
-  it('audits a failed operation before returning 502', async () => {
+  it('audits a failed operation, with what threw, before returning 502', async () => {
     const { app, append } = setup({ failure: new Error('upstream failed') });
     const response = await app.request('/internal/commit', releaseRequest(`Bearer ${serviceToken}`));
     expect(response.status).toBe(502);
+    // The response stays opaque to the caller; the audit is where an operator finds the cause (og#1641).
     await expect(response.json()).resolves.toEqual({ error: 'commit operation failed' });
-    expect(append).toHaveBeenCalledWith(expect.objectContaining({ result: 'error' }));
+    expect(append).toHaveBeenCalledWith(expect.objectContaining({ result: 'error', error: 'Error: upstream failed' }));
   });
 });

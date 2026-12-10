@@ -9,9 +9,15 @@
   --muted: var(--text-muted);
   --body: 'Nunito', system-ui, sans-serif;
   --display: 'Fredoka', sans-serif;
+  --allowlist-offset: calc(var(--safe-t) + 64px);
 }
 .allowlist-screen * {
   box-sizing: border-box;
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .allowlist-screen {
+    --allowlist-offset: calc(var(--safe-t) + 52px);
+  }
 }
 .allowlist-screen .gb {
   position: relative;
@@ -92,7 +98,7 @@
 }
 .allowlist-head {
   position: absolute;
-  top: 0;
+  top: var(--allowlist-offset);
   left: 0;
   right: 0;
   display: flex;
@@ -124,7 +130,7 @@
   position: absolute;
   left: 14px;
   right: 0;
-  top: 80px;
+  top: calc(var(--allowlist-offset) + 80px);
 }
 .allowlist-filters {
   display: flex;
@@ -151,7 +157,7 @@
   position: absolute;
   left: 14px;
   right: 14px;
-  top: 138px;
+  top: calc(var(--allowlist-offset) + 138px);
   bottom: 0;
   overflow: auto;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -160,7 +166,7 @@
   gap: 10px;
 }
 .allowlist-tiles.is-adding {
-  top: 212px;
+  top: calc(var(--allowlist-offset) + 212px);
 }
 .allowlist-add {
   position: absolute !important;

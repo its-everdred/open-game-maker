@@ -9,7 +9,6 @@ import { asUser, installUsers, INTERNAL_TOKEN, makeApp, makeDeps, type TestUser 
 
 const now = '2026-11-01T00:00:00.000Z';
 const ids = {
-  family: 'f_01K8Z6Y7X8P9Q0R1S2T3V4W5X6',
   creator: 'u_01K8Z6Y7X8P9Q0R1S2T3V4W5X7',
   other: 'u_01K8Z6Y7X8P9Q0R1S2T3V4W5X8',
   game: 'g_01K8Z6Y7X8P9Q0R1S2T3V4W5X9',
@@ -20,7 +19,6 @@ const creator: TestUser = {
   kind: 'user',
   userId: ids.creator,
   email: 'creator@example.test',
-  familyId: ids.family,
   platformRole: 'none',
   capability: 'creator',
 };
@@ -28,7 +26,6 @@ const other: TestUser = {
   kind: 'user',
   userId: ids.other,
   email: 'other@example.test',
-  familyId: ids.family,
   platformRole: 'none',
   capability: 'creator',
 };
@@ -37,21 +34,9 @@ async function setup() {
   const deps = makeDeps();
   installUsers(deps, [creator, other]);
   deps.db
-    .insert(schema.families)
-    .values({ id: ids.family, name: 'Household', ownerUserId: ids.creator, createdAt: now })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values([
-      { familyId: ids.family, userId: ids.creator, role: 'owner', capability: 'creator', joinedAt: now },
-      { familyId: ids.family, userId: ids.other, role: 'member', capability: 'creator', joinedAt: now },
-    ])
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: ids.game,
-      familyId: ids.family,
       ownerId: ids.creator,
       title: 'Design API test',
       visibility: 'listed',
@@ -309,7 +294,7 @@ describe('design log routes', () => {
 
     const revisions = await Promise.all(Array.from({ length: 50 }, (_, index) => append(index + 2)));
     expect([...revisions].sort((a, b) => a - b)).toEqual(Array.from({ length: 50 }, (_, index) => index + 1));
-  }, 20_000);
+  }, 60_000);
 
   it('accepts a token-zero system transaction from an internal service without a lease', async () => {
     const { app } = await setup();

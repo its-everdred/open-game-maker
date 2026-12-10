@@ -9,8 +9,10 @@ import {
   type UsageReconcilerDeps,
 } from '../../src/budget/aiur-usage.js';
 import { reserve } from '../../src/budget/ledger.js';
+import { netCharges } from '../../src/budget/allowance.js';
 import { activeJobsForSlug } from '../../src/jobs/repo.js';
 import { markTerminal } from '../../src/jobs/spend-cap.js';
+import { markJobTerminal } from '../../src/jobs/terminal.js';
 import { makeDeps } from '../helpers.js';
 
 const NOW = new Date('2026-11-01T22:00:00.000Z');
@@ -40,14 +42,9 @@ function usage(total = '0.734512', coverage = 'complete', session = total): Tick
 function setup(input: { usage?: () => Promise<TicketUsage>; applyUsage?: ApplyUsage } = {}) {
   const base = makeDeps();
   base.db
-    .insert(schema.families)
-    .values({ id: 'f_1', name: 'Family', ownerUserId: 'u_1', createdAt: NOW.toISOString() })
-    .run();
-  base.db
     .insert(schema.games)
     .values({
       id: 'g_1',
-      familyId: 'f_1',
       ownerId: 'u_1',
       title: 'Game',
       // The game's slug keys its daemon.
@@ -65,7 +62,6 @@ function setup(input: { usage?: () => Promise<TicketUsage>; applyUsage?: ApplyUs
       id: 'j_1',
       gameId: 'g_1',
       branchId: 'main',
-      familyId: 'f_1',
       creatorId: 'u_1',
       kind: 'feature',
       complexity: 2,
@@ -191,7 +187,7 @@ describe('aiur usage reconciliation', () => {
     expect(base.db.select().from(schema.jobs).get()).toMatchObject({ usageMicroUsd: 0, releasedAt: null });
 
     usageAvailable = true;
-    base.events.emit('job.changed', { jobId: 'j_1', gameId: 'g_1', familyId: 'f_1', state: 'done' });
+    base.events.emit('job.changed', { jobId: 'j_1', gameId: 'g_1', state: 'done' });
     await reconciler.idle();
     reconciler.stop();
 
@@ -207,5 +203,233 @@ describe('aiur usage reconciliation', () => {
         .filter(({ kind }) => kind === 'release'),
     ).toEqual([expect.objectContaining({ amountMicroUsd: 3_265_488 })]);
     expect(activeJobsForSlug(base.db, 'owner-game')).toEqual([]);
+  });
+
+  it.each([0, 734_512])('settles unresolvable cancelled usage with %i recorded', async (recorded) => {
+    const usageCall = vi.fn().mockRejectedValue(new AiurHttpError(404, 'usage_unresolvable', 'compacted', 'daemon'));
+    const { base, deps } = setup({ usage: usageCall });
+    const log = vi.fn();
+    deps.log = log;
+    base.db.update(schema.jobs).set({ state: 'cancelled', usageMicroUsd: recorded }).run();
+
+    const reconciler = startUsageReconciler(deps, 60_000);
+    await reconciler.idle();
+    reconciler.stop();
+
+    expect(base.db.select().from(schema.jobs).get()?.releasedAt).toBe(NOW.toISOString());
+    expect(
+      base.db
+        .select()
+        .from(schema.budgetLedger)
+        .all()
+        .filter(({ kind }) => kind === 'release')
+        .map(({ amountMicroUsd }) => amountMicroUsd),
+    ).toEqual(recorded ? [4_000_000 - recorded] : []);
+    expect(usageCall).toHaveBeenCalledTimes(1);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it('defers a real cancellation until unavailable usage is pessimistically reconciled', async () => {
+    const usageCall = vi.fn().mockRejectedValue(new AiurHttpError(503, 'usage_unavailable', 'offline', 'daemon'));
+    const { base, deps } = setup({ usage: usageCall });
+    markJobTerminal({ ...deps, events: base.events }, 'j_1', 'cancelled');
+    expect(base.db.select().from(schema.jobs).get()?.releasedAt).toBeNull();
+
+    const reconciler = startUsageReconciler(deps);
+    await reconciler.idle();
+    reconciler.stop();
+
+    expect(base.db.select().from(schema.jobs).get()).toMatchObject({ state: 'cancelled', releasedAt: null });
+    expect(netCharges(base.db.select().from(schema.budgetLedger).all())).toBe(4_000_000);
+    expect(usageCall).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases a terminal job that was never filed', async () => {
+    const { base, deps } = setup();
+    base.db.update(schema.jobs).set({ aiurRepo: null, aiurIssueNumber: null }).run();
+    markJobTerminal({ ...deps, events: base.events }, 'j_1', 'failed');
+
+    expect(base.db.select().from(schema.jobs).get()).toMatchObject({ state: 'failed', releasedAt: NOW.toISOString() });
+    expect(netCharges(base.db.select().from(schema.budgetLedger).all())).toBe(0);
+  });
+
+  it('logs HTTP error code and status for unexpected failures', async () => {
+    const { deps } = setup({
+      usage: async () => {
+        throw new AiurHttpError(500, 'unexpected', 'failure', 'daemon');
+      },
+    });
+    const log = vi.fn();
+    deps.log = log;
+    const reconciler = startUsageReconciler(deps);
+    await reconciler.idle();
+    reconciler.stop();
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'usage-reconcile-error',
+        error: 'AiurHttpError',
+        code: 'unexpected',
+        status: 500,
+      }),
+    );
+  });
+
+  it('releases the reservation when recorded usage is zero', async () => {
+    const usageCall = vi
+      .fn()
+      .mockResolvedValueOnce(usage('0'))
+      .mockRejectedValue(new AiurHttpError(404, 'usage_unresolvable', 'compacted', 'daemon'));
+    const { base, deps } = setup({ usage: usageCall });
+    await reconcileJob(deps, 'j_1');
+    base.db.update(schema.jobs).set({ state: 'cancelled' }).run();
+    const reconciler = startUsageReconciler(deps);
+    await reconciler.idle();
+    reconciler.stop();
+    expect(
+      base.db
+        .select()
+        .from(schema.budgetLedger)
+        .all()
+        .filter(({ kind }) => kind === 'release'),
+    ).toEqual([expect.objectContaining({ amountMicroUsd: 4_000_000 })]);
+  });
+
+  it('retries a settled job when a later usage event arrives', async () => {
+    const usageCall = vi
+      .fn()
+      .mockRejectedValueOnce(new AiurHttpError(404, 'usage_unresolvable', 'compacted', 'daemon'))
+      .mockResolvedValue(usage());
+    const { base, deps } = setup({ usage: usageCall });
+    base.db.update(schema.jobs).set({ state: 'cancelled' }).run();
+    const reconciler = startUsageReconciler(deps);
+    await reconciler.idle();
+    expect(base.db.select().from(schema.jobs).get()?.releasedAt).toBe(NOW.toISOString());
+    base.events.emit('job.usage.changed', { jobId: 'j_1' });
+    await reconciler.idle();
+    reconciler.stop();
+    expect(base.db.select().from(schema.jobs).get()?.usageMicroUsd).toBe(734_512);
+    expect(netCharges(base.db.select().from(schema.budgetLedger).all())).toBe(734_512);
+  });
+
+  it('charges usage arriving after a zero sample released the reservation', async () => {
+    const usageCall = vi
+      .fn()
+      .mockResolvedValueOnce(usage('0'))
+      .mockRejectedValueOnce(new AiurHttpError(404, 'usage_unresolvable', 'compacted', 'daemon'))
+      .mockResolvedValue(usage());
+    const { base, deps } = setup({ usage: usageCall });
+    await reconcileJob(deps, 'j_1');
+    base.db.update(schema.jobs).set({ state: 'cancelled' }).run();
+    const reconciler = startUsageReconciler(deps);
+    await reconciler.idle();
+    base.events.emit('job.usage.changed', { jobId: 'j_1' });
+    await reconciler.idle();
+    reconciler.stop();
+    expect(netCharges(base.db.select().from(schema.budgetLedger).all())).toBe(734_512);
+  });
+
+  it.each([false, true])('releases pessimistic charge after late zero usage (empty sessions: %s)', async (empty) => {
+    const zero = usage('0');
+    if (empty) zero.sessions = [];
+    const usageCall = vi
+      .fn()
+      .mockRejectedValueOnce(new AiurHttpError(404, 'usage_unresolvable', 'compacted', 'daemon'))
+      .mockResolvedValue(zero);
+    const { base, deps } = setup({ usage: usageCall });
+    base.db.update(schema.jobs).set({ state: 'cancelled' }).run();
+    const reconciler = startUsageReconciler(deps);
+    await reconciler.idle();
+    base.events.emit('job.usage.changed', { jobId: 'j_1' });
+    await reconciler.idle();
+    reconciler.stop();
+    expect(netCharges(base.db.select().from(schema.budgetLedger).all())).toBe(0);
+  });
+
+  it('charges late usage once when it arrives on a different budget day', async () => {
+    const usageCall = vi
+      .fn()
+      .mockRejectedValueOnce(new AiurHttpError(404, 'usage_unresolvable', 'compacted', 'daemon'))
+      .mockResolvedValue(usage());
+    const { base, deps } = setup({ usage: usageCall });
+    let now = NOW;
+    deps.now = () => now;
+    base.db.update(schema.jobs).set({ state: 'cancelled' }).run();
+    const reconciler = startUsageReconciler(deps);
+    await reconciler.idle();
+    now = new Date(NOW.getTime() + 24 * 60 * 60_000);
+    base.events.emit('job.usage.changed', { jobId: 'j_1' });
+    await reconciler.idle();
+    reconciler.stop();
+    const ledger = base.db.select().from(schema.budgetLedger).all();
+    expect(netCharges(ledger.filter(({ dayKey }) => dayKey === '2026-11-01'))).toBe(0);
+    expect(netCharges(ledger.filter(({ dayKey }) => dayKey === '2026-11-02'))).toBe(734_512);
+  });
+
+  it('rolls back late usage when its reservation release fails', async () => {
+    const usageCall = vi
+      .fn()
+      .mockRejectedValueOnce(new AiurHttpError(404, 'usage_unresolvable', 'compacted', 'daemon'))
+      .mockResolvedValue(usage());
+    const { base, deps } = setup({ usage: usageCall });
+    base.db.update(schema.jobs).set({ state: 'cancelled' }).run();
+    const reconciler = startUsageReconciler(deps);
+    await reconciler.idle();
+    base.sqlite.exec(
+      "CREATE TRIGGER fail_release BEFORE INSERT ON budget_ledger WHEN NEW.kind = 'release' BEGIN SELECT RAISE(ABORT, 'release failed'); END",
+    );
+    base.events.emit('job.usage.changed', { jobId: 'j_1' });
+    await reconciler.idle();
+    expect(base.db.select().from(schema.jobs).get()?.usageMicroUsd).toBe(0);
+    expect(base.db.select().from(schema.usageSamples).all()).toEqual([]);
+    base.sqlite.exec('DROP TRIGGER fail_release');
+    base.events.emit('job.usage.changed', { jobId: 'j_1' });
+    await reconciler.idle();
+    reconciler.stop();
+    expect(netCharges(base.db.select().from(schema.budgetLedger).all())).toBe(734_512);
+  });
+
+  it('backs off unresolvable active usage and retries when usage becomes available', async () => {
+    const usageCall = vi
+      .fn()
+      .mockRejectedValueOnce(new AiurHttpError(404, 'usage_unresolvable', 'compacted', 'daemon'))
+      .mockResolvedValue(usage());
+    const { base, deps } = setup({ usage: usageCall });
+    let now = NOW;
+    deps.now = () => now;
+    const reconciler = startUsageReconciler(deps);
+    await reconciler.idle();
+    base.events.emit('job.usage.changed', { jobId: 'j_1' });
+    await reconciler.idle();
+    expect(usageCall).toHaveBeenCalledTimes(1);
+    now = new Date(NOW.getTime() + 5 * 60_000);
+    base.events.emit('job.usage.changed', { jobId: 'j_1' });
+    await reconciler.idle();
+    reconciler.stop();
+    expect(usageCall).toHaveBeenCalledTimes(2);
+    expect(base.db.select().from(schema.jobs).get()?.usageMicroUsd).toBe(734_512);
+  });
+
+  it('retries usage after an unresolvable out-of-budget job resumes', async () => {
+    const usageCall = vi
+      .fn()
+      .mockResolvedValueOnce(usage())
+      .mockRejectedValueOnce(new AiurHttpError(404, 'usage_unresolvable', 'compacted', 'daemon'))
+      .mockResolvedValue(usage('1.000000'));
+    const { base, deps } = setup({ usage: usageCall });
+    let now = NOW;
+    deps.now = () => now;
+    const reconciler = startUsageReconciler(deps);
+    await reconciler.idle();
+    base.db.update(schema.jobs).set({ state: 'paused_budget' }).run();
+    base.events.emit('job.stage.changed', { jobId: 'j_1', from: null, to: 'out_of_budget', text: '' });
+    await reconciler.idle();
+    expect(base.db.select().from(schema.jobs).get()?.releasedAt).toBe(NOW.toISOString());
+    base.db.update(schema.jobs).set({ state: 'running', releasedAt: null }).run();
+    now = new Date(NOW.getTime() + 5 * 60_000);
+    base.events.emit('job.usage.changed', { jobId: 'j_1' });
+    await reconciler.idle();
+    reconciler.stop();
+    expect(usageCall).toHaveBeenCalledTimes(3);
+    expect(base.db.select().from(schema.jobs).get()?.usageMicroUsd).toBe(1_000_000);
   });
 });

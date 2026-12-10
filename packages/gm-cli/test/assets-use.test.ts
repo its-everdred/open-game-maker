@@ -16,6 +16,25 @@ function sha(text: string): string {
 }
 
 describe('gm assets use', () => {
+  it('leaves the lock untouched when code credits are invalid', async () => {
+    const cwd = tempDir();
+    writeFileSync(join(cwd, 'code-credits.json'), '{');
+    await expect(useOrc(cwd, preparedLibrary())).rejects.toThrow();
+    expect(existsSync(join(cwd, 'assets.lock.json'))).toBe(false);
+  });
+
+  it('does not copy vendored assets when code credits are invalid', async () => {
+    const cwd = tempDir();
+    writeFileSync(join(cwd, 'code-credits.json'), '{');
+    await expect(
+      gm(['assets', 'use', WALL, '--vendor', '--family', 'chunky-low-poly', '--pov', 'iso'], {
+        cwd,
+        env: { OGM_ASSETS_ROOT: preparedLibrary() },
+      }),
+    ).rejects.toThrow('code-credits.json is invalid');
+    expect(existsSync(join(cwd, 'assets'))).toBe(false);
+    expect(existsSync(join(cwd, 'assets.lock.json'))).toBe(false);
+  });
   // D-ASSETS-REFERENCE: a game repo references library bytes by pack path and sha; it never carries them.
   it('references the library file without copying it and writes a valid lock and deterministic credits', async () => {
     const cwd = tempDir();
@@ -198,7 +217,7 @@ describe('gm assets use', () => {
       env: { OGM_ASSETS_ROOT: preparedLibrary() },
     });
     expect(result.code).toBe(2);
-    expect(result.err.join('\n')).toContain(`${MAP}  no-redistribution`);
+    expect(result.err.join('\n')).toContain(`${MAP}  needs-in-game`);
     expect(result.err.join('\n')).toContain('Try: gm assets why');
     expect(() => readFileSync(join(cwd, 'assets.lock.json'))).toThrow();
   });

@@ -39,7 +39,7 @@ test('phone multi-pick announces capacity and shows the prototype limit', async 
   const overflowFeedback = await sports.evaluate(async (button) => {
     button.click();
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    const selected = Array.from(document.querySelectorAll<HTMLButtonElement>('.new-option[aria-pressed="true"]'));
+    const selected = Array.from(document.querySelectorAll<HTMLButtonElement>('.new-glass-option[aria-pressed="true"]'));
 
     return {
       rejectedPressed: button.getAttribute('aria-pressed'),
@@ -115,14 +115,25 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await activate(page, 'Select SmallScaleInt');
   await expect.poll(() => newGameState(page).then((state) => state?.picks.family?.picks)).toContain('smallscaleint');
   await activate(page, 'Next');
-  await selectOption(page, page.getByRole('button', { name: 'Sky islands' }), 'world', 'sky');
+  await expect(page.getByRole('heading', { name: 'World' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Camera' })).toHaveCount(0);
+  await selectOption(page, page.getByRole('button', { name: 'Fantasy' }), 'world', 'fantasy');
   await activate(page, 'Next');
   await selectOption(page, page.getByRole('button', { name: 'Solo' }), 'players', 'single');
   await activate(page, 'Next');
+  await expect(page.getByRole('heading', { name: 'Adjust' })).toBeVisible();
+  await activate(page, /^Want SmallScaleInt$/);
+  await activate(page, 'Next');
+  await expect(page.getByRole('heading', { name: 'Start with' })).toBeVisible();
+  await expect(page.getByLabel('Sprites: 1')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled();
+  await activate(page, 'Next');
+  await expect(page.getByRole('heading', { name: 'Fonts' })).toBeVisible();
+  await activate(page, 'Skip');
 
   await expect(page.getByText('“Moonlit”')).toBeVisible();
   await expect(page.getByText('Three small islands will make a good first version.')).toBeVisible();
-  expect(routes.scopeRequests[0]).toMatchObject({ choices: { family: 'smallscaleint', pov: 'iso' } });
+  expect(routes.scopeRequests[0]).toMatchObject({ choices: { family: 'smallscaleint', pov: 'isometric' } });
   expect(routes.gameCreations).toBe(0);
   await page.getByRole('textbox', { name: 'Message the builder' }).fill('Keep the first version small.');
   await activate(page, 'Send');
@@ -141,6 +152,7 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await activate(page, 'Finish');
   await expect(page.getByRole('button', { name: 'Queue for the reset' })).toBeVisible();
   expect(routes.gameCreations).toBe(1);
+  expect(routes.allowlistChanges).toEqual([{ method: 'POST', ids: ['e2e:smallscaleint-knight'] }]);
   await activate(page, 'Queue for the reset');
   await expect(page).toHaveURL(/\/all\?spotlight=g_/, { timeout: 5_000 });
   expect(routes.scopeMessages).toEqual(['Keep the first version small.']);
@@ -331,7 +343,7 @@ test('style detail fits its media and navigation into phone and desktop viewport
   });
 });
 
-test('Pixel Art Atlas is badged and the per-game setting filters and restores it', async ({ page }, testInfo) => {
+test('Pixel Art Atlas remains available without AI markers or a filter', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
   await installAuthRoutes(page, { signedIn: true, github: 'kim' });
   await installNewRoutes(page);
@@ -352,22 +364,11 @@ test('Pixel Art Atlas is badged and the per-game setting filters and restores it
       await page.waitForFunction(() => window.__ogmHost?.get('new') !== undefined);
       await page.getByRole('button', { name: 'Pixel art' }).dispatchEvent('click');
 
-      const atlas = page.getByRole('button', { name: 'Pixel Art Atlas, AI-generated' });
+      const atlas = page.getByRole('button', { name: 'Pixel Art Atlas' });
       await expect(atlas).toBeVisible();
-      await expect(atlas.getByLabel('AI-generated')).toHaveText('AI');
-      await expect(page.getByRole('button', { name: 'Pixel Town' }).getByLabel('AI-generated')).toHaveCount(0);
+      await expect(page.getByLabel('AI-generated')).toHaveCount(0);
+      await expect(page.getByRole('switch', { name: 'AI-generated assets' })).toHaveCount(0);
       await attachCdpScreenshot(page, testInfo, `pixel-art-atlas-${viewport.width}x${viewport.height}`);
-
-      const setting = page.getByRole('switch', { name: 'AI-generated assets' });
-      await expect(setting).toBeChecked();
-      await setting.dispatchEvent('click');
-      await expect(atlas).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Pixel Town' })).toBeVisible();
-
-      await setting.dispatchEvent('click');
-      await expect(
-        page.getByRole('button', { name: 'Pixel Art Atlas, AI-generated' }).getByLabel('AI-generated'),
-      ).toHaveText('AI');
     });
   }
 });
@@ -390,7 +391,7 @@ const aiStyleCatalog = [
           {
             id: 'pixel-town',
             name: 'Pixel Town',
-            thumbnailUrl: '/e2e/pixel.svg',
+            thumbnailId: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
             aiGenerated: false,
           },
         ],
@@ -405,7 +406,7 @@ const aiStyleCatalog = [
           {
             id: 'angais-pixel-art-atlas',
             name: 'Pixel Art Atlas',
-            thumbnailUrl: '/e2e/pixel.svg',
+            thumbnailId: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
             aiGenerated: true,
           },
         ],
@@ -420,7 +421,7 @@ const aiStyleCatalog = [
           {
             id: 'smallscaleint-knight',
             name: 'Knight',
-            thumbnailUrl: '/e2e/knight.svg',
+            thumbnailId: 'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
             aiGenerated: false,
           },
         ],
@@ -428,6 +429,93 @@ const aiStyleCatalog = [
     ],
   },
 ];
+
+// Kevin approved the form on 2026-12-03 asking that its titles be centered: the title sits on the screen's centre line,
+// not in the space left beside Back, and a long title must not run into Back.
+test('form step titles and questions are centered on the screen', async ({ page }, testInfo) => {
+  test.setTimeout(600_000);
+  test.skip(testInfo.project.name !== 'desktop', 'the test sets each viewport');
+  await installAuthRoutes(page, { signedIn: true, github: 'kim' });
+  await installNewRoutes(page);
+  await page.route('**/api/catalog/audio-styles', (route) =>
+    route.fulfill({ json: { families: [{ id: 'chiptune', label: 'Chiptune', styles: [] }] } }),
+  );
+  for (const step of [
+    'genre',
+    'vibe',
+    'family',
+    'sound',
+    'view',
+    'world',
+    'players',
+    'adjust',
+    'summary',
+    'fonts',
+    'talk',
+  ]) {
+    await page.goto(`/new?test&step=${step}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__ogmHost?.get('new') !== undefined);
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+      { width: 820, height: 1180 },
+      { width: 1180, height: 820 },
+    ]) {
+      await page.setViewportSize(viewport);
+      const title = page.locator('.new-game-head > h1');
+      await expect(title).not.toBeEmpty();
+      const [titleBox, backBox] = await Promise.all([title.boundingBox(), page.locator('.new-back').boundingBox()]);
+      const textLeft = await title.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect().left;
+      });
+
+      expect(Math.abs(titleBox!.x + titleBox!.width / 2 - viewport.width / 2), step).toBeLessThanOrEqual(1);
+      expect(textLeft, step).toBeGreaterThanOrEqual(backBox!.x + backBox!.width);
+      const question = page.locator('.new-ask:visible');
+      if (['genre', 'vibe', 'family', 'sound', 'view', 'world', 'players', 'talk'].includes(step)) {
+        await expect(question).toHaveCount(1);
+        const box = await question.boundingBox();
+        expect(Math.abs(box!.x + box!.width / 2 - viewport.width / 2), step).toBeLessThanOrEqual(1);
+        await expect(question).toHaveCSS('text-align', 'center');
+      }
+      if (viewport.width === 844) {
+        await page.evaluate(() => {
+          document.documentElement.style.setProperty('--safe-l', '48px');
+          document.documentElement.style.setProperty('--safe-r', '16px');
+        });
+        for (const element of [title, ...((await question.count()) ? [question] : [])]) {
+          const box = await element.boundingBox();
+          expect(
+            Math.abs(box!.x + box!.width / 2 - viewport.width / 2),
+            `${step}: asymmetric safe area`,
+          ).toBeLessThanOrEqual(1);
+        }
+        await page.evaluate(() => {
+          document.documentElement.style.removeProperty('--safe-l');
+          document.documentElement.style.removeProperty('--safe-r');
+        });
+      }
+      if (viewport.width === 390 && (step === 'view' || step === 'world')) {
+        const controls = page.locator('.new-back, .new-dots, .new-option-grid, .new-game-foot');
+        const afterBoxes = await controls.evaluateAll((elements) =>
+          elements.map((element) => element.getBoundingClientRect().toJSON()),
+        );
+        await attachCdpScreenshot(page, testInfo, `${step}-after`);
+        const before = await page.addStyleTag({
+          content: '.new-game-head { grid-template-columns: 1fr auto 1fr } .new-game-head > h1 { transform: none }',
+        });
+        await attachCdpScreenshot(page, testInfo, `${step}-before`);
+        const beforeBoxes = await controls.evaluateAll((elements) =>
+          elements.map((element) => element.getBoundingClientRect().toJSON()),
+        );
+        expect(afterBoxes).toEqual(beforeBoxes);
+        await before.evaluate((element) => element.remove());
+      }
+    }
+  }
+});
 
 async function openReadyNewGame(page: Page): Promise<Locator> {
   await page.goto('/new?test&step=genre', { waitUntil: 'domcontentloaded' });

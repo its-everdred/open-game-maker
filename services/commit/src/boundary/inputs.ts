@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 
-import { AssetsLockSchema, type AssetsLock } from '@ogm/contracts';
+import { AssetsLockSchema, gameSourcePath, gameSourcePrefix, type AssetsLock } from '@ogm/contracts';
 
 import { mapConcurrent } from '../concurrency.js';
 import { GitHubRequestError } from '../github-request.js';
@@ -214,7 +214,7 @@ export async function buildTreeInput(options: {
       entry.type === 'blob' &&
       entry.path !== undefined &&
       entry.sha !== undefined &&
-      (options.gamePath === undefined || entry.path.startsWith(`${normalizeGamePath(options.gamePath)}/`)),
+      (options.gamePath === undefined || entry.path.startsWith(gameSourcePrefix(normalizeGamePath(options.gamePath)))),
   );
   const files = await mapConcurrent(blobs, 8, async (entry): Promise<BoundaryFile> => ({
     ...(await fetchBlob(options.request, options.repository, entry.sha, entry.path)),
@@ -222,7 +222,9 @@ export async function buildTreeInput(options: {
     mode: entry.mode,
   }));
   const lockfilePath =
-    options.gamePath === undefined ? 'assets.lock.json' : `${normalizeGamePath(options.gamePath)}/assets.lock.json`;
+    options.gamePath === undefined
+      ? 'assets.lock.json'
+      : gameSourcePath(normalizeGamePath(options.gamePath), 'assets.lock.json');
   const lockFile = files.find(({ path }) => path === lockfilePath);
   let lockfile: AssetsLock | null = null;
   if (lockFile?.content !== undefined) {

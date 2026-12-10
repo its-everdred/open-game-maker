@@ -1,4 +1,7 @@
 import { schema } from '@ogm/db';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { seededApp, X, Y } from '../admin-fixture.js';
@@ -15,12 +18,29 @@ const body = {
 };
 
 describe('operator game registration', () => {
-  it('selects the family or repository owner', async () => {
+  it('rejects an overlong description in a TypeScript game manifest', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'registration-description-'));
+    try {
+      mkdirSync(join(root, 'games/fixture/src'), { recursive: true });
+      writeFileSync(join(root, 'games/fixture/gm.manifest.json'), '{}');
+      writeFileSync(
+        join(root, 'games/fixture/src/game.ts'),
+        `export const game = { manifest: { description: '${'x'.repeat(31)}' } };`,
+      );
+      const { app } = await seededApp();
+      const response = await app.request('/internal/operator/games', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-ogm-internal': INTERNAL_TOKEN },
+        body: JSON.stringify({ ...body, daemon: { ...body.daemon, checkoutPath: root } }),
+      });
+      expect(response.status).toBe(422);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('selects the instance or repository owner, and only an account that can edit', async () => {
     {
       const { app, deps } = await seededApp();
-      deps.db.delete(schema.games).where(eq(schema.games.familyId, Y.family)).run();
-      deps.db.delete(schema.familyMembers).where(eq(schema.familyMembers.familyId, Y.family)).run();
-      deps.db.delete(schema.families).where(eq(schema.families.id, Y.family)).run();
       const send = (payload: unknown) =>
         app.request('/internal/operator/games', {
           method: 'POST',
@@ -32,14 +52,27 @@ describe('operator game registration', () => {
         (await send({ ...body, ownerId: X.creator.userId, slug: 'other', repo: { ...body.repo, path: 'games/other' } }))
           .status,
       ).toBe(201);
-      const response = await send({
-        ...body,
-        ownerId: undefined,
-        slug: 'third',
-        repo: { ...body.repo, path: 'games/third' },
-      });
+      const third = { ...body, ownerId: undefined, slug: 'third', repo: { ...body.repo, path: 'games/third' } };
+      // Two owners in the repository and no instance owner: registration never guesses (core#2272: no family owner).
+      expect((await send(third)).status).toBe(409);
+      deps.config.instanceOwnerId = X.owner.userId;
+      const response = await send(third);
       expect(response.status).toBe(201);
       expect(await response.json()).toMatchObject({ ownerId: X.owner.userId });
+      // A player account cannot own a game it could not edit.
+      const fourth = {
+        ...body,
+        ownerId: X.player.userId,
+        slug: 'fourth',
+        repo: { ...body.repo, path: 'games/fourth' },
+      };
+      expect((await send(fourth)).status).toBe(409);
+      // Re-registering without an owner never moves a game to the instance owner.
+      const other = { ...body, ownerId: undefined, slug: 'other', repo: { ...body.repo, path: 'games/other' } };
+      expect((await send(other)).status).toBe(200);
+      expect(deps.db.select().from(schema.games).where(eq(schema.games.slug, 'other')).get()?.ownerId).toBe(
+        X.creator.userId,
+      );
     }
     {
       const { app } = await seededApp();
@@ -76,7 +109,6 @@ describe('operator game registration', () => {
       });
     expect((await send(body)).status).toBe(201);
     const draft = gameDrafts.create(deps.db, {
-      familyId: X.family,
       creatorId: X.owner.userId,
       choices: {
         genre: 'platformer',
@@ -86,7 +118,6 @@ describe('operator game registration', () => {
         players: 'single',
         pov: 'isometric',
       },
-      allowAiGeneratedAssets: true,
     });
     gameDrafts.attachTicket(deps.db, draft.id, 'example/games', null);
     const changed = { ...body, daemon: { port: 4012, checkoutPath: '/srv/new' } };
@@ -155,14 +186,7 @@ it('registers a fixture through gm and finds it with publish dry-run', async () 
   const { vi } = await import('vitest');
   const { run } = await import('../../../../packages/gm-cli/src/cli.js');
   const { app, deps } = await seededApp();
-  deps.db.delete(schema.games).where(eq(schema.games.familyId, Y.family)).run();
-  deps.db.delete(schema.familyMembers).where(eq(schema.familyMembers.familyId, Y.family)).run();
-  deps.db.delete(schema.families).where(eq(schema.families.id, Y.family)).run();
-  deps.db
-    .update(schema.familyMembers)
-    .set({ role: 'owner' })
-    .where(eq(schema.familyMembers.userId, X.admin.userId))
-    .run();
+  deps.config.instanceOwnerId = X.owner.userId;
   const home = mkdtempSync(join(tmpdir(), 'operator-register-'));
   try {
     const checkout = join(home, 'games', 'games');
@@ -320,4 +344,50 @@ it('registers a game in a private repository so its private-audience assets pass
     vi.unstubAllGlobals();
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+describe('standalone game registration', () => {
+  const fork = {
+    ...body,
+    slug: 'fork',
+    repo: { owner: 'example', name: 'fork-repo', path: '' },
+    daemon: { port: 4021, checkoutPath: '/srv/fork-repo' },
+  };
+  const send = (app: Awaited<ReturnType<typeof seededApp>>['app'], payload: unknown) =>
+    app.request('/internal/operator/games', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-ogm-internal': INTERNAL_TOKEN },
+      body: JSON.stringify(payload),
+    });
+
+  it('registers a game whose source is the whole repository under an explicit slug', async () => {
+    const { app, deps } = await seededApp();
+    expect((await send(app, fork)).status).toBe(201);
+    const row = deps.db.select().from(schema.games).where(eq(schema.games.slug, 'fork')).get();
+    expect(row).toMatchObject({ githubRepo: 'fork-repo', githubPath: '' });
+    expect(deps.db.select().from(schema.gameDaemons).where(eq(schema.gameDaemons.slug, 'fork')).get()).toBeDefined();
+    // Re-running the same registration updates the game rather than refusing it.
+    expect((await send(app, { ...fork, title: 'Fork 2' })).status).toBe(200);
+  });
+
+  it('refuses a standalone game sharing a repository with any other game, either way round', async () => {
+    const { app } = await seededApp();
+    expect((await send(app, fork)).status).toBe(201);
+    const folder = { ...fork, slug: 'inner', repo: { ...fork.repo, path: 'games/inner' } };
+    expect((await send(app, folder)).status).toBe(409);
+    expect((await send(app, body)).status).toBe(201);
+    const root = { ...fork, slug: 'whole', repo: { ...body.repo, path: '' }, daemon: body.daemon };
+    expect((await send(app, root)).status).toBe(409);
+  });
+
+  it('refuses a root path without a valid slug', async () => {
+    const { app } = await seededApp();
+    const bad = await send(app, { ...fork, slug: 'Bad Slug' });
+    expect(bad.status).toBe(422);
+    expect(await bad.text()).toContain('game_slug_invalid');
+    const { call } = await seededApp();
+    const missing = await call(X.admin, 'POST', '/games/import', { ...fork, slug: undefined });
+    expect(missing.status).toBe(422);
+    expect(await missing.text()).toContain('game_slug_required');
+  });
 });

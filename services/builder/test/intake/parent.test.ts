@@ -31,13 +31,9 @@ const PLAN = {
 };
 
 function seed(db: Db, kind: 'new_game' | 'feature' = 'new_game') {
-  db.insert(schema.families)
-    .values({ id: 'f_1', name: 'Family', ownerUserId: 'u_1', createdAt: NOW.toISOString() })
-    .run();
   db.insert(schema.games)
     .values({
       id: 'g_1',
-      familyId: 'f_1',
       ownerId: 'u_1',
       title: 'Lantern Bay',
       slug: 'lantern-bay',
@@ -54,7 +50,6 @@ function seed(db: Db, kind: 'new_game' | 'feature' = 'new_game') {
       id: 'j_1',
       gameId: 'g_1',
       branchId: 'main',
-      familyId: 'f_1',
       creatorId: 'u_1',
       kind,
       complexity: kind === 'new_game' ? 3 : 2,
@@ -74,7 +69,6 @@ function seed(db: Db, kind: 'new_game' | 'feature' = 'new_game') {
       id: 'j_scope',
       gameId: 'g_1',
       branchId: 'main',
-      familyId: 'f_1',
       creatorId: 'u_1',
       kind: 'scope',
       complexity: 1,
@@ -123,7 +117,7 @@ function harness(kind: 'new_game' | 'feature' = 'new_game', plannerShipped = tru
   let issueNumber = 0;
   const created: { title: string; body: string; labels: string[] }[] = [];
   const issues: IssuesClient = {
-    hasPrototypeSkill: vi.fn().mockResolvedValue(true),
+    hasDesignLoopSkill: vi.fn().mockResolvedValue(true),
     ensureLabel: vi.fn(async (_repo, name) => {
       calls.push(`ensure:${name}`);
     }),
@@ -184,7 +178,7 @@ function harness(kind: 'new_game' | 'feature' = 'new_game', plannerShipped = tru
     fleet,
     issues,
     aiurForGame: async () => aiur,
-    shippedSkills: ['gm-core', 'gm-verify', 'gm-prototype', ...(plannerShipped ? ['gm-new-game-plan'] : [])],
+    shippedSkills: ['gm-core', 'gm-verify', 'gm-design-loop', ...(plannerShipped ? ['gm-new-game'] : [])],
     coreRepo: 'example/core',
     failJob,
     now: () => NOW,
@@ -240,6 +234,30 @@ describe('New Game parent issue', () => {
     close(input);
   });
 
+  it('carries font choices into the parent while redacting private text', () => {
+    const input = harness();
+    input.db
+      .update(schema.scopeSessions)
+      .set({
+        choices: JSON.stringify({
+          ...CHOICES,
+          fonts: {
+            title: { assetId: 't1:fonts/title@1', bold: true, italic: false },
+            gameText: { assetId: 'private@example.test', bold: false, italic: true },
+          },
+        }),
+      })
+      .where(eq(schema.scopeSessions.id, SESSION_ID))
+      .run();
+    const job = input.db.select().from(schema.jobs).where(eq(schema.jobs.id, 'j_1')).get()!;
+    const game = input.db.select().from(schema.games).where(eq(schema.games.id, 'g_1')).get()!;
+    const body = parentIssueFor(input.db, job, game)!.body;
+    expect(body).toContain('- Title font: t1:fonts/title@1 (bold)');
+    expect(body).toContain('- Game text font: [redacted] (italic)');
+    expect(body).not.toContain('private@example.test');
+    close(input);
+  });
+
   it('reads the finished form choices from a promoted game draft', () => {
     const input = harness();
     input.db.delete(schema.scopeSessions).where(eq(schema.scopeSessions.id, SESSION_ID)).run();
@@ -247,10 +265,9 @@ describe('New Game parent issue', () => {
       .insert(schema.gameDrafts)
       .values({
         id: 'd_88000000-0000-4000-8000-000000000042',
-        familyId: 'f_1',
         creatorId: 'u_1',
         choices: JSON.stringify(CHOICES),
-        allowAiGeneratedAssets: true,
+
         status: 'promoted',
         revision: 1,
         scope: JSON.stringify({ ...PLAN, session_id: 'd_88000000-0000-4000-8000-000000000042', revision: 1 }),

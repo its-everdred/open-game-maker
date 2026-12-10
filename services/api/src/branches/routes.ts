@@ -107,8 +107,8 @@ const routes = new Hono<ApiBindings>()
         ? deps.db.select().from(schema.gameDaemons).where(eq(schema.gameDaemons.slug, game.slug)).get()
         : undefined;
       let forkGitSha: string | undefined;
-      if (game.githubPath && !daemon) throw new HttpError(503, 'branch_source_unavailable');
-      if (daemon && game.githubPath) {
+      if (game.githubPath != null && !daemon) throw new HttpError(503, 'branch_source_unavailable');
+      if (daemon && game.githubPath != null) {
         const ref = parent.name === 'main' ? 'HEAD' : parent.gitRef;
         try {
           forkGitSha = await resolveSceneryCommit(daemon.checkoutPath, game.githubPath, ref);

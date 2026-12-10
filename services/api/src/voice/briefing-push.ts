@@ -35,6 +35,7 @@ export type BriefingDeps = {
   defaults: BudgetDefaults;
   now?: () => Date;
   questionSession?: (gameId: string) => Promise<QuestionSession>;
+  instanceOwnerId?: string;
 };
 
 export type PushDeps = BriefingDeps & {
@@ -77,14 +78,9 @@ function range(lower: number, upper: number): string {
   return lower === upper ? String(lower) : `${lower}–${upper}`;
 }
 
-function budgetText(
-  deps: BriefingDeps,
-  familyId: string,
-  userId: string,
-  now: Date,
-): { remaining: string; sizes: string } {
-  const settings = getBudgetSettings(deps.db, familyId, deps.defaults);
-  const status = budgetStatus(deps, { familyId, userId, now });
+function budgetText(deps: BriefingDeps, userId: string, now: Date): { remaining: string; sizes: string } {
+  const settings = getBudgetSettings(deps.db, deps.defaults);
+  const status = budgetStatus(deps, { userId, now });
   const units = (microUsd: number) => toUnits(microUsd, settings).units;
   const rows = Object.fromEntries(SIZES.map((size) => [size, sizeClassRow(deps.db, 'feature', size)])) as Record<
     (typeof SIZES)[number],
@@ -160,36 +156,31 @@ export function jobFor(db: Db, target: VoiceTarget) {
 export async function buildBriefing(deps: BriefingDeps, target: VoiceTarget): Promise<Briefing> {
   const now = (deps.now ?? (() => new Date()))();
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, target.game_id)).get();
-  const familyId =
-    game?.familyId ??
-    (target.kind === 'scope'
-      ? deps.db
-          .select({ familyId: schema.familyMembers.familyId })
-          .from(schema.familyMembers)
-          .where(eq(schema.familyMembers.userId, target.creator_id))
-          .get()?.familyId
-      : undefined);
-  if (!familyId) throw new Error(`unknown game ${target.game_id}`);
+  if (!game && target.kind !== 'scope') throw new Error(`unknown game ${target.game_id}`);
   const job = jobFor(deps.db, target);
   const stage = job
     ? (deps.db.select().from(schema.jobProjections).where(eq(schema.jobProjections.jobId, job.id)).get()?.stageText ??
       job.state)
     : null;
+  const mayReadCommands = !!deps.instanceOwnerId && target.creator_id === deps.instanceOwnerId;
   const session =
-    target.kind === 'questions' && deps.questionSession ? await deps.questionSession(target.game_id) : undefined;
-  const commandRows = job
-    ? deps.db
-        .select({
-          id: schema.commands.decisionId,
-          version: schema.commands.version,
-          question: schema.commands.question,
-          options: schema.commands.options,
-        })
-        .from(schema.commands)
-        .where(and(eq(schema.commands.jobId, job.id), eq(schema.commands.status, 'open')))
-        .orderBy(asc(schema.commands.openedAt))
-        .all()
-    : [];
+    mayReadCommands && target.kind === 'questions' && deps.questionSession
+      ? await deps.questionSession(target.game_id)
+      : undefined;
+  const commandRows =
+    job && mayReadCommands
+      ? deps.db
+          .select({
+            id: schema.commands.decisionId,
+            version: schema.commands.version,
+            question: schema.commands.question,
+            options: schema.commands.options,
+          })
+          .from(schema.commands)
+          .where(and(eq(schema.commands.jobId, job.id), eq(schema.commands.status, 'open')))
+          .orderBy(asc(schema.commands.openedAt))
+          .all()
+      : [];
   // Voice started from a decision (#597) puts that decision first and tells the agent what its cards are.
   const focusId = target.kind === 'build' ? target.command_id : undefined;
   const ordered = [
@@ -209,7 +200,7 @@ export async function buildBriefing(deps: BriefingDeps, target: VoiceTarget): Pr
   const focus = job && focused ? decisionFocus(deps.sqlite, job.id, focused) : undefined;
   let budget: { remaining: string; sizes: string } | undefined;
   try {
-    budget = budgetText(deps, familyId, target.creator_id, now);
+    budget = budgetText(deps, target.creator_id, now);
   } catch {
     // A missing budget source is not permission to guess. Progress still reaches the host, which adds a gap.
   }

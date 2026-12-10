@@ -4,6 +4,8 @@ import { join, relative, resolve, sep } from 'node:path';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
+import { parseReplay } from '@gm/host';
+import type { ReplayRunnerResult } from '@gm/host';
 import {
   bootDeadlineFailure,
   changedShare,
@@ -14,37 +16,64 @@ import {
   installPlayTrace,
   judgePlay,
   moveKey,
+  requiredReplayFailure,
   sawFirstFrame,
+  settledBaseline,
   startsInPlay,
+  stateInputChange,
   updatePlayState,
   type PlayInput,
   type PlayManifest,
   type PlayObservation,
   type PlayTraceEntry,
+  type StateSample,
+  tapErrorTail,
 } from '../../qa-play-check.js';
 import { fetchBuildJson, loadFactor } from '../../qa-play-fetch.js';
 import { niceCapture } from '../run/index.js';
 import { readEnvFile } from '../publish/index.js';
-import { operatorArtifactUrl } from '../../qa-artifact-access.js';
+import { ACCESS_RETRY_MS, AccessUnavailableError, operatorArtifactUrl } from '../../qa-artifact-access.js';
 import { tapGameStep } from '../../qa-tap-path.js';
+import { forgetAway, keepPageError, menuHasLeaveGame, walkBackScreens } from '../../qa-play-screens.js';
+import { backScreens } from '@ogm/contracts/game';
+import { boundedResume, BrowserStoppedError } from '../../qa-resume-check.js';
+import {
+  disableBackdropFilter,
+  FRAME_BUDGET_MS,
+  rendererStarvedLine,
+  samplePlayFrames,
+  waitForFrameBudget,
+  webglRenderer,
+} from '../../qa-play-frame-rate.js';
+import {
+  classifyPlay,
+  combinedVerdict,
+  definitivePlayFailure,
+  playRecord,
+  type PlayCheckVerdict,
+  type PlayRecord,
+} from '../../qa-play-record.js';
+import { recordPlayCheck } from '../../qa-play-report.js';
 
-/*
- * The games host is a tailnet address and the app a public one: desktop Chromium's Local Network Access check blocks
- * that iframe, which a phone's browser does not. The check plays as the phone does.
- */
-type Page = Awaited<ReturnType<Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launch']>>['newPage']>>;
-
-const BROWSER_ARGS = ['--disable-features=LocalNetworkAccessChecks'];
+type Page = Awaited<ReturnType<Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launchWebkit']>>['newPage']>>;
 /* Blobs reports its first frame about 50 s in on the host under load; leave room before calling a boot failed. */
 const BOOT_MS = 110_000;
+/* Idle state sampling before the frame baseline: long enough for the game's own periodic changes, a piece landing. */
+const IDLE_STATE_MS = 6_000;
+/* Each Back screen reloads the game; the walk's extra time is capped to stay inside the hook's 1100 s. */
+const SCREEN_MS = 45_000;
+const SCREENS_MAX_MS = 200_000;
 
 export const command: GmCommand = {
   name: 'qa play-check',
   summary: 'play a published build in the production app shell on phone portrait and landscape',
-  usage: '<game id> <build id> --out <dir> [--web-dist <dir>] [--stall <seconds>] [--timeout 170]',
+  usage:
+    '<game id> <build id> --out <dir> [--mode <id>] [--require-replay] [--web-dist <dir>] [--stall <seconds>] [--timeout 170]',
   example: 'qa play-check g_123 build_456 --out assets-local/review/app/play-check/blobs',
   flags: {
     out: { type: 'string', help: 'stills and play-check.json' },
+    mode: { type: 'string', help: 'play the named manifest mode (repeat the check once per mode)' },
+    'require-replay': { type: 'boolean', help: 'fail unless the captured replay verifies at least one keyframe' },
     'web-dist': { type: 'string', help: "serve the shell from this web build instead of production's (replays)" },
     stall: { type: 'number', default: 0, help: "hold the game's load reports this long, as a busy phone (replays)" },
     timeout: {
@@ -58,6 +87,10 @@ export const command: GmCommand = {
     const out = resolve(ctx.cwd, flags.out as string);
     rmSync(join(out, 'play-check.json'), { force: true });
     const results = [];
+    const cleanup: { stalled: boolean; priorGameFailure: boolean; backstop?: number } = {
+      stalled: false,
+      priorGameFailure: false,
+    };
     for (const viewport of [
       { name: 'phone', width: 390, height: 844 },
       { name: 'phone-landscape', width: 844, height: 390 },
@@ -79,14 +112,22 @@ export const command: GmCommand = {
         args,
         { ...flags, out: dir },
         viewport,
+        cleanup,
       );
       results.push({
         viewport: viewport.name,
         result,
         ...(existsSync(path)
           ? JSON.parse(readFileSync(path, 'utf8'))
-          : { failures: [diagnostics.at(-1) ?? `check exited ${result} without a report`], unchecked: [] }),
+          : {
+              verdict: result === EXIT.host ? 'inconclusive-host' : 'fail',
+              failures: [diagnostics.at(-1) ?? `check exited ${result} without a report`],
+              unchecked: [],
+            }),
       });
+      // Scoped access is the same for both viewports: do not wait out its retries twice.
+      if (result === EXIT.failed) cleanup.priorGameFailure = true;
+      if (result === EXIT.host || cleanup.stalled) break;
     }
     mkdirSync(out, { recursive: true });
     const failures = results.flatMap((item) =>
@@ -95,19 +136,33 @@ export const command: GmCommand = {
     const unchecked = results.flatMap((item) =>
       (item.unchecked ?? []).map((line: string) => `${item.viewport}: ${line}`),
     );
+    const verdict = combinedVerdict(results.map((item) => item.verdict as PlayCheckVerdict));
+    const checks: PlayRecord[] = results.flatMap((item) => (item.device ? [item as PlayRecord] : []));
+    const record = {
+      verdict,
+      build: checks[0]?.build ?? { gameId: args[0]!, buildId: args[1]!, corePin: null },
+      checks: checks.map(({ verdict, device, path, host, game }) => ({ verdict, device, path, host, game })),
+    };
+    /* A pass the API never heard of leaves the round held with nothing to post it: not done, and not the game's fault. */
+    const unrecorded = checks.length ? await recordPlayCheck(ctx, record) : undefined;
+    if (unrecorded && verdict === 'pass') failures.push(`check/host problem: ${unrecorded}`);
     writeFileSync(
       join(out, 'play-check.json'),
-      `${JSON.stringify({ gameId: args[0], buildId: args[1], failures, unchecked, observation: results.find((item) => item.failures?.length)?.observation ?? results[0]?.observation, viewports: results }, null, 2)}\n`,
+      `${JSON.stringify({ gameId: args[0], buildId: args[1], ...record, failures, unchecked, observation: results.find((item) => item.failures?.length)?.observation ?? results[0]?.observation, viewports: results }, null, 2)}\n`,
     );
+    if (cleanup.backstop !== undefined) ctx.onTestTimeout?.(cleanup.backstop);
     if (ctx.json)
       printJson(ctx, {
-        verdict: failures.length ? 'fail' : 'pass',
+        verdict,
         out: relative(ctx.cwd, out) || '.',
         failures,
         unchecked,
         viewports: results,
       });
-    return results.some((result) => result.result !== EXIT.ok) ? EXIT.failed : EXIT.ok;
+    // A game failure in one viewport outranks a host problem in the other.
+    if (results.some((result) => result.result === EXIT.failed)) return EXIT.failed;
+    if (unrecorded && verdict === 'pass') return EXIT.host;
+    return results.find((result) => result.result !== EXIT.ok)?.result ?? EXIT.ok;
   },
 };
 
@@ -117,6 +172,8 @@ function validateArgs(ctx: Parameters<GmCommand['run']>[0], args: string[], flag
   if (![gameId, buildId].every((id) => /^[A-Za-z0-9_-]+$/u.test(id)))
     throw new UsageError('invalid game or build id', 'gm help qa play-check');
   if (typeof flags.out !== 'string') throw new UsageError('--out is required', 'gm help qa play-check');
+  if (typeof flags.mode === 'string' && !/^[a-z][a-z0-9_-]{0,63}$/u.test(flags.mode))
+    throw new UsageError('--mode must be a manifest mode id', 'gm help qa play-check');
   const timeout = flags.timeout as number;
   if (!Number.isFinite(timeout) || timeout <= 0) throw new UsageError('invalid timeout', 'gm help qa play-check');
   const stall = flags.stall as number;
@@ -132,6 +189,7 @@ async function runViewport(
   args: string[],
   flags: Record<string, unknown>,
   viewport: { name: string; width: number; height: number },
+  cleanup: { stalled: boolean; priorGameFailure: boolean; backstop?: number },
 ): Promise<number> {
   const [gameId, buildId] = args as [string, string];
   const timeout = flags.timeout as number;
@@ -165,9 +223,18 @@ async function runViewport(
         build: buildId,
         gamesOrigin: games,
       });
-    } catch {
-      ctx.err('qa play-check: scoped build access unavailable');
-      return EXIT.failed;
+    } catch (error) {
+      if (!(error instanceof AccessUnavailableError)) {
+        ctx.err(
+          `qa play-check: scoped build access refused (${error instanceof Error ? error.message : String(error)})`,
+        );
+        return EXIT.failed;
+      }
+      // After its retries this is the host's internal API, never the game: exit 75 so the hook plays it again later.
+      ctx.err(
+        `qa play-check: check/host problem: scoped build access unavailable after ${ACCESS_RETRY_MS.length + 1} tries (${error instanceof Error ? error.message : String(error)})`,
+      );
+      return EXIT.host;
     }
   }
   const fetched = await Promise.all(
@@ -182,43 +249,103 @@ async function runViewport(
   const doc = docResult?.value;
   const out = resolve(ctx.cwd, flags.out as string);
   mkdirSync(out, { recursive: true });
-  const report = (observation: PlayObservation, errors: string[]) => {
+  let replayPath: string | undefined;
+  let replayVerification: ReplayRunnerResult | { skipped: string } | undefined;
+  let renderer: string | null = null;
+  const report = (observation: PlayObservation, errors: string[], frameCount?: number, frameCheckFailed = false) => {
     const redact = (value: string) =>
       value.replace(/(\/(?:d\/[^/\s"?]+\/[^/\s"?]+|p\/[^/\s"?]+)\/)[^/\s"?]+/gu, '$1<redacted>');
     const safeObservation = JSON.parse(redact(JSON.stringify(observation))) as PlayObservation;
     const safeErrors = errors.map(redact);
-    const verdict = judgePlay(
-      safeObservation,
-      safeErrors.filter((error) => error.startsWith('pageerror:')),
-    );
-    verdict.failures = verdict.failures.map((line) =>
-      line.startsWith('the check stopped:') ? line : `game/shell problem: ${line}`,
-    );
+    const { verdict: outcome, ...verdict } = classifyPlay(safeObservation, safeErrors, frameCount, frameCheckFailed);
+    const hostFailure = outcome === 'inconclusive-host';
+    const label = hostFailure ? 'inconclusive' : 'fail';
+    const record = playRecord({
+      verdict: outcome,
+      failures: verdict.failures,
+      build: { gameId, buildId, corePin: typeof manifest?.sdk === 'string' ? manifest.sdk.slice(0, 80) : null },
+      device: {
+        profile: viewport.name,
+        width: viewport.width,
+        height: viewport.height,
+        deviceScaleFactor: 1,
+        browser: 'webkit',
+        isMobile: true,
+        hasTouch: true,
+      },
+      observation: safeObservation,
+      host: {
+        loadAverage: loadavg()[0] ?? 0,
+        cpus: availableParallelism(),
+        ...(frameCount === undefined ? {} : { frameCount }),
+        renderer,
+      },
+      stills: ['play.png', 'ingame.png', 'input.png', 'end.png'].filter((name) => existsSync(join(out, name))),
+    });
     writeFileSync(
       join(out, 'play-check.json'),
-      `${JSON.stringify({ gameId, buildId, viewport: viewport.name, ...verdict, observation: safeObservation, errors: safeErrors }, null, 2)}\n`,
+      `${JSON.stringify(
+        {
+          gameId,
+          buildId,
+          browser: 'webkit',
+          deviceScaleFactor: 1,
+          backdropFilter: 'off',
+          ...(frameCount === undefined ? {} : { frameCount }),
+          hasTouch: true,
+          ...(typeof flags.mode === 'string' ? { mode: flags.mode } : {}),
+          viewport: viewport.name,
+          ...(replayPath ? { replay: relative(out, replayPath) } : {}),
+          ...(replayVerification ? { replayVerification } : {}),
+          ...record,
+          ...verdict,
+          observation: safeObservation,
+          errors: safeErrors,
+        },
+        null,
+        2,
+      )}\n`,
     );
     const shown = relative(ctx.cwd, out) || '.';
-    if (ctx.json) printJson(ctx, { verdict: verdict.failures.length ? 'fail' : 'pass', out: shown, ...verdict });
+    if (ctx.json)
+      printJson(ctx, {
+        verdict: outcome,
+        out: shown,
+        ...(typeof flags.mode === 'string' ? { mode: flags.mode } : {}),
+        ...(replayPath ? { replay: relative(out, replayPath) } : {}),
+        ...(replayVerification ? { replayVerification } : {}),
+        ...verdict,
+      });
     else {
-      for (const line of verdict.failures) ctx.out(`fail: ${line}`);
+      for (const line of verdict.failures) ctx.out(`${label}: ${line}`);
       for (const line of verdict.unchecked) ctx.out(`unchecked: ${line}`);
-      ctx.out(`${verdict.failures.length ? 'fail' : 'pass'}: stills and trace in ${shown}`);
+      if (replayVerification && 'matched' in replayVerification)
+        ctx.out(`replay fingerprints: ${replayVerification.matched}/${replayVerification.checked} matched`);
+      else if (replayVerification) ctx.out(`replay unchecked: ${replayVerification.skipped}`);
+      ctx.out(
+        `${verdict.failures.length ? label : 'pass'}: stills, trace${replayPath ? ', and replay' : ''} in ${shown}`,
+      );
     }
-    return verdict.failures.length ? EXIT.failed : EXIT.ok;
+    return hostFailure ? EXIT.host : verdict.failures.length ? EXIT.failed : EXIT.ok;
   };
   const observation: PlayObservation = {
     bridgeState: undefined,
     trace: [],
     bootMs: null,
     tryAgain: false,
-    tapPath: manifest ? firstTapPath(manifest) : [],
-    tapPathDeclared: manifest ? startsInPlay(manifest) : false,
+    tapPath: manifest ? firstTapPath(manifest, flags.mode as string | undefined) : [],
+    steps: [],
+    tapPathDeclared: manifest
+      ? typeof flags.mode === 'string'
+        ? manifest.modes?.some((mode) => mode.id === flags.mode) === true
+        : startsInPlay(manifest)
+      : false,
     frameStddev: null,
     idleChange: null,
     inputChange: null,
     input: null,
     expectsStick: manifest ? expectsHostStick(manifest) : false,
+    target: `game ${gameId}, build ${buildId}`,
   };
   if (!manifest || !doc) {
     const failures = fetched.flatMap((item, index) =>
@@ -229,6 +356,10 @@ async function runViewport(
           : [],
     );
     observation.stopped = `check/host problem: published build fetch failed: ${failures.join('; ')}`;
+    return report(observation, []);
+  }
+  if (typeof flags.mode === 'string' && !manifest.modes?.some((mode) => mode.id === flags.mode)) {
+    observation.stopped = `check/host problem: published build has no mode "${flags.mode}"`;
     return report(observation, []);
   }
 
@@ -244,38 +375,76 @@ async function runViewport(
   }
   // The play time starts once this check holds the capture slot; waiting for another capture is not play.
   const factor = loadFactor(loadavg()[0] ?? 0, availableParallelism());
-  const deadline = Date.now() + Math.min(timeout * factor, 340) * 1000;
+  /* Screens are the same in both orientations: walk them once, in portrait. */
+  const screens = viewport.name === 'phone' ? backScreens(manifest) : [];
+  const walkMs = Math.min(screens.length * SCREEN_MS, SCREENS_MAX_MS);
+  const budgetMs = Math.min(timeout * factor, 340) * 1000 + walkMs;
+  const deadline = Date.now() + budgetMs;
   const left = (cap: number) => Math.max(1_000, Math.min(cap, deadline - Date.now()));
   const errors: string[] = [];
   const started = Date.now();
   const progress = (line: string) =>
     ctx.err(`play-check ${viewport.name} ${Math.round((Date.now() - started) / 1000)}s: ${line}`);
-  let browser: Awaited<ReturnType<typeof verify.launch>>;
+  let browser: Awaited<ReturnType<typeof verify.launchWebkit>>;
   try {
     progress('launching browser');
-    browser = await verify.launch(ctx.config.verifySoftwareGl, false, true, BROWSER_ARGS);
+    browser = await verify.launchWebkit();
   } catch (error) {
     slot.release();
-    observation.stopped = `check/host problem: browser launch: ${error instanceof Error ? error.message : String(error)}`;
+    const message = error instanceof Error ? error.message : String(error);
+    observation.stopped = message === 'page exceeded 4 GB' ? message : `check/host problem: browser launch: ${message}`;
     return report(observation, []);
   }
   // Past the deadline the browser closes, every pending step throws, and the report still gets written.
+  let deadlineExpired = false;
   const stop = setTimeout(() => {
-    observation.stopped = `inconclusive: exceeded ${Math.round(Math.min(timeout * factor, 340))} s wall-time budget (load factor ${factor.toFixed(2)}); game or host may be slow`;
+    deadlineExpired = true;
+    observation.stopped = `inconclusive: exceeded ${Math.round(budgetMs / 1000)} s wall-time budget (load factor ${factor.toFixed(2)}); game or host may be slow`;
     void browser.close();
   }, deadline - Date.now());
+  let crashWatch: ReturnType<typeof verify.watchReviewCrash> | undefined;
+  let memoryTimer: ReturnType<typeof setInterval> | undefined;
+  let memoryPending: Promise<void> | undefined;
+  let measuredPage: Page | undefined;
+  let frameCount: number | undefined;
+  let frameCheckFailed = false;
   try {
     const context = await browser.newContext({
       viewport: { width: viewport.width, height: viewport.height },
-      deviceScaleFactor: 2,
+      deviceScaleFactor: 1,
       isMobile: true,
       hasTouch: true,
+      userAgent: verify.REVIEW_PHONE_USER_AGENT,
       // The route below must see the shell's API calls; a service worker would answer some of them itself.
       serviceWorkers: 'block',
     });
     await context.addCookies([{ name: qa.OGM_QA_SESSION_COOKIE_NAME, value: qa.OGM_QA_SESSION_COOKIE, url: app }]);
     await context.addInitScript(installPlayTrace, stall * 1000);
+    await context.addInitScript(disableBackdropFilter);
+    /* A reload must open the title as a first visit does, not resume the game this check just played. */
+    await context.addInitScript(forgetAway);
     const page = await context.newPage();
+    measuredPage = page;
+    crashWatch = verify.watchReviewCrash(page, browser);
+    observation.peakJsHeapBytes = null;
+    observation.peakDecodedImageBytes = null;
+    const sampleMemory = () => {
+      if (memoryPending) return;
+      memoryPending = verify
+        .sampleReviewMemory(page)
+        .then((sample) => {
+          if (sample.heap !== null)
+            observation.peakJsHeapBytes = Math.max(observation.peakJsHeapBytes ?? 0, sample.heap);
+          if (sample.images !== null)
+            observation.peakDecodedImageBytes = Math.max(observation.peakDecodedImageBytes ?? 0, sample.images);
+        })
+        .catch(() => {})
+        .finally(() => {
+          memoryPending = undefined;
+        });
+    };
+    sampleMemory();
+    memoryTimer = setInterval(sampleMemory, 1000);
     const scoped = new URL(build).pathname.match(/^\/d\/[^/]+\/[^/]+\/([A-Za-z0-9_-]{43,2048})\//u);
     if (scoped)
       await page.route(`${app}/api/v1/artifacts/grant`, async (route) => {
@@ -287,7 +456,12 @@ async function runViewport(
           body: JSON.stringify({ grant: scoped[1] }),
         });
       });
-    page.on('pageerror', (error) => errors.push(`pageerror: ${error.message.slice(0, 300)}`));
+    /* While the Back walk reloads the page, WebKit fails the old page's in-flight API calls "due to access control
+       checks" (#2213): the check's own navigation, never the game, so only those are dropped. */
+    let reloading = false;
+    page.on('pageerror', (error) => {
+      if (keepPageError(reloading, error.message)) errors.push(`pageerror: ${error.message.slice(0, 300)}`);
+    });
     const prefix = `/api/v1/games/${gameId}`;
     const title = manifest.title ?? gameId;
     await page.route(`${app}/api/v1/games/${gameId}**`, async (route) => {
@@ -311,7 +485,9 @@ async function runViewport(
 
     const opened = Date.now();
     progress('opening the game');
-    await page.goto(`${app}/g/${encodeURIComponent(gameId)}?test=1&build=${encodeURIComponent(buildId)}`, {
+    const opening = `${app}/g/${encodeURIComponent(gameId)}?test=1&build=${encodeURIComponent(buildId)}`;
+    observation.steps!.push(typeof flags.mode === 'string' ? `open the game (mode ${flags.mode})` : 'open the game');
+    await page.goto(opening, {
       timeout: left(30_000 * factor),
     });
     const state = () =>
@@ -352,17 +528,32 @@ async function runViewport(
     if (observation.bridgeState === 'ready' && frameAt !== undefined) {
       observation.bootMs = frameAt - opened;
       const game = page.frameLocator('.game-frame iframe');
+      /* A tap waits for consecutive frames; with none to wait for, the renderer is starved, not the game (#2124). */
+      const starved = async () => {
+        const limit = left(20_000);
+        const budget = await page.evaluate(waitForFrameBudget, [limit, FRAME_BUDGET_MS] as [number, number]);
+        return budget.met ? undefined : rendererStarvedLine(budget.gaps, limit);
+      };
       for (const text of observation.tapPath) {
         progress(`tap ${text}`);
         try {
-          await tapGameStep(game, text, left(30_000 * factor));
+          /* Let a slow renderer settle first; only a tap that then times out is judged on the frame budget. */
+          await starved();
+          await tapGameStep(page, game, text, left(30_000 * factor));
+          observation.steps!.push(`tap ${text}`);
           await page.waitForTimeout(1_200);
         } catch (error) {
           if (!observation.stopped) {
             if (Date.now() >= deadline - 1_000)
               observation.stopped = 'inconclusive: wall-time budget expired while waiting for a tap';
-            else if (error instanceof Error && error.name === 'TimeoutError') observation.tapFailed = text;
-            else
+            else if (error instanceof Error && error.name === 'TimeoutError') {
+              const starvedLine = await starved().catch(() => undefined);
+              if (starvedLine) observation.stopped ??= starvedLine;
+              else {
+                observation.tapFailed = text;
+                observation.tapError = tapErrorTail(error.message);
+              }
+            } else
               observation.stopped = `check/host problem: tap failed: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`;
           }
           break;
@@ -372,61 +563,224 @@ async function runViewport(
       const frame = observation.stopped ? null : await page.locator('.game-frame').boundingBox();
       if (frame && observation.tapFailed === undefined) {
         const shot = () => page.screenshot({ clip: frame, scale: 'css', timeout: left(20_000 * factor) });
-        const before = await shot();
-        writeFileSync(join(out, 'ingame.png'), before);
-        observation.frameStddev = await frameStddev(before);
-        await page.waitForTimeout(800);
-        const idle = await shot();
-        observation.idleChange = await changedShare(before, idle);
         const stick = await page
           .locator('[data-stick="move"]')
           .first()
           .boundingBox()
           .catch(() => null);
+        // The stick moves with the input: measure the game's drawn area only.
+        // Its nub travels up to 22 px past the stick's box (packages/host/src/overlay.ts).
+        const nub = 22;
+        const exclude = stick
+          ? [
+              {
+                left: (stick.x - nub - frame.x) / frame.width,
+                top: (stick.y - nub - frame.y) / frame.height,
+                width: (stick.width + 2 * nub) / frame.width,
+                height: (stick.height + 2 * nub) / frame.height,
+              },
+            ]
+          : [];
+        /* The game's own state, the shell's newest replay keyframe: what a key changed that idling never does (#2143). */
+        const gameState = () =>
+          page
+            .evaluate(async () => {
+              const host = window as unknown as {
+                __ogmHost?: { game?: { captureReplay?: () => Promise<{ keyframes?: StateSample[] } | undefined> } };
+              };
+              const frame = (await host.__ogmHost?.game?.captureReplay?.())?.keyframes?.at(-1);
+              return frame && typeof frame.tick === 'number' ? { tick: frame.tick, state: frame.state } : null;
+            })
+            .catch(() => null);
+        const idleStates: StateSample[] = [];
+        const keepState = async () => {
+          const sample = await gameState();
+          if (sample) idleStates.push(sample);
+        };
+        for (const end = Date.now() + IDLE_STATE_MS; Date.now() < end; await page.waitForTimeout(500))
+          await keepState();
+        const baseline = await settledBaseline(shot, (ms) => page.waitForTimeout(ms), exclude);
+        const { before, idle, area } = baseline;
+        writeFileSync(join(out, 'ingame.png'), before);
+        observation.frameStddev = await frameStddev(before);
+        [observation.idleChange, observation.idlePeak, observation.unsettled] = [
+          baseline.idleChange,
+          baseline.idlePeak,
+          !baseline.settled,
+        ];
+        const dpad = await page
+          .locator('[data-stick="move"][data-dpad] [data-direction="right"]')
+          .first()
+          .boundingBox()
+          .catch(() => null);
         const key = moveKey(manifest);
         const input: PlayInput = stick ? 'stick' : key ? 'key' : 'swipe';
-        const touch = await context.newCDPSession(page);
+        observation.mouseSwipe = input === 'swipe';
+        observation.syntheticTouch = input === 'stick';
+        const touchTarget = dpad
+          ? page.locator('[data-stick="move"][data-dpad] [data-direction="right"]').first()
+          : stick
+            ? page.locator('[data-stick="move"]').first()
+            : null;
+        await keepState();
         if (input === 'key') await page.keyboard.down(key!);
         else {
-          const from = stick
-            ? { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 }
-            : { x: frame.x + frame.width / 2 - 40, y: frame.y + frame.height / 2 };
-          await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
-          for (let step = 1; step <= 8; step += 1) {
-            await touch.send('Input.dispatchTouchEvent', {
-              type: 'touchMove',
-              touchPoints: [{ x: from.x + step * 10, y: from.y }],
+          const from = dpad
+            ? { x: dpad.x + dpad.width / 2, y: dpad.y + dpad.height / 2 }
+            : stick
+              ? { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 }
+              : { x: frame.x + frame.width / 2 - 40, y: frame.y + frame.height / 2 };
+          if (touchTarget)
+            await touchTarget.dispatchEvent('pointerdown', {
+              pointerId: 1,
+              pointerType: 'touch',
+              clientX: from.x,
+              clientY: from.y,
             });
+          else {
+            await page.mouse.move(from.x, from.y);
+            await page.mouse.down();
+          }
+          for (let step = 1; !dpad && step <= 8; step += 1) {
+            if (touchTarget)
+              await touchTarget.dispatchEvent('pointermove', {
+                pointerId: 1,
+                pointerType: 'touch',
+                clientX: from.x + step * 10,
+                clientY: from.y,
+              });
+            else await page.mouse.move(from.x + step * 10, from.y);
             await page.waitForTimeout(16);
           }
         }
         // Hold the input as long as the idle wait lasted, so both comparisons span the same time.
         await page.waitForTimeout(input === 'key' ? 800 : 670);
         const moved = await shot();
+        const afterState = await gameState();
         if (input === 'key') await page.keyboard.up(key!);
-        else await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        else if (touchTarget) await touchTarget.dispatchEvent('pointerup', { pointerId: 1, pointerType: 'touch' });
+        else await page.mouse.up();
         writeFileSync(join(out, 'input.png'), moved);
         observation.input = input;
-        observation.inputChange = await changedShare(idle, moved);
-        progress(`${input}: idle ${observation.idleChange.toFixed(3)}, input ${observation.inputChange.toFixed(3)}`);
+        observation.steps!.push(input === 'key' ? `hold ${key} 800 ms` : `${dpad ? 'd-pad' : input} right`);
+        observation.inputChange = await changedShare(idle, moved, exclude, area);
+        observation.stateChange = afterState ? stateInputChange(idleStates, afterState) : null;
+        progress(
+          `${input}: idle ${observation.idleChange.toFixed(3)} (peak ${baseline.idlePeak.toFixed(3)}), input ${observation.inputChange.toFixed(3)}, state ${JSON.stringify(observation.stateChange ?? null)}`,
+        );
       }
     }
     const final = await state();
     if (!updatePlayState(observation, final))
       observation.stopped ??= 'check/host problem: could not read final browser bridge state';
+    const replay = await page
+      .evaluate(async () => {
+        const host = window as unknown as {
+          __ogmHost?: { game?: { captureReplay?: () => Promise<unknown> } };
+        };
+        return host.__ogmHost?.game?.captureReplay ? host.__ogmHost.game.captureReplay() : undefined;
+      })
+      .catch(() => undefined);
+    if (replay !== undefined) {
+      const parsedReplay = parseReplay(replay);
+      replayPath = join(out, 'session.replay.json');
+      writeFileSync(replayPath, `${JSON.stringify(replay, null, 2)}\n`);
+      if (!parsedReplay.meta.replayable) {
+        replayVerification = { skipped: 'game did not declare deterministic replay support' };
+      } else {
+        replayVerification = await page.evaluate(async (record) => {
+          const host = window as unknown as {
+            __ogmHost?: { game?: { verifyReplay?: (replay: unknown) => Promise<ReplayRunnerResult> } };
+          };
+          if (!host.__ogmHost?.game?.verifyReplay) throw new Error('game frame has no replay verifier');
+          return host.__ogmHost.game.verifyReplay(record);
+        }, replay);
+        if (replayVerification.mismatch)
+          observation.stopped = `replay fingerprint mismatch at tick ${replayVerification.mismatch.tick}`;
+      }
+    }
+    const replayFailure = requiredReplayFailure(replayVerification, flags['require-replay'] === true);
+    if (replayFailure) observation.stopped ??= replayFailure;
     observation.tryAgain = await tryAgain.isVisible().catch(() => false);
+    await page.waitForTimeout(Math.max(0, 60_000 - (Date.now() - opened)));
+    if (crashWatch.crashed()) observation.stopped = 'WebKit tab crash';
     await page.screenshot({ path: join(out, 'end.png'), scale: 'css' }).catch(() => undefined);
-    await context.close();
+    if (!observation.stopped && observation.bridgeState === 'ready' && observation.tapFailed === undefined) {
+      progress('game menu: Leave game');
+      observation.leaveGame = await menuHasLeaveGame(page, left(10_000));
+      progress(`Back on ${screens.length} screen(s)`);
+      const walked = await walkBackScreens(page, screens, {
+        deadline: deadline - SCREEN_MS,
+        timeoutMs: 15_000,
+        reload: async () => {
+          reloading = true;
+          try {
+            await page.goto(`${opening}&fresh=1`, { timeout: left(30_000) });
+            await page.waitForFunction(
+              () => {
+                const host = window as unknown as {
+                  __ogmHost?: { game?: { bridgeState?: string } };
+                  __playTrace?: PlayTraceEntry[];
+                };
+                return (
+                  host.__ogmHost?.game?.bridgeState === 'ready' &&
+                  host.__playTrace?.some((entry) => entry.t === 'load.frame')
+                );
+              },
+              null,
+              { timeout: left(SCREEN_MS) },
+            );
+            await page.waitForTimeout(1_200);
+          } finally {
+            reloading = false;
+          }
+        },
+      });
+      if (viewport.name === 'phone') observation.screens = walked;
+    }
+    crashWatch.dispose();
+    crashWatch = undefined;
   } catch (error) {
     const message = error instanceof Error ? error.message.split('\n')[0]! : String(error);
     errors.push(`check: ${message}`);
-    observation.stopped ??= `check/host problem: ${message}`;
+    observation.stopped =
+      !deadlineExpired && crashWatch?.crashed()
+        ? 'WebKit tab crash'
+        : (observation.stopped ?? `check/host problem: ${message}`);
   } finally {
+    if (memoryTimer) clearInterval(memoryTimer);
+    await memoryPending;
+    crashWatch?.dispose();
     clearTimeout(stop);
-    await browser.close();
+    if (await verify.pageExceededMemory(browser)) observation.stopped = 'page exceeded 4 GB';
+    if (
+      measuredPage &&
+      judgePlay(
+        observation,
+        errors.filter((error) => error.startsWith('pageerror:')),
+      ).failures.length
+    ) {
+      try {
+        frameCount = await boundedResume(measuredPage.evaluate(samplePlayFrames), 8_000);
+        renderer = await boundedResume(measuredPage.evaluate(webglRenderer), 4_000).catch(() => null);
+      } catch {
+        frameCheckFailed = true;
+      }
+    }
+    try {
+      await boundedResume(browser.close(), 8_000);
+    } catch (error) {
+      observation.stopped ??= 'check/host problem: browser could not close';
+      frameCheckFailed = true;
+      if (error instanceof BrowserStoppedError) {
+        cleanup.stalled = true;
+        cleanup.backstop =
+          cleanup.priorGameFailure || definitivePlayFailure(observation, errors) ? EXIT.failed : EXIT.host;
+      }
+    }
     slot.release();
   }
-  return report(observation, errors);
+  return report(observation, errors, frameCount, frameCheckFailed);
 }
 
 /** Serve the shell's own files from a local web build; the API and auth still go to production. */

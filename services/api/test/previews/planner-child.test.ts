@@ -5,14 +5,35 @@ import { eq } from 'drizzle-orm';
 import { admitPlannerChild, plannerChildStatus } from '../../src/previews/planner-child.js';
 import { weeklyJobs } from '../../src/budget/weekly-jobs.js';
 import { ids, insertJob, plan, worked } from '../budget/fixture.js';
+import { seedAccounts } from '../helpers.js';
+
+// The parent job's creator is a signed-up maker on the allow list (core#2272: no family membership to check).
+function withCreatorAccount(deps: ReturnType<typeof worked>) {
+  seedAccounts(deps, [
+    { kind: 'user', userId: ids.creator, platformRole: 'none', capability: 'creator', email: 'c@example.test' },
+  ]);
+  return deps;
+}
 
 const parentId = 'j_planner';
 const BASE = { branch: 'aiur/42', sha: 'a'.repeat(40) };
 const child = { key: 'starter', role: 'role:gameplay', decisions: ['D-01'], complexity: 2, firstPlayable: true, plan };
 
 describe('planner child admission', () => {
-  it('requires exactly one first playable child, filed before the others', async () => {
+  // core#2272: the parent's creator must be a signed-up account on the allow list; a stranger's job files no child.
+  it('refuses a child whose parent creator is not an account', async () => {
     const deps = worked();
+    insertJob(deps, { id: parentId, kind: 'new_game', state: 'running', aiurIssueNumber: 42 });
+    await expect(admitPlannerChild(deps, parentId, child, BASE)).rejects.toMatchObject({
+      status: 403,
+      code: 'invalid_planner_child',
+    });
+    expect(deps.db.select().from(schema.jobs).all()).toHaveLength(2);
+    deps.sqlite.close();
+  });
+
+  it('requires exactly one first playable child, filed before the others', async () => {
+    const deps = withCreatorAccount(worked());
     insertJob(deps, {
       id: parentId,
       kind: 'new_game',
@@ -32,7 +53,7 @@ describe('planner child admission', () => {
   });
 
   it('reserves a normal budget, enforces the per-game cap and recovers a retry', async () => {
-    const deps = worked();
+    const deps = withCreatorAccount(worked());
     insertJob(deps, {
       id: parentId,
       kind: 'new_game',
@@ -131,7 +152,7 @@ describe('planner child admission', () => {
   });
 
   it('atomically admits only one of two concurrent children at the last slot', async () => {
-    const deps = worked();
+    const deps = withCreatorAccount(worked());
     insertJob(deps, { id: parentId, kind: 'new_game', state: 'running', aiurIssueNumber: 42 });
     deps.config.plannerTicketLimit = 1;
     const results = await Promise.allSettled([
@@ -144,7 +165,7 @@ describe('planner child admission', () => {
   });
 
   it('assigns each decision to only one child even when admissions race', async () => {
-    const deps = worked();
+    const deps = withCreatorAccount(worked());
     insertJob(deps, { id: parentId, kind: 'new_game', state: 'running', aiurIssueNumber: 42 });
     deps.config.plannerTicketLimit = 3;
     await admitPlannerChild(deps, parentId, { ...child, key: 'first', decisions: [] }, BASE);

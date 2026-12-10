@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 
 import { z } from 'zod';
 
@@ -7,7 +7,7 @@ import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { checkRoles, describeProblem } from '../../plan/roles.js';
 import { rolesFor } from '../../skills/catalog.js';
 import { DecisionInventory, duplicateDecisionQuestions } from '@ogm/contracts';
-import { inventoryFile, ticketDecisionIds } from '../../decision-inventory.js';
+import { inventoryFile, ticketDecisionIds, withSharedEntries } from '../../decision-inventory.js';
 import { workspaceRoot } from '../../outbox.js';
 
 const HELP = 'gm help plan check';
@@ -77,16 +77,20 @@ export const command: GmCommand = {
         : null;
     const inventoryProblems: string[] = [];
     if (game) {
-      const targetInventory = inventoryFile(workspaceRoot(ctx.cwd), game);
+      const instanceRoot = workspaceRoot(ctx.cwd);
+      const targetInventory = inventoryFile(instanceRoot, game);
+      const shown = relative(instanceRoot, targetInventory);
       let inventory: z.infer<typeof DecisionInventory> | null = null;
       try {
         const parsed = DecisionInventory.safeParse(JSON.parse(readFileSync(targetInventory, 'utf8')) as unknown);
-        if (!parsed.success) inventoryProblems.push(`docs/${game}/decisions.json is invalid: ${parsed.error.message}`);
+        if (!parsed.success) inventoryProblems.push(`${shown} is invalid: ${parsed.error.message}`);
         else inventory = parsed.data;
       } catch {
-        inventoryProblems.push(`game ${game} has no valid docs/${game}/decisions.json`);
+        inventoryProblems.push(`game ${game} has no valid ${shown}`);
       }
       if (inventory) {
+        /* A listed id may be recorded in either file; the whole-inventory rules judge only the writable one. */
+        const known = withSharedEntries(instanceRoot, game, inventory);
         if (flags['first-playable'])
           for (const { first, second } of duplicateDecisionQuestions(inventory))
             inventoryProblems.push(`decisions ${first} and ${second} ask the same question in the same area`);
@@ -101,7 +105,7 @@ export const command: GmCommand = {
           else
             for (const id of ids) {
               listed.add(id);
-              const entry = inventory.find((candidate) => candidate.id === id);
+              const entry = known.find((candidate) => candidate.id === id);
               if (!entry) inventoryProblems.push(`#${ticket.number} lists unknown decision ${id}`);
               else if (entry.ticket !== null && entry.ticket !== ticket.number)
                 inventoryProblems.push(

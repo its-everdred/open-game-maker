@@ -13,10 +13,6 @@
     "branchId": {
       "type": "string"
     },
-    "familyId": {
-      "type": "string",
-      "pattern": "^[a-z]{1,3}_[0-9a-f-]{36}$"
-    },
     "creatorId": {
       "type": "string",
       "pattern": "^[a-z]{1,3}_[0-9a-f-]{36}$"
@@ -278,6 +274,12 @@
         }
       ]
     },
+    "failureReasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "stage": {
       "type": "string",
       "enum": [
@@ -328,7 +330,6 @@
     "id",
     "gameId",
     "branchId",
-    "familyId",
     "creatorId",
     "kind",
     "complexity",

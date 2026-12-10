@@ -1,8 +1,11 @@
-import type { DesignDoc, Patch, Transaction } from '@ogm/contracts/browser';
-import { apply } from '@ogm/design-log/browser';
+import type { DesignDoc, EditorCommand, Patch, Transaction } from '@ogm/contracts/browser';
+import { apply, canonical } from '@ogm/design-log/browser';
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import { ApiError } from '../../lib/api/client';
+import { previewInstanceReset } from './preview-instance-reset';
+import { intentSfx, type EditorSfx } from './sfx';
 
-import type { DesignSnapshot, TransactionBody, TransactionPostResult } from './api';
+import type { DesignSnapshot, InstanceResetRequest, TransactionBody, TransactionPostResult } from './api';
 import {
   coalesceIntents,
   replayIntent,
@@ -19,6 +22,8 @@ export type EditorSessionState = {
   buildId: string;
   saved: SavedState;
   readOnly: boolean;
+  ephemeral: boolean;
+  previewBaseline?: DesignDoc;
   canUndo: boolean;
   canRedo: boolean;
   selection: string[];
@@ -26,6 +31,7 @@ export type EditorSessionState = {
   error?: string;
   submit(intent: EditorIntent): Promise<void>;
   commitStroke(intents: readonly EditorIntent[], label: string): Promise<void>;
+  resetInstances(input: Omit<InstanceResetRequest, 'baseRev' | 'leaseToken' | 'sessionId'>): Promise<void>;
   undo(): Promise<void>;
   redo(): Promise<void>;
   receive(transaction: Transaction): void;
@@ -37,6 +43,9 @@ export type EditorSessionState = {
 type SessionApi = {
   postTransaction(body: TransactionBody): Promise<TransactionPostResult>;
   getSnapshot(): Promise<DesignSnapshot>;
+  resetInstances?(
+    input: InstanceResetRequest,
+  ): Promise<{ transaction: Transaction; doc: DesignDoc; inverseCommands: EditorCommand[] }>;
 };
 
 export type EditorSessionOptions = {
@@ -48,6 +57,8 @@ export type EditorSessionOptions = {
   applyDesign?(doc: DesignDoc, patches: readonly Patch[], rev: number): void;
   retryDelayMs?: number;
   maxTransportRetries?: number;
+  /** Plays when the creator acts, before the write is queued, so the sound lands on the tap. */
+  sound?(action: EditorSfx): void;
   sleep?(milliseconds: number): Promise<void>;
 };
 
@@ -66,24 +77,129 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
     buildId: options.snapshot.buildId,
     saved: options.ephemeral ? 'not-saved' : 'saved',
     readOnly: false,
+    ephemeral: !!options.ephemeral,
+    previewBaseline: options.ephemeral ? structuredClone(options.snapshot.doc) : undefined,
     canUndo: false,
     canRedo: false,
     selection: [],
     tool: 'select',
-    submit: (intent) => enqueue(() => persist(intent, { kind: 'normal' })),
-    commitStroke: (intents, label) => enqueue(() => persist(coalesceIntents(intents, label), { kind: 'normal' })),
-    undo: () =>
+    submit: (intent) => {
+      cueIntent(intent);
+      return enqueue(() => persist(intent, { kind: 'normal' }));
+    },
+    commitStroke: (intents, label) => {
+      cueIntent({ commands: intents.flatMap((intent) => intent.commands) });
+      return enqueue(() => persist(coalesceIntents(intents, label), { kind: 'normal' }));
+    },
+    resetInstances: (input) =>
       enqueue(async () => {
+        const before = get();
+        if (before.readOnly || before.saved === 'saving' || before.saved === 'retrying') return;
+        if (options.ephemeral) {
+          try {
+            await persist(
+              previewInstanceReset(
+                before.doc,
+                options.snapshot.doc,
+                before.previewBaseline ?? options.snapshot.doc,
+                input,
+                history,
+                before.buildId,
+              ),
+              {
+                kind: 'normal',
+              },
+            );
+          } catch (error) {
+            set({ saved: 'not-saved', error: error instanceof Error ? error.message : 'Could not revert instances.' });
+          }
+          return;
+        }
+        if (before.saved !== 'saved' || !options.api.resetInstances) return;
+        set({ saved: 'saving', error: undefined });
+        try {
+          const result = await options.api.resetInstances({
+            ...input,
+            baseRev: before.headRev,
+            leaseToken: options.leaseToken,
+            sessionId: options.sessionId,
+          });
+          const now = get();
+          if (now.headRev !== before.headRev && now.headRev !== result.transaction.rev)
+            throw new Error('The design changed. Review it and try again.');
+          const intent: EditorIntent = {
+            label: result.transaction.label,
+            commands: result.transaction.commands,
+            inverseCommands: result.inverseCommands,
+            patches: result.transaction.patches,
+            inverse: result.transaction.inverse,
+            doc: result.doc,
+            strictBefore: before.doc,
+            strictBuildId: before.buildId,
+          };
+          set({ doc: result.doc, headRev: result.transaction.rev, saved: 'saved', error: undefined });
+          recordSuccess(intent, { kind: 'normal' });
+          options.applyDesign?.(result.doc, result.transaction.patches, result.transaction.rev);
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 423) {
+            await becomeReadOnly();
+            return;
+          }
+          try {
+            const snapshot = await options.api.getSnapshot();
+            history = [];
+            redoHistory = [];
+            set({
+              doc: snapshot.doc,
+              headRev: snapshot.rev,
+              buildId: snapshot.buildId,
+              saved: 'saved',
+              canUndo: false,
+              canRedo: false,
+              error: error instanceof Error ? error.message : 'Could not revert instances.',
+            });
+            options.applyDesign?.(snapshot.doc, [], snapshot.rev);
+          } catch {
+            set({ saved: 'not-saved', error: 'Could not refresh the design after reverting instances.' });
+          }
+        }
+      }),
+    undo: () => {
+      if (get().canUndo && !get().readOnly) options.sound?.('undo');
+      return enqueue(async () => {
         const entry = history.at(-1);
         if (entry === undefined || get().readOnly) return;
+        if (
+          (entry.strictBuildId !== undefined && get().buildId !== entry.strictBuildId) ||
+          canonical(get().doc) !== canonical(entry.doc)
+        ) {
+          history = [];
+          redoHistory = [];
+          set({
+            saved: options.ephemeral ? 'not-saved' : 'saved',
+            canUndo: false,
+            canRedo: false,
+            error: 'The design changed. Review it before undoing.',
+          });
+          return;
+        }
         await persist(inverseIntent(entry, get().doc), { kind: 'undo', entry });
-      }),
-    redo: () =>
-      enqueue(async () => {
+      });
+    },
+    redo: () => {
+      if (get().canRedo && !get().readOnly) options.sound?.('undo');
+      return enqueue(async () => {
         const entry = redoHistory.at(-1);
         if (entry === undefined || get().readOnly) return;
-        await persist(replayIntent(entry, get().doc), { kind: 'redo', entry });
-      }),
+        try {
+          if (entry.strictBuildId !== undefined && get().buildId !== entry.strictBuildId)
+            throw new Error('The build changed. Review it before redoing.');
+          await persist(replayIntent(entry, get().doc), { kind: 'redo', entry });
+        } catch (error) {
+          set({ saved: 'not-saved', error: error instanceof Error ? error.message : 'Could not redo.' });
+        }
+      });
+    },
     receive: (transaction) => {
       const state = get();
       if (transaction.rev <= state.headRev) return;
@@ -103,6 +219,12 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
     setSelection: (ids) => set({ selection: [...ids] }),
     setTool: (tool) => set({ tool }),
   }));
+
+  function cueIntent(intent: Pick<EditorIntent, 'commands'>): void {
+    if (store.getState().readOnly) return;
+    const action = intentSfx(intent);
+    if (action) options.sound?.(action);
+  }
 
   function enqueue(work: () => Promise<void>): Promise<void> {
     const next = writeQueue.then(work, work);
@@ -130,7 +252,20 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
       const result = await options.api.postTransaction(body);
       if (result.ok) {
         pending = undefined;
-        recordSuccess(intent, mode);
+        if (result.inverseCommands !== undefined) intent = { ...intent, inverseCommands: result.inverseCommands };
+        // Old servers cannot describe prior override presence. Never offer an undo that would silently keep an override.
+        if (
+          !options.ephemeral &&
+          mode.kind !== 'undo' &&
+          result.inverseCommands === undefined &&
+          intent.commands.some((command) => command.op === 'set' || command.op === 'reset')
+        ) {
+          history = [];
+          redoHistory = [];
+          store.setState({ canUndo: false, canRedo: false });
+        } else {
+          recordSuccess(intent, mode);
+        }
         store.setState({ headRev: result.rev, saved: options.ephemeral ? 'not-saved' : 'saved', error: undefined });
         options.applyDesign?.(store.getState().doc, [], result.rev);
         return;
@@ -146,6 +281,52 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
             saved: 'not-saved',
             error: error instanceof Error ? error.message : 'Could not refresh the design',
           });
+          return;
+        }
+        // A transport failure may mean the previous POST committed even though its reply was lost.
+        // Replaying it after a conflict would invent a new inverse and make undo restore the wrong state.
+        if (transportRetries > 0) {
+          pending = undefined;
+          history = [];
+          redoHistory = [];
+          store.setState({
+            doc: snapshot.doc,
+            headRev: snapshot.rev,
+            buildId: snapshot.buildId,
+            saved: options.ephemeral ? 'not-saved' : 'saved',
+            canUndo: false,
+            canRedo: false,
+            error: 'The previous change could not be confirmed. Review the current design before editing again.',
+          });
+          options.applyDesign?.(snapshot.doc, [], snapshot.rev);
+          return;
+        }
+        if (mode.kind !== 'normal') {
+          pending = undefined;
+          history = [];
+          redoHistory = [];
+          store.setState({
+            doc: snapshot.doc,
+            headRev: snapshot.rev,
+            buildId: snapshot.buildId,
+            saved: options.ephemeral ? 'not-saved' : 'saved',
+            canUndo: false,
+            canRedo: false,
+            error: 'The design changed. Review it before retrying undo or redo.',
+          });
+          options.applyDesign?.(snapshot.doc, [], snapshot.rev);
+          return;
+        }
+        if (initialIntent.strictBefore || (initialIntent.baseValues && snapshot.buildId !== context.baseBuildId)) {
+          pending = undefined;
+          store.setState({
+            doc: snapshot.doc,
+            headRev: snapshot.rev,
+            buildId: snapshot.buildId,
+            saved: 'not-saved',
+            error: 'The build changed. Review the new defaults and try again.',
+          });
+          options.applyDesign?.(snapshot.doc, [], snapshot.rev);
           return;
         }
         intent = replayIntent(initialIntent, snapshot.doc);
@@ -181,15 +362,51 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
   }
 
   function recordSuccess(intent: EditorIntent, mode: HistoryMode): void {
+    if (options.ephemeral) {
+      const baseline = store.getState().previewBaseline;
+      if (baseline) {
+        const entities = { ...baseline.entities };
+        let changed = false;
+        for (const command of intent.commands) {
+          if (
+            command.op !== 'invoke' ||
+            command.command !== 'entity.create' ||
+            !command.args ||
+            typeof command.args !== 'object'
+          )
+            continue;
+          const args = command.args as Record<string, unknown>;
+          if (
+            typeof args.entityId !== 'string' ||
+            typeof args.prefab !== 'string' ||
+            typeof args.parent !== 'string' ||
+            !args.props ||
+            typeof args.props !== 'object' ||
+            Array.isArray(args.props) ||
+            entities[args.entityId]
+          )
+            continue;
+          entities[args.entityId] = {
+            id: args.entityId,
+            prefab: args.prefab,
+            level: args.parent,
+            origin: 'creator',
+            props: structuredClone(args.props as Record<string, unknown>),
+          };
+          changed = true;
+        }
+        if (changed) store.setState({ previewBaseline: { ...baseline, entities } });
+      }
+    }
     if (mode.kind === 'normal') {
-      history = [...history, intent];
+      history = [...history, { ...intent, strictBuildId: store.getState().buildId }];
       redoHistory = [];
     } else if (mode.kind === 'undo') {
       history = history.slice(0, -1);
       redoHistory = [...redoHistory, mode.entry];
     } else {
       redoHistory = redoHistory.slice(0, -1);
-      history = [...history, intent];
+      history = [...history, { ...intent, strictBuildId: store.getState().buildId }];
     }
     store.setState({ canUndo: history.length > 0, canRedo: redoHistory.length > 0 });
   }
@@ -228,7 +445,10 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
 function inverseIntent(intent: EditorIntent, doc: DesignDoc): EditorIntent {
   return {
     label: `Undo ${intent.label}`,
-    commands: [],
+    commands: intent.inverseCommands ?? [],
+    inverseCommands: intent.commands,
+    strictBefore: intent.strictBefore ? doc : undefined,
+    strictBuildId: intent.strictBuildId,
     patches: intent.inverse,
     inverse: intent.patches,
     doc: apply(doc, intent.inverse),

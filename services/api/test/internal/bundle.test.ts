@@ -111,7 +111,7 @@ describe('GET /internal/jobs/by-ticket/:identifier/bundle', () => {
         pov: 'iso',
         genre: 'platformer',
         multiplayer: false,
-        allowAiGeneratedAssets: true,
+
         paidApisDuringGameplay: false,
         branch: 'main',
         lockfilePath: 'assets.lock.json',
@@ -160,48 +160,35 @@ describe('GET /internal/jobs/by-ticket/:identifier/bundle', () => {
     expect(energy?.level).toBe('unknown');
   });
 
-  it("carries the game's AI-generated asset setting for gm searches", async () => {
+  it('allows generated assets in job bundles despite legacy settings', async () => {
     const { deps, get } = await setup();
     const at = new Date().toISOString();
-    deps.db.insert(schema.families).values({ id: 'f1', name: 'F', ownerUserId: 'u1', createdAt: at }).run();
     deps.db
       .insert(schema.games)
       .values({
         id: 'g1',
-        familyId: 'f1',
         ownerId: 'u1',
         title: 'Castle Run',
         visibility: 'private',
         repoVisibility: 'private',
         githubOwner: 'everdred-games',
         githubRepo: 'gm-g1',
-        allowAiGeneratedAssets: false,
+
         createdAt: at,
       })
       .run();
 
     const context = (await (await get('/internal/jobs/by-ticket/12/bundle', SECRET_A)).json()).gameContext;
-    expect(context.allowAiGeneratedAssets).toBe(false);
-    const path = '/internal/games/g1/ai-assets';
-    expect((await get(path)).status).toBe(401);
-    expect((await get(path, SECRET_B)).status).toBe(404);
-    expect(await (await get(path, SECRET_A)).json()).toEqual({ allowAiGeneratedAssets: false });
-    deps.db.update(schema.games).set({ allowAiGeneratedAssets: true }).run();
-    expect(await (await get(path, SECRET_A)).json()).toEqual({ allowAiGeneratedAssets: true });
+    expect(context).not.toHaveProperty('allowAiGeneratedAssets');
   });
 
   it("carries the job creator's own preference, so the agent builds the way they asked", async () => {
     const { deps, get } = await setup();
     const at = new Date().toISOString();
     deps.db
-      .insert(schema.families)
-      .values({ id: ids.family, name: 'F', ownerUserId: ids.creator, createdAt: at })
-      .run();
-    deps.db
       .insert(schema.games)
       .values({
         id: ids.game,
-        familyId: ids.family,
         ownerId: ids.creator,
         title: 'Castle Run',
         visibility: 'private',
@@ -226,18 +213,12 @@ describe('GET /internal/jobs/by-ticket/:identifier/bundle', () => {
     const scopeSessionId = 's_88000000-0000-4000-8000-000000000001';
     const jobId = 'j_88000000-0000-4000-8000-000000000001';
     const gameId = 'g_88000000-0000-4000-8000-000000000001';
-    const familyId = 'f_88000000-0000-4000-8000-000000000001';
     const creatorId = 'u_88000000-0000-4000-8000-000000000001';
     const { deps, get } = await setup([job({ jobId, gameId, kind: 'scope' })]);
-    deps.db
-      .insert(schema.families)
-      .values({ id: familyId, name: 'Family', ownerUserId: creatorId, createdAt: '2026-11-01T00:00:00.000Z' })
-      .run();
     deps.db
       .insert(schema.games)
       .values({
         id: gameId,
-        familyId,
         ownerId: creatorId,
         title: 'Game',
         visibility: 'private',
@@ -251,7 +232,6 @@ describe('GET /internal/jobs/by-ticket/:identifier/bundle', () => {
         id: jobId,
         gameId,
         branchId: 'main',
-        familyId,
         creatorId,
         kind: 'scope',
         complexity: 1,

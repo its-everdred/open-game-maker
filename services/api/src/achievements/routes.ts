@@ -4,13 +4,13 @@ import { z } from 'zod';
 import type { Principal } from '@ogm/contracts';
 import { authorize } from '@ogm/policy';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
 import { createRateLimiter } from '../auth/rate-limit.js';
-import { findGameForFamily, findGameForPlay, getGameAccess, hasGameAccess, type GameRow } from '../games/games.js';
+import { findVisibleGame, getGameAccess, hasGameGrant, type GameRow } from '../games/games.js';
 import { AchievementError, award, listAchievements, progress, revokeAward } from './store.js';
 
 export const prefix = '/api/v1';
@@ -29,14 +29,13 @@ function routeParam(c: Parameters<typeof requirePrincipal>[0], name: string): st
 
 function playableGame(c: Parameters<typeof requirePrincipal>[0]): { principal: UserPrincipal; game: GameRow } {
   const principal = requirePrincipal(c, ['user']);
-  const game = findGameForPlay(c.get('deps').db, routeParam(c, 'gameId'), actorFromPrincipal(principal));
+  const game = findVisibleGame(c.get('deps').db, routeParam(c, 'gameId'), actorFromPrincipal(principal));
   requireAuthorization(
     authorize(actorFromPrincipal(principal), 'game.play', {
-      familyId: game.familyId,
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
-      granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
+      granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
       gameAccess: getGameAccess(c.get('deps').db, game.id, principal.userId),
     }),
   );
@@ -91,8 +90,8 @@ const routes = new Hono<ApiBindings>()
   })
   .delete('/games/:gameId/achievements/awards/:userId/:key', (c) => {
     const principal = requirePrincipal(c, ['user']);
-    const game = findGameForFamily(c.get('deps').db, c.req.param('gameId'), principal.familyId);
-    requireAuthorization(authorize(actorFromPrincipal(principal), 'admin.analytics.read', { familyId: game.familyId }));
+    const game = findVisibleGame(c.get('deps').db, c.req.param('gameId'), actorFromPrincipal(principal));
+    requireAuthorization(authorize(actorFromPrincipal(principal), 'admin.analytics.read', {}));
     return c.json({
       revoked: revokeAward(c.get('deps').db, {
         userId: c.req.param('userId'),

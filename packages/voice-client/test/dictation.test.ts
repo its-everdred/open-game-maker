@@ -6,6 +6,7 @@ const audio = vi.hoisted(() => ({
   setMuted: vi.fn(),
   onChunk: undefined as ((chunk: string) => void) | undefined,
   onLevel: undefined as ((level: number) => void) | undefined,
+  onFailure: undefined as (() => void) | undefined,
 }));
 
 vi.mock('../src/audio/capture.js', () => ({
@@ -51,10 +52,17 @@ class FakeWebSocket {
     this.emit('message', { data: JSON.stringify(frame) });
   }
 
+  closed(code: number) {
+    this.emit('close', { code });
+  }
+
   private emit(type: string, event: Record<string, unknown>) {
     for (const listener of this.listeners.get(type) ?? []) listener(event);
   }
 }
+
+/** 0.3 s of 16 kHz PCM16: the least audio Scribe accepts in a commit. */
+const SPOKEN_CHUNK = Buffer.alloc(9_600).toString('base64');
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -71,11 +79,18 @@ describe('Dictation', () => {
     FakeWebSocket.instances = [];
     audio.stop.mockClear();
     audio.setMuted.mockClear();
+    audio.onFailure = undefined;
     audio.startCapture.mockReset();
     audio.startCapture.mockImplementation(
-      async (onChunk: (chunk: string) => void, onLevel?: (level: number) => void) => {
+      async (
+        onChunk: (chunk: string) => void,
+        onLevel?: (level: number) => void,
+        _context?: AudioContext,
+        onFailure?: () => void,
+      ) => {
         audio.onChunk = onChunk;
         audio.onLevel = onLevel;
+        audio.onFailure = onFailure;
         return { stop: audio.stop, setMuted: audio.setMuted, context: {} };
       },
     );
@@ -94,6 +109,27 @@ describe('Dictation', () => {
   it('is available through microphone capture without a browser speech-recognition API', () => {
     expect('SpeechRecognition' in globalThis).toBe(false);
     expect(Dictation.isSupported()).toBe(true);
+  });
+
+  it('stops dictation if the microphone disconnects', async () => {
+    const dictation = new Dictation({ connection: async () => ({ token: 't', url: 'ws://127.0.0.1/ws' }) });
+    const errors: string[] = [];
+    dictation.on('error', ({ code }) => errors.push(code));
+    dictation.pressStart();
+    await vi.waitFor(() => expect(audio.onFailure).toBeDefined());
+    audio.onFailure!();
+    expect(errors).toEqual(['mic_lost']);
+    expect(audio.stop).toHaveBeenCalledOnce();
+  });
+
+  it('identifies a rejected socket authorization without exposing the token', async () => {
+    const dictation = new Dictation({ connection: async () => ({ token: 'secret', url: 'ws://127.0.0.1/ws' }) });
+    const errors: string[] = [];
+    dictation.on('error', ({ code }) => errors.push(code));
+    dictation.pressStart();
+    await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    FakeWebSocket.instances[0]!.closed(4401);
+    expect(errors).toEqual(['socket_unauthorized']);
   });
 
   it('forwards captured microphone levels to composer dictation callbacks', async () => {
@@ -191,7 +227,7 @@ describe('Dictation', () => {
 
     dictation.pressStart();
     await vi.waitFor(() => expect(audio.startCapture).toHaveBeenCalledOnce());
-    audio.onChunk?.('AQ==');
+    audio.onChunk?.(SPOKEN_CHUNK);
     dictation.pressEnd();
     connection.resolve({ token: 'token', url: 'ws://127.0.0.1/ws/voice?mode=dictate' });
     await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
@@ -199,10 +235,37 @@ describe('Dictation', () => {
     socket.open();
 
     expect(socket.sent.map((frame) => JSON.parse(frame))).toEqual([
-      { v: 1, type: 'audio', data_b64: 'AQ==' },
+      { v: 1, type: 'audio', data_b64: SPOKEN_CHUNK },
       { v: 1, type: 'commit' },
     ]);
     expect(audio.stop).toHaveBeenCalledOnce();
+  });
+
+  // Scribe answers a commit of under ~0.3 s with commit_throttled, which the host reports as "ElevenLabs rate limit
+  // reached" (#2096). A tap on the mic, or a tap straight into "Switch to voice", must end empty instead, or the switch
+  // to voice fails before the conversation starts.
+  it('ends a tap too short to hold speech without committing it', async () => {
+    const dictation = new Dictation({ connection: async () => ({ token: 't', url: 'ws://127.0.0.1/ws' }) });
+    const errors: string[] = [];
+    const finals: string[] = [];
+    dictation.on('error', (error) => errors.push(error.code));
+    dictation.on('transcript', (frame) => {
+      if (frame.kind === 'final') finals.push(frame.text);
+    });
+    dictation.pressStart();
+    await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    const socket = FakeWebSocket.instances[0]!;
+    socket.open();
+    audio.onChunk?.('AA==');
+    dictation.pressEnd();
+
+    expect(socket.sent.map((frame) => JSON.parse(frame))).toEqual([
+      { v: 1, type: 'audio', data_b64: 'AA==' },
+      { v: 1, type: 'stop' },
+    ]);
+    expect(errors).toEqual([]);
+    expect(finals).toEqual(['']);
+    expect(socket.close).toHaveBeenCalledOnce();
   });
 
   it('mutes and resumes audio without ending the dictation session', async () => {

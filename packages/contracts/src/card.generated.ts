@@ -37,6 +37,10 @@ export const assetCardMetaDefs: Record<string, object> = {
       },
       "root_motion": {
         "type": "boolean"
+      },
+      "thumb": {
+        "$ref": "#/$defs/assetPath",
+        "description": "Private asset-library thumbnail for this clip."
       }
     },
     "additionalProperties": false
@@ -1259,6 +1263,7 @@ export interface Previews {
   sheet?: BucketKey;
   waveform?: BucketKey;
   clip?: BucketKey;
+  phone?: BucketKey;
   specimen?: BucketKey;
   diorama?: BucketKey;
   loop?: BucketKey;
@@ -3851,6 +3856,10 @@ export interface Clip {
     | "other";
   loop?: boolean;
   root_motion?: boolean;
+  /**
+   * Private asset-library thumbnail for this clip.
+   */
+  thumb?: string;
 }
 /**
  * Stand-alone animation files (e.g. Synty ANIMATION packs).

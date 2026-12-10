@@ -1,3 +1,4 @@
+import { signIn } from '../auth-helpers.js';
 import { createHash, randomBytes } from 'node:crypto';
 
 import sharp from 'sharp';
@@ -31,14 +32,19 @@ async function qaApp() {
     });
   const session = (await (
     await internal('/internal/qa/session', { method: 'POST', body: JSON.stringify({ email: 'qa@example.test' }) })
-  ).json()) as { gameId: string; cookie: { name: string; value: string } };
-  const cookie = `${session.cookie.name}=${session.cookie.value}`;
+  ).json()) as { userId: string; gameId: string; cookie: { name: string; value: string } };
+  const fresh = await signIn(
+    app,
+    () => deps.sqlite.prepare('SELECT text FROM mail_outbox ORDER BY created_at').all() as { text: string }[],
+    'qa@example.test',
+  );
+  const cookie = fresh.session;
   const user = (path: string, init: RequestInit = {}) =>
     app.request(path.startsWith('/api/') ? path : `/api/v1/games/${session.gameId}${path}`, {
       ...init,
       headers: { cookie, ...init.headers },
     });
-  return { deps, internal, user, gameId: session.gameId };
+  return { deps, internal, user, gameId: session.gameId, userId: session.userId };
 }
 
 // The `qa-ticket-chat` check (#1417) runs this round trip on the prod QA game: a creator's words and picture must reach
@@ -46,7 +52,7 @@ async function qaApp() {
 // verdict on it must reach the worker. Every hop is the real route a creator's phone uses.
 describe('QA ticket chat (#1417)', () => {
   it('carries text and an image to the worker, opens its media reply and returns the verdict', async () => {
-    const { deps, internal, user } = await qaApp();
+    const { deps, internal, user, userId } = await qaApp();
     const seeded = await internal('/internal/qa/ticket-chat-fixtures', {
       method: 'POST',
       body: JSON.stringify({ run: 'run-1', still: (await png('#2a6')).toString('base64') }),
@@ -70,13 +76,15 @@ describe('QA ticket chat (#1417)', () => {
 
     // The worker gets the words and the exact stored image: what the creator sees in the thread is what it reads.
     const thread = (await (await user(`/tickets/${ticket}/conversation`)).json()) as {
-      messages: { text: string; pending?: boolean; images?: { url: string }[] }[];
+      messages: { text: string; pending?: boolean; images?: { id: `sha256:${string}` }[] }[];
     };
     expect(thread.messages).toEqual([
-      { text: 'Make the sky this blue', images: [{ name: 'sky.png', url: expect.any(String) }] },
+      {
+        text: 'Make the sky this blue',
+        images: [expect.objectContaining({ name: 'sky.png', id: expect.any(String) })],
+      },
     ]);
-    const shownHash =
-      `sha256:${thread.messages[0]!.images![0]!.url.split('/blobs/sha256/')[1]!.split('?')[0]}` as const;
+    const shownHash = thread.messages[0]!.images![0]!.id;
     const shown = deps.blobStore.open(shownHash);
     const chunks: Buffer[] = [];
     for await (const chunk of (await shown)!.stream) chunks.push(Buffer.from(chunk as Uint8Array));
@@ -96,6 +104,9 @@ describe('QA ticket chat (#1417)', () => {
       }),
     ]);
 
+    // Only the instance owner can read and answer Commands; exercise both sides in this isolated instance.
+    expect((await user('/api/v1/me/commands')).status).toBe(403);
+    deps.config.instanceOwnerId = userId;
     // The worker's picture reply is a Command on the same ticket; the creator answers it.
     const commands = (await (await user('/api/v1/me/commands')).json()) as {
       commands: { decision_id: string; version: number; ticket: string | null }[];

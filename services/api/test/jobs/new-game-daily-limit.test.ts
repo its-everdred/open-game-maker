@@ -6,7 +6,7 @@ import { admit } from '../../src/jobs/admission.js';
 import { newGameDailyUsage } from '../../src/jobs/new-game-daily-limit.js';
 import { ids, insertJob, NOW, plan, RESETS_AT, worked, ZONE } from '../budget/fixture.js';
 
-const actor = { userId: ids.creator, familyId: ids.family, platformRole: 'none', capability: 'creator' } as const;
+const actor = { userId: ids.creator, platformRole: 'none', capability: 'creator' } as const;
 const request = { gameId: ids.game, branchId: 'main', kind: 'new_game', complexity: 1, plan, start: 'now' } as const;
 const otherGame = 'g_other_daily';
 function seedOther(deps: ReturnType<typeof worked>) {
@@ -14,7 +14,6 @@ function seedOther(deps: ReturnType<typeof worked>) {
     .insert(schema.games)
     .values({
       id: otherGame,
-      familyId: ids.family,
       ownerId: ids.creator,
       title: 'Other',
       visibility: 'private',

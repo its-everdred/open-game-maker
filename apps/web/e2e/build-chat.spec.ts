@@ -4,14 +4,15 @@ import { installAuthRoutes } from './fixtures/auth-routes';
 import { installGameApi } from './support/mock-game-api';
 
 const jobId = 'j_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f';
-const imageUrl = '/proto/art/goblin-play.webp';
-const clipUrl = 'https://media.example.test/clip.mp4';
+const imageId = `sha256:${'a'.repeat(64)}`;
+const secondId = `sha256:${'b'.repeat(64)}`;
+const clipId = `sha256:${'c'.repeat(64)}`;
+const imageUrl = `/blobs/sha256/${imageId.slice(7)}`;
 
 const job = {
   id: jobId,
   gameId: 'g_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   branchId: 'main',
-  familyId: 'f_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   creatorId: 'u1',
   kind: 'feature',
   complexity: 3,
@@ -42,11 +43,11 @@ const job = {
 };
 
 const messages = [
-  message('m_1', 'image', { text: 'First door sketch', media: media(imageUrl) }),
-  message('m_2', 'image', { text: 'Moonlit door sketch', media: media(`${imageUrl}?second`) }),
+  message('m_1', 'image', { text: 'First door sketch', media: media(imageId) }),
+  message('m_2', 'image', { text: 'Moonlit door sketch', media: media(secondId) }),
   message('m_3', 'clip', {
     text: 'The door swings open',
-    media: { ...media(clipUrl), poster: `${imageUrl}?poster`, duration_ms: 4_000 },
+    media: { ...media(clipId), poster_id: imageId, duration_ms: 4_000 },
   }),
   message('m_4', 'text', { text: 'I added the moonlight.' }),
   message('m_5', 'progress', { actor: 'system', text: 'Door animation wired up' }),
@@ -73,7 +74,7 @@ test('phone build dock opens the streamed chat and posts text once', async ({ pa
   await installBuildRoutes(page);
   await page.goto('/all?test');
 
-  await expect(page.locator('.studio-library-volume button')).toHaveAttribute('data-building', 'true');
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toHaveAttribute('data-building', 'true');
   await openBuildChat(page);
 
   const title = page.locator('.build-chat-chat-head h3');
@@ -101,7 +102,7 @@ test('phone build dock opens the streamed chat and posts text once', async ({ pa
   await expect(page.locator('.build-chat-row.media img')).toHaveCount(2);
   const clip = page.locator('.build-chat-row.media video');
   await expect(clip).toHaveCount(1);
-  await expect(clip).toHaveAttribute('poster', `${imageUrl}?poster`);
+  await expect(clip).toHaveAttribute('poster', imageUrl);
   expect(await clip.evaluate((element) => (element as HTMLVideoElement).muted)).toBe(true);
   await expect(page.getByText('Door animation wired up')).toBeVisible();
   await expect(page.getByText('Which door looks right?', { exact: true })).toBeVisible();
@@ -243,7 +244,7 @@ test('a broken picker leaves the chat dock mounted', async ({ page }) => {
   await page.goto('/all?test');
 
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
-  await expect(page.locator('.studio-library-volume button')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
 });
 
 test('asking for a change with no build running starts an edit job and streams it', async ({ page }) => {
@@ -304,11 +305,11 @@ test('asking for a change with no build running starts an edit job and streams i
   await expect.poll(() => jobResponses).toBeGreaterThan(0);
   // Waiting for the empty jobs response lets the live game frame start moving the menu controls; this test targets
   // refresh rather than their registration timing.
-  // Play mode carries no agent context (#1326): asking for a change starts from the editor's menu.
+  // Open the editor from the play menu before asking for a change.
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Ask for a change' }).first().click();
+  await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Ask for a change' }).first().click();
   await expect(page.getByRole('heading', { name: 'Goblin Cellar' })).toBeVisible();
 
   // The clock jump triggers a poll; finish it before admission, then keep polling frozen.
@@ -326,12 +327,18 @@ test('asking for a change with no build running starts an edit job and streams i
   await page.clock.resume();
   await expect(page.getByRole('heading', { name: 'Make the door glow' })).toBeVisible();
   await page.getByRole('button', { name: 'Menu' }).click();
-  // The editor's menu lists the job with its stage (#1326).
+  // The editor's Activity tool lists the job (#1326).
+  await page
+    .getByRole('dialog', { name: 'Menu' })
+    .getByRole('button', { name: /^Activity/ })
+    .click();
+  // An admitted job waits in Build order until it starts (ticket 2041).
+  await page
+    .getByRole('dialog', { name: 'Menu' })
+    .getByRole('button', { name: /^Build order/ })
+    .click();
   await expect(
-    page
-      .getByRole('dialog', { name: 'Paused' })
-      .getByRole('region', { name: 'Work' })
-      .getByText('Waiting for a free slot'),
+    page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: /Make the door glow/ }),
   ).toBeVisible({ timeout: 2_000 });
 });
 
@@ -340,6 +347,16 @@ test('names a blocked microphone and a refused voice token at 390x844', async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
+  });
+  let dictationConnected = false;
+  await page.routeWebSocket('wss://dictation.example.test/**', (socket) => {
+    dictationConnected = true;
+    socket.onMessage((message) => {
+      if ((JSON.parse(String(message)) as { type: string }).type === 'commit') {
+        socket.send(JSON.stringify({ v: 1, type: 'transcript', kind: 'final', text: '' }));
+        socket.send(JSON.stringify({ v: 1, type: 'ended' }));
+      }
+    });
   });
   await installAuthRoutes(page, { signedIn: true });
   await installBuildRoutes(page);
@@ -361,7 +378,22 @@ test('names a blocked microphone and a refused voice token at 390x844', async ({
   await page.screenshot({ path: testInfo.outputPath('mic-denied.png') });
   await expect.poll(() => reports).toContainEqual(expect.objectContaining({ action: 'dictation', code: 'mic_denied' }));
 
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const audio = new AudioContext();
+      const destination = audio.createMediaStreamDestination();
+      const oscillator = audio.createOscillator();
+      oscillator.connect(destination);
+      oscillator.start();
+      await audio.resume();
+      return destination.stream;
+    };
+  });
+  await page.route('**/api/v1/voice/dictation-token', (route) =>
+    json(route, { token: 'dictation-token', url: 'wss://dictation.example.test/session' }),
+  );
   await composer.getByRole('button', { name: 'Dictate' }).click();
+  await expect.poll(() => dictationConnected).toBe(true);
   await composer.getByRole('button', { name: 'Switch to voice conversation' }).click();
   await expect(alert).toHaveText('Voice unavailable. (voice: api_403)');
   await page.screenshot({ path: testInfo.outputPath('token-403.png') });
@@ -392,6 +424,13 @@ test('names a message the build chat could not send at 390x844', async ({ page }
 });
 
 async function installBuildRoutes(page: Page, options: { brokenPicker?: boolean; posts?: unknown[] } = {}) {
+  await page.route('**/blobs/sha256/*', (route) =>
+    route.fulfill({
+      path: route.request().url().endsWith(clipId.slice(7))
+        ? 'e2e/fixtures/tiny.mp4'
+        : 'public/proto/art/goblin-play.webp',
+    }),
+  );
   await page.route('**/api/v1/games', (route) =>
     json(route, {
       games: options.brokenPicker
@@ -399,7 +438,6 @@ async function installBuildRoutes(page: Page, options: { brokenPicker?: boolean;
             {
               id: job.gameId,
               title: { broken: true },
-              familyId: job.familyId,
               ownerId: job.creatorId,
               repo: null,
               createdAt: job.createdAt,
@@ -461,8 +499,8 @@ function message(id: string, kind: string, overrides: Record<string, unknown>) {
   };
 }
 
-function media(url: string) {
-  return { url, width: 640, height: 360 };
+function media(id: string) {
+  return { id, width: 640, height: 360 };
 }
 
 async function json(route: Route, body: unknown, status = 200) {

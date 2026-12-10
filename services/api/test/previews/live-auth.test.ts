@@ -15,20 +15,25 @@ it('returns a session-bound alias and forbids caching the live capability', asyn
   const { deps } = world();
   let signedIn = true;
   deps.registry.principalResolvers = [
-    async (c) =>
-      signedIn && c.req.header('cookie') === 'session=owner'
+    async (c) => {
+      c.set('agentAuthenticated', true);
+      return signedIn && c.req.header('cookie') === 'session=owner'
         ? {
             kind: 'user',
             userId: ids.user,
-            familyId: ids.family,
             displayName: 'Owner',
             platformRole: 'none',
             capability: 'creator',
           }
-        : null,
+        : null;
+    },
   ];
   const app = createApp(deps);
   app.route('/api/v1', previewRoutes);
+  const resolution = await app.request(`http://example.test/api/v1/games/live-resolve/${ids.game}/12`, {
+    headers: { cookie: 'session=owner' },
+  });
+  expect(await resolution.json()).toMatchObject({ game: { id: ids.game, owner: true } });
   const response = await app.request(`http://example.test/api/v1/games/${ids.game}/live/12`, {
     headers: { cookie: 'session=owner' },
   });
@@ -38,6 +43,14 @@ it('returns a session-bound alias and forbids caching the live capability', asyn
   expect(body.accessId).toMatch(/^pv-/u);
   expect(body.accessId).not.toBe('lv-11111111-1111-1111-1111-111111111111');
   expect(await validPreview(deps, ids.game, body.accessId)).toBe('lv-11111111-1111-1111-1111-111111111111');
+  const stale = await app.request(`http://example.test/api/v1/games/${ids.game}/live/12?generation=old`, {
+    headers: { cookie: 'session=owner' },
+  });
+  expect(stale.status).toBe(409);
+  const pinned = await app.request(`http://example.test/api/v1/games/${ids.game}/live/12?generation=v`, {
+    headers: { cookie: 'session=owner' },
+  });
+  expect(pinned.status).toBe(200);
   signedIn = false;
   expect(await validPreview(deps, ids.game, body.accessId)).toBeNull();
 });
@@ -55,19 +68,21 @@ it('allows an editor to view a live preview and revokes its alias on access remo
     .values({ id: 'editor', email, name: 'Editor', emailVerified: true, createdAt: now, updatedAt: now })
     .run();
   deps.registry.principalResolvers = [
-    async () => ({
-      kind: 'user',
-      userId: 'editor',
-      familyId: ids.family,
-      displayName: 'Editor',
-      platformRole: 'none',
-      capability: 'creator',
-    }),
+    async (c) => {
+      c.set('agentAuthenticated', true);
+      return {
+        kind: 'user',
+        userId: 'editor',
+        displayName: 'Editor',
+        platformRole: 'none',
+        capability: 'creator',
+      };
+    },
   ];
   const app = createApp(deps);
   app.route('/api/v1', previewRoutes);
   const request = () => app.request(`http://example.test/api/v1/games/${ids.game}/live/12`);
-  expect((await request()).status).toBe(403);
+  expect((await request()).status).toBe(404);
   deps.db
     .insert(schema.gameAccess)
     .values({ gameId: ids.game, email, access: 'edit', updatedBy: ids.user, updatedAt: now.toISOString() })
@@ -88,13 +103,15 @@ it('revokes a cross-game administrator preview when the administrator is demoted
   const { deps } = world();
   let admin = true;
   deps.registry.principalResolvers = [
-    async () => ({
-      kind: 'user',
-      userId: 'admin-user',
-      familyId: 'other-family',
-      platformRole: admin ? 'admin' : 'none',
-      capability: 'creator',
-    }),
+    async (c) => {
+      c.set('agentAuthenticated', true);
+      return {
+        kind: 'user',
+        userId: 'admin-user',
+        platformRole: admin ? 'admin' : 'none',
+        capability: 'creator',
+      };
+    },
   ];
   const alias = bindPreview(deps, ids.game, 'preview-source', 'admin-user', new Headers());
   expect(await validPreview(deps, ids.game, alias)).toBe('preview-source');
@@ -106,13 +123,15 @@ it('allows only an administrator to resolve and open another game’s active liv
   const { deps } = world();
   let admin = true;
   deps.registry.principalResolvers = [
-    async () => ({
-      kind: 'user',
-      userId: 'other',
-      familyId: 'other-family',
-      platformRole: admin ? 'admin' : 'none',
-      capability: 'creator',
-    }),
+    async (c) => {
+      c.set('agentAuthenticated', true);
+      return {
+        kind: 'user',
+        userId: 'other',
+        platformRole: admin ? 'admin' : 'none',
+        capability: 'creator',
+      };
+    },
   ];
   postRound(deps.db, {
     id: 'round',
@@ -130,7 +149,9 @@ it('allows only an administrator to resolve and open another game’s active liv
   app.route('/api/v1', previewRoutes);
   const resolve = () => app.request(`/api/v1/games/live-resolve/${ids.game}/12`);
   const open = () => app.request(`/api/v1/games/${ids.game}/live/12`);
-  expect((await resolve()).status).toBe(200);
+  const resolution = await resolve();
+  expect(resolution.status).toBe(200);
+  expect(await resolution.json()).toMatchObject({ game: { id: ids.game, owner: false } });
   const response = await open();
   expect(response.status).toBe(200);
   const { accessId } = (await response.json()) as { accessId: string };

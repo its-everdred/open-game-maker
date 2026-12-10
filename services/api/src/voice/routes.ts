@@ -15,14 +15,13 @@ import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import type { AppDeps } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
 import { createRateLimiter } from '../auth/rate-limit.js';
-import { requireMeteredDispatch } from '../gameplay/policy.js';
 import { authorizedGameById } from '../games/authorize.js';
 import { findJobRow } from '../jobs/repo.js';
 import { registerVoiceTarget } from './briefing-push.js';
@@ -32,6 +31,7 @@ import { mintVoiceToken, VOICE_DICTATION_TOKEN_SCOPE } from './token.js';
 import { appendVoiceTranscript } from './transcript.js';
 import { gameDrafts } from '../new-game/drafts.js';
 import { voiceActor } from './access.js';
+import { requireCommandOwner } from '../commands/owner.js';
 
 export const prefix = '/';
 
@@ -72,18 +72,22 @@ function internalSecret(given: string | undefined, expected: string | undefined)
   return timingSafeEqual(actualHash, expectedHash);
 }
 
-async function authorizedTarget(c: Context<ApiBindings>) {
+async function authorizedTarget(c: Context<ApiBindings>, coreDictation = false) {
   const principal = requirePrincipal(c, ['user']);
-  requireMeteredDispatch(c);
   const { target } = await parseBody(c, VoiceTokenRequest);
+  if (target.kind === 'questions') requireCommandOwner(c);
   const { db } = c.get('deps');
   if (target.creator_id !== principal.userId) throw new HttpError(403, 'not_target_creator');
+  // Core reviews have no game. This reserved edit target is accepted only for dictation and only for the instance owner.
+  if (coreDictation && target.kind === 'edit' && target.game_id === 'core' && !target.job_id) {
+    requireCommandOwner(c);
+    return { principal, target };
+  }
   if (target.kind === 'scope') {
     const draft = gameDrafts.get(db, target.session_id);
     if (draft && draft.id === target.game_id) {
       requireAuthorization(
         authorize(actorFromPrincipal(principal), 'game.edit', {
-          familyId: draft.familyId,
           ownerId: draft.creatorId,
         }),
       );
@@ -111,12 +115,18 @@ async function authorizedTarget(c: Context<ApiBindings>) {
   return { principal, target };
 }
 
-function tokenResponse(deps: AppDeps, sub: string, target: VoiceTokenRequest['target'], scope?: string) {
+function tokenResponse(
+  deps: AppDeps,
+  sub: string,
+  target: VoiceTokenRequest['target'],
+  scope?: string,
+  register = true,
+) {
   const { config } = deps;
   if (!config.voiceTokenSecret || !config.voiceWsUrl) throw new HttpError(503, 'voice_unavailable');
 
   const { token, exp } = mintVoiceToken({ secret: config.voiceTokenSecret, sub, target, scope });
-  registerVoiceTarget(target);
+  if (register) registerVoiceTarget(target);
   return {
     token,
     expires_at: new Date(exp * 1000).toISOString(),
@@ -132,9 +142,15 @@ const routes = new Hono<ApiBindings>().post('/api/v1/voice/token', async (c) => 
 });
 
 routes.post('/api/v1/voice/dictation-token', async (c) => {
-  const { principal, target } = await authorizedTarget(c);
+  const { principal, target } = await authorizedTarget(c, true);
   if (!limiter(c, 'dictation')(principal.userId)) throw new HttpError(429, 'rate_limited');
-  const body = tokenResponse(c.get('deps'), principal.userId, target, VOICE_DICTATION_TOKEN_SCOPE);
+  const body = tokenResponse(
+    c.get('deps'),
+    principal.userId,
+    target,
+    VOICE_DICTATION_TOKEN_SCOPE,
+    target.game_id !== 'core',
+  );
   const url = new URL(body.url);
   url.searchParams.set('mode', 'dictate');
   return c.json({ ...body, url: url.toString() });

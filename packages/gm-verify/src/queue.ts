@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { tierSchema, viewIdSchema } from '@ogm/contracts';
+import { SCENARIO_NAME, tierSchema, viewIdSchema } from '@ogm/contracts';
 import { z } from 'zod';
 
 import { tierBudgetOverridesSchema } from './budgets.js';
@@ -86,6 +86,9 @@ export const verifyRequestSchema = z.strictObject({
       })
       .optional(),
     inputs: inputScriptSchema.max(10_000).optional(),
+    scenario: z.string().regex(SCENARIO_NAME).optional(),
+    seed: z.number().int().min(0).max(0xffffffff).optional(),
+    probeTrace: z.number().positive().max(600).optional(),
     budgets: tierBudgetOverridesSchema.optional(),
   }),
 });

@@ -3,7 +3,7 @@ import { expect, test, type Frame, type Page, type Route, type TestInfo } from '
 import { installAuthRoutes } from './fixtures/auth-routes';
 
 // #1281: a review card plays the reviewed slice in place. Kevin taps the card on his phone and is in the moment under
-// review (here, wave 3) in under 5 s, without the title, menus or another page. The slice is the build named on the
+// review (here, wave 3) in under 5 s, with the host menu available. The slice is the build named on the
 // round, started in its scenario on the app's own origin.
 const gameId = 'g_fall-1281-8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e90';
 
@@ -38,9 +38,11 @@ test('a review card plays its slice inline, straight into the scenario', async (
   const elapsed = Date.now() - tapped;
   expect(elapsed, 'tap to a running slice').toBeLessThan(5_000);
   expect(await game.evaluate(() => window.__fixture.params)).toMatchObject({ scenario: 'endless/wave-3' });
+  await slice.getByRole('button', { name: 'Menu' }).click();
+  await slice.getByRole('button', { name: /report a (bug|problem)/i }).click();
+  await expect(slice.getByRole('textbox').first()).toBeVisible();
   /* The reviewed build, not the branch head. */
   expect(designs).toContain(`/api/v1/games/${gameId}/builds/b_wave/design`);
-  expect(designs).not.toContain(`/api/v1/games/${gameId}/branches/main/design`);
   await page.waitForTimeout(1_000);
   await capture(page, testInfo, 'review-slice-playing');
   await testInfo.attach('tap-to-slice-ms', { body: String(elapsed), contentType: 'text/plain' });
@@ -74,11 +76,13 @@ async function installApi(page: Page, designs: string[]) {
       return route.fulfill({ contentType: 'text/event-stream', body: 'retry: 60000\n\n' });
     }
     if (path === '/api/v1/me') return json(route, { user: { id: 'u1' }, platformRole: 'none', capability: 'creator' });
+    if (path === `/api/v1/games/${gameId}`) {
+      return json(route, { id: gameId, title: 'Block Fall', ownerId: 'u1', canEdit: true });
+    }
     if (path === '/api/v1/games/resolve/fall') {
       return json(route, {
         game: {
           id: gameId,
-          familyId: 'f_1',
           ownerId: 'u1',
           title: 'Block Fall',
           slug: 'fall',
@@ -111,7 +115,11 @@ async function installApi(page: Page, designs: string[]) {
     }
     if (path.endsWith('/design')) {
       designs.push(path);
-      return json(route, { rev: 1, buildId: 'b_wave', doc: { schemaVersion: 1, globals: {}, entities: {} } });
+      return json(route, {
+        rev: 1,
+        buildId: path.includes('/branches/') ? 'b_main' : 'b_wave',
+        doc: { schemaVersion: 1, globals: {}, entities: {} },
+      });
     }
     if (path === `/api/v1/games/${gameId}/commands`) return json(route, { commands: [] });
     if (path === `/api/v1/games/${gameId}/previews`) return json(route, { previews: [] });

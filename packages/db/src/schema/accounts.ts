@@ -41,11 +41,9 @@ export const games = sqliteTable(
   'games',
   {
     id: text('id').primaryKey(),
-    familyId: text('family_id')
-      .notNull()
-      .references(() => families.id, { onDelete: 'cascade' }),
     ownerId: text('owner_id').notNull(),
     title: text('title').notNull(),
+    creatorName: text('creator_name'),
     // The shareable URL segment. Unique per instance, nullable only for rows written before slugs existed.
     slug: text('slug'),
     visibility: text('visibility', { enum: ['listed', 'private'] }).notNull(),
@@ -63,13 +61,11 @@ export const games = sqliteTable(
     forkedFromGameId: text('forked_from_game_id'),
     forkedFromReleaseId: text('forked_from_release_id'),
     forkable: integer('forkable', { mode: 'boolean' }).notNull().default(true),
-    allowAiGeneratedAssets: integer('allow_ai_generated_assets', { mode: 'boolean' }).notNull().default(true),
     demo: integer('demo', { mode: 'boolean' }).notNull().default(false),
     createdAt: createdAt(),
     delistedAt: text('delisted_at'),
   },
   (table) => [
-    index('games_family_id_index').on(table.familyId),
     index('games_owner_id_index').on(table.ownerId),
     uniqueIndex('games_slug_unique').on(table.slug),
     check('games_visibility_check', sql`${table.visibility} IN ('listed', 'private')`),
@@ -79,7 +75,6 @@ export const games = sqliteTable(
       sql`(${table.forkedFromGameId} IS NULL AND ${table.forkedFromReleaseId} IS NULL) OR (${table.forkedFromGameId} IS NOT NULL AND ${table.forkedFromReleaseId} IS NOT NULL)`,
     ),
     check('games_forkable_check', sql`${table.forkable} IN (0, 1)`),
-    check('games_allow_ai_generated_assets_check', sql`${table.allowAiGeneratedAssets} IN (0, 1)`),
   ],
 );
 
@@ -104,18 +99,17 @@ export const githubConnections = sqliteTable('github_connections', {
   connectedAt: text('connected_at').notNull(),
 });
 
+// Play and room invitations only: accounts come from the allow list, with no family (core#2272).
 export const invitations = sqliteTable(
   'invitations',
   {
     id: text('id').primaryKey(),
-    familyId: text('family_id')
-      .notNull()
-      .references(() => families.id, { onDelete: 'cascade' }),
-    kind: text('kind', { enum: ['member', 'play', 'room'] }).notNull(),
+    kind: text('kind', { enum: ['play', 'room'] }).notNull(),
     email: text('email').notNull(),
     tokenHash: text('token_hash').notNull(),
-    capability: text('capability', { enum: ['creator', 'player'] }),
-    gameId: text('game_id').references(() => games.id, { onDelete: 'cascade' }),
+    gameId: text('game_id')
+      .notNull()
+      .references(() => games.id, { onDelete: 'cascade' }),
     roomId: text('room_id'),
     inviterId: text('inviter_id').notNull(),
     expiresAt: text('expires_at').notNull(),
@@ -126,16 +120,12 @@ export const invitations = sqliteTable(
   },
   (table) => [
     uniqueIndex('invitations_token_hash_unique').on(table.tokenHash),
-    index('invitations_family_email_index').on(table.familyId, table.email),
+    index('invitations_email_index').on(table.email),
     index('invitations_inviter_created_index').on(table.inviterId, table.createdAt),
-    check('invitations_kind_check', sql`${table.kind} IN ('member', 'play', 'room')`),
-    check(
-      'invitations_capability_check',
-      sql`${table.capability} IS NULL OR ${table.capability} IN ('creator', 'player')`,
-    ),
+    check('invitations_kind_check', sql`${table.kind} IN ('play', 'room')`),
     check(
       'invitations_target_check',
-      sql`(${table.kind} = 'member' AND ${table.capability} IS NOT NULL AND ${table.gameId} IS NULL AND ${table.roomId} IS NULL) OR (${table.kind} = 'play' AND ${table.capability} IS NULL AND ${table.gameId} IS NOT NULL AND ${table.roomId} IS NULL) OR (${table.kind} = 'room' AND ${table.capability} IS NULL AND ${table.gameId} IS NOT NULL AND ${table.roomId} IS NOT NULL)`,
+      sql`(${table.kind} = 'play' AND ${table.roomId} IS NULL) OR (${table.kind} = 'room' AND ${table.roomId} IS NOT NULL)`,
     ),
   ],
 );

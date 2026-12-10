@@ -8,7 +8,7 @@ export async function unclaimedDirectories(
   packRoot: string,
   version: string,
   cards: readonly ResolvedCard[],
-  files: readonly string[],
+  files: AsyncIterable<string>,
 ): Promise<Set<string> | undefined> {
   try {
     await lstat(join(packRoot, 'cards', '.indexignore'));
@@ -17,7 +17,9 @@ export async function unclaimedDirectories(
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return;
   }
   const refs = new Map<string, number>();
+  let processed = 0;
   for (const card of cards) {
+    if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     if (!card.id.endsWith(`@${version}`) || !card.source?.files.length) return;
     for (const file of card.source.files) {
       const path = file.path;
@@ -26,7 +28,8 @@ export async function unclaimedDirectories(
     }
   }
   const owned = new Set<string>();
-  for (const file of files) {
+  for await (const file of files) {
+    if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     const parts = file.split('/');
     for (let at = 0; at < parts.length; at++) {
       const suffix = parts.slice(at).join('/');

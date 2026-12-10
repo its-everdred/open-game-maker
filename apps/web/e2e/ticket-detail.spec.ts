@@ -34,9 +34,24 @@ const detail = (ticket: string, running: boolean) => ({
   pr: running ? null : { number: 66, url: 'https://github.com/owner/blobs/pull/66', state: 'merged', ci: 'passed' },
   mediaPending: 0,
   media: [
-    { id: 's', kind: 'image', url: 'https://api.example.test/blobs/sha256/still', caption: 'Forest still' },
-    { id: 'c', kind: 'video', url: 'https://api.example.test/blobs/sha256/clip', caption: 'Opening cut' },
-    { id: 'a', kind: 'audio', url: 'https://api.example.test/blobs/sha256/sound', caption: null },
+    {
+      id: 's',
+      kind: 'image',
+      blobId: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      caption: 'Forest still',
+    },
+    {
+      id: 'c',
+      kind: 'video',
+      blobId: 'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      caption: 'Opening cut',
+    },
+    {
+      id: 'a',
+      kind: 'audio',
+      blobId: 'sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+      caption: null,
+    },
   ],
   timeline: [
     { at: '2026-11-17T09:00:00Z', kind: 'round_started', label: 'Round 1 started', quote: null },
@@ -56,7 +71,7 @@ test('opens a build conversation through the voice check path', async ({ page, b
   await expect(page.locator('.ticket-detail-dialog')).toHaveCount(0);
 });
 
-test('opens a running and a closed ticket’s detail from the hammer', async ({ page }, testInfo) => {
+test('opens a running and a closed ticket’s detail from Activity', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the test sets each acceptance viewport itself');
   testInfo.setTimeout(240_000);
   await installAuthRoutes(page, { signedIn: true });
@@ -65,7 +80,7 @@ test('opens a running and a closed ticket’s detail from the hammer', async ({ 
   for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport);
     await openTicketBuilds(page);
-    const close = page.getByRole('button', { name: 'Close builds' });
+    const close = page.getByRole('button', { name: 'Close activity' });
     await expect(close).toBeInViewport();
     await openRunningTicket(page, 'Forest backdrop');
     let dialog = page.getByRole('dialog', { name: 'Forest backdrop' });
@@ -82,15 +97,21 @@ test('opens a running and a closed ticket’s detail from the hammer', async ({ 
     await fits(page);
     await dialog.getByRole('button', { name: 'Close' }).click();
     await close.click();
-    await expect(page.getByRole('region', { name: 'Builds' })).toBeHidden();
+    await expect(page.getByRole('region', { name: 'Activity' })).toBeHidden();
   }
 });
 
 async function expectMedia(dialog: ReturnType<Page['getByRole']>) {
   const still = dialog.getByRole('img', { name: 'Forest still' });
   await expect.poll(() => still.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBe(480);
-  await expect(dialog.locator('video')).toHaveAttribute('src', 'https://api.example.test/blobs/sha256/clip');
-  await expect(dialog.locator('audio')).toHaveAttribute('src', 'https://api.example.test/blobs/sha256/sound');
+  await expect(dialog.locator('video')).toHaveAttribute(
+    'src',
+    '/blobs/sha256/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+  );
+  await expect(dialog.locator('audio')).toHaveAttribute(
+    'src',
+    '/blobs/sha256/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+  );
 }
 
 async function fits(page: Page) {
@@ -106,7 +127,7 @@ async function installApi(page: Page) {
     if (path === '/api/v1/me') return json(route, { user: { id: 'u1' }, platformRole: 'none', capability: 'creator' });
     if (path === '/api/v1/games')
       return json(route, {
-        games: [{ id: gameId, familyId: 'f_1', ownerId: 'u1', title: 'Blobs', repo: null, createdAt: '2026-11-01' }],
+        games: [{ id: gameId, ownerId: 'u1', title: 'Blobs', repo: null, createdAt: '2026-11-01' }],
       });
     if (path === `/api/v1/games/${gameId}/workers`)
       return json(route, { workers: [{ ticket: '12', title: 'Forest backdrop', percent: 40, etaSeconds: null }] });
@@ -144,10 +165,12 @@ async function installApi(page: Page) {
     if (path.startsWith('/api/v1/jobs')) return json(route, { messages: [] });
     return json(route, { error: 'not_mocked', path }, 404);
   });
-  await page.route('**/api.example.test/blobs/sha256/*', (route) => {
+  await page.route('**/blobs/sha256/*', (route) => {
     const name = new URL(route.request().url()).pathname.split('/').pop();
-    if (name === 'still') return route.fulfill({ contentType: 'image/svg+xml', body: STILL });
-    if (name === 'clip') return route.fulfill({ contentType: 'video/mp4', body: MP4 });
+    if (name === 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+      return route.fulfill({ contentType: 'image/svg+xml', body: STILL });
+    if (name === 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')
+      return route.fulfill({ contentType: 'video/mp4', body: MP4 });
     return route.fulfill({ contentType: 'audio/mpeg', body: Buffer.alloc(0) });
   });
 }

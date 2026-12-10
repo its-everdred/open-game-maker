@@ -12,6 +12,8 @@ import {
   type SetStateAction,
 } from 'react';
 
+import type { BugCapture, BugReplay, FileBug } from '../features/game-menu/BugComposer';
+
 export type GameMenuAction = {
   id: string;
   label: string;
@@ -28,6 +30,12 @@ export type GameMenuControls = {
   extras: ReactElement[];
   /** Game whose current screen verified creator ownership. */
   editorGameId?: string;
+  bug?: {
+    file: FileBug;
+    readLog(): string;
+    captureStills(): Promise<BugCapture[]>;
+    captureReplay?(): Promise<BugReplay | undefined>;
+  };
   /** The game is on its own menu screen (`host.pause.visible` false). */
   hideButton?: boolean;
 };
@@ -35,11 +43,16 @@ export type GameMenuControls = {
 type GameMenuState = {
   controls?: GameMenuControls;
   open: boolean;
+  globalOpen: boolean;
   /** The pause panel's More page; while set, the studio tray renders inside it instead of over the game. */
   moreHost: HTMLElement | null;
   pausePanelVisible: boolean;
+  /** A game with a host pause is on screen, so the Menu orb opens it. */
+  hostsPlayMenu: boolean;
+  setHostsPlayMenu: Dispatch<SetStateAction<boolean>>;
   setControls: Dispatch<SetStateAction<GameMenuControls | undefined>>;
   setOpen: Dispatch<SetStateAction<boolean>>;
+  setGlobalOpen: Dispatch<SetStateAction<boolean>>;
   setMoreHost: Dispatch<SetStateAction<HTMLElement | null>>;
   setCloseLocked(locked: boolean): void;
   setPausePanelVisible: Dispatch<SetStateAction<boolean>>;
@@ -50,6 +63,7 @@ const GameMenuContext = createContext<GameMenuState | undefined>(undefined);
 export function GameMenuProvider({ children }: { children: ReactNode }) {
   const [controls, setControls] = useState<GameMenuControls>();
   const [open, setOpenState] = useState(false);
+  const [globalOpen, setGlobalOpen] = useState(false);
   const closeLocked = useRef(false);
   const setCloseLocked = useCallback((locked: boolean) => {
     closeLocked.current = locked;
@@ -60,19 +74,24 @@ export function GameMenuProvider({ children }: { children: ReactNode }) {
   }, []);
   const [moreHost, setMoreHost] = useState<HTMLElement | null>(null);
   const [pausePanelVisible, setPausePanelVisible] = useState(false);
+  const [hostsPlayMenu, setHostsPlayMenu] = useState(false);
   const value = useMemo(
     () => ({
       controls,
       open,
+      globalOpen,
       moreHost,
       pausePanelVisible,
+      hostsPlayMenu,
+      setHostsPlayMenu,
       setControls,
       setOpen,
+      setGlobalOpen,
       setMoreHost,
       setCloseLocked,
       setPausePanelVisible,
     }),
-    [controls, open, moreHost, pausePanelVisible, setOpen, setCloseLocked],
+    [controls, open, globalOpen, moreHost, pausePanelVisible, hostsPlayMenu, setOpen, setCloseLocked],
   );
   return <GameMenuContext.Provider value={value}>{children}</GameMenuContext.Provider>;
 }

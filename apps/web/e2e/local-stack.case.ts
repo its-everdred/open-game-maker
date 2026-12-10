@@ -155,11 +155,19 @@ for (const viewport of [
         await tap('SmallScaleInt');
         await tap('Select SmallScaleInt');
         await tap('Next');
+        await expect(page.getByRole('heading', { name: 'Camera' })).toHaveCount(0);
         await expect(page.getByRole('heading', { name: 'World' })).toBeVisible();
-        await tap('Forest');
+        await tap('Fantasy');
         await tap('Next');
         await tap('Solo');
         await tap('Next');
+        await expect(page.getByRole('heading', { name: 'Adjust' })).toBeVisible();
+        await tap('Skip');
+        await expect(page.getByRole('heading', { name: 'Start with' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeEnabled({ timeout: 90_000 });
+        await tap('Skip');
+        await expect(page.getByRole('heading', { name: 'Fonts' })).toBeVisible();
+        await tap('Skip');
         const message = page.getByRole('textbox', { name: 'Message the builder' });
         await expect(message).toBeVisible({ timeout: 90_000 });
         await message.fill(scopeMessage);
@@ -245,3 +253,235 @@ for (const viewport of [
     expect(instance && existsSync(instance.root)).toBe(false);
   });
 }
+
+test('Activity API isolates creator, administrator and player visibility', async ({ request }) => {
+  const root = mkdtempSync(join(tmpdir(), 'ogm-activity-system-'));
+  const api = await startLocalApi(root);
+  try {
+    const { installUsers } = await import('../../../services/api/test/helpers');
+    const creator = api.userId;
+    const other = 'u_activity_other';
+    const player = 'u_activity_player';
+    const admin = 'u_activity_admin';
+    const game = 'g_activity_system';
+    const at = '2026-11-01T00:00:00.000Z';
+    installUsers(api.deps, [
+      {
+        kind: 'user',
+        userId: other,
+        platformRole: 'none',
+        capability: 'creator',
+        email: 'other@example.test',
+      },
+      {
+        kind: 'user',
+        userId: player,
+        platformRole: 'none',
+        capability: 'player',
+        email: 'player@example.test',
+      },
+      {
+        kind: 'user',
+        userId: admin,
+        platformRole: 'admin',
+        capability: 'creator',
+        email: 'admin@example.test',
+      },
+    ]);
+    api.deps.sqlite
+      .prepare(
+        'INSERT INTO games (id, owner_id, title, slug, visibility, repo_visibility, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(game, creator, 'Activity game', 'activity-game', 'private', 'private', at);
+    const secondGame = 'g_activity_other';
+    api.deps.sqlite
+      .prepare('INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES (?, ?, ?, 1, 0, 0)')
+      .run(other, 'Other creator', 'other@example.test');
+    api.deps.sqlite
+      .prepare(
+        'INSERT INTO games (id, owner_id, title, slug, visibility, repo_visibility, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(secondGame, other, 'Other game', 'other-game', 'private', 'private', at);
+    api.deps.sqlite
+      .prepare("UPDATE games SET github_owner = 'fixture', github_repo = 'games' WHERE id IN (?, ?)")
+      .run(game, secondGame);
+    api.deps.registry.trackerTickets = async () => ({
+      stale: false,
+      tickets: [
+        {
+          ticket: '41',
+          title: 'First ticket',
+          labels: ['game:activity-game', 'agent:todo'],
+          closedAt: null,
+          updatedAt: at,
+          outcome: 'Closed',
+          url: 'https://example.test/41',
+        },
+        {
+          ticket: '42',
+          title: 'Second ticket',
+          labels: ['game:other-game', 'agent:todo'],
+          closedAt: null,
+          updatedAt: at,
+          outcome: 'Closed',
+          url: 'https://example.test/42',
+        },
+      ],
+    });
+
+    api.deps.sqlite
+      .prepare(
+        'INSERT INTO review_rounds (id, game_id, track, phase, category, round, ticket, sha, media, posted_at, verdict, verdict_at, verdict_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run('activity-round', game, 'art', 'mock', 'art', 1, '42', 'a'.repeat(40), '[]', at, 'approved', at, 'preview');
+    const artifactUrl = `${api.origin}/api/v1/games/${game}/review-rounds?activity=1&includeGameplay=1`;
+    const history = await request.get(artifactUrl, { headers: { 'x-test-user': creator } });
+    expect(history.status()).toBe(200);
+    expect(await history.json()).toMatchObject({ rounds: [{ id: 'activity-round', ticket: '42' }] });
+    const readWorkers = (gameId: string, userId: string) =>
+      request.get(`${api.origin}/api/v1/games/${gameId}/workers?activity=1`, { headers: { 'x-test-user': userId } });
+    const ownerFeed = await readWorkers(game, creator);
+    expect(ownerFeed.status()).toBe(200);
+    expect(await ownerFeed.json()).toMatchObject({ workers: [{ ticket: '41' }] });
+    const otherFeed = await readWorkers(secondGame, other);
+    expect(otherFeed.status()).toBe(200);
+    expect(await otherFeed.json()).toMatchObject({ workers: [{ ticket: '42' }] });
+    const adminFirst = await readWorkers(game, admin);
+    const adminSecond = await readWorkers(secondGame, admin);
+    expect(await adminFirst.json()).toMatchObject({ workers: [{ ticket: '41' }] });
+    expect(await adminSecond.json()).toMatchObject({ workers: [{ ticket: '42' }] });
+    expect((await readWorkers(game, other)).status()).toBeGreaterThanOrEqual(400);
+    expect((await readWorkers(game, player)).status()).toBeGreaterThanOrEqual(400);
+  } finally {
+    await api.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('review choice and note reach the worker and open its conversation', async ({ browser }) => {
+  const root = mkdtempSync(join(tmpdir(), 'ogm-review-handoff-'));
+  let api: Awaited<ReturnType<typeof startLocalApi>> | undefined;
+  let web: ChildProcess | undefined;
+  try {
+    api = await startLocalApi(root);
+    const sent: string[] = [];
+    const answer: unknown[] = [];
+    const decision = {
+      decision_id: 'd_review',
+      version: 1,
+      ticket: { identifier: '42' },
+      kind: 'command',
+      audience: 'creator',
+      authority: 'human_required',
+      blocking: true,
+      reversibility: 'reversible',
+      question: 'Which design?',
+      options: [
+        {
+          id: 'a',
+          label: 'Blue',
+          media: [{ kind: 'image', width: 8, height: 8, locator: { kind: 'attachment', attachment_id: 'med_a' } }],
+        },
+        {
+          id: 'b',
+          label: 'Red',
+          media: [{ kind: 'image', width: 8, height: 8, locator: { kind: 'attachment', attachment_id: 'med_b' } }],
+        },
+      ],
+      context: { short_summary: 'Choose design' },
+      answer: null,
+      active_answer: null,
+      created_at: '2026-11-04T12:00:00.000Z',
+      decision_status: 'open',
+    };
+    const client = {
+      decisions: async () => [decision],
+      decision: async () => decision,
+      // Option pictures live on the aiur host; the API copies them into its blob store (an outside URL would be copied
+      // from the network, which this stack never reaches).
+      decisionMedia: async () => ({ mime: 'image/png', body: new Response(new Uint8Array([1, 2, 3])).body! }),
+      state: async () => ({
+        running: [],
+        retrying: [],
+        idle: [{ issue_identifier: '42', state: 'agent:human-review', title: 'Choose design' }],
+      }),
+      issue: async () => ({ status: sent.length ? 'running' : 'idle' }),
+      progress: async () => ({ events: sent.length ? [{ label: 'Working' }] : [] }),
+      ticketTranscript: async () => ({
+        events: sent.length ? [{ role: 'assistant', body: 'I will adjust it.' }] : [],
+        nextCursor: null,
+      }),
+      answerAsCreator: async (_id: string, body: unknown) => {
+        answer.push(body);
+      },
+      rework: async (_id: string, reason: string) => {
+        sent.push(reason);
+      },
+    };
+    const deps = api.deps;
+    deps.config.coreRepo = { owner: 'instance', name: 'core' };
+    deps.registry.coreAiurClient = client as unknown as NonNullable<typeof deps.registry.coreAiurClient>;
+    deps.registry.trackerTickets = async (_repo, state) => ({
+      stale: false,
+      tickets:
+        state === 'open'
+          ? [
+              {
+                ticket: '42',
+                title: 'Choose design',
+                labels: ['agent:human-review'],
+                closedAt: null,
+                updatedAt: '2026-11-04T12:00:00Z',
+                outcome: 'Open',
+                url: 'https://example.test/42',
+              },
+            ]
+          : [],
+    });
+    deps.registry.reviewLabels = async () => ['agent:human-review'];
+    deps.registry.reviewHold = async () => false;
+    web = await startWeb(api.origin);
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      reducedMotion: 'reduce',
+      serviceWorkers: 'block',
+      extraHTTPHeaders: { 'x-test-user': api.userId },
+    });
+    try {
+      const page = await context.newPage();
+      await installAuthRoutes(page, { signedIn: true });
+      await page.route('**/auth/get-session', (route) =>
+        route.fulfill({
+          json: {
+            user: { id: api!.userId, name: 'Creator', email: 'creator@example.test' },
+            session: { id: 'session', userId: api!.userId, expiresAt: new Date(Date.now() + 86400000).toISOString() },
+          },
+        }),
+      );
+      await page.route('**/api/v1/me', (route) =>
+        route.fulfill({ json: { user: { id: api!.userId }, platformRole: 'none', capability: 'creator' } }),
+      );
+      await page.goto(`${webOrigin}/all`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Menu', exact: true }).click();
+      await page.getByRole('button', { name: /Tasks, 1 open/ }).click();
+      await page.getByRole('button', { name: /^Which design\?/ }).click();
+      await page.getByRole('button', { name: 'Pick A: Blue' }).click();
+      await page.getByRole('dialog', { name: 'Pick A: Blue' }).getByRole('textbox').fill('More contrast');
+      await page.getByRole('button', { name: 'Send choice' }).click();
+      await expect.poll(() => sent.length).toBe(1);
+      expect(sent[0]).toContain('More contrast');
+      expect(answer).toHaveLength(1);
+      const conversation = page.getByRole('dialog', { name: 'Choose design' });
+      await expect(conversation.getByText('More contrast', { exact: false })).toBeVisible({ timeout: 30_000 });
+      await expect(conversation.getByRole('status')).toHaveText('Working');
+      await expect(conversation.getByText('I will adjust it.')).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  } finally {
+    web?.kill();
+    await api?.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

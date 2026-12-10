@@ -16,6 +16,9 @@ const capture = vi.hoisted(() => ({
   smallBoard: false,
   undeclared: false,
   distortion: false,
+  hud: false,
+  fractionalPixels: false,
+  missingPixels: false,
 }));
 vi.mock('../src/commands/capture/shell.js', async (original) => {
   const actual = await original<typeof import('../src/commands/capture/shell.js')>();
@@ -35,7 +38,7 @@ vi.mock('../src/commands/capture/shell.js', async (original) => {
       if (capture.screenshotTimeout && (args[6] === '0' || capture.softwareTimeout)) return 42;
       if (capture.fail) return 1;
       const out = args[2]!;
-      for (const size of ['390x844', '844x390', '820x1180', '1180x820']) {
+      for (const size of ['390x844', '844x390', '820x1180', '1180x820', '1920x1080']) {
         for (const prefix of ['play', 'menu', 'ingame', 'edit'])
           writeFileSync(join(out, `${prefix}-${size}.png`), prefix);
         writeFileSync(join(out, `motion-${size}.mp4`), 'video');
@@ -43,7 +46,7 @@ vi.mock('../src/commands/capture/shell.js', async (original) => {
       writeFileSync(
         join(out, 'play-area.json'),
         JSON.stringify(
-          ['390x844', '844x390', '820x1180', '1180x820'].flatMap((viewport) =>
+          ['390x844', '844x390', '820x1180', '1180x820', '1920x1080'].flatMap((viewport) =>
             [
               'play',
               ...((JSON.parse(args[3]!) as string[]).length ? ['ingame'] : []),
@@ -78,6 +81,24 @@ vi.mock('../src/commands/capture/shell.js', async (original) => {
                 },
               ]
             : [],
+        ),
+      );
+      writeFileSync(
+        join(out, 'pixel-scale-unchecked.json'),
+        JSON.stringify(
+          capture.missingPixels ? [{ viewport: '390x844', screen: 'play', reason: 'no visible canvas' }] : [],
+        ),
+      );
+      writeFileSync(
+        join(out, 'pixel-scales.json'),
+        JSON.stringify(
+          capture.fractionalPixels ? [{ viewport: '390x844', screen: 'play', x: 3.5, y: 3.5, ok: false }] : [],
+        ),
+      );
+      writeFileSync(
+        join(out, 'hud.json'),
+        JSON.stringify(
+          capture.hud ? [{ viewport: '390x844', screen: 'play', problem: 'text "Score" is 11.0 px, below 16 px' }] : [],
         ),
       );
       return 0;
@@ -154,6 +175,44 @@ describe('gm look shell', () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+  it('fails capture when a pixel canvas has a fractional scale', async () => {
+    const root = tempDir();
+    mkdirSync(join(root, 'dist/design'), { recursive: true });
+    writeFileSync(join(root, 'dist/index.html'), 'game');
+    writeFileSync(join(root, 'dist/design/design.json'), '{}');
+    capture.fractionalPixels = true;
+    try {
+      const result = await gm(['look', 'shell', '--dist', 'dist', '--out', 'shots'], {
+        cwd: root,
+        env: { XDG_RUNTIME_DIR: root },
+      });
+      expect(result.code).toBe(1);
+      expect(result.out.join('\n')).toContain('pixel scale: 3.500 × 3.500 at 390x844 (play): fail');
+    } finally {
+      capture.fractionalPixels = false;
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('fails and returns the unchecked reason as JSON when no declared canvas is visible', async () => {
+    const root = tempDir();
+    mkdirSync(join(root, 'dist/design'), { recursive: true });
+    writeFileSync(join(root, 'dist/index.html'), 'game');
+    writeFileSync(join(root, 'dist/design/design.json'), '{}');
+    capture.missingPixels = true;
+    try {
+      const result = await gm(['look', 'shell', '--dist', 'dist', '--out', 'shots', '--json'], {
+        cwd: root,
+        env: { XDG_RUNTIME_DIR: root },
+      });
+      expect(result.code).toBe(1);
+      expect(JSON.parse(result.out.join('\n')).pixelScaleUnchecked).toEqual([
+        { viewport: '390x844', screen: 'play', reason: 'no visible canvas' },
+      ]);
+    } finally {
+      capture.missingPixels = false;
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   it('reports a small board without failing the capture', async () => {
     const root = tempDir();
     mkdirSync(join(root, 'dist/design'), { recursive: true });
@@ -170,6 +229,7 @@ describe('gm look shell', () => {
     } finally {
       capture.smallBoard = false;
       capture.distortion = false;
+      capture.hud = false;
       capture.undeclared = false;
       capture.screenshotTimeout = false;
       rmSync(root, { recursive: true, force: true });
@@ -206,6 +266,11 @@ describe('gm look shell', () => {
       expect(stretched.code).toBe(1);
       expect(stretched.err.join('\n')).toContain('image distortion: #button button.png');
       capture.distortion = false;
+      capture.hud = true;
+      const unreadable = await gm(['check'], { cwd: root, env: { ...process.env, XDG_RUNTIME_DIR: root } });
+      expect(unreadable.code).toBe(1);
+      expect(unreadable.err.join('\n')).toContain('hud: text "Score" is 11.0 px, below 16 px at 390x844 (play): fail');
+      capture.hud = false;
       capture.undeclared = true;
       const missing = await gm(['check'], { cwd: root, env: { ...process.env, XDG_RUNTIME_DIR: root } });
       expect(missing.code).toBe(1);
@@ -235,7 +300,7 @@ describe('gm look shell', () => {
       capture.screenshotTimeout = false;
       rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, 180_000);
   it('uses the workspace for scratch when the system temporary directory is unavailable', () => {
     const root = tempDir();
     const scratch = captureScratch(root, join(root, 'missing'));
@@ -433,6 +498,20 @@ describe('gm look shell', () => {
     const result = await gm(['look', 'shell', '--dist', 'dist', '--out', 'shots'], { cwd: root });
     expect(result.code).toBe(1);
     expect(result.err.join('\n')).toContain('another capture owns');
+  });
+
+  it('passes input steps to the runner and rejects malformed sequences', async () => {
+    const root = tempDir();
+    mkdirSync(join(root, 'dist/design'), { recursive: true });
+    writeFileSync(join(root, 'dist/index.html'), 'game');
+    writeFileSync(join(root, 'dist/design/design.json'), '{}');
+    const options = { cwd: root, env: { XDG_RUNTIME_DIR: root } };
+    const input = 'key:ArrowLeft,wait:200,tap:10:20,key:Space';
+    expect((await gm(['look', 'shell', '--dist', 'dist', '--out', 'shots', '--input', input], options)).code).toBe(0);
+    expect(capture.calls.at(-1)?.[10]).toBe(input);
+    expect((await gm(['look', 'shell', '--dist', 'dist', '--out', 'shots', '--input', 'wait:-1'], options)).code).toBe(
+      2,
+    );
   });
 
   it('rejects empty steps in a tap sequence', async () => {

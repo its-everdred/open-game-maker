@@ -20,7 +20,6 @@ import { BLOB_KEY, installUsers, INTERNAL_TOKEN, JOB_SECRET, makeApp } from '../
 const user = {
   kind: 'user' as const,
   userId: 'u_system',
-  familyId: 'f_system',
   platformRole: 'none' as const,
   capability: 'creator' as const,
   email: 'creator@example.test',
@@ -57,6 +56,7 @@ export async function startLocalApi(
         commitServiceToken: 'commit-service-token-for-tests',
         gameTemplateRef: 'game-2d@1',
         instanceRepo: { owner: 'instance', name: 'games' },
+        instanceOwnerId: user.userId,
         gamesRoot: join(root, 'games'),
         vapidKeyFile: join(root, 'vapid.json'),
         vapidSubject: 'mailto:operator@example.test',
@@ -82,18 +82,6 @@ export async function startLocalApi(
       startedAtMs: Date.now(),
       log,
     };
-    db.insert(schema.families)
-      .values({ id: user.familyId, name: 'System test', ownerUserId: user.userId, createdAt: new Date().toISOString() })
-      .run();
-    db.insert(schema.familyMembers)
-      .values({
-        familyId: user.familyId,
-        userId: user.userId,
-        role: 'owner',
-        capability: 'creator',
-        joinedAt: new Date().toISOString(),
-      })
-      .run();
     installUsers(deps, [user]);
     // Drafts reach aiur only through an operator-registered daemon for the instance repo (daemonRowForRepo).
     db.insert(schema.gameDaemons)

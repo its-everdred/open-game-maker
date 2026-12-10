@@ -1,9 +1,10 @@
 import type { EnergyCap, EnergyLimits, EnergyResource, EnergyWindowName } from '@ogm/contracts';
 import { schema, type Db } from '@ogm/db';
-import { and, gte, lte } from 'drizzle-orm';
+import { and, eq, gte, isNull, lte, or } from 'drizzle-orm';
 
 import { netCharges } from '../budget/allowance.js';
 import { dayKey, nextReset } from '../budget/reset.js';
+import { BUDGET_SETTINGS_ID } from '../budget/settings.js';
 import { netlifyDeploysSince } from './netlify.js';
 import { aiurCapacityReadings, type ProviderReading, type ProviderReadings } from './providers.js';
 import type { CapacityView } from '@ogm/aiur-client';
@@ -88,16 +89,15 @@ function windowsAt(now: Date, zone: string): Windows {
   return { day: today, week: weekStart(today), weekEnd: addDays(weekStart(today), 7), month: today.slice(0, 7) };
 }
 
-// Ledger day keys are written in each family's reset zone, so each row is placed by its own family's calendar. Whole
+// Ledger day keys are written in the budget settings' reset zone, so rows are placed by that calendar. Whole
 // windows count, including reservations already made for a later day of the same week or month (a queued build).
 function ledgerUsage(db: Db, now: Date, zone: string): Record<EnergyWindowName, number> {
-  const zones = new Map(
+  const ledgerZone =
     db
-      .select({ familyId: schema.familyBudgetSettings.familyId, zone: schema.familyBudgetSettings.resetZone })
-      .from(schema.familyBudgetSettings)
-      .all()
-      .map((row) => [row.familyId, row.zone]),
-  );
+      .select({ zone: schema.budgetSettings.resetZone })
+      .from(schema.budgetSettings)
+      .where(eq(schema.budgetSettings.id, BUDGET_SETTINGS_ID))
+      .get()?.zone ?? zone;
   const instance = windowsAt(now, zone);
   const from = addDays([instance.week, `${instance.month}-01`].sort()[0]!, -2);
   const to = addDays([instance.weekEnd, nextMonthStart(instance.day)].sort()[1]!, 2);
@@ -106,19 +106,36 @@ function ledgerUsage(db: Db, now: Date, zone: string): Record<EnergyWindowName, 
     .from(schema.budgetLedger)
     .where(and(gte(schema.budgetLedger.dayKey, from), lte(schema.budgetLedger.dayKey, to)))
     .all();
-  const byZone = new Map<string, Windows>();
-  const windowsFor = (familyZone: string) => {
-    const cached = byZone.get(familyZone) ?? windowsAt(now, familyZone);
-    byZone.set(familyZone, cached);
-    return cached;
-  };
-  const placed = rows.map((row) => ({ row, windows: windowsFor(zones.get(row.familyId) ?? zone) }));
+  const ledgerWindows = windowsAt(now, ledgerZone);
+  const placed = rows.map((row) => ({ row, windows: ledgerWindows }));
   const sum = (inWindow: (key: string, windows: Windows) => boolean) =>
     netCharges(placed.filter(({ row, windows }) => inWindow(row.dayKey, windows)).map(({ row }) => row));
+  const drafts = db
+    .select()
+    .from(schema.draftBudget)
+    .where(
+      and(
+        lte(schema.draftBudget.startedAt, `${to}T23:59:59.999Z`),
+        or(isNull(schema.draftBudget.settledAt), gte(schema.draftBudget.settledAt, `${from}T00:00:00.000Z`)),
+      ),
+    )
+    .all()
+    .map((row) => ({
+      cap: row.capMicroUsd,
+      start: dayKey(new Date(row.startedAt), ledgerZone),
+      end: row.settledAt === null ? null : dayKey(new Date(row.settledAt), ledgerZone),
+      windows: ledgerWindows,
+    }));
+  const draftSum = (intersects: (start: string, end: string | null, windows: Windows) => boolean) =>
+    drafts.reduce((total, draft) => total + (intersects(draft.start, draft.end, draft.windows) ? draft.cap : 0), 0);
   return {
-    day: sum((key, w) => key === w.day),
-    week: sum((key, w) => key >= w.week && key < w.weekEnd),
-    month: sum((key, w) => key.startsWith(`${w.month}-`)),
+    day: sum((key, w) => key === w.day) + draftSum((start, end, w) => start <= w.day && (end === null || end >= w.day)),
+    week:
+      sum((key, w) => key >= w.week && key < w.weekEnd) +
+      draftSum((start, end, w) => start < w.weekEnd && (end === null || end >= w.week)),
+    month:
+      sum((key, w) => key.startsWith(`${w.month}-`)) +
+      draftSum((start, end, w) => start < nextMonthStart(w.day) && (end === null || end >= `${w.month}-01`)),
   };
 }
 

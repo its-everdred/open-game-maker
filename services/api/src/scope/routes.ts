@@ -8,7 +8,7 @@ import { schema } from '@ogm/db';
 import { authorize } from '@ogm/policy';
 import { eq } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import { readBoundedBody } from '../app/read-body.js';
@@ -20,7 +20,7 @@ import { getChatRuntime } from '../build-chat/routes.js';
 import { insertChatRow } from '../build-chat/store.js';
 import { AdmissionRefused, admit } from '../jobs/admission.js';
 import { findJobRow } from '../jobs/repo.js';
-import { markTerminal } from '../jobs/spend-cap.js';
+import { markJobTerminal } from '../jobs/terminal.js';
 import { cancelBeforeFiling } from '../jobs/unfiled-cancellation.js';
 import { scopeSessions } from './store.js';
 import { allowScopeStart } from './rate-limit.js';
@@ -60,7 +60,6 @@ function requireOwner(deps: AppDeps, session: ScopeSession, principal: UserPrinc
   if (!game) throw new HttpError(404, 'game_not_found');
   requireAuthorization(
     authorize(actorFromPrincipal(principal), 'job.create', {
-      familyId: game.familyId,
       ownerId: game.ownerId,
     }),
   );
@@ -116,7 +115,7 @@ const routes = new Hono<ApiBindings>()
             tickets: [
               {
                 key: 'scope',
-                skills: ['gm-scope-options', 'gm-new-game-design'],
+                skills: ['gm-scope-options', 'gm-new-game'],
                 dependsOn: [],
                 acceptanceCriteria: [
                   `.gm/scope/${sessionId}.json written with gm scope done and committed in this pull request`,
@@ -237,7 +236,7 @@ const routes = new Hono<ApiBindings>()
       const result = cancelBeforeFiling(deps, before.id, (job) => {
         const closed = retrying ? session : scopeSessions.abandon(deps.db, session.id);
         if (!closed) throw new HttpError(409, 'scope_session_not_open');
-        markTerminal(
+        markJobTerminal(
           { db: deps.db, sqlite: deps.sqlite, events: deps.events, defaults: defaults(deps) },
           job.id,
           'cancelled',
@@ -267,7 +266,7 @@ const routes = new Hono<ApiBindings>()
       }
       const current = findJobRow(deps.db, job.id);
       if (!['done', 'failed', 'cancelled'].includes(current.state)) {
-        markTerminal(
+        markJobTerminal(
           { db: deps.db, sqlite: deps.sqlite, events: deps.events, defaults: defaults(deps) },
           job.id,
           'cancelled',

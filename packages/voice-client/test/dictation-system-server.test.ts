@@ -73,7 +73,7 @@ it('accepts a matching dictate token and rejects forged, expired, wrong-scope an
     valid.send(JSON.stringify({ v: 2, type: 'commit' }));
     const [error] = await afterDuplicate;
     expect(JSON.parse(error.toString())).toMatchObject({ type: 'error', code: 'invalid_frame' });
-    expect(server.stats()).toEqual({ audioFrames: 1, commits: 1 });
+    expect(server.stats()).toEqual({ audioFrames: 1, audioBytes: 1, commits: 1 });
     valid.close();
 
     for (const token of [

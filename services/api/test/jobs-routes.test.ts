@@ -3,10 +3,9 @@ import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 
-import { asUser, installUsers, makeApp, makeDeps } from './helpers.js';
+import { asUser, demoteToPlayer, installUsers, makeApp, makeDeps } from './helpers.js';
 
 const ids = {
-  family: 'f_50000000-0000-4000-8000-000000000001',
   user: 'u_50000000-0000-4000-8000-000000000001',
   game: 'g_50000000-0000-4000-8000-000000000001',
   otherGame: 'g_50000000-0000-4000-8000-000000000002',
@@ -23,24 +22,9 @@ const plan = {
 function setup(platformRole: 'admin' | 'none' = 'none') {
   const deps = makeDeps();
   deps.db
-    .insert(schema.families)
-    .values({ id: ids.family, name: 'Family', ownerUserId: ids.user, createdAt: '2026-11-01T16:00:00.000Z' })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({
-      familyId: ids.family,
-      userId: ids.user,
-      role: 'owner',
-      capability: 'creator',
-      joinedAt: '2026-11-01T16:00:00.000Z',
-    })
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: ids.game,
-      familyId: ids.family,
       ownerId: ids.user,
       title: 'Game',
       visibility: 'private',
@@ -52,7 +36,6 @@ function setup(platformRole: 'admin' | 'none' = 'none') {
     {
       kind: 'user',
       userId: ids.user,
-      familyId: ids.family,
       platformRole,
       capability: 'creator',
       email: 'creator@example.test',
@@ -82,12 +65,85 @@ async function createJob(
 }
 
 describe('jobs routes', () => {
+  it('stores a typed editor opening once even when it shares a voice-session key', async () => {
+    const deps = setup();
+    const { app } = await makeApp(deps);
+    const text = 'x'.repeat(4100);
+    const request = {
+      idempotencyKey: 'voice-edit:g_1:session',
+      plan: { ...plan, summary: text.slice(0, 4000), scope: { included: [text], excluded: [] } },
+    };
+    const first = await createJob(app, request);
+    const retry = await createJob(app, request);
+    expect(first.status).toBe(202);
+    expect(retry.status).toBe(202);
+    const { jobId } = (await first.json()) as { jobId: string };
+    const rows = deps.db.select().from(schema.buildChatMessages).where(eq(schema.buildChatMessages.jobId, jobId)).all();
+    expect(rows.map(({ text }) => text)).toEqual([text]);
+    expect(rows[0]?.mirrorState).toBe('sent');
+    const different = await createJob(app, {
+      ...request,
+      plan: { ...request.plan, scope: { included: [`${text.slice(0, 4000)}different`], excluded: [] } },
+    });
+    expect(await different.json()).toMatchObject({ jobId, reused: true, samePlan: false });
+  });
+
+  it('does not reuse a job key across games', async () => {
+    const deps = setup();
+    const { app } = await makeApp(deps);
+    const request = { idempotencyKey: 'voice-edit:g_1:session' };
+    expect((await createJob(app, request)).status).toBe(202);
+    deps.db
+      .insert(schema.games)
+      .values({
+        id: ids.otherGame,
+        ownerId: ids.user,
+        title: 'Other game',
+        visibility: 'private',
+        repoVisibility: 'private',
+        createdAt: '2026-11-01T16:00:00.000Z',
+      })
+      .run();
+    expect((await createJob(app, { ...request, gameId: ids.otherGame })).status).toBe(409);
+  });
+  it('admits a New Game after a draft when legacy daily caps are not configured', async () => {
+    const deps = setup();
+    deps.config.defaultDailyAllowanceConfigured = false;
+    deps.db
+      .insert(schema.draftBudget)
+      .values({
+        draftId: 'draft',
+        userId: ids.user,
+        capMicroUsd: 1_500_000,
+        startedAt: new Date().toISOString(),
+      })
+      .run();
+    const { app } = await makeApp(deps);
+    expect((await createJob(app, { kind: 'new_game' })).status).toBe(202);
+  }, 120_000);
+
+  it('limits job creation attempts per user', async () => {
+    const deps = setup();
+    installUsers(deps, [
+      {
+        kind: 'user',
+        userId: 'other',
+        platformRole: 'none',
+        capability: 'creator',
+        email: 'other@example.test',
+      },
+    ]);
+    const { app } = await makeApp(deps);
+    for (let i = 0; i < 10; i++) expect((await createJob(app, { kind: 'scope' })).status).toBe(403);
+    expect((await createJob(app, { kind: 'scope' })).status).toBe(429);
+    expect((await createJob(app, { kind: 'scope' }, 'other')).status).toBe(403);
+  }, 60_000);
+
   it('only exposes development jobs to editors, and hides delisted games across families', async () => {
     const deps = setup();
     const guest = {
       kind: 'user' as const,
       userId: 'guest',
-      familyId: 'other',
       platformRole: 'none' as const,
       capability: 'creator' as const,
       email: 'guest@example.test',
@@ -120,8 +176,8 @@ describe('jobs routes', () => {
     expect(created.status).toBe(202);
     const { jobId } = (await created.json()) as { jobId: string };
     const headers = asUser(guest.userId);
-    expect((await app.request(`/api/v1/jobs?gameId=${ids.game}`, { headers })).status).toBe(404);
-    expect((await app.request(`/api/v1/jobs/${jobId}`, { headers })).status).toBe(404);
+    expect((await app.request(`/api/v1/jobs?gameId=${ids.game}`, { headers })).status).toBe(403);
+    expect((await app.request(`/api/v1/jobs/${jobId}`, { headers })).status).toBe(403);
     const active = await app.request('/api/v1/jobs?state=active', { headers });
     expect(((await active.json()) as { jobs: unknown[] }).jobs).toEqual([]);
     deps.db.update(schema.gameAccess).set({ access: 'edit' }).where(eq(schema.gameAccess.email, guest.email)).run();
@@ -134,15 +190,10 @@ describe('jobs routes', () => {
     const deps = setup();
     const player = 'u_50000000-0000-4000-8000-000000000099';
     deps.db.update(schema.games).set({ visibility: 'listed' }).where(eq(schema.games.id, ids.game)).run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: ids.family, userId: player, role: 'member', capability: 'player', joinedAt: '2026-11-01' })
-      .run();
     installUsers(deps, [
       {
         kind: 'user',
         userId: player,
-        familyId: ids.family,
         platformRole: 'none',
         capability: 'player',
         email: 'player@example.test',
@@ -153,14 +204,8 @@ describe('jobs routes', () => {
     const { jobId } = (await created.json()) as { jobId: string };
     expect((await app.request(`/api/v1/jobs?gameId=${ids.game}`, { headers: asUser(player) })).status).toBe(403);
     expect((await app.request(`/api/v1/jobs/${jobId}`, { headers: asUser(player) })).status).toBe(403);
-    expect(await (await app.request('/api/v1/jobs?state=active', { headers: asUser(player) })).json()).toEqual({
-      jobs: [],
-    });
-    deps.db
-      .update(schema.familyMembers)
-      .set({ capability: 'player' })
-      .where(eq(schema.familyMembers.userId, ids.user))
-      .run();
+    expect((await app.request('/api/v1/jobs?state=active', { headers: asUser(player) })).status).toBe(403);
+    demoteToPlayer(deps, 'creator@example.test');
     expect(
       (
         await app.request(`/api/v1/jobs/${jobId}`, {
@@ -178,7 +223,6 @@ describe('jobs routes', () => {
       .insert(schema.games)
       .values({
         id: ids.otherGame,
-        familyId: ids.family,
         ownerId: ids.user,
         title: 'Other',
         visibility: 'private',
@@ -197,20 +241,9 @@ describe('jobs routes', () => {
     const deps = setup();
     const secondUser = 'u_50000000-0000-4000-8000-000000000002';
     deps.db
-      .insert(schema.familyMembers)
-      .values({
-        familyId: ids.family,
-        userId: secondUser,
-        role: 'member',
-        capability: 'creator',
-        joinedAt: '2026-11-01T16:00:00.000Z',
-      })
-      .run();
-    deps.db
       .insert(schema.games)
       .values({
         id: ids.otherGame,
-        familyId: ids.family,
         ownerId: secondUser,
         title: 'Other game',
         visibility: 'private',
@@ -221,15 +254,14 @@ describe('jobs routes', () => {
     deps.db
       .insert(schema.allowances)
       .values([
-        { familyId: ids.family, userId: ids.user, dailyMicroUsd: 100_000_000 },
-        { familyId: ids.family, userId: secondUser, dailyMicroUsd: 100_000_000 },
+        { userId: ids.user, dailyMicroUsd: 100_000_000 },
+        { userId: secondUser, dailyMicroUsd: 100_000_000 },
       ])
       .run();
     installUsers(deps, [
       {
         kind: 'user',
         userId: secondUser,
-        familyId: ids.family,
         platformRole: 'none',
         capability: 'creator',
         email: 'second@example.test',
@@ -245,10 +277,7 @@ describe('jobs routes', () => {
   });
   it('does not admit a later request ahead of the creator’s ready queued job', async () => {
     const deps = setup();
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 100_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.user, dailyMicroUsd: 100_000_000 }).run();
     const { app } = await makeApp(deps);
     const first = (await (await createJob(app)).json()) as { jobId: string };
     const older = (await (await createJob(app)).json()) as { state: string };
@@ -260,10 +289,7 @@ describe('jobs routes', () => {
   it('honors a configured creator limit for direct admission', async () => {
     const deps = setup();
     deps.config.creatorJobLimit = 2;
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 100_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.user, dailyMicroUsd: 100_000_000 }).run();
     const { app } = await makeApp(deps);
     expect(await (await createJob(app)).json()).toMatchObject({ state: 'admitted' });
     expect(await (await createJob(app, { kind: 'new_game' })).json()).toMatchObject({ state: 'admitted' });
@@ -271,10 +297,7 @@ describe('jobs routes', () => {
   });
   it('queues a second job from the same creator even in a different slot', async () => {
     const deps = setup();
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 100_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.user, dailyMicroUsd: 100_000_000 }).run();
     const { app } = await makeApp(deps);
     const first = await createJob(app);
     expect(await first.json()).toMatchObject({ state: 'admitted' });
@@ -292,10 +315,7 @@ describe('jobs routes', () => {
 
   it("serves the web app's game and active jobs query strings", async () => {
     const deps = setup();
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 20_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.user, dailyMicroUsd: 20_000_000 }).run();
     const { app } = await makeApp(deps);
 
     const created = await createJob(app);
@@ -360,7 +380,6 @@ describe('jobs routes', () => {
       .insert(schema.games)
       .values({
         id: ids.otherGame,
-        familyId: ids.family,
         ownerId: ids.user,
         title: 'Other game',
         visibility: 'private',
@@ -414,10 +433,7 @@ describe('jobs routes', () => {
 
   it('returns the allowance refusal body at the top level', async () => {
     const deps = setup();
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 5_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.user, dailyMicroUsd: 5_000_000 }).run();
     const { app } = await makeApp(deps);
     const response = await createJob(app, { complexity: 3 });
     expect(response.status).toBe(402);
@@ -430,10 +446,7 @@ describe('jobs routes', () => {
 
   it('edits and cancels only a queued job, releasing its reservation', async () => {
     const deps = setup();
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 20_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.user, dailyMicroUsd: 20_000_000 }).run();
     const { app } = await makeApp(deps);
     const created = await createJob(app, { start: 'at_reset' });
     const { jobId } = (await created.json()) as { jobId: string };
@@ -485,10 +498,7 @@ describe('jobs routes', () => {
 
   it('lets an admin raise a filed job cap through its daemon', async () => {
     const deps = setup('admin');
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 20_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.user, dailyMicroUsd: 20_000_000 }).run();
     const setSpendCap = vi.fn().mockResolvedValue({ amount: '2.000000', currency: 'USD' });
     deps.aiurClientForGame = async () => ({ setSpendCap }) as unknown as AiurClient;
     const { app } = await makeApp(deps);

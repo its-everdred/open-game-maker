@@ -8,18 +8,19 @@ import { schema } from '@ogm/db';
 import { authorize, type Action } from '@ogm/policy';
 import { and, eq } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import type { IssueStateWriter } from '../app/registry.js';
 import { parseBody } from '../app/validate.js';
 import { isCurrentGameEditor } from '../games/authorize.js';
-import { getGameAccess, requireGameFamilyVisibility } from '../games/games.js';
+import { getGameAccess, requireGameVisibility } from '../games/games.js';
 import { daemonRowForGame } from './daemons.js';
 import { findJob, findJobRow, type JobRow } from './repo.js';
 import { markTerminal } from './spend-cap.js';
 import { cancelBeforeFiling } from './unfiled-cancellation.js';
+import { requireCommandOwner } from '../commands/owner.js';
 
 const messageBody = z
   .object({
@@ -71,19 +72,17 @@ function loadAuthorized(
   const row = findJobRow(deps.db, id);
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, row.gameId)).get();
   if (!game) throw new HttpError(404, 'game_not_found');
-  requireGameFamilyVisibility(game, principal.familyId);
+  requireGameVisibility(game, actorFromPrincipal(principal));
   if (!isCurrentGameEditor(deps, game, principal)) throw new HttpError(403, 'forbidden');
   const actor = actorFromPrincipal(principal);
   const decision = authorize(actor, action, {
     gameId: game.id,
-    familyId: game.familyId,
     ownerId: game.ownerId,
   });
   if (!decision.ok && action === 'job.edit') {
     requireAuthorization(
       authorize(actor, 'game.edit', {
         gameId: game.id,
-        familyId: game.familyId,
         ownerId: game.ownerId,
         gameAccess: getGameAccess(deps.db, game.id, principal.userId),
       }),
@@ -345,6 +344,7 @@ export function createControlsRoutes(services: ControlsServices): Hono<ApiBindin
       }
     })
     .post('/:id/decide', async (c) => {
+      requireCommandOwner(c);
       const { row } = loadAuthorized(c, 'job.edit');
       active(row);
       const body = await parseBody(c, decideBody);

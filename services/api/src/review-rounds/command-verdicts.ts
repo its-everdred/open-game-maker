@@ -1,11 +1,12 @@
-import { eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { AiurClient, Decision } from '@ogm/aiur-client';
 import { decisionKeyFromMarker } from '@ogm/contracts';
 import { schema, type Db } from '@ogm/db';
 import { captureRoundTrack } from './capture-track.js';
-import { answerRound } from './store.js';
+import { answerRound, latestRoundForTicket } from './store.js';
+import { recordOlderFeedback } from './older-feedback.js';
 
-function verdictOf(
+export function verdictOf(
   decision: Decision,
   ownerId: string,
 ): { verdict: 'approved' | 'needs_work' | 'kill'; notes: string | null; reReview?: boolean } | null {
@@ -123,7 +124,17 @@ export async function syncCommandVerdicts(
   now: () => string,
   log: (line: Record<string, unknown>) => void,
 ): Promise<void> {
-  const rounds = db.select().from(schema.reviewRounds).where(isNull(schema.reviewRounds.verdict)).all();
+  const rounds = db
+    .select()
+    .from(schema.reviewRounds)
+    .where(
+      and(
+        isNull(schema.reviewRounds.verdict),
+        sql`NOT EXISTS (SELECT 1 FROM review_dismissals WHERE round_id = ${schema.reviewRounds.id})`,
+        sql`NOT EXISTS (SELECT 1 FROM older_review_feedback WHERE round_id = ${schema.reviewRounds.id})`,
+      ),
+    )
+    .all();
   for (const round of rounds) {
     if (round.track === 'prototype-publish') continue;
     try {
@@ -141,9 +152,21 @@ export async function syncCommandVerdicts(
       if (!matching) continue;
       const verdict = verdictOf(matching, game.ownerId);
       if (verdict) {
-        if ((verdict.verdict === 'needs_work' || verdict.notes?.trim()) && verdict.reReview === false)
+        if (
+          latestRoundForTicket(db, round.gameId, round.ticket)?.id === round.id &&
+          (verdict.verdict === 'needs_work' || verdict.notes?.trim()) &&
+          verdict.reReview === false
+        )
           await captureRoundTrack({ db, log }, round);
-        answerRound(db, round.gameId, round.id, { ...verdict, source: 'command', at: now() });
+        db.transaction((tx) => {
+          if (latestRoundForTicket(tx, round.gameId, round.ticket)?.id !== round.id)
+            recordOlderFeedback(tx, round.gameId, round.id, {
+              verdict: verdict.verdict,
+              note: verdict.notes,
+              reReview: verdict.reReview,
+            });
+          else answerRound(tx, round.gameId, round.id, { ...verdict, source: 'command', at: now() });
+        });
       }
     } catch (error) {
       log({ event: 'review_command_sync_error', roundId: round.id, error: (error as Error).name });

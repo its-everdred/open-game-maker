@@ -1,6 +1,13 @@
 .release-body {
   display: grid;
   gap: 20px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.release-body > *,
+.release-history article {
+  min-width: 0;
 }
 
 .release-publish,
@@ -48,6 +55,10 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+}
+
+.release-history article > header > div {
+  min-width: 0;
 }
 
 .release-history article > header p {

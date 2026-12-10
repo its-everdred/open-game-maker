@@ -28,6 +28,11 @@ function fakeFrame() {
 const saveContext = { branch: 'main', buildId: 'build_01BX5ZZKBKACTAV9WEVGEMMVRZ' };
 const slots = [{ slotId: 'auto', headRevision: 1, status: 'ok' }] as SaveSlot[];
 
+function openPage(name: string) {
+  fireEvent.click(screen.getByRole('button', { name: 'More' }));
+  fireEvent.click(screen.getByRole('button', { name }));
+}
+
 function renderPaused(props: Partial<Parameters<typeof PlatformHud>[0]> = {}) {
   const frame = fakeFrame();
   const list = vi.fn().mockResolvedValue({ available: true, value: { slots } });
@@ -56,10 +61,52 @@ afterEach(() => {
 });
 
 describe('PlatformHud pause panel', () => {
-  // Kevin, 2026-11-24 (#1326): play mode is Resume, Restart, Leave, sound and File a bug; no tickets or agent context.
-  // Kevin, 2026-11-29 (#1618): File a bug is an icon between the pencil (Edit) and More.
-  // Kevin, 2026-11-29 (#1618): volume is not always on screen; Sound is a circle that opens it in a popover.
-  // Saves and credits still wait in Settings, and Edit stays the way into the editor.
+  // Ticket 2155 (approved design): a player gets the same menu; only the edit pencil needs edit access.
+  it('gives players the same menu without the edit pencil', () => {
+    const onLeave = vi.fn();
+    renderPaused({ playerOnly: true, onLeave, onFileBug: vi.fn() });
+    const panel = screen.getByRole('dialog', { name: 'Paused' });
+    expect(
+      within(panel)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label') ?? button.textContent),
+    ).toEqual(['Resume', 'Restart', 'Leave game', 'Sound', 'Report a bug', 'More']);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Leave game' }));
+    expect(onLeave).toHaveBeenCalledOnce();
+  });
+
+  // #2160: credits belong to each game, and players have no Settings, so their pause menu must still reach the roll.
+  it("opens this build's credits for a player", async () => {
+    const creditsApi = vi.fn().mockResolvedValue({
+      version: 1,
+      packs: [
+        {
+          pack: 'tune-pack',
+          title: 'Tune Pack',
+          licenseSource: 'LICENSE',
+          attribution: 'Tune Maker',
+          source: { label: 'Tune Maker', url: 'https://example.test/tunes' },
+          license: 'CC0-1.0',
+          private: false,
+          contributes: ['music'],
+        },
+      ],
+    });
+    renderPaused({ playerOnly: true, creditsApi });
+    openPage('Credits');
+    const credits = screen.getByRole('dialog', { name: 'Credits' });
+    expect(await within(credits).findByRole('link', { name: 'Tune Pack' })).toHaveAttribute(
+      'href',
+      'https://example.test/tunes',
+    );
+    expect(creditsApi).toHaveBeenCalledOnce();
+    fireEvent.click(within(credits).getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toBeInTheDocument();
+  });
+
+  // Ticket 2155: Resume, Restart and Leave are direct; everything else is a quiet circle. No sign-out, admin or studio
+  // settings in play, and saves and credits wait behind More.
   it('shows only the play actions, with save slots and credits off the panel', async () => {
     const { list } = renderPaused({ onFileBug: vi.fn() });
     await waitFor(() => expect(list).toHaveBeenCalled());
@@ -68,9 +115,25 @@ describe('PlatformHud pause panel', () => {
     const names = within(panel)
       .getAllByRole('button')
       .map((button) => button.getAttribute('aria-label') ?? button.textContent);
-    expect(names).toEqual(['Resume', 'Restart', 'Leave', 'Sound', 'Settings', 'Edit', 'File a bug']);
-    expect(within(panel).queryByRole('slider', { name: 'Volume' })).not.toBeInTheDocument();
+    expect(names).toEqual(['Resume', 'Restart', 'Leave game', 'Sound', 'Edit', 'Report a bug', 'More']);
+    expect(within(panel).queryByRole('slider')).not.toBeInTheDocument();
     expect(within(panel).queryByRole('group', { name: 'Save slots' })).not.toBeInTheDocument();
+  });
+
+  // Ticket 2155: no settings path may strand the player.
+  it('gets back to the root from every More page by Back or Escape, and Escape there resumes', () => {
+    const onResume = vi.fn();
+    renderPaused({ onResume });
+    for (const name of ['Controls', 'Accessibility', 'Credits']) {
+      openPage(name);
+      expect(screen.queryByRole('button', { name: /sign out/i })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      fireEvent.keyDown(screen.getByRole('dialog', { name: 'More' }), { key: 'Escape' });
+      expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+    }
+    expect(onResume).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Paused' }), { key: 'Escape' });
+    expect(onResume).toHaveBeenCalledOnce();
   });
 
   // Leave sat in the same green as Resume, so a tap meant to keep playing could end the game.
@@ -78,39 +141,49 @@ describe('PlatformHud pause panel', () => {
     renderPaused();
 
     expect(screen.getByRole('button', { name: 'Resume' })).toHaveClass('is-go');
-    expect(screen.getByRole('button', { name: 'Leave' })).not.toHaveClass('is-go');
+    expect(screen.getByRole('button', { name: 'Leave game' })).not.toHaveClass('is-go');
   });
 
-  it('opens the volume from the sound circle and closes it on a tap elsewhere', () => {
+  // Kevin, 2026-11-30 (#1700): the OGM pause takes a glass look, so it is the approved OGM Glass sheet, not a solid card.
+  it('suppresses the programmatic focus ring until keyboard input', () => {
     renderPaused();
+    const resume = screen.getByRole('button', { name: 'Resume' });
+    expect(resume).toHaveFocus();
+    expect(resume).toHaveAttribute('data-programmatic-focus', 'true');
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(resume).not.toHaveAttribute('data-programmatic-focus');
+  });
+
+  it('draws the pause panel in the menu family glass, titled with the game', () => {
+    renderPaused({ gameTitle: 'Goblin Cellar' });
+
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toHaveClass('mf-glass');
+    expect(screen.getByRole('heading', { name: 'Goblin Cellar' })).toBeVisible();
+  });
+
+  it('opens Music and Game effects in the same panel from the sound circle', () => {
+    const { frame } = renderPaused();
     const sound = screen.getByRole('button', { name: 'Sound' });
 
     fireEvent.click(sound);
+    const panel = screen.getByRole('dialog', { name: 'Paused' });
     expect(sound).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('slider', { name: 'Volume' })).toBeInTheDocument();
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Resume' }));
-    expect(screen.queryByRole('slider', { name: 'Volume' })).not.toBeInTheDocument();
+    fireEvent.change(within(panel).getByRole('slider', { name: 'Music' }), { target: { value: '20' } });
+    expect(frame.setSettings).toHaveBeenLastCalledWith(expect.objectContaining({ musicVolume: 0.2 }));
+    expect(within(panel).getByRole('button', { name: 'Haptics' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(sound);
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
   });
 
-  it('mutes and unmutes the game from the sound popover', () => {
+  it('mutes the game and unmutes it when a slider is raised', () => {
     const { frame } = renderPaused();
-
     fireEvent.click(screen.getByRole('button', { name: 'Sound' }));
     fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
 
     expect(frame.setSettings).toHaveBeenLastCalledWith(expect.objectContaining({ mute: true }));
-    expect(screen.getByRole('slider', { name: 'Volume' })).toHaveValue('0');
-    fireEvent.click(screen.getByRole('button', { name: 'Unmute' }));
-    expect(frame.setSettings).toHaveBeenLastCalledWith(expect.objectContaining({ mute: false }));
-  });
+    expect(screen.getByRole('slider', { name: 'Game effects' })).toHaveValue('0');
 
-  it('sets the game volume from the slider and unmutes when it is raised', () => {
-    const { frame } = renderPaused();
-    fireEvent.click(screen.getByRole('button', { name: 'Sound' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
-
-    fireEvent.change(screen.getByRole('slider', { name: 'Volume' }), { target: { value: '40' } });
-
+    fireEvent.change(screen.getByRole('slider', { name: 'Game effects' }), { target: { value: '40' } });
     expect(frame.setSettings).toHaveBeenLastCalledWith(expect.objectContaining({ volume: 0.4, mute: false }));
   });
 
@@ -118,14 +191,14 @@ describe('PlatformHud pause panel', () => {
     const onFileBug = vi.fn().mockResolvedValue({});
     renderPaused({ onFileBug, bugLog: () => 'game game' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'File a bug' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
     const page = screen.getByRole('dialog', { name: 'File a bug' });
     fireEvent.change(within(page).getByRole('textbox', { name: 'Describe the issue' }), {
       target: { value: 'Frozen goblin' },
     });
     fireEvent.click(within(page).getByRole('button', { name: 'Send' }));
 
-    await waitFor(() => expect(onFileBug).toHaveBeenCalledWith('Frozen goblin', 'game game', expect.any(String)));
+    await waitFor(() => expect(onFileBug).toHaveBeenCalledWith('Frozen goblin', 'game game', expect.any(String), []));
     fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
     expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
   });
@@ -143,7 +216,7 @@ describe('PlatformHud pause panel', () => {
     cleanup();
     renderPaused({ onRestart: undefined });
     expect(screen.queryByRole('button', { name: 'Restart' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Leave' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Leave game' })).toBeVisible();
   });
 
   // A room peer cannot switch the shared game into edit mode.
@@ -157,26 +230,19 @@ describe('PlatformHud pause panel', () => {
     expect(onEdit).not.toHaveBeenCalled();
   });
 
-  it('loads credits again after a failure once the player comes back to Settings', async () => {
+  it('loads credits again after a failure once the player comes back', async () => {
     const creditsApi = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ version: 1, packs: [] });
     renderPaused({ saves: false, creditsApi });
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    fireEvent.click(screen.getByText('Credits'));
+    openPage('Credits');
     expect(await screen.findByText('Unavailable')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    fireEvent.click(screen.getByText('Credits'));
+    fireEvent.click(screen.getByRole('button', { name: 'Credits' }));
 
     await waitFor(() => expect(creditsApi).toHaveBeenCalledTimes(2));
   });
 
-  it("offers More only for the game's own extras", () => {
-    renderPaused();
-    expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
-  });
-
-  it('lends its More page to the studio menu and takes it back on Back', async () => {
+  it("lends More to the game's own extras and takes it back on Back", async () => {
     const onMoreHost = vi.fn();
     const frame = fakeFrame();
     render(

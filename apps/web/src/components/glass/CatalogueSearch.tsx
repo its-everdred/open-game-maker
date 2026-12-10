@@ -3,7 +3,17 @@ import { BrowserDictation, type DictationTranscript } from '@ogm/voice-client';
 import { CatalogueIcon } from './CatalogueIcon';
 import './catalogue.css';
 
-export function CatalogueSearch({ value, onChange }: { value: string; onChange(value: string): void }) {
+export function CatalogueSearch({
+  value,
+  onChange,
+  searchLabel = 'Search the catalogue',
+  dictateLabel = 'Dictate',
+}: {
+  value: string;
+  onChange(value: string): void;
+  searchLabel?: string;
+  dictateLabel?: string;
+}) {
   const onChangeRef = useRef(onChange);
   const acceptFinal = useRef(false);
   const pending = useRef(false);
@@ -27,7 +37,7 @@ export function CatalogueSearch({ value, onChange }: { value: string; onChange(v
     <div className="catalogue-search">
       <CatalogueIcon name="search" size={20} />
       <input
-        aria-label="Search the catalogue"
+        aria-label={searchLabel}
         placeholder="Search"
         value={value}
         maxLength={200}
@@ -40,7 +50,7 @@ export function CatalogueSearch({ value, onChange }: { value: string; onChange(v
       <button
         type="button"
         className="catalogue-dictate"
-        aria-label="Dictate"
+        aria-label={dictateLabel}
         disabled={!dictation}
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId);

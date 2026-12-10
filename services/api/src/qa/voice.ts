@@ -46,7 +46,6 @@ export function seedVoiceFixture(deps: AppDeps, run: string) {
           id: jobId(run),
           gameId: state.gameId,
           branchId: 'main',
-          familyId: state.familyId,
           creatorId: state.userId,
           kind: 'feature',
           complexity: 1,
@@ -66,7 +65,6 @@ export function seedVoiceFixture(deps: AppDeps, run: string) {
         })
         .run();
       const seededDraft = gameDrafts.create(deps.db, {
-        familyId: state.familyId,
         creatorId: state.userId,
         choices: {
           genre: 'Open-ended',
@@ -76,7 +74,6 @@ export function seedVoiceFixture(deps: AppDeps, run: string) {
           players: 'single',
           pov: 'fixed',
         },
-        allowAiGeneratedAssets: true,
       });
       gameDrafts.attachTicket(deps.db, seededDraft.id, QA_VOICE_REPO, QA_VOICE_ISSUE);
       updateQaState(deps.db, (qa) => {

@@ -7,12 +7,18 @@ import { z } from 'zod';
 import { loadIndex } from './build.js';
 import { ATLAS_COLLECTION_ID, atlasDatabasePath } from './atlas.js';
 import { warmAtlasCounts } from './atlas-counts.js';
-import { buildCatalog, floorCatalogPackCounts, prepareCatalog, type CatalogIndex } from './catalog.js';
+import {
+  buildCatalogAsync,
+  floorCatalogPackCountsAsync,
+  prepareCatalogAsync,
+  sortCatalogAssets,
+  type CatalogIndex,
+} from './catalog.js';
 import { loadCatalogLinks } from './catalog-links.js';
 import { recoverCatalogCards } from './catalog-recover.js';
 import { indexUncardedPacks } from './catalog-uncarded.js';
 import type { CardIndex } from './types.js';
-import { readUsedIn, usedInByAsset } from './used-in.js';
+import { NO_USAGE, readUsedIn, usedInByAsset } from './used-in.js';
 
 const catalogueSchema = z.object({
   packs: z.array(
@@ -31,7 +37,12 @@ const catalogueSchema = z.object({
 });
 
 /** Load both authoritative inputs; card-index freshness is handled by loadIndex. */
-export async function loadCatalog(root: string, existingIndex?: CardIndex): Promise<CatalogIndex> {
+export async function loadCatalog(
+  root: string,
+  existingIndex?: CardIndex,
+  indexLoader: typeof loadIndex = loadIndex,
+  usageLoader: typeof readUsedIn = readUsedIn,
+): Promise<CatalogIndex> {
   if (!existingIndex) {
     try {
       const path = atlasDatabasePath(realpathSync(root));
@@ -40,19 +51,24 @@ export async function loadCatalog(root: string, existingIndex?: CardIndex): Prom
       // Libraries without the optional atlas need no vocabulary counts.
     }
   }
-  const result = await readProjection(root, existingIndex);
-  if (existingIndex) result.assets.sort((a, b) => a.id.localeCompare(b.id));
-  else prepareCatalog(result);
+  const result = await readProjection(root, existingIndex, indexLoader, usageLoader);
+  if (existingIndex) await sortCatalogAssets(result);
+  else await prepareCatalogAsync(result);
   return result;
 }
 
-async function readProjection(root: string, existingIndex?: CardIndex): Promise<CatalogIndex> {
+async function readProjection(
+  root: string,
+  existingIndex: CardIndex | undefined,
+  indexLoader: typeof loadIndex,
+  usageLoader: typeof readUsedIn,
+): Promise<CatalogIndex> {
   const [index, raw] = await Promise.all([
-    existingIndex ?? loadIndex(root),
+    existingIndex ?? indexLoader(root),
     readFile(join(root, 'catalog.json'), 'utf8'),
   ]);
   const parsed = catalogueSchema.parse(JSON.parse(raw));
-  const result = buildCatalog(index, parsed.packs);
+  const result = await buildCatalogAsync(index, parsed.packs, !existingIndex);
   const atlasCollection = index.collections[ATLAS_COLLECTION_ID];
   result.atlas = {
     root,
@@ -67,15 +83,19 @@ async function readProjection(root: string, existingIndex?: CardIndex): Promise<
   await recoverCatalogCards(root, index, result);
   await indexUncardedPacks(root, parsed.packs, result, index);
   await loadCatalogLinks(root, parsed.packs, result);
-  floorCatalogPackCounts(result);
+  await floorCatalogPackCountsAsync(result);
   // A damaged used-in index loses the badges, not the catalogue; the next publish rewrites it.
-  const usedIn = await readUsedIn(root).catch((error: unknown) => {
+  const usedIn = await usageLoader(root).catch((error: unknown) => {
     console.error(
       `used-in index unreadable, serving no usage: ${error instanceof Error ? error.message : String(error)}`,
     );
     return { version: 1 as const, games: {} };
   });
   result.usedIn = usedInByAsset(usedIn);
-  for (const asset of result.assets) asset.usedIn = result.usedIn.get(asset.id) ?? [];
+  for (let at = 0; at < result.assets.length; at++) {
+    if (at % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+    const asset = result.assets[at]!;
+    asset.usedIn = result.usedIn.get(asset.id) ?? NO_USAGE;
+  }
   return result;
 }

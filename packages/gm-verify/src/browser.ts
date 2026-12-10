@@ -12,9 +12,11 @@ import {
 
 import { gameHeaders } from '@ogm/contracts';
 
+import { launchScoped } from './browser-scope.js';
 import { ConsoleCollector } from './console.js';
 import { watchCspViolations } from './csp.js';
 import { HookDriver } from './hooks.js';
+import { MUTE_AUDIO_ARGS, MUTED_AUDIO_ENV } from './mute.js';
 import { SOFTWARE_RENDERER, type ViewportName } from './report.js';
 
 export const GPU_ARGS = ['--use-angle=gl-egl', '--enable-gpu', '--ignore-gpu-blocklist'];
@@ -42,12 +44,13 @@ export function launch(
   const args = software
     ? [...SOFTWARE_ARGS, ...(disableGpuCompositing ? ['--disable-gpu-compositing'] : [])]
     : GPU_ARGS;
-  return chromium.launch({ headless: true, args: [...args, ...extraArgs], handleSIGINT });
+  return launchScoped(chromium, { headless: true, args: [...args, ...MUTE_AUDIO_ARGS, ...extraArgs], handleSIGINT });
 }
 
-/** Headless WebKit, the engine behind every iPhone browser. */
+/** Headless WebKit, the engine behind every iPhone browser, with no sound server so it plays nothing aloud. */
 export function launchWebkit(): Promise<Browser> {
-  return webkit.launch({ headless: true });
+  // eslint-disable-next-line no-restricted-properties -- the browser inherits the caller's whole environment (DISPLAY, PATH)
+  return launchScoped(webkit, { headless: true, env: { ...process.env, ...MUTED_AUDIO_ENV } });
 }
 
 /** The WebGL `UNMASKED_RENDERER_WEBGL` string of this page's GPU process. */
@@ -270,8 +273,8 @@ export async function openGame(browser: Browser, url: string, options: OpenGameO
     await Promise.race([
       game.waitForFunction(
         () => {
-          const w = window as unknown as { __gm?: { ready?: boolean }; __ready?: boolean };
-          return w.__gm?.ready === true || w.__ready === true;
+          const w = window as unknown as { __gm?: { ready?: boolean }; __ready?: boolean; __gmBootReady?: boolean };
+          return w.__gm?.ready === true || w.__ready === true || w.__gmBootReady === true;
         },
         null,
         { timeout, polling: 100 },

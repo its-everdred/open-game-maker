@@ -7,6 +7,7 @@ import type { Browser, Request } from 'playwright';
 
 import { measureBudgets, type Measured, type TierBudgetOverrides } from './budgets.js';
 import { hostFrameUrl, launch, openGame, type AppFrame, type OpenedGame } from './browser.js';
+import { pageExceededMemory } from './browser-scope.js';
 import {
   FfmpegMissingError,
   record,
@@ -21,6 +22,7 @@ import {
 import { ConsoleCollector } from './console.js';
 import { playtesting, type ActivityContext } from './events.js';
 import { replayInputs, type InputScript } from './inputs.js';
+import { checkScenario, probeCsv, traceProbes } from './probe-trace.js';
 import {
   ALWAYS_UNCHECKED,
   GM_VERIFY_VERSION,
@@ -54,6 +56,11 @@ export type RunVerifyOptions = ActivityContext & {
   timeline?: { from: number; to: number; step: number };
   record?: RecordOptions;
   inputs?: InputScript;
+  /** Start the game in this declared scenario (`?scenario=`), with `seed` when given. Host and bare frames only. */
+  scenario?: string;
+  seed?: number;
+  /** Seconds of play to step tick by tick on the primary viewport, writing `probes()` per tick to probe-trace.csv. */
+  probeTrace?: number;
   budgets?: TierBudgetOverrides;
   software: boolean;
   runId?: string;
@@ -69,6 +76,15 @@ export type RunVerifyResult = { report: VerifyReport; reportPath: string; ffmpeg
 
 /** dist/shell, found from the package root so the tests' src/ build resolves it too. */
 const SHELL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'shell');
+
+/** The game URL with `?scenario=` and `?seed=` set; the host frame passes the query on to the game. */
+export function scenarioUrl(url: string, scenario?: string, seed?: number): string {
+  if (scenario === undefined && seed === undefined) return url;
+  const target = new URL(url);
+  if (scenario !== undefined) target.searchParams.set('scenario', scenario);
+  if (seed !== undefined) target.searchParams.set('seed', String(seed));
+  return target.href;
+}
 
 export function newRunId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -139,6 +155,7 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
   let software = options.software;
   let timelinePath: string | undefined;
   let clipPath: string | undefined;
+  let probeTracePath: string | undefined;
   let probes: VerifyReport['probes'] = {};
   let textState: unknown;
   let error: string | undefined;
@@ -159,11 +176,14 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
       timedOut = true;
       void browser?.close();
     }, options.timeoutMs ?? RUN_TIMEOUT_MS);
+    if (frame === 'app' && (options.scenario !== undefined || options.seed !== undefined))
+      throw new Error('a scenario or seed needs the host or bare frame');
+    const url = scenarioUrl(options.url, options.scenario, options.seed);
     browser = await launch(options.software);
     let shell: AppFrame | undefined;
     if (frame === 'host') {
       shellServer = await serveStatic(SHELL_DIR);
-      shell = { url: hostFrameUrl(shellServer.url, options.url, options.tier, options.title ?? '') };
+      shell = { url: hostFrameUrl(shellServer.url, url, options.tier, options.title ?? '') };
     } else if (frame === 'app') {
       if (!options.app) throw new Error('the app frame needs an app URL and a storage state');
       shell = { ...options.app, localUrl: options.url };
@@ -175,7 +195,7 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
       const requests: Request[] = [];
       const pending = new Set<Request>();
       const failed: Request[] = [];
-      const game = await openGame(browser, options.url, {
+      const game = await openGame(browser, url, {
         viewport,
         tier: options.tier,
         rig: options.rig,
@@ -196,6 +216,7 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
         renderer = game.renderer;
         software = game.software;
         if (!game.hooks.exact) unchecked.add('exact frame times');
+        if (!(await checkScenario(game.hooks, options.scenario))) unchecked.add('scenario started');
         const dir = join(outDir, viewport);
         let times = options.frames ?? [];
         let recordOptions = options.record;
@@ -276,7 +297,11 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
           );
         }
         if (last) {
-          if (options.inputs) await replayInputs(game.hooks, options.inputs);
+          if (options.probeTrace) {
+            const rows = await traceProbes(game.hooks, options.probeTrace, options.inputs);
+            writeFileSync(join(outDir, 'probe-trace.csv'), probeCsv(rows));
+            probeTracePath = 'probe-trace.csv';
+          } else if (options.inputs) await replayInputs(game.hooks, options.inputs);
           textState = await game.hooks.text();
           probes = await game.hooks.probes();
         }
@@ -286,13 +311,17 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
     }
   } catch (caught) {
     if (caught instanceof FfmpegMissingError) ffmpegMissing = true;
-    error = timedOut
-      ? `timed out after ${options.timeoutMs ?? RUN_TIMEOUT_MS} ms`
-      : caught instanceof Error
-        ? caught.message
-        : String(caught);
+    error =
+      browser && (await pageExceededMemory(browser))
+        ? 'page exceeded 4 GB'
+        : timedOut
+          ? `timed out after ${options.timeoutMs ?? RUN_TIMEOUT_MS} ms`
+          : caught instanceof Error
+            ? caught.message
+            : String(caught);
   } finally {
     if (timer) clearTimeout(timer);
+    if (browser && (await pageExceededMemory(browser))) error = 'page exceeded 4 GB';
     await browser?.close().catch(() => {});
     await shellServer?.close();
     slot?.release();
@@ -321,6 +350,7 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
     frames,
     ...(timelinePath ? { timeline: timelinePath } : {}),
     ...(clipPath ? { clip: clipPath } : {}),
+    ...(probeTracePath ? { probeTrace: probeTracePath } : {}),
     console: consoleEntries,
     budgets,
     ...(lazy !== undefined ? { lazyBytes: lazy } : {}),
@@ -328,7 +358,14 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
     clients: 1,
     seats: [],
     unchecked: [...unchecked],
-    verdict: error ? 'error' : incompleteDownloads ? 'fail' : verdictFor({ budgets, console: consoleEntries }),
+    verdict:
+      error === 'page exceeded 4 GB'
+        ? 'fail'
+        : error
+          ? 'error'
+          : incompleteDownloads
+            ? 'fail'
+            : verdictFor({ budgets, console: consoleEntries }),
     ...(error ? { error } : {}),
     startedAt,
     endedAt: new Date().toISOString(),

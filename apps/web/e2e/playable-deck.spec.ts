@@ -173,6 +173,7 @@ async function judgeDislike(page: Page) {
 async function installApi(page: Page) {
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === `/api/v1/games/${gameId}/review-play-check`) return json(route, { state: 'pass' });
     if (path === '/api/v1/artifacts/grant') return json(route, { grant: 'fixture-grant' });
     if (path === '/api/v1/notifications/stream') {
       return route.fulfill({ contentType: 'text/event-stream', body: 'retry: 60000\n\n' });
@@ -182,7 +183,6 @@ async function installApi(page: Page) {
       return json(route, {
         game: {
           id: gameId,
-          familyId: 'f_1',
           ownerId: 'u1',
           title: 'Block Fall',
           slug: 'fall',

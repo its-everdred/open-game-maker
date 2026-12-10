@@ -1,15 +1,13 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { detailOf, GameDetail } from './GameDetail';
+import { detailOf, gameAccent, GameDetail } from './GameDetail';
 import { GameTrailer } from './GameTrailer';
 import { mergeShowcase } from './showcase';
 import records from './showcase-data.json';
-import { splatMask } from './splatMask';
 import type { GameSummary } from './types';
 
 vi.mock('../../features/commands-inbox/CommandsInbox', () => ({ CommandsInbox: () => null }));
-vi.mock('./splatMask', () => ({ splatMask: vi.fn(async (seed: string) => `data:image/png;base64,${seed}`) }));
 
 beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
@@ -27,7 +25,6 @@ const curatedFixtures = () =>
       id: `fixture:${record.id}`,
       slug: record.id,
       title: record.title,
-      familyId: 'f',
       ownerId: 'o',
       repo: null,
       createdAt: '',
@@ -37,7 +34,6 @@ const curatedFixtures = () =>
 const blobs: GameSummary = {
   id: 'g-blobs',
   slug: 'blobs',
-  familyId: 'f',
   ownerId: 'o',
   repo: null,
   title: 'Blobs',
@@ -78,6 +74,10 @@ function shape(element: Element): string {
 }
 
 describe('game detail', () => {
+  it('shows the creator in the selected game detail', () => {
+    detail({ ...blobs, creatorName: 'Uncle Kevin' });
+    expect(screen.getByText('Uncle Kevin')).toBeVisible();
+  });
   it('focuses the close control without scrolling the page', () => {
     const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     try {
@@ -87,28 +87,17 @@ describe('game detail', () => {
       focus.mockRestore();
     }
   });
-  it('offers Access to the owner and hides Edit from a play-only user', () => {
-    const onAccess = vi.fn();
-    const view = detail({ ...blobs, canManageAccess: true, canEdit: true }, { onAccess });
-    fireEvent.click(screen.getByRole('button', { name: 'Access' }));
-    expect(onAccess).toHaveBeenCalledOnce();
-    view.rerender(
-      <GameDetail
-        game={{ ...blobs, canManageAccess: false, canEdit: false }}
-        onPlay={vi.fn()}
-        onEdit={vi.fn()}
-        onClose={vi.fn()}
-        onAccess={onAccess}
-      />,
-    );
-    expect(screen.queryByRole('button', { name: 'Access' })).not.toBeInTheDocument();
+  // Kevin, 2026-11-29: Publish, Versions, Activity and Access leave the opened game for one settings cog.
+  it('gives the owner one settings cog and a player only Play', () => {
+    const view = detail({ ...blobs, canManageAccess: true, canEdit: true }, { canManage: true });
+    for (const name of ['Publish', 'Versions', 'Activity', 'Access', 'Release', 'Coming Soon'])
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    expect(view.container.querySelector('.games-spotlight-actions')).toHaveAttribute('data-buttons', '3');
+    cleanup();
+    const player = detail({ ...blobs, canManageAccess: false, canEdit: false }, { canManage: true });
+    expect(screen.queryByRole('button', { name: 'Blobs settings' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit Blobs' })).not.toBeInTheDocument();
-  });
-  it('offers release to an authorized owner of a coming soon game', () => {
-    const onRelease = vi.fn();
-    detail({ ...blobs, releaseState: 'coming_soon', canPlay: true, canManageRelease: true }, { onRelease });
-    fireEvent.click(screen.getByRole('button', { name: 'Release' }));
-    expect(onRelease).toHaveBeenCalledOnce();
+    expect(player.container.querySelector('.games-spotlight-actions')).toHaveAttribute('data-buttons', '1');
   });
   it('does not offer play or edit to a restricted viewer', () => {
     detail({ ...blobs, releaseState: 'coming_soon', canPlay: false, canEdit: false });
@@ -131,24 +120,14 @@ describe('game detail', () => {
     );
     expect(onClose).toHaveBeenCalledOnce();
   });
-  it('renders the same layout and splatter border for every game, varying only the data', async () => {
+  it('renders the same layout for every game, varying only the data', () => {
     const views = [];
     for (const game of [blobs, goblin]) {
       const { container, unmount } = detail(game);
-      const media = container.querySelector<HTMLElement>('.games-spotlight-media')!;
-      await vi.waitFor(() => expect(media).toHaveAttribute('data-splat', 'true'));
-      views.push({
-        shape: shape(container.firstElementChild!),
-        mask: media.style.maskImage,
-        html: container.innerHTML,
-      });
+      views.push({ shape: shape(container.firstElementChild!), html: container.innerHTML });
       unmount();
     }
     expect(views[0]!.shape).toBe(views[1]!.shape);
-    // Kevin: "including the trailer border we use with goblins": one frame, not a per-game shape.
-    expect(views[0]!.mask).toBe(views[1]!.mask);
-    expect(views[0]!.mask).toContain('goblin-cellar');
-    expect(vi.mocked(splatMask).mock.calls.every(([seed]) => seed === 'goblin-cellar')).toBe(true);
     expect(views[0]!.html).toContain('Match colour blobs');
     expect(views[1]!.html).toContain('Build a dungeon');
   });
@@ -164,15 +143,13 @@ describe('game detail', () => {
     expect(screen.getByText('Fresh description')).toBeVisible();
     expect(screen.getByText('Puzzle')).toBeVisible();
     expect(screen.queryByText('Dungeon')).toBeNull();
-    expect(screen.getByText('42')).toBeVisible();
     expect(screen.getByText('v9.0')).toBeVisible();
+    expect(screen.getByText('42 plays')).toBeVisible();
   });
 
   it('does not present showcase placeholder stats as a real game’s measured data', () => {
-    detail({ ...goblin, stats: undefined });
-    expect(screen.queryByText('Plays')).toBeNull();
-    expect(screen.queryByText('Rating')).toBeNull();
-    expect(screen.queryByText('Time played')).toBeNull();
+    const { container } = detail({ ...goblin, stats: undefined });
+    expect(container.querySelector('.games-detail-meta')).toBeNull();
   });
 
   it('shows the name as text under an unobstructed trailer, never the logo', () => {
@@ -200,16 +177,19 @@ describe('game detail', () => {
     expect(container.querySelector('.game-logo')).toBeNull();
   });
 
-  it('shows a published game its description, tag chips, stats and icon-only buttons', () => {
+  it('shows a published game its description, one tag row, version and plays, and worded buttons', () => {
     detail(blobs);
     expect(screen.getByText('Match colour blobs and drop blocks in a forest duel.')).toBeVisible();
     const tags = screen.getByRole('list', { name: 'Tags' });
     expect([...tags.querySelectorAll('li')].map((item) => item.textContent)).toEqual(['Puzzle', 'Versus', 'Cozy']);
     expect(tags.querySelectorAll('svg')).toHaveLength(3);
     expect(screen.getByText('v2.1.0')).toBeVisible();
-    expect(screen.getByText('31.4k')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Play Blobs' })).toHaveTextContent('▶');
-    expect(screen.getByRole('button', { name: 'Edit Blobs' }).querySelector('svg')).not.toBeNull();
+    const plays = screen.getByText('31.4k plays');
+    expect(plays).toBeVisible();
+    expect(plays.closest('.games-title-row')).toContainElement(screen.getByRole('heading', { name: 'Blobs' }));
+    expect(plays.querySelector('svg')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Play Blobs' })).toHaveTextContent('Play');
+    expect(screen.getByRole('button', { name: 'Edit Blobs' })).toHaveTextContent('Edit');
   });
 
   it('orders player tags first and uses the group icon for multiplayer', () => {
@@ -277,14 +257,13 @@ describe('game detail', () => {
     const { container } = detail({ ...blobs, tagline: undefined, tags: [], choices: undefined, slug: 'other' });
     expect(container.querySelector('.games-tagline')).toBeNull();
     expect(screen.queryByRole('list', { name: 'Tags' })).toBeNull();
-    expect(screen.queryByText('Rating')).toBeNull();
-    expect(screen.queryByText('Time played')).toBeNull();
-    expect(screen.getByText('Plays')).toBeVisible();
+    expect(screen.getByText('v2.1.0')).toBeVisible();
+    expect(screen.getByText('31.4k plays')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Blobs' })).toBeInTheDocument();
 
     cleanup();
     const bare = detail({ ...blobs, tagline: undefined, tags: [], choices: undefined, slug: 'other', stats: {} });
-    expect(bare.container.querySelector('.games-detail-stats')).toBeNull();
+    expect(bare.container.querySelector('.games-detail-meta')).toBeNull();
     expect(screen.getByRole('button', { name: 'Play Blobs' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Edit Blobs' })).toBeEnabled();
   });
@@ -299,7 +278,8 @@ describe('game detail', () => {
     detail(goblin, { onPlay: play });
     expect(screen.getByText('Dungeon')).toBeVisible();
     expect(screen.queryByText('5h 25m')).toBeNull();
-    expect(screen.getByText('31.4k')).toBeVisible();
+    expect(screen.getByText('v1.12.5')).toBeVisible();
+    expect(screen.getByText('31.4k plays')).toBeVisible();
     expect(screen.queryByLabelText('4.8 out of 5')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Play Goblin Cellar' }));
     expect(play).toHaveBeenCalledOnce();
@@ -350,21 +330,9 @@ describe('game detail', () => {
   });
 });
 
-it('offers owner actions that call the supplied destinations', () => {
-  const onPublish = vi.fn();
-  const onVersions = vi.fn();
-  const onActivity = vi.fn();
-  const onAccess = vi.fn();
-  detail({ ...blobs, canManageAccess: true, canEdit: true }, { onPublish, onVersions, onActivity, onAccess });
-  for (const [label, callback] of [
-    ['Publish', onPublish],
-    ['Versions', onVersions],
-    ['Activity', onActivity],
-    ['Access', onAccess],
-  ] as const) {
-    fireEvent.click(screen.getByRole('button', { name: label }));
-    expect(callback).toHaveBeenCalledOnce();
-  }
-  expect(screen.getByRole('button', { name: 'Play Blobs' })).toHaveTextContent('Play');
-  expect(screen.getByRole('button', { name: 'Edit Blobs' })).toHaveTextContent('Edit');
+// The ring colour is shared by the opened game's rail tab and panel, so it must be a palette token, never a literal.
+it('rings the opened game in its leading tag colour', () => {
+  const lead = detailOf(blobs).tags[0]!.color;
+  expect(gameAccent(blobs)).toBe(lead);
+  expect(gameAccent({ ...blobs, slug: 'other', tags: [], choices: undefined })).toBe('var(--green-b)');
 });

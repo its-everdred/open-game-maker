@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createFamily } from '../src/accounts/families.js';
 import { verifyWsToken } from '../src/app/app.js';
 import type { Auth } from '../src/auth/auth.js';
 import { sessionResolver } from '../src/auth/principal.js';
@@ -49,14 +48,13 @@ describe('session principal resolver', () => {
     }
   });
 
-  it('allows a promoted family member to start a game and edit it, then denies edits after demotion', async () => {
-    // Launch testers join Kevin's family (#1475); the admin switch alone must move them between player and maker.
-    const { app, deps, outbox, userId } = await setup();
+  it('lets a promoted account start a game and edit it, then denies edits after demotion', async () => {
+    // The admin switch alone moves an account between player and maker (core#2272: no family to join).
+    const { app, deps, outbox } = await setup();
     deps.registry.repoProvisioner = new NullRepoProvisioner();
     const startDraft = vi.fn().mockResolvedValue({ repo: 'instance/games', ticket: '42' });
     deps.registry.draftScopeAssistant = { create: startDraft, close: vi.fn(), transcript: vi.fn() };
     const { session } = await signIn(app, outbox, 'kim@example.com');
-    createFamily(deps.db, { userId: userId('kim@example.com'), name: 'Kim' });
     deps.sqlite.prepare('UPDATE allowed_users SET role = ? WHERE email = ?').run('admin', 'sam@example.com');
     const { session: adminSession } = await signIn(app, outbox, 'sam@example.com');
     const setRole = (role: string) =>
@@ -113,13 +111,39 @@ describe('session principal resolver', () => {
       kind: 'user',
       userId: userId('kim@example.com'),
       displayName: 'Player',
-      familyId: '',
       platformRole: 'none',
       capability: 'creator',
     };
     expect(expected.userId).toMatch(/^u_[0-9a-f-]{36}$/);
     expect(await whoami(app, { cookie: session })).toEqual(expected);
     expect(await whoami(app, { authorization: `Bearer ${token}` })).toEqual(expected);
+  });
+
+  it('removes generated hides for players while retaining audited choices', async () => {
+    const { app, deps, outbox } = await setup();
+    const { session } = await signIn(app, outbox, 'kim@example.com');
+    deps.sqlite.prepare("UPDATE allowed_users SET role = 'player' WHERE email = 'kim@example.com'").run();
+    for (const id of ['generated', 'explicit']) {
+      deps.sqlite
+        .prepare(
+          "INSERT INTO games (id, owner_id, title, visibility, repo_visibility, created_at) VALUES (?, 'owner', ?, 'private', 'private', '2026-01-01')",
+        )
+        .run(id, id);
+      deps.sqlite
+        .prepare(
+          "INSERT INTO game_access (game_id, email, access, updated_by, updated_at) VALUES (?, 'kim@example.com', 'hide', ?, '2026-01-01')",
+        )
+        .run(id, id === 'generated' ? 'admin' : 'system');
+    }
+    deps.sqlite
+      .prepare(
+        "INSERT INTO game_access_audit (id, game_id, email, access, actor_id, created_at) VALUES ('audit', 'explicit', 'kim@example.com', 'hide', 'owner', '2026-01-01')",
+      )
+      .run();
+    await whoami(app, { cookie: session });
+    expect(deps.sqlite.prepare("SELECT game_id FROM game_access WHERE email = 'kim@example.com'").all()).toEqual([
+      { game_id: 'explicit' },
+    ]);
   });
 
   it('stays anonymous for a forged session token', async () => {
@@ -162,7 +186,7 @@ describe('session principal resolver', () => {
     expect(await whoami(app, { cookie: session })).toMatchObject({ displayName: 'Player' });
   });
 
-  it("reads the family from OGM-012's family_members and the role from the allow list", async () => {
+  it('takes the account type from the allow list alone, never from a family membership', async () => {
     const { app, deps, outbox, userId } = await setup();
     const { session } = await signIn(app, outbox, 'sam@example.com');
     deps.sqlite
@@ -175,16 +199,14 @@ describe('session principal resolver', () => {
         "INSERT INTO family_members (family_id, user_id, role, capability, joined_at) VALUES ('f_1', ?, 'admin', 'creator', '2026-11-01')",
       )
       .run(userId('sam@example.com'));
-    // Both the allow list and current family membership constrain creator capability.
     expect(await whoami(app, { cookie: session })).toMatchObject({
-      familyId: 'f_1',
       platformRole: 'none',
       capability: 'creator',
     });
     deps.sqlite
       .prepare("UPDATE family_members SET capability = 'player' WHERE user_id = ?")
       .run(userId('sam@example.com'));
-    expect(await whoami(app, { cookie: session })).toMatchObject({ capability: 'player' });
+    expect(await whoami(app, { cookie: session })).toMatchObject({ capability: 'creator' });
   });
 
   it('registers auth-backed user-directory and mail providers for the accounts contexts', async () => {
@@ -217,7 +239,7 @@ describe('POST /auth/ws-token', () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as { token: string; expiresAt: string };
     const claims = verifyWsToken(body.token, WS_SECRET);
-    expect(claims).toMatchObject({ sub: userId('kim@example.com'), familyId: '' });
+    expect(claims).toMatchObject({ sub: userId('kim@example.com') });
     expect(Date.parse(body.expiresAt) - Date.now()).toBeGreaterThan(290_000);
     expect(verifyWsToken(body.token, WS_SECRET, Date.now() + 301_000)).toBeNull();
   });

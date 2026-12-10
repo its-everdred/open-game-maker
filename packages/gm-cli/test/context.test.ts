@@ -144,11 +144,15 @@ const decisions = [
   },
 ];
 
-function fixture() {
+function fixture(inventory: 'root' | 'game' = 'root') {
   const root = tempDir('gm-context-');
   execFileSync('git', ['init', '-q'], { cwd: root });
   mkdirSync(join(root, 'docs', 'dusk'), { recursive: true });
-  writeFileSync(join(root, 'docs', 'dusk', 'decisions.json'), JSON.stringify(decisions));
+  mkdirSync(join(root, 'games', 'dusk', 'docs'), { recursive: true });
+  /* #1964: a game-local inventory wins over a stale root one. */
+  writeFileSync(join(root, 'docs', 'dusk', 'decisions.json'), inventory === 'root' ? JSON.stringify(decisions) : '[]');
+  if (inventory === 'game')
+    writeFileSync(join(root, 'games', 'dusk', 'docs', 'decisions.json'), JSON.stringify(decisions));
   mkdirSync(join(root, 'games', 'dusk', 'review', '40', 'kit'), { recursive: true });
   writeFileSync(join(root, 'games', 'dusk', 'review', '40', 'kit', 'compose.py'), '');
   writeFileSync(join(root, 'games', 'dusk', 'review', '40', 'kit', 'ground.png'), '');
@@ -225,6 +229,13 @@ describe('gm context', () => {
     expect(text).toContain('Media: assets-local/review/dusk/16/swatch-b.png, games/dusk/src/ui/journal-kit.ts');
     expect(text).toContain('Generator: games/dusk/scripts/journal-kit.py');
     expect(text).not.toContain('swatch-a.png');
+  });
+
+  it('reads an answered decision from the game-local inventory before the root one', async () => {
+    const { root, env } = fixture('game');
+    const result = await gm(['context', '60'], { cwd: root, env });
+    expect(result.code).toBe(0);
+    expect(result.out.join('\n')).toContain('Decision `ui-kit` (#16): Which UI kit? → "Leather journal"');
   });
 
   it('writes the block into the workspace gm-core skill once, so the dispatched prompt inlines it', async () => {
@@ -347,6 +358,37 @@ describe('related work helpers', () => {
       }).map((item) => (item.kind === 'decision' ? item.id : item.kind));
     expect(ids(['game:dusk', 'role:visual'])).toEqual(['ui-kit']);
     expect(ids(['game:dusk', 'role:audio'])).toEqual([]);
+  });
+
+  it('leaves out a decision that shares one word or only the game name (core #2224: music picks in a shield ticket)', () => {
+    const pick = (id: string, question: string) => ({
+      id,
+      question,
+      options: [{ label: 'A' }],
+      status: 'answered',
+      answer: 'A',
+      answered_at: '2026-12-01T00:00:00Z',
+    });
+    const ids = rank({
+      target: {
+        number: 1525,
+        title: 'Goblin Cellar: player shield with hold-to-block',
+        body: 'Hold to raise the shield in combat; blocked hits push the goblin back.',
+        labels: ['game:goblin-cellar'],
+      },
+      candidates: [],
+      history: new Map(),
+      decisions: [
+        pick('audio-combat-music-cut', 'How should the fight music sound?'),
+        pick('goblin-cellar-title', 'Which goblin cellar title?'),
+        pick('shield-block-hold', 'How long is the shield hold?'),
+      ],
+      screens: [{ name: 'combat-hud', target: 'review/9/hud.png' }],
+      folders: () => ({ media: [], generators: [] }),
+      gamePrefix: '',
+      limit: 5,
+    }).map((item) => (item.kind === 'decision' ? item.id : item.kind));
+    expect(ids).toEqual(['shield-block-hold']);
   });
 
   it('removes the block when nothing relates', () => {

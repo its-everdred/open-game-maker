@@ -16,7 +16,7 @@ export async function captureRoundTrack(
   const key = `review:track:${round.id}`;
   if (deps.db.select().from(schema.appMeta).where(eq(schema.appMeta.key, key)).get()) return;
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, round.gameId)).get();
-  if (!game?.slug || !game.githubOwner || !game.githubRepo || !game.githubPath) return;
+  if (!game?.slug || !game.githubOwner || !game.githubRepo || game.githubPath == null) return;
   const repo = `${game.githubOwner}/${game.githubRepo}`.toLowerCase();
   const daemon = reviewDaemonForGame(deps.db, game.id);
   try {

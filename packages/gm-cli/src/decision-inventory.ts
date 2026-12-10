@@ -3,7 +3,7 @@ import { basename, join } from 'node:path';
 
 import { CreatorDecision, DecisionInventory, type DecisionInventory as Inventory } from '@ogm/contracts';
 
-import { CommandError } from './command.js';
+import { CommandError, UsageError } from './command.js';
 import { gameDir, workspaceRoot } from './outbox.js';
 
 export function inventoryPath(cwd: string): { file: string; slug: string } {
@@ -12,9 +12,54 @@ export function inventoryPath(cwd: string): { file: string; slug: string } {
   return { file: inventoryFile(root, slug), slug };
 }
 
+/** A game's inventory paths relative to the instance root, in resolution order: game-local first, then the root. */
+export function inventoryCandidates(slug: string): [string, string] {
+  return [`games/${slug}/docs/decisions.json`, `docs/${slug}/decisions.json`];
+}
+
+/** The file `gm decisions` writes: game-local if it exists, else the root path. Gates read both (`inventoryRecords`). */
 export function inventoryFile(root: string, slug: string): string {
-  const local = join(root, 'games', slug, 'docs', 'decisions.json');
-  return existsSync(local) ? local : join(root, 'docs', slug, 'decisions.json');
+  const [local, shared] = inventoryCandidates(slug).map((path) => join(root, path)) as [string, string];
+  return existsSync(local) ? local : shared;
+}
+
+/**
+ * The one rule every gate uses (skills/gm-core/references/decision-inventory.md): both files are one inventory. Every
+ * game-local entry counts, then each root entry whose id the game-local file lacks.
+ */
+export function mergeInventory<T>(local: T[], shared: T[]): T[] {
+  const id = (entry: T) => (entry as { id?: unknown } | null)?.id;
+  const ids = new Set<unknown>(local.map(id).filter((value) => value !== undefined));
+  return [...local, ...shared.filter((entry) => !ids.has(id(entry)))];
+}
+
+/** The merged inventory read leniently, each entry with the root-relative path that records it. */
+export function inventoryRecords(root: string, slug: string): { entry: unknown; path: string }[] {
+  const [local, shared] = inventoryCandidates(slug).map((path) => {
+    const file = join(root, path);
+    if (!existsSync(file)) return [];
+    const value = readInventoryJson(file);
+    if (!Array.isArray(value)) throw new CommandError(`invalid decision inventory: ${path} is not an array`);
+    return value.map((entry: unknown) => ({ entry, path, id: (entry as { id?: unknown } | null)?.id }));
+  }) as [{ entry: unknown; path: string; id: unknown }[], { entry: unknown; path: string; id: unknown }[]];
+  return mergeInventory(local, shared);
+}
+
+/**
+ * `own` (the writable file, read strictly) plus the valid root entries it lacks. These only add lookups, so a root file
+ * the game's PR cannot fix never fails a gate that `own` passes.
+ */
+export function withSharedEntries(root: string, slug: string, own: Inventory): Inventory {
+  const shared = join(root, inventoryCandidates(slug)[1]);
+  if (shared === inventoryFile(root, slug) || !existsSync(shared)) return own;
+  try {
+    return mergeInventory(
+      own,
+      readRenderableInventory(shared, () => {}),
+    );
+  } catch {
+    return own;
+  }
 }
 
 export function readInventory(file: string): Inventory {
@@ -30,7 +75,9 @@ function readInventoryJson(file: string): unknown {
   try {
     value = JSON.parse(readFileSync(file, 'utf8'));
   } catch (error) {
-    throw new CommandError(`cannot read decision inventory: ${error instanceof Error ? error.message : String(error)}`);
+    throw new CommandError(
+      `cannot read decision inventory ${file}: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
   return value;
 }
@@ -120,4 +167,77 @@ export function ticketDecisionIds(body: string): string[] | null {
 
 export function entriesForTicket(inventory: Inventory, ticket: string): CreatorDecision[] {
   return inventory.filter((entry) => entry.ticket === Number(ticket));
+}
+
+/** The inbox topic `gm decisions raise` gives an inventory area: a one-word area becomes "<area> choice". */
+export function areaTopic(area: string): string {
+  const words = area.split(/\s+/).filter(Boolean);
+  return (words.length === 1 ? `${area} choice` : words.slice(0, 5).join(' ')).slice(0, 80);
+}
+
+export function sameText(a: string, b: string): boolean {
+  const normal = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
+  return normal(a) === normal(b);
+}
+
+/** A settled answer and where it is recorded (#2152): an inventory path, an inbox file or a ticket comment link. */
+export type AnsweredEntry = {
+  id: string;
+  area: string;
+  question: string;
+  answer: string;
+  answered_at: string;
+  answer_source: string;
+};
+
+/** Answered entries read leniently (#2134): one that fails the full schema is still the creator's answer. */
+function answeredEntries(records: { entry: unknown; path: string }[]): AnsweredEntry[] {
+  const text = (entry: Record<string, unknown>, key: string) => (typeof entry[key] === 'string' ? entry[key] : '');
+  return records.flatMap(({ entry: raw, path }) => {
+    if (typeof raw !== 'object' || raw === null) return [];
+    const entry = raw as Record<string, unknown>;
+    if (entry.status !== 'answered') return [];
+    return [
+      {
+        id: text(entry, 'id'),
+        area: text(entry, 'area'),
+        question: text(entry, 'question'),
+        answer: text(entry, 'answer'),
+        answered_at: text(entry, 'answered_at'),
+        answer_source: text(entry, 'answer_source') || path,
+      },
+    ];
+  });
+}
+
+/**
+ * What a new Command shares with the game's answered decisions (#2134): `repeats` are the same inventory id or the
+ * same question, and are never asked again unless the creator ticked Re-review; `related` share only the inbox topic.
+ */
+export function answeredOverlap(
+  cwd: string,
+  ask: { id?: string; topic: string; question: string },
+): { repeats: AnsweredEntry[]; related: AnsweredEntry[] } {
+  const answered = answeredEntries(inventoryRecords(workspaceRoot(cwd), inventoryPath(cwd).slug));
+  const repeats = answered.filter(
+    (entry) => (ask.id && entry.id === ask.id) || (entry.question && sameText(entry.question, ask.question)),
+  );
+  const related = answered.filter(
+    (entry) => !repeats.includes(entry) && entry.area && sameText(areaTopic(entry.area), ask.topic),
+  );
+  return { repeats, related };
+}
+
+/** The refusal for asking an answered decision again, naming the answer and the Re-review path. */
+export function answeredError(
+  entry: Pick<AnsweredEntry, 'id' | 'question'> & {
+    answer: string | null;
+    answered_at?: string | null;
+    answer_source?: string;
+  },
+): UsageError {
+  return new UsageError(
+    `decision ${entry.id} ("${entry.question}") is already answered${entry.answered_at ? ` (${entry.answered_at})` : ''}: ${entry.answer ?? ''}${entry.answer_source ? ` [${entry.answer_source}]` : ''}`,
+    `use the answer and ask only about new options; only if the creator ticked Re-review, ask again with gm decide --decision ${entry.id} --revisit`,
+  );
 }

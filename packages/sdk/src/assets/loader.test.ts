@@ -131,6 +131,19 @@ function fetchFor(value: unknown = manifest) {
 }
 
 describe('AssetLoader', () => {
+  it('recovers a manifest after a temporary host failure', async () => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json(manifest));
+    const loader = new AssetLoader({
+      manifestUrl: 'https://game.test/assets/manifest.json',
+      tier: 'desktop',
+      fetch: fetcher,
+    });
+    await expect(loader.load()).resolves.toEqual(manifest);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
   it('calls the default browser fetch with its global receiver', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(function (this: unknown) {
       expect(this).toBe(globalThis);
@@ -385,7 +398,7 @@ describe('AssetLoader', () => {
     });
     await loader.load();
 
-    expect(ASSETS_SCHEMA_MINOR).toBe(7);
+    expect(ASSETS_SCHEMA_MINOR).toBe(8);
     expect(loader.resolve('content-addressed/model')).toMatchObject({
       file,
       url: `https://game.test/a/${digest}.glb`,
@@ -473,6 +486,27 @@ describe('AssetLoader', () => {
     expect(named.children[0]?.position.x).toBe(3);
     expect(whole.children[0]?.children).toHaveLength(2);
     expect(whole).not.toBe(root);
+  });
+
+  it('builds a THREE.LOD from the tier file and its coarser levels, and preloads every level', async () => {
+    const levels = structuredClone(manifest);
+    levels.files['monster-yeti.desktop.lod1.glb'] = { bytes: 4, decoders: ['meshopt'] };
+    levels.assets['monsters/yeti']!.lod = { desktop: ['monster-yeti.desktop.lod1.glb'] };
+    const fetch = fetchFor(levels);
+    gltfSpies.parse.mockImplementation(async () => ({ scene: new Group().add(new Mesh()) }));
+    const desktop = new AssetLoader({ manifestUrl: 'https://game.test/assets/manifest.json', tier: 'desktop', fetch });
+    await desktop.load();
+
+    expect(desktop.resolve('monsters/yeti').lod).toEqual(['monster-yeti.desktop.lod1.glb']);
+    await desktop.preload(['monsters/yeti']);
+    expect(fetch).toHaveBeenCalledWith('https://game.test/assets/monster-yeti.desktop.lod1.glb', undefined);
+    const lod = await desktop.lod('monsters/yeti', [12]);
+    expect(lod.levels.map((level) => level.distance)).toEqual([0, 12]);
+    expect((await desktop.lod('monsters/yeti', [])).levels).toHaveLength(1);
+
+    const mobile = new AssetLoader({ manifestUrl: 'https://game.test/assets/manifest.json', tier: 'mobile', fetch });
+    await mobile.load();
+    expect(mobile.resolve('monsters/yeti').lod).toBeUndefined();
   });
 
   it('configures meshopt without importing KTX2 for an ordinary GLB', async () => {

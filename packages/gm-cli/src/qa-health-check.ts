@@ -1,15 +1,85 @@
-/** A health check uses a separate, explicitly provisioned session for each role. */
-export const HEALTH_ROLES = ['owner', 'player', 'family'] as const;
+/** A health check uses a separate, explicitly provisioned session for each role: the QA owner and one account of
+ * each type (Kevin 2026-12-09: player, maker, admin; no families). */
+export const HEALTH_ROLES = ['owner', 'player', 'maker', 'admin'] as const;
 export const HEALTH_DEVICES = ['iphone', 'android'] as const;
+
+/** Compare the frame with the supplied build without reporting an untrusted URL segment. */
+export function healthFrameBuildMatches(
+  raw: string,
+  gamesOrigin: string,
+  gameId: string,
+  buildId: string,
+): boolean | undefined {
+  try {
+    const url = new URL(raw);
+    const parts = url.pathname.split('/');
+    if (url.origin !== new URL(gamesOrigin).origin || !['d', 'g'].includes(parts[1] ?? '') || parts[2] !== gameId)
+      return undefined;
+    if (!parts[3] || parts[4] === undefined || (parts[1] === 'd' && (!parts[4] || parts[5] === undefined)))
+      return undefined;
+    return parts[3] === buildId;
+  } catch {
+    return undefined;
+  }
+}
+
+export type CaptureInterval = { startedAtMs: number; endedAtMs: number; error: 'timeout' | 'other' | null };
+
+/** Include body reads queued while earlier reads are still settling. */
+export async function drainHealthResponseReadings(readings: Promise<void>[], maxMs = 5_000): Promise<boolean> {
+  let consumed = 0;
+  const deadline = Date.now() + maxMs;
+  while (consumed < readings.length) {
+    if (Date.now() >= deadline) return false;
+    const pending = readings.slice(consumed);
+    consumed += pending.length;
+    await Promise.all(pending);
+  }
+  return true;
+}
+
+/** Preserve the early probe window and the most recent capture attempts. */
+export function recordCaptureInterval(intervals: CaptureInterval[], interval: CaptureInterval): void {
+  intervals.push(interval);
+  if (intervals.length > 4096) intervals.splice(2048, 1);
+}
+
+/** A first-frame failure where no canvas capture finished: there is no picture to call the game blank. */
+export function capturesStarved(failures: readonly string[], intervals: readonly CaptureInterval[]): boolean {
+  return (
+    failures.includes('game did not reach a ready first frame') &&
+    intervals.length > 0 &&
+    intervals.every((interval) => interval.error === 'timeout')
+  );
+}
+
+/** Retain a bounded failure category without recording Playwright error text or URLs. */
+export async function healthCaptureFrame(
+  screenshot: () => Promise<Buffer>,
+): Promise<{ image?: Buffer; error: 'timeout' | 'other' | null }> {
+  try {
+    return { image: await screenshot(), error: null };
+  } catch (error) {
+    return { error: error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'other' };
+  }
+}
+
+/** Preserve infrastructure errors so the health runner can classify them as incomplete. */
+export function healthMenuError(error: unknown, browserDeadline: boolean): unknown {
+  if (browserDeadline || !(error instanceof Error) || error.name !== 'TimeoutError') return error;
+  return new Error('the host menu button is covered or not actionable');
+}
 
 export function healthFrameReady(
   trace: readonly { dir: string; t: string }[],
   spread: number,
   minimumSpread: number,
+  loadingVisible: boolean,
 ): boolean {
   return (
     Number.isFinite(spread) &&
     spread >= minimumSpread &&
+    !loadingVisible &&
     trace.some((entry) => entry.dir === 'in' && entry.t === 'ready') &&
     trace.some((entry) => entry.dir === 'in' && (entry.t === 'load.done' || entry.t === 'load.frame'))
   );
@@ -25,18 +95,31 @@ export function expectedHealthHttpError(
   gameId: string,
   releaseGate: boolean,
   actualRole?: string,
+  errorCode?: string,
 ): boolean {
   try {
     const url = new URL(raw);
     return (
       url.origin === new URL(app).origin &&
-      ((method === 'POST' &&
-        status === 403 &&
-        actualRole === 'qa' &&
-        url.pathname === `/api/v1/games/${gameId}/play`) ||
+      (((role === 'maker' || role === 'admin') &&
+        actualRole === role &&
+        method === 'GET' &&
+        status === 401 &&
+        errorCode === 'fresh_sign_in_required' &&
+        [
+          '/api/v1/me/core-commands',
+          '/api/v1/me/executor/thread',
+          '/api/v1/jobs',
+          '/api/v1/energy',
+          `/api/v1/games/${gameId}/commands`,
+        ].includes(url.pathname)) ||
+        (method === 'POST' &&
+          status === 403 &&
+          actualRole === 'qa' &&
+          url.pathname === `/api/v1/games/${gameId}/play`) ||
         (method === 'GET' &&
           ((status === 403 && ['/api/v1/me/core-commands', '/api/v1/me/executor/thread'].includes(url.pathname)) ||
-            ((role === 'player' || role === 'family') &&
+            (role === 'player' &&
               status === 403 &&
               ['/api/v1/jobs', `/api/v1/games/${gameId}/commands`].includes(url.pathname)) ||
             (status === 404 && !releaseGate && url.pathname === `/api/v1/games/${gameId}/published`))))
@@ -52,14 +135,15 @@ export function redactHealthText(value: string): string {
 
 export function healthRoleMatches(
   role: string,
-  me: { user?: { id?: string }; capability?: string; platformRole?: string; family?: { id?: string } | null },
-  game: { ownerId?: string; familyId?: string },
+  me: { user?: { id?: string }; capability?: string; platformRole?: string },
+  game: { ownerId?: string },
 ): boolean {
-  if (!me.user?.id || !game.ownerId || !game.familyId) return false;
+  if (!me.user?.id || !game.ownerId) return false;
   if (role === 'owner') return me.platformRole === 'qa' || (me.capability === 'creator' && me.user.id === game.ownerId);
-  if (me.platformRole === 'qa') return false;
-  if (role === 'player') return me.capability === 'player';
-  return role === 'family' && me.family?.id === game.familyId && me.user.id !== game.ownerId;
+  if (me.platformRole === 'qa' || me.user.id === game.ownerId) return false;
+  if (role === 'player') return me.capability === 'player' && me.platformRole === 'none';
+  if (role === 'maker') return me.capability === 'creator' && me.platformRole === 'none';
+  return role === 'admin' && me.platformRole === 'admin';
 }
 
 /** Paths in diagnostics must not expose scoped artifact grants or query-string credentials. */
@@ -73,6 +157,16 @@ export function healthResource(raw: string): string {
   } catch {
     return '<invalid URL>';
   }
+}
+
+/** A failed request's reason as a fixed category: browser error text can carry hosts or paths, so none is kept. */
+export function healthRequestFailure(errorText: string | undefined): string {
+  if (errorText && /^net::ERR_[A-Z0-9_]{1,60}$/u.test(errorText)) return errorText;
+  if (!errorText) return 'unknown';
+  if (/cancel/iu.test(errorText)) return 'cancelled';
+  if (/timed? ?out/iu.test(errorText)) return 'timeout';
+  if (/connect|network/iu.test(errorText)) return 'connection';
+  return 'other';
 }
 
 /** Only failed game-host assets are game failures; unrelated third-party requests do not prove a broken build. */

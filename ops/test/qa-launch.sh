@@ -53,6 +53,7 @@ echo "$check \$*" >> "\$OGM_TEST_CALLS"
 [[ $check == ogm-qa-game-play ]] && echo 'blobs build_7: ok' && echo 'dusk-helm: not checked (coming soon)'
 rc=0
 [[ $check == ogm-qa-session ]] && rc=\${OGM_TEST_RC_SESSION:-0}
+[[ $check == ogm-qa-game-health ]] && rc=\${OGM_TEST_RC_HEALTH:-0}
 echo "exit=\$rc $check"
 exit \$rc
 CHECK
@@ -88,7 +89,7 @@ grep -Fq 'blobs build_7: ok' <<< "$game" || fail "the game-play row must record 
 grep -Fq 'real mobile role matrix through pause' <<< "$game" || fail "the real game-health matrix row is missing"
 grep -Fq '| S8 | dusk-helm |' <<< "$game" || fail "Coming Soon row"
 # Every prod check that writes names its write; read-only ones are not listed.
-assert_grep '- QA session: mints a 7-day session for the QA account (on a new host' "$report"
+assert_grep '- QA session: signs the dedicated QA creator in through a magic link (on a new host' "$report"
 assert_grep '- consuming job refused at the limit: sets a weekly limit on the fenced QA account' "$report"
 assert_grep '- text, image and verdict to a running ticket: sends one text' "$report"
 assert_grep '- plays in the prod shell (Blobs Endless and CPU journeys): opens each published game as the QA account' "$report"
@@ -99,11 +100,20 @@ tmp=$(grep -o 'tmp=[^ ]*' "$OGM_TEST_CALLS" | head -n 1 | cut -d= -f2)
 [[ ! -e $tmp ]] || fail "the system temp folder must be removed"
 assert_grep 'pnpm exec playwright test e2e/auth-system.spec.ts --project=desktop --reporter=json' "$OGM_TEST_CALLS"
 assert_grep 'gm qa voice-e2e --sha' "$OGM_TEST_CALLS"
+assert_grep 'gm qa catalogue-check' "$OGM_TEST_CALLS"
 assert_grep 'pnpm --filter @ogm/gm-cli build' "$OGM_TEST_CALLS"
 assert_grep 'gh issue comment 1423 --body-file' "$OGM_TEST_CALLS"
 cmp -s "$report" "$OGM_TEST_POSTED" || fail "the posted comment must be the table"
 
 # A skipped landscape Blobs test is NO-GO even though portrait passed.
+rc=0
+OGM_TEST_RC_HEALTH=3 "$repo/ops/bin/ogm-qa-launch" --out "$scratch/no-access" > /dev/null || rc=$?
+assert_eq 1 "$rc" 'a no-access health matrix must not be green'
+assert_grep 'real mobile role matrix through pause | prod | skip |' "$scratch/no-access/launch.md"
+rc=0
+OGM_TEST_RC_HEALTH=75 "$repo/ops/bin/ogm-qa-launch" --out "$scratch/starved" > /dev/null || rc=$?
+assert_eq 1 "$rc" 'a host-starved health matrix must not be green'
+assert_grep 'real mobile role matrix through pause | prod | skip |' "$scratch/starved/launch.md"
 attention=$scratch/attention
 rc=0
 OGM_TEST_SKIP_BLOBS=1 "$repo/ops/bin/ogm-qa-launch" --out "$scratch/skip" --attention "$attention" > /dev/null || rc=$?

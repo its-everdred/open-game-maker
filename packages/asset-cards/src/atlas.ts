@@ -15,17 +15,13 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { queryAtlasPage } from './atlas-page-query.js';
 
-import sharp from 'sharp';
-
 import type { AssetCard } from '@ogm/contracts';
 
 import { passes } from './search.js';
+import { ATLAS_COLLECTION_ID, ATLAS_GENERATION, ATLAS_PACK, ATLAS_VERSION, atlasRowId } from './atlas-identity.js';
 import type { CardIndex, ResolvedCard, SearchQuery } from './types.js';
 
-export const ATLAS_PACK = 'angais-pixel-art-atlas';
-export const ATLAS_VERSION = '1.4m';
-export const ATLAS_COLLECTION_ID = `t1:${ATLAS_PACK}@${ATLAS_VERSION}`;
-export const ATLAS_GENERATION = { method: 'ai' as const, tool: 'Krea 2 Turbo + pixel-art LoRA' };
+export { ATLAS_COLLECTION_ID, ATLAS_GENERATION, ATLAS_PACK, ATLAS_VERSION, isAtlasSpriteId } from './atlas-identity.js';
 
 const WIDTH = 16;
 const HEIGHT = 16;
@@ -278,7 +274,12 @@ function atlasCard(row: AtlasRow, collection: ResolvedCard, files: AtlasStorageF
 }
 
 /** Query only the disk FTS index; the 1.4M captions and subjects never enter process memory. */
-export function searchAtlas(assetsRoot: string, index: CardIndex, query: SearchQuery): ResolvedCard[] {
+export function searchAtlas(
+  assetsRoot: string,
+  index: CardIndex,
+  query: SearchQuery,
+  excludedIds: readonly string[] = [],
+): ResolvedCard[] {
   if (query.excludeAiGenerated || (query.words?.length ?? 0) === 0) return [];
   const collection = index.collections[ATLAS_COLLECTION_ID];
   if (!collection || !passes(index, collection, query)) return [];
@@ -287,11 +288,20 @@ export function searchAtlas(assetsRoot: string, index: CardIndex, query: SearchQ
   const db = openAtlas(assetsRoot);
   if (!db) return [];
   try {
-    const rows = db
-      .prepare(
-        'SELECT s.row_id AS rowId, s.caption, s.subject FROM sprites_fts JOIN sprites s ON s.row_id = sprites_fts.rowid WHERE sprites_fts MATCH ? ORDER BY rank, s.row_id LIMIT ?',
-      )
-      .all(match, query.limit ?? 10) as AtlasRow[];
+    const excludedRows = excludedIds.map(atlasRowId).filter((row): row is number => row !== undefined);
+    const rows = (
+      excludedRows.length
+        ? db
+            .prepare(
+              'SELECT s.row_id AS rowId, s.caption, s.subject FROM sprites_fts JOIN sprites s ON s.row_id = sprites_fts.rowid WHERE sprites_fts MATCH ? AND s.row_id NOT IN (SELECT value FROM json_each(?)) ORDER BY rank, s.row_id LIMIT ?',
+            )
+            .all(match, JSON.stringify(excludedRows), query.limit ?? 10)
+        : db
+            .prepare(
+              'SELECT s.row_id AS rowId, s.caption, s.subject FROM sprites_fts JOIN sprites s ON s.row_id = sprites_fts.rowid WHERE sprites_fts MATCH ? ORDER BY rank, s.row_id LIMIT ?',
+            )
+            .all(match, query.limit ?? 10)
+    ) as AtlasRow[];
     const files = storageFiles(db);
     return rows.map((row) => atlasCard(row, collection, files)).filter((card) => passes(index, card, query));
   } finally {
@@ -312,6 +322,7 @@ export function searchAtlasPage(
   allUses = false,
   includeTotal = true,
   allowedRows?: number[],
+  excludedRows?: number[],
 ): { cards: ResolvedCard[]; total: number } {
   if (query.excludeAiGenerated) return { cards: [], total: 0 };
   if (allowedRows?.length === 0) return { cards: [], total: 0 };
@@ -332,22 +343,13 @@ export function searchAtlasPage(
       limit,
       includeTotal,
       allowedRows,
+      excludedRows,
     );
     const files = storageFiles(db);
     return { cards: rows.map((row) => atlasCard(row, collection, files)), total };
   } finally {
     db.close();
   }
-}
-
-function atlasRowId(id: string): number | undefined {
-  const prefix = `t1:${ATLAS_PACK}/sprites/`;
-  const suffix = `@${ATLAS_VERSION}`;
-  if (!id.startsWith(prefix) || !id.endsWith(suffix)) return undefined;
-  const rowText = id.slice(prefix.length, -suffix.length);
-  if (!/^\d+$/.test(rowText)) return undefined;
-  const rowId = Number(rowText);
-  return Number.isSafeInteger(rowId) && String(rowId) === rowText ? rowId : undefined;
 }
 
 export function atlasCardById(assetsRoot: string, index: CardIndex, id: string): ResolvedCard | undefined {
@@ -363,10 +365,6 @@ export function atlasCardById(assetsRoot: string, index: CardIndex, id: string):
   } finally {
     db.close();
   }
-}
-
-export function isAtlasSpriteId(id: string): boolean {
-  return atlasRowId(id) !== undefined;
 }
 
 /** Resolve either an ordinary indexed card or one lazy Atlas row card. */
@@ -401,6 +399,8 @@ export async function materializeAtlasSprite(
   const four = `${output}@4x.png`;
   const absoluteFiles = [native, two, four];
   const temporary = absoluteFiles.map((path) => join(rendered, `.${basename(path)}.${randomUUID()}.tmp`));
+  // Imported here so atlas searches and lookups do not load sharp (#1896).
+  const { default: sharp } = await import('sharp');
   try {
     await Promise.all([
       sharp(rgba, { raw: { width: WIDTH, height: HEIGHT, channels: 4 } })

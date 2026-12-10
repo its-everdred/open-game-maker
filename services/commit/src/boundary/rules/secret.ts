@@ -14,6 +14,14 @@ const TOKEN_PATTERNS = [
   /^\s*(?:OGM|AIUR|GITHUB|NETLIFY)_[A-Z0-9_]+=\S+/u,
 ];
 const ENTROPY_TOKEN = /[A-Za-z0-9+/=_-]{32,}/gu;
+// Asset IDs are names, not credentials. Only remove complete, delimited IDs;
+// scan the rest of the line (and explicit token patterns) as usual.
+const ASSET_ID =
+  /(?<![A-Za-z0-9_:/@.-])t[12]:[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9/._-]*@[A-Za-z0-9._-]+(?![A-Za-z0-9_/@.-])/gu;
+// File paths (review media in a decision inventory) join many short names with `/` into one long token.
+// Judge each segment on its own: a path ending in a file extension, or under assets-local/, is split apart.
+const FILE_PATH =
+  /(?<![A-Za-z0-9._+=/-])\/?(?:assets-local(?:\/[A-Za-z0-9._-]+)+|[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*\/[A-Za-z0-9._-]*\.[A-Za-z0-9]+)(?![A-Za-z0-9_+=/-]|\.[A-Za-z0-9_+=/-])/gu;
 
 function entropy(value: string): number {
   const counts = new Map<string, number>();
@@ -26,8 +34,15 @@ function entropy(value: string): number {
   return result;
 }
 
-function knownHash(line: string, token: string): boolean {
-  return /^[0-9a-f]{64}$/iu.test(token) && /["']?sha256["']?\s*[:=]/iu.test(line);
+function knownHash(line: string, token: string, trusted: ReadonlySet<string> | undefined): boolean {
+  if (/^[0-9a-f]{64}$/iu.test(token) && /["']?sha256["']?\s*[:=]/iu.test(line)) return true;
+  if (!trusted) return false;
+  const sri = /\bintegrity:\s*(sha(?:1|256|384|512)-[A-Za-z0-9+/]+={0,2})(?=[\s,}'"]|$)/u.exec(line)?.[1];
+  if (sri !== token) return false;
+  const [algorithm, digest] = sri.split('-');
+  const expected = algorithm === 'sha1' ? 20 : algorithm === 'sha256' ? 32 : algorithm === 'sha384' ? 48 : 64;
+  const decoded = Buffer.from(digest!, 'base64');
+  return decoded.length === expected && decoded.toString('base64') === digest && trusted.has(token);
 }
 
 /** Game Maker's own record ids (`build_` + a ULID) are random by design; a README naming a build is not a secret. */
@@ -52,8 +67,18 @@ export const secretRule: BoundaryRule = (input) => {
       }
       if (line.includes('data:')) return;
       ENTROPY_TOKEN.lastIndex = 0;
-      const tokenLike = [...line.matchAll(ENTROPY_TOKEN)].some(
-        ({ 0: token }) => !knownHash(line, token) && !OGM_ID.test(token) && entropy(token) > 4.5,
+      const entropyLine = line.replace(ASSET_ID, ' ').replace(FILE_PATH, (path) => path.replaceAll('/', ' '));
+      const tokenLike = [...entropyLine.matchAll(ENTROPY_TOKEN)].some(
+        ({ 0: token }) =>
+          !knownHash(
+            line,
+            token,
+            file.path === 'pnpm-lock.yaml' && input.scopedRootLockfile === true
+              ? input.verifiedLockfileIntegrities
+              : undefined,
+          ) &&
+          !OGM_ID.test(token) &&
+          entropy(token) > 4.5,
       );
       if (tokenLike)
         reasons.push({ code: 'secret', path: file.path, detail: `high-entropy string at line ${index + 1}` });

@@ -8,6 +8,9 @@ import type { GameFrameState, MountGameFrameOptions } from '../editor/frame';
 import { resetReviewDrafts } from './drafts';
 import { ReviewDeck } from './ReviewDeck';
 
+const gate = vi.hoisted(() => ({ checked: true }));
+vi.mock('./review-play-gate', () => ({ useReviewPlayGate: () => gate, CheckedPlayLink: () => null }));
+
 // A gameplay-feel question (#608) is answered by playing each option, so the deck runs a slice of the game in the card
 // instead of showing a link. The frame itself is the host's; these tests stand in for it and check what the deck asks
 // of it: which build and scenario, when it pauses, and what plays next.
@@ -48,6 +51,7 @@ function fallSpeedCommand(): GameCommand {
 const designUrls: string[] = [];
 
 beforeEach(() => {
+  gate.checked = true;
   mounts.length = 0;
   designUrls.length = 0;
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -97,6 +101,12 @@ async function renderDeck() {
 }
 
 describe('playable review cards', () => {
+  it('does not mount a playable option before its iPhone check passes', async () => {
+    gate.checked = false;
+    await renderDeck();
+    expect(screen.getByText('Not checked on iPhone')).toBeVisible();
+    expect(mounts).toHaveLength(0);
+  });
   it('plays the first option’s scenario on the game’s build, pauses after its seconds, then starts the next', async () => {
     await renderDeck();
 

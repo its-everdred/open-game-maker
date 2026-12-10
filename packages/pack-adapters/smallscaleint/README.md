@@ -5,10 +5,11 @@ through `@gm/sdk/assets`, never from pack files, and ships no asset bytes.
 
 ## Binds
 
-- `createSpriteActor(scene, loader, id, { variant })`: one texture per action sheet of the variant (`shadow` or
-  `shadowless`, else the action's untagged sheet), one Phaser animation per action and direction, and `sync({ x, y, facing, action, t })`, which sets
-  position, frame and depth (`y`). `action` is a role from `vocabulary` or a set action name; loop roles repeat, the
-  rest play once and hold their last frame. Sheets are fetched beside the asset's file: the manifest names each
+- `createSpriteActor(scene, loader, id, { variant, durationsTicks? })`: one texture per action sheet of the variant (`shadow` or
+  `shadowless`, else the action's untagged sheet), and `sync({ x, y, facing, action })`, which sets position and depth (`y`).
+  `update(ticks)` advances frames; `freeze(ms)` and `advanceFreeze(deltaMs)` provide hit-stop. `durationsTicks` can override
+  frame timing per action; otherwise each frame uses the action's recorded FPS. Loop roles repeat, other roles hold their
+  last frame. Sheets are fetched beside the asset's file: the manifest names each
   generated sheet there (`gm build assets` publishes every sheet a card lists), so the same lookup serves a built game.
 - `facing8(vx, vy, hold?)`: the nearest of 8 facings for a screen velocity, with hysteresis on sector edges.
 - `IsoMap(json)`: the finite Tiled isometric subset (128×64 tiles; `floor`, `wall`, `decor`, `roof`, and `spawns`).

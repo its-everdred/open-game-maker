@@ -55,6 +55,7 @@ test('plays a preview, sends a verdict and shows a newer push', async ({ page },
     const url = new URL(route.request().url());
     const path = url.pathname;
     const json = (body: unknown) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
+    if (path === `/api/v1/games/${gameId}/review-play-check`) return json({ state: 'pass' });
     if (path === '/api/v1/notifications/stream')
       return route.fulfill({ contentType: 'text/event-stream', body: 'retry: 60000\n\n' });
     if (path === '/api/v1/me') return json({ user: { id: 'u1' }, platformRole: 'none', capability: 'creator' });
@@ -64,7 +65,6 @@ test('plays a preview, sends a verdict and shows a newer push', async ({ page },
           id: gameId,
           title: 'Blobs',
           slug: 'blobs',
-          familyId: 'f_1',
           ownerId: 'u1',
           repo: null,
           createdAt: '2026-11-07T17:00:00.000Z',

@@ -127,7 +127,7 @@ describe('GET /api/v1/games/:gameId/design-decisions', () => {
     const { deps, get } = await setup();
     decision(deps, 'iron', NOW);
 
-    expect((await get(`/api/v1/games/${GAME}/design-decisions`, as('player'))).status).toBe(403);
+    expect((await get(`/api/v1/games/${GAME}/design-decisions`, as('player'))).status).toBe(404);
   });
 
   it('reads a game outside the caller’s family as missing', async () => {

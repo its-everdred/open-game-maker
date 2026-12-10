@@ -560,6 +560,7 @@
         "sheet": { "$ref": "#/$defs/bucketKey" },
         "waveform": { "$ref": "#/$defs/bucketKey" },
         "clip": { "$ref": "#/$defs/bucketKey" },
+        "phone": { "$ref": "#/$defs/bucketKey" },
         "specimen": { "$ref": "#/$defs/bucketKey" },
         "diorama": { "$ref": "#/$defs/bucketKey" },
         "loop": { "$ref": "#/$defs/bucketKey" },
@@ -678,7 +679,8 @@
         "duration_s": { "type": "number", "minimum": 0 },
         "canonical": { "$ref": "#/$defs/vocab/canonicalClip", "description": "Mapped by code from the name (synonym table), so agents can ask for 'die' whatever the vendor calls it." },
         "loop": { "type": "boolean" },
-        "root_motion": { "type": "boolean" }
+        "root_motion": { "type": "boolean" },
+        "thumb": { "$ref": "#/$defs/assetPath", "description": "Private asset-library thumbnail for this clip." }
       },
       "additionalProperties": false
     },

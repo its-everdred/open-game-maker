@@ -1,12 +1,12 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import { AiBadge, withAiGeneratedLabel } from '../AiBadge';
 import { CatalogueIcon } from './CatalogueIcon';
 import './catalogue.css';
 
-export type LicenceKind = 'CC0' | 'Credit' | 'In-game' | 'NoAI' | 'Reference' | 'Restricted';
+export type LicenceKind = 'CC0' | 'OFL' | 'Credit' | 'In-game' | 'NoAI' | 'Reference' | 'Restricted';
 
 const descriptions: Record<LicenceKind, string> = {
   CC0: 'CC0, free to use',
+  OFL: 'SIL Open Font License, free to use',
   Credit: 'Credit the author',
   'In-game': 'Allowed in games',
   NoAI: 'No AI reference or vision input',
@@ -17,7 +17,7 @@ const descriptions: Record<LicenceKind, string> = {
 export function LicenceBadge({ kind }: { kind: LicenceKind }) {
   return (
     <span className="catalogue-licence" aria-label={descriptions[kind]}>
-      {kind !== 'CC0' && <CatalogueIcon name={kind} size={12} />}
+      {kind !== 'CC0' && kind !== 'OFL' && <CatalogueIcon name={kind} size={12} />}
       {kind}
     </span>
   );
@@ -42,7 +42,6 @@ export function AssetTile({
   image,
   kind,
   licence,
-  aiGenerated,
   usedInCount,
   usedInUnit,
   selectionMarker,
@@ -54,7 +53,6 @@ export function AssetTile({
   image?: string;
   kind?: string | null;
   licence: LicenceKind;
-  aiGenerated?: boolean;
   usedInCount?: number;
   usedInUnit?: 'game' | 'place';
   selectionMarker?: 'allowed' | 'selected' | 'empty';
@@ -67,7 +65,7 @@ export function AssetTile({
       className={`catalogue-tile${selected ? ' is-selected' : ''}`}
       data-kind={kind ?? undefined}
       aria-pressed={selected}
-      aria-label={withAiGeneratedLabel(`${title}, ${pack}`, aiGenerated)}
+      aria-label={`${title}, ${pack}`}
     >
       <span className="catalogue-image">
         {image ? (
@@ -80,7 +78,7 @@ export function AssetTile({
           )
         )}
         <LicenceBadge kind={licence} />
-        {aiGenerated && <AiBadge />}
+
         {usedInCount !== undefined && <UsedInBadge count={usedInCount} unit={usedInUnit} />}
         {selectionMarker && (
           <span

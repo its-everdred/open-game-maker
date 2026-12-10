@@ -1,5 +1,19 @@
 # Game SDK
 
+When `host.capabilities.has('host.pause')`, games can call `host.requestPause?.()` to open the host's pause menu.
+The host pauses play and owns resume, restart, and leave; games should not show a second pause screen. Older hosts
+and embedded surfaces that do not offer the menu do not advertise this capability.
+
+When `host.capabilities.has('host.menuResume')`, external-game adapters may listen for `gm-menu-resume` on `window`
+to deliver the wrapped game's START input after the player resumes from the OGM menu. It fires after the game resumes,
+and does not fire for startup or app switching. Map START to `host.requestPause?.()` on those hosts. On older hosts
+without `host.menuResume`, pass START directly to the wrapped game.
+
+When `host.capabilities.has('host.runOptions')`, call `await host.runOptions?.({ title, options })` as a run starts
+(`options` are manifest `gameOptions` ids). The host shows those options on a sheet with Play; the promise resolves true
+on Play, after the chosen values reach `host.settings.onChange`, and false when the player backs out. Hold the run until
+it resolves. Without the capability it resolves false at once: show the game's own options screen instead.
+
 ## UI sprite measurements
 
 In draft builds, canvas and WebGL UI renderers can report visible sprites to the shell's distortion gate with
@@ -20,6 +34,8 @@ coverage cannot discard a still-visible draw from an earlier frame.
 The host owns the settings menu. Subscribe with `host.settings.onChange` and pass the received settings to
 `audio.applySettings(settings)` so sound and music levels are applied independently. Existing builds that select only
 `mute` and `volume` must forward `musicVolume` too. Handle `textScale` and `reduceMotion` in the game UI.
+The optional `touchSide` setting selects the side for host-drawn touch buttons; the host mirrors the controls, so games
+should not reposition them themselves. Older hosts omit it.
 
 Games may declare `gameOptions` in their manifest, for example
 `[{ "id": "hints", "label": "Hints", "kind": "toggle", "default": true }]`. The host presents these options and sends their values
@@ -90,6 +106,35 @@ line.play({ onSentence: (_index, sentence) => showCaption(sentence) });
 Use `SpokenText.fromText(text, lang)` when rendered audio is unavailable. It keeps sentence callbacks and uses the
 browser's `speechSynthesis` voice.
 
+Preload packed cues before a busy scene and avoid an immediate repeated sample when choosing a variation:
+
+```ts
+await audio.preload(['theme', 'pickup-a', 'pickup-b']);
+audio.playOneOf(['pickup-a', 'pickup-b'], { pan: -0.4 });
+```
+
+`pan` ranges from `-1` (left) to `1` (right); values outside that range are clamped. `playOneOf()` does not repeat the
+same choice twice in a row when the candidate list stays the same.
+
+Loop stems can share a fade and loop range while keeping independent gain and pan:
+
+```ts
+audio.musicStems(
+  [
+    { id: 'drums', gain: 0.7 },
+    { id: 'melody', gain: 0.35, pan: 0.2 },
+  ],
+  { fade: 1.2, vol: 0.45, loop: [8, 40] },
+);
+```
+
+For pattern songs, `audio.song(song, { onBar })` reports 1-based bar numbers and wraps them at `loopBars`; stopping the
+returned handle clears the callback.
+
+Shape the shared music bus without constructing another audio graph: `audio.musicBus.lowPass(1_200)` softens the
+music, `duck(0.25)` lowers it under voice or a major effect, and `unduck()` restores it. Trailer captures preserve
+these controls with the other music bus automation.
+
 ## Editor integration
 
 Games describe their palette in the manifest: categories have an `id`, `label`, and `kind`; items name a `prefab`,
@@ -150,10 +195,23 @@ A game declares who simulates in its manifest:
   trip a breaker and report the seat `desynced` instead of looping.
 - `'rollback'` is reserved: a manifest that declares it refuses to boot until its engine lands.
 
-`gm.net.mode` is the gate for anything mode-specific; `gm.net.role` keeps its v1 meaning (`host` for the primary
-seat, `peer` for any other) and is not an authority signal. The per-seat surface is `localSeat`, `epoch`, `tick`,
+`gm.net.mode` is the gate for anything mode-specific; `gm.net.role` keeps its v1 editor-session meaning and is not a
+per-seat authority signal. The per-seat surface is `localSeat`, `primarySeat`, `epoch`, `tick`,
 `started`, `onSeats`, `onStart`, `now()`, `frameFor(seat, tick)`, `rng('shared' | seat)` and `digest()`, plus the
 `net.*` counters in `renderInfo().net`.
+
+For a connected per-seat room, call `gm.net.setReady(true)` when the local player is ready (or `false` to withdraw
+readiness), then have the primary call `gm.net.requestStart()`. The room checks membership, readiness and primary-seat
+authority before it broadcasts `onStart`; these calls do not create or join a room.
+Use `gm.net.primarySeat` to identify the room's elected primary: the editor's `role` can belong to a different session.
+Before a match it is `null` when no connected seat is eligible. During a match it retains the room's last elected
+primary until the room elects another; `onSeats` fires when that primary changes.
+
+Games can request a room with `await gm.net.createRoom(maxPlayers)`, which returns a single-use invitation URL, or
+accept one with `await gm.net.joinRoom(invite)`. The host authenticates both operations and keeps the room grant out
+of the game. `gm.net.inRoom` reports whether a room is attached; call `await gm.net.leaveRoom()` to leave. Requests
+reject on failure, disposal or timeout; the invitation is a bearer capability and should only
+be shared with the intended player.
 
 A per-seat manifest must implement `MultiplayerHooksV2`: `capture({ seat })` returns that seat's owned slice and
 `capture({})` the shared one, `restore(snapshot)` applies exactly the slice it is given, and `digest()` returns
@@ -254,4 +312,21 @@ quality down to off. The `gm-vfx` skill covers authoring effects by script and t
 
 ### Host Back button
 
-Games declare the shared Back control with `host.back?.set({ enabled: true, label: 'Back' })` and register its action with `host.back?.on(() => ...)`. Disable it when the current screen cannot go back; call the returned unsubscribe function when the handler is no longer needed. The host draws the control, so games should not draw a duplicate. `host.capabilities.has('host.back')` identifies embedding surfaces that support this contract. Deploy the supporting host before deploying a game that relies on it; an older host cannot display or invoke Back.
+Every screen but the title and live play shows the host Back. An open `createMenu` menu gets it by itself; pass `rootScreen: true` on the title and on a choice that is part of live play (an upgrade draft), where Back would end the run. For a screen drawn without `createMenu`, call `host.back?.set({ enabled: true, label: 'Back' })` and register its action with `host.back?.on(() => ...)`. Back runs those handlers while enabled, else the menu's `onBack`, else the host reloads the game at its title, leaving any room first. Declare screens no mode's tap path passes through in the manifest's `screens` (`{ id, tap }`) so `gm qa play-check` and conformance C12 walk them. Mark `root: true` on a path that ends on the title (past a splash screen).
+
+### Editor developer panels
+
+A game may declare `editorPanels` in its manifest to expose supported editor picks. Each panel names
+`ControlDecl` IDs and optional transient actions (`id`, `label`, and optional `group`). Implement
+`GameInstance.editorAction(id)` to handle those action IDs. The host sends actions only to an editor, and the SDK
+accepts only actions declared by the running game while it is in edit mode. Actions affect the running session; use
+`applyDesign` for persisted values. Omit unsupported panels and camera controls.
+
+After restoring a save, a game can update editor panel state with `host.editor.setPanels(...)`. Pass each declared
+panel's `id` and `visible` flag; optional `values` maps declared control IDs to the values the panel should display.
+For example, `host.editor.setPanels([{ id: 'tuning', visible: true, values: { 'hero.speed': 4 } }])` shows the
+tuning panel with the restored speed. These values are session display state; persist changes through the design/save
+flow. Undeclared panel and control IDs are ignored, and hidden panels are removed from the editor rail.
+# Screen parity parts
+
+Screens compared with an approved design can expose their current visible bounds to capture tools with `reportParts(() => ({ board: { x, y, w, h } }))`. Coordinates are CSS pixels relative to the game frame. Return fresh bounds after layout changes, and call the returned cleanup function when the screen unmounts. Project Three.js objects into the game-frame viewport before reporting their bounds.

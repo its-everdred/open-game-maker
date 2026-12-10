@@ -2,8 +2,15 @@ import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
-import { inventoryPath, markdownSection, readInventory, ticketDecisionIds } from './decision-inventory.js';
-import { playScenario, waivesPrototypeReview } from './prototype-review.js';
+import {
+  inventoryPath,
+  markdownSection,
+  readInventory,
+  ticketDecisionIds,
+  withSharedEntries,
+} from './decision-inventory.js';
+import { workspaceRoot } from './outbox.js';
+import { parsePrototypeReview, playScenario } from './prototype-review.js';
 import { overlapProblems, relatedWorkProblems } from './related-work-check.js';
 
 export function checkPrReview(cwd: string, bodyFile: string, base: string, workBundle?: string, pr?: number): string[] {
@@ -53,8 +60,9 @@ export function checkPrReview(cwd: string, bodyFile: string, base: string, workB
     }
   }
   let file: string;
+  let slug = '';
   try {
-    ({ file } = inventoryPath(cwd));
+    ({ file, slug } = inventoryPath(cwd));
   } catch (error) {
     problems.push(
       `cannot locate the game decision inventory: ${error instanceof Error ? error.message : String(error)}`,
@@ -64,9 +72,11 @@ export function checkPrReview(cwd: string, bodyFile: string, base: string, workB
   let inventory: ReturnType<typeof readInventory> | null = null;
   if (existsSync(file)) {
     try {
-      inventory = readInventory(file);
+      const own = readInventory(file);
+      inventory = withSharedEntries(workspaceRoot(cwd), slug, own);
+      /* Only the writable file's entries block: `gm decisions raise` cannot act on a root-only one. */
       for (const id of ids)
-        if (inventory.some((decision) => decision.id === id && decision.status === 'open'))
+        if (own.some((decision) => decision.id === id && decision.status === 'open'))
           problems.push(`creator decision ${id} is still open; raise it with gm decisions raise ${id}`);
     } catch (error) {
       problems.push(`invalid decision inventory: ${error instanceof Error ? error.message : String(error)}`);
@@ -74,16 +84,14 @@ export function checkPrReview(cwd: string, bodyFile: string, base: string, workB
   } else if (ids.length > 0) problems.push('creator decisions are listed but the game decision inventory is missing');
 
   const visiblePaths = changed.filter(
-    (path) =>
-      /^(?:src|public|assets|games|apps|packages)\//.test(path) &&
-      !/(?:\.test\.|\.spec\.|\/test\/|\/tests\/)/.test(path),
+    (path) => /^(?:src|public|assets|games|apps|packages)\//.test(path) && !isTestPath(path),
   );
   const reviewSection = markdownSection(body, 'Prototype review') ?? '';
   const hasReview = reviewSection.trim() !== '';
-  const waivesReview = waivesPrototypeReview(body);
+  const waivesReview = parsePrototypeReview(body).disposition === 'none';
   if (visiblePaths.length > 0 && !hasReview && !waivesReview)
     problems.push('creator-visible changes need a ## Prototype review section or Prototype review: none');
-  if (hasReview) {
+  if (hasReview && !waivesReview) {
     const field = (name: string) => new RegExp(`^${name}\\s*:\\s*(.+)$`, 'im').exec(reviewSection)?.[1]?.trim() ?? '';
     for (const required of ['Play', 'Clip', 'Works now', 'Known limitations', 'Weigh in on'])
       if (!field(required)) problems.push(`Prototype review is missing ${required}`);
@@ -110,6 +118,11 @@ export function checkPrReview(cwd: string, bodyFile: string, base: string, workB
     }
   }
   return problems;
+}
+
+/* A test file or a file under a test/ or tests/ folder, at any depth: a creator never sees it in the game. */
+export function isTestPath(path: string): boolean {
+  return /(?:\.test\.|\.spec\.|(?:^|\/)tests?\/)/.test(path);
 }
 
 /* A build on the games host: its `/g/<gameId>/<buildId>/` path, or the host's port. The editor page is `/g/<gameId>`. */

@@ -5,12 +5,16 @@ import { queryClient } from '../../app/query';
 import { api } from '../../lib/api/client';
 import { PreviewCard } from './PreviewReviews';
 
+const gate = vi.hoisted(() => ({ checked: true }));
+vi.mock('../../features/commands-inbox/review-play-gate', () => ({ useReviewPlayGate: () => gate }));
+
 const frame = vi.hoisted(() => ({ mount: vi.fn(), dispose: vi.fn() }));
 vi.mock('../../features/editor/frame', () => ({ mountGameFrame: frame.mount }));
 vi.mock('../../lib/api/client', () => ({ api: vi.fn(async () => ({ rev: 0, doc: {} })) }));
 
 afterEach(() => {
   cleanup();
+  gate.checked = true;
   queryClient.clear();
   vi.clearAllMocks();
 });
@@ -28,6 +32,7 @@ it('sends checked re-review with a standalone approval without a note', async ()
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/previews/12/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: { buildId, verdict: 'looks right', reReview: true },
     }),
   );
@@ -84,7 +89,22 @@ it('retries a pending checked verdict without treating its flag as note text', a
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/previews/12/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: { buildId, verdict: 'needs work', note: 'Fix it', reReview: true },
     }),
   );
+});
+
+it('does not mount an unchecked preview', async () => {
+  gate.checked = false;
+  render(
+    <QueryClientProvider client={queryClient}>
+      <PreviewCard
+        gameId="g"
+        preview={{ ticket: '12', buildId: 'preview-1', accessId: 'access', createdAt: '2026-01-01' }}
+      />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText('Not checked on iPhone')).toBeVisible();
+  expect(frame.mount).not.toHaveBeenCalled();
 });

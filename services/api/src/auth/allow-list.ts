@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { schema, type Db } from '@ogm/db';
-import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
 
 import { normalizeEmail } from './access.js';
 import { invalidateArtifactGrants } from '../artifacts/session-grants.js';
@@ -43,8 +43,30 @@ export function roleForEmail(db: Db, email: string): AllowedRole | null {
   return row?.role ?? null;
 }
 
-export function isAllowedEmail(db: Db, email: string): boolean {
-  return roleForEmail(db, email) !== null;
+// An address with an open invitation (emailed, not accepted, revoked or expired) signs in as a player,
+// so the invitee can open their join link; accepting the invitation adds the address to the list.
+export function signInRoleForEmail(db: Db, email: string, nowMs = Date.now()): AllowedRole | null {
+  const role = roleForEmail(db, email);
+  if (role !== null) return role;
+  const address = normalizeEmail(email);
+  if (!address) return null;
+  const open = db
+    .select({ id: schema.invitations.id })
+    .from(schema.invitations)
+    .where(
+      and(
+        sql`lower(${schema.invitations.email}) = ${address}`,
+        isNull(schema.invitations.acceptedAt),
+        isNull(schema.invitations.revokedAt),
+        gt(schema.invitations.expiresAt, new Date(nowMs).toISOString()),
+      ),
+    )
+    .get();
+  return open ? 'player' : null;
+}
+
+export function isAllowedEmail(db: Db, email: string, nowMs = Date.now()): boolean {
+  return signInRoleForEmail(db, email, nowMs) !== null;
 }
 
 export function countAllowedUsers(db: Db): number {
@@ -82,7 +104,7 @@ export function seedAllowList(
     if (values.length > 0) tx.insert(schema.allowedUsers).values(values).onConflictDoNothing().run();
     tx.run(sql`INSERT OR IGNORE INTO game_access (game_id, email, access, updated_by, updated_at)
       SELECT g.id, a.email, 'hide', ${SEEDED_BY}, ${now} FROM games g CROSS JOIN allowed_users a
-      WHERE NOT EXISTS (SELECT 1 FROM user u WHERE lower(u.email) = a.email)`);
+      WHERE a.role != 'player' AND NOT EXISTS (SELECT 1 FROM user u WHERE lower(u.email) = a.email)`);
     tx.insert(schema.appMeta).values({ key: ALLOW_LIST_SEEDED_KEY, value: now }).onConflictDoNothing().run();
   });
   return values.length;
@@ -158,14 +180,6 @@ export function setAllowedRole(db: Db, email: string, role: Exclude<AllowedRole,
       .where(and(eq(schema.allowedUsers.email, address), ne(schema.allowedUsers.role, role)))
       .run();
     if (!result.changes) return;
-    const capability = role === 'player' ? 'player' : 'creator';
-    for (const user of tx
-      .select({ id: schema.user.id })
-      .from(schema.user)
-      .where(sql`lower(${schema.user.email}) = ${address}`)
-      .all()) {
-      tx.update(schema.familyMembers).set({ capability }).where(eq(schema.familyMembers.userId, user.id)).run();
-    }
     if (role === 'player') {
       const edits = tx
         .select({ gameId: schema.gameAccess.gameId })
@@ -208,12 +222,12 @@ export function removeAllowedUser(db: Db, email: string): boolean {
   return db.transaction((tx) => {
     const deleted = tx.delete(schema.allowedUsers).where(eq(schema.allowedUsers.email, address)).run();
     if (deleted.changes === 0) return false;
+    // An open invitation would let the address sign in again and, once accepted, put it back on the list.
     tx.update(schema.invitations)
       .set({ revokedAt: new Date().toISOString() })
       .where(
         and(
           eq(schema.invitations.email, address),
-          eq(schema.invitations.kind, 'member'),
           isNull(schema.invitations.acceptedAt),
           isNull(schema.invitations.revokedAt),
         ),

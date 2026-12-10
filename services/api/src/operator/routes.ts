@@ -23,9 +23,16 @@ import { phaseOwner } from '../review-rounds/owners.js';
 import { listTracks, reviewCheckout } from '../review-rounds/tracks.js';
 import { reviewDaemonForGame } from '../review-rounds/daemon.js';
 import { ensureCommit } from './ensure-commit.js';
-import { latestPublishedPrototypeRound, submitRound } from '../review-rounds/store.js';
-import { logReviewPublish } from '../review-rounds/feed-log.js';
-import { isReviewStill } from '../review-rounds/still.js';
+import { latestPublishedPrototypeRound } from '../review-rounds/store.js';
+import {
+  heldRound,
+  latestPlayCheck,
+  phonePass,
+  PlayCheckRecord,
+  playCheckWait,
+  storePlayCheck,
+} from '../review-rounds/play-checks.js';
+import { postPrototypeReview } from './prototype-review.js';
 import { appCheckRecordBody, checkRecordBody, passedChecks, recordChecks } from '../builds/check-records.js';
 import { issueGrant } from '../artifacts/grants.js';
 import { buildDir, isComplete } from '@ogm/games-host/layout';
@@ -48,14 +55,16 @@ function gameFor(deps: AppDeps, ref: string) {
   return game;
 }
 
-function releaseOutcome(deps: AppDeps, buildId: string): 'published' | 'skipped' | 'failed' | 'pending' {
-  return (
+function releaseOutcome(deps: AppDeps, buildId: string) {
+  const outcome =
     deps.db
       .select({ value: schema.publishChecks.publishResult })
       .from(schema.publishChecks)
       .where(eq(schema.publishChecks.buildId, buildId))
-      .get()?.value ?? 'skipped'
-  );
+      .get()?.value ?? 'skipped';
+  return outcome === 'skipped_private'
+    ? { publishResult: 'skipped', skipReason: 'private' }
+    : { publishResult: outcome };
 }
 
 // What the host script needs to build the game at a SHA and to say what it is replacing: the game's folder in the
@@ -216,7 +225,7 @@ const routes = new Hono<ApiBindings>()
     const deps = c.get('deps');
     const game = gameFor(deps, c.req.param('ref'));
     const daemon = reviewDaemonForGame(deps.db, game.id);
-    if (!daemon || !game.githubPath) throw new HttpError(503, 'review_tracks_unavailable');
+    if (!daemon || game.githubPath == null) throw new HttpError(503, 'review_tracks_unavailable');
     const ticket = c.req.param('ticket');
     if (!/^[1-9][0-9]*$/u.test(ticket)) throw new HttpError(400, 'invalid_ticket');
     const sha = c.req.query('sha');
@@ -292,7 +301,10 @@ const routes = new Hono<ApiBindings>()
   .post('/games', async (c) => {
     requireOperator(c);
     const result = registerOperatorGame(c.get('deps'), await parseBody(c, OperatorRegisterBody));
-    return c.json(gameResponse(result.game), result.created ? 201 : 200);
+    return c.json(
+      { ...gameResponse(result.game), descriptionCheck: result.descriptionCheck },
+      result.created ? 201 : 200,
+    );
   })
   .post(
     '/games/:ref/prototype-reviews/media',
@@ -317,57 +329,27 @@ const routes = new Hono<ApiBindings>()
     const game = gameFor(deps, c.req.param('ref'));
     const parsed = ReviewSubmission.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: { code: 'invalid_review', details: parsed.error.issues } }, 400);
-    const submission = parsed.data;
-    if (
-      submission.track !== 'prototype-publish' ||
-      submission.phase !== 'build' ||
-      submission.category !== 'gameplay' ||
-      (submission.sourceTickets?.length
-        ? submission.ticket !== submission.sourceTickets[0]
-        : submission.ticket !== 'publish')
-    )
-      return c.json({ error: { code: 'invalid_prototype_review' } }, 400);
-    const build = deps.db
-      .select()
-      .from(schema.builds)
-      .where(eq(schema.builds.id, String(submission.media.find((item) => item.kind === 'build')?.ref)))
-      .get();
-    if (!build || build.gameId !== game.id || build.gitSha !== submission.sha || build.status !== 'tested')
-      return c.json({ error: { code: 'published_build_not_found' } }, 404);
-    for (const media of submission.media) {
-      if (media.kind === 'clip') {
-        const stored = await deps.blobStore.head(media.ref as never);
-        if (!stored || stored.mime !== 'video/mp4') return c.json({ error: { code: 'review_media_invalid' } }, 422);
-      } else if (media.kind === 'still') {
-        const stored = await deps.blobStore.head(media.ref as never);
-        if (!stored || !(await isReviewStill(deps.blobStore, media.ref)))
-          return c.json({ error: { code: 'review_media_invalid' } }, 422);
-      }
-    }
-    const existing = deps.db
-      .select()
-      .from(schema.reviewRounds)
-      .where(
-        and(
-          eq(schema.reviewRounds.gameId, game.id),
-          eq(schema.reviewRounds.track, 'prototype-publish'),
-          sql`EXISTS (SELECT 1 FROM json_each(${schema.reviewRounds.media}) WHERE json_extract(value, '$.kind') = 'build' AND json_extract(value, '$.ref') = ${build.id})`,
-        ),
-      )
-      .get();
-    if (existing) {
-      deps.db.update(schema.builds).set({ prototypeReviewState: 'posted' }).where(eq(schema.builds.id, build.id)).run();
-      return c.json({ id: existing.id, round: existing.round, state: 'existing' });
-    }
-    const round = submitRound(deps.db, game.id, submission);
-    deps.db.update(schema.builds).set({ prototypeReviewState: 'posted' }).where(eq(schema.builds.id, build.id)).run();
-    await logReviewPublish(
-      game.id,
-      { ticket: submission.ticket, id: round.id, postedAt: round.postedAt },
-      deps.log,
-      deps.reviewLogPath,
-    );
-    return c.json({ id: round.id, round: round.round, state: 'posted' }, 201);
+    const result = await postPrototypeReview(deps, game, parsed.data);
+    return c.json(result.body as object, result.status);
+  })
+  .post('/games/:ref/builds/:buildId/play-checks', bodyLimit({ maxSize: 65536 }), async (c) => {
+    requireOperator(c);
+    const deps = c.get('deps');
+    const game = gameFor(deps, c.req.param('ref'));
+    const parsed = PlayCheckRecord.safeParse(await c.req.json().catch(() => null));
+    const buildId = c.req.param('buildId');
+    if (!parsed.success || parsed.data.build.buildId !== buildId)
+      return c.json({ error: { code: 'invalid_play_check' } }, 400);
+    const build = deps.db.select().from(schema.builds).where(eq(schema.builds.id, buildId)).get();
+    if (!build || build.gameId !== game.id) throw new HttpError(404, 'build_not_found');
+    const counted = storePlayCheck(deps.db, parsed.data, new Date().toISOString());
+    const held = ReviewSubmission.safeParse(heldRound(deps.db, buildId));
+    const posted =
+      counted && held.success && phonePass(parsed.data) ? await postPrototypeReview(deps, game, held.data) : undefined;
+    const body = { verdict: parsed.data.verdict, counted, ...(posted ? { review: posted.body } : {}) };
+    /* A passing play whose held round could not post answers with that error, so the recorder reports it. */
+    if (posted && posted.status >= 400) return c.json(body, posted.status);
+    return c.json(body, counted ? 201 : 202);
   })
   .post('/games/:ref/builds/:buildId/prototype-review-check', (c) => {
     requireOperator(c);
@@ -425,7 +407,11 @@ const routes = new Hono<ApiBindings>()
       .innerJoin(schema.games, eq(schema.games.id, schema.builds.gameId))
       .where(and(eq(schema.builds.status, 'tested'), eq(schema.builds.prototypeReviewState, 'pending')))
       .all()
-      .filter((gap): gap is { slug: string; buildId: string } => Boolean(gap.slug));
+      .filter((gap): gap is { slug: string; buildId: string } => Boolean(gap.slug))
+      /* A round held for its gameplay check is accounted for until a phone play passes: then it should have posted. */
+      .filter(
+        (gap) => !heldRound(c.get('deps').db, gap.buildId) || phonePass(latestPlayCheck(c.get('deps').db, gap.buildId)),
+      );
     return c.json({ gaps });
   })
   .get('/games/:ref/builds/:buildId/prototype-review', (c) => {
@@ -444,7 +430,14 @@ const routes = new Hono<ApiBindings>()
         ),
       )
       .get();
-    return c.json({ recorded: Boolean(round), ...(round ? { roundId: round.id, round: round.round } : {}) });
+    const latest = latestPlayCheck(deps.db, buildId);
+    const waiting =
+      round || !heldRound(deps.db, buildId) || phonePass(latest) ? undefined : playCheckWait(buildId, latest);
+    return c.json({
+      recorded: Boolean(round),
+      ...(round ? { roundId: round.id, round: round.round } : {}),
+      ...(waiting ? { waiting } : {}),
+    });
   })
   .get('/games/:ref', (c) => {
     requireOperator(c);
@@ -525,7 +518,10 @@ const routes = new Hono<ApiBindings>()
     return c.json({
       state: job.state,
       buildId: job.state === 'done' && build ? build.id : null,
-      ...(job.state === 'done' && build ? { publishResult: releaseOutcome(deps, build.id) } : {}),
+      ...(job.state === 'done' && build ? releaseOutcome(deps, build.id) : {}),
+      ...(job.state === 'failed' && job.failureReasons
+        ? { failureReasons: JSON.parse(job.failureReasons) as string[] }
+        : {}),
     });
   })
   // The operator's host script builds the game and posts the same archive the daemon's hook uploads, so the publisher
@@ -569,12 +565,12 @@ const routes = new Hono<ApiBindings>()
             state: 'done',
             jobId: result.jobId,
             buildId: result.buildId,
-            publishResult: releaseOutcome(deps, result.buildId),
+            ...releaseOutcome(deps, result.buildId),
           },
           201,
         );
       }
-      return c.json({ state: 'failed', jobId: result.jobId, reason: result.reason }, 422);
+      return c.json({ ...result, state: 'failed' }, 422);
     },
   );
 

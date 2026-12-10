@@ -215,6 +215,18 @@ describe('publishing a merged build', () => {
     );
   });
 
+  it('rejects publishing an overlong games-list description', async () => {
+    const { deps, app } = world();
+    completeRun(deps);
+    const dir = builtFiles();
+    const path = join(dir, 'manifest.json');
+    const manifest = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+    writeFileSync(path, JSON.stringify({ ...manifest, description: 'x'.repeat(31) }));
+    const response = await upload(app, archiveOf(dir));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ state: 'failed', reason: 'manifest_invalid' });
+  });
+
   it('publishes display metadata from a large valid manifest', async () => {
     const { deps, app } = world();
     completeRun(deps);
@@ -225,8 +237,9 @@ describe('publishing a merged build', () => {
       JSON.stringify({
         ...manifest,
         logo: 'media/logo.png',
+        logoInArt: true,
         genres: ['puzzle'],
-        description: 'Match colour blobs and drop blocks in a forest duel.',
+        description: 'Match blobs and blocks.',
         tags: ['Versus', 'Cozy'],
         loading: { portrait: 'media/p.png', landscape: 'media/l.png' },
         padding: 'x'.repeat(1024 * 1024),
@@ -239,8 +252,9 @@ describe('publishing a merged build', () => {
       JSON.parse(readFileSync(join(deps.config.gamesRoot, ids.game, buildId, '.ogm-display.json'), 'utf8')),
     ).toMatchObject({
       logo: 'media/logo.png',
+      logoInArt: true,
       genres: ['puzzle'],
-      description: 'Match colour blobs and drop blocks in a forest duel.',
+      description: 'Match blobs and blocks.',
       tags: ['Versus', 'Cozy'],
       loading: { portrait: 'media/p.png', landscape: 'media/l.png' },
     });
@@ -264,6 +278,7 @@ describe('publishing a merged build', () => {
       JSON.stringify({
         ...manifest,
         description: 'A forest duel.',
+        logoInArt: true,
         tags: ['Versus'],
         loading: { portrait: 'media/p.png', landscape: 'media/l.png' },
       }),
@@ -283,7 +298,7 @@ describe('publishing a merged build', () => {
       { timeout: 30_000 },
     );
     // The rewrite that adds variants must keep the detail view's text.
-    expect(display).toMatchObject({ description: 'A forest duel.', tags: ['Versus'] });
+    expect(display).toMatchObject({ description: 'A forest duel.', logoInArt: true, tags: ['Versus'] });
     const image = display.images['media/thumbnail.png'];
     expect(image.sources.avif.map((item: { width: number }) => item.width)).toEqual([320, 640]);
     expect(display.images['media/p.png'].sources.webp[0].width).toBe(320);

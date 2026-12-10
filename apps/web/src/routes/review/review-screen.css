@@ -27,8 +27,8 @@
   z-index: 50;
 }
 
-/* The review is the whole screen: the app's logo, menu and chat dock never float over the deck. */
-.app-chrome:has(.review-screen) :is(.studio-logo, .studio-menu-control, #chat-dock-slot) {
+/* Keep the review deck clear of the logo and chat dock. */
+.app-chrome:has(.review-screen) :is(.studio-menu-control, .studio-logo, #chat-dock-slot) {
   display: none;
 }
 
@@ -253,7 +253,6 @@
 
 .review-screen-body > .review-deck .review-deck-actions button {
   min-height: 48px;
-  padding: 10px 20px;
   border: 3px solid var(--ink);
   border-radius: 999px;
   background: var(--review-button);
@@ -303,4 +302,8 @@
   color: var(--review-button-text);
   font: 600 17px var(--display);
   cursor: pointer;
+}
+
+.app-chrome:has(.review-screen) .studio-menu-control {
+  z-index: 51;
 }

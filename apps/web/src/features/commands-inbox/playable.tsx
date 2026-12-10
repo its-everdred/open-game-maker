@@ -7,6 +7,7 @@ import { Icon } from '../../components/Icon';
 import { getDesignSnapshot, requestDraftGrant } from '../editor/api';
 import { mountGameFrame, type GameFrameState } from '../editor/frame';
 import { nextCompare, playableParams, withoutLinks } from './review';
+import { useReviewPlayGate } from './review-play-gate';
 
 type Option = GameCommand['options'][number];
 
@@ -53,7 +54,7 @@ export function PlayableCard({ gameId, card, options }: { gameId: string; card: 
             onClick={() => restart(null)}
             type="button"
           >
-            <Icon name="replay" />
+            <Icon name="play" className="review-deck-play-icon" />
           </button>
           {playableCount > 1 ? (
             <button
@@ -81,10 +82,24 @@ function PlayableSlice({ gameId, option, onEnded }: { gameId: string; option: Op
   const [state, setState] = useState<GameFrameState['bridgeState']>('connecting');
   const design = useQuery({ queryKey: ['design', gameId, branch], queryFn: () => getDesignSnapshot(gameId, branch) });
   const snapshot = design.data;
+  const checkParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(
+    playableParams({ scenario, seconds, ...(leadIn === undefined ? {} : { lead_in: leadIn }) }),
+  ))
+    checkParams.set(`p.${key}`, value);
+  if (snapshot) checkParams.set('build', snapshot.buildId);
+  if (snapshot) {
+    checkParams.set('branch', branch);
+    checkParams.set('rev', String(snapshot.rev));
+  }
+  const checkUrl = snapshot
+    ? new URL(`/g/${encodeURIComponent(gameId)}/review-play-test?${checkParams}`, window.location.origin).href
+    : undefined;
+  const gate = useReviewPlayGate(gameId, checkUrl);
 
   useEffect(() => {
     const element = container.current;
-    if (element === null || snapshot === undefined) return;
+    if (element === null || snapshot === undefined || !gate.checked) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cancelled = false;
     let controller: ReturnType<typeof mountGameFrame> | undefined;
@@ -127,10 +142,15 @@ function PlayableSlice({ gameId, option, onEnded }: { gameId: string; option: Op
       if (timer !== undefined) clearTimeout(timer);
       controller?.dispose();
     };
-  }, [gameId, leadIn, scenario, seconds, snapshot]);
+  }, [gameId, leadIn, scenario, seconds, snapshot, gate.checked]);
 
   return (
     <div className="review-deck-playable-frame" ref={container}>
+      {!gate.checked && !design.isError ? (
+        <p className="review-deck-playable-state" role="status">
+          Not checked on iPhone
+        </p>
+      ) : null}
       {design.isError || state === 'error' ? (
         <p className="review-deck-playable-state" role="status">
           The game did not load.

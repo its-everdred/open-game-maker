@@ -74,8 +74,8 @@ describe('shared design tokens', () => {
     expect(readFileSync(resolve(sourceRoot, 'routes/game/versions/versioning.css'), 'utf8')).toMatch(
       /\.versioning-dialog-error\s*{[^}]*color: var\(--text-danger\)/,
     );
-    expect(readFileSync(resolve(sourceRoot, 'routes/title/title.css'), 'utf8')).toMatch(
-      /\.title-start\s*{[^}]*border: 0;[^}]*background: var\(--action-primary\);/,
+    expect(readFileSync(resolve(sourceRoot, 'routes/title/TitleScreen.tsx'), 'utf8')).toMatch(
+      /<GlassButton ref=\{ref\} tone="go" size="lg" block className=\{className\}/,
     );
     expect(readFileSync(resolve(process.cwd(), 'title-town/index.html'), 'utf8')).toContain('background:#1d2021');
     expect(JSON.parse(readFileSync(resolve(process.cwd(), 'public/site.webmanifest'), 'utf8'))).toMatchObject({

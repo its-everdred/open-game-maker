@@ -2,31 +2,26 @@ import { schema } from '@ogm/db';
 import type { AiurClient } from '@ogm/aiur-client';
 import { eq } from 'drizzle-orm';
 import { HttpError } from '../../src/app/errors.js';
+import { insertChatRow } from '../../src/build-chat/store.js';
 import { postRound } from '../../src/review-rounds/store.js';
+import { recordReview } from '../../src/reviews/store.js';
 import { markReviewAnswered, observeReviewState } from '../../src/review-rounds/answer-guard.js';
 import { describe, expect, it, vi } from 'vitest';
 import { asUser, installUsers, makeApp, makeDeps } from '../helpers.js';
 
-const family = 'f_60000000-0000-4000-8000-000000000001';
 const user = 'u_60000000-0000-4000-8000-000000000001';
 const outsider = 'u_60000000-0000-4000-8000-000000000002';
-const otherFamily = 'f_60000000-0000-4000-8000-000000000002';
 const game = 'g_60000000-0000-4000-8000-000000000001';
 const at = '2026-11-01T00:00:00.000Z';
 
 describe('worker progress route', () => {
   it('returns empty progress and commands for a game without a repository', async () => {
     const deps = makeDeps();
-    deps.db.insert(schema.families).values({ id: family, name: 'Family', ownerUserId: user, createdAt: at }).run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: family, userId: user, role: 'owner', capability: 'creator', joinedAt: at })
-      .run();
+    deps.config.instanceOwnerId = user;
     deps.db
       .insert(schema.games)
       .values({
         id: game,
-        familyId: family,
         ownerId: user,
         title: 'Draft',
         slug: 'draft',
@@ -39,7 +34,6 @@ describe('worker progress route', () => {
       {
         kind: 'user',
         userId: user,
-        familyId: family,
         platformRole: 'none',
         capability: 'creator',
         email: 'owner@example.test',
@@ -64,16 +58,11 @@ describe('worker progress route', () => {
 
   it('does not report an absent daemon for a linked game with no open tickets', async () => {
     const deps = makeDeps();
-    deps.db.insert(schema.families).values({ id: family, name: 'Family', ownerUserId: user, createdAt: at }).run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: family, userId: user, role: 'owner', capability: 'creator', joinedAt: at })
-      .run();
+    deps.config.instanceOwnerId = user;
     deps.db
       .insert(schema.games)
       .values({
         id: game,
-        familyId: family,
         ownerId: user,
         title: 'Idle',
         slug: 'idle',
@@ -88,7 +77,6 @@ describe('worker progress route', () => {
       {
         kind: 'user',
         userId: user,
-        familyId: family,
         platformRole: 'none',
         capability: 'creator',
         email: 'owner@example.test',
@@ -125,16 +113,10 @@ describe('worker progress route', () => {
 
   it('only exposes a game worker summary to an authorized creator', async () => {
     const deps = makeDeps();
-    deps.db.insert(schema.families).values({ id: family, name: 'Family', ownerUserId: user, createdAt: at }).run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: family, userId: user, role: 'owner', capability: 'creator', joinedAt: at })
-      .run();
     deps.db
       .insert(schema.games)
       .values({
         id: game,
-        familyId: family,
         ownerId: user,
         title: 'Game',
         slug: 'test-game',
@@ -160,7 +142,6 @@ describe('worker progress route', () => {
       {
         kind: 'user',
         userId: user,
-        familyId: family,
         platformRole: 'none',
         capability: 'creator',
         email: 'owner@example.test',
@@ -168,7 +149,6 @@ describe('worker progress route', () => {
       {
         kind: 'user',
         userId: outsider,
-        familyId: otherFamily,
         platformRole: 'none',
         capability: 'creator',
         email: 'other@example.test',
@@ -273,6 +253,53 @@ describe('worker progress route', () => {
     });
     expect(runningConversation.status).toBe(200);
     expect(conversation).toHaveBeenLastCalledWith({ owner: 'owner', name: 'shared' }, '12', ['test-game'], false);
+    recordReview(deps.db, {
+      gameId: game,
+      command: {
+        game_id: game,
+        job_id: null,
+        ticket: '12',
+        command_id: 'review-1',
+        decision_id: 'decision-1',
+        title: 'Forest',
+        question: 'Which?',
+        version: 1,
+        blocking: false,
+        opened_at: at,
+        options: [{ id: 'a', label: 'Option A' }],
+      },
+      optionId: 'a',
+      review: {
+        likes: ['a'],
+        dislikes: [],
+        liked_notes: [{ option_id: 'a', reason: 'Favorite' }],
+        notes: 'More contrast',
+      },
+      at,
+    });
+    const reviewedConversation = await app.request(`/api/v1/games/${game}/tickets/12/conversation`, {
+      headers: asUser(user),
+    });
+    expect((await reviewedConversation.json()).messages).toContainEqual({
+      text: 'Liked Option A: Favorite\nMore contrast',
+      actor: 'creator',
+    });
+    deps.db.delete(schema.commandReviews).where(eq(schema.commandReviews.gameId, game)).run();
+    deps.db
+      .insert(schema.appMeta)
+      .values({
+        key: 'review:preview-verdict:preview-test',
+        value: JSON.stringify({ gameId: game, ticket: '12', message: 'Preview: soften edges', at }),
+      })
+      .run();
+    const previewConversation = await app.request(`/api/v1/games/${game}/tickets/12/conversation`, {
+      headers: asUser(user),
+    });
+    expect((await previewConversation.json()).messages).toContainEqual({
+      actor: 'creator',
+      text: 'Preview: soften edges',
+    });
+    deps.db.delete(schema.appMeta).where(eq(schema.appMeta.key, 'review:preview-verdict:preview-test')).run();
     const send = (ticket: string, userId: string, id = 'message-1') =>
       app.request(`/api/v1/games/${game}/tickets/${ticket}/conversation`, {
         method: 'POST',
@@ -308,6 +335,21 @@ describe('worker progress route', () => {
     const relinked = await app.request(`/api/v1/games/${game}/tickets/12/conversation`, { headers: asUser(user) });
     expect((await relinked.json()).messages).not.toContainEqual({ text: 'Hello worker' });
     deps.db.update(schema.games).set({ githubRepo: 'shared' }).where(eq(schema.games.id, game)).run();
+    const image = await deps.blobStore.put(new Uint8Array([1, 2, 3]), 'image/png');
+    const chatKey = `ticket:${game}:owner/shared:12`;
+    insertChatRow(deps.sqlite, { id: 'm_legacy', jobId: chatKey, actor: 'creator', kind: 'text', text: 'Image' });
+    deps.sqlite
+      .prepare(
+        `INSERT INTO build_chat_attachments (id, job_id, creator_id, message_id, kind, name, mime, blob_hash, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run('a_legacy', chatKey, user, 'm_legacy', 'image', 'sky.png', 'image/png', image.hash, 3, at);
+    const withImage = await app.request(`/api/v1/games/${game}/tickets/12/conversation`, { headers: asUser(user) });
+    expect((await withImage.json()).messages).toContainEqual({
+      text: 'Image',
+      images: [
+        { name: 'sky.png', id: image.hash, url: `https://app.example.test/blobs/sha256/${image.hash.slice(7)}` },
+      ],
+    });
     state.mockResolvedValue({
       running: [],
       idle: [{ issue_identifier: '12', title: 'Forest backdrop', runtime_seconds: 10, state: 'agent:ci-wait' }],
@@ -361,7 +403,6 @@ describe('worker progress route', () => {
         id: 'j_stale',
         gameId: game,
         branchId: 'main',
-        familyId: family,
         creatorId: user,
         kind: 'new_game',
         complexity: 1,

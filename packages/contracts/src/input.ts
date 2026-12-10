@@ -26,6 +26,8 @@ export const actionFrameSchema = z.looseObject({
     .max(MAX_PLAYERS - 1),
   tick: z.number().int().min(0),
   source: z.enum(['keyboard', 'pointer', 'touch', 'gamepad', 'network']),
+  /** Release pending input when the host changes or hides a control set. */
+  cancelPending: z.boolean().optional(),
   actions: z
     .record(z.string().min(1).max(32), actionValueSchema)
     .refine((actions) => Object.keys(actions).length <= MAX_ACTIONS_PER_FRAME, {
@@ -48,15 +50,16 @@ export const rigInputMappingSchema = z.looseObject({
 export type RigInputMapping = z.infer<typeof rigInputMappingSchema>;
 
 /**
- * Which host touch controls a screen needs: `gameplay` (all, the default), `menu` (the first stick, A and B, what
- * `@gm/sdk/menu` reads) or `none` (title art, cutscenes, dialogue the game drives itself).
+ * Named host control set for the current screen or context. `none` hides controls and `gameplay` is the default.
  */
-export const controlsLayoutSchema = z.enum(['none', 'menu', 'gameplay']);
+export const controlsLayoutSchema = z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/u);
 export type ControlsLayout = z.infer<typeof controlsLayoutSchema>;
 
 /** The shared icons the host touch overlay draws on its buttons; a manifest maps button actions to them. */
 export const touchIconSchema = z.enum([
   'attack',
+  'talk',
+  'run',
   'heavy-attack',
   'block',
   'roll',
@@ -79,6 +82,42 @@ export const touchIconSchema = z.enum([
   'action',
 ]);
 export type TouchIcon = z.infer<typeof touchIconSchema>;
+
+/** A named set describes the controls the host presents on one game screen or context. */
+export const controlSetSchema = z.strictObject({
+  layout: z.enum(['stick', 'two-stick', 'dpad', 'tap']),
+  stick: z.string().min(1).max(32).optional(),
+  secondStick: z.string().min(1).max(32).optional(),
+  /** `floating` (the default) re-centres the first stick under the thumb anywhere in its zone; `fixed` keeps it put. */
+  stickMode: z.enum(['floating', 'fixed']).optional(),
+  /** The floating stick's zone, as fractions of the screen from its lower corner; defaults to half by half. */
+  stickZone: z.strictObject({ width: z.number().min(0.2).max(0.5), height: z.number().min(0.2).max(1) }).optional(),
+  /** `floating` re-centres the second stick under the thumb anywhere in its zone (lower right); `fixed` (the default) keeps it put. */
+  secondStickMode: z.enum(['floating', 'fixed']).optional(),
+  /** The floating second stick's zone, as fractions of the screen from its lower corner; defaults to half by half. */
+  secondStickZone: z
+    .strictObject({ width: z.number().min(0.2).max(0.5), height: z.number().min(0.2).max(1) })
+    .optional(),
+  /** A button action a quick tap on the floating second stick fires (little travel, short press); a drag still aims. */
+  secondStickTap: z.string().min(1).max(32).optional(),
+  buttons: z
+    .array(
+      z.strictObject({
+        action: z.string().min(1).max(32),
+        icon: touchIconSchema,
+        label: z.string().min(1).max(80),
+        behavior: z.enum(['tap', 'hold']),
+        /** The screen edge for this button in a `tap` set; sided buttons line up at their edge in display order. */
+        side: z.enum(['left', 'right']).optional(),
+        /** `bottom-center` pins the button at the bottom middle of the screen instead of the button cluster. */
+        position: z.enum(['bottom-center']).optional(),
+        /** A stick action a drag from this button steers while it is held (turn while blocking). */
+        dragStick: z.string().min(1).max(32).optional(),
+      }),
+    )
+    .max(5),
+});
+export type ControlSet = z.infer<typeof controlSetSchema>;
 
 /** One instance per local player; implemented by OGM-025. */
 export interface CameraRig {

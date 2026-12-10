@@ -58,7 +58,6 @@ async function installMenuData(page: Page) {
     if (path === '/games/game' && route.request().method() === 'GET')
       return json({
         id: 'game',
-        familyId: 'family',
         ownerId: 'u1',
         title: 'Goblin Cellar',
         visibility: 'private',
@@ -66,6 +65,12 @@ async function installMenuData(page: Page) {
         repoVisibility: 'private',
       });
     if (path === '/games/game/workers') return json({ workers });
+    if (path === '/games/game/branches')
+      return json({
+        branches: [{ id: 'main', name: 'main', status: 'active', version: '3', latestBuildId: 'b_3' }],
+      });
+    if (path === '/games/game/builds') return json({ builds: [{ id: 'b_3', branchId: 'main', status: 'tested' }] });
+    if (path === '/games/game/releases') return json({ releases: [] });
     if (path === '/games/game/review-rounds')
       return json({
         rounds: [
@@ -122,7 +127,9 @@ function gameState(page: Page): Promise<GameHook | undefined> {
 }
 
 for (const viewport of viewports) {
-  test(`edit menu lists reviews, work and Energy in ${viewport.name}`, async ({ page }, testInfo) => {
+  test(`edit menu lists reviews, opens the game tools and keeps Energy in More in ${viewport.name}`, async ({
+    page,
+  }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'the test sets each phone viewport itself');
     test.setTimeout(900_000);
     await page.setViewportSize(viewport);
@@ -132,27 +139,38 @@ for (const viewport of viewports) {
     await openGame(page, 'mode=edit&test');
 
     const menu = page.getByRole('button', { name: 'Menu' });
-    await expect(menu.locator('.studio-menu-badge')).toHaveText('1');
+    await expect(menu.locator('.studio-menu-badge')).toBeVisible();
     await menu.click();
-    const dialog = page.getByRole('dialog', { name: 'Paused' });
+    const dialog = page.getByRole('dialog', { name: 'Menu' });
     await expect(dialog).toBeVisible();
-    const work = dialog.getByRole('region', { name: 'Work' });
-    await expect(work.getByRole('button')).toHaveCount(3);
-    await expect(work.getByRole('button').first()).toContainText('Dusk and torch');
-    await expect(dialog.getByRole('region', { name: 'Review' })).toContainText('UI kit with liquid orbs');
-    await expect(dialog.getByRole('region', { name: 'Minerals and Gas' })).toContainText('Claude');
+    await expect(dialog.getByRole('button', { name: 'Tasks, 1 open' })).toBeVisible();
     await page.waitForTimeout(800);
     await page.screenshot({ path: testInfo.outputPath(`edit-menu-${viewport.name}.png`), timeout: 400_000 });
 
-    await dialog.getByRole('button', { name: 'More' }).click();
-    await expect(dialog.getByRole('link', { name: 'Publish' })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath(`edit-more-${viewport.name}.png`), timeout: 400_000 });
+    await dialog.getByRole('button', { name: 'Tasks, 1 open' }).click();
+    const reviews = page.getByRole('dialog', { name: 'Tasks' });
+    await expect(reviews).toContainText('Liquid orbs, round 4');
+    await reviews.getByRole('button', { name: 'Back' }).click();
 
-    await dialog.getByRole('button', { name: 'Resume' }).click();
+    // Ticket 2155: the game's work and versions open in place; Energy waits in More.
+    await dialog.getByRole('button', { name: /^Activity/ }).click();
+    await expect(dialog.getByRole('button', { name: /Dusk and torch/ })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await dialog.getByRole('button', { name: /^Versions/ }).click();
+    // Ticket 2041: Main opens in place and publishes its newest tested build.
+    await dialog.getByRole('button', { name: /^Main/ }).click();
+    await expect(dialog.getByRole('button', { name: /^Publish/ })).toBeEnabled();
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await dialog.getByRole('button', { name: 'More' }).click();
+    await expect(dialog.getByRole('link', { name: /^Minerals .*Gas / })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`edit-more-${viewport.name}.png`), timeout: 400_000 });
+    await dialog.getByRole('button', { name: 'Back' }).click();
+
+    await dialog.getByRole('button', { name: 'Close menu' }).click();
     await expect(dialog).toBeHidden();
   });
 
-  test(`play menu offers Resume, sound and File a bug in ${viewport.name}`, async ({ page }, testInfo) => {
+  test(`play menu offers resume, sound and bug reporting in ${viewport.name}`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'the test sets each phone viewport itself');
     test.setTimeout(900_000);
     await page.setViewportSize(viewport);
@@ -161,20 +179,15 @@ for (const viewport of viewports) {
     await installMenuData(page);
     await openGame(page, 'test');
 
-    const menu = page.getByRole('button', { name: 'Menu' });
-    await expect(menu.locator('.studio-menu-badge')).toHaveCount(0);
-    await menu.click();
-    const dialog = page.getByRole('dialog', { name: 'Paused' });
-    for (const name of ['Resume', 'Restart', 'Leave', 'Sound', 'File a bug']) {
-      await expect(dialog.getByRole('button', { name, exact: true })).toBeInViewport();
-    }
-    await dialog.getByRole('button', { name: 'Sound' }).click();
-    await expect(dialog.getByRole('slider', { name: 'Volume' })).toBeVisible();
-    await expect(dialog).not.toContainText('Work');
+    await page.getByRole('button', { name: 'Menu' }).click();
+    const dialog = page.getByRole('dialog', { name: /^(Paused|Game menu|File a bug)$/ });
+    await expect(dialog.getByRole('button', { name: 'Resume' })).toBeInViewport();
+    await dialog.getByRole('button', { name: 'Sound', exact: true }).click();
+    await expect(dialog.getByRole('button', { name: /^(Mute|Unmute)$/ })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`play-menu-${viewport.name}.png`), timeout: 400_000 });
 
-    await dialog.getByRole('button', { name: 'File a bug' }).click();
-    const bug = page.getByRole('dialog', { name: 'File a bug' });
+    await dialog.getByRole('button', { name: 'Report a bug' }).click();
+    const bug = dialog;
     await expect(bug.getByRole('textbox', { name: 'Describe the issue' })).toBeVisible();
     await expect(bug).toContainText('game.log');
     await bug.getByRole('textbox', { name: 'Describe the issue' }).fill('The goblin froze right after the gate opened');

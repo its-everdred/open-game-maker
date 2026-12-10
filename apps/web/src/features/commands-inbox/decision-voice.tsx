@@ -5,6 +5,8 @@ import { VoiceClient, type VoiceClientOptions } from '@ogm/voice-client';
 
 import { Icon } from '../../components/Icon';
 import { probeVoice, type VoiceAvailability } from '../build-chat/voice';
+import { beginLiveVoice } from '../voice-preferences/live';
+import { loadVoicePreferences } from '../voice-preferences/settings';
 
 // Two-way voice from inside a decision (#597). The voice target names the decision, so the agent is briefed on its
 // question, options and cards first. A clear spoken choice is answered by the agent through the same route a click
@@ -36,6 +38,7 @@ export function useDecisionVoice({
   probe = probeVoice,
   createVoiceClient = (options) => new VoiceClient(options),
 }: DecisionVoiceProps) {
+  const releaseLiveRef = useRef<(() => void) | undefined>(undefined);
   const [client, setClient] = useState<VoiceClient>();
   const [starting, setStarting] = useState(false);
   const [notice, setNotice] = useState('');
@@ -74,6 +77,8 @@ export function useDecisionVoice({
     return () => {
       mounted.current = false;
       clientRef.current?.end();
+      releaseLiveRef.current?.();
+      releaseLiveRef.current = undefined;
       clientRef.current = undefined;
     };
   }, []);
@@ -81,6 +86,8 @@ export function useDecisionVoice({
   const stop = (ending: VoiceClient) => {
     if (clientRef.current !== ending) return;
     clientRef.current = undefined;
+    releaseLiveRef.current?.();
+    releaseLiveRef.current = undefined;
     setClient(undefined);
     callbacks.current.onSpeaking(false);
     callbacks.current.onLive(false);
@@ -99,6 +106,7 @@ export function useDecisionVoice({
       }
       const created = createVoiceClient({ url: voice.url, token: voice.token, target });
       clientRef.current = created;
+      releaseLiveRef.current = beginLiveVoice();
       const speech = speakingClock((speaking) => callbacks.current.onSpeaking(speaking));
       created.on('agent_audio', (frame) => speech.heard(frame.format, frame.data_b64));
       created.on('interrupted', () => speech.stop());
@@ -133,7 +141,7 @@ export function useDecisionVoice({
 
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (!autoStart || !available || autoStarted.current) return;
+    if (!autoStart || !available || autoStarted.current || loadVoicePreferences().talkLive === false) return;
     autoStarted.current = true;
     void start();
   });

@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import type { AiurComposer as ComposerElement } from '@aiur/conversation';
+import type { VoiceTarget } from '@ogm/contracts';
 import { useQuery } from '@tanstack/react-query';
 import type { CommandAdvance, CommandOption, FidelityPhase } from '@ogm/contracts';
 import { commandPath, commandSource, ticketStatePath, type ReviewCommand } from './review-command';
-import { api } from '../../lib/api/client';
+import { api, ApiError } from '../../lib/api/client';
 import { queryClient } from '../../app/query';
 import { creatorCommandsQueryKey, gameCommandsQueryKey } from '../commands-inbox/commands';
 import { letterOf, mediaKindOf, withoutLinks } from '../commands-inbox/review';
@@ -12,6 +14,7 @@ import { ReReviewCheckbox } from './ReReviewCheckbox';
 import { MediaMeta } from './MediaMeta';
 import { ReviewMatrix } from './ReviewMatrix';
 import { TicketScenes } from './TicketScenes';
+import { AiurComposer } from '../build-chat/AiurComposer';
 import './command-review-card.css';
 
 type Option = CommandOption;
@@ -70,6 +73,7 @@ export function CommandReviewCard({
   ticketState,
   onSendingChange,
   readOnly = false,
+  creatorId,
 }: {
   command: ReviewCommand;
   onAnswered(review: {
@@ -81,15 +85,26 @@ export function CommandReviewCard({
   ticketState?: string;
   onSendingChange?(sending: boolean): void;
   readOnly?: boolean;
+  creatorId?: string;
 }) {
   const [note, setNote] = useState('');
+  const draftRef = useRef<ComposerElement | null>(null);
+  const [dictationSession] = useState(() => crypto.randomUUID());
+  const dictationGame = 'source' in command ? 'core' : command.game_id;
+  const dictationTarget = useMemo<VoiceTarget | undefined>(
+    () =>
+      creatorId && dictationGame
+        ? { kind: 'edit', game_id: dictationGame, creator_id: creatorId, session_id: dictationSession }
+        : undefined,
+    [creatorId, dictationGame, dictationSession],
+  );
   const [reReview, setReReview] = useState(false);
   const [votes, setVotes] = useState<Record<string, 'like' | 'dislike'>>({});
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [selectedOption, setSelectedOption] = useState(command.options[0]?.id ?? '');
   const [sending, setSending] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string>();
   const [advanceFailed, setAdvanceFailed] = useState(false);
   const [zoom, setZoom] = useState<{ url: string; label: string }>();
   const [picking, setPicking] = useState<{ id: string; label: string; version: number }>();
@@ -102,7 +117,7 @@ export function CommandReviewCard({
     setVotes({});
     setReasons({});
     setPicking(undefined);
-    setError(false);
+    setError(undefined);
   }, [command.version]);
   const selected = command.options.find((option) => option.id === selectedOption) ?? command.options[0];
   useEffect(() => {
@@ -128,14 +143,16 @@ export function CommandReviewCard({
       reReview?: boolean;
     },
     advance?: CommandAdvance,
+    throwOnError = false,
   ) => {
     setSending(true);
-    setError(false);
+    setError(undefined);
     try {
       const result = await api<{ advanced?: boolean }>(
         commandPath(command, `/${encodeURIComponent(command.decision_id)}/answer`),
         {
           method: 'POST',
+          reauthenticate: true,
           json: {
             option_id: optionId,
             version: command.version,
@@ -153,8 +170,31 @@ export function CommandReviewCard({
       setSaved(true);
       setPicking(undefined);
       onAnswered(advance ? { ...review, advance } : review);
-    } catch {
-      setError(true);
+    } catch (error) {
+      const body = error instanceof ApiError ? error.body : null;
+      const held =
+        body &&
+        typeof body === 'object' &&
+        'error' in body &&
+        (body.error === 'review_ticket_held' ||
+          (body.error &&
+            typeof body.error === 'object' &&
+            'code' in body.error &&
+            body.error.code === 'review_ticket_held'));
+      const ledgerPending =
+        body && typeof body === 'object' && 'error' in body && body.error === 'review_ledger_pending';
+      if (ledgerPending) {
+        setSaved(true);
+        setPicking(undefined);
+      }
+      setError(
+        held
+          ? 'This ticket is on hold. Its review can advance after the hold is lifted.'
+          : ledgerPending
+            ? 'Answer saved. The review is still being recorded; you do not need to send it again.'
+            : 'That answer did not send. Try again.',
+      );
+      if (throwOnError) throw error;
     } finally {
       setSending(false);
     }
@@ -420,7 +460,7 @@ export function CommandReviewCard({
                         type="button"
                         disabled={sending || saved}
                         onClick={() => {
-                          setError(false);
+                          setError(undefined);
                           setPicking({
                             id: option.id,
                             label: `Pick ${letterOf(command.options, option.id)}: ${withoutLinks(option.label)}`,
@@ -480,8 +520,8 @@ export function CommandReviewCard({
           {('source' in command ? coreState.data?.state : ticketState) ?? 'updating'}
         </p>
       )}
-      {error && <p role="alert">That answer did not send. Try again.</p>}
-      {advanceFailed && <p role="alert">Answer sent, but the ticket did not move to the next phase.</p>}
+      {error && <p role="alert">{error}</p>}
+      {advanceFailed && <p role="alert">Answer saved. The phase advance is pending and will retry automatically.</p>}
       {!readOnly && picking && picking.version === command.version && (
         <div onKeyDown={(event) => event.stopPropagation()}>
           <Dialog
@@ -493,30 +533,44 @@ export function CommandReviewCard({
             }}
           >
             <div className="review-note-field">
-              <label>
-                Note (optional)
-                <textarea
-                  value={note}
-                  disabled={sending}
-                  maxLength={2000}
-                  onChange={(event) => setNote(event.target.value)}
-                />
-              </label>
+              <AiurComposer
+                jobId={command.ticket ?? command.decision_id}
+                dictationTarget={dictationTarget}
+                draftRef={draftRef}
+                draftOnly
+                placeholder="Note (optional)"
+                initialDraft={note}
+                postText={async (_job, text) => {
+                  if (text.length > 2000) throw new Error('Note is too long');
+                  await send(
+                    picking.id,
+                    { likes: [picking.id], dislikes: [], notes: text.trim(), reReview },
+                    undefined,
+                    true,
+                  );
+                }}
+              />
               <ReReviewCheckbox checked={reReview} disabled={sending} onChange={setReReview} />
             </div>
-            {error && <p role="alert">That answer did not send. Try again.</p>}
+            {error && <p role="alert">{error}</p>}
             <div className="review-deck-reason-actions">
               <button
                 type="button"
                 disabled={sending}
                 onClick={() => {
-                  if (picking.version === command.version)
+                  if (picking.version !== command.version) return;
+                  const draft = draftRef.current;
+                  const input = draft?.shadowRoot?.querySelector('textarea');
+                  if (input?.readOnly && !draft?.hasAttribute('data-recording')) return;
+                  if (draft && (draft.value.trim() || draft.hasAttribute('data-recording'))) {
+                    void draft.send();
+                  } else {
                     void send(picking.id, {
                       likes: [picking.id],
                       dislikes: [],
-                      ...(note.trim() ? { notes: note.trim() } : {}),
                       reReview,
                     });
+                  }
                 }}
               >
                 Send choice

@@ -21,13 +21,9 @@ function plan(twoTickets = false) {
 }
 
 function seed(db: Db, twoTickets = false, kind: 'feature' | 'scope' = 'feature') {
-  db.insert(schema.families)
-    .values({ id: 'f_1', name: 'Family', ownerUserId: 'u_1', createdAt: NOW.toISOString() })
-    .run();
   db.insert(schema.games)
     .values({
       id: 'g_1',
-      familyId: 'f_1',
       ownerId: 'u_1',
       title: 'Game',
       // The game's slug keys its daemon and prefixes its lifecycle labels.
@@ -45,7 +41,6 @@ function seed(db: Db, twoTickets = false, kind: 'feature' | 'scope' = 'feature')
       id: 'j_1',
       gameId: 'g_1',
       branchId: 'main',
-      familyId: 'f_1',
       creatorId: 'u_1',
       kind,
       complexity: kind === 'scope' ? 1 : 3,
@@ -105,7 +100,7 @@ function harness(twoTickets = false, kind: 'feature' | 'scope' = 'feature', prot
   const calls: string[] = [];
   let issueNumber = 0;
   const issues: IssuesClient = {
-    hasPrototypeSkill: vi.fn().mockResolvedValue(true),
+    hasDesignLoopSkill: vi.fn().mockResolvedValue(true),
     ensureLabel: vi.fn(async (_repo, name) => {
       calls.push(`ensure:${name}`);
     }),
@@ -162,7 +157,7 @@ function harness(twoTickets = false, kind: 'feature' | 'scope' = 'feature', prot
     fleet,
     issues,
     aiurForGame,
-    shippedSkills: ['gm-core', 'gm-verify', ...(prototypeShipped ? ['gm-prototype'] : [])],
+    shippedSkills: ['gm-core', 'gm-verify', ...(prototypeShipped ? ['gm-design-loop'] : [])],
     coreRepo: 'example/core',
     failJob,
     now: () => NOW,
@@ -266,9 +261,9 @@ describe('fileJob', () => {
     expect(input.issues.create).not.toHaveBeenCalled();
     close(input);
   });
-  it('waits for the target game core to include gm-prototype before filing', async () => {
+  it('waits for the target game core to include gm-design-loop before filing', async () => {
     const input = harness();
-    vi.mocked(input.issues.hasPrototypeSkill).mockResolvedValue(false);
+    vi.mocked(input.issues.hasDesignLoopSkill).mockResolvedValue(false);
     expect(await input.intake.fileJob('j_1')).toEqual({ deferred: 'github' });
     expect(input.issues.create).not.toHaveBeenCalled();
     expect(input.fleet.ensureDaemon).not.toHaveBeenCalled();

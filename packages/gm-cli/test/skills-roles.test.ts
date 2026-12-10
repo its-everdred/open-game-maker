@@ -84,6 +84,39 @@ describe('gm plan check', () => {
     expect(result.err.join('\n')).toContain('game blobs has no valid docs/blobs/decisions.json');
   });
 
+  it('knows a decision recorded only in the root file without demanding every root entry be listed (#2194)', async () => {
+    const base = tempDir('gm-plan-merged-');
+    execFileSync('git', ['init', '-q'], { cwd: base });
+    mkdirSync(join(base, 'docs', 'blobs'), { recursive: true });
+    mkdirSync(join(base, 'games', 'blobs', 'docs'), { recursive: true });
+    const entry = (id: string) => ({
+      id,
+      area: 'look',
+      question: `${id}?`,
+      why: 'Sets the board.',
+      options: [{ label: 'Approve', media: 'review/board.png' }],
+      recommendation: 'Approve',
+      sources: ['#2194'],
+      ticket: null,
+      status: 'answered',
+      answer: 'Approve',
+      answered_at: '2026-12-06',
+    });
+    writeFileSync(join(base, 'games', 'blobs', 'docs', 'decisions.json'), '[]');
+    writeFileSync(
+      join(base, 'docs', 'blobs', 'decisions.json'),
+      JSON.stringify([entry('look-versus-design'), entry('look-old')]),
+    );
+    writeFileSync(
+      join(base, 'issues.json'),
+      JSON.stringify([
+        { number: 20, body: '## Creator decisions\n- look-versus-design\n', labels: ['game:blobs', 'role:qa'] },
+      ]),
+    );
+    const result = await gm(['plan', 'check', '--tickets', 'issues.json', '--game', 'blobs', '--json'], { cwd: base });
+    expect(JSON.parse(result.out[0]!).inventoryProblems).toEqual([]);
+  });
+
   it('rejects malformed inventories and incomplete decision links in game tickets', async () => {
     const base = tempDir('gm-plan-inventory-');
     execFileSync('git', ['init', '-q'], { cwd: base });
@@ -246,16 +279,24 @@ describe('gm skills config', () => {
     expect(result.out.slice(0, 7)).toEqual([
       'agent:',
       '  skills:',
-      '    preload_max_bytes: 49152',
+      '    preload_max_bytes: 98304',
       '    by_label:',
-      '      "game:blobs": [gm-core, gm-set-kaykit]',
-      '      "game:sketch": [gm-core]',
+      '      "game:blobs": [gm-core, gm-design-review, gm-set-kaykit]',
+      '      "game:sketch": [gm-core, gm-design-review]',
       '      "role:visual": [gm-core, gm-verify, gm-ui-hud, gm-image-mock, gm-dream-loop]',
     ]);
     expect(result.out).toContain(
       '      "role:assets": [gm-core, gm-verify, gm-asset-variants, gm-pack-adapter, gm-asset-showcase, gm-dream-loop]',
     );
-    expect(result.out).toContain('      "role:gameplay": [gm-core, gm-input, gm-verify, gm-qa, gm-map-inspiration]');
+    expect(result.out).toContain(
+      '      "role:gameplay": [gm-core, gm-input, gm-verify, gm-qa, gm-map-inspiration, gm-game-feel, gm-playtest]',
+    );
+    expect(result.out).toContain(
+      '      "role:setting": [gm-core, gm-map-inspiration, gm-level-design, gm-assets, gm-design-loop, gm-verify]',
+    );
+    expect(result.out).toContain(
+      '      "role:combat": [gm-core, gm-combat, gm-game-feel, gm-input, gm-editor-tuning, gm-verify, gm-qa]',
+    );
   });
 });
 
@@ -287,10 +328,18 @@ describe('gm skills search and show', () => {
   it('prints a skill with the role labels that inline it', async () => {
     const result = await gm(['skills', 'show', 'gm-qa'], {});
     expect(result.code).toBe(0);
-    expect(result.out[0]).toBe('mandatory for: role:gameplay, role:qa, role:multiplayer');
+    expect(result.out[0]).toBe(
+      'mandatory for: role:gameplay, role:combat, role:progression, role:qa, role:multiplayer',
+    );
     expect(result.out[1]).toMatch(/^---\nname: gm-qa\n/);
     const json = JSON.parse((await gm(['skills', 'show', 'gm-qa', '--json'], {})).out[0]!);
-    expect(json.mandatoryFor).toEqual(['role:gameplay', 'role:qa', 'role:multiplayer']);
+    expect(json.mandatoryFor).toEqual([
+      'role:gameplay',
+      'role:combat',
+      'role:progression',
+      'role:qa',
+      'role:multiplayer',
+    ]);
   });
 
   it('searches a game repo’s installed skills instead of the platform pack', async () => {

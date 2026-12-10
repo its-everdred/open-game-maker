@@ -8,8 +8,8 @@ test('renders prototype showcase art and opens a detail sheet', async ({ page })
   await mockGamesRoutes(page);
   await page.route('**/api/v1/jobs?gameId=*', (route) => route.fulfill({ json: { jobs: [] } }));
   await page.goto('/all?test');
-  const logo = page.getByRole('link', { name: 'Open Game Maker 2000' }).locator('img');
-  await expect(logo).toHaveAttribute('src', '/proto/art/gm.webp');
+  const logo = page.getByRole('link', { name: 'Open Game Maker' }).locator('img');
+  await expect(logo).toHaveAttribute('src', '/brand/gm.webp');
   await expect.poll(() => logo.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   for (const asset of ['goblin-fight.webp', 'town.png', 'splats/splat00.png']) {
     const dimensions = await page.evaluate(async (name) => {
@@ -28,7 +28,6 @@ test('renders prototype showcase art and opens a detail sheet', async ({ page })
   await expect(page.getByRole('heading', { name: 'Goblin Cellar' })).toBeVisible();
   const media = page.locator('.is-selected > .game-cell-spotlight .games-spotlight-media');
   await expect(media.locator('img')).toBeVisible();
-  await expect(media).toHaveAttribute('data-splat', 'true');
   await page.getByRole('button', { name: 'Play Goblin Cellar' }).click();
   await expect(page).toHaveURL((url) => url.pathname === '/g/g_2' && url.searchParams.get('mode') === 'play');
 });

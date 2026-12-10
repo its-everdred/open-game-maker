@@ -6,6 +6,7 @@ import { createReviewSync } from '../../src/review-rounds/runner.js';
 import { createQaAiurClient, withQaAiur } from '../../src/qa/aiur.js';
 import { readQaState } from '../../src/qa/state.js';
 import { authContextFor } from '../../src/auth/routes.js';
+import { signIn } from '../auth-helpers.js';
 import { INTERNAL_TOKEN, makeApp, makeDeps } from '../helpers.js';
 
 const QA_EMAIL = 'qa@example.test';
@@ -47,7 +48,31 @@ async function session(internal: Awaited<ReturnType<typeof qaApp>>['internal'], 
   return { response, body: (await response.json()) as QaSession };
 }
 
+// Exercise owner-only routes using a real sign-in and an isolated instance owner.
+async function authorizeCreatorFixture(
+  app: Awaited<ReturnType<typeof qaApp>>['app'],
+  deps: Awaited<ReturnType<typeof qaApp>>['deps'],
+  body: QaSession,
+) {
+  const fresh = await signIn(
+    app,
+    () => deps.sqlite.prepare('SELECT text FROM mail_outbox ORDER BY created_at').all() as { text: string }[],
+    QA_EMAIL,
+  );
+  const separator = fresh.session.indexOf('=');
+  body.cookie = { name: fresh.session.slice(0, separator), value: fresh.session.slice(separator + 1) };
+  deps.config.instanceOwnerId = body.userId;
+}
+
 describe('QA creator account (#859)', () => {
+  it('refuses on-demand worker starts at the QA boundary', async () => {
+    const deps = makeDeps();
+    const qa = createQaAiurClient(deps.db, () => deps.blobStore);
+    await expect(
+      qa.startAgentConversation({ text: 'test', owner: 'qa', client_request_id: 'qa-start' }),
+    ).rejects.toMatchObject({ status: 501, code: 'qa_unsupported' });
+  });
+
   it('is reachable only with the internal token', async () => {
     const { app } = await qaApp();
     const response = await app.request('/internal/qa/session', {
@@ -56,6 +81,34 @@ describe('QA creator account (#859)', () => {
       body: JSON.stringify({ email: QA_EMAIL }),
     });
     expect(response.status).toBe(401);
+  });
+
+  it('provisions without minting an internal session and requires the internal credential', async () => {
+    const { app, deps, internal } = await qaApp();
+    const body = JSON.stringify({ email: QA_EMAIL, provisionOnly: true });
+    const denied = await app.request('/internal/qa/session', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+    });
+    expect(denied.status).toBe(401);
+    const response = await internal('/internal/qa/session', { method: 'POST', body });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      userId: expect.any(String),
+      email: QA_EMAIL,
+      gameId: expect.any(String),
+      cookieName: expect.any(String),
+    });
+    expect(deps.db.select().from(schema.session).all()).toEqual([]);
+    const fresh = await signIn(
+      app,
+      () => deps.sqlite.prepare('SELECT text FROM mail_outbox ORDER BY created_at').all() as { text: string }[],
+      QA_EMAIL,
+    );
+    const headers = { cookie: fresh.session };
+    expect((await app.request('/api/v1/jobs?state=active', { headers })).status).toBe(200);
+    expect((await app.request('/api/v1/me/commands', { headers })).status).toBe(403);
   });
 
   // The fixture routes write and delete rows in the prod database; a user session or no credential never reaches them.
@@ -75,7 +128,7 @@ describe('QA creator account (#859)', () => {
     expect(response.status).toBe(401);
   });
 
-  it('signs in a dedicated maker who owns one private game in a family of its own', async () => {
+  it('signs in a dedicated maker who owns one private game', async () => {
     const { app, deps, internal } = await qaApp();
     const { response, body } = await session(internal);
     expect(response.status).toBe(200);
@@ -83,20 +136,20 @@ describe('QA creator account (#859)', () => {
 
     const me = await app.request('/api/v1/me', { headers: { cookie: `${body.cookie.name}=${body.cookie.value}` } });
     expect(me.status).toBe(200);
-    const who = (await me.json()) as { user: { email: string }; family: { id: string; name: string } };
+    const who = (await me.json()) as { user: { email: string } };
     expect(who.user.email).toBe(QA_EMAIL);
+    // No families (core#2272): the QA account makes no family or membership.
+    expect(deps.db.select().from(schema.families).all()).toEqual([]);
+    expect(deps.db.select().from(schema.familyMembers).all()).toEqual([]);
 
     const game = deps.db.select().from(schema.games).all();
     expect(game).toEqual([
       expect.objectContaining({
         id: body.gameId,
         ownerId: body.userId,
-        familyId: who.family.id,
         visibility: 'private',
       }),
     ]);
-    const members = deps.db.select().from(schema.familyMembers).all();
-    expect(members).toEqual([expect.objectContaining({ familyId: who.family.id, userId: body.userId })]);
 
     // Running it again keeps the account and its game and mints a fresh session.
     const again = await session(internal);
@@ -144,14 +197,13 @@ describe('QA account setup that fails midway', () => {
     expect((await session(internal)).response.status).toBe(200);
   });
 
-  it('removes a user and family it already made', async () => {
+  it('removes a user it already made', async () => {
     const { deps, internal } = await qaApp();
     deps.sqlite.exec(
       "CREATE TRIGGER qa_game_fails BEFORE INSERT ON games BEGIN SELECT RAISE(ABORT, 'game store down'); END",
     );
     expect((await session(internal)).response.status).toBe(500);
     expect(qaRows(deps)).toEqual({ allowed: 0, users: 0 });
-    expect(deps.db.select().from(schema.families).all()).toEqual([]);
     deps.sqlite.exec('DROP TRIGGER qa_game_fails');
     expect((await session(internal)).response.status).toBe(200);
   });
@@ -159,8 +211,13 @@ describe('QA account setup that fails midway', () => {
 
 describe('QA review fixtures (#859)', () => {
   it("carry the creator's round and Command verdicts through the real routes to the QA aiur boundary", async () => {
-    const { app, internal, sync } = await qaApp();
+    const { app, deps, internal, sync } = await qaApp();
     const { body } = await session(internal);
+    expect(
+      (await app.request('/api/v1/me/commands', { headers: { cookie: `${body.cookie.name}=${body.cookie.value}` } }))
+        .status,
+    ).toBe(403);
+    await authorizeCreatorFixture(app, deps, body);
     const cookie = { cookie: `${body.cookie.name}=${body.cookie.value}` };
     const json = { ...cookie, 'content-type': 'application/json' };
 
@@ -221,7 +278,7 @@ describe('QA review fixtures (#859)', () => {
       expect.objectContaining({ kind: 'answer', decisionId, option: 'b' }),
       expect.objectContaining({
         kind: 'rework',
-        key: `review-round:${roundId}`,
+        key: expect.stringMatching(/^review-round:[a-f0-9]{64}$/u),
         reason: expect.stringContaining('QA note'),
       }),
     ]);
@@ -236,8 +293,9 @@ describe('QA review fixtures (#859)', () => {
   });
 
   it('clears every run, so a run that died midway leaves nothing ahead of the next', async () => {
-    const { app, internal } = await qaApp();
+    const { app, deps, internal } = await qaApp();
     const { body } = await session(internal);
+    await authorizeCreatorFixture(app, deps, body);
     const cookie = { cookie: `${body.cookie.name}=${body.cookie.value}` };
     for (const run of ['run-1', 'run-2'])
       await internal('/internal/qa/review-fixtures', { method: 'POST', body: JSON.stringify({ run, media: MEDIA }) });
@@ -252,8 +310,9 @@ describe('QA review fixtures (#859)', () => {
   });
 
   it("keeps the deck's worker and ticket reads empty, not failed, for the repository-less QA game", async () => {
-    const { app, internal } = await qaApp();
+    const { app, deps, internal } = await qaApp();
     const { body } = await session(internal);
+    await authorizeCreatorFixture(app, deps, body);
     const cookie = { cookie: `${body.cookie.name}=${body.cookie.value}` };
     const workers = await app.request(`/api/v1/games/${body.gameId}/workers`, { headers: cookie });
     expect(workers.status).toBe(200);
@@ -287,6 +346,7 @@ describe('QA Energy budget probe', () => {
   it('exercises real admission routes, fences side effects and restores the QA budget', async () => {
     const { app, deps, internal } = await qaApp();
     const { body: qa } = await session(internal);
+    await authorizeCreatorFixture(app, deps, qa);
     const assistantCreate = vi.fn().mockResolvedValue({ repo: 'qa/test', ticket: '1' });
     deps.registry.draftScopeAssistant = { create: assistantCreate, close: vi.fn(), transcript: vi.fn() };
     deps.db.insert(schema.weeklyJobBudgets).values({ email: QA_EMAIL, newGames: 3, edits: 4 }).run();

@@ -1,6 +1,6 @@
 import type { ActionFrame, ActionValue } from '@ogm/contracts/input';
 
-import { onMenuFrame, type ActionKinds } from './host-frames.js';
+import { onMenuFrame, setBackScreen, type ActionKinds, type MenuBindings } from './host-frames.js';
 
 export type MenuDirection = 'up' | 'down' | 'left' | 'right';
 
@@ -9,8 +9,10 @@ export interface MenuOptions {
   root: HTMLElement;
   /** Focused first. Defaults to `[data-gm-primary]` inside the root, else the first item. */
   initial?: HTMLElement | null;
-  /** B, Escape: leave this menu. Without it, back does nothing. */
+  /** B, Escape and the host Back: leave this menu. Without it the host Back reloads the game at its root screen. */
   onBack?: () => void;
+  /** The title, main menu or a choice inside live play: no host Back, which would otherwise end the run. */
+  rootScreen?: boolean;
   getGamepads?: () => readonly (Gamepad | null)[];
 }
 
@@ -97,6 +99,7 @@ class MenuImpl implements Menu {
     stack.splice(index, 1);
     if (index === stack.length) stack.at(-1)?.show();
     if (stack.length === 0) uninstall();
+    reportBackScreen();
   }
 }
 
@@ -139,6 +142,11 @@ function directionOf(x: number, y: number): MenuDirection | null {
 }
 
 const stack: MenuImpl[] = [];
+
+function reportBackScreen(): void {
+  const options = stack.at(-1)?.options;
+  setBackScreen(options && !options.rootScreen ? options : undefined);
+}
 const edges = new Map<string, Edge>();
 let cleanup: (() => void) | undefined;
 let defaultStyle: HTMLStyleElement | undefined;
@@ -163,18 +171,18 @@ function pressed(value: ActionValue | undefined): boolean {
   return value === true || (typeof value === 'number' && value > STICK_THRESHOLD);
 }
 
-function onHostFrame(frame: ActionFrame, kinds: ActionKinds, act: boolean): void {
+function onHostFrame(frame: ActionFrame, kinds: ActionKinds, act: boolean, bindings?: MenuBindings): void {
   if (frame.source !== 'touch' && frame.source !== 'gamepad') return;
   // A focused frame reads its pads directly; the host's copy of the same press would land twice.
   if (frame.source === 'gamepad' && document.hasFocus()) act = false;
   const buttons = Object.keys(kinds).filter((action) => kinds[action] === 'button');
-  const stick = Object.keys(kinds).find((action) => kinds[action] === 'stick');
+  const stick = bindings ? bindings.stick : Object.keys(kinds).find((action) => kinds[action] === 'stick');
   const vector = stick ? frame.actions[stick] : undefined;
   apply(
     `${frame.source}:${frame.playerIndex}`,
     {
-      confirm: pressed(frame.actions[buttons[CONFIRM_BUTTON] ?? '']),
-      back: pressed(frame.actions[buttons[BACK_BUTTON] ?? '']),
+      confirm: pressed(frame.actions[(bindings ? bindings.confirm : buttons[CONFIRM_BUTTON]) ?? '']),
+      back: pressed(frame.actions[(bindings ? bindings.back : buttons[BACK_BUTTON]) ?? '']),
       direction: typeof vector === 'object' ? directionOf(vector.x, vector.y) : null,
     },
     act,
@@ -291,5 +299,6 @@ export function createMenu(options: MenuOptions): Menu {
   stack.push(menu);
   if (!cleanup) install();
   menu.active();
+  reportBackScreen();
   return menu;
 }

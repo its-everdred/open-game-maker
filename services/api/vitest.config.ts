@@ -3,6 +3,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],
+    // Outside media URLs in Command fixtures never reach the network.
+    setupFiles: ['test/setup-external-media.ts'],
     // Every `makeApp()` scans the auth context, whose setup reads these names; values are test-only.
     env: {
       OGM_APP_ORIGIN: 'https://makeopen.games',

@@ -203,12 +203,12 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
 }, testInfo) => {
   test.setTimeout(120_000);
   const api = await install(page);
-  const dialog = await openReviewDeck(page, 20_000, 'HUD font', [
+  const dialog = await openReviewDeck(page, 20_000, 'Which HUD font reads best on a phone?', [
     'Moon gate prototype',
-    'HUD font',
-    'Torch style',
-    'Clone variants',
-    'Walk cycle',
+    'Which HUD font reads best on a phone?',
+    'Which torch fits the vault?',
+    'Which clone variants keep the pack look?',
+    'Which walk loop and footstep?',
   ]);
   expect(page.viewportSize()).toEqual({ width: 390, height: 844 });
 
@@ -236,7 +236,7 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
   }
   const sent = Date.now();
   await card.getByRole('button', { name: 'Send' }).click();
-  await expect(card.getByRole('status')).toContainText('Saved · sent to agent');
+  await returnToReview(page, 'HUD font');
   // Item 9: the answer leaves the phone in Kevin's exact words (the worker-side minute is timed live in the doc).
   const font = api.answers.find(({ path }) => path === `/api/v1/games/${gameId}/commands/d_font/answer`)!;
   expect(font.at - sent).toBeLessThan(5_000);
@@ -253,11 +253,11 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
   });
 
   // Item 1: an inventory decision answered with a note alone.
-  await reopen(page, 'Torch style');
+  await reopen(page, 'Which torch fits the vault?');
   const torch = dialog.getByRole('region', { name: 'Torch style' });
   await torch.getByLabel('Note (optional)').first().fill('Neither; try a lantern');
   await torch.getByRole('button', { name: 'Send' }).click();
-  await expect(torch.getByRole('status')).toContainText('Saved');
+  await returnToReview(page, 'Torch style');
   expect(api.answers.find(({ path }) => path.endsWith('/commands/d_torch/answer'))!.body).toEqual({
     option_id: 'iron',
     version: 1,
@@ -265,10 +265,10 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
   });
 
   // Item 9: the PC core daemon's Command answers through the PC daemon, None of these.
-  await reopen(page, 'Walk cycle');
+  await reopen(page, 'Which walk loop and footstep?');
   const walk = dialog.getByRole('region', { name: 'Walk cycle' });
   await walk.getByRole('button', { name: 'None of these' }).click();
-  await expect(walk.getByRole('status')).toContainText('Ticket state: in-review');
+  await returnToReview(page, 'Walk cycle');
   const pc = api.answers.find(({ path }) => path.includes('/core/commands/d_walk/answer'))!;
   expect(pc.path).toBe('/api/v1/core/commands/d_walk/answer?daemon=pc');
   expect(pc.body.review).toEqual({
@@ -284,7 +284,7 @@ test('matrix cards: original first, pipeline in order, vote and note in place or
 }, testInfo) => {
   test.setTimeout(120_000);
   const api = await install(page);
-  const dialog = await openReviewDeck(page, 20_000, 'Clone variants');
+  const dialog = await openReviewDeck(page, 20_000, 'Which clone variants keep the pack look?');
   const card = dialog.getByRole('region', { name: 'Clone variants' });
 
   // Item 6: the original leads every row; the pipeline row reads Original | 3D | 2D pixel whatever order it arrived in.
@@ -308,7 +308,7 @@ test('matrix cards: original first, pipeline in order, vote and note in place or
     'pack original · free · gm-image-mock · route_media · 09:15',
   );
   await expect(knight.locator('.media-meta').nth(1)).toHaveText(
-    '3D model render · trellis · $0.04 · gm-image-mock · route_media · 09:15 · AI',
+    '3D model render · trellis · $0.04 · gm-image-mock · route_media · 09:15',
   );
   await capture(page, testInfo, 'parity-matrix');
 
@@ -322,7 +322,7 @@ test('matrix cards: original first, pipeline in order, vote and note in place or
   await capture(page, testInfo, 'parity-matrix-enlarged');
   await zoom.getByRole('button', { name: 'Close' }).click();
   await card.getByRole('button', { name: 'Send' }).click();
-  await expect(card.getByRole('status')).toContainText('Saved');
+  await returnToReview(page, 'Clone variants');
   const answer = api.answers.find(({ path }) => path.startsWith('/api/v1/core/commands/d_matrix/answer'))!;
   expect(answer.path).toBe('/api/v1/core/commands/d_matrix/answer');
   expect(answer.body.review).toEqual({
@@ -335,7 +335,7 @@ test('matrix cards: original first, pipeline in order, vote and note in place or
 test('clips loop muted inline and sound waits for a tap (item 3)', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await install(page);
-  const dialog = await openReviewDeck(page, 20_000, 'Walk cycle');
+  const dialog = await openReviewDeck(page, 20_000, 'Which walk loop and footstep?');
   const card = dialog.getByRole('region', { name: 'Walk cycle' });
   const video = card.locator('video');
   await expect(video).toHaveJSProperty('muted', true);
@@ -357,12 +357,12 @@ test('answered cards collapse to the title and the saved answer, and reopen to c
 }, testInfo) => {
   test.setTimeout(120_000);
   const api = await install(page);
-  const dialog = await openReviewDeck(page, 20_000, 'HUD font');
+  const dialog = await openReviewDeck(page, 20_000, 'Which HUD font reads best on a phone?');
   const card = dialog.getByRole('region', { name: 'HUD font' });
   await rate(card, 'A: Serif', '👍');
   await card.getByLabel('Note (optional)').first().fill('Serif after all');
   await card.getByRole('button', { name: 'Send' }).click();
-  await expect(card.getByRole('status')).toContainText('Saved');
+  await returnToReview(page, 'HUD font');
 
   await dialog.getByRole('button', { name: 'Next' }).click();
   const answered = dialog.getByRole('region', { name: 'Answered reviews' }).getByRole('button', { name: /^HUD font/ });
@@ -377,12 +377,12 @@ test('answered cards collapse to the title and the saved answer, and reopen to c
   await expect(dialog.getByRole('status')).toHaveText('The worker already has this answer.');
 
   // A core Command has no ledger: its row keeps the answer the deck sent, in Kevin's words.
-  await reopen(page, 'Clone variants');
+  await reopen(page, 'Which clone variants keep the pack look?');
   const matrix = dialog.getByRole('region', { name: 'Clone variants' });
   await matrix.getByRole('button', { name: 'Dislike Short tower', exact: true }).click();
   await matrix.getByLabel('Note (optional)').fill('Keep the tall one only');
   await matrix.getByRole('button', { name: 'Send' }).click();
-  await expect(matrix.getByRole('status')).toContainText('Saved');
+  await returnToReview(page, 'Clone variants');
   await dialog.getByRole('button', { name: 'Next' }).click();
   await expect(
     dialog.getByRole('region', { name: 'Answered reviews' }).getByRole('button', { name: /^Clone variants/ }),
@@ -394,8 +394,8 @@ test('answered cards collapse to the title and the saved answer, and reopen to c
 test('a phase ticket card shows its rung and approves it in one tap', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   const api = await install(page);
-  const dialog = await openReviewDeck(page, 20_000, 'HUD font');
-  await reopen(page, 'Torch style');
+  const dialog = await openReviewDeck(page, 20_000, 'Which HUD font reads best on a phone?');
+  await reopen(page, 'Which torch fits the vault?');
   const card = dialog.getByRole('region', { name: 'Torch style' });
   const strip = card.getByRole('list', { name: 'Phase' });
   await expect(strip.getByRole('listitem')).toHaveText(['Mock', 'Prototype', 'Build']);
@@ -403,7 +403,7 @@ test('a phase ticket card shows its rung and approves it in one tap', async ({ p
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await capture(page, testInfo, 'phase-strip');
   await card.getByRole('button', { name: 'Approve → Prototype' }).click();
-  await expect(card.getByRole('status')).toContainText('Saved');
+  await returnToReview(page, 'Torch style');
   expect(api.answers.find(({ path }) => path.endsWith('/commands/d_torch/answer'))!.body).toEqual({
     option_id: 'iron',
     version: 1,
@@ -477,6 +477,12 @@ test("Play this build opens that build in the game's editor without leaving the 
 });
 
 // Back to the Builds rows and into another card, the way Kevin moves between sources.
+async function returnToReview(page: Page, title: string) {
+  const conversation = page.getByRole('dialog', { name: title });
+  await expect(conversation).toBeVisible();
+  await conversation.getByRole('button', { name: 'Close' }).click();
+}
+
 async function reopen(page: Page, title: string) {
   await page.getByRole('dialog', { name: 'Needs Review' }).getByRole('button', { name: 'Close' }).first().click();
   await openReviewItem(page, title);
@@ -561,7 +567,6 @@ async function install(page: Page): Promise<Api> {
     if (path === `/api/v1/games/${gameId}`)
       return json(route, {
         id: gameId,
-        familyId: 'family-1',
         ownerId: 'u1',
         title: 'Moon Vault',
         visibility: 'private',
@@ -579,7 +584,6 @@ async function install(page: Page): Promise<Api> {
         games: [
           {
             id: gameId,
-            familyId: 'family-1',
             ownerId: 'u1',
             title: 'Moon Vault',
             repo: null,
