@@ -46,7 +46,6 @@ export function seedVoiceFixture(deps: AppDeps, run: string) {
           id: jobId(run),
           gameId: state.gameId,
           branchId: 'main',
-          familyId: state.familyId,
           creatorId: state.userId,
           kind: 'feature',
           complexity: 1,
@@ -66,7 +65,6 @@ export function seedVoiceFixture(deps: AppDeps, run: string) {
         })
         .run();
       const seededDraft = gameDrafts.create(deps.db, {
-        familyId: state.familyId,
         creatorId: state.userId,
         choices: {
           genre: 'Open-ended',

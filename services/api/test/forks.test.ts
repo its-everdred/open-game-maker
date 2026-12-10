@@ -177,15 +177,10 @@ describe('game forks', () => {
       userId: 'u_hidden_creator',
       displayName: 'Creator',
       email: 'creator@example.test',
-      familyId: ids.family,
       platformRole: 'none',
       capability: 'creator',
     };
     installUsers(context.deps, [creator]);
-    context.deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: ids.family, userId: creator.userId, role: 'member', capability: 'creator', joinedAt: now })
-      .run();
     context.deps.db
       .insert(schema.user)
       .values({
@@ -213,7 +208,6 @@ describe('game forks', () => {
       userId: 'u_other_maker',
       displayName: 'Maker',
       email: 'maker@example.test',
-      familyId: '',
       platformRole: 'none',
       capability: 'creator',
     };
@@ -384,7 +378,6 @@ describe('game forks', () => {
       .insert(schema.games)
       .values({
         id: 'g_other',
-        familyId: ids.family,
         ownerId: ids.user,
         title: 'Other',
         visibility: 'listed',
@@ -415,14 +408,9 @@ describe('game forks', () => {
       userId: 'u_player',
       displayName: 'Player',
       email: 'player@example.test',
-      familyId: ids.family,
       platformRole: 'none',
       capability: 'player',
     };
-    context.deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: ids.family, userId: player.userId, role: 'member', capability: 'player', joinedAt: now })
-      .run();
     installUsers(context.deps, [player]);
     expect((await fork(context.app, {}, player.userId)).status).toBe(403);
     expect((await fork(context.app, { releaseId: 'missing' }, player.userId)).status).toBe(403);

@@ -4,7 +4,6 @@ import { Tile } from './Tile';
 
 const game = {
   id: 'g',
-  familyId: 'f',
   ownerId: 'o',
   repo: null,
   title: 'Moss',

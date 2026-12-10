@@ -2,9 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { clearGamesDenial, denyGames, gamesDenied, preloadGames, readGames, saveGames } from './gamesCache';
 import type { DisplayImage, GameSummary } from './types';
 
-const games: GameSummary[] = [
-  { id: 'game', familyId: 'family', ownerId: 'owner', title: 'Game', repo: null, createdAt: '' },
-];
+const games: GameSummary[] = [{ id: 'game', ownerId: 'owner', title: 'Game', repo: null, createdAt: '' }];
 
 describe('games cache', () => {
   beforeEach(() => {

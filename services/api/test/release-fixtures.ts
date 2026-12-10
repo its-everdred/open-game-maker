@@ -10,7 +10,6 @@ import { setReleaseRuntime, type ReleaseRuntime } from '../src/releases/routes.j
 import { asUser, installUsers, INTERNAL_TOKEN, makeApp, makeDeps } from './helpers.js';
 
 export const ids = {
-  family: 'f_00000000-0000-4000-8000-000000000001',
   user: 'u_01ARZ3NDEKTSV4RRFFQ69G5FAV',
   game: 'g_00000000-0000-4000-8000-000000000002',
   main: 'b_01ARZ3NDEKTSV4RRFFQ69G5FAV',
@@ -34,18 +33,9 @@ export function designDoc(): DesignDoc {
 export function setup(overrides: Partial<ReleaseRuntime> = {}) {
   const deps = makeDeps();
   deps.db
-    .insert(schema.families)
-    .values({ id: ids.family, name: 'Family', ownerUserId: ids.user, createdAt: now })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({ familyId: ids.family, userId: ids.user, role: 'owner', capability: 'creator', joinedAt: now })
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: ids.game,
-      familyId: ids.family,
       ownerId: ids.user,
       title: 'Game',
       slug: 'castle-game',
@@ -61,7 +51,6 @@ export function setup(overrides: Partial<ReleaseRuntime> = {}) {
       kind: 'user',
       userId: ids.user,
       displayName: 'Creator',
-      familyId: ids.family,
       platformRole: 'none',
       capability: 'creator',
       email: 'creator@example.test',

@@ -8,29 +8,23 @@ import { makeDeps } from '../helpers.js';
 describe('draft spend reservations', () => {
   it('charges concurrent and cross-reset drafts until the day after confirmed stop', () => {
     const deps = makeDeps();
-    const familyId = 'family';
-    deps.db
-      .insert(schema.families)
-      .values({ id: familyId, name: 'Family', ownerUserId: 'u', createdAt: '2026-11-01T00:00:00Z' })
-      .run();
     deps.db
       .insert(schema.draftBudget)
       .values([
-        { draftId: 'active', familyId, userId: 'u', capMicroUsd: 2_000_000, startedAt: '2026-11-01T10:00:00Z' },
+        { draftId: 'active', userId: 'u', capMicroUsd: 2_000_000, startedAt: '2026-11-01T10:00:00Z' },
         {
           draftId: 'stopped',
-          familyId,
           userId: 'u',
           capMicroUsd: 1_000_000,
           startedAt: '2026-11-01T10:00:00Z',
           settledAt: '2026-11-02T10:00:00Z',
         },
-        { draftId: 'other', familyId, userId: 'v', capMicroUsd: 500_000, startedAt: '2026-11-02T10:00:00Z' },
+        { draftId: 'other', userId: 'v', capMicroUsd: 500_000, startedAt: '2026-11-02T10:00:00Z' },
       ])
       .run();
     const defaults = { dailyAllowanceMicroUsd: 5_000_000, resetZone: 'UTC' };
     const remaining = (day: string) =>
-      allowanceRemaining({ db: deps.db, familyId, userId: 'u', now: new Date(day), defaults }).remainingMicroUsd;
+      allowanceRemaining({ db: deps.db, userId: 'u', now: new Date(day), defaults }).remainingMicroUsd;
     expect(remaining('2026-11-02T12:00:00Z')).toBe(2_000_000);
     expect(platformDayTotal(deps.db, new Date('2026-11-02T12:00:00Z'), defaults)).toBe(3_500_000);
     expect(energySource({ db: deps.db, zone: 'UTC' }).snapshot(new Date('2026-11-02T12:00:00Z')).usage).toMatchObject({
@@ -39,10 +33,6 @@ describe('draft spend reservations', () => {
       month: 3_500_000,
     });
     expect(remaining('2026-11-03T12:00:00Z')).toBe(3_000_000);
-    deps.db
-      .insert(schema.families)
-      .values({ id: 'other-family', name: 'Other', ownerUserId: 'other-owner', createdAt: '2026-11-01T00:00:00Z' })
-      .run();
     expect(
       allowanceRemaining({
         db: deps.db,

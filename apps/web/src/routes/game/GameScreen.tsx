@@ -1428,7 +1428,7 @@ export function GameScreen({
         frameState.bridgeState !== 'error' ? (
           <LoadingLayer
             key={`${linkedSnapshot?.buildId ?? activePreview?.accessId ?? activeSnapshot?.buildId ?? 'pending'}-${frameAttempt}`}
-            game={game.data ?? listedGame ?? { familyId: '', title: '' }}
+            game={game.data ?? listedGame ?? { title: '' }}
             gameId={gameId}
             buildId={linkedSnapshot?.buildId ?? activePreview?.buildId ?? activeSnapshot?.buildId}
             metadataReady={!!(game.data ?? listedGame) || game.isError}

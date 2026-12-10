@@ -4,8 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { seededApp, X, Y } from './admin-fixture.js';
 import type { TestUser } from './helpers.js';
 
-// Every admin route against the four actors. Admin sees and does everything (core#2272), so Y's admin reaches X's rows
-// on the instance-wide routes; the remaining family-scoped lists still hide them until the family columns go.
+// Every admin route against the four actors. Admin sees and does everything (core#2272), so Y's admin reaches X's rows.
 type Actor = 'owner' | 'admin' | 'member' | 'otherAdmin';
 const ACTORS: Record<Actor, TestUser> = { owner: X.owner, admin: X.admin, member: X.player, otherAdmin: Y.admin };
 type Row = {
@@ -50,7 +49,7 @@ const ROUTES: Row[] = [
     },
     expect: ok(201, 201),
   },
-  // Admin > Games lists every family's games to a platform admin, so its row actions reach X's game too.
+  // Admin > Games lists every game to a platform admin, so its row actions reach X's game too.
   { method: 'POST', path: `/games/${X.game}/delist`, expect: ok(200, 200) },
   { method: 'POST', path: `/games/${X.game}/relist`, expect: ok(200, 200) },
   {
@@ -59,7 +58,7 @@ const ROUTES: Row[] = [
     body: { reason: 'spam' },
     expect: ok(201, 201),
   },
-  // Platform admins grant early access to any family's game, so another family's admin reaches X's game here.
+  // Platform admins grant early access to any game, so another admin reaches X's game here.
   { method: 'GET', path: `/games/${X.game}/early-access`, expect: ok(200, 200) },
   {
     method: 'POST',
@@ -112,7 +111,6 @@ const ROUTES: Row[] = [
 const PARAM: Record<string, string> = { u: ':userId', g: ':id', i: ':id', m: ':id' };
 
 const X_IDS = [
-  X.family,
   X.game,
   X.invite,
   X.mail,

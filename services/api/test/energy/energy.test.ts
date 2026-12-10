@@ -197,7 +197,6 @@ describe('admission against Energy', () => {
   });
   const actor = {
     userId: ids.creator,
-    familyId: ids.family,
     platformRole: 'none' as const,
     capability: 'creator' as const,
   };

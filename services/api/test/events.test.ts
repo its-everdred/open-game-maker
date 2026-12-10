@@ -36,10 +36,10 @@ describe('app events', () => {
     const events = createAppEvents();
     const seen: string[] = [];
     const off = events.on('job.changed', (event) => seen.push(event.state));
-    events.emit('job.changed', { jobId: 'j', gameId: 'g', familyId: 'f', state: 'running' });
+    events.emit('job.changed', { jobId: 'j', gameId: 'g', state: 'running' });
     events.emit('notify', trigger);
     off();
-    events.emit('job.changed', { jobId: 'j', gameId: 'g', familyId: 'f', state: 'done' });
+    events.emit('job.changed', { jobId: 'j', gameId: 'g', state: 'done' });
     expect(seen).toEqual(['running']);
   });
 });

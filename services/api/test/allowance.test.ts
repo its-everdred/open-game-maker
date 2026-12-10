@@ -11,18 +11,9 @@ const NOW = new Date('2026-11-01T16:00:00.000Z');
 function seed(dailyMicroUsd = 5_000_000) {
   const deps = makeDeps();
   deps.db
-    .insert(schema.families)
-    .values({ id: 'f_1', name: 'Family', ownerUserId: 'u_1', createdAt: NOW.toISOString() })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({ familyId: 'f_1', userId: 'u_1', role: 'owner', capability: 'creator', joinedAt: NOW.toISOString() })
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: 'g_1',
-      familyId: 'f_1',
       ownerId: 'u_1',
       title: 'Game',
       visibility: 'private',
@@ -37,7 +28,6 @@ function seed(dailyMicroUsd = 5_000_000) {
       id: 'j_1',
       gameId: 'g_1',
       branchId: 'main',
-      familyId: 'f_1',
       creatorId: 'u_1',
       kind: 'feature',
       complexity: 2,

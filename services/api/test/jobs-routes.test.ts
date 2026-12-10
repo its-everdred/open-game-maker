@@ -3,10 +3,9 @@ import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 
-import { asUser, installUsers, makeApp, makeDeps } from './helpers.js';
+import { asUser, demoteToPlayer, installUsers, makeApp, makeDeps } from './helpers.js';
 
 const ids = {
-  family: 'f_50000000-0000-4000-8000-000000000001',
   user: 'u_50000000-0000-4000-8000-000000000001',
   game: 'g_50000000-0000-4000-8000-000000000001',
   otherGame: 'g_50000000-0000-4000-8000-000000000002',
@@ -23,24 +22,9 @@ const plan = {
 function setup(platformRole: 'admin' | 'none' = 'none') {
   const deps = makeDeps();
   deps.db
-    .insert(schema.families)
-    .values({ id: ids.family, name: 'Family', ownerUserId: ids.user, createdAt: '2026-11-01T16:00:00.000Z' })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({
-      familyId: ids.family,
-      userId: ids.user,
-      role: 'owner',
-      capability: 'creator',
-      joinedAt: '2026-11-01T16:00:00.000Z',
-    })
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: ids.game,
-      familyId: ids.family,
       ownerId: ids.user,
       title: 'Game',
       visibility: 'private',
@@ -52,7 +36,6 @@ function setup(platformRole: 'admin' | 'none' = 'none') {
     {
       kind: 'user',
       userId: ids.user,
-      familyId: ids.family,
       platformRole,
       capability: 'creator',
       email: 'creator@example.test',
@@ -114,7 +97,6 @@ describe('jobs routes', () => {
       .insert(schema.games)
       .values({
         id: ids.otherGame,
-        familyId: ids.family,
         ownerId: ids.user,
         title: 'Other game',
         visibility: 'private',
@@ -146,7 +128,6 @@ describe('jobs routes', () => {
       {
         kind: 'user',
         userId: 'other',
-        familyId: ids.family,
         platformRole: 'none',
         capability: 'creator',
         email: 'other@example.test',
@@ -163,7 +144,6 @@ describe('jobs routes', () => {
     const guest = {
       kind: 'user' as const,
       userId: 'guest',
-      familyId: 'other',
       platformRole: 'none' as const,
       capability: 'creator' as const,
       email: 'guest@example.test',
@@ -210,15 +190,10 @@ describe('jobs routes', () => {
     const deps = setup();
     const player = 'u_50000000-0000-4000-8000-000000000099';
     deps.db.update(schema.games).set({ visibility: 'listed' }).where(eq(schema.games.id, ids.game)).run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: ids.family, userId: player, role: 'member', capability: 'player', joinedAt: '2026-11-01' })
-      .run();
     installUsers(deps, [
       {
         kind: 'user',
         userId: player,
-        familyId: ids.family,
         platformRole: 'none',
         capability: 'player',
         email: 'player@example.test',
@@ -230,11 +205,7 @@ describe('jobs routes', () => {
     expect((await app.request(`/api/v1/jobs?gameId=${ids.game}`, { headers: asUser(player) })).status).toBe(403);
     expect((await app.request(`/api/v1/jobs/${jobId}`, { headers: asUser(player) })).status).toBe(403);
     expect((await app.request('/api/v1/jobs?state=active', { headers: asUser(player) })).status).toBe(403);
-    deps.db
-      .update(schema.familyMembers)
-      .set({ capability: 'player' })
-      .where(eq(schema.familyMembers.userId, ids.user))
-      .run();
+    demoteToPlayer(deps, 'creator@example.test');
     expect(
       (
         await app.request(`/api/v1/jobs/${jobId}`, {
@@ -252,7 +223,6 @@ describe('jobs routes', () => {
       .insert(schema.games)
       .values({
         id: ids.otherGame,
-        familyId: ids.family,
         ownerId: ids.user,
         title: 'Other',
         visibility: 'private',
@@ -271,20 +241,9 @@ describe('jobs routes', () => {
     const deps = setup();
     const secondUser = 'u_50000000-0000-4000-8000-000000000002';
     deps.db
-      .insert(schema.familyMembers)
-      .values({
-        familyId: ids.family,
-        userId: secondUser,
-        role: 'member',
-        capability: 'creator',
-        joinedAt: '2026-11-01T16:00:00.000Z',
-      })
-      .run();
-    deps.db
       .insert(schema.games)
       .values({
         id: ids.otherGame,
-        familyId: ids.family,
         ownerId: secondUser,
         title: 'Other game',
         visibility: 'private',
@@ -303,7 +262,6 @@ describe('jobs routes', () => {
       {
         kind: 'user',
         userId: secondUser,
-        familyId: ids.family,
         platformRole: 'none',
         capability: 'creator',
         email: 'second@example.test',
@@ -422,7 +380,6 @@ describe('jobs routes', () => {
       .insert(schema.games)
       .values({
         id: ids.otherGame,
-        familyId: ids.family,
         ownerId: ids.user,
         title: 'Other game',
         visibility: 'private',

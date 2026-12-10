@@ -213,7 +213,6 @@ describe('no-build scenery source', () => {
   it('authorizes the owner and exposes only locked file URLs', async () => {
     const { root, game } = fixture();
     const ids = {
-      family: 'f_01K8Z6Y7X8P9Q0R1S2T3V4W5X6',
       creator: 'u_01K8Z6Y7X8P9Q0R1S2T3V4W5X7',
       other: 'u_01K8Z6Y7X8P9Q0R1S2T3V4W5X8',
       game: 'g_01K8Z6Y7X8P9Q0R1S2T3V4W5X9',
@@ -222,7 +221,6 @@ describe('no-build scenery source', () => {
       kind: 'user',
       userId,
       email: `${userId}@example.test`,
-      familyId: ids.family,
       displayName: 'Creator',
       platformRole: 'none',
       capability: 'creator',
@@ -231,21 +229,9 @@ describe('no-build scenery source', () => {
     installUsers(deps, [user(ids.creator), user(ids.other)]);
     const now = '2026-11-01T00:00:00.000Z';
     deps.db
-      .insert(schema.families)
-      .values({ id: ids.family, name: 'Family', ownerUserId: ids.creator, createdAt: now })
-      .run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values([
-        { familyId: ids.family, userId: ids.creator, role: 'owner', capability: 'creator', joinedAt: now },
-        { familyId: ids.family, userId: ids.other, role: 'member', capability: 'creator', joinedAt: now },
-      ])
-      .run();
-    deps.db
       .insert(schema.games)
       .values({
         id: ids.game,
-        familyId: ids.family,
         ownerId: ids.creator,
         slug: 'fixture',
         githubPath: 'games/fixture',
@@ -488,7 +474,6 @@ describe('no-build scenery source', () => {
         id: 'j_scope',
         gameId: ids.game,
         branchId: 'main',
-        familyId: ids.family,
         creatorId: ids.creator,
         kind: 'scope',
         complexity: 1,

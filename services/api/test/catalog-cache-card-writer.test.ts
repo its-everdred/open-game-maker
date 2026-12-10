@@ -51,7 +51,6 @@ it('serves the loaded catalogue while a card writer forces index rebuilds', asyn
         userId: 'u_cards',
         email: 'cards@example.test',
         displayName: 'Cards',
-        familyId: null,
         platformRole: 'none',
         capability: 'creator',
       },

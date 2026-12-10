@@ -138,16 +138,15 @@ describe('QA creator account (#859)', () => {
     expect(me.status).toBe(200);
     const who = (await me.json()) as { user: { email: string } };
     expect(who.user.email).toBe(QA_EMAIL);
-    // /me no longer reports a family (core#2272); the QA game still sits in the account's own family row.
-    const members = deps.db.select().from(schema.familyMembers).all();
-    expect(members).toEqual([expect.objectContaining({ userId: body.userId })]);
+    // No families (core#2272): the QA account makes no family or membership.
+    expect(deps.db.select().from(schema.families).all()).toEqual([]);
+    expect(deps.db.select().from(schema.familyMembers).all()).toEqual([]);
 
     const game = deps.db.select().from(schema.games).all();
     expect(game).toEqual([
       expect.objectContaining({
         id: body.gameId,
         ownerId: body.userId,
-        familyId: members[0]!.familyId,
         visibility: 'private',
       }),
     ]);
@@ -198,14 +197,13 @@ describe('QA account setup that fails midway', () => {
     expect((await session(internal)).response.status).toBe(200);
   });
 
-  it('removes a user and family it already made', async () => {
+  it('removes a user it already made', async () => {
     const { deps, internal } = await qaApp();
     deps.sqlite.exec(
       "CREATE TRIGGER qa_game_fails BEFORE INSERT ON games BEGIN SELECT RAISE(ABORT, 'game store down'); END",
     );
     expect((await session(internal)).response.status).toBe(500);
     expect(qaRows(deps)).toEqual({ allowed: 0, users: 0 });
-    expect(deps.db.select().from(schema.families).all()).toEqual([]);
     deps.sqlite.exec('DROP TRIGGER qa_game_fails');
     expect((await session(internal)).response.status).toBe(200);
   });

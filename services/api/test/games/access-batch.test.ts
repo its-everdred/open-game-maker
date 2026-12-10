@@ -18,7 +18,6 @@ it('batches the same access decisions as individual reads and observes later cha
     })
     .run();
   const other = createGameRow(deps.db, {
-    familyId: ids.family,
     ownerId: ids.user,
     title: 'Second',
     repoVisibility: 'private',

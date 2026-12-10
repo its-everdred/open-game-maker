@@ -74,7 +74,7 @@ type Facts = {
   slug: string;
   repoPath: string;
   repoVisibility: 'public' | 'private';
-  /** Listed in the public catalogue; a private family game is not. */
+  /** Listed in the public catalogue; a private game is not. */
   listed: boolean;
   checkout: string;
   repo: { owner: string; name: string };

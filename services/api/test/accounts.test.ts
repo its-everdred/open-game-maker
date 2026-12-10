@@ -8,7 +8,6 @@ const owner: TestUser = {
   userId: 'u-owner',
   displayName: 'Owner',
   email: 'owner@example.com',
-  familyId: '',
   platformRole: 'admin',
   capability: 'creator',
 };

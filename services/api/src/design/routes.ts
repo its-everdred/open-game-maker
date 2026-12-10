@@ -17,7 +17,7 @@ import { schema } from '@ogm/db';
 import { authorize } from '@ogm/policy';
 import { and, eq } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { currentPublishedBuild } from '../artifacts/published.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
@@ -126,7 +126,6 @@ function readableGame(c: Parameters<typeof requirePrincipal>[0]): GameRow {
   const game = findVisibleGame(c.get('deps').db, routeParam(c, 'gameId'), actorFromPrincipal(principal));
   requireAuthorization(
     authorize(actorFromPrincipal(principal), 'game.play', {
-      familyId: game.familyId,
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,

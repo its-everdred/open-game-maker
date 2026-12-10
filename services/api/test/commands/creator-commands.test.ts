@@ -15,10 +15,8 @@ import { asUser, installUsers, makeApp, makeDeps } from '../helpers.js';
 // the Executor; until aiur has an audience field, a decision without Game Maker's creator marker stays out of creator views.
 
 const ids = {
-  family: 'f_70000000-0000-4000-8000-000000000001',
   user: 'u_70000000-0000-4000-8000-000000000001',
   outsider: 'u_70000000-0000-4000-8000-000000000002',
-  otherFamily: 'f_70000000-0000-4000-8000-000000000003',
   blobs: 'g_70000000-0000-4000-8000-000000000001',
   castle: 'g_70000000-0000-4000-8000-000000000002',
   foreign: 'g_70000000-0000-4000-8000-000000000003',
@@ -32,26 +30,15 @@ const AT = '2026-11-08T10:00:00.000Z';
 function seed() {
   const deps = makeDeps();
   deps.config.instanceOwnerId = ids.user;
-  for (const [family, owner] of [
-    [ids.family, ids.user],
-    [ids.otherFamily, ids.outsider],
-  ] as const) {
-    deps.db.insert(schema.families).values({ id: family, name: 'Family', ownerUserId: owner, createdAt: AT }).run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: family, userId: owner, role: 'owner', capability: 'creator', joinedAt: AT })
-      .run();
-  }
-  for (const [id, familyId, ownerId, title] of [
-    [ids.blobs, ids.family, ids.user, 'Blobs'],
-    [ids.castle, ids.family, ids.user, 'Castle'],
-    [ids.foreign, ids.otherFamily, ids.outsider, 'Elsewhere'],
+  for (const [id, ownerId, title] of [
+    [ids.blobs, ids.user, 'Blobs'],
+    [ids.castle, ids.user, 'Castle'],
+    [ids.foreign, ids.outsider, 'Elsewhere'],
   ] as const) {
     deps.db
       .insert(schema.games)
       .values({
         id,
-        familyId,
         ownerId,
         title,
         slug: title.toLowerCase(),
@@ -65,13 +52,9 @@ function seed() {
   }
   installUsers(
     deps,
-    [
-      [ids.user, ids.family],
-      [ids.outsider, ids.otherFamily],
-    ].map(([userId, familyId]) => ({
+    [ids.user, ids.outsider].map((userId) => ({
       kind: 'user' as const,
-      userId: userId!,
-      familyId: familyId!,
+      userId,
       platformRole: 'none' as const,
       capability: 'creator' as const,
       email: `${userId}@example.test`,
@@ -136,7 +119,6 @@ describe('the creator’s decision inbox', () => {
         return {
           kind: 'user',
           userId: ids.user,
-          familyId: ids.family,
           platformRole: 'none',
           capability: 'player',
         };
@@ -168,7 +150,6 @@ describe('the creator’s decision inbox', () => {
       {
         kind: 'user',
         userId: ids.user,
-        familyId: ids.family,
         platformRole: 'admin',
         capability: 'creator',
         email: 'admin@example.test',
@@ -176,7 +157,6 @@ describe('the creator’s decision inbox', () => {
       {
         kind: 'user',
         userId: ids.outsider,
-        familyId: ids.otherFamily,
         platformRole: 'none',
         capability: 'creator',
         email: 'creator@example.test',
@@ -346,7 +326,6 @@ describe('the creator’s decision inbox', () => {
         id: ids.job,
         gameId: ids.blobs,
         branchId: 'main',
-        familyId: ids.family,
         creatorId: ids.user,
         kind: 'feature',
         complexity: 2,
@@ -373,18 +352,13 @@ describe('the creator’s decision inbox', () => {
     );
   });
 
-  // The menu lists only games the caller may edit: a family game another member owns stays out until it is shared.
-  it('leaves out a family game the caller may see but not edit', async () => {
+  // The menu lists only games the caller may edit: a listed game another maker owns stays out until it is shared.
+  it('leaves out a listed game the caller may see but not edit', async () => {
     const deps = seed();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: ids.family, userId: ids.member, role: 'member', capability: 'creator', joinedAt: AT })
-      .run();
     deps.db
       .insert(schema.games)
       .values({
         id: ids.shared,
-        familyId: ids.family,
         ownerId: ids.member,
         title: 'Theirs',
         visibility: 'listed',
@@ -413,7 +387,6 @@ describe('a job’s Commands in the decision inbox', () => {
         id: ids.job,
         gameId: ids.blobs,
         branchId: 'main',
-        familyId: ids.family,
         creatorId: ids.user,
         kind: 'feature',
         complexity: 2,
@@ -449,7 +422,6 @@ describe('a job’s Commands in the decision inbox', () => {
             {
               jobId: ids.job,
               gameId: ids.blobs,
-              familyId: ids.family,
               ownerId: ids.user,
               kind: 'feature',
               state: 'running',

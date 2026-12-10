@@ -129,7 +129,6 @@ test('asks the Executor from a game, reads the reply with media, and sees each g
         games: [
           {
             id: blobs,
-            familyId: 'family-1',
             ownerId: 'u1',
             title: 'Blobs',
             repo: null,
@@ -138,7 +137,6 @@ test('asks the Executor from a game, reads the reply with media, and sees each g
           },
           {
             id: cellar,
-            familyId: 'family-1',
             ownerId: 'u1',
             title: 'Goblin Cellar',
             repo: null,

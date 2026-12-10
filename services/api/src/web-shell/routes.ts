@@ -3,7 +3,7 @@ import { isReservedGameSlug } from '@ogm/contracts';
 
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { findVisibleGame } from '../games/games.js';
-import { actorFromPrincipal } from '../accounts/families.js';
+import { actorFromPrincipal } from '../accounts/actor.js';
 import { findGameBySlugOrId } from '../games/slug.js';
 
 // These paths are also guarded by the client router; the server must reject a direct Player navigation first.

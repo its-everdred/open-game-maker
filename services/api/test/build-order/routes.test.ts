@@ -2,7 +2,6 @@ import { schema } from '@ogm/db';
 import { describe, expect, it, vi } from 'vitest';
 import { asUser, installUsers, makeApp, makeDeps } from '../helpers.js';
 
-const family = 'f_60000000-0000-4000-8000-000000000001';
 const user = 'u_60000000-0000-4000-8000-000000000001';
 const player = 'u_60000000-0000-4000-8000-000000000002';
 const admin = 'u_60000000-0000-4000-8000-000000000003';
@@ -12,16 +11,10 @@ const at = '2026-11-01T00:00:00.000Z';
 describe('build order route', () => {
   it('serves only a feature wholly belonging to the authorized creator game', async () => {
     const deps = makeDeps();
-    deps.db.insert(schema.families).values({ id: family, name: 'Family', ownerUserId: user, createdAt: at }).run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: family, userId: user, role: 'owner', capability: 'creator', joinedAt: at })
-      .run();
     deps.db
       .insert(schema.games)
       .values({
         id: game,
-        familyId: family,
         ownerId: user,
         title: 'Game',
         slug: 'forest',
@@ -36,7 +29,6 @@ describe('build order route', () => {
       {
         kind: 'user',
         userId: user,
-        familyId: family,
         platformRole: 'none',
         capability: 'creator',
         email: 'owner@example.test',
@@ -44,7 +36,6 @@ describe('build order route', () => {
       {
         kind: 'user',
         userId: player,
-        familyId: family,
         platformRole: 'none',
         capability: 'player',
         email: 'player@example.test',
@@ -52,7 +43,6 @@ describe('build order route', () => {
       {
         kind: 'user',
         userId: admin,
-        familyId: family,
         platformRole: 'admin',
         capability: 'creator',
         email: 'admin@example.test',

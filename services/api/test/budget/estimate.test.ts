@@ -40,7 +40,7 @@ describe('estimate', () => {
     expect(
       estimate(
         { db: deps.db, defaults, now: () => NOW },
-        { familyId: ids.family, creatorId: ids.creator, gameId: ids.game, summary: 'add three new enemies and a boss' },
+        { creatorId: ids.creator, gameId: ids.game, summary: 'add three new enemies and a boss' },
       ),
     ).toEqual({ sizeClass: 'large', rangeMicroUsd: [4_000_000, 9_000_000], confidence: 'low', fits: false });
   });
@@ -50,7 +50,7 @@ describe('estimate', () => {
     expect(
       estimate(
         { db: deps.db, defaults, now: () => NOW },
-        { familyId: ids.family, creatorId: ids.creator, gameId: ids.game, summary: 'fix the jump' },
+        { creatorId: ids.creator, gameId: ids.game, summary: 'fix the jump' },
       ).fits,
     ).toBe(true);
   });
@@ -141,7 +141,7 @@ describe('startEstimateRefinement', () => {
     expect(refined()).toBe(1);
 
     const changed = (state: 'running' | 'done') =>
-      deps.events.emit('job.changed', { jobId: 'j_large-0', gameId: ids.game, familyId: ids.family, state });
+      deps.events.emit('job.changed', { jobId: 'j_large-0', gameId: ids.game, state });
     changed('running');
     vi.advanceTimersByTime(61_000);
     expect(refined()).toBe(1);

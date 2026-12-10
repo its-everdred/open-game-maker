@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { migrate } from '../src/migrate.js';
 import { openDb } from '../src/open.js';
-import { families, games, invitations } from '../src/schema/index.js';
+import { games, invitations } from '../src/schema/index.js';
 
 function migratedDb() {
   const opened = openDb(':memory:');
@@ -11,15 +11,11 @@ function migratedDb() {
 }
 
 describe('accounts schema', () => {
-  it('stores a family, game and invitation', () => {
+  it('stores a game and its invitation', () => {
     const { db, sqlite } = migratedDb();
-    db.insert(families)
-      .values({ id: 'f-1', name: 'Household', ownerUserId: 'u-1', createdAt: '2026-11-01T00:00:00.000Z' })
-      .run();
     db.insert(games)
       .values({
         id: 'g-1',
-        familyId: 'f-1',
         ownerId: 'u-1',
         title: 'Castle Game',
         visibility: 'private',
@@ -49,13 +45,9 @@ describe('accounts schema', () => {
 
   it('rejects duplicate invitation token hashes', () => {
     const { db, sqlite } = migratedDb();
-    db.insert(families)
-      .values({ id: 'f-1', name: 'Household', ownerUserId: 'u-1', createdAt: '2026-11-01T00:00:00.000Z' })
-      .run();
     db.insert(games)
       .values({
         id: 'g-1',
-        familyId: 'f-1',
         ownerId: 'u-1',
         title: 'Castle Game',
         visibility: 'private',
@@ -97,13 +89,10 @@ describe('accounts schema', () => {
   it('rejects invitation rows whose target fields do not match the kind', () => {
     const { sqlite } = migratedDb();
     sqlite
-      .prepare('INSERT INTO families (id, name, owner_user_id, created_at) VALUES (?, ?, ?, ?)')
-      .run('f-1', 'Household', 'u-1', '2026-11-01T00:00:00.000Z');
-    sqlite
       .prepare(
-        'INSERT INTO games (id, family_id, owner_id, title, visibility, repo_visibility, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO games (id, owner_id, title, visibility, repo_visibility, created_at) VALUES (?, ?, ?, ?, ?, ?)',
       )
-      .run('g-1', 'f-1', 'u-1', 'Game', 'private', 'private', '2026-11-01T00:00:00.000Z');
+      .run('g-1', 'u-1', 'Game', 'private', 'private', '2026-11-01T00:00:00.000Z');
     expect(() =>
       sqlite
         .prepare(

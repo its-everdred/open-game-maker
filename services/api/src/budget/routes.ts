@@ -6,7 +6,7 @@ import { schema } from '@ogm/db';
 import { authorize } from '@ogm/policy';
 import { eq } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
@@ -47,9 +47,7 @@ const routes = new Hono<ApiBindings>()
     const deps = c.get('deps');
     const game = deps.db.select().from(schema.games).where(eq(schema.games.id, body.gameId)).get();
     if (!game) throw new HttpError(404, 'game_not_found');
-    requireAuthorization(
-      authorize(actor, 'job.create', { gameId: game.id, familyId: game.familyId, ownerId: game.ownerId }),
-    );
+    requireAuthorization(authorize(actor, 'job.create', { gameId: game.id, ownerId: game.ownerId }));
     return c.json(
       estimate(
         { db: deps.db, defaults: defaults(deps) },

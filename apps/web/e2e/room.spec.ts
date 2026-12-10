@@ -22,7 +22,7 @@ test('scripts watcher catch-up, phases, and host-left through the fake session',
   /* The watcher has no edit access of its own; it still follows the host into the read-only edit view. */
   await page.route('**/api/v1/games/game', (route) =>
     route.request().method() === 'GET'
-      ? json(route, { id: 'game', familyId: 'family', ownerId: 'owner', title: 'Goblin Cellar', canEdit: false })
+      ? json(route, { id: 'game', ownerId: 'owner', title: 'Goblin Cellar', canEdit: false })
       : route.fallback(),
   );
   await page.route('**/api/v1/games/game/branches/main', (route) =>

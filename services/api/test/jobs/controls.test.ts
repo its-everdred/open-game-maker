@@ -12,35 +12,18 @@ import { HttpError } from '../../src/app/errors.js';
 import type { IssueStateWriter } from '../../src/app/registry.js';
 import { createControlsRoutes } from '../../src/jobs/controls.js';
 import { markRunning, markTerminal } from '../../src/jobs/spend-cap.js';
-import { asUser, installUsers, makeDeps } from '../helpers.js';
+import { asUser, demoteToPlayer, installUsers, seedAccounts, type TestUser, makeDeps } from '../helpers.js';
 
 const NOW = new Date('2026-11-01T22:00:00.000Z');
-const ids = { family: 'f_1', owner: 'u_1', other: 'u_2', game: 'g_1', job: 'j_1' };
+const ids = { owner: 'u_1', other: 'u_2', game: 'g_1', job: 'j_1' };
 
 function setup(state: 'queued' | 'filed' | 'running' | 'paused_budget' = 'running') {
   const deps = makeDeps();
   deps.config.instanceOwnerId = ids.owner;
   deps.db
-    .insert(schema.families)
-    .values({ id: ids.family, name: 'Family', ownerUserId: ids.owner, createdAt: NOW.toISOString() })
-    .run();
-  for (const userId of [ids.owner, ids.other]) {
-    deps.db
-      .insert(schema.familyMembers)
-      .values({
-        familyId: ids.family,
-        userId,
-        role: userId === ids.owner ? 'owner' : 'member',
-        capability: 'creator',
-        joinedAt: NOW.toISOString(),
-      })
-      .run();
-  }
-  deps.db
     .insert(schema.games)
     .values({
       id: ids.game,
-      familyId: ids.family,
       ownerId: ids.owner,
       title: 'Game',
       // The game's slug keys its daemon and prefixes its lifecycle labels.
@@ -56,7 +39,6 @@ function setup(state: 'queued' | 'filed' | 'running' | 'paused_budget' = 'runnin
       id: ids.job,
       gameId: ids.game,
       branchId: 'main',
-      familyId: ids.family,
       creatorId: ids.owner,
       kind: 'feature',
       complexity: 2,
@@ -77,11 +59,10 @@ function setup(state: 'queued' | 'filed' | 'running' | 'paused_budget' = 'runnin
       updatedAt: NOW.toISOString(),
     })
     .run();
-  installUsers(deps, [
+  const accounts: TestUser[] = [
     {
       kind: 'user',
       userId: ids.owner,
-      familyId: ids.family,
       platformRole: 'none',
       capability: 'creator',
       email: 'owner@example.test',
@@ -89,12 +70,14 @@ function setup(state: 'queued' | 'filed' | 'running' | 'paused_budget' = 'runnin
     {
       kind: 'user',
       userId: ids.other,
-      familyId: ids.family,
       platformRole: 'none',
       capability: 'creator',
       email: 'other@example.test',
     },
-  ]);
+  ];
+  installUsers(deps, accounts);
+  // Sign-up and allow-list rows: the account type comes from the allow list (core#2272: no family rows).
+  seedAccounts(deps, accounts);
   return deps;
 }
 
@@ -131,11 +114,7 @@ const post = (app: ReturnType<typeof createApp>, path: string, userId = ids.owne
 describe('job controls', () => {
   it('refuses job controls after the game owner is demoted to player', async () => {
     const deps = setup();
-    deps.db
-      .update(schema.familyMembers)
-      .set({ capability: 'player' })
-      .where(eq(schema.familyMembers.userId, ids.owner))
-      .run();
+    demoteToPlayer(deps, 'owner@example.test');
     const { app } = appWith(deps);
     for (const path of ['cancel', 'pause', 'resume', 'message', 'decide']) {
       expect((await post(app, path, ids.owner, {})).status).toBe(403);

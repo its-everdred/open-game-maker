@@ -30,7 +30,6 @@ it('reads repeated kind, pack and style parameters as any-of filters', async () 
         userId: 'u_multi',
         email: 'multi@example.test',
         displayName: 'Multi',
-        familyId: null,
         platformRole: 'none',
         capability: 'creator',
       },

@@ -34,7 +34,6 @@ it('retries uncertain delivery and shares the latest correction only within the 
   const target: ChatJob = {
     jobId: 'j_child',
     gameId: ids.game,
-    familyId: ids.family,
     ownerId: ids.creator,
     kind: 'feature',
     state: 'running',
@@ -89,7 +88,6 @@ it('continues polling commands when answer delivery stalls', async () => {
   const child: ChatJob = {
     jobId: 'j_child',
     gameId: ids.game,
-    familyId: ids.family,
     ownerId: ids.creator,
     kind: 'feature',
     state: 'running',
@@ -121,7 +119,6 @@ it('includes later answers from the original creation conversation', () => {
     .insert(schema.gameDrafts)
     .values({
       id: 'draft1',
-      familyId: ids.family,
       creatorId: ids.creator,
       gameId: ids.game,
       choices: '{}',

@@ -11,7 +11,6 @@ const owner = {
   kind: 'user',
   userId: 'u_85400000-0000-4000-8000-000000000001',
   displayName: 'Owner',
-  familyId: 'f_85400000-0000-4000-8000-000000000002',
   platformRole: 'none',
   capability: 'creator',
 } as const satisfies Principal;

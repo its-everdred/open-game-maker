@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Principal } from '@ogm/contracts';
 import { authorize } from '@ogm/policy';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
@@ -32,7 +32,6 @@ function playableGame(c: Parameters<typeof requirePrincipal>[0]): { principal: U
   const game = findVisibleGame(c.get('deps').db, routeParam(c, 'gameId'), actorFromPrincipal(principal));
   requireAuthorization(
     authorize(actorFromPrincipal(principal), 'game.play', {
-      familyId: game.familyId,
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
@@ -92,7 +91,7 @@ const routes = new Hono<ApiBindings>()
   .delete('/games/:gameId/achievements/awards/:userId/:key', (c) => {
     const principal = requirePrincipal(c, ['user']);
     const game = findVisibleGame(c.get('deps').db, c.req.param('gameId'), actorFromPrincipal(principal));
-    requireAuthorization(authorize(actorFromPrincipal(principal), 'admin.analytics.read', { familyId: game.familyId }));
+    requireAuthorization(authorize(actorFromPrincipal(principal), 'admin.analytics.read', {}));
     return c.json({
       revoked: revokeAward(c.get('deps').db, {
         userId: c.req.param('userId'),

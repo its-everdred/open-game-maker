@@ -122,7 +122,7 @@ function BudgetContent({ settings, budget }: { settings: AdminSettings; budget: 
 
   return (
     <section>
-      <p className="admin-kicker">Family</p>
+      <p className="admin-kicker">Instance</p>
       <h2>Budgets</h2>
       <UserBudgetSettings />
       <div className="admin-card admin-settings-grid">

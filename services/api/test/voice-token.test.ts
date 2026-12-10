@@ -13,14 +13,12 @@ import { makeApiEnv } from './env-fixture.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
 
 const now = '2026-11-01T00:00:00.000Z';
-const familyId = 'f-family';
 const secret = 'ogm-test-secret-0123456789abcdef0123';
 const wsUrl = 'wss://voice.example.test/ws/voice';
 const member = (userId: string, capability: 'creator' | 'player' = 'creator'): TestUser => ({
   kind: 'user',
   userId,
   email: `${userId}@example.com`,
-  familyId,
   platformRole: 'none',
   capability,
 });
@@ -44,30 +42,12 @@ async function setup(
   Object.assign(deps.config, config);
   deps.config.instanceOwnerId = creator.userId;
   installUsers(deps, [creator, sibling]);
-  deps.db
-    .insert(schema.families)
-    .values({ id: familyId, name: 'Household', ownerUserId: creator.userId, createdAt: now })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values(
-      [creator, sibling].map(({ userId }) => ({
-        familyId,
-        userId,
-        role: 'member',
-        capability: 'creator',
-        joinedAt: now,
-      })),
-    )
-    .run();
   const game = createGameRow(deps.db, {
-    familyId,
     ownerId: creator.userId,
     title: 'Castle',
     repoVisibility: 'private',
   });
   const other = createGameRow(deps.db, {
-    familyId,
     ownerId: creator.userId,
     title: 'Moat',
     repoVisibility: 'private',
@@ -96,7 +76,6 @@ async function setup(
     })
     .run();
   const draft = gameDrafts.create(deps.db, {
-    familyId,
     creatorId: creator.userId,
     choices: {
       genre: 'platformer',
@@ -109,7 +88,7 @@ async function setup(
   });
   deps.db
     .insert(schema.draftBudget)
-    .values({ draftId: draft.id, familyId, userId: creator.userId, capMicroUsd: 1_000_000, startedAt: now })
+    .values({ draftId: draft.id, userId: creator.userId, capMicroUsd: 1_000_000, startedAt: now })
     .run();
   gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', 144);
   const { app } = await makeApp(deps);
@@ -129,7 +108,6 @@ function insertJob(deps: ReturnType<typeof makeDeps>, id: string, gameId: string
       id,
       gameId,
       branchId: 'main',
-      familyId,
       creatorId: creator.userId,
       kind: 'feature',
       complexity: 1,

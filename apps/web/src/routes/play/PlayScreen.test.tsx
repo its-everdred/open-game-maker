@@ -15,7 +15,6 @@ const mockedApi = vi.mocked(api);
 
 const game = {
   id: 'g_castle',
-  familyId: 'f_house',
   ownerId: 'u_owner',
   title: 'Castle Game',
   slug: 'castle-game',

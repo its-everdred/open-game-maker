@@ -235,7 +235,6 @@ describe('draft cache plans', () => {
       .insert(schema.games)
       .values({
         id: otherGame,
-        familyId: ids.family,
         ownerId: ids.user,
         title: 'Other game',
         visibility: 'private',

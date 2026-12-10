@@ -14,7 +14,6 @@ function seededDb() {
     .insert(games)
     .values({
       id: 'g_1',
-      familyId: 'f_1',
       ownerId: 'u_1',
       title: 'Game',
       visibility: 'private',

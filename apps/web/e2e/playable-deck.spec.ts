@@ -183,7 +183,6 @@ async function installApi(page: Page) {
       return json(route, {
         game: {
           id: gameId,
-          familyId: 'f_1',
           ownerId: 'u1',
           title: 'Block Fall',
           slug: 'fall',

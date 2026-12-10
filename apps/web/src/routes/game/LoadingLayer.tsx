@@ -7,7 +7,6 @@ import { DisplayImage as ResponsiveImage } from '../games/DisplayImage';
 import type { DisplayImage } from '../games/types';
 
 type LoadingGame = {
-  familyId: string;
   title: string;
   coverUrl?: string | null;
   logoUrl?: string | null;

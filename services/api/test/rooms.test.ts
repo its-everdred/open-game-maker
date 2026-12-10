@@ -17,13 +17,11 @@ import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helper
 
 const now = '2026-11-01T00:00:00.000Z';
 const nowMs = Date.parse(now);
-const familyId = 'f-family';
 const owner: TestUser = {
   kind: 'user',
   userId: 'u-owner',
   email: 'owner@example.com',
   displayName: 'Owner',
-  familyId,
   platformRole: 'none',
   capability: 'creator',
 };
@@ -32,7 +30,6 @@ const member: TestUser = {
   userId: 'u-member',
   email: 'member@example.com',
   displayName: 'Member',
-  familyId,
   platformRole: 'none',
   capability: 'player',
 };
@@ -41,7 +38,6 @@ const other: TestUser = {
   userId: 'u-other',
   email: 'other@example.com',
   displayName: 'Other',
-  familyId,
   platformRole: 'none',
   capability: 'player',
 };
@@ -50,7 +46,6 @@ const friend: TestUser = {
   userId: 'u-friend',
   email: 'friend@example.com',
   displayName: 'Friend',
-  familyId: 'f-friend',
   platformRole: 'none',
   capability: 'player',
 };
@@ -59,22 +54,9 @@ function setup() {
   const deps = makeDeps();
   installUsers(deps, [owner, member, other, friend]);
   deps.db
-    .insert(schema.families)
-    .values({ id: familyId, name: 'Household', ownerUserId: owner.userId, createdAt: now })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values([
-      { familyId, userId: owner.userId, role: 'owner', capability: 'creator', joinedAt: now },
-      { familyId, userId: member.userId, role: 'member', capability: 'player', joinedAt: now },
-      { familyId, userId: other.userId, role: 'member', capability: 'player', joinedAt: now },
-    ])
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: 'g-1',
-      familyId,
       ownerId: owner.userId,
       title: 'Castle Game',
       visibility: 'private',

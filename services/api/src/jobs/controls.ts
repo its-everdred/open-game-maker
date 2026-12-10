@@ -8,7 +8,7 @@ import { schema } from '@ogm/db';
 import { authorize, type Action } from '@ogm/policy';
 import { and, eq } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
@@ -77,14 +77,12 @@ function loadAuthorized(
   const actor = actorFromPrincipal(principal);
   const decision = authorize(actor, action, {
     gameId: game.id,
-    familyId: game.familyId,
     ownerId: game.ownerId,
   });
   if (!decision.ok && action === 'job.edit') {
     requireAuthorization(
       authorize(actor, 'game.edit', {
         gameId: game.id,
-        familyId: game.familyId,
         ownerId: game.ownerId,
         gameAccess: getGameAccess(deps.db, game.id, principal.userId),
       }),

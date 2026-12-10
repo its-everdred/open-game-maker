@@ -6,7 +6,6 @@ import { asUser, installUsers, makeApp, makeDeps } from './helpers.js';
 
 // The core daemon is mocked with aiur#8034's shapes until the thread API ships.
 const ids = {
-  family: 'f_85400000-0000-4000-8000-000000000001',
   owner: 'u_85400000-0000-4000-8000-000000000001',
   creator: 'u_85400000-0000-4000-8000-000000000002',
   game: 'g_85400000-0000-4000-8000-000000000001',
@@ -16,14 +15,9 @@ const AT = '2026-11-18T05:00:00.000Z';
 async function setup(client: Partial<AiurClient>) {
   const deps = makeDeps();
   deps.db
-    .insert(schema.families)
-    .values({ id: ids.family, name: 'Family', ownerUserId: ids.owner, createdAt: AT })
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: ids.game,
-      familyId: ids.family,
       ownerId: ids.owner,
       title: 'Blobs',
       slug: 'blobs',
@@ -45,15 +39,10 @@ async function setup(client: Partial<AiurClient>) {
       createdAt: AT,
     })
     .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({ familyId: ids.family, userId: ids.owner, role: 'owner', capability: 'creator', joinedAt: AT })
-    .run();
   installUsers(deps, [
     {
       kind: 'user',
       userId: ids.owner,
-      familyId: ids.family,
       platformRole: 'none',
       capability: 'creator',
       email: 'o@example.test',
@@ -61,7 +50,6 @@ async function setup(client: Partial<AiurClient>) {
     {
       kind: 'user',
       userId: ids.creator,
-      familyId: ids.family,
       platformRole: 'none',
       capability: 'creator',
       email: 'c@example.test',

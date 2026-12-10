@@ -18,7 +18,7 @@ export const command: GmCommand = {
     repo: { type: 'string', help: 'GitHub repository owner/name' },
     folder: { type: 'string', help: 'game folder in the repository; . for a standalone game at its root' },
     title: { type: 'string', help: 'game title' },
-    owner: { type: 'string', help: 'app user id (default the instance family owner)' },
+    owner: { type: 'string', help: 'app user id (default the instance owner)' },
     visibility: { type: 'string', help: 'listed or private' },
     'repo-visibility': { type: 'string', help: 'public or private (default read from GitHub)' },
     checkout: { type: 'string', help: 'repository checkout (default ~/games/<repo>)' },

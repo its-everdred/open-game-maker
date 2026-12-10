@@ -17,7 +17,6 @@ function insertGame(db: ReturnType<typeof migratedDb>['db']) {
   db.insert(games)
     .values({
       id: 'g-1',
-      familyId: 'f-1',
       ownerId: 'u-owner',
       title: 'Castle Game',
       visibility: 'private',

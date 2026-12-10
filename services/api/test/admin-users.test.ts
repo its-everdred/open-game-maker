@@ -33,16 +33,6 @@ const body = (value: unknown, init: RequestInit = {}): RequestInit => ({
 async function adminSession(made: Made, email = 'kevin@example.com') {
   const { session } = await signIn(made.app, outbox(made.deps), email);
   setAllowedRole(made.deps.db, email, 'admin');
-  const owner = made.deps.db.select().from(schema.user).where(eq(schema.user.email, email)).get()!;
-  const now = new Date().toISOString();
-  made.deps.db
-    .insert(schema.families)
-    .values({ id: 'family-admin', name: 'Admin family', ownerUserId: owner.id, createdAt: now })
-    .run();
-  made.deps.db
-    .insert(schema.familyMembers)
-    .values({ familyId: 'family-admin', userId: owner.id, role: 'owner', capability: 'creator', joinedAt: now })
-    .run();
   return session;
 }
 
@@ -96,7 +86,6 @@ describe('/api/v1/admin/users', () => {
     const owner = made.deps.db.select().from(schema.user).where(eq(schema.user.email, 'kevin@example.com')).get()!;
     const create = (title: string) =>
       createGameRow(made.deps.db, {
-        familyId: 'family-admin',
         ownerId: owner.id,
         title,
         repoVisibility: 'private',
@@ -297,16 +286,6 @@ describe('roles at the API boundary', () => {
     setAllowedRole(made.deps.db, 'kim@example.com', 'player');
     const player = await signIn(made.app, outbox(made.deps), 'kim@example.com');
     const maker = await signIn(made.app, outbox(made.deps), 'sam@example.com');
-    const makerId = made.deps.db.select().from(schema.user).where(eq(schema.user.email, 'sam@example.com')).get()!.id;
-    const joinedAt = new Date().toISOString();
-    made.deps.db
-      .insert(schema.families)
-      .values({ id: 'family-maker', name: 'Maker household', ownerUserId: makerId, createdAt: joinedAt })
-      .run();
-    made.deps.db
-      .insert(schema.familyMembers)
-      .values([{ familyId: 'family-maker', userId: makerId, role: 'owner', capability: 'creator', joinedAt }])
-      .run();
     const create = { ...body({ title: 'Puzzle', repoVisibility: 'private' }) };
 
     const fromPlayer = await made.app.request('/api/v1/games', { ...create, headers: { cookie: player.session } });

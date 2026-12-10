@@ -42,14 +42,9 @@ function usage(total = '0.734512', coverage = 'complete', session = total): Tick
 function setup(input: { usage?: () => Promise<TicketUsage>; applyUsage?: ApplyUsage } = {}) {
   const base = makeDeps();
   base.db
-    .insert(schema.families)
-    .values({ id: 'f_1', name: 'Family', ownerUserId: 'u_1', createdAt: NOW.toISOString() })
-    .run();
-  base.db
     .insert(schema.games)
     .values({
       id: 'g_1',
-      familyId: 'f_1',
       ownerId: 'u_1',
       title: 'Game',
       // The game's slug keys its daemon.
@@ -67,7 +62,6 @@ function setup(input: { usage?: () => Promise<TicketUsage>; applyUsage?: ApplyUs
       id: 'j_1',
       gameId: 'g_1',
       branchId: 'main',
-      familyId: 'f_1',
       creatorId: 'u_1',
       kind: 'feature',
       complexity: 2,
@@ -193,7 +187,7 @@ describe('aiur usage reconciliation', () => {
     expect(base.db.select().from(schema.jobs).get()).toMatchObject({ usageMicroUsd: 0, releasedAt: null });
 
     usageAvailable = true;
-    base.events.emit('job.changed', { jobId: 'j_1', gameId: 'g_1', familyId: 'f_1', state: 'done' });
+    base.events.emit('job.changed', { jobId: 'j_1', gameId: 'g_1', state: 'done' });
     await reconciler.idle();
     reconciler.stop();
 

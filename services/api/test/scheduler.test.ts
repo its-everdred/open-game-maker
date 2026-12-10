@@ -12,14 +12,9 @@ const defaults = { dailyAllowanceMicroUsd: 20_000_000, resetZone: 'America/Los_A
 function setup() {
   const deps = makeDeps();
   deps.db
-    .insert(schema.families)
-    .values({ id: 'f_1', name: 'Family', ownerUserId: 'u_1', createdAt: BEFORE.toISOString() })
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: 'g_1',
-      familyId: 'f_1',
       ownerId: 'u_1',
       title: 'Game',
       visibility: 'private',
@@ -41,7 +36,6 @@ function queued(deps: ReturnType<typeof makeDeps>, id: string, createdAt: string
       id,
       gameId: 'g_1',
       branchId: 'main',
-      familyId: 'f_1',
       creatorId: 'u_1',
       kind: 'feature',
       complexity: 1,

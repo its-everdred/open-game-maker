@@ -20,7 +20,6 @@ import { insertChatRow } from '../../src/build-chat/store.js';
 // a URL the browser can load without an aiur credential: copied into the blob store and signed like a job's media.
 
 const ids = {
-  family: 'f_61100000-0000-4000-8000-000000000001',
   user: 'u_61100000-0000-4000-8000-000000000001',
   game: 'g_61100000-0000-4000-8000-000000000001',
 };
@@ -31,18 +30,9 @@ function seed() {
   const deps = makeDeps();
   deps.config.instanceOwnerId = ids.user;
   deps.db
-    .insert(schema.families)
-    .values({ id: ids.family, name: 'Family', ownerUserId: ids.user, createdAt: AT })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({ familyId: ids.family, userId: ids.user, role: 'owner', capability: 'creator', joinedAt: AT })
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: ids.game,
-      familyId: ids.family,
       ownerId: ids.user,
       title: 'Blobs',
       slug: 'blobs',
@@ -58,7 +48,6 @@ function seed() {
     {
       kind: 'user',
       userId: ids.user,
-      familyId: ids.family,
       platformRole: 'none',
       capability: 'creator',
       email: 'creator@example.test',
@@ -434,7 +423,6 @@ describe('a jobless Command’s option media', () => {
         id: jobId,
         gameId: ids.game,
         branchId: 'main',
-        familyId: ids.family,
         creatorId: ids.user,
         kind: 'feature',
         complexity: 2,

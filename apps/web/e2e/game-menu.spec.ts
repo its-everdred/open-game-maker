@@ -58,7 +58,6 @@ async function installMenuData(page: Page) {
     if (path === '/games/game' && route.request().method() === 'GET')
       return json({
         id: 'game',
-        familyId: 'family',
         ownerId: 'u1',
         title: 'Goblin Cellar',
         visibility: 'private',

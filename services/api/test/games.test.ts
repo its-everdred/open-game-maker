@@ -17,13 +17,11 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-const familyId = 'f-family';
 const creator: TestUser = {
   kind: 'user',
   userId: 'u-creator',
   displayName: 'Creator',
   email: 'creator@example.com',
-  familyId,
   platformRole: 'none',
   capability: 'creator',
 };
@@ -32,7 +30,6 @@ const admin: TestUser = {
   userId: 'u-admin',
   displayName: 'Admin',
   email: 'admin@example.com',
-  familyId,
   platformRole: 'admin',
   capability: 'creator',
 };
@@ -41,25 +38,12 @@ const player: TestUser = {
   userId: 'u-player',
   displayName: 'Player',
   email: 'player@example.com',
-  familyId,
   platformRole: 'none',
   capability: 'player',
 };
 
 function seedFamily(deps: ReturnType<typeof makeDeps>) {
   installUsers(deps, [creator, admin, player]);
-  deps.db
-    .insert(schema.families)
-    .values({ id: familyId, name: 'Household', ownerUserId: admin.userId, createdAt: now })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values([
-      { familyId, userId: admin.userId, role: 'owner', capability: 'creator', joinedAt: now },
-      { familyId, userId: creator.userId, role: 'member', capability: 'creator', joinedAt: now },
-      { familyId, userId: player.userId, role: 'member', capability: 'player', joinedAt: now },
-    ])
-    .run();
 }
 
 async function createGame(app: Awaited<ReturnType<typeof makeApp>>['app'], user = creator) {
@@ -75,7 +59,7 @@ describe('games routes', () => {
     const deps = makeDeps();
     seedFamily(deps);
     const add = (name: string) =>
-      createGameRow(deps.db, { familyId, ownerId: creator.userId, title: name, repoVisibility: 'private' });
+      createGameRow(deps.db, { ownerId: creator.userId, title: name, repoVisibility: 'private' });
     add('First');
     const { app } = await makeApp(deps);
     const prepare = vi.spyOn(deps.sqlite, 'prepare');
@@ -105,7 +89,6 @@ describe('games routes', () => {
       })
       .run();
     const game = createGameRow(deps.db, {
-      familyId,
       ownerId: creator.userId,
       title: 'Game',
       repoVisibility: 'private',
@@ -139,7 +122,6 @@ describe('games routes', () => {
     const deps = makeDeps();
     seedFamily(deps);
     const game = createGameRow(deps.db, {
-      familyId,
       ownerId: creator.userId,
       title: 'Card',
       repoVisibility: 'private',
@@ -199,7 +181,6 @@ describe('games routes', () => {
       .insert(schema.games)
       .values({
         id: 'g-soon',
-        familyId,
         ownerId: creator.userId,
         title: 'Soon',
         slug: 'soon',
@@ -209,22 +190,13 @@ describe('games routes', () => {
         createdAt: now,
       })
       .run();
-    const outsider: TestUser = { ...player, userId: 'u-outside', email: 'outside@example.com', familyId: 'f-outside' };
+    const outsider: TestUser = { ...player, userId: 'u-outside', email: 'outside@example.com' };
     const outsideAdmin: TestUser = {
       ...admin,
       userId: 'u-admin-outside',
       email: 'other-admin@example.com',
-      familyId: 'f-outside',
     };
     installUsers(deps, [creator, admin, player, outsider, outsideAdmin]);
-    deps.db
-      .insert(schema.families)
-      .values({ id: 'f-outside', name: 'Other', ownerUserId: outsider.userId, createdAt: now })
-      .run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: 'f-outside', userId: outsider.userId, role: 'owner', capability: 'player', joinedAt: now })
-      .run();
     const { app } = await makeApp(deps);
     expect(await (await app.request('/api/v1/games/g-soon', { headers: asUser(creator.userId) })).json()).toMatchObject(
       {
@@ -346,7 +318,6 @@ describe('games routes', () => {
     deps.registry.repoProvisioner = provisioner;
     writeQaState(deps.db, {
       userId: creator.userId,
-      familyId,
       email: creator.email,
       gameId: 'g-qa',
       decisions: [],
@@ -367,7 +338,6 @@ describe('games routes', () => {
       .insert(schema.games)
       .values({
         id: 'g_legacy-qa',
-        familyId,
         ownerId: creator.userId,
         title: 'Legacy QA',
         slug: 'legacy-qa',
@@ -405,7 +375,6 @@ describe('games routes', () => {
       .insert(schema.games)
       .values({
         id: 'g-play',
-        familyId,
         ownerId: creator.userId,
         title: 'Play',
         visibility: 'private',
@@ -471,7 +440,6 @@ describe('games routes', () => {
       repoUrl: 'https://github.com/instance/games',
     });
     await expect(deps.registry.gameResolver?.(body.id)).resolves.toEqual({
-      familyId,
       ownerId: creator.userId,
       visibility: 'private',
     });
@@ -510,10 +478,6 @@ describe('games routes', () => {
     const { session } = await signIn(app, outbox, 'kevin@example.com');
     const owner = deps.db.select().from(schema.user).where(eq(schema.user.email, 'kevin@example.com')).get()!;
     deps.db.update(schema.games).set({ ownerId: owner.id }).where(eq(schema.games.id, id)).run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId, userId: owner.id, role: 'member', capability: 'creator', joinedAt: now })
-      .run();
     installUsers(deps, [{ ...creator, userId: owner.id, email: owner.email }]);
     const ownerHeaders = { ...asUser(owner.id), cookie: session };
     deps.db.update(schema.branches).set({ latestBuildId: 'build1' }).where(eq(schema.branches.gameId, id)).run();
@@ -574,10 +538,6 @@ describe('games routes', () => {
     const { session } = await signIn(app, outbox, 'kevin@example.com');
     const owner = deps.db.select().from(schema.user).where(eq(schema.user.email, 'kevin@example.com')).get()!;
     deps.db.update(schema.games).set({ ownerId: owner.id }).where(eq(schema.games.id, id)).run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId, userId: owner.id, role: 'member', capability: 'creator', joinedAt: now })
-      .run();
     installUsers(deps, [{ ...creator, userId: owner.id, email: owner.email }]);
     const ownerHeaders = { ...asUser(owner.id), cookie: session };
     deps.db.update(schema.branches).set({ latestBuildId: 'build1' }).where(eq(schema.branches.gameId, id)).run();
@@ -1017,7 +977,6 @@ describe('games routes', () => {
       .insert(schema.games)
       .values({
         id: 'g_queued',
-        familyId,
         ownerId: creator.userId,
         title: 'Queued',
         visibility: 'private',
@@ -1031,7 +990,6 @@ describe('games routes', () => {
         id: 'j_queued',
         gameId: 'g_queued',
         branchId: 'main',
-        familyId,
         creatorId: creator.userId,
         kind: 'new_game',
         complexity: 1,
@@ -1058,7 +1016,6 @@ describe('games routes', () => {
       .insert(schema.games)
       .values({
         id: 'g-owned',
-        familyId,
         ownerId: creator.userId,
         title: 'Original',
         visibility: 'listed',
@@ -1227,13 +1184,11 @@ describe('games routes', () => {
     const deps = makeDeps();
     seedFamily(deps);
     const failed = createGameRow(deps.db, {
-      familyId,
       ownerId: creator.userId,
       title: 'Failed Game',
       repoVisibility: 'private',
     });
     const other = createGameRow(deps.db, {
-      familyId,
       ownerId: creator.userId,
       title: 'Other Game',
       repoVisibility: 'private',
@@ -1294,7 +1249,6 @@ describe('games routes', () => {
       .values([
         {
           id: 'g-listed',
-          familyId,
           ownerId: admin.userId,
           title: 'Listed',
           visibility: 'listed',
@@ -1303,7 +1257,6 @@ describe('games routes', () => {
         },
         {
           id: 'g-private-own',
-          familyId,
           ownerId: creator.userId,
           title: 'Mine',
           visibility: 'private',
@@ -1312,7 +1265,6 @@ describe('games routes', () => {
         },
         {
           id: 'g-private-other',
-          familyId,
           ownerId: admin.userId,
           title: 'Hidden',
           visibility: 'private',
@@ -1333,14 +1285,9 @@ describe('games routes', () => {
     const deps = makeDeps();
     seedFamily(deps);
     deps.db
-      .insert(schema.families)
-      .values({ id: 'f-other', name: 'Other', ownerUserId: 'u-other', createdAt: now })
-      .run();
-    deps.db
       .insert(schema.games)
       .values({
         id: 'g-other',
-        familyId: 'f-other',
         ownerId: creator.userId,
         title: 'Old family game',
         visibility: 'private',
@@ -1414,7 +1361,6 @@ describe('listing a private family game', () => {
     const deps = makeDeps();
     seedFamily(deps);
     const game = createGameRow(deps.db, {
-      familyId,
       ownerId: creator.userId,
       title: 'Blobs',
       repoVisibility: 'private',

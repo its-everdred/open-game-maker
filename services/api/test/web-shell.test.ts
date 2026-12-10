@@ -10,7 +10,6 @@ const player: TestUser = {
   userId: 'player',
   email: 'player@example.test',
   displayName: 'Player',
-  familyId: 'family',
   platformRole: 'none',
   capability: 'player',
 };
@@ -21,18 +20,12 @@ afterEach(() => vi.unstubAllGlobals());
 describe('web shell authorization', () => {
   it('refuses direct Player requests for creator pages before fetching the shell', async () => {
     const deps = makeDeps();
-    deps.db
-      .insert(schema.families)
-      .values({ id: 'family', name: 'Family', ownerUserId: creator.userId, createdAt: '2026-01-01T00:00:00.000Z' })
-      .run();
     const other = createGameRow(deps.db, {
-      familyId: 'family',
       ownerId: creator.userId,
       title: 'Hidden Game',
       repoVisibility: 'private',
     });
     const listed = createGameRow(deps.db, {
-      familyId: 'family',
       ownerId: creator.userId,
       title: 'Listed Game',
       repoVisibility: 'private',
@@ -84,19 +77,13 @@ describe('web shell authorization', () => {
 
   it('allows listed games by slug and id while rejecting private ones', async () => {
     const deps = makeDeps();
-    deps.db
-      .insert(schema.families)
-      .values({ id: 'family', name: 'Family', ownerUserId: creator.userId, createdAt: '2026-01-01' })
-      .run();
     const game = createGameRow(deps.db, {
-      familyId: 'family',
       ownerId: creator.userId,
       title: 'Catalogue Game',
       repoVisibility: 'private',
     });
     deps.db.update(schema.games).set({ visibility: 'listed' }).where(eq(schema.games.id, game.id)).run();
     const other = createGameRow(deps.db, {
-      familyId: 'family',
       ownerId: creator.userId,
       title: 'Other Game',
       repoVisibility: 'private',

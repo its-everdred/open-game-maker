@@ -4,7 +4,7 @@ import { authorize } from '@ogm/policy';
 import { buildDir, isComplete } from '@ogm/games-host/layout';
 import type { Principal } from '@ogm/contracts';
 import type { AppDeps } from '../app/types.js';
-import { actorFromPrincipal } from '../accounts/families.js';
+import { actorFromPrincipal } from '../accounts/actor.js';
 import { getGameAccess, hasGameGrant } from '../games/games.js';
 import { canAccessDraft, issueGrant } from './grants.js';
 import { currentPublishedBuild, publishedBuilds } from './published.js';
@@ -38,7 +38,6 @@ export async function authorizedGrant(
   const canPlay =
     !!released &&
     authorize(actorFromPrincipal(principal), 'game.play', {
-      familyId: game.familyId,
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,

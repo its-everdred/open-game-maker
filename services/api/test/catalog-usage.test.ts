@@ -44,7 +44,6 @@ it('requires a signed-in user and validates pack usage requests', async () => {
       userId: 'u_used',
       email: 'used@example.test',
       displayName: 'Used',
-      familyId: null,
       platformRole: 'none',
       capability: 'creator',
     },

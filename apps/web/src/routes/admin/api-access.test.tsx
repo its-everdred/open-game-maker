@@ -23,7 +23,6 @@ it('hides a cached creator role and refreshes it when the next request observes 
       if (capability === 'player') await refresh;
       return Response.json({
         user: { id: 'u1', email: 'u@example.test' },
-        family: null,
         capability,
         platformRole: 'none',
       });
@@ -69,7 +68,6 @@ it('does not accept an older creator response after a player response arrives', 
         if (++meRequests === 1) return oldResponse;
         return Response.json({
           user: { id: 'u1', email: 'u@example.test' },
-          family: null,
           capability: 'player',
           platformRole: 'none',
         });
@@ -96,7 +94,6 @@ it('does not accept an older creator response after a player response arrives', 
     releaseOld(
       Response.json({
         user: { id: 'u1', email: 'u@example.test' },
-        family: null,
         capability: 'creator',
         platformRole: 'none',
       }),

@@ -5,7 +5,6 @@ export function buildChatJob(overrides: Partial<Job> = {}): Job {
     id: 'j_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
     gameId: 'g_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
     branchId: 'main',
-    familyId: 'f_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
     creatorId: 'u_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
     kind: 'feature',
     complexity: 3,

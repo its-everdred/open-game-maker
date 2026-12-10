@@ -78,7 +78,7 @@ export function Oversight() {
 
   return (
     <section>
-      <p className="admin-kicker">Family</p>
+      <p className="admin-kicker">Instance</p>
       <h2>Game oversight</h2>
       <div className="admin-table-wrap">
         <table className="admin-table">

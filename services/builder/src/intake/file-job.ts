@@ -403,7 +403,6 @@ export function createIntake(deps: IntakeDeps) {
             deps.onJobChanged?.({
               jobId,
               gameId: found.job.gameId,
-              familyId: found.job.familyId,
               state: 'paused_budget',
             });
             return { deferred: 'aiur' };
@@ -575,7 +574,6 @@ export function createIntake(deps: IntakeDeps) {
     deps.onJobChanged?.({
       jobId,
       gameId: found.job.gameId,
-      familyId: found.job.familyId,
       state: 'filed',
     });
     return { filed: true, issues: issueNumbers };
@@ -733,7 +731,7 @@ export function createIntake(deps: IntakeDeps) {
       if (current?.state !== 'filed' || current.aiurIssueNumber !== planner.issueNumber)
         return { skipped: `state:${current?.state ?? 'missing'}` };
     }
-    deps.onJobChanged?.({ jobId: job.id, gameId: job.gameId, familyId: job.familyId, state: 'filed' });
+    deps.onJobChanged?.({ jobId: job.id, gameId: job.gameId, state: 'filed' });
     try {
       if (planner.todoAt === null) {
         const labels = await deps.issues.labels(repo, planner.issueNumber);

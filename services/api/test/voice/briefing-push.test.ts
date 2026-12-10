@@ -431,7 +431,7 @@ describe('subscriptions', () => {
     deps.events.emit('budget.changed', { userId: ids.other });
     await expect.poll(() => host.received.length).toBe(2);
 
-    deps.events.emit('job.changed', { jobId: ids.running, gameId: ids.game, familyId: ids.family, state: 'running' });
+    deps.events.emit('job.changed', { jobId: ids.running, gameId: ids.game, state: 'running' });
     await expect.poll(() => host.received.length).toBe(3);
   });
 

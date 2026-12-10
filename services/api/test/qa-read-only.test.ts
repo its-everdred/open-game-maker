@@ -8,7 +8,6 @@ const qa: TestUser = {
   userId: 'u-qa',
   displayName: 'QA',
   email: 'qa@example.test',
-  familyId: '',
   platformRole: 'qa',
   capability: 'creator',
 };
@@ -17,7 +16,6 @@ const owner: TestUser = {
   userId: 'u-owner',
   displayName: 'Owner',
   email: 'owner@example.test',
-  familyId: 'f-owner',
   platformRole: 'none',
   capability: 'creator',
 };
@@ -37,12 +35,7 @@ describe('QA read-only access', () => {
         updatedAt: new Date(),
       })
       .run();
-    deps.db
-      .insert(schema.families)
-      .values({ id: owner.familyId, name: 'Family', ownerUserId: owner.userId, createdAt: '2026-01-01' })
-      .run();
     const game = createGameRow(deps.db, {
-      familyId: owner.familyId,
       ownerId: owner.userId,
       title: 'Private',
       repoVisibility: 'private',

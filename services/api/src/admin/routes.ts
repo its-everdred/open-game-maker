@@ -11,7 +11,7 @@ import { schema } from '@ogm/db';
 import { authorize, type Action, type Actor } from '@ogm/policy';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
@@ -24,7 +24,7 @@ import { registerExistingGame } from '../games/register.js';
 import { invitationResponse } from '../invites/invites.js';
 import { budgetAccount, budgetAccounts, budgetDefaults, budgetOverview } from '../budget/accounts.js';
 import { mailRecipients } from './emails.js';
-import { familyBuilds } from './builds.js';
+import { instanceBuilds } from './builds.js';
 import { readIntake } from './intake-status.js';
 import {
   FlagGameAbuseBody,
@@ -145,14 +145,13 @@ const routes = new Hono<ApiBindings>()
     return c.json(budgetOverview(c.get('deps'), new Date()));
   })
   .get('/games', (c) => {
-    const actor = admin(c, 'game.delist');
+    admin(c, 'game.delist');
     const query = parseQuery(c, z.object({ includeDelisted: flag }));
-    const family = actor.platformRole !== 'none' ? undefined : eq(schema.games.familyId, actor.familyId);
     const games = c
       .get('deps')
       .db.select()
       .from(schema.games)
-      .where(query.includeDelisted === '1' ? family : and(family, isNull(schema.games.delistedAt)))
+      .where(query.includeDelisted === '1' ? undefined : isNull(schema.games.delistedAt))
       .orderBy(desc(schema.games.createdAt))
       .all();
     return c.json({ games: games.map(gameResponse) });
@@ -239,7 +238,6 @@ const routes = new Hono<ApiBindings>()
     const unit = body.daemon.unit ?? unitName(instance);
     const envFile = body.daemon.envFile ?? daemonPaths(homedir(), instance).envFile;
     const game = registerExistingGame(deps.db, {
-      familyId: actor.familyId,
       ownerId,
       title: body.title,
       repo: body.repo,
@@ -296,7 +294,6 @@ const routes = new Hono<ApiBindings>()
     const flag = {
       id: `af_${randomUUID()}`,
       gameId: game.id,
-      familyId: game.familyId,
       flaggedBy: actor.userId,
       reason,
       createdAt: new Date().toISOString(),
@@ -311,10 +308,8 @@ const routes = new Hono<ApiBindings>()
     return c.json({ flag: response }, 201);
   })
   .get('/builds', async (c) => {
-    const actor = admin(c, 'admin.analytics.read');
-    return c.json({
-      builds: await familyBuilds(c.get('deps'), actor.platformRole !== 'none' ? undefined : actor.familyId),
-    });
+    admin(c, 'admin.analytics.read');
+    return c.json({ builds: await instanceBuilds(c.get('deps')) });
   })
   .get('/intake', (c) => {
     admin(c, 'admin.settings.set');
