@@ -37,6 +37,27 @@ FAMILIES = [
 
 
 class Planning(unittest.TestCase):
+    def test_engine_exports_choose_vendor_model_over_old_conversion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("Exports/FBX (Unity)/Imp.fbx", "Exports/GLB (Godot-Unreal)/Imp.glb",
+                         "glb/exports/fbx-unity/imp.glb"):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            [plan] = three_d.plan_pack({"id": "quaternius-test", "current": "1"}, root)
+            self.assertEqual(plan.key, "exports/imp")
+            self.assertEqual(plan.source.as_posix(), "Exports/GLB (Godot-Unreal)/Imp.glb")
+            self.assertFalse(plan.needs_conversion)
+
+    def test_engine_folder_keys_preserve_kaykit_and_distinct_names(self):
+        path = Path("Models/FBX (Unity)/Imp.fbx")
+        self.assertEqual(three_d.model_key(path, "kaykit-test"), "fbx-unity/imp")
+        self.assertEqual(three_d.model_key(path, "other"), "imp")
+        self.assertEqual(three_d.model_key(Path("Godot - UE/Imp.gltf"), "other"), "imp")
+        self.assertEqual(three_d.model_key(Path("Unity/Unity.glb"), "other"), "unity")
+        self.assertEqual(three_d.model_key(Path("Unity Village/Imp.glb"), "other"), "unity-village/imp")
+
     def test_style_index_is_3d_only_and_keeps_set_compat_and_family_level_packs(self):
         index = three_d.style_index(FAMILIES)
         self.assertEqual(list(index), ["kenney-a", "kenney-b", "kaykit-x", "synty-y"])
