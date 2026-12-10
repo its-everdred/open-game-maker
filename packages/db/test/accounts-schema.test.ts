@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { migrate } from '../src/migrate.js';
 import { openDb } from '../src/open.js';
-import { families, games, invitations } from '../src/schema/index.js';
+import { games, invitations } from '../src/schema/index.js';
 
 function migratedDb() {
   const opened = openDb(':memory:');

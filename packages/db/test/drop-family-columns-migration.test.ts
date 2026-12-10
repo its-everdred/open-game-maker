@@ -50,9 +50,11 @@ it('drops family_id from games, jobs, drafts, abuse flags and activity events wi
       Object.fromEntries(
         TABLES.map((table) => [
           table,
-          (sqlite.prepare(`SELECT * FROM ${table} ORDER BY id`).all() as Record<string, unknown>[]).map(
-            ({ family_id: _dropped, ...row }) => row,
-          ),
+          (sqlite.prepare(`SELECT * FROM ${table} ORDER BY id`).all() as Record<string, unknown>[]).map((row) => {
+            const kept = { ...row };
+            delete kept.family_id;
+            return kept;
+          }),
         ]),
       );
     const before = rows();
