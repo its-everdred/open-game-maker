@@ -86,6 +86,8 @@ n=$(ls ~/.local/state/ogm/qa/game-health-requests/tick.* 2>/dev/null | wc -l); [
 [ -f /home/orangekid/ogm-stack/scripts/assets/audit.py ] && a=$(timeout 300 python3 -I /home/orangekid/ogm-stack/scripts/assets/audit.py --library "$ROOT/assets-local" --alerts 24 2>&1 | sed 's/^ASSET-GAP //; s/, e\.g\..*//' | paste -sd ";" -) && [ -n "$a" ] && echo "ASSET-GAP over 24 h (scripts/assets/audit.py lists them; intake ticket per drop): $a"
 # 17. Live before_run hooks inject the "Build on this approved work" block (core #2224: no live hook ran it for weeks).
 bash "$ROOT/scripts/meta/hooks-context-check.sh"
+# 18. Running code vs main (core #1591: fixes sat merged while the stack, a game or the core pin ran old code; a person found each). Silent when current.
+[ -f /home/orangekid/ogm-stack/ops/executor/meta/sha-drift.sh ] && timeout 120 bash /home/orangekid/ogm-stack/ops/executor/meta/sha-drift.sh 2>/dev/null | grep -v '^STALE-CODE none$'
 # 14. Every open agent ticket is moving (Kevin 2026-12-01: "ensure you dont let any tickets fall through the cracks"). One STUCK line per idle ticket. Last and unbuffered: it can take 10+ min under load and health-to-inbox kills the audit at 600 s.
 python3 -u "$ROOT/scripts/meta/ticket-ledger.py" 2>/dev/null
 exit 0
