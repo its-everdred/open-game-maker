@@ -41,8 +41,9 @@ for board in boards:
     assert '<script' not in body, (board, 'page scripts do not run on the canvas')
     body = re.sub(r'href="([A-Za-z0-9]+)\.html"', r'href="\1.dc.html"', body)
     body = re.sub(r'(src=)"((?:\.\./\.\./assets-local/review/design-ogm-glass/img|img)/[\w.-]+)"', img, body)
-    rest = re.sub(r'(url\()"?((?:\.\./\.\./assets-local/review/design-ogm-glass/img|img)/[\w.-]+)"?(?=\))',
-                  lambda m: img(m).replace('url("', 'url(').rstrip('"'), rest)
+    url = re.compile(r'(url\()["\']?((?:\.\./\.\./assets-local/review/design-ogm-glass/img|img)/[\w.-]+)["\']?(?=\))')
+    rest, body = (url.sub(lambda m: img(m).replace('url("', 'url(').rstrip('"'), x) for x in (rest, body))
+    assert 'assets-local' not in rest + body, (board, 'an image path was not mapped')
     size = canvas['boards'][board.replace('.html', '.dc.html')]
     doc = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
            f'<title>{title}</title>\n<script src="./support.js"></script>\n' + '\n'.join(sheets) + '\n</head>\n<body>\n<x-dc>\n'
