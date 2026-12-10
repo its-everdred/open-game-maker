@@ -63,7 +63,7 @@ Design runtime. Unlike the archived prototypes beside it, this one is the live U
 - These #1639 edits were made in the export and carried to the canvas in design pass 2 (#1663). The canvas runs no
   page script, so it holds `GamesList`'s states as static boards (`GamesListOpen`, `GamesListClosed`,
   `GamesListLandscape`, `GamesListTablet`, written by `tools/games-list-boards.mjs`); `GamesList.html` stays the
-  interactive page. Game covers and logos load from `assets-local/` (`list-*` files).
+  interactive page. Re-run the script after editing `GamesList.html`, then carry the boards to the canvas. Game covers and logos load from `assets-local/` (`list-*` files).
 
 - **Reviews list (core #1914, 2026-12-03, awaiting review):** `ReviewsList` (phone 390x844), `ReviewsListSwipe`
   (a card swiped left over its dismiss well), `ReviewsListUndo` (after a dismiss: the card is gone, counts drop, the
