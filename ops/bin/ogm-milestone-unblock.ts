@@ -3,16 +3,19 @@
 //   <!-- ogm-unblock-on: game=<slug> save=<path>:<value> account=owner label=<hold label> [after=og#1,core#2] [min_release=<version>] -->
 // The record is the player's own cloud save (save_revisions): a revision whose payload has <path> equal to <value>,
 // written by the game's owner account on a published release that is at least min_release and was published after
-// every `after` issue closed. QA accounts never count. The API keeps only a slot's last five revisions, so this runs
-// every minute and acts on first sight.
+// every `after` issue closed. QA accounts never count. The value must change to <value> on that same build (an earlier
+// revision of the slot on the build lacks it), so a win carried over from an older build by the save never counts. The
+// API keeps only a slot's last five revisions, so this runs every minute, acts on first sight and remembers each slot's
+// last revision without the value in a small state file.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync } from 'node:zlib';
 
 const REPOS: Record<string, string> = { og: 'its-everdred/open-games', core: 'its-everdred/open-game-maker' };
+const SIGNATURE = 'ogm-milestone-unblock, core #2225';
 const MARKER = /<!--\s*ogm-unblock-on:\s*([^]*?)\s*-->/u;
 
 interface Marker {
@@ -30,6 +33,8 @@ interface Ticket {
   body: string;
   labels: string[];
 }
+/** Per game/user/slot: the newest revision seen without the milestone value, and its build. */
+type State = Record<string, { buildId: string; revision: number }>;
 interface Win {
   userId: string;
   revision: number;
@@ -87,11 +92,13 @@ function savedValue(payload: Uint8Array, path: string[]): unknown {
     if (!value || typeof value !== 'object') return undefined;
     value = (value as Record<string, unknown>)[key];
   }
-  return value;
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? String(value)
+    : undefined;
 }
 
 /** The owner's saves that show the milestone on a published release, oldest first. */
-function findWins(db: DatabaseSync, marker: Marker, qaEmails: string[]): Win[] | string {
+function findWins(db: DatabaseSync, marker: Marker, qaEmails: string[], state: State): Win[] | string {
   const game = db.prepare('select id, owner_id as ownerId from games where slug = ?').get(marker.game) as
     { id: string; ownerId: string } | undefined;
   if (!game) return `game ${marker.game} not found`;
@@ -107,23 +114,32 @@ function findWins(db: DatabaseSync, marker: Marker, qaEmails: string[]): Win[] |
     if (!min) return `release ${marker.minRelease} not published yet`;
     minSeq = min.seq;
   }
+  // A build counts by its first publish, so a later rollback to an old build never makes it look new.
   const rows = db
     .prepare(
       `select s.user_id as userId, s.revision, s.slot_id as slotId, s.created_at as savedAt, s.build_id as buildId,
-        s.payload, r.id as releaseId, r.version, r.seq, r.published_at as publishedAt
-       from save_revisions s join releases r on r.game_id = s.game_id and r.build_id = s.build_id
-       where s.game_id = ? and s.user_id = ? and r.seq >= ? order by s.created_at, s.revision`,
+        s.reason, s.payload, r.id as releaseId, r.version, r.seq, r.published_at as publishedAt
+       from save_revisions s left join releases r on r.id = (select r2.id from releases r2
+         where r2.game_id = s.game_id and r2.build_id = s.build_id and r2.kind = 'publish' order by r2.seq limit 1)
+       where s.game_id = ? and s.user_id = ? order by s.slot_id, s.revision`,
     )
-    .all(game.id, game.ownerId, minSeq) as unknown as (Win & { payload: Uint8Array })[];
+    .all(game.id, game.ownerId) as unknown as (Win & { reason: string; payload: Uint8Array; seq: number | null })[];
   const wins: Win[] = [];
-  for (const { payload, ...row } of rows) {
-    let value: unknown;
+  for (const { payload, reason, ...row } of rows) {
+    const key = `${game.id}/${row.userId}/${row.slotId}/${marker.path.join('.')}=${marker.value}`;
+    let value: string | undefined;
     try {
       value = savedValue(payload, marker.path);
     } catch {
       continue;
     }
-    if (String(value) === marker.value) wins.push(row);
+    if (value !== marker.value) {
+      state[key] = { buildId: row.buildId, revision: row.revision };
+      continue;
+    }
+    const before = state[key];
+    const reached = before?.buildId === row.buildId && before.revision < row.revision;
+    if (reached && reason !== 'migration' && row.releaseId && row.seq !== null && row.seq >= minSeq) wins.push(row);
   }
   return wins;
 }
@@ -140,7 +156,7 @@ function openTickets(): Ticket[] {
     gh([
       'search',
       'issues',
-      'ogm-unblock-on',
+      '"ogm-unblock-on" in:body',
       ...repoArgs,
       '--state',
       'open',
@@ -158,42 +174,54 @@ function openTickets(): Ticket[] {
   }));
 }
 
-/** When every `after` issue closed, or why the milestone cannot count yet. */
-function afterTime(marker: Marker): string | { notYet: string } {
-  let latest = '';
+/** When every `after` issue was completed, or why the milestone cannot count yet. */
+function afterTime(marker: Marker): number | { notYet: string } {
+  let latest = 0;
   for (const ref of marker.after) {
-    const issue = JSON.parse(gh(['issue', 'view', String(ref.number), '-R', ref.repo, '--json', 'state,closedAt'])) as {
+    // The REST issue (not `gh issue view`, whose JSON lacks the close reason on older gh) tells a fix from a won't-do.
+    const issue = JSON.parse(gh(['api', `repos/${ref.repo}/issues/${ref.number}`])) as {
       state: string;
-      closedAt: string | null;
+      state_reason: string | null;
+      closed_at: string | null;
     };
-    if (issue.state !== 'CLOSED' || !issue.closedAt) return { notYet: `${ref.repo}#${ref.number} is still open` };
-    if (issue.closedAt > latest) latest = issue.closedAt;
+    if (issue.state !== 'closed' || !issue.closed_at) return { notYet: `${ref.repo}#${ref.number} is still open` };
+    if (issue.state_reason !== 'completed') return { notYet: `${ref.repo}#${ref.number} closed without a fix` };
+    latest = Math.max(latest, Date.parse(issue.closed_at));
   }
   return latest;
 }
 
-function checkTicket(db: DatabaseSync, ticket: Ticket, qaEmails: string[], dryRun: boolean): string {
+function checkTicket(db: DatabaseSync, ticket: Ticket, qaEmails: string[], state: State, dryRun: boolean): string {
   const name = `${ticket.repo}#${ticket.number}`;
   const marker = parseMarker(ticket.body);
   if (typeof marker === 'string') return `${name}: skipped (${marker})`;
   if (!ticket.labels.includes(marker.label)) return `${name}: done (${marker.label} already off)`;
-  const wins = findWins(db, marker, qaEmails);
+  const wins = findWins(db, marker, qaEmails, state);
   if (typeof wins === 'string') return `${name}: not yet (${wins})`;
   if (wins.length === 0)
     return `${name}: not yet (no owner save with ${marker.path.join('.')}=${marker.value} on a qualifying release)`;
   const after = afterTime(marker);
-  if (typeof after !== 'string') return `${name}: not yet (${after.notYet})`;
-  const win = wins.find((candidate) => candidate.publishedAt > after);
+  if (typeof after !== 'number') return `${name}: not yet (${after.notYet})`;
+  const win = wins.find((candidate) => Date.parse(candidate.publishedAt) > after);
   if (!win) return `${name}: not yet (owner milestone only on releases published before the fixes closed)`;
   const evidence =
     `Milestone recorded: the ${marker.game} owner account saved \`${marker.path.join('.')}=${marker.value}\` ` +
     `at ${win.savedAt} on release ${win.version} (${win.releaseId}, build ${win.buildId}, published ${win.publishedAt}; ` +
     `save slot ${win.slotId} revision ${win.revision})` +
     (marker.after.length ? `, after ${marker.after.map((ref) => `${ref.repo}#${ref.number}`).join(', ')} closed` : '') +
-    `. Removing \`${marker.label}\` (ogm-milestone-unblock, core #2225).`;
+    `. Removing \`${marker.label}\` (${SIGNATURE}).`;
   if (dryRun) return `${name}: would unblock: ${evidence}`;
+  // Search results lag label edits: re-read the issue, comment once, then lift the hold.
+  const live = JSON.parse(
+    gh(['issue', 'view', String(ticket.number), '-R', ticket.repo, '--json', 'labels,comments']),
+  ) as {
+    labels: { name: string }[];
+    comments: { body: string }[];
+  };
+  if (!live.labels.some((label) => label.name === marker.label)) return `${name}: done (${marker.label} already off)`;
+  if (!live.comments.some((comment) => comment.body.includes(SIGNATURE)))
+    gh(['issue', 'comment', String(ticket.number), '-R', ticket.repo, '--body', evidence]);
   gh(['issue', 'edit', String(ticket.number), '-R', ticket.repo, '--remove-label', marker.label]);
-  gh(['issue', 'comment', String(ticket.number), '-R', ticket.repo, '--body', evidence]);
   return `${name}: unblocked: ${evidence}`;
 }
 
@@ -209,13 +237,15 @@ function main(): void {
     .split(',')
     .map((value) => value.trim().toLowerCase())
     .filter(Boolean);
+  const statePath = process.env.OGM_MILESTONE_STATE || join(homedir(), '.local/state/ogm/milestone-unblock.json');
+  const state = (existsSync(statePath) ? JSON.parse(readFileSync(statePath, 'utf8')) : {}) as State;
   const tickets = openTickets();
   const db = new DatabaseSync(dbPath, { readOnly: true });
   let failed = false;
   try {
     for (const ticket of tickets) {
       try {
-        const line = checkTicket(db, ticket, qaEmails, dryRun);
+        const line = checkTicket(db, ticket, qaEmails, state, dryRun);
         if (!line.endsWith('(no marker)')) process.stdout.write(`${line}\n`);
       } catch (error) {
         failed = true;
@@ -224,6 +254,9 @@ function main(): void {
     }
   } finally {
     db.close();
+    mkdirSync(dirname(statePath), { recursive: true, mode: 0o700 });
+    writeFileSync(`${statePath}.tmp`, `${JSON.stringify(state)}\n`, { mode: 0o600 });
+    renameSync(`${statePath}.tmp`, statePath);
   }
   if (failed) process.exitCode = 1;
 }
