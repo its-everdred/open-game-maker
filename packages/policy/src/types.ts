@@ -25,17 +25,14 @@ export type Actor = {
   userId: string;
   platformRole: 'maintainer' | 'admin' | 'qa' | 'none';
   capability: 'creator' | 'player';
-  familyId: string;
 };
 
 export type Resource = {
   gameId?: string;
   ownerId?: string;
-  familyId?: string;
   visibility?: 'listed' | 'private';
   releaseState?: 'released' | 'coming_soon';
-  inviteKind?: 'member' | 'play' | 'room';
-  targetRole?: 'owner' | 'admin' | 'member';
+  inviteKind?: 'play' | 'room';
   granted?: boolean;
   gameAccess?: 'hide' | 'play' | 'edit';
   audit?: boolean;

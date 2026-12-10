@@ -41,9 +41,6 @@ export const games = sqliteTable(
   'games',
   {
     id: text('id').primaryKey(),
-    familyId: text('family_id')
-      .notNull()
-      .references(() => families.id, { onDelete: 'cascade' }),
     ownerId: text('owner_id').notNull(),
     title: text('title').notNull(),
     creatorName: text('creator_name'),
@@ -69,7 +66,6 @@ export const games = sqliteTable(
     delistedAt: text('delisted_at'),
   },
   (table) => [
-    index('games_family_id_index').on(table.familyId),
     index('games_owner_id_index').on(table.ownerId),
     uniqueIndex('games_slug_unique').on(table.slug),
     check('games_visibility_check', sql`${table.visibility} IN ('listed', 'private')`),

@@ -5,13 +5,12 @@ import { ACTIONS, authorize, type Action, type Actor, type Resource } from '../s
 const actors = {
   maintainer: {
     userId: 'maintainer',
-    familyId: 'family-a',
     platformRole: 'maintainer',
     capability: 'creator',
   },
-  admin: { userId: 'admin', familyId: 'family-a', platformRole: 'admin', capability: 'creator' },
-  creator: { userId: 'creator', familyId: 'family-a', platformRole: 'none', capability: 'creator' },
-  player: { userId: 'player', familyId: 'family-a', platformRole: 'none', capability: 'player' },
+  admin: { userId: 'admin', platformRole: 'admin', capability: 'creator' },
+  creator: { userId: 'creator', platformRole: 'none', capability: 'creator' },
+  player: { userId: 'player', platformRole: 'none', capability: 'player' },
 } as const satisfies Record<string, Actor>;
 
 type ActorName = keyof typeof actors;

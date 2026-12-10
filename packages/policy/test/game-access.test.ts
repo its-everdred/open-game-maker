@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { authorize, type Actor } from '../src/index.js';
 
-const editor: Actor = { userId: 'editor', familyId: 'other-family', platformRole: 'none', capability: 'creator' };
-const game = { familyId: 'family', ownerId: 'owner', visibility: 'private' as const };
+const editor: Actor = { userId: 'editor', platformRole: 'none', capability: 'creator' };
+const game = { ownerId: 'owner', visibility: 'private' as const };
 
 describe('per-game access', () => {
   it('honors explicit grants for maintainers while enforcing their user type', () => {
@@ -30,7 +30,7 @@ describe('per-game access', () => {
     expect(authorize({ ...editor, capability: 'player' }, 'game.edit', { ...game, gameAccess: 'edit' }).ok).toBe(false);
     expect(authorize(editor, 'game.edit', { ...game, gameAccess: 'play' }).ok).toBe(false);
     expect(
-      authorize({ ...editor, capability: 'player', familyId: 'family' }, 'game.edit', {
+      authorize({ ...editor, capability: 'player' }, 'game.edit', {
         ...game,
         ownerId: editor.userId,
       }).ok,
@@ -39,7 +39,7 @@ describe('per-game access', () => {
 
   it('hides a listed game even if an older play grant exists', () => {
     expect(
-      authorize({ ...editor, familyId: 'family' }, 'game.play', {
+      authorize({ ...editor }, 'game.play', {
         ...game,
         visibility: 'listed',
         gameAccess: 'hide',
@@ -49,7 +49,7 @@ describe('per-game access', () => {
   });
 
   it('prevents a creator from forking a hidden game while preserving owner and ordinary access', () => {
-    const actor = { ...editor, familyId: 'family' };
+    const actor = { ...editor };
     const listed = { ...game, visibility: 'listed' as const };
     expect(authorize(actor, 'game.fork', { ...listed, gameAccess: 'hide' })).toEqual({
       ok: false,

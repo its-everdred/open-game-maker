@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
-import { families, games } from './accounts.js';
+import { games } from './accounts.js';
 
 // A new-game form stays outside `games` until Finish. The shared scope assistant ticket is transient too;
 // promotion is the only operation that attaches the draft to a real game.
@@ -9,9 +9,6 @@ export const gameDrafts = sqliteTable(
   'game_drafts',
   {
     id: text('id').primaryKey(),
-    familyId: text('family_id')
-      .notNull()
-      .references(() => families.id, { onDelete: 'cascade' }),
     creatorId: text('creator_id').notNull(),
     choices: text('choices').notNull(),
     ticketRepo: text('ticket_repo'),
