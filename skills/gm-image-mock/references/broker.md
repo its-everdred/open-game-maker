@@ -1,7 +1,7 @@
 # The mock broker contract
 
 `scripts/request-mock.py` writes `<workspace>/.gm-mock/requests/<id>.json`; the host's broker
-(`executor/mock-broker.py`, run by the Executor, outside the sandbox) generates and writes `<out>/<id>.png` plus
+(`services/mock-broker/mock_broker.py`, the `ogm-mock-broker` user unit, outside the sandbox) generates and writes `<out>/<id>.png` plus
 `<workspace>/.gm-mock/done/<id>.json`. The script waits (default `--wait 600` s; one Codex image can take minutes),
 prints the image path and writes the record `<out>/<id>.json` (prompt, refs, model, cost, seconds). Exit non-zero means
 the broker said no or never answered: read the message, it names the fix.
