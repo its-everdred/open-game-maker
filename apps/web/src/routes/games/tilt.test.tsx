@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Tile } from './Tile';
@@ -80,10 +81,12 @@ it('still selects on a tap but not after a sideways slide', () => {
   expect(onClick).toHaveBeenCalledTimes(2);
 });
 
-it('follows the mouse on hover and leaves the opened game still', () => {
+it('follows the mouse on hover with a gentler lean and leaves the opened game still', () => {
   const { tile } = renderTile();
   fireEvent.pointerMove(tile, { pointerType: 'mouse', clientX: 0, clientY: 100 });
-  expect(tile.style.getPropertyValue('--tilt-y')).toBe('-10.00deg');
+  // A hovering mouse leans at most 4 degrees; a touch keeps the full 10.
+  expect(tile.style.getPropertyValue('--tilt-x')).toBe('-4.00deg');
+  expect(tile.style.getPropertyValue('--tilt-y')).toBe('-4.00deg');
   fireEvent.pointerLeave(tile, { pointerType: 'mouse' });
   expect(tile).not.toHaveClass('is-tilting');
   cleanup();
@@ -110,4 +113,26 @@ it('drops the mouse tilt when the card is clicked open', () => {
   fireEvent.click(tile);
   // The opened card stays visible in the desktop rail, so it must not keep the lean it had under the cursor.
   expect(tile).not.toHaveClass('is-tilting');
+});
+
+it('floats the logo up to 8px toward the pointer for touch and mouse alike', () => {
+  const { tile } = renderTile();
+  fireEvent.pointerDown(tile, { pointerType: 'touch', clientX: 200, clientY: 0 });
+  expect(tile.style.getPropertyValue('--logo-x')).toBe('8.00px');
+  expect(tile.style.getPropertyValue('--logo-y')).toBe('-8.00px');
+  fireEvent.pointerUp(tile, { pointerType: 'touch', clientX: 200, clientY: 0 });
+  fireEvent.pointerMove(tile, { pointerType: 'mouse', clientX: 50, clientY: 75 });
+  expect(tile.style.getPropertyValue('--logo-x')).toBe('-4.00px');
+  expect(tile.style.getPropertyValue('--logo-y')).toBe('4.00px');
+});
+
+it('lifts the hovered card on its shadow without zooming the card or its cover', () => {
+  const read = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
+  const hover = read('./games-responsive.css');
+  expect(hover).not.toMatch(/scale\(/);
+  expect(hover).toMatch(/\.game-tile:hover\s*{[^}]*box-shadow/);
+  // The logo floats over the still cover while the card leans.
+  expect(read('./games.css')).toMatch(
+    /\.game-tile\.is-tilting \.game-logo\s*{[^}]*translate: var\(--logo-x\) var\(--logo-y\)/,
+  );
 });
