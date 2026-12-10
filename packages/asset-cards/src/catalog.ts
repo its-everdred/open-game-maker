@@ -19,7 +19,7 @@ import { atlasRow, compareIds } from './catalog-ids.js';
 import type { RecoveredMedia } from './catalog-recover.js';
 import { packOf, setFor } from './families.js';
 import { loadPackTags, tagsOfPack } from './pack-tags.js';
-import { kindsOf, prepareSearchRank, spreadTies, statusAllowed, type PreparedSearchRank } from './search.js';
+import { kindsOf, prepareSearchRank, spreadTies, statusAllowed, toolWords, type PreparedSearchRank } from './search.js';
 import type { CardIndex, ResolvedCard, Rights } from './types.js';
 import type { UsedInEntry } from './used-in.js';
 
@@ -369,6 +369,7 @@ export function toCatalogAsset(
         ...(card.describe?.objects ?? []),
         ...(card.describe?.keywords ?? []),
         ...(card.describe?.moods ?? []),
+        ...(card.tool?.capabilities ?? []),
       ]),
     ],
     previews,
@@ -417,6 +418,7 @@ export function toCatalogAsset(
       ...(card.sprite?.animations ?? []).map((animation) => animation.name),
       ...(card.rig?.clips ?? []).flatMap((clip) => [clip.name, clip.canonical]),
       ...(card.anim?.clips ?? []).flatMap((clip) => [clip.name, clip.canonical]),
+      ...toolWords(card),
     ].join(' '),
   );
   const kinds = kindsOf(card);

@@ -163,6 +163,19 @@ export const LICENSES: LicenseRow[] = [
     confirmed: { by: 'kevin', on: '2026-10-26' },
   },
   {
+    id: 'MIT',
+    aliases: ['mit-license'],
+    ceiling: {
+      uses: ALL_USES,
+      audience: 'public',
+      redistribution: 'free',
+      attribution: 'Keep the MIT copyright and permission notice',
+    },
+    processing: 'any',
+    ref: 'LICENSE',
+    note: 'MIT: use, copy, modify and redistribute, keeping the copyright and permission notice. Tool and code-library cards (#1617).',
+  },
+  {
     id: 'NOASSERTION',
     aliases: ['unknown-itch-free'],
     ceiling: { uses: ['vision-input'], audience: 'private', redistribution: 'none', attribution: null },

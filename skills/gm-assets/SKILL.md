@@ -12,6 +12,11 @@ Order: **installed packs → free online packs → variants of what we have → 
 ## Search what we have
 
 Use `gm assets search <words> --allowed` in a game workspace and `gm assets info <id>` to inspect provenance and rights.
+The same search returns **tools** (kind `tool`: code libraries, shaders, generators, techniques such as `xprite-phase`
+for snow on pixel art), so search the effect or look in plain words (`gm assets search snow`) before drawing or coding
+it, and add `--kind tool --use all` to see tools whose licence nobody has confirmed yet. Name in the workpad what the
+search found, packs and tools, or that nothing fit (preference
+[resources-before-scratch](https://github.com/its-everdred/open-game-maker/blob/main/preferences/resources-before-scratch.json)).
 Compare suitable packs privately; never ask the creator to choose a library or tileset. Use `gm assets sheet <id> --out
 <file>` to inspect existing previews before selection. Keep licensed source images on approved private surfaces.
 
@@ -66,6 +71,11 @@ and names numbered exceptions ("Kenney swords, all but 3 and 7"); map them back 
 - An uploaded image needs a stated purpose (reference or asset); strip location metadata, keep only the needed crop
   (spec v0.4).
 - Before building an effect or tool from scratch, search the packs and the catalogue's tool entries first.
+- A tool link the creator shares becomes a card in one step: `gm tools add <url> --capability <a.b> --runtime <where>
+  [--style …] [--pack …] [--note "<his words>"]` (GitHub stars, push date, licence and README are read for you; read
+  the repo's LICENSE when GitHub reports none and pass `--license`). For a permissive licence (MIT, CC0) add
+  `--confirmed-by "kevin (standing words)"`, as gm-asset-intake does for packs; otherwise it stays at the strict
+  default. Add `--preview <image>` from the repo or a local run.
 
 ## Showcase a complete set
 
@@ -119,4 +129,4 @@ Clone, never modify originals: `gm-asset-variants`. Procedural models only when 
 fits, and say that you did it.
 
 ## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets allow`, `gm assets info`, `gm assets register`, `gm assets search`, `gm assets sheet`, `gm assets unused`, `gm assets use`, `gm assets used-in`, `gm py`.
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets allow`, `gm assets info`, `gm assets register`, `gm assets search`, `gm assets sheet`, `gm assets unused`, `gm assets use`, `gm assets used-in`, `gm py`, `gm tools add`.

@@ -941,9 +941,9 @@ export type AssetCard = SubkindByKind & {
   status: "quarantined" | "draft" | "measured" | "tagged" | "reviewed" | "rejected";
   title: string;
   /**
-   * B11 §4.7 taxonomy plus `inspiration` (C2 §9).
+   * B11 §4.7 taxonomy plus `inspiration` (C2 §9) and `tool`: a code library, shader set, editor or technique agents can use instead of building from scratch (#1617).
    */
-  kind?: "model" | "anim" | "sprite" | "texture" | "vfx" | "audio" | "ui" | "inspiration";
+  kind?: "model" | "anim" | "sprite" | "texture" | "vfx" | "audio" | "ui" | "inspiration" | "tool";
   subkind?: string;
   /**
    * Asset cards: the collection this asset belongs to. Fields left out inherit from it (see C3 'Inheritance').
@@ -970,6 +970,7 @@ export type AssetCard = SubkindByKind & {
   font?: Font;
   vfx?: Vfx;
   map?: Map;
+  tool?: Tool;
   collection_info?: CollectionInfo;
   style_family?:
     | "chunky-low-poly"
@@ -4407,6 +4408,99 @@ export interface Map {
       cell_px?: number;
     };
   };
+}
+/**
+ * A tool card's facts (#1617): what it can do, where it runs and how to call it. `capabilities` are dotted lowercase words (weather.snow, vfx.dissolve, procgen.tilemap) and are also searchable.
+ */
+export interface Tool {
+  /**
+   * The repo or home page.
+   */
+  url: string;
+  demo?: string;
+  /**
+   * @minItems 1
+   */
+  capabilities: [string, ...string[]];
+  /**
+   * Style families the tool's output fits.
+   *
+   * Items: C2 §2 starter families, plus photoreal (ambientCG/Poly Haven textures; not a creation choice yet) and any (style-neutral: most audio, UI sounds, particle masks, fonts).
+   */
+  styles?: (
+    | "chunky-low-poly"
+    | "detailed-low-poly"
+    | "simple-low-poly"
+    | "pixel-art"
+    | "flat-cartoon"
+    | "isometric-2d"
+    | "sketch"
+    | "photoreal"
+    | "any"
+  )[];
+  /**
+   * Pack ids it is known to work with.
+   */
+  packs?: string[];
+  /**
+   * @minItems 1
+   */
+  runtime: [
+    (
+      | "browser"
+      | "node"
+      | "webgl2"
+      | "webgpu"
+      | "three"
+      | "phaser"
+      | "react"
+      | "web-components"
+      | "godot"
+      | "unity"
+      | "csharp"
+      | "python"
+      | "desktop-app"
+      | "none"
+    ),
+    ...(
+      | "browser"
+      | "node"
+      | "webgl2"
+      | "webgpu"
+      | "three"
+      | "phaser"
+      | "react"
+      | "web-components"
+      | "godot"
+      | "unity"
+      | "csharp"
+      | "python"
+      | "desktop-app"
+      | "none"
+    )[]
+  ];
+  maturity?: {
+    stars?: number;
+    pushed?: string;
+    checked?: string;
+    tests?: boolean;
+  };
+  integration?: {
+    npm?: string;
+    entry?: string;
+    /**
+     * The smallest working call or the steps to port it.
+     */
+    call?: string;
+  };
+  /**
+   * Why it is interesting, in the creator's words when he gave them.
+   */
+  note?: string;
+  /**
+   * True once a game uses it; false while it is only catalogued.
+   */
+  adopted?: boolean;
 }
 export interface CollectionInfo {
   vendor: string;
