@@ -58,7 +58,7 @@ export function GlassAssetFlag({
     <section className="ogm-asset-flag" aria-label="Useful for a game">
       <div className="ogm-asset-flag-handle" aria-hidden="true" />
       <div className="ogm-asset-flag-header">
-        <img src={asset.image} alt="" />
+        {asset.image && <img src={asset.image} alt="" />}
         <div className="ogm-asset-flag-heading">
           <div className="ogm-asset-flag-title">{asset.title}</div>
           <div className="ogm-asset-flag-pack">{asset.pack}</div>
@@ -79,7 +79,7 @@ export function GlassAssetFlag({
             aria-pressed={selected === item.id}
             onClick={() => setSelected(item.id)}
           >
-            <img src={item.image} alt="" />
+            {item.image && <img src={item.image} alt="" />}
             <span className="ogm-asset-flag-shade" />
             <span className="ogm-asset-flag-name">{item.title}</span>
             {selected === item.id && (
