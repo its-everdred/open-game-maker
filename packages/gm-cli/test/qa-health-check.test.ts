@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { command } from '../src/commands/qa/health-check.js';
 import type { GmContext } from '../src/command.js';
 import {
+  capturesStarved,
   expectedHealthHttpError,
   drainHealthResponseReadings,
   healthCaptureFrame,
@@ -110,6 +111,17 @@ describe('health check diagnostics', () => {
         throw new Error('private grant or URL');
       }),
     ).toEqual({ error: 'other' });
+  });
+  it('calls captures starved only when a first-frame failure had no finished canvas capture', () => {
+    /* Blobs on Android drew 76 game frames in 3 s while all 11 canvas captures timed out; the P0 had no picture (#2260). */
+    const firstFrame = ['game did not reach a ready first frame'];
+    const timeout = { startedAtMs: 0, endedAtMs: 5_000, error: 'timeout' as const };
+    expect(capturesStarved(firstFrame, [timeout, timeout])).toBe(true);
+    // One finished capture means the check saw the canvas: a blank picture stays a game failure.
+    expect(capturesStarved(firstFrame, [timeout, { ...timeout, error: null }])).toBe(false);
+    expect(capturesStarved(firstFrame, [timeout, { ...timeout, error: 'other' }])).toBe(false);
+    expect(capturesStarved(firstFrame, [])).toBe(false);
+    expect(capturesStarved(['locator.tap: Timeout 30000ms exceeded.'], [timeout])).toBe(false);
   });
   it('distinguishes a blocked menu from browser closure and the overall deadline', () => {
     const timeout = Object.assign(new Error('locator.tap: Timeout 5000ms exceeded.'), { name: 'TimeoutError' });
