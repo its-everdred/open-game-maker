@@ -1,4 +1,5 @@
-import { lockAssetIdSchema, type ControlDecl, type DesignDoc, type EditorCommand, type Patch } from '@ogm/contracts';
+import type { ControlDecl, DesignDoc, EditorCommand, Patch } from '@ogm/contracts';
+import { lockAssetIdSchema } from '@ogm/contracts/assets';
 
 import { canonical } from './canonical.js';
 
