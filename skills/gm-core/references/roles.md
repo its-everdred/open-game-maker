@@ -9,16 +9,17 @@ into each game daemon's config, and `gm plan check` refuses a ticket whose roles
 
 | Label | Work | Mandatory skills |
 |---|---|---|
-| `role:visual` | screens, HUD, menus, look and layout | gm-core, gm-verify, gm-ui-hud, gm-image-mock, gm-dream-loop |
+| `role:visual` | screens, HUD, menus, look and layout | gm-core, impeccable, gm-verify, gm-pixel-art, gm-ui-hud, gm-image-mock, gm-dream-loop |
 | `role:3d` | models, rigs, clips, scenes, cameras and 3D assets | gm-core, gm-3d, gm-reference-qa, gm-verify |
 | `role:gameplay` | rules, controls, entities, maps and game feel | gm-core, gm-input, gm-verify, gm-qa, gm-map-inspiration, gm-game-feel, gm-playtest |
 | `role:combat` | attacks, defence, enemies, damage, difficulty and hit feel | gm-core, gm-combat, gm-game-feel, gm-input, gm-editor-tuning, gm-verify, gm-qa |
 | `role:progression` | waves, drafts, economy, difficulty, onboarding, saves and unlocks | gm-core, gm-progression, gm-editor-tuning, gm-playtest, gm-qa |
-| `role:setting` | maps, levels, ground, paths, lighting and environment dressing | gm-core, gm-map-inspiration, gm-level-design, gm-assets, gm-design-loop, gm-verify |
+| `role:setting` | maps, levels, ground, paths, lighting and environment dressing | gm-core, gm-map-inspiration, gm-level-design, gm-assets, gm-design-loop, gm-verify, gm-image-mock |
 | `role:audio` | music, sound effects and voice | gm-core, gm-audio, gm-voiceover |
 | `role:concept` | image mocks, art direction and concept rounds | gm-core, gm-design-mock, gm-image-mock, gm-assets, gm-verify |
-| `role:sprite` | 2D sprites, sheets, frame timing and pixel finish | gm-core, gm-sprite-animation, gm-asset-variants, gm-verify |
-| `role:ui` | HUD, menus, prompts, on-screen controls and readable text | gm-core, gm-ui-hud, gm-input, gm-verify |
+| `role:sprite` | 2D sprites, sheets, frame timing and pixel finish | gm-core, gm-sprite-animation, gm-pixel-art, gm-asset-variants, gm-verify |
+| `role:ui` | HUD, menus, prompts, on-screen controls and readable text | gm-core, gm-design-loop, impeccable, gm-ui-hud, gm-input, gm-verify |
+| `role:design` | a screen built from an approved design source, matched part for part | gm-core, gm-design-implement, gm-design-loop, impeccable, gm-ui-hud, gm-verify |
 | `role:vfx` | effects, shaders, post-processing, frame rate and quality tiers | gm-core, gm-vfx, gm-performance, gm-verify |
 | `role:qa` | playtests, journeys and verification | gm-core, gm-qa, gm-verify, gm-playtest |
 | `role:multiplayer` | rooms, shared state and netcode | gm-core, gm-multiplayer-ready, gm-qa |
@@ -27,6 +28,14 @@ into each game daemon's config, and `gm plan check` refuses a ticket whose roles
 
 Every role set starts with gm-core: its [Load when… index](../SKILL.md#load-when) lists every other skill and its
 [Other tools](../SKILL.md#other-tools) every tool (gm CLI, generators, packs and catalogue, vendored skills, host steps).
+
+## Routing an ask
+
+Filing a ticket, run `gm skills route "<title and body>"` and add the labels it prints. Its table,
+[capabilities.json](capabilities.json), maps each kind of work to its labels, with the words that identify it and, where
+skills compete (UI and design), why the chosen set wins and the evidence. A screen built from an approved design source
+gets `role:design` as well as `role:ui`; an OGM app screen gets `build-lane:web` (gm-glass). When a bake-off picks a
+new winner, change the role row above and the kind's `why` and `evidence` together.
 
 ## The game label
 
@@ -125,7 +134,6 @@ ticket touches attacks and enemies, pacing and rewards, or frame rate.
 | `vendor/gamedev/game-ui-ux/SKILL.md` | HUD anchors, safe areas, focus order, or the screen stack |
 | `vendor/gamedev/input-systems/SKILL.md` | rebinding or buffering |
 | `vendor/frontend-design/frontend-design/SKILL.md` | type and layout of menus and HUD; the approved targets win |
-| `vendor/impeccable/impeccable/SKILL.md` | critique, audit or adapt of DOM HUD and menus |
 | `vendor/phaser/scale-and-responsive/SKILL.md` | scaling and aspect in a Phaser game |
 | `vendor/phaser/text-and-bitmaptext/SKILL.md` | readable text in a Phaser game |
 | `vendor/phaser/input-keyboard-mouse-touch/SKILL.md` | pointer, keyboard, or touch input in a Phaser game |

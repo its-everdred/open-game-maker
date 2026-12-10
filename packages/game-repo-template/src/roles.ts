@@ -10,8 +10,8 @@ export type SkillsConfig = { preload_max_bytes: number; by_label: Record<string,
 // `skills/gm-core/references/roles.md`, relative to a skills root (the platform pack or a game's `.claude/skills`).
 export const ROLES_PATH = 'gm-core/references/roles.md';
 
-// Large enough for a setting ticket, its game set skill and the role's full mandatory set.
-export const PRELOAD_MAX_BYTES = 98304;
+// Large enough for any role with its game label and set skill; the live Open-Games daemon runs 160 KB (2026-12-09).
+export const PRELOAD_MAX_BYTES = 163840;
 
 const ROW = /^\|\s*`(role:[a-z0-9-]+)`\s*\|[^|]*\|([^|]+)\|\s*$/;
 

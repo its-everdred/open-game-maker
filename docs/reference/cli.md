@@ -512,6 +512,7 @@ gm skills list
 gm skills search <words…>
 gm skills show <name>
 gm skills config
+gm skills route <ask text…>
 ```
 
 `sync` installs the platform's shared `gm-*` runtime skills, the one `gm-set-<set>` skill recorded in `gm.lock.json`,
@@ -535,6 +536,12 @@ Discovery never replaces the skills a ticket's labels inline.
 `gm-set-<set>`), then every role label with its mandatory skills. Run it from the instance root and paste it into the
 instance's `.aiur/config`. The builder writes the role labels into each game daemon's config itself; it has no record
 of a game's set, so the `game:<slug>` label is not in a daemon's config.
+
+`route` reads an ask (a ticket's title and body, a creator request) against the capability table in
+`skills/gm-core/references/capabilities.json` and prints the labels to file it with on the first line, then each kind
+of work it read as, with its labels and the words that matched. A filer adds those labels so the role's skills load
+without anyone remembering them. It matches whole words only, and exits 1 when no kind matches; then pick roles from
+`roles.md` by hand. `--json` prints `{ labels, routes }`.
 
 The optional `GM_SKILLS_DIR` path selects a platform skill-pack root. Normal installed use locates the pack beside
 `gm-cli`; tests and source checkouts can use the override without network access.
