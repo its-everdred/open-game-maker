@@ -154,6 +154,15 @@ export function withSafeGitHubRequests(
             ? { rateLimit: safeRateHeaders(headersOf(error)) }
             : {}),
         });
+        /*
+         * A publish gate reads every file of a game (Blobs: ~3,100 blob reads), so one transient GitHub 5xx failed the
+         * whole publish with a 502 (core #2298). Reads are safe to repeat; writes are not.
+         */
+        const status = statusOf(error);
+        if (attempt === 0 && route.startsWith('GET ') && status !== undefined && status >= 500) {
+          await delay(1_000);
+          continue;
+        }
         if (!isRateLimited(error)) {
           throw new GitHubRequestError(messageOf(error), statusOf(error));
         }

@@ -23,6 +23,31 @@ describe('withSafeGitHubRequests', () => {
     expect(request).toHaveBeenCalledTimes(2);
   });
 
+  it('repeats a read once after a GitHub 5xx, so one blip in a whole-folder gate read does not fail a publish', async () => {
+    const request = vi
+      .fn<GitHubRequest>()
+      .mockRejectedValueOnce(failure(502))
+      .mockResolvedValueOnce({ data: { content: '' } });
+    const delay = vi.fn(async () => {});
+    const safe = withSafeGitHubRequests(request, delay);
+    await expect(safe('GET /repos/{owner}/{repo}/git/blobs/{file_sha}')).resolves.toEqual({ data: { content: '' } });
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up after the second 5xx on a read', async () => {
+    const request = vi.fn<GitHubRequest>().mockRejectedValue(failure(500));
+    const safe = withSafeGitHubRequests(request, async () => {});
+    await expect(safe('GET /repos/{owner}/{repo}/git/blobs/{file_sha}')).rejects.toBeInstanceOf(GitHubRequestError);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('never repeats a write after a 5xx: GitHub may have applied it', async () => {
+    const request = vi.fn<GitHubRequest>().mockRejectedValue(failure(500));
+    const safe = withSafeGitHubRequests(request, async () => {});
+    await expect(safe('POST /repos/{owner}/{repo}/git/blobs')).rejects.toBeInstanceOf(GitHubRequestError);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it('fails closed after the single rate-limit retry', async () => {
     const request = vi.fn<GitHubRequest>().mockRejectedValue(
       failure(403, {
