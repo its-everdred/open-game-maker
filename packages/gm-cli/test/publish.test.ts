@@ -303,7 +303,8 @@ beforeAll(async () => {
       'if [[ ${1:-} == exec ]]; then touch dist/.test-mode; exit 0; fi',
       '[[ ${1:-} == run ]] && shift',
       'if [[ ${1:-} == test ]] && [[ "$(node -p \'require("./package.json").scripts.test\')" == "gm test" ]]; then test -f dist/.test-mode; if [[ -f .mutate-test ]]; then printf changed > dist/index.html; fi; exit; fi',
-      'if [[ ${1:-} == test ]]; then shift; [[ ${1:-} == -- ]] && shift; exec sh -c "$(node -p \'require("./package.json").scripts.test\') \\"\\$@\\"" sh "$@"; fi',
+      /* Like pnpm 10, pass a `--` on to the test script instead of dropping it. */
+      'if [[ ${1:-} == test ]]; then shift; exec sh -c "$(node -p \'require("./package.json").scripts.test\') \\"\\$@\\"" sh "$@"; fi',
       '[[ ${1:-} == build ]] && shift',
       '[[ ${1:-} == -- ]] && shift',
       'exec sh -c "$(node -p \'require("./package.json").scripts.build\') $*"',
