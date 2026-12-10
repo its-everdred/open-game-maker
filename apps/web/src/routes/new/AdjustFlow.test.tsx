@@ -78,8 +78,8 @@ it('carries Adjust choices to the allowlist before admitting the game', async ()
   await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
-  // The Sound step reads the same Adjust selection, so it already offers Next.
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  // Adjust's wants are not sound picks: with nothing liked on Sound, it still offers Skip.
+  fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
   fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
   await waitFor(() => expect(calls.save).toHaveBeenCalled());
   expect(calls.inventory.mock.calls[0]?.[0].set).toEqual({ set: 'want' });
