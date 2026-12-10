@@ -4,6 +4,7 @@ import type { SceneDoc } from '@ogm/contracts/browser';
 import { Icon } from '../../../components/Icon';
 import { pushToast } from '../../../lib/notify/slice';
 import { getEditorScene, saveEditorScene, type EditorScene } from '../api';
+import { editorSfx } from '../sfx';
 import {
   cellKey,
   duplicate,
@@ -163,6 +164,7 @@ function MapEditorReady({
         return 'pan';
       }
       setSelected(at.pick);
+      editorSfx('pickup');
       stroke.current = { start: doc, doc, dragging: at.pick };
       return 'drag';
     }
@@ -204,15 +206,20 @@ function MapEditorReady({
       const next = move(doc, adapter, current.dragging, to);
       if (next !== doc) {
         commit(next);
+        editorSfx('drop');
         setSelected({ layer: current.dragging.layer, cell: cellKey(to) });
       }
       return;
     }
-    if (current.doc !== current.start) commit(current.doc);
+    if (current.doc !== current.start) {
+      commit(current.doc);
+      editorSfx(tool === 'erase' ? 'delete' : 'drop');
+    }
   }
 
   async function save() {
     if (!dirty || saving) return;
+    editorSfx('confirm');
     setSaving(true);
     try {
       const result = await saveEditorScene(gameId, scene, { baseRev: draft.rev, doc, label: 'Map maker' });
@@ -277,7 +284,10 @@ function MapEditorReady({
               type="button"
               aria-label="Turn"
               disabled={adapter.facings(selectedTile.asset).length < 2}
-              onClick={() => commit(rotate(doc, adapter, selected))}
+              onClick={() => {
+                commit(rotate(doc, adapter, selected));
+                editorSfx('setting');
+              }}
             >
               <Icon name="rotate" />
             </button>
@@ -288,6 +298,7 @@ function MapEditorReady({
                 const copied = duplicate(doc, adapter, selected);
                 if (copied.ref) {
                   commit(copied.doc);
+                  editorSfx('drop');
                   setSelected(copied.ref);
                 }
               }}
@@ -299,6 +310,7 @@ function MapEditorReady({
               aria-label="Delete"
               onClick={() => {
                 commit(erase(doc, adapter, selected));
+                editorSfx('delete');
                 setSelected(undefined);
               }}
             >
@@ -314,7 +326,10 @@ function MapEditorReady({
             type="button"
             aria-label="Undo"
             disabled={draft.history.past.length === 0}
-            onClick={() => setDraft({ ...draft, history: undo(draft.history) })}
+            onClick={() => {
+              editorSfx('undo');
+              setDraft({ ...draft, history: undo(draft.history) });
+            }}
           >
             <Icon name="undo" />
           </button>
@@ -322,7 +337,10 @@ function MapEditorReady({
             type="button"
             aria-label="Redo"
             disabled={draft.history.future.length === 0}
-            onClick={() => setDraft({ ...draft, history: redo(draft.history) })}
+            onClick={() => {
+              editorSfx('undo');
+              setDraft({ ...draft, history: redo(draft.history) });
+            }}
           >
             <Icon name="redo" />
           </button>
