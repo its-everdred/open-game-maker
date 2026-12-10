@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { CogTools, type ToolGame } from './GameTools';
 
@@ -48,15 +48,21 @@ const releases = [1, 2].map((n) => ({
   publishedAt: '2026-12-01T00:00:00Z',
   changelog: { summary: `Change ${n}`, items: [] },
 }));
-let variants_: object = {
+const allVariants = {
   forkedFrom: { id: 'g0', title: 'Blobs VS Blocks' },
   forkReleaseId: 'r2',
   variants: [
-    { id: 'g2', title: 'Blobs Zen', creatorName: 'Ada', published: true, mine: false },
-    { id: 'g3', title: 'Blobs Night', creatorName: 'Owner', published: false, mine: true },
+    { id: 'g2', title: 'Blobs Zen', creatorName: 'Ada', published: true },
+    { id: 'g3', title: 'Blobs Night', creatorName: 'Owner', published: false },
   ],
 };
+let variants_: object = allVariants;
 let forkStatus = 201;
+
+beforeEach(() => {
+  variants_ = allVariants;
+  forkStatus = 201;
+});
 let game_ = { id: 'g1', ownerId: 'owner', visibility: 'private', releaseState: 'released', canManageRelease: true };
 
 function renderCog(game: Partial<ToolGame> = {}) {
@@ -230,7 +236,6 @@ it('keeps Escape inside the rollback dialog', async () => {
 
 // Ticket 1455: a game's copies sit under it; someone else's shows once published, and anyone may make their own.
 it('lists the original and the variants, and makes your own version from the published release', async () => {
-  forkStatus = 201;
   const { fetcher, path } = renderCog();
   fireEvent.click(screen.getByRole('button', { name: /^Variants/ }));
   expect(await screen.findByRole('link', { name: /Blobs VS Blocks\s*Original/ })).toHaveAttribute('href', '/g/g0');
@@ -254,8 +259,9 @@ it('says why a game whose assets are protected cannot be copied', async () => {
 
 it('offers no copy when the game cannot be copied', async () => {
   variants_ = { forkedFrom: null, forkReleaseId: null, variants: [] };
-  renderCog();
+  const { fetcher } = renderCog();
   fireEvent.click(screen.getByRole('button', { name: /^Variants/ }));
-  expect(await screen.findByText('No variants yet')).toBeVisible();
+  await waitFor(() => expect(fetcher).toHaveBeenCalledWith('/api/v1/games/g1/variants', expect.anything()));
+  await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
   expect(screen.queryByRole('button', { name: 'Make my own version' })).toBeNull();
 });

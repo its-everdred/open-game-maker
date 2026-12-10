@@ -234,13 +234,25 @@ export type VariantsResult = {
   forkedFrom: { id: string; title: string } | null;
   /** The release "Make my own version" copies: set only when the caller may fork this game now. */
   forkReleaseId: string | null;
-  variants: Array<{ id: string; title: string; creatorName: string; published: boolean; mine: boolean }>;
+  variants: Array<{ id: string; title: string; creatorName: string; published: boolean }>;
 };
 
 /**
- * The game's variants: copies made from it. Another creator's copy shows once it is published (has a live release);
- * the caller's own copies show from the start, so a maker finds the one they just made.
+ * The game's variants: copies made from it. Another maker's copy shows once it has a live release that the caller may
+ * play (it is listed, or they were given access); the caller's own copies show from the start, so a maker finds the
+ * one they just made.
  */
+/** Whether {@link forkGame} could copy this release: its build is present and its snapshot folded. */
+function forkableRelease(deps: AppDeps, gameId: string, releaseId: string): boolean {
+  try {
+    requireRelease(deps, gameId, releaseId);
+    return true;
+  } catch (error) {
+    if (error instanceof ForkError) return false;
+    throw error;
+  }
+}
+
 export function listVariants(deps: AppDeps, gameId: string, actor: Actor): VariantsResult {
   const game = findVisibleGame(deps.db, gameId, actor);
   const admin = actor.platformRole === 'admin';
@@ -262,6 +274,7 @@ export function listVariants(deps: AppDeps, gameId: string, actor: Actor): Varia
   const canFork =
     game.forkable &&
     game.publishedReleaseId !== null &&
+    forkableRelease(deps, game.id, game.publishedReleaseId) &&
     authorize(actor, 'game.fork', {
       ownerId: game.ownerId,
       visibility: game.visibility,
@@ -276,7 +289,6 @@ export function listVariants(deps: AppDeps, gameId: string, actor: Actor): Varia
       title: row.title,
       creatorName: names.get(row.id) ?? 'Player',
       published: row.publishedReleaseId !== null,
-      mine: row.ownerId === actor.userId,
     })),
   };
 }

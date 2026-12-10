@@ -7,7 +7,7 @@ import { api, ApiError } from '../../../lib/api/client';
 type Variants = {
   forkedFrom: { id: string; title: string } | null;
   forkReleaseId: string | null;
-  variants: Array<{ id: string; title: string; creatorName: string; published: boolean; mine: boolean }>;
+  variants: Array<{ id: string; title: string; creatorName: string; published: boolean }>;
 };
 
 const gamePath = (gameId: string) => `/g/${encodeURIComponent(gameId)}`;
@@ -27,18 +27,19 @@ export function VariantsTool({ gameId, onNavigate }: { gameId: string; onNavigat
         json: { releaseId, visibility: 'private' },
       }),
     onSuccess: async ({ game }) => {
-      await queryClient.invalidateQueries({ queryKey: ['games'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['games'] }),
+        queryClient.invalidateQueries({ queryKey: ['game', gameId, 'variants'] }),
+      ]);
       onNavigate?.();
       navigate(`${gamePath(game.id)}?mode=edit`);
     },
   });
   const data = variants.data;
-  const empty = data && !data.forkedFrom && data.variants.length === 0 && !data.forkReleaseId;
   return (
     <>
       {variants.isPending ? <p className="mf-note">Loading…</p> : null}
       {variants.isError ? <p role="alert">Variants unavailable</p> : null}
-      {empty ? <p className="mf-note">No variants yet</p> : null}
       {data && (data.forkedFrom || data.variants.length > 0) ? (
         <div className="mf-rows">
           {data.forkedFrom ? (

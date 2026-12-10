@@ -437,7 +437,7 @@ describe('game forks', () => {
       return (await response.json()) as {
         forkedFrom: { id: string; title: string } | null;
         forkReleaseId: string | null;
-        variants: Array<{ id: string; title: string; published: boolean; mine: boolean }>;
+        variants: Array<{ id: string; title: string; published: boolean }>;
       };
     }
 
@@ -459,11 +459,24 @@ describe('game forks', () => {
       const context = await forkedWorld();
 
       expect((await variants(context.app, ids.game, forker.userId)).variants).toEqual([
-        expect.objectContaining({ id: context.forkId, title: 'Spooky night', published: false, mine: true }),
+        expect.objectContaining({ id: context.forkId, title: 'Spooky night', published: false }),
       ]);
       expect((await variants(context.app, ids.game, viewer.userId)).variants).toEqual([]);
 
-      // Listed but never published still stays hidden: a variant is visible once it is published.
+      // Published but private: nobody else can play it, so it stays hidden.
+      context.deps.db
+        .update(schema.games)
+        .set({ publishedReleaseId: 'rel_fork' })
+        .where(eq(schema.games.id, context.forkId))
+        .run();
+      expect((await variants(context.app, ids.game, viewer.userId)).variants).toEqual([]);
+
+      // Listed but never published stays hidden too: a variant is visible once it is published.
+      context.deps.db
+        .update(schema.games)
+        .set({ publishedReleaseId: null })
+        .where(eq(schema.games.id, context.forkId))
+        .run();
       context.deps.db
         .update(schema.games)
         .set({ visibility: 'listed' })
@@ -477,7 +490,7 @@ describe('game forks', () => {
         .where(eq(schema.games.id, context.forkId))
         .run();
       expect((await variants(context.app, ids.game, viewer.userId)).variants).toEqual([
-        expect.objectContaining({ id: context.forkId, published: true, mine: false }),
+        expect.objectContaining({ id: context.forkId, published: true }),
       ]);
     });
 
@@ -494,6 +507,12 @@ describe('game forks', () => {
       expect((await variants(context.app, ids.game, viewer.userId)).forkReleaseId).toBe(releaseId);
 
       context.deps.db.update(schema.games).set({ forkable: false }).where(eq(schema.games.id, ids.game)).run();
+      expect((await variants(context.app, ids.game, viewer.userId)).forkReleaseId).toBeNull();
+    });
+
+    it('offers no copy of a release whose build is gone', async () => {
+      const context = await forkedWorld();
+      context.deps.db.update(schema.builds).set({ artifact: 'gc' }).where(eq(schema.builds.id, ids.build)).run();
       expect((await variants(context.app, ids.game, viewer.userId)).forkReleaseId).toBeNull();
     });
   });
