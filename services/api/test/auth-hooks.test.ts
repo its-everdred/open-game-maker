@@ -311,27 +311,37 @@ describe('sign-in methods', () => {
     );
   });
 
-  // An internal preview of the app (#1660) is another origin: without this its sign-in POST is refused, and its
-  // magic link would open the production app, which then holds the session instead of the preview.
-  it('signs a preview origin in on the preview itself and refuses origins it does not list', async () => {
+  // An internal preview of the app (#1660) is another origin: its magic link must open on the preview, or the
+  // production app would get the session instead; and the verify step refuses a callback to an untrusted origin.
+  it('sends a preview its own magic link and returns the session to the preview', async () => {
     const preview = 'https://preview.example.test:8444';
     vi.stubEnv('OGM_PREVIEW_ORIGINS', `${preview} https://other-preview.example.test`);
     const { app, deps } = await makeApp();
+    const ask = (origin: string) =>
+      app.request('/auth/sign-in/magic-link', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin },
+        body: JSON.stringify({ email: 'kim@example.com', callbackURL: `${origin}/signin?magic=1` }),
+      });
 
-    const sent = await requestMagicLink(app, 'kim@example.com', { origin: preview });
-    expect(sent.status).toBe(200);
+    expect((await ask(preview)).status).toBe(200);
     const link = mailLink(outbox(deps)().at(-1)!.text);
     expect(link.origin).toBe(preview);
     expect(link.pathname).toBe('/auth/magic-link/verify');
     const verified = await app.request(`${link.pathname}${link.search}`);
+    expect(verified.headers.get('location')).toBe(`${preview}/signin?magic=1`);
     expect(cookiePair(verified, SESSION_COOKIE)).toBeDefined();
 
-    expect((await requestMagicLink(app, 'kim@example.com')).status).toBe(200);
+    expect((await ask(APP_ORIGIN)).status).toBe(200);
     expect(mailLink(outbox(deps)().at(-1)!.text).origin).toBe(APP_ORIGIN);
 
-    const stranger = await requestMagicLink(app, 'kim@example.com', { origin: 'https://evil.example.test' });
-    expect(stranger.status).toBe(403);
-    expect(outbox(deps)()).toHaveLength(2);
+    const stranger = 'https://evil.example.test';
+    await ask(stranger);
+    const strangerLink = outbox(deps)().at(-1)!.text;
+    expect(mailLink(strangerLink).origin).toBe(APP_ORIGIN);
+    const refused = await followLink(app, strangerLink);
+    expect(refused.headers.get('location') ?? '').not.toContain(stranger);
+    expect(cookiePair(refused, SESSION_COOKIE)).toBeUndefined();
   });
 
   it('refuses a preview origin list with a path or a non-HTTP scheme at boot', () => {
