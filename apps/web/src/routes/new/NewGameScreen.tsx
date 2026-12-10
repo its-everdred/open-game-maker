@@ -70,6 +70,8 @@ export function NewGameScreen() {
   const [camera, setCamera] = useState<string>();
   const [fonts, setFonts] = useState<NonNullable<ScopeChoices['fonts']>>({});
   const [adjust, setAdjust] = useState(emptyAdjustSelection);
+  /* Sounds liked or disliked on the Sound step: its button reads Next only for those, not for Adjust's picks. */
+  const [soundIds, setSoundIds] = useState<readonly string[]>([]);
   const [adjustLocation, setAdjustLocation] = useState<{ setId?: string; packId?: string }>({});
   const [adjustView, setAdjustView] = useState(initialAdjustView);
   const [previewId, setPreviewId] = useState<string>();
@@ -319,7 +321,16 @@ export function NewGameScreen() {
             onReady={setSummaryReady}
           />
         ) : step === 'sound' ? (
-          <SoundStep selection={adjust} onChange={setAdjust} />
+          <SoundStep
+            selection={adjust}
+            onChange={(next) => {
+              const changed = [...new Set([...Object.keys(next.asset), ...Object.keys(adjust.asset)])].filter(
+                (id) => next.asset[id] !== adjust.asset[id],
+              );
+              setSoundIds((ids) => [...new Set([...ids, ...changed])]);
+              setAdjust(next);
+            }}
+          />
         ) : step === 'fonts' ? (
           <FontsStep
             title={
@@ -418,8 +429,9 @@ export function NewGameScreen() {
             onClick={() => go(PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk')}
           >
             {count ||
-            ((step === 'adjust' || step === 'summary' || step === 'sound') &&
+            ((step === 'adjust' || step === 'summary') &&
               (countAdjustChoices(adjust).want || countAdjustChoices(adjust).avoid)) ||
+            (step === 'sound' && soundIds.some((id) => adjust.asset[id])) ||
             (step === 'fonts' && (fonts.title || fonts.gameText))
               ? 'Next'
               : 'Skip'}

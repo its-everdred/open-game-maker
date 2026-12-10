@@ -252,13 +252,15 @@ describe('NewGameScreen', () => {
     fireEvent.click(button('Next'));
 
     expect(await screen.findByRole('heading', { name: 'Adjust' })).toBeVisible();
-    fireEvent.click(button('Skip'));
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Want / }, { timeout: 10_000 }))[0]!);
+    fireEvent.click(button('Next'));
     expect(await screen.findByRole('heading', { name: 'Start with' })).toBeVisible();
     await waitFor(() => expect(button('Skip')).toBeEnabled());
     fireEvent.click(button('Skip'));
     expect(await screen.findByRole('heading', { name: 'Fonts' })).toBeVisible();
     fireEvent.click(button('Skip'));
     expect(await screen.findByRole('heading', { name: 'Sound' })).toBeVisible();
+    // A want picked on Adjust is not a sound choice: with no sound liked here, Sound still offers Skip.
     fireEvent.click(button('Skip'));
     expect(await screen.findByRole('heading', { name: 'Talk it through' })).toBeVisible();
   });
