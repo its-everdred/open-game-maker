@@ -65,7 +65,6 @@ DEFAULTS = {
     "log": "~/.local/state/ogm/drive-sync/drive-sync.log",
     "notify": ["log", "desktop"],                        # any of: log, desktop, command
     "notify_command": [],                                # argv; title and body are appended
-    "intake_repo": "its-everdred/open-game-maker",       # GitHub repository for intake tickets
 }
 CONFIG_PATH = "~/.config/ogm/drive-sync.toml"
 
@@ -107,8 +106,6 @@ def validate_config(cfg: dict, need_folder: bool = True) -> dict:
         sys.exit("config: poll_seconds must be between 10 and 3600 (30-60 recommended)")
     if cfg["quiet_seconds"] < 0:
         sys.exit("config: quiet_seconds must be >= 0")
-    if not isinstance(cfg["intake_repo"], str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", cfg["intake_repo"]):
-        sys.exit("config: intake_repo must be owner/repository")
     bad = set(cfg["notify"]) - set(NOTIFIERS)
     if bad:
         sys.exit(f"config: unknown notify kinds {sorted(bad)}; use {sorted(NOTIFIERS)}")
@@ -496,7 +493,7 @@ def file_intake_ticket(cfg, qdir: Path) -> None:
         # A failed or interrupted create may have succeeded. Recover the issue by
         # its unique marker; an absent search result is not proof of failure.
         if record.get("creating"):
-            found = subprocess.run(["gh", "issue", "list", "--repo", cfg["intake_repo"],
+            found = subprocess.run(["gh", "issue", "list",
                                     "--state", "all", "--search", marker, "--limit", "100",
                                     "--json", "number,body"], cwd=REPO, capture_output=True,
                                    text=True, timeout=120, check=True, stdin=subprocess.DEVNULL)
@@ -513,7 +510,7 @@ def file_intake_ticket(cfg, qdir: Path) -> None:
             create_intake_ticket(cfg, record_path, record, marker)
     # A previous dispatch may have succeeded before the process was interrupted.
     # Do not requeue a ticket that has already reached todo or a later state.
-    issue = subprocess.run(["gh", "issue", "view", str(record["number"]), "--repo", cfg["intake_repo"],
+    issue = subprocess.run(["gh", "issue", "view", str(record["number"]),
                             "--json", "labels,state"], cwd=REPO, capture_output=True,
                            text=True, timeout=120, check=True, stdin=subprocess.DEVNULL)
     details = json.loads(issue.stdout)
@@ -536,7 +533,7 @@ def create_intake_ticket(cfg, record_path, record, marker):
             "Record the outcome and complete the applicable catalog and preprocessing steps.\n\n"
             f"Manifest: `assets-local/inbox/{record['manifest']}`\n\n<!-- {marker} -->\n")
     try:
-        result = subprocess.run(["gh", "issue", "create", "--repo", cfg["intake_repo"],
+        result = subprocess.run(["gh", "issue", "create",
                                  "--title", f"Intake Drive drop: {Path(record['manifest']).parent.name}", "--body", body,
                                  "--label", "build-lane:assets", "--label", "agent:queued"],
                                 cwd=REPO, capture_output=True,
