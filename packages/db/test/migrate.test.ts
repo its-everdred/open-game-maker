@@ -94,6 +94,7 @@ describe('migrate', () => {
         '20261204123143_report_captures.sql',
         '20261209233713_budget_settings.sql',
         '20261209233726_budget_per_account.sql',
+        '20261210002105_play_room_invitations.sql',
       ],
     });
     expect(migrate({ sqlite })).toEqual({ applied: [] });
@@ -174,6 +175,7 @@ describe('migrate', () => {
       'migration:20261204123143_report_captures.sql',
       'migration:20261209233713_budget_settings.sql',
       'migration:20261209233726_budget_per_account.sql',
+      'migration:20261210002105_play_room_invitations.sql',
     ]);
     sqlite.close();
   });

@@ -109,10 +109,11 @@ describe('JoinScreen', () => {
     await screen.findByText('/g/game-1?v=branch-1&room=room-1&test=');
   });
 
-  it('continues to the app after accepting a family invitation', async () => {
-    mockedApi.mockResolvedValue({ kind: 'member', familyId: 'family' });
+  // A play invitation's mail link is /join/<token>; accepting it opens the game it grants.
+  it('opens the game after accepting a play invitation', async () => {
+    mockedApi.mockResolvedValue({ kind: 'play', gameId: 'game-1' });
     renderJoin();
-    await screen.findByText('/');
+    await screen.findByText('/g/game-1');
   });
 
   it('sends an unauthenticated visitor to sign in with the join path preserved', async () => {
@@ -145,23 +146,23 @@ describe('JoinScreen', () => {
 
   it('retries the join when the same invitation is reopened after a failure', async () => {
     mockedApi.mockRejectedValueOnce(new TypeError('offline'));
-    mockedApi.mockResolvedValueOnce({ kind: 'member', familyId: 'family' });
+    mockedApi.mockResolvedValueOnce({ kind: 'play', gameId: 'game-1' });
     renderJoin();
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Could not join right now'));
 
     fireEvent.click(screen.getByRole('button', { name: 'reopen' }));
-    await screen.findByText('/');
+    await screen.findByText('/g/game-1');
     expect(mockedApi).toHaveBeenCalledTimes(2);
   });
 
   it('retries the join when the same invitation is reopened while the first join is stalled', async () => {
     mockedApi.mockReturnValueOnce(new Promise(() => undefined));
-    mockedApi.mockResolvedValueOnce({ kind: 'member', familyId: 'family' });
+    mockedApi.mockResolvedValueOnce({ kind: 'play', gameId: 'game-1' });
     renderJoin();
     await waitFor(() => expect(mockedApi).toHaveBeenCalledTimes(1));
 
     fireEvent.click(screen.getByRole('button', { name: 'reopen' }));
-    await screen.findByText('/');
+    await screen.findByText('/g/game-1');
     expect(mockedApi).toHaveBeenCalledTimes(2);
   });
 });

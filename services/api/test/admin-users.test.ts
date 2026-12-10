@@ -230,7 +230,9 @@ describe('/api/v1/admin/users', () => {
     expect(unlisted.status).toBe(404);
   });
 
-  it('sends a family-bound first-run link to a newly invited maker', async () => {
+  // The allow list is the account (core#2272): a new maker's link signs them in to the games list, and no member
+  // invitation is minted for them to accept.
+  it('mails a newly added maker a sign-in link to the games list, with no invitation', async () => {
     const made = await makeApp();
     const admin = await adminSession(made);
     const response = await made.app.request('/api/v1/admin/users', {
@@ -244,56 +246,12 @@ describe('/api/v1/admin/users', () => {
     const mail = outbox(made.deps)().find((entry) => entry.to === 'new-maker@example.com')!;
     const url = new URL(/https:\/\/\S+/.exec(mail.text)![0]);
     const callback = new URL(url.searchParams.get('callbackURL')!);
-    expect(callback.pathname).toBe('/welcome');
-    const token = callback.searchParams.get('invite');
-    expect(token).toBeTruthy();
-    const verified = await made.app.request(url.pathname + url.search);
-    const cookie = verified.headers
-      .getSetCookie()
-      .map((line) => line.split(';')[0])
-      .join('; ');
-    const accepted = await made.app.request(`/api/v1/invites/${token}/accept`, { method: 'POST', headers: { cookie } });
-    expect(accepted.status).toBe(200);
-    expect(await accepted.json()).toMatchObject({ kind: 'member', familyId: 'family-admin', capability: 'creator' });
+    expect(callback.pathname).toBe('/games');
+    expect(callback.searchParams.has('invite')).toBe(false);
+    expect(made.deps.db.select().from(schema.invitations).all()).toHaveLength(0);
   });
 
-  it('preserves instance-wide invitations for an admin without a family', async () => {
-    const made = await makeApp();
-    const admin = await adminSession(made);
-    made.deps.db.delete(schema.familyMembers).where(eq(schema.familyMembers.familyId, 'family-admin')).run();
-    const response = await made.app.request('/api/v1/admin/users', {
-      ...body({ email: 'no-family@example.com', role: 'maker' }),
-      headers: { cookie: admin },
-    });
-    expect(response.status).toBe(201);
-    const mail = outbox(made.deps)().find((entry) => entry.to === 'no-family@example.com')!;
-    const link = new URL(/https:\/\/\S+/.exec(mail.text)![0]);
-    expect(new URL(link.searchParams.get('callbackURL')!).pathname).toBe('/games');
-  });
-
-  it('revokes an outstanding family invite when an address is removed', async () => {
-    const made = await makeApp();
-    const admin = await adminSession(made);
-    const headers = { cookie: admin };
-    await made.app.request('/api/v1/admin/users', { ...body({ email: 'retry@example.com', role: 'maker' }), headers });
-    const first = outbox(made.deps)().find((mail) => mail.to === 'retry@example.com')!;
-    const link = new URL(/https:\/\/\S+/.exec(first.text)![0]);
-    const token = new URL(link.searchParams.get('callbackURL')!).searchParams.get('invite');
-    expect(
-      (await made.app.request('/api/v1/admin/users/retry%40example.com', { method: 'DELETE', headers })).status,
-    ).toBe(204);
-    await made.app.request('/api/v1/admin/users', { ...body({ email: 'retry@example.com', role: 'maker' }), headers });
-    const verified = await made.app.request(link.pathname + link.search);
-    const cookie = verified.headers
-      .getSetCookie()
-      .map((line) => line.split(';')[0])
-      .join('; ');
-    expect(
-      (await made.app.request(`/api/v1/invites/${token}/accept`, { method: 'POST', headers: { cookie } })).status,
-    ).toBe(410);
-  });
-
-  it('removes a newly minted invitation when the sign-in request fails', async () => {
+  it('removes the added address when the sign-in request fails', async () => {
     const made = await makeApp();
     const admin = await adminSession(made);
     const auth = authContextFor(made.deps)!.auth;
@@ -303,7 +261,6 @@ describe('/api/v1/admin/users', () => {
       headers: { cookie: admin },
     });
     expect(result.status).toBe(502);
-    expect(made.deps.db.select().from(schema.invitations).all()).toHaveLength(0);
     expect(listAllowedUsers(made.deps.db).some((row) => row.email === 'failure@example.com')).toBe(false);
     handler.mockRestore();
   });

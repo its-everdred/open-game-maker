@@ -49,7 +49,11 @@ it('carries budget settings, allowances, ledger and draft charges over to per-ac
       INSERT INTO draft_budget (draft_id, family_id, user_id, cap_micro_usd, started_at) VALUES
         ('d1', 'small', 'u2', 400, '2026-12-09T00:00:00.000Z');
     `);
-    expect(migrate({ sqlite }).applied).toEqual([migration, '20261209233726_budget_per_account.sql']);
+    expect(migrate({ sqlite }).applied).toEqual([
+      migration,
+      '20261209233726_budget_per_account.sql',
+      '20261210002105_play_room_invitations.sql',
+    ]);
 
     // The family holding the most games gives the instance its settings.
     expect(sqlite.prepare('SELECT * FROM budget_settings').all()).toEqual([

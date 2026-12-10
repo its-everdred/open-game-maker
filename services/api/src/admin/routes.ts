@@ -11,13 +11,7 @@ import { schema } from '@ogm/db';
 import { authorize, type Action, type Actor } from '@ogm/policy';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
-import {
-  actorFromPrincipal,
-  removeMember,
-  requireAuthorization,
-  setCapability,
-  setRole,
-} from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
@@ -29,13 +23,12 @@ import { findGame, findVisibleGame, gameResponse } from '../games/games.js';
 import { registerExistingGame } from '../games/register.js';
 import { invitationResponse } from '../invites/invites.js';
 import { budgetAccount, budgetAccounts, budgetDefaults, budgetOverview } from '../budget/accounts.js';
-import { familyMember, familyRecipients, memberRows, requireMayManage, settingsResponse } from './family.js';
+import { mailRecipients } from './emails.js';
 import { familyBuilds } from './builds.js';
 import { readIntake } from './intake-status.js';
 import {
   FlagGameAbuseBody,
   type GameAbuseFlag,
-  PatchMemberBody,
   PatchSettingsBody,
   PutAllowanceBody,
   RegisterGameBody,
@@ -48,7 +41,7 @@ const flag = z.enum(['0', '1']).optional();
 // Without an `ownerId`, `game.delist` is admin-only, so a game's owner cannot relist what an admin delisted.
 function admin(c: Context<ApiBindings>, action: Action): Actor {
   const actor = actorFromPrincipal(requirePrincipal(c, ['user']));
-  requireAuthorization(authorize(actor, action, { familyId: actor.familyId }));
+  requireAuthorization(authorize(actor, action));
   return actor;
 }
 
@@ -67,44 +60,21 @@ function budgetChanged(c: Context<ApiBindings>, userIds: string[]): void {
 }
 
 const routes = new Hono<ApiBindings>()
-  .get('/members', async (c) => {
-    const actor = admin(c, 'admin.members.manage');
-    return c.json({ members: await memberRows(c.get('deps'), actor.familyId, new Date()) });
-  })
-  .patch('/members/:userId', async (c) => {
-    const actor = admin(c, 'admin.members.manage');
-    const deps = c.get('deps');
-    const target = familyMember(deps, actor.familyId, c.req.param('userId'));
-    requireMayManage(deps, actor, target);
-    const body = await parseBody(c, PatchMemberBody);
-    if (body.role) setRole(deps.db, actor.familyId, target.userId, body.role);
-    if (body.capability) setCapability(deps.db, actor.familyId, target.userId, body.capability);
-    const updated = familyMember(deps, actor.familyId, target.userId);
-    return c.json({ userId: updated.userId, role: updated.role, capability: updated.capability });
-  })
-  .delete('/members/:userId', (c) => {
-    const actor = admin(c, 'admin.members.manage');
-    const deps = c.get('deps');
-    const target = familyMember(deps, actor.familyId, c.req.param('userId'));
-    requireMayManage(deps, actor, target);
-    removeMember(deps.db, actor.familyId, target.userId);
-    return c.body(null, 204);
-  })
+  // Every play and room invitation on the instance; any admin may revoke one.
   .get('/invites', (c) => {
-    const actor = admin(c, 'admin.members.manage');
+    admin(c, 'admin.members.manage');
     const invitations = c
       .get('deps')
       .db.select()
       .from(schema.invitations)
-      .where(eq(schema.invitations.familyId, actor.familyId))
       .orderBy(desc(schema.invitations.createdAt))
       .all();
     return c.json({ invitations: invitations.map(invitationResponse) });
   })
   .delete('/invites/:id', (c) => {
-    const actor = admin(c, 'admin.members.manage');
+    admin(c, 'admin.members.manage');
     const { db } = c.get('deps');
-    const found = and(eq(schema.invitations.id, c.req.param('id')), eq(schema.invitations.familyId, actor.familyId));
+    const found = eq(schema.invitations.id, c.req.param('id'));
     if (!db.select({ id: schema.invitations.id }).from(schema.invitations).where(found).get()) {
       throw new HttpError(404, 'invite_not_found');
     }
@@ -115,14 +85,14 @@ const routes = new Hono<ApiBindings>()
     return c.body(null, 204);
   })
   .get('/settings', (c) => {
-    const actor = admin(c, 'admin.settings.set');
-    return c.json(settingsResponse(c.get('deps'), actor.familyId));
+    admin(c, 'admin.settings.set');
+    const deps = c.get('deps');
+    return c.json(getBudgetSettings(deps.db, budgetDefaults(deps)));
   })
   .patch('/settings', async (c) => {
-    const actor = admin(c, 'admin.settings.set');
+    admin(c, 'admin.settings.set');
     const deps = c.get('deps');
     const body = await parseBody(c, PatchSettingsBody);
-    const familyId = actor.familyId;
     const current = getBudgetSettings(deps.db, budgetDefaults(deps));
     const stored = deps.db
       .select({ platformCapMicroUsd: schema.budgetSettings.platformCapMicroUsd })
@@ -140,23 +110,16 @@ const routes = new Hono<ApiBindings>()
       slotsEdit: body.slots?.edit ?? current.slots.edit,
       hardCapMultiplier: current.hardCapMultiplier,
     };
-    deps.db.transaction((tx) => {
-      tx.insert(schema.budgetSettings)
-        .values(row)
-        .onConflictDoUpdate({ target: schema.budgetSettings.id, set: row })
-        .run();
-      if (body.friendsAllowed !== undefined) {
-        tx.update(schema.families)
-          .set({ friendsAllowed: body.friendsAllowed })
-          .where(eq(schema.families.id, familyId))
-          .run();
-      }
-    });
+    deps.db
+      .insert(schema.budgetSettings)
+      .values(row)
+      .onConflictDoUpdate({ target: schema.budgetSettings.id, set: row })
+      .run();
     budgetChanged(
       c,
       budgetAccounts(deps, new Date()).map((account) => account.userId),
     );
-    return c.json(settingsResponse(deps, familyId));
+    return c.json(getBudgetSettings(deps.db, budgetDefaults(deps)));
   })
   .get('/allowances', (c) => {
     admin(c, 'admin.budget.set');
@@ -262,12 +225,14 @@ const routes = new Hono<ApiBindings>()
     const deps = c.get('deps');
     const body = await parseBody(c, RegisterGameBody);
     const ownerId = body.ownerId ?? actor.userId;
-    const member = deps.db
-      .select({ userId: schema.familyMembers.userId })
-      .from(schema.familyMembers)
-      .where(and(eq(schema.familyMembers.familyId, actor.familyId), eq(schema.familyMembers.userId, ownerId)))
+    // The owner must be able to edit the game: an allow-list maker or admin who has signed up.
+    const owner = deps.db
+      .select({ role: schema.allowedUsers.role })
+      .from(schema.user)
+      .innerJoin(schema.allowedUsers, sql`lower(${schema.user.email}) = ${schema.allowedUsers.email}`)
+      .where(eq(schema.user.id, ownerId))
       .get();
-    if (!member) throw new HttpError(404, 'member_not_found');
+    if (!owner || owner.role === 'player') throw new HttpError(404, 'account_not_found');
     // The instance's unit and env file follow the builder's `ogm-aiur@<repository>` convention, so a registration that
     // only names the port and checkout still lands on the daemon row the fleet and the Commands poller read.
     const instance = body.repo.name.toLowerCase();
@@ -358,14 +323,14 @@ const routes = new Hono<ApiBindings>()
   .get('/mail', async (c) => {
     const actor = admin(c, 'admin.members.manage');
     const query = parseQuery(c, z.object({ unopened: flag }));
-    const recipients = await familyRecipients(c.get('deps'), actor);
+    const recipients = await mailRecipients(c.get('deps'), actor);
     if (recipients.length === 0) return c.json({ mail: [] });
-    const toFamily = inArray(sql`lower(${schema.mailOutbox.to})`, recipients);
+    const toRecipient = inArray(sql`lower(${schema.mailOutbox.to})`, recipients);
     const mail = c
       .get('deps')
       .db.select()
       .from(schema.mailOutbox)
-      .where(query.unopened === '1' ? and(toFamily, isNull(schema.mailOutbox.openedAt)) : toFamily)
+      .where(query.unopened === '1' ? and(toRecipient, isNull(schema.mailOutbox.openedAt)) : toRecipient)
       .orderBy(desc(schema.mailOutbox.createdAt))
       .limit(50)
       .all();
@@ -388,7 +353,7 @@ const routes = new Hono<ApiBindings>()
       .from(schema.mailOutbox)
       .where(eq(schema.mailOutbox.id, c.req.param('id')))
       .get();
-    const recipients = await familyRecipients(deps, actor);
+    const recipients = await mailRecipients(deps, actor);
     if (!row || !recipients.includes(row.to.toLowerCase())) throw new HttpError(404, 'mail_not_found');
     markOpened(deps.sqlite, c.req.param('id'));
     return c.body(null, 204);

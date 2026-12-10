@@ -114,12 +114,11 @@ export async function seededApp() {
     .insert(schema.invitations)
     .values({
       id: X.invite,
-      familyId: X.family,
-      kind: 'member',
+      kind: 'play',
       email: 'friend@example.com',
       tokenHash: 'hash-x',
-      capability: 'player',
-      inviterId: X.owner.userId,
+      gameId: X.game,
+      inviterId: X.creator.userId,
       expiresAt: '2099-01-01T00:00:00.000Z',
       createdAt: T0,
     })

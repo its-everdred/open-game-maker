@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { seededApp, X, Y } from './admin-fixture.js';
 import type { TestUser } from './helpers.js';
 
-// Every admin route against the four actors. A family admin acts only on their own family, so
-// family Y's admin gets 200 with only Y's data on list routes and 404 on X's ids, never X's rows.
+// Every admin route against the four actors. Admin sees and does everything (core#2272), so Y's admin reaches X's rows
+// on the instance-wide routes; the remaining family-scoped lists still hide them until the family columns go.
 type Actor = 'owner' | 'admin' | 'member' | 'otherAdmin';
 const ACTORS: Record<Actor, TestUser> = { owner: X.owner, admin: X.admin, member: X.player, otherAdmin: Y.admin };
 type Row = {
@@ -26,33 +26,8 @@ function allowTester(deps: Awaited<ReturnType<typeof seededApp>>['deps']) {
 
 const ok = (status: number, other = 200) => ({ owner: status, admin: status, member: 403, otherAdmin: other });
 const ROUTES: Row[] = [
-  { method: 'GET', path: '/members', expect: ok(200) },
-  { method: 'PATCH', path: `/members/${X.player.userId}`, body: { capability: 'creator' }, expect: ok(200, 404) },
-  { method: 'DELETE', path: `/members/${X.player.userId}`, expect: ok(204, 404) },
-  {
-    method: 'PATCH',
-    path: `/members/${X.owner.userId}`,
-    body: { role: 'member' },
-    expect: { owner: 409, admin: 409, member: 403, otherAdmin: 404 },
-  },
-  {
-    method: 'DELETE',
-    path: `/members/${X.owner.userId}`,
-    expect: { owner: 409, admin: 409, member: 403, otherAdmin: 404 },
-  },
-  {
-    method: 'PATCH',
-    path: `/members/${X.admin2.userId}`,
-    body: { role: 'member' },
-    expect: { owner: 200, admin: 403, member: 403, otherAdmin: 404 },
-  },
-  {
-    method: 'DELETE',
-    path: `/members/${X.admin2.userId}`,
-    expect: { owner: 204, admin: 403, member: 403, otherAdmin: 404 },
-  },
   { method: 'GET', path: '/invites', expect: ok(200) },
-  { method: 'DELETE', path: `/invites/${X.invite}`, expect: ok(204, 404) },
+  { method: 'DELETE', path: `/invites/${X.invite}`, expect: ok(204, 204) },
   { method: 'GET', path: '/settings', expect: ok(200) },
   { method: 'PATCH', path: '/settings', body: { unitLabel: 'stars' }, expect: ok(200) },
   { method: 'GET', path: '/allowances', expect: ok(200) },
@@ -105,7 +80,7 @@ const ROUTES: Row[] = [
   { method: 'PATCH', path: '/gameplay', body: { paidApisDuringGameplay: false }, expect: ok(200) },
   { method: 'GET', path: '/intake', expect: ok(200) },
   { method: 'GET', path: '/mail?unopened=1', expect: ok(200) },
-  { method: 'POST', path: `/mail/${X.mail}/opened`, expect: ok(204, 404) },
+  { method: 'POST', path: `/mail/${X.mail}/opened`, expect: ok(204, 204) },
   { method: 'GET', path: '/users', expect: ok(200) },
   {
     method: 'POST',
@@ -181,6 +156,9 @@ describe('admin policy table', () => {
         path === `/allowances/${X.player.userId}`
       )
         expect(text).toContain(X.player.userId);
+      // Invitations and the mail of non-admin accounts and pending invitees are the instance's too.
+      else if (method === 'GET' && path === '/invites') expect(text).toContain(X.invite);
+      else if (method === 'GET' && path.startsWith('/mail')) expect(text).toContain(X.mail);
       else for (const id of X_IDS) expect(text).not.toContain(id);
     }
   });

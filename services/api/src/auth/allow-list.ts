@@ -230,12 +230,12 @@ export function removeAllowedUser(db: Db, email: string): boolean {
   return db.transaction((tx) => {
     const deleted = tx.delete(schema.allowedUsers).where(eq(schema.allowedUsers.email, address)).run();
     if (deleted.changes === 0) return false;
+    // An open invitation would let the address sign in again and, once accepted, put it back on the list.
     tx.update(schema.invitations)
       .set({ revokedAt: new Date().toISOString() })
       .where(
         and(
           eq(schema.invitations.email, address),
-          eq(schema.invitations.kind, 'member'),
           isNull(schema.invitations.acceptedAt),
           isNull(schema.invitations.revokedAt),
         ),

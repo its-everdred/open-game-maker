@@ -74,7 +74,7 @@ export function Oversight() {
   if (data.isError) return <AdminError errors={[data.error]} />;
   const latest = new Map<string, (typeof data.data.builds)[number]>();
   for (const build of data.data.builds) if (!latest.has(build.game.id)) latest.set(build.game.id, build);
-  const owners = new Map(data.data.members.map((member) => [member.userId, member.email]));
+  const owners = new Map(data.data.accounts.map((account) => [account.userId, account.email]));
 
   return (
     <section>

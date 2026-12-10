@@ -47,7 +47,6 @@ describe('admin settings and budget', () => {
       platformCapMicroUsd: 20_000_000,
       slots: { new_game: 1, edit: 2 },
       hardCapMultiplier: 1,
-      friendsAllowed: false,
     });
     expect(await (await call(X.owner, 'GET', '/settings')).json()).toMatchObject({ platformCapMicroUsd: 20_000_000 });
     expect(await (await call(X.admin2, 'GET', '/budget')).json()).toMatchObject({ platformCapMicroUsd: 20_000_000 });
@@ -55,15 +54,14 @@ describe('admin settings and budget', () => {
 
   it('keeps an unset platform cap following the allowances when other settings change', async () => {
     const { call } = await seededApp();
-    await call(X.admin, 'PATCH', '/settings', { unitLabel: 'stars', friendsAllowed: true });
+    await call(X.admin, 'PATCH', '/settings', { unitLabel: 'stars' });
     const before = (await (await call(X.admin, 'GET', '/settings')).json()) as { platformCapMicroUsd: number };
     await call(X.admin, 'PUT', `/allowances/${X.player.userId}`, { dailyMicroUsd: 50_000_000 });
     const after = (await (await call(X.admin, 'GET', '/settings')).json()) as {
       platformCapMicroUsd: number;
       unitLabel: string;
-      friendsAllowed: boolean;
     };
-    expect(after).toMatchObject({ unitLabel: 'stars', friendsAllowed: true });
+    expect(after).toMatchObject({ unitLabel: 'stars' });
     expect(after.platformCapMicroUsd).toBe(before.platformCapMicroUsd - 5_000_000 + 50_000_000);
   });
 
@@ -303,8 +301,8 @@ describe('admin members, games and mail', () => {
     const { app, call } = await seededApp();
     const invited = await app.request('/api/v1/invites', {
       method: 'POST',
-      headers: { ...asUser(X.owner.userId), 'content-type': 'application/json' },
-      body: JSON.stringify({ kind: 'member', email: 'Cousin@Example.com', capability: 'creator' }),
+      headers: { ...asUser(X.creator.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ kind: 'play', email: 'Cousin@Example.com', gameId: X.game }),
     });
     expect(invited.status).toBe(201);
     type Mail = { id: string; to: string; text: string };
@@ -320,6 +318,8 @@ describe('admin members, games and mail', () => {
     expect((await call(X.admin, 'DELETE', `/invites/${X.invite}`)).status).toBe(204);
   });
 
+  // An admin reads mail by address (core#2272): their own, non-admin accounts' and unclaimed invitees', never another
+  // admin's sign-in links or those of an account someone merely invited.
   it('never shows sign-in mail an admin may not read', async () => {
     const { deps, call } = await seededApp();
     const mail = (id: string, to: string) =>
@@ -327,32 +327,30 @@ describe('admin members, games and mail', () => {
         .insert(schema.mailOutbox)
         .values({ id, to, subject: 'Sign in', text: 'https://x/auth/magic', createdAt: NOW })
         .run();
-    // Y's admin invites X's owner, then X's owner signs in: Y must not see that link.
+    // X's creator invites X's owner to play, then X's owner signs in: the invitation must not expose that link.
     deps.db
       .insert(schema.invitations)
       .values({
-        id: 'i-y',
-        familyId: Y.family,
-        kind: 'member',
+        id: 'i-owner',
+        kind: 'play',
         email: X.owner.email,
-        tokenHash: 'hash-y',
-        capability: 'player',
-        inviterId: Y.admin.userId,
+        tokenHash: 'hash-owner',
+        gameId: X.game,
+        inviterId: X.creator.userId,
         expiresAt: '2099-01-01T00:00:00.000Z',
         createdAt: NOW,
       })
       .run();
     mail('m-owner', X.owner.email);
+    mail('m-admin', X.admin.email);
     mail('m-admin2', X.admin2.email);
     mail('m-player', X.player.email);
     const ids = async (actor: TestUser) =>
       ((await (await call(actor, 'GET', '/mail')).json()) as { mail: { id: string }[] }).mail.map((row) => row.id);
-    expect(await ids(Y.admin)).toEqual([]);
-    expect(await ids(X.admin)).toEqual(expect.arrayContaining(['m-player', X.mail]));
-    expect(await ids(X.admin)).not.toContain('m-owner');
-    expect(await ids(X.admin)).not.toContain('m-admin2');
+    expect((await ids(X.admin)).sort()).toEqual(['m-admin', 'm-player', X.mail].sort());
+    expect((await ids(Y.admin)).sort()).toEqual(['m-player', X.mail].sort());
     expect((await call(X.admin, 'POST', '/mail/m-owner/opened')).status).toBe(404);
-    expect(await ids(X.owner)).toEqual(expect.arrayContaining(['m-owner', 'm-admin2', 'm-player']));
+    expect((await call(X.admin, 'POST', '/mail/m-admin2/opened')).status).toBe(404);
 
     // A revoked invitation's address stops being readable.
     await call(X.admin, 'DELETE', `/invites/${X.invite}`);

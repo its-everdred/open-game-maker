@@ -8,7 +8,6 @@ import { createApp as createGamesHost } from '../../games-host/src/server.js';
 import routes from '../src/artifacts/routes.js';
 import { bindPreview, issueGrant, validGrant, validPreview } from '../src/artifacts/grants.js';
 import { issueSessionGrant } from '../src/artifacts/session-grants.js';
-import { setCapability } from '../src/accounts/families.js';
 import { setAllowedRole } from '../src/auth/allow-list.js';
 import { signIn } from './auth-helpers.js';
 import { INTERNAL_TOKEN, makeApp } from './helpers.js';
@@ -86,7 +85,6 @@ describe('artifact access', () => {
     expect(response.status).toBe(200);
     const { grant } = (await response.json()) as { grant: string };
     expect(await validGrant({ ...deps }, grant, ids.game, buildId)).toBe(true);
-    setCapability(deps.db, ids.family, user.id, 'creator');
     setAllowedRole(deps.db, 'kevin@example.com', 'maker');
     expect(await validGrant({ ...deps }, grant, ids.game, buildId)).toBe(true);
     const unchanged = await app.request('/api/v1/artifacts/grant', {
@@ -156,8 +154,13 @@ describe('artifact access', () => {
     expect(await (await authorize()).json()).toEqual({ allowed: true, cacheable: true });
     deps.db.update(schema.session).set({ token: 'rotated-token' }).where(eq(schema.session.id, 'session-one')).run();
     expect(await validGrant({ ...deps }, grant, ids.game, buildId)).toBe(true);
-    setCapability(deps.db, ids.family, ids.user, 'player');
-    setCapability(deps.db, ids.family, ids.user, 'creator');
+    // An account type change ends grants issued under the old one, even when it changes back.
+    deps.db
+      .insert(schema.allowedUsers)
+      .values({ email: 'owner@example.test', role: 'maker', addedBy: 'test', addedAt: new Date().toISOString() })
+      .run();
+    setAllowedRole(deps.db, 'owner@example.test', 'player');
+    setAllowedRole(deps.db, 'owner@example.test', 'maker');
     expect(await validGrant({ ...deps }, grant, ids.game, buildId)).toBe(false);
     expect(await (await authorize()).json()).toEqual({ allowed: false });
   });
@@ -507,7 +510,6 @@ describe('artifact access', () => {
       .insert(schema.invitations)
       .values({
         id: 'invite_1',
-        familyId: ids.family,
         kind: 'play',
         email: 'player@example.test',
         tokenHash: 'hash',

@@ -2,7 +2,7 @@ import { schema } from '@ogm/db';
 import { and, count, desc, eq, sql } from 'drizzle-orm';
 
 import type { AppDeps } from '../app/types.js';
-import { emailsFor } from './family.js';
+import { emailsFor } from './emails.js';
 import type { AdminBuild } from './shapes.js';
 
 const { aiurPhaseEvents, games, jobProjections, jobs } = schema;

@@ -491,6 +491,13 @@
       "when": 1796859446536,
       "tag": "20261209233726_budget_per_account",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "6",
+      "when": 1796862065856,
+      "tag": "20261210002105_play_room_invitations",
+      "breakpoints": true
     }
   ]
 }
