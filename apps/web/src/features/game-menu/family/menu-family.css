@@ -719,7 +719,7 @@
   color: var(--m-ink);
 }
 
-/* The run-start sheet (#2187; design #2041 menu=start): option tiles, two up on a landscape phone. */
+/* The run-start sheet (issue 2187; design 2041, menu=start): option tiles, two up on a landscape phone. */
 .mf-opts {
   display: flex;
   flex-direction: column;
