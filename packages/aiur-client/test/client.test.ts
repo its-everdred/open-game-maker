@@ -251,12 +251,37 @@ describe('createAiurClient', () => {
     expect(JSON.parse(String(init?.body))).toEqual({
       contract: 'aiur.control.call',
       contract_version: 1,
-      expression: 'todo(["12","142"], only: true)',
+      expression: 'Aiur.AgentControlCLI.todo(["12","142"], only: true)',
       max_scope: 'write',
     });
 
     await expect(client.nudgeTodo(['abc'])).rejects.toThrow('Invalid issue identifier');
     expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  // The daemon's ControlCall parser admits only module-qualified calls (`Aiur.AgentControlCLI.<fn>(...)`) and refuses a
+  // bare `todo(...)` with 422 not_allowlisted; that refusal made every New Game draft create return 503 (core #2334).
+  it('sends every control call module-qualified, as the daemon allowlist requires', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async () =>
+      jsonResponse({
+        ...(fixture('control') as Record<string, unknown>),
+        output: '{"features":[]}\n__AIUR_CONTROL_EXIT__:0\n',
+      }),
+    );
+    const client = createAiurClient(daemon, fetchImpl);
+    await client.buildOrderFeatures();
+    await client.nudgeTodo(['7']);
+    await client.enqueueTodo(['7']);
+    await client.rework('7', 'why', 'key');
+
+    const expressions = fetchImpl.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).expression as string);
+    expect(expressions.slice(0, 3)).toEqual([
+      'Aiur.AgentControlCLI.feature(op: :show, json: true)',
+      'Aiur.AgentControlCLI.todo(["7"], only: true)',
+      'Aiur.AgentControlCLI.todo(["7"], only: false, emit_exit_marker: true)',
+    ]);
+    for (const expression of expressions)
+      expect(expression).toMatch(/^Aiur\.AgentControlCLI\.(feature|todo|rework)\(/u);
   });
 
   it('reports a failed todo control result', async () => {
@@ -284,7 +309,9 @@ describe('createAiurClient', () => {
     const client = createAiurClient(daemon, fetchImpl);
     await client.enqueueTodo(['42']);
     const [, init] = fetchImpl.mock.calls[0]!;
-    expect(JSON.parse(String(init?.body)).expression).toBe('todo(["42"], only: false, emit_exit_marker: true)');
+    expect(JSON.parse(String(init?.body)).expression).toBe(
+      'Aiur.AgentControlCLI.todo(["42"], only: false, emit_exit_marker: true)',
+    );
     await expect(client.enqueueTodo(['42'])).rejects.toThrow('aiur_todo_unconfirmed');
   });
 

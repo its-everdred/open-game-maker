@@ -265,7 +265,7 @@ export function createAiurClient(
         body: {
           contract: 'aiur.control.call',
           contract_version: 1,
-          expression: 'feature(op: :show, json: true)',
+          expression: 'Aiur.AgentControlCLI.feature(op: :show, json: true)',
           max_scope: 'read',
         },
         write: true,
@@ -419,7 +419,7 @@ export function createAiurClient(
     async nudgeTodo(ids) {
       if (ids.length === 0 || ids.some((id) => !ISSUE_ID.test(id)))
         throw new TypeError('Invalid issue identifier in todo list');
-      const expression = `todo([${ids.map((id) => JSON.stringify(id)).join(',')}], only: true)`;
+      const expression = `Aiur.AgentControlCLI.todo([${ids.map((id) => JSON.stringify(id)).join(',')}], only: true)`;
       const { body } = await fetchResponse('POST', '/api/v1/control', {
         body: {
           contract: 'aiur.control.call',
@@ -436,7 +436,7 @@ export function createAiurClient(
     async enqueueTodo(ids, signal) {
       if (ids.length === 0 || ids.some((id) => !ISSUE_ID.test(id)))
         throw new TypeError('Invalid issue identifier in todo list');
-      const expression = `todo([${ids.map((id) => JSON.stringify(id)).join(',')}], only: false, emit_exit_marker: true)`;
+      const expression = `Aiur.AgentControlCLI.todo([${ids.map((id) => JSON.stringify(id)).join(',')}], only: false, emit_exit_marker: true)`;
       const { body } = await fetchResponse('POST', '/api/v1/control', {
         body: { contract: 'aiur.control.call', contract_version: 1, expression, max_scope: 'write' },
         write: true,
