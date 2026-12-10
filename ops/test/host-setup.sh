@@ -45,7 +45,7 @@ watch_hash=$(sha256sum "$watch_env" | cut -d' ' -f1)
 unit_dir=$config_home/systemd/user
 [[ -x $repo/ops/bin/ogm-run ]] || fail "ogm-run should be executable"
 unit_count=$(find "$unit_dir" -maxdepth 1 -type f | wc -l)
-assert_eq "37" "$unit_count" "installer should render all thirty-seven unit files"
+assert_eq "38" "$unit_count" "installer should render all thirty-eight unit files"
 
 if grep -R -Fq -- '@REPO@' "$unit_dir"; then
   fail "rendered unit files still contain @REPO@"
