@@ -277,6 +277,34 @@ describe('qa play-check verdict', () => {
       expect(judgePlay(played({ ...knight, inputChange: 0.001, stateChange: change })).failures).toHaveLength(1);
     });
 
+    /*
+     * #2166: on a phone the board fills the frame, so a piece falling while a dead key is held changes about 2% of it,
+     * enough for the small-change rule (4x a quiet idle peak). The state shows the key changed nothing.
+     */
+    describe('state vetoes a frame-only pass', () => {
+      const phone = { input: 'key' as const, idleChange: 0, idlePeak: 0.001, inputChange: 0.019 };
+
+      it('fails a dead key whose window caught the falling piece', () => {
+        const change = stateInputChange(idle, blobs(140, 5, 3, '003000', [2, 4]));
+        expect(change).toEqual({ novel: [], idleTicks: 120, inputTicks: 20 });
+        expect(judgePlay(played({ ...phone, stateChange: change })).failures).toEqual([
+          'one key changed the frame but not the game state (idle 0% (peak 0%), input 2%; state no new field over 20 ticks, idle 120)',
+        ]);
+        expect(judgePlay(played({ ...phone, inputChange: 0.3, stateChange: change })).failures).toHaveLength(1);
+      });
+
+      it('still passes the same frame change when the key moved the piece', () => {
+        const change = stateInputChange(idle, blobs(140, 5, 4, '003000', [2, 4]));
+        expect(judgePlay(played({ ...phone, stateChange: change })).failures).toEqual([]);
+      });
+
+      it('keeps the frame verdict when the state is missing or idle covered too little to know', () => {
+        expect(judgePlay(played({ ...phone, stateChange: null })).failures).toEqual([]);
+        const short = { novel: [], idleTicks: 27, inputTicks: 30 };
+        expect(judgePlay(played({ ...phone, stateChange: short })).failures).toEqual([]);
+      });
+    });
+
     it('has no state verdict without two idle samples', () => {
       expect(stateInputChange(idle.slice(-1), blobs(140, 5, 4))).toBeNull();
     });

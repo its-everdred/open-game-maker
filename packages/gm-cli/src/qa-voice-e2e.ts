@@ -33,7 +33,11 @@ export const LABELS = {
 /** Voice is offered from the active dictation row in the shared composer. */
 export async function startVoiceFromDictation(dialog: ReturnType<Page['getByRole']>): Promise<void> {
   await dialog.getByRole('button', { name: LABELS.dictate }).click({ timeout: 20_000 });
-  await dialog.getByRole('button', { name: LABELS.startVoice }).click({ timeout: 20_000 });
+  // The dictation row animates in, and under host load WebKit never sees the offer stable; the step still fails
+  // unless the call reaches listening.
+  const start = dialog.getByRole('button', { name: LABELS.startVoice });
+  await start.waitFor({ state: 'visible', timeout: 20_000 });
+  await start.click({ timeout: 20_000, force: true });
 }
 
 export async function endVoiceConversation(dialog: ReturnType<Page['getByRole']>): Promise<void> {

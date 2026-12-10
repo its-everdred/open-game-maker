@@ -34,6 +34,10 @@ if [[ $role == player && $device == iphone && ${GAME_STARVED:-} == 1 ]]; then
   printf '{"failures":["locator.tap: Timeout 30000ms exceeded.","inconclusive: host frame starvation (game 0 frames in 3 s)"]}\n' > "$out/health-check.json"
   exit 75
 fi
+if [[ $role == player && $device == android && ${CAPTURE_STARVED:-} == 1 ]]; then
+  printf '{"failures":["game did not reach a ready first frame","inconclusive: host capture starvation (11 canvas captures timed out)"]}\n' > "$out/health-check.json"
+  exit 75
+fi
 if [[ $role == player && $device == android && ${DNS_FAIL:-} == 1 ]]; then
   printf '{"failures":["public games host DNS unavailable"]}\n' > "$out/health-check.json"
   exit 1
@@ -113,6 +117,13 @@ set -e
 assert_eq 75 "$rc" 'a starved game frame behind a tap timeout makes the matrix inconclusive'
 assert_grep 'player/iphone: inconclusive: locator.tap: Timeout 30000ms exceeded.; inconclusive: host frame starvation (game 0 frames in 3 s)' "$scratch/out"
 if [[ -f $scratch/attention ]] && grep -Fq 'P0 game health failed:' "$scratch/attention"; then fail 'game frame starvation must not produce a P0'; fi
+set +e
+CAPTURE_STARVED=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 75 "$rc" 'a drawing game whose canvas captures all timed out makes the matrix inconclusive'
+assert_grep 'player/android: inconclusive: game did not reach a ready first frame; inconclusive: host capture starvation (11 canvas captures timed out)' "$scratch/out"
+if [[ -f $scratch/attention ]] && grep -Fq 'P0 game health failed:' "$scratch/attention"; then fail 'capture starvation must not produce a P0'; fi
 set +e
 STARVED=1 FAIL=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
 rc=$?
