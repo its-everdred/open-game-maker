@@ -12,3 +12,11 @@ Potential candidates for later listening:
 - **Editor sounds:** Mobile Game Audio UI describes clicks, deletions, scrolling and other interface cues. Battle Inventory includes named fabric and bag drops. The UI filenames alone do not identify all desired actions.
 
 These are leads from publisher descriptions and archive names, not listening assessments. The remaining intake includes completing extraction, generating cards, rebuilding the shared catalog and index, and verifying search. Check the host extraction and card checkpoints before restarting jobs. The workspace cannot start new heavy-slice jobs while its systemd user bus is unavailable.
+
+## Host processing checkpoint (2026-12-10)
+
+The host finish job reports that all remaining staged collections were installed, including Ultimate Game Music Loops (672 cards), and no staged collections remained. Its final catalog build reported 684 packs and 283,899 cards, but the shared index build failed: two silent Silk Road Steppes stems have fields rejected by the card schema, and ten unrelated tool cards were rejected by the host’s older schema. The index reported 278,303 cards and 12 skipped invalid cards; the job’s final exit-zero line does not establish a successful rebuild.
+
+The 49-source inventory still needs reconciliation against the installed collection names. Shared search for the newly installed cards and the dungeon-fit search for the liked Nocturnal Vibes track remain unverified until the index is repaired and rebuilt. Music and editor sound candidates above remain unauditioned leads.
+
+The ten tool cards validate with the current contracts schema; the failed host build used an older checkout. A repair script preserves the two silent-stem observations as supported search notes. All 12 previously rejected cards validate on the current schema after that repair is applied to copies; the host rebuild and live search are still pending.
