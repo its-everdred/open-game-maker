@@ -131,48 +131,43 @@ test('replays one conflict and becomes read-only on lease loss', async ({ page }
 
 test.describe('carrying a palette piece onto the game with a finger', () => {
   /* A phone has only the finger: the creator presses a piece in the tray, drags it up and lets go over the game
-     (ticket 1363). Real touches keep the press on the piece they started on, which is what jsdom cannot show. */
-  test.beforeEach(({ page: _page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'phone', 'touch drags need the phone project');
-  });
+     (ticket 1363). Real touches stay with the piece they started on, which jsdom cannot show. */
+  type Point = { x: number; y: number };
+  type Box = Point & { width: number; height: number };
 
-  async function dragFromSkeleton(page: Page, path: Array<(card: Box, canvas: Box) => [number, number]>) {
+  async function dragSkeleton(page: Page, to: Array<(canvas: Box) => Point>) {
     const card = (await page.getByRole('button', { name: 'Skeleton' }).boundingBox())!;
     const canvas = (await page.getByLabel('Editor canvas').boundingBox())!;
     const cdp = await page.context().newCDPSession(page);
-    const [x0, y0] = [card.x + card.width / 2, card.y + card.height / 2];
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0 }] });
-    let last: [number, number] = [x0, y0];
-    for (const step of path) {
-      const [x1, y1] = step(card, canvas);
+    let last = { x: card.x + card.width / 2, y: card.y + card.height / 2 };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [last] });
+    for (const target of to.map((step) => step(canvas))) {
       for (let i = 1; i <= 6; i += 1) {
-        const point = { x: last[0] + ((x1 - last[0]) * i) / 6, y: last[1] + ((y1 - last[1]) * i) / 6 };
+        const point = { x: last.x + ((target.x - last.x) * i) / 6, y: last.y + ((target.y - last.y) * i) / 6 };
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] });
       }
-      last = [x1, y1];
+      last = target;
     }
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   }
-  type Box = { x: number; y: number; width: number; height: number };
-  const overGame = (_card: Box, canvas: Box): [number, number] => [
-    canvas.x + canvas.width / 2,
-    canvas.y + canvas.height * 0.3,
-  ];
-  const backOnCard = (card: Box): [number, number] => [card.x + card.width / 2, card.y + card.height / 2];
+  const overGame = (canvas: Box): Point => ({ x: canvas.x + canvas.width / 2, y: canvas.y + canvas.height * 0.3 });
+  const offGame = (canvas: Box): Point => ({ x: canvas.x + 20, y: canvas.y / 2 });
 
-  test('places the piece where the finger lets go over the game', async ({ page }) => {
+  test('places the piece where the finger lets go over the game', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'touch drags need the phone project');
     await installAuthRoutes(page, { signedIn: true });
     const api = await installGameApi(page);
     await openReadyEditor(page, api);
-    await dragFromSkeleton(page, [overGame]);
+    await dragSkeleton(page, [overGame]);
     await expect.poll(() => api.transactions.length).toBe(1);
   });
 
-  test('puts the piece back when the finger returns to the tray', async ({ page }) => {
+  test('puts the piece back when the finger leaves the game before letting go', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'touch drags need the phone project');
     await installAuthRoutes(page, { signedIn: true });
     const api = await installGameApi(page);
     await openReadyEditor(page, api);
-    await dragFromSkeleton(page, [overGame, backOnCard]);
+    await dragSkeleton(page, [overGame, offGame]);
     await page.waitForTimeout(1_000);
     expect(api.transactions).toHaveLength(0);
   });
