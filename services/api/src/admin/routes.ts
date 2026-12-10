@@ -24,19 +24,12 @@ import type { ApiBindings } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
 import { markOpened } from '../auth/mail-admin-inbox.js';
 import { allowanceRemaining } from '../budget/allowance.js';
-import { getBudgetSettings } from '../budget/settings.js';
+import { BUDGET_SETTINGS_ID, getBudgetSettings } from '../budget/settings.js';
 import { findGame, findVisibleGame, gameResponse } from '../games/games.js';
 import { registerExistingGame } from '../games/register.js';
 import { invitationResponse } from '../invites/invites.js';
-import {
-  budgetDefaults,
-  budgetOverview,
-  familyMember,
-  familyRecipients,
-  memberRows,
-  requireMayManage,
-  settingsResponse,
-} from './family.js';
+import { budgetAccount, budgetAccounts, budgetDefaults, budgetOverview } from '../budget/accounts.js';
+import { familyMember, familyRecipients, memberRows, requireMayManage, settingsResponse } from './family.js';
 import { familyBuilds } from './builds.js';
 import { readIntake } from './intake-status.js';
 import {
@@ -64,17 +57,13 @@ function oversightGame(db: Parameters<typeof findGame>[0], actor: Actor, id: str
   return actor.platformRole !== 'none' ? findGame(db, id) : findVisibleGame(db, id, actor);
 }
 
-function allowanceResponse(c: Context<ApiBindings>, familyId: string, userId: string) {
+function allowanceResponse(c: Context<ApiBindings>, userId: string) {
   const deps = c.get('deps');
-  return {
-    userId,
-    familyId,
-    ...allowanceRemaining({ db: deps.db, familyId, userId, now: new Date(), defaults: budgetDefaults(deps) }),
-  };
+  return { userId, ...allowanceRemaining({ db: deps.db, userId, now: new Date(), defaults: budgetDefaults(deps) }) };
 }
 
-function budgetChanged(c: Context<ApiBindings>, familyId: string, userIds: string[]): void {
-  for (const userId of userIds) c.get('deps').events.emit('budget.changed', { familyId, userId });
+function budgetChanged(c: Context<ApiBindings>, userIds: string[]): void {
+  for (const userId of userIds) c.get('deps').events.emit('budget.changed', { userId });
 }
 
 const routes = new Hono<ApiBindings>()
@@ -134,27 +123,27 @@ const routes = new Hono<ApiBindings>()
     const deps = c.get('deps');
     const body = await parseBody(c, PatchSettingsBody);
     const familyId = actor.familyId;
-    const current = getBudgetSettings(deps.db, familyId, budgetDefaults(deps));
+    const current = getBudgetSettings(deps.db, budgetDefaults(deps));
     const stored = deps.db
-      .select({ platformCapMicroUsd: schema.familyBudgetSettings.platformCapMicroUsd })
-      .from(schema.familyBudgetSettings)
-      .where(eq(schema.familyBudgetSettings.familyId, familyId))
+      .select({ platformCapMicroUsd: schema.budgetSettings.platformCapMicroUsd })
+      .from(schema.budgetSettings)
+      .where(eq(schema.budgetSettings.id, BUDGET_SETTINGS_ID))
       .get();
     const row = {
-      familyId,
+      id: BUDGET_SETTINGS_ID,
       resetZone: body.resetZone ?? current.resetZone,
       unitLabel: body.unitLabel ?? current.unitLabel,
       microUsdPerUnit: body.microUsdPerUnit ?? current.microUsdPerUnit,
-      // An unset cap follows the members' allowances; only an explicit value pins it.
+      // An unset cap follows the accounts' allowances; only an explicit value pins it.
       platformCapMicroUsd: body.platformCapMicroUsd ?? stored?.platformCapMicroUsd ?? null,
       slotsNewGame: body.slots?.new_game ?? current.slots.new_game,
       slotsEdit: body.slots?.edit ?? current.slots.edit,
       hardCapMultiplier: current.hardCapMultiplier,
     };
     deps.db.transaction((tx) => {
-      tx.insert(schema.familyBudgetSettings)
+      tx.insert(schema.budgetSettings)
         .values(row)
-        .onConflictDoUpdate({ target: schema.familyBudgetSettings.familyId, set: row })
+        .onConflictDoUpdate({ target: schema.budgetSettings.id, set: row })
         .run();
       if (body.friendsAllowed !== undefined) {
         tx.update(schema.families)
@@ -163,47 +152,34 @@ const routes = new Hono<ApiBindings>()
           .run();
       }
     });
-    const members = deps.db
-      .select({ userId: schema.familyMembers.userId })
-      .from(schema.familyMembers)
-      .where(eq(schema.familyMembers.familyId, familyId))
-      .all();
     budgetChanged(
       c,
-      familyId,
-      members.map((member) => member.userId),
+      budgetAccounts(deps, new Date()).map((account) => account.userId),
     );
     return c.json(settingsResponse(deps, familyId));
   })
   .get('/allowances', (c) => {
-    const actor = admin(c, 'admin.budget.set');
-    const members = c
-      .get('deps')
-      .db.select({ userId: schema.familyMembers.userId })
-      .from(schema.familyMembers)
-      .where(eq(schema.familyMembers.familyId, actor.familyId))
-      .all();
-    return c.json({ allowances: members.map((member) => allowanceResponse(c, actor.familyId, member.userId)) });
+    admin(c, 'admin.budget.set');
+    const accounts = budgetAccounts(c.get('deps'), new Date());
+    return c.json({ allowances: accounts.map((account) => allowanceResponse(c, account.userId)) });
   })
   .put('/allowances/:userId', async (c) => {
-    const actor = admin(c, 'admin.budget.set');
+    admin(c, 'admin.budget.set');
     const deps = c.get('deps');
-    const target = familyMember(deps, actor.familyId, c.req.param('userId'));
+    const target = budgetAccount(deps, c.req.param('userId'));
+    if (!target) throw new HttpError(404, 'account_not_found');
     const body = await parseBody(c, PutAllowanceBody);
     deps.db
       .insert(schema.allowances)
-      .values({ familyId: actor.familyId, userId: target.userId, dailyMicroUsd: body.dailyMicroUsd })
-      .onConflictDoUpdate({
-        target: [schema.allowances.familyId, schema.allowances.userId],
-        set: { dailyMicroUsd: body.dailyMicroUsd },
-      })
+      .values({ userId: target.userId, dailyMicroUsd: body.dailyMicroUsd })
+      .onConflictDoUpdate({ target: schema.allowances.userId, set: { dailyMicroUsd: body.dailyMicroUsd } })
       .run();
-    budgetChanged(c, actor.familyId, [target.userId]);
-    return c.json(allowanceResponse(c, actor.familyId, target.userId));
+    budgetChanged(c, [target.userId]);
+    return c.json(allowanceResponse(c, target.userId));
   })
   .get('/budget', async (c) => {
-    const actor = admin(c, 'admin.budget.set');
-    return c.json(await budgetOverview(c.get('deps'), actor.familyId, new Date()));
+    admin(c, 'admin.budget.set');
+    return c.json(budgetOverview(c.get('deps'), new Date()));
   })
   .get('/games', (c) => {
     const actor = admin(c, 'game.delist');

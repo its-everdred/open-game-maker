@@ -48,17 +48,16 @@ export type EstimateDeps = { db: Db; defaults: BudgetDefaults; now?: () => Date 
 
 export function estimate(
   deps: EstimateDeps,
-  input: { familyId: string; creatorId: string; gameId: string; summary: string; kind?: JobKind; complexity?: number },
+  input: { creatorId: string; gameId: string; summary: string; kind?: JobKind; complexity?: number },
 ): Estimate {
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, input.gameId)).get();
-  if (!game || game.familyId !== input.familyId) throw new HttpError(404, 'game_not_found');
+  if (!game) throw new HttpError(404, 'game_not_found');
   const kind = input.kind ?? 'feature';
   const sizeClass = classify(input.summary, kind, input.complexity);
   const row = sizeClassRow(deps.db, kind, sizeClass);
   const now = (deps.now ?? (() => new Date()))();
   const { remainingMicroUsd } = allowanceRemaining({
     db: deps.db,
-    familyId: input.familyId,
     userId: input.creatorId,
     now,
     defaults: deps.defaults,
@@ -71,7 +70,7 @@ export function estimate(
     confidence: confidenceFor(row.samples),
     fits:
       remaining !== 0 &&
-      ((!deps.defaults.defaultAllowanceConfigured && !hasExplicitAllowance(deps.db, input.familyId, input.creatorId)) ||
+      ((!deps.defaults.defaultAllowanceConfigured && !hasExplicitAllowance(deps.db, input.creatorId)) ||
         row.p80MicroUsd <= remainingMicroUsd),
   };
 }

@@ -1,27 +1,11 @@
 import { schema } from '@ogm/db';
 import { describe, expect, it } from 'vitest';
 
-import { allowanceRemaining, familyDayTotal } from '../../src/budget/allowance.js';
+import { allowanceRemaining, platformDayTotal } from '../../src/budget/allowance.js';
 import { energySource } from '../../src/energy/source.js';
 import { makeDeps } from '../helpers.js';
-import { ids, worked } from './fixture.js';
 
 describe('draft spend reservations', () => {
-  it('does not reset a user’s existing job allowance when moving between family time zones', () => {
-    const deps = worked();
-    deps.db
-      .insert(schema.families)
-      .values({ id: 'new-family', name: 'New', ownerUserId: 'other-owner', createdAt: '2026-10-31T00:00:00Z' })
-      .run();
-    const result = allowanceRemaining({
-      db: deps.db,
-      familyId: 'new-family',
-      userId: ids.creator,
-      now: new Date('2026-11-01T01:00:00Z'),
-      defaults: { dailyAllowanceMicroUsd: 5_000_000, resetZone: 'UTC' },
-    });
-    expect(result.remainingMicroUsd).toBe(2_000_000);
-  });
   it('charges concurrent and cross-reset drafts until the day after confirmed stop', () => {
     const deps = makeDeps();
     const familyId = 'family';
@@ -48,7 +32,7 @@ describe('draft spend reservations', () => {
     const remaining = (day: string) =>
       allowanceRemaining({ db: deps.db, familyId, userId: 'u', now: new Date(day), defaults }).remainingMicroUsd;
     expect(remaining('2026-11-02T12:00:00Z')).toBe(2_000_000);
-    expect(familyDayTotal(deps.db, familyId, new Date('2026-11-02T12:00:00Z'), defaults)).toBe(3_500_000);
+    expect(platformDayTotal(deps.db, new Date('2026-11-02T12:00:00Z'), defaults)).toBe(3_500_000);
     expect(energySource({ db: deps.db, zone: 'UTC' }).snapshot(new Date('2026-11-02T12:00:00Z')).usage).toMatchObject({
       day: 3_500_000,
       week: 3_500_000,
@@ -62,7 +46,6 @@ describe('draft spend reservations', () => {
     expect(
       allowanceRemaining({
         db: deps.db,
-        familyId: 'other-family',
         userId: 'u',
         now: new Date('2026-11-03T12:00:00Z'),
         defaults,

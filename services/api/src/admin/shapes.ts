@@ -12,8 +12,15 @@ export const MemberRow = z.object({
   dailyMicroUsd: MicroUsd,
   remainingMicroUsd: MicroUsd,
 });
+export const BudgetAccountRow = z.object({
+  userId: Id,
+  email: z.string(),
+  role: z.enum(['player', 'maker', 'admin']),
+  dailyMicroUsd: MicroUsd,
+  remainingMicroUsd: MicroUsd,
+});
 export const BudgetOverview = z.object({
-  familyDayMicroUsd: MicroUsd,
+  dayMicroUsd: MicroUsd,
   platformCapMicroUsd: MicroUsd,
   resetsAt: IsoTime,
   unitLabel: z.string(),
@@ -21,7 +28,7 @@ export const BudgetOverview = z.object({
   slots: z.object({ new_game: z.number().int(), edit: z.number().int() }),
   inUse: z.object({ new_game: z.number().int(), edit: z.number().int() }),
   queued: z.array(Id),
-  members: z.array(MemberRow),
+  accounts: z.array(BudgetAccountRow),
 });
 export const IntakeDrop = z.object({
   dropId: z.string(),
@@ -68,6 +75,7 @@ export const AdminBuild = z.object({
 });
 
 export type MemberRow = z.infer<typeof MemberRow>;
+export type BudgetAccountRow = z.infer<typeof BudgetAccountRow>;
 export type BudgetOverview = z.infer<typeof BudgetOverview>;
 export type IntakeDrop = z.infer<typeof IntakeDrop>;
 export type GameAbuseFlag = z.infer<typeof GameAbuseFlag>;
