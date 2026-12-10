@@ -75,6 +75,21 @@ function createdRoomResponse(roomId = 'room-1') {
   return new Response(JSON.stringify({ roomId }), { status: 201, headers: { 'content-type': 'application/json' } });
 }
 
+/* The relay's answer for a room it still has, with the default (v1 host) options. */
+function liveRoomOptions(rulesetHash = '') {
+  return new Response(
+    JSON.stringify({
+      protocol: 1,
+      mode: 'host',
+      teams: 'none',
+      spectators: 'off',
+      pauseOnDisconnect: true,
+      rulesetHash,
+    }),
+    { status: 200, headers: { 'content-type': 'application/json' } },
+  );
+}
+
 describe('room lifecycle service', () => {
   it('denies hidden users invitation joins and grant refreshes, and restores play access', async () => {
     const deps = setup();
@@ -177,6 +192,7 @@ describe('room lifecycle service', () => {
     );
     expect(deps.db.select().from(schema.rooms).get()).toMatchObject({ id: 'room-1', maxPlayers: 8 });
 
+    relay.mockResolvedValueOnce(liveRoomOptions());
     const reused = await createRoom(
       deps,
       owner,
@@ -185,7 +201,35 @@ describe('room lifecycle service', () => {
       relay,
     );
     expect(reused.roomId).toBe('room-1');
-    expect(relay).toHaveBeenCalledTimes(1);
+    expect(relay).toHaveBeenCalledTimes(2);
+    expect(relay.mock.calls[1]?.[0]).toContain('/internal/rooms/room-1/options');
+  });
+
+  it('ends a room the relay lost without its ended callback and creates a fresh one for the host', async () => {
+    /* core #2370: a rooms-service restart dropped the host's open room; every later Create room reused the dead row,
+       asked the relay for it and failed with 503, so that host could never host this game again. */
+    const deps = setup();
+    const relay = vi.fn<typeof fetch>().mockResolvedValueOnce(createdRoomResponse('room-1'));
+    await createRoom(deps, owner, { gameId: 'g-1', branchId: 'branch-1', buildId: 'build-1' }, nowMs, relay);
+
+    relay
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(createdRoomResponse('room-2'));
+    const fresh = await createRoom(
+      deps,
+      owner,
+      { gameId: 'g-1', branchId: 'branch-1', buildId: 'build-1', requireMatch: true },
+      nowMs + 60_000,
+      relay,
+    );
+
+    expect(fresh.roomId).toBe('room-2');
+    const rows = deps.db.select().from(schema.rooms).all();
+    expect(rows.find((row) => row.id === 'room-1')).toMatchObject({
+      endedAt: new Date(nowMs + 60_000).toISOString(),
+      endReason: 'relay_gone',
+    });
+    expect(rows.find((row) => row.id === 'room-2')).toMatchObject({ endedAt: null });
   });
 
   it('lets any family player host their own room, invite, and get an owner grant only for it', async () => {
@@ -279,7 +323,7 @@ describe('room lifecycle service', () => {
     expect(deps.db.select().from(schema.rooms).all()).toHaveLength(1);
   });
 
-  it('maps the two-second rooms-service abort to an unavailable response', async () => {
+  it('waits ten seconds for the rooms service before answering unavailable', async () => {
     const deps = setup();
     const controller = new AbortController();
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
@@ -302,7 +346,7 @@ describe('room lifecycle service', () => {
       controller.abort();
 
       await expect(creation).rejects.toMatchObject({ status: 503, code: 'rooms_unavailable' });
-      expect(timeout).toHaveBeenCalledWith(2_000);
+      expect(timeout).toHaveBeenCalledWith(10_000);
       expect(relay).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ signal: controller.signal }));
     } finally {
       timeout.mockRestore();
@@ -466,6 +510,7 @@ describe('room lifecycle service', () => {
         grant: expect.any(String),
       });
 
+      relay.mockResolvedValueOnce(liveRoomOptions());
       const duplicate = await app.request('/api/v1/games/g-1/rooms', {
         method: 'POST',
         headers: { ...asUser(owner.userId), 'content-type': 'application/json' },

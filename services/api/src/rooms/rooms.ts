@@ -126,8 +126,17 @@ export async function createRoom(
     )
     .get();
   if (existing) {
-    if (input.requireMatch) await validateReuse(existing);
-    return grantResponse(deps, existing, principal.userId, 'owner', principal.displayName, nowMs);
+    /* A room the relay lost (a restart, a crash) without its ended callback stays open here; reusing it failed every
+       later create for this host and game (core #2370). End it and create a fresh one. */
+    const options = await relayRoomOptions(deps, existing.id, fetchImpl);
+    if (options) {
+      if (input.requireMatch) {
+        checkRow(existing);
+        checkOptions(options);
+      }
+      return grantResponse(deps, existing, principal.userId, 'owner', principal.displayName, nowMs);
+    }
+    recordRoomEnded(deps, existing.id, { reason: 'relay_gone', endedAt: new Date(nowMs).toISOString() });
   }
 
   const key = `${input.gameId}\0${input.branchId}\0${principal.userId}`;
@@ -179,17 +188,24 @@ export async function createRoom(
   } finally {
     if (pending.get(key) === creation) pending.delete(key);
   }
-  if (sharedCreation && input.requireMatch) await validateReuse(room);
+  if (sharedCreation && input.requireMatch) {
+    checkRow(room);
+    const options = await relayRoomOptions(deps, room.id, fetchImpl);
+    if (!options) throw new HttpError(503, 'rooms_unavailable');
+    checkOptions(options);
+  }
   return grantResponse(deps, room, principal.userId, 'owner', principal.displayName, nowMs);
 
-  async function validateReuse(room: RoomRow): Promise<void> {
+  function checkRow(room: RoomRow): void {
     const maxPlayers = Math.min(
       Math.max(Math.floor(input.maxPlayers ?? LIMITS.maxPlayersDefault), 1),
       LIMITS.maxPlayersCeiling,
     );
     if (room.buildId !== input.buildId || room.maxPlayers !== maxPlayers)
       throw new HttpError(409, 'room_options_mismatch');
-    const options = await relayRoomOptions(deps, room.id, fetchImpl);
+  }
+
+  function checkOptions(options: NonNullable<Awaited<ReturnType<typeof relayRoomOptions>>>): void {
     if (
       options.protocol !== (input.protocol ?? 1) ||
       options.mode !== (input.mode ?? 'host') ||
