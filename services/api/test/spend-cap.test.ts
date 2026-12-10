@@ -154,9 +154,9 @@ describe('job spend cap and lifecycle', () => {
     const { deps } = seed('paused_budget');
     deps.db.update(schema.jobs).set({ releasedAt: NOW.toISOString() }).where(eq(schema.jobs.id, 'j_1')).run();
     deps.db
-      .insert(schema.familyBudgetSettings)
+      .insert(schema.budgetSettings)
       .values({
-        familyId: 'f_1',
+        id: 'instance',
         resetZone: defaults.resetZone,
         unitLabel: 'energy',
         microUsdPerUnit: 100_000,

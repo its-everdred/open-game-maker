@@ -5,8 +5,8 @@ import { dayKey } from './reset.js';
 
 // Charge the full cap for every day a draft may have run, including the day it stops. This is
 // conservative when actual usage is unavailable and keeps reservations after the draft is deleted.
-export function draftCharges(db: Db, familyId: string, now: Date, zone: string, userId?: string): number {
-  const where = userId ? eq(schema.draftBudget.userId, userId) : eq(schema.draftBudget.familyId, familyId);
+export function draftCharges(db: Db, now: Date, zone: string, userId?: string): number {
+  const where = userId ? eq(schema.draftBudget.userId, userId) : undefined;
   const today = dayKey(now, zone);
   // Include a wide UTC window around this local day before applying exact local-day checks.
   const start = new Date(`${today}T00:00:00.000Z`);

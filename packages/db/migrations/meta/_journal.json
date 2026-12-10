@@ -477,6 +477,20 @@
       "when": 1796387503163,
       "tag": "20261204123143_report_captures",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "6",
+      "when": 1796859433389,
+      "tag": "20261209233713_budget_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "6",
+      "when": 1796859446536,
+      "tag": "20261209233726_budget_per_account",
+      "breakpoints": true
     }
   ]
 }

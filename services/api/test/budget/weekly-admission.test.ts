@@ -89,9 +89,9 @@ describe('weekly admission', () => {
   it('retains an explicitly configured family cost cap', async () => {
     const deps = worked();
     deps.db
-      .insert(schema.familyBudgetSettings)
+      .insert(schema.budgetSettings)
       .values({
-        familyId: ids.family,
+        id: 'instance',
         resetZone: ZONE,
         unitLabel: 'Energy',
         microUsdPerUnit: 100_000,

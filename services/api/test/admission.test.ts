@@ -64,13 +64,13 @@ function harness(input: { daily?: number; platformCap?: number } = {}) {
     .run();
   deps.db
     .insert(schema.allowances)
-    .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: input.daily ?? 11_000_000 })
+    .values({ userId: ids.user, dailyMicroUsd: input.daily ?? 11_000_000 })
     .run();
   if (input.platformCap !== undefined) {
     deps.db
-      .insert(schema.familyBudgetSettings)
+      .insert(schema.budgetSettings)
       .values({
-        familyId: ids.family,
+        id: 'instance',
         resetZone: defaults.resetZone,
         unitLabel: 'energy',
         microUsdPerUnit: 100_000,

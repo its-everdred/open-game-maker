@@ -94,7 +94,6 @@ describe('admin settings and budget', () => {
       .insert(schema.budgetLedger)
       .values({
         id: 'l-1',
-        familyId: X.family,
         userId: X.creator.userId,
         jobId: 'j-spent',
         kind: 'usage',
@@ -104,8 +103,7 @@ describe('admin settings and budget', () => {
       })
       .run();
     const defaults = { dailyAllowanceMicroUsd: 5_000_000, resetZone: 'America/Los_Angeles' };
-    const read = () =>
-      allowanceRemaining({ db: deps.db, familyId: X.family, userId: X.creator.userId, now: new Date(), defaults });
+    const read = () => allowanceRemaining({ db: deps.db, userId: X.creator.userId, now: new Date(), defaults });
     expect(read().remainingMicroUsd).toBe(4_000_000);
 
     const put = await call(X.admin, 'PUT', `/allowances/${X.creator.userId}`, { dailyMicroUsd: 3_000_000 });

@@ -60,7 +60,6 @@ export type AdminInvitation = {
 };
 
 export type AdminSettings = {
-  familyId: string;
   resetZone: string;
   unitLabel: string;
   microUsdPerUnit: number;
@@ -70,8 +69,16 @@ export type AdminSettings = {
   friendsAllowed: boolean;
 };
 
+export type AdminBudgetAccount = {
+  userId: string;
+  email: string;
+  role: AllowListRole;
+  dailyMicroUsd: number;
+  remainingMicroUsd: number;
+};
+
 export type AdminBudget = {
-  familyDayMicroUsd: number;
+  dayMicroUsd: number;
   platformCapMicroUsd: number;
   resetsAt: string;
   unitLabel: string;
@@ -79,7 +86,7 @@ export type AdminBudget = {
   slots: { new_game: number; edit: number };
   inUse: { new_game: number; edit: number };
   queued: string[];
-  members: AdminMember[];
+  accounts: AdminBudgetAccount[];
 };
 
 export type AdminGame = {

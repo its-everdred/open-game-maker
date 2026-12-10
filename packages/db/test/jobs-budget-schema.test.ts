@@ -14,7 +14,7 @@ describe('jobs and budget schema', () => {
       .all()
       .map(({ name }) => name);
     expect(tables).toEqual(
-      expect.arrayContaining(['jobs', 'family_budget_settings', 'allowances', 'budget_ledger', 'size_classes']),
+      expect.arrayContaining(['jobs', 'budget_settings', 'allowances', 'budget_ledger', 'size_classes']),
     );
     expect(db.select().from(sizeClasses).all()).toHaveLength(12);
     expect(

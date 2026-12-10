@@ -1,22 +1,15 @@
 import { schema } from '@ogm/db';
 import type { Actor } from '@ogm/policy';
-import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull } from 'drizzle-orm';
 
 import { HttpError } from '../app/errors.js';
 import type { AppDeps } from '../app/types.js';
-import { allowanceRemaining, familyDayTotal } from '../budget/allowance.js';
-import { nextReset } from '../budget/reset.js';
-import { getBudgetSettings, type BudgetDefaults } from '../budget/settings.js';
-import { SLOT_STATES } from '../jobs/state.js';
-import type { BudgetOverview, MemberRow } from './shapes.js';
+import { budgetDefaults } from '../budget/accounts.js';
+import { allowanceRemaining } from '../budget/allowance.js';
+import { getBudgetSettings } from '../budget/settings.js';
+import type { MemberRow } from './shapes.js';
 
 type Member = typeof schema.familyMembers.$inferSelect;
-
-export const budgetDefaults = (deps: AppDeps): BudgetDefaults => ({
-  dailyAllowanceMicroUsd: deps.config.defaultDailyAllowanceMicroUsd,
-  defaultAllowanceConfigured: deps.config.defaultDailyAllowanceConfigured,
-  resetZone: deps.config.resetZoneDefault,
-});
 
 export function familyMember(deps: AppDeps, familyId: string, userId: string): Member {
   const member = deps.db
@@ -61,7 +54,6 @@ export async function memberRows(deps: AppDeps, familyId: string, now: Date): Pr
   return members.map((member) => {
     const allowance = allowanceRemaining({
       db: deps.db,
-      familyId,
       userId: member.userId,
       now,
       defaults: budgetDefaults(deps),
@@ -85,38 +77,8 @@ export function settingsResponse(deps: AppDeps, familyId: string) {
     .where(eq(schema.families.id, familyId))
     .get();
   return {
-    ...getBudgetSettings(deps.db, familyId, budgetDefaults(deps)),
+    ...getBudgetSettings(deps.db, budgetDefaults(deps)),
     friendsAllowed: family?.friendsAllowed ?? false,
-  };
-}
-
-export async function budgetOverview(deps: AppDeps, familyId: string, now: Date): Promise<BudgetOverview> {
-  const settings = getBudgetSettings(deps.db, familyId, budgetDefaults(deps));
-  const held = deps.db
-    .select({ slot: schema.jobs.slot, count: sql<number>`count(*)` })
-    .from(schema.jobs)
-    .where(and(eq(schema.jobs.familyId, familyId), inArray(schema.jobs.state, SLOT_STATES)))
-    .groupBy(schema.jobs.slot)
-    .all();
-  const inUse = { new_game: 0, edit: 0 };
-  for (const row of held) inUse[row.slot] = row.count;
-  const queued = deps.db
-    .select({ id: schema.jobs.id })
-    .from(schema.jobs)
-    .where(and(eq(schema.jobs.familyId, familyId), eq(schema.jobs.state, 'queued')))
-    .orderBy(asc(schema.jobs.createdAt))
-    .all()
-    .map((job) => job.id);
-  return {
-    familyDayMicroUsd: familyDayTotal(deps.db, familyId, now, budgetDefaults(deps)),
-    platformCapMicroUsd: settings.platformCapMicroUsd,
-    resetsAt: nextReset(now, settings.resetZone).toISOString(),
-    unitLabel: settings.unitLabel,
-    microUsdPerUnit: settings.microUsdPerUnit,
-    slots: settings.slots,
-    inUse,
-    queued,
-    members: await memberRows(deps, familyId, now),
   };
 }
 

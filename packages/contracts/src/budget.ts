@@ -35,8 +35,7 @@ export const SizeClassRow = z.object({
   p80MicroUsd: MicroUsd,
   samples: z.number().int(),
 });
-export const FamilyBudgetSettings = z.object({
-  familyId: Id,
+export const BudgetSettings = z.object({
   resetZone: z.string(),
   unitLabel: z.string(),
   microUsdPerUnit: MicroUsd.positive(),
@@ -46,7 +45,6 @@ export const FamilyBudgetSettings = z.object({
 });
 export const Allowance = z.object({
   userId: Id,
-  familyId: Id,
   dailyMicroUsd: MicroUsd,
   remainingMicroUsd: MicroUsd,
   resetsAt: IsoTime,
@@ -56,7 +54,7 @@ export type BudgetStatus = z.infer<typeof BudgetStatus>;
 export type EstimateRequest = z.infer<typeof EstimateRequest>;
 export type Estimate = z.infer<typeof Estimate>;
 export type SizeClassRow = z.infer<typeof SizeClassRow>;
-export type FamilyBudgetSettings = z.infer<typeof FamilyBudgetSettings>;
+export type BudgetSettings = z.infer<typeof BudgetSettings>;
 export type Allowance = z.infer<typeof Allowance>;
 
 export const budgetSchemas = {
@@ -64,6 +62,6 @@ export const budgetSchemas = {
   'budget.estimate.request.v1': EstimateRequest,
   'budget.estimate.v1': Estimate,
   'budget.size-class-row.v1': SizeClassRow,
-  'budget.settings.v1': FamilyBudgetSettings,
+  'budget.settings.v1': BudgetSettings,
   'budget.allowance.v1': Allowance,
 } satisfies Record<string, z.ZodType>;

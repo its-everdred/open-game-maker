@@ -55,10 +55,7 @@ function setup() {
       createdAt: at,
     })
     .run();
-  deps.db
-    .insert(schema.allowances)
-    .values({ familyId: ids.family, userId: ids.creator, dailyMicroUsd: 20_000_000 })
-    .run();
+  deps.db.insert(schema.allowances).values({ userId: ids.creator, dailyMicroUsd: 20_000_000 }).run();
   installUsers(deps, [
     {
       kind: 'user',

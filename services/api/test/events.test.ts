@@ -27,7 +27,7 @@ describe('app events', () => {
       throw new Error('bad subscriber');
     });
     events.on('budget.changed', (event) => seen.push(event.userId));
-    expect(() => events.emit('budget.changed', { familyId: 'f', userId: 'u' })).not.toThrow();
+    expect(() => events.emit('budget.changed', { userId: 'u' })).not.toThrow();
     expect(seen).toEqual(['u']);
     expect(lines).toEqual([expect.objectContaining({ event: 'listener-error', kind: 'budget.changed' })]);
   });
