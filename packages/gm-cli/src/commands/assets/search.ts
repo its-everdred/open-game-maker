@@ -249,7 +249,8 @@ export const command: GmCommand = {
     }
     const hits = merged.slice(offset);
     const matches: Record<string, number> = {};
-    for (const card of [...indexed, ...atlas.filter((card) => !indexed.includes(card))]) {
+    const indexedIds = new Set(indexed.map((card) => card.id));
+    for (const card of [...indexed, ...atlas.filter((card) => !indexedIds.has(card.id))]) {
       const pack = packOf(card.id) ?? card.id;
       matches[pack] = (matches[pack] ?? 0) + 1;
     }
