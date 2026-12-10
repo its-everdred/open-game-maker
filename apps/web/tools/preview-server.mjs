@@ -101,7 +101,13 @@ export function createPreviewServer({ dir, api, origin }) {
   const headerFile = join(root, '_headers');
   const headerBlocks = existsSync(headerFile) ? parseHeaders(readFileSync(headerFile, 'utf8')) : [];
   const fileFor = (path) => {
-    const file = resolve(root, `.${decodeURIComponent(path)}`);
+    let decoded;
+    try {
+      decoded = decodeURIComponent(path);
+    } catch {
+      return undefined; // a malformed escape is a 404, never a crash of the preview
+    }
+    const file = resolve(root, `.${decoded}`);
     if (file !== root && !file.startsWith(root + sep)) return undefined;
     const stat = statSync(file, { throwIfNoEntry: false });
     if (stat?.isFile()) return file;
@@ -121,6 +127,8 @@ export function createPreviewServer({ dir, api, origin }) {
       upstream.search = url.search;
       const forward = { ...req.headers, host: upstream.host };
       forward['x-forwarded-for'] = req.socket.remoteAddress ?? '127.0.0.1';
+      // Netlify sets this one itself on prod; a client-sent copy would pick the API's rate-limit key.
+      delete forward['x-nf-client-connection-ip'];
       if (req.headers.host) forward['x-forwarded-host'] = req.headers.host;
       const send = upstream.protocol === 'https:' ? httpsRequest : httpRequest;
       const proxied = send(upstream, { method: req.method, headers: forward }, (answer) => {

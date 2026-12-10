@@ -60,12 +60,18 @@ describe('internal app preview server', () => {
     expect(asset.headers.get('cache-control')).toBe('immutable');
     expect((await fetch(`${base}/assets/gone-2.js`)).status).toBe(404);
     expect(await (await fetch(`${base}/town/models.bin.gz`)).text()).toBe('raw');
+    expect((await fetch(`${base}/town/%E0%A4%A`)).status).toBe(404);
+    expect((await fetch(`${base}/`)).status).toBe(200);
   });
 
   it('proxies the API, auth and web shell with method, body, query, origin and cookies intact', async () => {
     const signIn = await fetch(`${base}/auth/sign-in/magic-link?x=1`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', origin: 'https://preview.example.test:8444' },
+      headers: {
+        'content-type': 'application/json',
+        origin: 'https://preview.example.test:8444',
+        'x-nf-client-connection-ip': '203.0.113.9',
+      },
       body: '{"email":"kim@example.com"}',
     });
     expect(signIn.headers.get('set-cookie')).toContain('session=1');
@@ -76,6 +82,7 @@ describe('internal app preview server', () => {
       body: '{"email":"kim@example.com"}',
     });
     expect(auth.headers.origin).toBe('https://preview.example.test:8444');
+    expect(auth.headers['x-nf-client-connection-ip']).toBeUndefined();
 
     expect(await (await fetch(`${base}/api/v1/me`)).text()).toBe('api /api/v1/me');
     expect(await (await fetch(`${base}/g/abc`)).text()).toBe('api /api/v1/web-shell/g/abc');
