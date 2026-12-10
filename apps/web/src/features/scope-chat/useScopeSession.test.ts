@@ -240,6 +240,48 @@ describe('useScopeSession', () => {
     expect(transport.createSession).toHaveBeenCalledOnce();
   });
 
+  // Kevin typed into a New Game screen that never opened (2026-12-10: "i never even see an input"). What the creator
+  // says while the builder is still connecting must reach the builder once it joins, not vanish.
+  it('holds what the creator says while connecting and sends it once the draft opens', async () => {
+    const transport = fakeTransport();
+    let open!: (session: { sessionId: string; jobId: string }) => void;
+    vi.mocked(transport.createSession).mockReturnValue(new Promise((resolve) => (open = resolve)));
+    const { result, unmount } = renderHook(() => useScopeSession('g_1', choices, transport));
+
+    await act(async () => result.current.send('a bakery on floating islands'));
+    expect(transport.postText).not.toHaveBeenCalled();
+    expect(result.current.turns).toContainEqual(
+      expect.objectContaining({ who: 'you', text: 'a bakery on floating islands' }),
+    );
+
+    await act(async () => open({ sessionId: 's_1', jobId: 'j_1' }));
+    await waitFor(() => expect(transport.postText).toHaveBeenCalledWith('j_1', 'a bakery on floating islands'));
+    await waitFor(() =>
+      expect(result.current.turns.filter(({ text }) => text === 'a bakery on floating islands')).toHaveLength(0),
+    );
+    unmount();
+  });
+
+  // A lost draft must never cost the creator their words: Try again sends them to the new draft.
+  it('carries the creator’s words into the next draft when the conversation is lost', async () => {
+    const transport = fakeTransport();
+    vi.mocked(transport.getSession).mockResolvedValue({ sessionId: 's_1', chatJobId: 'j_1', status: 'open' });
+    const { result, unmount } = renderHook(() => useScopeSession('g_1', choices, transport));
+    await waitFor(() => expect(result.current.jobId).toBe('j_1'));
+    await act(async () => result.current.send('keep it small'));
+
+    vi.mocked(transport.getSession).mockResolvedValue({ sessionId: 's_1', chatJobId: 'j_1', status: 'abandoned' });
+    await waitFor(() => expect(result.current.status).toBe('error'), { timeout: 4_000 });
+    expect(result.current.turns).toContainEqual(expect.objectContaining({ who: 'you', text: 'keep it small' }));
+
+    vi.mocked(transport.createSession).mockResolvedValue({ sessionId: 's_2', jobId: 'j_2' });
+    vi.mocked(transport.getSession).mockResolvedValue({ sessionId: 's_2', chatJobId: 'j_2', status: 'open' });
+    vi.mocked(transport.postText).mockClear();
+    await act(async () => result.current.tryAgain());
+    await waitFor(() => expect(transport.postText).toHaveBeenCalledWith('j_2', 'keep it small'));
+    unmount();
+  });
+
   it('keeps an open conversation and its history when a poll fails for a moment', async () => {
     vi.useFakeTimers();
     const transport = fakeTransport();

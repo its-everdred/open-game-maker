@@ -525,13 +525,6 @@
   background: var(--surface-card);
   backdrop-filter: var(--glass);
 }
-.new-summary-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  text-transform: capitalize;
-}
 .new-chip {
   padding: 5px 10px;
   border-radius: 999px;
@@ -543,70 +536,85 @@
 }
 
 .talk-host {
+  display: flex;
+  flex: 1;
+  min-height: 0;
   max-width: 900px;
   margin: 0 auto;
 }
-.talk-host .vs {
-  display: grid;
-  gap: 14px;
-  padding: 16px;
+.talk-chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
   border: 1px solid var(--rule);
   border-radius: 20px;
   background: var(--surface-card);
   box-shadow: var(--pop);
   backdrop-filter: var(--glass);
 }
-.talk-host .vs.two {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+/* aiur's conversation element, when installed, takes the transcript's place and fills the panel the same way. */
+.talk-chat > :not(footer, [role='alert'], .scope-offers, .scope-allowance) {
+  min-height: 0;
 }
-.talk-host .vs-side {
+/* The message bar is always last, under Finish and any allowance notice, like any chat. */
+.talk-chat > .build-chat-composer-stack {
+  order: 1;
+}
+.talk-log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.talk-log .build-chat-row {
+  max-width: 85%;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 16px;
+  font: 600 16px/1.4 var(--body);
+}
+.talk-log .build-chat-row.creator {
+  align-self: flex-end;
+  background: var(--blue-b);
+  color: var(--dark);
+}
+.talk-log .build-chat-row.agent {
+  align-self: flex-start;
+  background: var(--surface-raised);
+}
+.talk-status {
+  margin: auto 0 0;
+  color: var(--muted);
+  text-align: center;
+}
+.talk-picks {
+  flex: none;
+  flex-flow: row nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.talk-picks .new-chip {
+  flex: none;
+}
+.new-game-screen:has(.talk-host) {
+  height: calc(100dvh - max(16px, var(--safe-t)) - max(16px, var(--safe-b)));
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding-bottom: 0;
+  overflow: hidden;
+}
+.new-game-screen:has(.talk-host) .new-game-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-.talk-host .vs-side header {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-.talk-host .vs-side .who {
-  font: 700 18px var(--display);
-}
-.talk-host .vs-side.agent .who {
-  color: var(--orange-b);
-}
-.talk-host .vs-side .state {
-  color: var(--yellow-b);
-  font: 700 13px var(--body);
-}
-.scope-seis,
-.scope-orb {
-  width: 100%;
-  height: 150px;
-  border-radius: 12px;
-  border: 1px solid var(--rule);
-}
-.scope-seis {
-  background: var(--aqua-b);
-}
-.scope-orb {
-  background: var(--purple-b);
-}
-.talk-host .caption {
-  height: 168px;
-  overflow-y: auto;
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: var(--surface-card);
-  font: 700 17px/1.45 var(--body);
-}
-.talk-host .caption .line {
-  margin: 0 0 8px;
-}
-.talk-host .caption .line.old {
-  color: var(--text-muted);
-  font-size: 15px;
+  align-self: stretch;
+  min-height: 0;
 }
 .talk-host .build-chat-composer,
 .scope-offers,
@@ -728,9 +736,6 @@
   }
   .new-style-select {
     margin-top: 4px;
-  }
-  .talk-host .vs.two {
-    grid-template-columns: 1fr;
   }
 }
 

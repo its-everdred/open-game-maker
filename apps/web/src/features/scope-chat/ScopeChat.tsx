@@ -11,7 +11,6 @@ import { AiurComposer } from '../build-chat/AiurComposer';
 import { formatUnits } from '../build-chat/units';
 import { AiurConversation, draftJobScope, jobScope, type AiurCommandAnswer } from '../aiur/embed';
 import { admitNewGame, type AdmissionResult, type SupportedOffer } from './admit';
-import { Captions } from './Captions';
 import { energyRefusalText } from '../energy/api';
 import { LimitReachedSheet } from '../energy/LimitReached';
 import { Offers } from './Offers';
@@ -38,7 +37,6 @@ export function ScopeChat({
   const navigate = useNavigate();
   const { data: session } = useSession();
   const scopeSession = useScopeSession(gameId, choices);
-  const conversationSection = useRef<HTMLElement>(null);
   const [refusal, setRefusal] = useState<Extract<AdmissionResult, { kind: 'refused' }>>();
   const [attempt, setAttempt] = useState(1);
   const [submitting, setSubmitting] = useState(false);
@@ -67,10 +65,6 @@ export function ScopeChat({
   useEffect(() => {
     if (scopeSession.sessionId) onSession?.(scopeSession.sessionId);
   }, [onSession, scopeSession.sessionId]);
-
-  useEffect(() => {
-    conversationSection.current?.querySelector('aiur-composer')?.setAttribute('placeholder', 'Message the builder');
-  }, [scopeSession.jobId]);
 
   const admit = async (start: 'now' | 'at_reset') => {
     if (submittingRef.current || !scopeSession.sessionId || !scopeSession.scope) return;
@@ -107,14 +101,25 @@ export function ScopeChat({
     setWaitingForAdmin(true);
   };
 
-  if (
+  const answer = (detail: AiurCommandAnswer) => {
+    void answerJobCommand(detail.job_id, detail.command_id, detail.option_id, detail.review);
+  };
+  const failed =
     scopeSession.status === 'unavailable' ||
     scopeSession.status === 'error' ||
-    scopeSession.status === 'reauthenticate'
-  ) {
-    return (
-      <div className="talk-host">
-        <section className="vs two" aria-label="Scope conversation">
+    scopeSession.status === 'reauthenticate';
+  // One chat: the transcript, then the input bar. The bar is there from the first moment; what is typed before the
+  // builder joins waits and goes out once it has (2026-12-10, Kevin: "i never even see an input").
+  const conversation = (
+    <>
+      <div className="talk-log" role="log" aria-live="polite">
+        {scopeSession.turns.map(({ id, text, who }) => (
+          <p className={`build-chat-row text ${who === 'you' ? 'creator' : 'agent'}`} key={id}>
+            {text}
+          </p>
+        ))}
+        {scopeSession.status === 'connecting' ? <p className="talk-status">Connecting…</p> : null}
+        {failed ? (
           <p className="scope-error" role="alert">
             {scopeSession.status === 'reauthenticate' ? (
               <a
@@ -123,48 +128,33 @@ export function ScopeChat({
                 Sign in again
               </a>
             ) : (
-              scopeSession.error
+              <>
+                {scopeSession.error}{' '}
+                <button className="tap-secondary" type="button" onClick={scopeSession.tryAgain}>
+                  Try again
+                </button>
+              </>
             )}
           </p>
-          <footer className="scope-controls">
-            {scopeSession.status === 'reauthenticate' ? null : (
-              <button className="tap-secondary" type="button" onClick={scopeSession.tryAgain}>
-                Try again
-              </button>
-            )}
-            <span className="grow" />
-            <button className="scope-finish tap-primary" type="button" disabled>
-              Finish
-            </button>
-          </footer>
-        </section>
+        ) : null}
       </div>
-    );
-  }
-
-  const answer = (detail: AiurCommandAnswer) => {
-    void answerJobCommand(detail.job_id, detail.command_id, detail.option_id, detail.review);
-  };
-  const conversation = (
-    <>
-      <Captions turns={scopeSession.turns} status={scopeSession.status} />
-      {scopeSession.jobId ? (
-        <AiurComposer
-          readAloud
-          jobId={scopeSession.jobId}
-          voiceTarget={voiceTarget}
-          postText={(_jobId, text, attachments) => scopeSession.send(text, attachments)}
-          onOptimistic={scopeSession.addMessage}
-        />
-      ) : null}
+      <AiurComposer
+        readAloud
+        jobId={scopeSession.jobId ?? 'draft:pending'}
+        voiceTarget={scopeSession.jobId ? voiceTarget : undefined}
+        placeholder="Message the builder"
+        attachmentsEnabled={Boolean(scopeSession.jobId)}
+        postText={(_jobId, text, attachments) => scopeSession.send(text, attachments)}
+        onOptimistic={scopeSession.jobId ? scopeSession.addMessage : undefined}
+      />
     </>
   );
 
   return (
     <div className="talk-host">
-      <section ref={conversationSection} className="vs two" aria-label="Scope conversation">
+      <section className="talk-chat" aria-label="Scope conversation">
         {scopeSession.jobId ? (
-          // New Game creation uses the same conversation component as the job modal; aiur replaces the captions and
+          // New Game creation uses the same conversation component as the job modal; aiur replaces the transcript and
           // composer once its element is installed, and the admission controls stay Open Game Maker's.
           <AiurConversation
             scope={

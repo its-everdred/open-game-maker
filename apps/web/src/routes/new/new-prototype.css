@@ -144,18 +144,6 @@
   border-radius: 14px;
 }
 
-.new-summary-row {
-  font-size: 14px;
-}
-
-.new-summary-row > b {
-  margin-right: 6px;
-  color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-}
-
 @media (max-width: 600px) {
   .new-game-screen {
     padding-top: 48px;

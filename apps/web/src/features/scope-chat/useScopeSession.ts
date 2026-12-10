@@ -40,6 +40,10 @@ export function useScopeSession(gameId: string, choices: ScopeChoices, transport
   const [status, setStatus] = useState<ScopeStatus>('connecting');
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  // What the creator says before the draft opens (or after it was lost) waits here and goes out once a draft is open.
+  const [queued, setQueued] = useState<ScopeTurn[]>([]);
+  const queuedCount = useRef(0);
+  const flushing = useRef(false);
   const latestScope = useRef<string | undefined>(undefined);
   const retainDraft = useRef(false);
   const choicesKey = JSON.stringify(choices);
@@ -172,37 +176,70 @@ export function useScopeSession(gameId: string, choices: ScopeChoices, transport
     retainDraft.current = true;
   }, []);
 
+  const queue = useCallback((texts: string[]) => {
+    if (texts.length === 0) return;
+    setQueued((existing) => [
+      ...existing,
+      ...texts.map((text) => ({ id: `queued-${(queuedCount.current += 1)}`, who: 'you' as const, text })),
+    ]);
+  }, []);
+
   const send = useCallback(
     async (text: string, attachments?: string[]) => {
-      if (!jobId) return;
+      if (!jobId || status === 'unavailable' || status === 'error') return queue([text]);
       addMessage(await (attachments ? transport.postText(jobId, text, attachments) : transport.postText(jobId, text)));
     },
-    [addMessage, jobId, transport],
+    [addMessage, jobId, queue, status, transport],
   );
 
-  const turns: ScopeTurn[] = messages.flatMap((message) =>
-    message.text && message.actor !== 'system'
-      ? [
-          {
-            id: message.id,
-            who: message.actor === 'creator' ? ('you' as const) : ('builder' as const),
-            text: message.text,
-          },
-        ]
-      : [],
-  );
+  useEffect(() => {
+    const next = queued[0];
+    if (!jobId || (status !== 'open' && status !== 'agreed') || !next || flushing.current) return;
+    flushing.current = true;
+    transport
+      .postText(jobId, next.text)
+      .then((message) => {
+        addMessage(message);
+        setQueued((existing) => existing.filter(({ id }) => id !== next.id));
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        flushing.current = false;
+      });
+  }, [addMessage, jobId, queued, status, transport]);
 
-  // A new attempt is a new draft: the failed one was already closed, so nothing of it carries over.
+  const turns: ScopeTurn[] = [
+    ...messages.flatMap((message) =>
+      message.text && message.actor !== 'system'
+        ? [
+            {
+              id: message.id,
+              who: message.actor === 'creator' ? ('you' as const) : ('builder' as const),
+              text: message.text,
+            },
+          ]
+        : [],
+    ),
+    ...queued,
+  ];
+
+  // A new attempt is a new draft: the failed one was already closed. The creator's own words carry over and are sent to
+  // the new draft, so a lost conversation never makes them say it all again.
   const tryAgain = useCallback(() => {
+    const said = messages.flatMap((message) => (message.actor === 'creator' && message.text ? [message.text] : []));
     setSessionId(undefined);
     setJobId(undefined);
     setScope(undefined);
     setMessages([]);
+    setQueued((existing) => [
+      ...said.map((text) => ({ id: `queued-${(queuedCount.current += 1)}`, who: 'you' as const, text })),
+      ...existing,
+    ]);
     latestScope.current = undefined;
     setStatus('connecting');
     setError('');
     setAttempt((current) => current + 1);
-  }, []);
+  }, [messages]);
 
   return { sessionId, jobId, scope, turns, status, error, send, addMessage, retain, tryAgain };
 }
