@@ -35,8 +35,6 @@ const routes = new Hono<ApiBindings>()
     if (unit === 'usd' && !isAdmin) throw new HttpError(403, 'unit_not_allowed');
     if (userId !== actor.userId) {
       requireAuthorization(authorize(actor, 'admin.budget.set', {}));
-      const user = deps.db.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.id, userId)).get();
-      if (!user) throw new HttpError(404, 'user_not_found');
     }
     const status = budgetStatus({ db: deps.db, defaults: defaults(deps) }, { userId, now: new Date() });
     if (unit === 'usd') return c.json({ ...status, usd: status.remainingMicroUsd / 1_000_000 });

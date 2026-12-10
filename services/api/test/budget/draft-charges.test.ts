@@ -7,20 +7,6 @@ import { makeDeps } from '../helpers.js';
 import { ids, worked } from './fixture.js';
 
 describe('draft spend reservations', () => {
-  it('does not reset a user’s existing job allowance when moving between family time zones', () => {
-    const deps = worked();
-    deps.db
-      .insert(schema.families)
-      .values({ id: 'new-family', name: 'New', ownerUserId: 'other-owner', createdAt: '2026-10-31T00:00:00Z' })
-      .run();
-    const result = allowanceRemaining({
-      db: deps.db,
-      userId: ids.creator,
-      now: new Date('2026-11-01T01:00:00Z'),
-      defaults: { dailyAllowanceMicroUsd: 5_000_000, resetZone: 'UTC' },
-    });
-    expect(result.remainingMicroUsd).toBe(2_000_000);
-  });
   it('charges concurrent and cross-reset drafts until the day after confirmed stop', () => {
     const deps = makeDeps();
     const familyId = 'family';

@@ -44,11 +44,11 @@ export function dailyAllowance(db: Db, userId: string, defaults: BudgetDefaults)
 // The instance's budget settings; budgets are per account, with no family (core#2272).
 export function getBudgetSettings(db: Db, defaults: BudgetDefaults): BudgetSettings {
   const stored = db.select().from(schema.budgetSettings).where(eq(schema.budgetSettings.id, BUDGET_SETTINGS_ID)).get();
-  // Without a configured cap the platform cap is the sum of every account's allowance.
+  // Without a configured cap the platform cap is the sum of every signed-up allow-list account's allowance.
   const accounts = db
     .select({ dailyMicroUsd: schema.allowances.dailyMicroUsd })
     .from(schema.allowedUsers)
-    .leftJoin(schema.user, sql`lower(${schema.user.email}) = ${schema.allowedUsers.email}`)
+    .innerJoin(schema.user, sql`lower(${schema.user.email}) = ${schema.allowedUsers.email}`)
     .leftJoin(schema.allowances, eq(schema.allowances.userId, schema.user.id))
     .all();
   const defaultPlatformCap = Math.max(

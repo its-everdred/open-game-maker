@@ -88,14 +88,14 @@ it('carries budget settings, allowances, ledger and draft charges over to per-ac
 it('rebuilds a parent table without cascading into its children', () => {
   const dir = tempDir();
   writeFileSync(
-    join(dir, '0001_tables.sql'),
+    join(dir, '20260101000001_tables.sql'),
     `CREATE TABLE parent (id text PRIMARY KEY, extra text);
      CREATE TABLE child (id text PRIMARY KEY, parent_id text NOT NULL REFERENCES parent(id) ON DELETE CASCADE);
      INSERT INTO parent VALUES ('p', 'x');
      INSERT INTO child VALUES ('c', 'p');`,
   );
   writeFileSync(
-    join(dir, '0002_rebuild.sql'),
+    join(dir, '20260101000002_rebuild.sql'),
     `CREATE TABLE __new_parent (id text PRIMARY KEY);
      INSERT INTO __new_parent SELECT id FROM parent;
      DROP TABLE parent;
@@ -115,18 +115,40 @@ it('rebuilds a parent table without cascading into its children', () => {
 it('rejects a migration that leaves a new broken foreign key, and keeps keys on', () => {
   const dir = tempDir();
   writeFileSync(
-    join(dir, '0001_tables.sql'),
+    join(dir, '20260101000001_tables.sql'),
     `CREATE TABLE parent (id text PRIMARY KEY);
      CREATE TABLE child (id text PRIMARY KEY, parent_id text NOT NULL REFERENCES parent(id));
      INSERT INTO parent VALUES ('p');
      INSERT INTO child VALUES ('c', 'p');`,
   );
-  writeFileSync(join(dir, '0002_orphan.sql'), `DELETE FROM parent;`);
+  writeFileSync(join(dir, '20260101000002_orphan.sql'), `DELETE FROM parent;`);
   const { sqlite } = openDb(':memory:');
   try {
-    expect(() => migrate({ sqlite, dir })).toThrow(/0002_orphan.sql failed: foreign key check failed/);
+    expect(() => migrate({ sqlite, dir })).toThrow(/20260101000002_orphan.sql failed: foreign key check failed/);
     expect(sqlite.prepare('SELECT count(*) AS n FROM parent').get()).toEqual({ n: 1 });
     expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1);
+  } finally {
+    sqlite.close();
+  }
+});
+
+// Prod holds ledger rows whose jobs were deleted long ago; they must not block every later migration.
+it('tolerates foreign keys that were already broken before a migration', () => {
+  const dir = tempDir();
+  writeFileSync(
+    join(dir, '20260101000001_tables.sql'),
+    `CREATE TABLE parent (id text PRIMARY KEY);
+     CREATE TABLE child (id text PRIMARY KEY, parent_id text NOT NULL REFERENCES parent(id));`,
+  );
+  writeFileSync(join(dir, '20260101000002_more.sql'), `CREATE TABLE other (id text PRIMARY KEY);`);
+  const { sqlite } = openDb(':memory:');
+  try {
+    migrate({ sqlite, dir });
+    sqlite.pragma('foreign_keys = OFF');
+    sqlite.exec(`INSERT INTO child VALUES ('orphan', 'gone')`);
+    sqlite.pragma('foreign_keys = ON');
+    writeFileSync(join(dir, '20260101000003_later.sql'), `CREATE TABLE later (id text PRIMARY KEY);`);
+    expect(migrate({ sqlite, dir }).applied).toEqual(['20260101000003_later.sql']);
   } finally {
     sqlite.close();
   }

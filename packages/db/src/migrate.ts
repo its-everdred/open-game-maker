@@ -30,14 +30,22 @@ export function migrate(input: { sqlite: Sqlite; dir?: string }): { applied: str
     // is checked before it commits, the SQLite procedure for schema changes.
     // Rows that were already orphaned before the migration (old ledger rows of deleted jobs) don't fail it.
     const keys = sqlite.pragma('foreign_keys', { simple: true }) === 1;
-    const orphansBefore = (sqlite.pragma('foreign_key_check') as unknown[]).length;
+    // Counted per (table, parent): a rebuild renumbers rowids, so the same old orphans come back with new ones.
+    const brokenKeys = () => {
+      const counts = new Map<string, number>();
+      for (const row of sqlite.pragma('foreign_key_check') as { table: string; parent: string }[]) {
+        const key = `${row.table} -> ${row.parent}`;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      return counts;
+    };
+    const orphansBefore = brokenKeys();
     if (keys) sqlite.pragma('foreign_keys = OFF');
     try {
       sqlite.transaction(() => {
         sqlite.exec(sql);
-        const broken = sqlite.pragma('foreign_key_check') as unknown[];
-        if (broken.length > orphansBefore)
-          throw new Error(`foreign key check failed: ${JSON.stringify(broken.slice(0, 5))}`);
+        const broken = [...brokenKeys()].filter(([key, count]) => count > (orphansBefore.get(key) ?? 0));
+        if (broken.length > 0) throw new Error(`foreign key check failed: ${broken.map(([key]) => key).join(', ')}`);
         record.run(key, new Date().toISOString());
       })();
     } catch (error) {

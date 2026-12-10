@@ -41,7 +41,6 @@ describe('admin settings and budget', () => {
     });
     expect(patched.status).toBe(200);
     expect(await patched.json()).toEqual({
-      familyId: X.family,
       resetZone: 'America/Los_Angeles',
       unitLabel: 'energy',
       microUsdPerUnit: 100_000,
@@ -121,7 +120,131 @@ describe('admin settings and budget', () => {
     job(deps, 'j-queued', 'queued', 'edit');
     const budget = (await (await call(X.admin, 'GET', '/budget')).json()) as Record<string, unknown>;
     expect(budget).toMatchObject({ inUse: { new_game: 1, edit: 2 }, queued: ['j-queued'] });
-    expect(budget.members).toHaveLength(5);
+  });
+
+  // Budgets are per account and slots belong to the instance (core#2272): a job on another family's game still
+  // holds a slot and its spend still counts toward the platform's day.
+  it('counts every account in slots, the day total and the default platform cap', async () => {
+    const { deps, call } = await seededApp();
+    job(deps, 'j-x', 'running', 'edit');
+    deps.db
+      .insert(schema.jobs)
+      .values({
+        id: 'j-y',
+        gameId: Y.game,
+        branchId: 'main',
+        familyId: Y.family,
+        creatorId: Y.admin.userId,
+        kind: 'feature',
+        complexity: 1,
+        state: 'filed',
+        start: 'now',
+        slot: 'edit',
+        plan: '{}',
+        reservation: '{}',
+        hardCapMicroUsd: 500_000,
+        createdAt: NOW,
+        updatedAt: NOW,
+      })
+      .run();
+    for (const [id, userId, jobId] of [
+      ['l-x', X.creator.userId, 'j-x'],
+      ['l-y', Y.admin.userId, 'j-y'],
+    ] as const) {
+      deps.db
+        .insert(schema.budgetLedger)
+        .values({
+          id,
+          userId,
+          jobId,
+          kind: 'usage',
+          amountMicroUsd: 1_000_000,
+          at: NOW,
+          dayKey: dayKey(new Date(), 'America/Los_Angeles'),
+        })
+        .run();
+    }
+    const budget = (await (await call(X.admin, 'GET', '/budget')).json()) as Record<string, unknown>;
+    expect(budget).toMatchObject({ inUse: { new_game: 0, edit: 2 }, dayMicroUsd: 2_000_000 });
+    // Six signed-up allow-list accounts at the 5 energy default allowance.
+    expect(budget.platformCapMicroUsd).toBe(6 * 5_000_000);
+  });
+
+  it('lists signed-up allow-list accounts, matching email case, and nobody else', async () => {
+    const { deps, call } = await seededApp();
+    const at = new Date();
+    deps.db
+      .insert(schema.user)
+      .values([
+        {
+          id: 'u-stranger',
+          email: 'stranger@example.com',
+          name: 'S',
+          emailVerified: true,
+          createdAt: at,
+          updatedAt: at,
+        },
+        { id: 'u-mixed', email: 'Mixed@Example.com', name: 'M', emailVerified: true, createdAt: at, updatedAt: at },
+      ])
+      .run();
+    deps.db
+      .insert(schema.allowedUsers)
+      .values([
+        { email: 'mixed@example.com', role: 'maker', addedBy: X.owner.userId, addedAt: '2026-12-01T00:00:00.000Z' },
+        { email: 'pending@example.com', role: 'maker', addedBy: X.owner.userId, addedAt: '2026-12-01T00:00:00.000Z' },
+      ])
+      .run();
+    const budget = (await (await call(X.admin, 'GET', '/budget')).json()) as {
+      accounts: { userId: string; email: string; role: string; dailyMicroUsd: number }[];
+    };
+    // Oldest allow-list entry first, then by email.
+    expect(budget.accounts.map((account) => account.userId)).toEqual([
+      X.admin2.userId,
+      X.admin.userId,
+      X.creator.userId,
+      X.owner.userId,
+      X.player.userId,
+      Y.admin.userId,
+      'u-mixed',
+    ]);
+    expect(budget.accounts.find((account) => account.userId === X.player.userId)).toEqual({
+      userId: X.player.userId,
+      email: X.player.email,
+      role: 'player',
+      dailyMicroUsd: 5_000_000,
+      remainingMicroUsd: 5_000_000,
+    });
+    const allowances = (await (await call(X.admin, 'GET', '/allowances')).json()) as {
+      allowances: { userId: string }[];
+    };
+    expect(allowances.allowances.map((allowance) => allowance.userId)).toEqual(
+      budget.accounts.map((account) => account.userId),
+    );
+  });
+
+  it('refuses an allowance for a user who is not an allow-list account', async () => {
+    const { deps, call } = await seededApp();
+    const at = new Date();
+    deps.db
+      .insert(schema.user)
+      .values({
+        id: 'u-stranger',
+        email: 'stranger@example.com',
+        name: 'S',
+        emailVerified: true,
+        createdAt: at,
+        updatedAt: at,
+      })
+      .run();
+    const seen: string[] = [];
+    deps.events.on('budget.changed', ({ userId }) => seen.push(userId));
+    for (const userId of ['u-stranger', 'u-nobody']) {
+      const put = await call(X.admin, 'PUT', `/allowances/${userId}`, { dailyMicroUsd: 1_000_000 });
+      expect(put.status).toBe(404);
+      expect(await put.json()).toMatchObject({ error: 'account_not_found' });
+    }
+    expect(deps.db.select().from(schema.allowances).all()).toEqual([]);
+    expect(seen).toEqual([]);
   });
 });
 
