@@ -50,8 +50,8 @@ export const command: GmCommand = {
       ctx.err(`qa cards-check: missing the QA session in ${envDir}/qa.env; run ops/bin/ogm-qa-session`);
       return EXIT.failed;
     }
-    /* Without a file, the cards are the QA account's own list, as the app serves it: the QA account is a family member
-     * and its card art comes through its own draft grants (/d/). The internal QA route's cards point at /g/, which the
+    /* Without a file, the cards are the QA account's own list, as the app serves it: its card art comes through its
+     * own draft grants (/d/). The internal QA route's cards point at /g/, which the
      * grant-only games host refuses, so every card with art failed (2026-11-29) while Kevin's covers showed. */
     let body: string;
     if (args[0]) body = readFileSync(resolve(ctx.cwd, args[0]), 'utf8');
