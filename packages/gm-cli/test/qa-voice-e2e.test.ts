@@ -70,17 +70,26 @@ it('looks for the button names the vendored composer renders', () => {
   for (const label of Object.values(LABELS)) expect(composer).toMatch(new RegExp(`['"]${label}['"]`));
 });
 
-it('opens dictation before switching to two-way voice', async () => {
-  const clicks: string[] = [];
+// The switch to voice must not wait for the offer to be stable: the dictation row animates, and on the 2026-12-10
+// post-deploy run WebKit never saw it stable under host load, failing two-way voice before it started (core #2284).
+it('opens dictation, then forces the switch to two-way voice once it is visible', async () => {
+  const steps: string[] = [];
   const dialog = {
     getByRole: (_role: string, { name }: { name: string }) => ({
-      click: async () => {
-        clicks.push(name);
+      waitFor: async ({ state }: { state: string }) => {
+        steps.push(`${state} ${name}`);
+      },
+      click: async (options: { force?: boolean } = {}) => {
+        steps.push(`${options.force ? 'force ' : ''}click ${name}`);
       },
     }),
   };
   await startVoiceFromDictation(dialog as unknown as Parameters<typeof startVoiceFromDictation>[0]);
-  expect(clicks).toEqual(['Dictate', 'Switch to voice conversation']);
+  expect(steps).toEqual([
+    'click Dictate',
+    'visible Switch to voice conversation',
+    'force click Switch to voice conversation',
+  ]);
 });
 
 it('routes New Game draft creation to the seeded QA fixture and blocks a second create', async () => {
