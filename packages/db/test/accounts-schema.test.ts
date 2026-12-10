@@ -76,13 +76,19 @@ describe('accounts schema', () => {
     sqlite.close();
   });
 
-  it('rejects invalid enum values at the SQLite boundary', () => {
+  // Accounts are player, maker or admin; there is no family (core#2272).
+  it('rejects an account type other than player, maker or admin, and has no family tables', () => {
     const { sqlite } = migratedDb();
     expect(() =>
       sqlite
-        .prepare('INSERT INTO families (id, name, owner_user_id, friends_allowed, created_at) VALUES (?, ?, ?, ?, ?)')
-        .run('f-1', 'Household', 'u-1', 2, '2026-11-01T00:00:00.000Z'),
+        .prepare('INSERT INTO allowed_users (email, role, added_by, added_at) VALUES (?, ?, ?, ?)')
+        .run('sam@example.com', 'member', 'test', '2026-11-01T00:00:00.000Z'),
     ).toThrow(/CHECK/);
+    expect(
+      sqlite
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('families', 'family_members')")
+        .all(),
+    ).toEqual([]);
     sqlite.close();
   });
 

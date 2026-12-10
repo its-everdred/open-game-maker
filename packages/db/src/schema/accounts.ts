@@ -3,40 +3,6 @@ import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } fro
 
 const createdAt = () => text('created_at').notNull();
 
-export const families = sqliteTable(
-  'families',
-  {
-    id: text('id').primaryKey(),
-    name: text('name').notNull(),
-    ownerUserId: text('owner_user_id').notNull(),
-    friendsAllowed: integer('friends_allowed', { mode: 'boolean' }).notNull().default(false),
-    createdAt: createdAt(),
-  },
-  (table) => [
-    uniqueIndex('families_owner_user_id_unique').on(table.ownerUserId),
-    check('families_friends_allowed_check', sql`${table.friendsAllowed} IN (0, 1)`),
-  ],
-);
-
-export const familyMembers = sqliteTable(
-  'family_members',
-  {
-    familyId: text('family_id')
-      .notNull()
-      .references(() => families.id, { onDelete: 'cascade' }),
-    userId: text('user_id').notNull(),
-    role: text('role', { enum: ['owner', 'admin', 'member'] }).notNull(),
-    capability: text('capability', { enum: ['creator', 'player'] }).notNull(),
-    joinedAt: text('joined_at').notNull(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.familyId, table.userId] }),
-    uniqueIndex('family_members_user_id_unique').on(table.userId),
-    check('family_members_role_check', sql`${table.role} IN ('owner', 'admin', 'member')`),
-    check('family_members_capability_check', sql`${table.capability} IN ('creator', 'player')`),
-  ],
-);
-
 export const games = sqliteTable(
   'games',
   {
