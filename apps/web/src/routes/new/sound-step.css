@@ -42,14 +42,14 @@
 .new-sound-filters .ogm-glass-segmented > button {
   flex: none;
   height: 36px;
-  padding: 0 10px;
+  padding: 0 8px;
   font-size: 14px;
 }
 :is(.new-sound, .new-sound-sheet) .ogm-glass-button.new-sound-drop {
   min-height: 40px;
   height: 40px;
   min-width: 0;
-  padding: 0 6px 0 10px;
+  padding: 0 4px 0 10px;
   gap: 2px;
   font: 700 14px/1 var(--ogm-font-body);
 }
