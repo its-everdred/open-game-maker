@@ -316,10 +316,10 @@ defmodule OgmVoice.E2EFakeProviderTest do
     assert {200, %{"sessions" => 2, "draining" => true}} = drain(internal_port, @internal_secret)
 
     assert {:error, %Mint.WebSocket.UpgradeFailureError{status_code: 503}} =
-             WsClient.connect(port, "/?token=" <> token("u1"))
+             connect_apart(port, "/?token=" <> token("u1"))
 
     assert {:error, %Mint.WebSocket.UpgradeFailureError{status_code: 503}} =
-             WsClient.connect(port, "/?mode=dictate&token=" <> token("u1", scope: "dictate", nonce: "late"))
+             connect_apart(port, "/?mode=dictate&token=" <> token("u1", scope: "dictate", nonce: "late"))
 
     # The live call still works while the host drains.
     :ok = FakeProvider.emit(provider_ref(), %Events.AgentText{turn_id: "t1", text: "Still here.", final?: true})
@@ -329,6 +329,9 @@ defmodule OgmVoice.E2EFakeProviderTest do
     Mint.HTTP.close(dictation.conn)
     assert %{"sessions" => 0, "draining" => true} = health(port_after(internal_port, 0))
   end
+
+  # Connects from its own process: frames still arriving for this test's open sockets must not reach the handshake.
+  defp connect_apart(port, path), do: fn -> WsClient.connect(port, path) end |> Task.async() |> Task.await()
 
   defp health(port) do
     {:ok, {{_, 200, _}, _, body}} = :httpc.request(~c"http://127.0.0.1:#{port}/healthz")
