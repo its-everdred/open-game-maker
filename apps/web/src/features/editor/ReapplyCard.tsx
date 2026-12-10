@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 
 import type { ReapplyReport } from '@ogm/contracts/browser';
+import { editorSfx } from './sfx';
 
 type ReapplyCardProps = {
   report: ReapplyReport;
@@ -60,7 +61,15 @@ export function ReapplyCard({ report, onConfirm }: ReapplyCardProps) {
           <li key={key}>{`${key} — ${reason}`}</li>
         ))}
       </ReportGroup>
-      <button className="tap-primary" type="button" disabled={!complete} onClick={() => onConfirm(choices)}>
+      <button
+        className="tap-primary"
+        type="button"
+        disabled={!complete}
+        onClick={() => {
+          editorSfx('confirm');
+          onConfirm(choices);
+        }}
+      >
         Apply update
       </button>
     </section>

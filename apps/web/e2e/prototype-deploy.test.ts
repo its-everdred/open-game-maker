@@ -18,6 +18,7 @@ async function fixture(): Promise<{ destination: string; prototype: string; shel
   await Promise.all([
     mkdir(join(prototype, 'art', 'packs', 'synty'), { recursive: true }),
     mkdir(join(prototype, 'art', 'music'), { recursive: true }),
+    mkdir(join(prototype, 'art', 'sfx'), { recursive: true }),
     mkdir(join(prototype, 'demo'), { recursive: true }),
     mkdir(join(prototype, 'town'), { recursive: true }),
     mkdir(join(shell, 'icons'), { recursive: true }),
@@ -38,6 +39,7 @@ async function fixture(): Promise<{ destination: string; prototype: string; shel
     writeFile(join(prototype, 'art', 'packs', 'smallscaleint-private.webp'), 'private'),
     writeFile(join(prototype, 'art', 'music', 'sidetrax-theme.mp3'), 'private'),
     writeFile(join(prototype, 'art', 'music', 'camelot.mp3'), 'private'),
+    writeFile(join(prototype, 'art', 'sfx', 'editor-drop.mp3'), 'private'),
     writeFile(join(prototype, 'art', 'music', 'underground.mp3'), 'private'),
     ...['distance', 'quasar', 'weightlessness', 'cosmic-space', 'painful', 'avalanche'].map((name) =>
       writeFile(join(prototype, 'art', 'music', `editor-${name}.mp3`), 'private'),
@@ -101,6 +103,7 @@ describe('prototype deploy staging', () => {
       'sidetrax-theme.mp3',
       'underground.mp3',
     ]);
+    expect(await readdir(join(destination, 'art', 'sfx'))).toEqual(['editor-drop.mp3']);
     expect(await readFile(join(destination, 'app.js'), 'utf8')).toContain(
       "navigator.serviceWorker.register('sw.js', { scope: './' })",
     );
@@ -117,6 +120,7 @@ describe('prototype deploy staging', () => {
 
     expect(await readdir(join(destination, 'art', 'packs'))).toEqual(['kenney-safe.webp']);
     expect(await readdir(join(destination, 'art', 'music'))).toEqual([]);
+    expect(await readdir(join(destination, 'art', 'sfx'))).toEqual([]);
   });
 
   it('rejects symbolic links from the staged payload', async () => {
