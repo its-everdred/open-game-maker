@@ -120,7 +120,7 @@ const paths: Record<string, ReactNode> = {
   layers: <path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5" />,
   chevronDown: <path d="M6 9l6 6 6-6" />,
   sort: <path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" />,
-  play: <path d="M8 5v14l11-7z" fill="currentColor" stroke="none" />,
+  play: <path d="M6.5 5v14l11-7z" fill="currentColor" stroke="none" />,
   pause: <path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z" fill="currentColor" stroke="none" />,
   like: (
     <>
