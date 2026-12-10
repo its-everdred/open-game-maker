@@ -81,6 +81,7 @@ export type CheckId =
   | 'landmarks'
   | 'lighting'
   | 'framing'
+  | 'variety'
   | 'facts';
 
 export const CHECK_ORDER: readonly CheckId[] = [
@@ -93,6 +94,7 @@ export const CHECK_ORDER: readonly CheckId[] = [
   'landmarks',
   'lighting',
   'framing',
+  'variety',
   'facts',
 ];
 

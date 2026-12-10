@@ -19,7 +19,7 @@ import { atlasRow, compareIds } from './catalog-ids.js';
 import type { RecoveredMedia } from './catalog-recover.js';
 import { packOf, setFor } from './families.js';
 import { loadPackTags, tagsOfPack } from './pack-tags.js';
-import { kindsOf, prepareSearchRank, statusAllowed, type PreparedSearchRank } from './search.js';
+import { kindsOf, prepareSearchRank, spreadTies, statusAllowed, type PreparedSearchRank } from './search.js';
 import type { CardIndex, ResolvedCard, Rights } from './types.js';
 import type { UsedInEntry } from './used-in.js';
 
@@ -689,6 +689,13 @@ export function searchCatalogPage(
     ranks.set(asset, catalogRank(asset, rankDocuments.get(asset), words, normalized, searchTokens));
   }
   ordinary.sort((a, b) => compareCatalogRank(ranks.get(a)!, ranks.get(b)!) || compareIds(a.id, b.id));
+  if (normalized.length > 0) {
+    // Equal ranks alternate between packs, so a broad word's first page shows every pack that has it (#1665).
+    // Browsing without words keeps its pack-grouped order.
+    const same = (a: CatalogAsset, b: CatalogAsset) => compareCatalogRank(ranks.get(a)!, ranks.get(b)!) === 0;
+    const spread = spreadTies(ordinary, same, (asset) => asset.pack.id);
+    for (let at = 0; at < spread.length; at += 1) ordinary[at] = spread[at]!;
+  }
   const scope = catalogCursorScope(query, index.generation);
   const position = cursor ? decodeCatalogCursor(cursor) : { ordinary: 0, atlas: -1, scope };
   if (!position) throw new RangeError('invalid catalogue cursor');
@@ -728,6 +735,7 @@ export function searchCatalogPage(
   const pack = index.packs.find((item) => item.id === ATLAS_PACK);
   const collection = index.atlas?.cards.collections[ATLAS_COLLECTION_ID];
   const atlas: CatalogAsset[] = [];
+  let atlasTotal = 0;
   const kinds = anyOf(query.kind, query.kinds);
   const packs = anyOf(query.pack, query.packs);
   const styles = anyOf(query.style, query.styles);
@@ -771,6 +779,7 @@ export function searchCatalogPage(
         query.excludedIds?.map(atlasRow).filter((row): row is number => row !== undefined),
       );
       if (includeFacets) count(exemplar, result.total);
+      atlasTotal = result.total;
       for (const card of result.cards) {
         const asset = toCatalogAsset(card, 'sprite', packInfo, collection);
         asset.usedIn = index.usedIn?.get(asset.id) ?? [];
@@ -796,5 +805,9 @@ export function searchCatalogPage(
     }
   }
   const hasMore = next.ordinary < ordinary.length || atlasPosition < atlas.length;
-  return { assets, facets, nextCursor: hasMore ? encodeCatalogCursor(next, scope) : null };
+  // Every match per pack, so a caller can say what the page left out (#1665).
+  const matches: Record<string, number> = Object.create(null) as Record<string, number>;
+  for (const asset of ordinary) matches[asset.pack.id] = (matches[asset.pack.id] ?? 0) + 1;
+  if (atlasTotal > 0 && pack) matches[pack.id] = (matches[pack.id] ?? 0) + atlasTotal;
+  return { assets, facets, nextCursor: hasMore ? encodeCatalogCursor(next, scope) : null, matches };
 }

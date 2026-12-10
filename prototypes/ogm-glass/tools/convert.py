@@ -99,8 +99,13 @@ os.makedirs(os.path.join(out, 'img'), exist_ok=True)
 os.makedirs(localimg, exist_ok=True)
 for bid, (name, commit, *_rest) in BLOBS.items():
     shutil.copyfile(os.path.join(blobdir, name), os.path.join(out, 'img', name) if commit else os.path.join(localimg, name))
-for css in ('glass.css', 'catalogue.css'):
+for css in sorted(f for f in os.listdir(src) if f.endswith('.css')):
     shutil.copyfile(os.path.join(src, css), os.path.join(out, css))
+# images carried from exports that have no blob id are project files under local/ (tools/to_canvas.py); pack art,
+# so they go to the gitignored image folder like the blobs that are not committed
+LOCAL_FILES = sorted(os.listdir(os.path.join(src, 'local'))) if os.path.isdir(os.path.join(src, 'local')) else []
+for f in LOCAL_FILES:
+    shutil.copyfile(os.path.join(src, 'local', f), os.path.join(localimg, f))
 shutil.copyfile(os.path.join(src, 'canvas.json'), os.path.join(out, 'canvas.json'))
 
 manifest = []
@@ -129,11 +134,17 @@ for board in canvas['boards']:
         return LOCAL_REL + f
 
     html = blob_re.sub(sub, html)
-    assert '_blob' not in html and 'x-dc' not in html and 'support.js' not in html, board
+
+    def sub_local(m):
+        used_pack.add(m.group(1))
+        return LOCAL_REL + m.group(1)
+
+    html = re.sub(r'(?<=["(])local/([\w.-]+)', sub_local, html)
+    assert '_blob' not in html and '"local/' not in html and 'x-dc' not in html and 'support.js' not in html, board
     if used_pack:
         html = html.replace('</body>', '<script src="fallback.js"></script>\n</body>', 1)
     for f in sorted(used_pack):
-        src_ = next(v for v in BLOBS.values() if v[0] == f)
+        src_ = next((v for v in BLOBS.values() if v[0] == f), (f, False, 'game art carried from an export (local/ project file)', None, None))
         manifest.append({'artboard': name + '.html', 'path': 'assets-local/review/design-ogm-glass/img/' + f,
                          'source': src_[2], 'width': src_[3], 'height': src_[4]})
     open(os.path.join(out, name + '.html'), 'w').write(html)
