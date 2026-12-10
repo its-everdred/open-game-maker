@@ -683,7 +683,8 @@ export const command: GmCommand = {
         );
         test = exec(
           'pnpm',
-          ['run', 'test', ...(files ? ['--', ...files] : [])],
+          /* No `--`: pnpm 10 passes it on to the script, and `vitest run -- <files>` then runs every file. */
+          ['run', 'test', ...(files ?? [])],
           game,
           { ...buildEnv, VITEST_MAX_WORKERS: '1' },
           buildTimeout,
