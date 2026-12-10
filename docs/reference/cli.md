@@ -640,7 +640,10 @@ the ticket should build on: sibling tickets with a creator approval (the latest 
 decision on the ticket, from an owner, member or collaborator, likes or approves something), their merged PRs and the files they touched, their review folders under
 `games/<slug>/review/` and `assets-local/review/<slug>/` with any generator scripts, answered entries in `docs/<slug>/decisions.json`
 with their picked media and `reuse` record, defaulted entries with the recommendation that stands, and approved screens in
-`review/decisions.json`. It ranks siblings by shared `role:*` and `feature:*` labels, rare words shared in titles and
+`review/decisions.json`. For a `role:ui`, `role:design` or `role:visual` ticket it also prints the game's UI library
+(**Game UI library**) from `games/<slug>/design/ui-library.json`: `gallery` (required, the browsable component page),
+`sources` (the files that implement the components) and `components` (names), paths relative to the game folder; a
+file without a `gallery` is skipped with a warning. It ranks siblings by shared `role:*` and `feature:*` labels, rare words shared in titles and
 bodies, and folders touched; tickets with only rejections and no merged work are left out. The ticket defaults to the
 workspace's own (`AIUR_HOOK_TICKET_IDENTIFIER` or `.gm/context/ticket`); it reads GitHub through `gh`.
 `--inject <dir>` writes the list as a **Build on this approved work** block at the end of `<dir>/gm-core/SKILL.md`,
