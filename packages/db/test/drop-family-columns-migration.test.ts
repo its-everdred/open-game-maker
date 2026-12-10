@@ -59,7 +59,11 @@ it('drops family_id from games, jobs, drafts, abuse flags and activity events wi
       );
     const before = rows();
 
-    expect(migrate({ sqlite }).applied).toEqual([migration, '20261210041448_drop_families.sql']);
+    expect(migrate({ sqlite }).applied).toEqual([
+      migration,
+      '20261210041448_drop_families.sql',
+      '20261210231432_play_snapshots.sql',
+    ]);
 
     for (const table of TABLES) {
       const columns = (sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);

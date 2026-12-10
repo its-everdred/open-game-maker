@@ -38,6 +38,8 @@ const editorApi = vi.hoisted(() => ({
   NO_BUILD_ID: 'build_00000000000000000000000000',
   acquireLease: vi.fn(),
   getBuildDesign: vi.fn(),
+  createPlaySnapshot: vi.fn(),
+  getPlaySnapshot: vi.fn(),
   getEditorBaseline: vi.fn(),
   getDesignSnapshot: vi.fn(),
   getGame: vi.fn(),
@@ -593,6 +595,94 @@ describe('GameScreen', () => {
     const request = fetchSpy.mock.calls.find(([url]) => url === '/api/v1/reports')?.[1] as RequestInit | undefined;
     expect(JSON.parse(String(request?.body))).toMatchObject({ gameId: 'game', buildHash: 'build' });
     vi.unstubAllGlobals();
+  });
+
+  it('attaches a snapshot link of the moment to a bug report', async () => {
+    mockPublishedBuild();
+    const fetchSpy = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ reportId: 'r1', signature: 's', route: 'platform' }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+    const save = { saveSchemaVersion: 2, data: { room: 4 } };
+    const captureSave = vi.fn(async () => save);
+    Object.assign(host.controller, { captureSave });
+    editorApi.createPlaySnapshot.mockResolvedValue({ id: 'snap_1', gameId: 'game', buildId: 'build' });
+    editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'another-player' });
+    try {
+      renderGame();
+      await readyPlayFrame();
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
+        target: { value: 'The door is stuck' },
+      });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/reports', expect.anything()));
+      expect(editorApi.createPlaySnapshot).toHaveBeenCalledWith('game', {
+        buildId: 'build',
+        name: 'Bug: The door is stuck',
+        save,
+      });
+      const request = (fetchSpy.mock.calls as unknown as [string, RequestInit][]).find(
+        ([url]) => url === '/api/v1/reports',
+      )?.[1];
+      expect(JSON.parse(String(request?.body)).text).toContain(
+        `Snapshot: ${window.location.origin}/g/game?build=build&snapshot=snap_1`,
+      );
+    } finally {
+      Reflect.deleteProperty(host.controller, 'captureSave');
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('shares a link to this moment from the menu', async () => {
+    mockPublishedBuild();
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { ...navigator, share: undefined, clipboard: { writeText } });
+    const save = { saveSchemaVersion: 2, data: { room: 4 } };
+    Object.assign(host.controller, { captureSave: vi.fn(async () => save) });
+    editorApi.createPlaySnapshot.mockResolvedValue({ id: 'snap_2', gameId: 'game', buildId: 'build' });
+    try {
+      renderGame();
+      await readyPlayFrame();
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      fireEvent.click(screen.getAllByRole('button', { name: 'Share this moment' })[0]!);
+      await waitFor(() =>
+        expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/g/game?build=build&snapshot=snap_2`),
+      );
+      expect(editorApi.createPlaySnapshot).toHaveBeenCalledWith(
+        'game',
+        expect.objectContaining({ buildId: 'build', name: expect.stringMatching(/^Goblin Cellar · /u), save }),
+      );
+    } finally {
+      Reflect.deleteProperty(host.controller, 'captureSave');
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('opens a snapshot link with its payload and keeps the player saves out of it', async () => {
+    const save = { saveSchemaVersion: 1, data: { room: 4 } };
+    editorApi.getPlaySnapshot.mockResolvedValue({ id: 'snap_3', save });
+    renderGame('/g/game?mode=play&snapshot=snap_3');
+    await readyPlayFrame(undefined, true);
+    const options = host.mountGameFrame.mock.calls.at(-1)?.[0] as unknown as {
+      startupRestore?: (manifest: unknown) => Promise<unknown>;
+    };
+    await act(async () => {
+      await expect(options.startupRestore?.({ saves: true })).resolves.toEqual(save);
+    });
+    expect(editorApi.getPlaySnapshot).toHaveBeenCalledWith('game', 'snap_3');
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onSaveWrite?.({ saveSchemaVersion: 1, data: {} }));
+    expect(host.controller.onSaveWrite).not.toHaveBeenCalled();
+    expect(editorApi.getOptionalSaves).not.toHaveBeenCalled();
+    expect(editorApi.putSave).not.toHaveBeenCalled();
+    await waitFor(() => expect(window.__ogmSnapshot).toEqual({ id: 'snap_3', state: 'restored' }));
   });
 
   it('shapes the edit preview like the window, with no orientation buttons', async () => {

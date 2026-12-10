@@ -7,6 +7,8 @@ import type {
   Job,
   Patch,
   ReapplyReport,
+  PlaySnapshot,
+  PlaySnapshotWithSave,
   Release,
   SaveData,
   SaveRevision,
@@ -15,7 +17,14 @@ import type {
   Transaction,
 } from '@ogm/contracts/browser';
 import type { Scenery } from '@ogm/contracts/scenery';
-import { SaveRevisionSchema, savesListPath, savesPath, type SaveListQuery } from '@ogm/contracts/browser';
+import {
+  PlaySnapshotSaveSchema,
+  SaveRevisionSchema,
+  savesListPath,
+  savesPath,
+  snapshotsPath,
+  type SaveListQuery,
+} from '@ogm/contracts/browser';
 import { PatchTooLargeError, validatePatches } from '@ogm/design-log/browser';
 
 import { api, ApiError, apiFetch, sse } from '../../lib/api/client';
@@ -315,6 +324,31 @@ export async function putSave(
       thumbnail: payload.thumbnail,
     }),
   });
+}
+
+/** Keeps one named moment of play (#2330); never a save slot. */
+export function createPlaySnapshot(
+  gameId: string,
+  snapshot: { buildId: string; name: string; save: SaveData<unknown> },
+): Promise<PlaySnapshot> {
+  const { saveSchemaVersion, data, thumbnail } = snapshot.save;
+  return api(snapshotsPath(gameId), {
+    method: 'POST',
+    json: {
+      buildId: snapshot.buildId,
+      name: snapshot.name,
+      /* A picture the route would refuse is left off rather than losing the moment. */
+      save: {
+        saveSchemaVersion,
+        data,
+        ...(PlaySnapshotSaveSchema.shape.thumbnail.safeParse(thumbnail).success && thumbnail ? { thumbnail } : {}),
+      },
+    },
+  });
+}
+
+export function getPlaySnapshot(gameId: string, snapshotId: string): Promise<PlaySnapshotWithSave> {
+  return api(snapshotsPath(gameId, snapshotId));
 }
 
 /** The SDK adds why it saved (`pause`, `interval`...) to each save.write; the bridge passes it through untyped. */
