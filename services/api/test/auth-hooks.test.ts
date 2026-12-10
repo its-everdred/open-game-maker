@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_ORIGIN, followLink, requestMagicLink, SESSION_COOKIE, cookiePair, signIn } from './auth-helpers.js';
-import { createAuth, createAuthLogger } from '../src/auth/auth.js';
+import { createAuth, createAuthLogger, parsePreviewOrigins } from '../src/auth/auth.js';
 import { loadAuthEnv } from '../src/auth/env.js';
 import { makeApp, makeDeps } from './helpers.js';
 import { hasAgentProof } from '../src/auth/agent-proof.js';
@@ -309,6 +309,39 @@ describe('sign-in methods', () => {
     expect(deps.lines).toContainEqual(
       expect.objectContaining({ event: 'auth-ready', mailSender: 'admin-inbox', google: false }),
     );
+  });
+
+  // An internal preview of the app (#1660) is another origin: without this its sign-in POST is refused, and its
+  // magic link would open the production app, which then holds the session instead of the preview.
+  it('signs a preview origin in on the preview itself and refuses origins it does not list', async () => {
+    const preview = 'https://preview.example.test:8444';
+    vi.stubEnv('OGM_PREVIEW_ORIGINS', `${preview} https://other-preview.example.test`);
+    const { app, deps } = await makeApp();
+
+    const sent = await requestMagicLink(app, 'kim@example.com', { origin: preview });
+    expect(sent.status).toBe(200);
+    const link = mailLink(outbox(deps)().at(-1)!.text);
+    expect(link.origin).toBe(preview);
+    expect(link.pathname).toBe('/auth/magic-link/verify');
+    const verified = await app.request(`${link.pathname}${link.search}`);
+    expect(cookiePair(verified, SESSION_COOKIE)).toBeDefined();
+
+    expect((await requestMagicLink(app, 'kim@example.com')).status).toBe(200);
+    expect(mailLink(outbox(deps)().at(-1)!.text).origin).toBe(APP_ORIGIN);
+
+    const stranger = await requestMagicLink(app, 'kim@example.com', { origin: 'https://evil.example.test' });
+    expect(stranger.status).toBe(403);
+    expect(outbox(deps)()).toHaveLength(2);
+  });
+
+  it('refuses a preview origin list with a path or a non-HTTP scheme at boot', () => {
+    expect(parsePreviewOrigins(undefined)).toEqual([]);
+    expect(parsePreviewOrigins(' https://a.test:8444/  https://b.test ')).toEqual([
+      'https://a.test:8444',
+      'https://b.test',
+    ]);
+    expect(() => parsePreviewOrigins('https://a.test/app')).toThrow(/OGM_PREVIEW_ORIGINS/);
+    expect(() => parsePreviewOrigins('ftp://a.test')).toThrow(/OGM_PREVIEW_ORIGINS/);
   });
 
   it('ignores the retired age-cookie secret in old env files', () => {

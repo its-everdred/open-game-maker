@@ -63,6 +63,19 @@ export interface Auth {
   }>;
 }
 
+/** Preview origins from a space-separated list, like OGM_APP_ORIGIN on the games host; anything that is not a bare HTTP(S) origin is refused at boot. */
+export function parsePreviewOrigins(list: string | undefined): string[] {
+  return (list ?? '')
+    .split(/\s+/u)
+    .filter(Boolean)
+    .map((item) => {
+      const url = URL.canParse(item) ? new URL(item) : undefined;
+      if (!url || !['http:', 'https:'].includes(url.protocol) || url.origin !== item.replace(/\/$/u, ''))
+        throw new Error('OGM_PREVIEW_ORIGINS must list HTTP(S) origins');
+      return url.origin;
+    });
+}
+
 export function createAuth(deps: {
   db: Db;
   env: AuthEnv;
@@ -73,6 +86,7 @@ export function createAuth(deps: {
 }): Auth {
   const { db, env, mail, isAllowed, log } = deps;
   const appOrigin = new URL(env.OGM_APP_ORIGIN).origin;
+  const previewOrigins = parsePreviewOrigins(env.OGM_PREVIEW_ORIGINS);
   const magicLinkPerIp = createRateLimiter(10);
   const magicLinkPerEmail = createRateLimiter(10);
   const google =
@@ -85,7 +99,7 @@ export function createAuth(deps: {
     baseURL: appOrigin,
     basePath: '/auth',
     secret: env.OGM_SESSION_SECRET,
-    trustedOrigins: [appOrigin],
+    trustedOrigins: [appOrigin, ...previewOrigins],
     database: drizzleAdapter(db, {
       provider: 'sqlite',
       schema: {
@@ -105,12 +119,16 @@ export function createAuth(deps: {
     plugins: [
       magicLink({
         expiresIn: MAGIC_LINK_TTL_SEC,
-        sendMagicLink: async ({ email, url, token }) => {
+        sendMagicLink: async ({ email, url, token }, ctx) => {
+          // A link asked for on a preview opens on that preview, so its session cookie lands where it was asked for.
+          const origin = ctx?.headers?.get('origin');
+          const { pathname, search } = new URL(url);
+          const link = origin && previewOrigins.includes(origin) ? new URL(`${pathname}${search}`, origin).href : url;
           try {
             await mail.send({
               to: email,
               subject: 'Your Open Game Maker sign-in link',
-              text: `Open this link to sign in (it works once, for 15 minutes):\n\n${url}\n`,
+              text: `Open this link to sign in (it works once, for 15 minutes):\n\n${link}\n`,
             });
           } catch {
             db.delete(schema.verification)
