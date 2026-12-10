@@ -244,7 +244,7 @@ export function StudioMenu() {
   const threadAccess = useThreadAccess(isShowcase ? undefined : actionPrincipal, session?.session?.id);
   useThreadPolling(actionPrincipal, threadAccess, session?.session?.id);
   const unreadReplies = useUnreadReplies(threadAccess ? reviewPrincipal : undefined);
-  const newestThreadText = useNewestThreadText();
+  const newestThreadText = useNewestThreadText(threadAccess ? actionPrincipal : undefined);
   const menuTargets = [...missingReviewTargets(workers, reviews, reviewCommandsAll), ...coreReview.targets];
   const pendingReviews = reviewCards(carded.reviews, carded.commands, menuTargets).length;
   const menuDecisions = decisions.commands.filter(

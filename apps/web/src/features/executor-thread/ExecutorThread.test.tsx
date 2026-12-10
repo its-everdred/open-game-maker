@@ -321,10 +321,11 @@ describe('unread replies', () => {
 // #2197: the Tasks page's folded bar shows the newest message as the thread shows it: the creator's own words without
 // the where-sent note, and nothing for an empty thread.
 it('gives the newest thread message as shown for the folded Executor bar', () => {
-  const { result, rerender } = renderHook(() => useNewestThreadText());
+  const { result, rerender } = renderHook(() => useNewestThreadText(OWNER));
   expect(result.current).toBeUndefined();
   act(() =>
     useThreadStore.setState({
+      owner: OWNER,
       journal: [
         reply(1, 'Five agents working.'),
         {
@@ -341,4 +342,7 @@ it('gives the newest thread message as shown for the folded Executor bar', () =>
   );
   rerender();
   expect(result.current).toBe('Put the boss first');
+  // Another account signed in on this device never sees this thread's text.
+  const other = renderHook(() => useNewestThreadText('u_other'));
+  expect(other.result.current).toBeUndefined();
 });
