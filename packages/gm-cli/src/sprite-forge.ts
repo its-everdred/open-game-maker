@@ -428,9 +428,11 @@ export async function replayHistorical(
       ['-I', join(forgeDir, 'historical', replay.id, 'replay.py'), join(stage, 'inputs'), join(stage, 'out')],
       { env: inheritedEnv, maxBuffer: 4 * 1024 * 1024, timeout: 900_000 },
     );
-    for (const file of expected)
-      if ((await pixelSha256(join(stage, 'out', file.path))) !== file.pixels)
+    for (const file of expected) {
+      const replayed = await pixelSha256(join(stage, 'out', file.path)).catch(() => undefined);
+      if (replayed !== file.pixels)
         throw new CommandError(`replayed pixels differ from the approved output: ${file.path}`);
+    }
     // mkdir is exclusive: do not overwrite a previous run, even on concurrent requests.
     await mkdir(destination);
     try {
