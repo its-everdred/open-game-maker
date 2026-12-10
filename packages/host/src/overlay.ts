@@ -13,7 +13,8 @@ const BUTTON_PITCH = 76;
 const DOUBLE_DROP_MS = 350;
 /* A floating stick is barely there at rest and takes its full look under the thumb (#1542). */
 const STICK_REST_OPACITY = '0.2';
-/* A touch on a floating aim stick that ends this soon and this close to where it landed is a tap, not an aim (#1590). */
+/* A touch on a floating aim stick that ends this soon and this close to where it landed is a tap, not an aim (#1590);
+   one that stays put longer holds the tap action down until it lifts (a held attack charges a spin, #1665). */
 const TAP_MS = 250;
 const TAP_TRAVEL = 12;
 /* A tap holds its button this long, so a game that samples once per tick still sees the press. */
@@ -305,6 +306,16 @@ export class TouchOverlay {
     let downAt = 0;
     let travel = 0;
     let tapTimer: ReturnType<typeof setTimeout> | undefined;
+    let holdTimer: ReturnType<typeof setTimeout> | undefined;
+    let holding = false;
+    const endHold = () => {
+      if (holdTimer) clearTimeout(holdTimer);
+      holdTimer = undefined;
+      if (!holding || !tap) return;
+      holding = false;
+      /* An on-screen button for the same action may still be held. */
+      this.actions[tap] = this.heldButtons.has(tap);
+    };
     /* Where a tap stick was last anchored, kept for ANCHOR_HOLD_MS after the thumb lifts. */
     let anchor: { x: number; y: number; until: number } | undefined;
     let anchorTimer: ReturnType<typeof setTimeout> | undefined;
@@ -326,6 +337,11 @@ export class TouchOverlay {
       }
       /* A tap stick aims only once the thumb has moved past a tap's travel, so a tap's wobble never turns the hero. */
       const aiming = !tap || travel > TAP_TRAVEL;
+      /* A drag before the hold starts is an aim, never a held press. */
+      if (aiming && !holding && holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = undefined;
+      }
       this.actions[action] = aiming ? { x: x / 50, y: y / 50 } : { x: 0, y: 0 };
       nub.style.transform = `translate(${x}px, ${y}px)`;
       this.emit();
@@ -336,6 +352,7 @@ export class TouchOverlay {
         pointerId = undefined;
         if (tapTimer) clearTimeout(tapTimer);
         tapTimer = undefined;
+        endHold();
         nub.style.transform = '';
         rest();
       });
@@ -369,6 +386,16 @@ export class TouchOverlay {
         // Some embedded browsers expose PointerEvent without pointer capture.
       }
       this.actions[action] = { x: 0, y: 0 };
+      if (tap) {
+        endHold();
+        holdTimer = setTimeout(() => {
+          holdTimer = undefined;
+          if (pointerId === undefined || travel > TAP_TRAVEL) return;
+          holding = true;
+          this.actions[tap] = true;
+          this.emit();
+        }, TAP_MS);
+      }
       this.startKeepalive();
       this.emit();
     };
@@ -381,6 +408,8 @@ export class TouchOverlay {
       if (event.pointerId !== pointerId) return;
       pointerId = undefined;
       this.actions[action] = { x: 0, y: 0 };
+      const held = holding;
+      endHold();
       nub.style.transform = '';
       if (zone && tap && anchor) {
         anchor.until = this.now() + ANCHOR_HOLD_MS;
@@ -391,7 +420,7 @@ export class TouchOverlay {
       /* A flick can land its whole travel on the pointerup with no pointermove before it. */
       if (event.type === 'pointerup')
         travel = Math.max(travel, Math.hypot(event.clientX - startX, event.clientY - startY));
-      if (tap && event.type === 'pointerup' && travel <= TAP_TRAVEL && this.now() - downAt <= TAP_MS) {
+      if (tap && !held && event.type === 'pointerup' && travel <= TAP_TRAVEL && this.now() - downAt <= TAP_MS) {
         if (tapTimer) clearTimeout(tapTimer);
         this.actions[tap] = true;
         tapTimer = setTimeout(() => {
