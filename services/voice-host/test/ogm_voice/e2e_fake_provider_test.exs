@@ -291,8 +291,65 @@ defmodule OgmVoice.E2EFakeProviderTest do
   end
 
   test "the internal port serves health with the provider name", %{internal_port: port} do
+    assert health(port) == %{
+             "ok" => true,
+             "service" => "voice-host",
+             "provider" => "fake",
+             "sessions" => 0,
+             "draining" => false
+           }
+  end
+
+  # #2285: a deploy drains the host instead of cutting live calls.
+  test "health counts live calls; a drained host keeps them and refuses new ones", %{
+    port: port,
+    internal_port: internal_port
+  } do
+    {:ok, call} = WsClient.connect(port, "/?token=" <> token("u1"))
+    call = WsClient.send_json(call, %{v: 1, type: "start", target: @target})
+    {_, call} = WsClient.await(call, &match?(%{"type" => "state", "state" => "listening"}, &1))
+    {:ok, dictation} = WsClient.connect(port, "/?mode=dictate&token=" <> token("u1", scope: "dictate", nonce: "drain"))
+    {:ok, _refused} = WsClient.connect(port, "/?token=" <> token("u1", secret: "wrong-secret-0123456789abcdef"))
+    assert %{"sessions" => 2, "draining" => false} = health(port_after(internal_port, 2))
+
+    assert {401, _} = drain(internal_port, "wrong")
+    assert {200, %{"sessions" => 2, "draining" => true}} = drain(internal_port, @internal_secret)
+
+    assert {:error, %Mint.WebSocket.UpgradeFailureError{status_code: 503}} =
+             WsClient.connect(port, "/?token=" <> token("u1"))
+
+    assert {:error, %Mint.WebSocket.UpgradeFailureError{status_code: 503}} =
+             WsClient.connect(port, "/?mode=dictate&token=" <> token("u1", scope: "dictate", nonce: "late"))
+
+    # The live call still works while the host drains.
+    :ok = FakeProvider.emit(provider_ref(), %Events.AgentText{turn_id: "t1", text: "Still here.", final?: true})
+    assert {%{"text" => "Still here."}, call} = WsClient.await(call, &match?(%{"type" => "agent_text"}, &1))
+
+    Mint.HTTP.close(call.conn)
+    Mint.HTTP.close(dictation.conn)
+    assert %{"sessions" => 0, "draining" => true} = health(port_after(internal_port, 0))
+  end
+
+  defp health(port) do
     {:ok, {{_, 200, _}, _, body}} = :httpc.request(~c"http://127.0.0.1:#{port}/healthz")
-    assert Jason.decode!(body) == %{"ok" => true, "service" => "voice-host", "provider" => "fake"}
+    Jason.decode!(body)
+  end
+
+  # Socket processes register and exit asynchronously to the client; wait until the count settles.
+  defp port_after(port, sessions, tries \\ 40) do
+    if tries > 0 and health(port)["sessions"] != sessions do
+      Process.sleep(50)
+      port_after(port, sessions, tries - 1)
+    else
+      port
+    end
+  end
+
+  defp drain(port, secret) do
+    headers = [{~c"authorization", String.to_charlist("Bearer " <> secret)}]
+    request = {~c"http://127.0.0.1:#{port}/internal/drain", headers, ~c"application/json", ""}
+    {:ok, {{_, status, _}, _, body}} = :httpc.request(:post, request, [], [])
+    {status, Jason.decode!(body)}
   end
 
   # The API mints in TypeScript (services/api/src/voice/token.ts); this reproduces that format
