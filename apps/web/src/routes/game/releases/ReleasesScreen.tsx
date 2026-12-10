@@ -13,6 +13,27 @@ import { RollbackDialog } from './RollbackDialog';
 import '../versions/versioning.css';
 import './releases.css';
 
+/** How many published builds stay playable: the live one and the one before it (core #1453, Kevin 2026-11-26). */
+const KEPT_BUILDS = 2;
+
+export type ReleaseState = 'Live' | 'Kept' | 'History only';
+
+/**
+ * Newest first. The live release and the newest earlier release with a different build stay playable; every
+ * older release is history only (the Versions design: Live, Kept, History only).
+ */
+export function releaseStates(history: readonly Release[]): Map<string, ReleaseState> {
+  const states = new Map<string, ReleaseState>();
+  const kept = new Set<string>();
+  for (const release of history) {
+    if (states.size === 0) states.set(release.id, 'Live');
+    else if (kept.has(release.buildId) || kept.size < KEPT_BUILDS) states.set(release.id, 'Kept');
+    else states.set(release.id, 'History only');
+    kept.add(release.buildId);
+  }
+  return states;
+}
+
 export function ReleasesScreen() {
   const readOnly = useOutletContext<{ readOnly?: boolean } | undefined>()?.readOnly === true;
   const { gameId = '' } = useParams();
@@ -31,6 +52,7 @@ export function ReleasesScreen() {
   const eligibleBuild = current ? publishableBuild(current, builds.data ?? []) : undefined;
   const history = [...(releases.data ?? [])].reverse();
   const published = history[0];
+  const states = releaseStates(history);
   const gamePath = `/g/${encodeURIComponent(gameId)}`;
   const returnToGame = () => navigate(current ? `${gamePath}?v=${encodeURIComponent(current.id)}` : gamePath);
 
@@ -89,7 +111,7 @@ export function ReleasesScreen() {
                     <h2>{release.version}</h2>
                     <p>{new Date(release.publishedAt).toLocaleDateString()}</p>
                   </div>
-                  <span>{release.kind}</span>
+                  <span>{states.get(release.id)}</span>
                 </header>
                 <p>{release.changelog.summary}</p>
                 {release.changelog.items.length > 0 ? (
@@ -99,15 +121,26 @@ export function ReleasesScreen() {
                     ))}
                   </ul>
                 ) : null}
-                {release.id !== published?.id ? (
-                  <button
-                    className="tap-secondary"
-                    type="button"
-                    disabled={readOnly}
-                    onClick={() => setRollback(release)}
-                  >
-                    Roll back to {release.version}
-                  </button>
+                {states.get(release.id) !== 'History only' ? (
+                  <div className="release-actions">
+                    <button
+                      className="tap-primary"
+                      type="button"
+                      onClick={() => navigate(`${gamePath}?build=${encodeURIComponent(release.buildId)}`)}
+                    >
+                      Play {release.version}
+                    </button>
+                    {release.id !== published?.id ? (
+                      <button
+                        className="tap-secondary"
+                        type="button"
+                        disabled={readOnly}
+                        onClick={() => setRollback(release)}
+                      >
+                        Roll back to {release.version}
+                      </button>
+                    ) : null}
+                  </div>
                 ) : null}
               </article>
             ))}
