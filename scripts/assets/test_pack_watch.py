@@ -80,6 +80,8 @@ class StateTest(unittest.TestCase):
         pack_watch.record(state, [update], {}, "2026-12-14")
         self.assertEqual(pack_watch.fresh(state, [finding(kind="update", pack="p", version="v2.1.0")])[0], [])
         self.assertEqual(len(pack_watch.fresh(state, [finding(kind="update", pack="p", version="2.2")])[0]), 1)
+        added = finding(kind="update", pack="p", version="2.1", released="2026-12-12")
+        self.assertEqual(len(pack_watch.fresh(state, [added])[0]), 1)
 
     def test_duplicates_within_one_run_make_one_card_and_invalid_ones_are_reported(self) -> None:
         new, invalid = pack_watch.fresh({"surfaced": {}, "sources": {}}, [finding(), finding(), finding(sets=[])])

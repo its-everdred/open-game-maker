@@ -115,11 +115,12 @@ def owned(root: Path) -> dict[str, list[dict]]:
 
 
 def finding_key(finding: dict) -> str:
-    """One key per thing Kevin decides on: a new pack once, an update once per release."""
+    """One key per thing Kevin decides on: a new pack once, an update once per release (files added under an unchanged
+    version carry the page's update date in `released`)."""
     url = store_page(finding.get("url")) or ""
     if finding.get("kind") == "update":
-        release = _text(finding.get("version")) or _text(finding.get("released")) or ""
-        return f"update|{url}|{version_key(release)}"
+        version = version_key(_text(finding.get("version")) or "")
+        return f"update|{url}|{version}|{_text(finding.get('released')) or ''}"
     return f"new-pack|{url}"
 
 
