@@ -21,7 +21,8 @@ A button value is held state. Compare the current frame with the previous frame 
 `justReleased`; do not fire one-shot actions every tick while held. Buffer time-sensitive presses in simulation
 state for a tunable window, consume them once, and test the boundary with the fixed-step hooks.
 
-Clamp axes and sticks before use. Apply a radial deadzone to a stick, then rescale the remaining magnitude to the
+A stick is screen space from every device (keyboard, touch stick, d-pad, gamepad): +x is right and +y is down, so up
+is `{ x: 0, y: -1 }`; never swap `move.up` and `move.down` key bindings to flip it. Clamp axes and sticks before use. Apply a radial deadzone to a stick, then rescale the remaining magnitude to the
 full range. Keep deadzone, repeat delay, buffer duration, and similar feel values in `src/tunables.ts`; start from
 the range in [the action-map card](references/cards/action-map.md), then choose from the brief's feel words.
 

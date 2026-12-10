@@ -18,6 +18,8 @@ describe('gm-input skill', () => {
     expect(text).toContain('ActionFrame');
     expect(text).toContain('manifest.inputs.actions');
     expect(text).toContain('playerIndex');
+    /* One stick sign for every device (#2247): screen space, +y down. */
+    expect(text).toContain('+y is down');
     expect(text).toContain('host owns gamepad');
     expect(text).toContain('the touch overlay');
     /* The cross-device default (#600): phone buttons, laptop keyboard and gamepad, proven per game, never universal. */

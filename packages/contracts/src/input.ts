@@ -15,6 +15,10 @@ export const insetsSchema = z.looseObject({
 });
 export type Insets = z.infer<typeof insetsSchema>;
 
+/**
+ * A held button, an axis, or a stick. Sticks are screen space for every source (keyboard, touch stick, d-pad,
+ * gamepad): +x is right and +y is down, so pushing up gives `{ x: 0, y: -1 }`.
+ */
 export const actionValueSchema = z.union([z.boolean(), z.number(), z.looseObject({ x: z.number(), y: z.number() })]);
 export type ActionValue = z.infer<typeof actionValueSchema>;
 
