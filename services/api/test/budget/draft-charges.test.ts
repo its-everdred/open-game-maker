@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { allowanceRemaining, platformDayTotal } from '../../src/budget/allowance.js';
 import { energySource } from '../../src/energy/source.js';
 import { makeDeps } from '../helpers.js';
-import { ids, worked } from './fixture.js';
 
 describe('draft spend reservations', () => {
   it('charges concurrent and cross-reset drafts until the day after confirmed stop', () => {

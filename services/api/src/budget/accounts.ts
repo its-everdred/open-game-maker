@@ -1,5 +1,5 @@
 import { schema } from '@ogm/db';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 
 import type { AppDeps } from '../app/types.js';
 import type { BudgetAccountRow, BudgetOverview } from '../admin/shapes.js';
