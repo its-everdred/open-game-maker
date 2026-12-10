@@ -8,8 +8,20 @@ vi.mock('./AudioPreview', () => ({
   ),
 }));
 vi.mock('./AnimationPreview', () => ({
-  AnimationPreview: ({ clips, onClipSelect }: { clips: { name: string }[]; onClipSelect(index: number): void }) => (
-    <button onClick={() => onClipSelect(1)}>{clips[1]?.name}</button>
+  AnimationPreview: ({
+    clips,
+    onClipSelect,
+    compact,
+  }: {
+    clips: { name: string; note?: string }[];
+    onClipSelect(index: number): void;
+    compact?: boolean;
+  }) => (
+    <>
+      <button onClick={() => onClipSelect(1)}>{clips[1]?.name}</button>
+      <output aria-label="layout">{compact ? 'compact' : 'full'}</output>
+      <output aria-label="notes">{clips.map((clip) => clip.note ?? '-').join(',')}</output>
+    </>
   ),
 }));
 
@@ -56,5 +68,23 @@ describe('editor picker', () => {
     fireEvent.click(screen.getByRole('button', { name: 'attack' }));
     fireEvent.click(screen.getByRole('button', { name: 'Swap to Second' }));
     expect(swap).toHaveBeenCalledWith({ id: 'a', clip: 'attack' });
+  });
+
+  it('marks the current clip and opens compare from the header', () => {
+    render(
+      <EditorPicker
+        title="Hero · attack"
+        kind="animation"
+        assets={assets}
+        current={{ id: 'b', clip: 'attack' }}
+        onAdd={vi.fn()}
+        onUndo={vi.fn()}
+        onSwap={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('status', { name: 'notes' })).toHaveTextContent('Now,-');
+    expect(screen.getByRole('status', { name: 'layout' })).toHaveTextContent('compact');
+    fireEvent.click(screen.getByRole('button', { name: 'Compare with now' }));
+    expect(screen.getByRole('status', { name: 'layout' })).toHaveTextContent('full');
   });
 });

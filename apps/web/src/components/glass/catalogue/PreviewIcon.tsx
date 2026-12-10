@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 export function PreviewIcon({
   name,
 }: {
-  name: 'zoom-in' | 'zoom-out' | 'loop' | 'turn' | 'play' | 'pause' | 'swap' | 'add' | 'undo' | 'check';
+  name: 'zoom-in' | 'zoom-out' | 'loop' | 'turn' | 'play' | 'pause' | 'swap' | 'add' | 'undo' | 'check' | 'compare';
 }) {
   let path: ReactNode;
   switch (name) {
@@ -25,6 +25,14 @@ export function PreviewIcon({
       break;
     case 'swap':
       path = <path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />;
+      break;
+    case 'compare':
+      path = (
+        <>
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="M12 3v18" />
+        </>
+      );
       break;
     case 'add':
       path = <path d="M12 5v14M5 12h14" />;

@@ -42,23 +42,25 @@ export function EditorPicker({
   mannequin?: boolean;
 }) {
   const [selectedId, setSelectedId] = useState<EditorAssetSelection>(current);
+  const [compare, setCompare] = useState(false);
   useEffect(() => setSelectedId({ id: current.id, clip: current.clip }), [current.id, current.clip]);
   const currentAsset = assets.find((asset) => sameSelection(asset, current));
   const selected = assets.find((asset) => sameSelection(asset, selectedId)) ?? currentAsset;
   const clips = assets
     .filter((asset) => asset.clip)
-    .toSorted((a, b) => Number(sameSelection(b, current)) - Number(sameSelection(a, current)));
-  const track = (asset: EditorPickerAsset) => ({
+    .sort((a, b) => Number(sameSelection(b, current)) - Number(sameSelection(a, current)));
+  const track = (asset: EditorPickerAsset, note?: string) => ({
     url: asset.source,
     title: asset.title,
     pack: asset.pack,
     license: asset.license,
     duration: asset.duration,
+    ...(note ? { note } : {}),
   });
   const tracks: [] | [ReturnType<typeof track>] | [ReturnType<typeof track>, ReturnType<typeof track>] = currentAsset
     ? selected && !sameSelection(selected, current)
-      ? [track(currentAsset), track(selected)]
-      : [track(currentAsset)]
+      ? [track(currentAsset, 'now'), track(selected)]
+      : [track(currentAsset, 'now')]
     : selected
       ? [track(selected)]
       : [];
@@ -67,7 +69,17 @@ export function EditorPicker({
     <GlassPane strong className="ogm-editor-picker" aria-label={title}>
       <header className="ogm-editor-picker-header">
         <h2>{title}</h2>
-        <GlassButton aria-label="Add from the catalogue" onClick={onAdd}>
+        {kind === 'animation' && clips.length > 1 && (
+          <GlassButton
+            embedded
+            aria-label={compare ? 'Close compare' : 'Compare with now'}
+            aria-pressed={compare}
+            onClick={() => setCompare(!compare)}
+          >
+            <PreviewIcon name="compare" />
+          </GlassButton>
+        )}
+        <GlassButton embedded aria-label="Add from the catalogue" onClick={onAdd}>
           <PreviewIcon name="add" />
         </GlassButton>
       </header>
@@ -77,19 +89,24 @@ export function EditorPicker({
           source={clips[0]!.source}
           defaultRigSource={rigSource}
           mannequin={mannequin}
+          compact={!compare}
+          compare={compare}
+          onCompareChange={setCompare}
           clips={clips.map((asset) => ({
             name: asset.clip!,
             duration_s: asset.duration,
             thumb: asset.thumb,
             source: asset.source,
             resources: asset.resources,
+            ...(sameSelection(asset, current) ? { note: 'Now' } : {}),
           }))}
           onClipSelect={(index) => setSelectedId({ id: clips[index]!.id, clip: clips[index]!.clip })}
         />
       ) : kind !== 'animation' ? (
         <AudioPreview
+          compact
           tracks={tracks}
-          candidates={assets.map(track)}
+          candidates={assets.map((asset) => track(asset))}
           onChoose={(candidate) => {
             const asset = assets.find((item) => item.source === candidate.url);
             if (asset) setSelectedId({ id: asset.id, clip: asset.clip });

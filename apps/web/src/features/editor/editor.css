@@ -307,11 +307,24 @@
     display: none;
   }
 }
+/* The sheet's top edge sits at 360 of 844 on the artboards, so the selected entity stays visible above it. */
 .editor-asset-picker {
   position: fixed;
   z-index: 20;
-  inset: auto 0 0;
-  max-height: 60vh;
-  overflow-y: auto;
+  inset: 42.65dvh 0 0;
   pointer-events: auto;
+}
+@media (max-height: 540px) {
+  .editor-asset-picker {
+    top: 0;
+  }
+}
+/* Wide screens have no artboard either: a centred 560 px sheet, like the limit-reached sheet. */
+@media (min-width: 700px) {
+  .editor-asset-picker {
+    left: 50%;
+    right: auto;
+    width: 560px;
+    translate: -50% 0;
+  }
 }
