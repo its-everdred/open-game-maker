@@ -150,14 +150,10 @@ export const command: GmCommand = {
         throw new UsageError(`--frame is ${fw}x${fh}; it needs the --view aspect ${width}x${height}`, USAGE);
       }
       // One luma byte per camera pixel, so the frame maps onto the camera however dense the device's pixels were.
-      const luma = await image
-        .resize(width, height, { fit: 'fill' })
-        .removeAlpha()
-        .toColourspace('b-w')
-        .raw()
-        .toBuffer();
-      if (luma.length !== width * height) throw new CommandError(`cannot read --frame as one luma byte per pixel`);
-      frame = { width, height, luma };
+      const [w, h] = [Math.round(width), Math.round(height)];
+      const luma = await image.resize(w, h, { fit: 'fill' }).removeAlpha().toColourspace('b-w').raw().toBuffer();
+      if (luma.length !== w * h) throw new CommandError('cannot read --frame as one luma byte per pixel');
+      frame = { width: w, height: h, luma };
     }
     const minDensity = Number(flags['min-density']);
     if (!Number.isFinite(minDensity) || minDensity < 0)

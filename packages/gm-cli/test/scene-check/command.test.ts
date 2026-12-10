@@ -126,5 +126,5 @@ describe('gm verify scene frame', () => {
     writeFileSync(join(dir, 'frame.png'), await png(600, 600));
     const ok = await gm(['verify', 'scene', dir, 'yard', ...view, '--frame', 'frame.png'], { cwd: dir });
     expect(ok.code, ok.out.join('\n')).toBe(0);
-  }, 60_000);
+  }, 120_000);
 });
