@@ -41,7 +41,11 @@ it('drops family_id from games, jobs, drafts, abuse flags and activity events wi
         (id, ts, received_at, family_id, game_id, job_id, actor, activity, boundary, source, meta_json,
          principal_kind, principal_id) VALUES
         ('e1', 't', 't', 'f1', 'g1', 'j1', 'agent', 'playtesting', 'point', 'skill', '{}', 'job', 'j1');
+      INSERT INTO game_access (game_id, email, access, updated_by, updated_at) VALUES ('g1', 'p@example.com', 'play', 'u1', 't');
     `);
+    const triggers = () =>
+      sqlite.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all();
+    const triggersBefore = triggers();
     const rows = () =>
       Object.fromEntries(
         TABLES.map((table) => [
@@ -60,6 +64,14 @@ it('drops family_id from games, jobs, drafts, abuse flags and activity events wi
       expect(columns, table).not.toContain('family_id');
     }
     expect(rows()).toEqual(before);
+    // Rebuilding games drops its triggers; fork provenance must stay immutable, and child rows must not cascade away.
+    expect(triggers()).toEqual(triggersBefore);
+    expect(() => sqlite.prepare("UPDATE games SET forked_from_game_id = 'g2' WHERE id = 'g1'").run()).toThrow(
+      /fork provenance/,
+    );
+    expect(sqlite.prepare('SELECT game_id, email FROM game_access').all()).toEqual([
+      { game_id: 'g1', email: 'p@example.com' },
+    ]);
     expect(sqlite.prepare('SELECT count(*) FROM family_members').pluck().get()).toBe(1);
     expect(sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
     expect(sqlite.prepare('PRAGMA integrity_check').pluck().get()).toBe('ok');

@@ -28,6 +28,20 @@ CREATE TABLE `__new_games` (
 INSERT INTO `__new_games`("id", "owner_id", "title", "creator_name", "slug", "visibility", "release_state", "github_owner", "github_repo", "github_path", "repo_visibility", "repo_url", "published_release_id", "forked_from_game_id", "forked_from_release_id", "forkable", "demo", "created_at", "delisted_at") SELECT "id", "owner_id", "title", "creator_name", "slug", "visibility", "release_state", "github_owner", "github_repo", "github_path", "repo_visibility", "repo_url", "published_release_id", "forked_from_game_id", "forked_from_release_id", "forkable", "demo", "created_at", "delisted_at" FROM `games`;--> statement-breakpoint
 DROP TABLE `games`;--> statement-breakpoint
 ALTER TABLE `__new_games` RENAME TO `games`;--> statement-breakpoint
+-- Dropping games drops its triggers: restore fork provenance's (from 20261103023559_games_forked_from.sql).
+CREATE TRIGGER `games_fork_provenance_insert`
+BEFORE INSERT ON `games`
+WHEN (`NEW`.`forked_from_game_id` IS NULL) <> (`NEW`.`forked_from_release_id` IS NULL)
+BEGIN
+	SELECT RAISE(ABORT, 'fork provenance must be complete');
+END;--> statement-breakpoint
+CREATE TRIGGER `games_fork_provenance_no_update`
+BEFORE UPDATE OF `forked_from_game_id`, `forked_from_release_id` ON `games`
+WHEN OLD.`forked_from_game_id` IS NOT NEW.`forked_from_game_id`
+  OR OLD.`forked_from_release_id` IS NOT NEW.`forked_from_release_id`
+BEGIN
+	SELECT RAISE(ABORT, 'fork provenance is immutable');
+END;--> statement-breakpoint
 CREATE INDEX `games_owner_id_index` ON `games` (`owner_id`);--> statement-breakpoint
 CREATE UNIQUE INDEX `games_slug_unique` ON `games` (`slug`);--> statement-breakpoint
 CREATE TABLE `__new_jobs` (

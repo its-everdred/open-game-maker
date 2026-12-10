@@ -33,7 +33,8 @@ export function registerOperatorGame(deps: AppDeps, body: Input) {
   ) {
     throw new HttpError(409, 'game_slug_taken');
   }
-  let ownerId = body.ownerId ?? deps.config.instanceOwnerId;
+  // A re-registration without an owner keeps the game's owner; only a new game falls back to the instance owner.
+  let ownerId = body.ownerId ?? existing?.ownerId ?? deps.config.instanceOwnerId;
   if (!ownerId) {
     const repoOwners = db
       .select()

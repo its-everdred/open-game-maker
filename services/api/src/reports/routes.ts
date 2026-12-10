@@ -424,7 +424,6 @@ const routes = new Hono<ApiBindings>()
     const principal = requirePrincipal(c, ['user']);
     const deps = c.get('deps');
     const report = findReport(deps.db, c.req.param('id'));
-    const game = findGame(deps.db, report.gameId);
     requireAuthorization(authorize(actorFromPrincipal(principal), 'report.view', {}));
     if (report.bundleKey === null) throw new HttpError(404, 'bundle_not_found');
     return c.redirect(`/blobs/sha256/${report.bundleKey.slice(7)}`, 302);

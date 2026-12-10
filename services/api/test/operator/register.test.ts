@@ -67,6 +67,12 @@ describe('operator game registration', () => {
         repo: { ...body.repo, path: 'games/fourth' },
       };
       expect((await send(fourth)).status).toBe(409);
+      // Re-registering without an owner never moves a game to the instance owner.
+      const other = { ...body, ownerId: undefined, slug: 'other', repo: { ...body.repo, path: 'games/other' } };
+      expect((await send(other)).status).toBe(200);
+      expect(deps.db.select().from(schema.games).where(eq(schema.games.slug, 'other')).get()?.ownerId).toBe(
+        X.creator.userId,
+      );
     }
     {
       const { app } = await seededApp();

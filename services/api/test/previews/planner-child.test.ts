@@ -20,6 +20,18 @@ const BASE = { branch: 'aiur/42', sha: 'a'.repeat(40) };
 const child = { key: 'starter', role: 'role:gameplay', decisions: ['D-01'], complexity: 2, firstPlayable: true, plan };
 
 describe('planner child admission', () => {
+  // core#2272: the parent's creator must be a signed-up account on the allow list; a stranger's job files no child.
+  it('refuses a child whose parent creator is not an account', async () => {
+    const deps = worked();
+    insertJob(deps, { id: parentId, kind: 'new_game', state: 'running', aiurIssueNumber: 42 });
+    await expect(admitPlannerChild(deps, parentId, child, BASE)).rejects.toMatchObject({
+      status: 403,
+      code: 'invalid_planner_child',
+    });
+    expect(deps.db.select().from(schema.jobs).all()).toHaveLength(2);
+    deps.sqlite.close();
+  });
+
   it('requires exactly one first playable child, filed before the others', async () => {
     const deps = withCreatorAccount(worked());
     insertJob(deps, {

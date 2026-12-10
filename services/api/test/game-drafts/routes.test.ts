@@ -32,7 +32,6 @@ const agreed = JSON.parse(
 
 async function setup() {
   const deps = makeDeps();
-  const at = '2026-11-20T12:00:00.000Z';
   installUsers(deps, [user]);
   let latestDraftId = '';
   const create = vi.fn(async ({ draftId }: { draftId: string }) => {

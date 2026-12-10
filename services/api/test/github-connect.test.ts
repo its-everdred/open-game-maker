@@ -13,7 +13,6 @@ import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helper
 // the connect screen knows only the installation id and the OAuth code GitHub hands back. The commit service alone
 // holds the App credentials and answers the login only when that code proves the creator controls the installation.
 
-const now = '2026-11-02T00:00:00.000Z';
 const user = (userId: string): TestUser => ({
   kind: 'user',
   userId,

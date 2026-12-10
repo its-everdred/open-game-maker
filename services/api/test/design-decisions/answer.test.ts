@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { schema } from '@ogm/db';
 
 import { listCommands, parseCommand, updateCommand } from '../../src/build-chat/store.js';
 import { listDesignDecisions } from '../../src/design-decisions/store.js';
@@ -8,8 +7,6 @@ import {
   CP_ID,
   DECISION_ID,
   GAME,
-  NOW,
-  OWNER,
   PARENT_TICKET,
   SCOPE_JOB,
   fakeAiur,

@@ -50,7 +50,7 @@ describe('session principal resolver', () => {
 
   it('lets a promoted account start a game and edit it, then denies edits after demotion', async () => {
     // The admin switch alone moves an account between player and maker (core#2272: no family to join).
-    const { app, deps, outbox, userId } = await setup();
+    const { app, deps, outbox } = await setup();
     deps.registry.repoProvisioner = new NullRepoProvisioner();
     const startDraft = vi.fn().mockResolvedValue({ repo: 'instance/games', ticket: '42' });
     deps.registry.draftScopeAssistant = { create: startDraft, close: vi.fn(), transcript: vi.fn() };

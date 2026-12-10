@@ -1,5 +1,5 @@
 import { schema } from '@ogm/db';
-import { and, count, desc, eq, sql } from 'drizzle-orm';
+import { count, desc, eq, sql } from 'drizzle-orm';
 
 import type { AppDeps } from '../app/types.js';
 import { emailsFor } from './emails.js';

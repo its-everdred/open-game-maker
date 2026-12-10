@@ -203,6 +203,11 @@ describe('GET /api/v1/analytics/rollups', () => {
       (await app.request(`/api/v1/analytics/rollups?${invalidRange}`, { headers: { 'x-test-user': '1' } })).status,
     ).toBe(400);
 
+    // An unknown game is refused, not answered with an empty rollup.
+    deps.registry.gameResolver = async () => null;
+    const unknown = await app.request(`/api/v1/analytics/rollups?${gameParams}`, { headers: { 'x-test-user': '1' } });
+    expect(unknown.status).toBe(403);
+    expect(await unknown.json()).toEqual({ error: 'game_unresolved' });
     deps.sqlite.close();
   });
 });

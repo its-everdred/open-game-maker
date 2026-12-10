@@ -1,11 +1,8 @@
-import { schema } from '@ogm/db';
 import { describe, expect, it } from 'vitest';
 
 import { NullRepoProvisioner } from '../src/games/repo-provisioner.js';
 import { slugify } from '../src/games/slug.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
-
-const now = '2026-11-05T00:00:00.000Z';
 
 function user(overrides: Partial<TestUser> & Pick<TestUser, 'userId'>): TestUser {
   return {
