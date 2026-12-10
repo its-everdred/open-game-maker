@@ -191,6 +191,13 @@ export const command: GmCommand = {
         ctx.err('no hits. Try: fewer words, --include-draft, or gm assets facets');
       const line = worded && !ctx.json ? matchSummary(matches, offset, hits.length) : undefined;
       if (line) ctx.err(line);
+      // Tools rank below a pack's same-named assets ("snow" has hundreds of models), so name the matching tools
+      // under every worded search; agents look here before building from scratch (#1617).
+      if (worded && !ctx.json && offset === 0 && !query.kind && !hits.some(({ asset }) => asset.kind === 'tool')) {
+        const tools = await searchCatalogue(assetsRoot, { ...query, kind: 'tool' }, 3);
+        for (const { asset, card } of tools)
+          if (asset.cardType !== 'collection') ctx.err(`tool: ${card ? formatRow(card) : asset.id}`);
+      }
       ctx.emit('assets.search', { args, flags: { ...flags, help: undefined }, hits: hits.length });
       return EXIT.ok;
     }

@@ -38,6 +38,8 @@ function add(root: string, extra: string[] = []) {
       'browser,webgl2',
       '--style',
       'pixel-art',
+      '--capability',
+      'scene.dungeon',
       '--pack',
       'tiny-swords',
       ...extra,
@@ -56,7 +58,7 @@ describe('gm tools add', () => {
 
     const card = JSON.parse(readFileSync(join(root, 'packs/ogm-tools/cards/xprite-phase.card.json'), 'utf8'));
     expect(validateCard(card).ok).toBe(true);
-    expect(card.tool.capabilities).toEqual(['weather.snow', 'vfx.dissolve']);
+    expect(card.tool.capabilities).toEqual(['weather.snow', 'vfx.dissolve', 'scene.dungeon']);
     expect(card.rights.uses).toContain('in-game');
     expect(existsSync(join(root, 'packs/ogm-tools/1/extracted/xprite-phase/LINK.md'))).toBe(true);
     const catalog = JSON.parse(readFileSync(join(root, 'catalog.json'), 'utf8')) as { packs: { id: string }[] };
@@ -65,6 +67,15 @@ describe('gm tools add', () => {
     const snow = await gm(['assets', 'search', 'snow'], { env: { OGM_ASSETS_ROOT: root } });
     expect(snow.out[0]).toContain(ID);
     expect(snow.out[0]).toContain(XPRITE);
+    // When pack assets fill the page (as hundreds of snow models do on the host), the tool is still named after them.
+    const crowded = await gm(['assets', 'search', 'dungeon', '--limit', '1'], { env: { OGM_ASSETS_ROOT: root } });
+    expect(crowded.out).toHaveLength(1);
+    expect(crowded.out[0]).not.toContain(ID);
+    expect(crowded.err).toContain(`tool: ${snow.out[0]}`);
+    const json = await gm(['assets', 'search', 'dungeon', '--limit', '1', '--json'], {
+      env: { OGM_ASSETS_ROOT: root },
+    });
+    expect(json.err.some((line) => line.startsWith('tool: '))).toBe(false);
     const tools = await gm(['assets', 'search', '--kind', 'tool'], { env: { OGM_ASSETS_ROOT: root } });
     // The collection card is listed beside its tools, as pack collections are.
     expect(tools.out.map((line) => line.split('  ')[0])).toEqual([ID, 't1:ogm-tools@1']);
