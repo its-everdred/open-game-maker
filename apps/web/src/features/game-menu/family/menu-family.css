@@ -718,3 +718,52 @@
   background: var(--m-fill-on);
   color: var(--m-ink);
 }
+
+/* The run-start sheet (issue 2187; design 2041, menu=start): option tiles, two up on a landscape phone. */
+.mf-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mf-optl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--m-fill-2);
+}
+.mf-optl > span:first-child {
+  font: 600 17px / 1.2 var(--m-display);
+}
+.mf-optl.is-toggle {
+  flex-direction: row;
+  align-items: center;
+}
+.mf-optl .mf-vis {
+  margin-bottom: 0;
+  background: var(--m-track);
+}
+.mf-stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mf-stepper output {
+  flex: 1;
+  font: 700 26px / 1 var(--m-display);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .mf-opts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .mf-opts > .mf-btn {
+    grid-column: 1 / -1;
+  }
+  .mf.mf-panel:has(.mf-opts) {
+    width: min(620px, calc(100vw - 20px));
+  }
+}

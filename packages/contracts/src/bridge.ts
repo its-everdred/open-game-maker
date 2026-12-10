@@ -129,6 +129,8 @@ export const hostToGameSchema = z
       }),
     ),
     envelope('mode.set', z.looseObject({ mode: playMode })),
+    /** The run-start sheet closed: `play` when the player pressed Play, false when they backed out. */
+    envelope('run.options.closed', z.looseObject({ play: z.boolean() })),
     /** Host-validated effective design; the host checks the sender's role before forwarding. */
     envelope(
       'design.apply',
@@ -401,6 +403,17 @@ export const gameToHostSchema = z
     envelope('host.pause.visible', z.looseObject({ visible: z.boolean() })),
     /** Ask the host to open its pause menu. */
     envelope('host.pause', z.looseObject({})),
+    /**
+     * A run is starting: the host shows these `gameOptions` (manifest ids) on a sheet titled `title` and answers with
+     * `run.options.closed`. Hosts that show it advertise the `host.runOptions` capability.
+     */
+    envelope(
+      'host.runOptions',
+      z.looseObject({
+        title: z.string().min(1).max(80),
+        options: z.array(z.string().min(1).max(64)).min(1).max(8),
+      }),
+    ),
     /** Which host touch controls the current screen shows; `gameplay` until the game says otherwise. */
     envelope('host.controls', z.looseObject({ layout: controlsLayoutSchema })),
     envelope('host.back', z.looseObject({ enabled: z.boolean(), label: z.string().min(1).max(80).optional() })),

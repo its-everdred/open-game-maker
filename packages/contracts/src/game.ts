@@ -510,6 +510,12 @@ export interface HostApi {
   /** Open the host-owned pause menu. The player resumes through that menu. */
   requestPause?(): void;
   /**
+   * Show the host's run-start sheet with these manifest `gameOptions` before a run begins. Resolves true when the
+   * player pressed Play (the chosen values reach `settings.onChange` first), false when they backed out or the host
+   * has no sheet (`capabilities.has('host.runOptions')` is false).
+   */
+  runOptions?(options: { title: string; options: readonly string[] }): Promise<boolean>;
+  /**
    * The host Back button. An open `createMenu` menu shows it without being asked, unless it is the `rootScreen`;
    * enable it for any other screen. Back runs these handlers while enabled, else the menu's `onBack`, else the game
    * reloads at its root screen.
