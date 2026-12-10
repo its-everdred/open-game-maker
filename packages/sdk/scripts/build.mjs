@@ -26,6 +26,7 @@ await build({
     'menu/index': 'src/menu/index.ts',
     'nav/index': 'src/nav/index.ts',
     'phaser/index': 'src/phaser/index.ts',
+    'playtest/index': 'src/playtest/index.ts',
     'proc/index': 'src/proc/index.ts',
     'saves/index': 'src/saves/index.ts',
     'scenery/index': 'src/scenery/index.ts',

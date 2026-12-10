@@ -64,6 +64,10 @@
       "types": "./dist/nav/index.d.ts",
       "import": "./dist/nav/index.js"
     },
+    "./playtest": {
+      "types": "./dist/playtest/index.d.ts",
+      "import": "./dist/playtest/index.js"
+    },
     "./proc": {
       "types": "./dist/proc/index.d.ts",
       "import": "./dist/proc/index.js"

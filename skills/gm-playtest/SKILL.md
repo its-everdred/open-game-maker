@@ -67,6 +67,14 @@ it is shared (spec v0.4).
 8. **After publish:** `gm-qa` on the hosted build. iPhone Safari and sound stay unchecked until a real phone or the
    creator played them (Kevin, 2026-11-29: "working" means it boots on iPhone Safari as the owner).
 
+## A game's own playtest bot
+
+A game that plays itself (a review link that runs the bot, seeded balance runs) builds its bot on `@gm/sdk/playtest`:
+`createSight` (only what the screen shows, the seen memory and the frontier to explore), `createThumbStick`,
+`createTapper`, `createChargeHold` and `createReactionQueue` (a 200-320 ms delay before acting on a telegraph), and
+`playRun` with `compareRuns` and `formatComparison` for seeded runs through the game's own `advance` and the on/off
+table. Only the policy (when to heal, block, fight, explore) lives in the game.
+
 ## Playtest notes
 
 Put this in the workpad and attach it to the round (the clip and stills it cites are committed or uploaded):
