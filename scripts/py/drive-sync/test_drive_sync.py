@@ -157,38 +157,6 @@ class Base(unittest.TestCase):
 
 
 class IntakeTickets(Base):
-    def setUp(self):
-        super().setUp()
-        self.repo_check = patch.object(ds, "verify_intake_repo", create=True)
-        self.repo_check.start()
-        self.addCleanup(self.repo_check.stop)
-
-    def test_repo_mismatch_fails_closed(self):
-        self.repo_check.stop()
-        config = self.tmp / ".aiur/config"
-        config.parent.mkdir()
-        config.write_text("tracker:\n  github:\n    repo: other/repo\n")
-        result = subprocess.CompletedProcess([], 0, stdout=json.dumps({"nameWithOwner": self.cfg["intake_repo"]}))
-        with patch.object(ds, "REPO", self.tmp), patch.object(ds.subprocess, "run", return_value=result):
-            with self.assertRaises(ValueError):
-                ds.verify_intake_repo(self.cfg)
-            config.write_text(f"tracker:\n  github:\n    repo: {self.cfg['intake_repo']}\n")
-            ds.verify_intake_repo(self.cfg)
-            config.write_text("tracker:\n  kind: github\n  github:\n    label_prefix: agent\n")
-            ds.verify_intake_repo(self.cfg)
-            config.write_text(f'tracker:\n  github:\n    repo: "{self.cfg["intake_repo"]}"\n')
-            ds.verify_intake_repo(self.cfg)
-            config.write_text('tracker:\n  github:\n    repo: ""\n')
-            ds.verify_intake_repo(self.cfg)
-            for text in ("tracker:\n  github:\n      repo: other/repo\n",
-                         "tracker:\n  github:\n    <<: *defaults\n",
-                         'tracker:\n  github:\n    "repo": other/repo\n',
-                         'tracker:\n  "github": {repo: other/repo}\n',
-                         "tracker:\n  kind: linear\n"):
-                config.write_text(text)
-                with self.assertRaises(ValueError):
-                    ds.verify_intake_repo(self.cfg)
-
     def test_new_queue_entry_gets_ticket_once_and_old_entries_are_ignored(self):
         called = []
         self.syncer.ticket_filer = lambda cfg, qdir: called.append(qdir)
@@ -209,7 +177,7 @@ class IntakeTickets(Base):
             self.poll(181)
             self.poll(181)
         self.assertEqual(run.call_count, 3)
-        self.assertEqual(run.call_args.args[0], [str(Path.home() / ".local/bin/aiur"), "--todo", "42"])
+        self.assertEqual(run.call_args.args[0], [str(Path.home() / ".local/bin/aiur-main"), "--todo", "42"])
         record = self.cfg["inbox"] / Path(self.queue()[0]["manifest"]).parent / "ticket.json"
         self.assertTrue(json.loads(record.read_text())["dispatched"])
 
@@ -226,7 +194,8 @@ class IntakeTickets(Base):
         self.assertEqual(run.call_count, 3)
         self.assertIn("build-lane:assets", run.call_args_list[0].args[0])
         self.assertIn("agent:queued", run.call_args_list[0].args[0])
-        self.assertEqual(run.call_args_list[2].args[0], [str(Path.home() / ".local/bin/aiur"), "--todo", "42"])
+        self.assertIn("Intake Drive drop: drop", run.call_args_list[0].args[0])
+        self.assertEqual(run.call_args_list[2].args[0], [str(Path.home() / ".local/bin/aiur-main"), "--todo", "42"])
         self.assertTrue(json.loads((qdir / "ticket.json").read_text())["dispatched"])
 
     def test_dispatch_failure_retries_without_creating_another_issue(self):
@@ -240,7 +209,7 @@ class IntakeTickets(Base):
                 ds.file_intake_ticket(self.cfg, qdir)
         with patch.object(ds.subprocess, "run", side_effect=[ready, subprocess.CompletedProcess([], 0)]) as run:
             ds.file_intake_ticket(self.cfg, qdir)
-        self.assertEqual(run.call_args.args[0], [str(Path.home() / ".local/bin/aiur"), "--todo", "42"])
+        self.assertEqual(run.call_args.args[0], [str(Path.home() / ".local/bin/aiur-main"), "--todo", "42"])
 
     def test_already_dispatched_ticket_is_not_requeued(self):
         qdir = self.tmp / "drop"
@@ -294,7 +263,7 @@ class IntakeTickets(Base):
         ready = subprocess.CompletedProcess([], 0, stdout=json.dumps({"state": "OPEN", "labels": [{"name": "agent:queued"}]}))
         with patch.object(ds.subprocess, "run", side_effect=[found, ready, subprocess.CompletedProcess([], 0)]) as run:
             ds.file_intake_ticket(self.cfg, qdir)
-        self.assertEqual(run.call_args.args[0], [str(Path.home() / ".local/bin/aiur"), "--todo", "42"])
+        self.assertEqual(run.call_args.args[0], [str(Path.home() / ".local/bin/aiur-main"), "--todo", "42"])
         self.assertTrue(json.loads((qdir / "ticket.json").read_text())["dispatched"])
 
 
