@@ -110,6 +110,44 @@ describe('game frame adapter', () => {
     controller.dispose();
   });
 
+  it('plays a game whose controls declare keys this app predates, and notes them (core #2352)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const states: { bridgeState?: string }[] = [];
+    let frameOptions: GameFrameOptions | undefined;
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 1, doc: {} as DesignDoc },
+      create: (options) => {
+        frameOptions = options;
+        return {
+          bridge: { dropped: 0 },
+          on: vi.fn(() => vi.fn()),
+          setMode: vi.fn(),
+          setSettings: vi.fn(),
+          send: vi.fn(),
+          dispose: vi.fn(),
+        };
+      },
+      onState: (state) => states.push(state),
+    });
+    const controls = {
+      gameplay: {
+        layout: 'stick',
+        stick: 'move',
+        buttons: [{ action: 'block', icon: 'block', label: 'Block', behavior: 'hold', grip: 'north' }],
+      },
+    };
+    frameOptions!.onReady!({ ...manifest, inputs: { actions: {}, controls } } as unknown as GameManifest, [], false);
+    expect(states.at(-1)?.bridgeState).toBe('ready');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('gameplay.buttons[0].grip'));
+    warn.mockRestore();
+    controller.dispose();
+  });
+
   it('overrides only game music while editing and restores complete settings', () => {
     const frame = {
       bridge: { dropped: 0 },

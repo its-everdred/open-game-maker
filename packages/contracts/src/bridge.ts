@@ -5,7 +5,7 @@ import { GameFault } from './telemetry.js';
 import { REPORT_CAPTURE_MAX_CHARS } from './reports.js';
 export { REPORT_CAPTURE_MAX_CHARS, REPORT_CAPTURE_MAX_DIMENSION } from './reports.js';
 import { gameManifestSchema, poseSchema, targetRefSchema } from './game.js';
-import { actionFrameSchema, controlsLayoutSchema, insetsSchema, MAX_PLAYERS } from './input.js';
+import { actionFrameSchema, controlsLayoutSchema, hostControlSetSchema, insetsSchema, MAX_PLAYERS } from './input.js';
 import {
   authorityModeSchema,
   netEventPayloadSchema,
@@ -300,7 +300,11 @@ const sharedMedia = (extensions: string) => z.string().regex(new RegExp(`^/a/[0-
 const buildLoading = gameManifestSchema.shape.loading.unwrap().shape;
 const readyManifestSchema = gameManifestSchema.extend({
   // Published builds embed their original manifest and cannot be rewritten. New manifests still reject this field.
-  inputs: gameManifestSchema.shape.inputs.extend({ touch: z.literal('self').optional() }),
+  inputs: gameManifestSchema.shape.inputs.extend({
+    touch: z.literal('self').optional(),
+    // A game built on a newer core may declare control keys this web app predates; it plays without them (#2352).
+    controls: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/u), hostControlSetSchema).optional(),
+  }),
   logo: gameManifestSchema.shape.logo.unwrap().or(sharedMedia('png|webp|svg')).optional(),
   loading: z
     .looseObject({
