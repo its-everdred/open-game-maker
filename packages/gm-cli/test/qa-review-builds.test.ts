@@ -29,7 +29,7 @@ it('waits for a slow menu when opening Reviews directly', async () => {
     const page = {
       locator: () => menu,
       getByRole: (role: string, options: { name: unknown }) =>
-        role === 'dialog' ? (options.name === 'Reviews' ? group : detail) : row,
+        role === 'dialog' ? (options.name === 'Tasks' ? group : detail) : row,
     } as unknown as Parameters<typeof openReviewDeck>[0];
     const result = openReviewDeck(page).then(
       () => 'opened',

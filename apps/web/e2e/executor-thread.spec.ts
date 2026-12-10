@@ -163,7 +163,7 @@ test('asks the Executor from a game, reads the reply with media, and sees each g
   await page.goto(`/all?spotlight=${blobs}`);
   await expect(page.getByRole('button', { name: 'Close game' })).toBeFocused();
   await openMenu(page);
-  await page.getByRole('button', { name: 'Ask' }).click();
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
   const thread = page.getByRole('dialog', { name: 'Executor' });
   await expect(thread.getByText('Live: Endless at Normal speed.')).toBeVisible();
   // Review: the Command waiting on the creator sits in the thread.
