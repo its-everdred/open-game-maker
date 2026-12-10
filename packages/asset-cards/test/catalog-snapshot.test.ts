@@ -168,6 +168,20 @@ describe('persisted catalogue search snapshot', () => {
     expect(existsSync(join(root, CATALOG_SNAPSHOT_PATH))).toBe(false);
   });
 
+  // Date.now() drops the fraction an mtime keeps: an input written in the same millisecond is not a change (#2378).
+  it('stamps a snapshot whose input was written in the millisecond the build started', async () => {
+    const root = library();
+    const started = Date.now();
+    const sameMillisecond = (started + 0.75) / 1000;
+    utimesSync(join(root, 'catalog.json'), sameMillisecond, sameMillisecond);
+    const index = await loadIndex(root);
+    const catalogue = await loadCatalog(root, index);
+    expect(writeCatalogSnapshot(root, catalogue, index, started)).toBe(join(root, CATALOG_SNAPSHOT_PATH));
+    const nextMillisecond = (started + 1.25) / 1000;
+    utimesSync(join(root, 'catalog.json'), nextMillisecond, nextMillisecond);
+    expect(() => writeCatalogSnapshot(root, catalogue, index, started)).toThrow(/catalog\.json changed/);
+  });
+
   it('rebuilds a damaged snapshot and finds a newly added card', async () => {
     const root = library();
     await searchCatalogue(root, { words: 'orc' }, 1);

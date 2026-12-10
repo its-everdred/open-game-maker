@@ -17,7 +17,10 @@ export const command: GmCommand = {
     try {
       const result = await verify.checkReviewPlay(args[0]!, flags['storage-state'] as string | undefined);
       if (ctx.json) printJson(ctx, result);
-      else ctx.out(`${result.verdict}: ${result.reason ?? 'iPhone WebKit survived 60 seconds'}`);
+      else {
+        ctx.out(`${result.verdict}: ${result.reason ?? 'iPhone WebKit survived 60 seconds'}`);
+        if (result.scenarioUnchecked) ctx.out(result.scenarioUnchecked);
+      }
       return result.verdict === 'pass' ? EXIT.ok : EXIT.failed;
     } finally {
       slot.release();
