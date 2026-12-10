@@ -186,7 +186,9 @@ units above, so the voice host has its own control script that follows the same 
 ops/bin/ogm-voice-host check-env   # names every missing or mismatched setting, never a value
 ops/bin/ogm-voice-host build       # Mix deps + prod release in services/voice-host (needs mise and GitHub)
 ops/bin/ogm-voice-host start       # check-env, start, wait for /healthz
-ops/bin/ogm-voice-host restart     # after each build
+ops/bin/ogm-voice-host restart     # now, cutting live calls
+ops/bin/ogm-voice-host deploy      # what a deploy runs: drain, then restart, only when the voice code or env changed
+ops/bin/ogm-voice-host drain       # refuse new sessions; wait for live ones to end (OGM_VOICE_DRAIN_SEC, 600)
 ops/bin/ogm-voice-host ensure      # restart only when /healthz does not answer as the voice host
 ops/bin/ogm-voice-host health
 ```
@@ -207,8 +209,12 @@ Auto-update wiring, in the Executor's `auto-update.sh` (`$STACK` is the stack ch
 
 - In `update_ogm`, after the `pnpm -r ... build` succeeds:
   `(cd "$STACK" && ops/bin/ogm-voice-host build > "$HOME/ogm-stack.voice-build.log" 2>&1) || log "ogm: voice host build FAILED (~/ogm-stack.voice-build.log)"`
-- At the end of `restart_services`:
-  `"$STACK/ops/bin/ogm-voice-host" restart >> "$HOME/ogm-stack.voice-host.log" 2>&1 || log "ogm: service voice-host DOWN after restart (~/ogm-stack.voice-host.log)"`
+- At the end of `restart_services` (#2285: `deploy`, not `restart`, so a deploy does not cut a creator's call):
+  `"$STACK/ops/bin/ogm-voice-host" deploy >> "$HOME/ogm-stack.voice-host.log" 2>&1 || log "ogm: service voice-host DOWN after restart (~/ogm-stack.voice-host.log)"`
+  It leaves the host running unless a path in `ops/voice-paths` or `voice-host.env` changed since the host started
+  (recorded in `~/.local/state/ogm/voice-host/started-from`). When one did, the host stops taking new calls and the
+  step waits until the live ones end, up to 10 minutes, before it restarts; the browser reconnects a call the restart
+  still cuts once.
 - In the main loop, once per pass:
   `"$STACK/ops/bin/ogm-voice-host" ensure >> "$HOME/ogm-stack.voice-host.log" 2>&1 || log "ogm: voice-host down and restart failed"`
 
