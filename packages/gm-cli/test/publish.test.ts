@@ -57,6 +57,7 @@ let hostTimeoutSha: string;
 let stuckTimeoutSha: string;
 let assertionSha: string;
 let failingInstallSha: string;
+let slowInstallSha: string;
 let captureSymlinkSha: string;
 let smokeTestSha: string;
 let wrongServeSha: string;
@@ -209,6 +210,11 @@ beforeAll(async () => {
   git(origin, 'add', '-A');
   git(origin, 'commit', '-qm', 'failing install fixture');
   failingInstallSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-qc', 'slow-install', 'main');
+  writeFileSync(join(origin, '.slow-install'), 'yes');
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '-qm', 'slow install fixture');
+  slowInstallSha = git(origin, 'rev-parse', 'HEAD');
   git(origin, 'switch', '-qc', 'capture-symlink', 'main');
   writeFileSync(
     join(origin, 'games', 'blobs', 'build.sh'),
@@ -299,6 +305,7 @@ beforeAll(async () => {
       'if [[ "$*" == "store path" ]]; then printf "%s\\n" "$HOME/.local/share/pnpm/store/v10"; exit 0; fi',
       'printf "%s %s\\n" "${SANDBOX_PROFILE:-host}" "$*" >> "$PNPM_LOG"',
       'if [[ ${1:-} == install ]] && [[ -f .fail-install ]]; then echo "ERR_PNPM_EROFS cannot link the project" >&2; exit 9; fi',
+      'if [[ ${1:-} == install ]] && [[ -f .slow-install ]]; then sleep 3; fi',
       '[[ ${1:-} == install ]] && exit 0',
       'if [[ ${1:-} == exec ]]; then touch dist/.test-mode; exit 0; fi',
       '[[ ${1:-} == run ]] && shift',
@@ -1067,6 +1074,20 @@ describe('gm publish', () => {
     expect(message).toContain('ERR_PNPM_EROFS cannot link the project');
     expect(message).toContain('exit status 9, signal none');
     expect(readdirSync(join(run.home, '.local', 'state', 'ogm', 'publish'))).toEqual([]);
+  });
+
+  // og#1641: at host load 70-100 the offline install outran a fixed 300 s and failed Blobs publishes. The install
+  // must get the configured build budget, so a 1 s budget stops a 3 s install (the fixed 300 s would let it finish).
+  it('gives the dependency install the configured build budget, not a fixed one', async () => {
+    const run = await publish(['blobs', '--sha', slowInstallSha, '--api', api], {
+      env: { OGM_PUBLISH_BUILD_TIMEOUT_MS: '1000' },
+    });
+
+    expect(run.code).toBe(1);
+    const message = run.err.join('\n');
+    expect(message).toContain('pnpm install failed in the worktree');
+    expect(message).toContain('signal SIGTERM');
+    expect(requests.map((r) => r.method)).toEqual(['GET']);
   });
 
   it('does not follow a sandboxed command replacing its output with a host credential symlink', async () => {
