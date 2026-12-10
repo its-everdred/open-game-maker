@@ -163,6 +163,8 @@ test('a tab reloaded in the background comes back paused where the player left i
 async function openPlaying(page: Page): Promise<void> {
   await page.goto('/g/game?test');
   await expect.poll(() => bridgeState(page), { timeout: 60_000 }).toBe('ready');
+  // The game reported its first frame: the host keeps this frame instead of replacing a "stalled" one later (#2265).
+  await expect(page.locator('.game-loading-layer')).toHaveCount(0);
   await expect.poll(async () => (await sdkState(page))?.counter ?? 0, { timeout: 15_000 }).toBeGreaterThan(10);
 }
 
