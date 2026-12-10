@@ -100,6 +100,14 @@
       "types": "./dist/scenery/index.d.ts",
       "import": "./dist/scenery/index.js"
     },
+    "./shim-mgba": {
+      "types": "./dist/shim-mgba/index.d.ts",
+      "import": "./dist/shim-mgba/index.js"
+    },
+    "./shim-mgba/stage": {
+      "types": "./dist/shim-mgba/stage.d.ts",
+      "import": "./dist/shim-mgba/stage.js"
+    },
     "./vfx": {
       "types": "./dist/vfx/index.d.ts",
       "import": "./dist/vfx/index.js"

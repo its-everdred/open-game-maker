@@ -1,0 +1,119 @@
+import type {
+  ControlDecl,
+  GameInstance,
+  GameManifest,
+  GameModule,
+  HostApi,
+  Patch,
+  PlayerSettings,
+} from '@ogm/contracts';
+import { z } from 'zod';
+
+import type { createSramStore } from './sram.js';
+
+/** Base64 battery SRAM, or null before the game has saved. */
+export type MgbaSave = string | null;
+export type SramStore = ReturnType<typeof createSramStore>;
+type PanelState = { id: string; visible: boolean; values?: Record<string, unknown> };
+
+/** What the shim drives: the running emulator behind the OGM bridge. */
+export interface MgbaEngine {
+  setPaused(paused: boolean): void;
+  setSettings(settings: PlayerSettings): void;
+  sram: SramStore;
+  dispose?(): void;
+}
+
+/** Passed to a game's editor hooks: the battery save and a way to tell OGM it changed. */
+export interface MgbaEditorContext {
+  sram: SramStore;
+  /** Emit an OGM checkpoint (the SDK sends `save.write` at once) and refresh the editor panels. */
+  saved(): void;
+  /** Pick up an in-game save written since the last poll. */
+  check(): void;
+}
+
+/**
+ * Game-specific parts of an mGBA game. Everything else (pause, settings, saves, input, viewport) is the shim's.
+ * A ROM with no editor controls passes only `manifest`.
+ */
+export interface MgbaGameConfig<D> {
+  manifest: GameManifest;
+  /** Defaults to an empty design document. */
+  designSchema?: z.ZodType<D>;
+  controls?: ControlDecl[];
+  /** Panel visibility and values for `host.editor.setPanels`, read from the latest SRAM. */
+  panels?(sram: Uint8Array | null): readonly PanelState[];
+  /** Apply editor changes to the ROM's save; return `'live'` when nothing in it changed. */
+  applyDesign?(next: D, patches: Patch[], context: MgbaEditorContext): 'live' | 'restart-scene';
+  editorAction?(id: string, context: MgbaEditorContext): void;
+}
+
+/** How often the shim checks the ROM's battery RAM for a new in-game save. */
+export const SRAM_POLL_MS = 1000;
+export const MGBA_SAVE_SCHEMA_VERSION = 1;
+
+export function createMgbaModule<D>(config: MgbaGameConfig<D>, engine: MgbaEngine): GameModule<D, MgbaSave> {
+  return {
+    manifest: config.manifest,
+    designSchema: config.designSchema ?? (emptyDesignSchema as unknown as z.ZodType<D>),
+    controls: config.controls ?? [],
+    async mount(host: HostApi): Promise<GameInstance<D, MgbaSave>> {
+      const stopSettings = host.settings.onChange(engine.setSettings);
+      const syncPanels = () => {
+        if (config.panels) host.editor?.setPanels(config.panels(engine.sram.snapshot()));
+      };
+      const saved = () => {
+        host.events.emit('checkpoint', {});
+        syncPanels();
+      };
+      // A changed SRAM is the ROM saving: a checkpoint makes the SDK send save.write at once.
+      const check = () => {
+        if (engine.sram.refresh()) saved();
+      };
+      const context: MgbaEditorContext = { sram: engine.sram, saved, check };
+      syncPanels();
+      const poll = setInterval(check, SRAM_POLL_MS);
+      const onVisibility = () => {
+        if (document.visibilityState === 'hidden') check();
+      };
+      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+      return {
+        pause: () => {
+          check();
+          engine.setPaused(true);
+        },
+        resume: () => engine.setPaused(false),
+        dispose() {
+          clearInterval(poll);
+          stopSettings();
+          engine.dispose?.();
+          if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
+        },
+        applyDesign: (next, patches) => config.applyDesign?.(next, patches, context) ?? 'live',
+        editorAction: (id) => config.editorAction?.(id, context),
+        serialize: () => ({ saveSchemaVersion: MGBA_SAVE_SCHEMA_VERSION, data: engine.sram.data() }),
+        restore: (save) => {
+          engine.sram.restore(save.data);
+          syncPanels();
+        },
+        net: {
+          spawn() {},
+          despawn() {},
+          snapshot: () => ({ tick: 0, state: null }),
+          applySnapshot() {},
+          hud: () => ({}),
+        },
+      };
+    },
+  };
+}
+
+/** The design document of a ROM with no editor controls. */
+export const emptyDesignSchema = z
+  .object({
+    schemaVersion: z.literal(1).default(1),
+    globals: z.looseObject({}).prefault({}),
+    entities: z.record(z.string(), z.never()).default({}),
+  })
+  .prefault({});
