@@ -62,7 +62,6 @@ it('returns a revocable private release URL to an invited player', async () => {
     .insert(schema.invitations)
     .values({
       id: 'invite_private',
-      familyId: ids.family,
       kind: 'play',
       email: 'player@example.test',
       tokenHash: 'hash',

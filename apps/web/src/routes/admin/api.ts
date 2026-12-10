@@ -16,7 +16,6 @@ import type {
   AdminGame,
   AdminInvitation,
   AdminMe,
-  AdminMember,
   AdminSettings,
   IntakeStatus,
   RollupRow,
@@ -24,7 +23,6 @@ import type {
 
 export const adminKeys = {
   me: () => ['admin', 'me'] as const,
-  members: () => ['admin', 'members'] as const,
   invites: () => ['admin', 'invites'] as const,
   users: () => ['admin', 'users'] as const,
   settings: () => ['admin', 'settings'] as const,
@@ -105,14 +103,6 @@ export function useAdminMe(enabled = true) {
   };
 }
 
-export function useMembers() {
-  return useQuery({
-    queryKey: adminKeys.members(),
-    queryFn: () => adminRequest<{ members: AdminMember[] }>('/admin/members'),
-    retry: false,
-  });
-}
-
 export function useAllowedUsers() {
   return useQuery({
     queryKey: adminKeys.users(),
@@ -187,10 +177,10 @@ export function useRollups(scope: 'game' | 'member', days: number, items: { id: 
 }
 
 export async function fetchAdminBuilds(): Promise<AdminBuildData> {
-  const [{ builds }, { games }, { members }] = await Promise.all([
+  const [{ builds }, { games }, { accounts }] = await Promise.all([
     adminRequest<{ builds: AdminBuild[] }>('/admin/builds'),
     adminRequest<{ games: AdminGame[] }>('/admin/games?includeDelisted=1'),
-    adminRequest<{ members: AdminMember[] }>('/admin/members'),
+    adminRequest<AdminBudget>('/admin/budget'),
   ]);
-  return { builds, games, members };
+  return { builds, games, accounts };
 }

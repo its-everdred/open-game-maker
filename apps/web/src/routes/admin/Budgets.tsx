@@ -113,7 +113,7 @@ function BudgetContent({ settings, budget }: { settings: AdminSettings; budget: 
   const saveAllowance = useMutation({
     mutationFn: ({ userId, dailyMicroUsd }: { userId: string; dailyMicroUsd: number }) =>
       adminRequest(`/admin/allowances/${encodeURIComponent(userId)}`, { method: 'PUT', json: { dailyMicroUsd } }),
-    onSuccess: () => invalidateAdmin(adminKeys.members(), adminKeys.settings(), adminKeys.budget()),
+    onSuccess: () => invalidateAdmin(adminKeys.settings(), adminKeys.budget()),
   });
   const settingsValid = settingsPatch !== null;
   const zones = [settings.resetZone, 'UTC', ...Intl.supportedValuesOf('timeZone')].filter(

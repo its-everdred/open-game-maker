@@ -82,7 +82,6 @@ describe('QA read-only access', () => {
       ['PATCH', '/api/v1/admin/settings'],
       ['POST', '/api/v1/jobs'],
       ['POST', '/api/v1/games'],
-      ['POST', '/api/v1/families'],
     ]) {
       expect((await app.request(path!, { method, headers })).status, `${method} ${path}`).toBe(403);
     }

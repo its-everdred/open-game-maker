@@ -30,7 +30,6 @@ describe('accounts schema', () => {
     db.insert(invitations)
       .values({
         id: 'i-1',
-        familyId: 'f-1',
         kind: 'play',
         email: 'sam@example.com',
         tokenHash: 'a'.repeat(64),
@@ -53,12 +52,22 @@ describe('accounts schema', () => {
     db.insert(families)
       .values({ id: 'f-1', name: 'Household', ownerUserId: 'u-1', createdAt: '2026-11-01T00:00:00.000Z' })
       .run();
+    db.insert(games)
+      .values({
+        id: 'g-1',
+        familyId: 'f-1',
+        ownerId: 'u-1',
+        title: 'Castle Game',
+        visibility: 'private',
+        repoVisibility: 'private',
+        createdAt: '2026-11-01T00:00:00.000Z',
+      })
+      .run();
     const invitation = {
-      familyId: 'f-1',
-      kind: 'member' as const,
+      kind: 'play' as const,
       email: 'sam@example.com',
       tokenHash: 'b'.repeat(64),
-      capability: 'creator' as const,
+      gameId: 'g-1',
       inviterId: 'u-1',
       expiresAt: '2026-11-04T00:00:00.000Z',
       createdAt: '2026-11-01T00:00:00.000Z',
@@ -98,11 +107,10 @@ describe('accounts schema', () => {
     expect(() =>
       sqlite
         .prepare(
-          'INSERT INTO invitations (id, family_id, kind, email, token_hash, game_id, inviter_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO invitations (id, kind, email, token_hash, game_id, inviter_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         )
         .run(
           'i-room',
-          'f-1',
           'room',
           'sam@example.com',
           'c'.repeat(64),
@@ -111,6 +119,14 @@ describe('accounts schema', () => {
           '2026-11-04T00:00:00.000Z',
           '2026-11-01T00:00:00.000Z',
         ),
+    ).toThrow(/CHECK/);
+    // Member invitations went with families (core#2272).
+    expect(() =>
+      sqlite
+        .prepare(
+          'INSERT INTO invitations (id, kind, email, token_hash, game_id, inviter_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .run('i-member', 'member', 'sam@example.com', 'd'.repeat(64), 'g-1', 'u-1', '2026-11-04', '2026-11-01'),
     ).toThrow(/CHECK/);
     sqlite.close();
   });

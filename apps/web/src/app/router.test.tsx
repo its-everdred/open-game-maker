@@ -105,7 +105,6 @@ const routeTable = [
   '/g/game-1/merge/plan-1',
   '/join/invite-1',
   '/admin',
-  '/admin/members',
   '/admin/invites',
   '/admin/budgets',
   '/admin/builds',

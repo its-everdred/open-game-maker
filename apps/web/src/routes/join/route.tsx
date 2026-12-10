@@ -9,7 +9,7 @@ import { useSession } from '../../lib/api/session';
 import { storeRoomGrant } from './grant-store';
 
 type JoinResponse =
-  { kind: 'member'; familyId: string } | { roomId: string; grant: string; pin: RoomPin; roomsUrl: string };
+  { kind: 'play'; gameId: string } | { roomId: string; grant: string; pin: RoomPin; roomsUrl: string };
 
 function errorCode(error: ApiError): string | undefined {
   if (typeof error.body !== 'object' || error.body === null || !('error' in error.body)) return undefined;
@@ -51,7 +51,7 @@ export function JoinScreen() {
       .then((joined) => {
         if (!active) return;
         if ('kind' in joined) {
-          navigate('/', { replace: true });
+          navigate(`/g/${encodeURIComponent(joined.gameId)}`, { replace: true });
           return;
         }
         storeRoomGrant(joined);

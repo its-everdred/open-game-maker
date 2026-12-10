@@ -95,6 +95,7 @@ describe('migrate', () => {
         '20261209221921_energy_reminders.sql',
         '20261210013602_budget_settings.sql',
         '20261210013621_budget_per_account.sql',
+        '20261210014724_play_room_invitations.sql',
       ],
     });
     expect(migrate({ sqlite })).toEqual({ applied: [] });
@@ -176,6 +177,7 @@ describe('migrate', () => {
       'migration:20261209221921_energy_reminders.sql',
       'migration:20261210013602_budget_settings.sql',
       'migration:20261210013621_budget_per_account.sql',
+      'migration:20261210014724_play_room_invitations.sql',
     ]);
     sqlite.close();
   });
