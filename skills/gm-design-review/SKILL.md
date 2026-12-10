@@ -49,6 +49,9 @@ what OGM puts in it.
   (preference `mockup-options-max-3`; `--phase mock`), each a visible step toward the concept,
   never a near-copy of the current screen. For a look he dislikes, about ten options rendered in the real game.
   Default to multi-pick (like or dislike each); a single pick only when options truly exclude each other.
+- **Item reviews: numbered collections.** A review of many items (an item library, a creature set) shows one image per
+  pack and type with every item numbered (`gm-assets`, `gm assets sheet --collections`), one option per collection;
+  he approves collections and names exceptions by number.
 - **One question per screen.** A round that covers several screens gives each its own option set; never one option
   that bundles screens.
 - **A title that stands alone:** the game, the slot and what the pick replaces, e.g. "Goblin Cellar · dungeon fight music ·

@@ -42,6 +42,12 @@ and label the comparison. A missing preview is a placeholder: obtain a real loca
 if no render tool or asset is available, report the blocker instead of showing the placeholder. Look at the comparison,
 then show the creator when the choice is visible.
 
+**Item reviews are numbered collections** (Kevin, 2026-11-26): when the creator reviews a set of items (weapons,
+props, creatures), show one image per pack and type, every item numbered: `gm assets sheet <ids...> --collections
+--type <word> --out <name>.png` (run it once per type, e.g. swords, then hammers). It writes
+`<name>-<pack>-<type>.png` per pack plus `<name>.json` mapping each number to its card id. He approves a collection
+and names numbered exceptions ("Kenney swords, all but 3 and 7"); map them back through the JSON.
+
 ## Rights, sets and provenance
 
 - Mark every AI-generated asset in its metadata (the card's typed `generation` field, `ai_generated`); never as a UI

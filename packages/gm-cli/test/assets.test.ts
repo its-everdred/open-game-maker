@@ -191,6 +191,43 @@ describe('gm assets facets, info, sheet, list', () => {
     expect(png.readUInt32BE(16)).toBeGreaterThan(png.readUInt32BE(20)); // IHDR width > height
   });
 
+  it('writes numbered collection images per pack and type with a number-to-id legend', async () => {
+    const dir = tempDir();
+    const result = await gm(
+      [
+        'assets',
+        'sheet',
+        ORC,
+        't1:kenney-mini-dungeon/wall@2.0',
+        '--collections',
+        '--type',
+        'bits',
+        '--out',
+        join(dir, 'items.png'),
+      ],
+      { env: { OGM_ASSETS_ROOT: library() } },
+    );
+    expect(result.code).toBe(0);
+    const image = join(dir, 'items-kenney-mini-dungeon-bits.png');
+    expect(result.out).toEqual([
+      `wrote ${image} (kenney-mini-dungeon · bits: 2 numbered)`,
+      `wrote ${join(dir, 'items.json')} (number → id)`,
+    ]);
+    expect(readFileSync(image).subarray(1, 4).toString()).toBe('PNG');
+    const legend = JSON.parse(readFileSync(join(dir, 'items.json'), 'utf8'));
+    expect(legend.groups[0].items).toEqual([
+      { n: 1, id: ORC },
+      { n: 2, id: 't1:kenney-mini-dungeon/wall@2.0' },
+    ]);
+  });
+
+  it('refuses --type without --collections', async () => {
+    const result = await gm(['assets', 'sheet', ORC, '--type', 'bits', '--out', join(tempDir(), 's.png')], {
+      env: { OGM_ASSETS_ROOT: library() },
+    });
+    expect(result.code).toBe(2);
+  });
+
   it('lists a lockfile read-only and notes when there is none', async () => {
     const cwd = tempDir();
     expect(await gm(['assets', 'list'], { cwd })).toEqual({ code: 0, out: [], err: ['no assets.lock.json here'] });

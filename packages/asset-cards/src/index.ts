@@ -41,7 +41,8 @@ export { formatRow, info, kindsOf, passes, search, statusAllowed } from './searc
 export { CatalogCursorExpired, decodeCatalogCursor } from './catalog-cursor.js';
 export { facets } from './facets.js';
 export { fontFamilies, type FontFace, type FontFamily } from './fonts.js';
-export { SHEET_MAX, labelOf, writeSheet } from './sheet.js';
+export { COLLECTION_MAX, SHEET_MAX, labelOf, writeCollectionSheets, writeSheet } from './sheet.js';
+export type { CollectionGroup } from './sheet.js';
 export {
   COVERAGE_KEYS,
   FAMILIES_PATH,
