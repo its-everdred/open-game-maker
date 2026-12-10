@@ -306,3 +306,11 @@ export function shownText(message: ThreadMessage): string {
     ? message.text.replace(/\n*\[Sent from Open Game Maker: [^\]\n]*\]\s*$/u, '')
     : message.text;
 }
+
+// The thread's newest message as shown, for the Tasks page's folded chat bar (core #2197).
+export function useNewestThreadText(): string | undefined {
+  return useThreadStore((state) => {
+    const newest = threadMessages(state).at(-1);
+    return newest ? shownText(newest) || undefined : undefined;
+  });
+}

@@ -97,6 +97,7 @@ export function NeedsYou({
   gameTitles,
   gameCovers = new Map(),
   creatorId,
+  executor,
 }: {
   workers: WorkerBuild[];
   reviews: readonly WorkerReview[];
@@ -111,6 +112,8 @@ export function NeedsYou({
   gameTitles: ReadonlyMap<string, string | undefined>;
   gameCovers?: ReadonlyMap<string, string | null | undefined>;
   creatorId?: string;
+  /** The instance owner's Executor chat, folded to one bar under the list (core #2197); absent for everyone else. */
+  executor?: { last?: string; onOpen(): void };
   onDecision(command: CreatorCommand): void;
   onQuestions(session: QuestionSession): void;
 }) {
@@ -231,18 +234,18 @@ export function NeedsYou({
     },
   });
   return (
-    <section className="game-menu-sec studio-needs-you" aria-label="Reviews">
+    <section className="game-menu-sec studio-needs-you" aria-label="Tasks">
       <button
         ref={entry}
         type="button"
         className="studio-reviews-entry"
-        aria-label={`Reviews, ${count} open`}
+        aria-label={`Tasks, ${count} open`}
         onClick={() => setOpen(true)}
       >
         <span className="studio-reviews-entry-icon">
           <Icon name="reviews" />
         </span>
-        <strong>Reviews</strong>
+        <strong>Tasks</strong>
         <span>{count}</span>
         <Icon name="caretRight" />
       </button>
@@ -253,7 +256,8 @@ export function NeedsYou({
             className="studio-reviews-page"
             role="dialog"
             aria-modal="true"
-            aria-label="Reviews"
+            aria-label="Tasks"
+            data-executor={executor ? '' : undefined}
             data-studio-menu-boundary
             data-gm-overlay-allowed
             onKeyDown={(event) => {
@@ -307,10 +311,10 @@ export function NeedsYou({
                   <path d="M15 5l-7 7 7 7" />
                 </svg>
               </button>
-              <h2>Reviews</h2>
+              <h2>Tasks</h2>
               <span>{count}</span>
             </header>
-            {error ? <p role="alert">Could not load all reviews.</p> : incomplete ? <p>Loading reviews…</p> : null}
+            {error ? <p role="alert">Could not load all tasks.</p> : incomplete ? <p>Loading tasks…</p> : null}
             {[...groups].map(([id, items]) => (
               <section
                 key={id}
@@ -620,6 +624,23 @@ export function NeedsYou({
                   : 'Could not dismiss review. Please try again.'}
               </p>
             )}
+            {executor && !selected ? (
+              <button
+                type="button"
+                className="ogm-glass-pane ogm-strong studio-tasks-executor"
+                aria-label="Open the Executor chat"
+                onClick={executor.onOpen}
+              >
+                <span className="studio-tasks-executor-orb">
+                  <Icon name="chat" />
+                </span>
+                <span className="studio-tasks-executor-text">
+                  <strong>Executor</strong>
+                  {executor.last ? <span>{executor.last}</span> : null}
+                </span>
+                <Icon name="caretUp" />
+              </button>
+            ) : null}
             {dismissal.toast && (
               <div className="studio-review-toast" role="status">
                 <span className="studio-review-toast-thumb">

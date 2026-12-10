@@ -142,8 +142,8 @@ test('shows review ages and restores a dismissed card', async ({ page }, testInf
   });
   await page.goto('/all');
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('button', { name: 'Reviews, 2 open' }).click();
-  const list = page.getByRole('dialog', { name: 'Reviews' });
+  await page.getByRole('button', { name: 'Tasks, 2 open' }).click();
+  const list = page.getByRole('dialog', { name: 'Tasks' });
   await expect(list).toContainText('3h');
   await expect(list).toContainText('2d');
   await expect(list).not.toContainText('#41');
@@ -466,8 +466,8 @@ test('counts the open decisions and walks through each one from the menu', async
   await capturePhone(page, testInfo, 'decisions-badge');
 
   await trigger.click();
-  await page.getByRole('button', { name: 'Reviews, 3 open' }).click();
-  const topics = page.getByRole('dialog', { name: 'Reviews' });
+  await page.getByRole('button', { name: 'Tasks, 3 open' }).click();
+  const topics = page.getByRole('dialog', { name: 'Tasks' });
   await expect(topics).toContainText('Which colours should the blobs be?');
   await expect(topics).toContainText('How should a jump feel?');
   await expect(topics).toContainText('How long should a level be?');
@@ -535,7 +535,7 @@ for (const [orientation, viewport] of [
 
     await trigger.click();
     const menu = page.getByRole('dialog', { name: 'Menu' });
-    await expect(menu.getByRole('button', { name: 'Reviews, 2 open' })).toBeVisible();
+    await expect(menu.getByRole('button', { name: 'Tasks, 2 open' })).toBeVisible();
     await expect(menu.getByRole('button', { name: 'Activity', exact: true })).toBeVisible();
     await capturePhone(page, testInfo, `${orientation}-open`);
 

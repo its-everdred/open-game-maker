@@ -5,7 +5,14 @@ import type { CreatorCommand } from '@ogm/contracts/browser';
 import type { AiurComposer as ComposerElement } from '@aiur/conversation';
 
 import { ExecutorThread } from './ExecutorThread';
-import { pull, threadMessages, useThreadStore, useUnreadReplies, type ThreadMessage } from './thread';
+import {
+  pull,
+  threadMessages,
+  useNewestThreadText,
+  useThreadStore,
+  useUnreadReplies,
+  type ThreadMessage,
+} from './thread';
 
 // aiur's thread is mocked behind the app's own API (`/api/v1/me/executor/thread/*`) until aiur-team/aiur#8034 ships.
 const OWNER = 'u_owner';
@@ -309,4 +316,29 @@ describe('unread replies', () => {
     rerender();
     expect(result.current).toBe(0);
   });
+});
+
+// #2197: the Tasks page's folded bar shows the newest message as the thread shows it: the creator's own words without
+// the where-sent note, and nothing for an empty thread.
+it('gives the newest thread message as shown for the folded Executor bar', () => {
+  const { result, rerender } = renderHook(() => useNewestThreadText());
+  expect(result.current).toBeUndefined();
+  act(() =>
+    useThreadStore.setState({
+      journal: [
+        reply(1, 'Five agents working.'),
+        {
+          id: 'pos_2',
+          pos: 2,
+          request_id: 9,
+          role: 'operator',
+          text: 'Put the boss first\n\n[Sent from Open Game Maker: /games]',
+          attachments: [],
+          delivery: 'delivered',
+        },
+      ],
+    }),
+  );
+  rerender();
+  expect(result.current).toBe('Put the boss first');
 });
