@@ -50,9 +50,10 @@ export function ScopeChat({
     enabled: waitingForAdmin,
     refetchInterval: waitingForAdmin ? 30_000 : false,
   });
+  // The session can arrive without its user; reading it unguarded took the whole screen down.
   const voiceTarget = useMemo(
     () =>
-      scopeSession.sessionId && session?.user.id
+      scopeSession.sessionId && session?.user?.id
         ? {
             kind: 'scope' as const,
             game_id: gameId === 'new-draft' ? scopeSession.sessionId : gameId,
@@ -60,7 +61,21 @@ export function ScopeChat({
             creator_id: session.user.id,
           }
         : undefined,
-    [gameId, scopeSession.sessionId, session?.user.id],
+    [gameId, scopeSession.sessionId, session?.user?.id],
+  );
+  // Dictation needs no builder, so on New Game the mic works before the draft opens (#2284). The API accepts this
+  // reserved target for dictation only.
+  const dictationTarget = useMemo(
+    () =>
+      gameId === 'new-draft' && session?.user?.id
+        ? {
+            kind: 'scope' as const,
+            game_id: 'new-draft',
+            session_id: 'new-draft',
+            creator_id: session.user.id,
+          }
+        : undefined,
+    [gameId, session?.user?.id],
   );
 
   // Like any chat, the newest line stays in view.
@@ -146,9 +161,10 @@ export function ScopeChat({
         ) : null}
       </div>
       <AiurComposer
-        readAloud
         jobId={scopeSession.jobId ?? 'draft:pending'}
         voiceTarget={scopeSession.jobId ? voiceTarget : undefined}
+        voicePending={!failed && !scopeSession.jobId}
+        dictationTarget={dictationTarget}
         placeholder="Message the builder"
         attachmentsEnabled={Boolean(scopeSession.jobId)}
         postText={(_jobId, text, attachments) => scopeSession.send(text, attachments)}

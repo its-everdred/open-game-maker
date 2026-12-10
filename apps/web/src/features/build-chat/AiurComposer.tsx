@@ -32,6 +32,8 @@ type Props = Pick<ComponentProps<typeof Composer>, 'jobId' | 'voiceTarget' | 'po
   placeholder?: string;
   initialDraft?: string;
   attachmentsEnabled?: boolean;
+  /** The voice conversation's target is on its way: the switch to voice shows now and says so until it lands. */
+  voicePending?: boolean;
 };
 
 interface VoiceTranscript {
@@ -62,6 +64,7 @@ export function AiurComposer({
   placeholder = 'Message',
   initialDraft = '',
   attachmentsEnabled = true,
+  voicePending = false,
 }: Props) {
   const ref = useRef<ComposerElement>(null);
   const voiceRef = useRef<VoiceClient | undefined>(undefined);
@@ -390,10 +393,11 @@ export function AiurComposer({
             },
           }
         : {}),
-      ...(voiceTarget
+      ...(voiceTarget || voicePending
         ? {
             voice: {
               start: async ({ onEnd, initialText }) => {
+                if (!voiceTarget) throw codedError('starting', 'The builder is still joining');
                 if (dictationFailed)
                   throw codedError('incomplete_transcript', 'Review the dictation before continuing');
                 if (!element.isConnected) throw codedError('cancelled', 'The conversation was closed');
@@ -585,7 +589,17 @@ export function AiurComposer({
       style.remove();
       if (draftRef) draftRef.current = null;
     };
-  }, [jobId, voiceTarget, dictationTarget, reading, draftRef, draftOnly, initialDraft, attachmentsEnabled]);
+  }, [
+    jobId,
+    voiceTarget,
+    voicePending,
+    dictationTarget,
+    reading,
+    draftRef,
+    draftOnly,
+    initialDraft,
+    attachmentsEnabled,
+  ]);
   const captionsById = new Map<string, OrderedCaption>([
     ...voiceTranscript.captions.you.map((line) => [line.id, { ...line, speaker: 'you' }] as const),
     ...voiceTranscript.captions.builder.map((line) => [line.id, { ...line, speaker: 'agent' }] as const),

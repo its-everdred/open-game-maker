@@ -72,6 +72,15 @@ function internalSecret(given: string | undefined, expected: string | undefined)
   return timingSafeEqual(actualHash, expectedHash);
 }
 
+/** The New Game talk step's dictation target before a draft exists; the web app sends the same ids. */
+const NEW_GAME_DICTATION_ID = 'new-draft';
+
+function isNewGameDictation(target: VoiceTokenRequest['target']): boolean {
+  return (
+    target.kind === 'scope' && target.game_id === NEW_GAME_DICTATION_ID && target.session_id === NEW_GAME_DICTATION_ID
+  );
+}
+
 async function authorizedTarget(c: Context<ApiBindings>, coreDictation = false) {
   const principal = requirePrincipal(c, ['user']);
   const { target } = await parseBody(c, VoiceTokenRequest);
@@ -81,6 +90,12 @@ async function authorizedTarget(c: Context<ApiBindings>, coreDictation = false) 
   // Core reviews have no game. This reserved edit target is accepted only for dictation and only for the instance owner.
   if (coreDictation && target.kind === 'edit' && target.game_id === 'core' && !target.job_id) {
     requireCommandOwner(c);
+    return { principal, target };
+  }
+  // New Game's talk step dictates before its draft exists (the draft waits on aiur), so the mic works from the first
+  // moment (#2284). This reserved target is dictation-only and needs only the right to start a game.
+  if (coreDictation && isNewGameDictation(target)) {
+    requireAuthorization(authorize(actorFromPrincipal(principal), 'game.create', {}));
     return { principal, target };
   }
   if (target.kind === 'scope') {
@@ -149,7 +164,7 @@ routes.post('/api/v1/voice/dictation-token', async (c) => {
     principal.userId,
     target,
     VOICE_DICTATION_TOKEN_SCOPE,
-    target.game_id !== 'core',
+    target.game_id !== 'core' && !isNewGameDictation(target),
   );
   const url = new URL(body.url);
   url.searchParams.set('mode', 'dictate');
