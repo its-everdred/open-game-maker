@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Job, VoiceTarget } from '@ogm/contracts';
+import type { MemberJob, VoiceTarget } from '@ogm/contracts';
 import { Chat } from '../../features/build-chat/Chat';
 import type { StreamedChatMessage } from '../../features/build-chat/stream';
 import { useSession } from '../../lib/api/session';
@@ -18,7 +18,7 @@ export function EditConversation({
   gameId: string;
   branchId: string;
   title: string;
-  job?: Job;
+  job?: MemberJob;
   admittedJobId?: string;
   completedJobId?: string;
   onAdmitted(id: string): void;

@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 
-import type { BudgetStatus, ScopeChoices } from '@ogm/contracts';
+import type { MemberBudgetStatus, ScopeChoices } from '@ogm/contracts';
 
 import { api } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
 import { answerJobCommand } from '../build-chat/commands';
 import { AiurComposer } from '../build-chat/AiurComposer';
-import { formatUnits } from '../build-chat/units';
+import { formatUnitCount } from '../build-chat/units';
 import { AiurConversation, draftJobScope, jobScope, type AiurCommandAnswer } from '../aiur/embed';
 import { admitNewGame, type AdmissionResult, type SupportedOffer } from './admit';
 import { energyRefusalText } from '../energy/api';
@@ -46,7 +46,7 @@ export function ScopeChat({
   const [waitingForAdmin, setWaitingForAdmin] = useState(false);
   const budget = useQuery({
     queryKey: ['new-game', 'budget', gameId],
-    queryFn: () => api<BudgetStatus>('/budget/status'),
+    queryFn: () => api<MemberBudgetStatus>('/budget/status'),
     enabled: waitingForAdmin,
     refetchInterval: waitingForAdmin ? 30_000 : false,
   });
@@ -247,10 +247,10 @@ export function AllowanceStatus({
   slot = 'new_game',
   onTry,
 }: {
-  budget?: BudgetStatus;
+  budget?: MemberBudgetStatus;
   fallback?: Extract<AdmissionResult, { kind: 'refused' }>;
   disabled: boolean;
-  slot?: keyof BudgetStatus['freeSlots'];
+  slot?: keyof MemberBudgetStatus['freeSlots'];
   onTry(): void;
 }) {
   // An Energy block is the instance's, not the member allowance: keep its reason and reset, and let the player retry
@@ -259,13 +259,11 @@ export function AllowanceStatus({
   const reset = energy ? energy.resetsAt : (budget?.resetsAt ?? fallback?.resetsAt);
   const canTry =
     energy !== undefined ||
-    (budget !== undefined &&
-      (budget.freeSlots[slot] > 0 ||
-        budget.remainingMicroUsd > (fallback?.remainingMicroUsd ?? budget.remainingMicroUsd)));
+    (budget !== undefined && (budget.freeSlots[slot] > 0 || budget.units > (fallback?.remainingUnits ?? budget.units)));
   const status = energy
     ? energyRefusalText(energy.window, energy.resetsAt, energy.reason)
     : budget
-      ? `${formatUnits(budget.remainingMicroUsd, budget.unitLabel)} remain`
+      ? `${formatUnitCount(budget.units, budget.unitLabel)} remain`
       : 'Checking your allowance…';
   return (
     <section className="scope-allowance" aria-label="Allowance status">

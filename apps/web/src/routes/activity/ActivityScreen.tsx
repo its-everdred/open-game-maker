@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQueries, useQueryClient, type Query } from '@tanstack/react-query';
 import { api } from '../../lib/api/client';
 import { blobUrl } from '../../lib/blob-url';
-import type { Job } from '@ogm/contracts';
+import type { MemberJob } from '@ogm/contracts';
 import type { TicketDetailView } from '../../features/worker-builds/TicketDetail';
 import type { Round } from '../review/RoundReviews';
 import { Link, useSearchParams } from 'react-router';
@@ -274,7 +274,7 @@ const workerStatus = (state: string | undefined) =>
             ? 'Queued'
             : 'Working';
 
-const jobStatus = (job: Job) =>
+const jobStatus = (job: MemberJob) =>
   job.stage === 'paused' || job.stage === 'out_of_budget'
     ? 'Paused'
     : job.stage === 'parked'

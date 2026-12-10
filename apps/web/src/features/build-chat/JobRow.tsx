@@ -1,8 +1,8 @@
-import type { Job } from '@ogm/contracts';
+import type { MemberJob } from '@ogm/contracts';
 
 import { formatUsage } from './units';
 
-const KIND_LABELS: Record<Job['kind'], string> = {
+const KIND_LABELS: Record<MemberJob['kind'], string> = {
   new_game: 'New game',
   feature: 'Feature',
   repair: 'Repair',
@@ -17,7 +17,7 @@ export function JobRow({
   onCancel,
   cancelAvailable = true,
 }: {
-  job: Job;
+  job: MemberJob;
   unitLabel: string;
   onOpen(): void;
   onEdit(): void;
@@ -41,7 +41,7 @@ export function JobRow({
         <span className="build-chat-bar" aria-hidden="true">
           <span style={{ width: `${progress}%` }} />
         </span>
-        <small>{formatUsage(job.usageMicroUsd, job.reservation.amountMicroUsd, unitLabel)}</small>
+        <small>{formatUsage(job.usageUnits, job.reservationUnits, unitLabel)}</small>
       </button>
       {queuedAtReset ? (
         <div className="build-chat-queued-actions">

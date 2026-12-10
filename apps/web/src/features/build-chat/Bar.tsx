@@ -1,6 +1,6 @@
-import type { Job } from '@ogm/contracts';
+import type { MemberJob } from '@ogm/contracts';
 
-export function Bar({ jobs, expanded, onToggle }: { jobs: Job[]; expanded: boolean; onToggle(): void }) {
+export function Bar({ jobs, expanded, onToggle }: { jobs: MemberJob[]; expanded: boolean; onToggle(): void }) {
   const active = jobs.filter((job) => !['done', 'failed', 'cancelled'].includes(job.state));
   const progress = combinedProgress(jobs);
   const label = active.length
@@ -19,11 +19,9 @@ export function Bar({ jobs, expanded, onToggle }: { jobs: Job[]; expanded: boole
   );
 }
 
-function combinedProgress(jobs: Job[]): number {
+function combinedProgress(jobs: MemberJob[]): number {
   const active = jobs.filter((job) => !['done', 'failed', 'cancelled'].includes(job.state));
-  const total = active.reduce((sum, job) => sum + job.reservation.amountMicroUsd, 0);
+  const total = active.reduce((sum, job) => sum + job.reservationUnits, 0);
   if (total === 0) return active.length === 0 && jobs.length > 0 ? 1 : 0;
-  return (
-    active.reduce((sum, job) => sum + job.reservation.amountMicroUsd * ((job.progressPercent ?? 0) / 100), 0) / total
-  );
+  return active.reduce((sum, job) => sum + job.reservationUnits * ((job.progressPercent ?? 0) / 100), 0) / total;
 }

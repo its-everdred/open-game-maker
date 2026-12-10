@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { Job } from '@ogm/contracts';
+import type { MemberJob } from '@ogm/contracts';
 import { api } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
 import { useAdminMe } from '../../routes/admin/api';
@@ -31,7 +31,7 @@ export function JobConversationModal() {
   const other = useQuery({
     queryKey: ['conversation-job', session?.user?.id, session?.session?.id, jobId],
     enabled: Boolean(session?.user?.id && jobId && !own && mayReadOther),
-    queryFn: () => api<Job>(`/jobs/${encodeURIComponent(jobId!)}`),
+    queryFn: () => api<MemberJob>(`/jobs/${encodeURIComponent(jobId!)}`),
     retry: false,
   });
   const job =

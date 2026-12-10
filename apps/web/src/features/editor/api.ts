@@ -4,7 +4,7 @@ import type {
   EditorCommand,
   GameManifest,
   IngestResponse,
-  Job,
+  MemberJob,
   Patch,
   ReapplyReport,
   Release,
@@ -266,7 +266,7 @@ export function openTransactionStream(gameId: string, branch: string, after: num
   return sse(`${branchPath(gameId, branch, '/transactions')}?after=${encodeURIComponent(String(after))}`);
 }
 
-export function listJobs(gameId: string): Promise<{ jobs: Job[] }> {
+export function listJobs(gameId: string): Promise<{ jobs: MemberJob[] }> {
   return api(`/jobs?gameId=${encodeURIComponent(gameId)}`);
 }
 
