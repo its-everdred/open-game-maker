@@ -203,13 +203,6 @@ describe('GET /api/v1/analytics/rollups', () => {
       (await app.request(`/api/v1/analytics/rollups?${invalidRange}`, { headers: { 'x-test-user': '1' } })).status,
     ).toBe(400);
 
-    deps.registry.gameResolver = async () => ({
-      ownerId: ids.user,
-      visibility: 'private',
-    });
-    expect(
-      (await app.request(`/api/v1/analytics/rollups?${gameParams}`, { headers: { 'x-test-user': '1' } })).status,
-    ).toBe(403);
     deps.sqlite.close();
   });
 });

@@ -62,23 +62,8 @@ describe('repair admission', () => {
 
   it('returns the weekly reset when the owner has no edit Energy', async () => {
     const { deps } = await reportsApp();
-    const date = new Date();
-    deps.db
-      .insert(schema.user)
-      .values({
-        id: ids.owner,
-        name: 'Owner',
-        email: 'owner@example.test',
-        emailVerified: true,
-        createdAt: date,
-        updatedAt: date,
-      })
-      .run();
-    deps.db
-      .insert(schema.allowedUsers)
-      .values({ email: 'owner@example.test', role: 'maker', addedBy: 'env', addedAt: date.toISOString() })
-      .run();
-    deps.db.insert(schema.weeklyJobBudgets).values({ email: 'owner@example.test', newGames: 2, edits: 0 }).run();
+    // reportsApp signs the owner up as a maker (o@example.test).
+    deps.db.insert(schema.weeklyJobBudgets).values({ email: 'o@example.test', newGames: 2, edits: 0 }).run();
     expect(await admitRepair({ ...deps, defaults }, input)).toEqual({
       pendingBudget: true,
       budgetReason: 'weekly_user',

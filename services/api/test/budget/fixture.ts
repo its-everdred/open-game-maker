@@ -1,7 +1,7 @@
 import { schema } from '@ogm/db';
 
 import { reserve } from '../../src/budget/ledger.js';
-import { installUsers, seedAccounts, type TestUser, makeDeps } from '../helpers.js';
+import { installUsers, makeDeps } from '../helpers.js';
 
 export const ids = {
   creator: 'u_18000000-0000-4000-8000-000000000001',
@@ -65,7 +65,7 @@ export function worked() {
     .run();
   insertJob(deps, { id: ids.running });
   reserve({ db: deps.db, jobId: ids.running, at: NOW, zone: ZONE, amountMicroUsd: 3_000_000 });
-  const accounts: TestUser[] = [
+  installUsers(deps, [
     {
       kind: 'user',
       userId: ids.creator,
@@ -87,9 +87,6 @@ export function worked() {
       capability: 'creator',
       email: 'a@example.test',
     },
-  ];
-  installUsers(deps, accounts);
-  // Sign-up and allow-list rows: the account type comes from the allow list (core#2272: no family rows).
-  seedAccounts(deps, accounts);
+  ]);
   return deps;
 }
