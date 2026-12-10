@@ -45,7 +45,7 @@ it('drops families and family_members and keeps every game, grant, access row, a
       Object.fromEntries(KEPT.map((table) => [table, sqlite.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()]));
     const before = rows();
 
-    expect(migrate({ sqlite }).applied).toEqual([migration]);
+    expect(migrate({ sqlite }).applied).toEqual([migration, '20261210221222_variant_offers.sql']);
 
     expect(rows()).toEqual(before);
     expect(sqlite.prepare('SELECT sum(amount_micro_usd) FROM budget_ledger').pluck().get()).toBe(1000);
