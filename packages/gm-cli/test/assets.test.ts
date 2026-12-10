@@ -140,6 +140,24 @@ describe('gm assets facets, info, sheet, list', () => {
     expect(rows.find((row) => row.facet === 'kind')?.counts.map).toBeGreaterThan(0);
   });
 
+  // #1549: agents get the same Tabletop assets filter as the catalogue screen, and a typo is refused, not ignored.
+  it('filters catalogue facets by a use tag and refuses an unknown tag', async () => {
+    const root = library();
+    writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [] }));
+    const env = { OGM_ASSETS_ROOT: root };
+    const kinds = async (args: string[]) => {
+      const result = await gm(['assets', 'facets', '--use', 'all', ...args, '--json'], { env });
+      const rows = result.out.map((line) => JSON.parse(line) as { facet: string; counts: Record<string, number> });
+      return rows.find((row) => row.facet === 'kind')?.counts ?? {};
+    };
+    expect((await kinds([])).map).toBeGreaterThan(0);
+    // No fixture pack is curated as tabletop, so the tag leaves nothing.
+    expect(Object.values(await kinds(['--tag', 'use:tabletop'])).every((count) => count === 0)).toBe(true);
+    const bad = await gm(['assets', 'search', 'orc', '--tag', 'use:nope'], { env });
+    expect(bad.code).toBe(2);
+    expect(bad.err[0]).toContain('unknown tag "use:nope"');
+  });
+
   it('refuses a mood or genre the card schema cannot hold', async () => {
     const env = { OGM_ASSETS_ROOT: library() };
     const mood = await gm(['assets', 'search', '--mood', 'happy'], { env });

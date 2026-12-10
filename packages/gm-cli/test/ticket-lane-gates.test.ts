@@ -273,6 +273,36 @@ describe('gm check ticket lanes', () => {
     expect(rejected.err.join('\n')).toContain('needs at least two assets-local/packs or assets-local/sets refs');
   });
 
+  it('requires the approved design as a reference on a design-labelled UI mock (#1485)', async () => {
+    // Kevin 2026-11-27: mocks that ignored the approved glass design were rejected; a UI mock must carry it.
+    const { cwd, git } = repo();
+    mkdirSync(join(cwd, 'review/mocks'), { recursive: true });
+    writeFileSync(join(cwd, 'review/mocks/mock.png'), 'mock');
+    const record = (refs: string[]) =>
+      writeFileSync(
+        join(cwd, 'review/mocks/request.json'),
+        JSON.stringify({ kind: 'image', out: 'review/mocks', file: 'mock.png', refs, prompt: 'Review screen' }),
+      );
+    const packs = ['assets-local/packs/kit/frame.png', 'assets-local/sets/town/render.png'];
+    record(packs);
+    git('add', '-A');
+    git('commit', '-qm', 'add UI mock');
+    writeFileSync(join(cwd, 'pr.md'), 'Labels: lane:creative phase:mock design:ogm-glass');
+
+    const offDesign = await gm(['check', '--body', 'pr.md', '--base', 'origin/main'], { cwd });
+    expect(offDesign.code).toBe(1);
+    expect(offDesign.err.join('\n')).toContain('needs a design:ogm-glass reference');
+
+    record([...packs, 'assets-local/review/ogm-glass/home-artboard.png']);
+    const onDesign = await gm(['check', '--body', 'pr.md', '--base', 'origin/main'], { cwd });
+    expect(onDesign.err.join('\n')).not.toContain('design:ogm-glass reference');
+
+    writeFileSync(join(cwd, 'pr.md'), 'Labels: lane:creative phase:mock');
+    record(packs);
+    const noDesignLabel = await gm(['check', '--body', 'pr.md', '--base', 'origin/main'], { cwd });
+    expect(noDesignLabel.err.join('\n')).not.toContain('design:');
+  });
+
   it('accepts one game logo reference for a logo-derived title mock', async () => {
     const { cwd, git } = repo();
     mkdirSync(join(cwd, 'review/mocks'), { recursive: true });

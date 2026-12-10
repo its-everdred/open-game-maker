@@ -58,3 +58,27 @@ for (const [name, width, height] of [
     expect(red(195, 20)).toBeGreaterThan(10);
   });
 }
+
+test('covers a phone edge to edge with no bars when the art has a separate logo', async ({ page }) => {
+  // A Safari phone viewport (390x693) is wider than the 9:19.5 phone art; contain left bars on both sides (open-games #1608).
+  await page.setViewportSize({ width: 390, height: 693 });
+  const css = readFileSync(new URL('../src/routes/game/game.css', import.meta.url), 'utf8');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="780" height="1688"><rect width="100%" height="100%" fill="rgb(240,0,0)"/></svg>`;
+  const src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  await page.setContent(`<style>html, body { margin: 0; width: 100%; height: 100%; } ${css}</style>
+    <div class="game-loading-layer is-cover"><picture class="game-loading-art"><img src="${src}" /></picture></div>`);
+  await page.locator('.game-loading-art img').evaluate((image: HTMLImageElement) => image.decode());
+  await expect(page.locator('.game-loading-art img')).toHaveCSS('object-fit', 'cover');
+  const { data, info } = await sharp(await page.screenshot({ scale: 'css' }))
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const red = (x: number, y: number) => data[(y * info.width + x) * info.channels]!;
+  for (const [x, y] of [
+    [1, 346],
+    [388, 346],
+    [195, 1],
+    [195, 691],
+  ] as const)
+    expect(red(x, y)).toBeGreaterThan(200);
+});

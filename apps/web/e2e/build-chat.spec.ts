@@ -333,6 +333,11 @@ test('asking for a change with no build running starts an edit job and streams i
     .getByRole('dialog', { name: 'Menu' })
     .getByRole('button', { name: /^Activity/ })
     .click();
+  // An admitted job waits in Build order until it starts (ticket 2041).
+  await page
+    .getByRole('dialog', { name: 'Menu' })
+    .getByRole('button', { name: /^Build order/ })
+    .click();
   await expect(
     page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: /Make the door glow/ }),
   ).toBeVisible({ timeout: 2_000 });

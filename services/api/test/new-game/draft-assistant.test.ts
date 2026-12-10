@@ -1,11 +1,130 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { AiurHttpError, AiurUnavailableError } from '@ogm/aiur-client';
+
 import {
   createDraftScopeAssistant,
   createDraftScopeTicket,
+  DRAFT_AIUR_BUDGET_MS,
   DraftScopeNotDispatched,
 } from '../../src/new-game/draft-assistant.js';
 import { makeDeps } from '../helpers.js';
+
+const CHOICES = {
+  genre: 'platformer',
+  vibe: 'cozy',
+  family: 'chunky-low-poly',
+  world: 'island',
+  players: 'single',
+  pov: 'isometric',
+} as const;
+
+/** A clock that only moves when the code under test sleeps, plus the time each aiur call takes. */
+function fakeClock(callMs = 0) {
+  let t = 0;
+  return {
+    now: () => t,
+    sleep: async (ms: number) => {
+      t += ms;
+    },
+    spend: () => {
+      t += callMs;
+    },
+  };
+}
+
+// The creator's phone reaches this through Netlify's /api proxy, which drops any request after 26 s (Kevin's New Game
+// attempts on 2026-12-09 took 39–46 s while the shared daemon stalled, and his phone showed "lost the conversation").
+describe('draft scope ticket under a stalled daemon', () => {
+  const issues = () => ({
+    create: vi.fn().mockResolvedValue({ number: 50, url: '' }),
+    ensureLabel: vi.fn().mockResolvedValue(undefined),
+    findByMarkers: vi.fn().mockResolvedValue(null),
+    close: vi.fn().mockResolvedValue(undefined),
+  });
+
+  it('retries a stalled spend-cap write and dispatches once the daemon answers', async () => {
+    const clock = fakeClock(500);
+    const setSpendCap = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        clock.spend();
+        throw new AiurUnavailableError('http://127.0.0.1:4011', new Error('timeout'));
+      })
+      .mockImplementationOnce(async () => {
+        clock.spend();
+        throw new AiurHttpError(404, 'ticket_not_found', 'Ticket not found', 'http://127.0.0.1:4011');
+      })
+      .mockResolvedValue({ state: 'active', cap_amount: '1.000000' });
+    const enqueueTodo = vi.fn().mockResolvedValue(undefined);
+
+    const result = await createDraftScopeTicket({
+      repo: 'owner/instance',
+      draftId: 'd_stall',
+      hardCapMicroUsd: 1_000_000,
+      choices: CHOICES,
+      issues: issues(),
+      aiur: { setSpendCap, enqueueTodo },
+      sleep: clock.sleep,
+      now: clock.now,
+    });
+
+    expect(result.ticket).toBe('50');
+    expect(setSpendCap).toHaveBeenCalledTimes(3);
+    expect(enqueueTodo).toHaveBeenCalledOnce();
+  });
+
+  it('gives up inside the budget so the answer beats the proxy, and never dispatches uncapped', async () => {
+    const clock = fakeClock(4_000);
+    const starts: number[] = [];
+    const setSpendCap = vi.fn(async () => {
+      starts.push(clock.now());
+      clock.spend();
+      throw new AiurHttpError(503, 'spend_cap_unavailable', 'Ticket spend caps are unavailable', 'x');
+    });
+    const enqueueTodo = vi.fn();
+    const ticketIssues = issues();
+
+    await expect(
+      createDraftScopeTicket({
+        repo: 'owner/instance',
+        draftId: 'd_down',
+        hardCapMicroUsd: 1_000_000,
+        choices: CHOICES,
+        issues: ticketIssues,
+        aiur: { setSpendCap, enqueueTodo },
+        sleep: clock.sleep,
+        now: clock.now,
+      }),
+    ).rejects.toBeInstanceOf(DraftScopeNotDispatched);
+    // Every attempt starts inside the budget (each call is also cut at what is left of it), with room to spare.
+    expect(starts.length).toBeGreaterThan(1);
+    expect(Math.max(...starts)).toBeLessThan(DRAFT_AIUR_BUDGET_MS);
+    expect(DRAFT_AIUR_BUDGET_MS).toBeLessThan(26_000 / 2);
+    expect(enqueueTodo).not.toHaveBeenCalled();
+    expect(ticketIssues.close).toHaveBeenCalledWith('owner/instance', 50);
+  });
+
+  it('does not retry a refusal that a retry cannot change', async () => {
+    const clock = fakeClock();
+    const setSpendCap = vi.fn(async () => {
+      throw new AiurHttpError(409, 'spend_cap_exhausted', 'An exhausted cap cannot be changed', 'x');
+    });
+    await expect(
+      createDraftScopeTicket({
+        repo: 'owner/instance',
+        draftId: 'd_exhausted',
+        hardCapMicroUsd: 1_000_000,
+        choices: CHOICES,
+        issues: issues(),
+        aiur: { setSpendCap, enqueueTodo: vi.fn() },
+        sleep: clock.sleep,
+        now: clock.now,
+      }),
+    ).rejects.toBeInstanceOf(DraftScopeNotDispatched);
+    expect(setSpendCap).toHaveBeenCalledOnce();
+  });
+});
 
 describe('draft scope assistant ticket', () => {
   it('marks an unavailable daemon as definitely not dispatched', async () => {
@@ -109,8 +228,8 @@ describe('draft scope assistant ticket', () => {
       '0e8a16',
       'Temporary scope session',
     );
-    expect(enqueueTodo).toHaveBeenCalledWith(['42']);
-    expect(setSpendCap).toHaveBeenCalledWith('42', '1.000000');
+    expect(enqueueTodo).toHaveBeenCalledWith(['42'], expect.any(AbortSignal));
+    expect(setSpendCap).toHaveBeenCalledWith('42', '1.000000', expect.any(AbortSignal));
     expect(setSpendCap.mock.invocationCallOrder[0]).toBeLessThan(enqueueTodo.mock.invocationCallOrder[0]!);
     expect(beforeDispatch.mock.invocationCallOrder[0]).toBeLessThan(enqueueTodo.mock.invocationCallOrder[0]!);
   });
@@ -143,7 +262,7 @@ describe('draft scope assistant ticket', () => {
 
     expect(result.ticket).toBe('43');
     expect(create).not.toHaveBeenCalled();
-    expect(enqueueTodo).toHaveBeenCalledWith(['43']);
+    expect(enqueueTodo).toHaveBeenCalledWith(['43'], expect.any(AbortSignal));
   });
 
   it('leaves an indeterminate dispatch for the caller to cancel before closing', async () => {

@@ -6,64 +6,51 @@ import { loadSettings } from '../../features/editor/hud/settings';
 import { SettingsScreen } from './SettingsScreen';
 
 vi.mock('./SettingsAccount', () => ({ SettingsAccount: () => null }));
-vi.mock('../../features/energy/api', () => ({
-  useEnergy: () => ({ data: undefined }),
-  interimJobLeftPercent: () => null,
-}));
+vi.mock('./SettingsResources', () => ({ SettingsResources: () => null }));
+vi.mock('./SettingsActivity', () => ({ SettingsActivity: () => null }));
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
 });
 
-it('persists sound and text settings for the game host', () => {
-  const changed = vi.fn();
-  window.addEventListener('ogm:player-settings', changed);
+const open = () =>
   render(
     <MemoryRouter initialEntries={['/settings']}>
       <SettingsScreen />
     </MemoryRouter>,
   );
-  fireEvent.change(screen.getByRole('slider', { name: 'Music' }), { target: { value: '0.5' } });
-  fireEvent.change(screen.getByRole('slider', { name: 'Effects' }), { target: { value: '0.25' } });
-  fireEvent.click(screen.getByRole('button', { name: 'L' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Left handed' }));
-  fireEvent.click(screen.getByRole('switch', { name: 'Read replies aloud' }));
-  expect(JSON.parse(localStorage.getItem('ogm.voice-preferences')!)).toMatchObject({ readReplies: true });
-  expect(loadSettings()).toMatchObject({ musicVolume: 0.5, volume: 0.25, textScale: 1.5, touchSide: 'left' });
+const textSize = () => screen.getByRole('slider', { name: 'Text size' });
+
+it('persists text size and button side for the game host', () => {
+  const changed = vi.fn();
+  window.addEventListener('ogm:player-settings', changed);
+  open();
+  fireEvent.change(textSize(), { target: { value: '1.4' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Left' }));
+  expect(loadSettings()).toMatchObject({ textScale: 1.4, touchSide: 'left' });
   expect(changed).toHaveBeenCalled();
   window.removeEventListener('ogm:player-settings', changed);
 });
 
 it('preserves settings changed elsewhere when adjusting a control', () => {
-  render(
-    <MemoryRouter initialEntries={['/settings']}>
-      <SettingsScreen />
-    </MemoryRouter>,
-  );
+  open();
   localStorage.setItem('ogm.settings', JSON.stringify({ ...loadSettings(), mute: true }));
-  fireEvent.click(screen.getByRole('button', { name: 'L' }));
-  expect(loadSettings()).toMatchObject({ mute: true, textScale: 1.5 });
+  fireEvent.change(textSize(), { target: { value: '1.4' } });
+  expect(loadSettings()).toMatchObject({ mute: true, textScale: 1.4 });
 });
 
 it('refreshes displayed controls when another tab changes settings', () => {
-  render(
-    <MemoryRouter initialEntries={['/settings']}>
-      <SettingsScreen />
-    </MemoryRouter>,
-  );
-  localStorage.setItem('ogm.settings', JSON.stringify({ ...loadSettings(), musicVolume: 0.25 }));
+  open();
+  localStorage.setItem('ogm.settings', JSON.stringify({ ...loadSettings(), textScale: 1.2 }));
   fireEvent(window, new StorageEvent('storage', { key: 'ogm.settings' }));
-  expect(screen.getByRole('slider', { name: 'Music' })).toHaveValue('0.25');
+  expect(textSize()).toHaveValue('1.2');
 });
 
-// Credits belong to each game (its pause menu), so app Settings carries no Credits entry.
-it('has no Credits entry', () => {
-  render(
-    <MemoryRouter initialEntries={['/settings']}>
-      <SettingsScreen />
-    </MemoryRouter>,
-  );
-  expect(screen.getByRole('slider', { name: 'Music' })).toBeInTheDocument();
-  expect(screen.queryByText(/credits/i)).toBeNull();
+// Sound belongs to the game, voice choices to the conversation, and credits to each game.
+it('carries no sound, voice or credits settings', () => {
+  open();
+  expect(screen.getAllByRole('slider')).toHaveLength(1);
+  expect(screen.queryByRole('switch')).toBeNull();
+  expect(screen.queryByText(/music|effects|talk live|read replies|credits/i)).toBeNull();
 });

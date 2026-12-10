@@ -19,7 +19,15 @@ references, art brief, aspect sets, critique): `gm-image-mock`. How the round is
 
 1. **Start from what is approved.** `gm context <ticket>` and `gm design current --json`. When an approved design or
    earlier approved round exists, every mock attaches it and extends it; an off-design mock is a defect (creator,
-   2026-11-27, core #1485). Read `games/<slug>/design/art-direction.md` when it exists; it is the game's style card.
+   2026-11-27, core #1485). When it covers the screen (for the OGM app: `prototypes/ogm-glass/` and `docs/design/ogm-glass/`; for a
+   game: its approved UI and decisions), pick one path and name it in the workpad:
+   [approved-design-first](https://github.com/its-everdred/open-game-maker/blob/main/preferences/approved-design-first.json)
+   - **skip the mock:** build the prototype from the existing components and post it as a play link plus stills
+     (`gm-design-prototype`);
+   - **mock on the design:** keep this step, with the design's artboards and component stills as references. A ticket
+     labelled `design:<name>` (OGM app UI tickets carry `design:ogm-glass`) fails `gm check` when an image mock has no
+     ref under a `<name>/` folder.
+   Read `games/<slug>/design/art-direction.md` when it exists; it is the game's style card.
 2. **List the screens and decisions** the ticket covers: one option set per screen
    ([review-one-pick-per-screen](https://github.com/its-everdred/open-game-maker/blob/main/preferences/review-one-pick-per-screen.json)),
    each an inventory decision in `docs/<slug>/decisions.json` (`gm-editor`, "List the feature's decisions"). A
@@ -28,10 +36,10 @@ references, art brief, aspect sets, critique): `gm-image-mock`. How the round is
    shows the change as a delta on top (Kevin, 2026-11-13).
 3. **Write the art brief** (`gm-image-mock`, `references/art-brief.md`) and pick the moment each option shows
    (`references/moments.md` there).
-4. **Make about ten options per screen** as code artboards for game screens, or image mocks for scenes and moods
-   ([review-option-count](https://github.com/its-everdred/open-game-maker/blob/main/preferences/review-option-count.json),
-   at least eight, at most twelve, the Command limit), each a different axis: never tints of one scene. Generate phone
-   portrait first; make the full aspect set only for options that pass the critique.
+4. **Make at most three options per screen** as code artboards for game screens, or image mocks for scenes and moods
+   ([mockup-options-max-3](https://github.com/its-everdred/open-game-maker/blob/main/preferences/mockup-options-max-3.json), Kevin 2026-12-09: "3 max for mockups"; raise them with `--phase mock`, which refuses a fourth), each a
+   different axis: never tints of one scene. Generate phone portrait first; make the full aspect set only for options
+   that pass the critique.
 5. **Critique and verify** each artboard and image (`gm-image-mock` "Critique" for images, then `gm-verify`) and run the gates below.
 6. **Post one round** (`gm-design-review`, "Post a round"), recommendation first, each option captioned with the axis it
    explores, labelled as a mock-up. End the turn in human-review; build nothing on the pick.
@@ -62,6 +70,7 @@ a mock, an in-engine render offered as a mock, an option without media, a built-
 - `gm check --lane creative --phase mock`: no game source changed (`games/<slug>/src`, `src/`), and every committed
   image has its request-mock record with 2+ pack/set refs, or the game logo alone for a title, loading, end or thumbnail
   screen.
+  On a `design:<name>` ticket each image record also needs a ref under a `<name>/` folder.
 - `gm look check --changed --phase mock`: every changed still has a passing look answer.
 - Each screen artboard names every panel, button and text in `data-part`, uses real pack assets, and its
   `review/decisions.json` entry gives `source` (the artboard page) and `scenario` once it is approved.

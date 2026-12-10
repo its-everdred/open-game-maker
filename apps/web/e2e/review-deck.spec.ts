@@ -382,6 +382,9 @@ test('opens questions from the rows, keeps each draft and answers one by swipe',
   // Open the look and judge two of its cards.
   await rows.getByRole('link', { name: 'Pick the Blobs look, open' }).click();
   await expect(page).toHaveURL(/\/blobs\/review\/2$/);
+  // The URL moves before the deck replaces the rows, and the rows hold a Like per option of this 9-card look (#1893):
+  // wait for the deck itself before judging.
+  await expect(page.locator('.review-deck-progress')).toHaveText('1 of 9');
   await judgeCard(page, 'like');
   await judgeCard(page, 'like');
   await expect(page.locator('.review-deck-progress')).toHaveText('3 of 9');

@@ -7,8 +7,9 @@ writes, per file, packs/<id>/<ver>/analysis/<path without ext>.analysis.json:
    "vendor": {...}, "clap": {"model", "windows": [...], "excerpts": [{"name", "start_s", "end_s", "embedding": [512 floats]}]},
    "preview": {"waveform": key, "clip": key}}
 Labels are not scored here: the card step scores any label set against the stored embeddings, so labels can change without
-re-listening. Re-runs skip files whose sidecar already has the same sha256; `--refresh` re-does them, which is how a run
-adds a newly recorded field to files carded earlier.
+re-listening. Re-runs skip files whose sidecar already has the same sha256; when only its previews or hints are stale, the stored measures
+are kept and only the previews are cut again (`backfill`); `--refresh` re-does them, which is how a run adds a newly recorded
+field to files carded earlier.
 Run with `--limit 20` first: the summary prints what the rest of the run will cost.
 A file whose worker crashes or runs past `--timeout` seconds is reported as `fail` and the run goes on with a fresh pool."""
 import argparse, collections, fnmatch, hashlib, json, multiprocessing, os, re, signal, struct, subprocess, sys, time
@@ -262,6 +263,63 @@ def waveform_png(y, out: Path):
     img.save(out, optimize=True)
 
 
+def make_previews(job, f: Path, h: str, y, meas: dict, sc: Path):
+    """Waveform for every file; for music a section clip and a tile, else a two-second clip. Returns (preview, tile)."""
+    prefix = job["preview_prefix"]
+    key = f"{prefix}/{h[:2]}/{h[:16]}-waveform.png"
+    waveform_png(y, safe_preview(ROOT, key, create=True))
+    preview = {"waveform": key}
+    tile = None
+    if job["music"]:
+        start, length = P.preview_bounds(meas["sidecar"], meas["audio"]["duration_s"])
+        clip_key = P.derivative_key(prefix, h, "clip", "ogg", start_s=start, duration_s=length)
+        P.make_clip(f, ROOT / clip_key, start, length)
+        preview["clip"] = clip_key
+        tile = sc.with_name(sc.name.removesuffix(".analysis.json") + ".preview.png")
+        P.render_tile(y, f.stem, tile)
+    elif previews.have_ffmpeg():
+        clip_key = previews.clip_key(prefix, h)
+        try:
+            previews.clip(f, safe_preview(ROOT, clip_key, create=True))
+            preview["clip"] = clip_key
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(json.dumps({"file": str(f), "preview": "fail", "error": str(exc)[:300]}), file=sys.stderr, flush=True)
+    return preview, tile
+
+
+def measures_reusable(data: dict, source_hash: str, expected_music: bool) -> bool:
+    """The stored measures and CLAP embeddings still describe this file: only previews or hints are stale. Re-measuring
+    costs ~145 s a track (Sidetrax, 1,472 tracks), cutting previews from the stored sections a few seconds."""
+    measure = data.get("measure")
+    return (
+        data.get("sha256") == source_hash
+        and data.get("music") is expected_music
+        and isinstance(measure, dict)
+        and isinstance(measure.get("audio", {}).get("duration_s"), (int, float))
+        and isinstance(measure.get("sidecar"), dict)
+        and data.get("clap", {}).get("model") == CLAP_ID
+        and bool(data.get("clap", {}).get("excerpts"))
+    )
+
+
+def backfill_previews(job, data: dict, f: Path, h: str, sc: Path) -> dict:
+    """Redo only the previews (and record the pack's current hints) on a sidecar whose measures are reusable."""
+    vdir = job["version_dir"]
+    t0 = time.time()
+    try:
+        import librosa
+        y, _ = librosa.load(str(f), sr=CLAP_SR, mono=True)
+        preview, tile = make_previews(job, f, h, y, data["measure"], sc)
+    except Exception as e:  # one bad file must not stop the batch; reported, retried on the next run
+        return {"file": str(f), "status": "fail", "error": f"{type(e).__name__}: {e}"[:300]}
+    data = {k: v for k, v in data.items() if k != "preview_tile"}
+    data.update({"preview": preview, "hints": job["hints"], **({"preview_tile": tile.relative_to(vdir).as_posix()} if tile else {})})
+    tmp = sc.with_name(sc.name + ".part")
+    tmp.write_text(json.dumps(data))
+    tmp.rename(sc)
+    return {"file": str(f), "status": "backfill", "secs": round(time.time() - t0, 1)}
+
+
 def analyse(job):
     pid, vdir, f = job["pack"], job["version_dir"], job["file"]
     sc = sidecar_path(vdir, f)
@@ -271,15 +329,19 @@ def analyse(job):
     h = sha256(f)
     if sc.exists() and not job["refresh"]:
         try:
+            data = json.loads(sc.read_text())
             if analysis_current(
-                json.loads(sc.read_text()),
+                data,
                 h,
                 vdir,
                 job["music"],
                 job["preview_prefix"],
                 job["hints"],
+                ROOT,
             ):
                 return {"file": str(f), "status": "skip"}
+            if measures_reusable(data, h, job["music"]):
+                return backfill_previews(job, data, f, h, sc)
         except json.JSONDecodeError:
             pass
     t0 = time.time()
@@ -293,25 +355,7 @@ def analyse(job):
         dur = meas["audio"]["duration_s"]
         y, _ = librosa.load(str(f), sr=CLAP_SR, mono=True)
         spans = excerpts(meas["sidecar"].get("loudness_short_term_1hz", []), dur, music)
-        prefix = job["preview_prefix"]
-        key = f"{prefix}/{h[:2]}/{h[:16]}-waveform.png"
-        waveform_png(y, safe_preview(ROOT, key, create=True))
-        preview = {"waveform": key}
-        tile = None
-        if music:
-            start, length = P.preview_bounds(meas["sidecar"], dur)
-            clip_key = P.derivative_key(prefix, h, "clip", "ogg", start_s=start, duration_s=length)
-            P.make_clip(f, ROOT / clip_key, start, length)
-            preview["clip"] = clip_key
-            tile = sc.with_name(sc.name.removesuffix(".analysis.json") + ".preview.png")
-            P.render_tile(y, f.stem, tile)
-        elif previews.have_ffmpeg():
-            clip_key = previews.clip_key(prefix, h)
-            try:
-                previews.clip(f, safe_preview(ROOT, clip_key, create=True))
-                preview["clip"] = clip_key
-            except (OSError, RuntimeError, ValueError) as exc:
-                print(json.dumps({"file": str(f), "preview": "fail", "error": str(exc)[:300]}), file=sys.stderr, flush=True)
+        preview, tile = make_previews(job, f, h, y, meas, sc)
         res = {"file": f.relative_to(vdir / "extracted").as_posix(), "pack": pid, "sha256": h, "bytes": f.stat().st_size, "music": music,
                "measure": meas, "vendor": vendor_tags(f), "names": names, "clap": {"model": CLAP_ID, "excerpts": embed(y, spans)},
                "preview": preview, "hints": job["hints"],

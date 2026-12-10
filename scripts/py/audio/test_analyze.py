@@ -280,3 +280,59 @@ def test_a_timed_out_file_takes_its_child_processes_with_it(tmp_path):
             break
         time.sleep(0.1)
     assert not stat.exists() or stat.read_text().split(") ")[1].startswith("Z")
+
+
+def _old_sidecar(sha):
+    """A sidecar written before music clips existed (all 1,472 Sidetrax tracks): measures and CLAP, a waveform only."""
+    return {
+        "file": "Song.wav", "pack": "p", "sha256": sha, "bytes": 1, "music": True,
+        "measure": {"audio": {"duration_s": 3.0}, "sidecar": {"sections": [
+            {"start_s": 0.0, "end_s": 1.0, "loudness": -30.0, "energy": 0.0},
+            {"start_s": 1.0, "end_s": 3.0, "loudness": -12.0, "energy": 0.5}]}},
+        "clap": {"model": a.CLAP_ID, "excerpts": [{"name": "typical", "embedding": [0.1]}]},
+        "preview": {"waveform": "private/previews/old-waveform.png"},
+    }
+
+
+def test_stale_previews_reuse_the_stored_measures_instead_of_reanalysing(tmp_path, monkeypatch):
+    """Re-measuring a track costs ~145 s (72 CPU-hours for Sidetrax); a sidecar missing only its clip keeps its measures
+    and embeddings and gets the clip and tile cut from its stored sections."""
+    import numpy as np
+    import soundfile as sf
+
+    if not a.previews.have_ffmpeg():
+        import pytest
+        pytest.skip("ffmpeg unavailable: the clip cannot be cut")
+    vdir = tmp_path / "packs" / "p" / "v1"
+    (vdir / "extracted").mkdir(parents=True)
+    song = vdir / "extracted" / "Song.wav"
+    sf.write(song, np.sin(np.linspace(0, 3 * 440 * 6.283, 3 * 8000)).astype("float32") * 0.3, 8000)
+    sha = a.sha256(song)
+    sc = a.sidecar_path(vdir, song)
+    sc.parent.mkdir(parents=True)
+    sc.write_text(json.dumps(_old_sidecar(sha)))
+    monkeypatch.setattr(a, "ROOT", tmp_path)
+    monkeypatch.setattr(a, "embed", lambda *_: (_ for _ in ()).throw(AssertionError("CLAP must not run again")))
+    monkeypatch.setitem(sys.modules, "measure", None)  # importing measure now raises: the full path is off limits
+    job = {"pack": "p", "version_dir": vdir, "file": song, "music": True, "preview_prefix": "private/previews",
+           "hints": ["dark"], "refresh": False}
+
+    result = a.analyse(job)
+
+    assert result["status"] == "backfill", result
+    data = json.loads(sc.read_text())
+    assert data["measure"] == _old_sidecar(sha)["measure"] and data["clap"] == _old_sidecar(sha)["clap"]
+    assert data["hints"] == ["dark"]
+    assert (tmp_path / data["preview"]["clip"]).is_file() and data["preview"]["clip"].startswith("private/previews/")
+    assert (vdir / data["preview_tile"]).is_file()
+    assert a.analysis_current(data, sha, vdir, True, "private/previews", ["dark"], tmp_path)
+    assert a.analyse(job)["status"] == "skip"
+
+
+def test_a_changed_file_or_music_flag_is_measured_again_not_backfilled():
+    old = _old_sidecar("abc")
+    assert a.measures_reusable(old, "abc", True)
+    assert not a.measures_reusable(old, "def", True)
+    assert not a.measures_reusable(old, "abc", False)
+    assert not a.measures_reusable({**old, "clap": {"model": "other", "excerpts": [{}]}}, "abc", True)
+    assert not a.measures_reusable({k: v for k, v in old.items() if k != "measure"}, "abc", True)

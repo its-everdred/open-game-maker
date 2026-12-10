@@ -163,8 +163,13 @@ def convert(plans: list[three_d.SourcePlan], roots: dict[str, Path], blender: st
     return sorted(failures, key=lambda row: row["uid"])
 
 
-def models_for(chosen: list[tuple[Path, dict]], roots: dict[str, Path]) -> list[kaykit.Model]:
-    """One Model per canonical key, using the file `three_d.plan_pack` picked as primary."""
+def models_for(chosen: list[tuple[Path, dict]], roots: dict[str, Path],
+               failures: list[dict] | None = None) -> list[kaykit.Model]:
+    """One Model per canonical key, using the file `three_d.plan_pack` picked as primary.
+
+    A glTF naming a resource the pack lacks (a vendor export bug) is skipped and listed in `failures`, so one broken
+    model never stops the rest of the run.
+    """
     models = []
     for manifest_path, manifest in chosen:
         extracted = roots[manifest["id"]]
@@ -175,7 +180,14 @@ def models_for(chosen: list[tuple[Path, dict]], roots: dict[str, Path]) -> list[
             primary = extracted / source
             files = [kaykit.SourceFile(source, "primary")]
             if source.suffix.lower() == ".gltf":
-                files.extend(kaykit.external_resources(primary, extracted))
+                try:
+                    files.extend(kaykit.external_resources(primary, extracted))
+                except ValueError as error:
+                    if failures is None or "is missing" not in str(error):
+                        raise
+                    failures.append({"uid": f"{manifest['id']}/{plan.key}", "source": source.as_posix(),
+                                     "error": str(error)})
+                    continue
             files.extend(kaykit.SourceFile(path, "companion") for path in plan.alternates)
             models.append(kaykit.Model(manifest["id"], manifest["current"], manifest["title"], extracted,
                                        source, plan.key,
@@ -360,7 +372,7 @@ def main() -> int:
             failures = convert(plans, roots, blender, args.scale, not args.no_normalize)
 
     packs: dict[str, list[kaykit.Model]] = defaultdict(list)
-    for model in models_for(chosen, roots):
+    for model in models_for(chosen, roots, failures):
         packs[model.pack_id].append(model)
     if not packs:
         parser.error(f"no 3D models found in {len(chosen)} pack(s)")

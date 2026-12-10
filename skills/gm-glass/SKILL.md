@@ -12,6 +12,8 @@ when done) and inspect the artboard of the screen you change, at 390×844, 844×
 `docs/design/ogm-glass/README.md` (navigation principles), `tokens.json`, `components.md`, `screens.md` and `glass.css`
 for its implementation contract. The live design canvas is linked from that README; a canvas change is exported to
 `prototypes/ogm-glass/` by `gm-design-prototype` before anyone builds from it.
+A ticket for OGM app UI carries the label `design:ogm-glass` (set it when filing); `gm-design-mock` says what it
+requires of a mock round.
 
 Match the artboard exactly: layout, spacing, sizes, colours, type, radii and glass effects (preference
 `approved-design-parity`: "i care about replicating even the smallest details"). Build from the shared components in

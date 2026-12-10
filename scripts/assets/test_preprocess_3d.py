@@ -383,6 +383,19 @@ class Pipeline(unittest.TestCase):
         self.assertIn("over the mobile budget", report)
         self.assertIn("chunky-low-poly/None", report)
 
+    def test_a_gltf_with_a_missing_texture_is_skipped_and_reported_not_fatal(self):
+        # Quaternius Universal Base Characters ships glTFs naming T_Eye_Normal_png.png, a file the pack lacks; one
+        # broken vendor model aborted the whole 5-pack run (core #1503), so it must cost only that model.
+        broken = {"images": [{"uri": "T_Missing.png"}]}
+        self.pack("kenney-b", {"Models": {"Hero.gltf": json.dumps(broken).encode(), "Crate.glb": b"glb"}})
+        chosen = pipe.selected(self.root, three_d.style_index(FAMILIES), [], ["kenney-b"])
+        plans, roots = pipe.plan_all(chosen)
+        failures = []
+        models = pipe.models_for(chosen, roots, failures)
+        self.assertEqual([model.key for model in models], ["crate"])
+        self.assertEqual(failures, [{"uid": "kenney-b/hero", "source": "Models/Hero.gltf",
+                                     "error": "glTF resource is missing: T_Missing.png"}])
+
     def plans(self):
         chosen = pipe.selected(self.root, three_d.style_index(FAMILIES), [], [])
         return pipe.plan_all(chosen)

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgreedScope, ScopeChoices } from '@ogm/contracts';
 
 import { ApiError } from '../../lib/api/client';
-import { useScopeSession } from './useScopeSession';
+import { CREATE_RETRY_DELAYS_MS, useScopeSession } from './useScopeSession';
 import type { ScopeTransport } from './transport';
 
 const choices: ScopeChoices = {
@@ -181,6 +181,89 @@ describe('useScopeSession', () => {
     });
 
     expect(transport.abandonSession).toHaveBeenCalledWith('new-draft', 's_1');
+  });
+
+  // Kevin's phone, 2026-12-09: the shared daemon stalled, the create answered 503 or the /api proxy cut it at 26 s,
+  // and the talk step went straight to "The builder lost the conversation" with no way back but a reload.
+  it('keeps connecting through a stalled builder and opens once a retry succeeds', async () => {
+    vi.useFakeTimers();
+    const transport = fakeTransport();
+    vi.mocked(transport.createSession)
+      .mockRejectedValueOnce(new ApiError(503, { error: 'draft_scope_unavailable' }))
+      .mockRejectedValueOnce(new ApiError(504, null))
+      .mockRejectedValueOnce(new TypeError('Load failed'))
+      .mockResolvedValue({ sessionId: 's_1', jobId: 'j_1' });
+    const { result, unmount } = renderHook(() => useScopeSession('g_1', choices, transport));
+
+    for (const delay of CREATE_RETRY_DELAYS_MS.slice(0, 3)) {
+      await act(async () => Promise.resolve());
+      expect(result.current.status).toBe('connecting');
+      await act(async () => {
+        vi.advanceTimersByTime(delay);
+        await Promise.resolve();
+      });
+    }
+    await act(async () => Promise.resolve());
+
+    expect(transport.createSession).toHaveBeenCalledTimes(4);
+    expect(result.current.jobId).toBe('j_1');
+    unmount();
+  });
+
+  it('offers another try once the retries run out', async () => {
+    vi.useFakeTimers();
+    const transport = fakeTransport();
+    vi.mocked(transport.createSession).mockRejectedValue(new ApiError(503, { error: 'draft_scope_unavailable' }));
+    const { result, unmount } = renderHook(() => useScopeSession('g_1', choices, transport));
+    for (const delay of CREATE_RETRY_DELAYS_MS) {
+      await act(async () => {
+        await Promise.resolve();
+        vi.advanceTimersByTime(delay);
+      });
+    }
+    await act(async () => Promise.resolve());
+    expect(result.current.status).toBe('unavailable');
+    expect(transport.createSession).toHaveBeenCalledTimes(CREATE_RETRY_DELAYS_MS.length + 1);
+
+    vi.mocked(transport.createSession).mockResolvedValue({ sessionId: 's_2', jobId: 'j_2' });
+    await act(async () => result.current.tryAgain());
+    await act(async () => Promise.resolve());
+    expect(result.current.jobId).toBe('j_2');
+    unmount();
+  });
+
+  it('does not retry a refusal that a retry cannot fix', async () => {
+    const transport = fakeTransport();
+    vi.mocked(transport.createSession).mockRejectedValue(new ApiError(403, { error: 'forbidden' }));
+    const { result } = renderHook(() => useScopeSession('g_1', choices, transport));
+    await waitFor(() => expect(result.current.status).toBe('error'));
+    expect(transport.createSession).toHaveBeenCalledOnce();
+  });
+
+  it('keeps an open conversation and its history when a poll fails for a moment', async () => {
+    vi.useFakeTimers();
+    const transport = fakeTransport();
+    vi.mocked(transport.getSession)
+      .mockRejectedValueOnce(new ApiError(502, null))
+      .mockRejectedValueOnce(new TypeError('Load failed'))
+      .mockResolvedValue({ sessionId: 's_1', chatJobId: 'j_1', status: 'open' });
+    const { result, unmount } = renderHook(() => useScopeSession('g_1', choices, transport));
+    for (let poll = 0; poll < 3; poll += 1) {
+      await act(async () => {
+        await Promise.resolve();
+        vi.advanceTimersByTime(2_000);
+      });
+    }
+    await act(async () => Promise.resolve());
+
+    expect(result.current.status).toBe('open');
+    expect(result.current.error).toBe('');
+    expect(result.current.turns).toContainEqual({
+      id: 'm_1',
+      who: 'builder',
+      text: 'Three islands is a good first version.',
+    });
+    unmount();
   });
 
   it('reports a missing scope route without enabling admission', async () => {

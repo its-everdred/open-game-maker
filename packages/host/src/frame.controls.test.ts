@@ -414,3 +414,31 @@ it('does not treat an inherited object property as a declared control set', () =
   expect(layer.querySelector('[data-action]')).toBeNull();
   frame.dispose();
 });
+
+/* #1590: the floating aim stick's tap action has no on-screen button, but a pad player must still be able to attack. */
+it('binds a floating aim stick and its tap action on a gamepad', () => {
+  const mappings = vi.spyOn(GamepadPoller.prototype, 'setMapping');
+  const { frame, game } = phoneFrame();
+  game('ready', {
+    protocol: 1,
+    manifest: {
+      inputs: {
+        actions: { move: 'stick', aim: 'stick', attack: 'button' },
+        controls: {
+          gameplay: {
+            layout: 'two-stick',
+            stick: 'move',
+            secondStick: 'aim',
+            secondStickMode: 'floating',
+            secondStickTap: 'attack',
+            buttons: [],
+          },
+        },
+      },
+    },
+    marks: [],
+  });
+  expect(mappings).toHaveBeenLastCalledWith({ attack: 'a' }, { move: 'stick', aim: 'stick', attack: 'button' }, false);
+  mappings.mockRestore();
+  frame.dispose();
+});

@@ -97,7 +97,7 @@ const routes = new Hono<ApiBindings>()
     const admin = isReviewAdmin(deps, principal);
     const games = admin
       ? deps.db.select().from(schema.games).all()
-      : listVisibleGames(deps.db, principal.familyId, principal.userId);
+      : listVisibleGames(deps.db, actorFromPrincipal(principal));
     const visibleGameIds = games
       .filter(
         (game) =>

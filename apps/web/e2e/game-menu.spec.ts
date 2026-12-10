@@ -66,6 +66,12 @@ async function installMenuData(page: Page) {
         repoVisibility: 'private',
       });
     if (path === '/games/game/workers') return json({ workers });
+    if (path === '/games/game/branches')
+      return json({
+        branches: [{ id: 'main', name: 'main', status: 'active', version: '3', latestBuildId: 'b_3' }],
+      });
+    if (path === '/games/game/builds') return json({ builds: [{ id: 'b_3', branchId: 'main', status: 'tested' }] });
+    if (path === '/games/game/releases') return json({ releases: [] });
     if (path === '/games/game/review-rounds')
       return json({
         rounds: [
@@ -152,7 +158,9 @@ for (const viewport of viewports) {
     await expect(dialog.getByRole('button', { name: /Dusk and torch/ })).toBeVisible();
     await dialog.getByRole('button', { name: 'Back' }).click();
     await dialog.getByRole('button', { name: /^Versions/ }).click();
-    await expect(dialog.getByRole('link', { name: 'Publish' })).toBeVisible();
+    // Ticket 2041: Main opens in place and publishes its newest tested build.
+    await dialog.getByRole('button', { name: /^Main/ }).click();
+    await expect(dialog.getByRole('button', { name: /^Publish/ })).toBeEnabled();
     await dialog.getByRole('button', { name: 'Back' }).click();
     await dialog.getByRole('button', { name: 'More' }).click();
     await expect(dialog.getByRole('link', { name: /^Minerals .*Gas / })).toBeVisible();

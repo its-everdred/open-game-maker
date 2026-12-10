@@ -146,6 +146,9 @@ const serve = (port: number, routes: Record<string, [string | Buffer, string, Re
     server.listen(port, () => resolve(server));
   });
 
+/* How long one game may take to reach the app's context and finish its short sound. */
+const SETTLE_MS = 30_000;
+
 export type MirrorResult = { name: string; pass: boolean; result: Record<string, unknown> };
 export type Engine = [string, BrowserType, string[]];
 export const ENGINES: Engine[] = [
@@ -180,11 +183,30 @@ export async function checkAudioMirror(engines: Engine[]): Promise<MirrorResult[
           const page = await browser.newPage();
           await page.goto(`${appUrl}/#${game}`);
           await page.click('#tap');
+          /* Wait for the outcome, not a fixed time: a loaded CI runner took longer than the old 5 s + 800 ms (#2002).
+           * A mirror that never plays still fails, at the deadline, with the same result fields. */
+          const deadline = Date.now() + SETTLE_MS;
           await page
-            .waitForFunction(() => (window as unknown as { __started: boolean }).__started, null, { timeout: 5_000 })
+            .waitForFunction(
+              () => {
+                const w = window as unknown as { __started: boolean; __peak: number };
+                return w.__started && w.__peak > 0.1;
+              },
+              null,
+              { timeout: SETTLE_MS },
+            )
             .catch(() => undefined);
-          await page.waitForTimeout(800);
           const frame = page.frames().find((candidate) => candidate.url().startsWith(gameUrl))!;
+          await frame
+            .waitForFunction(
+              (sdk) => {
+                const w = window as unknown as { __ended?: boolean; __status?: () => string };
+                return sdk ? w.__status?.() === 'on' : w.__ended === true;
+              },
+              game === 'sdk',
+              { timeout: Math.max(1, deadline - Date.now()) },
+            )
+            .catch(() => undefined);
           const result = {
             appState: await page.evaluate(
               () => (window as unknown as { __appContext: AudioContext }).__appContext.state,

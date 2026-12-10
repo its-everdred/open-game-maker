@@ -1,22 +1,68 @@
-import { render, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { clearViewAs } from '../../lib/api/view-as';
 import { SettingsAccount } from './SettingsAccount';
 
-vi.mock('../../lib/api/session', () => ({
-  useSession: () => ({ data: { user: { name: 'Kim', email: 'kim@example.test' } } }),
+const account = vi.hoisted(() => ({
+  current: { capability: 'creator', platformRole: 'none', name: 'Kim' } as Record<string, string>,
 }));
-const account = vi.hoisted(() => ({ name: 'Kim' }));
-vi.mock('../../lib/api/capability', () => ({
-  useCapability: () => ({ data: { capability: 'creator', name: account.name } }),
-}));
-vi.mock('../../features/account/NameForm', () => ({ NameForm: () => <div>Name form</div> }));
 
-it('shows the signed-in account and its real capability', () => {
-  const view = render(<SettingsAccount />);
-  expect(screen.getByText('Kim')).toBeVisible();
-  expect(screen.getByText('Game maker · kim@example.test')).toBeVisible();
-  expect(screen.getByText('Name form')).toBeVisible();
-  account.name = 'Alex';
-  view.rerender(<SettingsAccount />);
-  expect(screen.getByText('Alex')).toBeVisible();
+vi.mock('../../lib/api/session', () => ({
+  useSession: () => ({ data: { user: { id: 'kim', name: 'Kim', email: 'kim@example.test' } } }),
+}));
+vi.mock('../../lib/api/capability', () => ({
+  useCapability: () => ({ data: account.current }),
+  useRealAccount: () => ({ data: account.current }),
+}));
+
+afterEach(() => {
+  cleanup();
+  clearViewAs();
+  vi.unstubAllGlobals();
+});
+
+function renderAccount() {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SettingsAccount />
+    </QueryClientProvider>,
+  );
+}
+
+// Save used to sit beside a full-width field and overflow the card, so it only appears for an actual change.
+it('offers Save only once the name has changed, and sends the new name', async () => {
+  const fetch = vi.fn().mockResolvedValue(Response.json({ name: 'Alex' }));
+  vi.stubGlobal('fetch', fetch);
+  renderAccount();
+  expect(screen.getByText('kim@example.test')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Save name' })).toBeNull();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Alex' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
+  await waitFor(() => expect(fetch).toHaveBeenCalled());
+  expect(JSON.parse(String(fetch.mock.calls[0]![1].body))).toEqual({ name: 'Alex' });
+});
+
+// The Account artboard: Role, then "View the app as" offering only the roles at or below the real one.
+it('lets an admin view the app as any lower role, starting on their own', () => {
+  account.current = { capability: 'creator', platformRole: 'admin', name: 'Kim' };
+  renderAccount();
+  const role = screen.getByRole('region', { name: 'Role' });
+  expect(role).toHaveTextContent('PlayerGame makerAdmin');
+  const viewAs = screen.getByRole('group', { name: 'View as' });
+  expect(screen.getByRole('button', { name: 'Admin' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Player' }));
+  expect(screen.getByRole('button', { name: 'Player' })).toHaveAttribute('aria-pressed', 'true');
+  expect(viewAs.querySelectorAll('button')).toHaveLength(3);
+});
+
+it('offers a game maker Player and Game maker, and a player no lens at all', () => {
+  account.current = { capability: 'creator', platformRole: 'none', name: 'Kim' };
+  renderAccount();
+  expect(screen.getByRole('group', { name: 'View as' }).querySelectorAll('button')).toHaveLength(2);
+  cleanup();
+  account.current = { capability: 'player', platformRole: 'none', name: 'Kim' };
+  renderAccount();
+  expect(screen.getByRole('region', { name: 'Role' })).toHaveTextContent('Player');
+  expect(screen.queryByRole('group', { name: 'View as' })).toBeNull();
 });

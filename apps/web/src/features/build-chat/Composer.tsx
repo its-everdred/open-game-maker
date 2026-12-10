@@ -15,7 +15,7 @@ import type { VoiceTarget } from '@ogm/contracts';
 import { Icon } from '../../components/Icon';
 import { ApiError } from '../../lib/api/client';
 import { beginLiveVoice } from '../voice-preferences/live';
-import { useVoicePreferences } from '../voice-preferences/useVoicePreferences';
+import { ReadAloudToggle } from '../voice-preferences/ReadAloudToggle';
 import {
   addPastedText,
   addAttachments,
@@ -73,7 +73,6 @@ export function Composer({
   onPosted?: (message: StreamedChatMessage) => void;
   onFailed?: (messageId: string) => void;
 }) {
-  const { talkLive } = useVoicePreferences();
   const releaseLiveRef = useRef<(() => void) | undefined>(undefined);
   const targetKey = voiceTarget ? voiceTargetKey(voiceTarget) : undefined;
   const dictation = useMemo<DictationPort | undefined>(
@@ -198,16 +197,8 @@ export function Composer({
     }
   };
 
-  useEffect(() => {
-    if (!talkLive) {
-      voiceClientRef.current?.end();
-      releaseLiveRef.current?.();
-      releaseLiveRef.current = undefined;
-    }
-  }, [talkLive]);
-
   const startVoice = async () => {
-    if (!talkLive || !voice.available || !voiceTarget || voiceStartingRef.current) return;
+    if (!voice.available || !voiceTarget || voiceStartingRef.current) return;
     voiceStartingRef.current = true;
     setVoiceStarting(true);
     setNotice('Voice chat uses ElevenLabs conversational-AI credits.');
@@ -357,7 +348,8 @@ export function Composer({
             <Icon name="mic" />
           </button>
         ) : null}
-        {voice.available && talkLive ? (
+        <ReadAloudToggle />
+        {voice.available ? (
           <button
             className="build-chat-voice-button tap-secondary"
             type="button"

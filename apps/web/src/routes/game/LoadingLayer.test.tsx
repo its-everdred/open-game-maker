@@ -47,6 +47,24 @@ describe('LoadingLayer', () => {
       `${art('landscape')}?loadingPreview=1`,
     );
   });
+  it('covers the screen edge to edge when the logo is separate and both orientations have art', () => {
+    // Kevin 2026-12-09 (open-games #1608): a phone whose shape differs from the art showed it squished between blurred bars.
+    const both = { portrait: art('portrait'), landscape: art('landscape') };
+    const separate = render(<LoadingLayer game={{ ...game, logoUrl: '/logo.png', loadingUrls: both }} />);
+    expect(separate.container.querySelector('.game-loading-layer')).toHaveClass('is-cover');
+    expect(separate.container.querySelector('.game-loading-art-fill')).toBeNull();
+    cleanup();
+    // A title painted into the art must stay whole, and landscape-only art would lose most of itself on a phone.
+    for (const shown of [
+      { ...game, logoInArt: true, loadingUrls: both },
+      { ...game, logoUrl: '/logo.png', loadingUrls: { landscape: art('landscape') } },
+    ]) {
+      const view = render(<LoadingLayer game={shown} />);
+      expect(view.container.querySelector('.game-loading-layer')).not.toHaveClass('is-cover');
+      expect(view.container.querySelector('.game-loading-art-fill')).not.toBeNull();
+      cleanup();
+    }
+  });
   it('holds a neutral screen until metadata and cold artwork are ready', () => {
     const view = render(<LoadingLayer game={game} metadataReady={false} />);
     expect(view.container.querySelector('.game-loading-layer')).toHaveClass('is-neutral');
