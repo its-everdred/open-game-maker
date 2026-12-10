@@ -48,6 +48,16 @@ it('leans the card toward the touch and lets it settle on release', () => {
   expect(tile).not.toHaveClass('is-tilting');
 });
 
+it('leans less under a desktop mouse than under a finger (Kevin: hover was too tilted)', () => {
+  const { tile } = renderTile();
+  fireEvent.pointerMove(tile, { pointerType: 'mouse', clientX: 200, clientY: 0 });
+  expect(tile.style.getPropertyValue('--tilt-x')).toBe('4.00deg');
+  expect(tile.style.getPropertyValue('--tilt-y')).toBe('4.00deg');
+  // The logo's parallax offset follows the pointer, not the tilt angle.
+  expect(tile.style.getPropertyValue('--tilt-px')).toBe('1.000');
+  expect(tile.style.getPropertyValue('--tilt-py')).toBe('-1.000');
+});
+
 it('stays still when Reduce Motion is on', () => {
   stubMotion(true);
   const { tile } = renderTile();
