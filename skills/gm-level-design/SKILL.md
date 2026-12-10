@@ -54,7 +54,8 @@ path: can you see where to go from every room entrance? Fix the layout before dr
 Follow [references/dressing.md](references/dressing.md): terrain through the set's autotiler, then decals, scatter,
 props, trees, overlays; natural clusters from noise plus spacing; wooded boundaries in bands; a dressed off-map; paths
 with lush edges; one story vignette per area. Assets come from packs first (`gm-assets`), variants by cloning
-(`gm-asset-variants`). Keep dressing off the critical path's collision: what looks walkable is walkable.
+(`gm-asset-variants`); weather, seasons and procedural layouts: search tools first (`gm assets search snow --kind tool
+--use all`, `procgen`). Keep dressing off the critical path's collision: what looks walkable is walkable.
 
 ## 4. Light for play
 

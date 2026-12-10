@@ -55,7 +55,8 @@ gm-core's one index ([Load when…](../gm-core/SKILL.md#load-when)); your labels
    `gm work pr-check --body <pr-body> --base origin/main --pr <number>`, the check CI runs first: it also needs the
    `Closes`/`Refs` ticket link and the overlap-review note's target named (in the core repo, use the command in AGENTS.md).
 3. **Raise decisions** on the first turn: the ticket's `open` inventory decisions, non-blocking (`gm-design-review`).
-4. **Assets first** (`gm-assets`): search the packs, render a lineup, pick from it. Missing? Fetch a free pack or clone
+4. **Assets first** (`gm-assets`): search the packs and tools (`gm assets search <words>` returns both), render a
+   lineup, pick from it, and name what the search found or that nothing fit. Missing? Fetch a free pack or clone
    a variant (`gm-asset-variants`). Building a model procedurally is the last resort, and you say so. For every
    environment apply [natural environments](https://github.com/its-everdred/open-game-maker/blob/main/preferences/natural-environments.json)
    and `gm-map-inspiration`.

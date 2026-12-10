@@ -218,6 +218,19 @@
     }
   },
   {
+    "id": "MIT",
+    "aliases": ["mit-license"],
+    "ceiling": {
+      "uses": ["in-game", "placeholder", "derive-layout", "style-reference", "vision-input"],
+      "audience": "public",
+      "redistribution": "free",
+      "attribution": "Keep the MIT copyright and permission notice"
+    },
+    "processing": "any",
+    "ref": "LICENSE",
+    "note": "MIT: use, copy, modify and redistribute, keeping the copyright and permission notice. Tool and code-library cards (#1617)."
+  },
+  {
     "id": "NOASSERTION",
     "aliases": ["unknown-itch-free"],
     "ceiling": {

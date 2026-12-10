@@ -50,6 +50,20 @@ function normalize(word: string): string {
   return lowered.length > 3 && lowered.endsWith('s') ? lowered.slice(0, -1) : lowered;
 }
 
+/** A tool card's searchable facts (#1617): `gm assets search snow` must reach a tool whose capability is weather.snow. */
+export function toolWords(card: AssetCard): string[] {
+  const tool = card.tool;
+  if (!tool) return [];
+  return [
+    ...tool.capabilities,
+    ...(tool.runtime ?? []),
+    ...(tool.styles ?? []),
+    ...(tool.packs ?? []),
+    tool.integration?.npm ?? '',
+    tool.note ?? '',
+  ].filter(Boolean);
+}
+
 function tokens(text: string | undefined): string[] {
   return (text ?? '')
     .replace(/([a-zA-Z])([0-9])/g, '$1 $2')
@@ -84,6 +98,7 @@ function fieldsOf(card: ResolvedCard): [number, string[]][] {
     ...(card.sprite?.animations ?? []).map((animation) => animation.name),
     ...(card.rig?.clips ?? []).flatMap((clip) => [clip.name, clip.canonical]),
     ...(card.anim?.clips ?? []).flatMap((clip) => [clip.name, clip.canonical]),
+    ...toolWords(card),
   ];
   return [
     [3, tokens(card.title)],
@@ -344,5 +359,6 @@ export function formatRow(card: ResolvedCard): string {
   const madeBy = card.generated ? '  [Made by Game Maker]' : '';
   const status =
     card.status === 'measured' && kindsOf(card).includes('audio') ? 'measured [low-confidence]' : card.status;
-  return `${[card.id, kind, status, card.resolved.style_family ?? '-', card.title].map(safe).join('  ')}${generation}${madeBy}`;
+  const tool = card.tool ? `  ${safe(card.tool.url)}` : '';
+  return `${[card.id, kind, status, card.resolved.style_family ?? '-', card.title].map(safe).join('  ')}${tool}${generation}${madeBy}`;
 }

@@ -839,7 +839,7 @@ gm assets search <words...> [--family <id>] [--set <id>] [--kind <kind/subkind>]
 ```
 
 Catalogue searches accept `--kind sprite`, `sheet`, `model`, `animation`, `map`, `tile`, `effect`, `music`, `sfx`,
-`voice`, `ui-kit`, or `font`. Searches use the same index and result order as the signed-in catalogue API; inside a game repo the lock's family and
+`voice`, `ui-kit`, `font`, or `tool`. Searches use the same index and result order as the signed-in catalogue API; inside a game repo the lock's family and
 sets filter those results. The default use remains `in-game`. A file-only entry represents an unclaimed pack file without an asset card and exposes its
 verified rights and preview in JSON. File-only entries need an asset card before `gm assets info`, `why`, or `use` can resolve
 them. Specialist card filters retain their existing restrictions.
@@ -861,6 +861,23 @@ Measured audio cards are searchable before model tagging and their text rows sho
 `--exclude-ai-generated` removes every card with that typed marker.
 
 `--allowed` restricts results to the current game's allowlist, before applying the result limit.
+
+## Catalogue a tool
+
+```text
+gm tools add <https-url> --capability <a.b> [--capability …] --runtime <runtime> [--style <family>] [--pack <id>]
+             [--subkind library|shader|generator|editor|ui-kit|technique] [--title <text>] [--description <text>]
+             [--note <text>] [--demo <url>] [--npm <name>] [--call <text>] [--license <spdx>]
+             [--confirmed-by <name>] [--preview <image>] [--offline] [--no-index]
+```
+
+Writes a `tool` card (code library, shader set, generator, editor or technique) into the `ogm-tools` collection under
+`packs/ogm-tools/`, so `gm assets search` returns it beside pack assets: `gm assets search snow` reaches a tool whose
+capability is `weather.snow`, and text rows end with the tool's URL. For a GitHub URL it reads the stars, last push,
+SPDX licence and README (the README snapshot is the card's source file); `--offline` skips that. Rights follow the
+pack rules: the licence row's ceiling counts only with `--confirmed-by`; an unconfirmed licence keeps the strict
+default (found with `--use all`), and no licence quarantines the card. `--preview` copies an image to
+`tools/<slug>/` in the library. The command then rebuilds the index like `gm packs index` unless `--no-index`.
 
 ## Choose allowed assets
 
