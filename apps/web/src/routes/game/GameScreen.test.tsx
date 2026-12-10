@@ -1407,51 +1407,55 @@ describe('GameScreen', () => {
     expect(await screen.findByText(/Last autosave/)).toBeVisible();
   });
 
-  it('keeps a player who hosts a room in play while the room is in its editing phase', async () => {
-    /* open-games #1528 (2026-12-10): a room starts in its editing phase; following it wrote `?mode=edit`, a creator
-       page, so the router sent every player who hosted or joined a room to the games list. */
-    session.capability = 'player';
-    editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Blobs', ownerId: 'other', visibility: 'listed' });
-    window.__ogmHost = {
-      version: 1,
-      route: () => '/g/game',
-      navigate: vi.fn(),
-      register: vi.fn(),
-      get: vi.fn(),
-      snapshot: () => ({ route: '/g/game', registered: [] }),
-    };
-    searchHistory.length = 0;
-    renderGame('/g/game?test');
-    type FakeRoom = { fake: { emit(message: unknown): void } };
-    const room = await waitFor(() => {
-      const current = (window.__ogmHost as OgmHost & { room?: FakeRoom }).room;
-      expect(current).toBeDefined();
-      return current!;
-    });
+  it.each(['player', 'creator'] as const)(
+    'keeps a %s who cannot edit the game in play while their room is in its editing phase',
+    async (capability) => {
+      /* open-games #1528 (2026-12-10): a room starts in its editing phase; following it wrote `?mode=edit`, a creator
+       page, so the router sent every player who hosted or joined a room to the games list, and a creator hosting a
+       game it cannot edit swapped `mode=edit` and `mode=play` with the access effect thousands of times. */
+      session.capability = capability;
+      editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Blobs', ownerId: 'other', visibility: 'listed' });
+      window.__ogmHost = {
+        version: 1,
+        route: () => '/g/game',
+        navigate: vi.fn(),
+        register: vi.fn(),
+        get: vi.fn(),
+        snapshot: () => ({ route: '/g/game', registered: [] }),
+      };
+      searchHistory.length = 0;
+      renderGame('/g/game?test');
+      type FakeRoom = { fake: { emit(message: unknown): void } };
+      const room = await waitFor(() => {
+        const current = (window.__ogmHost as OgmHost & { room?: FakeRoom }).room;
+        expect(current).toBeDefined();
+        return current!;
+      });
 
-    room.fake.emit({
-      t: 'welcome',
-      you: { userId: session.userId, playerIndex: 0, sessionId: 'player-session' },
-      state: {
-        protocol: 1,
-        pin: { gameId: 'game', branchId: 'main', buildId: 'build' },
-        ownerId: session.userId,
-        editorSessionId: 'player-session',
-        phase: 'editing',
-        phaseAt: 1_000,
-        playRev: 0,
-        lastRev: 0,
-        maxPlayers: 4,
-        members: {},
-        presence: { selection: [], privateMode: false },
-      },
-    });
+      room.fake.emit({
+        t: 'welcome',
+        you: { userId: session.userId, playerIndex: 0, sessionId: 'player-session' },
+        state: {
+          protocol: 1,
+          pin: { gameId: 'game', branchId: 'main', buildId: 'build' },
+          ownerId: session.userId,
+          editorSessionId: 'player-session',
+          phase: 'editing',
+          phaseAt: 1_000,
+          playRev: 0,
+          lastRev: 0,
+          maxPlayers: 4,
+          members: {},
+          presence: { selection: [], privateMode: false },
+        },
+      });
 
-    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    /* The app router sends a player on `?mode=edit` to the games list, so the URL must never carry it. */
-    expect(searchHistory.filter((search) => search.includes('mode=edit'))).toEqual([]);
-  });
+      await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      /* The app router sends a player on `?mode=edit` to the games list, so the URL must never carry it. */
+      expect(searchHistory.filter((search) => search.includes('mode=edit'))).toEqual([]);
+    },
+  );
 
   it('opens declared developer panels and dispatches actions in edit mode', async () => {
     host.mountGameFrame.mockImplementationOnce(() => host.controller);
