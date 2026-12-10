@@ -354,6 +354,23 @@ describe('ScopeChat offers', () => {
     supported.mockRestore();
   });
 
+  it('renders New Game while the session has no user yet', () => {
+    mocks.session.mockReturnValue({ data: {} });
+    mocks.scopeSession.mockReturnValue({
+      sessionId: undefined,
+      jobId: undefined,
+      scope: undefined,
+      turns: [],
+      status: 'connecting',
+      error: '',
+      send: vi.fn(),
+      addMessage: vi.fn(),
+    });
+
+    const { container } = renderChat('new-draft');
+    expect(container.querySelector('.talk-chat aiur-composer')).not.toBeNull();
+  });
+
   // A failure must never take the conversation away (Kevin 2026-12-09: "The builder lost the conversation").
   it('keeps the conversation on screen beside the error and its retry', () => {
     const tryAgain = vi.fn();
