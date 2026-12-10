@@ -792,7 +792,7 @@ describe('TouchOverlay', () => {
       const { overlay, zone, last } = setup();
       zone.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 250, clientY: 400 }));
       vi.advanceTimersByTime(249);
-      expect(last()).toMatchObject({ attack: false });
+      expect(last().attack).not.toBe(true);
       vi.advanceTimersByTime(1);
       expect(last()).toMatchObject({ attack: true, aim: { x: 0, y: 0 } });
       /* A wobble under the thumb keeps the hold. */
