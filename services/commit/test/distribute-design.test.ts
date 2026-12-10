@@ -145,6 +145,31 @@ describe('distributeDesign', () => {
     ]);
   });
 
+  it('leaves a design file whose content did not change, whatever order the artifact gives its keys', async () => {
+    const level = { schemaVersion: 1, globals: { solo: { version: 'solo-v1', modes: { endless: 0 } } }, entities: {} };
+    const { request } = fakeRequest((call) => {
+      if (call.route.endsWith('/git/commits/{commit_sha}')) return { tree: { sha: 'tree' } };
+      if (call.route.endsWith('/git/trees/{tree_sha}'))
+        return {
+          truncated: false,
+          tree: [{ path: 'games/castle/design/level.json', type: 'blob', mode: '100644', sha: 'level' }],
+        };
+      if (call.route.endsWith('/git/blobs/{file_sha}'))
+        return { encoding: 'base64', content: Buffer.from(JSON.stringify(level)).toString('base64') };
+      throw new Error(call.route);
+    });
+    const reordered = {
+      schemaVersion: 1,
+      entities: {},
+      globals: { solo: { modes: { endless: 0 }, version: 'solo-v1' } },
+    };
+    expect(await distributeDesign(request, repository, 'base', reordered)).toEqual([]);
+    const edited = { ...reordered, globals: { solo: { modes: { endless: 1 }, version: 'solo-v1' } } };
+    expect((await distributeDesign(request, repository, 'base', edited)).map(({ path }) => path)).toEqual([
+      'games/castle/design/level.json',
+    ]);
+  });
+
   it('refuses a designDir it cannot read rather than folding into the wrong folder', async () => {
     const { request } = nestedDesignTree('designDir: resolve(root, "design/game"),');
     await expect(
@@ -246,6 +271,9 @@ it('rebuilds a published design with edited scenery', async () => {
   try {
     mkdirSync(join(root, 'design'));
     writeFileSync(join(root, 'assets.lock.json'), JSON.stringify(lock));
+    /* level.json did not change, so the fold leaves it out of the commit; the repository still has it. */
+    expect(files.map(({ path }) => path)).toEqual(['games/castle/scenery.json']);
+    writeFileSync(join(root, 'design/level.json'), JSON.stringify(original));
     for (const file of files) writeFileSync(join(root, file.path.slice('games/castle/'.length)), file.content);
     const manifest = JSON.parse(
       readFileSync(join(process.cwd(), '../../packages/contracts/fixtures/game.v1.json'), 'utf8'),

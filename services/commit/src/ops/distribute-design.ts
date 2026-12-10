@@ -9,6 +9,16 @@ const VITE_CONFIG = /^vite\.config\.[cm]?[jt]s$/u;
 /* The form every game's vite config passes to gmBuildArtifacts: `designDir: fileURLToPath(new URL('./design/', …))`. */
 const DESIGN_DIR = /designDir:\s*fileURLToPath\(\s*new URL\(\s*['"]\.\/([A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)\/?['"]/gu;
 
+/* Key order is not content: the built artifact orders keys its own way, and rewriting an unchanged file churned all
+ * 676 lines of Blobs' level.json into a fold commit that reviewers read as an older copy (58c7f00a, og#1641). */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    item && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : item,
+  );
+}
+
 async function readBlob(request: GitHubRequest, repository: GameRepository, entry: FolderEntry, what: string) {
   if (entry.type !== 'blob' || entry.mode !== '100644') throw new Error(`invalid ${what}: ${entry.path}`);
   const blob = await request<{ content: string; encoding: string }>('GET /repos/{owner}/{repo}/git/blobs/{file_sha}', {
@@ -55,7 +65,7 @@ export async function distributeDesign(
     entries.map(async (entry) => {
       const doc = StrictDesignDocSchema.parse(JSON.parse(await readBlob(request, repository, entry, 'design file')));
       if (doc.schemaVersion !== effective.schemaVersion) throw new Error(`design schema mismatch: ${entry.path}`);
-      return { path: entry.path, doc };
+      return { path: entry.path, doc, before: canonical(doc) };
     }),
   );
   const pending: DesignDoc = structuredClone(effective);
@@ -108,6 +118,7 @@ export async function distributeDesign(
     destination = {
       path: `${dir}design.json`,
       doc: { schemaVersion: effective.schemaVersion, globals: {}, entities: {} },
+      before: '',
     };
     documents.push(destination);
   }
@@ -117,9 +128,11 @@ export async function distributeDesign(
   }
   return [
     ...extraFiles,
-    ...documents.map(({ path, doc }) => ({
-      path: gameSourcePath(repository.path, path),
-      content: `${JSON.stringify(doc, null, 2)}\n`,
-    })),
+    ...documents
+      .filter(({ doc, before }) => canonical(doc) !== before)
+      .map(({ path, doc }) => ({
+        path: gameSourcePath(repository.path, path),
+        content: `${JSON.stringify(doc, null, 2)}\n`,
+      })),
   ];
 }
