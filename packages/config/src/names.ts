@@ -313,6 +313,12 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     doc: 'maximum gm publish build duration in milliseconds (default 1800000)',
   },
   {
+    name: 'OGM_PUBLISH_SATURATED_LOAD_PCT',
+    unit: 'gm',
+    kind: 'int',
+    doc: 'gm publish: 1-min load as % of cores at which game test timeouts are the host (default 200)',
+  },
+  {
     name: 'OGM_API_INTERNAL_URL',
     unit: 'shared',
     kind: 'url',

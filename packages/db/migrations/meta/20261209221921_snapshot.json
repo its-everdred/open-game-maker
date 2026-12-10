@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "c81ab73f-8a3e-4dfc-972a-ea3d7245eb4b",
-  "prevId": "280cb931-a959-43cb-9780-49a05d0ba993",
+  "id": "82d8a2de-28d6-477c-b1c0-6cbe82264852",
+  "prevId": "31663b44-f063-497c-9475-cf5019970e9a",
   "tables": {
     "app_meta": {
       "name": "app_meta",
@@ -691,6 +691,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "family_id": {
+          "name": "family_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "kind": {
           "name": "kind",
           "type": "text",
@@ -712,11 +719,18 @@
           "notNull": true,
           "autoincrement": false
         },
+        "capability": {
+          "name": "capability",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "game_id": {
           "name": "game_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "room_id": {
@@ -775,9 +789,9 @@
           "columns": ["token_hash"],
           "isUnique": true
         },
-        "invitations_email_index": {
-          "name": "invitations_email_index",
-          "columns": ["email"],
+        "invitations_family_email_index": {
+          "name": "invitations_family_email_index",
+          "columns": ["family_id", "email"],
           "isUnique": false
         },
         "invitations_inviter_created_index": {
@@ -787,6 +801,15 @@
         }
       },
       "foreignKeys": {
+        "invitations_family_id_families_id_fk": {
+          "name": "invitations_family_id_families_id_fk",
+          "tableFrom": "invitations",
+          "tableTo": "families",
+          "columnsFrom": ["family_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
         "invitations_game_id_games_id_fk": {
           "name": "invitations_game_id_games_id_fk",
           "tableFrom": "invitations",
@@ -802,11 +825,15 @@
       "checkConstraints": {
         "invitations_kind_check": {
           "name": "invitations_kind_check",
-          "value": "\"invitations\".\"kind\" IN ('play', 'room')"
+          "value": "\"invitations\".\"kind\" IN ('member', 'play', 'room')"
+        },
+        "invitations_capability_check": {
+          "name": "invitations_capability_check",
+          "value": "\"invitations\".\"capability\" IS NULL OR \"invitations\".\"capability\" IN ('creator', 'player')"
         },
         "invitations_target_check": {
           "name": "invitations_target_check",
-          "value": "(\"invitations\".\"kind\" = 'play' AND \"invitations\".\"room_id\" IS NULL) OR (\"invitations\".\"kind\" = 'room' AND \"invitations\".\"room_id\" IS NOT NULL)"
+          "value": "(\"invitations\".\"kind\" = 'member' AND \"invitations\".\"capability\" IS NOT NULL AND \"invitations\".\"game_id\" IS NULL AND \"invitations\".\"room_id\" IS NULL) OR (\"invitations\".\"kind\" = 'play' AND \"invitations\".\"capability\" IS NULL AND \"invitations\".\"game_id\" IS NOT NULL AND \"invitations\".\"room_id\" IS NULL) OR (\"invitations\".\"kind\" = 'room' AND \"invitations\".\"capability\" IS NULL AND \"invitations\".\"game_id\" IS NOT NULL AND \"invitations\".\"room_id\" IS NOT NULL)"
         }
       }
     },
@@ -2783,10 +2810,17 @@
     "allowances": {
       "name": "allowances",
       "columns": {
+        "family_id": {
+          "name": "family_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "user_id": {
           "name": "user_id",
           "type": "text",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
@@ -2799,8 +2833,23 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
+      "foreignKeys": {
+        "allowances_family_id_families_id_fk": {
+          "name": "allowances_family_id_families_id_fk",
+          "tableFrom": "allowances",
+          "tableTo": "families",
+          "columnsFrom": ["family_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "allowances_family_id_user_id_pk": {
+          "columns": ["family_id", "user_id"],
+          "name": "allowances_family_id_user_id_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {
         "allowances_daily": {
@@ -2816,6 +2865,13 @@
           "name": "id",
           "type": "text",
           "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "text",
+          "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
@@ -2877,14 +2933,14 @@
         }
       },
       "indexes": {
-        "budget_ledger_day": {
-          "name": "budget_ledger_day",
-          "columns": ["day_key"],
+        "budget_ledger_family_day": {
+          "name": "budget_ledger_family_day",
+          "columns": ["family_id", "day_key"],
           "isUnique": false
         },
         "budget_ledger_user_day": {
           "name": "budget_ledger_user_day",
-          "columns": ["user_id", "day_key"],
+          "columns": ["family_id", "user_id", "day_key"],
           "isUnique": false
         },
         "budget_ledger_job": {
@@ -2894,6 +2950,15 @@
         }
       },
       "foreignKeys": {
+        "budget_ledger_family_id_families_id_fk": {
+          "name": "budget_ledger_family_id_families_id_fk",
+          "tableFrom": "budget_ledger",
+          "tableTo": "families",
+          "columnsFrom": ["family_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
         "budget_ledger_job_id_jobs_id_fk": {
           "name": "budget_ledger_job_id_jobs_id_fk",
           "tableFrom": "budget_ledger",
@@ -2917,11 +2982,11 @@
         }
       }
     },
-    "budget_settings": {
-      "name": "budget_settings",
+    "family_budget_settings": {
+      "name": "family_budget_settings",
       "columns": {
-        "id": {
-          "name": "id",
+        "family_id": {
+          "name": "family_id",
           "type": "text",
           "primaryKey": true,
           "notNull": true,
@@ -2978,21 +3043,27 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {},
+      "foreignKeys": {
+        "family_budget_settings_family_id_families_id_fk": {
+          "name": "family_budget_settings_family_id_families_id_fk",
+          "tableFrom": "family_budget_settings",
+          "tableTo": "families",
+          "columnsFrom": ["family_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {
-        "budget_settings_singleton": {
-          "name": "budget_settings_singleton",
-          "value": "\"budget_settings\".\"id\" = 'instance'"
+        "family_budget_settings_values": {
+          "name": "family_budget_settings_values",
+          "value": "\"family_budget_settings\".\"micro_usd_per_unit\" > 0 AND (\"family_budget_settings\".\"platform_cap_micro_usd\" IS NULL OR \"family_budget_settings\".\"platform_cap_micro_usd\" >= 0)"
         },
-        "budget_settings_values": {
-          "name": "budget_settings_values",
-          "value": "\"budget_settings\".\"micro_usd_per_unit\" > 0 AND (\"budget_settings\".\"platform_cap_micro_usd\" IS NULL OR \"budget_settings\".\"platform_cap_micro_usd\" >= 0)"
-        },
-        "budget_settings_slots": {
-          "name": "budget_settings_slots",
-          "value": "\"budget_settings\".\"slots_new_game\" >= 0 AND \"budget_settings\".\"slots_edit\" >= 0 AND \"budget_settings\".\"hard_cap_multiplier\" > 0"
+        "family_budget_settings_slots": {
+          "name": "family_budget_settings_slots",
+          "value": "\"family_budget_settings\".\"slots_new_game\" >= 0 AND \"family_budget_settings\".\"slots_edit\" >= 0 AND \"family_budget_settings\".\"hard_cap_multiplier\" > 0"
         }
       }
     },
@@ -6818,6 +6889,69 @@
         }
       }
     },
+    "energy_reminders": {
+      "name": "energy_reminders",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "due_at": {
+          "name": "due_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "request": {
+          "name": "request",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "energy_reminders_due": {
+          "name": "energy_reminders_due",
+          "columns": ["due_at"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "energy_reminders_user_id_due_at_pk": {
+          "columns": ["user_id", "due_at"],
+          "name": "energy_reminders_user_id_due_at_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "energy_samples": {
       "name": "energy_samples",
       "columns": {
@@ -7843,6 +7977,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "family_id": {
+          "name": "family_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "user_id": {
           "name": "user_id",
           "type": "text",
@@ -7875,11 +8016,21 @@
       "indexes": {
         "draft_budget_owner": {
           "name": "draft_budget_owner",
-          "columns": ["user_id"],
+          "columns": ["family_id", "user_id"],
           "isUnique": false
         }
       },
-      "foreignKeys": {},
+      "foreignKeys": {
+        "draft_budget_family_id_families_id_fk": {
+          "name": "draft_budget_family_id_families_id_fk",
+          "tableFrom": "draft_budget",
+          "tableTo": "families",
+          "columnsFrom": ["family_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {

@@ -8,6 +8,8 @@ import { queryClient } from '../../app/query';
 import { AIUR_CONVERSATION_TAG } from '../aiur/embed';
 import { BuildChatDock } from './BuildChatDock';
 import { useDock } from './dock';
+import { agentsStartText } from '../energy/LimitReached';
+import { readSavedRequest, saveRefusedRequest } from '../energy/saved-request';
 import { buildChatJob } from './test-fixtures';
 
 const jobState = vi.hoisted(() => ({ jobs: [] as unknown[] }));
@@ -41,6 +43,7 @@ vi.mock('./stream', async (importOriginal) => {
 
 beforeEach(() => {
   useDock.getState().reset();
+  localStorage.clear();
   api.mockReset();
   jobState.jobs = [];
   chatListeners.clear();
@@ -221,28 +224,22 @@ describe('BuildChatDock', () => {
     expect(api).toHaveBeenCalledWith('/budget/status');
   });
 
-  it('explains an Energy block by its window and keeps it, not the member allowance, while waiting on an admin', async () => {
+  // Kevin's approved LimitReached artboard (#2255): at zero Minerals the creator sees when agents return, that hand
+  // edits stay free, their request kept, and Remind me / Edit by hand; never a dead end or a lost message.
+  it('shows the Limit reached sheet at zero Minerals, keeps the request and sets a reminder for the reset', async () => {
     const refused = Object.assign(new Error('refused'), {
       status: 402,
       body: {
         error: 'energy_limit_reached',
         window: 'week',
+        reason: 'weekly_user',
         remainingMicroUsd: 0,
         resetsAt: '2026-11-09T08:00:00.000Z',
         offers: ['ask_admin'],
       },
     });
     api.mockImplementation(async (path: string) => {
-      if (path === '/budget/status') {
-        return {
-          remainingMicroUsd: 5_000_000,
-          remainingPercent: 100,
-          unitLabel: 'coins',
-          resetsAt: '2026-11-03T07:00:00.000Z',
-          freeSlots: { new_game: 0, edit: 0 },
-          queued: [],
-        };
-      }
+      if (path === '/energy/reminders') return undefined;
       throw refused;
     });
     renderDock();
@@ -250,15 +247,47 @@ describe('BuildChatDock', () => {
     act(() => useDock.getState().startEdit({ gameId: 'g_1', branchId: 'main', title: 'Goblin Cellar' }));
     await send('Make the door glow');
 
-    expect(await screen.findByText(/This build exceeds the overall build budget this week\./)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Queue for the reset' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Ask an admin' }));
-    const status = await screen.findByRole('region', { name: 'Allowance status' });
-    expect(status).toHaveTextContent('This build exceeds the overall build budget this week.');
-    expect(status).toHaveTextContent(new Date('2026-11-09T08:00:00.000Z').toLocaleString());
-    expect(status).not.toHaveTextContent(/remain/);
-    // The admin may raise the limit at any time; admission re-checks on retry.
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    const sheet = await screen.findByRole('dialog', { name: 'Out of Minerals' });
+    expect(sheet).toHaveTextContent(
+      `Agents start again ${agentsStartText('2026-11-09T08:00:00.000Z')}.Playing and editing by hand stay free.`,
+    );
+    expect(sheet).toHaveTextContent('“Make the door glow” is saved');
+    expect(screen.queryByRole('button', { name: 'Ask an admin' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit by hand' })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remind me' }));
+    expect(await screen.findByRole('button', { name: 'Reminder set' })).toBeDisabled();
+    expect(api).toHaveBeenCalledWith('/energy/reminders', {
+      method: 'POST',
+      json: { at: '2026-11-09T08:00:00.000Z', request: 'Make the door glow', url: '/g/g_1?mode=edit' },
+    });
+    expect(readSavedRequest('edit-g_1-main')).toEqual({
+      text: 'Make the door glow',
+      resetsAt: '2026-11-09T08:00:00.000Z',
+    });
+  });
+
+  it('shows the sheet again before the reset, and puts the saved request back in the composer after it', async () => {
+    saveRefusedRequest('edit-g_1-main', { text: 'Make the door glow', resetsAt: '2999-01-01T00:00:00.000Z' });
+    const first = renderDock();
+    act(() => useDock.getState().startEdit({ gameId: 'g_1', branchId: 'main', title: 'Goblin Cellar' }));
+    expect(await screen.findByRole('dialog', { name: 'Out of Minerals' })).toHaveTextContent(
+      '“Make the door glow” is saved',
+    );
+    first.unmount();
+    useDock.getState().reset();
+
+    saveRefusedRequest('edit-g_1-main', { text: 'Make the door glow', resetsAt: '2000-01-01T00:00:00.000Z' });
+    renderDock();
+    act(() => useDock.getState().startEdit({ gameId: 'g_1', branchId: 'main', title: 'Goblin Cellar' }));
+    await waitFor(() =>
+      expect((document.querySelector('aiur-composer') as ComposerElement | null)?.value).toBe('Make the door glow'),
+    );
+    expect(screen.queryByRole('dialog', { name: 'Out of Minerals' })).not.toBeInTheDocument();
+
+    api.mockResolvedValueOnce({ jobId: 'j_new', state: 'queued' }).mockResolvedValue({});
+    await send('Make the door glow');
+    await waitFor(() => expect(readSavedRequest('edit-g_1-main')).toBeUndefined());
   });
 
   it('queues the refused message for the allowance reset', async () => {

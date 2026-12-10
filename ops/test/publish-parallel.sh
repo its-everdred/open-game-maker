@@ -74,15 +74,18 @@ printf '%s\n' "$OG_PUBLISH_HEAVY_SCOPE:$1" > "$SCOPE_RESULT"
 exit 7
 STUB
 chmod +x "$tmp/bin/systemd-run" "$tmp/scope-wrapper"
-export PATH="$tmp/bin:$PATH" SCOPE_SCRIPT="$patch_dir/og-publish-scope.sh" SCOPE_ARGS="$tmp/scope-args" SCOPE_RESULT="$tmp/scope-result"
+export HS_ATTENTION="$tmp/attention" PATH="$tmp/bin:$PATH" SCOPE_SCRIPT="$patch_dir/og-publish-scope.sh" SCOPE_ARGS="$tmp/scope-args" SCOPE_RESULT="$tmp/scope-result"
 rc=0
 "$tmp/scope-wrapper" alpha > "$tmp/scope-output" || rc=$?
 [[ $rc == 7 && $(cat "$SCOPE_RESULT") == 1:alpha ]]
 grep -qx "exit=7 og-publish alpha" "$tmp/scope-output"
+# og#1641: a publish that died before its own exit line is never dropped silently.
+grep -q "og-publish alpha killed before it finished (rc 7)" "$tmp/attention"
 grep -qx -- '--slice=ogm-heavy.slice' "$SCOPE_ARGS"
 rc=0
 SCOPE_CHILD_MARKER=1 "$tmp/scope-wrapper" alpha > "$tmp/scope-output" || rc=$?
 [[ $rc == 7 && $(grep -c "^exit=7 og-publish alpha$" "$tmp/scope-output") == 1 ]]
+[[ $(grep -c "killed before it finished" "$tmp/attention") == 1 ]]   # the child wrote its own exit line: no second alert
 rm -f "$SCOPE_RESULT"
 rc=0
 SCOPE_FAIL=1 "$tmp/scope-wrapper" alpha > "$tmp/scope-output" || rc=$?

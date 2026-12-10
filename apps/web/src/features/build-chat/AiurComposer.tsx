@@ -76,6 +76,7 @@ export function AiurComposer({
   const admissionInFlight = useRef(false);
   const lastAdmittedJob = useRef<string | undefined>(undefined);
   const lastVoiceSession = useRef<string | undefined>(undefined);
+  const initialDraftApplied = useRef(false);
   const callbacks = useRef({
     postText,
     startJob,
@@ -135,6 +136,9 @@ export function AiurComposer({
     if (!element) return;
     if (draftRef) draftRef.current = element;
     if (draftOnly) element.value = initialDraft;
+    // A saved request (Limit reached, #2255) fills the box once; later re-runs keep whatever the creator typed.
+    else if (initialDraft && !initialDraftApplied.current) element.value = initialDraft;
+    initialDraftApplied.current = true;
     const style = document.createElement('style');
     style.textContent =
       reading === 'inline'

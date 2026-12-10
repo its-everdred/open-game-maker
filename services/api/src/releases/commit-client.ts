@@ -11,26 +11,45 @@ export class CommitUnavailable extends Error {
   }
 }
 
+/*
+ * The commit service answers 502 when a GitHub call inside an operation fails; GitHub's own 5xx are usually gone a few
+ * seconds later (og#1641: a Blobs publish that passed every check failed on one `git/blobs` 500). Ask again on a 5xx
+ * the service sent back, never on a lost response, and never for create_game, which may have taken effect.
+ */
+const RETRY_STATUSES = new Set([502, 503, 504]);
+
 export class HttpCommitClient implements CommitClient {
   constructor(
     private readonly baseUrl: string,
     private readonly token: string,
     private readonly fetcher: typeof fetch = fetch,
+    private readonly retryDelaysMs: readonly number[] = [2_000, 5_000],
   ) {}
 
   async execute(operation: CommitOp): Promise<CommitResult> {
-    try {
-      const response = await this.fetcher(new URL('/internal/commit', this.baseUrl), {
-        method: 'POST',
-        headers: { authorization: `Bearer ${this.token}`, 'content-type': 'application/json' },
-        body: JSON.stringify(operation),
-        signal: AbortSignal.timeout(30_000),
-      });
+    const delays = operation.kind === 'create_game' ? [] : this.retryDelaysMs;
+    for (let attempt = 0; ; attempt++) {
+      let response: Response;
+      try {
+        response = await this.fetcher(new URL('/internal/commit', this.baseUrl), {
+          method: 'POST',
+          headers: { authorization: `Bearer ${this.token}`, 'content-type': 'application/json' },
+          body: JSON.stringify(operation),
+          signal: AbortSignal.timeout(30_000),
+        });
+      } catch (error) {
+        throw new CommitUnavailable((error as Error).message);
+      }
+      if (RETRY_STATUSES.has(response.status) && attempt < delays.length) {
+        await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+        continue;
+      }
       if (!response.ok) throw new CommitUnavailable(`commit service returned ${response.status}`);
-      return CommitResult.parse(await response.json());
-    } catch (error) {
-      if (error instanceof CommitUnavailable) throw error;
-      throw new CommitUnavailable((error as Error).message);
+      try {
+        return CommitResult.parse(await response.json());
+      } catch (error) {
+        throw new CommitUnavailable((error as Error).message);
+      }
     }
   }
 }

@@ -481,22 +481,29 @@
     {
       "idx": 68,
       "version": "6",
-      "when": 1796859433389,
-      "tag": "20261209233713_budget_settings",
+      "when": 1796854761693,
+      "tag": "20261209221921_energy_reminders",
       "breakpoints": true
     },
     {
       "idx": 69,
       "version": "6",
-      "when": 1796859446536,
-      "tag": "20261209233726_budget_per_account",
+      "when": 1796866562377,
+      "tag": "20261210013602_budget_settings",
       "breakpoints": true
     },
     {
       "idx": 70,
       "version": "6",
-      "when": 1796862065856,
-      "tag": "20261210002105_play_room_invitations",
+      "when": 1796866581544,
+      "tag": "20261210013621_budget_per_account",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "6",
+      "when": 1796867244224,
+      "tag": "20261210014724_play_room_invitations",
       "breakpoints": true
     }
   ]

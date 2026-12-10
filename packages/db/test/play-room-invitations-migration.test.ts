@@ -14,7 +14,7 @@ afterEach(() => {
 // Member invitations go with families (core#2272); every play and room invitation, and the play grants that point at
 // them, must survive the table rebuild.
 it('drops member invitations and keeps play and room invitations with their grants', () => {
-  const migration = '20261210002105_play_room_invitations.sql';
+  const migration = '20261210014724_play_room_invitations.sql';
   dir = mkdtempSync(join(tmpdir(), 'ogm-invitations-migration-'));
   for (const file of readdirSync(MIGRATIONS_DIR).filter((file) => file.endsWith('.sql') && file < migration)) {
     copyFileSync(join(MIGRATIONS_DIR, file), join(dir, file));
