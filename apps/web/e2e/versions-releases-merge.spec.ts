@@ -78,7 +78,9 @@ test('plays the live and kept releases, older ones are history only', async ({ p
   await expect(page.getByRole('button', { name: 'Play 1.9.0' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Roll back to 1.9.0' })).toHaveCount(0);
   if (testInfo.project.name === 'phone') await expectTarget(page.getByRole('button', { name: 'Play 2.0.0' }), 44);
-  await page.screenshot({ path: testInfo.outputPath('releases-kept.png'), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('releases-live.png') });
+  await page.getByRole('article', { name: '1.9.0 release' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('releases-history.png') });
 
   await page.getByRole('button', { name: 'Play 2.0.0' }).click();
   await expect(page).toHaveURL(/\/g\/game\?build=build_old$/);
