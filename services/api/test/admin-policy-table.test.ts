@@ -20,6 +20,7 @@ function allowTester(deps: Awaited<ReturnType<typeof seededApp>>['deps']) {
   deps.db
     .insert(schema.allowedUsers)
     .values({ email: X.player.email, role: 'player', addedBy: X.owner.userId, addedAt: '2026-01-01T00:00:00.000Z' })
+    .onConflictDoNothing()
     .run();
 }
 
@@ -55,7 +56,7 @@ const ROUTES: Row[] = [
   { method: 'GET', path: '/settings', expect: ok(200) },
   { method: 'PATCH', path: '/settings', body: { unitLabel: 'stars' }, expect: ok(200) },
   { method: 'GET', path: '/allowances', expect: ok(200) },
-  { method: 'PUT', path: `/allowances/${X.player.userId}`, body: { dailyMicroUsd: 1_000 }, expect: ok(200, 404) },
+  { method: 'PUT', path: `/allowances/${X.player.userId}`, body: { dailyMicroUsd: 1_000 }, expect: ok(200) },
   { method: 'GET', path: '/budget', expect: ok(200) },
   { method: 'GET', path: '/games?includeDelisted=1', expect: ok(200) },
   {
@@ -174,6 +175,9 @@ describe('admin policy table', () => {
       const text = await response.text();
       if (path === '/games?includeDelisted=1' || /\/(delist|relist|flag-abuse)$/.test(path))
         expect(text).toContain(X.game);
+      // Budgets and the allow list are instance-wide (core#2272): every admin sees every account.
+      else if (/^\/(allowances|budget|users)$/.test(path) || path === `/allowances/${X.player.userId}`)
+        expect(text).toContain(X.player.userId);
       else for (const id of X_IDS) expect(text).not.toContain(id);
     }
   });
