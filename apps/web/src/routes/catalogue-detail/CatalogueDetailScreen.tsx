@@ -19,6 +19,7 @@ import {
   type Asset,
 } from '../catalogue/api';
 import { gameRigSource } from './game-rig';
+import { FlagForGame } from './FlagForGame';
 
 const audioKinds = new Set(['music', 'sfx', 'voice']);
 const emptyFilters = { q: '', kind: '', style: '', pack: '', license: '', rights: '' };
@@ -39,6 +40,7 @@ export function CatalogueDetailScreen({
   const navigate = useNavigate();
   const location = useLocation();
   const [compareAsset, setCompareAsset] = useState<string>();
+  const [flagging, setFlagging] = useState<string>();
   const comparing = compareAsset === assetId;
   const [audioChoice, setAudioChoice] = useState<{
     assetId: string;
@@ -245,6 +247,7 @@ export function CatalogueDetailScreen({
       }
       subtitle={kind === 'map' || comparing || audioKinds.has(kind) ? undefined : item.pack.title}
       overlay={kind === 'map'}
+      onFlag={() => setFlagging(assetId)}
       onBack={
         onBack ??
         (() =>
@@ -255,6 +258,13 @@ export function CatalogueDetailScreen({
       }
     >
       {player}
+      {flagging === assetId && (
+        <FlagForGame
+          asset={{ id: item.id, title: item.title, pack: item.pack.title }}
+          image={previewUrl(item)}
+          onClose={() => setFlagging(undefined)}
+        />
+      )}
     </CatalogueDetail>
   );
 }

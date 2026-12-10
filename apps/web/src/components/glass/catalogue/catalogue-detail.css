@@ -67,3 +67,19 @@
     margin-inline: auto;
   }
 }
+/* The detail artboards (CatAnim, CatFlag) own the screen: Back and the flag sit where the studio logo and menu orb
+   would, and the orb blocked the flag on phones. */
+.app-chrome:has(.ogm-catalogue-detail) {
+  padding: 0;
+}
+.app-chrome:has(.ogm-catalogue-detail) main {
+  width: 100%;
+}
+.app-chrome:has(.ogm-catalogue-detail) .studio-logo,
+.app-chrome:has(.ogm-catalogue-detail) .studio-menu-control {
+  display: none;
+}
+/* CatFlag: the header keeps Back and the title while the sheet is open; the flag orb gives way to the sheet. */
+.ogm-catalogue-detail:has(.ogm-asset-flag) .ogm-catalogue-detail-header > :last-child {
+  visibility: hidden;
+}
