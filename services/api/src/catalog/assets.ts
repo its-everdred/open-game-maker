@@ -43,9 +43,13 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
       const kinds = c.req.queries('kind') ?? [];
       if (kinds.some((kind) => !CATALOG_KINDS.includes(kind as CatalogKind)))
         return c.json({ error: 'invalid_kind' }, 400);
-      const [packs, styles, types] = (['pack', 'style', 'type'] as const).map((key) => c.req.queries(key) ?? []);
-      if ([kinds, packs, styles, types].some((values) => values.length > 50))
+      const [packs, styles, types, genres] = (['pack', 'style', 'type', 'genre'] as const).map(
+        (key) => c.req.queries(key) ?? [],
+      );
+      if ([kinds, packs, styles, types, genres].some((values) => values.length > 50))
         return c.json({ error: 'invalid_filter' }, 400);
+      if (genres.some((genre) => !/^[a-z0-9][a-z0-9-]{0,39}$/.test(genre)))
+        return c.json({ error: 'invalid_genre' }, 400);
       const limitText = c.req.query('limit') ?? '10';
       const limit = Number(limitText);
       if (!/^\d+$/.test(limitText) || !Number.isInteger(limit) || limit < 1 || limit > 100)
@@ -69,6 +73,7 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
         packs: packs.length ? packs : undefined,
         styles: styles.length ? styles : undefined,
         types: types.length ? types : undefined,
+        genres: genres.length ? genres : undefined,
         license: c.req.query('license'),
         rightsFilter: rights as CatalogRightsFilter | undefined,
         use: use === 'all' ? undefined : (use ?? 'in-game'),

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router';
 
@@ -146,7 +146,7 @@ describe('NewGameScreen', () => {
       screen.getByRole('button', { name: 'Back' }),
     );
     expect(container.querySelector('.new-game-head > h1')).toHaveTextContent('Genre');
-    expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 9');
+    expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 10');
     expect(screen.queryByText(/Create your game|Game setup|Choose a template/)).toBeNull();
   });
 
@@ -257,6 +257,8 @@ describe('NewGameScreen', () => {
     await waitFor(() => expect(button('Skip')).toBeEnabled());
     fireEvent.click(button('Skip'));
     expect(await screen.findByRole('heading', { name: 'Fonts' })).toBeVisible();
+    fireEvent.click(button('Skip'));
+    expect(await screen.findByRole('heading', { name: 'Sound' })).toBeVisible();
     fireEvent.click(button('Skip'));
     expect(await screen.findByRole('heading', { name: 'Talk it through' })).toBeVisible();
   });
@@ -460,56 +462,112 @@ describe('NewGameScreen', () => {
     });
   });
 
-  it('plays an audio style sample and carries the pick into the next step', async () => {
+  it('lists owned songs by artist, plays one and records a like as a wanted asset (#1693)', async () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+    const song = (id: string, title: string, seconds: number) => ({
+      id,
+      title,
+      kind: 'music',
+      pack: { id: 'sidetrax-42', title: 'Serenity', vendor: 'sidetrax' },
+      license: 'sidetrax-royalty-free',
+      rights: { uses: ['in-game'], attribution: null },
+      aiGenerated: false,
+      usedIn: [],
+      genres: ['ambient'],
+      previews: { clip: `/api/catalog/assets/${id}/media/clip` },
+      durationSeconds: seconds,
+    });
+    const requests: string[] = [];
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((input: RequestInfo | URL) => {
         const path = String(input);
-        if (path.endsWith('/api/catalog/audio-styles')) {
+        requests.push(path);
+        if (path.endsWith('/api/catalog/packs'))
           return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                families: [
-                  {
-                    id: 'chiptune',
-                    label: 'Chiptune',
-                    styles: [
-                      {
-                        id: 'chiptune-playful',
-                        label: 'Chiptune · Playful',
-                        style: 'chiptune',
-                        mood: 'playful',
-                        sampleUrl: '/api/catalog/audio-styles/chiptune-playful/sample',
-                      },
-                    ],
-                  },
-                ],
-              }),
-              { status: 200, headers: { 'content-type': 'application/json' } },
-            ),
+            Response.json({
+              packs: [
+                { id: 'sidetrax-42', title: 'Serenity', vendor: 'sidetrax' },
+                { id: 'kenney-loops', title: 'Music Loops', vendor: 'kenney' },
+              ],
+            }),
           );
-        }
-        return Promise.resolve(
-          new Response(JSON.stringify(catalog), { status: 200, headers: { 'content-type': 'application/json' } }),
-        );
+        if (path.includes('/api/catalog/assets?') && path.includes('pack=sidetrax-42'))
+          return Promise.resolve(
+            Response.json({
+              assets: [song('t1:b', 'Wilder', 111), song('t1:a', 'Streamer', 392)],
+              facets: {},
+              nextCursor: null,
+            }),
+          );
+        if (path.includes('/api/catalog/assets?'))
+          return Promise.resolve(
+            Response.json({
+              assets: [],
+              facets: { pack: { 'sidetrax-42': 2, 'kenney-loops': 5 }, genre: { ambient: 2, chiptune: 5 } },
+              nextCursor: null,
+            }),
+          );
+        return Promise.resolve(Response.json(catalogResponse));
       }),
     );
     renderScreen('/new?step=sound');
 
-    // A single-mood family opens straight into its sample; play then select the direction.
-    fireEvent.click(await screen.findByRole('button', { name: 'Chiptune' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Play Chiptune · Playful' }));
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Select Chiptune · Playful' }));
+    expect(await screen.findByRole('heading', { name: 'Sound' })).toBeVisible();
+    expect(document.querySelector('.new-dots')).toHaveAttribute('aria-label', 'Step 9 of 10');
+    // Artists are the packs' vendors, A–Z; each pack shows how many of its songs match.
+    const artists = (await screen.findAllByRole('heading', { level: 2 }, { timeout: 10_000 })).map(
+      (node) => node.textContent,
+    );
+    expect(artists).toEqual(['Kenney', 'Sidetrax']);
+    expect(requests.some((path) => path.includes('kind=music') && path.includes('use=in-game'))).toBe(true);
+    expect(requests.some((path) => path.includes('use=all'))).toBe(false);
 
+    fireEvent.click(screen.getByRole('button', { name: /Serenity/ }));
+    const rows = await screen.findAllByRole('button', { name: /^Play / }, { timeout: 10_000 });
+    expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual(['Play Streamer', 'Play Wilder']);
+    expect(screen.getByText('6:32')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Play Wilder' }));
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Pause Wilder' })).toHaveAttribute('aria-pressed', 'true');
+
+    expect(button('Skip')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Like Wilder' }));
+    expect(screen.getByRole('button', { name: 'Like Wilder' })).toHaveAttribute('aria-pressed', 'true');
+    // A like is a choice the creator made here, so the step moves on with Next rather than Skip.
     fireEvent.click(button('Next'));
-    expect(await screen.findByRole('heading', { name: 'World' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Talk it through' })).toBeVisible();
   });
 
-  it('skips the sound step when no audio style has a montage', async () => {
+  it('narrows the Sound list by genre from the sort and filter sheet (#1693)', async () => {
+    const requests: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        const path = String(input);
+        requests.push(path);
+        if (path.endsWith('/api/catalog/packs'))
+          return Promise.resolve(
+            Response.json({ packs: [{ id: 'kenney-loops', title: 'Music Loops', vendor: 'kenney' }] }),
+          );
+        if (path.includes('/api/catalog/assets?'))
+          return Promise.resolve(
+            Response.json({
+              assets: [],
+              facets: { pack: { 'kenney-loops': 5 }, genre: { ambient: 2, chiptune: 5 } },
+              nextCursor: null,
+            }),
+          );
+        return Promise.resolve(Response.json(catalogResponse));
+      }),
+    );
     renderScreen('/new?step=sound');
-    expect(await screen.findByRole('heading', { name: 'World' }, { timeout: 10_000 })).toBeVisible();
+    fireEvent.click(await screen.findByRole('button', { name: 'Genre: Genre' }, { timeout: 10_000 }));
+    const sheet = await screen.findByRole('dialog', { name: 'Sort and filter' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Chiptune' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Apply' }));
+    expect(await screen.findByRole('button', { name: 'Genre: Chiptune' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(requests.some((path) => path.includes('genre=chiptune'))).toBe(true));
   });
 });

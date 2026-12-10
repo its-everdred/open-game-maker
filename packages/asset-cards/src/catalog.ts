@@ -60,6 +60,8 @@ export type CatalogAsset = {
   /** The card's narrower type (character, prop, building; ui, loop for audio), when it has one. */
   type?: string;
   tags: string[];
+  /** Music genres from the card's `describe.genre` (audio cards only). */
+  genres?: string[];
   previews: CatalogMedia;
   usedIn: UsedInEntry[];
   clips: { name: string; duration_s: number; loop?: boolean; thumb?: string; canonical?: string }[];
@@ -372,6 +374,7 @@ export function toCatalogAsset(
         ...(card.tool?.capabilities ?? []),
       ]),
     ],
+    ...(card.kind === 'audio' && card.describe?.genre?.length ? { genres: [...new Set(card.describe.genre)] } : {}),
     previews,
     usedIn: [],
     ...(card.font ? { font: card.font } : {}),
@@ -445,6 +448,8 @@ export type CatalogQuery = {
   packs?: string[];
   styles?: string[];
   types?: string[];
+  /** Any-of music genres (`describe.genre`). */
+  genres?: string[];
   license?: string;
   rightsFilter?: CatalogRightsFilter;
   use?: string;
@@ -624,6 +629,7 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
   const packs = anyOf(query.pack, query.packs);
   const styles = anyOf(query.style, query.styles);
   const types = query.types?.length ? query.types : undefined;
+  const genres = query.genres?.length ? query.genres : undefined;
   const tagged = query.tag === undefined ? undefined : packsTagged(query.tag);
   const matches = (asset: CatalogAsset, tokensVerified = false) => {
     if (excludedIds.has(asset.id)) return false;
@@ -637,6 +643,7 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
     if (packs && !packs.includes(asset.pack.id)) return false;
     if (styles && !styles.includes(asset.style ?? NO_STYLE)) return false;
     if (types && (asset.cardType === 'collection' || !types.includes(asset.type as string))) return false;
+    if (genres && !asset.genres?.some((genre) => genres.includes(genre))) return false;
     if (query.license && asset.license !== query.license) return false;
     if (!matchesCatalogRights(asset, query.rightsFilter)) return false;
     if (query.use && !asset.rights.uses.some((use) => use === query.use)) return false;
@@ -701,6 +708,7 @@ export function searchCatalogPage(
     pack: Object.create(null) as Record<string, number>,
     style: Object.create(null) as Record<string, number>,
     type: Object.create(null) as Record<string, number>,
+    genre: Object.create(null) as Record<string, number>,
     license: Object.create(null) as Record<string, number>,
     use: Object.create(null) as Record<string, number>,
     tag: Object.create(null) as Record<string, number>,
@@ -717,6 +725,7 @@ export function searchCatalogPage(
     add('pack', asset.pack.id);
     add('style', asset.style ?? NO_STYLE);
     if (asset.type) add('type', asset.type);
+    for (const genre of asset.genres ?? []) add('genre', genre);
     add('license', asset.license);
     add('aiGenerated', String(asset.aiGenerated));
     for (const use of asset.rights.uses) add('use', use);
@@ -740,6 +749,7 @@ export function searchCatalogPage(
     (!kinds || kinds.includes('sprite')) &&
     (!packs || packs.includes(pack.id)) &&
     !query.types?.length &&
+    !query.genres?.length &&
     (query.tag === undefined || (tagsOfPack(pack.id) as string[]).includes(query.tag))
   ) {
     const packInfo = { id: pack.id, vendor: pack.vendor, title: pack.title, storeUrl: pack.storeUrl };

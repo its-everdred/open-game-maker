@@ -168,6 +168,8 @@ for (const viewport of [
         await tap('Skip');
         await expect(page.getByRole('heading', { name: 'Fonts' })).toBeVisible();
         await tap('Skip');
+        await expect(page.getByRole('heading', { name: 'Sound' })).toBeVisible();
+        await tap('Skip');
         const message = page.getByRole('textbox', { name: 'Message the builder' });
         await expect(message).toBeVisible({ timeout: 90_000 });
         await message.fill(scopeMessage);

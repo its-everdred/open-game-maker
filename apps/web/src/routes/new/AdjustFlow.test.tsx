@@ -18,6 +18,7 @@ vi.mock('./adjust-save', () => ({
   emptyAdjustSaveState: () => ({ added: new Set(), removed: new Set() }),
 }));
 vi.mock('./FontsStep', () => ({ FontsStep: () => <div>Fonts</div> }));
+vi.mock('./SoundStep', () => ({ SoundStep: () => <div>Sound</div> }));
 vi.mock('./AdjustAssetGrid', () => ({
   AdjustAssetGrid: ({ onPreview }: { onPreview(asset: { id: string }): void }) => (
     <button onClick={() => onPreview({ id: 'hero' })}>Preview hero</button>
@@ -31,7 +32,6 @@ vi.mock('../catalogue-detail/CatalogueDetailScreen', () => ({
 vi.mock('../../features/scope-chat/admit', () => ({ admissionRefusal: () => undefined, admitNewGame: calls.admit }));
 vi.mock('./catalog', () => ({
   useCatalog: () => ({ data: [] }),
-  useAudioStyles: () => ({ data: [], isLoading: false }),
   styleChoices: () => [
     {
       id: 'set',
@@ -77,6 +77,8 @@ it('carries Adjust choices to the allowlist before admitting the game', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+  // Adjust's wants are not sound picks: with nothing liked on Sound, it still offers Skip.
   fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
   fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
   await waitFor(() => expect(calls.save).toHaveBeenCalled());
