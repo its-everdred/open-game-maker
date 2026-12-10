@@ -56,6 +56,7 @@ import { createReadyReviewNotifier, startReadyReviewNotifier } from './review-ro
 import { createFirstPlayableNotifier } from './builds/first-playable-notifications.js';
 import { reviewClientForGame } from './review-rounds/daemon.js';
 import { getNotifyRuntime } from './notify/routes.js';
+import { queueEnergyReminders } from './energy/reminders.js';
 import { createExecutorNotifier } from './executor-thread/notify.js';
 import { createReviewIssues } from './review-rounds/issues.js';
 import { createWaitTickets } from './decision-waits/tickets.js';
@@ -400,6 +401,18 @@ const firstPlayableNotifications = startReadyReviewNotifier(
   Math.max(30_000, env.OGM_COMMAND_POLL_MS),
   log,
 );
+// Remind me on the Limit reached sheet (#2255).
+const energyReminderTimer = setInterval(() => {
+  try {
+    for (const notification of queueEnergyReminders(db, sqlite, new Date()))
+      void getNotifyRuntime(deps)
+        .deliverStored(notification)
+        .catch((error: unknown) => log({ event: 'energy_reminder_delivery_error', error: (error as Error).name }));
+  } catch (error) {
+    log({ event: 'energy_reminder_error', error: (error as Error).name });
+  }
+}, 60_000);
+energyReminderTimer.unref();
 const executorNotify = createExecutorNotifier(deps, {
   deliver: (notification) => getNotifyRuntime(deps).deliverStored(notification),
 });
@@ -442,6 +455,7 @@ process.once('SIGTERM', () => {
   const appCheckQueueDone = stopAppCheckQueue();
   decisionWaits.stop();
   clearInterval(reviewDeliveryTimer);
+  clearInterval(energyReminderTimer);
   reviewNotifications.stop();
   firstPlayableNotifications.stop();
   stopBriefingPush();
