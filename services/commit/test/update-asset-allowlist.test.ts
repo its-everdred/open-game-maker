@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { serializeAssetAllowlist } from '@ogm/contracts';
+import { EMPTY_ASSET_SCOPE, serializeAssetAllowlist } from '@ogm/contracts';
 
 import { updateAssetAllowlist } from '../src/ops/update-asset-allowlist.js';
 import type { OperationContext } from '../src/ops/context.js';
@@ -68,6 +68,44 @@ describe('update asset allowlist', () => {
     });
     const tree = request.mock.calls.find(([route]) => route.includes('/git/trees'))?.[1].tree as { path: string }[];
     expect(tree.map(({ path }) => path)).toEqual(['docs/sample/assets.pack-rules.json']);
+  });
+  it('writes only the game asset scope and returns it when asked', async () => {
+    const stored = { ...EMPTY_ASSET_SCOPE, include: { ...EMPTY_ASSET_SCOPE.include, artists: ['kaykit'] } };
+    const request = vi.fn(async (route: string, args: Record<string, unknown> = {}) => {
+      if (route.includes('/git/ref/')) return { data: { object: { sha: 'base' } } };
+      if (route.includes('/contents/')) {
+        if (args.path !== 'docs/sample/assets.scope.json') throw new GitHubRequestError('missing', 404);
+        return { data: { encoding: 'base64', content: Buffer.from(JSON.stringify(stored)).toString('base64') } };
+      }
+      if (route.includes('/git/commits/{commit_sha}')) return { data: { tree: { sha: 'tree' } } };
+      if (route.includes('/git/trees')) return { data: { sha: 'tree2' } };
+      if (route.endsWith('/git/commits')) return { data: { sha: 'commit' } };
+      if (route.includes('/git/refs/')) return { data: {} };
+      throw new Error(`unexpected ${route}`);
+    });
+    const context = {
+      repos: { resolve: async () => ({ owner: 'owner', name: 'repo', visibility: 'private', path: 'games/sample' }) },
+      app: { forOwner: async () => ({ request }), identity: async () => ({ name: 'bot', email: 'bot@example.test' }) },
+      gate: { evaluate: async () => ({ allowed: true, reasons: [] }) },
+    } as unknown as OperationContext;
+    const op = { kind: 'update_asset_allowlist' as const, gameId: 'game', additions: [], removals: [] };
+    expect(await updateAssetAllowlist({ ...op, includeScope: true }, context)).toMatchObject({ scope: stored });
+    const scope = {
+      ...EMPTY_ASSET_SCOPE,
+      include: { ...EMPTY_ASSET_SCOPE.include, artists: ['kenney'] },
+      exclude: { ...EMPTY_ASSET_SCOPE.exclude, packs: ['kenney-tiny-dungeon'] },
+    };
+    expect(await updateAssetAllowlist({ ...op, scope, includeScope: true }, context)).toMatchObject({
+      ok: true,
+      sha: 'commit',
+      scope,
+    });
+    const tree = request.mock.calls.find(([route]) => route.includes('/git/trees'))?.[1].tree as {
+      path: string;
+      content: string;
+    }[];
+    expect(tree.map(({ path }) => path)).toEqual(['docs/sample/assets.scope.json']);
+    expect(JSON.parse(tree[0]!.content)).toEqual(scope);
   });
   it('does not write a tree when the boundary gate denies the change', async () => {
     const request = vi.fn(async (route: string) => {

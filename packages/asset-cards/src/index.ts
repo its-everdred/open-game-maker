@@ -17,6 +17,7 @@ export {
   buildCatalog,
   searchCatalog,
   searchCatalogPage,
+  scopeTags,
   toCatalogAsset,
   type CatalogAsset,
   type CatalogIndex,

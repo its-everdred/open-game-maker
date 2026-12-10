@@ -2,6 +2,11 @@
 export function isGameAllowlistPath(path: string, gamePath: string): boolean {
   const match = /^games\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/u.exec(gamePath);
   return (
-    match !== null && [`docs/${match[1]}/assets.allow.json`, `docs/${match[1]}/assets.pack-rules.json`].includes(path)
+    match !== null &&
+    [
+      `docs/${match[1]}/assets.allow.json`,
+      `docs/${match[1]}/assets.pack-rules.json`,
+      `docs/${match[1]}/assets.scope.json`,
+    ].includes(path)
   );
 }
