@@ -65,12 +65,22 @@ function screensAt(root: string, rev: string, path: string): Record<string, unkn
 /**
  * Merge gate scope: the screens with an approved design source (`source` in review/decisions.json) that the change
  * from `base` to HEAD touches. A screen is touched when its decisions entry, target or design export changes, or a
- * changed game file names the screen as a path segment or file stem (`ui/versus-play/`, `versus-play.ts`).
+ * changed game file names the screen as a path segment or file stem (`ui/versus-play/`, `versus-play.ts`). A deleted file
+ * touches a screen only when it is the screen's source, target or export.
  */
 export function touchedDesignScreens(root: string, base: string): { game: string; screen: string }[] {
-  const changed = execFileSync('git', ['diff', '--name-only', base, 'HEAD'], { cwd: root, encoding: 'utf8' })
-    .split('\n')
-    .filter(Boolean);
+  const diff = (filter: string) =>
+    execFileSync('git', ['diff', '--name-only', `--diff-filter=${filter}`, base, 'HEAD'], {
+      cwd: root,
+      encoding: 'utf8',
+    })
+      .split('\n')
+      .filter(Boolean);
+  /* #2350: deleting review media under `review/149/select/` says nothing about the select screen; only a deleted
+     source, target or export file does. */
+  const kept = diff('d'),
+    deleted = new Set(diff('D')),
+    changed = [...kept, ...deleted];
   const games = [...new Set(changed.map((path) => /^games\/([^/]+)\//.exec(path)?.[1]).filter(Boolean))] as string[];
   const touched: { game: string; screen: string }[] = [];
   for (const slug of games.sort()) {
@@ -95,8 +105,8 @@ export function touchedDesignScreens(root: string, base: string): { game: string
             path === source ||
             path === target ||
             (exportDir !== '.' && path.startsWith(`${exportDir}/`)) ||
-            path.split('/').slice(0, -1).includes(screen.name) ||
-            basename(path).split('.')[0] === screen.name,
+            (!deleted.has(prefix + path) &&
+              (path.split('/').slice(0, -1).includes(screen.name) || basename(path).split('.')[0] === screen.name)),
         );
       if (hit) touched.push({ game: slug, screen: screen.name });
     }
