@@ -13,7 +13,7 @@ import { defineComposer, type AiurComposer as ComposerElement, type ComposerErro
 import { attachmentType, isLargeTextPaste, uploadChatAttachment, type UploadAttachment } from './attachments';
 import type { Composer } from './Composer';
 import { codedError, describeComposerError, reportComposerError } from './composer-errors';
-import { connectDictation, probeVoice, voiceProbeFailure, type VoiceAvailability } from './voice';
+import { connectDictation, probeVoice, voiceProbeFailure, voiceReconnectToken, type VoiceAvailability } from './voice';
 import type { StreamedChatMessage } from './stream';
 import { beginLiveVoice } from '../voice-preferences/live';
 import { ReadAloudToggle } from '../voice-preferences/ReadAloudToggle';
@@ -92,6 +92,8 @@ export function AiurComposer({
   callbacks.current = { postText, startJob, onPosted, onOptimistic, onFailed, uploadAttachment, wasAdmissionReused };
   const [error, setError] = useState('');
   const [voiceLive, setVoiceLive] = useState(false);
+  /* A call that dropped and could not reconnect keeps its transcript on screen until the next call (#2285). */
+  const [voiceDropped, setVoiceDropped] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState<VoiceTranscript>({
     captions: { you: [], builder: [] },
     order: [],
@@ -418,6 +420,7 @@ export function AiurComposer({
                   url: available.url,
                   token: available.token,
                   target: voiceTarget,
+                  reconnectToken: () => voiceReconnectToken(voiceTarget),
                   onLevel: (level) => drawComposerWave(element, microphoneMuted.current ? 0 : level),
                   captureContext: preparedCapture.current,
                 });
@@ -425,6 +428,7 @@ export function AiurComposer({
                 window.clearTimeout(preparedTimer.current);
                 microphoneMuted.current = false;
                 setVoiceTranscript({ captions: { you: [], builder: [] }, order: [] });
+                setVoiceDropped(false);
                 let openingPending = initialText;
                 const restoreOpening = () => {
                   if (openingPending && element.isConnected) {
@@ -436,7 +440,8 @@ export function AiurComposer({
                 const releaseLive = beginLiveVoice();
                 releaseLiveRef.current = releaseLive;
                 voiceRef.current = voice;
-                voice.on('ended', () => {
+                voice.on('ended', (frame) => {
+                  setVoiceDropped(frame.reason === 'transport_lost');
                   releaseLive();
                   if (releaseLiveRef.current === releaseLive) releaseLiveRef.current = undefined;
                   restoreOpening();
@@ -611,7 +616,7 @@ export function AiurComposer({
   return (
     <>
       <div className="build-chat-composer-stack">
-        {voiceLive && (
+        {(voiceLive || voiceDropped) && (
           <section
             className="build-chat-messages build-chat-voice"
             aria-label="Live voice conversation"

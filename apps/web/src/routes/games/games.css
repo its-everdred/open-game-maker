@@ -194,9 +194,23 @@
     0 24px 64px -8px var(--shadow-color);
 }
 
+/* Ticket 2282: instead of a zoom, the logo floats toward the pointer over the still cover and eases back on release. */
+.game-tile .game-logo {
+  transition: translate 0.5s var(--games-ease);
+}
+
+.game-tile.is-tilting .game-logo {
+  translate: var(--logo-x) var(--logo-y);
+  transition: translate 0.12s ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .game-tile.is-tilting {
     transform: none;
+  }
+
+  .game-tile.is-tilting .game-logo {
+    translate: none;
   }
 }
 

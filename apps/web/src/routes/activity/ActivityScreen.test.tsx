@@ -65,9 +65,18 @@ vi.mock('../../features/worker-builds/usePastTickets', () => ({
   }),
 }));
 vi.mock('../../features/worker-builds/TicketConversation', () => ({
-  TicketConversation: ({ ticket }: { ticket: { gameId: string; ticket: string } }) => (
-    <div role="dialog">
-      {ticket.gameId}:{ticket.ticket}
+  TicketConversation: ({
+    ticket,
+    onClose,
+  }: {
+    ticket: { gameId?: string; source?: string; daemon?: string; ticket: string; title: string };
+    onClose(): void;
+  }) => (
+    <div role="dialog" aria-label={ticket.title}>
+      {ticket.gameId ?? `${ticket.source}${ticket.daemon ? `:${ticket.daemon}` : ''}`}:{ticket.ticket}
+      <button type="button" onClick={onClose}>
+        Close
+      </button>
     </div>
   ),
 }));
@@ -156,6 +165,43 @@ describe('Activity', () => {
     fireEvent.click(screen.getByRole('button', { name: /own ticket/i }));
     expect(screen.getByRole('dialog')).toHaveTextContent('own:12');
   }, 30_000);
+  // #2275: a review card links straight to a ticket's Conversation.
+  it.each([
+    ['/all/activity?ticket=own%2312', 'own:12', 'own ticket'],
+    ['/all/activity?ticket=own#12', 'own:12', 'own ticket'],
+    ['/all/activity?ticket=core%232275', 'core:2275', '#2275'],
+    ['/all/activity?ticket=core:pc%237', 'core:pc:7', '#7'],
+  ])('opens the Conversation a link names: %s', (url, identity, title) => {
+    state.capability = 'creator';
+    state.admin = false;
+    render(
+      <MemoryRouter initialEntries={[url]}>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('dialog', { name: title })).toHaveTextContent(identity);
+  });
+  it('closes a linked Conversation for good', () => {
+    state.capability = 'creator';
+    state.admin = false;
+    render(
+      <MemoryRouter initialEntries={['/all/activity?ticket=own%2312']}>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+  it('ignores a link to a game the creator cannot see', () => {
+    state.capability = 'creator';
+    state.admin = false;
+    render(
+      <MemoryRouter initialEntries={['/all/activity?ticket=other%2312']}>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
   it('shows the administrator the cross-game feed', () => {
     state.capability = 'creator';
     state.admin = true;

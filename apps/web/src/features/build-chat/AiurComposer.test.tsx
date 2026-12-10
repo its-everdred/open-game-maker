@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { AiurComposer as ComposerElement } from '@aiur/conversation';
 import { AiurComposer } from './AiurComposer';
@@ -501,6 +501,23 @@ it.each(['Enter', 'Space'])('starts dictation on idle microphone %s and mutes on
 
   activate();
   expect(fake.dictationMuted).toHaveBeenCalledWith(true);
+});
+
+// #2285: a call that drops and cannot reconnect keeps what was said on screen; a call the creator ends does not.
+it('keeps the voice transcript on screen when the call drops', async () => {
+  const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.voice).toBeDefined());
+  await composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: '' });
+  fake.listeners.get('voice:transcript')!({ type: 'transcript', kind: 'final', text: 'Make the sky purple' });
+  await waitFor(() => expect(container).toHaveTextContent('Make the sky purple'));
+
+  act(() => fake.listeners.get('voice:ended')!({ type: 'ended', reason: 'transport_lost' }));
+  expect(container.querySelector('[aria-label="Live voice conversation"]')).toHaveTextContent('Make the sky purple');
+
+  await composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: '' });
+  act(() => fake.listeners.get('voice:ended')!({ type: 'ended', reason: 'user_end' }));
+  await waitFor(() => expect(container.querySelector('[aria-label="Live voice conversation"]')).toBeNull());
 });
 
 it('restores unsent opening words when voice ends before text is available', async () => {

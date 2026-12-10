@@ -9,7 +9,7 @@ import {
   type ReactElement,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, matchPath, useLocation } from 'react-router';
+import { Link, matchPath, useLocation, useNavigate } from 'react-router';
 
 import {
   JOB_STAGE_WORDS,
@@ -144,6 +144,9 @@ export function StudioMenu() {
   // The deck belongs to the creator who opened it: another account signed in on this device never sees it.
   const [deck, setDeck] = useState<{ creatorId: string; command: CreatorCommand; gameScope?: string }>();
   const [questions, setQuestions] = useState<{ creatorId: string; session: QueuedSession }>();
+  // `/all?menu=reviews[&review=<card>]` (#2275) opens the Tasks list, and that card, for the creator signed in.
+  const [tasksLink, setTasksLink] = useState<{ creatorId: string; card?: string }>();
+  const navigate = useNavigate();
   const isShowcase = Boolean(matchPath('/g/showcase/:id', location.pathname));
   const game = isShowcase ? null : matchPath('/g/:gameId/*', location.pathname);
   const isGameView = Boolean(game || isShowcase);
@@ -354,6 +357,27 @@ export function StudioMenu() {
     }
     if (open) wasOpen.current = true;
   }, [hasStudioHeader, open, sheet, pausePanelVisible]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (!libraryMenu || params.get('menu') !== 'reviews' || !canCreate || !creatorId) return;
+    const card = params.get('review');
+    setTasksLink({ creatorId, ...(card ? { card } : {}) });
+    setOpen(true);
+    params.delete('menu');
+    params.delete('review');
+    const search = params.toString();
+    void navigate({ search: search ? `?${search}` : '', hash: location.hash }, { replace: true });
+  }, [canCreate, creatorId, libraryMenu, location.hash, location.search, navigate]);
+
+  const linkMenuOpen = useRef(false);
+  useEffect(() => {
+    if (open) linkMenuOpen.current = true;
+    else if (linkMenuOpen.current) {
+      linkMenuOpen.current = false;
+      setTasksLink(undefined);
+    }
+  }, [open]);
 
   useEffect(() => {
     if (deck && deck.creatorId !== creatorId) setDeck(undefined);
@@ -675,6 +699,12 @@ export function StudioMenu() {
     <NeedsYou
       key={reviewPrincipal ? `${reviewViewKey}:${gameId ?? 'all'}` : 'no-review'}
       creatorId={reviewPrincipal}
+      initialOpen={Boolean(tasksLink && tasksLink.creatorId === reviewPrincipal)}
+      initialCard={tasksLink && tasksLink.creatorId === reviewPrincipal ? tasksLink.card : undefined}
+      onOpenChange={(next) => {
+        if (!next) setTasksLink(undefined);
+      }}
+      onCardLinked={() => setTasksLink((link) => link && { creatorId: link.creatorId })}
       gameTitles={gameTitles}
       gameCovers={new Map((gamesForCovers.data ?? []).map((item) => [item.id, item.coverUrl]))}
       workers={workers}

@@ -98,6 +98,10 @@ export function NeedsYou({
   gameCovers = new Map(),
   creatorId,
   executor,
+  initialOpen = false,
+  initialCard,
+  onOpenChange,
+  onCardLinked,
 }: {
   workers: WorkerBuild[];
   reviews: readonly WorkerReview[];
@@ -116,8 +120,18 @@ export function NeedsYou({
   executor?: { last?: string; onOpen(): void };
   onDecision(command: CreatorCommand): void;
   onQuestions(session: QuestionSession): void;
+  /** A link opened the list (#2275): it starts open, and `initialCard` (a card key or its last part) opens once loaded. */
+  initialOpen?: boolean;
+  initialCard?: string;
+  onOpenChange?(open: boolean): void;
+  /** The linked card was opened, or is not in the list. */
+  onCardLinked?(): void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(initialOpen);
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    onOpenChange?.(next);
+  };
   const [selected, setSelected] = useState<ReviewCard>();
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now);
@@ -202,6 +216,49 @@ export function NeedsYou({
       );
     }
   };
+  const openCard = (card: ReviewCard, opener?: HTMLButtonElement) => {
+    const reviewCommand = 'command' in card ? card.command : undefined;
+    const direct =
+      reviewCommand && !('source' in reviewCommand)
+        ? directCommands.find(
+            (command) => command.game_id === reviewCommand.game_id && command.decision_id === reviewCommand.decision_id,
+          )
+        : undefined;
+    const eligible =
+      direct ??
+      (reviewCommand &&
+      !('source' in reviewCommand) &&
+      reviewCommand.text_only &&
+      !readOnlyReviewGames.includes(reviewCommand.game_id)
+        ? reviewCommand
+        : undefined);
+    const hasMedia = eligible?.options.some(
+      (option) => option.media || option.playable || option.audio || option.audioClips?.length,
+    );
+    if (eligible && !hasMedia) onDecision(eligible);
+    else {
+      selectedOpener.current = opener ?? null;
+      setSelected(card);
+    }
+  };
+  // A link followed while the list is already mounted opens it too.
+  useEffect(() => {
+    if (initialOpen) setOpenState(true);
+  }, [initialOpen]);
+  const cardLinked = useRef(false);
+  useEffect(() => {
+    cardLinked.current = false;
+  }, [initialCard]);
+  useEffect(() => {
+    if (!open || !initialCard || incomplete || cardLinked.current) return;
+    cardLinked.current = true;
+    const named = (key: string) => key === initialCard || key.endsWith(`:${initialCard}`);
+    const card = cards.find((item) => named(item.key));
+    const decision = card ? undefined : visibleDecisions.find((item) => named(`${item.game_id}:${item.decision_id}`));
+    onCardLinked?.();
+    if (card) openCard(card);
+    else if (decision) onDecision(decision);
+  });
   const inboxSwipe = (key: string, dismiss: () => void) => ({
     onTouchStart: (event: TouchEvent) => {
       const touch = event.touches[0];
@@ -400,33 +457,7 @@ export function NeedsYou({
                       disabled={busy}
                       aria-label={reviewCardLabel(card, now)}
                       data-selected={selected?.key === card.key || undefined}
-                      onClick={(event) => {
-                        const reviewCommand = 'command' in card ? card.command : undefined;
-                        const direct =
-                          reviewCommand && !('source' in reviewCommand)
-                            ? directCommands.find(
-                                (command) =>
-                                  command.game_id === reviewCommand.game_id &&
-                                  command.decision_id === reviewCommand.decision_id,
-                              )
-                            : undefined;
-                        const eligible =
-                          direct ??
-                          (reviewCommand &&
-                          !('source' in reviewCommand) &&
-                          reviewCommand.text_only &&
-                          !readOnlyReviewGames.includes(reviewCommand.game_id)
-                            ? reviewCommand
-                            : undefined);
-                        const hasMedia = eligible?.options.some(
-                          (option) => option.media || option.playable || option.audio || option.audioClips?.length,
-                        );
-                        if (eligible && !hasMedia) onDecision(eligible);
-                        else {
-                          selectedOpener.current = event.currentTarget;
-                          setSelected(card);
-                        }
-                      }}
+                      onClick={(event) => openCard(card, event.currentTarget)}
                     >
                       <ReviewThumbnail card={card} cover={gameCovers.get(id)} />
                       <span className="game-menu-rev-text">
