@@ -176,7 +176,10 @@ describe('admin policy table', () => {
       if (path === '/games?includeDelisted=1' || /\/(delist|relist|flag-abuse)$/.test(path))
         expect(text).toContain(X.game);
       // Budgets and the allow list are instance-wide (core#2272): every admin sees every account.
-      else if (/^\/(allowances|budget|users)$/.test(path) || path === `/allowances/${X.player.userId}`)
+      else if (
+        (method === 'GET' && /^\/(allowances|budget|users)$/.test(path)) ||
+        path === `/allowances/${X.player.userId}`
+      )
         expect(text).toContain(X.player.userId);
       else for (const id of X_IDS) expect(text).not.toContain(id);
     }
