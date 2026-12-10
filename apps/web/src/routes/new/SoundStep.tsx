@@ -127,7 +127,7 @@ export function SoundStep({
             aria-label={`Artist: ${artist ?? 'Artist'}`}
             onClick={() => setSheet(true)}
           >
-            {artist ?? 'Artist'}
+            <span className="new-sound-drop-label">{artist ?? 'Artist'}</span>
             <CatalogueIcon name="chevronDown" size={16} />
           </GlassButton>
           <GlassButton
@@ -137,7 +137,7 @@ export function SoundStep({
             aria-label={`Genre: ${genre ? genreLabel(genre) : 'Genre'}`}
             onClick={() => setSheet(true)}
           >
-            {genre ? genreLabel(genre) : 'Genre'}
+            <span className="new-sound-drop-label">{genre ? genreLabel(genre) : 'Genre'}</span>
             <CatalogueIcon name="chevronDown" size={16} />
           </GlassButton>
           <GlassButton
