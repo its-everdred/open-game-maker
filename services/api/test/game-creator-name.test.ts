@@ -16,13 +16,9 @@ it('uses the current owner name unless a game has an override', () => {
       updatedAt: new Date(),
     })
     .run();
-  db.insert(schema.families)
-    .values({ id: 'family', name: 'Family', ownerUserId: 'owner', createdAt: new Date().toISOString() })
-    .run();
   db.insert(schema.games)
     .values({
       id: 'game',
-      familyId: 'family',
       ownerId: 'owner',
       title: 'Game',
       visibility: 'private',

@@ -4,7 +4,6 @@ import { installAuthRoutes } from './fixtures/auth-routes';
 
 const admin = {
   user: { id: 'u1', email: 'kim@example.com' },
-  family: null,
   platformRole: 'admin',
   capability: 'creator',
   requireGameGrants: false,

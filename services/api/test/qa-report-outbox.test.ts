@@ -13,24 +13,9 @@ function queuedReport() {
   deps.config.instanceOwnerId = ids.owner;
   const at = new Date('2026-11-01T16:00:00.000Z');
   deps.db
-    .insert(schema.families)
-    .values({ id: ids.family, name: 'Family', ownerUserId: ids.owner, createdAt: at.toISOString() })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({
-      familyId: ids.family,
-      userId: ids.owner,
-      role: 'owner',
-      capability: 'creator',
-      joinedAt: at.toISOString(),
-    })
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: ids.game,
-      familyId: ids.family,
       ownerId: ids.owner,
       title: 'Game',
       visibility: 'listed',

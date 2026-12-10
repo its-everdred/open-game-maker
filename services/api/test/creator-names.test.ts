@@ -16,14 +16,10 @@ it('validates every target before writing and sets the requested names atomicall
       updatedAt: new Date(),
     })
     .run();
-  db.insert(schema.families)
-    .values({ id: 'family', name: 'Family', ownerUserId: 'owner', createdAt: new Date().toISOString() })
-    .run();
   db.insert(schema.games)
     .values([
       {
         id: 'restore',
-        familyId: 'family',
         ownerId: 'owner',
         title: 'RestoreBound',
         visibility: 'private',
@@ -32,7 +28,6 @@ it('validates every target before writing and sets the requested names atomicall
       },
       {
         id: 'loki',
-        familyId: 'family',
         ownerId: 'owner',
         title: 'House of Loki',
         visibility: 'private',

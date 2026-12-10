@@ -306,7 +306,6 @@ test('orders the library after playing two games', async ({ page }) => {
   const games = ['g_a', 'g_b'].map((id) => ({
     id,
     title: id,
-    familyId: 'family',
     ownerId: 'user',
     repo: null,
     createdAt: '2026-01-01T00:00:00.000Z',

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LoadingLayer, closestLoadingVariant } from './LoadingLayer';
 
-const game = { familyId: 'f_goblins', title: 'Goblin Cellar' };
+const game = { title: 'Goblin Cellar' };
 const art = (name: string) => `/api/v1/artifacts/media/d/game/build/media/${name}.png`;
 const PORTRAIT_PHONE = '(max-width: 600px) and (orientation: portrait)';
 const PORTRAIT_TABLET = '(orientation: portrait)';

@@ -69,16 +69,6 @@ describe('POST /internal/voice/instruct', () => {
     expect(await response.json()).toMatchObject({ status: 'needs_choice' });
     expect(deps.db.select().from(schema.jobs).all()).toHaveLength(before);
   }, 120_000);
-  it('refuses a voice instruction after family capability is downgraded', async () => {
-    const { deps, message, request } = await setup();
-    deps.db
-      .update(schema.familyMembers)
-      .set({ capability: 'player' })
-      .where(eq(schema.familyMembers.userId, ids.creator))
-      .run();
-    expect((await request(build, 'Make the door red')).status).toBe(403);
-    expect(message).not.toHaveBeenCalled();
-  });
   it('refuses a voice instruction after the account is demoted to Player', async () => {
     const { deps, message, request } = await setup();
     deps.db
@@ -101,16 +91,6 @@ describe('POST /internal/voice/instruct', () => {
   });
   it('allows an editor to instruct on the owner’s build, then rejects revoked access and demotion', async () => {
     const { deps, message, request } = await setup();
-    const otherFamily = 'f_18000000-0000-4000-8000-000000000099';
-    deps.db
-      .insert(schema.families)
-      .values({ id: otherFamily, name: 'Other', ownerUserId: ids.other, createdAt: NOW.toISOString() })
-      .run();
-    deps.db
-      .update(schema.familyMembers)
-      .set({ familyId: otherFamily })
-      .where(eq(schema.familyMembers.userId, ids.other))
-      .run();
     const target = { ...build, creator_id: ids.other } as VoiceTarget;
     deps.db
       .insert(schema.gameAccess)
@@ -240,7 +220,6 @@ describe('POST /internal/voice/instruct', () => {
     deps.registry.coreAiurClient = client;
     deps.registry.aiurClientFor = async () => client;
     const draft = gameDrafts.create(deps.db, {
-      familyId: ids.family,
       creatorId: ids.creator,
       choices: {
         genre: 'Adventure',

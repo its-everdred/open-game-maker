@@ -15,7 +15,6 @@ const SCOPE_JOB = 'j_47500000-0000-4000-8000-000000000002';
 const REQUEST = 'j_47500000-0000-4000-8000-000000000003';
 const OTHER_REQUEST = 'j_47500000-0000-4000-8000-000000000004';
 const SESSION = 's_47500000-0000-4000-8000-000000000005';
-const FAMILY = 'f_47500000-0000-4000-8000-000000000006';
 const CREATOR = 'u_47500000-0000-4000-8000-000000000007';
 const SCOPE = {
   session_id: SESSION,
@@ -36,7 +35,6 @@ function seedJob(id: string, kind: 'new_game' | 'feature' | 'scope', extra: Reco
     id,
     gameId: GAME,
     branchId: 'main',
-    familyId: FAMILY,
     creatorId: CREATOR,
     kind,
     complexity: kind === 'scope' ? 1 : 3,
@@ -60,19 +58,9 @@ function seedJob(id: string, kind: 'new_game' | 'feature' | 'scope', extra: Reco
 async function setup() {
   const deps = makeDeps();
   deps.db
-    .insert(schema.families)
-    .values({
-      id: FAMILY,
-      name: 'Family',
-      ownerUserId: CREATOR,
-      createdAt: NOW,
-    })
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: GAME,
-      familyId: FAMILY,
       ownerId: CREATOR,
       title: 'Lantern Bay',
       slug: 'lantern-bay',
@@ -153,7 +141,6 @@ async function setup() {
       kind: 'user',
       userId: CREATOR,
       displayName: 'Creator',
-      familyId: FAMILY,
       platformRole: 'none',
       capability: 'creator',
       email: 'creator@example.test',
@@ -293,7 +280,6 @@ describe('POST /internal/new-game/requests/:requestId/token', () => {
       .insert(schema.gameDrafts)
       .values({
         id: draftId,
-        familyId: FAMILY,
         creatorId: CREATOR,
         choices: JSON.stringify({
           genre: 'platformer',

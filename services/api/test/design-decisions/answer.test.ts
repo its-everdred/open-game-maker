@@ -8,7 +8,6 @@ import {
   CP_ID,
   DECISION_ID,
   GAME,
-  FAMILY,
   NOW,
   OWNER,
   PARENT_TICKET,
@@ -28,11 +27,6 @@ async function setup(kind: 'scope' | 'feature' = 'scope', options: { seed?: bool
   const jobs = jobTable(chatJob({ kind, aiur: { daemonSlug: 'game-1', ticket: String(PARENT_TICKET) } }));
   const { app, deps } = await makeChatApp(jobs, client, false);
   if (options.seed !== false) seedDesignGame(deps);
-  else deps.db.insert(schema.families).values({ id: FAMILY, name: 'Family', ownerUserId: OWNER, createdAt: NOW }).run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({ familyId: FAMILY, userId: OWNER, role: 'owner', capability: 'creator', joinedAt: NOW })
-    .run();
   return { app, deps, client };
 }
 

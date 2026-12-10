@@ -12,7 +12,6 @@ import { asUser, installUsers, makeApp, makeDeps } from '../helpers.js';
 // and once five (configurable) are waiting the inbox gets one entry offering a quick two-way voice chat instead.
 
 const ids = {
-  family: 'f_71000000-0000-4000-8000-000000000001',
   user: 'u_71000000-0000-4000-8000-000000000001',
   blobs: 'g_71000000-0000-4000-8000-000000000001',
   castle: 'g_71000000-0000-4000-8000-000000000002',
@@ -26,14 +25,6 @@ function seed() {
   deps.config.instanceOwnerId = ids.user;
   // Product questions queue only where they can be asked: the voice host is configured.
   Object.assign(deps.config, { voiceTokenSecret: 'v'.repeat(32), voiceWsUrl: 'wss://voice.example.test' });
-  deps.db
-    .insert(schema.families)
-    .values({ id: ids.family, name: 'Family', ownerUserId: ids.user, createdAt: AT })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({ familyId: ids.family, userId: ids.user, role: 'owner', capability: 'creator', joinedAt: AT })
-    .run();
   for (const [id, title] of [
     [ids.blobs, 'Blobs'],
     [ids.castle, 'Castle'],
@@ -42,7 +33,6 @@ function seed() {
       .insert(schema.games)
       .values({
         id,
-        familyId: ids.family,
         ownerId: ids.user,
         title,
         slug: title.toLowerCase(),
@@ -58,7 +48,6 @@ function seed() {
     {
       kind: 'user' as const,
       userId: ids.user,
-      familyId: ids.family,
       platformRole: 'none' as const,
       capability: 'creator' as const,
       email: 'creator@example.test',
@@ -191,7 +180,6 @@ describe('the product-question queue', () => {
         id: ids.job,
         gameId: ids.blobs,
         branchId: 'main',
-        familyId: ids.family,
         creatorId: ids.user,
         kind: 'feature',
         complexity: 2,
@@ -217,7 +205,6 @@ describe('the product-question queue', () => {
     const job = {
       jobId: ids.job,
       gameId: ids.blobs,
-      familyId: ids.family,
       ownerId: ids.user,
       kind: 'feature',
       state: 'running',

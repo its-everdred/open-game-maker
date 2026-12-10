@@ -22,7 +22,6 @@ const user = (userId: string, displayName: string): TestUser => ({
   kind: 'user',
   userId,
   email: `${userId}@example.test`,
-  familyId: ids.family,
   displayName,
   platformRole: 'none',
   capability: 'creator',
@@ -108,16 +107,10 @@ function setup(root: string) {
   const deps = makeDeps();
   installUsers(deps, [user(ids.creator, 'Kevin'), user(ids.other, 'Someone')]);
   const now = '2026-11-01T00:00:00.000Z';
-  deps.db.insert(schema.families).values({ id: ids.family, name: 'F', ownerUserId: ids.creator, createdAt: now }).run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({ familyId: ids.family, userId: ids.creator, role: 'owner', capability: 'creator', joinedAt: now })
-    .run();
   deps.db
     .insert(schema.games)
     .values({
       id: ids.game,
-      familyId: ids.family,
       ownerId: ids.creator,
       slug: 'dusk-helm',
       githubPath: 'games/dusk-helm',

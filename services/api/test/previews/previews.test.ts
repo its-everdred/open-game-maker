@@ -41,7 +41,6 @@ function setup(authorizedLive = false) {
       return {
         kind: 'user',
         userId: ids.user,
-        familyId: ids.family,
         displayName: 'Owner',
         platformRole: 'none',
         capability: 'creator',
@@ -989,7 +988,6 @@ describe('preview builds', () => {
           id: 'j_planner',
           gameId: ids.game,
           branchId: 'main',
-          familyId: ids.family,
           creatorId: ids.user,
           kind: 'new_game',
           aiurRepo: REPO,
@@ -1160,7 +1158,6 @@ describe('preview builds', () => {
         .insert(schema.games)
         .values({
           id: 'g_shared_other',
-          familyId: ids.family,
           ownerId: ids.user,
           title: 'Other',
           slug: 'shared-other',
@@ -1283,7 +1280,6 @@ describe('preview builds', () => {
         .insert(schema.games)
         .values({
           id: 'g_other',
-          familyId: ids.family,
           ownerId: ids.user,
           title: 'Other',
           slug: 'other-game',

@@ -12,12 +12,10 @@ const NOW = Date.parse('2026-12-03T15:00:00.000Z');
 function seed(invite: { email: string; expiresAt?: string; acceptedAt?: string; revokedAt?: string }) {
   const deps = makeDeps();
   const at = new Date(NOW).toISOString();
-  deps.db.insert(schema.families).values({ id: 'f_1', name: 'Family', ownerUserId: 'u_1', createdAt: at }).run();
   deps.db
     .insert(schema.games)
     .values({
       id: 'g_1',
-      familyId: 'f_1',
       ownerId: 'u_1',
       title: 'Game',
       visibility: 'private',

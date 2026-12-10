@@ -26,7 +26,6 @@ it.each([
         ? {
             kind: 'user',
             userId: ids.user,
-            familyId: ids.family,
             displayName: 'Owner',
             platformRole: 'none',
             capability: 'creator',
@@ -80,7 +79,6 @@ it('returns a revocable private release URL to an invited player', async () => {
       ? {
           kind: 'user',
           userId: player,
-          familyId: 'f_other',
           displayName: 'Player',
           platformRole: 'none',
           capability: 'player',
@@ -110,10 +108,6 @@ it('issues a private release URL tied to a real authenticated session', async ()
   const { session } = await signIn(app, outbox, 'kevin@example.com');
   const user = deps.db.select().from(schema.user).where(eq(schema.user.email, 'kevin@example.com')).get()!;
   deps.db.update(schema.games).set({ ownerId: user.id }).where(eq(schema.games.id, ids.game)).run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({ familyId: ids.family, userId: user.id, role: 'member', capability: 'creator', joinedAt: now })
-    .run();
   await publish(deps, runtime, { gameId: ids.game, buildId, actor: user.id });
   const response = await app.request(`/api/v1/games/${ids.game}/published`, { headers: { cookie: session } });
   expect(response.status).toBe(200);

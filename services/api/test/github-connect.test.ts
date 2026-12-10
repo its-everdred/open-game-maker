@@ -14,13 +14,11 @@ import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helper
 // holds the App credentials and answers the login only when that code proves the creator controls the installation.
 
 const now = '2026-11-02T00:00:00.000Z';
-const familyId = 'f-family';
 const user = (userId: string): TestUser => ({
   kind: 'user',
   userId,
   displayName: userId,
   email: `${userId}@example.com`,
-  familyId,
   platformRole: 'none',
   capability: 'creator',
 });
@@ -29,22 +27,6 @@ const other = user('u-other');
 
 function seed(deps: ReturnType<typeof makeDeps>) {
   installUsers(deps, [creator, other]);
-  deps.db
-    .insert(schema.families)
-    .values({ id: familyId, name: 'Household', ownerUserId: creator.userId, createdAt: now })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values(
-      [creator, other].map((u) => ({
-        familyId,
-        userId: u.userId,
-        role: 'member',
-        capability: 'creator',
-        joinedAt: now,
-      })),
-    )
-    .run();
 }
 
 type App = Awaited<ReturnType<typeof makeApp>>['app'];
@@ -126,10 +108,6 @@ describe('GitHub connect routes', () => {
   it('refuses a player, who cannot create games', async () => {
     const { app, deps } = await appWith();
     installUsers(deps, [{ ...user('u-player'), capability: 'player' }]);
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId, userId: 'u-player', role: 'member', capability: 'player', joinedAt: now })
-      .run();
     expect((await connect(app, '4242', 'code-abc', { ...user('u-player'), capability: 'player' })).status).toBe(403);
   });
 

@@ -650,8 +650,7 @@ for (const viewport of [
           }
         });
         await signIn(peer, system, 'peer@example.test');
-        system.addPeerToFamily();
-        system.publishForFamily();
+        system.publishListed();
         system.configureRooms(`http://127.0.0.1:${address.port}`, INTERNAL_SECRET, GRANT_SECRET);
         const created = await page.evaluate(async ({ gameId, branchId, buildId }) => {
           const response = await fetch(`/api/v1/games/${gameId}/rooms`, {

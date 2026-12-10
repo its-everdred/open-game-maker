@@ -46,16 +46,11 @@ describe('release routes', () => {
       {
         kind: 'user',
         userId: 'u-player',
-        familyId: ids.family,
         platformRole: 'none',
         capability: 'player',
         email: 'player@example.test',
       },
     ]);
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: ids.family, userId: 'u-player', role: 'member', capability: 'player', joinedAt: now })
-      .run();
     const { app } = await makeApp(deps);
     deps.db.update(schema.games).set({ visibility: 'listed' }).where(eq(schema.games.id, ids.game)).run();
     expect((await app.request(`/api/v1/games/${ids.game}/published`, { headers: asUser('u-player') })).status).toBe(
@@ -99,16 +94,11 @@ describe('release routes', () => {
       {
         kind: 'user',
         userId: 'u-reader',
-        familyId: ids.family,
         platformRole: 'none',
         capability: 'creator',
         email: 'reader@example.test',
       },
     ]);
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: ids.family, userId: 'u-reader', role: 'member', capability: 'creator', joinedAt: now })
-      .run();
     deps.db.insert(schema.gameEarlyAccess).values({ gameId: ids.game, userId: 'u-reader' }).run();
     const { app } = await makeApp(deps);
     const provenance = (user: string, build: string) =>
@@ -536,7 +526,7 @@ describe('release routes', () => {
   it('accepts change notes only from the job named by its token', async () => {
     const { deps } = setup();
     const { app } = await makeApp(deps);
-    const token = signJobToken({ jobId: ids.job, gameId: ids.game, familyId: ids.family }, JOB_SECRET);
+    const token = signJobToken({ jobId: ids.job, gameId: ids.game }, JOB_SECRET);
     const response = await app.request(`/api/v1/games/${ids.game}/change-notes`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
@@ -552,7 +542,7 @@ describe('release routes', () => {
     });
 
     const wrongGameToken = signJobToken(
-      { jobId: ids.job, gameId: 'g_00000000-0000-4000-8000-000000000099', familyId: ids.family },
+      { jobId: ids.job, gameId: 'g_00000000-0000-4000-8000-000000000099' },
       JOB_SECRET,
     );
     const forbidden = await app.request(`/api/v1/games/${ids.game}/change-notes`, {

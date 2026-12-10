@@ -13,17 +13,11 @@ describe('player access to an owned game', () => {
       userId: 'player',
       displayName: 'Player',
       email: 'player@example.test',
-      familyId: 'family',
       platformRole: 'none',
       capability: 'player',
     };
     installUsers(deps, [player]);
-    deps.db
-      .insert(schema.families)
-      .values({ id: 'family', name: 'Family', ownerUserId: player.userId, createdAt: '2026-01-01T00:00:00.000Z' })
-      .run();
     const game = createGameRow(deps.db, {
-      familyId: 'family',
       ownerId: player.userId,
       title: 'Owned game',
       repoVisibility: 'private',
@@ -52,20 +46,14 @@ describe('player access to an owned game', () => {
       userId: 'player',
       displayName: 'Player',
       email: 'player@example.test',
-      familyId: '',
       platformRole: 'none',
       capability: 'player',
     };
     const maker: TestUser = { ...player, userId: 'maker', email: 'maker@example.test', capability: 'creator' };
     const admin: TestUser = { ...maker, userId: 'admin', email: 'admin@example.test', platformRole: 'admin' };
     installUsers(deps, [player, maker, admin]);
-    deps.db
-      .insert(schema.families)
-      .values({ id: 'other-family', name: 'Other', ownerUserId: 'creator', createdAt: '2026-01-01T00:00:00.000Z' })
-      .run();
     const [listed, secret, invited, soon, privateSoon] = ['Listed', 'Secret', 'Invited', 'Soon', 'Private soon'].map(
-      (title) =>
-        createGameRow(deps.db, { familyId: 'other-family', ownerId: 'creator', title, repoVisibility: 'private' }),
+      (title) => createGameRow(deps.db, { ownerId: 'creator', title, repoVisibility: 'private' }),
     ) as [GameRow, GameRow, GameRow, GameRow, GameRow];
     // A private game before release (Dusk Helm) must not even show as a coming soon card to other accounts.
     deps.db.update(schema.games).set({ releaseState: 'coming_soon' }).where(eq(schema.games.id, privateSoon.id)).run();

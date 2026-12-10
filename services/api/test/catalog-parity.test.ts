@@ -38,7 +38,6 @@ it('returns the same ids in the same order through the API and gm assets search'
         userId: 'u_parity',
         email: 'parity@example.test',
         displayName: 'Parity',
-        familyId: null,
         platformRole: 'none',
         capability: 'creator',
       },

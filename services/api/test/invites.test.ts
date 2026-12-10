@@ -8,13 +8,11 @@ import { hashOf } from '../src/invites/tokens.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
 
 const now = '2026-11-01T00:00:00.000Z';
-const familyId = 'f-family';
 const admin: TestUser = {
   kind: 'user',
   userId: 'u-admin',
   displayName: 'Admin',
   email: 'admin@example.com',
-  familyId,
   platformRole: 'admin',
   capability: 'creator',
 };
@@ -23,7 +21,6 @@ const creator: TestUser = {
   userId: 'u-creator',
   displayName: 'Creator',
   email: 'creator@example.com',
-  familyId,
   platformRole: 'none',
   capability: 'creator',
 };
@@ -32,7 +29,6 @@ const invitee: TestUser = {
   userId: 'u-invitee',
   displayName: 'Invitee',
   email: 'invitee@example.com',
-  familyId: '',
   platformRole: 'none',
   capability: 'player',
 };
@@ -41,7 +37,6 @@ const otherMaker: TestUser = {
   userId: 'u-other',
   displayName: 'Other Maker',
   email: 'other@example.com',
-  familyId: '',
   platformRole: 'none',
   capability: 'creator',
 };
@@ -50,7 +45,6 @@ const editor: TestUser = {
   userId: 'u-editor',
   displayName: 'Editor',
   email: 'editor@example.com',
-  familyId: '',
   platformRole: 'none',
   capability: 'creator',
 };
@@ -59,7 +53,6 @@ const wrongUser: TestUser = {
   userId: 'u-wrong',
   displayName: 'Wrong User',
   email: 'wrong@example.com',
-  familyId: '',
   platformRole: 'none',
   capability: 'player',
 };
@@ -77,14 +70,9 @@ function setup() {
   const mail = new RecordingMailSender();
   deps.registry.mailSender = mail;
   deps.db
-    .insert(schema.families)
-    .values({ id: familyId, name: 'Household', ownerUserId: admin.userId, createdAt: now })
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: 'g-private',
-      familyId,
       ownerId: creator.userId,
       title: 'Private Game',
       visibility: 'private',

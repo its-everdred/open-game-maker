@@ -3,7 +3,6 @@ import { expect, test, type Locator, type Page, type Route } from '@playwright/t
 import { installAuthRoutes } from './fixtures/auth-routes';
 
 const ids = {
-  family: 'f_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   game: 'g_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   job: 'j_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   invite: 'i_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
@@ -14,7 +13,6 @@ const owner = account('u1', 'owner@example.com', 'admin');
 const player = account(ids.member, 'member@example.com', 'player');
 const game = {
   id: ids.game,
-  familyId: ids.family,
   ownerId: 'u1',
   title: 'Moonlight Door',
   visibility: 'private',
@@ -27,7 +25,6 @@ const job = {
   id: ids.job,
   gameId: ids.game,
   branchId: 'main',
-  familyId: ids.family,
   creatorId: ids.member,
   kind: 'feature',
   complexity: 3,

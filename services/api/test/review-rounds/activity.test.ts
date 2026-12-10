@@ -13,7 +13,6 @@ it('limits the activity artifact history to the owner and administrators, includ
     {
       kind: 'user',
       userId: ids.user,
-      familyId: ids.family,
       platformRole: 'none',
       capability: 'creator',
       email: 'creator@example.test',
@@ -21,7 +20,6 @@ it('limits the activity artifact history to the owner and administrators, includ
     {
       kind: 'user',
       userId: other,
-      familyId: ids.family,
       platformRole: 'none',
       capability: 'creator',
       email: 'other@example.test',
@@ -29,7 +27,6 @@ it('limits the activity artifact history to the owner and administrators, includ
     {
       kind: 'user',
       userId: player,
-      familyId: ids.family,
       platformRole: 'none',
       capability: 'player',
       email: 'player@example.test',
@@ -37,7 +34,6 @@ it('limits the activity artifact history to the owner and administrators, includ
     {
       kind: 'user',
       userId: admin,
-      familyId: ids.family,
       platformRole: 'admin',
       capability: 'creator',
       email: 'admin@example.test',

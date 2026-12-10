@@ -73,10 +73,6 @@ describe('artifact access', () => {
     const { session } = await signIn(app, outbox, 'kevin@example.com');
     const user = deps.db.select().from(schema.user).where(eq(schema.user.email, 'kevin@example.com')).get()!;
     deps.db.update(schema.games).set({ ownerId: user.id }).where(eq(schema.games.id, ids.game)).run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: ids.family, userId: user.id, role: 'member', capability: 'creator', joinedAt: now })
-      .run();
     const response = await app.request('/api/v1/artifacts/grant', {
       method: 'POST',
       headers: { cookie: session, 'content-type': 'application/json' },
@@ -134,7 +130,6 @@ describe('artifact access', () => {
           ? {
               kind: 'user',
               userId: ids.user,
-              familyId: ids.family,
               displayName: 'Owner',
               platformRole: 'none',
               capability: 'creator',
@@ -175,7 +170,6 @@ describe('artifact access', () => {
             ? {
                 kind: 'user',
                 userId: ids.user,
-                familyId: ids.family,
                 displayName: 'Owner',
                 platformRole: 'none',
                 capability: 'creator',
@@ -209,7 +203,6 @@ describe('artifact access', () => {
         return {
           kind: 'user',
           userId: cookie === 'session=old' ? ids.user : newOwner,
-          familyId: ids.family,
           displayName: 'Owner',
           platformRole: 'none',
           capability: 'creator',
@@ -217,10 +210,6 @@ describe('artifact access', () => {
       },
     ];
     const source = 'pv-00000000-0000-4000-8000-000000000001';
-    deps.db
-      .insert(schema.familyMembers)
-      .values({ familyId: ids.family, userId: newOwner, role: 'member', capability: 'creator', joinedAt: now })
-      .run();
     const old = bindPreview(deps, ids.game, source, ids.user, new Headers({ cookie: 'session=old' }));
     expect(await validPreview(deps, ids.game, old)).toBe(source);
     deps.db.update(schema.games).set({ ownerId: newOwner }).where(eq(schema.games.id, ids.game)).run();
@@ -235,7 +224,6 @@ describe('artifact access', () => {
   it('requires an explicit tested build and snapshot for a registered listed game', async () => {
     const { deps, source, runtime } = setup();
     const game = registerExistingGame(deps.db, {
-      familyId: ids.family,
       ownerId: ids.user,
       title: 'Imported',
       repo: { owner: 'example', name: 'games', path: 'games/imported' },
@@ -321,7 +309,6 @@ describe('artifact access', () => {
           ? {
               kind: 'user',
               userId: ids.user,
-              familyId: ids.family,
               displayName: 'Owner',
               platformRole: 'none',
               capability: creator ? 'creator' : 'player',
@@ -461,7 +448,6 @@ describe('artifact access', () => {
       principal: {
         kind: 'user' as const,
         userId: ids.user,
-        familyId: ids.family,
         displayName: 'Owner',
         platformRole: 'none' as const,
         capability: 'player' as const,
@@ -497,7 +483,6 @@ describe('artifact access', () => {
         ? {
             kind: 'user',
             userId: otherUser,
-            familyId: ids.family,
             displayName: 'Player',
             platformRole: 'none',
             capability: 'player',
@@ -595,7 +580,6 @@ describe('artifact access', () => {
           ? {
               kind: 'user',
               userId: tester,
-              familyId: ids.family,
               displayName: 'Tester',
               platformRole: 'none',
               capability: 'player',

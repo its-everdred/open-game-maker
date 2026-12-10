@@ -7,7 +7,7 @@ import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helper
 
 const now = '2026-11-05T00:00:00.000Z';
 
-function user(overrides: Partial<TestUser> & Pick<TestUser, 'userId' | 'familyId'>): TestUser {
+function user(overrides: Partial<TestUser> & Pick<TestUser, 'userId'>): TestUser {
   return {
     kind: 'user',
     displayName: overrides.userId,
@@ -18,27 +18,12 @@ function user(overrides: Partial<TestUser> & Pick<TestUser, 'userId' | 'familyId
   };
 }
 
-const owner = user({ userId: 'u-owner', familyId: 'f-house' });
-const sibling = user({ userId: 'u-sibling', familyId: 'f-house' });
-const stranger = user({ userId: 'u-stranger', familyId: 'f-other' });
+const owner = user({ userId: 'u-owner' });
+const sibling = user({ userId: 'u-sibling' });
+const stranger = user({ userId: 'u-stranger' });
 
 function seed(app: { deps: ReturnType<typeof makeDeps> }) {
   installUsers(app.deps, [owner, sibling, stranger]);
-  app.deps.db
-    .insert(schema.families)
-    .values([
-      { id: 'f-house', name: 'House', ownerUserId: owner.userId, createdAt: now },
-      { id: 'f-other', name: 'Other', ownerUserId: stranger.userId, createdAt: now },
-    ])
-    .run();
-  app.deps.db
-    .insert(schema.familyMembers)
-    .values([
-      { familyId: 'f-house', userId: owner.userId, role: 'owner', capability: 'creator', joinedAt: now },
-      { familyId: 'f-house', userId: sibling.userId, role: 'member', capability: 'player', joinedAt: now },
-      { familyId: 'f-other', userId: stranger.userId, role: 'owner', capability: 'creator', joinedAt: now },
-    ])
-    .run();
 }
 
 async function setup() {

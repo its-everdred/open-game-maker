@@ -43,16 +43,6 @@ async function setup() {
     false,
   );
   seedDesignGame(deps);
-  deps.db
-    .insert(schema.familyMembers)
-    .values({
-      familyId: users.owner.familyId,
-      userId: users.owner.userId,
-      role: 'owner',
-      capability: 'creator',
-      joinedAt: '2026-11-18T05:00:00.000Z',
-    })
-    .run();
   return { app, deps, answers };
 }
 

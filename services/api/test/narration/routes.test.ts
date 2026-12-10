@@ -21,7 +21,6 @@ vi.mock('node:child_process', async (importOriginal) => {
   };
 });
 
-const familyId = 'f_narration';
 const gameId = 'g_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e01';
 const now = '2026-11-01T00:00:00.000Z';
 const owner: TestUser = {
@@ -29,7 +28,6 @@ const owner: TestUser = {
   userId: 'u_narration_owner',
   displayName: 'Owner',
   email: 'owner@example.test',
-  familyId,
   platformRole: 'none',
   capability: 'creator',
 };
@@ -38,7 +36,6 @@ const player: TestUser = {
   userId: 'u_narration_player',
   displayName: 'Player',
   email: 'player@example.test',
-  familyId,
   platformRole: 'none',
   capability: 'player',
 };
@@ -78,21 +75,9 @@ describe('narration routes', () => {
     deps.config.voiceInternalSecret = 'voice-internal-test-secret';
     installUsers(deps, [owner, player]);
     deps.db
-      .insert(schema.families)
-      .values({ id: familyId, name: 'Family', ownerUserId: owner.userId, createdAt: now })
-      .run();
-    deps.db
-      .insert(schema.familyMembers)
-      .values([
-        { familyId, userId: owner.userId, role: 'owner', capability: 'creator', joinedAt: now },
-        { familyId, userId: player.userId, role: 'member', capability: 'player', joinedAt: now },
-      ])
-      .run();
-    deps.db
       .insert(schema.games)
       .values({
         id: gameId,
-        familyId,
         ownerId: owner.userId,
         title: 'Narrated Game',
         visibility: 'private',

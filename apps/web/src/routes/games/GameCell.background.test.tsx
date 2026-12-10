@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 const game = (id: string) =>
-  ({ id, title: id, createdAt: '', ownerId: '', familyId: '', repo: null, coverUrl: `/${id}.png` }) as GameSummary;
+  ({ id, title: id, createdAt: '', ownerId: '', repo: null, coverUrl: `/${id}.png` }) as GameSummary;
 const slot = (
   <section>
     <span data-cover-slot />

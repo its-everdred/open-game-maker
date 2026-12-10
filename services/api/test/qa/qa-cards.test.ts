@@ -19,18 +19,15 @@ it('lists every game but QA and delisted ones with its card media, only for the 
       userId: 'u1',
       displayName: 'Creator',
       email: 'creator@example.com',
-      familyId: 'f1',
       platformRole: 'none',
       capability: 'creator',
     },
   ]);
-  deps.db.insert(schema.families).values({ id: 'f1', name: 'Family', ownerUserId: 'u1', createdAt: now }).run();
   const game = (id: string, slug: string | null, extra: Partial<typeof schema.games.$inferInsert> = {}) =>
     deps.db
       .insert(schema.games)
       .values({
         id,
-        familyId: 'f1',
         ownerId: 'u1',
         title: id,
         slug,

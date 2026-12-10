@@ -21,7 +21,6 @@ function playerApp(deps: ReturnType<typeof setup>['deps']) {
         ? {
             kind: 'user',
             userId: player,
-            familyId: ids.family,
             displayName: 'Player',
             platformRole: 'none',
             capability: 'player',

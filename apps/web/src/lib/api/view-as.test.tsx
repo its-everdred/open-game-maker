@@ -14,7 +14,6 @@ vi.mock('./session', () => ({
 
 const admin = {
   user: { id: 'kim', email: 'kim@example.test' },
-  family: null,
   capability: 'creator' as const,
   platformRole: 'admin' as const,
   requireGameGrants: false,

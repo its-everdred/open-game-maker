@@ -113,7 +113,6 @@ describe('session principal resolver', () => {
       kind: 'user',
       userId: userId('kim@example.com'),
       displayName: 'Player',
-      familyId: '',
       platformRole: 'none',
       capability: 'creator',
     };
@@ -126,15 +125,10 @@ describe('session principal resolver', () => {
     const { app, deps, outbox } = await setup();
     const { session } = await signIn(app, outbox, 'kim@example.com');
     deps.sqlite.prepare("UPDATE allowed_users SET role = 'player' WHERE email = 'kim@example.com'").run();
-    deps.sqlite
-      .prepare(
-        "INSERT INTO families (id, name, owner_user_id, friends_allowed, created_at) VALUES ('f_games', 'Family', 'owner', 0, '2026-01-01')",
-      )
-      .run();
     for (const id of ['generated', 'explicit']) {
       deps.sqlite
         .prepare(
-          "INSERT INTO games (id, family_id, owner_id, title, visibility, repo_visibility, created_at) VALUES (?, 'f_games', 'owner', ?, 'private', 'private', '2026-01-01')",
+          "INSERT INTO games (id, owner_id, title, visibility, repo_visibility, created_at) VALUES (?, 'owner', ?, 'private', 'private', '2026-01-01')",
         )
         .run(id, id);
       deps.sqlite
@@ -208,7 +202,6 @@ describe('session principal resolver', () => {
       )
       .run(userId('sam@example.com'));
     expect(await whoami(app, { cookie: session })).toMatchObject({
-      familyId: 'f_1',
       platformRole: 'none',
       capability: 'creator',
     });
@@ -248,7 +241,7 @@ describe('POST /auth/ws-token', () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as { token: string; expiresAt: string };
     const claims = verifyWsToken(body.token, WS_SECRET);
-    expect(claims).toMatchObject({ sub: userId('kim@example.com'), familyId: '' });
+    expect(claims).toMatchObject({ sub: userId('kim@example.com') });
     expect(Date.parse(body.expiresAt) - Date.now()).toBeGreaterThan(290_000);
     expect(verifyWsToken(body.token, WS_SECRET, Date.now() + 301_000)).toBeNull();
   });

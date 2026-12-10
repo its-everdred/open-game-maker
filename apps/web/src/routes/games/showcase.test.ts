@@ -6,7 +6,6 @@ const real = (id: string, title: string, slug: string): GameSummary => ({
   id,
   title,
   slug,
-  familyId: 'family',
   ownerId: 'owner',
   repo: null,
   createdAt: '2026-01-01T00:00:00Z',

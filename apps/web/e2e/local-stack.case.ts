@@ -263,14 +263,12 @@ test('Activity API isolates creator, administrator and player visibility', async
     const other = 'u_activity_other';
     const player = 'u_activity_player';
     const admin = 'u_activity_admin';
-    const family = 'f_system';
     const game = 'g_activity_system';
     const at = '2026-11-01T00:00:00.000Z';
     installUsers(api.deps, [
       {
         kind: 'user',
         userId: other,
-        familyId: family,
         platformRole: 'none',
         capability: 'creator',
         email: 'other@example.test',
@@ -278,7 +276,6 @@ test('Activity API isolates creator, administrator and player visibility', async
       {
         kind: 'user',
         userId: player,
-        familyId: family,
         platformRole: 'none',
         capability: 'player',
         email: 'player@example.test',
@@ -286,7 +283,6 @@ test('Activity API isolates creator, administrator and player visibility', async
       {
         kind: 'user',
         userId: admin,
-        familyId: family,
         platformRole: 'admin',
         capability: 'creator',
         email: 'admin@example.test',
@@ -294,23 +290,18 @@ test('Activity API isolates creator, administrator and player visibility', async
     ]);
     api.deps.sqlite
       .prepare(
-        'INSERT INTO games (id, family_id, owner_id, title, slug, visibility, repo_visibility, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO games (id, owner_id, title, slug, visibility, repo_visibility, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       )
-      .run(game, family, creator, 'Activity game', 'activity-game', 'private', 'private', at);
+      .run(game, creator, 'Activity game', 'activity-game', 'private', 'private', at);
     const secondGame = 'g_activity_other';
     api.deps.sqlite
       .prepare('INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES (?, ?, ?, 1, 0, 0)')
       .run(other, 'Other creator', 'other@example.test');
     api.deps.sqlite
       .prepare(
-        "INSERT INTO family_members (family_id, user_id, role, capability, joined_at) VALUES (?, ?, 'member', 'creator', ?)",
+        'INSERT INTO games (id, owner_id, title, slug, visibility, repo_visibility, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       )
-      .run(family, other, at);
-    api.deps.sqlite
-      .prepare(
-        'INSERT INTO games (id, family_id, owner_id, title, slug, visibility, repo_visibility, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      )
-      .run(secondGame, family, other, 'Other game', 'other-game', 'private', 'private', at);
+      .run(secondGame, other, 'Other game', 'other-game', 'private', 'private', at);
     api.deps.sqlite
       .prepare("UPDATE games SET github_owner = 'fixture', github_repo = 'games' WHERE id IN (?, ?)")
       .run(game, secondGame);

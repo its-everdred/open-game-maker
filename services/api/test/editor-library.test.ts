@@ -17,7 +17,6 @@ afterEach(() => {
 });
 
 const ids = {
-  family: 'f_01K8Z6Y7X8P9Q0R1S2T3V4W5X6',
   creator: 'u_01K8Z6Y7X8P9Q0R1S2T3V4W5X7',
   other: 'u_01K8Z6Y7X8P9Q0R1S2T3V4W5X8',
   game: 'g_01K8Z6Y7X8P9Q0R1S2T3V4W5X9',
@@ -123,7 +122,6 @@ function appWith(checkout: string, assets: string | undefined, shared = false) {
     kind: 'user',
     userId,
     email: `${userId}@example.test`,
-    familyId: ids.family,
     displayName: 'Creator',
     platformRole: 'none',
     capability: 'creator',
@@ -132,21 +130,9 @@ function appWith(checkout: string, assets: string | undefined, shared = false) {
   installUsers(deps, [user(ids.creator), user(ids.other)]);
   const now = '2026-11-01T00:00:00.000Z';
   deps.db
-    .insert(schema.families)
-    .values({ id: ids.family, name: 'Family', ownerUserId: ids.creator, createdAt: now })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values([
-      { familyId: ids.family, userId: ids.creator, role: 'owner', capability: 'creator', joinedAt: now },
-      { familyId: ids.family, userId: ids.other, role: 'member', capability: 'creator', joinedAt: now },
-    ])
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: ids.game,
-      familyId: ids.family,
       ownerId: ids.creator,
       slug: shared ? 'dusk-helm' : 'fixture',
       githubOwner: 'example',

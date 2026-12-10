@@ -24,7 +24,6 @@ it('does not attest a returning account from a previous session cache', async ()
     user: { id: 'u', email: 'u@example.test' },
     capability: 'creator',
     platformRole: 'admin',
-    family: null,
   });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -37,7 +36,6 @@ it('does not attest a returning account from a previous session cache', async ()
         user: { id: 'u', email: 'u@example.test' },
         capability: 'player',
         platformRole: 'none',
-        family: null,
       }),
     ),
   );

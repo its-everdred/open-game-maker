@@ -80,7 +80,6 @@ describe('registering a game whose repository already exists', () => {
       daemon: { slug: 'blobs', port: 4011, repo: 'open-games/instance-repo' },
     });
     expect(gameRow(deps, 'blobs')).toMatchObject({
-      familyId: X.family,
       ownerId: X.admin.userId,
       title: 'Blobs',
       slug: 'blobs',
@@ -110,7 +109,7 @@ describe('registering a game whose repository already exists', () => {
     const { deps, call } = await seededApp();
     const response = await call(X.admin, 'POST', '/games/import', { ...blobs, ownerId: X.creator.userId });
     expect(response.status).toBe(201);
-    expect(gameRow(deps, 'blobs')).toMatchObject({ ownerId: X.creator.userId, familyId: X.family });
+    expect(gameRow(deps, 'blobs')).toMatchObject({ ownerId: X.creator.userId });
   });
 
   it('opens from the games picker and its play link', async () => {
@@ -186,7 +185,6 @@ describe('registering a game whose repository already exists', () => {
         .insert(schema.games)
         .values({
           id: id!,
-          familyId: X.family,
           ownerId: X.owner.userId,
           title: slug!,
           slug: slug!,
@@ -220,7 +218,6 @@ describe('registering a game whose repository already exists', () => {
       .insert(schema.games)
       .values({
         id: 'g-other-blobs',
-        familyId: X.family,
         ownerId: X.owner.userId,
         title: 'Other blobs',
         slug: 'blobs',

@@ -27,7 +27,6 @@ export function requestDraftGrant(gameId: string, buildId: string): Promise<{ gr
 
 export type GameMetadata = {
   id: string;
-  familyId: string;
   ownerId: string;
   canEdit?: boolean;
   canManageRelease?: boolean;

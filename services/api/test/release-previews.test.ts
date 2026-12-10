@@ -84,16 +84,11 @@ describe('release previews', () => {
     'requires publisher authorization for %s',
     async (path) => {
       const { deps } = setup();
-      deps.db
-        .insert(schema.familyMembers)
-        .values({ familyId: ids.family, userId: playerId, role: 'member', capability: 'player', joinedAt: now })
-        .run();
       installUsers(deps, [
         {
           kind: 'user',
           userId: playerId,
           displayName: 'Player',
-          familyId: ids.family,
           platformRole: 'none',
           capability: 'player',
           email: 'player@example.test',

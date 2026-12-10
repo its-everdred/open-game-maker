@@ -13,7 +13,6 @@ const job = {
   id: jobId,
   gameId: 'g_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   branchId: 'main',
-  familyId: 'f_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   creatorId: 'u1',
   kind: 'feature',
   complexity: 3,
@@ -439,7 +438,6 @@ async function installBuildRoutes(page: Page, options: { brokenPicker?: boolean;
             {
               id: job.gameId,
               title: { broken: true },
-              familyId: job.familyId,
               ownerId: job.creatorId,
               repo: null,
               createdAt: job.createdAt,

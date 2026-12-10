@@ -11,7 +11,6 @@ import scopeRoutes, { CREATOR_IMAGES_PER_MINUTE, MAX_CREATOR_IMAGE_BYTES } from 
 import { asUser, installUsers, makeApp, makeDeps } from '../helpers.js';
 
 const ids = {
-  family: 'f_89000000-0000-4000-8000-000000000001',
   creator: 'u_89000000-0000-4000-8000-000000000001',
   player: 'u_89000000-0000-4000-8000-000000000002',
   otherCreator: 'u_89000000-0000-4000-8000-000000000003',
@@ -32,22 +31,9 @@ function setup() {
   const deps = makeDeps();
   const at = '2026-11-01T18:00:00.000Z';
   deps.db
-    .insert(schema.families)
-    .values({ id: ids.family, name: 'Family', ownerUserId: ids.creator, createdAt: at })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values([
-      { familyId: ids.family, userId: ids.creator, role: 'owner', capability: 'creator', joinedAt: at },
-      { familyId: ids.family, userId: ids.player, role: 'member', capability: 'player', joinedAt: at },
-      { familyId: ids.family, userId: ids.otherCreator, role: 'member', capability: 'creator', joinedAt: at },
-    ])
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: ids.game,
-      familyId: ids.family,
       ownerId: ids.creator,
       title: 'Fox Workshop',
       visibility: 'private',
@@ -60,7 +46,6 @@ function setup() {
     {
       kind: 'user',
       userId: ids.creator,
-      familyId: ids.family,
       platformRole: 'none',
       capability: 'creator',
       email: 'creator@example.test',
@@ -68,7 +53,6 @@ function setup() {
     {
       kind: 'user',
       userId: ids.player,
-      familyId: ids.family,
       platformRole: 'none',
       capability: 'player',
       email: 'player@example.test',
@@ -76,7 +60,6 @@ function setup() {
     {
       kind: 'user',
       userId: ids.otherCreator,
-      familyId: ids.family,
       platformRole: 'none',
       capability: 'creator',
       email: 'other-creator@example.test',

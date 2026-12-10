@@ -19,7 +19,6 @@ const runningJob = {
   id: 'j_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   gameId,
   branchId: 'main',
-  familyId: 'family-1',
   creatorId: 'u1',
   kind: 'feature',
   complexity: 2,
@@ -102,7 +101,6 @@ test('shows review ages and restores a dismissed card', async ({ page }, testInf
       games: [
         {
           id: gameId,
-          familyId: 'family-1',
           ownerId: 'u1',
           title: 'Moon Vault',
           coverUrl: '/qa-media/still.png',
@@ -609,7 +607,6 @@ async function installGamesMenuApi(page: Page, decisions: ReturnType<typeof blob
         games: [
           {
             id: gameId,
-            familyId: 'family-1',
             ownerId: 'u1',
             title: 'Moon Vault',
             repo: null,
