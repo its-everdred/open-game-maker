@@ -34,7 +34,7 @@ import { assertGameListable } from './listing.js';
 import { assignSlug, findGameBySlugOrId } from './slug.js';
 import { CommitServiceRepoProvisioner } from './repo-provisioner.js';
 import { readQaState } from '../qa/state.js';
-import { budgetDefaults } from '../admin/family.js';
+import { budgetDefaults } from '../budget/accounts.js';
 import { getBudgetSettings } from '../budget/settings.js';
 import { newGameDailyUsage } from '../jobs/new-game-daily-limit.js';
 import { publicCardMedia, readPublicCardImage } from './public-card.js';
@@ -174,7 +174,7 @@ const routes = new Hono<ApiBindings>()
       throw new HttpError(503, 'qa_repository_not_configured');
     const result = deps.sqlite
       .transaction(() => {
-        const zone = getBudgetSettings(deps.db, principal.familyId, budgetDefaults(deps)).resetZone;
+        const zone = getBudgetSettings(deps.db, budgetDefaults(deps)).resetZone;
         const daily = newGameDailyUsage(deps.db, principal.userId, new Date(), zone);
         if (
           principal.platformRole === 'none' &&

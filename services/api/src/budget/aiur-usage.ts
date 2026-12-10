@@ -83,7 +83,7 @@ export async function reconcileJob(
 
   const { usageMicroUsd, coverage, pessimisticMicroUsd } = deps.sqlite.transaction(() => {
     const observedAt = nowFor(deps);
-    const settings = getBudgetSettings(deps.db, job.familyId, deps.defaults);
+    const settings = getBudgetSettings(deps.db, deps.defaults);
     const previousSamples = new Map(
       deps.db
         .select({ runId: schema.usageSamples.runId, apiEquivalentMicro: schema.usageSamples.apiEquivalentMicro })
@@ -181,7 +181,7 @@ export function releaseTerminal(
   if (!row) return false;
   if (stage === 'out_of_budget' && (row.state !== 'paused_budget' || isCapRaiseInProgress(jobId))) return false;
   const at = nowFor(deps);
-  const settings = getBudgetSettings(deps.db, row.familyId, deps.defaults);
+  const settings = getBudgetSettings(deps.db, deps.defaults);
   return deps.sqlite
     .transaction(() => {
       const claimed = deps.db

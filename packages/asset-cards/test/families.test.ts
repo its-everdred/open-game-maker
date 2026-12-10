@@ -158,7 +158,7 @@ describe('style-families.json', () => {
     expect(
       setFor('limezu-modern-farm')?.packs.find((pack) => pack.id === 'limezu-modern-farm')?.compatible_with,
     ).toEqual(['limezu-modern-interiors', 'limezu-modern-exteriors', 'limezu-modern-user-interface']);
-    expect(loadFamilies().flatMap((f) => f.sets)).toHaveLength(14);
+    expect(loadFamilies().flatMap((f) => f.sets)).toHaveLength(15);
   });
 
   it('registers every imported SmallScaleInt pack in one measured isometric set', () => {
@@ -183,6 +183,21 @@ describe('style-families.json', () => {
         creatures: 'sets/smallscaleint/diorama.creatures.256.gif',
       },
     });
+  });
+
+  // Kevin 2026-11-28: every rendered 3D pack goes into one visual set (Athens and Glimvale count as liked),
+  // and Sourwood Trees gets a style set of its own; both reach New Game through Adjust, not as starting styles.
+  it('groups the rendered 3D packs into one realistic set and Sourwood Trees into its own', () => {
+    const photoreal = loadFamilies().find((f) => f.id === 'photoreal')!;
+    const realistic = photoreal.sets.find((set) => set.id === 'realistic-3d-fantasy');
+    expect(realistic?.packs).toHaveLength(18);
+    expect(realistic?.packs.map((pack) => pack.id)).toEqual(
+      expect.arrayContaining(['leartes-stylized-ancient-athens', 'hivemind-glimvale', 'leartes-gothic-cathedral']),
+    );
+    expect(realistic?.packs.map((pack) => pack.id)).not.toContain('leartes-sourwood-trees');
+    expect(setFor('leartes-sourwood-trees')?.id).toBe('stylized-nature');
+    expect(setFor('leartes-favela')?.id).toBe('leartes-cosmos');
+    expect(photoreal.creation_choice).toBe(false);
   });
 
   // The seeds (filename words, no images) call Kenney's 3D kits simple-low-poly; C2 §2 and this file call them

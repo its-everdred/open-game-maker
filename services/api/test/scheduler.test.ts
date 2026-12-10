@@ -132,9 +132,9 @@ describe('job scheduler', () => {
   it('starts at most one job per creator while allowing another creator to start', () => {
     const { deps } = setup();
     deps.db
-      .insert(schema.familyBudgetSettings)
+      .insert(schema.budgetSettings)
       .values({
-        familyId: 'f_1',
+        id: 'instance',
         resetZone: defaults.resetZone,
         unitLabel: 'energy',
         microUsdPerUnit: 100_000,
@@ -223,9 +223,9 @@ describe('job scheduler', () => {
   it('takes the oldest queued edit when only one slot is free', () => {
     const { deps, started } = setup();
     deps.db
-      .insert(schema.familyBudgetSettings)
+      .insert(schema.budgetSettings)
       .values({
-        familyId: 'f_1',
+        id: 'instance',
         resetZone: defaults.resetZone,
         unitLabel: 'energy',
         microUsdPerUnit: 100_000,
@@ -255,9 +255,9 @@ describe('job scheduler', () => {
   it('promotes queued work after an active job releases its slot', () => {
     const { deps } = setup();
     deps.db
-      .insert(schema.familyBudgetSettings)
+      .insert(schema.budgetSettings)
       .values({
-        familyId: 'f_1',
+        id: 'instance',
         resetZone: defaults.resetZone,
         unitLabel: 'energy',
         microUsdPerUnit: 100_000,

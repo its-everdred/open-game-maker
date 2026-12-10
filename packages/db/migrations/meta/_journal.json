@@ -484,6 +484,20 @@
       "when": 1796854761693,
       "tag": "20261209221921_energy_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "6",
+      "when": 1796866562377,
+      "tag": "20261210013602_budget_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "6",
+      "when": 1796866581544,
+      "tag": "20261210013621_budget_per_account",
+      "breakpoints": true
     }
   ]
 }

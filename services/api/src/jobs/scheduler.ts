@@ -46,7 +46,7 @@ export function tick(deps: SchedulerDeps, now = (deps.now ?? (() => new Date()))
         .orderBy(asc(schema.jobs.createdAt), sql`rowid`)
         .all();
       const accepted: Started[] = [];
-      const settingsByFamily = new Map<string, ReturnType<typeof getBudgetSettings>>();
+      const settings = getBudgetSettings(deps.db, deps.defaults);
 
       for (const row of queued) {
         const parentMatch = /^planner:(j_[A-Za-z0-9-]+):[A-Za-z0-9_-]{1,60}$/.exec(row.idempotencyKey ?? '');
@@ -65,14 +65,11 @@ export function tick(deps: SchedulerDeps, now = (deps.now ?? (() => new Date()))
           )
             continue;
         }
-        const settings = settingsByFamily.get(row.familyId) ?? getBudgetSettings(deps.db, row.familyId, deps.defaults);
-        settingsByFamily.set(row.familyId, settings);
         const held = deps.db
           .select({ id: schema.jobs.id })
           .from(schema.jobs)
           .where(
             and(
-              eq(schema.jobs.familyId, row.familyId),
               eq(schema.jobs.slot, row.slot),
               inArray(schema.jobs.state, SLOT_STATES),
               isNull(schema.jobs.releasedAt),

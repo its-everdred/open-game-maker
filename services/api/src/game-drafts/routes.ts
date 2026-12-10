@@ -79,19 +79,15 @@ const routes = new Hono<ApiBindings>()
             dailyAllowanceMicroUsd: deps.config.defaultDailyAllowanceMicroUsd,
             resetZone: deps.config.resetZoneDefault,
           };
-          const settings = getBudgetSettings(deps.db, principal.familyId, defaults);
+          const settings = getBudgetSettings(deps.db, defaults);
           const cap = Math.round(sizeClassRow(deps.db, 'scope', 'small').p80MicroUsd * settings.hardCapMultiplier);
           const allowance = allowanceRemaining({
             db: deps.db,
-            familyId: principal.familyId,
             userId: principal.userId,
             now,
             defaults,
           });
-          const remaining = Math.min(
-            allowance.remainingMicroUsd,
-            platformRemaining(deps.db, principal.familyId, now, defaults),
-          );
+          const remaining = Math.min(allowance.remainingMicroUsd, platformRemaining(deps.db, now, defaults));
           if (!Number.isSafeInteger(cap) || cap <= 0 || cap > remaining) {
             throw new AdmissionRefused({
               error: 'allowance_exceeded',
@@ -119,7 +115,6 @@ const routes = new Hono<ApiBindings>()
             .insert(schema.draftBudget)
             .values({
               draftId: created.id,
-              familyId: principal.familyId,
               userId: principal.userId,
               capMicroUsd: cap,
               startedAt: now.toISOString(),

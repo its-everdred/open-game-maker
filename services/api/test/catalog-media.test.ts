@@ -506,3 +506,40 @@ it('serves a clip thumbnail from a valid indexed card without exposing its libra
   expect(response.status).toBe(200);
   expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([7, 8, 9]);
 });
+
+// Rendered pack cards carry a portrait clip for phones (core #1519); the media route must serve that slot too.
+it('serves a card portrait clip to signed-in users only', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-media-'));
+  roots.push(root);
+  cpSync(fixture, root, { recursive: true });
+  writeFileSync(
+    join(root, 'catalog.json'),
+    JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon', vendor: 'Kenney', title: 'Mini Dungeon' }] }),
+  );
+  const index = await buildIndex(root);
+  const card = index.cards.find((item) => item.id === 't1:kenney-mini-dungeon/character-orc@2.0')!;
+  card.previews = { ...card.previews, phone: 'review/pack-renders/orc/orc-phone.mp4' };
+  mkdirSync(join(root, 'review/pack-renders/orc'), { recursive: true });
+  writeFileSync(join(root, 'review/pack-renders/orc/orc-phone.mp4'), Buffer.from([5, 6]));
+  await writeIndex(root, index);
+  const deps = makeDeps();
+  installUsers(deps, [
+    {
+      kind: 'user',
+      userId: 'u_phone',
+      email: 'phone@example.test',
+      displayName: 'Phone',
+      familyId: null,
+      platformRole: 'none',
+      capability: 'creator',
+    },
+  ]);
+  const app = createApp(deps);
+  app.route(prefix, catalogRoutes({ assetsRoot: root }));
+  const url = catalogMedia(card).phone!;
+  expect(url).toBe(`/api/catalog/assets/${encodeURIComponent(card.id)}/media/phone`);
+  expect((await app.request(url)).status).toBe(401);
+  const response = await app.request(url, { headers: asUser('u_phone') });
+  expect(response.status).toBe(200);
+  expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([5, 6]);
+});

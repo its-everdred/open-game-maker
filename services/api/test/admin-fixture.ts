@@ -31,6 +31,37 @@ export const Y = { family: 'f-y', admin: user('u-yadmin', 'f-y', true, 'creator'
 export async function seededApp() {
   const deps = makeDeps();
   installUsers(deps, [X.owner, X.admin, X.admin2, X.creator, X.player, Y.admin]);
+  // Budgets are per allow-list account (core#2272): every fixture user has signed up and is on the allow list.
+  const accounts = [X.owner, X.admin, X.admin2, X.creator, X.player, Y.admin];
+  deps.db
+    .insert(schema.user)
+    .values(
+      accounts.map((u) => ({
+        id: u.userId,
+        email: u.email,
+        name: u.displayName,
+        emailVerified: true,
+        createdAt: new Date(T0),
+        updatedAt: new Date(T0),
+      })),
+    )
+    .run();
+  deps.db
+    .insert(schema.allowedUsers)
+    .values(
+      accounts.map((u) => ({
+        email: u.email,
+        role:
+          u.platformRole === 'admin'
+            ? ('admin' as const)
+            : u.capability === 'creator'
+              ? ('maker' as const)
+              : ('player' as const),
+        addedBy: X.owner.userId,
+        addedAt: T0,
+      })),
+    )
+    .run();
   deps.db
     .insert(schema.families)
     .values([

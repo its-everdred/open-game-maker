@@ -74,10 +74,7 @@ export async function reportsApp(input: { ownerDaily?: number } = {}) {
     ])
     .run();
   if (input.ownerDaily !== undefined) {
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.owner, dailyMicroUsd: input.ownerDaily })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.owner, dailyMicroUsd: input.ownerDaily }).run();
   }
   installUsers(deps, [
     {

@@ -64,7 +64,6 @@ describe('temporary game drafts', () => {
       .insert(schema.draftBudget)
       .values({
         draftId: draft.id,
-        familyId: user.familyId,
         userId: user.userId,
         capMicroUsd: 1_000_000,
         startedAt: new Date().toISOString(),

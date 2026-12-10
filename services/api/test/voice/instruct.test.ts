@@ -257,7 +257,6 @@ describe('POST /internal/voice/instruct', () => {
       .insert(schema.draftBudget)
       .values({
         draftId: draft.id,
-        familyId: ids.family,
         userId: ids.creator,
         capMicroUsd: 1_000_000,
         startedAt: NOW.toISOString(),
@@ -306,10 +305,7 @@ describe('POST /internal/voice/instruct', () => {
 
   it('keeps a refused scope draft pending with the four next choices', async () => {
     const { deps, request } = await setup();
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.creator, dailyMicroUsd: 3_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.creator, dailyMicroUsd: 3_000_000 }).run();
 
     const response = await request(scope, 'Add lanterns', 'voice-over-budget');
 
@@ -323,7 +319,7 @@ describe('POST /internal/voice/instruct', () => {
 
   it('says which Energy window a refused draft does not fit and offers only what admission offered', async () => {
     const { deps, request } = await setup();
-    deps.db.insert(schema.allowances).values({ familyId: ids.family, userId: ids.creator, dailyMicroUsd: 1e9 }).run();
+    deps.db.insert(schema.allowances).values({ userId: ids.creator, dailyMicroUsd: 1e9 }).run();
     writeLimits(deps.db, { day: null, week: 3_000_000, month: null, voice: null, images: null }, NOW);
 
     const response = await request(scope, 'Add lanterns', 'voice-over-energy');

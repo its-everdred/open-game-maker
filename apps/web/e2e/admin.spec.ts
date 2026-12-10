@@ -337,7 +337,7 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
     }
     if (path === '/api/v1/admin/budget') {
       return json(route, {
-        familyDayMicroUsd: 300_000,
+        dayMicroUsd: 300_000,
         platformCapMicroUsd: currentSettings.platformCapMicroUsd,
         resetsAt: '2026-11-02T00:00:00.000Z',
         unitLabel: 'stars',
@@ -345,7 +345,7 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
         slots: currentSettings.slots,
         inUse: { new_game: 1, edit: 1 },
         queued: [],
-        members: [owner, familyMember],
+        accounts: [owner, familyMember],
       });
     }
     if (path === `/api/v1/admin/games/${ids.game}/delist` && request.method() === 'POST') {

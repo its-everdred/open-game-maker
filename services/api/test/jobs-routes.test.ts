@@ -131,7 +131,6 @@ describe('jobs routes', () => {
       .insert(schema.draftBudget)
       .values({
         draftId: 'draft',
-        familyId: ids.family,
         userId: ids.user,
         capMicroUsd: 1_500_000,
         startedAt: new Date().toISOString(),
@@ -296,8 +295,8 @@ describe('jobs routes', () => {
     deps.db
       .insert(schema.allowances)
       .values([
-        { familyId: ids.family, userId: ids.user, dailyMicroUsd: 100_000_000 },
-        { familyId: ids.family, userId: secondUser, dailyMicroUsd: 100_000_000 },
+        { userId: ids.user, dailyMicroUsd: 100_000_000 },
+        { userId: secondUser, dailyMicroUsd: 100_000_000 },
       ])
       .run();
     installUsers(deps, [
@@ -320,10 +319,7 @@ describe('jobs routes', () => {
   });
   it('does not admit a later request ahead of the creator’s ready queued job', async () => {
     const deps = setup();
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 100_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.user, dailyMicroUsd: 100_000_000 }).run();
     const { app } = await makeApp(deps);
     const first = (await (await createJob(app)).json()) as { jobId: string };
     const older = (await (await createJob(app)).json()) as { state: string };
@@ -335,10 +331,7 @@ describe('jobs routes', () => {
   it('honors a configured creator limit for direct admission', async () => {
     const deps = setup();
     deps.config.creatorJobLimit = 2;
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 100_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.user, dailyMicroUsd: 100_000_000 }).run();
     const { app } = await makeApp(deps);
     expect(await (await createJob(app)).json()).toMatchObject({ state: 'admitted' });
     expect(await (await createJob(app, { kind: 'new_game' })).json()).toMatchObject({ state: 'admitted' });
@@ -346,10 +339,7 @@ describe('jobs routes', () => {
   });
   it('queues a second job from the same creator even in a different slot', async () => {
     const deps = setup();
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 100_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.user, dailyMicroUsd: 100_000_000 }).run();
     const { app } = await makeApp(deps);
     const first = await createJob(app);
     expect(await first.json()).toMatchObject({ state: 'admitted' });
@@ -367,10 +357,7 @@ describe('jobs routes', () => {
 
   it("serves the web app's game and active jobs query strings", async () => {
     const deps = setup();
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 20_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.user, dailyMicroUsd: 20_000_000 }).run();
     const { app } = await makeApp(deps);
 
     const created = await createJob(app);
@@ -489,10 +476,7 @@ describe('jobs routes', () => {
 
   it('returns the allowance refusal body at the top level', async () => {
     const deps = setup();
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 5_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.user, dailyMicroUsd: 5_000_000 }).run();
     const { app } = await makeApp(deps);
     const response = await createJob(app, { complexity: 3 });
     expect(response.status).toBe(402);
@@ -505,10 +489,7 @@ describe('jobs routes', () => {
 
   it('edits and cancels only a queued job, releasing its reservation', async () => {
     const deps = setup();
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 20_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.user, dailyMicroUsd: 20_000_000 }).run();
     const { app } = await makeApp(deps);
     const created = await createJob(app, { start: 'at_reset' });
     const { jobId } = (await created.json()) as { jobId: string };
@@ -560,10 +541,7 @@ describe('jobs routes', () => {
 
   it('lets an admin raise a filed job cap through its daemon', async () => {
     const deps = setup('admin');
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 20_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.user, dailyMicroUsd: 20_000_000 }).run();
     const setSpendCap = vi.fn().mockResolvedValue({ amount: '2.000000', currency: 'USD' });
     deps.aiurClientForGame = async () => ({ setSpendCap }) as unknown as AiurClient;
     const { app } = await makeApp(deps);

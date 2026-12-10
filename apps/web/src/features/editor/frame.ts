@@ -62,6 +62,8 @@ export type GameFrameState = {
   /** The game's latest `host.pause.visible`; unset means visible, and a remount starts unset. */
   hostPauseVisible?: boolean;
   back?: { enabled: boolean; label?: string };
+  /** The game's open `host.runOptions` request: the run-start sheet shows until `closeRunOptions`. */
+  runOptions?: Extract<GameToHost, { t: 'host.runOptions' }>['payload'];
   /** Unset until the game reports; a game without the SDK's HD-2D never does. */
   hd2d?: Hd2dReport;
   editorPanels?: Record<string, { visible: boolean; values?: Record<string, unknown> }>;
@@ -99,6 +101,8 @@ export type GameFrameController = {
   back?(): void;
   /** Tell an external game that the player resumed from the host menu. */
   menuResume?(): void;
+  /** Answer the game's run-start sheet: Play, or backed out. */
+  closeRunOptions?(play: boolean): void;
   pause(): void;
   resume(): void;
   restoreSave(save: SaveData<unknown>): Promise<SaveData<unknown>>;
@@ -137,6 +141,8 @@ export type MountGameFrameOptions = {
   liveVersion?: string;
   /** The embedding surface renders and handles the shared Back button. */
   hostBack?: boolean;
+  /** The embedding surface shows `host.runOptions` sheets (`state().runOptions`) and answers `closeRunOptions`. */
+  runOptions?: boolean;
   /** Back had no handler in the game: reload it at its root screen. */
   onRootRequest?: () => void;
   draftGrant?: string;
@@ -327,6 +333,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       capabilities: [
         ...(options.hostBack ? ['host.back'] : []),
         ...(options.onPauseRequest ? ['host.pause', 'host.menuResume'] : []),
+        ...(options.runOptions ? ['host.runOptions'] : []),
       ],
       ...(hostAudio
         ? {
@@ -479,6 +486,11 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   });
   const stopPauseRequest = frame.on('host.pause', () => {
     if (!disposed) options.onPauseRequest?.();
+  });
+  const stopRunOptions = frame.on('host.runOptions', (request) => {
+    if (disposed) return;
+    current = { ...current, runOptions: request };
+    publish();
   });
   const stopBack = frame.on('host.back', (back) => {
     if (disposed) return;
@@ -645,6 +657,14 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       }),
     back: () => frame.send('navigation.back', {}),
     menuResume: () => frame.send('navigation.menuResume', {}),
+    closeRunOptions: (play) => {
+      if (disposed || !current.runOptions) return;
+      const next = { ...current };
+      delete next.runOptions;
+      current = next;
+      publish();
+      frame.send('run.options.closed', { play });
+    },
     onPicked: (callback) => frame.on('editor.picked', ({ targets }) => callback(targets)),
     onScreen: (callback) => frame.on('editor.screen', callback),
     pause: () => {
@@ -732,6 +752,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopPlacement();
       stopHostPause();
       stopPauseRequest();
+      stopRunOptions();
       stopBack();
       stopRootRequest();
       stopHd2d();
