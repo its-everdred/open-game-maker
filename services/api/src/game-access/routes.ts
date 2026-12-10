@@ -10,8 +10,8 @@ import { invalidateArtifactGrants } from '../artifacts/session-grants.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
-import { findGameForFamily } from '../games/games.js';
-import { playerCatalogue } from '../games/player-catalogue.js';
+import { actorFromPrincipal } from '../accounts/families.js';
+import { findVisibleGame } from '../games/games.js';
 import { invalidateGameRoomAccess } from '../rooms/rooms.js';
 
 export const prefix = '/api/v1/games';
@@ -21,7 +21,7 @@ const routes = new Hono<ApiBindings>()
   .get('/:gameId/access', (c) => {
     const principal = requirePrincipal(c, ['user']);
     const { db } = c.get('deps');
-    const game = findGameForFamily(db, c.req.param('gameId'), principal.familyId);
+    const game = findVisibleGame(db, c.req.param('gameId'), actorFromPrincipal(principal));
     if (game.ownerId !== principal.userId) throw new HttpError(403, 'not_owner');
     const users = db
       .select({
@@ -29,14 +29,12 @@ const routes = new Hono<ApiBindings>()
         role: schema.allowedUsers.role,
         name: schema.user.name,
         userId: schema.user.id,
-        familyId: schema.familyMembers.familyId,
         access: schema.gameAccess.access,
         inviteGrant: schema.gameGrants.userId,
         earlyGrant: schema.gameEarlyAccess.userId,
       })
       .from(schema.allowedUsers)
       .leftJoin(schema.user, sql`lower(${schema.user.email}) = ${schema.allowedUsers.email}`)
-      .leftJoin(schema.familyMembers, eq(schema.familyMembers.userId, schema.user.id))
       .leftJoin(
         schema.gameAccess,
         and(eq(schema.gameAccess.email, schema.allowedUsers.email), eq(schema.gameAccess.gameId, game.id)),
@@ -50,35 +48,29 @@ const routes = new Hono<ApiBindings>()
         and(eq(schema.gameEarlyAccess.userId, schema.user.id), eq(schema.gameEarlyAccess.gameId, game.id)),
       )
       .all();
-    const inCatalogue = playerCatalogue(db).includes(game.id);
     return c.json({
       users: users.map(({ inviteGrant, earlyGrant, ...user }) => ({
         ...user,
         access:
           user.access ??
-          (user.role === 'player'
-            ? inCatalogue
-              ? 'play'
-              : 'hide'
-            : user.userId &&
-                authorize(
-                  {
-                    userId: user.userId,
-                    familyId: user.familyId ?? '',
-                    platformRole: user.role === 'admin' ? 'admin' : 'none',
-                    capability: 'creator',
-                  },
-                  'game.play',
-                  {
-                    familyId: game.familyId,
-                    ownerId: game.ownerId,
-                    visibility: game.visibility,
-                    releaseState: game.releaseState,
-                    granted: inviteGrant !== null || earlyGrant !== null,
-                  },
-                ).ok
-              ? 'play'
-              : 'hide'),
+          (authorize(
+            {
+              userId: user.userId ?? '',
+              familyId: '',
+              platformRole: user.role === 'admin' ? 'admin' : 'none',
+              capability: user.role === 'player' ? 'player' : 'creator',
+            },
+            'game.play',
+            {
+              familyId: game.familyId,
+              ownerId: game.ownerId,
+              visibility: game.visibility,
+              releaseState: game.releaseState,
+              granted: inviteGrant !== null || earlyGrant !== null,
+            },
+          ).ok
+            ? 'play'
+            : 'hide'),
       })),
     });
   })
@@ -90,7 +82,7 @@ const routes = new Hono<ApiBindings>()
     const updated = { access, updatedBy: principal.userId, updatedAt: new Date().toISOString() };
     let targetUserId: string | undefined;
     db.transaction((tx) => {
-      const game = findGameForFamily(tx, c.req.param('gameId'), principal.familyId);
+      const game = findVisibleGame(tx, c.req.param('gameId'), actorFromPrincipal(principal));
       if (game.ownerId !== principal.userId) throw new HttpError(403, 'not_owner');
       const target = tx.select().from(schema.allowedUsers).where(eq(schema.allowedUsers.email, email)).get();
       if (!target) throw new HttpError(404, 'user_not_found');

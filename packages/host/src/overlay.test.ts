@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { GameManifest } from '@ogm/contracts/game';
+
 import { actionIcon, actionLabel, TouchOverlay } from './overlay.js';
 
 afterEach(() => {
@@ -123,6 +125,75 @@ describe('TouchOverlay', () => {
     expect(layer.querySelector('[data-stick="move"]')).not.toBeNull();
     overlay.setLayout('gameplay');
     expect(layer.querySelectorAll('button')).toHaveLength(4);
+    overlay.dispose();
+  });
+
+  it('lines up a sided menu set at both edges with its own icons and restores the sided gameplay set', () => {
+    /* Blobs' menu: left/right steer on the left edge, back/confirm on the right, nothing over the centred Play button. */
+    const layer = document.createElement('div');
+    const onFrame = vi.fn();
+    const overlay = new TouchOverlay({
+      layer,
+      playerIndex: 0,
+      onFrame,
+      touch: 'stick',
+      coarsePointer: () => true,
+      inputs: {
+        actions: {
+          move: 'stick',
+          left: 'button',
+          right: 'button',
+          back: 'button',
+          confirm: 'button',
+          softDrop: 'button',
+        },
+        icons: { back: 'rotate-ccw', confirm: 'rotate-cw' },
+        controls: {
+          gameplay: {
+            layout: 'tap',
+            buttons: [
+              { action: 'left', icon: 'left', label: 'Left', behavior: 'hold', side: 'left' },
+              { action: 'softDrop', icon: 'down', label: 'Drop', behavior: 'hold', side: 'right' },
+            ],
+          },
+          menu: {
+            layout: 'tap',
+            buttons: [
+              { action: 'left', icon: 'left', label: 'Left', behavior: 'tap', side: 'left' },
+              { action: 'right', icon: 'right', label: 'Right', behavior: 'tap', side: 'left' },
+              { action: 'back', icon: 'back', label: 'Back', behavior: 'tap', side: 'right' },
+              { action: 'confirm', icon: 'confirm', label: 'Confirm', behavior: 'tap', side: 'right' },
+            ],
+          },
+        },
+      },
+    });
+    overlay.setLayout('menu');
+    const placed = [...layer.querySelectorAll<HTMLButtonElement>('button')].map((button) => [
+      button.dataset.action,
+      button.dataset.side,
+      button.style.left,
+      button.style.right,
+      button.querySelector<HTMLElement>('[data-icon]')!.dataset.icon,
+    ]);
+    expect(placed).toEqual([
+      ['left', 'left', '24px', 'auto', 'left'],
+      ['right', 'left', '100px', 'auto', 'right'],
+      ['back', 'right', 'auto', '100px', 'back'],
+      ['confirm', 'right', 'auto', '24px', 'confirm'],
+    ]);
+    expect(layer.querySelector('[data-stick]')).toBeNull();
+    layer
+      .querySelector<HTMLButtonElement>('[data-action="confirm"]')!
+      .dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 0, clientY: 0 }));
+    expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { confirm: true } }));
+    overlay.setLayout('gameplay');
+    expect([...layer.querySelectorAll('button')].map((button) => [button.dataset.action, button.dataset.side])).toEqual(
+      [
+        ['left', 'left'],
+        ['softDrop', 'right'],
+      ],
+    );
     overlay.dispose();
   });
 
@@ -590,6 +661,140 @@ describe('TouchOverlay', () => {
       expect(layer.querySelector<HTMLElement>('[data-stick="move"]')!.style.opacity).toBe('');
     }
     overlay.dispose();
+  });
+
+  /* Kevin (#1531/#1590): lower-right touch anchors a roomy sword control; tap attacks, drag aims, a new touch re-anchors. */
+  describe('floating aim stick', () => {
+    const aimInputs: GameManifest['inputs'] = {
+      actions: { move: 'stick', aim: 'stick', attack: 'button' },
+      controls: {
+        gameplay: {
+          layout: 'two-stick',
+          stick: 'move',
+          secondStick: 'aim',
+          secondStickMode: 'floating',
+          secondStickTap: 'attack',
+          buttons: [],
+        },
+      },
+    };
+    function setup() {
+      vi.useFakeTimers();
+      const layer = document.createElement('div');
+      const onFrame = vi.fn();
+      const overlay = new TouchOverlay({
+        layer,
+        inputs: aimInputs,
+        touch: 'two-stick',
+        playerIndex: 0,
+        onFrame,
+        coarsePointer: () => true,
+        now: () => Date.now(),
+      });
+      const aim = layer.querySelector<HTMLElement>('[data-stick="aim"]')!;
+      const zone = layer.querySelector<HTMLElement>('[data-ogm-stick-zone="aim"]')!;
+      const moveZone = layer.querySelector<HTMLElement>('[data-ogm-stick-zone="move"]')!;
+      /* On a 320x480 screen the aim stick rests at 196..296 x 356..456. */
+      aim.getBoundingClientRect = () => ({ left: 196, top: 356, width: 100, height: 100 }) as DOMRect;
+      layer.querySelector<HTMLElement>('[data-stick="move"]')!.getBoundingClientRect = () =>
+        ({ left: 24, top: 356, width: 100, height: 100 }) as DOMRect;
+      zone.setPointerCapture = vi.fn();
+      moveZone.setPointerCapture = vi.fn();
+      const last = () => onFrame.mock.lastCall![0].actions as Record<string, unknown>;
+      return { layer, overlay, aim, zone, moveZone, onFrame, last };
+    }
+
+    it('anchors in the lower-right zone, near-invisible at rest, and re-anchors on each new touch', () => {
+      const { overlay, aim, zone } = setup();
+      expect([zone.style.right, zone.style.bottom, zone.style.width, zone.style.height]).toEqual([
+        '0px',
+        '0px',
+        '50%',
+        '50%',
+      ]);
+      expect(aim.style.opacity).toBe('0.2');
+      zone.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 200, clientY: 300 }));
+      expect(aim.style.translate).toBe('-46px -106px');
+      expect(aim.style.opacity).toBe('1');
+      zone.dispatchEvent(pointer('pointerup', { pointerId: 1, clientX: 200, clientY: 300 }));
+      expect(aim.style.opacity).toBe('0.2');
+      zone.dispatchEvent(pointer('pointerdown', { pointerId: 2, clientX: 280, clientY: 440 }));
+      expect(aim.style.translate).toBe('34px 34px');
+      overlay.dispose();
+    });
+
+    it('fires the tap action on a quick tap and holds it long enough for a game tick to see', () => {
+      const { overlay, zone, last } = setup();
+      zone.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 250, clientY: 400 }));
+      vi.advanceTimersByTime(120);
+      zone.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 255, clientY: 403 }));
+      zone.dispatchEvent(pointer('pointerup', { pointerId: 1, clientX: 255, clientY: 403 }));
+      expect(last()).toMatchObject({ attack: true, aim: { x: 0, y: 0 } });
+      vi.advanceTimersByTime(99);
+      expect(last()).toMatchObject({ attack: true });
+      vi.advanceTimersByTime(1);
+      expect(last()).toMatchObject({ attack: false });
+      overlay.dispose();
+    });
+
+    it('aims on a drag without attacking, and a slow press is not a tap', () => {
+      const { overlay, zone, onFrame, last } = setup();
+      zone.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 250, clientY: 400 }));
+      zone.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 275, clientY: 400 }));
+      expect(last()).toMatchObject({ aim: { x: 0.5, y: 0 } });
+      /* Back near the anchor before release: travel, not the end point, decides it was an aim. */
+      zone.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 251, clientY: 400 }));
+      zone.dispatchEvent(pointer('pointerup', { pointerId: 1, clientX: 251, clientY: 400 }));
+      zone.dispatchEvent(pointer('pointerdown', { pointerId: 2, clientX: 250, clientY: 400 }));
+      vi.advanceTimersByTime(400);
+      zone.dispatchEvent(pointer('pointerup', { pointerId: 2, clientX: 250, clientY: 400 }));
+      vi.advanceTimersByTime(500);
+      /* A flick whose whole travel arrives on the pointerup aims, not attacks. */
+      zone.dispatchEvent(pointer('pointerdown', { pointerId: 3, clientX: 250, clientY: 400 }));
+      zone.dispatchEvent(pointer('pointerup', { pointerId: 3, clientX: 290, clientY: 400 }));
+      vi.advanceTimersByTime(500);
+      expect(onFrame.mock.calls.some(([frame]) => frame.actions.attack === true)).toBe(false);
+      overlay.dispose();
+    });
+
+    it('moves and aims at once with two thumbs, each stick keeping its own', () => {
+      const { overlay, zone, moveZone, last } = setup();
+      moveZone.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 60, clientY: 400 }));
+      zone.dispatchEvent(pointer('pointerdown', { pointerId: 2, clientX: 250, clientY: 400 }));
+      moveZone.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 60, clientY: 375 }));
+      zone.dispatchEvent(pointer('pointermove', { pointerId: 2, clientX: 225, clientY: 400 }));
+      expect(last()).toMatchObject({ move: { x: 0, y: -0.5 }, aim: { x: -0.5, y: 0 } });
+      zone.dispatchEvent(pointer('pointerup', { pointerId: 2, clientX: 225, clientY: 400 }));
+      expect(last()).toMatchObject({ move: { x: 0, y: -0.5 }, aim: { x: 0, y: 0 } });
+      expect(last().attack).toBeFalsy();
+      overlay.dispose();
+    });
+
+    it('keeps the second stick fixed and tap-free unless the game opts in', () => {
+      const layer = document.createElement('div');
+      const overlay = new TouchOverlay({
+        layer,
+        inputs: {
+          ...aimInputs,
+          controls: {
+            gameplay: {
+              layout: 'two-stick',
+              stick: 'move',
+              secondStick: 'aim',
+              secondStickTap: 'attack',
+              buttons: [],
+            },
+          },
+        },
+        touch: 'two-stick',
+        playerIndex: 0,
+        onFrame: vi.fn(),
+        coarsePointer: () => true,
+      });
+      expect(layer.querySelector('[data-ogm-stick-zone="aim"]')).toBeNull();
+      expect(layer.querySelector<HTMLElement>('[data-stick="aim"]')!.style.opacity).toBe('');
+      overlay.dispose();
+    });
   });
 
   it.each([

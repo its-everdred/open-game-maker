@@ -53,5 +53,9 @@ export function useWorkers(games: readonly Game[], currentGameId?: string, creat
     feeds,
     loading: queries.some((query) => query.isLoading),
     error: queries.some((query) => query.isError || query.data?.daemonUnavailable || query.data?.trackerStale),
+    /** The games whose workers could not be read, so a screen can name them. */
+    failed: queries.flatMap((query, index) =>
+      query.isError || query.data?.daemonUnavailable || query.data?.trackerStale ? [selected[index]!.id] : [],
+    ),
   };
 }

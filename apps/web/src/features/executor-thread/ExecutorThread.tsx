@@ -116,7 +116,7 @@ export function ExecutorThread({
             <CommandCard key={command.decision_id} command={command} onOpen={() => onOpenCommand(command)} />
           ))}
         </div>
-        <AiurComposer jobId="executor-thread" postText={post} uploadAttachment={upload} />
+        <AiurComposer readAloud jobId="executor-thread" postText={post} uploadAttachment={upload} />
       </section>
     </Dialog>
   );

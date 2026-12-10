@@ -7,11 +7,14 @@ import {
   type Principal,
 } from '@ogm/contracts';
 import { schema, type Db } from '@ogm/db';
+import { authorize } from '@ogm/policy';
 import type { ZodError } from 'zod';
 
+import { actorFromPrincipal } from '../accounts/families.js';
 import { HttpError } from '../app/errors.js';
 import { resolveGame, type Registry } from '../app/registry.js';
 import type { LogLine } from '../app/types.js';
+import { findVisibleGame, getGameAccess, hasGameGrant } from '../games/games.js';
 
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_FUTURE_MS = 5 * 60 * 1000;
@@ -40,6 +43,26 @@ function validationReason(error: ZodError): string {
   return `${path ? `${path}: ` : ''}${issue.message}`;
 }
 
+/* A player outside the game's family (an invited player, the player catalogue) reports the games it may play, by the same
+   game.play check the play routes use (saves, achievements, rooms). */
+function canPlayGame(db: Db, gameId: string, principal: Extract<Principal, { kind: 'user' }>): boolean {
+  const actor = actorFromPrincipal(principal);
+  try {
+    const game = findVisibleGame(db, gameId, actor);
+    return authorize(actor, 'game.play', {
+      familyId: game.familyId,
+      ownerId: game.ownerId,
+      visibility: game.visibility,
+      releaseState: game.releaseState,
+      granted: hasGameGrant(db, game.id, principal.userId),
+      gameAccess: getGameAccess(db, game.id, principal.userId),
+    }).ok;
+  } catch (error) {
+    if (error instanceof HttpError) return false;
+    throw error;
+  }
+}
+
 function identity(event: ActivityEvent): string {
   return [event.jobId ?? event.gameId, event.ts, event.activity, event.boundary, event.source].join('\u0000');
 }
@@ -55,9 +78,10 @@ export async function ingestAnalytics(input: {
   const now = input.now ?? new Date();
   const nowMs = now.getTime();
   const rejected: IngestResponse['rejected'] = [];
-  const accepted: ActivityEvent[] = [];
+  const accepted: Array<{ event: ActivityEvent; familyId: string }> = [];
   const seen = new Set<string>();
   const resolvedGames = new Map<string, Awaited<ReturnType<typeof resolveGame>>>();
+  const playable = new Map<string, boolean>();
 
   for (const [index, raw] of input.events.entries()) {
     const parsed = ActivityEventSchema.safeParse(normalizedRaw(raw));
@@ -77,6 +101,7 @@ export async function ingestAnalytics(input: {
       continue;
     }
 
+    let familyId = input.principal.familyId;
     if (input.principal.kind === 'job') {
       if (event.gameId !== input.principal.gameId) {
         rejected.push({ index, reason: 'game_mismatch' });
@@ -93,7 +118,16 @@ export async function ingestAnalytics(input: {
         game = await resolveGame(input.registry, event.gameId);
         resolvedGames.set(event.gameId, game);
       }
-      if (!game || game.familyId !== input.principal.familyId) throw new HttpError(403, 'game_unresolved');
+      if (!game) throw new HttpError(403, 'game_unresolved');
+      if (game.familyId !== input.principal.familyId) {
+        let allowed = playable.get(event.gameId);
+        if (allowed === undefined) {
+          allowed = canPlayGame(input.db, event.gameId, input.principal);
+          playable.set(event.gameId, allowed);
+        }
+        if (!allowed) throw new HttpError(403, 'game_unresolved');
+      }
+      familyId = game.familyId;
       if (event.jobId !== undefined) {
         rejected.push({ index, reason: 'job_not_allowed' });
         continue;
@@ -107,18 +141,18 @@ export async function ingestAnalytics(input: {
     const key = identity(event);
     if (seen.has(key)) continue;
     seen.add(key);
-    accepted.push(event);
+    accepted.push({ event, familyId });
   }
 
   if (accepted.length > 0) {
     input.db.transaction((tx) => {
       tx.insert(schema.activityEvents)
         .values(
-          accepted.map((event) => ({
+          accepted.map(({ event, familyId }) => ({
             id: `i_${randomUUID()}`,
             ts: event.ts,
             receivedAt: now.toISOString(),
-            familyId: input.principal.familyId,
+            familyId,
             gameId: event.gameId,
             jobId: event.jobId,
             aiurRunId: event.aiurRunId,

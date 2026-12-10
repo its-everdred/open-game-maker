@@ -100,7 +100,7 @@ export interface AiurClient {
   issue(id: string): Promise<IssueEntry>;
   usage(id: string): Promise<TicketUsage>;
   progress(id: string, limit?: number, signal?: AbortSignal): Promise<TicketProgress>;
-  setSpendCap(id: string, usd: string): Promise<SpendCap>;
+  setSpendCap(id: string, usd: string, signal?: AbortSignal): Promise<SpendCap>;
   cancel(id: string): Promise<CancelResult>;
   pause(id: string): Promise<void>;
   resume(id: string): Promise<void>;
@@ -330,12 +330,13 @@ export function createAiurClient(
       const { body } = await fetchResponse('GET', `/api/v1/${encodeURIComponent(id)}/progress${query}`, { signal });
       return parseContract(TicketProgressSchema, body);
     },
-    async setSpendCap(id, usd) {
+    async setSpendCap(id, usd, signal) {
       if (!USD.test(usd) || Number(usd) <= 0)
         throw new TypeError('USD amount must be a positive decimal string with at most 6 fraction digits');
       const { body } = await fetchResponse('PUT', `/api/v1/${encodeURIComponent(id)}/spend-cap`, {
         body: { amount: usd, currency: 'USD' },
         write: true,
+        signal,
       });
       return parseContract(SpendCapSchema, body);
     },

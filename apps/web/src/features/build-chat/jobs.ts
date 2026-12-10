@@ -10,7 +10,14 @@ import { pollWithAccess } from '../../lib/api/poll-access';
 import { useAdminMe } from '../../routes/admin/api';
 import { subscribeNotification } from '../../lib/notify';
 
-type GameSummary = { id: string; ownerId: string; title?: string; slug?: string | null; live?: boolean };
+type GameSummary = {
+  id: string;
+  ownerId: string;
+  title?: string;
+  slug?: string | null;
+  live?: boolean;
+  coverUrl?: string | null;
+};
 type JobsData = { jobs: Job[]; games: GameSummary[] };
 const EMPTY_JOBS: Job[] = [];
 const EMPTY_GAMES: GameSummary[] = [];
@@ -81,7 +88,7 @@ export async function setJobPaused(jobId: string, paused: boolean): Promise<void
 }
 
 export function refreshJobsForNotification(
-  kind: 'build.done' | 'job.started' | 'intake.report' | 'review.reminder' | 'review.ready',
+  kind: 'build.done' | 'job.started' | 'intake.report' | 'review.reminder' | 'review.ready' | 'energy.reminder',
 ): void {
   if (kind === 'build.done' || kind === 'job.started') {
     void queryClient.invalidateQueries({ queryKey: myJobsQueryKey });

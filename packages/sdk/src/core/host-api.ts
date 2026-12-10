@@ -21,6 +21,7 @@ export class SdkHostApi implements HostApi {
   private backLabel: string | undefined;
   private readonly inputListeners = new Map<string, Set<(value: ActionValue) => void>>();
   private readonly settingsListeners = new Set<(settings: PlayerSettings) => void>();
+  private currentSettings: PlayerSettings | undefined;
   private readonly viewportListeners = new Set<(viewport: Viewport) => void>();
   // Checkpoints delegate to the save machine so it can persist before transport.
   private saveHandler: (() => void) | undefined;
@@ -88,8 +89,10 @@ export class SdkHostApi implements HostApi {
   };
 
   readonly settings: HostApi['settings'] = {
+    // The host sends settings once, right after ready; a game that subscribes later (after loading its assets) still gets them.
     onChange: (callback) => {
       this.settingsListeners.add(callback);
+      if (this.currentSettings) callback(this.currentSettings);
       return () => this.settingsListeners.delete(callback);
     },
   };
@@ -197,6 +200,7 @@ export class SdkHostApi implements HostApi {
   }
 
   updateSettings(settings: PlayerSettings): void {
+    this.currentSettings = settings;
     for (const listener of this.settingsListeners) listener(settings);
   }
 }

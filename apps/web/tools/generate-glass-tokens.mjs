@@ -16,7 +16,12 @@ function emit(name, value) {
     : String(value).includes('var(--ogm-slider-fill)')
       ? sliderProperties
       : properties;
-  target.push(`  --ogm-${name}: ${value};`);
+  target.push(`  --ogm-${name}: ${scaled(name, String(value))};`);
+}
+/* The player's text size (Settings) scales every glass font; 1 keeps the design's pixels. */
+function scaled(name, value) {
+  if (!/-font(-sm|-lg)?$|^type-(h1|num|cap)$/.test(name.replace(/^component-/, ''))) return value;
+  return value.replace(/(^| )(\d+(?:\.\d+)?px)(?=[ /])/, '$1calc($2 * var(--ogm-text-scale, 1))');
 }
 for (const [group, entries] of Object.entries(tokens.color)) {
   for (const [name, token] of Object.entries(entries)) {

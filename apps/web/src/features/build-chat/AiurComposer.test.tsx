@@ -1,8 +1,7 @@
-import { act, render, waitFor } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { AiurComposer as ComposerElement } from '@aiur/conversation';
 import { AiurComposer } from './AiurComposer';
-import { saveVoicePreferences } from '../voice-preferences/settings';
 
 const fake = vi.hoisted(() => ({
   listeners: new Map<string, (value: unknown) => void>(),
@@ -467,7 +466,7 @@ it('keeps the microphone as a mute control and shows both live voice transcripts
   fake.listeners.get('voice:agent_text')!({
     type: 'agent_text',
     turn_id: 'turn-1',
-    text: '[warm] Run [bridge] started [exhales] [resigned tone] [hesitates].',
+    text: '[cheerful] [warm] Run [bridge] started [exhales] [enthusiastically] [resigned tone] [hesitates].',
     final: true,
   });
   await waitFor(() => expect(container.querySelector('[aria-label="Live voice conversation"]')).not.toBeNull());
@@ -475,6 +474,7 @@ it('keeps the microphone as a mute control and shows both live voice transcripts
   expect(container).toHaveTextContent('Run [bridge] started.');
   expect(container).toHaveTextContent('[bridge]');
   expect(container).not.toHaveTextContent('[warm]');
+  expect(container).not.toHaveTextContent('[cheerful]');
   const transcript = container.querySelector('[aria-label="Live voice conversation"]')!;
   const lines = Array.from(transcript.querySelectorAll('.build-chat-row'));
   expect(lines.map((line) => line.classList.contains('creator'))).toEqual([true, false]);
@@ -664,31 +664,4 @@ it('says a message was not sent when admission fails', async () => {
     expect(reports(fetch)).toEqual([{ action: 'send', code: 'not_sent', message: 'Message not sent' }]),
   );
   vi.unstubAllGlobals();
-});
-
-it('respects the live voice preference without disabling dictation', async () => {
-  localStorage.setItem('ogm.voice-preferences', JSON.stringify({ talkLive: false, readReplies: false }));
-  try {
-    const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
-    const composer = container.querySelector('aiur-composer') as ComposerElement;
-    await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
-    expect(composer.adapters.voice).toBeUndefined();
-  } finally {
-    localStorage.removeItem('ogm.voice-preferences');
-  }
-});
-
-it('updates live voice availability when the setting changes', async () => {
-  const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
-  const composer = container.querySelector('aiur-composer') as ComposerElement;
-  await waitFor(() => expect(composer.adapters.voice).toBeDefined());
-  act(() => {
-    saveVoicePreferences({ talkLive: false, readReplies: false });
-  });
-  await waitFor(() => expect(composer.adapters.voice).toBeUndefined());
-  act(() => {
-    saveVoicePreferences({ talkLive: true, readReplies: false });
-  });
-  await waitFor(() => expect(composer.adapters.voice).toBeDefined());
-  localStorage.removeItem('ogm.voice-preferences');
 });

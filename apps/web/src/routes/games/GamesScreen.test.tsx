@@ -275,7 +275,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('sorts real games by last played or created time', async () => {
+it('lists played games newest first, then never-played games by created time', async () => {
   gamesResponse = [
     {
       ...games[0]!,
@@ -297,7 +297,8 @@ it('sorts real games by last played or created time', async () => {
   renderGames();
   await waitFor(() => {
     const ids = [...document.querySelectorAll('[data-game-id]')].map((node) => node.getAttribute('data-game-id'));
-    expect(ids).toEqual(['g_4', 'g_2', 'g_3', 'g_5']);
+    // A newer game the player never opened must not jump above the games they just played (ticket 2267).
+    expect(ids).toEqual(['g_2', 'g_3', 'g_4', 'g_5']);
   });
 });
 

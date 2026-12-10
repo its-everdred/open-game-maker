@@ -1,9 +1,9 @@
 import type { MouseEvent, PointerEvent } from 'react';
 
-// A restrained Apple TV-style tilt (ticket 2161): the card leans a few degrees toward the touch or the mouse and lifts
+// A restrained Apple TV-style tilt (ticket 2161): the card leans up to 10 degrees toward the touch or the mouse and lifts
 // on a deeper shadow; on release it eases back. A vertical drag stays a scroll (the tile is touch-action
 // pan-y, so the browser cancels the pointer and the card settles), and a sideways slide never selects the game.
-const MAX_TILT = 4;
+const MAX_TILT = 10;
 const SLIDE = 10;
 
 let start: { x: number; y: number; moved: boolean } | null = null;

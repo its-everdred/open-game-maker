@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 
 import type { BuildTimeline, Rollup } from '@ogm/contracts';
 
@@ -7,6 +7,7 @@ import { queryClient } from '../../app/query';
 import { api, ApiError } from '../../lib/api/client';
 import { withDeadline } from '../../lib/api/deadline';
 import { useSession } from '../../lib/api/session';
+import { applyViewAs, useViewAs } from '../../lib/api/view-as';
 import type {
   AdminAllowedUser,
   AdminBudget,
@@ -59,10 +60,14 @@ export function useAdminMe(enabled = true) {
   const { data: session } = useSession();
   const userId = session?.user.id;
   const sessionId = session?.session?.id;
+  const viewAs = useViewAs(userId);
+  /* "View the app as" lowers the role every admin, maker and player gate reads; the cache keeps the real one. */
+  const select = useCallback((data: AdminMe) => applyViewAs(data, viewAs), [viewAs]);
   const query = useQuery({
     queryKey: [...adminKeys.me(), userId, sessionId],
     queryFn: ({ signal }) =>
       withDeadline(signal, (requestSignal) => adminRequest<AdminMe>('/me', { signal: requestSignal })),
+    select,
     retry: (count, error) => !(error instanceof ApiError && [401, 403].includes(error.status)) && count < 1,
     enabled: enabled && Boolean(userId),
     refetchOnMount: 'always',

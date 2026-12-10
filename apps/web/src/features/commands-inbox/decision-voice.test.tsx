@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 
 import type { VoiceClient, VoiceClientOptions } from '@ogm/voice-client';
-import { saveVoicePreferences } from '../voice-preferences/settings';
 
 import {
   DecisionVoice,
@@ -119,6 +118,26 @@ describe('voice inside a decision', () => {
     fireEvent.click(screen.getByRole('button', { name: 'End voice' }));
     expect(client.end).toHaveBeenCalled();
     expect(onLive).toHaveBeenLastCalledWith(false);
+  });
+
+  // The setting is gone, but someone who had turned live talk off must not find the microphone opening by itself.
+  it('does not start on its own after live talk was turned off', async () => {
+    localStorage.setItem('ogm.voice-preferences', JSON.stringify({ talkLive: false }));
+    const createVoiceClient = vi.fn(() => fakeClient().client);
+    render(
+      <DecisionVoice
+        target={{ kind: 'questions', game_id: 'g_1', creator_id: 'u_1' }}
+        autoStart
+        onLive={vi.fn()}
+        onSpeaking={vi.fn()}
+        onHeard={vi.fn()}
+        probe={available}
+        createVoiceClient={createVoiceClient}
+      />,
+    );
+    await screen.findByRole('button', { name: 'Start quick voice chat' });
+    expect(createVoiceClient).not.toHaveBeenCalled();
+    localStorage.clear();
   });
 
   // Kevin (#612): opening a quick question session starts the two-way chat; ending it does not start another.
@@ -292,56 +311,4 @@ describe('ducking', () => {
     expect(next.volume).toBe(1);
     next.remove();
   });
-});
-
-it('ends a decision call when live voice is turned off', async () => {
-  const { client } = fakeClient();
-  const view = render(
-    <DecisionVoice
-      target={target}
-      onLive={vi.fn()}
-      onSpeaking={vi.fn()}
-      onHeard={vi.fn()}
-      probe={available}
-      createVoiceClient={() => client}
-    />,
-  );
-  try {
-    fireEvent.click(await screen.findByRole('button', { name: 'Talk about this decision' }));
-    await screen.findByRole('button', { name: 'End voice' });
-    act(() => {
-      saveVoicePreferences({ talkLive: false, readReplies: false });
-    });
-    await waitFor(() => expect(client.end).toHaveBeenCalled());
-  } finally {
-    view.unmount();
-    localStorage.removeItem('ogm.voice-preferences');
-  }
-});
-
-it('does not auto-start a paid voice session when the preference is later enabled', async () => {
-  localStorage.setItem('ogm.voice-preferences', JSON.stringify({ talkLive: false, readReplies: false }));
-  const create = vi.fn(() => fakeClient().client);
-  const view = render(
-    <DecisionVoice
-      target={target}
-      onLive={vi.fn()}
-      onSpeaking={vi.fn()}
-      onHeard={vi.fn()}
-      probe={available}
-      createVoiceClient={create}
-      autoStart
-    />,
-  );
-  try {
-    await waitFor(() => expect(available).toHaveBeenCalled());
-    act(() => {
-      saveVoicePreferences({ talkLive: true, readReplies: false });
-    });
-    expect(await screen.findByRole('button', { name: 'Talk about this decision' })).toBeVisible();
-    expect(create).not.toHaveBeenCalled();
-  } finally {
-    view.unmount();
-    localStorage.removeItem('ogm.voice-preferences');
-  }
 });

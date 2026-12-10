@@ -66,7 +66,7 @@ describe('QA read-only access', () => {
     expect((await app.request(`/api/v1/games/${game.id}/releases`, { headers })).status).toBe(200);
     expect((await app.request(`/api/v1/games/${game.id}/publish-checks`, { headers })).status).toBe(200);
     expect((await app.request(`/api/v1/games/${game.id}/builds`, { headers })).status).toBe(200);
-    expect((await app.request(`/api/v1/games/${game.id}/editor/scenes/main`, { headers })).status).toBe(404);
+    expect((await app.request(`/api/v1/games/${game.id}/editor/scenes/main`, { headers })).status).toBe(403);
     expect((await app.request(`/api/v1/games/${game.id}/branches/main/reapply/build`, { headers })).status).toBe(403);
     expect(deps.db.select().from(schema.sceneHeads).all()).toHaveLength(0);
     expect(deps.db.select().from(schema.sceneRevisions).all()).toHaveLength(0);

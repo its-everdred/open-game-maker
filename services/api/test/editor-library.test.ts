@@ -185,7 +185,7 @@ describe('map maker asset library', () => {
     const app = appWith(checkout, assets);
 
     expect((await app.request(libraryUrl)).status).toBe(401);
-    expect((await app.request(libraryUrl, { headers: asUser(ids.other) })).status).toBe(403);
+    expect((await app.request(libraryUrl, { headers: asUser(ids.other) })).status).toBe(404);
     const response = await app.request(libraryUrl, { headers: asUser(ids.creator) });
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, max-age=300');
@@ -214,7 +214,7 @@ describe('map maker asset library', () => {
     const app = appWith(checkout, assets);
     const headers = asUser(ids.creator);
 
-    expect((await app.request(thumbUrl('t1:rural/tiles/fence-a1@1'), { headers: asUser(ids.other) })).status).toBe(403);
+    expect((await app.request(thumbUrl('t1:rural/tiles/fence-a1@1'), { headers: asUser(ids.other) })).status).toBe(404);
     const thumb = await app.request(thumbUrl('t1:rural/tiles/fence-a1@1'), { headers });
     expect(thumb.status).toBe(200);
     expect(thumb.headers.get('content-type')).toBe('image/webp');

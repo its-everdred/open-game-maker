@@ -5,7 +5,7 @@ import { buildDir, isComplete } from '@ogm/games-host/layout';
 import type { Principal } from '@ogm/contracts';
 import type { AppDeps } from '../app/types.js';
 import { actorFromPrincipal } from '../accounts/families.js';
-import { getGameAccess, hasGameAccess } from '../games/games.js';
+import { getGameAccess, hasGameGrant } from '../games/games.js';
 import { canAccessDraft, issueGrant } from './grants.js';
 import { currentPublishedBuild, publishedBuilds } from './published.js';
 
@@ -42,7 +42,7 @@ export async function authorizedGrant(
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
-      granted: hasGameAccess(deps.db, game.id, principal.userId, principal.capability),
+      granted: hasGameGrant(deps.db, game.id, principal.userId),
       gameAccess: getGameAccess(deps.db, game.id, principal.userId),
     }).ok;
   if (!owner && !canPlay) return null;

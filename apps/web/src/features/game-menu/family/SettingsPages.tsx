@@ -3,6 +3,8 @@ import { useState } from 'react';
 import type { GameManifest, PlayerSettings } from '@ogm/contracts/browser';
 
 import { Icon } from '../../../components/Icon';
+import { TextSizeSlider } from '../../settings/TextSizeSlider';
+import { mappableActions } from '../../../routes/game/control-bindings';
 import { assignableKey } from '../../../routes/game/control-keys';
 import { snapOptionNumber } from '../../../routes/game/option-number';
 
@@ -16,12 +18,14 @@ function keyName(code: string): string {
 /** One row per action with its main and second key; tap a key, press the new one. */
 export function ControlsPage({
   actions,
+  defaults,
   bindings,
   reservedKeys,
   onChange,
   onReset,
 }: {
   actions: GameManifest['inputs']['actions'];
+  defaults?: Record<string, string>;
   bindings?: Record<string, string>;
   reservedKeys?: string[];
   onChange(bindings: Record<string, string>): void;
@@ -36,9 +40,13 @@ export function ControlsPage({
   for (const [code, action] of Object.entries(bindings))
     if (code !== 'Escape') byAction.set(action, [...(byAction.get(action) ?? []), code]);
   const columns = Math.max(2, ...[...byAction.values()].map((codes) => codes.length));
+  const rows = mappableActions(actions, defaults ?? bindings).map(
+    (action) => [action, byAction.get(action) ?? []] as const,
+  );
 
-  const capture = (code: string) => (event: React.KeyboardEvent) => {
-    if (capturing !== code) return;
+  /* `slot` is the bound key being replaced, or the action name while it has no key yet. */
+  const capture = (action: string, slot: string) => (event: React.KeyboardEvent) => {
+    if (capturing !== slot) return;
     if (event.key === 'Tab') return setCapturing(undefined);
     event.preventDefault();
     event.stopPropagation();
@@ -52,11 +60,15 @@ export function ControlsPage({
       event.metaKey ||
       event.shiftKey ||
       next.length > 64 ||
-      (next !== code && next in bindings)
+      (next !== slot && next in bindings)
     )
       return;
     setCapturing(undefined);
-    onChange(Object.fromEntries(Object.entries(bindings).map(([key, value]) => [key === code ? next : key, value])));
+    onChange(
+      slot in bindings
+        ? Object.fromEntries(Object.entries(bindings).map(([key, value]) => [key === slot ? next : key, value]))
+        : { ...bindings, [next]: action },
+    );
   };
 
   return (
@@ -67,25 +79,27 @@ export function ControlsPage({
         <span>Second</span>
       </div>
       <div className="mf-rows">
-        {[...byAction].map(([action, codes]) => (
+        {rows.map(([action, codes]) => (
           <div key={action} className="mf-bind" role="group" aria-label={action}>
             <span>{action}</span>
             {Array.from({ length: columns }, (_, index) => {
               const code = codes[index];
-              const alt = index > 0 ? ' is-alt' : '';
-              return code === undefined ? (
-                <span key={index} className={`mf-key is-alt`} aria-hidden="true" />
-              ) : (
+              if (code === undefined && index > 0)
+                return <span key={index} className="mf-key is-alt" aria-hidden="true" />;
+              const slot = code ?? action;
+              const listening = capturing === slot;
+              const alt = index > 0 || code === undefined ? ' is-alt' : '';
+              return (
                 <button
                   key={index}
                   type="button"
-                  className={`mf-key${alt}${capturing === code ? ' is-listening' : ''}`}
-                  aria-label={`${action}: ${capturing === code ? 'press a key' : code}`}
-                  onClick={() => setCapturing(code)}
+                  className={`mf-key${alt}${listening ? ' is-listening' : ''}`}
+                  aria-label={`${action}: ${listening ? 'press a key' : (code ?? 'no key')}`}
+                  onClick={() => setCapturing(slot)}
                   onBlur={() => setCapturing(undefined)}
-                  onKeyDown={capture(code)}
+                  onKeyDown={capture(action, slot)}
                 >
-                  {capturing === code ? '…' : keyName(code)}
+                  {listening ? '…' : code === undefined ? '+' : keyName(code)}
                 </button>
               );
             })}
@@ -169,12 +183,12 @@ export function AccessibilityPage({
   onChange(patch: Partial<PlayerSettings>): void;
 }) {
   const percent = (value: number) => `${Math.round(value * 100)}%`;
-  const slider = (label: string, key: 'textScale' | 'shakeStrength' | 'effectIntensity', min: number, max: number) => (
+  const slider = (label: string, key: 'shakeStrength' | 'effectIntensity') => (
     <Slider
       label={label}
-      min={min}
-      max={max}
-      step={key === 'textScale' ? 0.05 : 0.1}
+      min={0}
+      max={1}
+      step={0.1}
       value={settings[key] ?? 1}
       text={percent(settings[key] ?? 1)}
       onChange={(value) => onChange({ [key]: value })}
@@ -188,11 +202,11 @@ export function AccessibilityPage({
   );
   return (
     <div className="mf-rows">
-      {slider('Text size', 'textScale', 0.75, 2)}
+      <TextSizeSlider value={settings.textScale} onChange={(textScale) => onChange({ textScale })} />
       {toggle('Reduce motion', 'reduceMotion')}
       {toggle('Reduce flashing', 'reduceFlash')}
-      {slider('Screen shake', 'shakeStrength', 0, 1)}
-      {slider('Effect intensity', 'effectIntensity', 0, 1)}
+      {slider('Screen shake', 'shakeStrength')}
+      {slider('Effect intensity', 'effectIntensity')}
     </div>
   );
 }

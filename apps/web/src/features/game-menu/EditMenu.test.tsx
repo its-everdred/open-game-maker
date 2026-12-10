@@ -156,7 +156,8 @@ describe('edit menu (#1326)', () => {
     const { onClose } = renderMenu();
     fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
     expect(screen.getByRole('heading', { name: 'Versions' })).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Publish' })).toHaveAttribute('href', '/g/g1/releases?action=publish');
+    fireEvent.click(screen.getByRole('button', { name: /^Other versions/ }));
+    expect(screen.getByRole('link', { name: /^Manage versions/ })).toHaveAttribute('href', '/g/g1/versions');
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('button', { name: 'Versions' })).toBeVisible();
     expect(onClose).not.toHaveBeenCalled();

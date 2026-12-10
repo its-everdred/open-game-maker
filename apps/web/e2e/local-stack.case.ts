@@ -389,12 +389,12 @@ test('review choice and note reach the worker and open its conversation', async 
         {
           id: 'a',
           label: 'Blue',
-          media: [{ kind: 'image', locator: { kind: 'url', value: 'https://example.test/a.png' } }],
+          media: [{ kind: 'image', width: 8, height: 8, locator: { kind: 'attachment', attachment_id: 'med_a' } }],
         },
         {
           id: 'b',
           label: 'Red',
-          media: [{ kind: 'image', locator: { kind: 'url', value: 'https://example.test/b.png' } }],
+          media: [{ kind: 'image', width: 8, height: 8, locator: { kind: 'attachment', attachment_id: 'med_b' } }],
         },
       ],
       context: { short_summary: 'Choose design' },
@@ -406,6 +406,9 @@ test('review choice and note reach the worker and open its conversation', async 
     const client = {
       decisions: async () => [decision],
       decision: async () => decision,
+      // Option pictures live on the aiur host; the API copies them into its blob store (an outside URL would be copied
+      // from the network, which this stack never reaches).
+      decisionMedia: async () => ({ mime: 'image/png', body: new Response(new Uint8Array([1, 2, 3])).body! }),
       state: async () => ({
         running: [],
         retrying: [],

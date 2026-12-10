@@ -12,6 +12,7 @@ const EVENTS = [
   'intake.report',
   'review.reminder',
   'review.ready',
+  'energy.reminder',
   'asset.update',
 ] as const;
 type NotificationKind = Exclude<(typeof EVENTS)[number], 'asset.update'>;
@@ -27,7 +28,8 @@ const seenReminders = new Set<string>();
 const seenAssets = new Set<string>();
 let assetOwner: string | undefined;
 
-function showReview(message: MessageEvent<string>, kind: 'review.reminder' | 'review.ready'): void {
+// Inbox notices shown once per id and marked read: review reminders, ready rounds, Remind me at a reset (#2255).
+function showReview(message: MessageEvent<string>, kind: 'review.reminder' | 'review.ready' | 'energy.reminder'): void {
   let id: unknown;
   try {
     id = (JSON.parse(message.data) as { id?: unknown }).id;
@@ -82,7 +84,7 @@ function open(): void {
   const es = (source = sse('/notifications/stream'));
   es.onopen = () => {
     failedOpens = 0;
-    for (const kind of ['review.reminder', 'review.ready', 'asset.update'] as const) {
+    for (const kind of ['review.reminder', 'review.ready', 'energy.reminder', 'asset.update'] as const) {
       loadUnread(kind, es);
     }
   };
@@ -94,7 +96,7 @@ function open(): void {
         showAsset(message);
         return;
       }
-      if (name === 'review.reminder' || name === 'review.ready') {
+      if (name === 'review.reminder' || name === 'review.ready' || name === 'energy.reminder') {
         showReview(message, name);
         return;
       }
@@ -119,7 +121,10 @@ function refreshAssetUpdates(): void {
   if (source) loadUnread('asset.update', source);
 }
 
-function loadUnread(kind: 'review.reminder' | 'review.ready' | 'asset.update', es: EventSource): void {
+function loadUnread(
+  kind: 'review.reminder' | 'review.ready' | 'energy.reminder' | 'asset.update',
+  es: EventSource,
+): void {
   void api<Array<{ id: string; kind: string; title: string; body: string }>>(
     `/notifications?unread=1&kind=${kind}&limit=100`,
   )
