@@ -11,7 +11,7 @@ import {
   genreFacet,
   genreLabel,
   groupSoundPacks,
-  packHue,
+  packCover,
   soundArtists,
   soundLength,
   soundQuery,
@@ -258,7 +258,7 @@ function SoundPackGroup({
         <span
           className="new-sound-cover"
           aria-hidden="true"
-          style={{ '--hue': packHue(pack.id) } as CSSProperties & { '--hue': number }}
+          style={{ '--cover': packCover(pack.id) } as CSSProperties & { '--cover': string }}
         >
           <CatalogueIcon name="music" size={24} />
         </span>

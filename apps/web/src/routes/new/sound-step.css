@@ -1,8 +1,8 @@
-/* New Game Sound step, from prototypes/ogm-glass/NgSoundA.html + music.css/music2.css (core #1693). */
+/* New Game Sound step, from prototypes/ogm-glass/NgSoundA.html + music.css/music2.css (core issue 1693). */
 .new-sound,
 .new-sound-sheet {
   --sound-acc: var(--ogm-role-working);
-  --sound-acc-ink: #0f1a22;
+  --sound-acc-ink: var(--ogm-ground-night);
 }
 .new-sound {
   min-width: 0;
@@ -57,8 +57,8 @@
   opacity: 0.8;
 }
 :is(.new-sound, .new-sound-sheet) .ogm-glass-button.new-sound-drop[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--sound-acc) 26%, rgba(40, 36, 52, 0.62));
-  color: #fff;
+  background: color-mix(in srgb, var(--sound-acc) 26%, var(--ogm-component-button-fill));
+  color: var(--ogm-component-white);
   box-shadow:
     var(--ogm-component-shadow-soft),
     inset 0 0 0 2px var(--sound-acc);
@@ -111,13 +111,13 @@
   height: 56px;
   border-radius: 14px;
   overflow: hidden;
-  color: rgba(255, 255, 255, 0.92);
-  background: linear-gradient(135deg, hsl(var(--hue) 78% 60%), hsl(calc(var(--hue) - 20) 72% 34%));
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  color: color-mix(in srgb, var(--ogm-component-white) 92%, transparent);
+  background: color-mix(in srgb, var(--cover) 72%, var(--ogm-ground-night-2));
+  border: 1px solid color-mix(in srgb, var(--ogm-component-white) 14%, transparent);
+  box-shadow: var(--ogm-component-shadow-soft);
 }
 .new-sound-cover svg {
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+  filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--ogm-ground-night) 35%, transparent));
 }
 .new-sound-pack-title {
   flex: 1;
@@ -135,7 +135,7 @@
   height: 22px;
   padding: 0 8px;
   border-radius: 999px;
-  background: rgba(242, 234, 214, 0.1);
+  background: color-mix(in srgb, var(--ogm-ink-ink) 10%, transparent);
   font: 800 12px/1 var(--ogm-font-body);
   font-variant-numeric: tabular-nums;
   color: var(--ogm-ink-muted);
@@ -156,7 +156,7 @@
   height: 40px;
   border: 0;
   border-radius: 50%;
-  background: rgba(242, 234, 214, 0.08);
+  background: color-mix(in srgb, var(--ogm-ink-ink) 8%, transparent);
   color: var(--ogm-ink-ink);
   cursor: pointer;
 }
@@ -200,8 +200,8 @@
   color: var(--sound-acc-ink);
 }
 .new-sound-choices .new-sound-avoid[aria-pressed='true'] {
-  background: rgba(242, 234, 214, 0.86);
-  color: #15131c;
+  background: color-mix(in srgb, var(--ogm-ink-ink) 86%, transparent);
+  color: var(--ogm-ground-night);
 }
 .new-sound-more {
   align-self: center;
@@ -210,7 +210,7 @@
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: rgba(8, 7, 12, 0.55);
+  background: var(--ogm-component-scrim-fill);
 }
 .new-sound-sheet {
   position: fixed;
@@ -237,7 +237,7 @@
   width: 44px;
   height: 5px;
   border-radius: 3px;
-  background: rgba(242, 234, 214, 0.3);
+  background: color-mix(in srgb, var(--ogm-ink-ink) 30%, transparent);
 }
 .new-sound-sheet-head {
   display: flex;
@@ -312,7 +312,7 @@
   width: 24px;
   height: 24px;
   border-radius: 7px;
-  border: 2px solid rgba(242, 234, 214, 0.4);
+  border: 2px solid color-mix(in srgb, var(--ogm-ink-ink) 40%, transparent);
 }
 .new-sound-check[aria-pressed='false'] .new-sound-box svg {
   display: none;

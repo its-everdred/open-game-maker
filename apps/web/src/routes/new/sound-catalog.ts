@@ -89,9 +89,20 @@ export function soundLength(seconds: number | undefined): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
-/** A stable hue per pack for its cover when the pack has no art. */
-export function packHue(id: string): number {
+const COVER_TOKENS = [
+  '--ogm-role-working',
+  '--ogm-role-create',
+  '--ogm-role-agents',
+  '--ogm-role-go',
+  '--ogm-role-needs-you',
+  '--ogm-role-focus',
+  '--ogm-resource-minerals-2',
+  '--ogm-resource-gas-2',
+] as const;
+
+/** A stable token colour per pack for its cover when the pack has no art. */
+export function packCover(id: string): string {
   let hash = 0;
   for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return hash % 360;
+  return `var(${COVER_TOKENS[hash % COVER_TOKENS.length]})`;
 }
