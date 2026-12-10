@@ -62,4 +62,19 @@ describe('release commit client', () => {
       expect(fetcher).toHaveBeenCalledTimes(1);
     }
   });
+
+  // og#1641: Blobs' design fold took over 30 s and committed after the API had already reported it failed.
+  it('gives a release and a design fold minutes, and other operations 30 s', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const fetcher = vi.fn(async () => Response.json({ ok: true, sha: 'b'.repeat(40) }));
+    const client = new HttpCommitClient('http://127.0.0.1:4301', 'secret-token', fetcher, [0, 0]);
+    try {
+      await client.execute(operation);
+      await client.execute({ kind: 'fold_design', gameId: 'g_1', base: 'a'.repeat(40), files: [] });
+      await client.execute({ kind: 'set_visibility', gameId: 'g_1', visibility: 'public' });
+      expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([240_000, 240_000, 30_000]);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
 });
