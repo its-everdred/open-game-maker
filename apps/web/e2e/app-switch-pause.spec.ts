@@ -164,6 +164,8 @@ async function openPlaying(page: Page): Promise<void> {
   await page.goto('/g/game?test');
   await expect.poll(() => bridgeState(page), { timeout: 60_000 }).toBe('ready');
   await expect.poll(async () => (await sdkState(page))?.counter ?? 0, { timeout: 15_000 }).toBeGreaterThan(10);
+  // The shell saw the game's first frame: no stall reload can replace the frame mid-test.
+  await expect(page.getByRole('progressbar', { name: 'Loading' })).toBeHidden();
 }
 
 async function sdkState(page: Page): Promise<SdkState | undefined> {
