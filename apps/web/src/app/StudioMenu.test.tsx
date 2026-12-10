@@ -380,7 +380,18 @@ describe('StudioMenu', () => {
     renderMenu('/g/game-1?mode=edit');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'Publish' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Versions/ })).not.toBeInTheDocument();
+  });
+
+  // Publish and roll back confirm in a dialog outside the menu; tapping it must not unmount it with the menu.
+  it('stays open while a version dialog is used', () => {
+    renderMenu('/g/game-1?mode=edit');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const backdrop = document.body.appendChild(document.createElement('div'));
+    backdrop.className = 'versioning-dialog-backdrop';
+    fireEvent.pointerDown(backdrop);
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+    backdrop.remove();
   });
 
   it('hides cached creator work while the current session is awaiting attestation', () => {
@@ -729,8 +740,8 @@ describe('StudioMenu', () => {
     // In the editor the game's versions open in place (#2155), with publishing and branches one tap on.
     fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
 
-    expect(screen.getByRole('link', { name: 'All versions' })).toHaveAttribute('href', '/g/game-1/versions');
-    expect(screen.getByRole('link', { name: 'Publish' })).toHaveAttribute('href', '/g/game-1/releases?action=publish');
+    fireEvent.click(screen.getByRole('button', { name: /^Other versions/ }));
+    expect(screen.getByRole('link', { name: /^Manage versions/ })).toHaveAttribute('href', '/g/game-1/versions');
   });
 
   it('puts play actions in the icon row and returns focus to the glass menu button after selection', async () => {

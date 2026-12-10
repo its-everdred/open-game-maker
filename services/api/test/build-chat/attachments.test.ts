@@ -193,7 +193,8 @@ describe('build chat attachments', () => {
         headers: { 'content-type': 'text/plain', ...as(user) },
         body: 'hi',
       });
-      expect(response.status).toBe(403);
+      /* Another maker never sees this private game; the player and maintainer are refused as non-creators. */
+      expect(response.status).toBe(user === 'sibling' ? 404 : 403);
     }
   });
 

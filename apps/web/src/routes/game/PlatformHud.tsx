@@ -32,7 +32,7 @@ import { Icon } from '../../components/Icon';
 import { useOptionalGameMenu } from '../../app/GameMenu';
 import { CreditsList } from './CreditsList';
 import { getCredits } from './credits';
-import { assignableKey } from './control-keys';
+import { loadBindings } from './control-bindings';
 import { MenuPanel } from '../../features/game-menu/family/MenuPanel';
 import { PlayRoot } from '../../features/game-menu/family/PlayRoot';
 import { AccessibilityPage, ControlsPage, GameOptionsPage } from '../../features/game-menu/family/SettingsPages';
@@ -98,30 +98,6 @@ type PlatformHudProps = {
 
 const defaultSaveApi: PlatformSaveApi = { list: getOptionalSaves, read: getSave, write: putSave };
 const defaultCreditsApi = (gameId: string, buildId: string) => getCredits(gameId, buildId);
-
-function loadBindings(
-  gameId: string,
-  defaults: GameManifest['controlBindings'],
-  reserved: readonly string[] = [],
-): Record<string, string> {
-  if (!defaults) return {};
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(`ogm.controls.${gameId}`) ?? 'null');
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) return { ...defaults };
-    const entries = Object.entries(value);
-    const actions = Object.values(defaults).sort();
-    if (
-      entries.some(
-        ([key, action]) => typeof action !== 'string' || (defaults[key] !== action && !assignableKey(key, reserved)),
-      )
-    )
-      return { ...defaults };
-    if (JSON.stringify(entries.map(([, action]) => action).sort()) !== JSON.stringify(actions)) return { ...defaults };
-    return Object.fromEntries(entries) as Record<string, string>;
-  } catch {
-    return { ...defaults };
-  }
-}
 
 function loadGameOptions(gameId: string, options: NonNullable<GameManifest['gameOptions']>) {
   let stored: unknown;
@@ -221,7 +197,7 @@ export function PlatformHud({
     loadGameOptions(gameId, gameOptions ?? []),
   );
   const [bindings, setBindings] = useState<Record<string, string>>(() =>
-    loadBindings(gameId, controlBindings, controlReservedKeys),
+    loadBindings(gameId, controlBindings, actions, controlReservedKeys),
   );
   const [credits, setCredits] = useState<CreditsDocument>();
   const [creditsFailed, setCreditsFailed] = useState(false);
@@ -273,8 +249,8 @@ export function PlatformHud({
   }, [gameId, gameOptions]);
 
   useEffect(() => {
-    setBindings(loadBindings(gameId, controlBindings, controlReservedKeys));
-  }, [gameId, controlBindings, controlReservedKeys]);
+    setBindings(loadBindings(gameId, controlBindings, actions, controlReservedKeys));
+  }, [gameId, controlBindings, actions, controlReservedKeys]);
 
   useEffect(() => {
     const normalized = saveSettings(settings);
@@ -479,6 +455,7 @@ export function PlatformHud({
     body = (
       <ControlsPage
         actions={actions ?? {}}
+        defaults={controlBindings}
         bindings={controlBindings ? bindings : undefined}
         reservedKeys={controlReservedKeys}
         onChange={(next) => {

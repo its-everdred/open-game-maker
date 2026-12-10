@@ -16,7 +16,7 @@ import { codedError, describeComposerError, reportComposerError } from './compos
 import { connectDictation, probeVoice, voiceProbeFailure, type VoiceAvailability } from './voice';
 import type { StreamedChatMessage } from './stream';
 import { beginLiveVoice } from '../voice-preferences/live';
-import { useVoicePreferences } from '../voice-preferences/useVoicePreferences';
+import { ReadAloudToggle } from '../voice-preferences/ReadAloudToggle';
 
 type Props = Pick<ComponentProps<typeof Composer>, 'jobId' | 'voiceTarget' | 'postText' | 'startJob' | 'onPosted'> & {
   reading?: 'inline' | 'stacked';
@@ -25,6 +25,8 @@ type Props = Pick<ComponentProps<typeof Composer>, 'jobId' | 'voiceTarget' | 'po
   onOptimistic?: (message: StreamedChatMessage) => void;
   onFailed?: (messageId: string) => void;
   uploadAttachment?: UploadAttachment;
+  /** Conversations whose replies can be read aloud show that action here. */
+  readAloud?: boolean;
   draftRef?: RefObject<ComposerElement | null>;
   draftOnly?: boolean;
   placeholder?: string;
@@ -39,7 +41,7 @@ interface VoiceTranscript {
 
 type OrderedCaption = CaptionLine & { speaker: 'you' | 'agent' };
 const VOICE_TAG =
-  /\[(?:gentle|warm|curious|whispers?|whispering|laughs?|laughing|chuckles?|sighs?|sighing|excited|sad|angry|sarcastic|surprised|softly|happy|happily|crying|mischievously|shouts?|shouting|clears throat|annoyed|appalled|thoughtful|short pause|long pause|exhales|inhales|gasps?|nervous|exhales sharply|inhales deeply|frustrated|calm|pauses?|hesitates?|stammers?|resigned tone|cheerfully|flatly|deadpan|playfully)\]/gi;
+  /\[(?:(?:warm|curious|excited|sad|angry|sarcastic|surprised|soft|mischievous|annoyed|appalled|thoughtful|nervous|frustrated|calm|flat|playful|cheerful|bright|apologetic|amused|delighted|serious|sincere|hopeful|proud|relieved|impressed|intrigued|interested|enthusiastic|energetic|confident|kind|dramatic|emphatic|eager|patient|quiet|loud|sympathetic|empathetic|tender|joyful|gleeful|wistful|amazed|smug|teasing|determined|hesitant|exasperated|skeptical|pleased|focused|resigned)(?:ally|ly)?(?: tone)?|gentle|gently|happy|happily|friendly|encouraging|reassuring|upbeat|deadpan|satisfied|whispers?|whispering|laughs?(?: softly)?|laughing|chuckles?|chuckling|giggles?|giggling|sighs?|sighing|crying|shouts?|shouting|clears throat|short pause|long pause|pauses?|exhales(?: sharply)?|inhales(?: deeply)?|gasps?|hesitates?|stammers?|smiles?|smiling|grins?|grinning|snorts?)\]/gi;
 
 /** Host adapters for the pinned upstream composer; no provider credentials enter the component. */
 export function AiurComposer({
@@ -54,13 +56,13 @@ export function AiurComposer({
   onFailed,
   uploadAttachment = uploadChatAttachment,
   reading = 'inline',
+  readAloud = false,
   draftRef,
   draftOnly = false,
   placeholder = 'Message',
   initialDraft = '',
   attachmentsEnabled = true,
 }: Props) {
-  const { talkLive } = useVoicePreferences();
   const ref = useRef<ComposerElement>(null);
   const voiceRef = useRef<VoiceClient | undefined>(undefined);
   const releaseLiveRef = useRef<(() => void) | undefined>(undefined);
@@ -90,13 +92,6 @@ export function AiurComposer({
     captions: { you: [], builder: [] },
     order: [],
   });
-  useEffect(() => {
-    if (!talkLive) {
-      voiceRef.current?.end();
-      releaseLiveRef.current?.();
-      releaseLiveRef.current = undefined;
-    }
-  }, [talkLive]);
   useEffect(
     () => () => {
       voiceRef.current?.end();
@@ -391,7 +386,7 @@ export function AiurComposer({
             },
           }
         : {}),
-      ...(voiceTarget && talkLive
+      ...(voiceTarget
         ? {
             voice: {
               start: async ({ onEnd, initialText }) => {
@@ -586,7 +581,7 @@ export function AiurComposer({
       style.remove();
       if (draftRef) draftRef.current = null;
     };
-  }, [jobId, voiceTarget, dictationTarget, reading, talkLive, draftRef, draftOnly, initialDraft, attachmentsEnabled]);
+  }, [jobId, voiceTarget, dictationTarget, reading, draftRef, draftOnly, initialDraft, attachmentsEnabled]);
   const captionsById = new Map<string, OrderedCaption>([
     ...voiceTranscript.captions.you.map((line) => [line.id, { ...line, speaker: 'you' }] as const),
     ...voiceTranscript.captions.builder.map((line) => [line.id, { ...line, speaker: 'agent' }] as const),
@@ -622,6 +617,7 @@ export function AiurComposer({
           </section>
         )}
         {createElement('aiur-composer', { ref, placeholder })}
+        {readAloud && <ReadAloudToggle />}
         {error && <p role="alert">{error}</p>}
       </div>
     </>

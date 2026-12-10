@@ -59,8 +59,8 @@ What each `phase:prototype` round delivers is in `gm-design-prototype`; each bui
 
 ### 1. Concepts
 
-- Looks: about ten generated stills of the screen in the chosen kit that differ greatly (`gm-image-mock`; preference
-  `review-option-count`, Kevin 2026-12-01: "always send more than 3 options, let's say 10"). Characters: first
+- Looks: at most three generated stills of the screen in the chosen kit that differ greatly (`gm-image-mock`; preference
+  `mockup-options-max-3`, Kevin 2026-12-09: "3 max for mockups"). Characters: first
   ask how many the game starts with, then twice that many image cards, each with a name and a one-line personality,
   voted per item.
 - Audio: about ten library music tracks by mood (`gm assets search --kind audio`), about ten sound-effect sets, an announcer and
@@ -128,7 +128,7 @@ What each `phase:prototype` round delivers is in `gm-design-prototype`; each bui
 
 | Stage | Accepted when |
 |---|---|
-| 1 Concepts | Options that differ greatly (about ten looks, 2x roster, about ten tracks); each looked at or listened to; `gm options check` passes |
+| 1 Concepts | Options that differ greatly (at most three looks, 2x roster, about ten tracks); each looked at or listened to; `gm options check` passes |
 | 2 Dioramas | Every concept element mapped to card ids and engine features, or named as a gap in the Command; `request-mock.py --kind look --ref <shot> --ref <concept>` answered "matches" on every point; no primitive, placeholder or debug view |
 | 3 Clips | Rendered in the real renderer; look-checked against the diorama; audio peaks below -1 dBFS and lands on the event marks frame by frame; phone MP4 looked at |
 | 4 Real gameplay | `gm check`, `gm test`, `gm run` green; the `gm-playtest` pass done (every mode, feel and frame rows marked); each scenario opens to its stated state; the compare script's side-by-side against the clip looked at; iPhone Safari and sound listed unchecked until the creator plays it |

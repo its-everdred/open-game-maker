@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { PACK_USE_TAGS } from '@ogm/contracts/browser';
 import { ApiError } from '../../lib/api/client';
 import { AssetTile, CatalogueChip, CatalogueIcon, CatalogueSearch } from '../../components/glass';
 import { AudioPacks } from './AudioPacks';
@@ -103,7 +104,8 @@ export function CatalogueScreen() {
       { replace: true, state },
     );
   const detailSearch = rigId ? `?rig=${encodeURIComponent(rigId)}` : '';
-  const showAssets = view.level === 'assets' || (!!q && view.level !== 'audio');
+  // A chosen use tag (Tabletop assets) spans styles and packs, so it lists assets at any level, as words do.
+  const showAssets = view.level === 'assets' || ((!!q || !!filters.tag?.length) && view.level !== 'audio');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const chosenFilters = Object.values(filters).reduce((sum, values) => sum + values.length, 0);
   return (
@@ -328,8 +330,15 @@ function AudioLevel({
   );
 }
 
-const filterOrder: FilterKey[] = ['kind', 'style', 'pack', 'type'];
-const filterTitles: Record<FilterKey, string> = { kind: 'Kind', style: 'Style', pack: 'Pack', type: 'Type' };
+const filterOrder: FilterKey[] = ['tag', 'kind', 'style', 'pack', 'type'];
+const filterTitles: Record<FilterKey, string> = {
+  kind: 'Kind',
+  style: 'Style',
+  pack: 'Pack',
+  type: 'Type',
+  tag: 'Tags',
+};
+const tagLabels = new Map<string, string>(PACK_USE_TAGS.map(({ id, label }) => [id, label]));
 
 /** One filter's choices: only values that still match under the other filters, plus any already chosen. */
 function FilterGroup({
@@ -356,13 +365,16 @@ function FilterGroup({
         ? styleLabel(value)
         : name === 'pack'
           ? packTitle(value)
-          : typeTitle(value);
+          : name === 'tag'
+            ? (tagLabels.get(value) ?? value)
+            : typeTitle(value);
   const values = Object.entries(facets.data?.facets[name] ?? {})
     .filter(([value, count]) => count > 0 && (!scope[name] || scope[name]!.includes(value)))
     .sort((a, b) => b[1] - a[1])
     .map(([value]) => value);
   for (const value of chosen) if (!values.includes(value)) values.push(value);
-  if (values.length < 2 && !chosen.length) return null;
+  // A use tag is a single on/off chip; the other filters need two values to offer a choice.
+  if (values.length < (name === 'tag' ? 1 : 2) && !chosen.length) return null;
   return (
     <div className="catalogue-filter" role="group" aria-label={filterTitles[name]}>
       <span>{filterTitles[name]}</span>
@@ -459,7 +471,10 @@ function AssetResults({
     else groups.push([asset]);
   }
   // A dimension the browse path already fixes to one value offers nothing to choose.
-  const dims = filterOrder.filter((key) => !scope[key] || scope[key]!.length > 1);
+  // Inside one pack a use tag keeps all of it or none, so it offers nothing either.
+  const dims = filterOrder.filter(
+    (key) => (!scope[key] || scope[key]!.length > 1) && !(key === 'tag' && scope.pack?.length === 1),
+  );
   return (
     <div className="catalogue-body has-filters">
       <aside className="catalogue-filters" data-open={filtersOpen}>

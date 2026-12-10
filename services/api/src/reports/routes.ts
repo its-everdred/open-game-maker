@@ -20,7 +20,7 @@ import { and, countDistinct, eq } from 'drizzle-orm';
 
 import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
 import { createRateLimiter } from '../auth/rate-limit.js';
-import { findGame, findGameForPlay, getGameAccess, hasGameAccess } from '../games/games.js';
+import { findGame, findVisibleGame, getGameAccess, hasGameGrant } from '../games/games.js';
 import { isReviewAdmin } from '../games/review-admin.js';
 import { latestRoundForTicket } from '../review-rounds/store.js';
 import { HttpError } from '../app/errors.js';
@@ -211,7 +211,7 @@ const routes = new Hono<ApiBindings>()
           (item) => item.kind === 'build' && item.ref === `live-${round.id}`,
         ),
       );
-      const game = liveReview ? findGame(deps.db, body.gameId) : findGameForPlay(deps.db, body.gameId, actor);
+      const game = liveReview ? findGame(deps.db, body.gameId) : findVisibleGame(deps.db, body.gameId, actor);
       if (liveReview && game.delistedAt !== null) throw new HttpError(404, 'game_not_found');
       const resource = {
         gameId: game.id,
@@ -219,7 +219,7 @@ const routes = new Hono<ApiBindings>()
         ownerId: game.ownerId,
         visibility: game.visibility,
         releaseState: game.releaseState,
-        granted: hasGameAccess(deps.db, game.id, actor.userId, actor.capability),
+        granted: hasGameGrant(deps.db, game.id, actor.userId),
         gameAccess: getGameAccess(deps.db, game.id, actor.userId),
       };
       if (!liveReview) requireAuthorization(authorize(actor, 'game.play', resource));
@@ -396,7 +396,7 @@ const routes = new Hono<ApiBindings>()
     const report = own ?? findReport(deps.db, c.req.param('id'));
     if (!admin.ok) {
       const actor = actorFromPrincipal(principal);
-      const game = findGameForPlay(deps.db, report.gameId, actor);
+      const game = findVisibleGame(deps.db, report.gameId, actor);
       requireAuthorization(
         authorize(actor, 'game.play', {
           gameId: game.id,
@@ -404,7 +404,7 @@ const routes = new Hono<ApiBindings>()
           ownerId: game.ownerId,
           visibility: game.visibility,
           releaseState: game.releaseState,
-          granted: hasGameAccess(deps.db, game.id, actor.userId, actor.capability),
+          granted: hasGameGrant(deps.db, game.id, actor.userId),
           gameAccess: getGameAccess(deps.db, game.id, actor.userId),
         }),
       );

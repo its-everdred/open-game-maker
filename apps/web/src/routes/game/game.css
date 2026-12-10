@@ -330,6 +330,9 @@
   object-fit: contain;
 }
 
+.game-loading-layer.is-cover .game-loading-art img {
+  object-fit: cover;
+}
 .game-loading-art-fill {
   overflow: hidden;
   filter: blur(18px) brightness(0.45);

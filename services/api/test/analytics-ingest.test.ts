@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { schema } from '@ogm/db';
+
 import { signJobToken } from '../src/app/job-token.js';
-import { JOB_SECRET, makeApp } from './helpers.js';
+import { asUser, installUsers, JOB_SECRET, makeApp, makeDeps } from './helpers.js';
 
 const gameId = 'g_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e01';
 const jobId = 'j_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f';
@@ -138,6 +140,70 @@ describe('POST /api/v1/analytics/events', () => {
     });
     expect(crossFamily.status).toBe(403);
     expect(await crossFamily.json()).toEqual({ error: 'game_unresolved' });
+    deps.sqlite.close();
+  });
+
+  /* 2026-12-09: the prod game-health player session got 403 game_unresolved on every Blobs and Goblin Cellar build,
+     because ingest only accepted users in the game's family; the play routes let invited and catalogue players in. */
+  it("records game events from a player outside the game's family who may play it, under the game's family", async () => {
+    const deps = makeDeps();
+    const playerFamily = 'f_00000000-0000-4000-8000-0000000000aa';
+    const playerId = 'u_00000000-0000-4000-8000-0000000000ab';
+    deps.db
+      .insert(schema.families)
+      .values([
+        { id: familyId, name: 'Creators', ownerUserId: userId, createdAt: '2026-11-01T00:00:00.000Z' },
+        { id: playerFamily, name: 'Players', ownerUserId: playerId, createdAt: '2026-11-01T00:00:00.000Z' },
+      ])
+      .run();
+    deps.db
+      .insert(schema.games)
+      .values({
+        id: gameId,
+        familyId,
+        ownerId: userId,
+        title: 'Game',
+        slug: 'game',
+        githubPath: 'games/game',
+        visibility: 'private',
+        repoVisibility: 'private',
+        releaseState: 'released',
+        createdAt: '2026-11-01T00:00:00.000Z',
+      })
+      .run();
+    installUsers(deps, [
+      {
+        kind: 'user',
+        userId: playerId,
+        displayName: 'Player',
+        familyId: playerFamily,
+        platformRole: 'none',
+        capability: 'player',
+        email: 'player@example.test',
+      },
+    ]);
+    const { app } = await makeApp(deps);
+    const human = { ...fixture.events[0], jobId: undefined, actor: 'human', source: 'editor' };
+    const send = () =>
+      app.request('/api/v1/analytics/events', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...asUser(playerId) },
+        body: JSON.stringify({ events: [human] }),
+      });
+
+    const beforeListing = await send();
+    expect(beforeListing.status).toBe(403);
+    expect(await beforeListing.json()).toEqual({ error: 'game_unresolved' });
+    deps.sqlite.prepare("UPDATE games SET visibility = 'listed'").run();
+
+    const played = await send();
+    expect(played.status).toBe(202);
+    expect(await played.json()).toEqual({ accepted: 1, rejected: [] });
+    expect(deps.sqlite.prepare('SELECT family_id, principal_id FROM activity_events').get()).toEqual({
+      family_id: familyId,
+      principal_id: playerId,
+    });
+
     deps.sqlite.close();
   });
 

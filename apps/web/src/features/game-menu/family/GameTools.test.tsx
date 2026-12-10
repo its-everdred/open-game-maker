@@ -9,7 +9,7 @@ vi.mock('../../worker-builds/useWorkers', () => ({
   useWorkers: () => ({
     workers: [
       { ticket: 'g1:41', title: 'Forest road', percent: 55, etaSeconds: null, state: 'in-progress' },
-      { ticket: 'g1:73', title: 'Boss door', percent: 20, etaSeconds: null, state: 'in-progress' },
+      { ticket: 'g1:73', title: 'Boss door', percent: 20, etaSeconds: null, state: 'parked' },
       { ticket: 'g1:16', title: 'UI kit', percent: null, etaSeconds: null, state: 'human-review' },
     ],
     loading: false,
@@ -20,12 +20,19 @@ vi.mock('../../commands-inbox/commands', () => ({
   useCreatorCommands: () => ({ commands: [{ game_id: 'g1', ticket: '73' }], sessions: [] }),
 }));
 vi.mock('../../build-chat/jobs', () => ({ useMyJobs: () => ({ jobs: [] }), isTerminal: () => false }));
+vi.mock('../../worker-builds/usePastTickets', () => ({
+  usePastTickets: () => ({
+    tickets: [
+      { ticket: '3', title: 'Old menu', outcome: 'Cancelled' },
+      { ticket: '4', title: 'Title card', outcome: 'Completed' },
+    ],
+  }),
+}));
 vi.mock('../../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: 'owner' } } }) }));
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  releases = [];
 });
 
 const users = [
@@ -34,20 +41,36 @@ const users = [
   { email: 'owner@example.test', name: 'Owner', userId: 'owner', role: 'maker', access: 'edit' },
 ];
 
-const release = (id: string, version: string) => ({
-  id,
-  version,
-  buildId: `build-${id}`,
+const releases = [1, 2].map((n) => ({
+  id: `r${n}`,
+  version: String(n),
+  buildId: `b${n}`,
   publishedAt: '2026-12-01T00:00:00Z',
-});
-let releases: ReturnType<typeof release>[] = [];
+  changelog: { summary: `Change ${n}`, items: [] },
+}));
+let game_ = { id: 'g1', ownerId: 'owner', visibility: 'private', releaseState: 'released', canManageRelease: true };
 
 function renderCog(game: Partial<ToolGame> = {}) {
   const fetcher = vi.fn(
     async (url: string, init?: RequestInit) =>
-      new Response(JSON.stringify(init?.method === 'PUT' ? {} : url.includes('/access') ? { users } : { releases }), {
-        headers: { 'content-type': 'application/json' },
-      }),
+      new Response(
+        JSON.stringify(
+          init?.method === 'PUT'
+            ? {}
+            : url.includes('/access')
+              ? { users }
+              : url.endsWith('/branches')
+                ? { branches: [{ id: 'main', name: 'main', status: 'active', version: '3', latestBuildId: null }] }
+                : url.endsWith('/builds')
+                  ? { builds: [] }
+                  : url.endsWith('/releases')
+                    ? { releases }
+                    : game_,
+        ),
+        {
+          headers: { 'content-type': 'application/json' },
+        },
+      ),
   );
   vi.stubGlobal('fetch', fetcher);
   const onEscape = vi.fn();
@@ -73,13 +96,13 @@ it('opens Activity and Versions in place, with Back and Escape returning', () =>
   fireEvent.click(screen.getByRole('button', { name: /^Activity/ }));
   expect(screen.getByRole('button', { name: /Forest road/ })).toHaveTextContent('Working');
   expect(screen.getByRole('button', { name: /UI kit/ })).toHaveTextContent('Needs you');
-  // An open decision stops the ticket, so it must not read as work in progress.
+  // An open decision stops even a parked ticket: it must read as waiting, not hide in Build order.
   expect(screen.getByRole('button', { name: /Boss door/ })).toHaveTextContent('Needs you');
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
   expect(screen.getByRole('heading', { name: 'Versions' })).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Publish' })).toHaveAttribute('href', '/g/g1/releases?action=publish');
-  expect(screen.getByRole('link', { name: 'All versions' })).toHaveAttribute('href', '/g/g1/versions');
+  fireEvent.click(screen.getByRole('button', { name: /^Other versions/ }));
+  expect(screen.getByRole('link', { name: /^Manage versions/ })).toHaveAttribute('href', '/g/g1/versions');
   fireEvent.keyDown(screen.getByRole('button', { name: 'Back' }), { key: 'Escape' });
   expect(onEscape).not.toHaveBeenCalled();
   fireEvent.keyDown(screen.getByRole('button', { name: /^Versions/ }), { key: 'Escape' });
@@ -112,14 +135,76 @@ it('leaves Access out for someone who can only release the game', () => {
   expect(fetcher).not.toHaveBeenCalled();
 });
 
-// Making the live version live again is meaningless; an older one must go through the save-impact confirmation.
-it('offers rollback on older versions only, and its dialog keeps Escape and Enter to itself', async () => {
-  releases = [release('r1', '1.0.0'), release('r2', '1.1.0')];
+// Kevin asked what Completed counts: closed work, with cancelled never counted as done.
+it('says what Completed counts and opens it in place', () => {
+  renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Activity/ }));
+  const completed = screen.getByRole('button', { name: /^Completed/ });
+  expect(completed).toHaveTextContent('1 done · 1 cancelled');
+  fireEvent.click(completed);
+  expect(screen.getByText('Old menu')).toBeVisible();
+});
+
+// Only an older release can be rolled back to; the live one is already what players have.
+it('lists releases newest first and offers roll back only for older ones', async () => {
+  renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /^v2/ }));
+  expect(screen.queryByRole('button', { name: /^Roll back/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^v1/ }));
+  expect(screen.getByRole('button', { name: /^Roll back to v1/ })).toBeVisible();
+  expect(screen.getByRole('link', { name: /^Play v1/ })).toHaveAttribute('href', '/g/g1?build=b1');
+});
+
+it('makes a private game playable by listing and releasing it', async () => {
+  const { fetcher } = renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
+  expect(await screen.findByRole('button', { name: 'Private' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Playable' }));
+  await waitFor(() =>
+    expect(fetcher).toHaveBeenCalledWith(
+      '/api/v1/games/g1',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ visibility: 'listed', releaseState: 'released' }),
+      }),
+    ),
+  );
+});
+
+// The server lists a coming-soon game as it releases it unless told to keep visibility: Private must say so.
+it('never lists a coming-soon game when asked to make it private', async () => {
+  const before = game_;
+  game_ = { ...before, releaseState: 'coming_soon' };
+  const { fetcher } = renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Private' }));
+  await waitFor(() => expect(fetcher.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true));
+  const [, init] = fetcher.mock.calls.find(([, init]) => init?.method === 'PATCH')!;
+  expect(JSON.parse(String(init!.body))).toMatchObject({ visibility: 'private', preserveVisibility: true });
+  game_ = before;
+});
+
+// An admin who is not the owner can show the Soon card, so the same button has to take it down again.
+it('lets a non-owner turn Soon off without listing the game', async () => {
+  const before = game_;
+  game_ = { ...before, ownerId: 'someone', releaseState: 'coming_soon' };
+  const { fetcher } = renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
+  expect(await screen.findByRole('button', { name: 'Playable' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Soon' }));
+  await waitFor(() => expect(fetcher.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true));
+  const [, init] = fetcher.mock.calls.find(([, init]) => init?.method === 'PATCH')!;
+  expect(JSON.parse(String(init!.body))).toEqual({ releaseState: 'released', preserveVisibility: true });
+  game_ = before;
+});
+
+// The rollback dialog is portalled out of the tool: its Escape must close it and leave the cog where it was.
+it('keeps Escape inside the rollback dialog', async () => {
   const { onEscape } = renderCog();
   fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
-  expect(await screen.findByRole('link', { name: 'Play v1.1.0' })).toHaveAttribute('href', '/g/g1?build=build-r2');
-  expect(screen.queryByRole('button', { name: 'Make v1.1.0 live' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Make v1.0.0 live' }));
+  fireEvent.click(await screen.findByRole('button', { name: /^v1/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Roll back to v1/ }));
   const dialog = screen.getByRole('dialog');
   fireEvent.keyDown(within(dialog).getByRole('button', { name: 'Cancel' }), { key: 'Escape' });
   expect(screen.queryByRole('dialog')).toBeNull();

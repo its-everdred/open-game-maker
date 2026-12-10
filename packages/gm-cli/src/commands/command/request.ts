@@ -34,6 +34,25 @@ const OPTION_ID = /^[a-z0-9_-]{1,32}$/;
 // slice instead of a URL to go and try.
 export const MAX_QUESTION = 120;
 export const URL_TEXT = /[a-z][a-z0-9+.-]*:\/\/|\bwww\./i;
+/** Mockup rounds (`--phase mock` image picks) offer at most three options: preference mockup-options-max-3 (#2258). */
+export const MAX_MOCKUP_OPTIONS = 3;
+export const PHASES = ['mock', 'prototype', 'build', 'polish'] as const;
+
+/** The `--phase` flag: the design-loop step this Command belongs to, or undefined when not given. */
+export function phaseFlag(flags: Record<string, unknown>): (typeof PHASES)[number] | undefined {
+  if (flags.phase === undefined || flags.phase === '') return undefined;
+  const phase = String(flags.phase);
+  if (!(PHASES as readonly string[]).includes(phase))
+    throw new UsageError(`invalid --phase ${phase}`, `use one of ${PHASES.join(', ')}`);
+  return phase as (typeof PHASES)[number];
+}
+
+export const PHASE_FLAG = {
+  phase: {
+    type: 'string',
+    help: 'design-loop step of this pick (mock, prototype, build, polish); a mock image pick offers at most three options',
+  },
+} as const;
 
 export type CommandRequestPayload = {
   command_id: `cp_${string}`;
@@ -243,6 +262,7 @@ export async function requestCommand(
       `repeat --option <id>=<label> 2-${rules.maxOptions} times`,
     );
   const ids = optionPairs.map(([id]) => id);
+  const phase = phaseFlag(flags);
   const choiceKind = flags['choice-kind'] ?? 'media';
   if (!['media', 'gameplay', 'rules', 'feel', 'controls', 'confirmation', 'verdict'].includes(String(choiceKind)))
     throw new UsageError('invalid --choice-kind', 'gm help command request');
@@ -418,7 +438,15 @@ export async function requestCommand(
     );
   }
 
-  if (choiceKind === 'media' && ids.length < 8)
+  // Mockups cost the most tokens per option (#2258): a mock image pick offers at most three; cheap picks (voices,
+  // music, sound effects) and later steps keep about ten (preference review-option-count).
+  const mockup = phase === 'mock' && choiceKind === 'media' && audio.size < ids.length;
+  if (mockup && ids.length > MAX_MOCKUP_OPTIONS)
+    throw new UsageError(
+      `mockup rounds offer at most ${MAX_MOCKUP_OPTIONS} options`,
+      'keep the three strongest options (preference mockup-options-max-3)',
+    );
+  if (choiceKind === 'media' && !mockup && ids.length < 8)
     throw new UsageError('media picks need at least eight options', 'offer about ten options, each with its own media');
   if (choiceKind === 'gameplay' && ids.some((id) => !playables.has(id)))
     throw new UsageError('gameplay choices need a playable slice for every option', 'pass --playable for each option');
@@ -608,6 +636,7 @@ export const command: GmCommand = {
     branch: { type: 'string', help: 'game branch whose build the playable slices run (defaults to main)' },
     recommend: { type: 'string', help: 'option id recommended by the builder' },
     blocking: { type: 'boolean', default: false, help: 'always on until aiur #7872 is deployed' },
+    ...PHASE_FLAG,
     ...KEY_FLAG,
   },
   async run(ctx, _args, flags) {

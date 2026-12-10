@@ -100,6 +100,23 @@ it('records the newer review count as replacing the earlier five-option count', 
   });
 });
 
+it('records the mockup cap beside the about-ten rule for non-mock picks (#2258)', () => {
+  const entries = readPreferences(preferencesDirectory);
+  expect(entries.find((item) => item.id === 'mockup-options-max-3')).toMatchObject({
+    status: 'active',
+    date: '2026-12-09',
+    topic: 'mockup-option-count',
+    value: 'at-most-3',
+    check: { kind: 'rule', id: 'mockup-options-max-3' },
+    compatible_with: ['review-option-count'],
+  });
+  expect(entries.find((item) => item.id === 'review-option-count')?.compatible_with).toEqual(['mockup-options-max-3']);
+  const mockup = entries.find((item) => item.id === 'mockup-options-max-3')!;
+  expect(validatePreferences([{ ...mockup, value: 'about-10' }]).errors.join(' ')).toContain(
+    'mockup-options-max-3 does not enforce this preference',
+  );
+});
+
 it('lists only all-game and requested scope entries', async () => {
   const { command } = await import('../src/commands/prefs/list.js');
   const output: string[] = [];

@@ -3,6 +3,7 @@ import { createAuthClient } from 'better-auth/react';
 import { magicLinkClient } from 'better-auth/client/plugins';
 
 import { api, ApiError } from './client';
+import { clearViewAs } from './view-as';
 
 const visibilityKey = 'ogm.repoVisibility';
 export const AUTH_REQUEST_TIMEOUT_MS = 30_000;
@@ -75,6 +76,7 @@ export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}
 export async function signOut(): Promise<void> {
   const result = await authClient.signOut();
   if (result.error) throw result.error;
+  clearViewAs();
   navigate('/');
 }
 

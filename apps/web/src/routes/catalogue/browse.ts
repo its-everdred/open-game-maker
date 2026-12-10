@@ -1,7 +1,7 @@
 import type { Query } from './api';
 
 /** What a browse level narrows the catalogue to; each list matches any one of its values. */
-export type Scope = { kind?: string[]; style?: string[]; pack?: string[]; type?: string[] };
+export type Scope = { kind?: string[]; style?: string[]; pack?: string[]; type?: string[]; tag?: string[] };
 /** A drill level below a group: style cards, pack cards, type cards, or the audio pack list. */
 type Next = 'styles' | 'packs' | 'types' | 'audio';
 export type Group = { id: string; title: string; icon: string; scope: Scope; next: Next | Group[] };
@@ -142,7 +142,7 @@ export type Level = { level: 'groups'; groups: Group[] } | { level: 'styles' | '
 /** Browse parameters, in drill order: each one is a step down from the one before it. */
 const steps = ['at', 'style', 'sub', 'pack'] as const;
 /** Filter parameters, kept apart from the browse path so filtering never moves the user. */
-export const filterKeys = { kind: 'fkind', style: 'fstyle', pack: 'fpack', type: 'ftype' } as const;
+export const filterKeys = { kind: 'fkind', style: 'fstyle', pack: 'fpack', type: 'ftype', tag: 'ftag' } as const;
 export type FilterKey = keyof typeof filterKeys;
 
 function findGroup(id: string | null): { group: Group; path: Group[] } | undefined {
@@ -244,7 +244,7 @@ export function readFilters(params: URLSearchParams): Scope {
  */
 export function scopeQuery(scope: Scope, filters: Scope, q: string, except?: FilterKey): Query {
   const query: Query = { q };
-  for (const key of ['kind', 'style', 'pack', 'type'] as const) {
+  for (const key of ['kind', 'style', 'pack', 'type', 'tag'] as const) {
     const base = scope[key];
     const chosen = (key === except ? undefined : filters[key])?.filter((value) => !base || base.includes(value));
     const values = chosen?.length ? chosen : base;

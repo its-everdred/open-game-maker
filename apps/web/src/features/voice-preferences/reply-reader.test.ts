@@ -15,7 +15,7 @@ afterEach(() => {
 
 it('reads only new agent text once and cancels when live voice starts', () => {
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
-  saveVoicePreferences({ talkLive: true, readReplies: true });
+  saveVoicePreferences({ readReplies: true });
   const reader = createReplyReader(1000);
   const message = {
     id: 'one',
@@ -55,7 +55,7 @@ it('does not read replies unless the setting is enabled', () => {
 
 it('does not speak the same message twice when two views receive it', () => {
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
-  saveVoicePreferences({ talkLive: true, readReplies: true });
+  saveVoicePreferences({ readReplies: true });
   const first = createReplyReader(0);
   const second = createReplyReader(0);
   const message = {
@@ -74,7 +74,7 @@ it('does not speak the same message twice when two views receive it', () => {
 
 it('stops reading when another tab disables read-aloud', () => {
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
-  saveVoicePreferences({ talkLive: true, readReplies: true });
+  saveVoicePreferences({ readReplies: true });
   const reader = createReplyReader(0);
   reader.push({
     id: 'cross-tab',
@@ -84,7 +84,7 @@ it('stops reading when another tab disables read-aloud', () => {
     at: new Date(2000).toISOString(),
   } as StreamedChatMessage);
   const handle = vi.mocked(speak).mock.results[0]!.value;
-  localStorage.setItem('ogm.voice-preferences', JSON.stringify({ talkLive: true, readReplies: false }));
+  localStorage.setItem('ogm.voice-preferences', JSON.stringify({ readReplies: false }));
   window.dispatchEvent(new StorageEvent('storage', { key: 'ogm.voice-preferences' }));
   expect(handle.cancel).toHaveBeenCalled();
   reader.dispose();
@@ -92,7 +92,7 @@ it('stops reading when another tab disables read-aloud', () => {
 
 it('continues another reader after the current reader is disposed', async () => {
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
-  saveVoicePreferences({ talkLive: true, readReplies: true });
+  saveVoicePreferences({ readReplies: true });
   const first = createReplyReader(0);
   const second = createReplyReader(0);
   const message = { actor: 'agent', kind: 'text', at: new Date(2000).toISOString() } as StreamedChatMessage;
@@ -110,7 +110,7 @@ it('continues another reader after the current reader is disposed', async () => 
 
 it('does not start another queued reply while live voice stops all readers', async () => {
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
-  saveVoicePreferences({ talkLive: true, readReplies: true });
+  saveVoicePreferences({ readReplies: true });
   const first = createReplyReader(0);
   const second = createReplyReader(0);
   const message = { actor: 'agent', kind: 'text', at: new Date(2000).toISOString() } as StreamedChatMessage;
@@ -126,7 +126,7 @@ it('does not start another queued reply while live voice stops all readers', asy
 
 it('does not interrupt the active reader when a queued reader closes', () => {
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
-  saveVoicePreferences({ talkLive: true, readReplies: true });
+  saveVoicePreferences({ readReplies: true });
   const first = createReplyReader(0);
   const second = createReplyReader(0);
   const message = { actor: 'agent', kind: 'text', at: new Date(2000).toISOString() } as StreamedChatMessage;
@@ -141,7 +141,7 @@ it('does not interrupt the active reader when a queued reader closes', () => {
 
 it('cancels narration and suppresses new replies when studio sound is muted', () => {
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
-  saveVoicePreferences({ talkLive: true, readReplies: true });
+  saveVoicePreferences({ readReplies: true });
   const reader = createReplyReader(0);
   const message = { actor: 'agent', kind: 'text', at: new Date(2000).toISOString() } as StreamedChatMessage;
   reader.push({ ...message, id: 'mute-a', text: 'First' });
@@ -155,7 +155,7 @@ it('cancels narration and suppresses new replies when studio sound is muted', ()
 
 it('honours the in-memory studio mute for a reader opened without storage', () => {
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
-  saveVoicePreferences({ talkLive: true, readReplies: true });
+  saveVoicePreferences({ readReplies: true });
   setStudioMuted(true);
   vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
     throw new Error('storage unavailable');
@@ -169,7 +169,7 @@ it('honours the in-memory studio mute for a reader opened without storage', () =
 
 it('honours a studio mute from another tab before a reader opens', () => {
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
-  saveVoicePreferences({ talkLive: true, readReplies: true });
+  saveVoicePreferences({ readReplies: true });
   window.dispatchEvent(new StorageEvent('storage', { key: 'ogm.sound', newValue: 'off' }));
   const reader = createReplyReader(0);
   reader.push({ id: 'other-tab-mute', actor: 'agent', kind: 'text', text: 'Silent', at: new Date(2000).toISOString() });

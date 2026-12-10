@@ -126,6 +126,11 @@ export function ScopeChat({
             )}
           </p>
           <footer className="scope-controls">
+            {scopeSession.status === 'reauthenticate' ? null : (
+              <button className="tap-secondary" type="button" onClick={scopeSession.tryAgain}>
+                Try again
+              </button>
+            )}
             <span className="grow" />
             <button className="scope-finish tap-primary" type="button" disabled>
               Finish
@@ -144,6 +149,7 @@ export function ScopeChat({
       <Captions turns={scopeSession.turns} status={scopeSession.status} />
       {scopeSession.jobId ? (
         <AiurComposer
+          readAloud
           jobId={scopeSession.jobId}
           voiceTarget={voiceTarget}
           postText={(_jobId, text, attachments) => scopeSession.send(text, attachments)}

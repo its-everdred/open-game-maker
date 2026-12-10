@@ -307,6 +307,7 @@ export function NewGameScreen() {
               onLocationChange={setAdjustLocation}
               view={adjustView}
               onViewChange={setAdjustView}
+              suggestedTags={suggestedTags}
               worlds={[...choiceLabels('world', choices.world), ...(choices.world?.other ? [choices.world.other] : [])]}
               vibes={[...choiceLabels('vibe', choices.vibe), ...(choices.vibe?.other ? [choices.vibe.other] : [])]}
             />

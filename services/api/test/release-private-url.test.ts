@@ -1,4 +1,3 @@
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { eq } from 'drizzle-orm';
 import { schema } from '@ogm/db';
 import { expect, it } from 'vitest';
@@ -54,7 +53,7 @@ it.each([
   },
 );
 
-it('returns a revocable private release URL to a catalogued player', async () => {
+it('returns a revocable private release URL to an invited player', async () => {
   const { deps, source, runtime } = setup();
   const buildId = insertBuild(deps, source);
   deps.db.update(schema.branches).set({ latestBuildId: buildId }).where(eq(schema.branches.id, ids.main)).run();
@@ -89,7 +88,6 @@ it('returns a revocable private release URL to a catalogued player', async () =>
         }
       : null,
   );
-  setPlayerCatalogue(deps.db, [ids.game]);
   await publish(deps, runtime, { gameId: ids.game, buildId, actor: ids.user });
   const app = createApp(deps);
   app.route('/', releaseRoutes);
@@ -98,7 +96,8 @@ it('returns a revocable private release URL to a catalogued player', async () =>
   const { buildUrl } = (await response.json()) as { buildUrl: string };
   const grant = new URL(buildUrl).pathname.split('/')[4]!;
   expect(await validGrant(deps, grant, ids.game, buildId)).toBe(true);
-  setPlayerCatalogue(deps.db, []);
+  // Dropping the player's invitation grant revokes the URL.
+  deps.db.delete(schema.gameGrants).where(eq(schema.gameGrants.userId, player)).run();
   expect(await validGrant(deps, grant, ids.game, buildId)).toBe(false);
 });
 

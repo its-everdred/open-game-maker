@@ -45,6 +45,28 @@ assert_eq 1 "$rc" "stale games must exit 1"
 assert_eq "P0 a: main 01-01 00:00Z, last good publish never, failed since 0
 P0 b: main 01-02 00:00Z, last good publish never, failed since 0" "$out" "freshness must read main, not the PR head or the worktree"
 assert_eq "$(g -C "$tmp/origin" rev-parse main)" "$(g -C "$HOME/games/open-games" rev-parse refs/remotes/prod-freshness/main)" "own main ref"
+# The publish ledger (core #1593): a newer exit=0 line clears a stale game; a failure after it is counted.
+mkdir -p "$HOME/.local/state/ogm"
+cat >"$HOME/.local/state/ogm/publishes.ndjson" <<'EOF'
+{"slug":"a","sha":"x","started":1577836900,"ended":1577837000,"exit":1,"build_id":null}
+{"slug":"a","sha":"y","started":1577840000,"ended":1577840400,"exit":0,"build_id":"build_1"}
+not json, a torn line
+{"slug":"b","sha":"y","started":1577840000,"ended":1577840400,"exit":1,"build_id":null}
+EOF
+expected="ok a: main 01-01 00:00Z, last good publish 01-01 01:00Z, failed since 0
+P0 b: main 01-02 00:00Z, last good publish never, failed since 1"
+rc=0
+out=$(python3 "$script") || rc=$?
+assert_eq 1 "$rc" "b is still stale"
+assert_eq "$expected" "$out" "freshness must read the ledger"
+# Log files no longer count: a late append to an old og-merge log (whose mtime moved the date before) changes nothing.
+logdir="$HOME/.aiur/repo/its-everdred/open-game-maker-2000/executor"
+mkdir -p "$logdir" && echo "exit=0 og-publish b" >>"$logdir/og-merge-1.log"
+rc=0
+out=$(python3 "$script") || rc=$?
+assert_eq "$expected" "$out" "a log append must not change freshness"
+rm -f "$HOME/.local/state/ogm/publishes.ndjson"
+
 # A failed fetch must not fall through to a stale or missing ref and report every game ok.
 g -C "$HOME/games/open-games" config --remove-section url."$tmp/origin"
 g -C "$HOME/games/open-games" config url."$tmp/missing".insteadOf https://github.com/its-everdred/open-games

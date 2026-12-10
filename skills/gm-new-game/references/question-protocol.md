@@ -9,7 +9,7 @@ answer. Derive the camera from the chosen style card’s source pack; do not ask
 Prefer an open question when the player clearly has an idea in mind ("What happens when you reach the top of the
 tower?"). When they are unsure or the space is large, raise an option set with media instead: about ten options
 ([review-option-count](https://github.com/its-everdred/open-game-maker/blob/main/preferences/review-option-count.json)),
-one set per screen. In a live spoken turn, ask the open question and send the option set to review; never read ten
+or at most three when the options are mockups ([mockup-options-max-3](https://github.com/its-everdred/open-game-maker/blob/main/preferences/mockup-options-max-3.json)), one set per screen. In a live spoken turn, ask the open question and send the option set to review; never read ten
 options aloud.
 
 ## How an option set looks

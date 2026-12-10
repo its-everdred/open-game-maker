@@ -17,16 +17,14 @@ import {
   GameProvisioningOutcomeUnknown,
   createGameRow,
   findGame,
-  findGameForFamily,
-  findGameForPlay,
+  findVisibleGame,
   gameResponse,
   gameCreatorName,
   gameCreatorNames,
-  hasGameAccess,
+  hasGameGrant,
   getGameAccess,
   isGameProvisioning,
   listGames,
-  listPlayerGames,
   provisionGame,
 } from './games.js';
 import { gameMedia } from './media.js';
@@ -227,9 +225,7 @@ const routes = new Hono<ApiBindings>()
             .from(schema.games)
             .where(sql`${schema.games.delistedAt} is null`)
             .all()
-        : principal.capability === 'player'
-          ? listPlayerGames(db, principal.userId)
-          : listGames(db, principal.familyId, principal.userId);
+        : listGames(db, actorFromPrincipal(principal));
     const plays = db.select().from(schema.gamePlays).where(eq(schema.gamePlays.userId, principal.userId)).all();
     const playedAt = new Map(plays.map((play) => [play.gameId, play.lastPlayedAt]));
     const media = await gameMedia(
@@ -246,7 +242,7 @@ const routes = new Hono<ApiBindings>()
     const stats = gameStats(db, games);
     const creatorNames = gameCreatorNames(db, games);
     const access = games.length ? gameAccesses(db, principal.userId) : new Map<string, 'hide' | 'play' | 'edit'>();
-    const granted = games.length ? playGrants(db, principal.userId, principal.capability) : new Set<string>();
+    const granted = games.length ? playGrants(db, principal.userId) : new Set<string>();
     // A game with a published release is live: the menu's status shows it beside the game (#854).
     const live = new Set(
       games.length === 0
@@ -305,7 +301,7 @@ const routes = new Hono<ApiBindings>()
   .get('/games/:id', async (c) => {
     c.header('Cache-Control', 'no-store');
     const principal = requirePrincipal(c, ['user']);
-    const game = findGameForPlay(c.get('deps').db, c.req.param('id'), actorFromPrincipal(principal));
+    const game = findVisibleGame(c.get('deps').db, c.req.param('id'), actorFromPrincipal(principal));
     const gameAccess = getGameAccess(c.get('deps').db, game.id, principal.userId);
     requireAuthorization(
       authorize(actorFromPrincipal(principal), 'game.play', {
@@ -313,7 +309,7 @@ const routes = new Hono<ApiBindings>()
         ownerId: game.ownerId,
         visibility: game.visibility,
         releaseState: game.releaseState,
-        granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
+        granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
         gameAccess,
       }),
     );
@@ -347,20 +343,13 @@ const routes = new Hono<ApiBindings>()
     const current = c.get('principal');
     if (game.releaseState === 'coming_soon' && current.kind === 'anonymous') throw new HttpError(403, 'coming_soon');
     const principal = requirePrincipal(c, ['user']);
-    if (
-      game.releaseState === 'coming_soon' &&
-      principal.familyId !== game.familyId &&
-      principal.platformRole === 'none' &&
-      !hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability)
-    )
-      throw new HttpError(403, 'coming_soon');
     requireAuthorization(
       authorize(actorFromPrincipal(principal), 'game.play', {
         familyId: game.familyId,
         ownerId: game.ownerId,
         visibility: game.visibility,
         releaseState: game.releaseState,
-        granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
+        granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
         gameAccess: getGameAccess(c.get('deps').db, game.id, principal.userId),
       }),
     );
@@ -376,7 +365,7 @@ const routes = new Hono<ApiBindings>()
         ownerId: game.ownerId,
         visibility: game.visibility,
         releaseState: game.releaseState,
-        granted: hasGameAccess(db, game.id, principal.userId, principal.capability),
+        granted: hasGameGrant(db, game.id, principal.userId),
         gameAccess: getGameAccess(db, game.id, principal.userId),
       }),
     );
@@ -437,7 +426,7 @@ const routes = new Hono<ApiBindings>()
       ? authorizedGameById(c, 'game.edit', c.req.param('id'))
       : stateOnly && globalAdmin
         ? findGame(c.get('deps').db, c.req.param('id'))
-        : findGameForFamily(c.get('deps').db, c.req.param('id'), principal.familyId);
+        : findVisibleGame(c.get('deps').db, c.req.param('id'), actorFromPrincipal(principal));
     if (!demoOnly && !(stateOnly && globalAdmin))
       requireAuthorization(
         authorize(actorFromPrincipal(principal), stateOnly ? 'game.delist' : 'game.edit', {
@@ -480,7 +469,7 @@ const routes = new Hono<ApiBindings>()
   })
   .post('/games/:id/provision', async (c) => {
     const principal = requirePrincipal(c, ['user']);
-    const game = findGameForFamily(c.get('deps').db, c.req.param('id'), principal.familyId);
+    const game = findVisibleGame(c.get('deps').db, c.req.param('id'), actorFromPrincipal(principal));
     requireAuthorization(
       authorize(actorFromPrincipal(principal), 'game.edit', { familyId: game.familyId, ownerId: game.ownerId }),
     );

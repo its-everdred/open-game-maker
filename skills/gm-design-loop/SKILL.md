@@ -66,8 +66,8 @@ gm-core's one index ([Load when…](../gm-core/SKILL.md#load-when)); your labels
    structure (how the shape is built), not the parameters (Kevin, 2026-11-10).
 6. **Fold in every note** from the last verdict and carry earlier notes forward (`gm-design-review`, "The verdict
    comes back").
-7. **Show the thing itself:** about ten options, each with its own media and caption, one option set per screen
-   (`gm-design-review`, "What a round shows").
+7. **Show the thing itself:** about ten options (at most three in a mock round), each with its own media and caption,
+   one option set per screen (`gm-design-review`, "What a round shows").
 8. **Verify by looking** (`gm-verify`) before anything is sent: stills at 390x844, 844x390, 820x1180 and 1180x820, a
    timeline of the motion, a look at every frame you cite. Never post estimates, fixture tests or a still that stopped
    short of the screen. Every playable round also runs the `gm-playtest` pass.

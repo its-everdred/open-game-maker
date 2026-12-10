@@ -71,7 +71,7 @@ AVOID: text outside the game UI, watermarks, borders, device frames, extra chara
 
 ## Options that differ greatly
 
-About ten options per screen ([review-option-count](https://github.com/its-everdred/open-game-maker/blob/main/preferences/review-option-count.json)), one option set
+At most three options per screen ([mockup-options-max-3](https://github.com/its-everdred/open-game-maker/blob/main/preferences/mockup-options-max-3.json)), one option set
 per screen ([review-one-pick-per-screen](https://github.com/its-everdred/open-game-maker/blob/main/preferences/review-one-pick-per-screen.json)). Give each option a
 different delta axis or a different value on a big axis: environment, time of day and light, palette family, play-area
 treatment, HUD shape and placement, character staging, framing. Ten tints of one scene are one option. Write the axis

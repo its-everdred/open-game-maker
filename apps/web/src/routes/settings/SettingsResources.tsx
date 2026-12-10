@@ -1,28 +1,25 @@
 import { Link } from 'react-router';
-import { GlassResourceMeter } from '../../components/glass';
-import { interimJobLeftPercent, useEnergy } from '../../features/energy/api';
-import { isEstimatedRemaining, remainingPercent, resourceReadings } from '../../features/energy/resource-readings';
+import { Icon } from '../../components/Icon';
+import { useEnergy } from '../../features/energy/api';
+import { remainingPercent, resourceReadings } from '../../features/energy/resource-readings';
 
+/** The Resources row: what is left, in one line. Unknown readings are left out rather than shown as zero. */
 export function SettingsResources() {
   const { data } = useEnergy();
-  const jobAllowance = interimJobLeftPercent(data);
+  const left = (['minerals', 'gas'] as const).flatMap((resource) => {
+    const value = remainingPercent(resourceReadings(data?.sources ?? [], resource));
+    return value === null ? [] : [`${value}% ${resource}`];
+  });
   return (
-    <Link className="settings-resource-link" to="/settings/energy">
-      {(['minerals', 'gas'] as const).map((resource) => {
-        const readings = resourceReadings(data?.sources ?? [], resource);
-        const remaining = jobAllowance ?? remainingPercent(readings);
-        const estimated = isEstimatedRemaining(readings, remaining);
-        return (
-          <GlassResourceMeter
-            key={resource}
-            resource={resource}
-            value={remaining}
-            detail={jobAllowance !== null ? 'Shared interim job limit' : estimated ? 'Estimate' : ''}
-            progressLabel={jobAllowance !== null ? `Shared interim job allowance (${resource})` : undefined}
-            icon={<img src={`/resources/${resource}.svg`} width="20" height="20" alt="" />}
-          />
-        );
-      })}
+    <Link className="settings-row" to="/settings/energy">
+      <span className="settings-icon settings-icon-resources">
+        <Icon name="energy" />
+      </span>
+      <span className="settings-grow">
+        Resources
+        {left.length > 0 && <small>{left.join(' · ')}</small>}
+      </span>
+      <Icon name="caretRight" />
     </Link>
   );
 }

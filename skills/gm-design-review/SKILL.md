@@ -45,7 +45,8 @@ what OGM puts in it.
   short seamless MP4 or GIF that plays muted; sound is a playable audio file; a screen option is a rendered mock of the
   real screen in the game's look, never a bare layout sketch. Phone first; each item readable (at least 150 px); the
   pack original or approved target beside a recreation, with its metadata (kind, model, cost, skill).
-- **About ten options** (at least eight) for a look or an inventory decision, each a visible step toward the concept,
+- **About ten options** (at least eight) for a look or an inventory decision, except a mockup round: at most three
+  (preference `mockup-options-max-3`; `--phase mock`), each a visible step toward the concept,
   never a near-copy of the current screen. For a look he dislikes, about ten options rendered in the real game.
   Default to multi-pick (like or dislike each); a single pick only when options truly exclude each other.
 - **One question per screen.** A round that covers several screens gives each its own option set; never one option

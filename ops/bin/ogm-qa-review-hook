@@ -232,7 +232,8 @@ ticket_chat='^apps/web/src/features/(worker-builds/|build-chat/(AiurComposer|att
 ticket_chat+='|^services/api/src/(worker-progress|qa|build-chat|commands)/|^packages/aiur-client/'
 grep -qE "$ticket_chat" <<< "$changed" && runs+=(ticket-chat)
 mapfile -t voice_paths < "$(dirname -- "${BASH_SOURCE[0]}")/../voice-paths"
-git -C "$repo" diff --quiet "$have" "$want" -- "${voice_paths[@]}" 2> /dev/null || runs+=(voice)
+# WebKit too: the Chromium run passed while two-way voice failed on Kevin's iPhone (core #2284).
+git -C "$repo" diff --quiet "$have" "$want" -- "${voice_paths[@]}" 2> /dev/null || runs+=(voice voice-webkit)
 new_game='^(templates/game-[^/]+/|packages/game-repo-template/|services/api/src/games/|services/commit/)'
 if ((daily)) || grep -qE "$new_game" <<< "$changed"; then runs+=(new-game); fi
 games_cache='^(services/games-host/|services/api/src/(games|builds)/|apps/web/src/routes/games/)'
@@ -265,6 +266,7 @@ for kind in "${runs[@]}"; do
   [[ $kind == phone-performance ]] && name=qa-phone-performance
   stills=qa-e2e
   [[ $kind == voice ]] && stills=voice-e2e
+  [[ $kind == voice-webkit ]] && stills=voice-e2e-webkit
   [[ $kind == new-game ]] && stills=new-game-e2e
   logs=$qa_root/$kind-e2e
   [[ $kind == games-cache ]] && logs=$qa_root/games-cache
@@ -298,6 +300,8 @@ for kind in "${runs[@]}"; do
       (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa ticket-chat --creator-only) >> "$log" 2>&1
     elif [[ $kind == review ]]; then
       (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa review-e2e --creator-only --sha "$sha" --out "$repo/assets-local/review/app/$stills/$sha") >> "$log" 2>&1
+    elif [[ $kind == voice-webkit ]]; then
+      (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa voice-e2e --browser webkit --sha "$sha" --out "$repo/assets-local/review/app/$stills/$sha") >> "$log" 2>&1
     elif [[ $kind == games-cache ]]; then
       (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa games-cache --game blobs --json) >> "$log" 2>&1
     else

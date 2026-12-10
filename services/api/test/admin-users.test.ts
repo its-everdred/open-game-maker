@@ -7,7 +7,6 @@ import { ALLOW_LIST_SEEDED_KEY, listAllowedUsers, seedAllowList, setAllowedRole 
 import { authContextFor } from '../src/auth/routes.js';
 import { NullRepoProvisioner } from '../src/games/repo-provisioner.js';
 import { createGameRow } from '../src/games/games.js';
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { signIn } from './auth-helpers.js';
 import { INTERNAL_TOKEN, makeApp } from './helpers.js';
 
@@ -91,7 +90,7 @@ describe('the seed of the allow list', () => {
 });
 
 describe('/api/v1/admin/users', () => {
-  it('gives a newly invited player the catalogue without granting other games', async () => {
+  it('gives a newly invited player the listed games without granting private ones', async () => {
     const made = await makeApp();
     const admin = await adminSession(made);
     const owner = made.deps.db.select().from(schema.user).where(eq(schema.user.email, 'kevin@example.com')).get()!;
@@ -103,6 +102,7 @@ describe('/api/v1/admin/users', () => {
         repoVisibility: 'private',
       });
     const first = create('First');
+    made.deps.db.update(schema.games).set({ visibility: 'listed' }).where(eq(schema.games.id, first.id)).run();
     const other = create('Other');
     const added = await made.app.request('/api/v1/admin/users', {
       ...body({ email: 'player@example.com', role: 'player' }),
@@ -110,7 +110,6 @@ describe('/api/v1/admin/users', () => {
     });
     expect(added.status).toBe(201);
     const second = create('Second');
-    setPlayerCatalogue(made.deps.db, [first.id, second.id]);
     const access = await made.app.request(`/api/v1/games/${first.id}/access`, { headers: { cookie: admin } });
     expect(((await access.json()) as { users: { email: string; access: string }[] }).users).toContainEqual(
       expect.objectContaining({ email: 'player@example.com', access: 'play' }),
@@ -134,8 +133,8 @@ describe('/api/v1/admin/users', () => {
       expect((await made.app.request(`/api/v1/games/${game.id}`, { headers })).status).toBe(200);
     for (const game of [first, second])
       expect((await made.app.request(`/api/v1/web-shell/g/${game.id}`, { headers })).status).toBe(200);
-    // The recovered member is in the family; policy still refuses games outside the catalogue.
-    expect((await made.app.request(`/api/v1/games/${other.id}`, { headers })).status).toBe(403);
+    // A private game the player was given no access to stays out of reach.
+    expect((await made.app.request(`/api/v1/games/${other.id}`, { headers })).status).toBe(404);
     expect((await setAccess(first.id, 'hide')).status).toBe(200);
     expect((await made.app.request(`/api/v1/games/${first.id}`, { headers })).status).toBe(403);
     expect((await made.app.request(`/api/v1/web-shell/g/${first.id}`, { headers })).status).toBe(403);

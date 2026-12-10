@@ -9,6 +9,8 @@ export const USED_IN_PATH = join('index', 'used-in.json');
 
 /** One place a game's shipped code names an asset: the game's slug and a file relative to the game folder. */
 export type UsedInEntry = { game: string; file: string; line: number };
+/** The shared, frozen usage of an asset no game uses: one empty array per catalogue asset cost ~20 MB (#2133). */
+export const NO_USAGE: UsedInEntry[] = Object.freeze([]) as unknown as UsedInEntry[];
 
 const siteSchema = z.object({ file: z.string(), line: z.number().int().positive() });
 const gameSchema = z.object({
