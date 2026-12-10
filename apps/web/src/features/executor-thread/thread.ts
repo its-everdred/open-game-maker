@@ -306,3 +306,13 @@ export function shownText(message: ThreadMessage): string {
     ? message.text.replace(/\n*\[Sent from Open Game Maker: [^\]\n]*\]\s*$/u, '')
     : message.text;
 }
+
+// The thread's newest message as shown, for the Tasks page's folded chat bar (core #2197). Another account's thread
+// left in the store on this device shows nothing.
+export function useNewestThreadText(creatorId: string | undefined): string | undefined {
+  return useThreadStore((state) => {
+    if (creatorId === undefined || state.owner !== creatorId) return undefined;
+    const newest = threadMessages(state).at(-1);
+    return newest ? shownText(newest) || undefined : undefined;
+  });
+}

@@ -55,7 +55,7 @@ it('shows the age of a round beside its question', () => {
       onQuestions={vi.fn()}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Tasks, 1 open/ }));
   expect(screen.getByRole('button', { name: /^Does this work\?/ })).toHaveTextContent('3h');
 });
 
@@ -85,7 +85,7 @@ it('dismisses and restores a voice session', async () => {
       onQuestions={vi.fn()}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Tasks, 1 open/ }));
   expect(screen.getByRole('button', { name: /Quick voice chat.*questions/ })).toHaveTextContent('1h');
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss: Quick voice chat' }));
   expect(screen.queryByRole('button', { name: /Quick voice chat.*questions/ })).toBeNull();
@@ -111,7 +111,7 @@ it('shows a new voice session when its question snapshot changes', async () => {
     onQuestions: vi.fn(),
   };
   const view = render(<NeedsYou {...props} />);
-  fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Tasks, 1 open/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss: Quick voice chat' }));
   await screen.findByRole('button', { name: 'Undo' });
   view.rerender(<NeedsYou {...props} sessions={[{ ...session, count: 6, snapshot: 'new' }]} />);
@@ -150,7 +150,7 @@ it('dismisses and restores a standalone command', async () => {
       onQuestions={vi.fn()}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Tasks, 1 open/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss: Ready?' }));
   expect(screen.queryByRole('button', { name: /^Ready\?/ })).toBeNull();
   fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
@@ -175,7 +175,7 @@ it('dismisses a round by swiping and restores it on undo', async () => {
       onQuestions={vi.fn()}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Tasks, 1 open/ }));
   const card = screen.getByRole('button', { name: /^Ready\?/ });
   const row = card.parentElement!;
   fireEvent.touchStart(row, { touches: [{ clientX: 200, clientY: 100 }] });
@@ -206,8 +206,8 @@ it('opens grouped reviews from the counted menu entry', () => {
       onQuestions={vi.fn()}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: /Reviews, 2 open/ }));
-  const list = screen.getByRole('dialog', { name: 'Reviews' });
+  fireEvent.click(screen.getByRole('button', { name: /Tasks, 2 open/ }));
+  const list = screen.getByRole('dialog', { name: 'Tasks' });
   expect(list.parentElement).toBe(document.body);
   expect(list).toHaveAttribute('data-studio-menu-boundary');
   expect(list).toHaveAttribute('data-gm-overlay-allowed');
@@ -241,7 +241,7 @@ it('returns focus to Back if the selected review disappears', () => {
     onQuestions: vi.fn(),
   };
   const view = render(<NeedsYou {...props} targets={[{ source: 'core', ticket: '42', title: 'Menu prototype' }]} />);
-  fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Tasks, 1 open/ }));
   fireEvent.click(screen.getByRole('button', { name: /Menu prototype/ }));
   view.rerender(<NeedsYou {...props} targets={[]} />);
   fireEvent.click(screen.getByRole('button', { name: 'Close detail' }));
@@ -276,7 +276,7 @@ it('opens audio-only choices in the review player', () => {
       onQuestions={vi.fn()}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Tasks, 1 open/ }));
   fireEvent.click(screen.getByRole('button', { name: /^Voice choices/ }));
   expect(screen.getByText('Opened Voice choices')).toBeVisible();
   expect(onDecision).not.toHaveBeenCalled();
@@ -310,7 +310,7 @@ it('opens ordinary creator questions in their decision deck', () => {
       onQuestions={vi.fn()}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Tasks, 1 open/ }));
   fireEvent.click(screen.getByRole('button', { name: /^Question/ }));
   expect(onDecision).toHaveBeenCalledWith(command);
 });
@@ -342,11 +342,57 @@ it('opens a text question omitted from the direct feed while keeping other games
     onQuestions: vi.fn(),
   };
   const view = render(<NeedsYou {...props} readOnlyReviewGames={[]} />);
-  fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Tasks, 1 open/ }));
   fireEvent.click(screen.getByRole('button', { name: /^Queued question/ }));
   expect(onDecision).toHaveBeenCalledWith(command);
   onDecision.mockClear();
   view.rerender(<NeedsYou {...props} readOnlyReviewGames={['g1']} />);
   fireEvent.click(screen.getByRole('button', { name: /^Queued question/ }));
   expect(onDecision).not.toHaveBeenCalled();
+});
+
+// Core #2197: Reviews is now Tasks, and the instance owner gets the Executor chat folded to one bar under the list.
+// Anyone else sees the list only, with no bar and no placeholder (the thread API answers only the owner).
+function tasks(executor?: { last?: string; onOpen(): void }) {
+  render(
+    <NeedsYou
+      workers={[]}
+      reviews={[]}
+      commands={[]}
+      targets={[{ source: 'core', ticket: '42', title: 'Menu prototype' }]}
+      decisions={[]}
+      directCommands={[]}
+      sessions={[]}
+      gameTitles={new Map()}
+      readOnlyReviewGames={[]}
+      error={false}
+      incomplete={false}
+      onDecision={vi.fn()}
+      onQuestions={vi.fn()}
+      {...(executor ? { executor } : {})}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Tasks, 1 open' }));
+  return screen.getByRole('dialog', { name: 'Tasks' });
+}
+
+it('folds the owner’s Executor chat to one bar under the tasks that opens it with the newest message', () => {
+  const onOpen = vi.fn();
+  const list = tasks({ last: 'Done. Its first playable should reach you today.', onOpen });
+  expect(within(list).getByRole('heading', { name: 'Tasks' })).toBeVisible();
+  const bar = within(list).getByRole('button', { name: 'Open the Executor chat' });
+  expect(bar).toHaveTextContent('Executor');
+  expect(bar).toHaveTextContent('Done. Its first playable should reach you today.');
+  fireEvent.click(bar);
+  expect(onOpen).toHaveBeenCalledOnce();
+  // Opening the chat keeps the list underneath, so closing the chat returns to it.
+  expect(screen.getByRole('dialog', { name: 'Tasks' })).toBeVisible();
+});
+
+it('shows the tasks list without any Executor bar for someone who is not the instance owner', () => {
+  const list = tasks();
+  expect(within(list).getByRole('button', { name: /Menu prototype/ })).toBeVisible();
+  expect(within(list).queryByRole('button', { name: 'Open the Executor chat' })).toBeNull();
+  expect(list).not.toHaveTextContent('Executor');
+  expect(list).not.toHaveAttribute('data-executor');
 });

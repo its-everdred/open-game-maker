@@ -39,6 +39,7 @@ import { ExecutorThread } from '../features/executor-thread/ExecutorThread';
 import {
   closeThread,
   openThread,
+  useNewestThreadText,
   useThreadAccess,
   useThreadPolling,
   useUnreadReplies,
@@ -243,6 +244,7 @@ export function StudioMenu() {
   const threadAccess = useThreadAccess(isShowcase ? undefined : actionPrincipal, session?.session?.id);
   useThreadPolling(actionPrincipal, threadAccess, session?.session?.id);
   const unreadReplies = useUnreadReplies(threadAccess ? reviewPrincipal : undefined);
+  const newestThreadText = useNewestThreadText(threadAccess ? actionPrincipal : undefined);
   const menuTargets = [...missingReviewTargets(workers, reviews, reviewCommandsAll), ...coreReview.targets];
   const pendingReviews = reviewCards(carded.reviews, carded.commands, menuTargets).length;
   const menuDecisions = decisions.commands.filter(
@@ -683,6 +685,14 @@ export function StudioMenu() {
       directCommands={decisions.commands}
       sessions={menuSessions}
       readOnlyReviewGames={readOnlyReviewGames}
+      executor={
+        canCreate && threadAccess && creatorId
+          ? {
+              ...(newestThreadText ? { last: newestThreadText } : {}),
+              onOpen: openThread,
+            }
+          : undefined
+      }
       error={reviewError || gameReview.error || coreReview.error}
       incomplete={
         builds.isLoading || workersLoading || reviewsLoading || gameReview.loading || coreReview.loading || workerError
@@ -870,7 +880,7 @@ export function StudioMenu() {
       {badge > 0 || menuProgress !== undefined ? (
         <span id="studio-menu-requests" className="sr">
           {[
-            badge > 0 ? `${badge} ${badge === 1 ? 'review' : 'reviews'} open` : '',
+            badge > 0 ? `${badge} ${badge === 1 ? 'task' : 'tasks'} open` : '',
             menuProgress !== undefined ? `${menuProgress}% build progress` : '',
           ]
             .filter(Boolean)

@@ -56,32 +56,38 @@ describe('health sessions', () => {
       body: JSON.stringify({ email: 'existing@example.test', role: 'qa' }),
     });
     expect(collision.status).toBe(409);
-    const creator = await app.request('/internal/qa/session', {
+    // One health account per account type (core#2272): each signs in as exactly that type, never as QA.
+    for (const [role, expected] of [
+      ['player', { platformRole: 'none', capability: 'player' }],
+      ['maker', { platformRole: 'none', capability: 'creator' }],
+      ['admin', { platformRole: 'admin', capability: 'creator' }],
+    ] as const) {
+      const minted = await app.request('/internal/qa/health-session', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-ogm-internal': INTERNAL_TOKEN },
+        body: JSON.stringify({ email: `health-${role}@example.test`, role }),
+      });
+      expect(minted.status).toBe(200);
+      const typed = (await minted.json()) as { cookie: { name: string; value: string } };
+      const typedMe = await app.request('/api/v1/me', {
+        headers: { cookie: `${typed.cookie.name}=${typed.cookie.value}` },
+      });
+      expect(await typedMe.json()).toMatchObject(expected);
+      expect(roleForEmail(deps.db, `health-${role}@example.test`)).toBe(role);
+    }
+    // A saved account is reused only for the role it was made for.
+    const mismatch = await app.request('/internal/qa/health-session', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-ogm-internal': INTERNAL_TOKEN },
-      body: JSON.stringify({ email: 'fixture-owner@example.test' }),
+      body: JSON.stringify({ email: 'health-player@example.test', role: 'admin' }),
     });
-    const { gameId } = (await creator.json()) as { gameId: string };
+    expect(mismatch.status).toBe(409);
     const family = await app.request('/internal/qa/health-session', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-ogm-internal': INTERNAL_TOKEN },
-      body: JSON.stringify({ email: 'family@example.test', role: 'family', gameId }),
+      body: JSON.stringify({ email: 'family@example.test', role: 'family', gameId: 'g1' }),
     });
-    expect(family.status).toBe(200);
-    const familySession = (await family.json()) as { cookie: { name: string; value: string } };
-    const familyMe = await app.request('/api/v1/me', {
-      headers: { cookie: `${familySession.cookie.name}=${familySession.cookie.value}` },
-    });
-    const game = deps.db
-      .select()
-      .from(schema.games)
-      .all()
-      .find((item) => item.id === gameId);
-    expect(await familyMe.json()).toMatchObject({ capability: 'player' });
-    // /me no longer reports a family (core#2272); the health account still joins the game's family row.
-    expect(deps.db.select().from(schema.familyMembers).all()).toContainEqual(
-      expect.objectContaining({ familyId: game?.familyId, role: 'member' }),
-    );
+    expect(family.status).toBe(400);
     deps.sqlite.pragma('foreign_keys = OFF');
     deps.db.delete(schema.allowedUsers).where(eq(schema.allowedUsers.email, 'health@example.test')).run();
     expect(roleForEmail(deps.db, 'health@example.test')).toBeNull();

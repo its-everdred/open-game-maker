@@ -1,5 +1,6 @@
-/** A health check uses a separate, explicitly provisioned session for each role. */
-export const HEALTH_ROLES = ['owner', 'player', 'family'] as const;
+/** A health check uses a separate, explicitly provisioned session for each role: the QA owner and one account of
+ * each type (Kevin 2026-12-09: player, maker, admin; no families). */
+export const HEALTH_ROLES = ['owner', 'player', 'maker', 'admin'] as const;
 export const HEALTH_DEVICES = ['iphone', 'android'] as const;
 
 /** Compare the frame with the supplied build without reporting an untrusted URL segment. */
@@ -91,8 +92,8 @@ export function expectedHealthHttpError(
     const url = new URL(raw);
     return (
       url.origin === new URL(app).origin &&
-      ((role === 'family' &&
-        actualRole === 'family' &&
+      (((role === 'maker' || role === 'admin') &&
+        actualRole === role &&
         method === 'GET' &&
         status === 401 &&
         errorCode === 'fresh_sign_in_required' &&
@@ -109,7 +110,7 @@ export function expectedHealthHttpError(
           url.pathname === `/api/v1/games/${gameId}/play`) ||
         (method === 'GET' &&
           ((status === 403 && ['/api/v1/me/core-commands', '/api/v1/me/executor/thread'].includes(url.pathname)) ||
-            ((role === 'player' || role === 'family') &&
+            (role === 'player' &&
               status === 403 &&
               ['/api/v1/jobs', `/api/v1/games/${gameId}/commands`].includes(url.pathname)) ||
             (status === 404 && !releaseGate && url.pathname === `/api/v1/games/${gameId}/published`))))
@@ -125,14 +126,15 @@ export function redactHealthText(value: string): string {
 
 export function healthRoleMatches(
   role: string,
-  me: { user?: { id?: string }; capability?: string; platformRole?: string; family?: { id?: string } | null },
-  game: { ownerId?: string; familyId?: string },
+  me: { user?: { id?: string }; capability?: string; platformRole?: string },
+  game: { ownerId?: string },
 ): boolean {
-  if (!me.user?.id || !game.ownerId || !game.familyId) return false;
+  if (!me.user?.id || !game.ownerId) return false;
   if (role === 'owner') return me.platformRole === 'qa' || (me.capability === 'creator' && me.user.id === game.ownerId);
-  if (me.platformRole === 'qa') return false;
-  if (role === 'player') return me.capability === 'player';
-  return role === 'family' && me.family?.id === game.familyId && me.user.id !== game.ownerId;
+  if (me.platformRole === 'qa' || me.user.id === game.ownerId) return false;
+  if (role === 'player') return me.capability === 'player' && me.platformRole === 'none';
+  if (role === 'maker') return me.capability === 'creator' && me.platformRole === 'none';
+  return role === 'admin' && me.platformRole === 'admin';
 }
 
 /** Paths in diagnostics must not expose scoped artifact grants or query-string credentials. */

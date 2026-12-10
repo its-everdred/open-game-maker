@@ -22,7 +22,8 @@ let triggerSave = false;
 let saveWrites = 0;
 let qaSession = false;
 let playerSession = false;
-let familyDenial: 'expected' | 'unauthenticated' | undefined;
+let makerSession = false;
+let agentDenial: 'expected' | 'unauthenticated' | undefined;
 let gameDenial: string | undefined;
 let delayedFrame = false;
 let omitFrame = false;
@@ -46,20 +47,19 @@ beforeAll(async () => {
     if (path === '/api/v1/me')
       return res.end(
         JSON.stringify({
-          user: { id: qaSession ? 'qa' : playerSession ? 'player' : 'owner' },
+          user: { id: qaSession ? 'qa' : playerSession ? 'player' : makerSession ? 'maker' : 'owner' },
           capability: playerSession ? 'player' : 'creator',
           platformRole: qaSession ? 'qa' : 'none',
-          family: { id: 'f' },
         }),
       );
     if (path === '/api/v1/games/g1/play' && req.method === 'POST') {
       res.statusCode = 403;
       return res.end('{}');
     }
-    if (familyDenial && path === '/api/v1/jobs') {
+    if (agentDenial && ['/api/v1/jobs', '/api/v1/games/g1/commands'].includes(path)) {
       res.statusCode = 401;
       return res.end(
-        JSON.stringify({ error: familyDenial === 'expected' ? 'fresh_sign_in_required' : 'unauthenticated' }),
+        JSON.stringify({ error: agentDenial === 'expected' ? 'fresh_sign_in_required' : 'unauthenticated' }),
       );
     }
     if (
@@ -79,7 +79,7 @@ beforeAll(async () => {
         res.statusCode = gameDenial === 'game_not_found' ? 404 : 403;
         return res.end(JSON.stringify({ error: gameDenial }));
       }
-      return res.end(JSON.stringify({ ownerId: 'owner', familyId: 'f' }));
+      return res.end(JSON.stringify({ ownerId: 'owner' }));
     }
     if (path === '/g/g1/b1/manifest.json')
       return res.end(
@@ -99,7 +99,7 @@ beforeAll(async () => {
       );
     return res.end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div data-game-id="g1"><button id="tile">Game</button></div><script>
       ${checkIphoneDpr ? "if (devicePixelRatio !== 1) console.error('unexpected iphone dpr');" : ''}
-      ${playerSession ? "fetch('/api/v1/jobs'); fetch('/api/v1/games/g1/commands'); fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread'); fetch('/api/v1/games/g1/published');" : ''}
+      ${playerSession || makerSession ? "fetch('/api/v1/jobs'); fetch('/api/v1/games/g1/commands'); fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread'); fetch('/api/v1/games/g1/published');" : ''}
       ${qaSession ? "fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread');" : ''}
       document.querySelector('#tile').onclick = () => {
         document.body.insertAdjacentHTML('beforeend', '<div class="games-spotlight"><button class="games-play">Play game</button></div>');
@@ -139,7 +139,7 @@ beforeAll(async () => {
     { mode: 0o600 },
   );
   writeFileSync(
-    join(root, 'env', 'qa-health-family.env'),
+    join(root, 'env', 'qa-health-maker.env'),
     'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n',
     { mode: 0o600 },
   );
@@ -384,27 +384,27 @@ describe('real tile-to-pause check', () => {
     },
     120_000,
   );
-  it('classifies exact family denial bodies without hiding other 401s', async () => {
-    playerSession = true;
+  // A maker health session has no agent proof, so agent routes answer fresh_sign_in_required (core#2272).
+  it('classifies exact maker denial bodies without hiding other 401s', async () => {
+    makerSession = true;
     try {
-      familyDenial = 'expected';
-      expect(await check('android', 'family-expected-denials', 'b1', false, 'family')).toBe(0);
-      const expected = JSON.parse(readFileSync(join(root, 'family-expected-denials', 'health-check.json'), 'utf8'));
+      agentDenial = 'expected';
+      expect(await check('android', 'maker-expected-denials', 'b1', false, 'maker')).toBe(0);
+      const expected = JSON.parse(readFileSync(join(root, 'maker-expected-denials', 'health-check.json'), 'utf8'));
       expect(expected.httpErrors).toContain(`HTTP 401 ${origin}/api/v1/jobs`);
-      familyDenial = 'unauthenticated';
-      expect(await check('android', 'family-unexpected-denial', 'b1', false, 'family')).toBe(1);
-      const unexpected = JSON.parse(readFileSync(join(root, 'family-unexpected-denial', 'health-check.json'), 'utf8'));
+      expect(expected.actualRole).toBe('maker');
+      agentDenial = 'unauthenticated';
+      expect(await check('android', 'maker-unexpected-denial', 'b1', false, 'maker')).toBe(1);
+      const unexpected = JSON.parse(readFileSync(join(root, 'maker-unexpected-denial', 'health-check.json'), 'utf8'));
       expect(unexpected.failures).toContain(`HTTP 401 ${origin}/api/v1/jobs`);
     } finally {
-      playerSession = false;
-      familyDenial = undefined;
+      makerSession = false;
+      agentDenial = undefined;
     }
   }, 240_000);
   it.each([
     ['player', 'iphone'],
     ['player', 'android'],
-    ['family', 'iphone'],
-    ['family', 'android'],
   ])(
     'records an expected %s jobs 403 on %s without failing a playable game',
     async (role, device) => {
