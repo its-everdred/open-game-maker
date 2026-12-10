@@ -15,6 +15,8 @@ export type ReviewPlayResult = {
   peakJsHeapBytes: number | null;
   /** Estimate from decoded DOM images; canvas, CSS images and GPU textures are not observable here. */
   peakDecodedImageBytes: number | null;
+  /** Set when the URL names a scenario the build cannot confirm: a note for the card, not a fail. */
+  scenarioUnchecked?: string;
 };
 
 export const REVIEW_PHONE = { width: 390, height: 844, deviceScaleFactor: 3, hasTouch: true } as const;
@@ -97,6 +99,45 @@ export async function sampleReviewMemory(page: Page): Promise<{ heap: number | n
   return { heap: heapAvailable ? heap : null, images: imageAvailable ? images : null };
 }
 
+type ScenarioState = { declared?: string[]; started: (string | null | undefined)[] };
+
+/**
+ * Throws when a scenario link did not start its scenario. The SDK lists the declared scenarios in its ready manifest
+ * and publishes the one it started as `window.__gmScenario` in the game frame (null for none). A build that declares
+ * none (written before `GameModule.scenarios`) cannot be checked, so that is returned as a note instead.
+ */
+export function judgeScenario(requested: string, state: ScenarioState): string | undefined {
+  const started = state.started.filter((value) => value !== undefined);
+  if (!state.declared?.length && !started.some((value) => typeof value === 'string'))
+    return 'scenario unchecked: the build declares no scenarios';
+  if (!started.includes(requested))
+    throw new Error(
+      `scenario ${requested} did not start (got ${started.length ? started.map((value) => value ?? 'none').join(', ') : 'unknown'})`,
+    );
+  return undefined;
+}
+
+/** Every frame's started scenario plus the shell's copy of the ready manifest's scenario list. */
+async function readScenarioState(page: Page): Promise<ScenarioState> {
+  const declared = await bounded(
+    page.evaluate(() => (window as unknown as { __reviewScenarios?: string[] }).__reviewScenarios),
+    5000,
+  );
+  const started: (string | null | undefined)[] = [];
+  for (const frame of page.frames()) {
+    if (frame === page.mainFrame()) continue;
+    started.push(
+      await bounded(
+        frame
+          .evaluate(() => (window as unknown as { __gmScenario?: string | null }).__gmScenario)
+          .catch(() => undefined),
+        5000,
+      ),
+    );
+  }
+  return { ...(Array.isArray(declared) ? { declared } : {}), started };
+}
+
 /** Run on the actual URL, with optional signed-in Playwright storage state. */
 export async function checkReviewPlay(
   url: string,
@@ -170,6 +211,12 @@ export async function checkReviewPlay(
                     }
                   }
                   if (data?.t === 'load.frame') markFrame();
+                  if (data?.t === 'ready') {
+                    const scenarios = data.payload?.manifest?.scenarios;
+                    (window as unknown as { __reviewScenarios?: string[] }).__reviewScenarios = Array.isArray(scenarios)
+                      ? scenarios.filter((name: unknown): name is string => typeof name === 'string')
+                      : [];
+                  }
                   return (handler as (event: MessageEvent) => unknown).call(this, event);
                 }
               : handler,
@@ -246,6 +293,12 @@ export async function checkReviewPlay(
         await new Promise((resolve) => setTimeout(resolve, Math.min(1000, Math.max(0, until - Date.now()))));
       }
       if (watch.crashed()) throw new Error('WebKit tab crash');
+      // Read after the minute, so the ready manifest has certainly arrived; the started scenario never changes.
+      const scenario = new URL(url).searchParams.get('scenario');
+      if (scenario) {
+        const note = judgeScenario(scenario, await readScenarioState(page));
+        if (note) result.scenarioUnchecked = note;
+      }
       if (new URL(url).pathname.startsWith('/live/')) {
         await bounded(Promise.all(pendingResponses), 5000);
         if (liveChanged) throw new Error('live generation changed during the check');
