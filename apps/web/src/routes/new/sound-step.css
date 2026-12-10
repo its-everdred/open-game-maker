@@ -22,7 +22,7 @@
 .new-sound-filters {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 .new-sound-filters > .ogm-glass-button.new-sound-drop {
@@ -37,19 +37,20 @@
 }
 .new-sound-filters .ogm-glass-segmented {
   flex: none;
+  padding: 3px;
 }
 .new-sound-filters .ogm-glass-segmented > button {
   flex: none;
   height: 36px;
-  padding: 0 12px;
+  padding: 0 10px;
   font-size: 14px;
 }
 :is(.new-sound, .new-sound-sheet) .ogm-glass-button.new-sound-drop {
   min-height: 40px;
   height: 40px;
   min-width: 0;
-  padding: 0 8px 0 12px;
-  gap: 4px;
+  padding: 0 6px 0 10px;
+  gap: 2px;
   font: 700 14px/1 var(--ogm-font-body);
 }
 :is(.new-sound, .new-sound-sheet) .ogm-glass-button.new-sound-drop svg {
