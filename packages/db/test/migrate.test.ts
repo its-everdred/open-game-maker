@@ -97,6 +97,7 @@ describe('migrate', () => {
         '20261210013621_budget_per_account.sql',
         '20261210014724_play_room_invitations.sql',
         '20261210024138_drop_family_columns.sql',
+        '20261210041448_drop_families.sql',
       ],
     });
     expect(migrate({ sqlite })).toEqual({ applied: [] });
@@ -180,6 +181,7 @@ describe('migrate', () => {
       'migration:20261210013621_budget_per_account.sql',
       'migration:20261210014724_play_room_invitations.sql',
       'migration:20261210024138_drop_family_columns.sql',
+      'migration:20261210041448_drop_families.sql',
     ]);
     sqlite.close();
   });

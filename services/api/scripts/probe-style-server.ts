@@ -18,12 +18,10 @@ const deps = makeDeps();
 const now = new Date().toISOString();
 const gameId = 'g_probe';
 const buildId = 'b_probe';
-deps.db.insert(schema.families).values({ id: 'f_probe', name: 'Probe', ownerUserId: 'u_probe', createdAt: now }).run();
 deps.db
   .insert(schema.games)
   .values({
     id: gameId,
-    familyId: 'f_probe',
     ownerId: 'u_probe',
     title: 'Probe',
     visibility: 'listed',

@@ -34,7 +34,11 @@ it('drops member invitations and keeps play and room invitations with their gran
         ('i-room', 'f', 'room', 'r@example.com', 'h3', NULL, 'g1', 'room-1', 'u1', '2099-01-01', NULL, NULL, 't');
       INSERT INTO game_grants (game_id, user_id, source_invite_id) VALUES ('g1', 'u2', 'i-play');
     `);
-    expect(migrate({ sqlite }).applied).toEqual([migration, '20261210024138_drop_family_columns.sql']);
+    expect(migrate({ sqlite }).applied).toEqual([
+      migration,
+      '20261210024138_drop_family_columns.sql',
+      '20261210041448_drop_families.sql',
+    ]);
 
     expect(sqlite.prepare('SELECT id, kind, game_id, room_id, accepted_by FROM invitations ORDER BY id').all()).toEqual(
       [

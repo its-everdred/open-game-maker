@@ -54,6 +54,7 @@ it('carries budget settings, allowances, ledger and draft charges over to per-ac
       '20261210013621_budget_per_account.sql',
       '20261210014724_play_room_invitations.sql',
       '20261210024138_drop_family_columns.sql',
+      '20261210041448_drop_families.sql',
     ]);
 
     // The family holding the most games gives the instance its settings.

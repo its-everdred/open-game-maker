@@ -59,7 +59,7 @@ it('drops family_id from games, jobs, drafts, abuse flags and activity events wi
       );
     const before = rows();
 
-    expect(migrate({ sqlite }).applied).toEqual([migration]);
+    expect(migrate({ sqlite }).applied).toEqual([migration, '20261210041448_drop_families.sql']);
 
     for (const table of TABLES) {
       const columns = (sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
@@ -74,7 +74,6 @@ it('drops family_id from games, jobs, drafts, abuse flags and activity events wi
     expect(sqlite.prepare('SELECT game_id, email FROM game_access').all()).toEqual([
       { game_id: 'g1', email: 'p@example.com' },
     ]);
-    expect(sqlite.prepare('SELECT count(*) FROM family_members').pluck().get()).toBe(1);
     expect(sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
     expect(sqlite.prepare('PRAGMA integrity_check').pluck().get()).toBe('ok');
   } finally {
