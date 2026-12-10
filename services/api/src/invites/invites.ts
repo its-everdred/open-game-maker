@@ -4,7 +4,7 @@ import { schema } from '@ogm/db';
 import { authorize, type Actor } from '@ogm/policy';
 import { and, eq, gte } from 'drizzle-orm';
 
-import { requireAuthorization } from '../accounts/families.js';
+import { requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import type { AppDeps } from '../app/types.js';
 import { getGameAccess } from '../games/games.js';

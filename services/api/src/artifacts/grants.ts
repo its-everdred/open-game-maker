@@ -5,7 +5,7 @@ import { schema } from '@ogm/db';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { principalMiddleware } from '../app/principal.js';
 import { authorize } from '@ogm/policy';
-import { actorFromPrincipal } from '../accounts/families.js';
+import { actorFromPrincipal } from '../accounts/actor.js';
 import { getGameAccess, hasGameGrant } from '../games/games.js';
 import { isReviewAdmin } from '../games/review-admin.js';
 import { currentPublishedBuild, publishedBuilds, recentlySupersededBuild } from './published.js';
@@ -50,7 +50,6 @@ export function canAccessDraft(
   return (
     game.delistedAt === null &&
     authorize(actorFromPrincipal(principal), 'game.edit', {
-      familyId: game.familyId,
       ownerId: game.ownerId,
       gameAccess: getGameAccess(deps.db, game.id, principal.userId),
     }).ok
@@ -282,7 +281,6 @@ async function validOwner(deps: AppDeps, grant: Grant): Promise<boolean> {
     const allowed =
       grant.kind === 'player'
         ? authorize(actorFromPrincipal(principal), 'game.play', {
-            familyId: game.familyId,
             ownerId: game.ownerId,
             visibility: game.visibility,
             releaseState: game.releaseState,

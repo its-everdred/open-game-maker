@@ -2,7 +2,7 @@ import { schema } from '@ogm/db';
 import type { MailSender } from '../src/app/registry.js';
 import { describe, expect, it } from 'vitest';
 
-import { actorFromPrincipal } from '../src/accounts/families.js';
+import { actorFromPrincipal } from '../src/accounts/actor.js';
 import { createInvitation } from '../src/invites/invites.js';
 import { hashOf } from '../src/invites/tokens.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';

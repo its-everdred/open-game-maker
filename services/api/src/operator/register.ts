@@ -34,9 +34,7 @@ export function registerOperatorGame(deps: AppDeps, body: Input) {
     throw new HttpError(409, 'game_slug_taken');
   }
   let ownerId = body.ownerId ?? deps.config.instanceOwnerId;
-  const instanceFamilies = ownerId ? [] : db.select().from(schema.families).all();
-  if (!ownerId && instanceFamilies.length === 1) ownerId = instanceFamilies[0]!.ownerUserId;
-  if (!ownerId && instanceFamilies.length > 1) {
+  if (!ownerId) {
     const repoOwners = db
       .select()
       .from(schema.games)
@@ -47,15 +45,17 @@ export function registerOperatorGame(deps: AppDeps, body: Input) {
           game.githubRepo?.toLowerCase() === body.repo.name.toLowerCase(),
       );
     const owners = [...new Set(repoOwners.map((game) => game.ownerId))];
-    if (owners.length > 1) throw new HttpError(409, 'owner_ambiguous');
-    ownerId = owners[0];
+    if (owners.length !== 1) throw new HttpError(409, 'owner_ambiguous');
+    ownerId = owners[0]!;
   }
-  const families = ownerId
-    ? db.select().from(schema.familyMembers).where(eq(schema.familyMembers.userId, ownerId)).all()
-    : [];
-  if (families.length !== 1) throw new HttpError(409, 'owner_ambiguous');
-  const member = families[0]!;
-  if (existing && existing.familyId !== member.familyId) throw new HttpError(409, 'game_family_mismatch');
+  // The owner must be able to edit the game: an allow-list maker or admin who has signed up (core#2272: no families).
+  const owner = db
+    .select({ role: schema.allowedUsers.role })
+    .from(schema.user)
+    .innerJoin(schema.allowedUsers, sql`lower(${schema.user.email}) = ${schema.allowedUsers.email}`)
+    .where(eq(schema.user.id, ownerId))
+    .get();
+  if (!owner || owner.role === 'player') throw new HttpError(409, 'owner_ambiguous');
   const instance = body.repo.name.toLowerCase();
   const daemon = {
     ...body.daemon,
@@ -102,24 +102,20 @@ export function registerOperatorGame(deps: AppDeps, body: Input) {
       tx.update(schema.games)
         .set({
           title: body.title,
-          ownerId: member.userId,
+          ownerId: ownerId,
           ...(body.visibility === undefined ? {} : { visibility: body.visibility }),
           repoVisibility: body.repoVisibility,
         })
         .where(eq(schema.games.id, existing.id))
         .run();
-      if (
-        existing.ownerId !== member.userId ||
-        (body.visibility !== undefined && body.visibility !== existing.visibility)
-      )
+      if (existing.ownerId !== ownerId || (body.visibility !== undefined && body.visibility !== existing.visibility))
         invalidateArtifactGrants(tx, 'game', existing.id);
     });
     return { game: findGame(db, existing.id), created: false, descriptionCheck };
   }
   return {
     game: registerExistingGame(db, {
-      familyId: member.familyId,
-      ownerId: member.userId,
+      ownerId: ownerId,
       title: body.title,
       slug: body.slug,
       repo: body.repo,

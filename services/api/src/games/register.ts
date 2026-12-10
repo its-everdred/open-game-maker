@@ -23,7 +23,6 @@ export type RegisterGameInput = {
   shareRepoDaemon?: boolean;
   // Required for a standalone game (`repo.path` `''`); a folder game's slug comes from its folder.
   slug?: string;
-  familyId: string;
   ownerId: string;
   title: string;
   repo: { owner: string; name: string; path: string };
@@ -147,7 +146,6 @@ export function registerExistingGame(db: Db, input: RegisterGameInput): GameRow 
     tx.insert(schema.games)
       .values({
         id,
-        familyId: input.familyId,
         ownerId: input.ownerId,
         title,
         slug,

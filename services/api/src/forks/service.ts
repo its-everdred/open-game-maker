@@ -137,7 +137,6 @@ export async function forkGame(
 ): Promise<ForkResult> {
   const sourceGame = requireGame(deps, input.sourceGameId, input.actor);
   const authorization = authorize(input.actor, 'game.fork', {
-    familyId: sourceGame.familyId,
     ownerId: sourceGame.ownerId,
     visibility: sourceGame.visibility,
     releaseState: sourceGame.releaseState,
@@ -160,7 +159,6 @@ export async function forkGame(
   const { owner, name } = deps.config.instanceRepo;
   const game: typeof schema.games.$inferInsert = {
     id: gameId,
-    familyId: input.actor.familyId,
     ownerId: input.actor.userId,
     title,
     slug,

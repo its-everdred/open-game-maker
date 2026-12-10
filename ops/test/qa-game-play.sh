@@ -96,7 +96,7 @@ assert_eq "qa play-check g_bad build_bad --out $stack/assets-local/review/app/pl
 qa play-check g_bad build_bad --out $stack/assets-local/review/app/play-check/build_bad
 qa play-check g_fam build_fam --out $stack/assets-local/review/app/play-check/build_fam
 qa play-check g_ok build_new --out $stack/assets-local/review/app/play-check/build_new" "$(cat "$scratch/calls")" \
-  'each published game, private family games included, is played at its latest tested build, a failing one twice; QA games are skipped'
+  'each published game, private games included, is played at its latest tested build, a failing one twice; QA games are skipped'
 assert_grep 'ok build_new: ok' "$scratch/out"
 assert_grep 'fam build_fam: ok' "$scratch/out"
 assert_grep 'new: no tested build, not played' "$scratch/out"

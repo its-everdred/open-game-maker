@@ -134,7 +134,6 @@ export function completeTriage(deps: AppDeps, reportId: string, input: CompleteT
       deps.events.emit('job.changed', {
         jobId: job.id,
         gameId: job.gameId,
-        familyId: job.familyId,
         state: job.state,
       });
     }

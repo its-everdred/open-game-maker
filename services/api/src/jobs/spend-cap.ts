@@ -52,7 +52,6 @@ function emitState(deps: LifecycleDeps, job: ReturnType<typeof findJobRow>): voi
   deps.events.emit('job.changed', {
     jobId: job.id,
     gameId: job.gameId,
-    familyId: job.familyId,
     state: job.state,
   });
 }

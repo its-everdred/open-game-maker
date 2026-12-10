@@ -50,7 +50,6 @@ export class GameProvisioningOutcomeUnknown extends HttpError {
 export function gameResponse(game: GameRow) {
   return {
     id: game.id,
-    familyId: game.familyId,
     ownerId: game.ownerId,
     title: game.title,
     slug: game.slug,
@@ -172,7 +171,6 @@ export function getGameAccess(db: Db, gameId: string, userId: string): 'hide' | 
 export function createGameRow(
   db: Db,
   input: {
-    familyId: string;
     ownerId: string;
     title: string;
     repoVisibility: 'public' | 'private';
@@ -183,7 +181,6 @@ export function createGameRow(
   const slug = assignSlug(db, input.title);
   const row: typeof schema.games.$inferInsert = {
     id,
-    familyId: input.familyId,
     ownerId: input.ownerId,
     title: input.title,
     slug,
@@ -216,7 +213,7 @@ export function isGameProvisioning(id: string): boolean {
 export async function provisionGame(deps: AppDeps, game: GameRow): Promise<GameRow> {
   if (game.repoUrl) return game;
   const qa = readQaState(deps.db);
-  const isQaCreator = qa?.userId === game.ownerId && qa.familyId === game.familyId;
+  const isQaCreator = qa?.userId === game.ownerId;
   if (isQaCreator) {
     const repo = game.githubOwner && game.githubRepo ? `${game.githubOwner}/${game.githubRepo}`.toLowerCase() : '';
     const instance = `${deps.config.instanceRepo.owner}/${deps.config.instanceRepo.name}`.toLowerCase();

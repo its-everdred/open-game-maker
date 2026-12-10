@@ -8,6 +8,7 @@ import type { AppDeps } from '../app/types.js';
 import type { PlannerBase } from './planner-base.js';
 import { HttpError } from '../app/errors.js';
 import { admit } from '../jobs/admission.js';
+import { accountRoleForUser } from '../accounts/actor.js';
 
 const Child = z
   .object({
@@ -33,12 +34,8 @@ export async function admitPlannerChild(deps: AppDeps, parentId: string, raw: un
     throw new HttpError(400, 'invalid_planner_child');
   const parent = deps.db.select().from(schema.jobs).where(eq(schema.jobs.id, parentId)).get();
   if (!parent) throw new HttpError(404, 'new_game_request_not_found');
-  const member = deps.db
-    .select()
-    .from(schema.familyMembers)
-    .where(and(eq(schema.familyMembers.familyId, parent.familyId), eq(schema.familyMembers.userId, parent.creatorId)))
-    .get();
-  if (!member) throw new HttpError(403, 'invalid_planner_child');
+  const account = accountRoleForUser(deps.db, parent.creatorId);
+  if (!account) throw new HttpError(403, 'invalid_planner_child');
   const storedPlan = JSON.parse(parent.plan) as { _plannerTicketLimit?: unknown };
   const storedLimit = storedPlan._plannerTicketLimit;
   const limit =
@@ -82,7 +79,7 @@ export async function admitPlannerChild(deps: AppDeps, parentId: string, raw: un
       start: 'now',
       idempotencyKey: `planner:${parentId}:${input.key}`,
     },
-    { userId: parent.creatorId, familyId: parent.familyId, platformRole: 'none', capability: member.capability },
+    { userId: parent.creatorId, platformRole: 'none', capability: account === 'player' ? 'player' : 'creator' },
   );
 }
 

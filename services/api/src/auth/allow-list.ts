@@ -180,14 +180,6 @@ export function setAllowedRole(db: Db, email: string, role: Exclude<AllowedRole,
       .where(and(eq(schema.allowedUsers.email, address), ne(schema.allowedUsers.role, role)))
       .run();
     if (!result.changes) return;
-    const capability = role === 'player' ? 'player' : 'creator';
-    for (const user of tx
-      .select({ id: schema.user.id })
-      .from(schema.user)
-      .where(sql`lower(${schema.user.email}) = ${address}`)
-      .all()) {
-      tx.update(schema.familyMembers).set({ capability }).where(eq(schema.familyMembers.userId, user.id)).run();
-    }
     if (role === 'player') {
       const edits = tx
         .select({ gameId: schema.gameAccess.gameId })

@@ -15,7 +15,7 @@ export type SchedulerDeps = {
   log?: (line: Record<string, unknown>) => void;
 };
 
-type Started = { jobId: string; gameId: string; familyId: string; creatorId: string };
+type Started = { jobId: string; gameId: string; creatorId: string };
 
 function hasPlannerBase(plan: string): boolean {
   try {
@@ -88,7 +88,7 @@ export function tick(deps: SchedulerDeps, now = (deps.now ?? (() => new Date()))
           .where(and(eq(schema.jobs.id, row.id), eq(schema.jobs.state, 'queued')))
           .run();
         if (changed.changes === 1) {
-          accepted.push({ jobId: row.id, gameId: row.gameId, familyId: row.familyId, creatorId: row.creatorId });
+          accepted.push({ jobId: row.id, gameId: row.gameId, creatorId: row.creatorId });
         }
       }
       return accepted;
@@ -99,13 +99,11 @@ export function tick(deps: SchedulerDeps, now = (deps.now ?? (() => new Date()))
     deps.events.emit('job.changed', {
       jobId: job.jobId,
       gameId: job.gameId,
-      familyId: job.familyId,
       state: 'admitted',
     });
     deps.events.emit('job.started', {
       jobId: job.jobId,
       gameId: job.gameId,
-      familyId: job.familyId,
       userIds: [job.creatorId],
     });
   }

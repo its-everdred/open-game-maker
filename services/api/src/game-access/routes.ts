@@ -10,7 +10,7 @@ import { invalidateArtifactGrants } from '../artifacts/session-grants.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
-import { actorFromPrincipal } from '../accounts/families.js';
+import { actorFromPrincipal } from '../accounts/actor.js';
 import { findVisibleGame } from '../games/games.js';
 import { invalidateGameRoomAccess } from '../rooms/rooms.js';
 
@@ -56,13 +56,11 @@ const routes = new Hono<ApiBindings>()
           (authorize(
             {
               userId: user.userId ?? '',
-              familyId: '',
               platformRole: user.role === 'admin' ? 'admin' : 'none',
               capability: user.role === 'player' ? 'player' : 'creator',
             },
             'game.play',
             {
-              familyId: game.familyId,
               ownerId: game.ownerId,
               visibility: game.visibility,
               releaseState: game.releaseState,

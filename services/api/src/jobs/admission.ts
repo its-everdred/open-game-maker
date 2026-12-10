@@ -12,7 +12,7 @@ import { schema, type Db, type Sqlite } from '@ogm/db';
 import { authorize, type Actor } from '@ogm/policy';
 import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 
-import { requireAuthorization } from '../accounts/families.js';
+import { requireAuthorization } from '../accounts/actor.js';
 import { allowanceRemaining, platformDayTotal, platformRemaining } from '../budget/allowance.js';
 import { reserve } from '../budget/ledger.js';
 import { weeklyJobs } from '../budget/weekly-jobs.js';
@@ -108,13 +108,12 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, request.gameId)).get();
   if (!game) throw new HttpError(404, 'game_not_found');
   requireGameVisibility(game, actor);
-  const ownJob = authorize(actor, 'job.create', { gameId: game.id, familyId: game.familyId, ownerId: game.ownerId });
+  const ownJob = authorize(actor, 'job.create', { gameId: game.id, ownerId: game.ownerId });
   if (!ownJob.ok) {
     if (request.kind !== 'feature' && request.kind !== 'repair') requireAuthorization(ownJob);
     requireAuthorization(
       authorize(actor, 'game.edit', {
         gameId: game.id,
-        familyId: game.familyId,
         ownerId: game.ownerId,
         gameAccess: getGameAccess(deps.db, game.id, actor.userId),
       }),
@@ -308,7 +307,6 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
           id,
           gameId: game.id,
           branchId: request.branchId,
-          familyId: game.familyId,
           creatorId: actor.userId,
           kind: request.kind,
           complexity: request.complexity,
@@ -364,7 +362,6 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
     deps.events.emit('job.changed', {
       jobId: outcome.response.jobId,
       gameId: game.id,
-      familyId: game.familyId,
       state: outcome.response.state,
     });
   }

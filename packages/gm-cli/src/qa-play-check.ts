@@ -137,7 +137,7 @@ export function moveKey(manifest: PlayManifest): string | undefined {
 }
 
 /**
- * The target game's API answers, from its published build. The QA account cannot read another family's private game,
+ * The target game's API answers, from its published build. The QA account cannot read a private game it has no access to,
  * so the check answers only that game's own routes and lets every other request reach the real API. Writes are
  * absorbed so a QA run never records a play or a save on someone's game.
  */
@@ -156,7 +156,6 @@ export function gameApiAnswer(input: {
       status: 200,
       body: {
         id: input.gameId,
-        familyId: 'qa-play-check',
         ownerId: 'qa-play-check',
         title: input.title,
         slug: null,

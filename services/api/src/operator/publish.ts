@@ -51,7 +51,6 @@ export function createPublishJob(deps: AppDeps, game: GameRow, gitSha: string, j
       id,
       gameId: game.id,
       branchId: 'main',
-      familyId: game.familyId,
       creatorId: PUBLISH_ACTOR,
       kind: 'feature',
       complexity: 1,

@@ -8,7 +8,7 @@ import { schema } from '@ogm/db';
 import { authorize } from '@ogm/policy';
 import { eq } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import { readBoundedBody } from '../app/read-body.js';
@@ -60,7 +60,6 @@ function requireOwner(deps: AppDeps, session: ScopeSession, principal: UserPrinc
   if (!game) throw new HttpError(404, 'game_not_found');
   requireAuthorization(
     authorize(actorFromPrincipal(principal), 'job.create', {
-      familyId: game.familyId,
       ownerId: game.ownerId,
     }),
   );
