@@ -8,7 +8,7 @@ import { request as httpsRequest } from 'node:https';
 import { extname, join, resolve, sep } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, URL } from 'node:url';
 
 import { renderRedirects } from './redirects.mjs';
 
