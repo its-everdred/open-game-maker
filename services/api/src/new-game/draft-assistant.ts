@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { AiurHttpError, type AiurClient } from '@ogm/aiur-client';
+import { AiurHttpError, AiurUnavailableError, type AiurClient } from '@ogm/aiur-client';
 import { readDaemonLabelPrefix } from '@ogm/builder';
 import type { ScopeChoices } from '@ogm/contracts';
 import type { Db } from '@ogm/db';
@@ -11,13 +11,52 @@ import type { IssuesClient } from '@ogm/builder';
 import { toUsdString } from '../jobs/spend-cap.js';
 
 export type DraftScopeTicket = { repo: string; ticket: string };
-export class DraftScopeNotDispatched extends Error {}
+export class DraftScopeNotDispatched extends Error {
+  override name = 'DraftScopeNotDispatched';
+}
 export class DraftDispatchUnknown extends Error {
+  override name = 'DraftDispatchUnknown';
   constructor(
     readonly ticket: string,
     cause: unknown,
   ) {
     super('draft_scope_dispatch_unconfirmed', { cause });
+  }
+}
+
+/**
+ * The creator's phone waits on this request through Netlify's /api proxy, which cuts every request at 26 s. The aiur
+ * steps (spend cap, then todo) share this budget so the answer, retryable or not, arrives before the proxy gives up;
+ * the client retries a retryable one (2026-12-09: the shared daemon stalled 47–130 s and three attempts took 13–46 s).
+ */
+export const DRAFT_AIUR_BUDGET_MS = 12_000;
+/** The todo always gets this long, even when the spend cap used the whole budget. */
+const DRAFT_TODO_FLOOR_MS = 4_000;
+const DRAFT_AIUR_CALL_MS = 8_000;
+const DRAFT_AIUR_RETRY_MS = [1_000, 2_000, 4_000] as const;
+
+/** A stalled or briefly unavailable daemon, or a fresh issue the daemon's tracker cannot see yet. */
+export function transientAiurFailure(error: unknown): boolean {
+  if (error instanceof AiurUnavailableError) return true;
+  if (!(error instanceof AiurHttpError)) return false;
+  return error.status >= 500 || error.status === 429 || (error.status === 404 && error.code === 'ticket_not_found');
+}
+
+async function withinBudget<T>(
+  deadline: number,
+  call: (signal: AbortSignal) => Promise<T>,
+  sleep: (ms: number) => Promise<void>,
+  now: () => number,
+): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    const left = deadline - now();
+    try {
+      return await call(AbortSignal.timeout(Math.max(1, Math.min(DRAFT_AIUR_CALL_MS, left))));
+    } catch (error) {
+      const wait = DRAFT_AIUR_RETRY_MS[attempt];
+      if (wait === undefined || !transientAiurFailure(error) || now() + wait >= deadline) throw error;
+      await sleep(wait);
+    }
   }
 }
 
@@ -29,7 +68,11 @@ export async function createDraftScopeTicket(input: {
   beforeDispatch?: () => void;
   issues: Pick<IssuesClient, 'create' | 'ensureLabel' | 'findByMarkers' | 'close'>;
   aiur: Pick<AiurClient, 'enqueueTodo' | 'setSpendCap'>;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
 }): Promise<DraftScopeTicket> {
+  const sleep = input.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const now = input.now ?? Date.now;
   const marker = `<!-- gm-job:${input.draftId} gm-ticket:scope gm-sig:${createHash('sha256').update(input.draftId).digest('hex')} -->`;
   await input.issues.ensureLabel(input.repo, `feature:gm-${input.draftId}`, '0e8a16', 'Temporary scope session');
   const existing = await input.issues.findByMarkers(input.repo, input.draftId, 'scope');
@@ -65,8 +108,14 @@ export async function createDraftScopeTicket(input: {
     }
   }
   if (issue === null) throw new Error('draft_scope_issue_missing');
+  const deadline = now() + DRAFT_AIUR_BUDGET_MS;
   try {
-    const cap = await input.aiur.setSpendCap(String(issue.number), toUsdString(input.hardCapMicroUsd));
+    const cap = await withinBudget(
+      deadline,
+      (signal) => input.aiur.setSpendCap(String(issue.number), toUsdString(input.hardCapMicroUsd), signal),
+      sleep,
+      now,
+    );
     // Aiur rejects dispatch while usage is unavailable and admits it again when coverage recovers.
     if (cap.state === 'budget_exhausted' || Math.round(Number(cap.cap_amount) * 1_000_000) !== input.hardCapMicroUsd)
       throw new Error('draft_scope_cap_unavailable');
@@ -80,7 +129,13 @@ export async function createDraftScopeTicket(input: {
   // An indeterminate enqueue might already be running; the caller must confirm cancellation before releasing budget.
   try {
     input.beforeDispatch?.();
-    await input.aiur.enqueueTodo([String(issue.number)]);
+    // todo is idempotent for one ticket, so a retry after an unknown outcome only confirms it.
+    await withinBudget(
+      Math.max(deadline, now() + DRAFT_TODO_FLOOR_MS),
+      (signal) => input.aiur.enqueueTodo([String(issue.number)], signal),
+      sleep,
+      now,
+    );
   } catch (error) {
     throw new DraftDispatchUnknown(String(issue.number), error);
   }
