@@ -10,7 +10,7 @@ pair: create
 
 Search the installed library before making anything (`gm-assets`):
 
-1. **Installed assets.** `gm assets search`, `gm assets facets` and `gm assets info` read the cards; `gm assets sheet` renders a labelled lineup to compare candidates.
+1. **Installed assets.** `gm assets search`, `gm assets facets` and `gm assets info` read the cards; `gm assets sheet` renders a labelled lineup to compare candidates (`--collections`: one numbered image per pack and type for item reviews).
 2. **A free download** with a verified licence, installed through intake (`gm-asset-intake`).
 3. **A variant** cloned from a library asset, never an edit of the original (`gm-asset-variants`).
 
