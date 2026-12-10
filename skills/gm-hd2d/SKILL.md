@@ -71,10 +71,11 @@ write it over that scene's file unchanged (`serializeHd2dScene`), rebuild, and n
 
 ## Presets and creator controls
 
-Start from `HD2D_FOREST_DEFAULTS`, which holds Kevin's #1149 picks: soft shafts and dapple, depth bands with the
-hero crisp, and pixel leaves plus soft motes on one wind. Its shafts predate his later rounds (several short, rare,
-biome- and weather-gated rays with ground pools, plus cloud shadows): for a new scene take the matching starting recipe
-in [lighting design](references/lighting-design.md), which also says how light guides play and keeps the frame budget.
+Start from `HD2D_FOREST_DEFAULTS`, which holds Kevin's picks from his HD-2D rounds (#1149, #1211): a few short,
+rare rays in the top half with ground pools and cloud shadows (the daylight forest-edge recipe), depth bands with the
+hero crisp, and pixel leaves plus soft motes on one wind. For another kind of scene (golden hour, dusk village,
+interior) take the matching starting recipe in [lighting design](references/lighting-design.md), which also says how
+light guides play and keeps the frame budget; gate rays to biomes and weathers with `shafts.when`.
 Its emitters sit at `[0, 0, 0]` and it has no lanterns: set `particles.emitters[].at` and `lighting.lights[]` in the
 target's scene coordinates (particle units for emitters). Then change only the fields the creator asks for:
 
