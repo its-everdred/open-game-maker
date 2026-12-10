@@ -1402,6 +1402,51 @@ describe('GameScreen', () => {
     expect(await screen.findByText(/Last autosave/)).toBeVisible();
   });
 
+  it('keeps a player who hosts a room in play while the room is in its editing phase', async () => {
+    /* open-games #1528 (2026-12-10): a room starts in its editing phase; following it wrote `?mode=edit`, a creator
+       page, so the router sent every player who hosted or joined a room to the games list. */
+    session.capability = 'player';
+    editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Blobs', ownerId: 'other', visibility: 'listed' });
+    window.__ogmHost = {
+      version: 1,
+      route: () => '/g/game',
+      navigate: vi.fn(),
+      register: vi.fn(),
+      get: vi.fn(),
+      snapshot: () => ({ route: '/g/game', registered: [] }),
+    };
+    renderGame('/g/game?test');
+    type FakeRoom = { fake: { emit(message: unknown): void } };
+    const room = await waitFor(() => {
+      const current = (window.__ogmHost as OgmHost & { room?: FakeRoom }).room;
+      expect(current).toBeDefined();
+      return current!;
+    });
+
+    room.fake.emit({
+      t: 'welcome',
+      you: { userId: session.userId, playerIndex: 0, sessionId: 'player-session' },
+      state: {
+        protocol: 1,
+        pin: { gameId: 'game', branchId: 'main', buildId: 'build' },
+        ownerId: session.userId,
+        editorSessionId: 'player-session',
+        phase: 'editing',
+        phaseAt: 1_000,
+        playRev: 0,
+        lastRev: 0,
+        maxPlayers: 4,
+        members: {},
+        presence: { selection: [], privateMode: false },
+      },
+    });
+
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByTestId('location-search')).not.toHaveTextContent('mode=edit');
+    expect(screen.queryByRole('heading', { name: 'Games destination' })).not.toBeInTheDocument();
+  });
+
   it('opens declared developer panels and dispatches actions in edit mode', async () => {
     host.mountGameFrame.mockImplementationOnce(() => host.controller);
     editorApi.getDesignSnapshot.mockResolvedValue({

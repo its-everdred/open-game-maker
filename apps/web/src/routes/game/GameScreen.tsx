@@ -999,11 +999,14 @@ export function GameScreen({
   const setMode = useCallback(
     (nextMode: 'play' | 'edit') => {
       if (mode === nextMode) return;
+      /* A room starts in its editing phase and the room layer follows the phase. `?mode=edit` is a creator page: a
+         player who hosted or joined a room was sent to the games list by the router (open-games #1528, 2026-12-10). */
+      if (nextMode === 'edit' && !canCreate) return;
       const next = new URLSearchParams(searchParams);
       next.set('mode', nextMode);
       setSearchParams(next, { replace: true });
     },
-    [mode, searchParams, setSearchParams],
+    [canCreate, mode, searchParams, setSearchParams],
   );
   const requestMode = useCallback(
     (nextMode: 'play' | 'edit') => {
