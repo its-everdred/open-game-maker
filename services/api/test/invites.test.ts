@@ -2,6 +2,8 @@ import { schema } from '@ogm/db';
 import type { MailSender } from '../src/app/registry.js';
 import { describe, expect, it } from 'vitest';
 
+import { actorFromPrincipal } from '../src/accounts/families.js';
+import { createInvitation } from '../src/invites/invites.js';
 import { hashOf } from '../src/invites/tokens.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
 
@@ -166,6 +168,9 @@ describe('invitation routes', () => {
     expect((await createInvite(app, admin, play('c@example.com'))).status).toBe(201);
     expect((await createInvite(app, admin, { ...play('d@example.com'), gameId: 'g-missing' })).status).toBe(404);
     expect(deps.db.select().from(schema.invitations).all()).toHaveLength(3);
+    // Play access to the game is not enough to give it away.
+    deps.db.update(schema.gameAccess).set({ access: 'play' }).run();
+    expect((await createInvite(app, editor, play('e@example.com'))).status).toBe(403);
   });
 
   it('refuses a player inviting to play', async () => {
@@ -231,7 +236,10 @@ describe('invitation routes', () => {
       gameId: 'g-private',
       userId: invitee.userId,
     });
-    expect((await accept(invitee)).status).toBe(410);
+    // Reopening the mail link goes back to the game rather than failing; nobody else can use it.
+    const reopened = await accept(invitee);
+    expect(reopened.status).toBe(200);
+    expect(await reopened.json()).toEqual({ kind: 'play', gameId: 'g-private' });
     expect((await accept(wrongUser)).status).toBe(403);
   });
 
@@ -279,6 +287,7 @@ describe('invitation routes', () => {
       ).invitations;
     expect((await list(creator)).map((row) => row.id)).toEqual([mine!.id]);
     expect(await list(otherMaker)).toEqual([]);
+    expect(await list(invitee)).toEqual([]);
     expect((await list(admin)).map((row) => row.id).sort()).toEqual([mine!.id, theirs!.id].sort());
     expect((await list(admin))[0]).not.toHaveProperty('familyId');
     expect((await list(admin))[0]).not.toHaveProperty('capability');
@@ -297,11 +306,27 @@ describe('invitation routes', () => {
     ).toBe(true);
   });
 
-  it('returns the room target after a room invitation is accepted', async () => {
+  // Only the room route makes room invitations, after checking the host; the generic route would let anyone mint an
+  // invitation, and an open invitation lets its address sign in.
+  it('refuses a room invitation on the generic route', async () => {
+    const { deps } = setup();
+    const { app } = await makeApp(deps);
+    const input = { kind: 'room', email: 'outsider@example.com', gameId: 'g-private', roomId: 'room-1' };
+    expect((await createInvite(app, invitee, input)).status).toBe(400);
+    expect((await createInvite(app, admin, input)).status).toBe(400);
+    expect(deps.db.select().from(schema.invitations).all()).toEqual([]);
+  });
+
+  // A room host need not own the game: the play-access rule is for play invitations only.
+  it('returns the room target after a room invitation from a non-owner is accepted', async () => {
     const { deps, mail } = setup();
     const { app } = await makeApp(deps);
-    const input = { kind: 'room', email: invitee.email, gameId: 'g-private', roomId: 'room-1' };
-    expect((await createInvite(app, creator, input)).status).toBe(201);
+    await createInvitation(deps, actorFromPrincipal(otherMaker), {
+      kind: 'room',
+      email: invitee.email,
+      gameId: 'g-private',
+      roomId: 'room-1',
+    });
     const accepted = await app.request(`/api/v1/invites/${tokenFrom(mail)}/accept`, {
       method: 'POST',
       headers: asUser(invitee.userId),

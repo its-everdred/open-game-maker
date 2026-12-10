@@ -78,6 +78,7 @@ describe('sign-in for invited addresses', () => {
       .values({ email: 'a@example.com', role: 'player', addedBy: 'u_1', addedAt: new Date(NOW).toISOString() })
       .run();
     expect(removeAllowedUser(deps.db, 'a@example.com')).toBe(true);
+    expect(deps.db.select().from(schema.invitations).get()?.revokedAt).not.toBeNull();
     expect(isAllowedEmail(deps.db, 'a@example.com', NOW)).toBe(false);
   });
 });

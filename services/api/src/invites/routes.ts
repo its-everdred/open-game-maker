@@ -13,12 +13,8 @@ import { acceptInvitation, createInvitation, invitationResponse } from './invite
 
 export const prefix = '/api/v1';
 
-const createBody = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('play'), email: z.email(), gameId: z.string().min(1) }).strict(),
-  z
-    .object({ kind: z.literal('room'), email: z.email(), gameId: z.string().min(1), roomId: z.string().min(1) })
-    .strict(),
-]);
+// Play invitations only: a room invitation comes from POST /rooms/:roomId/invites, which checks the room's host.
+const createBody = z.object({ kind: z.literal('play'), email: z.email(), gameId: z.string().min(1) }).strict();
 
 const routes = new Hono<ApiBindings>()
   .post('/invites', async (c) => {

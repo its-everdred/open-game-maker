@@ -40,8 +40,8 @@ export async function createInvitation(
     .where(eq(schema.games.id, input.gameId))
     .get();
   if (!game) throw new HttpError(404, 'game_not_found');
-  // Play access is the game's to give: its owner, an account with Edit access to it, or an admin. A room host is
-  // checked by the room route.
+  // Play access is the game's to give: its owner, an account with Edit access to it, or an admin. Room invitations
+  // come only from createRoomInvitation, which checks the room's host.
   if (
     input.kind === 'play' &&
     actor.platformRole !== 'admin' &&
@@ -128,7 +128,11 @@ export async function acceptInvitation(
   return deps.db.transaction((tx) => {
     const fresh = tx.select().from(schema.invitations).where(eq(schema.invitations.id, invitation.id)).get();
     if (!fresh || fresh.revokedAt) throw new HttpError(410, 'invite_gone');
-    if (fresh.acceptedAt) throw new HttpError(410, 'invite_gone');
+    // The invitee reopening their accepted play link goes back to the game; anyone else finds it gone.
+    if (fresh.acceptedAt) {
+      if (fresh.kind === 'play' && fresh.acceptedBy === userId) return { kind: 'play', gameId: fresh.gameId };
+      throw new HttpError(410, 'invite_gone');
+    }
     if (Date.parse(fresh.expiresAt) <= nowMs) throw new HttpError(410, 'invite_gone');
     const acceptedAt = new Date(nowMs).toISOString();
     tx.update(schema.invitations)

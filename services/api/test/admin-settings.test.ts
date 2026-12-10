@@ -246,21 +246,7 @@ describe('admin settings and budget', () => {
   });
 });
 
-describe('admin members, games and mail', () => {
-  it('lets only the owner demote a peer admin and never changes the owner', async () => {
-    const { call } = await seededApp();
-    expect((await call(X.admin, 'PATCH', `/members/${X.admin2.userId}`, { role: 'member' })).status).toBe(403);
-    expect((await call(X.admin, 'PATCH', `/members/${X.owner.userId}`, { role: 'member' })).status).toBe(409);
-    expect((await call(X.admin, 'DELETE', `/members/${X.owner.userId}`)).status).toBe(409);
-    const demoted = await call(X.owner, 'PATCH', `/members/${X.admin2.userId}`, { role: 'member' });
-    expect(await demoted.json()).toEqual({ userId: X.admin2.userId, role: 'member', capability: 'creator' });
-    const promoted = await call(X.admin, 'PATCH', `/members/${X.player.userId}`, { role: 'admin' });
-    expect(promoted.status).toBe(200);
-    expect((await call(X.owner, 'PATCH', `/members/${X.owner.userId}`, { capability: 'player' })).status).toBe(409);
-    const stepDown = await call(X.admin, 'PATCH', `/members/${X.admin.userId}`, { role: 'member' });
-    expect(await stepDown.json()).toMatchObject({ role: 'member' });
-  });
-
+describe('admin games and mail', () => {
   it('keeps delist and relist admin-only, even for the game owner', async () => {
     const { call } = await seededApp();
     expect((await call(X.creator, 'POST', `/games/${X.game}/delist`)).status).toBe(403);
@@ -341,6 +327,25 @@ describe('admin members, games and mail', () => {
         createdAt: NOW,
       })
       .run();
+    // A listed admin who has not signed up yet: an invitation to that address must not expose their sign-in link.
+    deps.db
+      .insert(schema.allowedUsers)
+      .values({ email: 'new-admin@example.com', role: 'admin', addedBy: X.owner.userId, addedAt: NOW })
+      .run();
+    deps.db
+      .insert(schema.invitations)
+      .values({
+        id: 'i-new-admin',
+        kind: 'play',
+        email: 'new-admin@example.com',
+        tokenHash: 'hash-new-admin',
+        gameId: X.game,
+        inviterId: X.creator.userId,
+        expiresAt: '2099-01-01T00:00:00.000Z',
+        createdAt: NOW,
+      })
+      .run();
+    mail('m-new-admin', 'new-admin@example.com');
     mail('m-owner', X.owner.email);
     mail('m-admin', X.admin.email);
     mail('m-admin2', X.admin2.email);

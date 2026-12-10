@@ -15,19 +15,18 @@ export async function emailsFor(deps: AppDeps, userIds: string[]): Promise<Map<s
 // Whose mail an admin may read in Admin > Mail, decided by address (`mail_outbox` names no account):
 // - their own;
 // - every allow-list account that is not an admin (another admin's sign-in links are that admin's account);
-// - a pending invitation's address, only while no account owns it, so inviting someone else's address never
-//   exposes their sign-in links.
+// - a pending invitation's address, only while no account owns it and it is not a listed admin, so inviting someone
+//   else's address never exposes their sign-in links.
 export async function mailRecipients(deps: AppDeps, actor: Actor, now = new Date()): Promise<string[]> {
   const directory = deps.registry.userDirectory;
   if (!directory) throw new HttpError(503, 'user_directory_unavailable');
   const emails = [await directory.emailForUser(actor.userId)];
-  for (const { email } of deps.db
-    .select({ email: schema.allowedUsers.email })
+  const listed = deps.db
+    .select({ email: schema.allowedUsers.email, role: schema.allowedUsers.role })
     .from(schema.allowedUsers)
-    .where(ne(schema.allowedUsers.role, 'admin'))
-    .all()) {
-    emails.push(email);
-  }
+    .all();
+  const admins = new Set(listed.filter(({ role }) => role === 'admin').map(({ email }) => email));
+  for (const { email } of listed) if (!admins.has(email)) emails.push(email);
   const pending = deps.db
     .select({ email: schema.invitations.email })
     .from(schema.invitations)
@@ -41,7 +40,7 @@ export async function mailRecipients(deps: AppDeps, actor: Actor, now = new Date
     )
     .all();
   for (const { email } of pending) {
-    if ((await directory.userIdForEmail(email)) === null) emails.push(email);
+    if (!admins.has(email.toLowerCase()) && (await directory.userIdForEmail(email)) === null) emails.push(email);
   }
   return [...new Set(emails.filter((email): email is string => Boolean(email)).map((email) => email.toLowerCase()))];
 }

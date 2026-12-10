@@ -128,7 +128,7 @@ describe('QA creator account (#859)', () => {
     expect(response.status).toBe(401);
   });
 
-  it('signs in a dedicated maker who owns one private game in a family of its own', async () => {
+  it('signs in a dedicated maker who owns one private game', async () => {
     const { app, deps, internal } = await qaApp();
     const { response, body } = await session(internal);
     expect(response.status).toBe(200);
@@ -136,20 +136,21 @@ describe('QA creator account (#859)', () => {
 
     const me = await app.request('/api/v1/me', { headers: { cookie: `${body.cookie.name}=${body.cookie.value}` } });
     expect(me.status).toBe(200);
-    const who = (await me.json()) as { user: { email: string }; family: { id: string; name: string } };
+    const who = (await me.json()) as { user: { email: string } };
     expect(who.user.email).toBe(QA_EMAIL);
+    // /me no longer reports a family (core#2272); the QA game still sits in the account's own family row.
+    const members = deps.db.select().from(schema.familyMembers).all();
+    expect(members).toEqual([expect.objectContaining({ userId: body.userId })]);
 
     const game = deps.db.select().from(schema.games).all();
     expect(game).toEqual([
       expect.objectContaining({
         id: body.gameId,
         ownerId: body.userId,
-        familyId: who.family.id,
+        familyId: members[0]!.familyId,
         visibility: 'private',
       }),
     ]);
-    const members = deps.db.select().from(schema.familyMembers).all();
-    expect(members).toEqual([expect.objectContaining({ familyId: who.family.id, userId: body.userId })]);
 
     // Running it again keeps the account and its game and mints a fresh session.
     const again = await session(internal);

@@ -77,7 +77,11 @@ describe('health sessions', () => {
       .from(schema.games)
       .all()
       .find((item) => item.id === gameId);
-    expect(await familyMe.json()).toMatchObject({ capability: 'player', family: { id: game?.familyId } });
+    expect(await familyMe.json()).toMatchObject({ capability: 'player' });
+    // /me no longer reports a family (core#2272); the health account still joins the game's family row.
+    expect(deps.db.select().from(schema.familyMembers).all()).toContainEqual(
+      expect.objectContaining({ familyId: game?.familyId, role: 'member' }),
+    );
     deps.sqlite.pragma('foreign_keys = OFF');
     deps.db.delete(schema.allowedUsers).where(eq(schema.allowedUsers.email, 'health@example.test')).run();
     expect(roleForEmail(deps.db, 'health@example.test')).toBeNull();
