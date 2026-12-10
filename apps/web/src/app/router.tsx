@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { createBrowserRouter, matchPath, Navigate, useLocation, type RouteObject } from 'react-router';
 
 import { BuildChatDock } from '../features/build-chat/BuildChatDock';
+import { NameForm } from '../features/account/NameForm';
 import { useSession } from '../lib/api/session';
 import { useCapability } from '../lib/api/capability';
 import { Toasts, useNotificationFeed } from '../lib/notify';
@@ -46,6 +47,8 @@ export function collectScreenRoutes(routeModules: Record<string, ScreenModule>):
       }
       if (screen.auth === 'required') {
         element = <RequireSession>{element}</RequireSession>;
+      } else if (screen.path === '/' || screen.path === '/play/:ref') {
+        element = <RequireNameIfSignedIn>{element}</RequireNameIfSignedIn>;
       }
       element = <GameMenuProvider>{element}</GameMenuProvider>;
 
@@ -70,12 +73,42 @@ function RequireSession({ children }: { children: ReactNode }) {
     return <Navigate replace to={`/signin?next=${next}`} />;
   }
 
+  return <RequireName>{children}</RequireName>;
+}
+
+function RequireNameIfSignedIn({ children }: { children: ReactNode }) {
+  const { data: session, isPending } = useSession();
+  if (isPending) return null;
+  return session ? <RequireName>{children}</RequireName> : children;
+}
+
+function RequireName({ children }: { children: ReactNode }) {
+  const account = useCapability();
+  if (account.isPending) return null;
+  if (!account.data && account.isError)
+    return (
+      <div role="alert">
+        Could not load your account.{' '}
+        <button type="button" onClick={() => void account.refetch()}>
+          Try again
+        </button>
+      </div>
+    );
+  if (account.data?.nameSetupRequired)
+    return (
+      <main className="auth-screen signin-screen">
+        <section className="auth-card">
+          <h1>Your name</h1>
+          <NameForm />
+        </section>
+      </main>
+    );
   return children;
 }
 
 function sessionReturnPath(pathname: string, search: string): string {
   const params = new URLSearchParams(search);
-  params.delete('test');
+  if (!pathname.startsWith('/join/')) params.delete('test');
   const query = params.toString();
   return `${pathname}${query ? `?${query}` : ''}`;
 }
@@ -94,6 +127,7 @@ function AppChrome({ children }: { children: ReactNode }) {
   }
   const creatorPage =
     matchPath('/new', path) !== null ||
+    matchPath('/all/activity', path) !== null ||
     (matchPath('/g/:gameId', path) !== null && new URLSearchParams(location.search).get('mode') === 'edit') ||
     Boolean(
       matchPath('/game/:gameId/review/:commandId', path) ||
@@ -112,7 +146,7 @@ function AppChrome({ children }: { children: ReactNode }) {
   return (
     <div className={`app-chrome${gamePlay ? ' is-game-playing' : ''}`}>
       <StudioBackdrop />
-      <StudioLogo />
+      {!matchPath('/all/activity', path) && <StudioLogo />}
       <StudioMenu />
       <main>{children}</main>
       <Toasts />

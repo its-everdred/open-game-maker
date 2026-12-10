@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { Patch } from './bridge.js';
-import type { ActionFrame, ActionValue, ControlsLayout, Insets, Vec3 } from './input.js';
+import type { ActionFrame, ActionValue, ControlsLayout, Insets, TouchIcon, Vec3 } from './input.js';
 import { controlSetSchema, touchIconSchema, vec3Schema, viewIdSchema } from './input.js';
 import { netManifestSchema } from './net.js';
 
@@ -117,6 +117,14 @@ export const gameMenusSchema = z.strictObject({
 export const SCENARIO_NAME = /^[a-z0-9][a-z0-9_-]{0,63}(?:\/[a-z0-9][a-z0-9_-]{0,63})?$/u;
 export const scenarioNameSchema = z.string().regex(SCENARIO_NAME);
 
+/** Maximum description length for the two-line games list. */
+export const GAME_DESCRIPTION_MAX_LENGTH = 30;
+export const gameDescriptionSchema = z
+  .string()
+  .min(1)
+  .max(GAME_DESCRIPTION_MAX_LENGTH)
+  .regex(/^[^\r\n]+$/u);
+
 /** A4 §6 `core.manifest` fields plus the B7 §3 minimum additions. */
 /** A game-declared editor action runs transiently and never enters its design document. */
 export const editorActionSchema = z.looseObject({
@@ -141,7 +149,7 @@ export const gameManifestSchema = z.looseObject({
   title,
   /** Genre names displayed as icons in the games library. */
   genres: z.array(z.string().min(1).max(32)).max(4).optional(),
-  /** One line shown under the title on the game's detail view. */
+  /** Historical manifests may contain up to 160 characters; new publications use gameDescriptionSchema. */
   description: z.string().min(1).max(160).optional(),
   /** Extra tag names (vibe, art, world, players) shown as chips on the detail view. */
   tags: z.array(z.string().min(1).max(32)).max(8).optional(),
@@ -150,12 +158,17 @@ export const gameManifestSchema = z.looseObject({
     .string()
     .regex(/^media\/[a-zA-Z0-9_-]+\.(png|webp|svg)$/u)
     .optional(),
+  /** Artwork already contains the game title; no separate logo is needed. */
+  logoInArt: z.boolean().optional(),
   menus: gameMenusSchema.optional(),
   /** Build-relative source images used while this game loads. */
   loading: z
     .looseObject({
-      portrait: z.string().regex(/^media\/[a-zA-Z0-9_-]+\.png$/u),
-      landscape: z.string().regex(/^media\/[a-zA-Z0-9_-]+\.png$/u),
+      portrait: z
+        .string()
+        .regex(/^media\/[a-zA-Z0-9_-]+\.(png|webp|avif)$/u)
+        .optional(),
+      landscape: z.string().regex(/^media\/[a-zA-Z0-9_-]+\.(png|webp|avif)$/u),
     })
     .optional(),
   /** Build-relative track the app plays while this game loads; without one it plays its title music. */
@@ -169,6 +182,8 @@ export const gameManifestSchema = z.looseObject({
     .regex(/^https?:\/\/[^/?#@]+$/u)
     .url()
     .optional(),
+  /** Opt in only when every source of game randomness uses the host seeded RNG. */
+  deterministic: z.literal(true).optional(),
   inputs: z.looseObject({
     actions: z.record(z.string().min(1).max(32), z.enum(['button', 'axis', 'stick'])),
     /** Self-drawn controller overlays are forbidden. */
@@ -286,6 +301,29 @@ export const gameManifestSchema = z.looseObject({
     .max(12)
     .refine((modes) => new Set(modes.map((mode) => mode.id)).size === modes.length, 'Mode IDs must be unique')
     .optional(),
+  /**
+   * Screens other than the title and live play that no mode path passes through (an online lobby, settings, results),
+   * each with the game text tapped from the title to reach it. The Back check walks them.
+   */
+  screens: z
+    .array(
+      z.looseObject({
+        id: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
+        tap: z
+          .string()
+          .min(1)
+          .max(200)
+          .refine((tap) => tap.split('>').every((text) => text.trim() !== ''), 'Tap path has an empty step'),
+        /** The path ends on the title or main menu (past a splash screen): no Back is expected there. */
+        root: z.boolean().optional(),
+      }),
+    )
+    .max(8)
+    .refine(
+      (screens) => new Set(screens.map((screen) => screen.id)).size === screens.length,
+      'Screen IDs must be unique',
+    )
+    .optional(),
   /** The scenarios the build declares (`GameModule.scenarios`); the SDK fills them in its `ready` handshake. */
   scenarios: z.array(scenarioNameSchema).max(64).optional(),
   saves: z.boolean(),
@@ -338,6 +376,8 @@ export interface GameInstance<D, S> {
   applyDesign(next: D, patches: Patch[]): 'live' | 'restart-scene';
   /** Also the `renderGameToText` source (A9 §3.1). */
   serialize(): SaveData<S>;
+  /** `false` mid-fight or mid-draft: the SDK's automatic save reuses the last safe save instead of `serialize()`. */
+  canSaveNow?(): boolean;
   restore(save: SaveData<S>): void;
   migrate?(prev: SaveData<unknown>): SaveData<S>;
   pick?(nx: number, ny: number): TargetRef[];
@@ -374,11 +414,20 @@ export interface GmTestHooks {
   advanceTime(ms: number): void;
   /** Keyframe + advanceTime to absolute time, one render. */
   renderAt(ms: number): void;
-  renderGameToText(): { coords: string; tick: number; mode: 'play' | 'edit'; state: unknown; players: unknown[] };
+  renderGameToText(): {
+    coords: string;
+    tick: number;
+    mode: 'play' | 'edit';
+    state: unknown;
+    players: unknown[];
+    rngState?: { seed: number; state: number };
+  };
   /** `calls` is the draw calls of the most recently rendered frame, not a since-boot total (#272). */
   renderInfo(): { calls: number; triangles: number; frameMs: number; textureBytes: number; backend: string };
   hitTest(nx: number, ny: number): boolean;
-  setSeed(seed: number): void;
+  /** Restore a state keyframe while replay hooks are enabled by the host. */
+  restore(save: SaveData<unknown>, tick?: number): void;
+  setSeed(seed: number, state?: { seed: number; state: number }): void;
   inject(frame: ActionFrame): void;
   probes(): Record<string, number | string | boolean>;
   events(since: number): { t: number; type: string; data?: unknown }[];
@@ -438,8 +487,15 @@ export type PlayerSettings = {
   volume: number;
   musicVolume?: number;
   haptics?: boolean;
+  touchSide?: 'left' | 'right';
   textScale: number;
   reduceMotion: boolean;
+  /** No full-screen flashes (photosensitivity); the SDK feel module reads it. */
+  reduceFlash?: boolean;
+  /** Camera shake strength, 0 (none) to 1 (full). */
+  shakeStrength?: number;
+  /** Status-effect and particle intensity, 0 to 1. */
+  effectIntensity?: number;
   gameOptions?: Record<string, boolean | string | number>;
   keyboardBindings?: Record<string, string>;
 };
@@ -447,6 +503,8 @@ export type PlayerSettings = {
 /** A4 §6 host surface plus test-hook registration. */
 export interface HostApi {
   capabilities: ReadonlySet<string>;
+  /** Seeded random source for replayable game logic. The host supplies the seed for the session. */
+  rng: { next(): number; int(n: number): number; seed(): number };
   input: { on(action: string, cb: (v: ActionValue) => void): () => void };
   viewport: { onChange(cb: (v: Viewport) => void): () => void; current(): Viewport };
   events: { emit(kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown): void };
@@ -455,10 +513,53 @@ export interface HostApi {
   test: { register(hooks: GmTestHooks): void };
   /** Hide the host Pause control on the game's own menu screens; it shows by default and again after a reload. */
   setHostPauseVisible?(visible: boolean): void;
-  /** Declare the host Back button and register its action. It is hidden until enabled. */
+  /** Open the host-owned pause menu. The player resumes through that menu. */
+  requestPause?(): void;
+  /**
+   * Show the host's run-start sheet with these manifest `gameOptions` before a run begins. Resolves true when the
+   * player pressed Play (the chosen values reach `settings.onChange` first), false when they backed out or the host
+   * has no sheet (`capabilities.has('host.runOptions')` is false).
+   */
+  runOptions?(options: { title: string; options: readonly string[] }): Promise<boolean>;
+  /**
+   * The host Back button. An open `createMenu` menu shows it without being asked, unless it is the `rootScreen`;
+   * enable it for any other screen. Back runs these handlers while enabled, else the menu's `onBack`, else the game
+   * reloads at its root screen.
+   */
   back?: { set(options: { enabled: boolean; label?: string }): void; on(callback: () => void): () => void };
   /** Choose the host touch controls for the current screen; `gameplay` until set, and again after a reload. */
-  controls?: { set(options: { layout: ControlsLayout }): void };
+  controls?: {
+    set(options: { layout: ControlsLayout }): void;
+    /** The icon the host shows for an action, for in-game prompts: draw it instead of a key or button letter. */
+    glyph(action: string): { icon: TouchIcon; svg: string };
+  };
+  /** Update declared editor panel visibility and current control values for this running session. */
+  editor?: {
+    setPanels(panels: readonly { id: string; visible: boolean; values?: Record<string, unknown> }[]): void;
+  };
+}
+
+/**
+ * The screens that must show Back: every step a mode's tap path passes through before play, and each declared screen.
+ */
+export function backScreens(manifest: {
+  modes?: readonly { id?: string; tap?: string }[];
+  screens?: readonly { id: string; tap: string; root?: boolean }[];
+}): { id: string; tap: string[] }[] {
+  const steps = (tap: string) => tap.split('>').map((text) => text.trim());
+  const screens = new Map<string, { id: string; tap: string[] }>();
+  for (const screen of manifest.screens ?? [])
+    screens.set(steps(screen.tap).join('>'), { id: screen.id, tap: steps(screen.tap) });
+  for (const mode of manifest.modes ?? []) {
+    const path = mode.tap ? steps(mode.tap) : [];
+    for (let length = 1; length < path.length; length += 1) {
+      const tap = path.slice(0, length);
+      const key = tap.join('>');
+      if (!screens.has(key)) screens.set(key, { id: key, tap });
+    }
+  }
+  for (const screen of manifest.screens ?? []) if (screen.root) screens.delete(steps(screen.tap).join('>'));
+  return [...screens.values()];
 }
 
 export const gameSchemas = {

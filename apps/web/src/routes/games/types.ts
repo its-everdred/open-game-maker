@@ -19,7 +19,7 @@ export type GameSummary = {
   familyId: string;
   ownerId: string;
   title: string;
-  allowAiGeneratedAssets?: boolean;
+  creatorName?: string;
   demo?: boolean;
   /** The shareable `/play/<slug>` segment; null only for a game written before slugs existed. */
   slug?: string | null;
@@ -34,12 +34,13 @@ export type GameSummary = {
   createdAt: string;
   updatedAt?: string;
   lastPlayedAt?: string | null;
+  logoInArt?: boolean;
   logoUrl?: string | null;
   logoImage?: DisplayImage | null;
   coverImage?: DisplayImage | null;
   slotImages?: Partial<Record<SlotId, Partial<Record<ViewportId, DisplayImage>>>>;
-  loadingUrls?: { portrait: string; landscape: string };
-  loadingImages?: { portrait: DisplayImage; landscape: DisplayImage };
+  loadingUrls?: { portrait?: string; landscape: string };
+  loadingImages?: { portrait?: DisplayImage; landscape: DisplayImage };
   /** The game's own loading track; without one the app plays its title music while the game loads. */
   loadingMusicUrl?: string;
   coverUrl?: string | null;

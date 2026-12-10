@@ -1,79 +1,13 @@
-.pause-menu-note {
-  color: var(--text-muted);
-  text-align: center;
+/* While the pause panel is up, the studio tray never floats over it; More shows the game's extras inside it. */
+body:has(.platform-pause-dialog) .studio-menu-control .studio-menu-tray {
+  display: none;
 }
 
-.pause-menu-note p {
-  margin: 0;
-}
-
-/* The play menu takes the game menu's sheet (ticket 1326); other pages keep the panel card. */
-.platform-pause-shade:has(.game-menu) {
-  background: color-mix(in srgb, var(--surface-page) 62%, transparent);
-}
-
-/* The play menu card is only as big as its rows, stacked in one column in every orientation (Kevin, 2026-11-29, ticket 1618). */
-.platform-pause-dialog.game-menu.is-fit {
-  position: relative;
-  inset: auto;
-  width: min(380px, calc(100vw - 20px - var(--safe-l) - var(--safe-r)));
-  height: auto;
-  max-height: calc(100svh - 20px - var(--safe-t) - var(--safe-b));
-  translate: none;
-}
-
-.platform-pause-dialog.is-fit .game-menu-body.is-play {
-  flex: none;
-  padding-bottom: 16px;
-}
-
-/* Sound is a circle in the quiet row; its volume opens in a popover above it. */
-.pause-sound {
-  position: relative;
-}
-
-.pause-sound-pop {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  z-index: 1;
-  width: 240px;
-  border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
-  background: var(--surface-card);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--night) 40%, transparent);
-  transform-origin: 24px 100%;
-  animation: pause-sound-open 140ms ease-out;
-}
-
-@keyframes pause-sound-open {
-  from {
-    opacity: 0;
-    scale: 0.6;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pause-sound-pop {
-    animation: none;
-  }
-}
-
-/* The studio's round buttons keep their own shape inside the pause panel. */
 .platform-pause-dialog .menu-circle {
   border: 0;
   border-radius: 50%;
   background: var(--night-3);
   color: var(--cream);
-}
-
-/* While the pause panel is up, the studio tray never floats over it; More shows it inside the panel instead. */
-body:has(.platform-pause-dialog) .studio-menu-control .studio-menu-tray {
-  display: none;
-}
-
-.pause-more {
-  position: relative;
-  padding-top: 56px;
 }
 
 .platform-pause-dialog .pause-more-host .studio-menu-tray {
@@ -92,12 +26,6 @@ body:has(.platform-pause-dialog) .studio-menu-control .studio-menu-tray {
   max-height: none;
   margin: 0;
   overflow: visible;
-}
-
-.platform-pause-dialog .pause-more-host .studio-menu-tray .studio-menu-sheet {
-  position: static;
-  width: 100%;
-  max-height: none;
 }
 
 /* A game extra with nothing to show (room members outside a room) leaves no gap in the row. */

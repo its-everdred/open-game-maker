@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { Hono } from 'hono';
+import { withJobDispatchLock } from '@ogm/builder';
 import { z } from 'zod';
 
 import { ScopeChoices } from '@ogm/contracts';
@@ -15,15 +16,21 @@ import type { ApiBindings } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
 import { insertChatRow } from '../build-chat/store.js';
 import { gameDrafts } from '../new-game/drafts.js';
+import { DraftDispatchUnknown, DraftScopeNotDispatched } from '../new-game/draft-assistant.js';
 import { discardGameDraft } from './cleanup.js';
+import { clearPendingDispatch, markPendingDispatch } from './pending-dispatch.js';
 import { weeklyJobs } from '../budget/weekly-jobs.js';
 import { AdmissionRefused } from '../jobs/admission.js';
 import { isEnergyProbe } from '../qa/energy-probe.js';
 import { allowScopeStart } from '../scope/rate-limit.js';
+import { sizeClassRow } from '../budget/estimate.js';
+import { getBudgetSettings } from '../budget/settings.js';
+import { allowanceRemaining, platformRemaining } from '../budget/allowance.js';
+import { energySource } from '../energy/source.js';
+import { energyBlock } from '../energy/view.js';
 
 export const prefix = '/api/v1/game-drafts';
 
-const createBody = z.object({ choices: ScopeChoices, allowAiGeneratedAssets: z.boolean().default(true) }).strict();
 const attachGameBody = z.object({ gameId: z.string().min(1) }).strict();
 type UserPrincipal = Extract<ReturnType<typeof requirePrincipal>, { kind: 'user' }>;
 
@@ -39,6 +46,8 @@ function requireOwner(draft: ReturnType<typeof gameDrafts.get>, principal: UserP
   return draft;
 }
 
+const createBody = z.object({ choices: ScopeChoices }).strict();
+
 const routes = new Hono<ApiBindings>()
   .post('/', async (c) => {
     const principal = requirePrincipal(c, ['user']);
@@ -48,8 +57,9 @@ const routes = new Hono<ApiBindings>()
     const assistant = deps.registry.draftScopeAssistant;
     if (!assistant) throw new HttpError(503, 'draft_scope_unavailable');
     let draft: ReturnType<typeof gameDrafts.create>;
+    let hardCapMicroUsd: number;
     try {
-      draft = deps.sqlite
+      ({ draft, hardCapMicroUsd } = deps.sqlite
         .transaction(() => {
           const now = new Date();
           const weekly = weeklyJobs(deps.db, principal.userId, now, deps.config.resetZoneDefault);
@@ -65,38 +75,113 @@ const routes = new Hono<ApiBindings>()
           }
           if (isEnergyProbe(c, principal.userId)) throw new HttpError(409, 'qa_energy_probe_fenced');
           if (!allowScopeStart(deps, principal.userId)) throw new HttpError(429, 'scope_rate_limited');
-          return gameDrafts.create(deps.db, {
+          const defaults = {
+            dailyAllowanceMicroUsd: deps.config.defaultDailyAllowanceMicroUsd,
+            resetZone: deps.config.resetZoneDefault,
+          };
+          const settings = getBudgetSettings(deps.db, defaults);
+          const cap = Math.round(sizeClassRow(deps.db, 'scope', 'small').p80MicroUsd * settings.hardCapMultiplier);
+          const allowance = allowanceRemaining({
+            db: deps.db,
+            userId: principal.userId,
+            now,
+            defaults,
+          });
+          const remaining = Math.min(allowance.remainingMicroUsd, platformRemaining(deps.db, now, defaults));
+          if (!Number.isSafeInteger(cap) || cap <= 0 || cap > remaining) {
+            throw new AdmissionRefused({
+              error: 'allowance_exceeded',
+              remainingMicroUsd: remaining,
+              resetsAt: allowance.resetsAt,
+              offers: ['ask_admin'],
+            });
+          }
+          const block = energyBlock(energySource({ db: deps.db, zone: defaults.resetZone }).snapshot(now), cap);
+          if (block) {
+            throw new AdmissionRefused({
+              error: 'energy_limit_reached',
+              remainingMicroUsd: 0,
+              resetsAt: block.resetsAt,
+              offers: ['ask_admin'],
+              window: block.window,
+            });
+          }
+          const created = gameDrafts.create(deps.db, {
             familyId: principal.familyId,
             creatorId: principal.userId,
             choices: body.choices,
-            allowAiGeneratedAssets: body.allowAiGeneratedAssets,
           });
+          deps.db
+            .insert(schema.draftBudget)
+            .values({
+              draftId: created.id,
+              userId: principal.userId,
+              capMicroUsd: cap,
+              startedAt: now.toISOString(),
+            })
+            .run();
+          return { draft: created, hardCapMicroUsd: cap };
         })
-        .immediate();
+        .immediate());
     } catch (error) {
       if (error instanceof AdmissionRefused) return c.json(error.body, 402);
       throw error;
     }
     const repo = `${deps.config.instanceRepo.owner}/${deps.config.instanceRepo.name}`;
-    gameDrafts.attachTicket(deps.db, draft.id, repo, null);
-    try {
-      const ticket = await assistant.create({ draftId: draft.id, choices: body.choices });
-      gameDrafts.attachTicket(deps.db, draft.id, ticket.repo, Number(ticket.ticket));
-      return c.json({ draftId: draft.id, jobId: `draft:${draft.id}`, status: 'open' }, 201);
-    } catch (error) {
-      let closed = false;
+    return withJobDispatchLock(`draft:${draft.id}`, async () => {
+      if (!gameDrafts.attachTicket(deps.db, draft.id, repo, null)) throw new HttpError(409, 'draft_not_open');
+      markPendingDispatch(deps.db, draft.id, repo);
       try {
-        await assistant.close({ repo, draftId: draft.id });
-        closed = true;
-      } catch (closeError) {
-        deps.log({ event: 'draft-scope-orphan-close-failed', draftId: draft.id, error: (closeError as Error).name });
+        const ticket = await assistant.create({
+          draftId: draft.id,
+          choices: body.choices,
+          hardCapMicroUsd,
+          beforeDispatch: () => markPendingDispatch(deps.db, draft.id, repo, undefined, true),
+        });
+        if (!gameDrafts.attachTicket(deps.db, draft.id, ticket.repo, Number(ticket.ticket))) {
+          throw new DraftDispatchUnknown(ticket.ticket, new Error('draft_scope_attach_failed'));
+        }
+        clearPendingDispatch(deps.db, draft.id);
+        return c.json({ draftId: draft.id, jobId: `draft:${draft.id}`, status: 'open' }, 201);
+      } catch (error) {
+        if (error instanceof DraftDispatchUnknown) markPendingDispatch(deps.db, draft.id, repo, error.ticket, true);
+        let closed = error instanceof DraftScopeNotDispatched;
+        try {
+          if (!closed) {
+            await assistant.close({
+              repo,
+              draftId: draft.id,
+              ...(error instanceof DraftDispatchUnknown ? { ticket: error.ticket } : {}),
+            });
+            closed = true;
+          }
+        } catch (closeError) {
+          deps.log({ event: 'draft-scope-orphan-close-failed', draftId: draft.id, error: (closeError as Error).name });
+        }
+        if (closed) {
+          clearPendingDispatch(deps.db, draft.id);
+          if (error instanceof DraftScopeNotDispatched) {
+            deps.db.delete(schema.draftBudget).where(eq(schema.draftBudget.draftId, draft.id)).run();
+          } else {
+            deps.db
+              .update(schema.draftBudget)
+              .set({ settledAt: new Date().toISOString() })
+              .where(eq(schema.draftBudget.draftId, draft.id))
+              .run();
+          }
+          gameDrafts.delete(deps.db, draft.id);
+        }
+        const cause = (error as Error).cause;
+        deps.log({
+          event: 'draft-scope-create-failed',
+          draftId: draft.id,
+          error: (error as Error).name,
+          reason: (error as Error).message.slice(0, 200),
+          ...(cause instanceof Error ? { cause: cause.name, causeReason: cause.message.slice(0, 200) } : {}),
+        });
+        throw new HttpError(503, 'draft_scope_unavailable');
       }
-      if (closed) {
-        gameDrafts.delete(deps.db, draft.id);
-      }
-      deps.log({ event: 'draft-scope-create-failed', draftId: draft.id, error: (error as Error).name });
-      throw new HttpError(503, 'draft_scope_unavailable');
-    }
+    });
   })
   .get('/:id', async (c) => {
     const principal = requirePrincipal(c, ['user']);
@@ -139,7 +224,7 @@ const routes = new Hono<ApiBindings>()
         deps.log({ event: 'draft-scope-transcript-failed', draftId: draft.id, error: (error as Error).name });
       }
     }
-    const latest = gameDrafts.get(deps.db, draft.id)!;
+    const latest = requireOwner(gameDrafts.get(deps.db, draft.id), principal);
     return c.json({
       sessionId: latest.id,
       status: latest.status,

@@ -1,25 +1,85 @@
-import { Link, Outlet } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Outlet, useLocation } from 'react-router';
+import type { PlayerSettings } from '@ogm/contracts/browser';
 
-import { currentBuild } from '../../app/app-version';
+import { Icon } from '../../components/Icon';
+import { GlassSegmented } from '../../components/glass';
+import { loadSettings, saveSettings } from '../../features/editor/hud/settings';
+import { TextSizeSlider } from '../../features/settings/TextSizeSlider';
+import { signOut } from '../../lib/api/auth';
 
-import './settings.css';
+import { SettingsResources } from './SettingsResources';
+import { SettingsAccount } from './SettingsAccount';
+import { SettingsActivity } from './SettingsActivity';
+import { SettingsPage } from './SettingsPage';
 
 export function SettingsScreen() {
+  const location = useLocation();
+  const [settings, setSettings] = useState(loadSettings);
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  const update = (patch: Partial<PlayerSettings>) => {
+    let latest = settings;
+    try {
+      if (localStorage.getItem('ogm.settings') !== null) latest = loadSettings();
+    } catch {
+      // Keep this screen's in-memory settings when storage is unavailable.
+    }
+    setSettings(saveSettings({ ...latest, ...patch }));
+  };
+
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === 'ogm.settings' || event.key === null) setSettings(loadSettings());
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
+
+  if (location.pathname.replace(/\/$/, '') === '/settings/energy') return <Outlet />;
+
   return (
-    <div className="settings-screen">
-      <header>
-        <h1>Settings</h1>
-        <nav>
-          <Link className="tap-secondary" to="/settings/energy">
-            Minerals and Gas
-          </Link>
-          <Link className="tap-secondary" to="/settings/credits">
-            Credits
-          </Link>
-        </nav>
-      </header>
-      <Outlet />
-      <p className="settings-build">{currentBuild() ?? 'dev'}</p>
-    </div>
+    <SettingsPage title="Settings" back="/all">
+      <div className="settings-column">
+        <SettingsAccount />
+        <div className="settings-group">
+          <TextSizeSlider value={settings.textScale} onChange={(textScale) => update({ textScale })} />
+          <div className="settings-row">
+            <span className="settings-grow">Touch buttons</span>
+            <GlassSegmented
+              label="Touch buttons side"
+              value={settings.touchSide ?? 'right'}
+              options={[
+                { value: 'left', label: 'Left' },
+                { value: 'right', label: 'Right' },
+              ]}
+              onValueChange={(value) => update({ touchSide: value === 'left' ? 'left' : 'right' })}
+            />
+          </div>
+        </div>
+      </div>
+      <div className="settings-column">
+        <div className="settings-group">
+          <SettingsResources />
+          <SettingsActivity />
+        </div>
+        <button
+          type="button"
+          className="settings-row"
+          onClick={() => {
+            setSignOutFailed(false);
+            signOut().then(
+              () => window.location.assign('/'),
+              () => setSignOutFailed(true),
+            );
+          }}
+        >
+          <span className="settings-icon settings-icon-signout">
+            <Icon name="signOut" />
+          </span>
+          <span className="settings-grow">Sign out</span>
+        </button>
+        {signOutFailed && <p role="alert">Could not sign out</p>}
+      </div>
+    </SettingsPage>
   );
 }

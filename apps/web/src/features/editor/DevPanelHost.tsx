@@ -3,6 +3,7 @@ import type { ControlDecl, DesignDoc, EditorCommand, GameManifest } from '@ogm/c
 import { DevPanel } from './DevPanel';
 import { DevPanelIcon } from './DevPanelIcon';
 import { DevPanelControls } from './DevPanelControls';
+import { SplitCompare } from './SplitCompare';
 import { usePanelNavigation } from './panel-navigation';
 import { controlContext, type ControlContext } from './Inspector';
 import type { InstanceCountChange } from './instanceCount';
@@ -34,7 +35,17 @@ type Props = {
   onAction(id: string): void;
   onRevert(changes: readonly PanelChange[]): void;
   onSave(changes: readonly PanelChange[]): void;
+  panelState?: Readonly<Record<string, { visible: boolean; values?: Record<string, unknown> }>>;
+  /** A still of the running game, for the saved side of the before/after split. */
+  captureLook?(): Promise<string | undefined>;
+  /** The element the running game fills; the split covers it. */
+  compareRoot?: HTMLElement | null;
 };
+/**
+ * The game's report frames are sampled at most every 5 s, so a still is taken only after the panel has had no
+ * unsaved changes for longer than that; otherwise it could still show the values just reverted.
+ */
+export const SAVED_LOOK_SETTLE_MS = 6_000;
 const labels: Record<Panel['id'], string> = {
   map: 'Map',
   arena: 'Arena',
@@ -62,14 +73,20 @@ export function DevPanelHost({
   onAction,
   onRevert,
   onSave,
+  panelState = {},
+  captureLook,
+  compareRoot,
 }: Props) {
   const navigation = usePanelNavigation();
   const available = order.flatMap((id) => {
     const panel = panels.find((candidate) => candidate.id === id);
-    return panel ? [panel] : [];
+    return panel && panelState[panel.id]?.visible !== false ? [panel] : [];
   });
   const [selected, setSelected] = useState<Panel['id']>();
   const [railOpen, setRailOpen] = useState(true);
+  useEffect(() => {
+    if (selected && !available.some((candidate) => candidate.id === selected)) setSelected(undefined);
+  }, [available, selected]);
   const panel = available.find((candidate) => candidate.id === selected);
   const selectedEntity = selectedIds.map((id) => doc.entities[id]).find((entity) => entity !== undefined);
   const lastEntity = useRef(selectedEntity);
@@ -81,6 +98,7 @@ export function DevPanelHost({
       panel?.controls.includes(control.id) &&
       ['slider', 'toggle', 'choice', 'color', 'count', 'text'].includes(control.widget.kind),
   );
+  const liveValues = panel ? panelState[panel.id]?.values : undefined;
   const entities = Object.values(doc.entities);
   const shippedEntities = Object.values(shipped.entities);
   const active: PanelChange[] = [];
@@ -105,7 +123,13 @@ export function DevPanelHost({
           ? lastEntity.current
           : fallback),
     );
-    if (selectedContext) active.push(makePanelChange(control, selectedContext, doc, shipped, propertyBaseline));
+    if (selectedContext) {
+      const value = liveValues?.[control.id];
+      active.push({
+        ...makePanelChange(control, selectedContext, doc, shipped, propertyBaseline),
+        context: value === undefined ? selectedContext : { ...selectedContext, value },
+      });
+    }
 
     if (structuralCount) {
       const byPrefab = new Map<string, (typeof entities)[number]>();
@@ -137,6 +161,37 @@ export function DevPanelHost({
     }
   }
   const changed = changes.filter((change) => isPanelChange(change, overrideKeys));
+  const unsaved = changed.length > 0;
+  const unsavedRef = useRef(unsaved);
+  unsavedRef.current = unsaved;
+  const [savedLook, setSavedLook] = useState<string>();
+  const [split, setSplit] = useState(false);
+  const panelId = panel?.id;
+  const wasUnsaved = useRef(unsaved);
+  useEffect(() => {
+    // After a save or revert the old still no longer shows the saved values; take a new one before offering Split.
+    if (wasUnsaved.current && !unsaved) setSavedLook(undefined);
+    wasUnsaved.current = unsaved;
+  }, [unsaved]);
+  useEffect(() => {
+    if (!panelId || unsaved || !captureLook) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      captureLook().then(
+        (image) => {
+          if (current && image && !unsavedRef.current) setSavedLook(image);
+        },
+        () => undefined,
+      );
+    }, SAVED_LOOK_SETTLE_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [captureLook, panelId, unsaved]);
+  useEffect(() => {
+    if (!unsaved || !panelId) setSplit(false);
+  }, [panelId, unsaved]);
   const selectedChanged = active.filter((change) => isPanelChange(change, overrideKeys));
   const actionGroups = new Map<string, NonNullable<Panel['actions']>>();
   const seenActions = new Set<string>();
@@ -220,6 +275,7 @@ export function DevPanelHost({
           error={error}
           onRevert={() => onRevert(changed)}
           onSave={() => onSave(changed)}
+          compare={savedLook && compareRoot ? { on: split, onChange: setSplit } : undefined}
         >
           <fieldset className="dev-panel-fields" disabled={readOnly || saving}>
             <DevPanelControls
@@ -247,6 +303,9 @@ export function DevPanelHost({
             </section>
           ))}
         </DevPanel>
+      ) : null}
+      {panel && split && unsaved && savedLook && compareRoot ? (
+        <SplitCompare before={savedLook} root={compareRoot} />
       ) : null}
     </div>
   );

@@ -1,6 +1,10 @@
+import { warmStyleFamilies } from './catalog/routes.js';
 import { createPlannerTerminals } from './jobs/planner-terminals.js';
 import { startPreviewRelay } from './previews/relay.js';
+import { currentLiveVersion } from './previews/live.js';
+import { reviewPlayGate } from './review-rounds/play-gate.js';
 import { previewTicketVerifier } from './previews/ticket.js';
+import { settlePreviewDismissal } from './previews/store.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,6 +22,7 @@ import { API_HOST, loadApiEnv } from './app/env.js';
 import { createAppEvents } from './app/events.js';
 import { createRegistry } from './app/registry.js';
 import { scanRoutes } from './app/routes-scan.js';
+import { publicFetch } from './app/public-fetch.js';
 import type { AppDeps, LogLine } from './app/types.js';
 import { readGitVersion } from './app/version.js';
 import { startAnalyticsRetention } from './analytics/retention.js';
@@ -40,14 +45,18 @@ import { applyAiurEvent, applyIssueSnapshot, applyProgress, reconcileFiledTicket
 import { createTicketRecovery, resetTicketSequences } from './jobs/ticket-recovery.js';
 import { startScheduler } from './jobs/scheduler.js';
 import { ticketJobResolver } from './internal/ticket-job.js';
-import { markPaused, markRunning, markTerminal } from './jobs/spend-cap.js';
+import { markPaused, markRunning } from './jobs/spend-cap.js';
+import { markJobTerminal } from './jobs/terminal.js';
 import { createDecisionWaitPoller } from './decision-waits/poller.js';
 import { createReviewSync } from './review-rounds/runner.js';
+import { reconcileReviewDeliveries } from './commands/review-delivery.js';
+import { reconcileAdvances } from './commands/advance.js';
 import { recordReconcileHeartbeat } from './review-rounds/heartbeat.js';
 import { createReadyReviewNotifier, startReadyReviewNotifier } from './review-rounds/ready-notifications.js';
 import { createFirstPlayableNotifier } from './builds/first-playable-notifications.js';
 import { reviewClientForGame } from './review-rounds/daemon.js';
 import { getNotifyRuntime } from './notify/routes.js';
+import { queueEnergyReminders } from './energy/reminders.js';
 import { createExecutorNotifier } from './executor-thread/notify.js';
 import { createReviewIssues } from './review-rounds/issues.js';
 import { createWaitTickets } from './decision-waits/tickets.js';
@@ -60,6 +69,7 @@ import { startBriefingPush } from './voice/briefing-push.js';
 import { startAppCheckQueue } from './builds/app-check-queue.js';
 import { questionSession } from './voice/question-session.js';
 import { createQaAiurClient, withQaAiur } from './qa/aiur.js';
+import { startQaReportDelivery } from './reports/qa-outbox.js';
 
 const log = (line: LogLine) => console.log(JSON.stringify({ service: 'api', ...line }));
 
@@ -112,6 +122,7 @@ const deps: AppDeps = {
     artifactReleaseGate: env.OGM_ARTIFACT_RELEASE_GATE === true,
     requireGameGrants: env.OGM_REQUIRE_GAME_GRANTS !== false,
     vapidKeyFile: env.OGM_VAPID_KEY_FILE,
+    assetWatchToken: env.OGM_ASSET_WATCH_TOKEN,
     vapidSubject: `mailto:${env.OGM_VAPID_SUBJECT}`,
     builderWorkspacesRoot: env.OGM_BUILDER_WORKSPACES_ROOT,
     chatPollMs: env.OGM_CHAT_POLL_MS,
@@ -146,6 +157,7 @@ const deps: AppDeps = {
   startedAtMs: Date.now(),
   log,
 };
+warmStyleFamilies(deps.blobStore);
 deps.registry.chatJobs = createChatJobDirectory(db);
 deps.registry.energyReadings = providerReadings({
   aiur: env.AIUR_API_URL && env.AIUR_API_TOKEN ? { baseUrl: env.AIUR_API_URL, token: env.AIUR_API_TOKEN } : null,
@@ -189,6 +201,8 @@ deps.registry.reviewEpisode = createReviewEpisodeReader(env.OGM_INTAKE_GITHUB_TO
 deps.registry.ticketConversation = createTicketConversationReader(env.OGM_INTAKE_GITHUB_TOKEN);
 deps.registry.issueStateWriter = issues;
 deps.registry.fidelityWriter = createReviewIssues(env.OGM_INTAKE_GITHUB_TOKEN);
+deps.registry.reviewHold = createReviewIssues(env.OGM_INTAKE_GITHUB_TOKEN).held;
+deps.registry.reviewLabels = createReviewIssues(env.OGM_INTAKE_GITHUB_TOKEN).labels!;
 deps.registry.plannerBaseVerifier = plannerBaseVerifier(env.OGM_INTAKE_GITHUB_TOKEN);
 deps.registry.ticketJobResolver = ticketJobResolver(db);
 startPreviewRelay(deps, previewTicketVerifier(env.OGM_INTAKE_GITHUB_TOKEN));
@@ -230,8 +244,8 @@ const intake = createIntake({
   shippedSkills: skillPack().discovery.map(({ name }) => name),
   plannerTicketLimit: env.OGM_NEW_GAME_PLAN_TICKET_LIMIT,
   coreRepo: env.OGM_CORE_BUMP_CORE_REPO || undefined,
-  failJob: (jobId) => void markTerminal(lifecycleDeps, jobId, 'failed'),
-  cancelJob: (jobId) => void markTerminal(lifecycleDeps, jobId, 'cancelled'),
+  failJob: (jobId) => markJobTerminal(lifecycleDeps, jobId, 'failed'),
+  cancelJob: (jobId) => markJobTerminal(lifecycleDeps, jobId, 'cancelled'),
   subscribeAdmitted(listener) {
     return deps.events.on('job.changed', ({ jobId, state }) => {
       if (state === 'admitted' || state === 'queued') listener(jobId);
@@ -264,6 +278,24 @@ const stopEstimateRefinement = startEstimateRefinement({ db, events: deps.events
 const stopAppCheckQueue = startAppCheckQueue(deps);
 const stopBuildSweep = startBuildSweep(deps, { graceMs: 30 * 60_000, intervalMs: 60_000 });
 // Tickets parked on a decision start as soon as it is answered, with no Executor step (#680).
+const syncReviewRounds = createReviewSync({
+  db,
+  sqlite,
+  publishReminder: (notification) => getNotifyRuntime(deps).deliverStored(notification),
+  clientForGame: withQaAiur(db, qaAiur, reviewClientForGame(db, fleet)),
+  clientForInboxSource: async (source) => {
+    const daemon = source.slice('core:'.length);
+    const client =
+      deps.registry.coreAiurClients.find((entry) => entry.id === daemon)?.client ??
+      (daemon === 'core' ? deps.registry.coreAiurClient : null);
+    if (!client) throw new Error('inbox_daemon_unavailable');
+    return client;
+  },
+  settlePreviewDismissal: (gameId, ticket, buildId, at) => settlePreviewDismissal(deps, gameId, ticket, buildId, at),
+  backgroundDeliveries: true,
+  issues: createReviewIssues(env.OGM_INTAKE_GITHUB_TOKEN),
+  log,
+});
 const decisionWaits = createDecisionWaitPoller({
   daemons: async () =>
     (await fleet.listDaemons())
@@ -271,16 +303,25 @@ const decisionWaits = createDecisionWaitPoller({
       .map(({ slug, repo }) => ({ slug, repo })),
   clientFor: daemonDirectory.clientForSlug,
   tickets: createWaitTickets(env.OGM_INTAKE_GITHUB_TOKEN),
-  syncReviewRounds: createReviewSync({
-    db,
-    sqlite,
-    publishReminder: (notification) => getNotifyRuntime(deps).deliverStored(notification),
-    clientForGame: withQaAiur(db, qaAiur, reviewClientForGame(db, fleet)),
-    issues: createReviewIssues(env.OGM_INTAKE_GITHUB_TOKEN),
-    log,
-  }),
+  syncReviewRounds: async () => {
+    try {
+      await syncReviewRounds();
+    } finally {
+      await reconcileAdvances(deps);
+    }
+  },
   log,
 });
+let reviewDeliveryRunning = false;
+const reviewDeliveryTimer = setInterval(() => {
+  if (reviewDeliveryRunning) return;
+  reviewDeliveryRunning = true;
+  void reconcileReviewDeliveries(deps)
+    .catch((error: unknown) => log({ event: 'command_review_reconcile_failed', error: (error as Error).name }))
+    .finally(() => {
+      reviewDeliveryRunning = false;
+    });
+}, env.OGM_COMMAND_POLL_MS);
 const stopBriefingPush =
   env.OGM_VOICE_HOST_INTERNAL_URL && env.OGM_VOICE_INTERNAL_SECRET
     ? startBriefingPush({
@@ -288,6 +329,7 @@ const stopBriefingPush =
         sqlite,
         events: deps.events,
         defaults: budgetDefaults,
+        ...(deps.config.instanceOwnerId ? { instanceOwnerId: deps.config.instanceOwnerId } : {}),
         questionSession: (gameId) => questionSession(deps, gameId),
         url: env.OGM_VOICE_HOST_INTERNAL_URL,
         secret: env.OGM_VOICE_INTERNAL_SECRET,
@@ -317,8 +359,11 @@ const feed = startFeedConsumers({
   log,
 });
 
+deps.reviewPlayGate = (url, cookie, userId) => reviewPlayGate(deps, url, cookie, userId);
+deps.reviewLiveVersion = (game, ticket) => currentLiveVersion(deps, game, ticket);
 const app = createApp(deps);
 for (const { prefix, file } of (await scanRoutes(app, { deps })).mounted) log({ event: 'mounted', prefix, file });
+const qaReportDelivery = startQaReportDelivery(deps);
 const resourceMaintainers = parseEmailList(loadAuthEnv().OGM_MAINTAINER_EMAILS);
 let resourceMailPending: Promise<void> | null = null;
 const resourceMailTick = () => {
@@ -356,6 +401,18 @@ const firstPlayableNotifications = startReadyReviewNotifier(
   Math.max(30_000, env.OGM_COMMAND_POLL_MS),
   log,
 );
+// Remind me on the Limit reached sheet (#2255).
+const energyReminderTimer = setInterval(() => {
+  try {
+    for (const notification of queueEnergyReminders(db, sqlite, new Date()))
+      void getNotifyRuntime(deps)
+        .deliverStored(notification)
+        .catch((error: unknown) => log({ event: 'energy_reminder_delivery_error', error: (error as Error).name }));
+  } catch (error) {
+    log({ event: 'energy_reminder_error', error: (error as Error).name });
+  }
+}, 60_000);
+energyReminderTimer.unref();
 const executorNotify = createExecutorNotifier(deps, {
   deliver: (notification) => getNotifyRuntime(deps).deliverStored(notification),
 });
@@ -378,7 +435,13 @@ await fleet
     log({ event: 'daemon_hooks_refresh_failed', reason: error instanceof Error ? error.name : 'unknown_error' }),
   );
 const server = serve({ fetch: app.fetch, hostname: API_HOST, port: env.OGM_API_PORT });
+const publicServer = serve({
+  fetch: publicFetch(app.fetch, deps.config.internalToken),
+  hostname: API_HOST,
+  port: env.OGM_PUBLIC_API_PORT,
+});
 server.once('listening', () => log({ event: 'listening', host: API_HOST, port: env.OGM_API_PORT }));
+publicServer.once('listening', () => log({ event: 'public_listening', host: API_HOST }));
 process.once('SIGTERM', () => {
   clearInterval(resourceMailTimer);
   intake.stop();
@@ -388,8 +451,11 @@ process.once('SIGTERM', () => {
   stopPlannerTerminals();
   stopEstimateRefinement();
   stopBuildSweep();
+  qaReportDelivery.stop();
   const appCheckQueueDone = stopAppCheckQueue();
   decisionWaits.stop();
+  clearInterval(reviewDeliveryTimer);
+  clearInterval(energyReminderTimer);
   reviewNotifications.stop();
   firstPlayableNotifications.stop();
   stopBriefingPush();
@@ -398,8 +464,9 @@ process.once('SIGTERM', () => {
     feed.stop(),
     usageReconciler.idle(),
     reviewNotifications.idle(),
+    qaReportDelivery.idle(),
     firstPlayableNotifications.idle(),
     appCheckQueueDone,
     resourceMailPending,
-  ]).finally(() => server.close(() => sqlite.close()));
+  ]).finally(() => publicServer.close(() => server.close(() => sqlite.close())));
 });

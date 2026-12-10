@@ -4,6 +4,7 @@ import records from './showcase-data.json';
 import { Icon } from '../../components/Icon';
 import { Pill } from '../../components/Pill';
 import { Cover } from './Cover';
+import { tiltHandlers } from './tilt';
 import { gameGenres, genreIcon, type GameSummary, type JobView } from './types';
 
 const colors = new Map(records.flatMap((record) => record.displayTags.map((tag) => [tag.key, tag.color] as const)));
@@ -20,19 +21,18 @@ type TileProps = {
   sharedCover?: boolean;
   /** On the first screen: its art loads first. */
   eager?: boolean;
-  job?: JobView;
   selected: boolean;
   tabIndex: number;
   onClick(): void;
   onFocus(): void;
 };
 
-export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCover, eager }: TileProps) {
+export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, eager }: TileProps) {
   const unavailable = game.creationStatus === 'creating' || game.creationStatus === 'failed';
   const comingSoon = game.releaseState === 'coming_soon';
   const statusLabel = game.creationStatus === 'creating' ? 'Creating' : 'Setup failed';
   const accessibleName = comingSoon
-    ? `${game.title}: Coming Soon`
+    ? `${game.title}: Coming soon`
     : unavailable
       ? `${game.title}: ${statusLabel}`
       : game.tagline
@@ -50,22 +50,22 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
         tabIndex={tabIndex}
         onClick={onClick}
         onFocus={onFocus}
+        {...tiltHandlers}
       >
         <span className="game-cover">
           {game.demo && <Pill className="game-demo-pill">Demo</Pill>}
           {sharedCover ? <span data-cover-slot /> : <Cover game={game} eager={eager} />}
-          {job && <span className="game-building-chip">{jobLabel(job)}</span>}
           {unavailable && (
             <span className="game-building-chip">
               {game.creationStatus === 'creating' ? 'Creating…' : 'Setup failed'}
             </span>
           )}
           {comingSoon ? (
-            <span className="game-new-badge">Coming Soon</span>
+            <span className="game-new-badge">Coming soon</span>
           ) : (
             game.showcase.badge && <span className="game-new-badge">{game.showcase.badge}</span>
           )}
-          {game.logoUrl && (
+          {!game.logoInArt && game.logoUrl && (
             <DisplayImage
               className="game-logo"
               src={game.logoUrl}
@@ -76,7 +76,7 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
             />
           )}
           <span className="game-tile-meta">
-            {!game.logoUrl && (
+            {!game.logoInArt && !game.logoUrl && (
               <strong style={{ fontFamily: `'${game.showcase.font}', var(--display)`, color: game.showcase.color }}>
                 {game.title}
               </strong>
@@ -117,22 +117,22 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
       tabIndex={tabIndex}
       onClick={onClick}
       onFocus={onFocus}
+      {...tiltHandlers}
     >
       <span className="game-cover">
         {game.demo && <Pill className="game-demo-pill">Demo</Pill>}
         {sharedCover ? <span data-cover-slot /> : <Cover game={game} eager={eager} />}
-        {job && <span className="game-building-chip">{jobLabel(job)}</span>}
         {unavailable && (
           <span className="game-building-chip">
             {game.creationStatus === 'creating' ? 'Creating…' : 'Setup failed'}
           </span>
         )}
         {comingSoon ? (
-          <span className="game-new-badge">Coming Soon</span>
+          <span className="game-new-badge">Coming soon</span>
         ) : (
           !game.publishedReleaseId && <span className="game-new-badge">New</span>
         )}
-        {game.logoUrl && (
+        {!game.logoInArt && game.logoUrl && (
           <DisplayImage
             className="game-logo"
             src={game.logoUrl}
@@ -143,7 +143,7 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
           />
         )}
         <span className="game-tile-meta">
-          {!game.logoUrl && <strong>{game.title}</strong>}
+          {!game.logoInArt && !game.logoUrl && game.coverUrl && <strong>{game.title}</strong>}
           {tags.length > 0 && (
             <span className="game-tag-icons" aria-label={tags.join(', ')}>
               {tags.map((tag) => (

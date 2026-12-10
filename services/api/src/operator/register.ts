@@ -10,7 +10,9 @@ import { HttpError } from '../app/errors.js';
 import { invalidateArtifactGrants } from '../artifacts/session-grants.js';
 import type { AppDeps } from '../app/types.js';
 import { findGame } from '../games/games.js';
-import { registeredSlug, registerExistingGame } from '../games/register.js';
+import { assertGameListable } from '../games/listing.js';
+import { registerExistingGame, registrationSlug } from '../games/register.js';
+import { validateRegistrationDescription } from '../games/registration-description.js';
 import { findGameBySlugOrId } from '../games/slug.js';
 
 export const OperatorRegisterBody = RegisterGameBody.extend({ slug: z.string().min(1).max(48) }).strict();
@@ -19,7 +21,8 @@ type Input = z.infer<typeof OperatorRegisterBody>;
 
 export function registerOperatorGame(deps: AppDeps, body: Input) {
   const { db } = deps;
-  if (registeredSlug(body.repo.path) !== body.slug) throw new HttpError(422, 'game_slug_mismatch');
+  registrationSlug(body.repo.path, body.slug);
+  const descriptionCheck = validateRegistrationDescription(body.daemon.checkoutPath, body.repo.path);
   const existing = findGameBySlugOrId(db, body.slug);
   if (
     existing &&
@@ -89,6 +92,8 @@ export function registerOperatorGame(deps: AppDeps, body: Input) {
 
     const portOwner = db.select().from(schema.gameDaemons).where(eq(schema.gameDaemons.port, daemon.port)).get();
     if (portOwner && portOwner.slug !== current.slug) throw new HttpError(409, 'daemon_port_taken');
+    if (body.visibility === 'listed' && existing.visibility !== 'listed')
+      assertGameListable(db, existing, daemon.checkoutPath);
     db.transaction((tx) => {
       tx.update(schema.gameDaemons)
         .set({ port: daemon.port, checkoutPath: daemon.checkoutPath, unit: daemon.unit, envFile: daemon.envFile })
@@ -109,13 +114,14 @@ export function registerOperatorGame(deps: AppDeps, body: Input) {
       )
         invalidateArtifactGrants(tx, 'game', existing.id);
     });
-    return { game: findGame(db, existing.id), created: false };
+    return { game: findGame(db, existing.id), created: false, descriptionCheck };
   }
   return {
     game: registerExistingGame(db, {
       familyId: member.familyId,
       ownerId: member.userId,
       title: body.title,
+      slug: body.slug,
       repo: body.repo,
       daemon,
       ...(body.visibility === undefined ? {} : { visibility: body.visibility }),
@@ -123,5 +129,6 @@ export function registerOperatorGame(deps: AppDeps, body: Input) {
       shareRepoDaemon: true,
     }),
     created: true,
+    descriptionCheck,
   };
 }

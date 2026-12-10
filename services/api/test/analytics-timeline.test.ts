@@ -15,18 +15,18 @@ const ids = {
 };
 
 function registerUser(deps: AppDeps, role: 'admin' | 'maintainer' | 'none' = 'admin') {
-  deps.registry.principalResolvers.push(async (c) =>
-    c.req.header('x-test-user')
-      ? {
-          kind: 'user',
-          userId: ids.user,
-          displayName: 'Test User',
-          familyId: ids.family,
-          platformRole: role,
-          capability: 'creator',
-        }
-      : null,
-  );
+  deps.registry.principalResolvers.push(async (c) => {
+    if (!c.req.header('x-test-user')) return null;
+    c.set('agentAuthenticated', true);
+    return {
+      kind: 'user',
+      userId: ids.user,
+      displayName: 'Test User',
+      familyId: ids.family,
+      platformRole: role,
+      capability: 'creator',
+    };
+  });
 }
 
 function insertEvent(
@@ -155,7 +155,7 @@ describe('analytics timelines', () => {
     deps.sqlite.close();
   });
 
-  it('requires an admin in the build family', async () => {
+  it('requires an admin', async () => {
     const { app, deps } = await makeApp();
     registerUser(deps, 'none');
     insertEvent(deps, {
@@ -169,10 +169,11 @@ describe('analytics timelines', () => {
 
     deps.registry.principalResolvers.splice(0);
     registerUser(deps, 'admin');
+    // An admin reads every build's timeline (Kevin 2026-12-09: admin sees everything; no family scope).
     deps.sqlite.prepare('UPDATE activity_events SET family_id = ?').run(ids.otherFamily);
     expect(
       (await app.request(`/api/v1/analytics/builds/${ids.job}/timeline`, { headers: { 'x-test-user': '1' } })).status,
-    ).toBe(403);
+    ).toBe(200);
 
     expect(
       (
@@ -196,9 +197,7 @@ describe('analytics timelines', () => {
     expect((await read()).status).toBe(200);
 
     deps.sqlite.prepare('UPDATE activity_events SET family_id = ?').run(ids.otherFamily);
-    const crossFamily = await read();
-    expect(crossFamily.status).toBe(403);
-    expect(await crossFamily.json()).toEqual({ error: 'cross_family' });
+    expect((await read()).status).toBe(200);
     deps.sqlite.close();
   });
 });

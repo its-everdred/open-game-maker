@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 
 import { Icon } from '../../components/Icon';
 import { MenuRing } from '../../components/MenuCircle';
-import { energyLeftPercent, useEnergy } from './api';
+import { displayEnergyLevel, energyLeftPercent, interimJobLeftPercent, useEnergy } from './api';
 import { EnergyWindows, LEVEL_LABELS } from './EnergyWindows';
 import './energy.css';
 
@@ -10,14 +10,14 @@ import './energy.css';
 export function EnergyButton({ open, onToggle }: { open: boolean; onToggle(): void }) {
   const energy = useEnergy();
   const left = energyLeftPercent(energy.data);
-  const level = energy.data?.level ?? 'unknown';
+  const level = displayEnergyLevel(energy.data);
 
   return (
     <button
       type="button"
       className="menu-circle energy-button"
       data-level={level}
-      aria-label={`Minerals and Gas: ${LEVEL_LABELS[level]}`}
+      aria-label={`Minerals and Gas: ${LEVEL_LABELS[level]}${interimJobLeftPercent(energy.data) !== null ? `, interim job allowance ${left}% left` : ''}`}
       aria-expanded={open}
       aria-controls="energy-detail"
       onClick={onToggle}

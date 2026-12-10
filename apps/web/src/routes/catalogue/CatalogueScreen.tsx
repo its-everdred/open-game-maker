@@ -1,94 +1,437 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { PACK_USE_TAGS } from '@ogm/contracts/browser';
 import { ApiError } from '../../lib/api/client';
+import { AssetTile, CatalogueChip, CatalogueIcon, CatalogueSearch } from '../../components/glass';
+import { AudioPacks } from './AudioPacks';
+import { cataloguePage, cataloguePacks, previewUrl, type Asset, type Query } from './api';
 import {
-  AssetTile,
-  CatalogueChip,
-  CatalogueIcon,
-  CatalogueSearch,
-  LicenceBadge,
-  type LicenceKind,
-} from '../../components/glass';
-import { cataloguePage, cataloguePacks, previewUrl, type Asset, type Filters } from './api';
+  drillParams,
+  filterKeys,
+  kindTitle,
+  legacyGroup,
+  readFilters,
+  resolveBrowse,
+  scopeQuery,
+  styleCards,
+  styleLabel,
+  typeTitle,
+  type FilterKey,
+  type Group,
+  type Scope,
+} from './browse';
+import { assetLicence } from './licence';
 import './catalogue-screen.css';
 
-const kinds = [
-  ['sprite', 'Sprites'],
-  ['model', 'Models'],
-  ['animation', 'Animations'],
-  ['map', 'Maps'],
-  ['effect', 'Effects'],
-  ['music', 'Music'],
-  ['sfx', 'SFX'],
-  ['voice', 'Voices'],
-  ['ui-kit', 'UI'],
-] as const;
-const empty: Filters = { q: '', kind: '', style: '', pack: '', license: '', rights: '' };
-const rightsOptions = [
-  ['cc0', 'CC0'],
-  ['credit', 'Credit'],
-  ['in-game', 'In-game'],
-  ['no-ai', 'NoAI'],
-] as const;
+export { assetLicence } from './licence';
 
-export function assetLicence(asset: Asset): LicenceKind {
-  if (!asset.rights.uses.includes('in-game'))
-    return asset.rights.uses.some((use) => use === 'style-reference' || use === 'vision-input')
-      ? 'Reference'
-      : 'Restricted';
-  if (!asset.rights.uses.includes('style-reference') && !asset.rights.uses.includes('vision-input')) return 'NoAI';
-  if (asset.license.toUpperCase().startsWith('CC0')) return 'CC0';
-  if (asset.rights.attribution) return 'Credit';
-  return 'In-game';
+/** Where the catalogue was opened from, carried through every step so close returns there. */
+type NavState = { from?: string; up?: boolean } | null;
+
+/** Facet counts for a query; one asset is enough, the counts cover every match. */
+function useFacets(query: Query, keepWhileLoading = false) {
+  return useQuery({
+    queryKey: ['catalogue-facets', query],
+    queryFn: ({ signal }) => cataloguePage(query, null, signal, 1),
+    staleTime: 60_000,
+    retry: false,
+    // Filter choices stay in place while their counts refresh, so a tap never moves the chips under a finger.
+    placeholderData: keepWhileLoading ? keepPreviousData : undefined,
+  });
 }
 
 export function CatalogueScreen() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const rigId = searchParams.get('rig');
-  const queryClient = useQueryClient();
-  const [filters, setFilters] = useState<Filters>(empty);
-  const [search, setSearch] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const cursorRecovery = useRef(false);
+  const location = useLocation();
+  const state = location.state as NavState;
+  const from = state?.from;
+  const [params, setParams] = useSearchParams();
+  const rigId = params.get('rig');
+  // Older links name a kind; open the group that holds it.
+  const legacy = !params.get('at') ? legacyGroup(params.get('kind')) : undefined;
   useEffect(() => {
-    if (filters.q === search) return;
-    const timer = window.setTimeout(() => {
-      setSelectedId(null);
-      setFilters((current) => (current.q === search ? current : { ...current, q: search }));
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [search, filters.q]);
-  const sentinel = useRef<HTMLDivElement>(null);
-  const facets = useQuery({
-    queryKey: ['catalogue-facets'],
-    queryFn: ({ signal }) => cataloguePage(empty, null, signal),
-    staleTime: 60_000,
-  });
+    if (!legacy) return;
+    const next = new URLSearchParams(params);
+    const pack = next.get('pack');
+    next.delete('kind');
+    next.delete('pack');
+    next.set('at', legacy);
+    // An audio link's pack was the pack shown open: list every sound of that kind with it expanded.
+    if (legacy === 'music' || legacy === 'sfx') next.set('sub', 'all');
+    if (pack && (legacy === 'music' || legacy === 'sfx' || legacy === 'voice')) next.set('open', pack);
+    setParams(next, { replace: true, state });
+  }, [legacy, params, setParams, state]);
   const packs = useQuery({ queryKey: ['catalogue-packs'], queryFn: ({ signal }) => cataloguePacks(signal) });
   const packNames = new Map((packs.data?.packs ?? []).map((pack) => [pack.id, pack.title]));
+  const packTitle = (id: string) => packNames.get(id) ?? id;
+  const { scope, view, trail, title } = resolveBrowse(params, { pack: packTitle });
+  const filters = readFilters(params);
+  const [search, setSearch] = useState(() => params.get('q') ?? '');
+  const q = params.get('q') ?? '';
+  useEffect(() => {
+    if (q === search.trim()) return;
+    const timer = window.setTimeout(() => {
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          if (search.trim()) next.set('q', search.trim());
+          else next.delete('q');
+          return next;
+        },
+        { replace: true, state },
+      );
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search, q, setParams, state]);
+  const go = (next: URLSearchParams) => navigate({ search: `?${next}` }, { state: { from, up: true } });
+  const parent = trail[trail.length - 1];
+  const up = () => {
+    if (state?.up) navigate(-1);
+    else if (parent) {
+      if (rigId) parent.params.set('rig', rigId);
+      navigate({ search: `?${parent.params}` }, { replace: true, state: { from } });
+    }
+  };
+  const setFilter = (key: FilterKey, values: string[]) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete(filterKeys[key]);
+        for (const value of values) next.append(filterKeys[key], value);
+        return next;
+      },
+      { replace: true, state },
+    );
+  const detailSearch = rigId ? `?rig=${encodeURIComponent(rigId)}` : '';
+  // A chosen use tag (Tabletop assets) spans styles and packs, so it lists assets at any level, as words do.
+  const showAssets = view.level === 'assets' || ((!!q || !!filters.tag?.length) && view.level !== 'audio');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const chosenFilters = Object.values(filters).reduce((sum, values) => sum + values.length, 0);
+  return (
+    <section className="catalogue-screen">
+      <header className={`catalogue-header${showAssets ? ' has-filter' : ''}`}>
+        {parent && (
+          <button type="button" aria-label="Back" className="catalogue-round" onClick={up}>
+            <CatalogueIcon name="back" size={20} />
+          </button>
+        )}
+        <div className="catalogue-heading">
+          {trail.length > 0 && (
+            <nav aria-label="Catalogue path" className="catalogue-trail">
+              {trail.map((crumb) => (
+                <Link
+                  key={crumb.title}
+                  to={{ search: `?${crumb.params}${rigId ? `&rig=${encodeURIComponent(rigId)}` : ''}` }}
+                  state={{ from }}
+                  replace
+                >
+                  {crumb.title}
+                </Link>
+              ))}
+            </nav>
+          )}
+          <h1>{title}</h1>
+        </div>
+        <CatalogueSearch value={search} onChange={setSearch} />
+        {showAssets && (
+          <button
+            type="button"
+            className="catalogue-filter-toggle"
+            aria-label="Filters"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            <CatalogueIcon name="filter" />
+            {chosenFilters > 0 && <span className="catalogue-filter-count">{chosenFilters}</span>}
+          </button>
+        )}
+        <button
+          type="button"
+          aria-label="Close catalogue"
+          className="catalogue-round catalogue-close"
+          onClick={() => navigate(from ?? '/all')}
+        >
+          <CatalogueIcon name="close" size={20} />
+        </button>
+      </header>
+      {showAssets ? (
+        <AssetResults
+          scope={scope}
+          filters={filters}
+          q={q}
+          setFilter={setFilter}
+          filtersOpen={filtersOpen}
+          packTitle={packTitle}
+          onOpen={(asset) =>
+            navigate(`/all/catalogue/asset/${encodeURIComponent(asset.id)}${detailSearch}`, {
+              state: { from, catalogue: true },
+            })
+          }
+        />
+      ) : view.level === 'audio' ? (
+        <AudioLevel
+          query={scopeQuery(scope, filters, q)}
+          expanded={params.get('open')}
+          onToggle={(id) =>
+            setParams(
+              (current) => {
+                const next = new URLSearchParams(current);
+                if (next.get('open') === id) next.delete('open');
+                else next.set('open', id);
+                return next;
+              },
+              { replace: true, state },
+            )
+          }
+          packTitle={packTitle}
+          detailSearch={detailSearch}
+        />
+      ) : (
+        <div className="catalogue-body">
+          <div className="catalogue-cards">
+            {view.level === 'groups' &&
+              view.groups.map((group) => (
+                <GroupCard key={group.id} group={group} onOpen={() => go(drillParams(params, 'at', group.id))} />
+              ))}
+            {(view.level === 'styles' || view.level === 'packs' || view.level === 'types') && (
+              <FacetCards
+                level={view.level}
+                scope={scope}
+                packTitle={packTitle}
+                kind={scope.kind?.[0] ?? 'sprite'}
+                onOpen={(value) =>
+                  go(
+                    drillParams(
+                      params,
+                      view.level === 'styles' ? 'style' : view.level === 'types' ? 'sub' : 'pack',
+                      value,
+                    ),
+                  )
+                }
+              />
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Card({ icon, title, count, onOpen }: { icon: string; title: string; count?: number; onOpen(): void }) {
+  return (
+    <button type="button" className="catalogue-card" onClick={onOpen}>
+      <span className="catalogue-card-icon">
+        <CatalogueIcon name={icon} size={28} />
+      </span>
+      <span className="catalogue-card-title">{title}</span>
+      {count !== undefined && <span className="catalogue-card-count">{count.toLocaleString()}</span>}
+    </button>
+  );
+}
+
+function GroupCard({ group, onOpen }: { group: Group; onOpen(): void }) {
+  const facets = useFacets(scopeQuery(group.scope, {}, ''));
+  const count = facets.data && Object.values(facets.data.facets.pack ?? {}).reduce((sum, value) => sum + value, 0);
+  if (count === 0) return null;
+  return <Card icon={group.icon} title={group.title} count={count} onOpen={onOpen} />;
+}
+
+function FacetCards({
+  level,
+  scope,
+  packTitle,
+  kind,
+  onOpen,
+}: {
+  level: 'styles' | 'packs' | 'types';
+  scope: Scope;
+  packTitle(id: string): string;
+  kind: string;
+  onOpen(value: string): void;
+}) {
+  const facets = useFacets(scopeQuery(scope, {}, ''));
+  if (facets.isPending) return <p role="status">Loading assets…</p>;
+  if (facets.isError)
+    return (
+      <div role="alert">
+        <p>Could not load the catalogue.</p>
+        <button type="button" onClick={() => void facets.refetch()}>
+          Retry
+        </button>
+      </div>
+    );
+  const facet = (name: string) => Object.entries(facets.data.facets[name] ?? {}).filter(([, count]) => count > 0);
+  if (level === 'styles')
+    return styleCards(facets.data.facets.style).map((card) => (
+      <Card key={card.id} icon={kind} title={card.title} count={card.count} onOpen={() => onOpen(card.id)} />
+    ));
+  if (level === 'types') {
+    const total = facet('pack').reduce((sum, [, count]) => sum + count, 0);
+    return [
+      <Card key="all" icon={kind} title="All" count={total} onOpen={() => onOpen('all')} />,
+      ...facet('type')
+        .sort((a, b) => b[1] - a[1])
+        .map(([type, count]) => (
+          <Card key={type} icon={kind} title={typeTitle(type)} count={count} onOpen={() => onOpen(type)} />
+        )),
+    ];
+  }
+  return facet('pack')
+    .map(([id, count]) => ({ id, count, title: packTitle(id) }))
+    .sort((a, b) => a.title.localeCompare(b.title))
+    .map((pack) => (
+      <Card key={pack.id} icon="pack" title={pack.title} count={pack.count} onOpen={() => onOpen(pack.id)} />
+    ));
+}
+
+function AudioLevel({
+  query,
+  expanded,
+  onToggle,
+  packTitle,
+  detailSearch,
+}: {
+  query: Query;
+  expanded: string | null;
+  onToggle(id: string): void;
+  packTitle(id: string): string;
+  detailSearch: string;
+}) {
+  const facets = useFacets(query);
+  const packs = Object.entries(facets.data?.facets.pack ?? {})
+    .filter(([, count]) => count > 0)
+    .map(([id, count]) => ({ id, title: packTitle(id), count }))
+    .sort((a, b) => a.title.localeCompare(b.title));
+  const kind = Array.isArray(query.kind) ? (query.kind[0] ?? 'sfx') : (query.kind ?? 'sfx');
+  return (
+    <div className="catalogue-body">
+      <div className="catalogue-results" aria-busy={facets.isFetching}>
+        {facets.isPending && <p role="status">Loading assets…</p>}
+        {facets.isError && (
+          <div role="alert">
+            <p>Could not load the catalogue.</p>
+            <button type="button" onClick={() => void facets.refetch()}>
+              Retry
+            </button>
+          </div>
+        )}
+        {facets.isSuccess && packs.length === 0 && <p>No assets found.</p>}
+        <AudioPacks
+          query={query}
+          icon={kind}
+          packs={packs}
+          expanded={expanded}
+          onToggle={onToggle}
+          detailSearch={detailSearch}
+        />
+      </div>
+    </div>
+  );
+}
+
+const filterOrder: FilterKey[] = ['tag', 'kind', 'style', 'pack', 'type'];
+const filterTitles: Record<FilterKey, string> = {
+  kind: 'Kind',
+  style: 'Style',
+  pack: 'Pack',
+  type: 'Type',
+  tag: 'Tags',
+};
+const tagLabels = new Map<string, string>(PACK_USE_TAGS.map(({ id, label }) => [id, label]));
+
+/** One filter's choices: only values that still match under the other filters, plus any already chosen. */
+function FilterGroup({
+  name,
+  scope,
+  filters,
+  q,
+  setFilter,
+  packTitle,
+}: {
+  name: FilterKey;
+  scope: Scope;
+  filters: Scope;
+  q: string;
+  setFilter(key: FilterKey, values: string[]): void;
+  packTitle(id: string): string;
+}) {
+  const facets = useFacets(scopeQuery(scope, filters, q, name), true);
+  const chosen = filters[name] ?? [];
+  const label = (value: string) =>
+    name === 'kind'
+      ? kindTitle(value)
+      : name === 'style'
+        ? styleLabel(value)
+        : name === 'pack'
+          ? packTitle(value)
+          : name === 'tag'
+            ? (tagLabels.get(value) ?? value)
+            : typeTitle(value);
+  const values = Object.entries(facets.data?.facets[name] ?? {})
+    .filter(([value, count]) => count > 0 && (!scope[name] || scope[name]!.includes(value)))
+    .sort((a, b) => b[1] - a[1])
+    .map(([value]) => value);
+  for (const value of chosen) if (!values.includes(value)) values.push(value);
+  // A use tag is a single on/off chip; the other filters need two values to offer a choice.
+  if (values.length < (name === 'tag' ? 1 : 2) && !chosen.length) return null;
+  return (
+    <div className="catalogue-filter" role="group" aria-label={filterTitles[name]}>
+      <span>{filterTitles[name]}</span>
+      <div>
+        {values.map((value) => (
+          <CatalogueChip
+            key={value}
+            selected={chosen.includes(value)}
+            onClick={() =>
+              setFilter(name, chosen.includes(value) ? chosen.filter((item) => item !== value) : [...chosen, value])
+            }
+          >
+            {name === 'kind' && <CatalogueIcon name={value} />}
+            {label(value)}
+          </CatalogueChip>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AssetResults({
+  scope,
+  filters,
+  q,
+  setFilter,
+  filtersOpen,
+  packTitle,
+  onOpen,
+}: {
+  scope: Scope;
+  filters: Scope;
+  q: string;
+  setFilter(key: FilterKey, values: string[]): void;
+  filtersOpen: boolean;
+  packTitle(id: string): string;
+  onOpen(asset: Asset): void;
+}) {
+  const queryClient = useQueryClient();
+  const query = scopeQuery(scope, filters, q);
+  const cursorRecovery = useRef(false);
+  const sentinel = useRef<HTMLDivElement>(null);
   const result = useInfiniteQuery({
-    queryKey: ['catalogue', filters],
-    queryFn: ({ pageParam, signal }) =>
-      !pageParam && Object.values(filters).every((value) => !value)
-        ? queryClient.fetchQuery({
-            queryKey: ['catalogue-facets'],
-            queryFn: ({ signal: sharedSignal }) => cataloguePage(empty, null, sharedSignal),
-            staleTime: 60_000,
-          })
-        : cataloguePage(filters, pageParam, signal),
+    queryKey: ['catalogue', query],
+    queryFn: ({ pageParam, signal }) => cataloguePage(query, pageParam, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
+    retry: false,
   });
+  const queryKey = JSON.stringify(query);
   useEffect(() => {
     cursorRecovery.current = false;
-  }, [filters]);
+  }, [queryKey]);
   const resetCatalogue = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['catalogue-facets'], exact: true, refetchType: 'none' });
-    await queryClient.resetQueries({ queryKey: ['catalogue', filters], exact: true });
+    await queryClient.resetQueries({ queryKey: ['catalogue', query], exact: true });
   };
   useEffect(() => {
     if (
@@ -98,12 +441,9 @@ export function CatalogueScreen() {
       !cursorRecovery.current
     ) {
       cursorRecovery.current = true;
-      void (async () => {
-        await queryClient.invalidateQueries({ queryKey: ['catalogue-facets'], exact: true, refetchType: 'none' });
-        await queryClient.resetQueries({ queryKey: ['catalogue', filters], exact: true });
-      })();
+      void queryClient.resetQueries({ queryKey: ['catalogue', JSON.parse(queryKey) as Query], exact: true });
     }
-  }, [result.isFetchNextPageError, result.error, queryClient, filters]);
+  }, [result.isFetchNextPageError, result.error, queryClient, queryKey]);
   const fetchNextPage = result.fetchNextPage;
   const canFetch = result.hasNextPage && !result.isFetching && !result.isFetchNextPageError;
   useEffect(() => {
@@ -115,156 +455,83 @@ export function CatalogueScreen() {
     observer.observe(element);
     return () => observer.disconnect();
   }, [canFetch, fetchNextPage]);
-  const update = (key: keyof Filters, value: string) => {
-    setSelectedId(null);
-    setFilters((current) => ({ ...current, [key]: value }));
-  };
-  const assets = useMemo(() => result.data?.pages.flatMap((page) => page.assets) ?? [], [result.data]);
-  useEffect(() => {
-    if (result.isSuccess && !result.isFetching && selectedId && !assets.some((asset) => asset.id === selectedId))
-      setSelectedId(null);
-  }, [assets, result.isSuccess, result.isFetching, selectedId]);
+  // Inside one pack its own collection card only repeats the level the user is on.
+  const inPack = !!scope.pack;
+  const assets = useMemo(
+    () =>
+      (result.data?.pages.flatMap((page) => page.assets) ?? []).filter(
+        (asset) => !inPack || asset.cardType !== 'collection',
+      ),
+    [result.data, inPack],
+  );
   const groups: Asset[][] = [];
   for (const asset of assets) {
     const last = groups[groups.length - 1];
     if (last && last[0]?.pack.id === asset.pack.id) last.push(asset);
     else groups.push([asset]);
   }
-  const preview = assets.find((asset) => asset.id === selectedId) ?? assets[0];
+  // A dimension the browse path already fixes to one value offers nothing to choose.
+  // Inside one pack a use tag keeps all of it or none, so it offers nothing either.
+  const dims = filterOrder.filter(
+    (key) => (!scope[key] || scope[key]!.length > 1) && !(key === 'tag' && scope.pack?.length === 1),
+  );
   return (
-    <section className="catalogue-screen">
-      <header className="catalogue-header">
-        <Link to="/all" aria-label="Back" className="catalogue-back">
-          <CatalogueIcon name="back" size={20} />
-        </Link>
-        <h1>Catalogue</h1>
-        <CatalogueSearch value={search} onChange={setSearch} />
-      </header>
-      <div className="catalogue-layout">
-        <aside className="catalogue-filters">
-          <div className="catalogue-kinds" aria-label="Type">
-            {kinds.map(([kind, title]) => (
-              <CatalogueChip
-                key={kind}
-                selected={filters.kind === kind}
-                onClick={() => update('kind', filters.kind === kind ? '' : kind)}
-              >
-                <CatalogueIcon name={kind} />
-                {title}
-              </CatalogueChip>
-            ))}
-          </div>
-          <div className="catalogue-facets">
-            {(['style', 'pack', 'rights'] as const).map((key) => {
-              const label = key === 'rights' ? 'Licence' : key[0]!.toUpperCase() + key.slice(1);
-              const values =
-                key === 'rights'
-                  ? rightsOptions.map(([value]) => value)
-                  : Object.keys(facets.data?.facets[key] ?? {}).sort();
-              const valueLabel = (value: string) =>
-                key === 'rights'
-                  ? (rightsOptions.find(([id]) => id === value)?.[1] ?? value)
-                  : key === 'pack'
-                    ? (packNames.get(value) ?? value)
-                    : value;
-              return (
-                <div className="catalogue-facet" key={key}>
-                  <label className="catalogue-select">
-                    <span>{label}</span>
-                    <select
-                      aria-label={label}
-                      value={filters[key]}
-                      onChange={(event) => update(key, event.target.value)}
-                    >
-                      <option value="">{label}</option>
-                      {values.map((value) => (
-                        <option value={value} key={value}>
-                          {valueLabel(value)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="catalogue-facet-list">
-                    <span>{label}</span>
-                    <div>
-                      {values.map((value) => (
-                        <CatalogueChip
-                          key={value}
-                          selected={filters[key] === value}
-                          onClick={() => update(key, filters[key] === value ? '' : value)}
-                        >
-                          {valueLabel(value)}
-                        </CatalogueChip>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </aside>
-        <div className="catalogue-results" aria-busy={result.isFetching}>
-          {result.isError && !result.isFetchNextPageError && (
-            <div role="alert">
-              <p>Could not load the catalogue.</p>
-              <button type="button" onClick={() => void resetCatalogue()}>
-                Retry
-              </button>
-            </div>
-          )}
-          {!result.isPending && !result.isError && assets.length === 0 && <p>No assets found.</p>}
-          <div className="catalogue-grid">
-            {groups.map((group) => (
-              <div className="catalogue-pack-group" role="group" aria-label={group[0]!.pack.title} key={group[0]!.id}>
-                {group.map((asset) => (
-                  <AssetTile
-                    key={asset.id}
-                    title={asset.title}
-                    pack={asset.pack.title}
-                    image={previewUrl(asset)}
-                    kind={asset.kind}
-                    licence={assetLicence(asset)}
-                    aiGenerated={asset.aiGenerated}
-                    usedInCount={new Set(asset.usedIn.map((entry) => entry.game)).size}
-                    selected={selectedId === asset.id}
-                    onClick={() =>
-                      navigate(
-                        `/all/catalogue/asset/${encodeURIComponent(asset.id)}${rigId ? `?rig=${encodeURIComponent(rigId)}` : ''}`,
-                      )
-                    }
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
-          {result.isFetchNextPageError && (
-            <button
-              type="button"
-              onClick={() => {
-                if (result.error instanceof ApiError && result.error.status === 409) void resetCatalogue();
-                else void fetchNextPage({ cancelRefetch: false });
-              }}
-            >
+    <div className="catalogue-body has-filters">
+      <aside className="catalogue-filters" data-open={filtersOpen}>
+        {dims.map((key) => (
+          <FilterGroup
+            key={key}
+            name={key}
+            scope={scope}
+            filters={filters}
+            q={q}
+            setFilter={setFilter}
+            packTitle={packTitle}
+          />
+        ))}
+      </aside>
+      <div className="catalogue-results" aria-busy={result.isFetching}>
+        {result.isPending && <p role="status">Loading assets…</p>}
+        {result.isError && !result.isFetchNextPageError && (
+          <div role="alert">
+            <p>Could not load the catalogue.</p>
+            <button type="button" onClick={() => void resetCatalogue()}>
               Retry
             </button>
-          )}
-          <div ref={sentinel} />
-        </div>
-        {preview && (
-          <aside className="catalogue-preview">
-            <span className="catalogue-preview-stage">
-              {previewUrl(preview) ? (
-                <img src={previewUrl(preview)} alt="" />
-              ) : (
-                <CatalogueIcon name={preview.kind ?? 'sprite'} size={80} />
-              )}
-              <LicenceBadge kind={assetLicence(preview)} />
-            </span>
-            <h2>{preview.title}</h2>
-            <p>{preview.pack.title}</p>
-          </aside>
+          </div>
         )}
+        {result.isSuccess && assets.length === 0 && <p>No assets found.</p>}
+        <div className="catalogue-grid">
+          {groups.map((group) => (
+            <div className="catalogue-pack-group" role="group" aria-label={group[0]!.pack.title} key={group[0]!.id}>
+              {group.map((asset) => (
+                <AssetTile
+                  key={asset.id}
+                  title={asset.title}
+                  pack={asset.pack.title}
+                  image={previewUrl(asset)}
+                  kind={asset.kind}
+                  licence={assetLicence(asset)}
+                  usedInCount={new Set(asset.usedIn.map((entry) => entry.game)).size}
+                  onClick={() => onOpen(asset)}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+        {result.isFetchNextPageError && (
+          <button
+            type="button"
+            onClick={() => {
+              if (result.error instanceof ApiError && result.error.status === 409) void resetCatalogue();
+              else void fetchNextPage({ cancelRefetch: false });
+            }}
+          >
+            Retry
+          </button>
+        )}
+        <div ref={sentinel} />
       </div>
-    </section>
+    </div>
   );
 }

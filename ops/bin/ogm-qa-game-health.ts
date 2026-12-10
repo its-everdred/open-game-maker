@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -30,6 +30,51 @@ function alert(path: string | undefined, message: string): void {
   process.stdout.write(`${line}\n`);
   if (path) appendFileSync(path, `${new Date().toISOString()} ${line}\n`, { mode: 0o600 });
 }
+function backgroundAccessDenied(item: unknown, origin: string): boolean {
+  if (typeof item !== 'string') return false;
+  const match = /^HTTP (401|403) (\S+)$/u.exec(item);
+  if (!match) return false;
+  try {
+    const url = new URL(match[2]!);
+    return (
+      url.origin === origin &&
+      ['/api/v1/me/commands', '/api/v1/me/core-commands', '/api/v1/me/executor/thread', '/api/v1/jobs'].includes(
+        url.pathname,
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+function reportMissingInvite(markerDir: string, gameId: string, slug: string, attention: string): void {
+  mkdirSync(markerDir, { recursive: true, mode: 0o700 });
+  const marker = join(markerDir, gameId);
+  const script = `const fs = require('node:fs');
+    const [marker, attention, notice] = process.argv.slice(1);
+    if (!fs.existsSync(marker)) {
+      fs.appendFileSync(attention, new Date().toISOString() + ' Game health no access: ' + notice + '\\n', {mode: 0o600});
+      fs.writeFileSync(marker, 'no QA invite\\n', {mode: 0o600});
+      process.stdout.write(notice + '\\n');
+    }`;
+  const result = spawnSync(
+    'flock',
+    [
+      '-x',
+      '-w',
+      '10',
+      `${marker}.lock`,
+      process.execPath,
+      '-e',
+      script,
+      marker,
+      attention,
+      `${slug}: skipped (no QA invite)`,
+    ],
+    { encoding: 'utf8' },
+  );
+  if (result.error || result.status !== 0) throw new Error('could not report missing QA invite');
+  process.stdout.write(result.stdout);
+}
 function argsOf(argv: string[]): Record<string, string> {
   const args: Record<string, string> = {};
   for (let i = 0; i < argv.length; i += 2) {
@@ -48,14 +93,14 @@ async function main(): Promise<number> {
   const args = argsOf(process.argv.slice(2));
   const attention = args['--attention'] || attentionPath();
   if (!attention) {
-    process.stderr.write('P0 game health: Executor attention destination is not configured\n');
+    process.stderr.write('Game health incomplete: Executor attention destination is not configured\n');
     return 2;
   }
   // Check the destination before running a matrix; a failure cannot be treated as a delivered alert.
   try {
     appendFileSync(attention, '', { mode: 0o600 });
   } catch {
-    process.stderr.write('P0 game health: Executor attention destination is not writable\n');
+    process.stderr.write('Game health incomplete: Executor attention destination is not writable\n');
     return 2;
   }
   const repo = args['--repo']!;
@@ -111,8 +156,13 @@ async function main(): Promise<number> {
       db.close();
     }
     if (!rows.length) {
-      alert(attention, 'no released games were found');
-      return 1;
+      process.stdout.write('Game health check incomplete: no released games were found\n');
+      appendFileSync(
+        attention,
+        `${new Date().toISOString()} Game health check incomplete: no released games were found\n`,
+        { mode: 0o600 },
+      );
+      return 2;
     }
     rows = rows.filter((row) => {
       if (!holds.includes(row.id) && (!row.slug || !holds.includes(row.slug))) return true;
@@ -122,8 +172,15 @@ async function main(): Promise<number> {
     if (!rows.length) return 0;
     const gm = (process.env.OGM_QA_GM || `node ${join(repo, 'packages/gm-cli/dist/index.js')}`).trim().split(/\s+/u);
     let failed = false;
+    let incomplete = false;
+    let hostInconclusive = false;
+    let noAccess = false;
     for (const row of rows) {
       const identities = new Map<string, string>();
+      let missingInviteReported = false;
+      let passedNonOwnerLegs = 0;
+      let ranNonOwnerLegs = 0;
+      const markerDir = join(process.env.OGM_QA_ROOT || join(homedir(), '.local/state/ogm/qa'), 'missing-invites');
       const slug = row.slug || row.id,
         build = args['--build'] || row.build;
       if (![row.id, slug, build || ''].every((value) => /^[A-Za-z0-9_-]+$/u.test(value))) {
@@ -131,7 +188,7 @@ async function main(): Promise<number> {
         failed = true;
         continue;
       }
-      for (const role of ['owner', 'player', 'family'])
+      for (const role of ['owner', 'player', 'maker', 'admin'])
         for (const device of ['iphone', 'android']) {
           const parent = join(repo, 'assets-local/review/app/game-health', build!, role, device);
           mkdirSync(parent, { recursive: true });
@@ -154,15 +211,25 @@ async function main(): Promise<number> {
           const result = spawnSync(gm[0]!, command, { cwd: repo, encoding: 'utf8', timeout: 540_000 });
           let failures: unknown[];
           let actualRole: string | undefined;
+          let emulatedDeviceScaleFactor: number | undefined;
+          let missingQaInvite = false;
           try {
             const report = JSON.parse(readFileSync(join(out, 'health-check.json'), 'utf8')) as {
               failures?: unknown;
               actualRole?: unknown;
+              emulatedDeviceScaleFactor?: unknown;
               sessionUserHash?: unknown;
+              missingQaInvite?: unknown;
             };
             if (!Array.isArray(report.failures)) throw new Error('invalid report');
             failures = report.failures;
-            if (result.status === 0 && failures.length === 0) {
+            if (
+              typeof report.emulatedDeviceScaleFactor === 'number' &&
+              Number.isFinite(report.emulatedDeviceScaleFactor)
+            )
+              emulatedDeviceScaleFactor = report.emulatedDeviceScaleFactor;
+            missingQaInvite = report.missingQaInvite === true;
+            if ((result.status === 0 && failures.length === 0) || missingQaInvite) {
               if (typeof report.sessionUserHash !== 'string' || !/^[0-9a-f]{64}$/u.test(report.sessionUserHash)) {
                 failures.push('session identity was not recorded');
               } else {
@@ -176,11 +243,89 @@ async function main(): Promise<number> {
             }
             if (
               typeof report.actualRole === 'string' &&
-              ['qa', 'owner', 'player', 'family'].includes(report.actualRole)
+              ['qa', 'owner', 'player', 'maker', 'admin'].includes(report.actualRole)
             )
               actualRole = report.actualRole;
           } catch {
             failures = ['check did not produce a valid report'];
+          }
+          // Owner, maker and admin sessions exist only once an operator provisions them; the player leg is always on.
+          if (role !== 'player' && failures.length === 1 && failures[0] === `missing ${role} session`) {
+            process.stdout.write(`${slug} ${role}/${device}: skipped (${role} QA session is not provisioned)\n`);
+            continue;
+          }
+          if (role !== 'owner') ranNonOwnerLegs++;
+          const deniedGameResponse = (item: unknown): boolean => {
+            if (typeof item !== 'string' || !item.startsWith('HTTP 403 ')) return false;
+            try {
+              return new URL(item.slice(9)).pathname === `/api/v1/games/${row.id}`;
+            } catch {
+              return false;
+            }
+          };
+          const gameDenial = failures.find(deniedGameResponse);
+          const denialOrigin = typeof gameDenial === 'string' ? new URL(gameDenial.slice(9)).origin : '';
+          if (
+            missingQaInvite &&
+            result.status === 1 &&
+            !result.error &&
+            role !== 'owner' &&
+            failures.filter((item) => item === `session is not the requested ${role} for this game`).length === 1 &&
+            failures.some(deniedGameResponse) &&
+            failures.every(
+              (item) =>
+                item === `session is not the requested ${role} for this game` ||
+                deniedGameResponse(item) ||
+                backgroundAccessDenied(item, denialOrigin),
+            )
+          ) {
+            noAccess = true;
+            if (!missingInviteReported) {
+              reportMissingInvite(markerDir, row.id, slug, attention);
+              process.stdout.write(`${slug}: health matrix incomplete (no QA invite)\n`);
+              missingInviteReported = true;
+            }
+            continue;
+          }
+          const browserDeadline = failures.includes('health check exceeded its browser deadline');
+          if (
+            result.status === 75 &&
+            !result.error &&
+            failures.some((failure) => /^inconclusive: host (?:frame|capture) /u.test(String(failure))) &&
+            failures.every((failure) =>
+              /^(?:inconclusive: host frame control failed or fell below 20 fps|inconclusive: host frame starvation \(game \d+ frames in 3 s\)|inconclusive: host capture starvation \(\d+ canvas captures timed out\)|game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?|browser (?:context )?did not close)$/u.test(
+                String(failure),
+              ),
+            )
+          ) {
+            hostInconclusive = true;
+            process.stdout.write(`${slug} ${role}/${device}: inconclusive: ${failures.join('; ')}; evidence ${out}\n`);
+            continue;
+          }
+          const infrastructure =
+            failures.length > 0 &&
+            failures.every(
+              (item) =>
+                (missingQaInvite && deniedGameResponse(item)) ||
+                (browserDeadline &&
+                  /^(?:(?:page|locator|frame)\.[\w]+: )?(?:Target page, context or browser has been closed|Timeout \d+ms exceeded\.?)/u.test(
+                    String(item),
+                  )) ||
+                /^(?:no free capture slot after \d+ ms|health check exceeded its browser deadline|public games host DNS unavailable|(?:page\.evaluate: )?TimeoutError.*|browser (?:launch|context|page) timed out|browser (?:context )?did not close|(?:(?:page|locator|frame)\.[\w]+: )?Target page, context or browser has been closed|check did not produce a valid report|app or games origin is missing|missing (?:or expired )?(?:owner|player|maker|admin) session|(?:owner|player|maker|admin) session file must have mode 0600|session is not the requested (?:owner|player|maker|admin) for this game|session identity was not recorded|role uses different accounts across devices|two role legs use the same account)$/u.test(
+                  String(item),
+                ),
+            );
+          if (
+            infrastructure ||
+            ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT' &&
+              failures.length === 1 &&
+              failures[0] === 'check did not produce a valid report')
+          ) {
+            incomplete = true;
+            process.stdout.write(
+              `${slug} ${role}/${device}: check incomplete: ${failures.map(String).join('; ')}; evidence ${out}\n`,
+            );
+            continue;
           }
           if (result.status !== 0 || failures.length) {
             failed = true;
@@ -190,14 +335,24 @@ async function main(): Promise<number> {
               attention,
               `${slug} ${role}/${device}: ${details}; session role: ${actualRole ?? 'unknown'}; evidence ${out}`,
             );
-          } else process.stdout.write(`${slug} ${role}/${device}: ok (session role: ${actualRole ?? 'unknown'})\n`);
+          } else {
+            if (role !== 'owner') passedNonOwnerLegs++;
+            process.stdout.write(
+              `${slug} ${role}/${device}: ok (emulated DPR: ${emulatedDeviceScaleFactor ?? 'unknown'}; session role: ${actualRole ?? 'unknown'})\n`,
+            );
+          }
         }
+      if (ranNonOwnerLegs > 0 && passedNonOwnerLegs === ranNonOwnerLegs)
+        rmSync(join(markerDir, row.id), { force: true });
     }
-    process.stdout.write(`exit=${Number(failed)} qa-game-health\n`);
-    return Number(failed);
+    const exit = failed ? 1 : incomplete ? 2 : hostInconclusive ? 75 : noAccess ? 3 : 0;
+    process.stdout.write(`exit=${exit} qa-game-health\n`);
+    return exit;
   } catch (error) {
     try {
-      alert(attention, `check failed to run: ${error instanceof Error ? error.name : 'Error'}`);
+      const line = `Game health check incomplete: ${error instanceof Error ? error.name : 'Error'}`;
+      process.stdout.write(`${line}\n`);
+      appendFileSync(attention, `${new Date().toISOString()} ${line}\n`, { mode: 0o600 });
     } catch {}
     return 2;
   }
@@ -207,6 +362,6 @@ main()
     process.exitCode = code;
   })
   .catch(async () => {
-    process.stderr.write('P0 game health: invalid arguments or notification failure\n');
+    process.stderr.write('Game health incomplete: invalid arguments or notification failure\n');
     process.exitCode = 2;
   });

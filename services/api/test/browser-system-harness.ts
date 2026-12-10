@@ -11,7 +11,6 @@ import { schema } from '@ogm/db';
 import { createChatJobDirectory } from '../src/build-chat/job-directory.js';
 import { completeBuildCache } from '../src/builds/cache-plan.js';
 import { ensureMainBranch } from '../src/design/store.js';
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { createApp as createGamesHost } from '../../games-host/src/server.js';
 
 import { makeApp, makeDeps } from './helpers.js';
@@ -143,6 +142,13 @@ export async function startBrowserSystem(appOrigin: string, editorBuildDirectory
             "INSERT INTO family_members (family_id, user_id, role, capability, joined_at) SELECT id, ?, 'member', 'player', created_at FROM families",
           )
           .run(peer.id);
+      },
+      givePeerPlayAccess(gameId: string) {
+        deps!.sqlite
+          .prepare(
+            "INSERT INTO game_access (game_id, email, access, updated_by, updated_at) VALUES (?, 'peer@example.test', 'play', 'system-test', '2026-12-09T00:00:00.000Z')",
+          )
+          .run(gameId);
       },
       configureVoice(url: string) {
         deps!.config.voiceTokenSecret = 'local-test-voice-secret-0123456789';
@@ -304,7 +310,6 @@ export async function startBrowserSystem(appOrigin: string, editorBuildDirectory
             createdAt: at,
           })
           .run();
-        setPlayerCatalogue(deps!.db, [gameId]);
         deps!.db
           .insert(schema.gameDaemons)
           .values({
@@ -348,6 +353,12 @@ export async function startBrowserSystem(appOrigin: string, editorBuildDirectory
           .run();
         deps!.registry.chatJobs = createChatJobDirectory(deps!.db);
         return jobId;
+      },
+      setInstanceOwner() {
+        const user = deps!.sqlite.prepare('SELECT id FROM user WHERE email = ?').get('player@example.test') as
+          { id: string } | undefined;
+        if (!user) throw new Error('sign in before setting the instance owner');
+        deps!.config.instanceOwnerId = user.id;
       },
       seedReview() {
         deps!.db

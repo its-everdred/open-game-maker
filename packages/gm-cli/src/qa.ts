@@ -78,7 +78,30 @@ export async function withBrowser<T>(
   let browser: Browser | undefined;
   try {
     browser = await verify.launch(ctx.config.verifySoftwareGl, false, true, extraArgs);
+    const result = await run(browser);
+    if (await verify.pageExceededMemory(browser)) throw new Error('page exceeded 4 GB');
+    return result;
+  } catch (error) {
+    if (browser && (await verify.pageExceededMemory(browser))) throw new Error('page exceeded 4 GB', { cause: error });
+    throw error;
+  } finally {
+    await browser?.close();
+    slot.release();
+  }
+}
+
+/** As withBrowser, in headless WebKit (the iPhone engine), under the same capture slot and 4 GB page scope. */
+export async function withWebkit<T>(ctx: GmContext, run: (browser: Browser) => Promise<T>): Promise<T> {
+  const verify = await import('@ogm/gm-verify');
+  niceCapture();
+  const slot = await verify.acquireSlot({ runtimeDir: ctx.config.runtimeDir });
+  let browser: Browser | undefined;
+  try {
+    browser = await verify.launchWebkit();
     return await run(browser);
+  } catch (error) {
+    if (browser && (await verify.pageExceededMemory(browser))) throw new Error('page exceeded 4 GB', { cause: error });
+    throw error;
   } finally {
     await browser?.close();
     slot.release();

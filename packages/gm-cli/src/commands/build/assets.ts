@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
 
-import { loadIndex } from '@ogm/asset-cards';
+import { buildPackIndex, packOf } from '@ogm/asset-cards';
 import { tierSchema, type Tier } from '@ogm/contracts';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
@@ -111,12 +111,17 @@ function reportBuildFailures(
 export const command: GmCommand = {
   name: 'build assets',
   summary: 'build tiered, content-hashed game assets and enforce budgets',
-  usage: '[--tier desktop,mobile,low] [--budget mobile] [--out public/a] [--ktx2] [--no-cache] [--strict]',
+  usage: '[--tier desktop,mobile,low] [--budget mobile] [--out public/a] [--lod] [--ktx2] [--no-cache] [--strict]',
   example: 'build assets --tier desktop,mobile,low --budget mobile --json',
   flags: {
     tier: { type: 'string', default: 'desktop,mobile,low', help: 'comma-separated output tiers' },
     budget: { type: 'string', default: 'mobile', help: 'tier whose limits determine the exit code' },
     out: { type: 'string', default: 'public/a', help: 'generated asset file directory inside the game repo' },
+    lod: {
+      type: 'boolean',
+      default: false,
+      help: 'also write a LOD1 (a quarter of the triangles) per tier for unrigged models of 1,000+ triangles',
+    },
     ktx2: { type: 'boolean', default: false, help: 'encode KTX2 textures when the external tool is available' },
     'no-cache': { type: 'boolean', default: false, help: 'ignore and do not update the asset cache' },
     strict: { type: 'boolean', default: false, help: 'stop at the first asset failure' },
@@ -154,17 +159,21 @@ export const command: GmCommand = {
     const checkCode = await runAssetCheck(ctx);
     if (checkCode !== EXIT.ok) return checkCode;
 
-    const collections = lock.assets.some((entry) => entrySource(entry) === 'library')
-      ? (await loadIndex(requireAssetsRoot(ctx))).collections
+    const libraryPacks = lock.assets
+      .filter((entry) => entrySource(entry) === 'library')
+      .map((entry) => packOf(entry.id) ?? '');
+    const collections = libraryPacks.length
+      ? (await buildPackIndex(requireAssetsRoot(ctx), libraryPacks)).collections
       : {};
     const env = ctx.env ?? {};
     const cacheDir = useCache ? await assetCacheDir(ctx.cwd, env, ctx.home) : null;
-    const planned = await planBuild(lock, tiers, cacheDir, {
-      cwd: ctx.cwd,
-      assetsRoot: ctx.assetsRoot,
-      blobRoot: ctx.blobRoot,
-      collections,
-    });
+    const planned = await planBuild(
+      lock,
+      tiers,
+      cacheDir,
+      { cwd: ctx.cwd, assetsRoot: ctx.assetsRoot, blobRoot: ctx.blobRoot, collections },
+      { lod: flags.lod === true },
+    );
     const failures: BuildFailure[] = [...planned.failures];
     if (strict && failures.length > 0) {
       reportBuildFailures(ctx, { tiers, failures: failures.slice(0, 1), strict });

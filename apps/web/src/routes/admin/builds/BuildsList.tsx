@@ -1,3 +1,4 @@
+import { AdminError } from '../AdminError';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
@@ -11,7 +12,7 @@ export function BuildsList() {
   const [gameId, setGameId] = useState('');
   const [memberId, setMemberId] = useState('');
   if (data.isPending || settings.isPending) return <p className="admin-state">Loading builds…</p>;
-  if (data.isError || settings.isError) return <p className="admin-state">Not allowed</p>;
+  if (data.isError || settings.isError) return <AdminError errors={[data.error, settings.error]} />;
   const builds = data.data.builds.filter(
     ({ game, member }) => (!gameId || game.id === gameId) && (!memberId || member.userId === memberId),
   );
@@ -32,12 +33,12 @@ export function BuildsList() {
           </select>
         </label>
         <label>
-          Member
+          Account
           <select value={memberId} onChange={(event) => setMemberId(event.target.value)}>
-            <option value="">All members</option>
-            {data.data.members.map((member) => (
-              <option key={member.userId} value={member.userId}>
-                {member.email}
+            <option value="">All accounts</option>
+            {data.data.accounts.map((account) => (
+              <option key={account.userId} value={account.userId}>
+                {account.email}
               </option>
             ))}
           </select>
@@ -75,7 +76,7 @@ export function BuildsList() {
           </tbody>
         </table>
       </div>
-      <Rollups games={data.data.games} members={data.data.members} />
+      <Rollups games={data.data.games} members={data.data.accounts} />
     </section>
   );
 }

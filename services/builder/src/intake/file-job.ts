@@ -170,17 +170,17 @@ export function createIntake(deps: IntakeDeps) {
     if (!gameSlug) return failPreflight(found.job, ['game slug is missing']);
 
     if (found.job.kind === 'feature') {
-      if (!deps.shippedSkills.includes('gm-prototype')) {
+      if (!deps.shippedSkills.includes('gm-design-loop')) {
         await notify({
           code: 'preflight_failed',
           jobId,
-          reasons: ['deployed skill pack does not contain gm-prototype'],
+          reasons: ['deployed skill pack does not contain gm-design-loop'],
         });
         return { deferred: 'aiur' };
       }
       try {
-        if (!(await deps.issues.hasPrototypeSkill(repo, deps.coreRepo))) {
-          await notify({ code: 'preflight_failed', jobId, reasons: ['game core does not yet contain gm-prototype'] });
+        if (!(await deps.issues.hasDesignLoopSkill(repo, deps.coreRepo))) {
+          await notify({ code: 'preflight_failed', jobId, reasons: ['game core does not yet contain gm-design-loop'] });
           return { deferred: 'github' };
         }
       } catch (error) {
@@ -197,11 +197,11 @@ export function createIntake(deps: IntakeDeps) {
     const todo = `${fleetResult.labelPrefix ?? gameSlug}:todo`;
 
     if (found.job.kind === 'new_game') {
-      if (!deps.shippedSkills.includes('gm-new-game-plan')) {
+      if (!deps.shippedSkills.includes('gm-new-game')) {
         await notify({
           code: 'preflight_failed',
           jobId,
-          reasons: ['deployed skill pack does not contain gm-new-game-plan'],
+          reasons: ['deployed skill pack does not contain gm-new-game'],
         });
         return { deferred: 'aiur' };
       }

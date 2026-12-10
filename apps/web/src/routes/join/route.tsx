@@ -9,7 +9,7 @@ import { useSession } from '../../lib/api/session';
 import { storeRoomGrant } from './grant-store';
 
 type JoinResponse =
-  { kind: 'member'; familyId: string } | { roomId: string; grant: string; pin: RoomPin; roomsUrl: string };
+  { kind: 'play'; gameId: string } | { roomId: string; grant: string; pin: RoomPin; roomsUrl: string };
 
 function errorCode(error: ApiError): string | undefined {
   if (typeof error.body !== 'object' || error.body === null || !('error' in error.body)) return undefined;
@@ -36,6 +36,7 @@ export function JoinScreen() {
   useEffect(() => {
     const next = `${location.pathname}${location.search}`;
     if (sessionPending) return;
+    setFailure(null);
     if (session === null) {
       navigate(`/signin?next=${encodeURIComponent(next)}`, { replace: true });
       return;
@@ -50,11 +51,12 @@ export function JoinScreen() {
       .then((joined) => {
         if (!active) return;
         if ('kind' in joined) {
-          navigate('/', { replace: true });
+          navigate(`/g/${encodeURIComponent(joined.gameId)}`, { replace: true });
           return;
         }
         storeRoomGrant(joined);
         const query = new URLSearchParams({ v: joined.pin.branchId, room: joined.roomId });
+        if (new URLSearchParams(location.search).has('test')) query.set('test', '');
         navigate(`/g/${encodeURIComponent(joined.pin.gameId)}?${query.toString()}`, { replace: true });
       })
       .catch((error: unknown) => {
@@ -64,7 +66,8 @@ export function JoinScreen() {
     return () => {
       active = false;
     };
-  }, [inviteToken, location.pathname, location.search, navigate, session, sessionPending]);
+    /* location.key: reopening the same invite link is a new navigation and must retry a stuck or failed join. */
+  }, [inviteToken, location.key, location.pathname, location.search, navigate, session, sessionPending]);
 
   if (!failure) return null;
   return (
@@ -78,5 +81,5 @@ export const route: ScreenRoute = {
   path: '/join/:inviteToken',
   element: <JoinScreen />,
   chrome: 'bare',
-  auth: 'none',
+  auth: 'required',
 };

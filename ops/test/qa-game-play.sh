@@ -34,6 +34,12 @@ PY
 # The fake gm records its call and writes the report the real `gm qa play-check` would: g_bad is stuck on Try again.
 cat > "$scratch/gm" << 'GM'
 #!/usr/bin/env bash
+if [[ $2 == resume-check ]]; then
+  printf '%s\n' "$*" >> "$OGM_TEST_CALLS.resume"
+  [[ -n ${OGM_TEST_RESUME_HOST:-} ]] && { printf 'inconclusive: host frame starvation (control 19 fps)\n'; exit 75; }
+  [[ -n ${OGM_TEST_RESUME_FAIL:-} ]] && { printf 'fail: selected game did not return\n'; exit 1; }
+  exit 0
+fi
 if [[ $2 == cards-check ]]; then
   printf '%s\n' "$*" >> "$OGM_TEST_CALLS.cards"
   [[ -n ${OGM_TEST_CARDS_FAIL:-} ]] && { printf 'fail: Dusk Helm logo: disappeared 1.2 s after it showed (loading)\n'; exit 1; }
@@ -47,6 +53,14 @@ fi
 printf '%s\n' "$*" >> "$OGM_TEST_CALLS"
 game=$3 out=$6
 [[ $game == "${OGM_TEST_SILENT:-}" ]] && exit 3
+if [[ $game == "${OGM_TEST_STARVED:-}" ]]; then
+  printf '{"verdict": "inconclusive-host", "failures": ["phone: inconclusive: renderer starved (software compositing)"]}\n' > "$out/play-check.json"
+  exit 75
+fi
+if [[ $game == "${OGM_TEST_HOST:-}" ]]; then
+  printf '{"failures": ["phone: qa play-check: check/host problem: scoped build access unavailable after 4 tries"]}\n' > "$out/play-check.json"
+  exit 75
+fi
 # A flaky game fails its first play only, as a loaded host can.
 flake=$OGM_TEST_CALLS.flaked
 if [[ $game == "${OGM_TEST_FLAKY:-}" && ! -e $flake ]]; then
@@ -133,6 +147,105 @@ set -e
 assert_eq 1 "$rc" 'a play with no report fails'
 assert_grep 'ok build_new: check/host problem: gm qa play-check exited 3 without a report' "$scratch/out"
 
+# Scoped access down after the play check's own retries is the host, never the game (#1777): exit 75, no second play
+# and no attention line; the review hook plays it again later.
+: > "$scratch/calls"
+: > "$attention"
+set +e
+OGM_TEST_HOST=g_ok "$check" --db "$db" --repo "$stack" --game ok --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 75 "$rc" 'a host problem exits 75'
+assert_eq 1 "$(wc -l < "$scratch/calls")" 'a host problem is not played twice at once'
+assert_grep 'ok build_new: phone: qa play-check: check/host problem: scoped build access unavailable after 4 tries; not a game failure' "$scratch/out"
+assert_grep 'exit=75 qa-game-play' "$scratch/out"
+[[ ! -s $attention ]] || fail 'a host problem woke the Executor as a game failure'
+
+# A play the host could not run (#2150) is played again when the load allows, never counts as a pass or a failure,
+# and repeated inconclusive plays of one build raise exactly one attention line for it.
+export OGM_QA_ROOT=$scratch/qa-state
+: > "$scratch/calls"
+: > "$attention"
+set +e
+OGM_TEST_STARVED=g_ok OGM_QA_LOAD_MAX=1000 "$check" --db "$db" --repo "$stack" --game ok --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 75 "$rc" 'an inconclusive play is a host problem, not a pass or a game failure'
+assert_eq 2 "$(wc -l < "$scratch/calls")" 'an inconclusive play is played again when the load allows'
+assert_grep 'ok build_new: inconclusive-host (phone: inconclusive: renderer starved (software compositing)), playing again' "$scratch/out"
+assert_grep 'ok build_new: inconclusive-host: phone: inconclusive: renderer starved' "$scratch/out"
+assert_eq 1 "$(wc -l < "$attention")" 'two inconclusive plays of one build raise one attention line'
+assert_grep 'qa-game-play inconclusive-host ok build_new: 2 plays the host could not run, not a game failure' "$attention"
+if grep -q 'qa-game-play failed' "$attention"; then fail 'an inconclusive play was reported as a game failure'; fi
+: > "$scratch/calls"
+set +e
+OGM_TEST_STARVED=g_ok OGM_QA_LOAD_MAX=0 OGM_QA_LOAD_WAIT_SEC=0 "$check" --db "$db" --repo "$stack" --game ok --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 75 "$rc" 'a later inconclusive play is still a host problem'
+assert_eq 1 "$(wc -l < "$scratch/calls")" 'a loaded host is not played again at once'
+assert_grep 'ok build_new: inconclusive-host and the host load stayed high; not played again now' "$scratch/out"
+assert_eq 1 "$(wc -l < "$attention")" 'more inconclusive plays of the same build add no attention line'
+unset OGM_QA_ROOT
+: > "$attention"
+
+# A check that starts while the stack restarts waits for the API's /healthz (#1777): it plays once /healthz answers,
+# and a /healthz that never answers is a host problem that plays nothing.
+mkdir -p "$scratch/www"
+port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+cp "$scratch/env/api.env" "$scratch/api.env.saved"
+printf 'OGM_API_PORT=%s\n' "$port" >> "$scratch/env/api.env"
+: > "$scratch/calls"
+set +e
+OGM_QA_HEALTH_WAIT_SEC=0 "$check" --db "$db" --repo "$stack" --game ok --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 75 "$rc" 'an API that never answers /healthz is a host problem'
+assert_grep 'api: /healthz did not answer within 0 s: check/host problem, not a game failure' "$scratch/out"
+[[ ! -s $scratch/calls ]] || fail 'a game was played while the API was down'
+[[ ! -s $attention ]] || fail 'a down API woke the Executor as a game failure'
+touch "$scratch/www/healthz"
+(sleep 2 && exec python3 -m http.server --bind 127.0.0.1 --directory "$scratch/www" "$port") > /dev/null 2>&1 &
+server=$!
+OGM_QA_HEALTH_WAIT_SEC=60 "$check" --db "$db" --repo "$stack" --game ok > "$scratch/out"
+kill "$server" 2> /dev/null || :
+assert_grep 'ok build_new: ok' "$scratch/out"
+assert_grep 'exit=0 qa-game-play' "$scratch/out"
+mv "$scratch/api.env.saved" "$scratch/env/api.env"
+
+# The frame check's scoped access backs off 2 s, 5 s, 15 s like `gm qa play-check`, then reports a host problem; a
+# refusal (bad token) fails at once and is no host problem.
+python3 - "$check" << 'PY2' || fail 'scoped access does not retry with backoff before a host problem'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader('qa_game_play', sys.argv[1])
+module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(module)
+waits, calls = [], []
+module.time.sleep = waits.append
+def refused(*args, **kwargs):
+    calls.append(1)
+    raise OSError('connection refused')
+module.urllib.request.urlopen = refused
+try:
+    module.scoped_url({'OGM_API_PORT': '1', 'OGM_INTERNAL_TOKEN': 't'}, 'https://games.example', 'g', 'b')
+    sys.exit('no error')
+except module.HostProblem as error:
+    assert 'check/host problem' in str(error), error
+assert waits == [2, 5, 15] and len(calls) == 4, (waits, calls)
+waits.clear()
+def unauthorized(*args, **kwargs):
+    raise module.urllib.error.HTTPError('http://x', 401, 'Unauthorized', {}, None)
+module.urllib.request.urlopen = unauthorized
+try:
+    module.scoped_url({'OGM_API_PORT': '1', 'OGM_INTERNAL_TOKEN': 't'}, 'https://games.example', 'g', 'b')
+    sys.exit('no error')
+except module.HostProblem:
+    sys.exit('a refusal was called a host problem')
+except RuntimeError as error:
+    assert 'refused: HTTP 401' in str(error), error
+assert waits == [], waits
+PY2
+
 # Bad usage.
 set +e
 "$check" --db "$db" --game > /dev/null 2>&1
@@ -182,10 +295,37 @@ assert_grep 'qa-frame-check failed: frames bad build_bad: fail https://bare.exam
 # Every game card's thumbnail and logo must show and stay on the app origin's list (#1312), on web deploys too; a
 # card that blanks fails and wakes the Executor after one more check.
 : > "$scratch/calls.cards"
+: > "$scratch/calls.resume"
 "$check" --db "$db" --repo "$stack" --game ok > "$scratch/out"
 cards="qa cards-check --app https://app.example --out $stack/assets-local/review/app/cards-check"
 assert_eq "$cards" "$(cat "$scratch/calls.cards")" 'the cards are checked once on the app origin'
 assert_grep 'cards: ok' "$scratch/out"
+[[ ! -s $scratch/calls.resume ]] || fail 'a targeted publish must not run the long resume check'
+: > "$attention"
+set +e
+OGM_TEST_RESUME_FAIL=1 "$check" --db "$db" --repo "$stack" --frames-only --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'a slow resume fails'
+assert_grep "qa resume-check --app https://app.example --out $stack/assets-local/review/app/resume-check" "$scratch/calls.resume"
+assert_grep 'qa-resume-check failed: resume: fail: selected game did not return' "$attention"
+: > "$attention"
+set +e
+OGM_TEST_RESUME_HOST=1 "$check" --db "$db" --repo "$stack" --frames-only --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 75 "$rc" 'a starved frame control is a host problem'
+assert_grep 'inconclusive: host frame starvation (control 19 fps)' "$scratch/out"
+assert_grep 'qa-resume-check incomplete: check/host problem' "$attention"
+if grep -q 'qa-resume-check failed:' "$attention"; then fail 'host starvation was reported as a product failure'; fi
+: > "$attention"
+set +e
+OGM_TEST_RESUME_HOST=1 OGM_TEST_CARDS_FAIL=1 "$check" --db "$db" --repo "$stack" --frames-only --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'a real card failure takes precedence over resume host starvation'
+assert_grep 'qa-resume-check incomplete: check/host problem' "$attention"
+assert_grep 'qa-cards-check failed:' "$attention"
 : > "$scratch/calls.cards"
 : > "$attention"
 set +e

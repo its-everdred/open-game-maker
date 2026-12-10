@@ -13,7 +13,17 @@ export * from './notifications.js';
 export * from './room.js';
 export * from './net.js';
 export * from './net-events.js';
-export { BoundaryVerdict, CommitOp, CommitResult, GAMES_ROOT, PACKAGES_ROOT, gameFolder } from './commit.js';
+export {
+  BoundaryVerdict,
+  CommitOp,
+  CommitResult,
+  GAMES_ROOT,
+  PACKAGES_ROOT,
+  ROOT_GAME_PATH,
+  gameFolder,
+  gameSourcePath,
+  gameSourcePrefix,
+} from './commit.js';
 export * from './bridge.js';
 export * from './game.js';
 export * from './input.js';
@@ -53,3 +63,4 @@ export * from './scene.js';
 export * from './game-headers.js';
 export * from './editor-library.js';
 export * from './assets-allowlist.js';
+export * from './published-play-link.js';

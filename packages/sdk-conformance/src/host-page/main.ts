@@ -38,6 +38,10 @@ const frame = createGameFrame({
     if (!manifest) failure = `${error.code}: ${error.message}`;
   },
 });
+let back = false;
+frame.on('host.back', ({ enabled }) => {
+  back = enabled;
+});
 frame.on('design.applied', ({ rev, result }) => applied.push({ rev, result }));
 frame.on('editor.picked', ({ targets }) => picked.push(targets));
 frame.on('editor.placement', (placement) => placements.push(placement));
@@ -55,6 +59,9 @@ const api: ConfApi = {
     return failure;
   },
   errors,
+  get back() {
+    return back;
+  },
   saves,
   applied,
   placements,

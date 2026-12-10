@@ -66,6 +66,20 @@ describe('command rename migration', () => {
       '20261129110626_review_rereview.sql',
       '20261129193832_game_health_events.sql',
       '20261130071318_damp_wildside.sql',
+      '20261201112231_report_delivery.sql',
+      '20261201190859_remove_ai_asset_preference.sql',
+      '20261202054415_report_approval.sql',
+      '20261202054416_draft_budget.sql',
+      '20261202224900_job_failure_reasons.sql',
+      '20261202234455_display_names.sql',
+      '20261203182410_illegal_unicorn.sql',
+      '20261203194051_complete_moira_mactaggert.sql',
+      '20261203205811_parallel_the_phantom.sql',
+      '20261204123143_report_captures.sql',
+      '20261209221921_energy_reminders.sql',
+      '20261210013602_budget_settings.sql',
+      '20261210013621_budget_per_account.sql',
+      '20261210014724_play_room_invitations.sql',
     ]);
 
     expect(sqlite.prepare('SELECT decision_id, version, status FROM commands').all()).toEqual([

@@ -105,6 +105,9 @@
       "type": "string",
       "pattern": "^media\\/[a-zA-Z0-9_-]+\\.(png|webp|svg)$"
     },
+    "logoInArt": {
+      "type": "boolean"
+    },
     "menus": {
       "type": "object",
       "properties": {
@@ -134,15 +137,14 @@
       "properties": {
         "portrait": {
           "type": "string",
-          "pattern": "^media\\/[a-zA-Z0-9_-]+\\.png$"
+          "pattern": "^media\\/[a-zA-Z0-9_-]+\\.(png|webp|avif)$"
         },
         "landscape": {
           "type": "string",
-          "pattern": "^media\\/[a-zA-Z0-9_-]+\\.png$"
+          "pattern": "^media\\/[a-zA-Z0-9_-]+\\.(png|webp|avif)$"
         }
       },
       "required": [
-        "portrait",
         "landscape"
       ],
       "additionalProperties": {}
@@ -155,6 +157,10 @@
       "type": "string",
       "format": "uri",
       "pattern": "^https?:\\/\\/[^/?#@]+$"
+    },
+    "deterministic": {
+      "type": "boolean",
+      "const": true
     },
     "inputs": {
       "type": "object",
@@ -202,6 +208,65 @@
                 "maxLength": 32
               },
               "secondStick": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "stickMode": {
+                "type": "string",
+                "enum": [
+                  "floating",
+                  "fixed"
+                ]
+              },
+              "stickZone": {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "number",
+                    "minimum": 0.2,
+                    "maximum": 0.5
+                  },
+                  "height": {
+                    "type": "number",
+                    "minimum": 0.2,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false
+              },
+              "secondStickMode": {
+                "type": "string",
+                "enum": [
+                  "floating",
+                  "fixed"
+                ]
+              },
+              "secondStickZone": {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "number",
+                    "minimum": 0.2,
+                    "maximum": 0.5
+                  },
+                  "height": {
+                    "type": "number",
+                    "minimum": 0.2,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false
+              },
+              "secondStickTap": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 32
@@ -255,6 +320,13 @@
                       "enum": [
                         "tap",
                         "hold"
+                      ]
+                    },
+                    "side": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "right"
                       ]
                     }
                   },
@@ -733,6 +805,32 @@
         "required": [
           "id",
           "label",
+          "tap"
+        ],
+        "additionalProperties": {}
+      }
+    },
+    "screens": {
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "tap": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "root": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
           "tap"
         ],
         "additionalProperties": {}

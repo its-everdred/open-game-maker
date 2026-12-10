@@ -13,9 +13,33 @@ import { GitHubRateLimitError, ProvisioningOutcomeUnknownError } from './repo-pr
 import { readQaState } from '../qa/state.js';
 import { installStarterBuild } from './starter-build.js';
 import type { Actor } from '@ogm/policy';
-import { playerCatalogue } from './player-catalogue.js';
+import { sessionDisplayName } from '../auth/principal.js';
+import { gameAccesses } from './access-batch.js';
 
 export type GameRow = typeof schema.games.$inferSelect;
+
+export function gameCreatorName(db: Db, game: GameRow): string {
+  if (game.creatorName) return game.creatorName;
+  const owner = db
+    .select({ name: schema.user.name, email: schema.user.email })
+    .from(schema.user)
+    .where(eq(schema.user.id, game.ownerId))
+    .get();
+  return owner ? sessionDisplayName(owner.name, owner.email) : 'Player';
+}
+
+export function gameCreatorNames(db: Db, games: GameRow[]): Map<string, string> {
+  const ownerIds = [...new Set(games.filter((game) => !game.creatorName).map((game) => game.ownerId))];
+  const owners = ownerIds.length
+    ? db
+        .select({ id: schema.user.id, name: schema.user.name, email: schema.user.email })
+        .from(schema.user)
+        .where(inArray(schema.user.id, ownerIds))
+        .all()
+    : [];
+  const names = new Map(owners.map((owner) => [owner.id, sessionDisplayName(owner.name, owner.email)]));
+  return new Map(games.map((game) => [game.id, game.creatorName || names.get(game.ownerId) || 'Player']));
+}
 
 export class GameProvisioningOutcomeUnknown extends HttpError {
   constructor(gameId: string) {
@@ -39,7 +63,6 @@ export function gameResponse(game: GameRow) {
         : null,
     createdAt: game.createdAt,
     delistedAt: game.delistedAt,
-    allowAiGeneratedAssets: game.allowAiGeneratedAssets,
     demo: game.demo,
     creationStatus: isGameProvisioning(game.id) ? 'creating' : game.repoUrl === null ? 'failed' : 'ready',
   };
@@ -58,87 +81,64 @@ export function gameSlugFor(db: Db, gameId: string): string | null {
   return row?.slug ?? null;
 }
 
-export function findGameForFamily(db: Db, id: string, familyId: string): GameRow {
-  const game = db
-    .select()
-    .from(schema.games)
-    .where(and(eq(schema.games.id, id), eq(schema.games.familyId, familyId)))
-    .get();
-  if (!game) {
-    const visible = db
-      .select({ releaseState: schema.games.releaseState, delistedAt: schema.games.delistedAt })
-      .from(schema.games)
-      .where(eq(schema.games.id, id))
-      .get();
-    if (visible?.releaseState === 'coming_soon' && visible.delistedAt === null) throw new HttpError(403, 'coming_soon');
-    throw new HttpError(404, 'game_not_found');
-  }
-  return game;
-}
+const isAdmin = (actor: Actor) => actor.platformRole === 'admin' || actor.platformRole === 'maintainer';
 
-export function requireGameFamilyVisibility(game: GameRow, familyId: string): void {
-  if (game.familyId !== familyId && game.delistedAt !== null) throw new HttpError(404, 'game_not_found');
-}
-
-export function findGameForPlay(db: Db, id: string, actor: Actor): GameRow {
+// The game as the caller may reach it: every account reaches a listed game; a private one needs ownership, admin or
+// per-game access; a delisted one only its owner and admin. There is no family scope (core#2270). A game the caller
+// cannot reach answers 404; a listed coming soon card is reachable and play stays gated by policy.
+export function findVisibleGame(db: Db, id: string, actor: Actor): GameRow {
   const game = findGame(db, id);
   if (actor.platformRole === 'qa' && game.delistedAt === null) return game;
-  if (game.ownerId !== actor.userId && getGameAccess(db, id, actor.userId) === 'hide')
-    throw new HttpError(403, 'game_hidden');
-  /* A delisted game stays reachable to its own family, as before, and to no one outside it. */
-  if (game.familyId === actor.familyId) return game;
+  if (game.ownerId === actor.userId || isAdmin(actor)) return game;
+  const access = getGameAccess(db, id, actor.userId);
+  if (access === 'hide') throw new HttpError(403, 'game_hidden');
   if (game.delistedAt !== null) throw new HttpError(404, 'game_not_found');
-  if (
-    hasGameAccess(db, id, actor.userId, actor.capability) ||
-    (actor.capability === 'creator' && ['play', 'edit'].includes(getGameAccess(db, id, actor.userId) ?? '')) ||
-    (game.releaseState === 'coming_soon' && (actor.platformRole === 'admin' || actor.platformRole === 'maintainer'))
-  )
+  if (game.visibility === 'listed' || access === 'play' || access === 'edit' || hasGameGrant(db, id, actor.userId))
     return game;
-  if (game.releaseState === 'coming_soon' && game.delistedAt === null) throw new HttpError(403, 'coming_soon');
   throw new HttpError(404, 'game_not_found');
 }
 
-export function listGames(db: Db, familyId: string, userId: string): GameRow[] {
-  const explicit = db
-    .select({ gameId: schema.gameAccess.gameId, access: schema.gameAccess.access })
-    .from(schema.gameAccess)
-    .innerJoin(schema.user, sql`lower(${schema.user.email}) = ${schema.gameAccess.email}`)
-    .where(eq(schema.user.id, userId))
-    .all();
-  const access = new Map(explicit.map((row) => [row.gameId, row.access]));
-  const visibleIds = explicit.filter((row) => row.access !== 'hide').map((row) => row.gameId);
+export function requireGameVisibility(game: GameRow, actor: Actor): void {
+  if (game.delistedAt !== null && game.ownerId !== actor.userId && !isAdmin(actor))
+    throw new HttpError(404, 'game_not_found');
+}
+
+// The games list for any account: every listed game (coming soon cards included), the caller's own games and games they
+// were given access to; an admin sees every game. Delisted games and games hidden from the caller are left out.
+export function listGames(db: Db, actor: Actor): GameRow[] {
+  const access = gameAccesses(db, actor.userId);
+  const visibleIds = [...access].filter(([, value]) => value !== 'hide').map(([id]) => id);
   return db
     .select()
     .from(schema.games)
     .where(
       and(
         isNull(schema.games.delistedAt),
-        or(
-          inArray(schema.games.id, visibleIds),
-          eq(schema.games.releaseState, 'coming_soon'),
-          inArray(
-            schema.games.id,
-            db
-              .select({ id: schema.gameEarlyAccess.gameId })
-              .from(schema.gameEarlyAccess)
-              .where(eq(schema.gameEarlyAccess.userId, userId)),
-          ),
-          inArray(
-            schema.games.id,
-            db
-              .select({ id: schema.gameGrants.gameId })
-              .from(schema.gameGrants)
-              .where(eq(schema.gameGrants.userId, userId)),
-          ),
-          and(
-            eq(schema.games.familyId, familyId),
-            or(eq(schema.games.visibility, 'listed'), eq(schema.games.ownerId, userId)),
-          ),
-        ),
+        isAdmin(actor)
+          ? undefined
+          : or(
+              eq(schema.games.visibility, 'listed'),
+              eq(schema.games.ownerId, actor.userId),
+              inArray(schema.games.id, visibleIds),
+              inArray(
+                schema.games.id,
+                db
+                  .select({ id: schema.gameEarlyAccess.gameId })
+                  .from(schema.gameEarlyAccess)
+                  .where(eq(schema.gameEarlyAccess.userId, actor.userId)),
+              ),
+              inArray(
+                schema.games.id,
+                db
+                  .select({ id: schema.gameGrants.gameId })
+                  .from(schema.gameGrants)
+                  .where(eq(schema.gameGrants.userId, actor.userId)),
+              ),
+            ),
       ),
     )
     .all()
-    .filter((game) => game.ownerId === userId || access.get(game.id) !== 'hide');
+    .filter((game) => game.ownerId === actor.userId || isAdmin(actor) || access.get(game.id) !== 'hide');
 }
 
 export function hasGameGrant(db: Db, gameId: string, userId: string): boolean {
@@ -160,25 +160,6 @@ export function hasGameGrant(db: Db, gameId: string, userId: string): boolean {
   );
 }
 
-export function hasGameAccess(db: Db, gameId: string, userId: string, capability: Actor['capability']): boolean {
-  return capability === 'player' ? playerCatalogue(db).includes(gameId) : hasGameGrant(db, gameId, userId);
-}
-
-export function listPlayerGames(db: Db, userId: string): GameRow[] {
-  const ids = playerCatalogue(db);
-  return db
-    .select()
-    .from(schema.games)
-    .where(
-      and(
-        or(inArray(schema.games.id, ids), eq(schema.games.releaseState, 'coming_soon')),
-        isNull(schema.games.delistedAt),
-      ),
-    )
-    .all()
-    .filter((game) => game.ownerId === userId || getGameAccess(db, game.id, userId) !== 'hide');
-}
-
 export function getGameAccess(db: Db, gameId: string, userId: string): 'hide' | 'play' | 'edit' | undefined {
   return db
     .select({ access: schema.gameAccess.access })
@@ -195,7 +176,6 @@ export function createGameRow(
     ownerId: string;
     title: string;
     repoVisibility: 'public' | 'private';
-    allowAiGeneratedAssets?: boolean;
     repository?: { owner: string; name: string };
   },
 ): GameRow {
@@ -214,7 +194,6 @@ export function createGameRow(
     githubRepo: input.repository?.name,
     visibility: 'private',
     repoVisibility: input.repoVisibility,
-    allowAiGeneratedAssets: input.allowAiGeneratedAssets ?? true,
     createdAt: new Date().toISOString(),
   };
   db.transaction((tx) => {

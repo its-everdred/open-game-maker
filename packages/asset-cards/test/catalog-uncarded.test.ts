@@ -14,6 +14,7 @@ it('indexes uncarded pack files using the manifest rights without following syml
     const extracted = join(pack, 'v1', 'extracted');
     mkdirSync(extracted, { recursive: true });
     writeFileSync(join(extracted, 'castle theme.ogg'), 'audio');
+    writeFileSync(join(extracted, 'second theme.ogg'), 'audio');
     writeFileSync(join(extracted, 'license.txt'), 'not an asset');
     symlinkSync(join(extracted, 'castle theme.ogg'), join(extracted, 'alias.ogg'));
     writeFileSync(
@@ -43,14 +44,17 @@ it('indexes uncarded pack files using the manifest rights without following syml
     );
     const index = await loadCatalog(root);
     const page = searchCatalogPage(index, { kind: 'music', use: 'in-game' }, 10);
-    expect(page.assets).toHaveLength(1);
-    expect(page.assets[0]).toMatchObject({
+    expect(page.assets).toHaveLength(2);
+    const castle = page.assets.find((asset) => asset.title === 'castle theme')!;
+    expect(castle).toMatchObject({
       title: 'castle theme',
       rights: { uses: ['in-game', 'style-reference'], attribution: 'Composer' },
     });
-    expect(index.packs[0]!.counts.music).toBe(1);
+    expect(page.assets[0]!.pack).toBe(page.assets[1]!.pack);
+    expect(page.assets[1]!.pack.storeUrl).toBe('https://example.test/sample-music');
+    expect(index.packs[0]!.counts.music).toBe(2);
     expect(index.packs[0]!.storeUrl).toBe('https://example.test/sample-music');
-    expect(index.recovered.get(page.assets[0]!.id)?.sourcePath).toContain('castle theme.ogg');
+    expect(index.recovered.get(castle.id)?.sourcePath).toContain('castle theme.ogg');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

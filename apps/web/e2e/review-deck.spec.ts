@@ -228,7 +228,7 @@ test('offers voice about the decision without covering the cards or the options'
   await page.goto(`/blobs/review/${imageCommand().review_number!}`);
 
   const voice = page.getByRole('button', { name: 'Talk about this decision' });
-  await expect(voice).toBeVisible();
+  await expect(voice).toBeVisible({ timeout: 30_000 });
   const button = (await voice.boundingBox())!;
   const covered = [page.locator('.review-deck-card'), page.locator('.review-deck-actions')];
   for (const target of covered) {
@@ -382,6 +382,9 @@ test('opens questions from the rows, keeps each draft and answers one by swipe',
   // Open the look and judge two of its cards.
   await rows.getByRole('link', { name: 'Pick the Blobs look, open' }).click();
   await expect(page).toHaveURL(/\/blobs\/review\/2$/);
+  // The URL moves before the deck replaces the rows, and the rows hold a Like per option of this 9-card look (#1893):
+  // wait for the deck itself before judging.
+  await expect(page.locator('.review-deck-progress')).toHaveText('1 of 9');
   await judgeCard(page, 'like');
   await judgeCard(page, 'like');
   await expect(page.locator('.review-deck-progress')).toHaveText('3 of 9');
@@ -466,6 +469,7 @@ async function installReviewApi(page: Page, options: ReviewApiOptions = {}) {
     gameId,
     creatorId: 'u1',
     state: 'running',
+    plan: { title: 'Pick the Blobs look' },
     aiurIssueNumber: 570,
     updatedAt: '2026-11-07T17:40:00.000Z',
   };

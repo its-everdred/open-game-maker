@@ -1,0 +1,65 @@
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { expect, it } from 'vitest';
+
+import { createApp } from '../src/app/app.js';
+import { catalogRoutes, prefix } from '../src/catalog/routes.js';
+import { asUser, installUsers, makeDeps } from './helpers.js';
+
+/*
+ * #2157: the catalogue's filters are multi-select ("Characters + Roads shows both"), so a repeated parameter must
+ * mean "any of these", and one bad value must still be refused rather than silently widening the result.
+ */
+it('reads repeated kind, pack and style parameters as any-of filters', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-multi-'));
+  try {
+    cpSync(fileURLToPath(new URL('../../../packages/asset-cards/test/fixtures/library', import.meta.url)), root, {
+      recursive: true,
+    });
+    writeFileSync(
+      join(root, 'catalog.json'),
+      JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon', title: 'Mini Dungeon', vendor: 'Kenney' }] }),
+    );
+    const deps = makeDeps();
+    installUsers(deps, [
+      {
+        kind: 'user',
+        userId: 'u_multi',
+        email: 'multi@example.test',
+        displayName: 'Multi',
+        familyId: null,
+        platformRole: 'none',
+        capability: 'creator',
+      },
+    ]);
+    const app = createApp(deps);
+    app.route(prefix, catalogRoutes({ assetsRoot: root }));
+    const ids = async (query: string) => {
+      const response = await app.request(`/api/catalog/assets?use=all&limit=100&${query}`, {
+        headers: asUser('u_multi'),
+      });
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as { assets: { id: string }[]; facets: Record<string, unknown> };
+      return { ids: body.assets.map((asset) => asset.id).sort(), facets: body.facets };
+    };
+    const models = await ids('kind=model');
+    expect(models.ids.length).toBeGreaterThan(0);
+    expect(models.facets).toHaveProperty('type');
+    expect((await ids('pack=missing&pack=kenney-mini-dungeon&kind=model')).ids).toEqual(models.ids);
+    expect((await ids('kind=model&style=missing')).ids).toEqual([]);
+    const bad = await app.request('/api/catalog/assets?kind=model&kind=nope', { headers: asUser('u_multi') });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toEqual({ error: 'invalid_kind' });
+    // #1549: the Tabletop assets filter narrows to curated packs; the fixture pack has no use tag.
+    expect(models.facets).toHaveProperty('tag');
+    expect((await ids('kind=model&tag=use:tabletop')).ids).toEqual([]);
+    const badTag = await app.request('/api/catalog/assets?tag=use:nope', { headers: asUser('u_multi') });
+    expect(badTag.status).toBe(400);
+    expect(await badTag.json()).toEqual({ error: 'invalid_tag' });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 120_000);

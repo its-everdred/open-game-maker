@@ -13,7 +13,7 @@ import { authorize, type Actor } from '@ogm/policy';
 import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 
 import { requireAuthorization } from '../accounts/families.js';
-import { allowanceRemaining, familyDayTotal, platformRemaining } from '../budget/allowance.js';
+import { allowanceRemaining, platformDayTotal, platformRemaining } from '../budget/allowance.js';
 import { reserve } from '../budget/ledger.js';
 import { weeklyJobs } from '../budget/weekly-jobs.js';
 import { dayKey, nextReset } from '../budget/reset.js';
@@ -25,7 +25,7 @@ import {
 } from '../budget/settings.js';
 import { HttpError } from '../app/errors.js';
 import { insertChatRow } from '../build-chat/store.js';
-import { getGameAccess, requireGameFamilyVisibility } from '../games/games.js';
+import { getGameAccess, requireGameVisibility } from '../games/games.js';
 import { energySource } from '../energy/source.js';
 import { energyBlock } from '../energy/view.js';
 import type { AppEvents } from '../app/events.js';
@@ -48,8 +48,11 @@ export type AdmissionDeps = {
   defaults: BudgetDefaults;
   now?: () => Date;
   qaEnergyProbe?: boolean;
+  // The HTTP job route admits typed editor messages; voice admission stores its own transcript.
+  recordTypedOpening?: boolean;
   newGameDailyLimit?: number;
   plannerChild?: { parentJobId: string; limit: number };
+  bindReportCaptures?: (jobId: string, created: boolean, samePlan: boolean) => void;
 };
 
 const SIZE_BY_COMPLEXITY: Record<number, SizeClass> = { 1: 'small', 2: 'medium', 3: 'large', 4: 'huge', 5: 'huge' };
@@ -104,7 +107,7 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
   const now = (deps.now ?? (() => new Date()))();
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, request.gameId)).get();
   if (!game) throw new HttpError(404, 'game_not_found');
-  requireGameFamilyVisibility(game, actor.familyId);
+  requireGameVisibility(game, actor);
   const ownJob = authorize(actor, 'job.create', { gameId: game.id, familyId: game.familyId, ownerId: game.ownerId });
   if (!ownJob.ok) {
     if (request.kind !== 'feature' && request.kind !== 'repair') requireAuthorization(ownJob);
@@ -157,12 +160,27 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
             plannerContent(JSON.parse(existing.plan)) !== plannerContent(request.plan))
         )
           throw new HttpError(409, 'planner_child_conflict');
-        if (existing)
+        if (existing) {
+          if (
+            existing.gameId !== request.gameId ||
+            existing.branchId !== request.branchId ||
+            existing.kind !== request.kind
+          )
+            throw new HttpError(409, 'idempotency_key_conflict');
+          const previous = JSON.parse(existing.plan) as CreateJobRequest['plan'];
+          const typedVoiceEdit = deps.recordTypedOpening && request.idempotencyKey.startsWith('voice-edit:');
+          const sameOpening =
+            previous.scope?.included?.length === 1 &&
+            request.plan.scope.included.length === 1 &&
+            previous.scope.included[0] === request.plan.scope.included[0];
+          const samePlan = previous.summary === request.plan.summary && (!typedVoiceEdit || sameOpening);
+          deps.bindReportCaptures?.(existing.id, false, samePlan);
           return {
             created: false,
             response: acceptedFor(deps.db, existing, now),
-            samePlan: JSON.parse(existing.plan).summary === request.plan.summary,
+            samePlan,
           };
+        }
       }
 
       if (deps.plannerChild) {
@@ -191,7 +209,7 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
         }
       }
 
-      const settings = getBudgetSettings(deps.db, game.familyId, deps.defaults);
+      const settings = getBudgetSettings(deps.db, deps.defaults);
       const reservation = reservationFor(deps.db, request.kind, request.complexity);
       const resetAt = nextReset(now, settings.resetZone);
       const resetsAt = resetAt.toISOString();
@@ -214,13 +232,12 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
       }
       const allowance = allowanceRemaining({
         db: deps.db,
-        familyId: game.familyId,
         userId: actor.userId,
         now: targetAt,
         defaults: deps.defaults,
       });
       if (
-        (deps.defaults.defaultAllowanceConfigured || hasExplicitAllowance(deps.db, game.familyId, actor.userId)) &&
+        (deps.defaults.defaultAllowanceConfigured || hasExplicitAllowance(deps.db, actor.userId)) &&
         reservation.amountMicroUsd > allowance.remainingMicroUsd
       ) {
         refusal(
@@ -230,11 +247,10 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
           request.start === 'at_reset' ? ['trim', 'split'] : undefined,
         );
       }
-      const platformLeft = platformRemaining(deps.db, game.familyId, targetAt, deps.defaults);
+      const platformLeft = platformRemaining(deps.db, targetAt, deps.defaults);
       if (
-        (deps.defaults.defaultAllowanceConfigured || hasExplicitPlatformCap(deps.db, game.familyId)) &&
-        familyDayTotal(deps.db, game.familyId, targetAt, deps.defaults) + reservation.amountMicroUsd >
-          settings.platformCapMicroUsd
+        (deps.defaults.defaultAllowanceConfigured || hasExplicitPlatformCap(deps.db)) &&
+        platformDayTotal(deps.db, targetAt, deps.defaults) + reservation.amountMicroUsd > settings.platformCapMicroUsd
       ) {
         refusal('platform_cap_reached', platformLeft, resetsAt);
       }
@@ -261,23 +277,15 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
       const held = deps.db
         .select({ id: schema.jobs.id })
         .from(schema.jobs)
-        .where(
-          and(
-            eq(schema.jobs.familyId, game.familyId),
-            eq(schema.jobs.slot, slot),
-            inArray(schema.jobs.state, SLOT_STATES),
-            isNull(schema.jobs.releasedAt),
-          ),
-        )
+        .where(and(eq(schema.jobs.slot, slot), inArray(schema.jobs.state, SLOT_STATES), isNull(schema.jobs.releasedAt)))
         .all().length;
-      // A just-freed slot belongs to the creator's older ready request in this same family and slot.
+      // A just-freed slot belongs to the creator's older ready request in this same slot.
       const earlierReady = deps.db
         .select({ id: schema.jobs.id })
         .from(schema.jobs)
         .where(
           and(
             eq(schema.jobs.creatorId, actor.userId),
-            eq(schema.jobs.familyId, game.familyId),
             eq(schema.jobs.slot, slot),
             eq(schema.jobs.state, 'queued'),
             or(eq(schema.jobs.start, 'now'), lte(schema.jobs.startAt, now.toISOString())),
@@ -319,13 +327,21 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
       // The typed edit chat's first message becomes the job (its plan and its ticket body), so it is also the
       // conversation's first message: stored with the job, already delivered by the ticket (#1270). A voice edit's
       // opening turn is stored in full by the voice transcript, so it gets no row here.
-      if (request.idempotencyKey?.startsWith('edit:')) {
+      if (
+        request.idempotencyKey?.startsWith('edit:') ||
+        (deps.recordTypedOpening && request.idempotencyKey?.startsWith('voice-edit:'))
+      ) {
+        const included = request.plan.scope.included;
+        const original =
+          included.length === 1 && included[0]?.slice(0, 4000) === request.plan.summary
+            ? included[0]
+            : request.plan.summary;
         insertChatRow(deps.sqlite, {
           jobId: id,
           at,
           actor: 'creator',
           kind: 'text',
-          text: request.plan.summary,
+          text: original,
           mirrorState: 'sent',
         });
       }
@@ -336,6 +352,7 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
         zone: settings.resetZone,
         forDay: dayKey(targetAt, settings.resetZone),
       });
+      deps.bindReportCaptures?.(id, true, true);
       return {
         created: true,
         response: acceptedFor(deps.db, deps.db.select().from(schema.jobs).where(eq(schema.jobs.id, id)).get()!, now),

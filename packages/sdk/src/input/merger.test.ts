@@ -34,6 +34,44 @@ function setup() {
 }
 
 describe('InputMerger', () => {
+  it('clears a held key when local input is reset even if its keyup was missed', () => {
+    const { canvas, merger } = setup();
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+    expect(merger.sample(1)[0]!.actions).toEqual({ move: { x: 0, y: 1 } });
+    merger.resetLocalInput();
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD' }));
+    expect(merger.sample(2)[0]!.actions).toEqual({ move: { x: 1, y: 0 } });
+  });
+
+  it('gates local input without clearing another player', () => {
+    const { canvas, host, merger } = setup();
+    host({ playerIndex: 1, tick: 0, source: 'gamepad', actions: { jump: true } });
+    merger.setLocalInputHeld(true);
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+    host({ playerIndex: 0, tick: 0, source: 'touch', actions: { move: { x: 1, y: 0 } } });
+    expect(merger.sample(1)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ playerIndex: 0, actions: {} }),
+        expect.objectContaining({ playerIndex: 1, actions: { jump: true } }),
+      ]),
+    );
+    merger.setLocalInputHeld(false);
+    expect(merger.sample(2)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ playerIndex: 0, actions: {} }),
+        expect.objectContaining({ playerIndex: 1, actions: { jump: true } }),
+      ]),
+    );
+  });
+
+  it('preserves network input at the local index during the hold', () => {
+    const { host, merger } = setup();
+    host({ playerIndex: 0, tick: 0, source: 'network', actions: { jump: true } });
+    merger.setLocalInputHeld(true);
+    expect(merger.sample(1)[0]!.actions).toEqual({ jump: true });
+    merger.setLocalInputHeld(false);
+    expect(merger.sample(2)[0]!.actions).toEqual({ jump: true });
+  });
   it('replaces keyboard bindings and clears keys held under the previous mapping', () => {
     const { canvas, merger } = setup();
     canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));

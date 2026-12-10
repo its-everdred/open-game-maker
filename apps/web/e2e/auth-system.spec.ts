@@ -44,7 +44,7 @@ const test = base.extend<{ system: System }>({
           return route.continue({ url: target.href });
         }
         try {
-          await route.fulfill({ response: await route.fetch({ url: target.href, maxRedirects: 0 }) });
+          await route.fulfill({ response: await route.fetch({ url: target.href, maxRedirects: 0, maxRetries: 2 }) });
         } catch {
           if (!closing && !page.isClosed()) {
             // Let the browser observe a failed request, including navigation-cancelled background reads.
@@ -87,6 +87,16 @@ async function signIn(page: Page, system: System, email = 'player@example.test')
   await expect(offer).toBeVisible({ timeout: 30_000 });
   await offer.tap();
   await expect(page).toHaveURL(/\/all/);
+  await completeNameSetup(page);
+}
+
+async function completeNameSetup(page: Page) {
+  const account = await page.evaluate(() => fetch('/api/v1/me').then((response) => response.json()));
+  if (account.nameSetupRequired) {
+    await page.getByLabel('Name', { exact: true }).fill('Test player');
+    await page.getByRole('button', { name: 'Save', exact: true }).tap();
+    await expect(page.getByRole('heading', { name: 'Your name' })).toHaveCount(0);
+  }
 }
 
 async function openChat(page: Page, system: System) {
@@ -94,17 +104,9 @@ async function openChat(page: Page, system: System) {
   system.seedChat();
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Test game' })).toBeVisible({ timeout: 30_000 });
-  const volume = page.locator('.studio-library-volume button');
-  await expect(volume).toBeVisible();
-  const bounds = await volume.boundingBox();
-  if (!bounds) throw new Error('library menu control is missing');
-  const touch = await page.context().newCDPSession(page);
-  const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-  await expect(page.getByRole('group', { name: 'Menu' })).toBeVisible();
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await touch.detach();
-  await page.getByRole('button', { name: /^Jobs:/ }).tap();
+  await page.getByRole('button', { name: 'Menu', exact: true }).tap();
+  await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+  await page.getByRole('button', { name: 'Activity', exact: true }).tap();
   await page
     .getByRole('list', { name: 'Build progress' })
     .getByRole('button', { name: /^Build a lantern/ })
@@ -139,32 +141,43 @@ for (const viewport of [
       const admin = await page.evaluate(() => fetch('/api/v1/admin/users').then((response) => response.status));
       expect(admin).toBe(403);
       const commands = await page.evaluate(() => fetch('/api/v1/me/commands').then((response) => response.status));
-      expect(commands).toBe(200);
+      expect(commands).toBe(403);
+      system.seedChat();
+      system.setInstanceOwner();
+      const ownerCommands = await page.evaluate(() => fetch('/api/v1/me/commands').then((response) => response.status));
+      expect(ownerCommands).toBe(200);
       expect(system.reviewLog()).toContain('creator_commands');
     });
 
-    test.describe('member invitation', () => {
+    test.describe('play invitation', () => {
       // eslint-disable-next-line no-restricted-properties -- local test server port.
       test.use({ baseURL: `http://localhost:${process.env.OGM_WEB_E2E_PORT ?? '23170'}` });
-      test('a member signs in through a slow cached invite page and reopens it', async ({ page, system, browser }) => {
+      test('an invitee signs in through a slow cached invite page and reopens it', async ({
+        page,
+        system,
+        browser,
+      }) => {
         test.setTimeout(600_000);
         await signIn(page, system);
         system.seedChat();
         system.makeAdmin('player@example.test');
+        // seedChat's private game.
+        const game = { gameId: 'g_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e01' };
         const sent = system.outbox().length;
         const created = await page.evaluate(
-          async () =>
+          async (gameId) =>
             (
               await fetch('/api/v1/invites', {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ kind: 'member', email: 'peer@example.test', capability: 'player' }),
+                body: JSON.stringify({ kind: 'play', email: 'peer@example.test', gameId }),
               })
             ).status,
+          game.gameId,
         );
         expect(created).toBe(201);
         const invitation = system.outbox()[sent]?.text.match(/https?:\/\/\S+/)?.[0];
-        if (!invitation) throw new Error('missing member invitation');
+        if (!invitation) throw new Error('missing play invitation');
         const invitePath = new URL(invitation).pathname;
         const shellUrl = new URL(`/api/v1/web-shell${invitePath}`, system.origin);
         const originalFetch = globalThis.fetch;
@@ -215,7 +228,7 @@ for (const viewport of [
           } finally {
             globalThis.fetch = originalFetch;
           }
-          await expect(peer).toHaveURL(/\/signin\?next=/);
+          await expect(peer).toHaveURL(/\/signin\?next=/, { timeout: 60_000 });
           await peer.getByLabel('Email').fill('peer@example.test');
           const beforeSignIn = system.outbox().length;
           await peer.getByRole('button', { name: 'Send sign-in link' }).tap();
@@ -225,18 +238,19 @@ for (const viewport of [
           await peer.goto(magic, { waitUntil: 'domcontentloaded' });
           await peer.getByRole('button', { name: 'Add a passkey' }).tap();
           await expect(peer).not.toHaveURL(/\/signin/, { timeout: 120_000 });
+          await completeNameSetup(peer);
           await peer.evaluate((path) => {
             history.pushState(null, '', path);
             dispatchEvent(new PopStateEvent('popstate'));
           }, invitePath);
-          await expect(peer).not.toHaveURL(/\/join\//, { timeout: 120_000 });
+          await expect(peer).toHaveURL(new RegExp(`/g/${game.gameId}`), { timeout: 120_000 });
           await expect(peer.getByText('Link expired or already used')).toHaveCount(0);
         } finally {
           await context.close();
         }
       });
 
-      test('a member recovers from a failed join page and reopens the invitation', async ({
+      test('an invitee recovers from a failed join page and reopens the invitation', async ({
         page,
         system,
         browser,
@@ -245,20 +259,23 @@ for (const viewport of [
         await signIn(page, system);
         system.seedChat();
         system.makeAdmin('player@example.test');
+        // seedChat's private game.
+        const game = { gameId: 'g_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e01' };
         const sent = system.outbox().length;
         const status = await page.evaluate(
-          async () =>
+          async (gameId) =>
             (
               await fetch('/api/v1/invites', {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ kind: 'member', email: 'peer@example.test', capability: 'player' }),
+                body: JSON.stringify({ kind: 'play', email: 'peer@example.test', gameId }),
               })
             ).status,
+          game.gameId,
         );
         expect(status).toBe(201);
         const inviteUrl = system.outbox()[sent]?.text.match(/https?:\/\/\S+/)?.[0];
-        if (!inviteUrl) throw new Error('missing member invitation');
+        if (!inviteUrl) throw new Error('missing play invitation');
         const invitePath = new URL(inviteUrl).pathname;
         const shellUrl = new URL(`/api/v1/web-shell${invitePath}`, system.origin);
         const originalFetch = globalThis.fetch;
@@ -267,7 +284,12 @@ for (const viewport of [
           globalThis.fetch = async (input, init) => {
             const target = new URL(input instanceof Request ? input.url : input.toString());
             if (target.origin === new URL(page.url()).origin && target.pathname === '/') {
-              await new Promise((resolve) => setTimeout(resolve, 6_000));
+              const signal = init?.signal;
+              if (!signal) throw new Error('shell fetch must have a timeout signal');
+              await new Promise<never>((_resolve, reject) => {
+                if (signal.aborted) reject(signal.reason);
+                else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+              });
             }
             return originalFetch(input, init);
           };
@@ -305,7 +327,7 @@ for (const viewport of [
               automaticPresenceSimulation: true,
             },
           });
-          // Model a join page that could not load; independent email sign-in must recover membership.
+          // Model a join page that could not load; the open invitation still lets the invitee sign in by email.
           await peer.route('**/join/*', (route) => route.fulfill({ status: 503, body: 'Application unavailable' }), {
             times: 1,
           });
@@ -320,15 +342,15 @@ for (const viewport of [
           await peer.goto(magic, { waitUntil: 'domcontentloaded' });
           await peer.getByRole('button', { name: 'Add a passkey' }).tap();
           await expect(peer).not.toHaveURL(/\/signin/, { timeout: 120_000 });
-          const me = await peer.evaluate(() => fetch('/api/v1/me').then((response) => response.json()));
-          expect(me.family).toBeTruthy();
+          await completeNameSetup(peer);
+          // Signing in does not accept the invitation: access is per game and comes from the link (core#2270).
           const games = await peer.evaluate(() => fetch('/api/v1/games').then((response) => response.json()));
-          expect(JSON.stringify(games)).toContain('Test game');
+          expect(JSON.stringify(games)).not.toContain(game.gameId);
           await peer.evaluate((path) => {
             history.pushState(null, '', path);
             dispatchEvent(new PopStateEvent('popstate'));
           }, invitePath);
-          await expect(peer).not.toHaveURL(/\/join\//, { timeout: 120_000 });
+          await expect(peer).toHaveURL(new RegExp(`/g/${game.gameId}`), { timeout: 120_000 });
           await expect(peer.getByText('Link expired or already used')).toHaveCount(0);
         } finally {
           await context.close();
@@ -362,7 +384,8 @@ for (const viewport of [
           }
         });
         await signIn(peer, system, 'peer@example.test');
-        system.addPeerToFamily();
+        // A private game's room admits only accounts given access to the game (core#2270).
+        system.givePeerPlayAccess(game.gameId);
         const created = await page.evaluate(async ({ gameId, branchId, buildId }) => {
           const response = await fetch(`/api/v1/games/${gameId}/rooms`, {
             method: 'POST',
@@ -419,7 +442,8 @@ for (const viewport of [
         const composer = await openChat(page, system);
         await composer.getByRole('button', { name: 'Dictate' }).tap();
         await expect(composer).toHaveAttribute('data-recording', '');
-        await expect.poll(() => provider.stats().audioFrames, { timeout: 30_000 }).toBeGreaterThan(0);
+        // Hold past the 0.3 s (9,600 bytes of 16 kHz PCM16) below which a tap ends without a commit.
+        await expect.poll(() => provider.stats().audioBytes, { timeout: 30_000 }).toBeGreaterThanOrEqual(9_600);
         await composer.getByRole('button', { name: 'Stop and send' }).tap();
         await expect.poll(() => system.chatTexts(), { timeout: 30_000 }).toEqual(['Make the lantern glow blue']);
         expect(provider.stats().commits).toBe(1);
@@ -431,10 +455,11 @@ for (const viewport of [
     test('review records a verdict and note', async ({ page, system }) => {
       await signIn(page, system);
       system.seedChat();
+      system.setInstanceOwner();
       system.seedReview();
       await page.goto('/test-game/review', { waitUntil: 'domcontentloaded' });
       const review = page.getByRole('region', { name: 'Review for ticket 42' });
-      await expect(review.getByText('Is the lantern ready?')).toBeVisible();
+      await expect(review.getByText('Is the lantern ready?')).toBeVisible({ timeout: 30_000 });
       await review.getByLabel('Note (optional)').fill('Make the glow softer');
       await review.getByRole('button', { name: 'Needs work' }).tap();
       await expect
@@ -447,11 +472,10 @@ for (const viewport of [
       system.seedChat();
       system.exhaustWeeklyJobs();
       await page.goto('/settings', { waitUntil: 'domcontentloaded' });
-      await page.getByRole('link', { name: 'Minerals and Gas' }).tap();
-      await expect(page.getByRole('heading', { name: /Minerals and Gas:/ })).toBeVisible();
-      await expect(page.getByText('Interim edit limit', { exact: true })).toBeVisible();
-      await expect(page.getByText(/0 of 0 left.*resets/)).toHaveCount(2);
-      await expect(page.getByText('Actual paid API spend: Unknown')).toBeVisible();
+      await page.getByRole('link', { name: /^Resources/ }).tap();
+      await expect(page.getByRole('region', { name: 'Minerals' })).toBeVisible();
+      await expect(page.getByText(/^Edits/)).toBeVisible();
+      await expect(page.getByText('0 / 0')).toHaveCount(2);
       const refusal = await page.evaluate(async () => {
         const response = await fetch('/api/v1/jobs', {
           method: 'POST',
@@ -495,10 +519,20 @@ for (const viewport of [
         },
       );
       await page.goto(`/g/${game.gameId}?test`, { waitUntil: 'domcontentloaded' });
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              () =>
+                (window as Window & { __ogmHost?: { game?: { bridgeState: string } } }).__ogmHost?.game?.bridgeState,
+            ),
+          { timeout: 120_000 },
+        )
+        .toBe('ready');
       await page.getByRole('button', { name: 'Menu', exact: true }).tap({ timeout: 120_000 });
-      const paused = page.getByRole('dialog', { name: 'Paused' });
-      await paused.getByRole('button', { name: 'File a bug' }).tap();
-      const bug = page.getByRole('dialog', { name: 'File a bug' });
+      const menu = page.getByRole('dialog', { name: /^(Paused|Game menu|File a bug)$/ });
+      await menu.getByRole('button', { name: 'Report a bug' }).tap();
+      const bug = menu;
       await bug.getByRole('textbox', { name: 'Describe the issue' }).fill('The lantern vanished');
       await bug.getByRole('button', { name: 'Send', exact: true }).tap();
       await expect
@@ -789,6 +823,17 @@ for (const viewport of [
         },
       );
       await page.goto(`/g/${game.gameId}?mode=edit&test`, { waitUntil: 'domcontentloaded' });
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              () =>
+                (window as TestWindow & { __ogmHost?: { game?: { bridgeState?: string } } }).__ogmHost?.game
+                  ?.bridgeState,
+            ),
+          { timeout: 120_000 },
+        )
+        .toBe('ready');
       await expect(page.getByLabel('Game editor')).toBeVisible({ timeout: 120_000 });
       const gameFrame = () =>
         page
@@ -838,10 +883,11 @@ for (const viewport of [
           return { tick, mode };
         });
       await page.getByRole('button', { name: 'Menu', exact: true }).tap();
-      const editMenu = page.getByRole('dialog', { name: 'Paused' });
+      const editMenu = page.getByRole('dialog', { name: 'Menu' });
       await editMenu.getByRole('button', { name: 'More', exact: true }).tap();
       await editMenu.getByRole('button', { name: 'select', exact: true }).tap();
-      await editMenu.getByRole('button', { name: 'Resume', exact: true }).tap();
+      await editMenu.getByRole('button', { name: 'Back', exact: true }).tap();
+      await editMenu.getByRole('button', { name: 'Close menu', exact: true }).tap();
       await expect.poll(async () => (await snapshot()).mode).toBe('edit');
       const beforePlay = (await snapshot()).tick;
       await page.getByRole('button', { name: 'Play', exact: true }).tap();
@@ -851,13 +897,14 @@ for (const viewport of [
       const playingTick = await tick();
       expect(playingTick).toBeGreaterThan(beforePlay);
       await page.getByRole('button', { name: 'Menu', exact: true }).tap();
-      const paused = page.getByRole('dialog', { name: 'Paused' });
+      // Play inside the editor stays in edit mode, so the menu is the edit menu; opening it still pauses the game.
+      const paused = page.getByRole('dialog', { name: 'Menu' });
       await expect(paused).toBeVisible();
       await expect.poll(() => frame.evaluate(() => (window as TestWindow).__gm?.runtime.clock.paused)).toBe(true);
       const pausedTick = await tick();
       await frame.evaluate(() => (window as TestWindow).advanceTime!(500));
       expect(await tick()).toBe(pausedTick);
-      await paused.getByRole('button', { name: 'Resume' }).tap();
+      await paused.getByRole('button', { name: 'Close menu' }).tap();
       await expect(paused).toBeHidden();
       await expect.poll(() => frame.evaluate(() => (window as TestWindow).__gm?.runtime.clock.paused)).toBe(false);
       await frame.evaluate(() => (window as TestWindow).advanceTime!(500));

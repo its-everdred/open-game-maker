@@ -45,6 +45,7 @@ it('waits for integration and dispatches the next phase once', async () => {
   const issues = {
     integrated: vi.fn().mockResolvedValue(false),
     setFidelity: vi.fn().mockResolvedValue(undefined),
+    held: vi.fn().mockResolvedValue(false),
     close: vi.fn().mockResolvedValue(undefined),
   };
   let delivered = false;
@@ -58,6 +59,19 @@ it('waits for integration and dispatches the next phase once', async () => {
   await advanceChanged(input);
   expect(delivery.rework).not.toHaveBeenCalled();
   issues.integrated.mockResolvedValue(true);
+  delivery.findMarker.mockImplementationOnce(async () => {
+    issues.held.mockResolvedValueOnce(true);
+    return null;
+  });
+  await expect(advanceChanged(input)).rejects.toThrow('review_ticket_held');
+  expect(issues.setFidelity).not.toHaveBeenCalled();
+  expect(
+    deps.db
+      .select()
+      .from(schema.appMeta)
+      .all()
+      .some((row) => row.key === 'review:changed-transition:r'),
+  ).toBe(false);
   await advanceChanged(input);
   await advanceChanged(input);
   await advanceChanged(input);
@@ -65,7 +79,74 @@ it('waits for integration and dispatches the next phase once', async () => {
   expect(issues.setFidelity).toHaveBeenCalledWith('owner/repo', '42', 'build', 'xhigh');
 });
 
-it('closes a final changed round after merge even if an earlier close check was too early', async () => {
+it('settles phase advancement when a closed ticket starts a replacement conversation', async () => {
+  const deps = makeDeps();
+  seedDesignGame(deps);
+  const track = {
+    id: 'art',
+    category: 'art' as const,
+    phases: [
+      { id: 'mock', ticket: '42', template: 'mock' },
+      { id: 'build', template: 'Build it' },
+    ],
+  };
+  postRound(deps.db, {
+    id: 'closed-advance',
+    gameId: GAME,
+    track: 'art',
+    phase: 'mock',
+    category: 'art',
+    round: 1,
+    ticket: '42',
+    sha: 'a'.repeat(40),
+    media: '[]',
+    postedAt: '2026-01-01',
+  });
+  answerRound(deps.db, GAME, 'closed-advance', {
+    verdict: 'needs_work',
+    reReview: false,
+    notes: 'blue',
+    source: 'command',
+    at: '2026-01-02',
+  });
+  consumeRound(deps.db, GAME, 'closed-advance', 'run', '2026-01-03');
+  deps.db
+    .update(schema.reviewRounds)
+    .set({ changedPerNotesSha: 'b'.repeat(40) })
+    .run();
+  deps.db.insert(schema.appMeta).values({ key: 'review:changed-pr:closed-advance:42', value: '8' }).run();
+  const issues = {
+    integrated: vi.fn().mockResolvedValue(true),
+    setFidelity: vi.fn().mockResolvedValue(undefined),
+    held: vi.fn().mockResolvedValue(false),
+    close: vi.fn(),
+  };
+  const delivery = {
+    findMarker: vi.fn().mockResolvedValue({ runId: null, pending: false, terminal: true }),
+    rework: vi.fn().mockResolvedValue('review-follow-up:conversation-1'),
+  };
+
+  await advanceChanged({
+    db: deps.db,
+    round: getRound(deps.db, GAME, 'closed-advance')!,
+    track,
+    repo: 'owner/repo',
+    issues,
+    delivery,
+  });
+
+  expect(delivery.rework).toHaveBeenCalledOnce();
+  expect(delivery.rework.mock.calls[0]?.[2]?.id).toBe('closed-advance');
+  expect(
+    deps.db
+      .select()
+      .from(schema.appMeta)
+      .all()
+      .some((row) => row.key === 'review:changed-advance:closed-advance' && row.value === 'b'.repeat(40)),
+  ).toBe(true);
+});
+
+it('leaves a final changed round open after merge', async () => {
   const deps = makeDeps();
   seedDesignGame(deps);
   const track = { id: 'art', category: 'art' as const, phases: [{ id: 'build', ticket: '42', template: 'build' }] };
@@ -95,6 +176,7 @@ it('closes a final changed round after merge even if an earlier close check was 
   const issues = {
     integrated: vi.fn().mockResolvedValue(false),
     setFidelity: vi.fn(),
+    held: vi.fn().mockResolvedValue(false),
     close: vi.fn().mockResolvedValue(undefined),
   };
   const input = {
@@ -109,7 +191,7 @@ it('closes a final changed round after merge even if an earlier close check was 
   expect(issues.close).not.toHaveBeenCalled();
   issues.integrated.mockResolvedValue(true);
   await advanceChanged(input);
-  expect(issues.close).toHaveBeenCalledWith('owner/repo', '42');
+  expect(issues.close).not.toHaveBeenCalled();
 });
 
 it('does not settle a stale commit when a newer completion arrives during integration', async () => {
@@ -150,6 +232,7 @@ it('does not settle a stale commit when a newer completion arrives during integr
       return true;
     }),
     setFidelity: vi.fn(),
+    held: vi.fn().mockResolvedValue(false),
     close: vi.fn(),
   };
   await advanceChanged({
@@ -213,6 +296,7 @@ it('does not advance when another round arrives during the integration check', a
       return true;
     }),
     setFidelity: vi.fn(),
+    held: vi.fn().mockResolvedValue(false),
     close: vi.fn(),
   };
   const rework = vi.fn();

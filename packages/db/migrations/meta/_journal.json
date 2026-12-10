@@ -407,6 +407,104 @@
       "when": 1796022798656,
       "tag": "20261130071318_damp_wildside",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "6",
+      "when": 1796124151615,
+      "tag": "20261201112231_report_delivery",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "6",
+      "when": 1796179384889,
+      "tag": "20261201190859_remove_ai_asset_preference",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "6",
+      "when": 1796190255068,
+      "tag": "20261202054415_report_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "6",
+      "when": 1796190256000,
+      "tag": "20261202054416_draft_budget",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "6",
+      "when": 1796251740746,
+      "tag": "20261202224900_job_failure_reasons",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "6",
+      "when": 1796255095089,
+      "tag": "20261202234455_display_names",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "6",
+      "when": 1796322250596,
+      "tag": "20261203182410_illegal_unicorn",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "6",
+      "when": 1796326851439,
+      "tag": "20261203194051_complete_moira_mactaggert",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "6",
+      "when": 1796331491365,
+      "tag": "20261203205811_parallel_the_phantom",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "6",
+      "when": 1796387503163,
+      "tag": "20261204123143_report_captures",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "6",
+      "when": 1796854761693,
+      "tag": "20261209221921_energy_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "6",
+      "when": 1796866562377,
+      "tag": "20261210013602_budget_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "6",
+      "when": 1796866581544,
+      "tag": "20261210013621_budget_per_account",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "6",
+      "when": 1796867244224,
+      "tag": "20261210014724_play_room_invitations",
+      "breakpoints": true
     }
   ]
 }

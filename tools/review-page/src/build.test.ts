@@ -30,6 +30,20 @@ it('keeps recent closed answers and removes old answers during the next build', 
   ]);
 });
 
+it('never restores or selects a blocked card, even when it was recently answered', () => {
+  const now = 1_000_000;
+  expect(
+    selectCards(
+      [card('blocked-open')],
+      [card('blocked-previous')],
+      { 'blocked-previous': now - 100 },
+      now,
+      {},
+      new Set(['blocked-open', 'blocked-previous']),
+    ),
+  ).toEqual([]);
+});
+
 it('escapes script closing tags in card data', () => {
   expect(renderPage('<script>__DATA__</script>', [card('</script><script>')])).toContain('<\\/script>');
 });

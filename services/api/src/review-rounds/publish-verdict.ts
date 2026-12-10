@@ -24,21 +24,24 @@ export async function dispatchPublishedPrototypeVerdict(
       const receipt = await delivery.findMarker(ticket, ticketMarker);
       if (receipt?.runId) {
         consumedRuns.push(receipt.runId);
+      } else if (receipt?.terminal || !receipt) {
+        const replacementRun = await delivery.rework(
+          ticket,
+          `${ticketMarker}\n${decisionKeyMarker(round.id)}\n${round.notes ?? ''}\nReview round: ${round.id}\n${reviewInstruction(round)}\n<!-- gm-review-end -->`,
+          round,
+        );
+        if (replacementRun) consumedRuns.push(replacementRun);
+        else delivered = true;
       } else if (receipt?.pending === false) {
         // The marker was delivered, but its ticket no longer has queued work or an active worker to consume it.
         // Settle this round instead of retrying the same marker forever.
-      } else {
+      } else if (receipt?.pending) {
         delivered = true;
       }
-      if (!receipt)
-        await delivery.rework(
-          ticket,
-          `${ticketMarker}\n${decisionKeyMarker(round.id)}\n${round.notes ?? ''}\nReview round: ${round.id}\n${reviewInstruction(round)}\n<!-- gm-review-end -->`,
-        );
     }
     if (delivered) {
       db.insert(schema.reviewDispatchIntents)
-        .values({ roundId: round.id, ticket: round.ticket, state: 'dispatching', createdAt: now() })
+        .values({ roundId: round.id, ticket: round.ticket, state: 'delivered', createdAt: now() })
         .onConflictDoUpdate({ target: schema.reviewDispatchIntents.roundId, set: { state: 'delivered' } })
         .run();
       return true;

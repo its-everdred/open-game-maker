@@ -56,7 +56,12 @@ export async function checkImageSlots(game: string): Promise<string[]> {
     };
   }
   // Legacy loading fields keep their own source checks; viewport outputs belong to images.loading.
-  if (typeof manifest.loading === 'object' && manifest.loading !== null && !Array.isArray(manifest.loading)) {
+  if (
+    typeof manifest.loading === 'object' &&
+    manifest.loading !== null &&
+    !Array.isArray(manifest.loading) &&
+    'portrait' in manifest.loading
+  ) {
     required.loading = { mode: 'per-ratio', variants: {} };
   }
   if (declaredImages && declaredImages.success) Object.assign(required, declaredImages.data);

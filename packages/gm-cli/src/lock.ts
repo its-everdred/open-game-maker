@@ -9,7 +9,7 @@ import {
   compareLockAssetIds,
   type AssetsLock,
   type LockEntry,
-} from '@ogm/contracts';
+} from '@ogm/contracts/assets';
 
 const LOCK_FILE = 'assets.lock.json';
 

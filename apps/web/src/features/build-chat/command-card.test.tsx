@@ -36,7 +36,7 @@ describe('CommandCard', () => {
     expect(screen.getByText('The builder is waiting on this')).toBeVisible();
   });
 
-  it('badges a generated asset option', () => {
+  it('shows a generated asset option without a marker', () => {
     const generated = {
       ...message,
       command: {
@@ -46,8 +46,8 @@ describe('CommandCard', () => {
     };
     render(<CommandCard message={generated} onAnswer={vi.fn()} />);
 
-    expect(screen.getByLabelText('AI-generated')).toHaveTextContent('AI');
-    expect(screen.getByRole('button', { name: 'Wooden, AI-generated' })).toBeVisible();
+    expect(screen.queryByLabelText('AI-generated')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Wooden' })).toBeVisible();
   });
 
   it('shows an unlinked command as waiting with no tappable choices', () => {

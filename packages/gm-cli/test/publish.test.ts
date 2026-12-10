@@ -1,6 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import {
+  appendFileSync,
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  existsSync,
+  readdirSync,
+} from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -9,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ORC, preparedLibrary } from './assets-fixture.js';
 import { gm, tempDir } from './helpers.js';
+import { isTestPath } from '../src/pr-review-check.js';
 import { ReviewSubmission } from '@ogm/contracts';
 
 const TOKEN = 'internal-token-for-publish-tests';
@@ -21,20 +31,31 @@ let requests: Logged[] = [];
 let changedPrs = new Set<string>();
 let checkRecords: unknown[] = [];
 let uploadAnswer: { status: number; body: string } = { status: 201, body: '' };
+let reviewAnswer = { status: 201, body: '{"id":"review-1","round":1,"state":"posted"}' };
+let dispositionStatus = 200;
 // Uploads still to drop by closing the connection without an answer, as a reset keep-alive socket does.
 let dropUploads = 0;
 // Uploads to answer with headers and then cut off mid-body, after the API has acted on them.
 let breakUploads = 0;
+// Release-gate refusals the recovery read returns for a failed publish.
+let failedReasons: string[] = [];
 let root: string;
 let origin: string;
 let checkout: string;
 let bin: string;
 let staleSha: string;
 let remoteSha: string;
+let instanceSha: string;
 let brokenSha: string;
 let unlistedSha: string;
+let familyOnlySha: string;
+let hostMediaSha: string;
+let gameVisibility: 'listed' | 'private' = 'private';
 let slowSha: string;
 let failingTestSha: string;
+let hostTimeoutSha: string;
+let stuckTimeoutSha: string;
+let assertionSha: string;
 let failingInstallSha: string;
 let captureSymlinkSha: string;
 let smokeTestSha: string;
@@ -43,6 +64,11 @@ let mutatingSmokeSha: string;
 let mutationSha: string;
 let sourceMutationSha: string;
 let untrackedMutationSha: string;
+
+function gameCommit(message: string): void {
+  appendFileSync(join(origin, 'games', 'blobs', 'build.sh'), `\n# ${message}\n`);
+  git(origin, 'commit', '-qam', message);
+}
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd, encoding: 'utf8' }).trim();
@@ -58,6 +84,10 @@ function writeGame(repo: string, marker: string): void {
       'set -eu',
       'if [[ -n ${ASSET_CACHE_SENTINEL:-} ]]; then test ! -e .gm/cache/assets/sentinel; fi',
       'printf "%s\\n" "$*" > "$BUILD_ARGS_LOG"',
+      /* What the asset cache held when the build began, then a new entry and a symlink a build could leave in it. */
+      'ls -A "$GM_ASSET_CACHE_DIR" > "$BUILD_ARGS_LOG.cache"',
+      'mkdir -p "$GM_ASSET_CACHE_DIR/entry" && printf built > "$GM_ASSET_CACHE_DIR/entry/result.json"',
+      'ln -sf /etc/hostname "$GM_ASSET_CACHE_DIR/link"',
       'printf "token=%s github=%s mode=%s assets=%s\\n" "${OGM_INTERNAL_TOKEN:-}" "${GITHUB_TOKEN:-}" "$NODE_ENV" "${OGM_ASSETS_ROOT:-}" > "$BUILD_ENV_LOG"',
       'mkdir -p dist/design dist/assets',
       `printf '<!doctype html><script type="module" src="./assets/main.js"></script><!-- ${marker} -->\\n' > dist/index.html`,
@@ -111,6 +141,18 @@ beforeAll(async () => {
   writeGame(origin, 'new');
   git(origin, 'commit', '-qam', 'new (#42)');
   remoteSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-qc', 'instance', 'main');
+  writeFileSync(join(origin, 'package.json'), '{"private":true,"gameMaker":{"instance":true}}\n');
+  mkdirSync(join(dusk, 'media'), { recursive: true });
+  writeFileSync(join(dusk, 'media', 'unused.bin'), 'other game media');
+  appendFileSync(
+    join(origin, 'games', 'blobs', 'build.sh'),
+    'test -f package.json && test -f ../../games/dusk-helm/src/main.ts\nif test -e ../../games/dusk-helm/media/unused.bin; then echo "unexpected sibling media in checkout" >&2; exit 1; fi\nprintf "sparse inputs verified\\n" > "$BUILD_ARGS_LOG.sparse"\n',
+  );
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '-qm', 'instance checkout fixture');
+  instanceSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-q', 'main');
   // A commit only origin has, on a side branch, whose build fails.
   git(origin, 'switch', '-qc', 'broken');
   writeFileSync(join(origin, 'games', 'blobs', 'build.sh'), 'echo "vite: cannot resolve ./src/main.ts" >&2\nexit 3\n');
@@ -123,6 +165,41 @@ beforeAll(async () => {
   git(origin, 'add', '-A');
   git(origin, 'commit', '-qm', 'unlisted');
   unlistedSha = git(origin, 'rev-parse', 'HEAD');
+  // A private family game's lock holding a sprite whose pack forbids redistribution (Blobs' Snivel, #2141).
+  git(origin, 'switch', '-qc', 'family-only', 'main');
+  writeFileSync(
+    join(origin, 'games', 'blobs', 'assets.lock.json'),
+    JSON.stringify({
+      version: 1,
+      family: 'any',
+      pov: 'side',
+      audience: 'private',
+      assets: [
+        {
+          id: 't1:pixel-frog-enemy-pack/snivel@1.0',
+          sha256: 'a'.repeat(64),
+          path: 'Snivel/Idle.png',
+          source: 'library',
+          license: 'LicenseRef-PixelFrog',
+          rights: { uses: ['in-game'], audience: 'private', redistribution: 'none', attribution: null },
+          added: '2026-12-06',
+        },
+      ],
+    }),
+  );
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '-qm', 'family-only sprite');
+  familyOnlySha = git(origin, 'rev-parse', 'HEAD');
+  // The same restricted sprite shipped only as host media, beside an empty game lock (#2193).
+  git(origin, 'switch', '-qc', 'host-media-only');
+  const familyLock = join(origin, 'games', 'blobs', 'assets.lock.json');
+  const family = JSON.parse(readFileSync(familyLock, 'utf8')) as { assets: unknown[] };
+  mkdirSync(join(origin, 'games', 'blobs', 'host-media'));
+  writeFileSync(join(origin, 'games', 'blobs', 'host-media', 'assets.lock.json'), JSON.stringify(family));
+  writeFileSync(familyLock, JSON.stringify({ ...family, assets: [] }));
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '-qm', 'host media sprite');
+  hostMediaSha = git(origin, 'rev-parse', 'HEAD');
   git(origin, 'switch', '-qc', 'slow', 'main');
   writeFileSync(join(origin, 'games', 'blobs', 'build.sh'), 'sleep 2\n');
   git(origin, 'commit', '-qam', 'slow build fixture');
@@ -146,6 +223,29 @@ beforeAll(async () => {
   );
   git(origin, 'commit', '-qam', 'failing test fixture');
   failingTestSha = git(origin, 'rev-parse', 'HEAD');
+  /* og#1641: a test file that times out under host load, passes when it runs again alone on one worker. */
+  const testScript = (name: string, body: string) => {
+    git(origin, 'switch', '-qc', name, 'main');
+    writeFileSync(join(origin, 'games', 'blobs', 'tests.sh'), body);
+    writeFileSync(
+      join(origin, 'games', 'blobs', 'package.json'),
+      '{"name":"blobs","private":true,"scripts":{"build":"sh build.sh","test":"vitest run"}}\n',
+    );
+    git(origin, 'add', '-A');
+    git(origin, 'commit', '-qm', `${name} fixture`);
+    return git(origin, 'rev-parse', 'HEAD');
+  };
+  const slowFile = 'printf " FAIL  tests/slow.test.ts > plays two simulations\\nError: Test timed out in 120000ms.\\n"';
+  hostTimeoutSha = testScript(
+    'host-timeout',
+    `printf "tests workers=%s files=%s\\n" "\${VITEST_MAX_WORKERS:-}" "$*" >> "$PNPM_LOG"\n` +
+      `if [ "\${VITEST_MAX_WORKERS:-}" = 1 ] && [ "$*" = tests/slow.test.ts ]; then exit 0; fi\n${slowFile}\nexit 1\n`,
+  );
+  stuckTimeoutSha = testScript('stuck-timeout', `${slowFile}\nexit 1\n`);
+  assertionSha = testScript(
+    'assertion-failure',
+    `${slowFile}\nprintf " FAIL  tests/rules.test.ts > scores\\nAssertionError: expected 1 to be 2\\n"\nexit 1\n`,
+  );
   git(origin, 'switch', '-qc', 'smoke-test', 'main');
   writeFileSync(
     join(origin, 'games', 'blobs', 'package.json'),
@@ -203,7 +303,7 @@ beforeAll(async () => {
       'if [[ ${1:-} == exec ]]; then touch dist/.test-mode; exit 0; fi',
       '[[ ${1:-} == run ]] && shift',
       'if [[ ${1:-} == test ]] && [[ "$(node -p \'require("./package.json").scripts.test\')" == "gm test" ]]; then test -f dist/.test-mode; if [[ -f .mutate-test ]]; then printf changed > dist/index.html; fi; exit; fi',
-      'if [[ ${1:-} == test ]]; then exec sh -c "$(node -p \'require("./package.json").scripts.test\')"; fi',
+      'if [[ ${1:-} == test ]]; then shift; [[ ${1:-} == -- ]] && shift; exec sh -c "$(node -p \'require("./package.json").scripts.test\') \\"\\$@\\"" sh "$@"; fi',
       '[[ ${1:-} == build ]] && shift',
       '[[ ${1:-} == -- ]] && shift',
       'exec sh -c "$(node -p \'require("./package.json").scripts.build\') $*"',
@@ -211,6 +311,9 @@ beforeAll(async () => {
     ].join('\n'),
   );
   chmodSync(join(bin, 'pnpm'), 0o755);
+  /* og#1641 fixtures: `vitest run [files]` runs the commit's tests.sh with the same file arguments. */
+  writeFileSync(join(bin, 'vitest'), '#!/usr/bin/env bash\nshift\nexec sh tests.sh "$@"\n');
+  chmodSync(join(bin, 'vitest'), 0o755);
   // Like the real sandbox, the stand-in delivers nothing the command writes to its stdout or stderr pipes.
   writeFileSync(
     join(bin, 'codex'),
@@ -221,7 +324,7 @@ beforeAll(async () => {
     join(bin, 'gh'),
     `#!/usr/bin/env bash
 if [[ \${GH_FAIL_PR:-} == "\${3:-}" ]]; then exit 1; fi
-node -e 'const body = process.env.GH_NONE_PR === process.argv[1] ? "Prototype review: none" : "Closes #42\\nChanged per notes: fake-round\\n## Prototype review\\n**Works now:** walk around\\n**Known limitations:** no attack yet\\n**Weigh in on:** enemies-first, loot-drop, town-shop" + (process.env.GH_PLAY ? "\\nPlay: " + process.env.GH_PLAY : "") + (process.env.GH_EXTRA_TICKET ? "\\nRefs #99" : ""); process.stdout.write(JSON.stringify({body,headRefOid:"a".repeat(40)}));' "$3"
+node -e 'const body = process.env.GH_EXECUTOR_PR === process.argv[1] ? "Automatic core bump to open-game-maker bd3aa15dd." : process.env.GH_NONE_PR === process.argv[1] ? "Prototype review: none" : "Closes #42\\nChanged per notes: fake-round\\n## Prototype review\\n**Works now:** walk around\\n**Known limitations:** no attack yet\\n**Weigh in on:** enemies-first, loot-drop, town-shop" + (process.env.GH_PLAY ? "\\nPlay: " + process.env.GH_PLAY : "") + (process.env.GH_EXTRA_TICKET ? "\\nRefs #99" : ""); process.stdout.write(JSON.stringify({body,headRefOid:"a".repeat(40),headRefName: process.env.GH_EXECUTOR_PR === process.argv[1] ? "executor/core-bump" : process.env.GH_CORE_PR === process.argv[1] ? "core-bump/abcdef123456" : "feature"}));' "$3"
 `,
   );
   chmodSync(join(bin, 'gh'), 0o755);
@@ -265,6 +368,7 @@ node -e 'const body = process.env.GH_NONE_PR === process.argv[1] ? "Prototype re
               id: 'g_blobs',
               slug: 'blobs',
               title: 'Blobs',
+              visibility: gameVisibility,
               repo: { owner: 'o', name: 'games', path: 'games/blobs' },
             },
             daemon: { port: 4011, checkoutPath: checkout, unit: 'ogm-aiur@blobs.service', status: 'running' },
@@ -279,7 +383,14 @@ node -e 'const body = process.env.GH_NONE_PR === process.argv[1] ? "Prototype re
       )
         return json(200, '{"recorded":false}');
       if (request.method === 'GET' && request.url?.startsWith('/internal/operator/games/blobs/builds/')) {
-        return json(200, JSON.stringify({ state: 'failed', buildId: null }));
+        return json(
+          200,
+          JSON.stringify({
+            state: 'failed',
+            buildId: null,
+            ...(failedReasons.length ? { failureReasons: failedReasons } : {}),
+          }),
+        );
       }
       if (request.method === 'POST' && request.url === '/internal/operator/games/blobs/builds') {
         if (dropUploads > 0) {
@@ -302,7 +413,9 @@ node -e 'const body = process.env.GH_NONE_PR === process.argv[1] ? "Prototype re
       )
         return json(200, JSON.stringify({ url: 'https://games.example/d/g_blobs/build/secret/' }));
       if (request.method === 'POST' && request.url === '/internal/operator/games/blobs/prototype-reviews')
-        return json(201, '{"id":"review-1","round":1,"state":"posted"}');
+        return json(reviewAnswer.status, reviewAnswer.body);
+      if (request.method === 'POST' && request.url?.endsWith('/prototype-review-check'))
+        return json(dispositionStatus, '{}');
       if (request.method === 'GET' && request.url?.includes('/prototype-review'))
         return json(200, '{"recorded":true,"roundId":"review-1","round":1}');
       return json(404, '{"error":{"code":"game_not_found"}}');
@@ -346,7 +459,15 @@ async function publish(argv: string[], options: { home?: string; cwd?: string; e
   checkRecords = [];
   const result = await gm(['publish', ...argv], { home, env, ...(options.cwd ? { cwd: options.cwd } : {}) });
   const read = (name: string) => (existsSync(join(logs, name)) ? readFileSync(join(logs, name), 'utf8') : '');
-  return { ...result, home, pnpm: read('pnpm'), args: read('args'), buildEnv: read('env') };
+  return {
+    ...result,
+    home,
+    pnpm: read('pnpm'),
+    args: read('args'),
+    buildEnv: read('env'),
+    cache: read('args.cache'),
+    sparse: read('args.sparse'),
+  };
 }
 
 describe('gm publish', () => {
@@ -427,6 +548,14 @@ describe('gm publish', () => {
     expect(git(checkout, 'worktree', 'list').split('\n')).toHaveLength(1);
   });
 
+  it('checks out instance game inputs without other games media', async ({ skip }) => {
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_publish","buildId":"build_publish"}' };
+    const run = await publish(['blobs', '--api', api, '--sha', instanceSha]);
+    if (run.err.some((line) => line.includes('aiur: destructive git target is not the agent workspace'))) skip();
+    expect(run.code, run.err.join('\n')).toBe(0);
+    expect(run.sparse).toBe('sparse inputs verified\n');
+  });
+
   it("rebuilds the library's used-in index from main's games when it publishes main, and not for a --sha", async () => {
     const index = join(root, 'assets-local', 'index', 'used-in.json');
     const saved = () =>
@@ -481,16 +610,40 @@ describe('gm publish', () => {
     expect(readFileSync(join(cache, 'sentinel'), 'utf8')).toBe('reusable cache');
   });
 
+  /* A fresh cache re-encoded every asset on every publish (Blobs ~20 min a publish, 2026-12-03). */
+  it("seeds the asset cache from the game's own previous publish build, without the symlinks it left", async () => {
+    const home = hostHome();
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_cache","buildId":"build_cache"}' };
+
+    const first = await publish(['blobs', '--sha', staleSha, '--api', api], { home });
+    const second = await publish(['blobs', '--sha', staleSha, '--api', api], { home });
+
+    expect(first.code).toBe(0);
+    expect(second.code).toBe(0);
+    expect(first.cache).toBe('');
+    expect(second.cache.split('\n').filter(Boolean)).toEqual(['entry']);
+    expect(existsSync(join(home, '.cache', 'ogm', 'publish-assets', 'blobs', 'link'))).toBe(false);
+  });
+
   /* #1281: the published review card plays the slice the merged PR reviewed, so its scenario rides on the build. */
   it('does not create a prototype review when all merged work is changed per notes', async () => {
     git(origin, 'switch', '-q', 'main');
-    git(origin, 'commit', '--allow-empty', '-qm', 'apply clear notes (#803)');
+    gameCommit('apply clear notes (#803)');
     remoteSha = git(origin, 'rev-parse', 'HEAD');
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_clear","buildId":"build_clear"}' };
     changedPrs = new Set(['803']);
+    const qa = join(bin, 'unexpected-review-check');
+    writeFileSync(qa, '#!/bin/sh\necho unexpected-review-check >&2\nexit 1\n', { mode: 0o755 });
     try {
-      const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN } });
+      const run = await publish(['blobs', '--api', api], {
+        env: { OGM_INTERNAL_TOKEN: TOKEN, OGM_QA_GM: qa, GH_NONE_PR: '42' },
+      });
       expect(run.code).toBe(0);
+      expect(run.err.join('\n')).not.toContain('prototype review hook failed');
+      expect(run.out.join('\n')).not.toContain('exit=1 qa-publish-review-check');
+      expect(readFileSync(join(run.home, '.local/state/ogm/qa/game-publish/build_clear.play.log'), 'utf8')).toContain(
+        'exit=0 qa-game-play',
+      );
       expect(requests.some((entry) => entry.url.includes('/review-change/803?'))).toBe(true);
       expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(false);
       expect(requests.some((entry) => entry.url.endsWith('/prototype-review-check'))).toBe(true);
@@ -501,7 +654,7 @@ describe('gm publish', () => {
 
   it('keeps a review when a changed-notes PR also references other work', async () => {
     git(origin, 'switch', '-q', 'main');
-    git(origin, 'commit', '--allow-empty', '-qm', 'notes and other work (#804)');
+    gameCommit('notes and other work (#804)');
     remoteSha = git(origin, 'rev-parse', 'HEAD');
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_extra","buildId":"build_extra"}' };
     changedPrs = new Set(['804']);
@@ -516,8 +669,8 @@ describe('gm publish', () => {
 
   it('skips clear changes while retaining a review for unrelated merged PRs', async () => {
     git(origin, 'switch', '-q', 'main');
-    git(origin, 'commit', '--allow-empty', '-qm', 'apply notes (#801)');
-    git(origin, 'commit', '--allow-empty', '-qm', 'new work (#802)');
+    gameCommit('apply notes (#801)');
+    gameCommit('new work (#802)');
     remoteSha = git(origin, 'rev-parse', 'HEAD');
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_mixed","buildId":"build_mixed"}' };
     changedPrs = new Set(['801']);
@@ -532,9 +685,35 @@ describe('gm publish', () => {
     }
   });
 
+  /* #2094: a PR that only touches game tests shows the creator nothing, so it must not ask for a fallback review. */
+  it('asks no review of a merged PR that changes only game tests', async () => {
+    git(origin, 'switch', '-q', 'main');
+    mkdirSync(join(origin, 'games', 'blobs', 'tests'), { recursive: true });
+    writeFileSync(join(origin, 'games', 'blobs', 'tests', 'budget.test.ts'), 'export {};\n');
+    git(origin, 'add', '-A');
+    git(origin, 'commit', '-qm', 'raise the boot budget (#805)');
+    remoteSha = git(origin, 'rev-parse', 'HEAD');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_tests","buildId":"build_tests"}' };
+    /* Reading #805's body fails, so any review check of it would raise an attention naming it. */
+    const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN, GH_FAIL_PR: '805' } });
+    expect(run.code).toBe(0);
+    expect(run.err.join('\n')).not.toContain('#805');
+    expect(requests.some((entry) => entry.url.includes('/review-change/805?'))).toBe(false);
+    expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(false);
+    expect(requests.some((entry) => entry.url.endsWith('/prototype-review-check'))).toBe(true);
+  });
+
+  /* #2094: a standalone game keeps level data and pages at the repository root; publish must still ask for their review. */
+  it('treats only test files as invisible to the creator, at the repository root too', () => {
+    expect(['design/level.json', 'index.html', 'games/blobs/src/main.ts'].filter(isTestPath)).toEqual([]);
+    expect(
+      ['tests/boot.ts', 'test/x.ts', 'games/blobs/tests/budget.test.ts', 'src/hud.spec.ts'].every(isTestPath),
+    ).toBe(true);
+  });
+
   it('carries the merged review Play link scenario onto the published build', async () => {
     git(origin, 'switch', '-q', 'main');
-    git(origin, 'commit', '--allow-empty', '-qm', 'wave three slice (#44)');
+    gameCommit('wave three slice (#44)');
     remoteSha = git(origin, 'rev-parse', 'HEAD');
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_slice","buildId":"build_slice"}' };
     const play = 'https://app.example/g/g_blobs?mode=edit&build=build_pr&scenario=endless%2Fwave-3';
@@ -547,8 +726,8 @@ describe('gm publish', () => {
 
   it('posts fallback content and reports an attention when a merged PR body cannot be read', async () => {
     git(origin, 'switch', '-q', 'main');
-    git(origin, 'commit', '--allow-empty', '-qm', 'prototype review: none (#42)');
-    git(origin, 'commit', '--allow-empty', '-qm', 'follow-up (#43)');
+    gameCommit('prototype review: none (#42)');
+    gameCommit('follow-up (#43)');
     remoteSha = git(origin, 'rev-parse', 'HEAD');
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_missing_pr","buildId":"build_missing_pr"}' };
     const run = await publish(['blobs', '--api', api], {
@@ -582,6 +761,28 @@ describe('gm publish', () => {
     const review = requests.find(({ url }) => url.endsWith('/prototype-reviews'))!;
     expect(upload.sha).toBe(sha);
     expect(JSON.parse(review.body.toString())).toMatchObject({ sha });
+  });
+
+  it('filters weigh-in ids by the game-local inventory before the root one (#1964)', async () => {
+    git(origin, 'switch', '-qc', 'game-inventory', 'main');
+    mkdirSync(join(origin, 'games', 'blobs', 'docs'), { recursive: true });
+    writeFileSync(
+      join(origin, 'games', 'blobs', 'docs', 'decisions.json'),
+      JSON.stringify([
+        { id: 'enemies-first', status: 'answered', command_id: 'cp_01ARZ3NDEKTSV4RRFFQ69G5FAV' },
+        { id: 'loot-drop', status: 'answered' },
+        { id: 'town-shop', status: 'asked' },
+      ]),
+    );
+    git(origin, 'add', '-A');
+    git(origin, 'commit', '-qm', 'answer in the game-local inventory (#42)');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_local","buildId":"build_local"}' };
+
+    const run = await publish(['blobs', '--sha', git(origin, 'rev-parse', 'HEAD'), '--api', api]);
+
+    expect(run.code).toBe(0);
+    const review = requests.find(({ url }) => url.endsWith('/prototype-reviews'))!;
+    expect(JSON.parse(review.body.toString())).toMatchObject({ decisionIds: ['town-shop'] });
   });
 
   it('defaults the slug to the game folder it runs in and builds an explicit --sha', async () => {
@@ -621,6 +822,27 @@ describe('gm publish', () => {
     expect(run.err).toEqual([`not published (${remoteSha}): {"error":{"code":"manifest_invalid"}}`]);
   });
 
+  // #1786: the release gate's refusals were only in the API log; the publish log said auto_publish_failed.
+  it('prints each refused file when the release gate blocks the publish', async () => {
+    uploadAnswer = {
+      status: 422,
+      body: JSON.stringify({
+        state: 'failed',
+        jobId: 'j_9',
+        reason: 'auto_publish_failed',
+        errors: ['games/blobs/card.png: blobs/card: locked asset file is missing'],
+      }),
+    };
+
+    const run = await publish(['blobs', '--api', api]);
+
+    expect(run.code).toBe(1);
+    expect(run.err).toEqual([
+      `not published (${remoteSha}): auto_publish_failed`,
+      '  games/blobs/card.png: blobs/card: locked asset file is missing',
+    ]);
+  });
+
   // #646: the first upload after a long build failed with "fetch failed" and an immediate rerun published.
   it('sends the upload once more when the connection drops before an answer, and publishes', async () => {
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_3","buildId":"build_3"}' };
@@ -648,6 +870,22 @@ describe('gm publish', () => {
     expect(readdirSync(join(run.home, '.local', 'state', 'ogm', 'publish'))).toEqual([]);
   });
 
+  it('prints the refused files when the connection drops and the publish failed at the release gate', async () => {
+    breakUploads = 1;
+    failedReasons = ['games/blobs/card.png: blobs/card: locked asset file is missing'];
+    try {
+      const run = await publish(['blobs', '--api', api]);
+
+      expect(run.code).toBe(1);
+      expect(run.err).toEqual([
+        `not published (${remoteSha}): auto_publish_failed`,
+        '  games/blobs/card.png: blobs/card: locked asset file is missing',
+      ]);
+    } finally {
+      failedReasons = [];
+    }
+  });
+
   it('does not send the upload again when its answer breaks off, as the API has already acted on it', async () => {
     breakUploads = 1;
 
@@ -664,13 +902,24 @@ describe('gm publish', () => {
   it('reports a skipped automatic release without claiming it was published', async () => {
     uploadAnswer = {
       status: 201,
-      body: '{"state":"done","jobId":"j_skipped","buildId":"build_skipped","publishResult":"skipped"}',
+      body: '{"state":"done","jobId":"j_skipped","buildId":"build_skipped","publishResult":"skipped","skipReason":"private"}',
     };
     const run = await publish(['blobs', '--api', api]);
     expect(run.code).toBe(0);
     expect(run.out.join('\n')).toContain('automatic release skipped');
     expect(run.out.join('\n')).not.toContain('published games/');
-    expect(requests.some((request) => request.url.endsWith('/prototype-reviews'))).toBe(false);
+    expect(requests.some((request) => /\/prototype-reviews$|\/prototype-review-check$/u.test(request.url))).toBe(true);
+    expect(readFileSync(join(run.home, '.local/state/ogm/qa/game-publish/build_skipped.play.log'), 'utf8')).toContain(
+      'exit=0 qa-game-play',
+    );
+    uploadAnswer = {
+      status: 201,
+      body: '{"state":"done","jobId":"j_other","buildId":"build_other","publishResult":"skipped"}',
+    };
+    const other = await publish(['blobs', '--api', api]);
+    expect(other.code).toBe(0);
+    expect(requests.some((request) => /\/prototype-reviews$|\/prototype-review-check$/u.test(request.url))).toBe(false);
+    expect(existsSync(join(other.home, '.local/state/ogm/qa/game-publish/build_other.play.log'))).toBe(false);
   });
 
   it('does not send the upload again when it times out, as the API may still be publishing it', async () => {
@@ -691,6 +940,108 @@ describe('gm publish', () => {
       expect(uploads).toBe(1);
     } finally {
       spy.mockRestore();
+    }
+  });
+
+  it('runs the private build check after recovering a lost publish response', async () => {
+    const realFetch = globalThis.fetch;
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (init?.method === 'POST' && url.endsWith('/builds'))
+        return Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+      if (url.includes('/builds/j_'))
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              state: 'done',
+              buildId: 'build_recovered_private',
+              publishResult: 'skipped',
+              skipReason: 'private',
+            }),
+            { status: 200 },
+          ),
+        );
+      return realFetch(input, init);
+    });
+    try {
+      const run = await publish(['blobs', '--api', api]);
+      expect(run.code).toBe(0);
+      expect(
+        readFileSync(join(run.home, '.local/state/ogm/qa/game-publish/build_recovered_private.play.log'), 'utf8'),
+      ).toContain('exit=0 qa-game-play');
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
+  it('recovers a timed-out upload that finishes after more than 90 seconds', async () => {
+    const realFetch = globalThis.fetch;
+    const realNow = Date.now;
+    let elapsed = 0;
+    let uploads = 0;
+    let polls = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + elapsed);
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (init?.method === 'POST' && url.endsWith('/builds')) {
+        uploads += 1;
+        return Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+      }
+      if (url.includes('/builds/j_')) {
+        polls += 1;
+        elapsed = 92_000;
+        return Promise.resolve(
+          new Response(
+            JSON.stringify(
+              polls === 1
+                ? { state: 'running' }
+                : {
+                    state: 'done',
+                    buildId: 'build_long',
+                    publishResult: 'published',
+                  },
+            ),
+            { status: 200 },
+          ),
+        );
+      }
+      return realFetch(input, init);
+    });
+    try {
+      const run = await publish(['blobs', '--api', api]);
+      expect(run.code, run.err.join('\n')).toBe(0);
+      expect(run.out).toContain(`published games/blobs at ${remoteSha}: build build_long`);
+      expect(uploads).toBe(1);
+      expect(polls).toBe(2);
+    } finally {
+      fetch.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
+  it('stops recovery when the timed-out upload is not found', async () => {
+    const realFetch = globalThis.fetch;
+    let uploads = 0;
+    let polls = 0;
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (init?.method === 'POST' && url.endsWith('/builds')) {
+        uploads += 1;
+        return Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+      }
+      if (url.includes('/builds/j_')) {
+        polls += 1;
+        return Promise.resolve(new Response('', { status: 404 }));
+      }
+      return realFetch(input, init);
+    });
+    try {
+      const run = await publish(['blobs', '--api', api]);
+      expect(run.code).toBe(1);
+      expect(uploads).toBe(1);
+      expect(polls).toBe(1);
+    } finally {
+      fetch.mockRestore();
     }
   });
 
@@ -733,6 +1084,46 @@ describe('gm publish', () => {
 
     expect(run.code, run.err.join('\n')).toBe(0);
     expect(existsSync(join(run.home, '.local', 'share', 'pnpm', 'store', 'v10', 'projects'))).toBe(true);
+  });
+
+  describe('game tests that time out on a saturated host (og#1641)', () => {
+    const saturated = { OGM_PUBLISH_SATURATED_LOAD_PCT: '0' };
+
+    it('runs only the timed-out files again on one worker and publishes when they pass', async () => {
+      uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_publish","buildId":"build_publish"}' };
+      const run = await publish(['blobs', '--sha', hostTimeoutSha, '--api', api], { env: saturated });
+
+      expect(run.code, run.err.join('\n')).toBe(0);
+      expect(run.err.join('\n')).toContain('running tests/slow.test.ts again on one worker');
+      expect(run.pnpm).toContain('tests workers= files=\n');
+      expect(run.pnpm).toContain('tests workers=1 files=tests/slow.test.ts\n');
+    });
+
+    it("fails a timeout on a quiet host as the game's, without running it again", async () => {
+      const run = await publish(['blobs', '--sha', hostTimeoutSha, '--api', api], {
+        env: { OGM_PUBLISH_SATURATED_LOAD_PCT: '100000' },
+      });
+
+      expect(run.code).toBe(1);
+      expect(run.err.join('\n')).toContain("the game's tests failed");
+      expect(run.pnpm).not.toContain('workers=1');
+    });
+
+    it('reports a second timeout on a saturated host as inconclusive-host, and uploads nothing', async () => {
+      const run = await publish(['blobs', '--sha', stuckTimeoutSha, '--api', api], { env: saturated });
+
+      expect(run.code).toBe(1);
+      expect(run.err.join('\n')).toContain("inconclusive-host: the game's tests timed out twice");
+      expect(requests.map((request) => request.method)).toEqual(['GET']);
+    });
+
+    it('never runs an assertion failure again, whatever the load', async () => {
+      const run = await publish(['blobs', '--sha', assertionSha, '--api', api], { env: saturated });
+
+      expect(run.code).toBe(1);
+      expect(run.err.join('\n')).toContain("the game's tests failed");
+      expect(run.err.join('\n')).not.toContain('again on one worker');
+    });
   });
 
   it('does not upload when the game tests fail', async () => {
@@ -867,6 +1258,24 @@ describe('gm publish', () => {
     expect(requests.map((r) => r.method)).toEqual(['GET']);
   });
 
+  it('refuses to publish a listed game whose lock holds assets that forbid redistribution, naming them', async () => {
+    gameVisibility = 'listed';
+    try {
+      for (const sha of [familyOnlySha, hostMediaSha]) {
+        const run = await publish(['blobs', '--sha', sha, '--api', api]);
+        expect(run.code).toBe(1);
+        expect(run.err.join('\n')).toContain('a listed game cannot ship assets whose pack forbids redistribution');
+        expect(run.err.join('\n')).toContain('t1:pixel-frog-enemy-pack/snivel@1.0');
+        expect(run.pnpm).toBe('');
+      }
+    } finally {
+      gameVisibility = 'private';
+    }
+    /* The same lock in a private family game passes this check (it fails later only for the absent library). */
+    const family = await publish(['blobs', '--sha', familyOnlySha, '--api', api]);
+    expect(family.err.join('\n')).not.toContain('a listed game cannot ship');
+  });
+
   it('refuses with exit 2 and a next step: no slug outside a game, an unknown game, no token', async () => {
     const outside = await publish(['--api', api]);
     expect(outside.code).toBe(2);
@@ -888,6 +1297,93 @@ describe('gm publish', () => {
     });
     expect(fromEnvDir.err[0]).toContain('game "nope" is not registered');
   });
+  it('records no review for an infrastructure-only merged PR', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(checkout, 'fetch', '-q', 'origin', 'main:refs/remotes/origin/main');
+    writeFileSync(join(origin, 'infra.txt'), 'change');
+    git(origin, 'add', 'infra.txt');
+    git(origin, 'commit', '-qm', 'infra change (#999)');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_infra","buildId":"build_infra"}' };
+    const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN, GH_FAIL_PR: '999' } });
+    expect(run.code).toBe(0);
+    expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(false);
+    expect(requests.some((entry) => entry.url.endsWith('/prototype-review-check'))).toBe(true);
+  });
+
+  it('does not request a review for a core bump that changes the game directory', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(checkout, 'fetch', '-q', 'origin', 'main:refs/remotes/origin/main');
+    gameCommit('core bump (#997)');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_core","buildId":"build_core"}' };
+    const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN, GH_CORE_PR: '997' } });
+    expect(run.code).toBe(0);
+    expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(false);
+    expect(requests.some((entry) => entry.url.endsWith('/prototype-review-check'))).toBe(true);
+  });
+
+  it('recognizes the executor core bump used by earlier publishes', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(checkout, 'fetch', '-q', 'origin', 'main:refs/remotes/origin/main');
+    gameCommit('executor core bump (#994)');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_executor","buildId":"build_executor"}' };
+    const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN, GH_EXECUTOR_PR: '994' } });
+    expect(run.code).toBe(0);
+    expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(false);
+    expect(requests.some((entry) => entry.url.endsWith('/prototype-review-check'))).toBe(true);
+  });
+
+  it('reports a failure to record the no-review disposition', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(checkout, 'fetch', '-q', 'origin', 'main:refs/remotes/origin/main');
+    writeFileSync(join(origin, 'infra.txt'), 'another change');
+    git(origin, 'add', 'infra.txt');
+    git(origin, 'commit', '-qm', 'infra change (#996)');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_check","buildId":"build_check"}' };
+    dispositionStatus = 503;
+    try {
+      const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN } });
+      expect(run.err.join('\n')).toContain('no-review disposition could not be recorded (HTTP 503)');
+    } finally {
+      dispositionStatus = 200;
+    }
+  });
+
+  it('reports a failed fallback post alongside the missing review section', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(checkout, 'fetch', '-q', 'origin', 'main:refs/remotes/origin/main');
+    appendFileSync(join(origin, 'games', 'blobs', 'build.sh'), '\n# change\n');
+    git(origin, 'commit', '-qam', 'game change (#998)');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_failure","buildId":"build_failure"}' };
+    reviewAnswer = { status: 503, body: 'unavailable' };
+    try {
+      const run = await publish(['blobs', '--api', api, '--json'], {
+        env: { OGM_INTERNAL_TOKEN: TOKEN, GH_FAIL_PR: '998' },
+      });
+      expect(run.err.join('\n')).toContain('could not read PR body');
+      expect(run.err.join('\n')).toContain('prototype review posting failed (HTTP 503)');
+      expect(run.err.join('\n')).not.toContain('posted the fallback review');
+      expect(JSON.parse(run.out.at(-1)!).prototypeReview).toEqual({ state: 'failed' });
+    } finally {
+      reviewAnswer = { status: 201, body: '{"id":"review-1","round":1,"state":"posted"}' };
+    }
+  });
+
+  it('reports a successful response without a review round id as failed', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(checkout, 'fetch', '-q', 'origin', 'main:refs/remotes/origin/main');
+    gameCommit('game change (#995)');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_no_id","buildId":"build_no_id"}' };
+    reviewAnswer = { status: 201, body: '{}' };
+    try {
+      const run = await publish(['blobs', '--api', api, '--json'], {
+        env: { OGM_INTERNAL_TOKEN: TOKEN, GH_FAIL_PR: '995' },
+      });
+      expect(run.err.join('\n')).toContain('response contained no round id');
+      expect(JSON.parse(run.out.at(-1)!).prototypeReview).toEqual({ state: 'failed' });
+    } finally {
+      reviewAnswer = { status: 201, body: '{"id":"review-1","round":1,"state":"posted"}' };
+    }
+  });
 });
 
 it('confirms a newly landed build after the upload times out', async () => {
@@ -898,7 +1394,7 @@ it('confirms a newly landed build after the upload times out', async () => {
     if (init?.method === 'POST' && String(input).endsWith('/builds'))
       throw new DOMException('timed out', 'TimeoutError');
     factsReads += 1;
-    if (factsReads === 2) return new Response('', { status: 404 });
+    if (factsReads === 2) return new Response(JSON.stringify({ state: 'queued', buildId: null }), { status: 200 });
     if (factsReads === 3) return new Response(JSON.stringify({ state: 'filed', buildId: null }), { status: 200 });
     if (factsReads === 4)
       return new Response(JSON.stringify({ state: 'done', buildId: 'build_landed' }), {

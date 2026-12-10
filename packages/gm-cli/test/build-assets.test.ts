@@ -384,6 +384,34 @@ describe('gm build assets', () => {
     expect(readFileSync(join(target, 'public/assets/manifest.json'), 'utf8')).toContain('t3:fixture/cache');
   });
 
+  it('writes a LOD1 per tier for an unrigged model with --lod, and lists it in the cache plan and budget', async () => {
+    const { cwd } = await fixtureGame();
+    const result = await gm(['build', 'assets', '--lod', '--json'], { cwd, env: {} });
+    expect(result, JSON.stringify(result)).toMatchObject({ code: 0, err: [] });
+    const manifest = assetManifestSchema.parse(
+      JSON.parse(readFileSync(join(cwd, 'public/assets/manifest.json'), 'utf8')),
+    );
+    const plan = JSON.parse(readFileSync(join(cwd, 'public/assets/cache-plan.json'), 'utf8')) as {
+      entries: Array<{ url: string; tiers: string[] }>;
+    };
+    const model = manifest.assets['t3:fixture/model-grid']!;
+    for (const tier of ['desktop', 'mobile', 'low'] as const) {
+      const [lod1] = model.lod?.[tier] ?? [];
+      expect(lod1, `${tier} LOD1`).toBeDefined();
+      expect(manifest.files[lod1!]!.tris!).toBeLessThan(manifest.files[model.file[tier]!]!.tris! * 0.5);
+      expect(plan.entries.find((entry) => entry.url === lod1)?.tiers).toContain(tier);
+    }
+    expect(manifest.assets['t3:fixture/model-rigged']!.lod).toBeUndefined();
+    const mobile = (
+      JSON.parse(result.out[0]!) as { reports: Array<{ tier: string; phase: string; tris: number }> }
+    ).reports.find((report) => report.tier === 'mobile' && report.phase === 'boot');
+    const plain = await gm(['build', 'assets', '--json'], { cwd, env: {} });
+    const plainMobile = (
+      JSON.parse(plain.out[0]!) as { reports: Array<{ tier: string; phase: string; tris: number }> }
+    ).reports.find((report) => report.tier === 'mobile' && report.phase === 'boot');
+    expect(mobile!.tris).toBeGreaterThan(plainMobile!.tris);
+  });
+
   it('builds tiered assets, validates the manifest, preserves metadata, and reuses the cache', async () => {
     const { cwd, meta } = await fixtureGame();
     const events = join(cwd, 'events.jsonl');
@@ -487,6 +515,7 @@ describe('gm build assets', () => {
     );
     expect(triangleCounts[0]).toBeGreaterThan(triangleCounts[1]!);
     expect(triangleCounts[1]).toBeGreaterThan(triangleCounts[2]!);
+    expect(model.lod, 'runtime LOD is opt-in (--lod)').toBeUndefined();
 
     const rigged = manifest.assets['t3:fixture/model-rigged']!;
     for (const tier of ['desktop', 'mobile', 'low'] as const) {

@@ -120,8 +120,8 @@ describe('after_create hook', () => {
     }
     if (conflicting) {
       mkdirSync(join(work, '.codex/skills'), { recursive: true });
-      rmSync(join(work, '.codex/skills/gm-prototype'), { force: true });
-      execFileSync('ln', ['-s', '../../attacker', join(work, '.codex/skills/gm-prototype')]);
+      rmSync(join(work, '.codex/skills/gm-design-loop'), { force: true });
+      execFileSync('ln', ['-s', '../../attacker', join(work, '.codex/skills/gm-design-loop')]);
     }
     const git = (...args: string[]) => execFileSync('git', args, { cwd: work, stdio: 'pipe' });
     git('init', '-q', '-b', 'main');
@@ -459,11 +459,11 @@ describe('after_create hook', () => {
     expect(execFileSync('git', ['status', '--short', '--', '.gm'], { cwd: dir, encoding: 'utf8' })).toBe('');
   });
 
-  it('refreshes a same-version feature pack missing gm-prototype', async () => {
+  it('refreshes a same-version feature pack missing gm-design-loop', async () => {
     const pack = mkdtempSync(join(tmpdir(), 'ogm-hook-prototype-'));
-    mkdirSync(join(pack, 'gm-prototype'));
-    writeFileSync(join(pack, 'gm-prototype/SKILL.md'), 'prototype\n');
-    const tgz = execFileSync('tar', ['-czf', '-', '-C', pack, 'gm-prototype']);
+    mkdirSync(join(pack, 'gm-design-loop'));
+    writeFileSync(join(pack, 'gm-design-loop/SKILL.md'), 'prototype\n');
+    const tgz = execFileSync('tar', ['-czf', '-', '-C', pack, 'gm-design-loop']);
     const base = await api((req, res) => {
       if (req.url === '/internal/jobs/by-ticket/12/bundle')
         res.end(
@@ -477,19 +477,19 @@ describe('after_create hook', () => {
     });
     const { dir, result } = await runHook({ OGM_INTERNAL_URL: base }, true);
     expect(result.status).toBe(0);
-    expect(readFileSync(join(dir, '.claude/skills/gm-prototype/SKILL.md'), 'utf8')).toBe('prototype\n');
-    expect(readFileSync(join(dir, '.codex/skills/gm-prototype/SKILL.md'), 'utf8')).toBe('prototype\n');
-    expect(readFileSync(join(dir, '.agents/skills/gm-prototype/SKILL.md'), 'utf8')).toBe('prototype\n');
+    expect(readFileSync(join(dir, '.claude/skills/gm-design-loop/SKILL.md'), 'utf8')).toBe('prototype\n');
+    expect(readFileSync(join(dir, '.codex/skills/gm-design-loop/SKILL.md'), 'utf8')).toBe('prototype\n');
+    expect(readFileSync(join(dir, '.agents/skills/gm-design-loop/SKILL.md'), 'utf8')).toBe('prototype\n');
     expect(readFileSync(join(dir, '.gm/context/design.missing'), 'utf8')).toBe('design snapshot unavailable\n');
   });
 
   it('refreshes a same-version New Game planner pack before running the worker', async () => {
     const pack = mkdtempSync(join(tmpdir(), 'ogm-hook-planner-'));
-    mkdirSync(join(pack, 'gm-new-game-plan/scripts'), { recursive: true });
-    writeFileSync(join(pack, 'gm-new-game-plan/SKILL.md'), 'planner\n');
+    mkdirSync(join(pack, 'gm-new-game/scripts'), { recursive: true });
+    writeFileSync(join(pack, 'gm-new-game/SKILL.md'), 'planner\n');
     for (const script of ['context', 'relay', 'child'])
-      writeFileSync(join(pack, `gm-new-game-plan/scripts/${script}.mjs`), `${script}\n`);
-    const tgz = execFileSync('tar', ['-czf', '-', '-C', pack, 'gm-new-game-plan']);
+      writeFileSync(join(pack, `gm-new-game/scripts/${script}.mjs`), `${script}\n`);
+    const tgz = execFileSync('tar', ['-czf', '-', '-C', pack, 'gm-new-game']);
     const base = await api((req, res) => {
       if (req.url === '/internal/jobs/by-ticket/12/bundle')
         res.end(
@@ -503,15 +503,15 @@ describe('after_create hook', () => {
     });
     const { dir, result } = await runHook({ OGM_INTERNAL_URL: base }, true);
     expect(result.status).toBe(0);
-    expect(readFileSync(join(dir, '.claude/skills/gm-new-game-plan/scripts/context.mjs'), 'utf8')).toBe('context\n');
-    expect(readFileSync(join(dir, '.agents/skills/gm-new-game-plan/SKILL.md'), 'utf8')).toBe('planner\n');
+    expect(readFileSync(join(dir, '.claude/skills/gm-new-game/scripts/context.mjs'), 'utf8')).toBe('context\n');
+    expect(readFileSync(join(dir, '.agents/skills/gm-new-game/SKILL.md'), 'utf8')).toBe('planner\n');
   });
 
   it('retries a missing feature skill in the retained workspace', async () => {
     const pack = mkdtempSync(join(tmpdir(), 'ogm-hook-retry-'));
-    mkdirSync(join(pack, 'gm-prototype'));
-    writeFileSync(join(pack, 'gm-prototype/SKILL.md'), 'prototype\n');
-    const tgz = execFileSync('tar', ['-czf', '-', '-C', pack, 'gm-prototype']);
+    mkdirSync(join(pack, 'gm-design-loop'));
+    writeFileSync(join(pack, 'gm-design-loop/SKILL.md'), 'prototype\n');
+    const tgz = execFileSync('tar', ['-czf', '-', '-C', pack, 'gm-design-loop']);
     let ready = false;
     const base = await api((req, res) => {
       if (req.url === '/internal/jobs/by-ticket/12/bundle')
@@ -528,10 +528,10 @@ describe('after_create hook', () => {
     });
     const { dir, secretFile, result } = await runHook({ OGM_INTERNAL_URL: base }, true);
     expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain('required gm-prototype skill is unavailable');
+    expect(result.stderr).toContain('required gm-design-loop skill is unavailable');
     const hook = (parse(renderDaemonFiles().hooks) as { before_run: string }).before_run;
-    mkdirSync(join(dir, '.claude/skills/gm-prototype'), { recursive: true });
-    writeFileSync(join(dir, '.claude/skills/gm-prototype/SKILL.md'), 'rogue\n');
+    mkdirSync(join(dir, '.claude/skills/gm-design-loop'), { recursive: true });
+    writeFileSync(join(dir, '.claude/skills/gm-design-loop/SKILL.md'), 'rogue\n');
     const runAgain = () =>
       spawn('bash', ['-c', hook], {
         cwd: dir,
@@ -548,14 +548,14 @@ describe('after_create hook', () => {
     ready = true;
     child = runAgain();
     expect(await new Promise<number | null>((resolve) => child.on('close', resolve))).toBe(0);
-    expect(readFileSync(join(dir, '.agents/skills/gm-prototype/SKILL.md'), 'utf8')).toBe('prototype\n');
+    expect(readFileSync(join(dir, '.agents/skills/gm-design-loop/SKILL.md'), 'utf8')).toBe('prototype\n');
   });
 
   it('refuses conflicting skill discovery links in a game repository', async () => {
     const pack = mkdtempSync(join(tmpdir(), 'ogm-hook-conflict-'));
-    mkdirSync(join(pack, 'gm-prototype'));
-    writeFileSync(join(pack, 'gm-prototype/SKILL.md'), 'prototype\n');
-    const tgz = execFileSync('tar', ['-czf', '-', '-C', pack, 'gm-prototype']);
+    mkdirSync(join(pack, 'gm-design-loop'));
+    writeFileSync(join(pack, 'gm-design-loop/SKILL.md'), 'prototype\n');
+    const tgz = execFileSync('tar', ['-czf', '-', '-C', pack, 'gm-design-loop']);
     const base = await api((req, res) => {
       if (req.url === '/internal/jobs/by-ticket/12/bundle')
         res.end(
@@ -574,9 +574,9 @@ describe('after_create hook', () => {
 
   it('retries an unavailable bundle before starting the retained workspace', async () => {
     const pack = mkdtempSync(join(tmpdir(), 'ogm-hook-bundle-retry-'));
-    mkdirSync(join(pack, 'gm-prototype'));
-    writeFileSync(join(pack, 'gm-prototype/SKILL.md'), 'prototype\n');
-    const tgz = execFileSync('tar', ['-czf', '-', '-C', pack, 'gm-prototype']);
+    mkdirSync(join(pack, 'gm-design-loop'));
+    writeFileSync(join(pack, 'gm-design-loop/SKILL.md'), 'prototype\n');
+    const tgz = execFileSync('tar', ['-czf', '-', '-C', pack, 'gm-design-loop']);
     let ready = false;
     const blob = 'a_00000000-0000-4000-8000-000000000001';
     const base = await api((req, res) => {
@@ -618,7 +618,7 @@ describe('after_create hook', () => {
       },
     });
     expect(await new Promise<number | null>((resolve) => child.on('close', resolve))).toBe(0);
-    expect(readFileSync(join(dir, '.agents/skills/gm-prototype/SKILL.md'), 'utf8')).toBe('prototype\n');
+    expect(readFileSync(join(dir, '.agents/skills/gm-design-loop/SKILL.md'), 'utf8')).toBe('prototype\n');
     expect(readFileSync(join(dir, `.gm/inbox/attachments/${blob}-notes.md`), 'utf8')).toBe('creator input');
     expect(readFileSync(victim, 'utf8')).toBe('unchanged');
     expect(existsSync(join(dir, '.gm/context/design.json'))).toBe(true);

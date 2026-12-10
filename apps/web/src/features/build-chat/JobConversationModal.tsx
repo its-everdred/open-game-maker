@@ -1,3 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
+import type { Job } from '@ogm/contracts';
+import { api } from '../../lib/api/client';
+import { useSession } from '../../lib/api/session';
+import { useAdminMe } from '../../routes/admin/api';
+import { useAdminReviewGames } from '../worker-builds/useAdminReviewGames';
 import { Dialog } from '../../components/Dialog';
 import { AiurConversation, jobScope, type AiurCommandAnswer } from '../aiur/embed';
 import { Chat } from './Chat';
@@ -5,6 +11,7 @@ import { answerJobCommand } from './commands';
 import { useConversation } from './conversation';
 import { useMyJobs } from './jobs';
 import './conversation-modal.css';
+import { Icon } from '../../components/Icon';
 
 // A job's conversation over the current screen (M2, A2b). When aiur ships the embeddable conversation the element
 // replaces the markup below it; until then the build chat's own stream and composer render inside the same dialog.
@@ -12,7 +19,30 @@ export function JobConversationModal() {
   const jobId = useConversation((state) => state.jobId);
   const close = useConversation((state) => state.close);
   const { jobs } = useMyJobs();
-  const job = jobId === undefined ? undefined : jobs.find(({ id }) => id === jobId);
+  const { data: session } = useSession();
+  const principal = useAdminMe(Boolean(session?.user?.id));
+  const adminRole =
+    principal.attested &&
+    principal.data?.capability === 'creator' &&
+    (principal.data.platformRole === 'admin' || principal.data.platformRole === 'maintainer');
+  const reviewGames = useAdminReviewGames(session?.user?.id, Boolean(adminRole));
+  const mayReadOther = Boolean(adminRole && reviewGames.data);
+  const own = jobId === undefined ? undefined : jobs.find(({ id }) => id === jobId);
+  const other = useQuery({
+    queryKey: ['conversation-job', session?.user?.id, session?.session?.id, jobId],
+    enabled: Boolean(session?.user?.id && jobId && !own && mayReadOther),
+    queryFn: () => api<Job>(`/jobs/${encodeURIComponent(jobId!)}`),
+    retry: false,
+  });
+  const job =
+    own ??
+    (mayReadOther &&
+    other.isFetchedAfterMount &&
+    !other.isError &&
+    other.data &&
+    reviewGames.data?.games.some((game) => game.id === other.data?.gameId)
+      ? other.data
+      : undefined);
   if (!job) return null;
 
   const answer = (detail: AiurCommandAnswer) => {
@@ -28,7 +58,7 @@ export function JobConversationModal() {
       onClose={close}
     >
       <button type="button" className="job-conversation-close" aria-label="Close" onClick={close}>
-        <span aria-hidden="true">×</span>
+        <Icon name="close" />
       </button>
       <AiurConversation
         scope={jobScope(job.gameId, job.id, job.aiurIssueNumber === null ? null : String(job.aiurIssueNumber))}

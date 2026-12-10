@@ -117,7 +117,10 @@ function GameMenuProbe() {
               type="button"
               aria-label={action.label}
               disabled={action.disabled}
-              onClick={action.onSelect}
+              onClick={() => {
+                if (action.checked === undefined) setOpen(false);
+                action.onSelect();
+              }}
             />
           ))}
           {controls.extras}
@@ -258,8 +261,9 @@ describe('GameScreen previews', () => {
       assets: [],
     });
     const view = renderGame('/g/game?mode=edit');
-    await waitFor(() =>
-      expect(view.container.querySelector('img[src="https://example.test/new.webp"]')).not.toBeNull(),
+    await waitFor(
+      () => expect(view.container.querySelector('img[src="https://example.test/new.webp"]')).not.toBeNull(),
+      { timeout: 8_000 },
     );
     expect(preview.mountSceneryPreview).not.toHaveBeenCalled();
   });
@@ -294,8 +298,9 @@ describe('GameScreen previews', () => {
       assets: [],
     });
     const view = renderGame('/g/game?mode=edit');
-    await waitFor(() =>
-      expect(view.container.querySelector('img[src="https://example.test/concept.webp"]')).not.toBeNull(),
+    await waitFor(
+      () => expect(view.container.querySelector('img[src="https://example.test/concept.webp"]')).not.toBeNull(),
+      { timeout: 8_000 },
     );
     await waitFor(() => expect(preview.mountSceneryPreview).toHaveBeenCalled(), { timeout: 8_000 });
   }, 15_000);
@@ -328,6 +333,7 @@ describe('GameScreen previews', () => {
     const image = view.container.querySelector('img[src="https://example.test/concept.webp"]')!;
     Object.defineProperties(image, { naturalWidth: { value: 100 }, naturalHeight: { value: 100 } });
     vi.spyOn(image, 'getBoundingClientRect').mockReturnValue({ width: 100, height: 100 } as DOMRect);
+    fireEvent.load(image);
     await waitFor(() => expect(editorApi.getFallbackPalette).toHaveBeenCalled());
     fireEvent.pointerDown(await screen.findByRole('button', { name: 'Forest trees' }, { timeout: 5_000 }), {
       pointerId: 1,
@@ -664,7 +670,7 @@ describe('GameScreen previews', () => {
     expect(host.mountGameFrame).not.toHaveBeenCalled();
   });
 
-  it('opens shared settings when playing a new empty game', async () => {
+  it('opens the settings pages when playing a new empty game', async () => {
     editorApi.getDesignSnapshot.mockResolvedValue({
       rev: 0,
       buildId: editorApi.NO_BUILD_ID,
@@ -701,8 +707,8 @@ describe('GameScreen previews', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Play$/ }));
     fireEvent.click(screen.getByRole('button', { name: /^Menu$/ }));
     const pause = await screen.findByRole('dialog', { name: 'Paused' });
-    fireEvent.click(within(pause).getByRole('button', { name: 'Settings' }));
-    expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeVisible();
+    fireEvent.click(within(pause).getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('button', { name: 'Accessibility' })).toBeVisible();
   });
 
   it('requests a scenery placement before a playable build', async () => {

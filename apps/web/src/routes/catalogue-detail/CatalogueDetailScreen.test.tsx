@@ -40,12 +40,15 @@ vi.mock('../../components/glass', async (importOriginal) => {
       tracks: { title: string }[];
       candidates: { title: string; url: string }[];
       onChoose(track: { title: string; url: string }): void;
-      onKindChange(kind: 'sfx'): void;
+      onKindChange(kind: 'music' | 'sfx'): void;
     }) => (
       <div>
         <span>Tracks: {tracks.map((t) => t.title).join(', ')}</span>
         <button type="button" onClick={() => onKindChange('sfx')}>
           SFX
+        </button>
+        <button type="button" onClick={() => onKindChange('music')}>
+          Music
         </button>
         {candidates.map((candidate) => (
           <button key={candidate.url} type="button" onClick={() => onChoose(candidate)}>
@@ -194,6 +197,49 @@ it('compares audio with another accessible catalogue track', async () => {
   expect(await screen.findByText('Tracks: first, second')).toBeInTheDocument();
 });
 
+it('does not play a different track when the selected audio has no accessible media', async () => {
+  const missing = { ...item('missing', 'music'), previews: {} };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async (url: string) =>
+        new Response(
+          JSON.stringify(
+            url.includes('?') ? { assets: [item('other', 'music')], facets: {}, nextCursor: null } : missing,
+          ),
+        ),
+    ),
+  );
+  mount('missing');
+  expect(await screen.findByText('Preview unavailable')).toBeInTheDocument();
+  expect(screen.getByText('Tracks:')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'other' })).not.toBeInTheDocument();
+});
+
+it('can return to music after switching to an empty audio category', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async (url: string) =>
+        new Response(
+          JSON.stringify(
+            url.includes('kind=sfx')
+              ? { assets: [], facets: {}, nextCursor: null }
+              : url.includes('?')
+                ? { assets: [item('first', 'music')], facets: {}, nextCursor: null }
+                : item('first', 'music'),
+          ),
+        ),
+    ),
+  );
+  mount('first');
+  expect(await screen.findByText('Tracks: first')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'SFX' }));
+  expect(await screen.findByText('Preview unavailable')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+  expect(await screen.findByText('Tracks: first')).toBeInTheDocument();
+});
+
 it('chooses another comparison track and can switch audio category', async () => {
   vi.stubGlobal(
     'fetch',
@@ -256,3 +302,42 @@ it.each(['sprite', 'sheet', 'tile', 'effect'])(
     expect(screen.getByText('Stills: /api/catalog/assets/sprite/media/specimen')).toBeInTheDocument();
   },
 );
+
+// Rendered 3D packs (core #1519) are judged from their clips; a still alone hid the motion Kevin reviewed.
+it('plays a collection clip, its portrait version first on phones, with the still as poster', async () => {
+  const asset = {
+    ...item('render', 'model'),
+    cardType: 'collection',
+    previews: {
+      clip: '/api/catalog/assets/render/media/clip',
+      phone: '/api/catalog/assets/render/media/phone',
+      thumb: '/api/catalog/assets/render/media/thumb',
+    },
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify(asset))),
+  );
+  mount('render');
+  const video = await screen.findByLabelText('render preview');
+  expect(video).toHaveAttribute('poster', asset.previews.thumb);
+  const sources = video.querySelectorAll('source');
+  expect(sources[0]).toHaveAttribute('src', asset.previews.phone);
+  expect(sources[0]).toHaveAttribute('media', '(orientation: portrait)');
+  expect(sources[1]).toHaveAttribute('src', asset.previews.clip);
+});
+
+it('keeps the still for a collection whose clip is an audio sample', async () => {
+  const asset = {
+    ...item('music', 'audio'),
+    cardType: 'collection',
+    previews: { clip: '/api/catalog/assets/music/media/clip', thumb: '/api/catalog/assets/music/media/thumb' },
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify(asset))),
+  );
+  mount('music');
+  await screen.findAllByText('music');
+  expect(screen.queryByLabelText('music preview')).toBeNull();
+});

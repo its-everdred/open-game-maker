@@ -141,6 +141,27 @@ function setup(cachePlan: CachePlan, cacheStorage = new MemoryCacheStorage()): T
 }
 
 describe('prepare asset cache', () => {
+  it('finishes preparing when a ready asset temporarily returns 503', async () => {
+    const ready = entry('a', 4);
+    const context = setup(plan([ready]));
+    const original = context.fetcher.getMockImplementation()!;
+    let failed = false;
+    context.fetcher.mockImplementation(async (input, init) => {
+      if (String(input).endsWith(ready.url) && !failed) {
+        failed = true;
+        return new Response(null, { status: 503 });
+      }
+      return original(input, init);
+    });
+    const result = await prepare(
+      { plan: 'https://game.test/assets/cache-plan.json', tier: 'desktop', send: context.send },
+      context,
+    );
+    expect(failed).toBe(true);
+    expect(result?.fetchedFiles).toBe(1);
+    expect(context.messages.some((message) => message.t === 'load.done')).toBe(true);
+    expect(context.messages.filter((message) => message.t === 'load.progress').length).toBeGreaterThan(1);
+  });
   it('boots and streams in an opaque origin outside private preview URLs', async () => {
     const ready = entry('a', 4);
     const stream = entry('b', 3, 'stream');

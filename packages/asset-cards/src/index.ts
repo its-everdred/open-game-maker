@@ -2,7 +2,9 @@ export type { CardIndex, IndexError, ResolvedCard, Rights, SearchQuery } from '.
 export { CATALOG_KINDS, catalogKind, type CatalogKind } from './catalog-kind.js';
 export { catalogMedia, type CatalogMedia, type CatalogMediaRole } from './catalog-media.js';
 export { loadCatalog } from './catalog-load.js';
+export { CATALOG_SNAPSHOT_PATH, searchCatalogue, writeCatalogSnapshot, type CatalogHit } from './catalog-snapshot.js';
 export {
+  NO_USAGE,
   USED_IN_PATH,
   readUsedIn,
   usedInByAsset,
@@ -29,6 +31,7 @@ export {
   INDEX_PATH,
   buildIndex,
   buildPackIndex,
+  cardFileGroups,
   cardFiles,
   isStale,
   loadIndex,
@@ -110,3 +113,8 @@ export {
 export { editorLibrary, packLabel, tagOf, type LibrarySource } from './library.js';
 
 export { CATALOG_RIGHTS, matchesCatalogRights, type CatalogRightsFilter } from './catalog-rights.js';
+export { isGamePack, packCameras, packSettings } from './pack-scene.js';
+
+export { cooperativeSort } from './cooperative-sort.js';
+export { loadIdIndex } from './id-index.js';
+export { readIndexJson } from './index-json.js';

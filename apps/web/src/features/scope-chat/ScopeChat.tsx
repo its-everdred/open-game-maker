@@ -13,19 +13,18 @@ import { AiurConversation, draftJobScope, jobScope, type AiurCommandAnswer } fro
 import { admitNewGame, type AdmissionResult, type SupportedOffer } from './admit';
 import { Captions } from './Captions';
 import { energyRefusalText } from '../energy/api';
+import { LimitReachedSheet } from '../energy/LimitReached';
 import { Offers } from './Offers';
 import { useScopeSession } from './useScopeSession';
 
 export function ScopeChat({
   gameId,
   choices,
-  allowAiGeneratedAssets = true,
   onSession,
   onFinish,
 }: {
   gameId: string;
   choices: ScopeChoices;
-  allowAiGeneratedAssets?: boolean;
   onSession?(sessionId: string): void;
   onFinish?(input: {
     gameId: string;
@@ -38,7 +37,7 @@ export function ScopeChat({
 }) {
   const navigate = useNavigate();
   const { data: session } = useSession();
-  const scopeSession = useScopeSession(gameId, choices, undefined, allowAiGeneratedAssets);
+  const scopeSession = useScopeSession(gameId, choices);
   const conversationSection = useRef<HTMLElement>(null);
   const [refusal, setRefusal] = useState<Extract<AdmissionResult, { kind: 'refused' }>>();
   const [attempt, setAttempt] = useState(1);
@@ -108,14 +107,31 @@ export function ScopeChat({
     setWaitingForAdmin(true);
   };
 
-  if (scopeSession.status === 'unavailable' || scopeSession.status === 'error') {
+  if (
+    scopeSession.status === 'unavailable' ||
+    scopeSession.status === 'error' ||
+    scopeSession.status === 'reauthenticate'
+  ) {
     return (
       <div className="talk-host">
         <section className="vs two" aria-label="Scope conversation">
           <p className="scope-error" role="alert">
-            {scopeSession.error}
+            {scopeSession.status === 'reauthenticate' ? (
+              <a
+                href={`/signin?${new URLSearchParams({ next: `${window.location.pathname}${window.location.search}${window.location.hash}`, reauth: '1' })}`}
+              >
+                Sign in again
+              </a>
+            ) : (
+              scopeSession.error
+            )}
           </p>
           <footer className="scope-controls">
+            {scopeSession.status === 'reauthenticate' ? null : (
+              <button className="tap-secondary" type="button" onClick={scopeSession.tryAgain}>
+                Try again
+              </button>
+            )}
             <span className="grow" />
             <button className="scope-finish tap-primary" type="button" disabled>
               Finish
@@ -134,6 +150,7 @@ export function ScopeChat({
       <Captions turns={scopeSession.turns} status={scopeSession.status} />
       {scopeSession.jobId ? (
         <AiurComposer
+          readAloud
           jobId={scopeSession.jobId}
           voiceTarget={voiceTarget}
           postText={(_jobId, text, attachments) => scopeSession.send(text, attachments)}
@@ -163,7 +180,17 @@ export function ScopeChat({
         ) : (
           conversation
         )}
-        {refusal && !waitingForAdmin ? (
+        {refusal?.error === 'energy_limit_reached' ? (
+          // The agreed scope stays in this draft, so the sheet shows it saved (#2255).
+          <LimitReachedSheet
+            resetsAt={refusal.resetsAt}
+            request={scopeSession.scope?.title}
+            onEditByHand={
+              gameId === 'new-draft' ? undefined : () => void navigate(`/g/${encodeURIComponent(gameId)}?mode=edit`)
+            }
+            onClose={() => setRefusal(undefined)}
+          />
+        ) : refusal && !waitingForAdmin ? (
           <Offers
             offers={refusal.offers}
             message={energyRefusalText(refusal.window, refusal.resetsAt, refusal.reason)}

@@ -150,6 +150,15 @@ it('shows every control for a game that never chooses, as before', () => {
   frame.dispose();
 });
 
+it('applies the player button-side setting to the active overlay', () => {
+  const { frame, game, layer } = phoneFrame();
+  game('ready', { protocol: 1, manifest, marks: [], firstFrameSignal: true });
+  frame.setSettings({ mute: false, volume: 1, textScale: 1, reduceMotion: false, touchSide: 'left' });
+  expect(layer.querySelector<HTMLElement>('[data-action="attack"]')!.style.left).toBe('24px');
+  expect(layer.querySelector<HTMLElement>('[data-stick="move"]')!.style.right).toBe('24px');
+  frame.dispose();
+});
+
 it('switches named control sets and releases a held action when the context changes', () => {
   const mappings = vi.spyOn(GamepadPoller.prototype, 'setMapping');
   const { frame, game, layer } = phoneFrame();
@@ -403,5 +412,33 @@ it('does not treat an inherited object property as a declared control set', () =
   game('load.frame', {});
   expect(() => game('host.controls', { layout: 'constructor' })).not.toThrow();
   expect(layer.querySelector('[data-action]')).toBeNull();
+  frame.dispose();
+});
+
+/* #1590: the floating aim stick's tap action has no on-screen button, but a pad player must still be able to attack. */
+it('binds a floating aim stick and its tap action on a gamepad', () => {
+  const mappings = vi.spyOn(GamepadPoller.prototype, 'setMapping');
+  const { frame, game } = phoneFrame();
+  game('ready', {
+    protocol: 1,
+    manifest: {
+      inputs: {
+        actions: { move: 'stick', aim: 'stick', attack: 'button' },
+        controls: {
+          gameplay: {
+            layout: 'two-stick',
+            stick: 'move',
+            secondStick: 'aim',
+            secondStickMode: 'floating',
+            secondStickTap: 'attack',
+            buttons: [],
+          },
+        },
+      },
+    },
+    marks: [],
+  });
+  expect(mappings).toHaveBeenLastCalledWith({ attack: 'a' }, { move: 'stick', aim: 'stick', attack: 'button' }, false);
+  mappings.mockRestore();
   frame.dispose();
 });

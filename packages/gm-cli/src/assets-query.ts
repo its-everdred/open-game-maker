@@ -1,5 +1,6 @@
 import type { SearchQuery } from '@ogm/asset-cards';
-import { GENRES, MOODS, type Genre, type Mood, type Use } from '@ogm/contracts';
+import type { Use } from '@ogm/contracts';
+import { GENRES, MOODS, PACK_USE_TAGS, type Genre, type Mood } from '@ogm/contracts/vocabulary';
 
 import { UsageError, type FlagSpec } from './command.js';
 
@@ -40,7 +41,16 @@ export const CATALOG_FILTER_FLAGS: FlagSpec = {
   style: { type: 'string', help: 'catalogue style family (ordinary catalogue search)' },
   license: { type: 'string', help: 'catalogue licence id (ordinary catalogue search)' },
   'ai-generated': { type: 'boolean', default: false, help: 'only AI-generated catalogue assets' },
+  tag: { type: 'string', help: `catalogue use tag across styles (${PACK_USE_TAGS.map(({ id }) => id).join(', ')})` },
 };
+
+/** The `--tag` value, refusing a tag the curated vocabulary does not hold. */
+export function catalogTag(flags: Record<string, unknown>, command: string): { tag?: string } {
+  if (flags.tag === undefined) return {};
+  if (!PACK_USE_TAGS.some(({ id }) => id === flags.tag))
+    throw new UsageError(`unknown tag "${String(flags.tag)}"`, `gm ${command} --tag ${PACK_USE_TAGS[0].id}`);
+  return { tag: flags.tag as string };
+}
 
 export const CARD_KIND_ALIASES: Record<string, { kind: string; subkind?: string }> = {
   animation: { kind: 'anim' },

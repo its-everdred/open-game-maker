@@ -109,7 +109,46 @@ describe('narration routes', () => {
       body: JSON.stringify(request),
     });
     expect(created.status).toBe(200);
-    expect(await created.json()).toMatchObject([{ id: 'intro', cached: false }]);
+    const rendered = (await created.json()) as {
+      id: string;
+      cached: boolean;
+      audio_id: string;
+      alignment_id: string;
+      audio_url: string;
+      alignment_url: string;
+    }[];
+    expect(rendered).toMatchObject([
+      { id: 'intro', cached: false, audio_id: expect.stringMatching(/^sha256:[0-9a-f]{64}$/) },
+    ]);
+    const hex = rendered[0]!.audio_id.slice(7);
+    expect(rendered[0]!.audio_url).toBe(`https://app.example.test/api/v1/games/${gameId}/narration/blobs/${hex}`);
+    expect(rendered[0]!.alignment_url).toBe(
+      `https://app.example.test/api/v1/games/${gameId}/narration/blobs/${rendered[0]!.alignment_id.slice(7)}`,
+    );
+    const asset = `/blobs/sha256/${hex}`;
+    expect((await app.request(asset)).status).toBe(401);
+    expect(
+      (await app.request(asset, { headers: { ...asUser(player.userId), cookie: 'session=test' } })).status,
+    ).not.toBe(200);
+    expect((await app.request(asset, { headers: { ...asUser(owner.userId), cookie: 'session=test' } })).status).toBe(
+      200,
+    );
+    const serviceAsset = `/api/v1/games/${gameId}/narration/blobs/${hex}`;
+    expect((await app.request(serviceAsset)).status).toBe(401);
+    expect(
+      (
+        await app.request(serviceAsset, {
+          headers: { authorization: `Bearer ${INTERNAL_TOKEN}`, 'x-ogm-service': 'builder' },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await app.request(serviceAsset, {
+          headers: { authorization: `Bearer ${INTERNAL_TOKEN}`, 'x-ogm-service': 'rooms' },
+        })
+      ).status,
+    ).toBe(403);
 
     const builder = await app.request(`/api/v1/games/${gameId}/narration/render`, {
       method: 'POST',
@@ -129,7 +168,7 @@ describe('narration routes', () => {
       headers: { ...asUser(player.userId), 'content-type': 'application/json' },
       body: JSON.stringify(request),
     });
-    expect(deniedPlayer.status).toBe(403);
+    expect(deniedPlayer.status).toBe(404);
 
     const deniedService = await app.request(`/api/v1/games/${gameId}/narration/render`, {
       method: 'POST',

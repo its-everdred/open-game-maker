@@ -4,6 +4,13 @@ import { join, relative } from 'node:path';
 import { gameManifestSchema } from '@ogm/contracts/game';
 import { readControlInputs } from './controls-manifest.js';
 
+/* "Press E to open", "Hold X", "TAP A!", "press [e]": a verb, then one letter ending the phrase or followed by "to". */
+const LETTER_PROMPT =
+  /\b(?:[Pp]ress|[Hh]old|[Tt]ap|[Mm]ash|[Pp]ush|[Cc]lick|PRESS|HOLD|TAP|MASH|PUSH|CLICK)\s+(?:\[[A-Za-z]\]|[A-Za-z](?=\s+to\b|[!?.,:;"'`)]|$))/mu;
+/* Key names: "Press Space to start", "hold Shift". */
+const KEY_PROMPT =
+  /\b(?:press|hold|tap|mash|push|click)\s+(?:space(?:bar)?|enter|return|shift|esc(?:ape)?|tab|ctrl)\b/iu;
+
 /** Validate declared control sets and flag recognizable game-owned controller markup. */
 export function checkControls(game: string): string[] {
   let inputs: unknown;
@@ -29,6 +36,16 @@ export function checkControls(game: string): string[] {
       errors.push(`inputs.controls.${name}: stick actions must differ`);
     if (set.layout === 'two-stick' && (!set.secondStick || actions[set.secondStick] !== 'stick'))
       errors.push(`inputs.controls.${name}: secondStick must name a stick action`);
+    if (set.layout !== 'tap' && set.buttons.some((button) => button.side))
+      errors.push(`inputs.controls.${name}: button sides require tap layout`);
+    if (set.layout !== 'two-stick' && (set.secondStickMode || set.secondStickZone || set.secondStickTap))
+      errors.push(
+        `inputs.controls.${name}: secondStickMode, secondStickZone and secondStickTap require two-stick layout`,
+      );
+    if (set.secondStickTap && actions[set.secondStickTap] !== 'button')
+      errors.push(`inputs.controls.${name}: secondStickTap must name a button action`);
+    if (set.secondStickTap && set.secondStickMode !== 'floating')
+      errors.push(`inputs.controls.${name}: secondStickTap needs secondStickMode floating`);
     const seen = new Set<string>();
     for (const button of set.buttons) {
       if (actions[button.action] !== 'button')
@@ -50,10 +67,14 @@ export function checkControls(game: string): string[] {
         source,
       ) ||
       /data-(?:action|key)\s*=\s*["'](?:move[-_]?)?(?:left|right|up|down|jump|attack)["']/iu.test(source) ||
-      /\b(?:draw|render|create)(?:Virtual|Touch|OnScreen)(?:Button|Joystick|Dpad|Pad)\s*\(/u.test(source) ||
-      /["'`](?:tap|hold|mash|press)\s+[a-z](?=[!?."'`])/iu.test(source)
+      /\b(?:draw|render|create)(?:Virtual|Touch|OnScreen)(?:Button|Joystick|Dpad|Pad)\s*\(/u.test(source)
     )
       errors.push(`${relative(game, file)}: game-owned on-screen controller detected`);
+    const prompt = LETTER_PROMPT.exec(source) ?? KEY_PROMPT.exec(source);
+    if (prompt)
+      errors.push(
+        `${relative(game, file)}:${source.slice(0, prompt.index).split('\n').length}: letter prompt "${prompt[0].trim()}"; name the action and show host.controls?.glyph(action) instead (gm-input: Prompts in the game's HUD)`,
+      );
   };
   const scan = (dir: string): void => {
     let entries;
@@ -67,7 +88,12 @@ export function checkControls(game: string): string[] {
         continue;
       const file = join(dir, entry.name);
       if (entry.isDirectory()) scan(file);
-      else if (entry.isFile() && /\.(?:[cm]?[jt]sx?|html|css)$/u.test(entry.name)) scanFile(file);
+      else if (
+        entry.isFile() &&
+        /\.(?:[cm]?[jt]sx?|html|css)$/u.test(entry.name) &&
+        !/\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(entry.name)
+      )
+        scanFile(file);
     }
   };
   for (const entry of readdirSync(game, { withFileTypes: true })) {

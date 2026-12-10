@@ -89,10 +89,7 @@ describe('queue_change', () => {
   // A medium change (p80 4000000) does not fit the 2000000 left today but fits tomorrow's allowance.
   it('queues an at_reset job that then shows in status', async () => {
     const deps = worked();
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.creator, dailyMicroUsd: 5_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.creator, dailyMicroUsd: 5_000_000 }).run();
     const { app } = await makeApp(deps);
     const before = (await (await status(app, ids.creator)).json()) as { queued: string[]; freeSlots: object };
     expect(before.queued).toEqual([]);

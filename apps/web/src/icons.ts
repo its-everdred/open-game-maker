@@ -8,14 +8,37 @@ const line = (body: string) =>
 
 /** A 24-unit line icon drawn on the 256 grid (16 / 10.667 keeps the stroke weight). */
 const mock = (body: string) => line(`<g transform="scale(10.667)" stroke-width="1.5">${body}</g>`);
+const newGame = (body: string) => line(`<g transform="scale(10.667)" stroke-width="2">${body}</g>`);
 
 const duo = (fill: string, body: string) =>
   svg(
     `<path d="${fill}" opacity="0.2"/><g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">${body}</g>`,
   );
 
-export const ICONS: Record<string, string> = {
+const artwork: Record<string, string> = {
+  'ng-shooter': newGame(
+    '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+  ),
+  'ng-adventure': newGame('<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5z"/>'),
+  'ng-rpg': newGame('<path d="M14.5 4 20 9.5 9.5 20H4v-5.5zM12 7l5 5"/>'),
+  'ng-sports': newGame('<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>'),
+  'ng-racing': newGame('<path d="M5 21V4h12l-2 4 2 4H5"/>'),
+  'ng-strategy': newGame(
+    '<circle cx="6" cy="18" r="2"/><path d="M4 4l4 4M8 4 4 8M15 15l5 5M20 15l-5 5M8 18h4a4 4 0 0 0 4-4V8"/>',
+  ),
+  'ng-puzzle': newGame('<path d="M9 4h6v4h4v6h-4v6H9v-6H5V8h4z"/>'),
+  'ng-battle': newGame('<path d="M5 19 19 5M5 5l14 14"/>'),
+  'ng-platformer': newGame('<circle cx="14" cy="5" r="2"/><path d="M5 20l4-6 3 2 2-5 5 3M9 14l-2-3 5-3"/>'),
+  'ng-sim': newGame('<path d="M4 11 12 4l8 7v9H4zM10 20v-5h4v5"/>'),
+  'ng-roguelike': newGame(
+    '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01"/>',
+  ),
+  'ng-craft': newGame('<path d="M14 4l6 6-3 3-6-6zM11 7 4 20M14 13l-2 2"/>'),
+  'ng-tcg': newGame('<rect x="3" y="6" width="11" height="15" rx="2"/><path d="M8 3h11a2 2 0 0 1 2 2v13"/>'),
+  'ng-rhythm': newGame('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'),
+  'ng-other': newGame('<path d="M12 5v14M5 12h14"/>'),
   menu: line('<path d="M40 72h176M40 128h176M40 184h176"/>'),
+  activity: mock('<path d="M3 12h4l3-7 4 14 3-7h4"/>'),
   games: line(
     '<rect x="40" y="40" width="72" height="72" rx="12"/><rect x="144" y="40" width="72" height="72" rx="12"/><rect x="40" y="144" width="72" height="72" rx="12"/><rect x="144" y="144" width="72" height="72" rx="12"/>',
   ),
@@ -227,9 +250,6 @@ export const ICONS: Record<string, string> = {
   mic: svg(
     '<path d="M168,64v64a40,40,0,0,1-40,40h0a40,40,0,0,1-40-40V64a40,40,0,0,1,40-40h0A40,40,0,0,1,168,64Z" opacity="0.2"/><path d="M128,176a48.05,48.05,0,0,0,48-48V64a48,48,0,0,0-96,0v64A48.05,48.05,0,0,0,128,176ZM96,64a32,32,0,0,1,64,0v64a32,32,0,0,1-64,0Zm40,143.6V240a8,8,0,0,1-16,0V207.6A80.11,80.11,0,0,1,48,128a8,8,0,0,1,16,0,64,64,0,0,0,128,0,8,8,0,0,1,16,0A80.11,80.11,0,0,1,136,207.6Z"/>',
   ),
-  hammer: svg(
-    '<path d="M245.66,129,217,157.66a8,8,0,0,1-11.3,0L168.1,120l-28,28-32-32,28-28L80,31.78a87.81,87.81,0,0,1,98.31,18l67.35,67.89A8,8,0,0,1,245.66,129Z" opacity="0.2"/><path d="M251.34,112,183.88,44.08a96.1,96.1,0,0,0-135.77,0l-.09.09L34.25,58.4A8,8,0,0,0,45.74,69.53L59.47,55.35a79.92,79.92,0,0,1,18.71-13.9L124.68,88l-96,96a16,16,0,0,0,0,22.63l20.69,20.69a16,16,0,0,0,22.63,0l96-96,14.34,14.34h0L200,163.3a16,16,0,0,0,22.63,0l28.69-28.69A16,16,0,0,0,251.34,112ZM60.68,216,40,195.31l68-68L128.68,148ZM162.34,114.32,140,136.67,119.31,116l22.35-22.35a8,8,0,0,0,0-11.32L94.32,35a80,80,0,0,1,78.23,20.41l44.22,44.51L188,128.66l-14.34-14.34A8,8,0,0,0,162.34,114.32Zm49,37.66-12-12L228,111.25l12,12Z"/>',
-  ),
   soundOn: svg(
     '<path d="M80,88v80H32a8,8,0,0,1-8-8V96a8,8,0,0,1,8-8Z" opacity="0.2"/><path d="M155.51,24.81a8,8,0,0,0-8.42.88L77.25,80H32A16,16,0,0,0,16,96v64a16,16,0,0,0,16,16H77.25l69.84,54.31A8,8,0,0,0,160,224V32A8,8,0,0,0,155.51,24.81ZM32,96H72v64H32ZM144,207.64,88,164.09V91.91l56-43.55Zm54-106.08a40,40,0,0,1,0,52.88,8,8,0,0,1-12-10.58,24,24,0,0,0,0-31.72,8,8,0,0,1,12-10.58ZM248,128a79.9,79.9,0,0,1-20.37,53.34,8,8,0,0,1-11.92-10.67,64,64,0,0,0,0-85.33,8,8,0,1,1,11.92-10.67A79.83,79.83,0,0,1,248,128Z"/>',
   ),
@@ -251,12 +271,15 @@ export const ICONS: Record<string, string> = {
   decisions: line(
     '<path d="M44 56h168v112H120l-48 40v-40H44Z"/><path d="M108 96a20 20 0 1 1 28 18c-6 3-8 7-8 14M128 148v2"/>',
   ),
+  reviews: line(
+    '<rect x="32" y="75" width="139" height="149" rx="27"/><path d="M85 37h112a27 27 0 0 1 27 27v117M69 149l27 27 43-53"/>',
+  ),
   chat: line(
     '<path d="M44 56h168v112H120l-48 40v-40H44Z"/><path d="M92 112h.01M128 112h.01M164 112h.01" stroke-width="24"/>',
   ),
-  build: line('<g transform="rotate(35 128 136)"><path d="M68 52h104v48H68ZM120 100v128M172 64h20v24h-20"/></g>'),
   caretLeft: line('<path d="M160 208 80 128l80-80"/>'),
   caretRight: line('<path d="m96 48 80 80-80 80"/>'),
+  caretUp: line('<path d="M48 160 128 80l80 80"/>'),
   send: line('<path d="M224 32 112 144M224 32l-72 192-40-80-80-40Z"/>'),
   thumbsUp: svg(
     '<path d="M234,80.12A24,24,0,0,0,216,72H160V56a40,40,0,0,0-40-40,8,8,0,0,0-7.16,4.42L75.06,96H32a16,16,0,0,0-16,16v88a16,16,0,0,0,16,16H204a24,24,0,0,0,23.82-21l12-96A24,24,0,0,0,234,80.12ZM32,112H72v88H32ZM223.94,97l-12,96a8,8,0,0,1-7.94,7H88V105.89l36.71-73.43A24,24,0,0,1,144,56V80a8,8,0,0,0,8,8h64a8,8,0,0,1,7.94,9Z"/>',
@@ -309,10 +332,94 @@ export const ICONS: Record<string, string> = {
     '<path d="M216 216H96L44 164a16 16 0 0 1 0-22.6L141.4 44a16 16 0 0 1 22.6 0L212 92a16 16 0 0 1 0 22.6L112 216"/><path d="m92 96 68 68"/>',
   ),
   layers: line('<path d="m32 176 96 56 96-56"/><path d="m32 128 96 56 96-56"/><path d="m32 80 96 56 96-56-96-56Z"/>'),
+  arrowLeft: line('<path d="M208 128H48M104 72l-56 56 56 56"/>'),
   eye: line(
     '<path d="M128 56C48 56 16 128 16 128s32 72 112 72 112-72 112-72-32-72-112-72Z"/><circle cx="128" cy="128" r="40"/>',
   ),
   eyeOff: line(
     '<path d="M128 56C48 56 16 128 16 128s32 72 112 72 112-72 112-72-32-72-112-72Z"/><circle cx="128" cy="128" r="40"/><path d="M40 40l176 176"/>',
   ),
+  haptics: newGame('<rect x="8" y="4" width="8" height="16" rx="2"/><path d="M4 8v8M20 8v8"/>'),
 };
+
+/* Where a drawing's bounds miss the middle of its 256 grid, by how much; the viewBox moves to meet it, so every icon
+   centres in a circle button with no per-screen nudge. e2e/icon-centring.test.ts fails on a new off-centre drawing. */
+const CENTRE: Record<string, [number, number]> = {
+  'ng-racing': [-11, 5],
+  'ng-platformer': [0, -5],
+  'ng-rhythm': [-5, 0],
+  edit: [-8, 8],
+  credits: [0, 20],
+  signOut: [-4, 0],
+  versions: [0, -4],
+  publish: [0, -8],
+  rollback: [2, 23],
+  play: [16, 0],
+  replay: [-2, 23],
+  rpg: [-4, 4],
+  platformer: [-4, 4],
+  craft: [12, -4],
+  puzzle: [-12, -8],
+  battle: [0, 4],
+  strategy: [8, 0],
+  racing: [8, 4],
+  rhythm: [-12, -4],
+  sim: [0, -4],
+  retro: [0, -8],
+  future: [-4, 4],
+  cool: [0, -4],
+  cute: [0, 8],
+  creepy: [0, -4],
+  cozy: [8, -8],
+  epic: [0, -12],
+  sketch: [4, -4],
+  retro3d: [0, -12],
+  lowpoly: [-4, 0],
+  dungeon: [4, -4],
+  city: [0, -8],
+  desert: [0, -8],
+  castle: [0, 4],
+  farm: [0, -16],
+  haunted: [0, -4],
+  solo: [0, -4],
+  party: [0, 8],
+  bots: [0, -12],
+  other: [4, -4],
+  pencil: [4, -4],
+  mic: [0, 4],
+  soundOn: [4, 0],
+  soundOff: [4, 0],
+  paperclip: [-4, 0],
+  decisions: [0, 4],
+  chat: [0, 4],
+  caretLeft: [-8, 0],
+  caretRight: [8, 0],
+  caretUp: [0, -8],
+  thumbsUp: [0, -12],
+  thumbsDown: [0, 12],
+  link: [-3, 7],
+  agent: [0, -4],
+  cloud: [11, -4],
+  rain: [5, -6],
+  leaf: [8, -8],
+  search: [5, 5],
+  ground: [0, -5],
+  fence: [0, 5],
+  roof: [0, 5],
+  chest: [0, 5],
+  sparkle: [5, -11],
+  undo: [-4, -8],
+  redo: [4, -8],
+  check: [0, 4],
+  rotate: [11, -1],
+  trash: [0, -8],
+  pointer: [8, 0],
+  brush: [0, -4],
+};
+
+export const ICONS: Record<string, string> = Object.fromEntries(
+  Object.entries(artwork).map(([name, icon]) => {
+    const [x, y] = CENTRE[name] ?? [0, 0];
+    return [name, icon.replace('viewBox="0 0 256 256"', `viewBox="${x} ${y} 256 256"`)];
+  }),
+);

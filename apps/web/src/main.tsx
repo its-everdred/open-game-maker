@@ -10,12 +10,15 @@ import { createAppRouter } from './app/router';
 import { registerServiceWorker } from './app/sw-register';
 import { installTestHook } from './app/testHook';
 import { flushQueue, installErrorCapture } from './features/bug-report';
+import { installTextScale } from './features/settings/text-scale';
 import { installTelemetry } from './features/telemetry/telemetry';
 import { initFocus, startGamepadPoller } from './lib/input';
 import './tokens.css';
 import './app/chrome.css';
+import './app/reviews.css';
 
 applyHashRedirect();
+installTextScale();
 
 const router = createAppRouter();
 installTestHook(router);

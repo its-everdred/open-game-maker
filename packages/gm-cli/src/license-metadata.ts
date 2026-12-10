@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { licenseFor, type ResolvedCard } from '@ogm/asset-cards';
-import { assetCreditSchema, type AssetCredit } from '@ogm/contracts';
+import { licenseFor, type ResolvedCard } from '@ogm/asset-cards/lookup';
+import { assetCreditSchema, type AssetCredit } from '@ogm/contracts/credits';
 
 import { collectionParts } from './resolve.js';
 

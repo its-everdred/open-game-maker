@@ -1,5 +1,5 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api, ApiError } from '../../lib/api/client';
@@ -33,11 +33,29 @@ function Location() {
   );
 }
 
-function renderJoin() {
+function Reopen() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return (
+    <button type="button" onClick={() => void navigate(`${location.pathname}${location.search}`)}>
+      reopen
+    </button>
+  );
+}
+
+function renderJoin(path = '/join/invite-token') {
   return render(
-    <MemoryRouter initialEntries={['/join/invite-token']}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/join/:inviteToken" element={<JoinScreen />} />
+        <Route
+          path="/join/:inviteToken"
+          element={
+            <>
+              <JoinScreen />
+              <Reopen />
+            </>
+          }
+        />
         <Route path="/signin" element={<Location />} />
         <Route path="/" element={<Location />} />
         <Route path="/g/:gameId" element={<Location />} />
@@ -80,10 +98,22 @@ describe('JoinScreen', () => {
     });
   });
 
-  it('continues to the app after accepting a family invitation', async () => {
-    mockedApi.mockResolvedValue({ kind: 'member', familyId: 'family' });
+  it('preserves explicit test mode when following an invitation', async () => {
+    mockedApi.mockResolvedValue({
+      roomId: 'room-1',
+      grant: jwt(1_800_000_000),
+      pin: { gameId: 'game-1', branchId: 'branch-1', buildId: 'build-1' },
+      roomsUrl: 'wss://rooms.test',
+    });
+    renderJoin('/join/invite-token?test');
+    await screen.findByText('/g/game-1?v=branch-1&room=room-1&test=');
+  });
+
+  // A play invitation's mail link is /join/<token>; accepting it opens the game it grants.
+  it('opens the game after accepting a play invitation', async () => {
+    mockedApi.mockResolvedValue({ kind: 'play', gameId: 'game-1' });
     renderJoin();
-    await screen.findByText('/');
+    await screen.findByText('/g/game-1');
   });
 
   it('sends an unauthenticated visitor to sign in with the join path preserved', async () => {
@@ -111,6 +141,28 @@ describe('JoinScreen', () => {
     mockedApi.mockRejectedValue(error);
     renderJoin();
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(message));
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['reopen']);
+  });
+
+  it('retries the join when the same invitation is reopened after a failure', async () => {
+    mockedApi.mockRejectedValueOnce(new TypeError('offline'));
+    mockedApi.mockResolvedValueOnce({ kind: 'play', gameId: 'game-1' });
+    renderJoin();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Could not join right now'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'reopen' }));
+    await screen.findByText('/g/game-1');
+    expect(mockedApi).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries the join when the same invitation is reopened while the first join is stalled', async () => {
+    mockedApi.mockReturnValueOnce(new Promise(() => undefined));
+    mockedApi.mockResolvedValueOnce({ kind: 'play', gameId: 'game-1' });
+    renderJoin();
+    await waitFor(() => expect(mockedApi).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'reopen' }));
+    await screen.findByText('/g/game-1');
+    expect(mockedApi).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,4 +1,3 @@
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import type { BoundaryVerdict, CommitOp, CommitResult } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
@@ -57,7 +56,6 @@ describe('release routes', () => {
       .insert(schema.familyMembers)
       .values({ familyId: ids.family, userId: 'u-player', role: 'member', capability: 'player', joinedAt: now })
       .run();
-    setPlayerCatalogue(deps.db, [ids.game]);
     const { app } = await makeApp(deps);
     deps.db.update(schema.games).set({ visibility: 'listed' }).where(eq(schema.games.id, ids.game)).run();
     expect((await app.request(`/api/v1/games/${ids.game}/published`, { headers: asUser('u-player') })).status).toBe(
@@ -90,6 +88,38 @@ describe('release routes', () => {
       headers: asUser('u-player'),
     });
     expect(draft.status).toBe(404);
+  });
+  it('tells a family reader which commit its playable build came from, but not an unplayable build', async () => {
+    /* `gm design parity --build` signs in as a QA account that plays the game without owning it (core #2110). */
+    const { deps, source } = setup();
+    insertBuild(deps, source);
+    insertBuild(deps, source, { id: ids.build2 });
+    deps.sqlite.prepare('UPDATE branches SET latest_build_id = ? WHERE id = ?').run(ids.build, ids.main);
+    installUsers(deps, [
+      {
+        kind: 'user',
+        userId: 'u-reader',
+        familyId: ids.family,
+        platformRole: 'none',
+        capability: 'creator',
+        email: 'reader@example.test',
+      },
+    ]);
+    deps.db
+      .insert(schema.familyMembers)
+      .values({ familyId: ids.family, userId: 'u-reader', role: 'member', capability: 'creator', joinedAt: now })
+      .run();
+    deps.db.insert(schema.gameEarlyAccess).values({ gameId: ids.game, userId: 'u-reader' }).run();
+    const { app } = await makeApp(deps);
+    const provenance = (user: string, build: string) =>
+      app.request(`/api/v1/games/${ids.game}/builds/${build}/provenance`, { headers: asUser(user) });
+    expect((await app.request(`/api/v1/games/${ids.game}/builds`, { headers: asUser('u-reader') })).status).toBe(403);
+    const playable = await provenance('u-reader', ids.build);
+    expect(playable.status).toBe(200);
+    expect(await playable.json()).toEqual({ id: ids.build, gitSha: sha, status: 'tested' });
+    expect((await provenance('u-reader', ids.build2)).status).toBe(404);
+    expect((await provenance(ids.user, ids.build2)).status).toBe(200);
+    expect((await provenance(ids.user, 'build_missing')).status).toBe(404);
   });
   it('refuses to publish a tested record whose build files are missing', async () => {
     const { deps, source, operations } = setup();

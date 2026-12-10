@@ -35,16 +35,80 @@ it('requires host control sets and rejects invalid action references', () => {
   expect(checkControls(game(bad)).join(' ')).toMatch(/attack/u);
 });
 
+it('accepts edge sides only on tap sets, where no stick shares the corner', () => {
+  const button = { action: 'attack', icon: 'attack', label: 'Attack', behavior: 'tap', side: 'left' };
+  const tap = { ...inputs, controls: { gameplay: { layout: 'tap', buttons: [button] } } };
+  expect(checkControls(game(tap))).toEqual([]);
+  const stick = { ...inputs, controls: { gameplay: { ...inputs.controls.gameplay, buttons: [button] } } };
+  expect(checkControls(game(stick))).toEqual(['inputs.controls.gameplay: button sides require tap layout']);
+});
+
+/* #1590: a game opts into the floating aim stick in its manifest; a mistyped opt-in must fail the gate, not draw nothing. */
+it('accepts a floating aim stick with a tap action and rejects one the host cannot draw', () => {
+  const aim = {
+    actions: { move: 'stick', aim: 'stick', attack: 'button' },
+    controls: {
+      gameplay: {
+        layout: 'two-stick',
+        stick: 'move',
+        secondStick: 'aim',
+        secondStickMode: 'floating',
+        secondStickTap: 'attack',
+        buttons: [],
+      },
+    },
+  };
+  expect(checkControls(game(aim))).toEqual([]);
+  const set = aim.controls.gameplay;
+  const withSet = (patch: object) => game({ ...aim, controls: { gameplay: { ...set, ...patch } } });
+  expect(checkControls(withSet({ secondStickTap: 'aim' })).join(' ')).toMatch(/secondStickTap must name a button/u);
+  expect(checkControls(withSet({ secondStickMode: 'fixed' })).join(' ')).toMatch(/needs secondStickMode floating/u);
+  expect(
+    checkControls(
+      game({ ...inputs, controls: { gameplay: { ...inputs.controls.gameplay, secondStickTap: 'attack' } } }),
+    ).join(' '),
+  ).toMatch(/require two-stick/u);
+});
+
 it('flags recognizable game-owned on-screen controller markup', () => {
   expect(
     checkControls(game(inputs, '<div class="virtual-joystick"><button class="touch-button">A</button></div>')).join(
       ' ',
     ),
   ).toMatch(/controller/u);
-  expect(checkControls(game(inputs, "showPrompt('TAP A!');")).join(' ')).toMatch(/controller/u);
   const root = game(inputs);
   writeFileSync(join(root, 'index.html'), '<div id="touch"><button data-key="ArrowUp"></button></div>');
   expect(checkControls(root).join(' ')).toMatch(/index.html/u);
+});
+
+it('flags key-letter prompts in game text and leaves ordinary words alone', () => {
+  for (const text of [
+    "showPrompt('TAP A!');",
+    "ctx.fillText('Press E to open', x, y);",
+    '`Hold X`',
+    "'press [e]'",
+    "'Press Space to start'",
+    "'press e to talk'",
+  ])
+    expect(checkControls(game(inputs, text)).join(' ')).toMatch(/letter prompt/u);
+  for (const text of [
+    "'Hold a moment'",
+    "'Hold A moment'",
+    "'Tap A Card'",
+    "'Tap a tile to flip it'",
+    "'Press on'",
+    "'Open chest'",
+    'const tap = 1;',
+  ])
+    expect(checkControls(game(inputs, text))).toEqual([]);
+});
+
+it('points at the prompt line and skips test files in source folders', () => {
+  const root = game(inputs, "const a = 1;\nctx.fillText('Press E to open', 4, 4);");
+  expect(checkControls(root)).toEqual([expect.stringMatching(/^src\/game\.ts:2: letter prompt "Press E"/u)]);
+  writeFileSync(join(root, 'src', 'game.ts'), '');
+  writeFileSync(join(root, 'src', 'prompt.test.ts'), "expect(text).not.toBe('Press E to open');");
+  expect(checkControls(root)).toEqual([]);
 });
 
 it('makes the controls check available as a failing CLI gate', async () => {

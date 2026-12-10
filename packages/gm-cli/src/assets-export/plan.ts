@@ -163,6 +163,7 @@ export async function planUsed(
   blobRoot: string | null,
   index: CardIndex | null,
   includeRestricted: boolean,
+  includePackMetadata = true,
 ): Promise<ExportPlan> {
   const cards = new Map((index?.cards ?? []).map((card) => [card.id, card]));
   const files: ExportFile[] = [];
@@ -207,9 +208,10 @@ export async function planUsed(
       }
     }
   }
-  for (const [pack, dir] of [...packs].sort(([left], [right]) => left.localeCompare(right))) {
-    files.push(...(await packMetadataFiles(dir, pack)));
-  }
+  if (includePackMetadata)
+    for (const [pack, dir] of [...packs].sort(([left], [right]) => left.localeCompare(right))) {
+      files.push(...(await packMetadataFiles(dir, pack)));
+    }
   const kept = merge(files)
     .filter((file) => includeRestricted || !restrictedPaths.has(file.path))
     .map((file) => (restrictedPaths.has(file.path) ? { ...file, restricted: true } : file));

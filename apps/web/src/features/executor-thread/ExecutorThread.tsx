@@ -4,6 +4,7 @@ import type { ChatAttachment, CreatorCommand } from '@ogm/contracts/browser';
 
 import { Dialog } from '../../components/Dialog';
 import { AiurComposer } from '../build-chat/AiurComposer';
+import { useExecutorReplyReader } from './useExecutorReplyReader';
 import {
   closeThread,
   sendThreadMessage,
@@ -20,6 +21,7 @@ import '../build-chat/chat.css';
 import '../build-chat/command-card.css';
 import '../build-chat/conversation-modal.css';
 import './executor-thread.css';
+import { Icon } from '../../components/Icon';
 
 // Ask and Answer: the creator's thread with the Executor, over whatever screen they are on. Sends carry where
 // they were; replies show their pictures, clips and sounds inline; open review Commands sit in the thread and open the
@@ -47,6 +49,7 @@ export function ExecutorThread({
   const uploads = useRef(new Map<string, ThreadAttachment | { text: string; name: string }>());
   const retry = useRef<{ key: string; id: string }>(undefined);
   const messages = threadMessages({ journal, queued, local });
+  useExecutorReplyReader(creatorId, open);
 
   useEffect(() => {
     const list = listRef.current;
@@ -92,7 +95,7 @@ export function ExecutorThread({
       onClose={closeThread}
     >
       <button type="button" className="job-conversation-close" aria-label="Close" onClick={closeThread}>
-        <span aria-hidden="true">×</span>
+        <Icon name="close" />
       </button>
       <section className="build-chat-chat" aria-label="Executor">
         <div
@@ -113,7 +116,7 @@ export function ExecutorThread({
             <CommandCard key={command.decision_id} command={command} onOpen={() => onOpenCommand(command)} />
           ))}
         </div>
-        <AiurComposer jobId="executor-thread" postText={post} uploadAttachment={upload} />
+        <AiurComposer readAloud jobId="executor-thread" postText={post} uploadAttachment={upload} />
       </section>
     </Dialog>
   );

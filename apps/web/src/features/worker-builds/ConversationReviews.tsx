@@ -20,6 +20,7 @@ export function ConversationReviews({
   inline = false,
   showEmpty = false,
   visible = true,
+  onAnswered,
 }: {
   gameId: string;
   ticket: string;
@@ -28,6 +29,7 @@ export function ConversationReviews({
   inline?: boolean;
   showEmpty?: boolean;
   visible?: boolean;
+  onAnswered?(): void;
 }) {
   const commands = useQuery({
     queryKey: ['conversation-commands', creatorId, gameId],
@@ -120,9 +122,11 @@ export function ConversationReviews({
             <CommandReviewCard
               key={`command:${entry.item.decision_id}`}
               command={{ ...entry.item, game_id: gameId, game_title: '' }}
+              creatorId={creatorId}
               onAnswered={() => {
                 void commands.refetch();
                 void ledger.refetch();
+                onAnswered?.();
               }}
             />
           );
@@ -152,18 +156,21 @@ export function ConversationReviews({
                       : 'Needs work'
                     : entry.item.verdict === 'kill'
                       ? 'Stopped'
-                      : 'Superseded'
+                      : entry.item.verdict === 'dismissed'
+                        ? 'Dismissed'
+                        : 'Superseded'
               }
             />
           );
         const review = entry.item;
         return review.kind === 'round' ? (
-          <RoundCard key={`round:${review.round.id}`} gameId={gameId} round={review.round} />
+          <RoundCard key={`round:${review.round.id}`} gameId={gameId} round={review.round} onAnswered={onAnswered} />
         ) : (
           <PreviewCard
             key={`preview:${review.preview.buildId}`}
             gameId={gameId}
             preview={review.preview}
+            onAnswered={onAnswered}
             {...(review.kind === 'preview' ? { roundId: review.round.id, media: review.round.media } : {})}
           />
         );

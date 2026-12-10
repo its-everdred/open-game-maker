@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomUUID } 
 import { and, eq } from 'drizzle-orm';
 import { schema, type Db } from '@ogm/db';
 import type { AppDeps } from '../app/types.js';
+import { sameSecret } from '../app/internal-auth.js';
 
 type Payload = {
   session: string;
@@ -63,9 +64,13 @@ export function issueSessionGrant(
     gameEpoch: artifactEpoch(deps.db, 'game', game),
     ...(kind === 'player' ? { release } : {}),
   };
+  return seal(deps, payload);
+}
+
+// The nonce is keyed by the complete payload, so identical session grants keep
+// one URL while a changed session or authorization epoch receives a new one.
+function seal(deps: AppDeps, payload: object): string {
   const plaintext = JSON.stringify(payload);
-  // The nonce is keyed by the complete payload, so identical session grants keep
-  // one URL while a changed session or authorization epoch receives a new one.
   const nonceKey = createHash('sha256')
     .update('artifact-session-nonce-v1:')
     .update(deps.config.jobTokenSecret)
@@ -76,6 +81,56 @@ export function issueSessionGrant(
   return Buffer.concat([nonce, cipher.getAuthTag(), encrypted]).toString('base64url');
 }
 
+function unseal(deps: AppDeps, token: string): unknown {
+  if (!/^[A-Za-z0-9_-]{44,2048}$/u.test(token)) return null;
+  const raw = Buffer.from(token, 'base64url');
+  if (raw.length < 29) return null;
+  const decipher = createDecipheriv('aes-256-gcm', encryptionKey(deps), raw.subarray(0, 12));
+  decipher.setAuthTag(raw.subarray(12, 28));
+  return JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8')) as unknown;
+}
+
+type OperatorPayload = { kind: 'operator'; game: string; build: string; internal: string; expires: number };
+const internalDigest = (value: string) =>
+  createHash('sha256').update('artifact-operator-grant-v1:').update(value).digest('base64url');
+
+/* A post-publish check held its grant only in the API's memory, so an API restart during the check turned the rest of
+ * its game files into `not_allowed` 404s (Blobs, 2026-12-05 23:52Z, #2090). The sealed grant survives a restart, still
+ * expires, and stops working when the internal token that minted it is rotated. */
+export function issueOperatorGrant(
+  deps: AppDeps,
+  game: string,
+  build: string,
+  internalToken: string,
+  ttlMs: number,
+): string {
+  const payload: OperatorPayload = {
+    kind: 'operator',
+    game,
+    build,
+    internal: internalDigest(internalToken),
+    expires: Date.now() + ttlMs,
+  };
+  return seal(deps, payload);
+}
+
+export function readOperatorGrant(deps: AppDeps, token: string, game: string, build: string): boolean {
+  try {
+    const payload = unseal(deps, token) as Partial<OperatorPayload> | null;
+    return (
+      payload?.kind === 'operator' &&
+      payload.game === game &&
+      payload.build === build &&
+      typeof payload.expires === 'number' &&
+      payload.expires > Date.now() &&
+      typeof payload.internal === 'string' &&
+      sameSecret(payload.internal, internalDigest(deps.config.internalToken))
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function readSessionGrant(
   deps: AppDeps,
   token: string,
@@ -83,15 +138,9 @@ export function readSessionGrant(
   build: string,
 ): { userId: string; headers: Headers; kind?: 'player' } | null {
   try {
-    if (!/^[A-Za-z0-9_-]{44,2048}$/u.test(token)) return null;
-    const raw = Buffer.from(token, 'base64url');
-    if (raw.length < 29) return null;
-    const decipher = createDecipheriv('aes-256-gcm', encryptionKey(deps), raw.subarray(0, 12));
-    decipher.setAuthTag(raw.subarray(12, 28));
-    const payload = JSON.parse(
-      Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8'),
-    ) as Payload;
+    const payload = unseal(deps, token) as Payload | null;
     if (
+      !payload ||
       payload.game !== game ||
       payload.build !== build ||
       !['owner', 'player'].includes(payload.kind) ||
@@ -99,10 +148,12 @@ export function readSessionGrant(
       payload.gameEpoch !== artifactEpoch(deps.db, 'game', game)
     )
       return null;
+    // A newer release leaves the build check (validOwner) to decide; unpublishing still revokes at once (#2090).
     if (
       payload.kind === 'player' &&
-      deps.db.select({ id: schema.games.publishedReleaseId }).from(schema.games).where(eq(schema.games.id, game)).get()
-        ?.id !== payload.release
+      payload.release &&
+      !deps.db.select({ id: schema.games.publishedReleaseId }).from(schema.games).where(eq(schema.games.id, game)).get()
+        ?.id
     )
       return null;
     const session = deps.db

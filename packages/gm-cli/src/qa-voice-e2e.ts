@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openRunningTicket, openTicketBuilds } from './qa-review-checks.js';
+import { disableBackdropFilter } from './qa-play-frame-rate.js';
 
 type Browser = Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launch']>>;
 type Context = Awaited<ReturnType<Browser['newContext']>>;
@@ -19,6 +20,8 @@ export const CLIP_SECONDS = { dictate: 1.61, talk: 1.62 } as const;
 export const DICTATED = /\bmake\b.*\bthe\b.*\bsk(?:y|ies)\b.*\bblue\b/iu;
 const MEDIA_DIR = new URL('../qa/voice-e2e/', import.meta.url);
 const VIEWPORT = { width: 390, height: 844 };
+const IPHONE_UA =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1';
 const TITLE = 'QA voice';
 /** The vendored aiur composer's button names (apps/web/vendor/aiur-conversation); a renamed button blinds this check. */
 export const LABELS = {
@@ -30,11 +33,16 @@ export const LABELS = {
 /** Voice is offered from the active dictation row in the shared composer. */
 export async function startVoiceFromDictation(dialog: ReturnType<Page['getByRole']>): Promise<void> {
   await dialog.getByRole('button', { name: LABELS.dictate }).click({ timeout: 20_000 });
-  await dialog.getByRole('button', { name: LABELS.startVoice }).click({ timeout: 20_000 });
+  // The dictation row animates in, and under host load WebKit never sees the offer stable; the step still fails
+  // unless the call reaches listening.
+  const start = dialog.getByRole('button', { name: LABELS.startVoice });
+  await start.waitFor({ state: 'visible', timeout: 20_000 });
+  await start.click({ timeout: 20_000, force: true });
 }
 
 export async function endVoiceConversation(dialog: ReturnType<Page['getByRole']>): Promise<void> {
-  await dialog.getByRole('button', { name: LABELS.endVoice }).click({ timeout: 20_000 });
+  // The control pulses while the call is live, so WebKit never sees it stable; it is already resolved and visible.
+  await dialog.getByRole('button', { name: LABELS.endVoice }).click({ timeout: 20_000, force: true });
 }
 
 /** Release a failed one-way attempt so it cannot hide the next attempt's microphone. */
@@ -45,6 +53,8 @@ export async function cancelFailedDictation(page: Page, dialog: ReturnType<Page[
 }
 
 export type VoiceE2eConfig = {
+  /** 'webkit' runs the iPhone engine with a phone's user agent; Chromium alone passed while Kevin's iPhone failed (#2284). */
+  browser?: 'chromium' | 'webkit';
   origin: string;
   api: string;
   internalToken: string;
@@ -85,6 +95,34 @@ export type VoiceE2eResult = { steps: VoiceStep[]; cost: VoiceCost; stills: stri
 
 export function voiceE2eStepsPassed(steps: readonly VoiceStep[]): boolean {
   return steps.length === 3 && steps.every((step) => step.ok);
+}
+
+/** Dictation must settle over the socket, not merely leave text in the composer. */
+export function dictationSocketHealth(frames: readonly string[]): boolean {
+  const decoded = frames.flatMap((raw) => {
+    try {
+      const value: unknown = JSON.parse(raw);
+      return value && typeof value === 'object' ? [value as Record<string, unknown>] : [];
+    } catch {
+      return [];
+    }
+  });
+  const final = decoded.findIndex(
+    (frame) =>
+      frame.type === 'transcript' &&
+      frame.kind === 'final' &&
+      typeof frame.text === 'string' &&
+      Boolean(frame.text.trim()),
+  );
+  return (
+    final >= 0 &&
+    decoded.findIndex((frame) => frame.type === 'ended') > final &&
+    !decoded.some((frame) => frame.type === 'error')
+  );
+}
+
+export function dictationAttemptHealth(sockets: readonly (readonly string[])[]): boolean {
+  return sockets.length === 1 && dictationSocketHealth(sockets[0]!);
 }
 
 export function tallyFrames(frames: readonly string[]): VoiceTally {
@@ -336,6 +374,8 @@ async function dictateOn(
 ): Promise<string> {
   const mic = container.getByRole('button', { name: LABELS.dictate });
   await mic.waitFor({ timeout: 20_000 });
+  // New Game's talk step puts its composer below the fold at phone size; a press off screen never reaches the mic.
+  await mic.scrollIntoViewIfNeeded();
   const composer = container.locator('aiur-composer');
   await composer.evaluate((element) => {
     element.addEventListener('aiur-composer-error', () => element.setAttribute('data-qa-dictation-error', ''));
@@ -379,27 +419,44 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
   const stills: string[] = [];
   const steps: VoiceStep[] = [];
   const frames: string[] = [];
+  const dictationSockets: string[][] = [];
   const cost: VoiceCost = { characters: null, audioSentSeconds: 0, callSeconds: 0 };
   let callStarted: number | undefined;
   const clips = Object.fromEntries(
     Object.entries(CLIPS).map(([name, file]) => [name, readFileSync(new URL(file, MEDIA_DIR)).toString('base64')]),
   );
   const before = (await config.usage?.()) ?? null;
-  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, hasTouch: true });
+  const webkit = config.browser === 'webkit';
+  const context = await browser.newContext({
+    viewport: VIEWPORT,
+    deviceScaleFactor: 2,
+    hasTouch: true,
+    // WebKit does not route a service worker's requests, so the draft fixture below would miss and a real draft
+    // (with real aiur work) would be created on prod: keep the app's worker out of the check.
+    ...(webkit ? { isMobile: true, userAgent: IPHONE_UA, serviceWorkers: 'block' as const } : {}),
+  });
   try {
     // The host resolves its Funnel name to a local Tailnet address. Headless Chromium cannot accept the local-network
     // permission prompt, so grant it for this QA app origin as a user would when connecting to that address.
-    await context.grantPermissions(['local-network-access'], { origin: config.origin });
+    if (!webkit) await context.grantPermissions(['local-network-access'], { origin: config.origin });
     // A dead run's build would list beside this one; the seed replaces it.
     const fixture = await internal(config, '/voice-fixtures', { method: 'POST', body: JSON.stringify({ run }) });
     if (typeof fixture.draftId !== 'string') throw new StepFailed('voice fixture did not return a New Game draft');
     await context.addCookies([{ ...config.cookie, url: config.origin }]);
     await context.addInitScript(installFakeMic, clips);
+    // Software WebKit drawing the glass on a loaded host starves the page, so taps never settle (#2131).
+    if (webkit) await context.addInitScript(disableBackdropFilter);
     const page = await context.newPage();
     page.on('websocket', (socket) => {
       if (!socket.url().includes('/ws/voice')) return;
+      const dictationFrames: string[] | undefined =
+        new URL(socket.url()).searchParams.get('mode') === 'dictate' ? [] : undefined;
+      if (dictationFrames) dictationSockets.push(dictationFrames);
       socket.on('framereceived', ({ payload }) => {
-        if (typeof payload === 'string') frames.push(payload);
+        if (typeof payload === 'string') {
+          frames.push(payload);
+          dictationFrames?.push(payload);
+        }
       });
     });
     const still = async (label: string) => {
@@ -424,9 +481,12 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
 
     try {
       await openNewGameChat(page, context, config.origin, fixture.draftId);
+      const firstSocket = dictationSockets.length;
       const text = await dictateOn(page, page.locator('.talk-host'), 'new-game-dictation', wait, () => {
         cost.audioSentSeconds += CLIP_SECONDS.dictate;
       });
+      if (!dictationAttemptHealth(dictationSockets.slice(firstSocket)))
+        throw new StepFailed('dictation socket did not settle cleanly');
       await still('new-game-dictation');
       await page.locator('.talk-host textarea').first().fill('');
       steps.push({ name: 'new-game-dictation', ok: true, detail: text });
@@ -437,9 +497,13 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
 
     try {
       await openChat(page, config.origin);
+      frames.length = 0;
+      const firstSocket = dictationSockets.length;
       const text = await dictateOn(page, dialog, 'dictation', wait, () => {
         cost.audioSentSeconds += CLIP_SECONDS.dictate;
       });
+      if (!dictationAttemptHealth(dictationSockets.slice(firstSocket)))
+        throw new StepFailed('dictation socket did not settle cleanly');
       await still('dictation');
       await dialog.locator('textarea').first().fill('');
       steps.push({ name: 'dictation', ok: true, detail: text });

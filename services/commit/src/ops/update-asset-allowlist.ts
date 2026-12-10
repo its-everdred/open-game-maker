@@ -1,6 +1,13 @@
 import { basename } from 'node:path';
 
-import { AssetAllowlist, serializeAssetAllowlist, updateAssetAllowlist as updateList } from '@ogm/contracts';
+import {
+  AssetAllowlist,
+  AssetPackRules,
+  serializeAssetAllowlist,
+  serializeAssetPackRules,
+  updateAssetAllowlist as updateList,
+  updateAssetPackRules,
+} from '@ogm/contracts';
 
 import { mainHead } from '../boundary/inputs.js';
 import { GitHubRequestError } from '../github-request.js';
@@ -20,11 +27,14 @@ export async function updateAssetAllowlist(
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(slug)) return refused('path', 'invalid game folder');
   const folder = `docs/${slug}`;
   const path = `${folder}/assets.allow.json`;
+  const rulesPath = `${folder}/assets.pack-rules.json`;
   const github = await context.app.forOwner(repository.owner);
   const identity = await context.app.identity();
   for (let attempt = 0; attempt < 3; attempt++) {
     const base = await mainHead(github.request, repository);
     let current: AssetAllowlist = { version: 1, assets: [] };
+    let rules: AssetPackRules = { version: 1, packs: [], excluded: [] };
+    let hasRules = false;
     try {
       const result = await github.request<{ content: string; encoding: string }>(
         'GET /repos/{owner}/{repo}/contents/{path}',
@@ -40,11 +50,58 @@ export async function updateAssetAllowlist(
     } catch (error) {
       if (!(error instanceof GitHubRequestError && error.status === 404)) throw error;
     }
-    if (!op.additions.length && !op.removals.length) return { ok: true, sha: base, allowlist: current };
+    try {
+      const result = await github.request<{ content: string; encoding: string }>(
+        'GET /repos/{owner}/{repo}/contents/{path}',
+        {
+          owner: repository.owner,
+          repo: repository.name,
+          path: rulesPath,
+          ref: base,
+        },
+      );
+      if (result.data.encoding !== 'base64') return refused('denylist', 'invalid pack rules encoding', rulesPath);
+      rules = AssetPackRules.parse(JSON.parse(Buffer.from(result.data.content, 'base64').toString('utf8')));
+      hasRules = true;
+    } catch (error) {
+      if (!(error instanceof GitHubRequestError && error.status === 404)) throw error;
+    }
+    if (
+      !op.additions.length &&
+      !op.removals.length &&
+      !op.packAdditions?.length &&
+      !op.packRemovals?.length &&
+      !op.exclusions?.length &&
+      !op.restore?.length
+    )
+      return {
+        ok: true,
+        sha: base,
+        allowlist: current,
+        ...(hasRules && op.includePackRules ? { packRules: rules } : {}),
+      };
     const next = updateList(current, op.additions, op.removals);
+    const nextRules = updateAssetPackRules(rules, {
+      packAdditions: op.packAdditions,
+      packRemovals: op.packRemovals,
+      exclusions: op.exclusions,
+      restore: op.restore,
+    });
     const content = serializeAssetAllowlist(next);
-    if (content === serializeAssetAllowlist(current)) return { ok: true, sha: base, allowlist: current };
-    const files = [{ path, content }];
+    const rulesContent = serializeAssetPackRules(nextRules);
+    const listChanged = content !== serializeAssetAllowlist(current);
+    const rulesChanged = rulesContent !== serializeAssetPackRules(rules);
+    if (!listChanged && !rulesChanged)
+      return {
+        ok: true,
+        sha: base,
+        allowlist: current,
+        ...(hasRules && op.includePackRules ? { packRules: rules } : {}),
+      };
+    const files = [
+      ...(listChanged ? [{ path, content }] : []),
+      ...(rulesChanged ? [{ path: rulesPath, content: rulesContent }] : []),
+    ];
     const verdict = await context.gate.evaluate({
       kind: op.kind,
       gameId: op.gameId,
@@ -72,7 +129,12 @@ export async function updateAssetAllowlist(
         sha,
         force: false,
       });
-      return { ok: true, sha, allowlist: next };
+      return {
+        ok: true,
+        sha,
+        allowlist: next,
+        ...((hasRules || rulesChanged) && op.includePackRules ? { packRules: nextRules } : {}),
+      };
     } catch (error) {
       if (!(
         error instanceof GitHubRequestError &&

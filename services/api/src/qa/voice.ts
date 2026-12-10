@@ -76,7 +76,6 @@ export function seedVoiceFixture(deps: AppDeps, run: string) {
           players: 'single',
           pov: 'fixed',
         },
-        allowAiGeneratedAssets: true,
       });
       gameDrafts.attachTicket(deps.db, seededDraft.id, QA_VOICE_REPO, QA_VOICE_ISSUE);
       updateQaState(deps.db, (qa) => {

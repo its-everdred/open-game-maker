@@ -30,7 +30,39 @@ export function validatePreferences(entries: Preference[]): { active: Preference
     if (byId.has(entry.id)) errors.push(`duplicate preference id: ${entry.id}`);
     byId.set(entry.id, entry);
     if (entry.check.kind === 'rule') {
-      if (entry.check.id !== 'image-distortion')
+      if (entry.check.id === 'review-option-count') {
+        if (
+          entry.id !== 'review-option-count' ||
+          entry.topic !== 'review-option-count' ||
+          entry.value !== 'about-10' ||
+          entry.scope !== 'all'
+        )
+          errors.push(`${entry.id}: review-option-count does not enforce this preference`);
+      } else if (entry.check.id === 'mockup-options-max-3') {
+        if (
+          entry.id !== 'mockup-options-max-3' ||
+          entry.topic !== 'mockup-option-count' ||
+          entry.value !== 'at-most-3' ||
+          entry.scope !== 'all'
+        )
+          errors.push(`${entry.id}: mockup-options-max-3 does not enforce this preference`);
+      } else if (entry.check.id === 'playable-gameplay-reviews') {
+        if (
+          entry.id !== 'playable-gameplay-reviews' ||
+          entry.topic !== entry.id ||
+          entry.value !== 'published-play-link' ||
+          entry.scope !== 'all'
+        )
+          errors.push(`${entry.id}: playable-gameplay-reviews does not enforce this preference`);
+      } else if (entry.check.id === 'back-on-every-screen') {
+        if (
+          entry.id !== 'back-on-every-screen' ||
+          entry.topic !== 'game-screen-back' ||
+          entry.value !== entry.id ||
+          entry.scope !== 'all'
+        )
+          errors.push(`${entry.id}: back-on-every-screen does not enforce this preference`);
+      } else if (entry.check.id !== 'image-distortion')
         errors.push(`${entry.id}: unregistered gm check rule ${entry.check.id}`);
       else if (
         entry.id !== 'image-distortion' ||
@@ -144,7 +176,10 @@ export function renderPreferenceSection(entries: Preference[]): string {
     '',
     'Apply all-game entries and entries matching the ticket game, role or lane. Run `gm prefs check` when the registry changes.',
     ...active.map((entry) => {
-      const check = entry.check.kind === 'rule' ? `gm check: ${entry.check.id}` : `review only: ${entry.check.reason}`;
+      const check =
+        entry.check.kind === 'rule'
+          ? `${['review-option-count', 'mockup-options-max-3', 'playable-gameplay-reviews'].includes(entry.check.id) ? 'gm command request and gm decisions raise' : entry.check.id === 'back-on-every-screen' ? 'gm qa play-check' : 'gm check'}: ${entry.check.id}${entry.check.id === 'review-option-count' ? ' (non-mock picks)' : entry.check.id === 'mockup-options-max-3' ? ' (phase mock image picks)' : ''}`
+          : `review only: ${entry.check.reason}`;
       return `- [${entry.id}](${entry.source}) (${entry.date}, ${entry.scope}; owner #${entry.owner_ticket}; ${check}): “${entry.quote}”`;
     }),
     '<!-- preferences:end -->',

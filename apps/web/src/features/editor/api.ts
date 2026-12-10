@@ -35,18 +35,19 @@ export type GameMetadata = {
   title: string;
   visibility: 'listed' | 'private';
   repoVisibility: 'public' | 'private';
-  allowAiGeneratedAssets: boolean;
   demo?: boolean;
   logoUrl?: string;
+  logoInArt?: boolean;
   coverUrl?: string;
-  loadingUrls?: { portrait: string; landscape: string };
+  loadingUrls?: { portrait?: string; landscape: string };
   loadingMusicUrl?: string;
   loadingImages?: {
-    portrait: import('../../routes/games/types').DisplayImage;
+    portrait?: import('../../routes/games/types').DisplayImage;
     landscape: import('../../routes/games/types').DisplayImage;
   };
   coverImage?: import('../../routes/games/types').DisplayImage;
   logoImage?: import('../../routes/games/types').DisplayImage;
+  slotImages?: import('../../routes/games/types').GameSummary['slotImages'];
 };
 
 export type DesignSnapshot = { rev: number; buildId: string; doc: DesignDoc };

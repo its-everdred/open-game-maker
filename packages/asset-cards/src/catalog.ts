@@ -1,7 +1,9 @@
+import { cooperativeSort } from './cooperative-sort.js';
+import { prepareCatalogRanks } from './catalog-rank.js';
 import { matchesCatalogRights, type CatalogRightsFilter } from './catalog-rights.js';
-import { CATALOG_KINDS, catalogKind, type CatalogKind } from './catalog-kind.js';
+import { CATALOG_KINDS, catalogKind, sourceFileKind, type CatalogKind } from './catalog-kind.js';
 import { ATLAS_COLLECTION_ID, ATLAS_PACK, isAtlasSpriteId, searchAtlasPage } from './atlas.js';
-import { catalogMedia, type CatalogMedia } from './catalog-media.js';
+import { catalogMedia, catalogMediaRefs, type CatalogMedia } from './catalog-media.js';
 import { clipMedia } from './catalog-clip-media.js';
 import { sourceMedia } from './catalog-source-media.js';
 import { randomUUID } from 'node:crypto';
@@ -16,6 +18,7 @@ import { catalogRank, compareCatalogRank, type CatalogRank } from './catalog-ran
 import { atlasRow, compareIds } from './catalog-ids.js';
 import type { RecoveredMedia } from './catalog-recover.js';
 import { packOf, setFor } from './families.js';
+import { loadPackTags, tagsOfPack } from './pack-tags.js';
 import { kindsOf, prepareSearchRank, statusAllowed, type PreparedSearchRank } from './search.js';
 import type { CardIndex, ResolvedCard, Rights } from './types.js';
 import type { UsedInEntry } from './used-in.js';
@@ -40,6 +43,8 @@ export type CatalogPack = {
   license: string;
   rights: (Omit<Rights, 'uses'> & { uses: string[]; attribution: string | null }) | null;
   aiGenerated: boolean;
+  /** Cross-style use tags curation gave the pack (`data/pack-tags.json`), e.g. `use:tabletop`. */
+  tags: string[];
 };
 export type CatalogAsset = {
   id: string;
@@ -52,6 +57,8 @@ export type CatalogAsset = {
   rights: Omit<Rights, 'uses'> & { uses: string[]; attribution: string | null };
   aiGenerated: boolean;
   style: string | null;
+  /** The card's narrower type (character, prop, building; ui, loop for audio), when it has one. */
+  type?: string;
   tags: string[];
   previews: CatalogMedia;
   usedIn: UsedInEntry[];
@@ -65,6 +72,7 @@ export type CatalogAsset = {
     sheet: { frame_w: number; frame_h: number; cols: number; rows: number; spacing_px?: number; margin_px?: number };
     animations: { name: string; frames: number[]; fps?: number }[];
   };
+  font?: ResolvedCard['font'];
 };
 export type CatalogIndex = {
   assets: CatalogAsset[];
@@ -95,7 +103,11 @@ export function safeStoreUrl(value: string | null | undefined): string | null {
 }
 
 /** Project the authoritative card index and pack catalogue without copying source assets. */
-export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput[]): CatalogIndex {
+function* buildCatalogSteps(
+  index: CardIndex,
+  inputs: readonly CatalogPackInput[],
+  ranks?: WeakMap<ResolvedCard, PreparedSearchRank>,
+): Generator<void, CatalogIndex> {
   const packs = new Map<string, CatalogPack>();
   for (const input of inputs)
     packs.set(input.id, {
@@ -107,6 +119,7 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       license: input.license ?? 'NOASSERTION',
       rights: null,
       aiGenerated: false,
+      tags: tagsOfPack(input.id),
     });
   // Map inspiration collections live beside packs and are indexed by `gm maps`.
   for (const card of Object.values(index.collections)) {
@@ -122,10 +135,13 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       license: card.resolved.license,
       rights: null,
       aiGenerated: false,
+      tags: tagsOfPack(id),
     });
   }
   // Sprite Forge output lives in its own `*-generated` packs, which the vendor catalogue never lists.
+  let processed = 0;
   for (const card of index.cards) {
+    if (++processed % 128 === 0) yield;
     const id = card.generated ? packOf(card.id) : undefined;
     if (!id || packs.has(id)) continue;
     packs.set(id, {
@@ -137,15 +153,19 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       license: card.resolved.license,
       rights: null,
       aiGenerated: false,
+      tags: tagsOfPack(id),
     });
   }
   const assets: CatalogAsset[] = [];
   const recovered = new Map<string, RecoveredMedia>();
   const collectionStyles = new Map<string, string>();
-  const animatedRigs = new Set(
-    index.cards.flatMap((card) => (card.card_type === 'asset' && card.anim ? [card.anim.target_rig_id] : [])),
-  );
+  const animatedRigs = new Set<string>();
   for (const card of index.cards) {
+    if (++processed % 128 === 0) yield;
+    if (card.card_type === 'asset' && card.anim) animatedRigs.add(card.anim.target_rig_id);
+  }
+  for (const card of index.cards) {
+    if (++processed % 128 === 0) yield;
     const packId = packOf(card.id);
     const pack = packId && packs.get(packId);
     if (!pack) continue;
@@ -185,13 +205,17 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
               .filter((kind): kind is CatalogKind => !!kind),
           ),
         );
-        rankDocuments.set(entry, prepareSearchRank(card, animatedRigs));
+        rankDocuments.set(entry, ranks?.get(card) ?? prepareSearchRank(card, animatedRigs));
         assets.push(entry);
         recovered.set(card.id, { rights: card.resolved.rights, previews: card.previews ?? {} });
       }
       continue;
     }
-    const kind = catalogKind(card.kind ?? '', card.subkind);
+    const primaryFile = card.source?.files.find((file) => file.role === 'primary');
+    const sourceOnly = card.provenance?.['*']?.tool === 'limezu-source-cards@0.1';
+    const kind =
+      (sourceOnly && primaryFile ? sourceFileKind(primaryFile.path, pack) : undefined) ??
+      catalogKind(card.kind ?? '', card.subkind);
     const collection = card.collection ? index.collections[card.collection] : undefined;
     if (
       !kind ||
@@ -203,7 +227,7 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       continue;
     const packInfo = { id: pack.id, vendor: pack.vendor, title: pack.title, storeUrl: pack.storeUrl };
     const asset = toCatalogAsset(card, kind, packInfo, collection);
-    rankDocuments.set(asset, prepareSearchRank(card, animatedRigs));
+    rankDocuments.set(asset, ranks?.get(card) ?? prepareSearchRank(card, animatedRigs));
     assets.push(asset);
     const version = /@([^@/]+)$/.exec(card.id)?.[1];
     const primary = card.source?.files.find((file) => file.role === 'primary');
@@ -216,6 +240,11 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       !primary.path.split(/[\\/]/).includes('..')
         ? `packs/${pack.id}/${version}/extracted/${primary.path}`
         : undefined;
+    const sourcePreview =
+      sourceOnly && sourcePath && !card.previews?.thumb && card.resolved.rights.uses.includes('in-game')
+        ? { thumb: sourcePath }
+        : {};
+    if (sourcePreview.thumb) asset.previews = { ...asset.previews, ...catalogMediaRefs(card.id, sourcePreview, true) };
     const clipPreviews = clipMedia(
       card.id,
       pack.id,
@@ -228,7 +257,7 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
     if (sourceResources.resources.length) asset.sourceResources = sourceResources.resources;
     recovered.set(card.id, {
       rights: card.resolved.rights,
-      previews: card.previews ?? {},
+      previews: { ...card.previews, ...sourcePreview },
       sourcePath,
       clipThumbs: clipPreviews.paths,
       sourceFiles: sourceResources.paths,
@@ -243,15 +272,40 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
     uncardedRoots: [],
     generation: randomUUID(),
   };
-  floorCatalogPackCounts(result);
+  yield* floorCatalogPackCountSteps(result);
   return result;
 }
 
+export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput[]): CatalogIndex {
+  const steps = buildCatalogSteps(index, inputs);
+  let next = steps.next();
+  while (!next.done) next = steps.next();
+  return next.value;
+}
+
+/** Keep the API responsive while preparing a large catalogue. */
+export async function buildCatalogAsync(
+  index: CardIndex,
+  inputs: readonly CatalogPackInput[],
+  offloadRanks = true,
+): Promise<CatalogIndex> {
+  const ranks = offloadRanks ? await prepareCatalogRanks(index) : undefined;
+  const steps = buildCatalogSteps(index, inputs, ranks);
+  let next = steps.next();
+  while (!next.done) {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    next = steps.next();
+  }
+  return next.value;
+}
+
 /** Keep collection summaries while ensuring every projected individual asset appears in its pack totals. */
-export function floorCatalogPackCounts(catalogue: CatalogIndex): void {
+function* floorCatalogPackCountSteps(catalogue: CatalogIndex): Generator<void, void> {
   const packs = new Map(catalogue.packs.map((pack) => [pack.id, pack]));
   const projected = new Map<string, Partial<Record<CatalogKind, number>>>();
+  let processed = 0;
   for (const asset of catalogue.assets) {
+    if (++processed % 128 === 0) yield;
     if (asset.cardType === 'collection' || !asset.kind) continue;
     const counts = projected.get(asset.pack.id) ?? {};
     counts[asset.kind] = (counts[asset.kind] ?? 0) + 1;
@@ -265,6 +319,18 @@ export function floorCatalogPackCounts(catalogue: CatalogIndex): void {
       pack.counts[key] = Math.max(pack.counts[key] ?? 0, count ?? 0);
     }
   }
+}
+
+export function floorCatalogPackCounts(catalogue: CatalogIndex): void {
+  const steps = floorCatalogPackCountSteps(catalogue);
+  while (!steps.next().done) {
+    /* run synchronously for existing callers */
+  }
+}
+
+export async function floorCatalogPackCountsAsync(catalogue: CatalogIndex): Promise<void> {
+  const steps = floorCatalogPackCountSteps(catalogue);
+  while (!steps.next().done) await new Promise<void>((resolve) => setImmediate(resolve));
 }
 
 /** Broad totals may include the detailed keys; count their remainder only once. */
@@ -297,6 +363,7 @@ export function toCatalogAsset(
     rights: { ...card.resolved.rights, attribution: (card.rights ?? collection?.rights)?.attribution ?? null },
     aiGenerated: card.generation?.method === 'ai',
     style: card.resolved.style_family ?? null,
+    ...(catalogType(card.kind, card.subkind) ? { type: catalogType(card.kind, card.subkind) } : {}),
     tags: [
       ...new Set([
         ...(card.describe?.objects ?? []),
@@ -306,6 +373,7 @@ export function toCatalogAsset(
     ],
     previews,
     usedIn: [],
+    ...(card.font ? { font: card.font } : {}),
     clips: [...(card.anim?.clips ?? card.rig?.clips ?? [])].map(({ name, duration_s, loop }) => ({
       name,
       duration_s,
@@ -342,6 +410,9 @@ export function toCatalogAsset(
       ...(card.resolved.settings ?? []),
       card.kind,
       card.subkind,
+      card.font?.family,
+      card.font?.style,
+      ...(card.font?.categories ?? []),
       ...(card.source?.files ?? []).map((file) => file.path),
       ...(card.sprite?.animations ?? []).map((animation) => animation.name),
       ...(card.rig?.clips ?? []).flatMap((clip) => [clip.name, clip.canonical]),
@@ -361,13 +432,22 @@ export function toCatalogAsset(
 export type CatalogQuery = {
   /** Restrict results before paging, for a game's allowlist. */
   allowedIds?: string[];
+  allowedPacks?: string[];
+  excludedIds?: string[];
   words?: string;
   kind?: CatalogKind;
   pack?: string;
   style?: string;
+  /** Any-of lists: an asset matches when it matches one value; they replace `kind`, `pack` and `style` when set. */
+  kinds?: CatalogKind[];
+  packs?: string[];
+  styles?: string[];
+  types?: string[];
   license?: string;
   rightsFilter?: CatalogRightsFilter;
   use?: string;
+  /** A cross-style use tag (`use:tabletop`): only assets whose pack curation gave that tag. */
+  tag?: string;
   aiGenerated?: boolean;
   /** A game lock: its style family (plus `any`) and, when set, its compatibility sets or locked packs. */
   gameFamily?: string;
@@ -402,7 +482,17 @@ export function registerRecoveredSearch(
   extraSearchText.set(asset, text);
 }
 const postingsByIndex = new WeakMap<CatalogIndex, Map<string, Uint32Array>>();
-function searchTokens(text: string): string[] {
+/** The per-asset search state, so the persisted snapshot (catalog-snapshot.ts) can save and restore it. */
+export const catalogSearchState = {
+  textOf,
+  searchableText,
+  rankDocuments,
+  collectionKinds,
+  collectionAllowedKinds,
+  searchableStatus,
+  generatedSets,
+};
+export function searchTokens(text: string): string[] {
   return text
     .replace(/([a-zA-Z])([0-9])/g, '$1 $2')
     .replace(/([0-9])([a-zA-Z])/g, '$1 $2')
@@ -410,6 +500,21 @@ function searchTokens(text: string): string[] {
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
     .map((word) => (word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word));
+}
+
+/** The narrower type a card's subkind names: its first part, or for audio the part after music/ or sfx/. */
+function catalogType(kind: string | undefined, subkind: string | undefined): string | undefined {
+  if (!subkind) return;
+  const [top, ...rest] = subkind.toLowerCase().split('/');
+  if (kind === 'audio') return top === 'music' || top === 'sfx' ? rest[0] || undefined : undefined;
+  return top || undefined;
+}
+
+/** The style value that selects and counts assets with no style family. */
+const NO_STYLE = 'none';
+
+function anyOf<T>(one: T | undefined, many: readonly T[] | undefined): readonly T[] | undefined {
+  return many?.length ? many : one ? [one] : undefined;
 }
 
 function kindMatches(wanted: CatalogKind, actual: CatalogKind | null): boolean {
@@ -445,19 +550,24 @@ function textOf(asset: CatalogAsset): string {
 }
 
 /** Prepare stable ordering and searchable text once when rebuilding the projection. */
-export function prepareCatalog(index: CatalogIndex): void {
-  index.assets.sort((a, b) => a.id.localeCompare(b.id));
+function* prepareCatalogSteps(index: CatalogIndex, sorted = false): Generator<void, void> {
+  if (!sorted) index.assets.sort((a, b) => a.id.localeCompare(b.id));
   const tokensOf = (asset: CatalogAsset) => new Set(textOf(asset).trim().split(' ').filter(Boolean));
   const counts = new Map<string, number>();
-  for (const asset of index.assets)
+  let processed = 0;
+  for (const asset of index.assets) {
+    if (++processed % 128 === 0) yield;
     for (const token of tokensOf(asset)) counts.set(token, (counts.get(token) ?? 0) + 1);
+  }
   const postings = new Map<string, Uint32Array>();
   const offsets = new Map<string, number>();
   for (const [token, count] of counts) {
+    if (++processed % 128 === 0) yield;
     postings.set(token, new Uint32Array(count));
     offsets.set(token, 0);
   }
   for (let position = 0; position < index.assets.length; position++) {
+    if (position % 128 === 0) yield;
     for (const token of tokensOf(index.assets[position]!)) {
       const offset = offsets.get(token)!;
       postings.get(token)![offset] = position;
@@ -465,6 +575,29 @@ export function prepareCatalog(index: CatalogIndex): void {
     }
   }
   postingsByIndex.set(index, postings);
+}
+
+export function prepareCatalog(index: CatalogIndex): void {
+  const steps = prepareCatalogSteps(index);
+  while (!steps.next().done) {
+    /* run synchronously for existing callers */
+  }
+}
+
+export async function prepareCatalogAsync(index: CatalogIndex): Promise<void> {
+  await sortCatalogAssets(index);
+  const steps = prepareCatalogSteps(index, true);
+  while (!steps.next().done) await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+/** Sort without blocking the API on a large file-only catalogue. */
+export async function sortCatalogAssets(index: CatalogIndex): Promise<void> {
+  index.assets = await cooperativeSort(index.assets, (a, b) => a.id.localeCompare(b.id));
+}
+
+/** The packs curation gave a use tag; read from the pack id, since lean snapshot rows carry no asset tags. */
+function packsTagged(tag: string): Set<string> {
+  return new Set((loadPackTags() as Record<string, string[] | undefined>)[tag] ?? []);
 }
 
 /** Identical deterministic ordering for every caller of the catalogue. */
@@ -481,20 +614,31 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
   }
   lists.sort((a, b) => a.length - b.length);
   const candidates = lists[0];
-  const allowedIds = query.allowedIds === undefined ? undefined : new Set(query.allowedIds);
+  const allowedIds =
+    query.allowedIds === undefined && query.allowedPacks === undefined ? undefined : new Set(query.allowedIds ?? []);
+  const allowedPacks = new Set(query.allowedPacks ?? []);
+  const excludedIds = new Set(query.excludedIds ?? []);
+  const kinds = anyOf(query.kind, query.kinds);
+  const packs = anyOf(query.pack, query.packs);
+  const styles = anyOf(query.style, query.styles);
+  const types = query.types?.length ? query.types : undefined;
+  const tagged = query.tag === undefined ? undefined : packsTagged(query.tag);
   const matches = (asset: CatalogAsset, tokensVerified = false) => {
-    if (allowedIds && !allowedIds.has(asset.id)) return false;
+    if (excludedIds.has(asset.id)) return false;
+    if (allowedIds && !allowedIds.has(asset.id) && !allowedPacks.has(asset.pack.id)) return false;
     if (searchableStatus.get(asset) === false) return false;
-    if (query.kind && !kindMatches(query.kind, asset.kind) && !hasKind(collectionKinds.get(asset), query.kind))
+    if (kinds && !kinds.some((kind) => kindMatches(kind, asset.kind) || hasKind(collectionKinds.get(asset), kind)))
       return false;
-    if (query.kind && asset.cardType === 'collection') {
-      if (!hasKind(collectionAllowedKinds.get(asset), query.kind)) return false;
+    if (kinds && asset.cardType === 'collection') {
+      if (!kinds.some((kind) => hasKind(collectionAllowedKinds.get(asset), kind))) return false;
     }
-    if (query.pack && asset.pack.id !== query.pack) return false;
-    if (query.style && asset.style !== query.style) return false;
+    if (packs && !packs.includes(asset.pack.id)) return false;
+    if (styles && !styles.includes(asset.style ?? NO_STYLE)) return false;
+    if (types && (asset.cardType === 'collection' || !types.includes(asset.type as string))) return false;
     if (query.license && asset.license !== query.license) return false;
     if (!matchesCatalogRights(asset, query.rightsFilter)) return false;
     if (query.use && !asset.rights.uses.some((use) => use === query.use)) return false;
+    if (tagged && !tagged.has(asset.pack.id)) return false;
     if (query.aiGenerated !== undefined && asset.aiGenerated !== query.aiGenerated) return false;
     if (!inGameLock(query, asset.pack.id, asset.style, generatedSets.get(asset))) return false;
     return tokensVerified || words.length === 0 || words.every((word) => textOf(asset).includes(` ${word} `));
@@ -547,10 +691,13 @@ export function searchCatalogPage(
     kind: Object.fromEntries(CATALOG_KINDS.map((value) => [value, 0])),
     pack: Object.create(null) as Record<string, number>,
     style: Object.create(null) as Record<string, number>,
+    type: Object.create(null) as Record<string, number>,
     license: Object.create(null) as Record<string, number>,
     use: Object.create(null) as Record<string, number>,
+    tag: Object.create(null) as Record<string, number>,
     aiGenerated: Object.create(null) as Record<string, number>,
   };
+  const packTags = new Map<string, string[]>();
   const count = (asset: CatalogAsset, amount: number) => {
     if (asset.cardType === 'collection') return;
     const add = (name: string, value: string) => {
@@ -559,27 +706,36 @@ export function searchCatalogPage(
     };
     if (asset.kind) add('kind', asset.kind);
     add('pack', asset.pack.id);
-    if (asset.style) add('style', asset.style);
+    add('style', asset.style ?? NO_STYLE);
+    if (asset.type) add('type', asset.type);
     add('license', asset.license);
     add('aiGenerated', String(asset.aiGenerated));
     for (const use of asset.rights.uses) add('use', use);
+    let tags = packTags.get(asset.pack.id);
+    if (!tags) packTags.set(asset.pack.id, (tags = tagsOfPack(asset.pack.id)));
+    for (const tag of tags) add('tag', tag);
   };
   if (includeFacets) for (const asset of ordinary) count(asset, 1);
   const pack = index.packs.find((item) => item.id === ATLAS_PACK);
   const collection = index.atlas?.cards.collections[ATLAS_COLLECTION_ID];
   const atlas: CatalogAsset[] = [];
+  const kinds = anyOf(query.kind, query.kinds);
+  const packs = anyOf(query.pack, query.packs);
+  const styles = anyOf(query.style, query.styles);
   if (
     index.atlas &&
     (!query.words?.trim() || normalized.length > 0) &&
     pack &&
     collection &&
-    (!query.kind || query.kind === 'sprite') &&
-    (!query.pack || query.pack === pack.id)
+    (!kinds || kinds.includes('sprite')) &&
+    (!packs || packs.includes(pack.id)) &&
+    !query.types?.length &&
+    (query.tag === undefined || (tagsOfPack(pack.id) as string[]).includes(query.tag))
   ) {
     const packInfo = { id: pack.id, vendor: pack.vendor, title: pack.title, storeUrl: pack.storeUrl };
     const exemplar = toCatalogAsset(collection, 'sprite', packInfo, collection);
     if (
-      (!query.style || exemplar.style === query.style) &&
+      (!styles || styles.includes(exemplar.style ?? NO_STYLE)) &&
       (!query.license || exemplar.license === query.license) &&
       matchesCatalogRights(exemplar, query.rightsFilter) &&
       inGameLock(query, pack.id, exemplar.style) &&
@@ -597,7 +753,12 @@ export function searchCatalogPage(
         limit + 1,
         !query.use,
         includeFacets,
-        query.allowedIds?.map(atlasRow).filter((row): row is number => row !== undefined),
+        query.allowedPacks?.includes(pack.id)
+          ? undefined
+          : query.allowedIds === undefined && query.allowedPacks !== undefined
+            ? []
+            : query.allowedIds?.map(atlasRow).filter((row): row is number => row !== undefined),
+        query.excludedIds?.map(atlasRow).filter((row): row is number => row !== undefined),
       );
       if (includeFacets) count(exemplar, result.total);
       for (const card of result.cards) {

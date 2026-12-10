@@ -16,7 +16,12 @@ function emit(name, value) {
     : String(value).includes('var(--ogm-slider-fill)')
       ? sliderProperties
       : properties;
-  target.push(`  --ogm-${name}: ${value};`);
+  target.push(`  --ogm-${name}: ${scaled(name, String(value))};`);
+}
+/* The player's text size (Settings) scales every glass font; 1 keeps the design's pixels. */
+function scaled(name, value) {
+  if (!/-font(-sm|-lg)?$|^type-(h1|num|cap)$/.test(name.replace(/^component-/, ''))) return value;
+  return value.replace(/(^| )(\d+(?:\.\d+)?px)(?=[ /])/, '$1calc($2 * var(--ogm-text-scale, 1))');
 }
 for (const [group, entries] of Object.entries(tokens.color)) {
   for (const [name, token] of Object.entries(entries)) {
@@ -37,6 +42,16 @@ function fontStack(type) {
 }
 emit('font-display', fontStack(tokens.type.display));
 emit('font-body', fontStack(tokens.type.body));
+const h1 = /^(\d+px)\/(\d+) display$/.exec(tokens.type.scale.h1);
+if (!h1) throw new Error('Invalid h1 typography token');
+emit('type-h1', `${h1[2]} ${h1[1]}/1.1 var(--ogm-font-display)`);
+const num = /^(\d+px)\/(\d+) display tabular$/.exec(tokens.type.scale.num);
+const cap = /^(\d+px)\/(\d+) body, uppercase, ([.\d]+em)$/.exec(tokens.type.scale.cap);
+if (!num || !cap) throw new Error('Invalid numeric or caption typography token');
+emit('type-num', `${num[2]} ${num[1]}/1 var(--ogm-font-display)`);
+emit('type-cap', `${cap[2]} ${cap[1]}/1 var(--ogm-font-body)`);
+emit('type-cap-spacing', cap[3]);
+
 for (const name of ['ease', 'spring']) {
   emit(`motion-${name}`, tokens.motion[name].$value);
   emit(`motion-${name}-duration`, tokens.motion[name].duration);

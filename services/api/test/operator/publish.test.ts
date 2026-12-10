@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -302,10 +302,16 @@ describe('operator publish', () => {
     expect(response.status).toBe(201);
     const body = (await response.json()) as { state: string; jobId: string; buildId: string };
     expect(body.state).toBe('done');
+    expect(body).toMatchObject({ publishResult: 'skipped', skipReason: 'private' });
     const lookup = await app.request(`${operatorPrefix}/games/castle-game/builds/${body.jobId}`, {
       headers: { 'x-ogm-internal': INTERNAL_TOKEN },
     });
-    expect(await lookup.json()).toEqual({ state: 'done', buildId: body.buildId, publishResult: 'skipped' });
+    expect(await lookup.json()).toEqual({
+      state: 'done',
+      buildId: body.buildId,
+      publishResult: 'skipped',
+      skipReason: 'private',
+    });
     expect((await app.request(`${operatorPrefix}/games/castle-game/builds/${body.jobId}`)).status).toBe(401);
 
     const build = buildRow(deps, body.jobId);
@@ -317,6 +323,27 @@ describe('operator publish', () => {
     expect(job).toMatchObject({ kind: 'feature', state: 'done', branchId: 'main' });
     // The publish is settled before the request returns, so it never holds a family's job slot afterwards.
     expect(job.releasedAt).not.toBeNull();
+    const protectedGame = operator();
+    protectedGame.deps.db
+      .update(schema.games)
+      .set({ releaseState: 'coming_soon' })
+      .where(eq(schema.games.id, ids.game))
+      .run();
+    const protectedResponse = await publish(protectedGame.app, 'castle-game', SHA, archiveOf(builtFiles()));
+    const protectedBody = (await protectedResponse.json()) as { jobId: string; buildId: string };
+    expect(protectedBody).toMatchObject({ publishResult: 'skipped' });
+    expect(protectedBody).not.toHaveProperty('skipReason');
+    const protectedLookup = await protectedGame.app.request(
+      `${operatorPrefix}/games/castle-game/builds/${protectedBody.jobId}`,
+      {
+        headers: { 'x-ogm-internal': INTERNAL_TOKEN },
+      },
+    );
+    expect(await protectedLookup.json()).toEqual({
+      state: 'done',
+      buildId: protectedBody.buildId,
+      publishResult: 'skipped',
+    });
   });
 
   it('publishes the next build when it runs again for a newer SHA, and keeps the earlier build', async () => {
@@ -352,6 +379,11 @@ describe('operator publish', () => {
 
   it('records one idempotent prototype review for a published build', async () => {
     const { app, deps } = operator();
+    deps.db
+      .update(schema.games)
+      .set({ githubOwner: 'owner', githubRepo: 'repo' })
+      .where(eq(schema.games.id, ids.game))
+      .run();
     const published = (await (await publish(app, 'castle-game', SHA, archiveOf(builtFiles()))).json()) as {
       buildId: string;
     };
@@ -375,25 +407,61 @@ describe('operator publish', () => {
       decisionIds: ['enemy-lineup'],
       clipStatus: 'unchecked',
     };
+    /* A round posts only after its build passed a phone play (#2150, play-check-gate.test.ts). */
+    await app.request(`${operatorPrefix}/games/castle-game/builds/${published.buildId}/play-checks`, {
+      method: 'POST',
+      headers: { 'x-ogm-internal': INTERNAL_TOKEN, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        verdict: 'pass',
+        build: { gameId: ids.game, buildId: published.buildId, corePin: null },
+        checks: [
+          {
+            verdict: 'pass',
+            device: {
+              profile: 'phone',
+              width: 390,
+              height: 844,
+              deviceScaleFactor: 1,
+              browser: 'webkit',
+              isMobile: true,
+              hasTouch: true,
+            },
+            path: ['open the game', 'tap Play'],
+          },
+        ],
+      }),
+    });
     const post = (body: unknown) =>
       app.request(`${operatorPrefix}/games/castle-game/prototype-reviews`, {
         method: 'POST',
         headers: { 'x-ogm-internal': INTERNAL_TOKEN, 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });
+    /* One held ticket must not block the round for the rest of the merged work; only an all-held round waits. */
+    deps.registry.reviewHold = async () => true;
+    const allHeld = await post(submission);
+    expect(allHeld.status).toBe(409);
+    expect(await allHeld.json()).toEqual({ error: { code: 'review_ticket_held' } });
+    deps.registry.reviewHold = async (_repo, ticket) => ticket === '42';
+    const feedLog = join(mkdtempSync(join(tmpdir(), 'review-feed-')), 'review-feed.log');
+    deps.reviewLogPath = feedLog;
     const first = await post(submission);
     expect(first.status).toBe(201);
+    /* The review-loop metric reads this log; it must name the ticket the round belongs to, not the held one. */
+    expect(JSON.parse(readFileSync(feedLog, 'utf8')).items[0].ticket).toBe('43');
     const firstResult = (await first.json()) as { id: string; round: number; state: string };
     expect(firstResult).toMatchObject({ round: 1, state: 'posted' });
+    deps.registry.reviewHold = async () => true;
     const retry = await post({ ...submission, id: 'd9428888-122b-4b0e-b1c8-9f7900000002' });
     expect(retry.status).toBe(200);
     expect(await retry.json()).toEqual({ id: firstResult.id, round: 1, state: 'existing' });
     expect(deps.db.select().from(schema.reviewRounds).all()).toHaveLength(1);
     expect(deps.db.select().from(schema.reviewRounds).get()).toMatchObject({
-      works: '["Walk around"]',
+      works: `["Phone check passed: build ${published.buildId}, iPhone-size WebKit 390×844 touch, open the game › tap Play","Walk around"]`,
       limitations: '["No attack yet"]',
       decisionIds: '["enemy-lineup"]',
-      sourceTickets: '["42","43"]',
+      ticket: '43',
+      sourceTickets: '["43"]',
       clipStatus: 'unchecked',
     });
     expect(deps.db.select().from(schema.builds).get()).toMatchObject({ prototypeReviewState: 'posted' });
@@ -442,6 +510,18 @@ describe('operator publish', () => {
     });
     expect(deps.db.select().from(schema.builds).all()).toEqual([]);
     expect(branchRow(deps).latestBuildId).toBeNull();
+  });
+
+  // #1786: a publish whose connection dropped reads its gate refusals back by request id.
+  it('returns a failed publish job its stored refusals', async () => {
+    const { app, deps } = operator();
+    const response = await publish(app, 'castle-game', SHA, archiveOf(builtFiles(undefined, { manifest: false })));
+    const { jobId } = (await response.json()) as { jobId: string };
+    deps.db.update(schema.jobs).set({ failureReasons: '["games/x.png: missing"]' }).run();
+    const status = await app.request(`${operatorPrefix}/games/castle-game/builds/${jobId}`, {
+      headers: { 'x-ogm-internal': INTERNAL_TOKEN },
+    });
+    expect(await status.json()).toEqual({ state: 'failed', buildId: null, failureReasons: ['games/x.png: missing'] });
   });
 });
 

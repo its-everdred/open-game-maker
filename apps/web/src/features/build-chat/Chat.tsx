@@ -7,6 +7,9 @@ import { queryClient } from '../../app/query';
 import { api } from '../../lib/api/client';
 import { admitJob, type AdmissionResult, type SupportedOffer } from '../scope-chat/admit';
 import { energyRefusalText } from '../energy/api';
+import { LimitReachedSheet } from '../energy/LimitReached';
+import { clearSavedRequest, readSavedRequest, saveRefusedRequest, type SavedRequest } from '../energy/saved-request';
+import { createReplyReader } from '../voice-preferences/reply-reader';
 import { Offers } from '../scope-chat/Offers';
 import { AllowanceStatus } from '../scope-chat/ScopeChat';
 import { Composer } from './Composer';
@@ -64,6 +67,13 @@ export function Chat({
   const admissionKeyRef = useRef<{ text: string; key: string }>(undefined);
   const admissionReused = useRef(false);
   const mountedRef = useRef(true);
+  // A request refused at zero Minerals is kept for this conversation: the sheet shows it until the reset, and the
+  // composer offers it again after (#2255).
+  const limitScope = draft ? `edit-${target.gameId}-${target.branchId}` : `job-${job?.id ?? streamId ?? ''}`;
+  const [savedRequest] = useState(() => readSavedRequest(limitScope));
+  const savedReady = savedRequest !== undefined && Date.parse(savedRequest.resetsAt) <= Date.now();
+  const [limit, setLimit] = useState<SavedRequest | undefined>(() => (savedReady ? undefined : savedRequest));
+  const editUrl = `/g/${encodeURIComponent(target.gameId)}?mode=edit`;
   const budget = useQuery({
     queryKey: ['build-chat', 'edit-budget', target.gameId],
     queryFn: () => api<BudgetStatus>('/budget/status'),
@@ -81,10 +91,16 @@ export function Chat({
   useEffect(() => {
     if (streamId === undefined) return;
     since.current = 0;
-    return subscribeChat(streamId, since.current, (message, sequence) => {
+    const reader = createReplyReader(0);
+    const unsubscribe = subscribeChat(streamId, since.current, (message, sequence, live) => {
       since.current = Math.max(since.current, sequence);
+      if (live) reader.push(message);
       setMessages((current) => reduceMessages(current, message));
     });
+    return () => {
+      unsubscribe();
+      reader.dispose();
+    };
   }, [streamId]);
 
   useEffect(() => {
@@ -93,19 +109,29 @@ export function Chat({
 
   const addMessage = (message: StreamedChatMessage) => setMessages((current) => reduceMessages(current, message));
   const removeMessage = (messageId: string) => setMessages((current) => current.filter(({ id }) => id !== messageId));
-  const voiceTarget = useMemo(
+  const [voiceSession] = useState(() => crypto.randomUUID());
+  // A queued job has no ticket yet; its conversation still takes voice as an edit target bound to the job (#2096).
+  const voiceTarget = useMemo<VoiceTarget | undefined>(
     () =>
       conversationVoiceTarget ??
       (job && canPost
-        ? {
-            kind: 'build' as const,
-            game_id: job.gameId,
-            job_id: job.id,
-            ticket: job.aiurIssueNumber === null ? '' : String(job.aiurIssueNumber),
-            creator_id: job.creatorId,
-          }
+        ? job.aiurIssueNumber === null
+          ? {
+              kind: 'edit',
+              game_id: job.gameId,
+              creator_id: job.creatorId,
+              session_id: voiceSession,
+              job_id: job.id,
+            }
+          : {
+              kind: 'build',
+              game_id: job.gameId,
+              job_id: job.id,
+              ticket: String(job.aiurIssueNumber),
+              creator_id: job.creatorId,
+            }
         : undefined),
-    [canPost, job, conversationVoiceTarget],
+    [canPost, job, conversationVoiceTarget, voiceSession],
   );
 
   const admit = async (text: string, start: 'now' | 'at_reset'): Promise<string | undefined> => {
@@ -126,9 +152,17 @@ export function Chat({
       const result = await admitJob(editJobRequest(target, text, start, admissionKeyRef.current.key));
       if (result.kind === 'refused') {
         setPendingText(text);
-        setRefusal(result);
+        if (result.error === 'energy_limit_reached') {
+          const saved = { text, resetsAt: result.resetsAt };
+          saveRefusedRequest(limitScope, saved);
+          setLimit(saved);
+          setRefusal(undefined);
+        } else {
+          setRefusal(result);
+        }
         return undefined;
       }
+      clearSavedRequest(limitScope);
       admissionKeyRef.current = undefined;
       admissionReused.current = result.reused === true && result.samePlan !== true;
       setRefusal(undefined);
@@ -201,6 +235,18 @@ export function Chat({
       )}
       <div style={{ display: tab === 'chat' ? 'contents' : 'none' }}>
         <MessageList messages={messages} />
+        {limit ? (
+          <LimitReachedSheet
+            resetsAt={limit.resetsAt}
+            request={limit.text}
+            remindUrl={editUrl}
+            onEditByHand={() => {
+              setLimit(undefined);
+              if (`${window.location.pathname}${window.location.search}` !== editUrl) window.location.assign(editUrl);
+            }}
+            onClose={() => setLimit(undefined)}
+          />
+        ) : null}
         {refusal && !waitingForAdmin ? (
           <Offers
             offers={refusal.offers}
@@ -225,7 +271,9 @@ export function Chat({
         ) : null}
         {useAiurComposer ? (
           <AiurComposer
+            readAloud
             reading={composerReading}
+            initialDraft={savedReady ? savedRequest?.text : undefined}
             dictationTarget={dictationTarget}
             jobId={streamId ?? `edit-${target.gameId}-${target.branchId}`}
             voiceTarget={voiceTarget}
@@ -255,6 +303,7 @@ export function Chat({
 async function postChatText(jobId: string, text: string, attachments?: string[]): Promise<StreamedChatMessage> {
   return api<StreamedChatMessage>(`/jobs/${encodeURIComponent(jobId)}/chat`, {
     method: 'POST',
+    reauthenticate: true,
     json: { ...(text ? { text } : {}), ...(attachments ? { attachments } : {}) },
   });
 }

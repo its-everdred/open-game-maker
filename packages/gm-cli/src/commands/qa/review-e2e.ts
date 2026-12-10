@@ -31,6 +31,7 @@ export const command: GmCommand = {
     api: { type: 'string', help: 'the API the host reaches (default: http://127.0.0.1:<OGM_API_PORT>)' },
     out: { type: 'string', help: 'stills folder (default: assets-local/review/app/qa-e2e/<sha>)' },
     'inject-regression': { type: 'boolean', help: 'test only: hide the round note box, which the run must catch' },
+    'creator-only': { type: 'boolean', help: 'check creator ticket and review reads; owner verdicts are not checked' },
     'break-media': { type: 'boolean', help: 'test only: the review picture answers 404, which the run must catch' },
   },
   async run(ctx, args, flags) {
@@ -42,9 +43,13 @@ export const command: GmCommand = {
     const apiUrl =
       (flags.api as string | undefined) ?? (api.OGM_API_PORT ? `http://127.0.0.1:${api.OGM_API_PORT}` : '');
     const done = (code: number) => {
-      ctx.out(`exit=${code} qa-review-e2e`);
+      ctx.out(`exit=${code} ${flags['creator-only'] === true ? 'qa-review-creator-e2e' : 'qa-review-e2e'}`);
       return code;
     };
+    if (flags['creator-only'] === true && (flags['break-media'] === true || flags['inject-regression'] === true)) {
+      ctx.err('qa review-e2e: regression injection requires the full owner check');
+      return done(EXIT.failed);
+    }
     const missing = [
       !origin && 'OGM_APP_ORIGIN (api.env)',
       !apiUrl && 'OGM_API_PORT (api.env)',
@@ -86,6 +91,7 @@ export const command: GmCommand = {
           out,
           injectRegression: flags['inject-regression'] === true,
           breakMedia: flags['break-media'] === true,
+          creatorOnly: flags['creator-only'] === true,
           stamp: `${sha
             .slice(0, 12)
             .toLowerCase()
@@ -98,8 +104,15 @@ export const command: GmCommand = {
     } finally {
       lock?.release();
     }
+    if (flags['creator-only'] === true && !ctx.json) ctx.out('owner review and Command verdicts: unchecked');
     const ok = results.every((result) => result.ok);
-    if (ctx.json) printJson(ctx, { ok, out: relative(ctx.cwd, out) || '.', results });
+    if (ctx.json)
+      printJson(ctx, {
+        ok,
+        out: relative(ctx.cwd, out) || '.',
+        results,
+        ...(flags['creator-only'] === true ? { ownerVerdicts: 'unchecked' } : {}),
+      });
     else {
       for (const result of results) ctx.out(`${result.viewport} ${result.ok ? 'pass' : `fail: ${result.failure}`}`);
       ctx.out(`stills ${relative(ctx.cwd, out) || '.'}`);

@@ -1,12 +1,14 @@
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 
 import {
   buildIndex,
   buildMapIndex,
   coverageTable,
+  loadCatalog,
   loadFamilies,
   recompute,
+  writeCatalogSnapshot,
   writeFamilies,
   writeIndex,
   writeMapIndex,
@@ -18,28 +20,13 @@ import { FsBlobStore, type BlobHash } from '@ogm/blob-store';
 import { EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
 import { PREVIEW_KINDS, sha256File, walk, type PreviewKind } from '../../packs/hashwalk.js';
+import { MIME } from '../../packs/mime.js';
 import { indexedSpecs } from '../../maps/specs.js';
 
 /** Library prefixes copied into the blob store; originals are never read here, let alone moved. */
 const IMPORT_PREFIXES = ['previews', join('private', 'previews'), join('private', 'hash-manifests')];
 
-export const MIME: Record<string, string> = {
-  '.webp': 'image/webp',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.svg': 'image/svg+xml',
-  '.mp3': 'audio/mpeg',
-  '.ogg': 'audio/ogg',
-  '.opus': 'audio/ogg',
-  '.wav': 'audio/wav',
-  '.m4a': 'audio/mp4',
-  '.mp4': 'video/mp4',
-  '.webm': 'video/webm',
-  '.json': 'application/json',
-  '.txt': 'text/plain',
-};
+export { MIME } from '../../packs/mime.js';
 
 /** The index entry fields this command adds; the card files on disk never carry them. */
 export type PreviewBlobs = {
@@ -101,6 +88,7 @@ async function runIndex(ctx: GmContext, flags: Record<string, unknown>): Promise
       'OGM_BLOB_ROOT=~/.local/share/ogm/blobs gm packs index --import-previews',
     );
   }
+  const started = Date.now();
   const index = await buildIndex(root);
   const imported = blobRoot ? await importPreviews(root, blobRoot, index) : null;
   const familyReport = flags.families === true ? recompute(index, loadFamilies()) : null;
@@ -110,6 +98,9 @@ async function runIndex(ctx: GmContext, flags: Record<string, unknown>): Promise
   const { specs } = await indexedSpecs(root, index);
   const { maps, hidden } = buildMapIndex(index, specs);
   await Promise.all([writeMapIndex(root, maps), writeMapLayouts(root, maps, specs)]);
+  // Searches read this persisted catalogue snapshot instead of re-walking every pack per call (#1771).
+  if (existsSync(join(root, 'catalog.json')))
+    writeCatalogSnapshot(root, await loadCatalog(root, index), index, started);
 
   const summary = {
     cards: index.cards.length,

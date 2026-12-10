@@ -17,7 +17,10 @@ export type Asset = {
   id: string;
   title: string;
   kind: string | null;
+  cardType?: 'collection';
+  tags?: string[];
   pack: { id: string; title: string };
+  type?: string;
   license: string;
   rights: { uses: string[]; attribution: string | null };
   aiGenerated: boolean;
@@ -29,6 +32,7 @@ export type Asset = {
     sheet?: string;
     source?: string;
     clip?: string;
+    phone?: string;
     loop?: string;
   };
   clips?: { name: string; duration_s: number; thumb?: string; canonical?: string }[];
@@ -45,15 +49,25 @@ export type Asset = {
 export type Facets = Record<string, Record<string, number>>;
 export type Page = { assets: Asset[]; facets: Facets; nextCursor: string | null };
 export type Filters = { q: string; kind: string; style: string; pack: string; license: string; rights: string };
+/** Kind, style, pack and type take several values: an asset matches any one of them. `tag` takes one use tag. */
+export type Query = Partial<Record<keyof Filters | 'type' | 'tag', string | string[]>>;
 
-export function cataloguePage(filters: Filters, cursor?: string | null, signal?: AbortSignal): Promise<Page> {
-  const params = new URLSearchParams({ use: 'all', limit: '48' });
-  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+export function cataloguePage(filters: Query, cursor?: string | null, signal?: AbortSignal, limit = 48): Promise<Page> {
+  const params = new URLSearchParams({ use: 'all', limit: String(limit) });
+  for (const [key, value] of Object.entries(filters))
+    for (const item of Array.isArray(value) ? value : [value]) if (item) params.append(key, item);
   if (cursor) params.set('cursor', cursor);
   return catalogRequest<Page>(`/assets?${params}`, signal);
 }
 
-export function cataloguePacks(signal?: AbortSignal): Promise<{ packs: { id: string; title: string }[] }> {
+export type CataloguePack = {
+  id: string;
+  title: string;
+  license?: string;
+  rights?: { uses: string[]; attribution: string | null } | null;
+};
+
+export function cataloguePacks(signal?: AbortSignal): Promise<{ packs: CataloguePack[] }> {
   return catalogRequest('/packs', signal);
 }
 
@@ -73,4 +87,8 @@ export function catalogueMediaUrl(path?: string): string | undefined {
 export function previewUrl(asset: Asset): string | undefined {
   const path = asset.previews.thumb ?? asset.previews.specimen ?? asset.previews.diorama ?? asset.previews.sheet;
   return catalogueMediaUrl(path);
+}
+
+export function audioSource(asset: Asset): string | undefined {
+  return catalogueMediaUrl(asset.previews.source ?? asset.previews.loop ?? asset.previews.clip);
 }

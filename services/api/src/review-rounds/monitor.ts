@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import type { AiurClient } from '@ogm/aiur-client';
+import { AiurHttpError, type AiurClient } from '@ogm/aiur-client';
 import { schema, type Db } from '@ogm/db';
 import { reviewDaemonForGame } from './daemon.js';
 import { phaseOwner } from './owners.js';
@@ -18,7 +18,7 @@ export async function inspectReviewOwners(deps: {
   const games = deps.db.select().from(schema.games).all();
   for (const game of games) {
     const daemon = reviewDaemonForGame(deps.db, game.id);
-    if (!daemon || !game.githubPath || (daemon.status !== 'running' && daemon.status !== 'idle')) continue;
+    if (!daemon || game.githubPath == null || (daemon.status !== 'running' && daemon.status !== 'idle')) continue;
     try {
       for (const track of await listTracks(daemon.checkoutPath, game.githubPath)) {
         const first = track.phases[0];
@@ -31,8 +31,31 @@ export async function inspectReviewOwners(deps: {
         .where(eq(schema.reviewPhaseOwners.gameId, game.id))
         .all();
       for (const owner of owners) {
+        const retiredKey = `review:retired:${game.id}:${owner.track}:${owner.phase}`;
+        const retired = deps.db.select().from(schema.appMeta).where(eq(schema.appMeta.key, retiredKey)).get();
+        if (retired?.value === owner.ticket) continue;
+        if (retired) deps.db.delete(schema.appMeta).where(eq(schema.appMeta.key, retiredKey)).run();
+        const retire = () => {
+          deps.db.transaction((tx) => {
+            tx.insert(schema.appMeta)
+              .values({ key: retiredKey, value: owner.ticket })
+              .onConflictDoUpdate({
+                target: schema.appMeta.key,
+                set: { value: owner.ticket },
+              })
+              .run();
+            tx.delete(schema.appMeta)
+              .where(eq(schema.appMeta.key, keyFor(game.id, owner.track, owner.phase)))
+              .run();
+          });
+          deps.log({ event: 'review_owner_retired', gameId: game.id, ticket: owner.ticket });
+        };
         try {
           const issue = await client.issue(owner.ticket);
+          if (issue.status === 'done' || issue.status === 'closed') {
+            retire();
+            continue;
+          }
           const idle = issue.idle;
           const inReview =
             issue.status === 'idle' &&
@@ -75,6 +98,10 @@ export async function inspectReviewOwners(deps: {
             }
           } else deps.db.delete(schema.appMeta).where(eq(schema.appMeta.key, key)).run();
         } catch (error) {
+          if (error instanceof AiurHttpError && error.status === 404) {
+            retire();
+            continue;
+          }
           deps.log({
             event: 'review_owner_inspection_error',
             gameId: game.id,

@@ -1,10 +1,11 @@
+import { sharedCardIndex } from '../catalog/card-index-cache.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-import { loadIndex, packOf } from '@ogm/asset-cards';
+import { packOf } from '@ogm/asset-cards';
 import { loadEnv } from '@ogm/config';
 import { creditsDocumentSchema, mergeCreditsDocuments, type CreditsDocument } from '@ogm/contracts';
 import { schema } from '@ogm/db';
@@ -19,7 +20,7 @@ export const prefix = '/api/v1';
 
 const segment = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/);
 const querySchema = z
-  .object({ gameId: segment.optional(), buildId: segment.optional() })
+  .object({ gameId: segment.optional(), buildId: segment.optional(), view: z.literal('display').optional() })
   .strict()
   .refine((query) => (query.gameId === undefined) === (query.buildId === undefined), {
     message: 'gameId and buildId must be provided together',
@@ -77,8 +78,10 @@ export function creditsRoutes(assetsRoot?: string) {
 
     if (query.gameId !== undefined && rows.length === 0) throw new HttpError(404, 'credits_not_found');
     const credits = mergeCreditsDocuments(await Promise.all(rows.map(({ artifactPath }) => readCredits(artifactPath))));
-    if (assetsRoot) {
-      const index = await loadIndex(assetsRoot);
+    // The display does not show provenance markers. Avoid loading the whole asset
+    // index for it; the default API still enriches legacy documents as before.
+    if (assetsRoot && query.view !== 'display') {
+      const index = await sharedCardIndex(assetsRoot);
       const generatedPacks = new Set(
         Object.values(index.collections)
           .filter((card) => card.generation?.method === 'ai')

@@ -61,6 +61,14 @@
   {
    "id": "newgame",
    "name": "New Game"
+  },
+  {
+   "id": "approved",
+   "name": "Approved, building"
+  },
+  {
+   "id": "pending",
+   "name": "Pending review"
   }
  ],
  "boards": {
@@ -542,7 +550,7 @@
    "h": 844,
    "y": 0,
    "x": 0,
-   "title": "Game sheet: Access entry · new"
+   "title": "Game settings: Versions, Activity, Access · new"
   },
   "Access.dc.html": {
    "page": "access",
@@ -863,6 +871,365 @@
    "title": "Title: Tap for sound · landscape · Monday",
    "page": "entry",
    "radius": 24
+  },
+  "DsMenufamily01.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Menu family: Play menu, Blobs, sound, light · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsMenufamily02.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 844,
+   "h": 390,
+   "title": "Menu family: Play menu, Goblin Cellar, dark · approved, building",
+   "page": "approved",
+   "radius": 24
+  },
+  "DsMenufamily03.dc.html": {
+   "x": 1394,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Menu family: More controls, Goblin Cellar, dark · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsMenufamily04.dc.html": {
+   "x": 1864,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Menu family: Game select with cog, light · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsMenufamily05.dc.html": {
+   "x": 2334,
+   "y": 0,
+   "w": 844,
+   "h": 390,
+   "title": "Menu family: Edit menu with Versions, light · approved, building",
+   "page": "approved",
+   "radius": 24
+  },
+  "DsMenufamily06.dc.html": {
+   "x": 3258,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Menu family: Screen edges on iOS, dark · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsSettings01.dc.html": {
+   "x": 0,
+   "y": 1264,
+   "w": 390,
+   "h": 844,
+   "title": "Settings: Settings, name edit · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsSettings02.dc.html": {
+   "x": 470,
+   "y": 1264,
+   "w": 844,
+   "h": 390,
+   "title": "Settings: Resources · approved, building",
+   "page": "approved",
+   "radius": 24
+  },
+  "DsSettings03.dc.html": {
+   "x": 1394,
+   "y": 1264,
+   "w": 390,
+   "h": 844,
+   "title": "Settings: Cog: Versions · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsSettings04.dc.html": {
+   "x": 1864,
+   "y": 1264,
+   "w": 844,
+   "h": 390,
+   "title": "Settings: Versions, roll back · approved, building",
+   "page": "approved",
+   "radius": 24
+  },
+  "DsSettings05.dc.html": {
+   "x": 2788,
+   "y": 1264,
+   "w": 390,
+   "h": 844,
+   "title": "Settings: Cog: Access · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsSettings06.dc.html": {
+   "x": 3258,
+   "y": 1264,
+   "w": 390,
+   "h": 844,
+   "title": "Settings: Activity, completed · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsSettings07.dc.html": {
+   "x": 3728,
+   "y": 1264,
+   "w": 390,
+   "h": 844,
+   "title": "Settings: Activity, error · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsSettings08.dc.html": {
+   "x": 4198,
+   "y": 1264,
+   "w": 390,
+   "h": 844,
+   "title": "Settings: Play controls · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsSettings09.dc.html": {
+   "x": 4668,
+   "y": 1264,
+   "w": 844,
+   "h": 390,
+   "title": "Settings: Run start options · approved, building",
+   "page": "approved",
+   "radius": 24
+  },
+  "DsSettings10.dc.html": {
+   "x": 5592,
+   "y": 1264,
+   "w": 390,
+   "h": 844,
+   "title": "Settings: Chat voice actions · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsCatalogue01.dc.html": {
+   "x": 0,
+   "y": 2528,
+   "w": 390,
+   "h": 844,
+   "title": "Catalogue: Entry from games · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsCatalogue02.dc.html": {
+   "x": 470,
+   "y": 2528,
+   "w": 390,
+   "h": 844,
+   "title": "Catalogue: Catalogue root · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsCatalogue03.dc.html": {
+   "x": 940,
+   "y": 2528,
+   "w": 390,
+   "h": 844,
+   "title": "Catalogue: Art: 3D styles · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsCatalogue04.dc.html": {
+   "x": 1410,
+   "y": 2528,
+   "w": 390,
+   "h": 844,
+   "title": "Catalogue: KayKit packs · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsCatalogue05.dc.html": {
+   "x": 1880,
+   "y": 2528,
+   "w": 844,
+   "h": 390,
+   "title": "Catalogue: KayKit forest assets · approved, building",
+   "page": "approved",
+   "radius": 24
+  },
+  "DsCatalogue06.dc.html": {
+   "x": 2804,
+   "y": 2528,
+   "w": 390,
+   "h": 844,
+   "title": "Catalogue: Filter: characters, roads · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsCatalogue07.dc.html": {
+   "x": 3274,
+   "y": 2528,
+   "w": 844,
+   "h": 390,
+   "title": "Catalogue: Isometric filters narrowed · approved, building",
+   "page": "approved",
+   "radius": 24
+  },
+  "DsCatalogue08.dc.html": {
+   "x": 4198,
+   "y": 2528,
+   "w": 390,
+   "h": 844,
+   "title": "Catalogue: Audio: sound effects · approved, building",
+   "page": "approved",
+   "radius": 38
+  },
+  "DsUsage01.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Usage: Usage, creator · pending review",
+   "page": "pending",
+   "radius": 38
+  },
+  "DsUsage02.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Usage: Minerals drill-down · pending review",
+   "page": "pending",
+   "radius": 38
+  },
+  "DsUsage03.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Usage: Admin: Gas in dollars · pending review",
+   "page": "pending",
+   "radius": 38
+  },
+  "DsUsage04.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 844,
+   "h": 390,
+   "title": "Usage: Admin: Minerals · pending review",
+   "page": "pending",
+   "radius": 24
+  },
+  "DsUsage05.dc.html": {
+   "x": 2334,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Usage: Edit menu usage entry · pending review",
+   "page": "pending",
+   "radius": 38
+  },
+  "DsUsage06.dc.html": {
+   "x": 2804,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Usage: Chat request workflow · pending review",
+   "page": "pending",
+   "radius": 38
+  },
+  "DsUsage07.dc.html": {
+   "x": 3274,
+   "y": 0,
+   "w": 844,
+   "h": 390,
+   "title": "Usage: aiur dependencies · pending review",
+   "page": "pending",
+   "radius": 24
+  },
+  "DsWorkflowinchat01.dc.html": {
+   "x": 0,
+   "y": 1264,
+   "w": 390,
+   "h": 844,
+   "title": "Workflow in chat: Quick fix indicator · pending review",
+   "page": "pending",
+   "radius": 38
+  },
+  "DsWorkflowinchat02.dc.html": {
+   "x": 470,
+   "y": 1264,
+   "w": 390,
+   "h": 844,
+   "title": "Workflow in chat: Quick fix open · pending review",
+   "page": "pending",
+   "radius": 38
+  },
+  "DsWorkflowinchat03.dc.html": {
+   "x": 940,
+   "y": 1264,
+   "w": 390,
+   "h": 844,
+   "title": "Workflow in chat: Switched to full · pending review",
+   "page": "pending",
+   "radius": 38
+  },
+  "DsWorkflowinchat04.dc.html": {
+   "x": 1410,
+   "y": 1264,
+   "w": 390,
+   "h": 844,
+   "title": "Workflow in chat: Large ask, full, open · pending review",
+   "page": "pending",
+   "radius": 38
+  },
+  "DsWorkflowinchat05.dc.html": {
+   "x": 1880,
+   "y": 1264,
+   "w": 844,
+   "h": 390,
+   "title": "Workflow in chat: Large ask, landscape · pending review",
+   "page": "pending",
+   "radius": 24
+  },
+  "HomeTilt.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Home, card tilts toward the thumb · existing",
+   "page": "home",
+   "radius": 38
+  },
+  "PlayStick.dc.html": {
+   "x": 3290,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Play view, stick under the thumb · existing",
+   "page": "make",
+   "radius": 38
+  },
+  "PauseCredits.dc.html": {
+   "x": 3760,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Game credits (pause menu) · existing",
+   "page": "make",
+   "radius": 38
+  },
+  "ComponentsShipped.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Components shipped 2026-12-08",
+   "page": "system"
   }
  },
  "order": [
@@ -955,8 +1322,89 @@
   "NgFontsPicked.dc.html",
   "NgFontsFilter.dc.html",
   "NgFontsLandscape.dc.html",
-  "NgFontsDesktop.dc.html"
+  "NgFontsDesktop.dc.html",
+  "DsMenufamily01.dc.html",
+  "DsMenufamily02.dc.html",
+  "DsMenufamily03.dc.html",
+  "DsMenufamily04.dc.html",
+  "DsMenufamily05.dc.html",
+  "DsMenufamily06.dc.html",
+  "DsSettings01.dc.html",
+  "DsSettings02.dc.html",
+  "DsSettings03.dc.html",
+  "DsSettings04.dc.html",
+  "DsSettings05.dc.html",
+  "DsSettings06.dc.html",
+  "DsSettings07.dc.html",
+  "DsSettings08.dc.html",
+  "DsSettings09.dc.html",
+  "DsSettings10.dc.html",
+  "DsCatalogue01.dc.html",
+  "DsCatalogue02.dc.html",
+  "DsCatalogue03.dc.html",
+  "DsCatalogue04.dc.html",
+  "DsCatalogue05.dc.html",
+  "DsCatalogue06.dc.html",
+  "DsCatalogue07.dc.html",
+  "DsCatalogue08.dc.html",
+  "DsUsage01.dc.html",
+  "DsUsage02.dc.html",
+  "DsUsage03.dc.html",
+  "DsUsage04.dc.html",
+  "DsUsage05.dc.html",
+  "DsUsage06.dc.html",
+  "DsUsage07.dc.html",
+  "DsWorkflowinchat01.dc.html",
+  "DsWorkflowinchat02.dc.html",
+  "DsWorkflowinchat03.dc.html",
+  "DsWorkflowinchat04.dc.html",
+  "DsWorkflowinchat05.dc.html",
+  "HomeTilt.dc.html",
+  "PlayStick.dc.html",
+  "PauseCredits.dc.html",
+  "ComponentsShipped.dc.html"
  ],
- "notes": {},
+ "notes": {
+  "row-dsmenufamily": {
+   "x": 0,
+   "y": -260,
+   "text": "Menu family · approved, building",
+   "kind": "title1",
+   "maxW": 3648,
+   "page": "approved"
+  },
+  "row-dssettings": {
+   "x": 0,
+   "y": 1004,
+   "text": "Settings · approved, building",
+   "kind": "title1",
+   "maxW": 5982,
+   "page": "approved"
+  },
+  "row-dscatalogue": {
+   "x": 0,
+   "y": 2268,
+   "text": "Catalogue · approved, building",
+   "kind": "title1",
+   "maxW": 4588,
+   "page": "approved"
+  },
+  "row-dsusage": {
+   "x": 0,
+   "y": -260,
+   "text": "Usage · pending review",
+   "kind": "title1",
+   "maxW": 4118,
+   "page": "pending"
+  },
+  "row-dsworkflowinchat": {
+   "x": 0,
+   "y": 1004,
+   "text": "Workflow in chat · pending review",
+   "kind": "title1",
+   "maxW": 2724,
+   "page": "pending"
+  }
+ },
  "designSystems": []
 }

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { sceneryToDesign } from '../scenery/design.js';
 import { paintedSceneryControls } from '../scenery/painted-controls.js';
@@ -8,6 +9,7 @@ import { assertNoGameMenu, type BundleFile } from './shell-menu.js';
 
 import {
   AssetsLockSchema,
+  codeCreditsSchema,
   creditsFromLock,
   gameManifestSchema,
   parseScenery,
@@ -47,7 +49,11 @@ export function sceneryArtifact(gameRoot: string, lockFile: string): string | un
  */
 export const DESIGN_DIR_NON_DOCS = ['feedback.json', 'decisions.json', 'look-scope.json'];
 
-export function regenerateCredits(lockFile: string, creditsFile: string): CreditsDocument {
+export function regenerateCredits(
+  lockFile: string,
+  creditsFile: string,
+  gameRoot = dirname(lockFile),
+): CreditsDocument {
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(lockFile, 'utf8'));
@@ -57,8 +63,28 @@ export function regenerateCredits(lockFile: string, creditsFile: string): Credit
     });
   }
   const lock = AssetsLockSchema.parse(raw);
-  const document = creditsFromLock(lock);
-  writeFileSync(creditsFile, renderCredits(lock));
+  const codeFile = join(gameRoot, 'code-credits.json');
+  let codeRaw: string | undefined;
+  try {
+    codeRaw = readFileSync(codeFile, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  const code = codeRaw === undefined ? [] : codeCreditsSchema.parse(JSON.parse(codeRaw));
+  const document = creditsFromLock(lock, code);
+  const generated = renderCredits(lock, code);
+  let existing: string | undefined;
+  try {
+    existing = readFileSync(creditsFile, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  if (existing !== undefined && existing !== generated) {
+    throw new Error(
+      `${creditsFile} differs from generated credits. Move manual credits to code-credits.json, then remove CREDITS.md and rebuild to regenerate it.`,
+    );
+  }
+  if (existing === undefined) writeFileSync(creditsFile, generated);
   return document;
 }
 
@@ -100,6 +126,28 @@ export function foldDesignFiles(designDir: string): DesignDoc {
   return folded as DesignDoc;
 }
 
+/**
+ * A packed core release names its core commit in its version: `0.0.0-core.<sha12>`, or `<x>-<pre>.core.<sha12>` when the
+ * package version is already a prerelease (packages/core-release/src/version.ts).
+ */
+export const CORE_VERSION = /[-.]core\.([0-9a-f]{12})$/;
+
+/** This package's own version: the core release a game installed, or the workspace's `0.0.0`. */
+export function ownSdkVersion(): string {
+  const file = fileURLToPath(new URL('../../package.json', import.meta.url));
+  return (JSON.parse(readFileSync(file, 'utf8')) as { version: string }).version;
+}
+
+/**
+ * The `sdk` a build records. A game that declares no SDK (or `*`) gets the core release it was built with, so a live
+ * build names its core; an explicit value is the game's own. A workspace build, which is no core release, keeps `*`.
+ */
+export function resolvedSdk(declared: unknown, installed: string): string {
+  const open = declared === undefined || declared === '*';
+  if (!open) return declared as string;
+  return CORE_VERSION.test(installed) ? installed : '*';
+}
+
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 /** Stable entity IDs keep editor transactions attached to the same scenery after a rebuild. */
@@ -121,6 +169,8 @@ export function gmBuildArtifacts(options: {
   designDir: string;
   assetsLockFile?: string;
   creditsFile?: string;
+  /** The installed `@gm/sdk` version; defaults to this package's own. */
+  sdkVersion?: string;
 }) {
   const gameRoot = dirname(resolve(options.designDir));
   return {
@@ -129,7 +179,10 @@ export function gmBuildArtifacts(options: {
     enforce: 'post' as const,
     generateBundle(this: EmitContext, _output?: unknown, bundle: Record<string, BundleFile> = {}) {
       assertNoGameMenu(options.manifest, bundle);
-      const manifest = gameManifestSchema.parse(options.manifest);
+      const manifest = gameManifestSchema.parse({
+        ...options.manifest,
+        sdk: resolvedSdk(options.manifest.sdk, options.sdkVersion ?? ownSdkVersion()),
+      });
       let design = foldDesignFiles(options.designDir);
       const lockFile = options.assetsLockFile ?? join(gameRoot, 'assets.lock.json');
       const scenery = sceneryArtifact(gameRoot, lockFile);
@@ -173,7 +226,7 @@ export function gmBuildArtifacts(options: {
           ];
         }
       }
-      const credits = regenerateCredits(lockFile, options.creditsFile ?? join(gameRoot, 'CREDITS.md'));
+      const credits = regenerateCredits(lockFile, options.creditsFile ?? join(gameRoot, 'CREDITS.md'), gameRoot);
       this.emitFile({ type: 'asset', fileName: MANIFEST_FILE, source: `${JSON.stringify(manifest, null, 2)}\n` });
       this.emitFile({ type: 'asset', fileName: DESIGN_FILE, source: `${JSON.stringify(design, null, 2)}\n` });
       if (scenery !== undefined) this.emitFile({ type: 'asset', fileName: SCENERY_FILE, source: scenery });

@@ -19,10 +19,11 @@ const ids = {
   job: 'j_71000000-0000-4000-8000-000000000001',
 };
 const AT = '2026-11-09T10:00:00.000Z';
-const QUESTION = `${CREATOR_AUDIENCE_MARKER}\n${CREATOR_TEXT_ONLY_MARKER}`;
+const QUESTION = `${CREATOR_AUDIENCE_MARKER}\n${CREATOR_TEXT_ONLY_MARKER}\n<!-- gm-choice-kind:media -->`;
 
 function seed() {
   const deps = makeDeps();
+  deps.config.instanceOwnerId = ids.user;
   // Product questions queue only where they can be asked: the voice host is configured.
   Object.assign(deps.config, { voiceTokenSecret: 'v'.repeat(32), voiceWsUrl: 'wss://voice.example.test' });
   deps.db
@@ -130,7 +131,15 @@ describe('the product-question queue', () => {
     const review = await read(deps, '/me/commands?includeQuestions=1');
     expect(review.commands).toHaveLength(9);
     // Castle has four: below the threshold, so nothing is offered for it yet.
-    expect(menu.question_sessions).toEqual([{ game_id: ids.blobs, game_title: 'Blobs', count: 5 }]);
+    expect(menu.question_sessions).toEqual([
+      expect.objectContaining({
+        game_id: ids.blobs,
+        game_title: 'Blobs',
+        count: 5,
+        opened_at: expect.any(String),
+        snapshot: expect.stringMatching(/^[a-f0-9]{64}$/),
+      }),
+    ]);
     const inbox = await read(deps, `/games/${ids.blobs}/commands`);
     expect(inbox.commands.map(({ decision_id }) => decision_id)).toEqual([]);
   });
@@ -152,7 +161,13 @@ describe('the product-question queue', () => {
     serveAiur(deps, { [ids.castle]: questions('q_castle_', 2) });
 
     expect((await read(deps, '/me/commands')).question_sessions).toEqual([
-      { game_id: ids.castle, game_title: 'Castle', count: 2 },
+      expect.objectContaining({
+        game_id: ids.castle,
+        game_title: 'Castle',
+        count: 2,
+        opened_at: expect.any(String),
+        snapshot: expect.stringMatching(/^[a-f0-9]{64}$/),
+      }),
     ]);
   });
 
@@ -229,7 +244,15 @@ describe('the product-question queue', () => {
 
     expect(await read(deps, '/me/commands')).toEqual({
       commands: [],
-      question_sessions: [{ game_id: ids.blobs, game_title: 'Blobs', count: 1 }],
+      question_sessions: [
+        expect.objectContaining({
+          game_id: ids.blobs,
+          game_title: 'Blobs',
+          count: 1,
+          opened_at: expect.any(String),
+          snapshot: expect.stringMatching(/^[a-f0-9]{64}$/),
+        }),
+      ],
     });
     // Nor is it shown one by one as a card in the build's chat.
     const chat = (await (

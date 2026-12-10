@@ -75,6 +75,48 @@ it('keeps the shipped registry valid', () => {
   expect(validatePreferences(entries).errors).toEqual([]);
 });
 
+it('records the newer review count as replacing the earlier five-option count', () => {
+  const entries = readPreferences(preferencesDirectory);
+  expect(entries.find((item) => item.id === 'disliked-look-five-renders')).toMatchObject({
+    status: 'superseded',
+    superseded_by: 'review-option-count',
+    value: 'five-in-game-renders-per-screen',
+  });
+  expect(entries.find((item) => item.id === 'review-option-count')).toMatchObject({
+    status: 'active',
+    check: { kind: 'rule', id: 'review-option-count' },
+    supersedes: ['disliked-look-five-renders'],
+    value: 'about-10',
+  });
+  expect(entries.find((item) => item.id === 'disliked-look-in-game-renders')).toMatchObject({
+    status: 'active',
+    value: 'render-in-real-game',
+    compatible_with: ['review-option-count'],
+  });
+  expect(entries.find((item) => item.id === 'review-one-pick-per-screen')).toMatchObject({
+    status: 'active',
+    value: 'one-pick-per-screen',
+    compatible_with: ['review-option-count'],
+  });
+});
+
+it('records the mockup cap beside the about-ten rule for non-mock picks (#2258)', () => {
+  const entries = readPreferences(preferencesDirectory);
+  expect(entries.find((item) => item.id === 'mockup-options-max-3')).toMatchObject({
+    status: 'active',
+    date: '2026-12-09',
+    topic: 'mockup-option-count',
+    value: 'at-most-3',
+    check: { kind: 'rule', id: 'mockup-options-max-3' },
+    compatible_with: ['review-option-count'],
+  });
+  expect(entries.find((item) => item.id === 'review-option-count')?.compatible_with).toEqual(['mockup-options-max-3']);
+  const mockup = entries.find((item) => item.id === 'mockup-options-max-3')!;
+  expect(validatePreferences([{ ...mockup, value: 'about-10' }]).errors.join(' ')).toContain(
+    'mockup-options-max-3 does not enforce this preference',
+  );
+});
+
 it('lists only all-game and requested scope entries', async () => {
   const { command } = await import('../src/commands/prefs/list.js');
   const output: string[] = [];
@@ -192,6 +234,14 @@ it('allows compatible parent and child constraints', () => {
 
 it('rejects an unrelated preference claiming the distortion check', () => {
   const wrong = { ...entry('wrong', '2026-01-01', 'icons'), check: { kind: 'rule' as const, id: 'image-distortion' } };
+  expect(validatePreferences([wrong]).errors.join(' ')).toContain('does not enforce');
+});
+
+it('rejects an unrelated preference claiming the review option count rule', () => {
+  const wrong = {
+    ...entry('wrong', '2026-01-01', 'icons'),
+    check: { kind: 'rule' as const, id: 'review-option-count' },
+  };
   expect(validatePreferences([wrong]).errors.join(' ')).toContain('does not enforce');
 });
 

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { controlDeclSchema, gameManifestSchema, widgetSchema } from '../src/game.js';
+import {
+  controlDeclSchema,
+  GAME_DESCRIPTION_MAX_LENGTH,
+  gameDescriptionSchema,
+  gameManifestSchema,
+  widgetSchema,
+} from '../src/game.js';
 import { loadJson } from './helpers.js';
 import { emittedValidator } from './json-schema.js';
 
@@ -17,6 +23,18 @@ const control = {
 };
 
 describe('game contract', () => {
+  it('accepts only explicit true for deterministic replay declaration', () => {
+    expect(gameManifestSchema.safeParse({ ...manifest(), deterministic: true }).success).toBe(true);
+    expect(gameManifestSchema.safeParse({ ...manifest(), deterministic: false }).success).toBe(false);
+  });
+
+  it('rejects descriptions longer than the games list limit', () => {
+    expect(gameDescriptionSchema.safeParse('a'.repeat(GAME_DESCRIPTION_MAX_LENGTH)).success).toBe(true);
+    expect(gameDescriptionSchema.safeParse('a'.repeat(GAME_DESCRIPTION_MAX_LENGTH + 1)).success).toBe(false);
+    expect(
+      gameManifestSchema.safeParse({ ...manifest(), description: 'a'.repeat(GAME_DESCRIPTION_MAX_LENGTH + 1) }).success,
+    ).toBe(true);
+  });
   it('rejects the self-drawn touch control opt-out', () => {
     const inputs = { actions: { move: 'stick' }, touch: 'self' };
     expect(gameManifestSchema.safeParse({ ...manifest(), inputs }).success).toBe(false);
@@ -55,10 +73,22 @@ describe('game contract', () => {
     const loading = { portrait: 'media/loading-portrait.png', landscape: 'media/loading-landscape.png' };
     expect(gameManifestSchema.safeParse({ ...manifest(), loading }).success).toBe(true);
     expect(gameJson({ ...manifest(), loading })).toBe(true);
+    expect(
+      gameManifestSchema.safeParse({ ...manifest(), logoInArt: true, loading: { landscape: loading.landscape } })
+        .success,
+    ).toBe(true);
+    expect(gameJson({ ...manifest(), logoInArt: true, loading: { landscape: loading.landscape } })).toBe(true);
+    expect(gameManifestSchema.safeParse({ ...manifest(), logoInArt: 'yes' }).success).toBe(false);
     for (const invalid of [{ portrait: loading.portrait }, { ...loading, landscape: '../escape.png' }]) {
       expect(gameManifestSchema.safeParse({ ...manifest(), loading: invalid }).success).toBe(false);
       expect(gameJson({ ...manifest(), loading: invalid })).toBe(false);
     }
+  });
+
+  it('accepts compressed loading art in both contract validators', () => {
+    const doc = { ...manifest(), loading: { portrait: 'media/portrait.webp', landscape: 'media/landscape.avif' } };
+    expect(gameManifestSchema.safeParse(doc).success).toBe(true);
+    expect(gameJson(doc)).toBe(true);
   });
 
   it('limits genre names and count', () => {

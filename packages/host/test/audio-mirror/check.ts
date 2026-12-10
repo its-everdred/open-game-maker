@@ -17,11 +17,6 @@ import { chromium, webkit, type BrowserType } from '@playwright/test';
 
 import { AUDIO_OUTPUT } from '../../../../services/games-host/src/audio-output.js';
 
-const APP_PORT = 43175;
-const GAME_PORT = 43176;
-const APP = `http://127.0.0.1:${APP_PORT}`;
-const GAME = `http://localhost:${GAME_PORT}`;
-
 const hostBundle = (
   await build({
     entryPoints: [fileURLToPath(new URL('../../src/audio-output.ts', import.meta.url))],
@@ -80,7 +75,7 @@ const sdkBundle = (
   await build({
     stdin: {
       contents: `import { createAudio } from './src/audio/index.ts';
-        const audio = createAudio({ rng: Math.random, resolveUrl: (id) => '${GAME}/' + id + '.wav' });
+        const audio = createAudio({ rng: Math.random, resolveUrl: (id) => location.origin + '/' + id + '.wav' });
         window.__context = audio.context;
         window.__status = () => audio.status();
         audio.music('track', { fade: 0.05 });
@@ -118,7 +113,7 @@ const wav = (() => {
   return data;
 })();
 
-const APP_HTML = `<!doctype html><body><button id="tap">tap</button><script type="module">
+const appHtml = (game: string) => `<!doctype html><body><button id="tap">tap</button><script type="module">
 ${hostBundle}
 const context = new AudioContext();
 const analyser = context.createAnalyser();
@@ -130,7 +125,7 @@ document.getElementById('tap').addEventListener('click', () => {
   context.resume();
   const iframe = document.createElement('iframe');
   hostAudioOutput(iframe, { context, destination: analyser, onStart: () => { window.__started = true; } });
-  iframe.src = '${GAME}/' + location.hash.slice(1) + '.html?audioOutput=host';
+  iframe.src = '${game}/' + location.hash.slice(1) + '.html?audioOutput=host';
   document.body.append(iframe);
   const samples = new Float32Array(analyser.fftSize);
   setInterval(() => {
@@ -151,6 +146,9 @@ const serve = (port: number, routes: Record<string, [string | Buffer, string, Re
     server.listen(port, () => resolve(server));
   });
 
+/* How long one game may take to reach the app's context and finish its short sound. */
+const SETTLE_MS = 30_000;
+
 export type MirrorResult = { name: string; pass: boolean; result: Record<string, unknown> };
 export type Engine = [string, BrowserType, string[]];
 export const ENGINES: Engine[] = [
@@ -159,31 +157,56 @@ export const ENGINES: Engine[] = [
 ];
 
 export async function checkAudioMirror(engines: Engine[]): Promise<MirrorResult[]> {
-  const servers = await Promise.all([
-    serve(APP_PORT, { '/': [APP_HTML, 'text/html'] }),
-    serve(GAME_PORT, {
+  const servers: Server[] = [];
+  try {
+    const gameServer = await serve(0, {
       '/graph.html': [gamePage(GAME_SCRIPT), 'text/html', { 'content-security-policy': 'sandbox allow-scripts' }],
       '/sdk.html': [gamePage(sdkBundle), 'text/html', { 'content-security-policy': 'sandbox allow-scripts' }],
       '/track.wav': [wav, 'audio/wav', { 'access-control-allow-origin': '*' }],
       '/shim.js': [AUDIO_OUTPUT, 'text/javascript'],
-    }),
-  ]);
-
-  const results: MirrorResult[] = [];
-  try {
+    });
+    servers.push(gameServer);
+    const gameAddress = gameServer.address();
+    if (!gameAddress || typeof gameAddress === 'string') throw new Error('Game server has no TCP address');
+    const gameUrl = `http://localhost:${gameAddress.port}`;
+    const appServer = await serve(0, { '/': [appHtml(gameUrl), 'text/html'] });
+    servers.push(appServer);
+    const appAddress = appServer.address();
+    if (!appAddress || typeof appAddress === 'string') throw new Error('App server has no TCP address');
+    const appUrl = `http://127.0.0.1:${appAddress.port}`;
+    const results: MirrorResult[] = [];
     for (const [engineName, engine, args] of engines)
       for (const game of ['graph', 'sdk']) {
         const name = `${engineName} ${game}`;
         const browser = await engine.launch({ args });
         try {
           const page = await browser.newPage();
-          await page.goto(`${APP}/#${game}`);
+          await page.goto(`${appUrl}/#${game}`);
           await page.click('#tap');
+          /* Wait for the outcome, not a fixed time: a loaded CI runner took longer than the old 5 s + 800 ms (#2002).
+           * A mirror that never plays still fails, at the deadline, with the same result fields. */
+          const deadline = Date.now() + SETTLE_MS;
           await page
-            .waitForFunction(() => (window as unknown as { __started: boolean }).__started, null, { timeout: 5_000 })
+            .waitForFunction(
+              () => {
+                const w = window as unknown as { __started: boolean; __peak: number };
+                return w.__started && w.__peak > 0.1;
+              },
+              null,
+              { timeout: SETTLE_MS },
+            )
             .catch(() => undefined);
-          await page.waitForTimeout(800);
-          const frame = page.frames().find((candidate) => candidate.url().startsWith(GAME))!;
+          const frame = page.frames().find((candidate) => candidate.url().startsWith(gameUrl))!;
+          await frame
+            .waitForFunction(
+              (sdk) => {
+                const w = window as unknown as { __ended?: boolean; __status?: () => string };
+                return sdk ? w.__status?.() === 'on' : w.__ended === true;
+              },
+              game === 'sdk',
+              { timeout: Math.max(1, deadline - Date.now()) },
+            )
+            .catch(() => undefined);
           const result = {
             appState: await page.evaluate(
               () => (window as unknown as { __appContext: AudioContext }).__appContext.state,
@@ -214,10 +237,10 @@ export async function checkAudioMirror(engines: Engine[]): Promise<MirrorResult[
           await browser.close();
         }
       }
+    return results;
   } finally {
     for (const server of servers) server.close();
   }
-  return results;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

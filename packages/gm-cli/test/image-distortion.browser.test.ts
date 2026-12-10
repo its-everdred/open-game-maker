@@ -52,11 +52,11 @@ it('fails gm check for stretched art and passes the same art as a nine-slice', a
     const writeJourney = (art: string) => {
       writeFileSync(
         htmlPath,
-        html.replace('Bridge fixture</div>', 'Bridge fixture<button id="journey-play">Play</button></div>'),
+        html.replace('Bridge fixture</div>', '<button id="journey-play" style="font-size:16px">Play</button></div>'),
       );
       writeFileSync(
         join(root, 'source/fixture.js'),
-        `${script}\ndocument.querySelector('#journey-play').onclick = () => setTimeout(() => { const panel = document.createElement('div'); panel.innerHTML = ${JSON.stringify(`<button id="journey-next">Next</button>${art}`)}; document.querySelector('#canvas').append(panel); panel.querySelector('#journey-next').onclick = () => panel.remove(); }, 1800);`,
+        `${script}\ndocument.querySelector('#journey-play').onclick = () => setTimeout(() => { const panel = document.createElement('div'); panel.innerHTML = ${JSON.stringify(`<button id="journey-next" style="font-size:16px">Next</button>${art}`)}; document.querySelector('#canvas').append(panel); panel.querySelector('#journey-next').onclick = () => panel.remove(); }, 1800);`,
       );
     };
     writeJourney('<img id="button-art" src="button.png" style="width:30px;height:30px">');

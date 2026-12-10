@@ -4,7 +4,7 @@ import type { JobPlan, Reservation } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
 
-import { budgetDefaults } from '../admin/family.js';
+import { budgetDefaults } from '../budget/accounts.js';
 import type { AppDeps } from '../app/types.js';
 import { type PublishOutcome, publishStaged, stageArtifact } from '../builds/publish.js';
 import { BadArchive } from '../builds/untar.js';
@@ -17,7 +17,7 @@ export const PUBLISH_ACTOR = 'u_00000000-0000-4000-8000-000000000000';
 
 export type PublishResult =
   | { state: 'done'; jobId: string; buildId: string }
-  | { state: 'failed'; jobId: string; reason: string }
+  | { state: 'failed'; jobId: string; reason: string; errors?: string[] }
   | { state: 'refused'; jobId: string; reason: string };
 
 // A registered game whose own tickets are not Game Maker jobs never stages a build through the daemon's
@@ -108,7 +108,7 @@ export async function publishArchive(
   }
   return outcome.state === 'done'
     ? { state: 'done', jobId, buildId: outcome.buildId }
-    : { state: 'failed', jobId, reason: outcome.reason };
+    : { state: 'failed', jobId, reason: outcome.reason, ...(outcome.errors ? { errors: outcome.errors } : {}) };
 }
 
 // The publisher's own failure path already settles the row; this covers the paths that never reach it.

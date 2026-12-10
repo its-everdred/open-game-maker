@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const checkResultSchema = z.strictObject({
-  id: z.string().regex(/^C(0|[1-9]|1[01])$/),
+  id: z.string().regex(/^C(0|[1-9]|1[0-2])$/),
   name: z.string().min(1),
   status: z.enum(['pass', 'fail', 'unchecked']),
   detail: z.string(),

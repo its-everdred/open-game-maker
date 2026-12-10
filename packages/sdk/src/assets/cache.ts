@@ -1,4 +1,5 @@
 import { withOptionalLock } from './locks.js';
+import { fetchAsset } from './fetch-retry.js';
 
 import { cachePlanSchema, type CachePlan, type CachePlanEntry, type Tier } from '@ogm/contracts/assets';
 import type { GameToHost } from '@ogm/contracts/bridge';
@@ -120,7 +121,7 @@ export async function prepare(
   const planUrl = absoluteUrl(options.plan);
   const privatePreview = isPrivatePreviewUrl(planUrl);
   const fetcher = dependencies.fetcher ?? globalThis.fetch;
-  const response = await fetcher(planUrl);
+  const response = await fetchAsset(fetcher, planUrl);
   if (response.status === 404) return undefined;
   if (!response.ok) throw new Error(`Failed to load cache plan ${planUrl}: HTTP ${response.status}`);
   if (response.headers.get('content-type')?.toLowerCase().includes('text/html')) return undefined;
@@ -213,7 +214,14 @@ async function fetchPhase(
   try {
     await concurrent(misses, FETCH_CONCURRENCY, async ({ entry, url }) => {
       const fetcher = dependencies.fetcher ?? globalThis.fetch;
-      const response = await fetcher(url, { priority: phase === 'ready' ? 'high' : 'low' } as RequestInit);
+      const response = await fetchAsset(
+        fetcher,
+        url,
+        { priority: phase === 'ready' ? 'high' : 'low' } as RequestInit,
+        () => {
+          send('load.progress', { phase, loaded: Math.min(total, cachedBytes + fetchedBytes), total, cachedBytes });
+        },
+      );
       if (!response.ok) throw new Error(`Failed to fetch cache asset ${url}: HTTP ${response.status}`);
       const cacheWrite = cache ? putAsset(cache, url, response.clone()) : Promise.resolve();
       const byteCount = countResponseBytes(response, (chunkBytes) => {

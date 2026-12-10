@@ -1,6 +1,6 @@
 import {
   SDK_PROTOCOL,
-  envelope,
+  gameHelloSchema,
   gameToHostSchema,
   hostToGameSchema,
   type Envelope,
@@ -13,7 +13,6 @@ import {
   type Bridge,
   type HostBridgeOptions as TransportOptions,
 } from '@ogm/iframe-bridge';
-import { z } from 'zod';
 
 export type Role = 'owner' | 'editor' | 'player' | 'watcher';
 export type HostFailure = { code: string; message: string };
@@ -25,7 +24,6 @@ type HostPayload<T extends HostType> = Extract<HostToGame, { t: T }>['payload'];
 type GamePayload<T extends GameType> = Extract<GameToHost, { t: T }>['payload'];
 type TransportFactory = (iframe: HTMLIFrameElement, options: TransportOptions) => Bridge;
 
-const gameHelloSchema = envelope('hello', z.looseObject({ protocol: z.number().int().min(1) }));
 let nextMessageId = 0;
 
 export interface HostBridgeOptions {
@@ -142,6 +140,23 @@ export class HostBridge {
     return result.data.payload.value;
   }
 
+  /** Older and non-SDK games simply produce no still; bug reporting continues with diagnostics only. */
+  async captureStill(offsetMs: 0 | 5_000 | 10_000): Promise<{ image: string; fallback?: boolean } | undefined> {
+    if (!this.readyPayload) return undefined;
+    const parsed = hostToGameSchema.safeParse({ v: 1, id: this.nextId(), t: 'capture.still', payload: { offsetMs } });
+    if (!parsed.success) throw new TypeError('invalid capture.still payload');
+    try {
+      const timeout = this.readyPayload.reportCaptureAsync === true ? 55_000 : 500;
+      const reply = await this.transport.request<Envelope<string, unknown>>(parsed.data, timeout);
+      const result = gameToHostSchema.safeParse(reply);
+      if (!result.success || result.data.t !== 'capture.frame') return undefined;
+      const { image, fallback } = result.data.payload;
+      return image ? { image, ...(fallback ? { fallback: true } : {}) } : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   async restoreSave(payload: HostPayload<'save.restore'>): Promise<HostPayload<'save.restore'>> {
     if (!this.readyPayload) throw new BridgeError('not_ready');
     const parsed = hostToGameSchema.parse({ v: 1, id: this.nextId(), t: 'save.restore', payload });
@@ -153,6 +168,15 @@ export class HostBridge {
     if (!result.success || result.data.t !== 'save.restored' || !result.data.payload.save)
       throw new Error('Save restore was not confirmed');
     return result.data.payload.save;
+  }
+
+  async captureReport(): Promise<string | undefined> {
+    if (!this.readyPayload) throw new BridgeError('not_ready');
+    const request = hostToGameSchema.parse({ v: 1, id: this.nextId(), t: 'report.capture', payload: {} });
+    const reply = await this.transport.request<Envelope<string, unknown>>(request, 1500);
+    const result = gameToHostSchema.safeParse(reply);
+    if (!result.success || result.data.t !== 'report.captured') throw new TypeError('invalid report.captured reply');
+    return result.data.payload.screenshot;
   }
 
   async project(x: number, y: number, prefab?: string): Promise<[number, number, number] | null> {

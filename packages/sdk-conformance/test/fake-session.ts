@@ -47,6 +47,9 @@ export type FakeScript = {
   placementUnsupported?: boolean;
   /** C11: a placed entity survives the revert. */
   placementSticks?: boolean;
+  /** C12: the tap step after which the game asks for no Back. */
+  noBackAfter?: string;
+  missingStep?: string;
 };
 
 export const SPEED: ControlDecl = {
@@ -104,6 +107,17 @@ export class FakeSession implements Session {
       throw new Error(`boot failed: ${script.requires} is missing`);
     }
     if (script.bootSave) this.written.push({ saveSchemaVersion: 1, data: structuredClone(this.state) });
+  }
+
+  private lastTap = '';
+
+  async tap(step: string): Promise<void> {
+    if (step === this.script.missingStep) throw new Error(`no "${step}" to tap`);
+    this.lastTap = step;
+  }
+
+  async backShown(): Promise<boolean> {
+    return this.lastTap !== this.script.noBackAfter;
   }
 
   async advanceTime(ms: number): Promise<void> {

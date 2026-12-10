@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
+import { AgentConversationSchema, type AgentConversation, type AgentConversationStart } from './agent-conversation.js';
 import { AiurConfigError, AiurHttpError, AiurUnavailableError } from './errors.js';
 import {
   CancelResultSchema,
@@ -94,11 +95,12 @@ export type DecisionMediaFile = { mime: string; body: ReadableStream<Uint8Array>
 
 export interface AiurClient {
   readonly baseUrl: string;
+  startAgentConversation(request: AgentConversationStart, signal?: AbortSignal): Promise<AgentConversation>;
   state(signal?: AbortSignal): Promise<AiurState>;
   issue(id: string): Promise<IssueEntry>;
   usage(id: string): Promise<TicketUsage>;
   progress(id: string, limit?: number, signal?: AbortSignal): Promise<TicketProgress>;
-  setSpendCap(id: string, usd: string): Promise<SpendCap>;
+  setSpendCap(id: string, usd: string, signal?: AbortSignal): Promise<SpendCap>;
   cancel(id: string): Promise<CancelResult>;
   pause(id: string): Promise<void>;
   resume(id: string): Promise<void>;
@@ -142,6 +144,14 @@ export interface AiurClient {
   healthz(): Promise<boolean>;
 }
 
+export type BuildOrderScope = { kind: 'feature' | 'epic'; key: string };
+
+// Kept separately until a host route can resolve a game's authoritative Aiur scope.
+export interface AiurBuildOrderClient {
+  buildOrderFeatures(signal?: AbortSignal): Promise<string[]>;
+  scopedBuildOrder(principal: string, scope: BuildOrderScope, signal?: AbortSignal): Promise<unknown>;
+}
+
 export type AiurClientOptions = {
   messageRetryDelayMs?: number;
 };
@@ -167,7 +177,7 @@ export function createAiurClient(
   daemon: AiurDaemon,
   fetchImpl: typeof fetch = globalThis.fetch,
   options: AiurClientOptions = {},
-): AiurClient {
+): AiurClient & AiurBuildOrderClient {
   const baseUrl = daemon.baseUrl.replace(/\/$/, '');
   const retryDelay = options.messageRetryDelayMs ?? 1000;
 
@@ -241,6 +251,66 @@ export function createAiurClient(
 
   return {
     baseUrl,
+    async startAgentConversation(request, signal) {
+      const { text, owner, client_request_id, path, skills, complexity, title } = request;
+      const { body } = await fetchResponse('POST', '/api/v1/agent-conversations', {
+        body: { text, owner, client_request_id, path, skills, complexity, title },
+        write: true,
+        signal,
+      });
+      return parseContract(AgentConversationSchema, body);
+    },
+    async buildOrderFeatures(signal) {
+      const { body } = await fetchResponse('POST', '/api/v1/control', {
+        body: {
+          contract: 'aiur.control.call',
+          contract_version: 1,
+          expression: 'feature(op: :show, json: true)',
+          max_scope: 'read',
+        },
+        write: true,
+        signal,
+      });
+      const result = parseContract(ControlResultSchema, body);
+      if (typeof result.output !== 'string') throw new Error('aiur_feature_registry_invalid');
+      const line = result.output.split('\n').find((value) => value.trimStart().startsWith('{'));
+      const listing: unknown = JSON.parse(line ?? 'null');
+      if (!listing || typeof listing !== 'object' || !('features' in listing) || !Array.isArray(listing.features))
+        throw new Error('aiur_feature_registry_invalid');
+      const keys: string[] = [];
+      for (const feature of listing.features) {
+        if (
+          !feature ||
+          typeof feature !== 'object' ||
+          !('key' in feature) ||
+          typeof feature.key !== 'string' ||
+          !/^[a-z0-9][a-z0-9_-]{0,63}$/u.test(feature.key)
+        )
+          throw new Error('aiur_feature_registry_invalid');
+        keys.push(feature.key);
+      }
+      return keys;
+    },
+    async scopedBuildOrder(principal, scope, signal) {
+      const { body: grant } = await fetchResponse('POST', '/api/v1/build-order/scope', {
+        body: { principal, build_order: scope, expires_in: 60 },
+        supervisor: true,
+        write: true,
+        signal,
+      });
+      const { token } = CommandScopeSchema.parse(grant);
+      const { body } = await fetchResponse('GET', '/api/v1/build-order/embed', { bearer: token, signal });
+      if (
+        !body ||
+        typeof body !== 'object' ||
+        !('contract' in body) ||
+        body.contract !== 'aiur.build_order' ||
+        !('contract_version' in body) ||
+        body.contract_version !== 1
+      )
+        throw new Error('aiur_build_order_invalid');
+      return body;
+    },
     async state(signal) {
       const { body } = await fetchResponse('GET', '/api/v1/state', { signal });
       return parseContract(StateSchema, body);
@@ -260,12 +330,13 @@ export function createAiurClient(
       const { body } = await fetchResponse('GET', `/api/v1/${encodeURIComponent(id)}/progress${query}`, { signal });
       return parseContract(TicketProgressSchema, body);
     },
-    async setSpendCap(id, usd) {
+    async setSpendCap(id, usd, signal) {
       if (!USD.test(usd) || Number(usd) <= 0)
         throw new TypeError('USD amount must be a positive decimal string with at most 6 fraction digits');
       const { body } = await fetchResponse('PUT', `/api/v1/${encodeURIComponent(id)}/spend-cap`, {
         body: { amount: usd, currency: 'USD' },
         write: true,
+        signal,
       });
       return parseContract(SpendCapSchema, body);
     },

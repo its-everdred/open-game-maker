@@ -1263,6 +1263,7 @@ export interface Previews {
   sheet?: BucketKey;
   waveform?: BucketKey;
   clip?: BucketKey;
+  phone?: BucketKey;
   specimen?: BucketKey;
   diorama?: BucketKey;
   loop?: BucketKey;

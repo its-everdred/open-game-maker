@@ -1,22 +1,18 @@
 import { copyFile, lstat, mkdir, readFile, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
+import { ATLAS_PACK, isAtlasSpriteId, loadIdIndex, packOf, setFor, type ResolvedCard } from '@ogm/asset-cards/lookup';
 import {
-  ATLAS_PACK,
-  cardById,
-  isAtlasSpriteId,
-  loadIndex,
-  materializeAtlasSprite,
-  packOf,
-  setFor,
-  type ResolvedCard,
-} from '@ogm/asset-cards';
-import { povIdSchema, styleFamilyIdSchema, type AssetMetadata, type AssetsLock, type LockEntry } from '@ogm/contracts';
+  povIdSchema,
+  styleFamilyIdSchema,
+  type AssetMetadata,
+  type AssetsLock,
+  type LockEntry,
+} from '@ogm/contracts/assets';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { repoVisibility, requireAssetsRoot, resolveContainedPath } from '../../context.js';
-import { renderCredits } from '../../credits.js';
-import { allowsAiGeneratedAssets } from '../../game-settings.js';
+import { renderGameCredits } from '../../credits.js';
 import { creditForCard } from '../../license-metadata.js';
 import { readLock, sha256File, upsertLock, writeGeneratedText, writeLock } from '../../lock.js';
 import { collectionParts, libraryRoot, repoPaths } from '../../resolve.js';
@@ -206,14 +202,14 @@ export const command: GmCommand = {
   },
   async run(ctx, args, flags) {
     const assetsRoot = requireAssetsRoot(ctx);
-    const index = await loadIndex(assetsRoot);
-    const byId = new Map(index.cards.map((card) => [card.id, card]));
     let lock = await readLock(ctx.cwd);
     let ids = await idsFromArgs(ctx.cwd, args, flags.file);
     if (ids.length === 0 && flags.refresh === true && lock !== null) {
       ids = lock.assets.filter((entry) => !entry.id.startsWith('t3:')).map((entry) => entry.id);
     }
     if (ids.length === 0) throw new UsageError('no asset id given', 'gm assets use <id...>');
+    const index = await loadIdIndex(assetsRoot, [...ids, ...(lock?.assets.map((entry) => entry.id) ?? [])]);
+    const byId = new Map(index.cards.map((card) => [card.id, card]));
 
     if (lock === null) {
       const family = styleFamilyIdSchema.safeParse(flags.family);
@@ -228,7 +224,6 @@ export const command: GmCommand = {
     }
 
     const vendor = flags.vendor === true;
-    const allowAiGenerated = await allowsAiGeneratedAssets(ctx);
     const visibility = await repoVisibility(ctx.cwd);
     const exception = typeof flags.exception === 'string' ? flags.exception.trim() : undefined;
     if (exception === '') {
@@ -260,7 +255,8 @@ export const command: GmCommand = {
         });
         continue;
       }
-      let card = byId.get(id) ?? cardById(assetsRoot, index, id);
+      let card = byId.get(id);
+      if (!card && isAtlasSpriteId(id)) card = (await import('@ogm/asset-cards/atlas')).cardById(assetsRoot, index, id);
       if (!card || card.card_type !== 'asset') {
         refusals.push({ code: 'rights', rule: 'unknown-id', id, detail: 'asset is not present in the current index' });
         continue;
@@ -274,27 +270,21 @@ export const command: GmCommand = {
         });
         continue;
       }
-      if (!allowAiGenerated && card.generation?.method === 'ai') {
-        refusals.push({
-          code: 'rights',
-          rule: 'ai-generated-disabled',
-          id,
-          detail: 'this game has AI-generated assets turned off',
-        });
-        continue;
-      }
       const withoutException = refusalsForUse(card, lock, { placeholder: flags.placeholder === true, visibility });
       const cardRefusals = refusalsForUse(card, lock, {
         placeholder: flags.placeholder === true,
         exception,
         visibility,
       });
-      if (vendor && card.resolved.rights.redistribution === 'in-build') {
+      if (vendor && card.resolved.rights.redistribution !== 'free') {
         cardRefusals.push({
           code: 'rights',
           rule: 'no-redistribution',
           id,
-          detail: 'rights allow redistribution only inside a build, so the files cannot be vendored into the repo',
+          detail:
+            card.resolved.rights.redistribution === 'in-build'
+              ? 'rights allow redistribution only inside a build, so the files cannot be vendored into the repo'
+              : 'rights prohibit redistribution, so the files cannot be vendored into the repo',
         });
       }
       if (cardRefusals.length > 0) {
@@ -327,7 +317,10 @@ export const command: GmCommand = {
         accepted.push({ card, files: [], existing, familyException, credit: metadata.credit, destinationRoot: null });
         continue;
       }
-      const atlas = packOf(card.id) === ATLAS_PACK ? await materializeAtlasSprite(assetsRoot, card) : undefined;
+      const atlas =
+        packOf(card.id) === ATLAS_PACK
+          ? await (await import('@ogm/asset-cards/atlas')).materializeAtlasSprite(assetsRoot, card)
+          : undefined;
       if (packOf(card.id) === ATLAS_PACK && atlas === undefined) {
         refusals.push({ code: 'rights', rule: 'missing-file', id, detail: 'Atlas row could not be materialized' });
         continue;
@@ -379,6 +372,7 @@ export const command: GmCommand = {
       return EXIT.usage;
     }
 
+    if (accepted.length > 0) renderGameCredits(ctx.cwd, lock);
     for (const item of accepted) {
       let located: Pick<LockEntry, 'path' | 'sha256' | 'source' | 'files'>;
       if (item.files.length === 0) {
@@ -420,8 +414,9 @@ export const command: GmCommand = {
       }
     }
     if (accepted.length > 0) {
+      const credits = renderGameCredits(ctx.cwd, lock);
       await writeLock(ctx.cwd, lock);
-      await writeGeneratedText(join(ctx.cwd, 'CREDITS.md'), renderCredits(lock));
+      await writeGeneratedText(join(ctx.cwd, 'CREDITS.md'), credits);
       await removeReplacedCopies(ctx.cwd, lock, accepted, byId);
     }
     refusals.forEach((item) => ctx.err(refusalLine(item)));

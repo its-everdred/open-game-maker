@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { cp, lstat, mkdir, open, stat, writeFile } from 'node:fs/promises';
-import { dirname, extname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { cardById, loadIndex, type ResolvedCard } from '@ogm/asset-cards';
+import { cardById, type ResolvedCard } from '@ogm/asset-cards';
 import { AssetsLockSchema, lockEntrySchema, type AssetsLock, type LockEntry } from '@ogm/contracts';
 import { FsBlobStore } from '@ogm/blob-store';
 import { z } from 'zod';
@@ -14,6 +14,7 @@ import { sha256File } from './lock.js';
 import { refusalsForCheck, rightsForCard } from './rules.js';
 import { collectionParts } from './resolve.js';
 import { MIME } from './commands/packs/index.js';
+import { loadPublishIndex } from './publish-index-cache.js';
 
 export async function readPublishLock(game: string): Promise<AssetsLock | null> {
   const lockPath = join(game, 'assets.lock.json');
@@ -45,7 +46,7 @@ const inventoryFacts = (entry: LockEntry) => ({
  * Host media is kept outside the game lock so texture budgets do not count it. Both legacy inventories are staged
  * alongside the game lock, with the same rights checks.
  */
-async function readPublishInventory(game: string): Promise<AssetsLock | null> {
+export async function readPublishInventory(game: string): Promise<AssetsLock | null> {
   const lock = await readPublishLock(game);
   const entries = [...(lock?.assets ?? [])];
   const hostDir = await lstat(join(game, 'host-media')).catch((error: NodeJS.ErrnoException) => {
@@ -78,6 +79,21 @@ async function readPublishInventory(game: string): Promise<AssetsLock | null> {
     }
   }
   return lock ? { ...lock, assets: entries } : null;
+}
+
+/** The error `gm publish` reports when staging fails; shared so CI checks print the same text. */
+export function stagingError(error: unknown): string {
+  return `cannot stage game assets: ${error instanceof Error ? error.message : String(error)}`;
+}
+
+/** Offline half of staging: every manifest publish stages parses with publish's schema. Null when it would stage. */
+export async function checkPublishManifests(game: string): Promise<string | null> {
+  try {
+    await readPublishInventory(game);
+    return null;
+  } catch (error) {
+    return stagingError(error);
+  }
 }
 
 /** A host-trusted grant, derived independently of the game-controlled lock. */
@@ -113,11 +129,19 @@ export async function stagePublishAssets(
   blobRoot: string | null,
   visibility: 'public' | 'private' = 'public',
   authorizedBlobs: ReadonlyMap<string, PublishBlobGrant> = new Map(),
+  cacheRoot: string | null = null,
 ): Promise<void> {
   const lock = await readPublishInventory(game);
   await mkdir(join(destination, 'packs'), { recursive: true });
   if (!lock || lock.assets.length === 0) return;
-  const index = assetsRoot ? await loadIndex(assetsRoot) : null;
+  const index = assetsRoot
+    ? await loadPublishIndex(
+        assetsRoot,
+        lock.assets.map((entry) => entry.id),
+        cacheRoot,
+        basename(game),
+      )
+    : null;
   const cards = new Map<string, ResolvedCard>();
   const blobMimes = new Map<string, string>();
   for (const entry of lock.assets) {
@@ -147,6 +171,7 @@ export async function stagePublishAssets(
       {
         publish: true,
         visibility,
+        ...(lock.audience ? { audience: lock.audience } : {}),
         ...(card && index ? { currentRights: rightsForCard(card, index.collections) } : {}),
       },
     );
@@ -156,7 +181,7 @@ export async function stagePublishAssets(
       );
   }
   // in-build licences are allowed here: only this game's pinned files enter its build sandbox.
-  const plan = await planUsed([{ id: 'publish', dir: game, lock }], assetsRoot, blobRoot, index, true);
+  const plan = await planUsed([{ id: 'publish', dir: game, lock }], assetsRoot, blobRoot, index, true, false);
   if (plan.missing.length) throw new Error(`cannot stage assets: ${plan.missing.join('; ')}`);
   // Do not copy other assets' cards from a shared pack. Write only locked cards and their collection metadata.
   const writeCard = async (target: string, card: ResolvedCard) => {

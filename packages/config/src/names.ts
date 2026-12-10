@@ -28,6 +28,7 @@ export type EnvName = {
 
 export const OGM_ENV_NAMES: readonly EnvName[] = [
   { name: 'OGM_API_PORT', unit: 'api', kind: 'port', doc: 'loopback port of the API' },
+  { name: 'OGM_PUBLIC_API_PORT', unit: 'api', kind: 'port', doc: 'loopback port for public API ingress' },
   { name: 'OGM_CREATOR_JOB_LIMIT', unit: 'api', kind: 'int', doc: 'maximum in-flight jobs per creator (default 1)' },
   {
     name: 'OGM_TESTER_NEW_GAMES_PER_DAY',
@@ -261,6 +262,7 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     kind: 'secret',
     doc: 'service -> API bearer (X-Ogm-Service names the caller)',
   },
+  { name: 'OGM_ASSET_WATCH_TOKEN', unit: 'api', kind: 'secret', doc: 'scoped asset watcher credential' },
   { name: 'OGM_JOB_TOKEN_SECRET', unit: 'api', kind: 'secret', doc: 'HMAC key for gmj1 job tokens' },
   {
     name: 'OGM_ALLOWED_EMAILS',
@@ -309,6 +311,12 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     unit: 'gm',
     kind: 'int',
     doc: 'maximum gm publish build duration in milliseconds (default 1800000)',
+  },
+  {
+    name: 'OGM_PUBLISH_SATURATED_LOAD_PCT',
+    unit: 'gm',
+    kind: 'int',
+    doc: 'gm publish: 1-min load as % of cores at which game test timeouts are the host (default 200)',
   },
   {
     name: 'OGM_API_INTERNAL_URL',

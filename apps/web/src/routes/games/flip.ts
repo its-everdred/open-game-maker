@@ -24,6 +24,12 @@ export function fitExitingLayers(container: HTMLElement): void {
 
 export type TileRects = Map<string, DOMRect>;
 
+// In landscape the opened game's panel is fixed beside the rail; a transform on its cell would re-anchor it there.
+function hasFixedPanel(cell: Element): boolean {
+  const panel = cell.querySelector(':scope > .game-cell-spotlight');
+  return panel !== null && getComputedStyle(panel).position === 'fixed';
+}
+
 // Keep transition snapshots stable while the page itself scrolls between captures.
 function documentRect(element: Element): DOMRect {
   const rect = element.getBoundingClientRect();
@@ -55,7 +61,8 @@ export function glideTiles(container: HTMLElement | null, before: TileRects): vo
       (dx === 0 && dy === 0 && sx === 1 && sy === 1) ||
       (next.bottom < window.scrollY && old.bottom < window.scrollY) ||
       (next.top > window.scrollY + window.innerHeight && old.top > window.scrollY + window.innerHeight) ||
-      !tile.animate
+      !tile.animate ||
+      hasFixedPanel(tile)
     )
       continue;
     // Keep the incoming details legible while the cell changes aspect ratio.
@@ -103,13 +110,17 @@ export function measureCovers(container: HTMLElement | null): Map<string, CoverR
 // Counter the cell's FLIP so the same cover starts at its own old rectangle.
 export function glideCover(container: HTMLElement, before: TileRects, cover: CoverRect | null): void {
   if (!cover || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  // One fixed panel replacing another cross-fades; a glide would leave the new panel's art empty underneath.
+  const exiting = [...container.querySelectorAll('.game-cell-exiting')];
+  if (exiting.some((layer) => getComputedStyle(layer).position === 'fixed')) return;
   const cell = [...container.querySelectorAll<HTMLElement>('[data-game-id]')].find(
     (item) => item.dataset.gameId === cover.id,
   );
   const host = cell?.querySelector<HTMLElement>('.game-cover-host');
   const oldCell = before.get(cover.id);
   if (!cell || !host || !oldCell || !host.animate) return;
-  const nextCell = documentRect(cell);
+  // A fixed panel's cover glides from its old place on screen; it does not ride its cell.
+  const nextCell = hasFixedPanel(cell) ? oldCell : documentRect(cell);
   const nextCover = documentRect(host);
   if (!nextCell.width || !nextCell.height || !nextCover.width || !nextCover.height || !oldCell.width || !oldCell.height)
     return;

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { BrowserDictation, type DictationTranscript } from '@ogm/voice-client';
 
 import { Icon } from '../../components/Icon';
+import { GlassOption } from '../../components/glass';
 
 type Mode = 'face' | 'pick' | 'type';
 type OtherDictation = {
@@ -68,7 +69,7 @@ export function OtherTile({
             <Icon name="pencil" />
           </button>
           <button className="new-mini tap-secondary" type="button" aria-label="Remove" onClick={() => onChange()}>
-            ×
+            <Icon name="close" />
           </button>
         </span>
       </div>
@@ -131,17 +132,18 @@ export function OtherTile({
   }
 
   return (
-    <button
-      className="new-option new-other tap-primary"
-      type="button"
+    <GlassOption
+      className="new-glass-option"
       aria-label="Other"
+      label="Other"
+      icon={<Icon name="ng-other" />}
+      selected={false}
+      accent="info"
+      material="catalogue"
       onClick={() => {
         if (full) onFull();
         else setMode('pick');
       }}
-    >
-      <Icon name="other" className="new-option-icon" />
-      <span>Other</span>
-    </button>
+    />
   );
 }

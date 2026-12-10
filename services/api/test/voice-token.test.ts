@@ -42,6 +42,7 @@ async function setup(
 ) {
   const deps = makeDeps();
   Object.assign(deps.config, config);
+  deps.config.instanceOwnerId = creator.userId;
   installUsers(deps, [creator, sibling]);
   deps.db
     .insert(schema.families)
@@ -105,8 +106,11 @@ async function setup(
       players: 'single',
       pov: 'side-on',
     },
-    allowAiGeneratedAssets: true,
   });
+  deps.db
+    .insert(schema.draftBudget)
+    .values({ draftId: draft.id, familyId, userId: creator.userId, capMicroUsd: 1_000_000, startedAt: now })
+    .run();
   gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', 144);
   const { app } = await makeApp(deps);
   const request = (user: TestUser, target: Record<string, string>, path = '/api/v1/voice/token') =>
@@ -200,7 +204,7 @@ describe('POST /api/v1/voice/token', () => {
       session_id: '29000000-0000-4000-8000-000000000001',
     };
     expect((await request(creator, target)).status).toBe(200);
-    expect((await request(sibling, { ...target, creator_id: sibling.userId })).status).toBe(403);
+    expect((await request(sibling, { ...target, creator_id: sibling.userId })).status).toBe(404);
     expect((await request(creator, { ...target, job_id: 'j-other' })).status).toBe(403);
     expect((await request(creator, { ...target, job_id: 'j-1' })).status).toBe(200);
   });
@@ -226,7 +230,7 @@ describe('POST /api/v1/voice/token', () => {
   it("refuses a family member who may not edit the game (403), so the voice host never sees another creator's target", async () => {
     const { request, gameId } = await setup();
     const response = await request(sibling, buildTarget(gameId, sibling.userId));
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(404);
   });
 
   it('refuses a target naming someone else as creator, since the host binds the session to the token subject', async () => {
@@ -245,6 +249,14 @@ describe('POST /api/v1/voice/token', () => {
     expect(response.status).toBe(200);
     expect(decode(((await response.json()) as { token: string }).token).claims.target).toEqual(questions);
     expect((await request(sibling, { ...questions, creator_id: sibling.userId })).status).toBe(403);
+  });
+
+  it('refuses a question-session token to a game editor who is not the instance owner', async () => {
+    const { request, deps, gameId } = await setup();
+    deps.config.instanceOwnerId = sibling.userId;
+    expect((await request(creator, { kind: 'questions', game_id: gameId, creator_id: creator.userId })).status).toBe(
+      403,
+    );
   });
 
   it("refuses another game's job (403): the host reads briefings and sends instructions by job_id alone", async () => {
@@ -289,6 +301,25 @@ describe('POST /api/v1/voice/token', () => {
 });
 
 describe('POST /api/v1/voice/dictation-token', () => {
+  it('allows only the instance owner to dictate a core review and never mints a conversational token for it', async () => {
+    const { request } = await setup();
+    const target = {
+      kind: 'edit',
+      game_id: 'core',
+      session_id: '123e4567-e89b-42d3-a456-426614174000',
+      creator_id: creator.userId,
+    };
+    const allowed = await request(creator, target, '/api/v1/voice/dictation-token');
+    expect(allowed.status).toBe(200);
+    expect(decode(((await allowed.json()) as { token: string }).token).claims).toMatchObject({
+      scope: 'dictate',
+      target,
+    });
+    expect((await request(creator, target)).status).toBeGreaterThanOrEqual(400);
+    expect(
+      (await request(sibling, { ...target, creator_id: sibling.userId }, '/api/v1/voice/dictation-token')).status,
+    ).toBe(403);
+  });
   it('mints a target-bound dictation token for a temporary draft scope session', async () => {
     const { request, draftId } = await setup();
     const target = {

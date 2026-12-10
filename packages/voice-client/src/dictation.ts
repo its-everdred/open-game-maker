@@ -26,6 +26,8 @@ type DictationEventMap = {
 };
 
 const MAX_BUFFERED_BASE64_BYTES = 640_000;
+// Scribe throttles a commit of less than about 0.3 s of 16 kHz PCM16 audio and reports it as a rate limit.
+const MIN_COMMIT_AUDIO_BYTES = 9_600;
 
 export class Dictation {
   static readonly vendorNote = 'ElevenLabs Scribe transcription uses provider credits while the microphone is active.';
@@ -43,6 +45,7 @@ export class Dictation {
   private socket: WebSocket | undefined;
   private pendingChunks: string[] = [];
   private pendingBytes = 0;
+  private sentAudioBytes = 0;
   private generation = 0;
   private muted = false;
   private started = false;
@@ -100,6 +103,7 @@ export class Dictation {
     this.generation += 1;
     this.pendingChunks = [];
     this.pendingBytes = 0;
+    this.sentAudioBytes = 0;
     this.started = true;
     this.muted = false;
     this.released = false;
@@ -115,6 +119,12 @@ export class Dictation {
       const capture = await startCapture(
         (chunk) => this.sendAudio(generation, chunk),
         (level) => this.emit('level', level),
+        undefined,
+        () => {
+          if (generation === this.generation && !this.finished) {
+            this.fail({ code: 'mic_lost', message: 'Microphone disconnected. Try again.' });
+          }
+        },
       );
       if (generation !== this.generation || this.finished || this.released) {
         capture.stop();
@@ -144,7 +154,7 @@ export class Dictation {
 
       socket.addEventListener('open', () => {
         if (socket !== this.socket || this.finished) return;
-        for (const chunk of this.pendingChunks) this.send({ v: 1, type: 'audio', data_b64: chunk });
+        for (const chunk of this.pendingChunks) this.sendChunk(chunk);
         this.pendingChunks = [];
         this.pendingBytes = 0;
         this.commitIfReady();
@@ -155,9 +165,13 @@ export class Dictation {
           this.fail({ code: 'socket_error', message: 'Dictation connection failed.' });
         }
       });
-      socket.addEventListener('close', () => {
+      socket.addEventListener('close', (event) => {
         if (socket === this.socket && !this.finished) {
-          this.fail({ code: 'socket_error', message: 'Dictation connection closed before transcription finished.' });
+          this.fail(
+            event.code === 4401
+              ? { code: 'socket_unauthorized', message: 'Dictation authorization was rejected. Try again.' }
+              : { code: 'socket_error', message: 'Dictation connection closed before transcription finished.' },
+          );
         }
       });
     } catch (error) {
@@ -170,7 +184,7 @@ export class Dictation {
   private sendAudio(generation: number, chunk: string): void {
     if (generation !== this.generation || this.finished || this.released || this.muted) return;
     if (this.socket?.readyState === WebSocket.OPEN) {
-      this.send({ v: 1, type: 'audio', data_b64: chunk });
+      this.sendChunk(chunk);
       return;
     }
 
@@ -185,7 +199,19 @@ export class Dictation {
   private commitIfReady(): void {
     if (!this.released || this.committed || this.socket?.readyState !== WebSocket.OPEN) return;
     this.committed = true;
+    // A tap too short to hold speech has nothing to transcribe; committing it would fail as a provider rate limit.
+    if (this.sentAudioBytes < MIN_COMMIT_AUDIO_BYTES && !this.partial) {
+      this.send({ v: 1, type: 'stop' });
+      this.emit('transcript', { kind: 'final', text: this.transcript() });
+      this.finish();
+      return;
+    }
     this.send({ v: 1, type: 'commit' });
+  }
+
+  private sendChunk(chunk: string): void {
+    this.sentAudioBytes += Math.floor((chunk.length * 3) / 4);
+    this.send({ v: 1, type: 'audio', data_b64: chunk });
   }
 
   private receive(socket: WebSocket, event: MessageEvent): void {

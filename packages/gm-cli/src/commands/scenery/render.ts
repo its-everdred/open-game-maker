@@ -91,7 +91,7 @@ export const command: GmCommand = {
         }
         retain = false;
         const frame = report.frames[0];
-        if (report.verdict === 'error' || !frame)
+        if (report.verdict === 'error' || report.error === 'page exceeded 4 GB' || !frame)
           throw new CommandError(`scenery render failed: ${report.error ?? 'no still produced'}`);
         await mkdir(dirname(output), { recursive: true });
         await cp(join(requestDir, frame.path), output);
@@ -118,7 +118,13 @@ export const command: GmCommand = {
             if (error) throw new CommandError(`scenery render failed: ${error}`);
             await mkdir(dirname(output), { recursive: true });
             await page.screenshot({ path: output });
+            if (await verify.pageExceededMemory(browser))
+              throw new CommandError('scenery render failed: page exceeded 4 GB');
             ctx.out(`wrote ${basename(output)}`);
+          } catch (error) {
+            if (await verify.pageExceededMemory(browser))
+              throw new Error('scenery render failed: page exceeded 4 GB', { cause: error });
+            throw error;
           } finally {
             await browser.close();
           }

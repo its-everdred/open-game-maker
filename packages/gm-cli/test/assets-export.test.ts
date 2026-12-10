@@ -1,11 +1,21 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import AdmZip from 'adm-zip';
 import sharp from 'sharp';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { blobPath, FsBlobStore } from '@ogm/blob-store';
 import type { AssetsLock, LockEntry } from '@ogm/contracts';
@@ -808,6 +818,167 @@ it('stages only the rights-checked files pinned by this game for publish', async
       authorized,
     ),
   ).rejects.toThrow('has no trusted per-game authorization');
+});
+
+it('can plan pinned files without scanning pack metadata for publish', async () => {
+  const { planUsed } = await import('../src/assets-export/plan.js');
+  const { loadIndex } = await import('@ogm/asset-cards');
+  const { readLock } = await import('../src/lock.js');
+  const world = await instance();
+  const lock = (await readLock(world.gameB))!;
+  const index = await loadIndex(world.assetsRoot);
+  const game = { id: 'game-b', dir: world.gameB, lock };
+  const normal = await planUsed([game], world.assetsRoot, world.blobRoot, index, true);
+  const publish = await planUsed([game], world.assetsRoot, world.blobRoot, index, true, false);
+  expect(normal.files.some((file) => file.ids.length === 0)).toBe(true);
+  expect(publish.files).toEqual(normal.files.filter((file) => file.ids.length > 0));
+  expect(publish.missing).toEqual(normal.missing);
+});
+
+it('caches locked cards only while retaining global duplicate collection freshness', async () => {
+  const { cardFiles, loadIndex } = await import('@ogm/asset-cards');
+  const { loadPublishIndex } = await import('../src/publish-index-cache.js');
+  const { rightsForCard } = await import('../src/rules.js');
+  const world = await instance();
+  for (const file of await cardFiles(world.assetsRoot)) utimesSync(file, new Date(0), new Date(0));
+  const full = await loadIndex(world.assetsRoot);
+  const cache = tempDir('publish-index-cache-');
+  await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
+  await vi.waitFor(() => expect(readdirSync(cache).filter((name) => name.endsWith('.json'))).toHaveLength(1), {
+    timeout: 30_000,
+  });
+  const selected = await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
+  expect(selected.cards.map((card) => card.id)).toEqual(
+    full.cards.filter((card) => card.id === ORC).map((card) => card.id),
+  );
+  expect(selected.cards.length).toBeLessThan(full.cards.length);
+  await loadPublishIndex(world.assetsRoot, [SHEET], cache, 'game-a');
+  await vi.waitFor(
+    () => {
+      const file = readdirSync(cache).find((name) => name.endsWith('.json'))!;
+      expect(JSON.parse(readFileSync(join(cache, file), 'utf8')).ids).toEqual([SHEET]);
+    },
+    { timeout: 30_000 },
+  );
+  expect(readdirSync(cache).filter((name) => name.endsWith('.json'))).toHaveLength(1);
+  await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
+  await vi.waitFor(
+    () => {
+      const file = readdirSync(cache).find((name) => name.endsWith('.json'))!;
+      expect(JSON.parse(readFileSync(join(cache, file), 'utf8')).ids).toEqual([ORC]);
+    },
+    { timeout: 30_000 },
+  );
+  const indexPath = join(world.assetsRoot, 'index/cards.index.json');
+  const reordered = JSON.parse(readFileSync(indexPath, 'utf8'));
+  reordered.inputs.reverse();
+  writeFileSync(indexPath, JSON.stringify(reordered));
+  const rebuilt = await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
+  expect(rebuilt.cards.length).toBe(full.cards.length);
+  expect(JSON.parse(readFileSync(indexPath, 'utf8')).inputs).toEqual(full.inputs);
+  await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
+  const collection = JSON.parse(
+    readFileSync(join(world.assetsRoot, 'packs/kenney-mini-dungeon/collection.card.json'), 'utf8'),
+  );
+  collection.title = 'Duplicate collection';
+  collection.rights.audience = 'private';
+  collection.rights.basis[0].audience = 'private';
+  // Changing an existing unrelated card does not update its directory mtime.
+  const duplicate = (await cardFiles(world.assetsRoot)).find((file) =>
+    file.includes('/synty-polygon-goblin-war-camp/cards/'),
+  )!;
+  expect(duplicate).toBeTruthy();
+  writeFileSync(duplicate, JSON.stringify(collection));
+  const future = new Date(Date.now() + 10_000);
+  utimesSync(duplicate, future, future);
+  const refreshed = await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
+  expect(refreshed.collections[collection.id]?.title).toBe('Duplicate collection');
+  const card = refreshed.cards.find((item) => item.id === ORC)!;
+  expect(rightsForCard(card, refreshed.collections).audience).toBe('private');
+});
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'does not cache an in-memory rebuild when the index directory is read-only (requires non-root POSIX permissions)',
+  async () => {
+    const { cardFiles, loadIndex } = await import('@ogm/asset-cards');
+    const { loadPublishIndex } = await import('../src/publish-index-cache.js');
+    const world = await instance();
+    for (const file of await cardFiles(world.assetsRoot)) utimesSync(file, new Date(0), new Date(0));
+    await loadIndex(world.assetsRoot);
+    const cache = tempDir('publish-index-readonly-');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
+    await vi.waitFor(() => expect(readdirSync(cache).filter((name) => name.endsWith('.json'))).toHaveLength(1), {
+      timeout: 30_000,
+    });
+    const cached = join(
+      cache,
+      readdirSync(cache).find((name) => name.endsWith('.json'))!,
+    );
+    const before = readFileSync(cached, 'utf8');
+    const indexDir = join(world.assetsRoot, 'index');
+    const indexPath = join(indexDir, 'cards.index.json');
+    writeFileSync(indexPath, '{broken');
+    const future = new Date(Date.now() + 60_000);
+    utimesSync(indexPath, future, future);
+    chmodSync(indexDir, 0o500);
+    try {
+      await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
+      expect(readFileSync(cached, 'utf8')).toBe(before);
+    } finally {
+      chmodSync(indexDir, 0o700);
+    }
+  },
+);
+
+it('does not reuse a cache when a nested cards directory contains a symlink', async () => {
+  const { cardFiles, loadIndex } = await import('@ogm/asset-cards');
+  const { loadPublishIndex } = await import('../src/publish-index-cache.js');
+  const { rightsForCard } = await import('../src/rules.js');
+  const world = await instance();
+  const target = tempDir('publish-linked-cards-');
+  const nested = join(world.assetsRoot, 'packs/synty-polygon-goblin-war-camp/cards/nested');
+  mkdirSync(nested, { recursive: true });
+  symlinkSync(target, join(nested, 'linked'), 'dir');
+  for (const file of await cardFiles(world.assetsRoot)) utimesSync(file, new Date(0), new Date(0));
+  await loadIndex(world.assetsRoot);
+  const cache = tempDir('publish-index-link-');
+  await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
+  expect(readdirSync(cache)).toEqual([]);
+  const collection = JSON.parse(
+    readFileSync(join(world.assetsRoot, 'packs/kenney-mini-dungeon/collection.card.json'), 'utf8'),
+  );
+  collection.rights.audience = 'private';
+  collection.rights.basis[0].audience = 'private';
+  const duplicate = join(target, 'restricted.card.json');
+  writeFileSync(duplicate, JSON.stringify(collection));
+  const future = new Date(Date.now() + 10_000);
+  utimesSync(duplicate, future, future);
+  const refreshed = await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
+  expect(
+    rightsForCard(
+      refreshed.cards.find((item) => item.id === ORC)!,
+      refreshed.collections,
+    ).audience,
+  ).toBe('private');
+});
+
+it('rejects cached inputs when a nested directory has a card filename', async () => {
+  const { cardFiles, loadIndex } = await import('@ogm/asset-cards');
+  const { loadPublishIndex } = await import('../src/publish-index-cache.js');
+  const world = await instance();
+  const nested = join(world.assetsRoot, 'packs/synty-polygon-goblin-war-camp/cards/nested');
+  mkdirSync(nested, { recursive: true });
+  for (const file of await cardFiles(world.assetsRoot)) utimesSync(file, new Date(0), new Date(0));
+  await loadIndex(world.assetsRoot);
+  const cache = tempDir('publish-index-directory-');
+  await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
+  await vi.waitFor(() => expect(readdirSync(cache).filter((name) => name.endsWith('.json'))).toHaveLength(1), {
+    timeout: 30_000,
+  });
+  expect(readdirSync(cache)).toHaveLength(1);
+  mkdirSync(join(nested, 'bad.card.json'));
+  await expect(loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a')).rejects.toThrow();
 });
 
 it('stages the host loading art from loading-assets.json, which the game build copies from the blob store', async () => {

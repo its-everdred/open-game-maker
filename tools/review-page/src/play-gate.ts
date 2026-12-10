@@ -1,0 +1,48 @@
+import { execFileSync } from 'node:child_process';
+
+export type PlayGateConfig = { command: string; origins: string[]; storageState?: string };
+
+/** Refuse unconfigured origins before opening a URL from ticket text in a signed-in browser. */
+export function checkedPlay(url: string, config?: PlayGateConfig, record?: (report: unknown) => void): boolean {
+  if (!config || !URL.canParse(url) || !config.origins.includes(new URL(url).origin)) return false;
+  const target = new URL(url);
+  if (/^\/(?:g|play)\//u.test(target.pathname) && !target.searchParams.get('build')) return false;
+  try {
+    const args = ['qa', 'review-play', url, '--json'];
+    if (config.storageState) args.push('--storage-state', config.storageState);
+    const result = JSON.parse(execFileSync(config.command, args, { encoding: 'utf8', timeout: 12 * 60_000 })) as {
+      url?: unknown;
+      browser?: unknown;
+      verdict?: unknown;
+      durationMs?: unknown;
+      generation?: unknown;
+      viewport?: { width?: unknown; height?: unknown; deviceScaleFactor?: unknown; hasTouch?: unknown };
+    };
+    record?.(result);
+    return (
+      result.url === url &&
+      result.browser === 'webkit' &&
+      result.verdict === 'pass' &&
+      typeof result.durationMs === 'number' &&
+      result.durationMs >= 60_000 &&
+      result.viewport?.width === 390 &&
+      result.viewport.height === 844 &&
+      result.viewport.deviceScaleFactor === 3 &&
+      result.viewport.hasTouch === true &&
+      (!new URL(url).pathname.startsWith('/live/') ||
+        (typeof result.generation === 'string' &&
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(result.generation)))
+    );
+  } catch (error) {
+    // A failed checker exits nonzero; preserve its JSON report for operator diagnostics.
+    const stdout = (error as { stdout?: unknown }).stdout;
+    if (typeof stdout === 'string') {
+      try {
+        record?.(JSON.parse(stdout));
+      } catch {
+        /* An invalid or absent report is unchecked. */
+      }
+    }
+    return false;
+  }
+}

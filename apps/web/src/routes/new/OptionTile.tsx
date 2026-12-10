@@ -1,5 +1,6 @@
-import type { CSSProperties } from 'react';
 import { Icon } from '../../components/Icon';
+import { GlassOption } from '../../components/glass';
+import { ICONS } from '../../icons';
 
 const ICON_ALIASES: Record<string, string> = {
   space: 'spaceW',
@@ -11,33 +12,43 @@ const ICON_ALIASES: Record<string, string> = {
   orbit: 'spaceW',
   side: 'platformer',
   topdown: 'strategy',
+  fantasy: 'castle',
+  'sci-fi': 'spaceW',
+  modern: 'city',
+  western: 'desert',
+  pirate: 'ocean',
+  horror: 'haunted',
 };
 
 export function OptionTile({
   id,
   label,
+  disabled = false,
+  image,
   pressed,
   limitFeedback = 0,
   onToggle,
 }: {
   id: string;
   label: string;
+  disabled?: boolean;
+  image?: string | null;
   pressed: boolean;
   limitFeedback?: number;
   onToggle(): void;
 }) {
   const icon = ICON_ALIASES[id] ?? id;
   return (
-    <button
-      className={`new-option tap-primary${pressed && limitFeedback ? ' new-limit-shake' : ''}`}
-      type="button"
-      aria-pressed={pressed}
+    <GlassOption
+      className={`new-glass-option${image !== undefined ? ' new-media-option' : ''}${pressed && limitFeedback ? ' new-limit-shake' : ''}`}
+      label={label}
+      icon={image ? <img src={image} alt="" /> : <Icon name={Object.hasOwn(ICONS, `ng-${id}`) ? `ng-${id}` : icon} />}
+      selected={pressed}
+      accent="info"
+      material="catalogue"
+      disabled={disabled}
       data-limit-feedback={pressed && limitFeedback ? limitFeedback % 2 : undefined}
-      style={{ '--option-color': `var(--option-${icon}, var(--new-color))` } as CSSProperties}
       onClick={onToggle}
-    >
-      <Icon name={icon} className="new-option-icon" />
-      <span>{label}</span>
-    </button>
+    />
   );
 }

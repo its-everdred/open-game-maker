@@ -2,12 +2,13 @@ import { createHash } from 'node:crypto';
 
 import type { InstructRequest, InstructResponse, VoiceTarget } from '@ogm/contracts';
 import { schema } from '@ogm/db';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import type { AppDeps } from '../app/types.js';
 import { getChatRuntime } from '../build-chat/routes.js';
 import { getChatRow, insertChatRow, markMirror } from '../build-chat/store.js';
 import { AdmissionRefused, admit } from '../jobs/admission.js';
+import { allowJobCreate } from '../jobs/rate-limit.js';
 import {
   clearVoiceWaitingOn,
   editAdmissionKey,
@@ -17,6 +18,7 @@ import {
   targetKey,
 } from './briefing-push.js';
 import { gameDrafts } from '../new-game/drafts.js';
+import { legacyDrafts } from '../game-drafts/cleanup.js';
 import { voiceActor } from './access.js';
 
 type Delivery = { promise: Promise<InstructResponse>; expiresAt: number };
@@ -126,6 +128,16 @@ async function deliverScope(
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, target.game_id)).get();
   const actor = voiceActor(deps.db, target);
   if (!game || !actor) throw new Error('voice scope target is unavailable');
+  const idempotencyKey = target.kind === 'edit' ? editAdmissionKey(target) : admissionKey(request.idempotency_key);
+  const existing = deps.db
+    .select({ id: schema.jobs.id })
+    .from(schema.jobs)
+    .where(and(eq(schema.jobs.creatorId, actor.userId), eq(schema.jobs.idempotencyKey, idempotencyKey)))
+    .get();
+  if (!existing && !allowJobCreate(deps, actor.userId)) {
+    setVoiceWaitingOn(target, 'Too many build requests. Try again later.');
+    return 'needs_choice';
+  }
   const title =
     draft.text
       .split(/\r?\n/)
@@ -165,7 +177,7 @@ async function deliverScope(
           ],
         },
         start: draft.later ? 'at_reset' : 'now',
-        idempotencyKey: target.kind === 'edit' ? editAdmissionKey(target) : admissionKey(request.idempotency_key),
+        idempotencyKey,
       },
       actor,
     );
@@ -205,8 +217,10 @@ async function deliverEdit(
   }
   if (!inserted && getChatRow(deps.sqlite, id)?.mirrorState === 'failed') markMirror(deps.sqlite, id, 'pending');
   await getChatRuntime(deps).mirror.mirror(id);
-  if (getChatRow(deps.sqlite, id)?.mirrorState !== 'sent') throw new Error('edit instruction not delivered');
-  return 'delivered';
+  const state = getChatRow(deps.sqlite, id)?.mirrorState;
+  /* A job still waiting for its ticket keeps the row pending; the mirror forwards it when the job is filed (#2096). */
+  if (state === 'sent' || (state === 'pending' && job.aiurIssueNumber === null)) return 'delivered';
+  throw new Error('edit instruction not delivered');
 }
 
 function localDate(at: string, zone: string): string {
@@ -252,6 +266,9 @@ async function attempt(deps: AppDeps, request: InstructRequest): Promise<Instruc
 }
 
 export async function deliverInstruction(deps: AppDeps, request: InstructRequest): Promise<InstructResponse> {
+  if (legacyDrafts(deps).length > 0) {
+    return { delivery_id: receiptFor(request.target, request.idempotency_key), status: 'failed' };
+  }
   if (!voiceActor(deps.db, request.target)) {
     return { delivery_id: receiptFor(request.target, request.idempotency_key), status: 'failed' };
   }

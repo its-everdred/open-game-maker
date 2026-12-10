@@ -185,7 +185,7 @@ describe('map maker asset library', () => {
     const app = appWith(checkout, assets);
 
     expect((await app.request(libraryUrl)).status).toBe(401);
-    expect((await app.request(libraryUrl, { headers: asUser(ids.other) })).status).toBe(403);
+    expect((await app.request(libraryUrl, { headers: asUser(ids.other) })).status).toBe(404);
     const response = await app.request(libraryUrl, { headers: asUser(ids.creator) });
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, max-age=300');
@@ -214,7 +214,7 @@ describe('map maker asset library', () => {
     const app = appWith(checkout, assets);
     const headers = asUser(ids.creator);
 
-    expect((await app.request(thumbUrl('t1:rural/tiles/fence-a1@1'), { headers: asUser(ids.other) })).status).toBe(403);
+    expect((await app.request(thumbUrl('t1:rural/tiles/fence-a1@1'), { headers: asUser(ids.other) })).status).toBe(404);
     const thumb = await app.request(thumbUrl('t1:rural/tiles/fence-a1@1'), { headers });
     expect(thumb.status).toBe(200);
     expect(thumb.headers.get('content-type')).toBe('image/webp');
@@ -256,7 +256,7 @@ describe('map maker asset library', () => {
     expect((await app.request(libraryUrl, { headers: asUser(ids.creator) })).status).toBe(200);
   });
 
-  it('drops AI-made pieces as soon as the creator turns them off, not after the cache expires', async () => {
+  it('keeps AI-made pieces in the editor library', async () => {
     const { checkout, assets } = fixture();
     const app = appWith(checkout, assets);
     const headers = asUser(ids.creator);
@@ -266,9 +266,7 @@ describe('map maker asset library', () => {
       );
     expect(await listed()).toContain('t1:rural/tiles/tree-z1@1');
 
-    app.deps.db.update(schema.games).set({ allowAiGeneratedAssets: false }).run();
-
-    expect(await listed()).not.toContain('t1:rural/tiles/tree-z1@1');
+    expect(await listed()).toContain('t1:rural/tiles/tree-z1@1');
   });
 
   it('reports the library unavailable when the host has no asset library', async () => {

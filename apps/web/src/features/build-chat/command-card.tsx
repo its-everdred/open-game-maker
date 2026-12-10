@@ -1,6 +1,6 @@
 import type { BuildChatMessage } from '@ogm/contracts';
+import { blobUrl } from '../../lib/blob-url';
 
-import { AiBadge, withAiGeneratedLabel } from '../../components/AiBadge';
 import './command-card.css';
 
 export type CommandBudget = { used: number; max: 1 | 3 };
@@ -35,13 +35,13 @@ function OptionContents({
       {media && (
         <span className="command-option-media">
           {media.duration_ms === undefined ? (
-            <img alt="" src={media.url} />
+            <img alt="" src={blobUrl(media.id)} />
           ) : (
-            <video muted playsInline poster={media.poster} preload="metadata" src={media.url} />
+            <video muted playsInline poster={blobUrl(media.poster_id)} preload="metadata" src={blobUrl(media.id)} />
           )}
         </span>
       )}
-      {option.aiGenerated ? <AiBadge /> : null}
+
       <span className="command-option-label">{option.label}</span>
       {recommended && <span className="command-recommended">Builder&apos;s pick</span>}
     </>
@@ -77,7 +77,7 @@ export function CommandCard({ message, mediaById, budget, busy = false, onAnswer
             const selected = command.status === 'answered' && option.id === command.option_id;
             return (
               <button
-                aria-label={withAiGeneratedLabel(option.label, option.aiGenerated)}
+                aria-label={option.label}
                 aria-pressed={selected}
                 className="build-chat-option"
                 disabled={busy || command.status !== 'open'}

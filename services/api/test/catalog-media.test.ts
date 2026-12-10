@@ -80,6 +80,14 @@ it('serves only indexed media to signed-in users with byte ranges', async () => 
   const url = catalogMedia(card).thumb!;
   expect((await app.request(url)).status).toBe(401);
   expect((await app.request('/api/catalog/assets')).status).toBe(401);
+  expect((await app.request('/api/catalog/identity')).status).toBe(401);
+  const identity = await app.request('/api/catalog/identity', { headers: asUser('u_media') });
+  expect(identity.status).toBe(200);
+  expect(await identity.json()).toMatchObject({
+    generation: expect.any(String),
+    version: deps.version,
+    startedAtMs: deps.startedAtMs,
+  });
   const listing = await app.request('/api/catalog/assets?q=orc&kind=model', { headers: asUser('u_media') });
   expect(listing.status).toBe(200);
   const body = (await listing.json()) as {
@@ -144,6 +152,51 @@ it('serves a recovered card only when its original rights are valid', async () =
   mkdirSync(dirname(duplicate), { recursive: true });
   writeFileSync(duplicate, Buffer.from([9]));
   expect((await app.request(url, { headers: asUser('u_media') })).status).toBe(404);
+});
+
+it('lists and serves an owned recovered font only to a signed-in user', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-font-route-'));
+  roots.push(root);
+  cpSync(fixture, root, { recursive: true });
+  const pack = join(root, 'packs', 'kenney-mini-dungeon');
+  const cardPath = join(pack, 'cards', 'character-orc.card.json');
+  const card = JSON.parse(readFileSync(cardPath, 'utf8'));
+  card.legacy_metadata = true;
+  card.kind = 'ui';
+  card.subkind = 'font';
+  card.font = { family: 'Example Font', style: 'Regular', glyph_ranges: [], formats: ['ttf'] };
+  card.source.files[0].path = 'example.ttf';
+  writeFileSync(cardPath, JSON.stringify(card));
+  writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }));
+  const source = join(pack, '2.0', 'extracted', 'example.ttf');
+  mkdirSync(dirname(source), { recursive: true });
+  writeFileSync(source, 'font bytes');
+  const deps = makeDeps();
+  installUsers(deps, [
+    {
+      kind: 'user',
+      userId: 'u_media',
+      email: 'media@example.test',
+      displayName: 'Media',
+      familyId: null,
+      platformRole: 'none',
+      capability: 'creator',
+    },
+  ]);
+  const app = createApp(deps);
+  app.route(prefix, catalogRoutes({ assetsRoot: root }));
+  const url = `/api/catalog/assets/${encodeURIComponent(card.id)}/media/source`;
+  expect((await app.request(url)).status).toBe(401);
+  const headers = asUser('u_media');
+  const response = await app.request('/api/catalog/assets?kind=font&q=Example', { headers });
+  const body = (await response.json()) as { assets: Array<{ id: string; font?: { family: string } }> };
+  expect(body.assets).toContainEqual(
+    expect.objectContaining({ id: card.id, font: expect.objectContaining({ family: 'Example Font' }) }),
+  );
+  const media = await app.request(url, { headers });
+  expect(media.status).toBe(200);
+  expect(media.headers.get('content-type')).toContain('font/ttf');
+  expect(await media.text()).toBe('font bytes');
 });
 
 it('denies original image bytes for a reference-only uncarded asset', async () => {
@@ -452,4 +505,41 @@ it('serves a clip thumbnail from a valid indexed card without exposing its libra
   const response = await app.request(asset.clips[0]!.thumb!, { headers: asUser('u_media') });
   expect(response.status).toBe(200);
   expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([7, 8, 9]);
+});
+
+// Rendered pack cards carry a portrait clip for phones (core #1519); the media route must serve that slot too.
+it('serves a card portrait clip to signed-in users only', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-media-'));
+  roots.push(root);
+  cpSync(fixture, root, { recursive: true });
+  writeFileSync(
+    join(root, 'catalog.json'),
+    JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon', vendor: 'Kenney', title: 'Mini Dungeon' }] }),
+  );
+  const index = await buildIndex(root);
+  const card = index.cards.find((item) => item.id === 't1:kenney-mini-dungeon/character-orc@2.0')!;
+  card.previews = { ...card.previews, phone: 'review/pack-renders/orc/orc-phone.mp4' };
+  mkdirSync(join(root, 'review/pack-renders/orc'), { recursive: true });
+  writeFileSync(join(root, 'review/pack-renders/orc/orc-phone.mp4'), Buffer.from([5, 6]));
+  await writeIndex(root, index);
+  const deps = makeDeps();
+  installUsers(deps, [
+    {
+      kind: 'user',
+      userId: 'u_phone',
+      email: 'phone@example.test',
+      displayName: 'Phone',
+      familyId: null,
+      platformRole: 'none',
+      capability: 'creator',
+    },
+  ]);
+  const app = createApp(deps);
+  app.route(prefix, catalogRoutes({ assetsRoot: root }));
+  const url = catalogMedia(card).phone!;
+  expect(url).toBe(`/api/catalog/assets/${encodeURIComponent(card.id)}/media/phone`);
+  expect((await app.request(url)).status).toBe(401);
+  const response = await app.request(url, { headers: asUser('u_phone') });
+  expect(response.status).toBe(200);
+  expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([5, 6]);
 });

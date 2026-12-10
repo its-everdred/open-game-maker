@@ -9,6 +9,7 @@ import { dirname } from 'node:path';
 import type { AppDeps } from '../app/types.js';
 import type { BaseDocSource } from '../design/base-doc.js';
 import { readChain, stableId } from '../design/store.js';
+import { restrictedAssets } from '../games/listing.js';
 import { scanBuild } from '../gameplay/paid-integrations.js';
 import { paidApisDuringGameplay } from '../gameplay/policy.js';
 import type { CommitClient } from './commit-client.js';
@@ -341,11 +342,20 @@ function appendRelease(
 }
 
 // A release is what players run: it holds no provider credential, and names no paid provider while paid APIs during
-// gameplay are off (a build ingested while they were on is refused once they are off).
-async function requireGameplayCompliant(deps: AppDeps, artifactPath: string): Promise<void> {
+// gameplay are off (a build ingested while they were on is refused once they are off). A listed game's release holds
+// no asset whose pack forbids redistribution unless the lock keeps it family-only (#2141, #2217).
+async function requireGameplayCompliant(deps: AppDeps, artifactPath: string, listed: boolean): Promise<void> {
   const integrations = await scanBuild(artifactPath);
   if (integrations.credentials.length > 0) throw new ReleaseError('provider_credential', 422);
   if (integrations.paid.length > 0 && !paidApisDuringGameplay(deps.db)) throw new ReleaseError('paid_integration', 422);
+  const restricted = listed ? restrictedAssets(artifactPath) : [];
+  if (restricted.length > 0) {
+    const rights = restricted.map((id) => ({
+      code: 'rights' as const,
+      detail: `${id}: rights prohibit redistribution`,
+    }));
+    throw new ReleaseError('rights', 422, { rights });
+  }
 }
 
 export async function publish(
@@ -386,7 +396,7 @@ export async function publish(
   )
     throw new ReleaseError('artifact_missing', 409);
   const expected = game.publishedReleaseId;
-  await requireGameplayCompliant(deps, build.artifactPath);
+  await requireGameplayCompliant(deps, build.artifactPath, game.visibility === 'listed');
   const rights = await runtime.checkRights(build.artifactPath, game.repoVisibility);
   if (rights.length) throw new ReleaseError('rights', 422, { rights });
   return withPublishLock(deps, input.gameId, async () => {
@@ -435,7 +445,7 @@ export async function rollback(
 ): Promise<Release & { affectedSaves: number | null }> {
   const { game, target, snapshot, build } = requireRollbackTarget(deps, input.gameId, input.releaseId);
   /* Paid APIs may have been turned off, and the repo may have gone public, since the restored release was checked. */
-  await requireGameplayCompliant(deps, build.artifactPath);
+  await requireGameplayCompliant(deps, build.artifactPath, game.visibility === 'listed');
   const rights = await runtime.checkRights(build.artifactPath, game.repoVisibility);
   if (rights.length) throw new ReleaseError('rights', 422, { rights });
   const foldSha = snapshot.foldSha;
@@ -511,6 +521,15 @@ export function addChangeNote(
   const note = { id: stableId('note', runtime.now()), ...input, createdAt: runtime.now().toISOString() };
   deps.db.insert(schema.changeNotes).values(note).run();
   return { jobId: input.jobId, kind: input.kind, text: input.text };
+}
+
+export function getBuild(deps: AppDeps, gameId: string, buildId: string): Build | undefined {
+  const row = deps.db
+    .select()
+    .from(schema.builds)
+    .where(and(eq(schema.builds.gameId, gameId), eq(schema.builds.id, buildId)))
+    .get();
+  return row ? buildResponse(row) : undefined;
 }
 
 export function listBuilds(deps: AppDeps, gameId: string): Build[] {

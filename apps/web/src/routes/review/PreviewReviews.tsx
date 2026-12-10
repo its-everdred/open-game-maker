@@ -10,6 +10,7 @@ import { api } from '../../lib/api/client';
 import { ReReviewCheckbox } from '../../features/worker-builds/ReReviewCheckbox';
 import { SwipeVerdict } from '../../features/worker-builds/SwipeVerdict';
 import { RoundMedia } from './RoundMedia';
+import { useReviewPlayGate } from '../../features/commands-inbox/review-play-gate';
 import type { Round } from './RoundReviews';
 
 export type Preview = {
@@ -84,6 +85,10 @@ export function PreviewCard({
   const swipeControls = swipe && !pending;
   const [frameError, setFrameError] = useState(false);
   const path = `/games/${encodeURIComponent(gameId)}/previews/${encodeURIComponent(preview.ticket)}`;
+  const checkParams = new URLSearchParams({ build: preview.buildId, preview: preview.ticket });
+  const checkUrl = new URL(`/g/${encodeURIComponent(gameId)}/review-play-test?${checkParams}`, window.location.origin)
+    .href;
+  const gate = useReviewPlayGate(gameId, checkUrl);
   const design = useQuery({
     queryKey: ['preview-design', gameId, preview.buildId],
     queryFn: () =>
@@ -102,6 +107,7 @@ export function PreviewCard({
     }) =>
       api(`${path}/answer`, {
         method: 'POST',
+        reauthenticate: true,
         json: {
           buildId: preview.buildId,
           verdict,
@@ -112,7 +118,14 @@ export function PreviewCard({
         },
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: key(gameId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['game-commands', gameId] }),
+        queryClient.invalidateQueries({ queryKey: ['creator-commands'] }),
+      ]);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: key(gameId) }),
+        queryClient.invalidateQueries({ queryKey: ['game-review-rounds', gameId] }),
+      ]);
       onAnswered?.();
     },
     onError: () => queryClient.invalidateQueries({ queryKey: key(gameId) }),
@@ -128,7 +141,7 @@ export function PreviewCard({
     retry: false,
   });
   useEffect(() => {
-    if (!container.current || !design.data) return;
+    if (!container.current || !design.data || !gate.checked) return;
     const frame = mountGameFrame({
       container: container.current,
       gamesOrigin: import.meta.env.VITE_GAMES_ORIGIN ?? 'http://127.0.0.1:10000',
@@ -140,7 +153,7 @@ export function PreviewCard({
       onState: (state) => setFrameError(state.bridgeState === 'error'),
     });
     return () => frame.dispose();
-  }, [design.data, gameId, preview.accessId, swipeControls]);
+  }, [design.data, gameId, preview.accessId, swipeControls, gate.checked]);
   const content = (
     <>
       <RoundMedia
@@ -148,6 +161,7 @@ export function PreviewCard({
         playable={
           <div className="review-deck-playable">
             <div className="review-deck-playable-frame" ref={container} />
+            {!gate.checked && !design.isError ? <p role="status">Not checked on iPhone</p> : null}
             {frameError || design.isError ? <p role="status">The game did not load.</p> : null}
           </div>
         }

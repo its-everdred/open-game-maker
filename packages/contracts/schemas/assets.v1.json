@@ -119,6 +119,24 @@
             "minItems": 3,
             "maxItems": 3
           },
+          "lod": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "desktop",
+                "mobile",
+                "low"
+              ]
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
           "source": {
             "type": "object",
             "properties": {

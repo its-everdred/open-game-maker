@@ -1,7 +1,6 @@
 import { schema } from '@ogm/db';
 
 import { asUser, installUsers, makeApp, makeDeps } from './helpers.js';
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 
 export const ids = {
   family: 'f_70000000-0000-4000-8000-000000000001',
@@ -32,6 +31,7 @@ export function crash(gameId: string = ids.game, file = `/g/${gameId}/b_1f2e3d4c
 
 export async function reportsApp(input: { ownerDaily?: number } = {}) {
   const deps = makeDeps();
+  deps.config.instanceOwnerId = ids.owner;
   deps.db
     .insert(schema.families)
     .values({ id: ids.family, name: 'Family', ownerUserId: ids.owner, createdAt: AT })
@@ -73,12 +73,8 @@ export async function reportsApp(input: { ownerDaily?: number } = {}) {
       { gameId: ids.otherGame, userId: ids.player },
     ])
     .run();
-  setPlayerCatalogue(deps.db, [ids.game, ids.otherGame]);
   if (input.ownerDaily !== undefined) {
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.owner, dailyMicroUsd: input.ownerDaily })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.owner, dailyMicroUsd: input.ownerDaily }).run();
   }
   installUsers(deps, [
     {

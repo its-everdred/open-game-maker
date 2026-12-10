@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { schema, type Db } from '@ogm/db';
-import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
 
 import { normalizeEmail } from './access.js';
 import { invalidateArtifactGrants } from '../artifacts/session-grants.js';
@@ -43,8 +43,30 @@ export function roleForEmail(db: Db, email: string): AllowedRole | null {
   return row?.role ?? null;
 }
 
-export function isAllowedEmail(db: Db, email: string): boolean {
-  return roleForEmail(db, email) !== null;
+// An address with an open invitation (emailed, not accepted, revoked or expired) signs in as a player,
+// so the invitee can open their join link; accepting the invitation adds the address to the list.
+export function signInRoleForEmail(db: Db, email: string, nowMs = Date.now()): AllowedRole | null {
+  const role = roleForEmail(db, email);
+  if (role !== null) return role;
+  const address = normalizeEmail(email);
+  if (!address) return null;
+  const open = db
+    .select({ id: schema.invitations.id })
+    .from(schema.invitations)
+    .where(
+      and(
+        sql`lower(${schema.invitations.email}) = ${address}`,
+        isNull(schema.invitations.acceptedAt),
+        isNull(schema.invitations.revokedAt),
+        gt(schema.invitations.expiresAt, new Date(nowMs).toISOString()),
+      ),
+    )
+    .get();
+  return open ? 'player' : null;
+}
+
+export function isAllowedEmail(db: Db, email: string, nowMs = Date.now()): boolean {
+  return signInRoleForEmail(db, email, nowMs) !== null;
 }
 
 export function countAllowedUsers(db: Db): number {
@@ -208,12 +230,12 @@ export function removeAllowedUser(db: Db, email: string): boolean {
   return db.transaction((tx) => {
     const deleted = tx.delete(schema.allowedUsers).where(eq(schema.allowedUsers.email, address)).run();
     if (deleted.changes === 0) return false;
+    // An open invitation would let the address sign in again and, once accepted, put it back on the list.
     tx.update(schema.invitations)
       .set({ revokedAt: new Date().toISOString() })
       .where(
         and(
           eq(schema.invitations.email, address),
-          eq(schema.invitations.kind, 'member'),
           isNull(schema.invitations.acceptedAt),
           isNull(schema.invitations.revokedAt),
         ),

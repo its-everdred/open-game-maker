@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   AnimationPreview,
   AudioPreview,
@@ -10,21 +10,34 @@ import {
   SheetPreview,
 } from '../../components/glass';
 import { assetLicence } from '../catalogue/CatalogueScreen';
-import { catalogueAsset, catalogueMediaUrl, cataloguePage, previewUrl, type Asset } from '../catalogue/api';
+import {
+  audioSource,
+  catalogueAsset,
+  catalogueMediaUrl,
+  cataloguePage,
+  previewUrl,
+  type Asset,
+} from '../catalogue/api';
 import { gameRigSource } from './game-rig';
 
 const audioKinds = new Set(['music', 'sfx', 'voice']);
 const emptyFilters = { q: '', kind: '', style: '', pack: '', license: '', rights: '' };
 
-function audioSource(asset: Asset): string | undefined {
-  return catalogueMediaUrl(asset.previews.source ?? asset.previews.loop ?? asset.previews.clip);
-}
-
-export function CatalogueDetailScreen() {
-  const { assetId = '' } = useParams();
+export function CatalogueDetailScreen({
+  assetIdOverride,
+  onBack,
+  onSelectAsset,
+}: {
+  assetIdOverride?: string;
+  onBack?: () => void;
+  onSelectAsset?: (id: string) => void;
+} = {}) {
+  const { assetId: routeAssetId = '' } = useParams();
+  const assetId = assetIdOverride ?? routeAssetId;
   const [search] = useSearchParams();
   const rigId = search.get('rig') ?? '';
   const navigate = useNavigate();
+  const location = useLocation();
   const [compareAsset, setCompareAsset] = useState<string>();
   const comparing = compareAsset === assetId;
   const [audioChoice, setAudioChoice] = useState<{
@@ -85,7 +98,7 @@ export function CatalogueDetailScreen() {
   const source = catalogueMediaUrl(item.previews.source);
   const image = catalogueMediaUrl(item.previews.sheet) ?? previewUrl(item);
   const availableAudio = (alternatives.data?.assets ?? []).filter((entry) => audioSource(entry));
-  const firstAudio = audioKind === kind && audioSource(item) ? item : availableAudio[0];
+  const firstAudio = audioKind === kind ? (audioSource(item) ? item : undefined) : availableAudio[0];
   const requestedAudio =
     audioChoice?.assetId === assetId && audioChoice.kind === audioKind ? audioChoice.selected : undefined;
   const alternative =
@@ -124,7 +137,23 @@ export function CatalogueDetailScreen() {
       ),
   );
   let player = image ? <img src={image} alt={item.title} /> : <p>Preview unavailable</p>;
-  if (kind === 'animation' && source && clips.length)
+  // Only rendered video packs carry a portrait clip; most collection clips are OGG audio samples, not video.
+  const phoneClip = item.cardType === 'collection' ? catalogueMediaUrl(item.previews.phone) : undefined;
+  const collectionClip = phoneClip ? catalogueMediaUrl(item.previews.clip) : undefined;
+  if (phoneClip && collectionClip)
+    player = (
+      <video
+        controls
+        playsInline
+        preload="metadata"
+        poster={catalogueMediaUrl(item.previews.thumb) ?? image}
+        aria-label={`${item.title} preview`}
+      >
+        <source src={phoneClip} media="(orientation: portrait)" type="video/mp4" />
+        <source src={collectionClip} type="video/mp4" />
+      </video>
+    );
+  else if (kind === 'animation' && source && clips.length)
     player = (
       <AnimationPreview
         key={item.id}
@@ -153,25 +182,30 @@ export function CatalogueDetailScreen() {
           image: previewUrl(entry),
           selected: entry.id === item.id,
         }))}
-        onSelect={(id) => navigate(`/all/catalogue/asset/${encodeURIComponent(id)}`)}
+        onSelect={(id) =>
+          onSelectAsset ? onSelectAsset(id) : navigate(`/all/catalogue/asset/${encodeURIComponent(id)}`)
+        }
       />
     );
   else if (kind === 'map' && (source || image))
     player = <MapPreview source={(source ?? image)!} title={item.title} pack={item.pack.title} license={license} />;
   else if (audioKinds.has(kind))
     player = (
-      <AudioPreview
-        tracks={firstAudio ? (alternative ? [track(firstAudio), track(alternative)] : [track(firstAudio)]) : []}
-        kind={audioKind as 'music' | 'sfx' | 'voice'}
-        onKindChange={(next) => setAudioChoice({ assetId, kind: next })}
-        candidates={availableAudio.map(track)}
-        onChoose={(chosen) => {
-          const selected = availableAudio.find((entry) => audioSource(entry) === chosen.url);
-          if (selected)
-            setAudioChoice({ assetId, kind: audioKind as 'music' | 'sfx' | 'voice', selected: selected.id });
-        }}
-        autoPlay={!!requestedAudio}
-      />
+      <>
+        {!firstAudio && (audioKind === kind || !alternatives.isFetching) && <p>Preview unavailable</p>}
+        <AudioPreview
+          tracks={firstAudio ? (alternative ? [track(firstAudio), track(alternative)] : [track(firstAudio)]) : []}
+          kind={audioKind as 'music' | 'sfx' | 'voice'}
+          onKindChange={(next) => setAudioChoice({ assetId, kind: next })}
+          candidates={firstAudio ? availableAudio.map(track) : []}
+          onChoose={(chosen) => {
+            const selected = availableAudio.find((entry) => audioSource(entry) === chosen.url);
+            if (selected)
+              setAudioChoice({ assetId, kind: audioKind as 'music' | 'sfx' | 'voice', selected: selected.id });
+          }}
+          autoPlay={!!requestedAudio}
+        />
+      </>
     );
   else if (
     ['sprite', 'sheet', 'tile', 'effect'].includes(kind) &&
@@ -211,7 +245,14 @@ export function CatalogueDetailScreen() {
       }
       subtitle={kind === 'map' || comparing || audioKinds.has(kind) ? undefined : item.pack.title}
       overlay={kind === 'map'}
-      onBack={() => navigate(`/all/catalogue${rigId ? `?rig=${encodeURIComponent(rigId)}` : ''}`)}
+      onBack={
+        onBack ??
+        (() =>
+          // Opened from a catalogue level: return to that level rather than the catalogue's top.
+          (location.state as { catalogue?: boolean } | null)?.catalogue
+            ? navigate(-1)
+            : navigate(`/all/catalogue${rigId ? `?rig=${encodeURIComponent(rigId)}` : ''}`))
+      }
     >
       {player}
     </CatalogueDetail>

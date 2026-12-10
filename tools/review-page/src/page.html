@@ -677,6 +677,7 @@
               }),
               $('p', { class: 'playurl', text: c.play }),
             );
+          if (c.playUnchecked) card.append($('p', { class: 'take', text: 'Not checked on iPhone' }));
           if (c.link)
             card.append(
               c.big
@@ -696,6 +697,7 @@
           const s = (ui[c.key] = { btns: [], pick: null });
           if (c.mode === 'matrix') {
             if (c.take) card.append($('p', { class: 'take', text: c.take }));
+            card.append(...media(c.shared));
             const n = Math.max(...c.rows.map((r) => r.cells.length));
             const grid = $('div', { class: 'mx' });
             grid.style.gridTemplateColumns = 'repeat(' + n + ',minmax(96px,1fr))';
@@ -765,6 +767,7 @@
             card.append(grid);
           } else if (c.mode === 'multi') {
             if (c.take) card.append($('p', { class: 'take', text: c.take }));
+            card.append(...media(c.shared));
             for (const g of c.groups) {
               const gd = $('div', { class: 'grp' }, $('h3', { text: g.label }), ...media(g.media));
               if (g.options.some((o) => o.media && o.media.length)) {

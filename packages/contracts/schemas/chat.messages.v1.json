@@ -68,6 +68,14 @@
                 "type": "string",
                 "format": "uri"
               },
+              "id": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "poster_id": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
               "width": {
                 "type": "integer",
                 "exclusiveMinimum": 0,
@@ -85,7 +93,7 @@
               }
             },
             "required": [
-              "url",
+              "id",
               "width",
               "height"
             ],
@@ -315,6 +323,22 @@
               },
               "topic": {
                 "type": "string"
+              },
+              "choice_kind": {
+                "type": "string",
+                "enum": [
+                  "media",
+                  "gameplay",
+                  "rules",
+                  "feel",
+                  "controls",
+                  "confirmation",
+                  "verdict"
+                ]
+              },
+              "play_url": {
+                "type": "string",
+                "format": "uri"
               },
               "status": {
                 "type": "string",

@@ -5,7 +5,14 @@ import type { CreatorCommand } from '@ogm/contracts/browser';
 import type { AiurComposer as ComposerElement } from '@aiur/conversation';
 
 import { ExecutorThread } from './ExecutorThread';
-import { pull, threadMessages, useThreadStore, useUnreadReplies, type ThreadMessage } from './thread';
+import {
+  pull,
+  threadMessages,
+  useNewestThreadText,
+  useThreadStore,
+  useUnreadReplies,
+  type ThreadMessage,
+} from './thread';
 
 // aiur's thread is mocked behind the app's own API (`/api/v1/me/executor/thread/*`) until aiur-team/aiur#8034 ships.
 const OWNER = 'u_owner';
@@ -66,6 +73,19 @@ afterEach(() => {
 });
 
 describe('executor thread', () => {
+  it('marks the first history load complete only after all pages arrive', async () => {
+    pages = [
+      { messages: Array.from({ length: 100 }, (_, index) => reply(index + 1, 'History')), next_after: 100, queued: [] },
+      { messages: [reply(101, 'More history')], next_after: 101, queued: [] },
+    ];
+    const observed: boolean[] = [];
+    const unsubscribe = useThreadStore.subscribe((state) => observed.push(state.loaded));
+    await pull(OWNER);
+    unsubscribe();
+    expect(observed.slice(-2)).toEqual([false, true]);
+    expect(useThreadStore.getState().journal).toHaveLength(101);
+  });
+
   it('shows a reply’s pictures, clip and sound inline', async () => {
     pages = [
       {
@@ -201,6 +221,60 @@ describe('executor thread', () => {
     expect(onOpenCommand).toHaveBeenCalledWith(command);
   });
 
+  it('hides harness turns while retaining confirmed operator and executor messages', async () => {
+    const example = '<task-notification>my example</task-notification>';
+    useThreadStore.setState({
+      owner: OWNER,
+      local: [{ id: 'local', request_id: 5, role: 'operator', text: example, attachments: [], local: 'sent' }],
+    });
+    pages = [
+      {
+        messages: [],
+        next_after: 0,
+        queued: [{ id: 'queued', request_id: 5, role: 'operator', text: example, attachments: [], delivery: 'queued' }],
+      },
+      {
+        messages: [
+          {
+            id: 'task',
+            pos: 1,
+            role: 'operator',
+            text: '<task-notification><output-file>/tmp/private</output-file></task-notification>',
+            attachments: [],
+          },
+          {
+            id: 'reminder',
+            pos: 2,
+            role: 'operator',
+            text: '<system-reminder>private</system-reminder>',
+            attachments: [],
+          },
+          { id: 'command', pos: 3, role: 'operator', text: '<command-name>private</command-name>', attachments: [] },
+          { id: 'system', pos: 4, role: 'system', text: 'private', attachments: [] },
+          { id: 'journal', pos: 5, role: 'operator', text: example, attachments: [] },
+          {
+            id: 'tagged',
+            pos: 6,
+            role: 'operator',
+            text: '<command-name>example</command-name>\n\n[Sent from Open Game Maker: screen /play]',
+            attachments: [],
+          },
+          { id: 'person', pos: 7, role: 'operator', text: 'Make it blue', attachments: [] },
+          reply(8, 'Done'),
+        ],
+        next_after: 8,
+        queued: [],
+      },
+    ];
+    await pull(OWNER);
+    await pull(OWNER);
+    render(<ExecutorThread creatorId={OWNER} title="Blobs" context={{}} commands={[]} onOpenCommand={vi.fn()} />);
+    expect(screen.queryByText(/private/u)).toBeNull();
+    for (const text of [example, '<command-name>example</command-name>', 'Make it blue'])
+      expect(screen.getByText(text).closest('article')?.classList.contains('creator')).toBe(true);
+    expect(screen.getByText('Done').closest('article')?.classList.contains('agent')).toBe(true);
+  });
+
   it('hides the context note from the creator’s own messages', () => {
     const journal: ThreadMessage[] = [
       {
@@ -242,4 +316,33 @@ describe('unread replies', () => {
     rerender();
     expect(result.current).toBe(0);
   });
+});
+
+// #2197: the Tasks page's folded bar shows the newest message as the thread shows it: the creator's own words without
+// the where-sent note, and nothing for an empty thread.
+it('gives the newest thread message as shown for the folded Executor bar', () => {
+  const { result, rerender } = renderHook(() => useNewestThreadText(OWNER));
+  expect(result.current).toBeUndefined();
+  act(() =>
+    useThreadStore.setState({
+      owner: OWNER,
+      journal: [
+        reply(1, 'Five agents working.'),
+        {
+          id: 'pos_2',
+          pos: 2,
+          request_id: 9,
+          role: 'operator',
+          text: 'Put the boss first\n\n[Sent from Open Game Maker: /games]',
+          attachments: [],
+          delivery: 'delivered',
+        },
+      ],
+    }),
+  );
+  rerender();
+  expect(result.current).toBe('Put the boss first');
+  // Another account signed in on this device never sees this thread's text.
+  const other = renderHook(() => useNewestThreadText('u_other'));
+  expect(other.result.current).toBeUndefined();
 });

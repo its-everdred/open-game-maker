@@ -27,6 +27,17 @@ describe('QA read-only access', () => {
     const deps = makeDeps();
     installUsers(deps, [qa, owner]);
     deps.db
+      .insert(schema.user)
+      .values({
+        id: qa.userId,
+        name: 'QA',
+        email: qa.email,
+        emailVerified: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .run();
+    deps.db
       .insert(schema.families)
       .values({ id: owner.familyId, name: 'Family', ownerUserId: owner.userId, createdAt: '2026-01-01' })
       .run();
@@ -38,6 +49,16 @@ describe('QA read-only access', () => {
     });
     const { app } = await makeApp(deps);
     const headers = asUser(qa.userId);
+    expect(
+      (
+        await app.request('/api/v1/me/name', {
+          method: 'PATCH',
+          headers: { ...headers, 'content-type': 'application/json' },
+          body: JSON.stringify({ name: 'QA Player' }),
+        })
+      ).status,
+    ).toBe(200);
+    expect(deps.db.select().from(schema.user).get()?.name).toBe('QA Player');
     const list = await app.request('/api/v1/games', { headers });
     expect(list.status).toBe(200);
     expect(((await list.json()) as { games: { id: string }[] }).games.map((item) => item.id)).toContain(game.id);
@@ -45,7 +66,7 @@ describe('QA read-only access', () => {
     expect((await app.request(`/api/v1/games/${game.id}/releases`, { headers })).status).toBe(200);
     expect((await app.request(`/api/v1/games/${game.id}/publish-checks`, { headers })).status).toBe(200);
     expect((await app.request(`/api/v1/games/${game.id}/builds`, { headers })).status).toBe(200);
-    expect((await app.request(`/api/v1/games/${game.id}/editor/scenes/main`, { headers })).status).toBe(404);
+    expect((await app.request(`/api/v1/games/${game.id}/editor/scenes/main`, { headers })).status).toBe(403);
     expect((await app.request(`/api/v1/games/${game.id}/branches/main/reapply/build`, { headers })).status).toBe(403);
     expect(deps.db.select().from(schema.sceneHeads).all()).toHaveLength(0);
     expect(deps.db.select().from(schema.sceneRevisions).all()).toHaveLength(0);
@@ -61,7 +82,6 @@ describe('QA read-only access', () => {
       ['PATCH', '/api/v1/admin/settings'],
       ['POST', '/api/v1/jobs'],
       ['POST', '/api/v1/games'],
-      ['POST', '/api/v1/families'],
     ]) {
       expect((await app.request(path!, { method, headers })).status, `${method} ${path}`).toBe(403);
     }

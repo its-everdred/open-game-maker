@@ -74,6 +74,27 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('ScopeChat offers', () => {
+  it('offers a sign-in link when the scope session needs fresh proof', () => {
+    mocks.scopeSession.mockReturnValue({ status: 'reauthenticate', error: '' });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ScopeChat
+            gameId="new-draft"
+            choices={{
+              genre: 'Adventure',
+              vibe: 'Cozy',
+              family: 'smallscaleint',
+              world: 'Sky islands',
+              players: 'single',
+              pov: 'iso',
+            }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('link', { name: 'Sign in again' })).toHaveAttribute('href', '/signin?next=%2F&reauth=1');
+  });
   it('submits Finish only once when activated twice before React rerenders', async () => {
     const retain = vi.fn();
     mocks.scopeSession.mockReturnValue({

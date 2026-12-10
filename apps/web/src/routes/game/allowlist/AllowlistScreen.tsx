@@ -28,7 +28,12 @@ const kinds = [
   ['ui-kit', 'UI'],
 ] as const;
 type Entry = { id: string; asset: CatalogueAsset | null };
-type AllowlistResult = { assets: Entry[] };
+type AllowlistResult = {
+  assets: Entry[];
+  used?: CatalogueAsset[];
+  gameSlug?: string;
+  packRules?: { packs: { id: string }[]; excluded: string[] };
+};
 type CatalogResult = {
   assets: CatalogueAsset[];
   nextCursor: string | null;
@@ -40,14 +45,17 @@ async function catalogue(
   kind: string,
   style: string | undefined,
   license: string,
-  allowAi: boolean,
   cursor?: string,
+  pack?: string,
 ): Promise<CatalogResult> {
   const params = new URLSearchParams({ q: query, kind, limit: '100' });
   if (style) params.set('style', style);
   if (license) params.set('license', license);
-  if (!allowAi) params.set('aiGenerated', 'false');
   if (cursor) params.set('cursor', cursor);
+  if (pack) {
+    params.set('pack', pack);
+    params.set('use', 'in-game');
+  }
   const response = await fetch(`/api/catalog/assets?${params}`, { credentials: 'include' });
   if (!response.ok) throw new ApiError(response.status, 'catalogue unavailable');
   return response.json() as Promise<CatalogResult>;
@@ -71,6 +79,7 @@ export function AllowlistScreen() {
   const [detail, setDetail] = useState<string>();
   const tiles = useRef<HTMLDivElement>(null);
   const cursorRecovery = useRef(false);
+  const atlasCursorRecovery = useRef<string | null>(null);
   const activePicker = useRef({ adding, gameId });
   activePicker.current = { adding, gameId };
   useEffect(() => {
@@ -94,34 +103,66 @@ export function AllowlistScreen() {
   });
   const gameStyle = families.data?.find((family) => family.sets.some((set) => set.id === library.data?.set))?.id;
   const searchKey = useMemo(
-    () => [
-      'catalogue-allow',
-      query,
-      kind,
-      styleOnly ? gameStyle : undefined,
-      license,
-      game.data?.allowAiGeneratedAssets,
-    ],
-    [query, kind, styleOnly, gameStyle, license, game.data?.allowAiGeneratedAssets],
+    () => ['catalogue-allow', query, kind, styleOnly ? gameStyle : undefined, license],
+    [query, kind, styleOnly, gameStyle, license],
   );
   useEffect(() => {
     cursorRecovery.current = false;
   }, [searchKey]);
   const search = useInfiniteQuery({
     queryKey: searchKey,
-    queryFn: ({ pageParam }) =>
-      catalogue(
-        query,
-        kind,
-        styleOnly ? gameStyle : undefined,
-        license,
-        game.data?.allowAiGeneratedAssets === true,
-        pageParam,
-      ),
+    queryFn: ({ pageParam }) => catalogue(query, kind, styleOnly ? gameStyle : undefined, license, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: adding && !game.isPending && !library.isPending && !families.isPending,
   });
+  const atlasAdmitted = list.data?.packRules?.packs.some(({ id }) => id === 'angais-pixel-art-atlas') ?? false;
+  const atlasKey = useMemo(() => ['allowlist-atlas', gameId, userId, kind], [gameId, userId, kind]);
+  useEffect(() => {
+    atlasCursorRecovery.current = null;
+  }, [atlasKey]);
+  const atlas = useInfiniteQuery({
+    queryKey: atlasKey,
+    queryFn: ({ pageParam }) => catalogue('', 'sprite', undefined, '', pageParam, 'angais-pixel-art-atlas'),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: !adding && atlasAdmitted && kind === 'sprite' && !game.isPending,
+  });
+  useEffect(() => {
+    if (
+      atlas.isFetchNextPageError &&
+      atlas.error instanceof ApiError &&
+      atlas.error.status === 409 &&
+      atlasCursorRecovery.current === null
+    ) {
+      atlasCursorRecovery.current = atlas.data?.pages.at(-1)?.nextCursor ?? '';
+      void queryClient.resetQueries({ queryKey: atlasKey, exact: true });
+    }
+  }, [atlas.isFetchNextPageError, atlas.error, atlas.data, queryClient, atlasKey]);
+  useEffect(() => {
+    if (
+      atlasCursorRecovery.current !== null &&
+      atlas.isSuccess &&
+      !atlas.isFetching &&
+      !atlas.isFetchNextPageError &&
+      atlas.data.pages.length === 1 &&
+      atlas.data.pages[0]?.nextCursor !== atlasCursorRecovery.current
+    )
+      atlasCursorRecovery.current = null;
+  }, [atlas.isSuccess, atlas.isFetching, atlas.isFetchNextPageError, atlas.data]);
+  useEffect(() => {
+    const element = tiles.current;
+    if (
+      !adding &&
+      element &&
+      element.clientHeight > 0 &&
+      element.scrollHeight <= element.clientHeight &&
+      atlas.hasNextPage &&
+      !atlas.isFetching &&
+      !atlas.isFetchNextPageError
+    )
+      void atlas.fetchNextPage();
+  }, [adding, atlas.data, atlas.hasNextPage, atlas.isFetching, atlas.isFetchNextPageError, atlas.fetchNextPage]);
   useEffect(() => {
     const element = tiles.current;
     if (
@@ -154,13 +195,31 @@ export function AllowlistScreen() {
   });
   const entries = list.data?.assets ?? [];
   const allowed = new Set(entries.map((entry) => entry.id));
+  const excluded = new Set(list.data?.packRules?.excluded ?? []);
+  const isAllowed = (asset: CatalogueAsset) =>
+    !excluded.has(asset.id) && (allowed.has(asset.id) || (atlasAdmitted && asset.pack.id === 'angais-pixel-art-atlas'));
+  const atlasAssets =
+    (!adding && atlasAdmitted && kind === 'sprite'
+      ? atlas.data?.pages.flatMap((page) =>
+          page.assets
+            .filter((asset) => asset.cardType !== 'collection' && !excluded.has(asset.id))
+            .map((asset) => ({ ...asset, usedIn: asset.usedIn.filter((place) => place.game === list.data?.gameSlug) })),
+        )
+      : undefined) ?? [];
   const assets = adding
     ? (search.data?.pages.flatMap((page) => page.assets.filter((asset) => asset.cardType !== 'collection')) ?? [])
-    : entries
-        .flatMap((entry) => (entry.asset ? [entry.asset] : []))
-        .filter(
-          (asset) => asset.kind === kind || (kind === 'sprite' && (asset.kind === 'sheet' || asset.kind === 'tile')),
-        );
+    : [
+        ...new Map(
+          [
+            ...[...entries.flatMap((entry) => (entry.asset ? [entry.asset] : [])), ...(list.data?.used ?? [])].filter(
+              (asset) =>
+                !excluded.has(asset.id) &&
+                (asset.kind === kind || (kind === 'sprite' && (asset.kind === 'sheet' || asset.kind === 'tile'))),
+            ),
+            ...atlasAssets,
+          ].map((asset) => [asset.id, asset]),
+        ).values(),
+      ];
   const chosen = assets.find((asset) => asset.id === detail) ?? (!adding ? assets[0] : undefined);
   const title = game.data?.title ?? '';
   return (
@@ -248,6 +307,13 @@ export function AllowlistScreen() {
             el.scrollTop + el.clientHeight >= el.scrollHeight - 160
           )
             void search.fetchNextPage();
+          if (
+            !adding &&
+            atlas.hasNextPage &&
+            !atlas.isFetchingNextPage &&
+            el.scrollTop + el.clientHeight >= el.scrollHeight - 160
+          )
+            void atlas.fetchNextPage();
         }}
       >
         {assets.map((asset) => (
@@ -258,22 +324,14 @@ export function AllowlistScreen() {
             kind={asset.kind}
             image={previewUrl(asset)}
             licence={assetLicence(asset)}
-            aiGenerated={asset.aiGenerated}
             usedInCount={adding ? new Set(asset.usedIn.map((place) => place.game)).size : asset.usedIn.length}
             usedInUnit={adding ? 'game' : 'place'}
             selected={adding ? selected.includes(asset.id) : chosen?.id === asset.id}
             disabled={
-              adding &&
-              (save.isPending || allowed.has(asset.id) || (selected.length >= 100 && !selected.includes(asset.id)))
+              adding && (save.isPending || isAllowed(asset) || (selected.length >= 100 && !selected.includes(asset.id)))
             }
             selectionMarker={
-              adding
-                ? allowed.has(asset.id)
-                  ? 'allowed'
-                  : selected.includes(asset.id)
-                    ? 'selected'
-                    : 'empty'
-                : undefined
+              adding ? (isAllowed(asset) ? 'allowed' : selected.includes(asset.id) ? 'selected' : 'empty') : undefined
             }
             onClick={() =>
               adding
@@ -326,7 +384,7 @@ export function AllowlistScreen() {
           <CatalogueIcon size={26} name="plus" />
         </button>
       )}
-      {(list.isError || game.isError || search.isError || save.isError) && (
+      {(list.isError || game.isError || search.isError || atlas.isError || save.isError) && (
         <p role="alert">Couldn’t load assets. Try again.</p>
       )}
     </section>

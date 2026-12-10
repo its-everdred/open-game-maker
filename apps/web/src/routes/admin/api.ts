@@ -1,11 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 
 import type { BuildTimeline, Rollup } from '@ogm/contracts';
 
 import { queryClient } from '../../app/query';
 import { api, ApiError } from '../../lib/api/client';
+import { withDeadline } from '../../lib/api/deadline';
 import { useSession } from '../../lib/api/session';
+import { applyViewAs, useViewAs } from '../../lib/api/view-as';
 import type {
   AdminAllowedUser,
   AdminBudget,
@@ -14,7 +16,6 @@ import type {
   AdminGame,
   AdminInvitation,
   AdminMe,
-  AdminMember,
   AdminSettings,
   IntakeStatus,
   RollupRow,
@@ -22,7 +23,6 @@ import type {
 
 export const adminKeys = {
   me: () => ['admin', 'me'] as const,
-  members: () => ['admin', 'members'] as const,
   invites: () => ['admin', 'invites'] as const,
   users: () => ['admin', 'users'] as const,
   settings: () => ['admin', 'settings'] as const,
@@ -37,7 +37,10 @@ export const adminKeys = {
 
 export async function adminRequest<T>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   try {
-    return await api<T>(path, init);
+    return await api<T>(path, {
+      ...init,
+      reauthenticate: Boolean(init?.method && init.method.toUpperCase() !== 'GET'),
+    });
   } catch (error) {
     if (error instanceof ApiError && error.status === 403) {
       await queryClient.invalidateQueries({ queryKey: adminKeys.me() });
@@ -55,10 +58,15 @@ export function useAdminMe(enabled = true) {
   const { data: session } = useSession();
   const userId = session?.user.id;
   const sessionId = session?.session?.id;
+  const viewAs = useViewAs(userId);
+  /* "View the app as" lowers the role every admin, maker and player gate reads; the cache keeps the real one. */
+  const select = useCallback((data: AdminMe) => applyViewAs(data, viewAs), [viewAs]);
   const query = useQuery({
     queryKey: [...adminKeys.me(), userId, sessionId],
-    queryFn: () => adminRequest<AdminMe>('/me'),
-    retry: false,
+    queryFn: ({ signal }) =>
+      withDeadline(signal, (requestSignal) => adminRequest<AdminMe>('/me', { signal: requestSignal })),
+    select,
+    retry: (count, error) => !(error instanceof ApiError && [401, 403].includes(error.status)) && count < 1,
     enabled: enabled && Boolean(userId),
     refetchOnMount: 'always',
     refetchInterval: 15_000,
@@ -93,14 +101,6 @@ export function useAdminMe(enabled = true) {
     ...query,
     attested: Boolean(userId && query.isFetchedAfterMount && !query.isError && query.data?.user.id === userId),
   };
-}
-
-export function useMembers() {
-  return useQuery({
-    queryKey: adminKeys.members(),
-    queryFn: () => adminRequest<{ members: AdminMember[] }>('/admin/members'),
-    retry: false,
-  });
 }
 
 export function useAllowedUsers() {
@@ -177,10 +177,10 @@ export function useRollups(scope: 'game' | 'member', days: number, items: { id: 
 }
 
 export async function fetchAdminBuilds(): Promise<AdminBuildData> {
-  const [{ builds }, { games }, { members }] = await Promise.all([
+  const [{ builds }, { games }, { accounts }] = await Promise.all([
     adminRequest<{ builds: AdminBuild[] }>('/admin/builds'),
     adminRequest<{ games: AdminGame[] }>('/admin/games?includeDelisted=1'),
-    adminRequest<{ members: AdminMember[] }>('/admin/members'),
+    adminRequest<AdminBudget>('/admin/budget'),
   ]);
-  return { builds, games, members };
+  return { builds, games, accounts };
 }

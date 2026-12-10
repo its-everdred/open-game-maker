@@ -77,9 +77,9 @@ describe('buildBriefing', () => {
   it('matches the cross-language worked budget fixture exactly', async () => {
     const deps = worked();
     deps.db
-      .insert(schema.familyBudgetSettings)
+      .insert(schema.budgetSettings)
       .values({
-        familyId: ids.family,
+        id: 'instance',
         resetZone: budgetFixture.reset_zone,
         unitLabel: budgetFixture.unit_label,
         microUsdPerUnit: budgetFixture.micro_usd_per_unit,
@@ -219,9 +219,15 @@ describe('buildBriefing', () => {
       ])
       .run();
 
-    const briefing = await buildBriefing({ db: deps.db, defaults, now: () => NOW }, build);
+    const briefing = await buildBriefing(
+      { db: deps.db, defaults, now: () => NOW, instanceOwnerId: ids.creator },
+      build,
+    );
 
     expect(briefing.questions).toEqual(['How many goblins should appear?', 'Which color should the camp use?']);
+    const other = await buildBriefing({ db: deps.db, defaults, now: () => NOW, instanceOwnerId: ids.other }, build);
+    expect(other.questions).toEqual([]);
+    expect(other.commands).toEqual([]);
     expect(briefing.commands).toEqual([
       {
         id: 'd_first',
@@ -290,7 +296,10 @@ describe('buildBriefing', () => {
       ])
       .run();
 
-    const briefing = await buildBriefing({ db: deps.db, defaults, now: () => NOW }, scope);
+    const briefing = await buildBriefing(
+      { db: deps.db, defaults, now: () => NOW, instanceOwnerId: ids.creator },
+      scope,
+    );
 
     expect(briefing.commands.map(({ id }) => id)).toEqual(['d_scope']);
   });
@@ -417,9 +426,9 @@ describe('subscriptions', () => {
     registerVoiceTarget(scope);
     await expect.poll(() => host.received.length).toBe(1);
 
-    deps.events.emit('budget.changed', { familyId: ids.family, userId: ids.creator });
-    deps.events.emit('budget.changed', { familyId: ids.family, userId: ids.creator });
-    deps.events.emit('budget.changed', { familyId: ids.family, userId: ids.other });
+    deps.events.emit('budget.changed', { userId: ids.creator });
+    deps.events.emit('budget.changed', { userId: ids.creator });
+    deps.events.emit('budget.changed', { userId: ids.other });
     await expect.poll(() => host.received.length).toBe(2);
 
     deps.events.emit('job.changed', { jobId: ids.running, gameId: ids.game, familyId: ids.family, state: 'running' });
@@ -441,7 +450,7 @@ describe('subscriptions', () => {
       }),
     );
     registerVoiceTarget(scope, 0);
-    deps.events.emit('budget.changed', { familyId: ids.family, userId: ids.creator });
+    deps.events.emit('budget.changed', { userId: ids.creator });
     await settle(150);
     expect(host.received).toHaveLength(1); // the registration push only
   });

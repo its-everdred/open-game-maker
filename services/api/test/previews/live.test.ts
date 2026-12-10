@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 
 import type { AppDeps } from '../../src/app/types.js';
 import type { GameRow } from '../../src/games/games.js';
-import { issueLiveAccess } from '../../src/previews/live.js';
+import { currentLiveVersion, issueLiveAccess } from '../../src/previews/live.js';
 
 vi.mock('../../src/gameplay/policy.js', () => ({ paidApisDuringGameplay: () => false }));
 
@@ -40,6 +40,7 @@ it('issues a private capability only for the active ticket and its granted works
       githubRepo: 'games',
       githubPath: 'games/demo',
     } as GameRow;
+    expect(await currentLiveVersion(deps, game, '12', home)).toBe(version);
     const access = await issueLiveAccess(deps, game, '12', home);
     expect(access.version).toBe(version);
     expect(JSON.stringify(access)).not.toContain(workspace);

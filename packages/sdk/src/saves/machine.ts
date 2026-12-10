@@ -3,7 +3,7 @@ import type { GameInstance, SaveData, SaveRevision } from '@ogm/contracts';
 export type SaveState = 'idle' | 'pending_local' | 'saved_local' | 'saved_cloud' | 'conflict' | 'queued' | 'read_only';
 export type SaveWriteReason = SaveRevision['reason'];
 export type SaveWrite<S> = SaveData<S> & { reason: SaveWriteReason };
-export type SaveGameInstance<S> = Pick<GameInstance<unknown, S>, 'serialize'> & { canSaveNow?(): boolean };
+export type SaveGameInstance<S> = Pick<GameInstance<unknown, S>, 'serialize' | 'canSaveNow'>;
 
 export interface SaveMachine<S> {
   markDirty(): void;

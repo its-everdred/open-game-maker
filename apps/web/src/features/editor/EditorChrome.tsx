@@ -37,6 +37,9 @@ type EditorChromeProps = {
   onPanelAction?(id: string): void;
   onPanelRevert?(changes: readonly PanelChange[]): void;
   onPanelSave?(changes: readonly PanelChange[]): void;
+  panelState?: Readonly<Record<string, { visible: boolean; values?: Record<string, unknown> }>>;
+  captureLook?(): Promise<string | undefined>;
+  compareRoot?: HTMLElement | null;
   onCommand(command: EditorCommand): void;
   onTool(tool: string): void;
   onUndo(): void;
@@ -64,6 +67,9 @@ export function EditorChrome({
   onPanelAction,
   onPanelRevert,
   onPanelSave,
+  panelState,
+  captureLook,
+  compareRoot,
   onTool,
   onUndo,
   onRedo,
@@ -186,6 +192,7 @@ export function EditorChrome({
         ? createPortal(
             <DevPanelHost
               panels={manifest.editorPanels}
+              panelState={panelState}
               controls={allControls}
               doc={session.doc}
               shipped={defaults}
@@ -206,6 +213,8 @@ export function EditorChrome({
               onAction={onPanelAction}
               onRevert={onPanelRevert}
               onSave={onPanelSave}
+              captureLook={captureLook}
+              compareRoot={compareRoot}
             />,
             document.body,
           )

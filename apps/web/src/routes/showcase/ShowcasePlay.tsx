@@ -70,7 +70,12 @@ export function ShowcasePlay() {
   const controls = useMemo(
     () => ({
       actions: [
-        { id: 'games', label: 'Games', icon: 'games', onSelect: () => navigate('/all') },
+        {
+          id: 'games',
+          label: mode === 'play' ? 'Leave game' : 'Games',
+          icon: mode === 'play' ? 'signOut' : 'games',
+          onSelect: () => navigate('/all'),
+        },
         ...(mode === 'play' ? [{ id: 'edit', label: 'Edit', icon: 'edit', onSelect: () => setMode('edit') }] : []),
       ],
       extras: [],
@@ -90,7 +95,13 @@ export function ShowcasePlay() {
           </button>
         </FocusZone>
       )}
-      <iframe ref={frame} src={initial.current.src} title={entry.title} allow="autoplay; fullscreen" onLoad={onLoad} />
+      <iframe
+        ref={frame}
+        src={initial.current.src}
+        title={entry.title}
+        allow="autoplay; fullscreen 'none'"
+        onLoad={onLoad}
+      />
     </section>
   );
 }

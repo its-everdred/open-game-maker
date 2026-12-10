@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
@@ -6,7 +7,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { sweepPlaySessions } from '../src/analytics/retention.js';
 import { createGameRow } from '../src/games/games.js';
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { CommitServiceRepoProvisioner, NullRepoProvisioner } from '../src/games/repo-provisioner.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
 import { writeQaState } from '../src/qa/state.js';
@@ -62,19 +62,79 @@ function seedFamily(deps: ReturnType<typeof makeDeps>) {
     .run();
 }
 
-async function createGame(
-  app: Awaited<ReturnType<typeof makeApp>>['app'],
-  user = creator,
-  allowAiGeneratedAssets = true,
-) {
+async function createGame(app: Awaited<ReturnType<typeof makeApp>>['app'], user = creator) {
   return app.request('/api/v1/games', {
     method: 'POST',
     headers: { ...asUser(user.userId), 'content-type': 'application/json' },
-    body: JSON.stringify({ title: 'Castle Game', repoVisibility: 'private', allowAiGeneratedAssets }),
+    body: JSON.stringify({ title: 'Castle Game', repoVisibility: 'private' }),
   });
 }
 
 describe('games routes', () => {
+  it('keeps list access reads constant as more games are added', async () => {
+    const deps = makeDeps();
+    seedFamily(deps);
+    const add = (name: string) =>
+      createGameRow(deps.db, { familyId, ownerId: creator.userId, title: name, repoVisibility: 'private' });
+    add('First');
+    const { app } = await makeApp(deps);
+    const prepare = vi.spyOn(deps.sqlite, 'prepare');
+    const countReads = async () => {
+      prepare.mockClear();
+      expect((await app.request('/api/v1/games', { headers: asUser(creator.userId) })).status).toBe(200);
+      return prepare.mock.calls.filter(([sql]) => /from\s+"game_access"/iu.test(String(sql))).length;
+    };
+    const one = await countReads();
+    for (let index = 0; index < 5; index++) add(`Game ${index}`);
+    const six = await countReads();
+    expect(one).toBeGreaterThan(0);
+    expect(six).toBe(one);
+  });
+  it('returns an owner name and an editable creator override in the list and detail', async () => {
+    const deps = makeDeps();
+    seedFamily(deps);
+    deps.db
+      .insert(schema.user)
+      .values({
+        id: creator.userId,
+        name: 'Uncle Kevin',
+        email: creator.email,
+        emailVerified: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .run();
+    const game = createGameRow(deps.db, {
+      familyId,
+      ownerId: creator.userId,
+      title: 'Game',
+      repoVisibility: 'private',
+    });
+    const { app } = await makeApp(deps);
+    const headers = asUser(creator.userId);
+    const list = async () =>
+      (await (await app.request('/api/v1/games', { headers })).json()) as { games: Array<{ creatorName: string }> };
+    expect((await list()).games[0]?.creatorName).toBe('Uncle Kevin');
+    deps.db.update(schema.user).set({ name: 'Kevin' }).where(eq(schema.user.id, creator.userId)).run();
+    expect((await list()).games[0]?.creatorName).toBe('Kevin');
+    const patch = await app.request(`/api/v1/games/${game.id}`, {
+      method: 'PATCH',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ creatorName: 'Finn' }),
+    });
+    expect(patch.status).toBe(200);
+    expect(await patch.json()).toMatchObject({ creatorName: 'Finn' });
+    expect((await list()).games[0]?.creatorName).toBe('Finn');
+    expect(await (await app.request(`/api/v1/games/${game.id}`, { headers })).json()).toMatchObject({
+      creatorName: 'Finn',
+    });
+    const clear = await app.request(`/api/v1/games/${game.id}`, {
+      method: 'PATCH',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ creatorName: null }),
+    });
+    expect(await clear.json()).toMatchObject({ creatorName: 'Kevin' });
+  });
   it('exposes only the selected coming soon card image', async () => {
     const deps = makeDeps();
     seedFamily(deps);
@@ -102,13 +162,14 @@ describe('games routes', () => {
     mkdirSync(join(directory, 'media'), { recursive: true });
     writeFileSync(join(directory, 'media', 'thumbnail.png'), 'card image');
     writeFileSync(join(directory, 'media', 'secret.png'), 'secret');
+    writeFileSync(join(directory, 'manifest.json'), JSON.stringify({ logoInArt: true }));
     writeFileSync(join(directory, '.complete'), '');
     deps.db.insert(schema.gameEarlyAccess).values({ gameId: game.id, userId: player.userId }).run();
-    setPlayerCatalogue(deps.db, [game.id]);
     const { app } = await makeApp(deps);
     const body = (await (await app.request('/api/v1/games', { headers: asUser(player.userId) })).json()) as {
-      games: Array<{ coverUrl: string }>;
+      games: Array<{ coverUrl: string; logoInArt?: boolean }>;
     };
+    expect(body.games[0]!.logoInArt).toBe(true);
     const card = await app.request(body.games[0]!.coverUrl);
     expect(card.status).toBe(200);
     expect(card.headers.get('content-security-policy')).toContain('sandbox');
@@ -142,7 +203,7 @@ describe('games routes', () => {
         ownerId: creator.userId,
         title: 'Soon',
         slug: 'soon',
-        visibility: 'private',
+        visibility: 'listed',
         releaseState: 'coming_soon',
         repoVisibility: 'private',
         createdAt: now,
@@ -197,7 +258,6 @@ describe('games routes', () => {
         })
       ).status,
     ).toBe(204);
-    setPlayerCatalogue(deps.db, ['g-soon']);
     const playerDetail = await app.request('/api/v1/games/g-soon', { headers: asUser(outsider.userId) });
     expect(playerDetail.status).toBe(200);
     expect(await playerDetail.json()).toMatchObject({ canEdit: false, canManageRelease: false });
@@ -213,13 +273,12 @@ describe('games routes', () => {
         })
       ).status,
     ).toBe(204);
-    setPlayerCatalogue(deps.db, []);
     expect((await app.request('/api/v1/games/resolve/soon', { headers: asUser(outsider.userId) })).status).toBe(403);
     const list = await app.request('/api/v1/games', { headers: asUser(player.userId) });
     expect(await list.json()).toMatchObject({ games: [{ id: 'g-soon', canPlay: false, canEdit: false }] });
     const denied = await app.request('/api/v1/games/resolve/soon', { headers: asUser(player.userId) });
     expect(denied.status).toBe(403);
-    expect(await denied.json()).toMatchObject({ error: 'game_grant_required' });
+    expect(await denied.json()).toMatchObject({ error: 'coming_soon' });
     expect((await app.request('/api/v1/games/g-soon', { headers: asUser(player.userId) })).status).toBe(403);
     expect(
       (await app.request('/api/v1/games/g-soon/branches/main/design', { headers: asUser(player.userId) })).status,
@@ -232,10 +291,8 @@ describe('games routes', () => {
     const grantUrl = `/api/v1/admin/games/g-soon/early-access/${player.userId}`;
     expect((await app.request(grantUrl, { method: 'PUT', headers: asUser(player.userId) })).status).toBe(403);
     expect((await app.request(grantUrl, { method: 'PUT', headers: asUser(admin.userId) })).status).toBe(204);
-    setPlayerCatalogue(deps.db, ['g-soon']);
     expect((await app.request('/api/v1/games/resolve/soon', { headers: asUser(player.userId) })).status).toBe(200);
     expect((await app.request(grantUrl, { method: 'DELETE', headers: asUser(admin.userId) })).status).toBe(204);
-    setPlayerCatalogue(deps.db, []);
     expect((await app.request('/api/v1/games/resolve/soon', { headers: asUser(player.userId) })).status).toBe(403);
     expect(
       (
@@ -252,7 +309,7 @@ describe('games routes', () => {
       headers: { ...asUser(creator.userId), 'content-type': 'application/json' },
       body: JSON.stringify({ releaseState: 'released', preserveVisibility: true }),
     });
-    expect(await unmark.json()).toMatchObject({ releaseState: 'released', visibility: 'private' });
+    expect(await unmark.json()).toMatchObject({ releaseState: 'released', visibility: 'listed' });
     deps.db.update(schema.games).set({ releaseState: 'coming_soon' }).where(eq(schema.games.id, 'g-soon')).run();
     const release = await app.request('/api/v1/games/g-soon', {
       method: 'PATCH',
@@ -265,9 +322,9 @@ describe('games routes', () => {
       { gameId: 'g-soon' },
     ]);
     expect(await release.json()).toMatchObject({ releaseState: 'released', visibility: 'listed' });
-    expect((await app.request('/api/v1/games/resolve/soon', { headers: asUser(player.userId) })).status).toBe(403);
+    // Released and listed: every signed-in account plays it (core#2270).
+    expect((await app.request('/api/v1/games/resolve/soon', { headers: asUser(player.userId) })).status).toBe(200);
     expect((await app.request(grantUrl, { method: 'PUT', headers: asUser(admin.userId) })).status).toBe(204);
-    setPlayerCatalogue(deps.db, ['g-soon']);
     expect((await app.request('/api/v1/games/resolve/soon', { headers: asUser(player.userId) })).status).toBe(200);
     for (const visibility of ['private', 'listed']) {
       expect(
@@ -374,7 +431,6 @@ describe('games routes', () => {
     expect(deps.db.select().from(schema.gamePlays).all()).toHaveLength(1);
     deps.db.update(schema.games).set({ visibility: 'listed' }).run();
     deps.db.insert(schema.gameEarlyAccess).values({ gameId: 'g-play', userId: player.userId }).run();
-    setPlayerCatalogue(deps.db, ['g-play']);
     const otherList = await app.request('/api/v1/games', { headers: asUser(player.userId) });
     const otherBody = (await otherList.json()) as { games: { lastPlayedAt: string | null }[] };
     expect(otherBody.games[0]?.lastPlayedAt).toBeNull();
@@ -413,7 +469,6 @@ describe('games routes', () => {
       githubRepo: 'games',
       githubPath: `games/${body.slug}`,
       repoUrl: 'https://github.com/instance/games',
-      allowAiGeneratedAssets: true,
     });
     await expect(deps.registry.gameResolver?.(body.id)).resolves.toEqual({
       familyId,
@@ -477,8 +532,32 @@ describe('games routes', () => {
     expect(await list()).not.toHaveProperty('loadingMusicUrl');
     writeFileSync(join(directory, 'media', 'cellar.mp3'), 'mp3');
     expect((await list()).loadingMusicUrl).toMatch(
-      new RegExp(`^https://games\\.example\\.test/d/${id}/build1/[A-Za-z0-9_-]{44,2048}/media/cellar\\.mp3$`),
+      new RegExp(`^/api/v1/artifacts/media/d/${id}/build1/media/cellar\\.mp3$`),
     );
+    writeFileSync(join(directory, 'media', 'landscape.png'), 'png');
+    writeFileSync(
+      join(directory, 'manifest.json'),
+      JSON.stringify({ logoInArt: true, loading: { landscape: 'media/landscape.png' } }),
+    );
+    const landscapeOnly = await list();
+    expect(landscapeOnly).toMatchObject({
+      logoInArt: true,
+      loadingUrls: {
+        portrait: expect.stringContaining('/media/landscape.png'),
+        landscape: expect.stringContaining('/media/landscape.png'),
+      },
+    });
+    expect(landscapeOnly).not.toHaveProperty('loadingImages');
+    writeFileSync(join(directory, 'media', 'portrait.webp'), 'webp');
+    writeFileSync(join(directory, 'media', 'landscape.avif'), 'avif');
+    writeFileSync(
+      join(directory, 'manifest.json'),
+      JSON.stringify({ loading: { portrait: 'media/portrait.webp', landscape: 'media/landscape.avif' } }),
+    );
+    expect((await list()).loadingUrls).toMatchObject({
+      portrait: expect.stringContaining('/media/portrait.webp'),
+      landscape: expect.stringContaining('/media/landscape.avif'),
+    });
     writeFileSync(join(directory, 'manifest.json'), JSON.stringify({ loadingMusic: '../secret.mp3' }));
     expect(await list()).not.toHaveProperty('loadingMusicUrl');
   });
@@ -585,11 +664,7 @@ describe('games routes', () => {
       }),
     );
     const draftPath = (path: string) =>
-      expect.stringMatching(
-        new RegExp(
-          `^https://games\\.example\\.test/d/${id}/build1/[A-Za-z0-9_-]{44,2048}/${path.replace('.', '\\.')}$`,
-        ),
-      );
+      expect.stringMatching(new RegExp(`^/api/v1/artifacts/media/d/${id}/build1/${path.replace('.', '\\.')}$`));
     const pendingMedia = await list();
     expect(pendingMedia.logoUrl).toEqual(draftPath(`a/${'1'.repeat(64)}.png`));
     expect(pendingMedia.coverUrl).toEqual(draftPath(`a/${'2'.repeat(64)}.png`));
@@ -603,6 +678,7 @@ describe('games routes', () => {
       logoUrl: expect.any(String),
     });
     expect((await app.request(`/api/v1/games/${id}/play`, { method: 'POST', headers: ownerHeaders })).status).toBe(200);
+    const loadingShapes = ['phone-portrait', 'phone-landscape', 'tablet-portrait', 'tablet-landscape', 'desktop'];
     const sources = Object.fromEntries(
       ['avif', 'webp', 'png'].map((format) => [
         format,
@@ -619,6 +695,10 @@ describe('games routes', () => {
         loading: { portrait: 'media/loading-portrait.png', landscape: 'media/loading-landscape.png' },
         slotImages: {
           tile: { mode: 'per-ratio', variants: { 'phone-portrait': 'media/tile-portrait.png' } },
+          loading: {
+            mode: 'per-ratio',
+            variants: Object.fromEntries(loadingShapes.map((shape) => [shape, `media/loading-${shape}.png`])),
+          },
         },
         sharedUrls: Object.fromEntries(
           sharedFiles.map((sourcePath, index) => [sourcePath, `/a/${String(index + 1).repeat(64)}.png`]),
@@ -629,6 +709,9 @@ describe('games routes', () => {
           'media/logo.png': { width: 640, height: 360, sources },
           'media/loading-portrait.png': { width: 640, height: 360, sources },
           'media/loading-landscape.png': { width: 640, height: 360, sources },
+          ...Object.fromEntries(
+            loadingShapes.map((shape) => [`media/loading-${shape}.png`, { width: 640, height: 360, sources }]),
+          ),
         },
       }),
     );
@@ -651,6 +734,7 @@ describe('games routes', () => {
       },
     });
     const detail = await (await app.request(`/api/v1/games/${id}`, { headers: ownerHeaders })).json();
+    expect(Object.keys(detail.slotImages.loading).sort()).toEqual([...loadingShapes].sort());
     expect(detail).toMatchObject({
       loadingUrls: { portrait: draftPath(`a/${'3'.repeat(64)}.png`) },
       loadingImages: {
@@ -698,6 +782,42 @@ describe('games routes', () => {
       expect(game).not.toHaveProperty('coverImage');
       expect(game.coverUrl).toEqual(draftPath(`a/${'2'.repeat(64)}.png`));
     }
+
+    writeFileSync(
+      join(directory, 'manifest.json'),
+      JSON.stringify({ loading: { landscape: 'media/loading-landscape.png' } }),
+    );
+    writeFileSync(
+      join(directory, '.ogm-display.json'),
+      JSON.stringify({
+        loading: { landscape: 'media/loading-landscape.png' },
+        sharedUrls: { 'media/loading-landscape.png': `/a/${'4'.repeat(64)}.png` },
+        images: { 'media/loading-landscape.png': { width: 640, height: 360, sources } },
+      }),
+    );
+    const landscapeOnly = await list();
+    expect(landscapeOnly.loadingUrls).toMatchObject({
+      portrait: draftPath(`a/${'4'.repeat(64)}.png`),
+      landscape: draftPath(`a/${'4'.repeat(64)}.png`),
+    });
+    const landscapeImages = landscapeOnly.loadingImages as { portrait: { sources: unknown }; landscape: unknown };
+    expect(landscapeImages.portrait).toEqual(landscapeImages.landscape);
+
+    writeFileSync(join(directory, 'media/loading-portrait.png'), 'portrait');
+    writeFileSync(
+      join(directory, 'manifest.json'),
+      JSON.stringify({ loading: { portrait: 'media/loading-portrait.png', landscape: 'media/loading-landscape.png' } }),
+    );
+    writeFileSync(
+      join(directory, '.ogm-display.json'),
+      JSON.stringify({
+        loading: { portrait: 'media/loading-portrait.png', landscape: 'media/loading-landscape.png' },
+        images: { 'media/loading-landscape.png': { width: 640, height: 360, sources } },
+      }),
+    );
+    const portraitUrlOnly = await list();
+    expect(portraitUrlOnly.loadingUrls).toMatchObject({ portrait: draftPath('media/loading-portrait.png') });
+    expect(portraitUrlOnly.loadingImages).toBeUndefined();
   });
 
   it('lists plays and the published version as detail stats', async () => {
@@ -818,7 +938,7 @@ describe('games routes', () => {
     const { app } = await makeApp(deps);
     const response = await createGame(app, player);
     expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: 'creator_required' });
+    expect(await response.json()).toEqual({ error: 'forbidden' });
     expect(provisioner.calls).toEqual([]);
   });
 
@@ -836,7 +956,7 @@ describe('games routes', () => {
         headers: { ...asUser(userId), 'content-type': 'application/json' },
         body: JSON.stringify({ demo }),
       });
-    expect((await patch(player.userId, true)).status).toBe(403);
+    expect((await patch(player.userId, true)).status).toBe(404);
     const updated = await patch(creator.userId, true);
     expect(updated.status).toBe(200);
     expect(await updated.json()).toMatchObject({ demo: true });
@@ -849,25 +969,20 @@ describe('games routes', () => {
     expect(await refreshed.json()).toMatchObject({ games: [{ id: game.id, demo: false }] });
   });
 
-  it('stores and patches the per-game AI-generated asset setting', async () => {
+  it('rejects the removed AI asset preference', async () => {
     const deps = makeDeps();
     seedFamily(deps);
     deps.registry.repoProvisioner = new NullRepoProvisioner();
     const { app } = await makeApp(deps);
-    const created = await createGame(app, creator, false);
-    const body = (await created.json()) as { id: string; allowAiGeneratedAssets: boolean };
-    expect(body.allowAiGeneratedAssets).toBe(false);
-
+    const created = await createGame(app);
+    const body = (await created.json()) as { id: string };
+    expect(body).not.toHaveProperty('allowAiGeneratedAssets');
     const patched = await app.request(`/api/v1/games/${body.id}`, {
       method: 'PATCH',
       headers: { ...asUser(creator.userId), 'content-type': 'application/json' },
-      body: JSON.stringify({ allowAiGeneratedAssets: true }),
+      body: JSON.stringify({ allowAiGeneratedAssets: false }),
     });
-
-    expect(patched.status).toBe(200);
-    expect((await patched.json()) as { allowAiGeneratedAssets: boolean }).toMatchObject({
-      allowAiGeneratedAssets: true,
-    });
+    expect(patched.status).toBe(400);
   });
 
   it('creates a game for a creator who never connected GitHub', async () => {
@@ -936,7 +1051,7 @@ describe('games routes', () => {
     expect(deps.db.select().from(schema.games).all()).toHaveLength(1);
   });
 
-  it('refuses an admin patch of another adult game', async () => {
+  it("lets an admin patch another maker's game (Kevin 2026-12-09: admin does everything)", async () => {
     const deps = makeDeps();
     seedFamily(deps);
     deps.db
@@ -957,8 +1072,8 @@ describe('games routes', () => {
       headers: { ...asUser(admin.userId), 'content-type': 'application/json' },
       body: JSON.stringify({ title: 'Taken over' }),
     });
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: 'not_owner' });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ title: 'Taken over' });
   });
 
   it('returns the game ID when a slow commit service times out', async () => {
@@ -1214,7 +1329,7 @@ describe('games routes', () => {
     ]);
   });
 
-  it('does not load or list a caller-owned game from another family', async () => {
+  it("lists and loads the caller's own game wherever it was created (no family scope)", async () => {
     const deps = makeDeps();
     seedFamily(deps);
     deps.db
@@ -1235,10 +1350,8 @@ describe('games routes', () => {
       .run();
     const { app } = await makeApp(deps);
     const listed = await app.request('/api/v1/games', { headers: asUser(creator.userId) });
-    expect(await listed.json()).toEqual({ games: [] });
-    const fetched = await app.request('/api/v1/games/g-other', { headers: asUser(creator.userId) });
-    expect(fetched.status).toBe(404);
-    expect(await fetched.json()).toEqual({ error: 'game_not_found' });
+    expect(((await listed.json()) as { games: { id: string }[] }).games.map(({ id }) => id)).toEqual(['g-other']);
+    expect((await app.request('/api/v1/games/g-other', { headers: asUser(creator.userId) })).status).toBe(200);
   });
 });
 
@@ -1289,5 +1402,87 @@ describe('CommitServiceRepoProvisioner', () => {
       path: 'games/qa',
       sha: 'a'.repeat(40),
     });
+  });
+});
+
+describe('listing a private family game', () => {
+  /*
+   * Kevin 2026-10-30: Blobs is "only playable by myself and my family"; its packs may forbid redistribution. Such
+   * entries stay listable only inside a family-only lock (#2217); a public lock or public-audience entry is refused.
+   */
+  it('refuses to list a game while a public lock holds assets whose pack forbids redistribution, naming them', async () => {
+    const deps = makeDeps();
+    seedFamily(deps);
+    const game = createGameRow(deps.db, {
+      familyId,
+      ownerId: creator.userId,
+      title: 'Blobs',
+      repoVisibility: 'private',
+    });
+    const checkout = mkdtempSync(join(tmpdir(), 'ogm-listing-'));
+    mkdirSync(join(checkout, game.githubPath!), { recursive: true });
+    deps.db
+      .insert(schema.gameDaemons)
+      .values({
+        slug: game.slug!,
+        repo: 'its-everdred/open-games',
+        checkoutPath: checkout,
+        unit: 'ogm-aiur@open-games',
+        envFile: '/dev/null',
+        port: 4999,
+        status: 'running',
+        createdAt: now,
+      })
+      .run();
+    const rights = (redistribution: string, audience = 'private') => ({
+      uses: ['in-game'],
+      audience,
+      redistribution,
+      attribution: null,
+    });
+    const writeLock = (assets: Array<{ id: string; rights: ReturnType<typeof rights> }>) =>
+      writeFileSync(
+        join(checkout, game.githubPath!, 'assets.lock.json'),
+        JSON.stringify({ version: 1, family: 'any', pov: 'side', audience: 'public', assets }),
+      );
+    writeLock([
+      { id: 't1:kenney-casino-audio/audio/card-shove-1@1.1', rights: rights('free') },
+      { id: 't1:pixel-frog-enemy-pack/snivel@1.0', rights: rights('none') },
+    ]);
+    const { app } = await makeApp(deps);
+    const list = () =>
+      app.request(`/api/v1/games/${game.id}`, {
+        method: 'PATCH',
+        headers: { ...asUser(creator.userId), 'content-type': 'application/json' },
+        body: JSON.stringify({ visibility: 'listed' }),
+      });
+    const refused = await list();
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({
+      error: 'private_assets_locked',
+      details: { assets: ['t1:pixel-frog-enemy-pack/snivel@1.0'] },
+    });
+    expect(deps.db.select().from(schema.games).where(eq(schema.games.id, game.id)).get()?.visibility).toBe('private');
+
+    /* Releasing a coming-soon game lists it too, so the same refusal applies. */
+    deps.db.update(schema.games).set({ releaseState: 'coming_soon' }).where(eq(schema.games.id, game.id)).run();
+    const release = await app.request(`/api/v1/games/${game.id}`, {
+      method: 'PATCH',
+      headers: { ...asUser(creator.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ releaseState: 'released' }),
+    });
+    expect(release.status).toBe(409);
+
+    writeLock([{ id: 't1:kenney-casino-audio/audio/card-shove-1@1.1', rights: rights('free') }]);
+    /* Host media ships with the game from its own manifest, so it blocks listing too (#2193). */
+    const hostMedia = join(checkout, game.githubPath!, 'host-media');
+    mkdirSync(hostMedia);
+    writeFileSync(
+      join(hostMedia, 'assets.lock.json'),
+      JSON.stringify({ assets: [{ id: 't1:pixel-frog-enemy-pack/snivel@1.0', rights: rights('none', 'public') }] }),
+    );
+    expect((await list()).status).toBe(409);
+    rmSync(hostMedia, { recursive: true });
+    expect((await list()).status).toBe(200);
   });
 });

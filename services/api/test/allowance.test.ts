@@ -30,7 +30,7 @@ function seed(dailyMicroUsd = 5_000_000) {
       createdAt: NOW.toISOString(),
     })
     .run();
-  deps.db.insert(schema.allowances).values({ familyId: 'f_1', userId: 'u_1', dailyMicroUsd }).run();
+  deps.db.insert(schema.allowances).values({ userId: 'u_1', dailyMicroUsd }).run();
   deps.db
     .insert(schema.jobs)
     .values({
@@ -64,7 +64,6 @@ describe('allowance arithmetic', () => {
       .insert(schema.budgetLedger)
       .values({
         id: 'l_yesterday',
-        familyId: 'f_1',
         userId: 'u_1',
         jobId: 'j_1',
         kind: 'reservation',
@@ -74,7 +73,7 @@ describe('allowance arithmetic', () => {
       })
       .run();
 
-    expect(allowanceRemaining({ db: deps.db, familyId: 'f_1', userId: 'u_1', now: NOW, defaults })).toMatchObject({
+    expect(allowanceRemaining({ db: deps.db, userId: 'u_1', now: NOW, defaults })).toMatchObject({
       dailyMicroUsd: 5_000_000,
       remainingMicroUsd: 2_000_000,
     });
@@ -85,7 +84,7 @@ describe('allowance arithmetic', () => {
     reserve({ db: deps.db, jobId: 'j_1', at: NOW, zone: defaults.resetZone });
     recordUsage({ db: deps.db, jobId: 'j_1', microUsd: 3_500_000, runId: 'run-1', at: NOW, zone: defaults.resetZone });
 
-    expect(allowanceRemaining({ db: deps.db, familyId: 'f_1', userId: 'u_1', now: NOW, defaults })).toMatchObject({
+    expect(allowanceRemaining({ db: deps.db, userId: 'u_1', now: NOW, defaults })).toMatchObject({
       remainingMicroUsd: 1_500_000,
     });
   });

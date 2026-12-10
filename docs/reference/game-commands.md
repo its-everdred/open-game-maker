@@ -41,6 +41,8 @@ ticket supplies the missing media. The creator review feed (`GET /api/v1/me/comm
 `missing_media_commands` descriptors for those hidden reviews; the web review screen uses them to request repair from the
 owning ticket. The game inbox response also includes these descriptors for the game owner. Product questions marked
 text-only remain eligible for their separate question queue.
+`gm decisions raise` requires at least eight media-backed options for a new inventory choice; prepare about ten.
+Previously submitted decisions can still be synchronized without being asked again.
 
 ### Player-facing only
 
@@ -67,6 +69,10 @@ review-deck decision (`gm decide`) and carries the thing itself on every option.
 (`game_id`, `game_title`, `count`), and the menu shows that game as one entry offering a quick voice chat. It is never
 pushed or opened on its own.
 
+For a look or sound pick, `gm decide` and `gm command request` require at least eight options; aim for ten.
+Use `--choice-kind gameplay` for gameplay-feel choices, or `--choice-kind confirmation` for two responses to the
+same preview. Playable choices also carry a PNG preview (`--preview`) or a chat attachment (`--media`).
+
 Opening the entry starts two-way voice on the `questions` target (`{ kind: "questions", game_id, creator_id }`). The
 agent is briefed with the queued questions, oldest first, and the game's decision record, and asks them one at a time.
 A clear spoken answer is saved to its Command at once, through the job's command when a build owns it and as the
@@ -84,7 +90,9 @@ means another writer answered first and the returned status is the winner's.
 
 The Builds badge opens the Builds popover. Its need-review button filters the list to the creator's game Commands, core Commands, and unanswered review rounds; select an item to open its review. Swipe a round right to approve or left to add a change note; the thumbs and undo buttons
 provide the same controls. Swipe between Command options or use the letter buttons, then pick an option and optionally
-add a note before sending it.
+add a typed or dictated note before sending it. After a verdict is saved, the inbox opens the ticket conversation,
+where the creator can see the answer, worker progress and replies. A command verdict is retried if its delivery to
+the worker is interrupted; a ticket waiting for review or checks is reworked with the verdict as its reason.
 Core Commands are labeled Core and are visible only to the instance owner. The API connects to the local core daemon
 using `AIUR_API_URL` and `AIUR_API_TOKEN` from its environment. `OGM_INSTANCE_OWNER_ID` authorizes the owner and
 `OGM_CORE_BUMP_CORE_REPO` identifies the core tracker. The core source or its target list is unavailable when its required
@@ -95,6 +103,8 @@ PC core daemon Commands can also be included by setting `OGM_CORE_PC_AIUR_URL` a
 they default to the existing core daemon.
 A Command card sends a pick or change note through `POST /api/v1/games/:gameId/commands/:decisionId/answer`
 with the displayed version. Aiur records the creator's answer and the review ledger records its notes.
+Core ticket conversations use `GET` and `POST /api/v1/core/tickets/:ticket/conversation` and accept the same optional
+daemon selector as core Commands. They are limited to the instance owner and tickets belonging to that core tracker.
 
 When a review lacks media, the inbox does not offer a verdict. It requests media from the owning ticket with an
 idempotent message and shows whether that request was confirmed. A human-review ticket without a matching Command or
@@ -108,7 +118,7 @@ preview before asking the agent.
 ## Track review rounds
 
 The Review view shows open art and sound rounds posted with `gm review post`, using their stored stills, capture clips, or mock audio. Gameplay mocks may use a still or clip; later gameplay rounds use a playable preview. A host publish also posts one prototype round for the published build when its merged PRs include creator-visible work; the card links to that exact build and shows the merged works, known limitations, decision ids and capture status. Every 10 minutes, the deployed QA review hook checks that a published build has a recorded round and raises an operator attention when it does not.
-Mock audio must be uploaded as a local file through the ticket-scoped preview relay.
+Mock audio must be uploaded as a local file through the ticket-scoped preview relay. `gm review post` uses ffmpeg to verify that it decodes before upload.
 The game owner can answer Looks right or Needs work with a note; the answer is recorded against that round. Gameplay
 rounds appear as playable previews and include their design question. Needs work includes an unchecked Re-review option: check it to request another round; otherwise the worker applies clear notes without another review and asks again when the notes are ambiguous.
 When a round names a concept target, the Review view places it beside the work or playable preview.
@@ -145,7 +155,7 @@ it affects and what it superseded. An answer on an edit's feature ticket is not 
   re-plan the Build Order.
 - **Late change.** A later answer to the same Command is a new decision whose `supersedes` names the earlier one. Aiur
   keeps the answer the Command was first given; the decision history carries the later choice, and the Executor is
-  messaged with the decision id and affected tickets so it can re-plan with `gm-new-game-plan`. The answer route returns
+  messaged with the decision id and affected tickets so it can re-plan with `gm-new-game`. The answer route returns
   `200` with `status: "superseded"` and the earlier decision's id in `supersedes`.
 - A repeat of the same answer for the same Command records nothing and answers `200` with the answer already standing.
 

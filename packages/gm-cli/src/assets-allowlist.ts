@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   closeSync,
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -12,7 +13,14 @@ import {
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
-import { AssetAllowlist, serializeAssetAllowlist, type AssetAllowlist as List } from '@ogm/contracts';
+import {
+  AssetAllowlist,
+  AssetPackRules,
+  serializeAssetAllowlist,
+  serializeAssetPackRules,
+  type AssetAllowlist as List,
+  type AssetPackRules as Rules,
+} from '@ogm/contracts';
 
 import { CommandError, UsageError } from './command.js';
 import { gameDir, workspaceRoot } from './outbox.js';
@@ -39,6 +47,10 @@ export function allowlistPath(cwd: string): string {
 }
 
 export function readAllowlist(file: string): List {
+  if (existsSync(`${file}.transaction`))
+    throw new CommandError(
+      'incomplete asset selection update; retry gm assets allow to recover; if a stale lock remains, remove it only after confirming no gm assets allow is running',
+    );
   let text: string;
   try {
     text = readFileSync(file, 'utf8');
@@ -64,6 +76,91 @@ export function writeAllowlist(file: string, list: List): void {
   }
 }
 
+function rulesPath(file: string): string {
+  const path = join(dirname(file), 'assets.pack-rules.json');
+  try {
+    if (lstatSync(path).isSymbolicLink()) throw new CommandError(`asset pack rules path is a symbolic link: ${path}`);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  return path;
+}
+
+export function readPackRules(file: string): Rules {
+  if (existsSync(`${file}.transaction`))
+    throw new CommandError(
+      'incomplete asset selection update; retry gm assets allow to recover; if a stale lock remains, remove it only after confirming no gm assets allow is running',
+    );
+  const path = rulesPath(file);
+  try {
+    return AssetPackRules.parse(JSON.parse(readFileSync(path, 'utf8')));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { version: 1, packs: [], excluded: [] };
+    throw new CommandError(`invalid asset pack rules: ${path}`);
+  }
+}
+
+export function writePackRules(file: string, rules: Rules): void {
+  const path = rulesPath(file);
+  mkdirSync(dirname(path), { recursive: true });
+  const temporary = join(dirname(path), `.assets.pack-rules.${randomUUID()}.tmp`);
+  try {
+    writeFileSync(temporary, serializeAssetPackRules(rules), { flag: 'wx' });
+    renameSync(temporary, path);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
+/** A journal makes interrupted two-file changes fail closed and replay on the next write. */
+export function writeSelection(file: string, list: List, rules: Rules): void {
+  const transaction = `${file}.transaction`;
+  const temporary = `${transaction}.${randomUUID()}.tmp`;
+  const revisedRules = AssetPackRules.parse({ ...rules, revision: randomUUID() });
+  try {
+    writeFileSync(temporary, JSON.stringify({ list: AssetAllowlist.parse(list), rules: revisedRules }), {
+      flag: 'wx',
+    });
+    linkSync(temporary, transaction);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+  writePackRules(file, revisedRules);
+  writeAllowlist(file, list);
+  rmSync(transaction);
+}
+
+/** A stable sidecar revision makes a two-file snapshot possible without writing to the checkout. */
+export function readSelection(
+  file: string,
+  sources = { list: readAllowlist, rules: readPackRules },
+): { list: List; rules: Rules } {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const before = sources.rules(file);
+    const list = sources.list(file);
+    const after = sources.rules(file);
+    if (JSON.stringify(before) === JSON.stringify(after)) return { list, rules: after };
+  }
+  throw new CommandError('asset selection changed while reading; retry the command');
+}
+
+function recoverSelection(file: string): void {
+  const transaction = `${file}.transaction`;
+  if (!existsSync(transaction)) return;
+  if (lstatSync(transaction).isSymbolicLink())
+    throw new CommandError(`asset selection transaction is a symbolic link: ${transaction}`);
+  let saved: { list: List; rules: Rules };
+  try {
+    const raw = JSON.parse(readFileSync(transaction, 'utf8')) as { list: unknown; rules: unknown };
+    saved = { list: AssetAllowlist.parse(raw.list), rules: AssetPackRules.parse(raw.rules) };
+  } catch {
+    throw new CommandError(`invalid asset selection transaction: ${transaction}`);
+  }
+  writePackRules(file, saved.rules);
+  writeAllowlist(file, saved.list);
+  rmSync(transaction);
+}
+
 /** Refuse concurrent writers rather than silently losing a selection. */
 export function withAllowlistLock<T>(file: string, work: () => T): T {
   mkdirSync(dirname(file), { recursive: true });
@@ -79,6 +176,7 @@ export function withAllowlistLock<T>(file: string, work: () => T): T {
   }
   try {
     closeSync(handle);
+    recoverSelection(file);
     return work();
   } finally {
     rmSync(lock, { force: true });

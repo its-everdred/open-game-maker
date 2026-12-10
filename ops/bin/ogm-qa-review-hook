@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# OGM QA review hook: after a deploy, run the prod review E2E (`gm qa review-e2e`) when the deploy touched the review
+# OGM QA review hook: after a deploy, check creator ticket and review reads (`gm qa review-e2e --creator-only`) when it touched the review
 # screens or the review API, and the prod voice E2E (`gm qa voice-e2e`, #879) when it touched a voice path, and wake the
 # Executor when a run fails. New Game runs for template, games API or commit-service changes and on the daily timer.
 # Deploys that touch a player's boot path (the shell, the bridge, the SDK, the games host, publishing) also play every
 # published game in the production shell (ops/bin/ogm-qa-game-play, #1272); a game publish plays that game.
-# Deploys that touch the ticket chat run its round trip as the QA creator (`gm qa ticket-chat`, #1417).
+# Ticket-chat changes check creator message delivery (`gm qa ticket-chat --creator-only`, #1417).
+# Owner verdicts are unchecked here; the full owner checks remain separate.
 # Every run also checks that paid APIs stay refused to games while the admin setting is off (ops/bin/ogm-qa-paid-apis).
 # The host's auto-update calls it right after a successful deploy with the commits it
 # deployed from and to.
@@ -20,9 +21,9 @@
 #
 # Review paths: apps/web/src/**review**, the deck's apps/web/src/features/{worker-builds,commands-inbox}/ and
 # app/StudioMenu*, and services/api/src/{review-rounds,commands,previews,qa,worker-progress,blobs,blob-proxy}/. Voice
-# paths: the list in ops/voice-paths, the same one CI's voice host job reads. Before the runs it mints a fresh QA session
+# paths: the list in ops/voice-paths, the same one CI's voice host job reads. Before the runs it signs in the QA creator
 # (ops/bin/ogm-qa-session). Stills land in <repo>/assets-local/review/app/{qa-e2e,voice-e2e}/<want>/ and each run's log
-# in ~/.local/state/ogm/qa/{review-e2e,voice-e2e}/<want>.log. Prints each E2E's last line, `exit=<n> qa-review-e2e` and
+# in ~/.local/state/ogm/qa/{review-e2e,voice-e2e}/<want>.log. Prints each E2E's last line, `exit=<n> qa-review-creator-e2e` and
 # `exit=<n> qa-voice-e2e`.
 #
 # exit 0 passed or nothing to check; 1 an E2E or the session failed; 64 bad usage.
@@ -44,10 +45,12 @@ game_publish=()
 publish_sweep=0
 api_url=
 attention_message=
+skip_review_check=0
 worst=0
 while (($#)); do
   case $1 in
     --daily) daily=1; shift ;;
+    --skip-review-check) skip_review_check=1; shift ;;
     --game-publish)
       [[ $# -ge 3 ]] || usage
       game_publish=("$2" "$3")
@@ -101,6 +104,16 @@ elif [[ -f $attention_config ]]; then
   IFS= read -r attention < "$attention_config" || :
 fi
 
+# Exit 75 from the play check is the host (the API restarting or overloaded), never the game: wait, then play again.
+# Every host problem in a play log was a play the host could not run; ogm-qa-game-play raised their lines (#2150).
+only_inconclusive() {
+  grep -q ': inconclusive-host' "$1" && ! grep 'not a game failure' "$1" | grep -vq ': inconclusive-host'
+}
+
+host_retry_wait() {
+  sleep "${OGM_QA_HOST_RETRY_SEC:-300}"
+}
+
 game_health() {
   local log="$qa_root/game-health.log" rc
   local check=("${OGM_QA_GAME_HEALTH:-$repo/ops/bin/ogm-qa-game-health}" --repo "$repo")
@@ -109,10 +122,10 @@ game_health() {
   mkdir -p "$qa_root"
   timeout --kill-after=30 "${OGM_QA_HEALTH_TIMEOUT_SEC:-0}" "${check[@]}" > "$log" 2>&1
   rc=$?
-  if ((rc != 0)); then
+  if ((rc != 0 && rc != 3)); then
     worst=1
-    # The runner writes per-game P0s; this covers crashes and timeouts as well.
-    [[ -n $attention ]] && printf '%s P0 game health run failed (exit %s): %s\n' "$(date -u +%FT%TZ)" "$rc" "$log" >> "$attention"
+    # The runner writes per-game P0s. Crashes and capacity timeouts are incomplete checks.
+    [[ -n $attention ]] && printf '%s Game health run incomplete or failed (exit %s): %s\n' "$(date -u +%FT%TZ)" "$rc" "$log" >> "$attention"
   fi
 }
 
@@ -143,14 +156,24 @@ if ((${#game_publish[@]})); then
   mkdir -p "$log_dir"
   log=$log_dir/$build_id.log
   : > "$log"
-  check=(qa publish-review-check "$slug" "$build_id")
-  [[ -z $api_url ]] || check+=(--api "$api_url")
-  (cd "$repo" && timeout --kill-after=30 "${OGM_QA_TIMEOUT_SEC:-3600}" $gm "${check[@]}") > "$log" 2>&1
-  rc=$?
-  if ((rc != 0)); then
-    worst=1
-    message=${attention_message:-prototype review missing for published game $slug build $build_id}
-    [[ -n $attention ]] && printf '%s %s (exit %s): %s\n' "$(date -u +%FT%TZ)" "$message" "$rc" "$log" >> "$attention"
+  if ((skip_review_check == 0)); then
+    check=(qa publish-review-check "$slug" "$build_id")
+    [[ -z $api_url ]] || check+=(--api "$api_url")
+    (cd "$repo" && timeout --kill-after=30 "${OGM_QA_TIMEOUT_SEC:-3600}" $gm "${check[@]}") > "$log" 2>&1
+    rc=$?
+    if ((rc != 0)); then
+      worst=1
+      message=${attention_message:-prototype review missing for published game $slug build $build_id}
+      [[ -n $attention ]] && printf '%s %s (exit %s): %s\n' "$(date -u +%FT%TZ)" "$message" "$rc" "$log" >> "$attention"
+    elif [[ -n $attention_message ]]; then
+      if [[ -n $attention ]]; then
+        printf '%s %s\n' "$(date -u +%FT%TZ)" "$attention_message" >> "$attention"
+      else
+        printf 'attention: %s\n' "$attention_message" >&2
+      fi
+    fi
+    tail -n 1 "$log" || true
+    printf 'exit=%s qa-publish-review-check\n' "$rc"
   elif [[ -n $attention_message ]]; then
     if [[ -n $attention ]]; then
       printf '%s %s\n' "$(date -u +%FT%TZ)" "$attention_message" >> "$attention"
@@ -158,8 +181,6 @@ if ((${#game_publish[@]})); then
       printf 'attention: %s\n' "$attention_message" >&2
     fi
   fi
-  tail -n 1 "$log" || true
-  printf 'exit=%s qa-publish-review-check\n' "$rc"
   # Every published game must still serve its entry script (#1197: a build rewrite 404ed every game for a day).
   boot_log=$log_dir/$build_id.boot.log
   timeout --kill-after=30 600 ${OGM_QA_GAME_BOOT:-$repo/ops/bin/ogm-qa-game-boot} > "$boot_log" 2>&1
@@ -176,12 +197,22 @@ if ((${#game_publish[@]})); then
   [[ -z $attention ]] || play+=(--attention "$attention")
   "${play[@]}" > "$play_log" 2>&1
   play_rc=$?
+  if ((play_rc == 75)); then
+    host_retry_wait
+    "${play[@]}" >> "$play_log" 2>&1
+    play_rc=$?
+  fi
   ((play_rc == 0)) || worst=1
-  # Exit 1 is a game that failed and wrote its own line; anything else (bad usage, a crash) wrote none.
-  if ((play_rc != 0 && play_rc != 1)) && [[ -n $attention ]]; then
+  # Exit 1 is a game that failed and wrote its own line; 75 a host problem that outlasted the later play (incomplete,
+  # never a game failure, but no pass either); anything else (bad usage, a crash) wrote none.
+  # A build the host could not run is counted by ogm-qa-game-play, which raises its one line per build (#2150).
+  if ((play_rc == 75)) && [[ -n $attention ]]; then
+    only_inconclusive "$play_log" ||
+      printf '%s qa-game-play incomplete after publishing %s: check/host problem, not a game failure (exit 75): %s\n' "$(date -u +%FT%TZ)" "$slug" "$play_log" >> "$attention"
+  elif ((play_rc != 0 && play_rc != 1)) && [[ -n $attention ]]; then
     printf '%s qa-game-play failed after publishing %s (exit %s): %s\n' "$(date -u +%FT%TZ)" "$slug" "$play_rc" "$play_log" >> "$attention"
   fi
-  printf 'exit=%s qa-game-play\n' "$play_rc"
+  printf 'exit=%s qa-game-play\n' "$play_rc" | tee -a "$play_log"
   exit "$worst"
 fi
 
@@ -201,7 +232,8 @@ ticket_chat='^apps/web/src/features/(worker-builds/|build-chat/(AiurComposer|att
 ticket_chat+='|^services/api/src/(worker-progress|qa|build-chat|commands)/|^packages/aiur-client/'
 grep -qE "$ticket_chat" <<< "$changed" && runs+=(ticket-chat)
 mapfile -t voice_paths < "$(dirname -- "${BASH_SOURCE[0]}")/../voice-paths"
-git -C "$repo" diff --quiet "$have" "$want" -- "${voice_paths[@]}" 2> /dev/null || runs+=(voice)
+# WebKit too: the Chromium run passed while two-way voice failed on Kevin's iPhone (core #2284).
+git -C "$repo" diff --quiet "$have" "$want" -- "${voice_paths[@]}" 2> /dev/null || runs+=(voice voice-webkit)
 new_game='^(templates/game-[^/]+/|packages/game-repo-template/|services/api/src/games/|services/commit/)'
 if ((daily)) || grep -qE "$new_game" <<< "$changed"; then runs+=(new-game); fi
 games_cache='^(services/games-host/|services/api/src/(games|builds)/|apps/web/src/routes/games/)'
@@ -212,7 +244,9 @@ game_play+='|packages/(contracts|host|iframe-bridge|sdk)/|services/games-host/|s
 grep -qE "$game_play" <<< "$changed" && runs+=(game-play)
 grep -qE '^(services/api/src/executor-thread/notify\.ts|services/api/src/main\.ts|ops/bin/ogm-qa-executor-notify(\.ts)?)$' <<< "$changed" && runs+=(executor-notify)
 # Free and fast, and the gate can regress from any path: it runs on every deploy (#1221).
-runs+=(paid-apis)
+runs+=(phone-performance paid-apis)
+catalogue_changed=false
+grep -qE '^(apps/web/src/(routes/catalogue|components/glass/catalogue)|packages/asset-cards/src/|services/api/src/catalog/|packages/gm-cli/src/(qa-catalogue-check|commands/qa/catalogue-check)|ops/bin/ogm-qa-catalogue-)' <<< "$changed" && catalogue_changed=true
 
 sha=$(git -C "$repo" rev-parse --short=12 "$want")
 gm=${OGM_QA_GM:-node $repo/packages/gm-cli/dist/index.js}
@@ -227,9 +261,12 @@ for kind in "${runs[@]}"; do
   [[ $kind == game-play ]] && name=qa-game-play
   [[ $kind == paid-apis ]] && name=qa-paid-apis
   [[ $kind == executor-notify ]] && name=qa-executor-notify
-  [[ $kind == ticket-chat ]] && name=qa-ticket-chat
+  [[ $kind == review ]] && name=qa-review-creator-e2e
+  [[ $kind == ticket-chat ]] && name=qa-ticket-chat-creator
+  [[ $kind == phone-performance ]] && name=qa-phone-performance
   stills=qa-e2e
   [[ $kind == voice ]] && stills=voice-e2e
+  [[ $kind == voice-webkit ]] && stills=voice-e2e-webkit
   [[ $kind == new-game ]] && stills=new-game-e2e
   logs=$qa_root/$kind-e2e
   [[ $kind == games-cache ]] && logs=$qa_root/games-cache
@@ -249,6 +286,8 @@ for kind in "${runs[@]}"; do
   if ((rc == 0)); then
     if [[ $kind == executor-notify ]]; then
       timeout --kill-after=30 "$limit" ${OGM_QA_EXECUTOR_NOTIFY:-$repo/ops/bin/ogm-qa-executor-notify} >> "$log" 2>&1
+    elif [[ $kind == phone-performance ]]; then
+      timeout --kill-after=30 "$limit" "${OGM_QA_PHONE_PERFORMANCE:-$repo/ops/bin/ogm-qa-phone-performance}" >> "$log" 2>&1
     elif [[ $kind == paid-apis ]]; then
       timeout --kill-after=30 "$limit" ${OGM_QA_PAID_APIS:-$repo/ops/bin/ogm-qa-paid-apis} >> "$log" 2>&1
     elif [[ $kind == game-play ]]; then
@@ -258,21 +297,44 @@ for kind in "${runs[@]}"; do
     elif [[ $kind == game-boot ]]; then
       timeout --kill-after=30 "$limit" ${OGM_QA_GAME_BOOT:-$repo/ops/bin/ogm-qa-game-boot} >> "$log" 2>&1
     elif [[ $kind == ticket-chat ]]; then
-      (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa ticket-chat) >> "$log" 2>&1
+      (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa ticket-chat --creator-only) >> "$log" 2>&1
+    elif [[ $kind == review ]]; then
+      (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa review-e2e --creator-only --sha "$sha" --out "$repo/assets-local/review/app/$stills/$sha") >> "$log" 2>&1
+    elif [[ $kind == voice-webkit ]]; then
+      (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa voice-e2e --browser webkit --sha "$sha" --out "$repo/assets-local/review/app/$stills/$sha") >> "$log" 2>&1
     elif [[ $kind == games-cache ]]; then
       (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa games-cache --game blobs --json) >> "$log" 2>&1
     else
       (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa "$kind-e2e" --sha "$sha" --out "$repo/assets-local/review/app/$stills/$sha") >> "$log" 2>&1
     fi
     rc=$?
+    if [[ $kind == game-play ]] && ((rc == 75 && session_rc == 0)); then
+      host_retry_wait
+      timeout --kill-after=30 "$limit" "${play[@]}" >> "$log" 2>&1
+      rc=$?
+    fi
   fi
-  if ((rc != 0)); then
+  if [[ $kind == game-play ]] && ((rc == 75 && session_rc == 0)); then
+    worst=1
+    [[ -n $attention ]] && ! only_inconclusive "$log" && printf '%s qa-game-play incomplete on %s: check/host problem, not a game failure (exit 75): %s\n' "$(date -u +%FT%TZ)" "$sha" "$log" >> "$attention"
+  elif ((rc != 0)); then
     worst=1
     # A game that failed to play wrote its own line, with its trace and stills (exit 1); anything else did not.
     [[ -n $attention ]] && ! [[ $kind == game-play && $rc == 1 && $session_rc == 0 ]] && printf '%s %s failed on %s (exit %s): %s\n' "$(date -u +%FT%TZ)" "$name" "$sha" "$rc" "$log" >> "$attention"
   fi
-  grep -E "^exit=[0-9]+ $name\$" "$log" | tail -n 1 || printf 'exit=%s %s\n' "$rc" "$name"
+  if [[ $kind != phone-performance || $rc != 0 ]]; then
+    grep -E "^exit=[0-9]+ $name\$" "$log" | tail -n 1 || printf 'exit=%s %s\n' "$rc" "$name"
+  fi
   # Without a session every run would fail the same way: wake the Executor once.
   ((session_rc == 0)) || break
 done
+if [[ $catalogue_changed == true ]]; then
+  from_sha=$(git -C "$repo" rev-parse "$have")
+  if OGM_QA_ATTENTION="$attention" "${OGM_QA_CATALOGUE_QUEUE:-$repo/ops/bin/ogm-qa-catalogue-queue}" --repo "$repo" --sha "$sha" --event "api-$from_sha-$sha"; then
+    printf 'exit=0 qa-catalogue-queued\n'
+  else
+    printf 'exit=1 qa-catalogue-queued\n'
+    worst=1
+  fi
+fi
 exit "$worst"

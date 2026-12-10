@@ -7,6 +7,11 @@ import type { GameCommand, ReviewDraftsPage } from '@ogm/contracts';
 import { hydrateDrafts, resetReviewDrafts, useIsSent } from './drafts';
 import { ReviewDeck } from './ReviewDeck';
 
+vi.mock('./review-play-gate', () => ({
+  useReviewPlayGate: () => ({ checked: true }),
+  CheckedPlayLink: ({ url }: { url: string }) => <a href={url}>Play</a>,
+}));
+
 const calls: Array<{ url: string; method: string; body: unknown }> = [];
 let answerStatus = 200;
 let serverDrafts: ReviewDraftsPage['drafts'] = [];
@@ -117,14 +122,22 @@ function vote(name: 'Like' | 'Dislike') {
 }
 
 describe('ReviewDeck', () => {
-  it('badges a generated asset card', () => {
+  it('offers the published build to play', () => {
+    renderDeck(deckCommand({ play_url: 'https://example.test/play/demo?scenario=test' }));
+    expect(screen.getByRole('link', { name: 'Play' })).toHaveAttribute(
+      'href',
+      'https://example.test/play/demo?scenario=test',
+    );
+  });
+
+  it('shows a generated asset card without a marker', () => {
     const command = characterCommand();
     command.options[0] = { ...command.options[0]!, aiGenerated: true };
 
     renderDeck(command);
 
-    expect(screen.getByLabelText('AI-generated')).toHaveTextContent('AI');
-    expect(screen.getByAltText('pip voice, AI-generated')).toBeVisible();
+    expect(screen.queryByLabelText('AI-generated')).not.toBeInTheDocument();
+    expect(screen.getByAltText('pip voice')).toBeVisible();
   });
 
   it('shows one card at a time and moves on when the creator likes it', () => {
