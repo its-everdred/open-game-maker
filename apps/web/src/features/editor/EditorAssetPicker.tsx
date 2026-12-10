@@ -34,7 +34,8 @@ export function EditorAssetPicker({
     /* A rigged model's own clips play on its rig, so a slot with that rig offers them too. */
     const ownClips =
       widget.assetKind === 'animation' && !!widget.rigId && asset.kind === 'model' && asset.rigId === widget.rigId;
-    if (!ownClips && (asset.kind !== widget.assetKind || (widget.rigId && asset.targetRigId !== widget.rigId))) return [];
+    if (!ownClips && (asset.kind !== widget.assetKind || (widget.rigId && asset.targetRigId !== widget.rigId)))
+      return [];
     const source = catalogueMediaUrl(asset.previews.source ?? asset.previews.loop ?? asset.previews.clip);
     if (!source) return [];
     const base = {
