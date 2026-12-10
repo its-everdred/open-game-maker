@@ -57,7 +57,8 @@ there. A worker trips on:
 - **Finish:** alpha (binary or soft), shade plateaus, outline or darkened rim, hard-step share
   (`spritemetrics.crispness(sm.load(png))`). Finish **C4** is the default (`presets/finish-c.json`), tuned to the
   creator's crisp-finish preference (`preferences/pixel-finish.json`, #1338: "sharper edges and sharper shade/color
-  transitions. clear lines separating clothing from skin"); finish B is kept only to compare.
+  transitions. clear lines separating clothing from skin"); finish B is kept only to compare. A rebuild whose model colours are
+  wrong for the pack takes the pack's colours with `scripts/pack_colours.py` (bands stay hard).
 - **Shadows:** contact-shadow alpha, and whether the pack ships shadowless sheets with a separate shadow sheet.
 
 ## Characters with swappable gear: base bodies and gear layers
