@@ -17,6 +17,12 @@ const READY_MS = 20_000;
  * still differs from its dominant colour over at least 0.4% of the viewport (RestoreBound's phone title: 1.2%).
  */
 const CANVAS_MIN_SHARE = 0.2;
+/**
+ * The screenshot may wait this many ready waits for a frame (40 to 80 s): SwiftShader under load 50-90 presented a 3D
+ * frame every 10-14 s (Goblin Cellar), so Playwright's 30 s default failed games that were drawing. A hung page still
+ * fails at the cap.
+ */
+const SCREENSHOT_READY_FACTOR = 2;
 
 /**
  * The ready wait for this host: 20 s, stretched by the 1-minute load per core up to 2x. Software WebGL on a host
@@ -178,7 +184,12 @@ export async function runBoot(options: {
         }
         const dir = outDir;
         mkdirSync(dir, { recursive: true });
-        const png = await page.screenshot();
+        const screenshotMs = SCREENSHOT_READY_FACTOR * readyMs;
+        const png = await page.screenshot({ timeout: screenshotMs }).catch((error: unknown) => {
+          if (error instanceof Error && error.name === 'TimeoutError')
+            throw new Error(`no frame presented within ${Math.round(screenshotMs / 1000)} s (${error.message})`);
+          throw error;
+        });
         writeFileSync(join(dir, `${viewport}.png`), png);
         if (violations.length) throw new Error(violations[0]);
         if (readyError) {
