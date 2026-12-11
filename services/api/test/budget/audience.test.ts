@@ -111,6 +111,12 @@ describe('budget audience', () => {
       hardCapMicroUsd: 3_000_000,
       usageMicroUsd: 0,
     });
+    const listResponse = await get(app, ids.admin, `/jobs?gameId=${ids.game}`);
+    expect(listResponse.status).toBe(200);
+    const list = await listResponse.json();
+    expect(list.jobs).toEqual([
+      expect.objectContaining({ reservation: expect.objectContaining({ amountMicroUsd: 3_000_000 }) }),
+    ]);
     const refused = await post(app, ids.admin, '/jobs', overBudget);
     expect(refused.status).toBe(402);
     expect(await refused.json()).toMatchObject({
