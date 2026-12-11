@@ -64,19 +64,21 @@ catalog entry or substitute a synthetic game to make the proof pass.
 
 ## Update without losing local work
 
-7. Record B's post-chat commit, build and release as the first last-good baseline. Use the supported update flow to
-   stage a newer upstream revision and a newer released shim. For each attempt, record its last-good baseline,
-   old and requested pins, update commands or UI actions, and resulting commit and diff. If the flow updates them
-   separately, complete step 8 and record the outcome for each attempt before starting the next. If the first update
-   conflicts, test the other from a separate checkout of B's last-good commit. Do not silently edit adapter code or
-   force a conflict to make an update succeed.
+7. Record B's editable branch and post-chat commit, build and release as the first last-good baseline. Use the
+   supported update flow to stage a newer upstream revision and a newer released shim. For each attempt, record its
+   editable branch and head, last-good baseline, old and requested pins, update commands or UI actions, and resulting
+   commit and diff. If the flow updates them separately, complete step 8 and record the outcome for each attempt
+   before starting the next. If the first update conflicts, test the other from a separate checkout of B's last-good
+   commit. Do not silently edit adapter code or force a conflict to make an update succeed.
 8. For each clean update, verify the requested pins advanced and B's local change remains in the original source;
    build and play the candidate, reload its save where compatible, then publish and open it. Verify the release
    points to that candidate commit, record the evidence, verify A is unchanged, and use the new release as the next
-   attempt's last-good baseline. For each conflict,
-   capture the explicit conflict and affected paths, confirm B's local change remains in the last-good commit, and
+   attempt's last-good baseline. For each conflict, capture the explicit conflict and affected paths. Verify B's
+   editable branch still contains the local edit, record where any separate conflict candidate can be inspected, and
    reopen that attempt's recorded last-good release from Games. An unexplained failure, lost local work or unavailable
-   last-good release is not a pass. A single combined update may provide evidence for both pins; identify it as such.
+   last-good release is not a pass. A clean combined update may provide evidence for both pins. For a combined
+   conflict, require an observed outcome for each component: exercise any skipped component separately, or mark its
+   row blocked. Identify combined attempts in the evidence.
 
 If no newer upstream or shim release exists, record that limitation as **blocked**; do not claim the corresponding
 update passed. The clean-update and explicit-conflict outcomes are alternatives, but both upstream and shim update
