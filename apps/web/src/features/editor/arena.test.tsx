@@ -67,6 +67,7 @@ it('waits for a selected position to project before starting play', async () => 
   fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
   fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0 });
   expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Reset' })).toBeDisabled();
   await act(async () => resolve([1, 2, 3]));
   fireEvent.click(screen.getByRole('button', { name: 'Play' }));
   expect(send).toHaveBeenLastCalledWith({
