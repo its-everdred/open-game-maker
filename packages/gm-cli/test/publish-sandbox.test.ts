@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
 import { publishSandboxEnv, writePublishSandbox } from '../src/publish-sandbox.js';
-import { publishTempDir } from './publish-temp.js';
+import { tempDir } from './helpers.js';
 
 it('constructs a network-off profile input without host credentials in the game environment', () => {
-  const root = publishTempDir('publish-sandbox-');
+  const root = tempDir('publish-sandbox-');
   const profile = join(root, 'profile');
   mkdirSync(profile);
   writePublishSandbox(profile, '/sandbox/user', '/sandbox/user/publish', '/sandbox/user/publish/this-game');
@@ -25,7 +25,7 @@ it('constructs a network-off profile input without host credentials in the game 
 });
 
 it('runs an install in the real publish sandbox when sandboxing is available', ({ skip }) => {
-  const root = publishTempDir('publish-install-integration-');
+  const root = tempDir('publish-install-integration-');
   const workRoot = join(root, 'publish');
   const profile = join(workRoot, 'job', 'sandbox-profile');
   const checkout = join(workRoot, 'job', 'game');
@@ -59,7 +59,7 @@ it('runs an install in the real publish sandbox when sandboxing is available', (
 });
 
 it('hides the install profile through its denied publish parent without a nested mount', () => {
-  const root = publishTempDir('publish-install-sandbox-');
+  const root = tempDir('publish-install-sandbox-');
   const workRoot = join(root, 'publish');
   const profile = join(workRoot, 'job', 'sandbox-profile');
   const checkout = join(workRoot, 'job', 'game');
@@ -75,7 +75,7 @@ it('hides the install profile through its denied publish parent without a nested
 
 // #1548: pnpm 10 links every install into <store>/projects; a read-only store failed every publish with EROFS.
 it('lets a sandboxed install register its project in the pnpm store and nothing else in the store', ({ skip }) => {
-  const root = publishTempDir('publish-store-integration-');
+  const root = tempDir('publish-store-integration-');
   const workRoot = join(root, 'publish');
   const profile = join(workRoot, 'job', 'sandbox-profile');
   const checkout = join(workRoot, 'job', 'game');
@@ -106,7 +106,7 @@ it('lets a sandboxed install register its project in the pnpm store and nothing 
 it('installs a vendored tarball into a cold store in the install profile, and builds cannot write the store', ({
   skip,
 }) => {
-  const root = publishTempDir('publish-tarball-integration-');
+  const root = tempDir('publish-tarball-integration-');
   const workRoot = join(root, 'publish');
   const profile = join(workRoot, 'job', 'sandbox-profile');
   const checkout = join(workRoot, 'job', 'game');
@@ -157,7 +157,7 @@ it('installs a vendored tarball into a cold store in the install profile, and bu
 
 // Blobs' voice renderer test serves a fake route on 127.0.0.1; the network-off profile refused the listen (EPERM).
 it('lets the game tests serve on loopback while nothing outside the sandbox is reachable', ({ skip }) => {
-  const root = publishTempDir('publish-gametest-integration-');
+  const root = tempDir('publish-gametest-integration-');
   const workRoot = join(root, 'publish');
   const profile = join(workRoot, 'job', 'sandbox-profile');
   const checkout = join(workRoot, 'job', 'game');

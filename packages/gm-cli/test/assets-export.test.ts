@@ -25,7 +25,6 @@ import { ZipWriter } from '../src/assets-export/zip-write.js';
 import { writeLock } from '../src/lock.js';
 import { ORC, SHEET, SYNTY, preparedLibrary } from './assets-fixture.js';
 import { gm, library, tempDir } from './helpers.js';
-import { publishTempDir } from './publish-temp.js';
 
 const LOOP = 't1:kenney-music-loops/loops/infinite-descent@1.1';
 const LOOP_FILE = 'packs/kenney-music-loops/1.1/extracted/Loops/Infinite Descent.ogg';
@@ -751,7 +750,7 @@ describe('gm assets import refusals', () => {
 it('stages only the rights-checked files pinned by this game for publish', async () => {
   const { stagePublishAssets, legacyBlobGrants } = await import('../src/publish-assets.js');
   const world = await instance();
-  const staged = join(publishTempDir('publish-assets-'), 'library');
+  const staged = join(tempDir('publish-assets-'), 'library');
   const { readLock } = await import('../src/lock.js');
   const { loadIndex, cardById } = await import('@ogm/asset-cards');
   const { rightsForCard } = await import('@ogm/asset-cards/lock-entry');
@@ -843,7 +842,7 @@ it('caches locked cards only while retaining global duplicate collection freshne
   const world = await instance();
   for (const file of await cardFiles(world.assetsRoot)) utimesSync(file, new Date(0), new Date(0));
   const full = await loadIndex(world.assetsRoot);
-  const cache = publishTempDir('publish-index-cache-');
+  const cache = tempDir('publish-index-cache-');
   await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
   await vi.waitFor(() => expect(readdirSync(cache).filter((name) => name.endsWith('.json'))).toHaveLength(1), {
     timeout: 30_000,
@@ -906,7 +905,7 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     const world = await instance();
     for (const file of await cardFiles(world.assetsRoot)) utimesSync(file, new Date(0), new Date(0));
     await loadIndex(world.assetsRoot);
-    const cache = publishTempDir('publish-index-readonly-');
+    const cache = tempDir('publish-index-readonly-');
     await new Promise((resolve) => setTimeout(resolve, 10));
     await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
     await vi.waitFor(() => expect(readdirSync(cache).filter((name) => name.endsWith('.json'))).toHaveLength(1), {
@@ -937,13 +936,13 @@ it('does not reuse a cache when a nested cards directory contains a symlink', as
   const { loadPublishIndex } = await import('../src/publish-index-cache.js');
   const { rightsForCard } = await import('@ogm/asset-cards/lock-entry');
   const world = await instance();
-  const target = publishTempDir('publish-linked-cards-');
+  const target = tempDir('publish-linked-cards-');
   const nested = join(world.assetsRoot, 'packs/synty-polygon-goblin-war-camp/cards/nested');
   mkdirSync(nested, { recursive: true });
   symlinkSync(target, join(nested, 'linked'), 'dir');
   for (const file of await cardFiles(world.assetsRoot)) utimesSync(file, new Date(0), new Date(0));
   await loadIndex(world.assetsRoot);
-  const cache = publishTempDir('publish-index-link-');
+  const cache = tempDir('publish-index-link-');
   await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
   expect(readdirSync(cache)).toEqual([]);
   const collection = JSON.parse(
@@ -972,7 +971,7 @@ it('rejects cached inputs when a nested directory has a card filename', async ()
   mkdirSync(nested, { recursive: true });
   for (const file of await cardFiles(world.assetsRoot)) utimesSync(file, new Date(0), new Date(0));
   await loadIndex(world.assetsRoot);
-  const cache = publishTempDir('publish-index-directory-');
+  const cache = tempDir('publish-index-directory-');
   await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
   await vi.waitFor(() => expect(readdirSync(cache).filter((name) => name.endsWith('.json'))).toHaveLength(1), {
     timeout: 30_000,
@@ -992,7 +991,7 @@ it('stages the host loading art from loading-assets.json, which the game build c
   /* Blobs and Dusk Helm keep loading art out of the lock so their texture budgets skip it (2026-11-29 publish failure). */
   const loading = { ...entry('t3:game-a/loading/portrait', 'made-bytes'), path: 'source-assets/loading/portrait.png' };
   writeFileSync(join(world.gameA, 'loading-assets.json'), JSON.stringify({ assets: [{ phase: 'boot', ...loading }] }));
-  const stage = join(publishTempDir('publish-loading-'), 'library');
+  const stage = join(tempDir('publish-loading-'), 'library');
   await stagePublishAssets(
     world.gameA,
     stage,
@@ -1030,7 +1029,7 @@ it('stages host-media lock blobs with the same authorization and rights checks',
   mkdirSync(join(world.gameA, 'host-media'));
   const inventory = join(world.gameA, 'host-media/assets.lock.json');
   writeFileSync(inventory, JSON.stringify({ assets: [media] }));
-  const stage = join(publishTempDir('publish-media-'), 'library');
+  const stage = join(tempDir('publish-media-'), 'library');
   await expect(stagePublishAssets(world.gameA, stage, world.assetsRoot, world.blobRoot)).rejects.toThrow(
     'has no trusted per-game authorization',
   );
@@ -1065,8 +1064,8 @@ it('stages host-media lock blobs with the same authorization and rights checks',
 
 it('refuses a symlinked game lock before reading host files', async () => {
   const { stagePublishAssets } = await import('../src/publish-assets.js');
-  const gameDir = publishTempDir('publish-lock-');
-  const outside = join(publishTempDir('publish-lock-outside-'), 'assets.lock.json');
+  const gameDir = tempDir('publish-lock-');
+  const outside = join(tempDir('publish-lock-outside-'), 'assets.lock.json');
   writeFileSync(outside, '{}');
   symlinkSync(outside, join(gameDir, 'assets.lock.json'));
   await expect(stagePublishAssets(gameDir, join(gameDir, 'stage'), null, null)).rejects.toThrow(

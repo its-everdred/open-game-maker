@@ -1,36 +1,38 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { expect, it } from 'vitest';
+import { expect, inject, it } from 'vitest';
 
-import { publishTempDir } from './publish-temp.js';
+import { testTempDir } from '../../../scripts/test/temp-directories.js';
 
-let failedDir: string;
-let skippedDir: string;
+const prefixes = ['publish-', 'gm-cli-', 'gm-lib-', 'ogm-api-blobs-', 'ogm-api-games-', 'ogm-api-private-'];
+let failedDirs: string[] = [];
+let skippedDirs: string[] = [];
 let timedOutDir: string;
 
 it('creates a directory and intentionally fails', () => {
-  failedDir = publishTempDir('publish-failure-');
+  failedDirs = prefixes.map((prefix) => testTempDir(`${prefix}failure-`));
   throw new Error('intentional publish cleanup failure');
 });
 
 it('removes the failed test directory', () => {
-  expect(existsSync(failedDir)).toBe(false);
+  expect(failedDirs).toHaveLength(prefixes.length);
+  expect(failedDirs.every((dir) => !existsSync(dir))).toBe(true);
 });
 
 it('creates a directory and intentionally skips', ({ skip }) => {
-  skippedDir = publishTempDir('publish-skip-');
+  skippedDirs = prefixes.map((prefix) => testTempDir(`${prefix}skip-`));
   skip();
 });
 
 it('removes the skipped test directory', () => {
-  expect(existsSync(skippedDir)).toBe(false);
+  expect(skippedDirs).toHaveLength(prefixes.length);
+  expect(skippedDirs.every((dir) => !existsSync(dir))).toBe(true);
 });
 
 it('intentionally times out before a late write', async () => {
-  timedOutDir = publishTempDir('publish-timeout-');
-  const root = tmpdir();
+  timedOutDir = testTempDir('publish-timeout-');
+  const root = inject('testTempControlRoot');
   // Model a worker that takes time to stop after Vitest sends SIGTERM.
   process.on('SIGTERM', () => {});
   while (!existsSync(join(root, 'probe-teardown-started'))) {

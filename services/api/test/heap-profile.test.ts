@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
@@ -100,13 +100,18 @@ describe('offline heap replay safety', () => {
     const source = `globalThis.kept = []; function ${holder}() { for (let i = 0; i < 4000; i++) globalThis.kept.push(new Array(1000).fill(i)); } ${holder}(); setInterval(() => {}, 1000);`;
     writeFileSync(join(root, 'replay-config.json'), JSON.stringify({ output: root, sockets: {} }));
     const child = spawn(process.execPath, ['--import', preload, '-e', source], { cwd: root, stdio: 'ignore' });
+    let directoryFd: number | undefined;
     try {
+      if (process.platform === 'linux') directoryFd = openSync(root, 'r');
       const socket = join(root, 'snapshot.sock');
+      // Linux socket paths have a small fixed limit; the descriptor keeps this pathname short.
+      const connectPath =
+        directoryFd === undefined ? relative(process.cwd(), socket) : `/proc/self/fd/${directoryFd}/snapshot.sock`;
       for (let i = 0; i < 100 && !existsSync(socket); i++) await new Promise((done) => setTimeout(done, 100));
       const reply = await new Promise<string>((done, reject) => {
         let text = '';
         net
-          .createConnection({ path: relative(process.cwd(), socket) })
+          .createConnection({ path: connectPath })
           .on('data', (chunk) => (text += chunk))
           .once('error', reject)
           .once('close', () => done(text));
@@ -125,6 +130,7 @@ describe('offline heap replay safety', () => {
       expect(sites[0].stack.join('\n')).toContain(holder);
     } finally {
       child.kill();
+      if (directoryFd !== undefined) closeSync(directoryFd);
       rmSync(root, { recursive: true, force: true });
     }
   }, 30000);
