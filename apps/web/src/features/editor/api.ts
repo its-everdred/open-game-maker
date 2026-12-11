@@ -255,7 +255,11 @@ export async function postTransaction(
       error.status === 503 &&
       stringField(error.body, 'error', '') === 'slot_asset_unavailable'
     ) {
-      return { ok: false, kind: 'asset-unavailable', message: 'Could not save this asset. Please try again.' };
+      return {
+        ok: false,
+        kind: 'asset-unavailable',
+        message: 'Could not save this asset. Please try your changes again.',
+      };
     }
     if (error instanceof ApiError) {
       return { ok: false, kind: 'failure', status: error.status, message: error.message };

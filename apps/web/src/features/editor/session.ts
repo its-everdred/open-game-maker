@@ -69,6 +69,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
   let redoHistory: EditorIntent[] = [];
   let pending: EditorIntent | undefined;
   let writeQueue = Promise.resolve();
+  let queueGeneration = 0;
   const sleep =
     options.sleep ?? ((milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
   const store = createStore<EditorSessionState>((set, get) => ({
@@ -227,7 +228,9 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
   }
 
   function enqueue(work: () => Promise<void>): Promise<void> {
-    const next = writeQueue.then(work, work);
+    const generation = queueGeneration;
+    const run = () => (generation === queueGeneration ? work() : Promise.resolve());
+    const next = writeQueue.then(run, run);
     writeQueue = next.catch(() => undefined);
     return next;
   }
@@ -352,7 +355,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
             doc: snapshot.doc,
             headRev: snapshot.rev,
             buildId: snapshot.buildId,
-            saved: 'not-saved',
+            saved: options.ephemeral ? 'not-saved' : 'saved',
             canUndo: false,
             canRedo: false,
             error: result.message,
@@ -367,6 +370,8 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
             error: 'Could not save this asset. Reload and try again.',
           });
         }
+        // Later intents were created against the rejected optimistic design; they must be retried from the snapshot.
+        queueGeneration += 1;
         return;
       }
       if (result.kind === 'retryable' && transportRetries < (options.maxTransportRetries ?? 2)) {

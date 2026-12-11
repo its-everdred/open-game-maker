@@ -129,7 +129,7 @@ describe('editor API classifications', () => {
     await expect(postTransaction(gameId, 'main', body())).resolves.toEqual({
       ok: false,
       kind: 'asset-unavailable',
-      message: 'Could not save this asset. Please try again.',
+      message: 'Could not save this asset. Please try your changes again.',
     });
   });
 

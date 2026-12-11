@@ -142,7 +142,7 @@ describe('editor session', () => {
     );
     await store.getState().submit(choice);
     expect(getSnapshot).toHaveBeenCalledOnce();
-    expect(store.getState()).toMatchObject({ headRev: 5, saved: 'not-saved', error: message, doc: doc(2) });
+    expect(store.getState()).toMatchObject({ headRev: 5, saved: 'saved', error: message, doc: doc(2) });
     expect(applyDesign).toHaveBeenLastCalledWith(doc(2), [], 5);
   });
 
@@ -163,6 +163,29 @@ describe('editor session', () => {
     );
     await store.getState().submit(intent());
     expect(store.getState()).toMatchObject({ readOnly: true, headRev: 4, saved: 'not-saved' });
+  });
+
+  it('drops edits queued against a rejected asset selection', async () => {
+    const { store, postTransaction } = setup([]);
+    let finish!: (result: TransactionPostResult) => void;
+    postTransaction.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const choice = createIntent(
+      doc(),
+      [{ op: 'set', control: 'floor.music', targets: 'global', value: { id: 't1:music/track@1.0' } }],
+      'Change music',
+    );
+    const first = store.getState().submit(choice);
+    await vi.waitFor(() => expect(postTransaction).toHaveBeenCalledOnce());
+    const second = store.getState().submit(intent(store.getState().doc, 5));
+    finish({ ok: false, kind: 'asset-unavailable', message: 'Could not save this asset. Please try again.' });
+    await Promise.all([first, second]);
+    expect(postTransaction).toHaveBeenCalledOnce();
+    expect(store.getState()).toMatchObject({ saved: 'saved', doc: doc(), error: expect.stringContaining('Could not') });
   });
 
   it('appends an inverse transaction for undo and preserves redo', async () => {
