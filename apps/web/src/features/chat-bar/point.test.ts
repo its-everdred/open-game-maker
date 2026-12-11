@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { pointLabel, pointTarget } from './point';
+
+describe('pointing at an element', () => {
+  it('names the nearest library component rather than its child', () => {
+    const item = document.createElement('div');
+    item.className = 'ogm-glass-row ogm-glass-menu-item';
+    const child = document.createElement('span');
+    item.append(child);
+    expect(pointTarget(child)).toEqual({ element: item, component: 'GlassMenuItem' });
+  });
+
+  it('distinguishes a textarea and falls back to a tag and class', () => {
+    const textarea = document.createElement('textarea');
+    textarea.className = 'ogm-glass-input';
+    expect(pointTarget(textarea).component).toBe('GlassTextarea');
+    const div = document.createElement('div');
+    div.className = 'foo bar';
+    expect(pointTarget(div).component).toBe('div.foo');
+  });
+
+  it('removes brackets and line breaks from labels carried in the note', () => {
+    const element = document.createElement('div');
+    element.setAttribute('aria-label', '[New]\n game');
+    expect(pointLabel(element)).toBe('New game');
+  });
+});

@@ -64,6 +64,7 @@ const voiceTarget = {
   creator_id: 'creator',
   session_id: '29000000-0000-4000-8000-000000000001',
 };
+const executorTarget = { kind: 'executor' as const, game_id: 'core' as const, creator_id: 'creator' };
 
 it('keeps a short microphone tap recording when event delivery is delayed', async () => {
   fake.dictationEnd.mockClear();
@@ -622,10 +623,10 @@ function reports(fetch: ReturnType<typeof vi.fn>) {
     .map(([, init]) => JSON.parse((init as RequestInit).body as string));
 }
 
-it('shows a blocked microphone with the cause and reports it', async () => {
+it.each([voiceTarget, executorTarget])('shows a blocked microphone for $kind and reports it', async (target) => {
   const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
   vi.stubGlobal('fetch', fetch);
-  const { container, findByRole } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const { container, findByRole } = render(<AiurComposer jobId="draft" voiceTarget={target} postText={vi.fn()} />);
   const composer = container.querySelector('aiur-composer') as ComposerElement;
   await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
   const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('.mic')!;
@@ -636,18 +637,21 @@ it('shows a blocked microphone with the cause and reports it', async () => {
   expect((await findByRole('alert')).textContent).toMatch(/^Microphone blocked\..*\(dictation: mic_denied\)$/);
   await waitFor(() =>
     expect(reports(fetch)).toEqual([
-      { action: 'dictation', code: 'mic_denied', message: 'Microphone permission denied.', target_kind: 'edit' },
+      { action: 'dictation', code: 'mic_denied', message: 'Microphone permission denied.', target_kind: target.kind },
     ]),
   );
   vi.unstubAllGlobals();
 });
 
-it('names a voice start that has no token and reports it', async () => {
+it.each([
+  { target: voiceTarget, code: 'api_403' },
+  { target: executorTarget, code: 'api_503' },
+])('names an unavailable $target.kind voice token', async ({ target, code }) => {
   const { probeVoice } = await import('./voice');
-  vi.mocked(probeVoice).mockRejectedValueOnce('api_403');
+  vi.mocked(probeVoice).mockRejectedValueOnce(code);
   const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
   vi.stubGlobal('fetch', fetch);
-  const { container, findByRole } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const { container, findByRole } = render(<AiurComposer jobId="draft" voiceTarget={target} postText={vi.fn()} />);
   const composer = container.querySelector('aiur-composer') as ComposerElement;
   await waitFor(() => expect(composer.adapters.voice).toBeDefined());
   await waitFor(() =>
@@ -657,10 +661,10 @@ it('names a voice start that has no token and reports it', async () => {
   await waitFor(() => expect(fake.listeners.get('error')).toBeDefined());
   composer.shadowRoot!.querySelector<HTMLButtonElement>('.voice')!.click();
   fake.listeners.get('transcript')!({ kind: 'final', text: '' });
-  expect((await findByRole('alert')).textContent).toBe('Voice unavailable. (voice: api_403)');
+  expect((await findByRole('alert')).textContent).toBe(`Voice unavailable. (voice: ${code})`);
   await waitFor(() =>
     expect(reports(fetch)).toEqual([
-      { action: 'voice', code: 'api_403', message: 'Voice is unavailable', target_kind: 'edit' },
+      { action: 'voice', code, message: 'Voice is unavailable', target_kind: target.kind },
     ]),
   );
   vi.unstubAllGlobals();
@@ -679,6 +683,29 @@ it('says a message was not sent when admission fails', async () => {
   expect((await findByRole('alert')).textContent).toBe('Message not sent. (send: not_sent)');
   await waitFor(() =>
     expect(reports(fetch)).toEqual([{ action: 'send', code: 'not_sent', message: 'Message not sent' }]),
+  );
+  vi.unstubAllGlobals();
+});
+
+it('reports a failed Executor send with its cause', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetch);
+  const error = Object.assign(new Error('Core daemon unavailable'), { code: 'api_503' });
+  const { container, findByRole } = render(
+    <AiurComposer jobId="executor-thread" voiceTarget={executorTarget} postText={vi.fn().mockRejectedValue(error)} />,
+  );
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.onSend).toBeTypeOf('function'));
+  composer.value = 'Hello';
+  await composer.send();
+  expect((await findByRole('alert')).textContent).toBe('Message not sent. (send: api_503)');
+  await waitFor(() =>
+    expect(reports(fetch)).toContainEqual({
+      action: 'send',
+      code: 'api_503',
+      message: 'Core daemon unavailable',
+      target_kind: 'executor',
+    }),
   );
   vi.unstubAllGlobals();
 });

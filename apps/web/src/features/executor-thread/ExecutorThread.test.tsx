@@ -39,6 +39,7 @@ beforeEach(() => {
     after: 0,
     loaded: false,
     open: true,
+    pointed: undefined,
   });
   vi.stubGlobal(
     'fetch',
@@ -73,6 +74,45 @@ afterEach(() => {
 });
 
 describe('executor thread', () => {
+  it('sends the pointed element and its crop with the next message', async () => {
+    const crop = new Blob(['image'], { type: 'image/webp' });
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static createObjectURL() {
+          return 'blob:crop';
+        }
+        static revokeObjectURL() {}
+      },
+    );
+    useThreadStore.setState({
+      owner: OWNER,
+      pointed: {
+        component: 'GlassButton',
+        label: 'New game',
+        route: '/all',
+        viewport: '390x844@3x',
+        build: 'abc123',
+        crop,
+      },
+    });
+    render(<ExecutorThread creatorId={OWNER} title="Executor" context={{}} commands={[]} onOpenCommand={vi.fn()} />);
+    expect(screen.getByText('GlassButton')).toBeTruthy();
+    const composer = document.querySelector('aiur-composer') as ComposerElement;
+    await waitFor(() => expect(composer.onSend).toBeTypeOf('function'));
+    await composer.onSend!('Make this bigger', []);
+    const sent = calls.find((call) => call.url.endsWith('/messages') && call.method === 'POST');
+    expect(sent?.body).toMatchObject({
+      text: 'Make this bigger',
+      context: {
+        screen: '/all',
+        element: { component: 'GlassButton', label: 'New game', viewport: '390x844@3x', build: 'abc123' },
+      },
+      attachments: [{ upload_id: 'up_1', kind: 'screenshot', mime_type: 'image/webp' }],
+    });
+    expect(useThreadStore.getState().pointed).toBeUndefined();
+  });
+
   it('marks the first history load complete only after all pages arrive', async () => {
     pages = [
       { messages: Array.from({ length: 100 }, (_, index) => reply(index + 1, 'History')), next_after: 100, queued: [] },
@@ -129,8 +169,10 @@ describe('executor thread', () => {
     await waitFor(() => expect(composer.onSend).toBeTypeOf('function'));
     composer.value = 'Make Endless the big button';
     await composer.send();
-    await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
-    const sent = calls.find((call) => call.method === 'POST')!;
+    await waitFor(() =>
+      expect(calls.some((call) => call.method === 'POST' && call.url.endsWith('/thread/messages'))).toBe(true),
+    );
+    const sent = calls.find((call) => call.method === 'POST' && call.url.endsWith('/thread/messages'))!;
     expect(sent.url).toBe('/api/v1/me/executor/thread/messages');
     expect(sent.body).toMatchObject({
       text: 'Make Endless the big button',
@@ -145,7 +187,7 @@ describe('executor thread', () => {
     const original = fetchMock.getMockImplementation()!;
     let failed = false;
     fetchMock.mockImplementation(async (input, init) => {
-      if (!failed && init?.method === 'POST') {
+      if (!failed && init?.method === 'POST' && String(input).endsWith('/thread/messages')) {
         failed = true;
         calls.push({ url: String(input), method: 'POST', body: JSON.parse(String(init.body)) });
         return json({ error: 'core_daemon_unavailable' }, 502);

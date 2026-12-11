@@ -1,12 +1,13 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ChatAttachment, CreatorCommand } from '@ogm/contracts/browser';
 
-import { GlassDialog, GlassOrb, GlassPictureChoice } from '../../components/glass';
+import { GlassDialog, GlassOrb, GlassPane, GlassPictureChoice } from '../../components/glass';
 import { AiurComposer } from '../build-chat/AiurComposer';
 import { useExecutorReplyReader } from './useExecutorReplyReader';
 import {
   closeThread,
+  clearPointed,
   sendThreadMessage,
   shownText,
   threadMessages,
@@ -43,11 +44,27 @@ export function ExecutorThread({
   const journal = useThreadStore((state) => state.journal);
   const queued = useThreadStore((state) => state.queued);
   const local = useThreadStore((state) => state.local);
+  const pointed = useThreadStore((state) => state.pointed);
+  const voiceTarget = useMemo(
+    () => ({ kind: 'executor' as const, game_id: 'core' as const, creator_id: creatorId }),
+    [creatorId],
+  );
+  const [cropUrl, setCropUrl] = useState<string>();
+  useEffect(() => {
+    if (!pointed?.crop) {
+      setCropUrl(undefined);
+      return;
+    }
+    const url = URL.createObjectURL(pointed.crop);
+    setCropUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pointed?.crop]);
   const listRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   // What each upload was, by the id the composer hands back; pasted text never uploads and goes into the message.
   const uploads = useRef(new Map<string, ThreadAttachment | { text: string; name: string }>());
   const retry = useRef<{ key: string; id: string }>(undefined);
+  const cropUpload = useRef<{ crop: Blob; uploadId: string }>(undefined);
   const messages = threadMessages({ journal, queued, local });
   useExecutorReplyReader(creatorId, open);
 
@@ -79,12 +96,36 @@ export function ExecutorThread({
       if ('upload_id' in item) attachments.push(item);
       else pasted.push(`${item.name}:\n${item.text}`);
     }
+    if (pointed?.crop) {
+      let uploaded = cropUpload.current;
+      if (uploaded?.crop !== pointed.crop) {
+        const file = new File([pointed.crop], 'element.webp', { type: 'image/webp' });
+        const { upload_id } = await uploadThreadFile(file, 'image/webp');
+        uploaded = { crop: pointed.crop, uploadId: upload_id };
+        cropUpload.current = uploaded;
+      }
+      attachments.push({ upload_id: uploaded.uploadId, kind: 'screenshot', mime_type: 'image/webp' });
+    }
     const body = fit([text, ...pasted].filter(Boolean).join('\n\n')) || 'See attached.';
+    const sendContext = pointed
+      ? {
+          ...context,
+          screen: pointed.route,
+          element: {
+            component: pointed.component,
+            ...(pointed.label ? { label: pointed.label } : {}),
+            viewport: pointed.viewport,
+            build: pointed.build,
+          },
+        }
+      : context;
     // A retry of the same message keeps its id, so a send whose reply was lost is not delivered twice.
-    const key = JSON.stringify([body, attachments]);
+    const key = JSON.stringify([body, attachments, sendContext]);
     if (retry.current?.key !== key) retry.current = { key, id: crypto.randomUUID() };
-    await sendThreadMessage(creatorId, body, context, attachments, retry.current.id);
+    await sendThreadMessage(creatorId, body, sendContext, attachments, retry.current.id);
     retry.current = undefined;
+    cropUpload.current = undefined;
+    if (pointed && useThreadStore.getState().pointed === pointed) clearPointed();
   };
 
   return (
@@ -116,7 +157,27 @@ export function ExecutorThread({
             <CommandCard key={command.decision_id} command={command} onOpen={() => onOpenCommand(command)} />
           ))}
         </div>
-        <AiurComposer readAloud jobId="executor-thread" postText={post} uploadAttachment={upload} />
+        {pointed ? (
+          <GlassPane className="executor-thread-pointed">
+            {cropUrl ? <img src={cropUrl} alt="" /> : null}
+            <div>
+              <strong>{pointed.component}</strong>
+              <small>
+                {pointed.route} · {pointed.viewport}
+              </small>
+            </div>
+            <GlassOrb size="sm" aria-label="Remove" onClick={clearPointed}>
+              <Icon name="close" />
+            </GlassOrb>
+          </GlassPane>
+        ) : null}
+        <AiurComposer
+          readAloud
+          jobId="executor-thread"
+          voiceTarget={voiceTarget}
+          postText={post}
+          uploadAttachment={upload}
+        />
       </section>
     </GlassDialog>
   );

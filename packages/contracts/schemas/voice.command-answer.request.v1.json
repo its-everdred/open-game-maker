@@ -157,6 +157,29 @@
             "creator_id"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "executor"
+            },
+            "game_id": {
+              "type": "string",
+              "const": "core"
+            },
+            "creator_id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "game_id",
+            "creator_id"
+          ],
+          "additionalProperties": false
         }
       ]
     },

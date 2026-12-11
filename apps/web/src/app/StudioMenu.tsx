@@ -44,12 +44,15 @@ import {
 } from '../features/commands-inbox/commands';
 import { QuestionSession } from '../features/commands-inbox/QuestionSession';
 import { ExecutorThread } from '../features/executor-thread/ExecutorThread';
+import { ChatBar } from '../features/chat-bar/ChatBar';
+import { useDock } from '../features/build-chat/dock';
 import {
   closeThread,
   openThread,
   useNewestThreadText,
   useThreadAccess,
   useThreadPolling,
+  useThreadStore,
   useUnreadReplies,
 } from '../features/executor-thread/thread';
 import { signOut } from '../lib/api/auth';
@@ -253,6 +256,8 @@ export function StudioMenu() {
   // The instance owner's thread with the Executor. A reply only raises a count, never text over the screen; its text
   // shows when the owner opens the thread.
   const threadAccess = useThreadAccess(isShowcase ? undefined : actionPrincipal, session?.session?.id);
+  const threadOpen = useThreadStore((state) => state.open);
+  const dockView = useDock((state) => state.view);
   useThreadPolling(actionPrincipal, threadAccess, session?.session?.id);
   const unreadReplies = useUnreadReplies(threadAccess ? reviewPrincipal : undefined);
   const newestThreadText = useNewestThreadText(threadAccess ? actionPrincipal : undefined);
@@ -1068,6 +1073,17 @@ export function StudioMenu() {
       ) : null}
       {createPortal(tray, trayHost)}
       {canCreate && reviewPrincipal ? <JobConversationModal /> : null}
+      {canCreate &&
+      threadAccess &&
+      creatorId &&
+      !isGameView &&
+      !threadOpen &&
+      dockView === 'collapsed' &&
+      !open &&
+      !deck &&
+      !questions ? (
+        <ChatBar key={location.pathname} creatorId={creatorId} />
+      ) : null}
       {canCreate && threadAccess && creatorId ? (
         <ExecutorThread
           creatorId={creatorId}
