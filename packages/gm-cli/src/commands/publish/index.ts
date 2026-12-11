@@ -43,7 +43,13 @@ import {
 import { safePublishTestScript } from '../../publish-test-script.js';
 import { publishSparsePaths } from '../../publish-worktree.js';
 import { coreOf } from '../../publish-core.js';
-import { failedTestFiles, hostSaturated, namesTestFiles, onlyTimeouts } from '../../publish-test-retry.js';
+import {
+  failedTestFiles,
+  hostSaturated,
+  namesTestFiles,
+  onlyTimeouts,
+  retryTestArgs,
+} from '../../publish-test-retry.js';
 
 /*
  * The operator's publish for a game registered against a repository whose own tickets are not Game Maker jobs: no
@@ -62,6 +68,8 @@ const ENV = {
   OGM_PUBLISH_BUILD_TIMEOUT_MS: { kind: 'int', default: '1800000' },
   // 1-minute load, as % of the cores, at which a test timeout counts as the host's, not the game's (og#1641).
   OGM_PUBLISH_SATURATED_LOAD_PCT: { kind: 'int', default: '200' },
+  // Test and hook timeout of that one rerun (core #2276).
+  OGM_PUBLISH_RETRY_TEST_TIMEOUT_MS: { kind: 'int', default: '300000' },
 } as const;
 
 const OUTPUT_BYTES = 64 * 1024 * 1024;
@@ -259,11 +267,9 @@ export const command: GmCommand = {
     const slug = args[0] ?? slugFromCwd(ctx.cwd);
     const home = ctx.home ?? homedir();
     const env = hostEnv(ctx, home);
-    if (env.OGM_PUBLISH_BUILD_TIMEOUT_MS < 1)
-      throw new UsageError(
-        'OGM_PUBLISH_BUILD_TIMEOUT_MS must be positive',
-        'set a positive millisecond value in api.env',
-      );
+    for (const name of ['OGM_PUBLISH_BUILD_TIMEOUT_MS', 'OGM_PUBLISH_RETRY_TEST_TIMEOUT_MS'] as const)
+      if (env[name] < 1)
+        throw new UsageError(`${name} must be positive`, 'set a positive millisecond value in api.env');
     if (!env.OGM_INTERNAL_TOKEN) {
       throw new UsageError('no internal token', 'set OGM_INTERNAL_TOKEN in ~/.config/ogm/env/api.env');
     }
@@ -669,7 +675,7 @@ export const command: GmCommand = {
         testBuildHash = publishBuildHash(dist);
       }
       let test = exec('pnpm', ['run', 'test'], game, buildEnv, buildTimeout, 'gametest');
-      /* Timeouts on a saturated host: run the timed-out files once more on one worker (og#1641). */
+      /* Timeouts on a saturated host: run the timed-out files once more on one worker with a longer timeout (og#1641, #2276). */
       const load = () => loadavg()[0] ?? 0;
       const saturated = () => hostSaturated(load(), availableParallelism(), env.OGM_PUBLISH_SATURATED_LOAD_PCT);
       if (!test.ok && !test.timedOut && onlyTimeouts(`${test.out}\n${test.err}`) && saturated()) {
@@ -678,20 +684,28 @@ export const command: GmCommand = {
           needsTestBuild || !namesTestFiles(pkg.scripts.test)
             ? null
             : failedTestFiles(`${test.out}\n${test.err}`, game);
+        /* A `gm test` script takes no vitest flags: it reruns on one worker only. */
+        const retryArgs = needsTestBuild
+          ? []
+          : retryTestArgs(pkg.scripts.test, files, env.OGM_PUBLISH_RETRY_TEST_TIMEOUT_MS);
         ctx.err(
           `the game's tests timed out at host load ${load().toFixed(0)} on ${availableParallelism()} cores; ` +
-            `running ${files ? files.join(' ') : 'them'} again on one worker`,
+            `running ${files ? files.join(' ') : 'them'} again on one worker` +
+            (retryArgs.length
+              ? ` with a ${Math.ceil(env.OGM_PUBLISH_RETRY_TEST_TIMEOUT_MS / 1000)} s default test timeout`
+              : ''),
         );
         test = exec(
           'pnpm',
           /* No `--`: pnpm 10 passes it on to the script, and `vitest run -- <files>` then runs every file. */
-          ['run', 'test', ...(files ?? [])],
+          ['run', 'test', ...retryArgs],
           game,
           { ...buildEnv, VITEST_MAX_WORKERS: '1' },
           buildTimeout,
           'gametest',
         );
-        if (!test.ok && !test.timedOut && onlyTimeouts(`${test.out}\n${test.err}`) && saturated()) {
+        /* The longer timeout can run the rerun into the build budget: on a saturated host that is still the host's. */
+        if (!test.ok && (test.timedOut || onlyTimeouts(`${test.out}\n${test.err}`)) && saturated()) {
           await failCheck('pnpm run test');
           throw new CommandError(
             `inconclusive-host: the game's tests timed out twice at host load ${load().toFixed(0)} on ` +
