@@ -270,31 +270,32 @@ test('keeps spotlight actions and close control touch sized on a phone', async (
   const plus = create.locator('.plus');
   const icon = plus.locator('svg');
   await expect(icon).toHaveAttribute('viewBox', '0 0 16 16');
-  const [buttonStyle, plusStyle] = await Promise.all([
-    create.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return {
+  // Core #2423: the round yellow + is the UI library's create orb, so it is drawn exactly as a bare one.
+  const [buttonStyle, libraryStyle, plusStyle] = await Promise.all([
+    create.evaluate(paint),
+    page.evaluate(() => {
+      const orb = document.createElement('button');
+      orb.className = 'ogm-glass-orb ogm-tone-create ogm-size-fab';
+      document.body.append(orb);
+      const style = getComputedStyle(orb);
+      const painted = {
         backgroundColor: style.backgroundColor,
         backgroundImage: style.backgroundImage,
         borderColor: style.borderTopColor,
         boxShadow: style.boxShadow,
         color: style.color,
-        gap: style.columnGap,
       };
+      orb.remove();
+      return painted;
     }),
     plus.evaluate((element) => {
       const style = getComputedStyle(element);
       return { backgroundColor: style.backgroundColor, color: style.color };
     }),
   ]);
-  expect(buttonStyle).toEqual({
-    backgroundColor: 'rgb(255, 191, 50)',
-    backgroundImage: 'linear-gradient(rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0) 55%)',
-    borderColor: 'rgba(0, 0, 0, 0)',
-    boxShadow: 'none',
-    color: 'rgb(29, 27, 22)',
-    gap: 'normal',
-  });
+  expect(buttonStyle).toEqual(libraryStyle);
+  expect(buttonStyle.backgroundColor).toBe('rgb(255, 191, 50)');
+  expect(buttonStyle.color).toBe('rgb(29, 27, 22)');
   expect(plusStyle).toEqual({ backgroundColor: 'rgba(0, 0, 0, 0)', color: buttonStyle.color });
 
   await expect(create.getByText('New game', { exact: true })).toHaveCount(0);
@@ -449,4 +450,15 @@ for (const viewport of [
     expect(heading.y).toBeGreaterThanOrEqual(logo.y + logo.height);
     await expect(page.locator('.mf-tool').getByRole('button', { name: 'Back' })).toBeVisible();
   });
+}
+
+function paint(element: Element) {
+  const style = getComputedStyle(element);
+  return {
+    backgroundColor: style.backgroundColor,
+    backgroundImage: style.backgroundImage,
+    borderColor: style.borderTopColor,
+    boxShadow: style.boxShadow,
+    color: style.color,
+  };
 }
