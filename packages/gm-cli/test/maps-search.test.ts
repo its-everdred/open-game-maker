@@ -103,6 +103,24 @@ describe('gm maps index', () => {
     },
   );
 
+  it.each(['missing', 'different'] as const)('reports a layout when its card link is %s', async (linkState) => {
+    const library = mapsLibrary();
+    const cardPath = join(library, 'inspiration/cc0-dungeon-maps/cards/roads-of-the-old-crypt.card.json');
+    const card = JSON.parse(readFileSync(cardPath, 'utf8'));
+    if (linkState === 'missing') delete card.map.layout_spec.id;
+    else card.map.layout_spec.id = 'layout:cc0-dungeon-maps/small-crypt@v1#2';
+    writeFileSync(cardPath, JSON.stringify(card));
+
+    for (const command of ['maps', 'packs']) {
+      const result = await gm([command, 'index', '--json'], { env: { OGM_ASSETS_ROOT: library } });
+      expect(result.code).toBe(0);
+      expect(result.err).toContainEqual(expect.stringContaining('source card does not link this layout'));
+    }
+    const info = await gm(['maps', 'info', CC0_MAP, '--json'], { env: { OGM_ASSETS_ROOT: library } });
+    expect(info.code).toBe(1);
+    expect(info.err).toContainEqual(expect.stringContaining('has no validated layout graph'));
+  });
+
   it.each(['room area', 'total area', 'missing total area', 'image-only'] as const)(
     'does not index a layout that info cannot serve: %s',
     async (problem) => {

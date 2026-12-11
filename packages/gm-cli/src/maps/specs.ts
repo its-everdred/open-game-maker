@@ -84,6 +84,7 @@ async function loadSpec(abs: string, path: string, cards: Map<string, ResolvedCa
   if (spec.extraction.status === 'image-only') errors.push('image-only extraction has no layout graph');
   if (!layoutSourceMatches(spec, sourceCard))
     errors.push('source content hash does not match the source card or its primary file');
+  if (sourceCard && sourceCard.map?.layout_spec.id !== spec.id) errors.push('source card does not link this layout');
   const allowed = sourceCard?.resolved.rights.uses.includes('derive-layout') === true;
   return { path, spec, sourceCard, allowed, errors };
 }
