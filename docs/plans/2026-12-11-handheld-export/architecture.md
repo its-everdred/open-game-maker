@@ -7,7 +7,7 @@ other games, Steam Deck, Anbernic/TrimUI-class handhelds, Android handhelds.**
 > is decisions D19–D26 and the design is [blobs-flip.md](blobs-flip.md).
 
 Pack: [requirements](requirements.md) · [decisions](decisions.md) · [Blobs on the Flip](blobs-flip.md) · [build order](build-order.md)
-([JSON](build-order.json)) · [research notes](research/) (incl. the [Blobs runtime spike](research/blobs-flip-spike.md)) · companion
+([JSON](build-order.json)) · [ticket deep dives](tickets/) (pre-D19 ones yield to D19–D26 and [blobs-flip.md](blobs-flip.md)) · [research notes](research/) (incl. the [Blobs runtime spike](research/blobs-flip-spike.md)) · companion
 [portable game standard](portable-game-standard.md) ([its build order](standard-build-order.md)).
 
 Labels: **Now** = exists in the repo today, **Extend** = existing code changes, **New** = new code.

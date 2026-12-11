@@ -74,9 +74,10 @@ Export and first install, upgrade over Wi-Fi, scores back into OGM, Steam Deck (
 ## Implementation Units
 
 Each HX ticket in [build-order.json](build-order.json) is one unit (U-ID = ticket id) with goal, owner files,
-acceptance, test plan and dependencies. Blobs tickets (HX-50–HX-58) point to [blobs-flip.md](blobs-flip.md) as their
-deep dive. The `tickets/` deep-dive folder the PR body mentions is not on the branch; the ticket contracts in
-build-order.md are the source until it is.
+acceptance, test plan and dependencies; per-ticket research docs are in [tickets/](tickets/). Blobs tickets
+(HX-50–HX-58) point to [blobs-flip.md](blobs-flip.md) as their deep dive. **Precedence:** deep dives written before
+D19 (for example HX-11's and HX-40's use of the portable-2d template and House of Loki as subjects) yield to
+build-order.json, decisions D19–D26 and blobs-flip.md where they disagree.
 
 ## Verification Contract
 
