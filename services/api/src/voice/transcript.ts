@@ -52,7 +52,7 @@ function questionsJob(deps: AppDeps, target: Extract<VoiceTarget, { kind: 'quest
   return job?.id ?? null;
 }
 
-function targetJob(deps: AppDeps, target: VoiceTarget): string | null {
+function targetJob(deps: AppDeps, target: Exclude<VoiceTarget, { kind: 'ticket' }>): string | null {
   if (target.kind === 'questions') return questionsJob(deps, target);
   if (target.kind === 'edit') return jobFor(deps.db, target)?.id ?? null;
   return target.kind === 'build' ? buildJob(deps, target) : scopeJob(deps, target);
@@ -62,7 +62,11 @@ export async function appendVoiceTranscript(
   deps: AppDeps,
   request: VoiceTranscriptRequest,
 ): Promise<VoiceTranscriptResponse | null> {
-  if (!voiceActor(deps.db, request.target)) return null;
+  if (!voiceActor(deps.db, request.target, deps.config.instanceOwnerId)) return null;
+  const identity = JSON.stringify([targetKey(request.target), request.conversation_id, request.actor, request.turn_id]);
+  const id = `m_${stableUuid(identity)}`;
+  // A ticket's Conversation keeps only what reaches its worker (a confirmed instruction); the call itself is not kept.
+  if (request.target.kind === 'ticket') return { message_id: id, inserted: false };
   if (request.target.kind === 'edit' && request.actor === 'creator' && !jobFor(deps.db, request.target)) {
     const result = await deliverInstruction(deps, {
       target: request.target,
@@ -73,10 +77,8 @@ export async function appendVoiceTranscript(
     if (result.status === 'failed' || result.status === 'needs_choice') return null;
   }
   const jobId = targetJob(deps, request.target);
-  if (jobId === null || !voiceActor(deps.db, request.target)) return null;
+  if (jobId === null || !voiceActor(deps.db, request.target, deps.config.instanceOwnerId)) return null;
 
-  const identity = JSON.stringify([targetKey(request.target), request.conversation_id, request.actor, request.turn_id]);
-  const id = `m_${stableUuid(identity)}`;
   const { row, inserted } = insertChatRow(deps.sqlite, {
     id,
     jobId,

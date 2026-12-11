@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AssetsLock, LockEntry } from '@ogm/contracts';
+import { SLOT_MUSIC_BUDGET, SLOT_MUSIC_PHASE, type AssetsLock, type LockEntry } from '@ogm/contracts';
 
 import { GitHubRequestError } from '../src/github-request.js';
 import type { OperationContext } from '../src/ops/context.js';
@@ -192,5 +192,51 @@ describe('lock_slot_assets', () => {
     );
     expect(await lockSlotAssets(op, gated.context)).toMatchObject({ ok: false });
     expect(gated.tree()).toBeUndefined();
+  });
+
+  describe('slot music stream budget', () => {
+    const musicOp = { ...op, entries: [entry(TRACK, { phase: SLOT_MUSIC_PHASE })] };
+    const gameFiles = (manifest?: unknown) => ({
+      'docs/sample/assets.allow.json': allowlist,
+      'games/sample/assets.lock.json': lock,
+      ...(manifest === undefined ? {} : { 'games/sample/gm.manifest.json': manifest }),
+    });
+
+    it('records the stream budget in gm.manifest.json when the game tracks none', async () => {
+      const { context, tree } = setup(gameFiles({ id: 'sample', assetBudgets: { lazy: { ambience: { mobile: 1 } } } }));
+      expect(await lockSlotAssets(musicOp, context)).toEqual({ ok: true, sha: 'commit' });
+      const written = tree()!;
+      expect(written.map(({ path }) => path)).toEqual([
+        'games/sample/assets.lock.json',
+        'games/sample/CREDITS.md',
+        'games/sample/gm.manifest.json',
+      ]);
+      expect(JSON.parse(written[0]!.content).assets[1].phase).toBe(SLOT_MUSIC_PHASE);
+      expect(JSON.parse(written[2]!.content)).toEqual({
+        id: 'sample',
+        assetBudgets: { lazy: { ambience: { mobile: 1 }, 'music-slots': SLOT_MUSIC_BUDGET } },
+      });
+    });
+
+    it.each([
+      ['its own slot music budget', { 'music-slots': { mobile: 1 } }],
+      ['a music budget the group falls back to', { music: { mobile: 12582912 } }],
+    ])('keeps gm.manifest.json when the game tracks %s', async (_name, lazy) => {
+      const { context, tree } = setup(gameFiles({ id: 'sample', assetBudgets: { lazy } }));
+      expect(await lockSlotAssets(musicOp, context)).toEqual({ ok: true, sha: 'commit' });
+      expect(tree()!.map(({ path }) => path)).not.toContain('games/sample/gm.manifest.json');
+    });
+
+    it('leaves gm.manifest.json alone for a boot entry and refuses slot music without one', async () => {
+      const boot = setup(gameFiles({ id: 'sample' }));
+      expect(await lockSlotAssets(op, boot.context)).toEqual({ ok: true, sha: 'commit' });
+      expect(boot.tree()!.map(({ path }) => path)).not.toContain('games/sample/gm.manifest.json');
+      const missing = setup(gameFiles());
+      expect(await lockSlotAssets(musicOp, missing.context)).toMatchObject({
+        ok: false,
+        verdict: { reasons: [{ detail: 'gm.manifest.json is missing' }] },
+      });
+      expect(missing.tree()).toBeUndefined();
+    });
   });
 });

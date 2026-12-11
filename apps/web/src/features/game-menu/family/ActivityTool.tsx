@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 
+import { GlassMenuItem, GlassRow, GlassStatus } from '../../../components/glass';
 import { Icon } from '../../../components/Icon';
 import { openConversation } from '../../build-chat/conversation';
 import { isTerminal, useMyJobs } from '../../build-chat/jobs';
@@ -11,6 +12,9 @@ import { Fold } from './Fold';
 import { useActivity } from './useActivity';
 
 const STATE_LABEL: Record<WorkState, string> = { wait: 'Needs you', work: 'Working', done: 'Done' };
+const STATE_TONE: Record<WorkState, 'you' | 'work' | 'done'> = { wait: 'you', work: 'work', done: 'done' };
+/** A row that is a link takes the list row's look. */
+const ROW_LINK = 'ogm-glass-row ogm-glass-menu-item';
 
 /** Reviews, what is being worked on, what is next and what has closed. */
 export function ActivityTool({ gameId, onNavigate }: { gameId: string; onNavigate?(): void }) {
@@ -43,18 +47,16 @@ export function ActivityTool({ gameId, onNavigate }: { gameId: string; onNavigat
   ];
   const count = (outcome: string) => closed.filter((item) => item.outcome === outcome).length;
   const row = (item: (typeof rows)[number]) => (
-    <button
+    <GlassMenuItem
       key={item.key}
-      type="button"
-      className="mf-row"
       onClick={() => {
         if (item.jobId) openConversation(item.jobId);
         else if (item.ticket) setDetail({ ticket: item.ticket, title: item.title });
       }}
     >
       <span className="mf-grow">{item.title}</span>
-      <span className={`mf-pill is-${item.state}`}>{isNext(item) ? 'Next' : STATE_LABEL[item.state]}</span>
-    </button>
+      <GlassStatus tone={STATE_TONE[item.state]}>{isNext(item) ? 'Next' : STATE_LABEL[item.state]}</GlassStatus>
+    </GlassMenuItem>
   );
   return (
     <>
@@ -62,10 +64,10 @@ export function ActivityTool({ gameId, onNavigate }: { gameId: string; onNavigat
       {error || past.error ? <p role="alert">Activity unavailable</p> : null}
       {reviews > 0 ? (
         <div className="mf-rows">
-          <Link className="mf-row" to={`/${encodeURIComponent(gameId)}/review`} onClick={onNavigate}>
+          <Link className={ROW_LINK} to={`/${encodeURIComponent(gameId)}/review`} onClick={onNavigate}>
             <Icon name="reviews" />
             <span className="mf-grow">Reviews</span>
-            <span className="mf-pill is-wait">{reviews}</span>
+            <GlassStatus tone="you">{reviews}</GlassStatus>
           </Link>
         </div>
       ) : null}
@@ -96,14 +98,14 @@ export function ActivityTool({ gameId, onNavigate }: { gameId: string; onNavigat
               .join(' · ')}
           >
             {closed.map((item) => (
-              <div key={item.key} className="mf-row">
+              <GlassRow key={item.key}>
                 <span className="mf-grow">{item.title}</span>
-                <span className={`mf-pill${item.outcome === 'Done' ? ' is-done' : ''}`}>{item.outcome}</span>
-              </div>
+                <GlassStatus tone={item.outcome === 'Done' ? 'done' : 'work'}>{item.outcome}</GlassStatus>
+              </GlassRow>
             ))}
           </Fold>
         ) : null}
-        <Link className="mf-row" to={`/all/activity?game=${encodeURIComponent(gameId)}`} onClick={onNavigate}>
+        <Link className={ROW_LINK} to={`/all/activity?game=${encodeURIComponent(gameId)}`} onClick={onNavigate}>
           <span className="mf-grow">All activity</span>
           <Icon name="caretRight" />
         </Link>

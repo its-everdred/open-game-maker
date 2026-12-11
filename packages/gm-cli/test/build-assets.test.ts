@@ -5,7 +5,13 @@ import { execFileSync, spawnSync } from 'node:child_process';
 
 import { Document, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { assetManifestSchema, type AssetManifest, type AssetMetadata } from '@ogm/contracts';
+import {
+  assetManifestSchema,
+  SLOT_MUSIC_BUDGET,
+  SLOT_MUSIC_PHASE,
+  type AssetManifest,
+  type AssetMetadata,
+} from '@ogm/contracts';
 import { MeshoptDecoder } from 'meshoptimizer';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
@@ -686,6 +692,38 @@ describe('gm build assets', () => {
       expect(withSetting.code).toBe(0);
     },
     120_000,
+  );
+
+  // #2341: a music card the editor picker locks may carry no music word in its id or path; its group makes it music.
+  it.skipIf(!ffmpegAvailable)(
+    'streams an editor-slot music entry under the stream budget whatever its file is named',
+    async () => {
+      const cwd = tempDir('gm-build-slot-music-');
+      const path = 'assets/audio/silencia.wav';
+      writeAsset(cwd, path, noiseWav(4, 7));
+      writeLock(cwd, [{ id: 't3:fixture/silencia', path }]);
+      updateLockEntry(cwd, 't3:fixture/silencia', { phase: SLOT_MUSIC_PHASE });
+      writeFileSync(
+        join(cwd, 'gm.manifest.json'),
+        JSON.stringify({ assetBudgets: { lazy: { 'music-slots': SLOT_MUSIC_BUDGET } } }),
+      );
+      const result = await gm(['build', 'assets', '--json'], { cwd, env: {} });
+      expect(result, JSON.stringify(result.err)).toMatchObject({ code: 0 });
+      const plan = JSON.parse(readFileSync(join(cwd, 'public/assets/cache-plan.json'), 'utf8')) as {
+        entries: Array<{ ids?: string[]; kind: string; phase: string }>;
+      };
+      expect(plan.entries.find((entry) => entry.ids?.includes('t3:fixture/silencia'))).toMatchObject({
+        kind: 'music',
+        phase: 'stream',
+      });
+      const reports = JSON.parse(readFileSync(join(cwd, 'public/assets/budget.json'), 'utf8')) as Array<{
+        tier: string;
+        phase: string;
+        bytes: number;
+      }>;
+      expect(reports.find((report) => report.tier === 'mobile' && report.phase === 'boot')?.bytes).toBe(0);
+    },
+    60_000,
   );
 
   it.skipIf(toktxAvailable)('exits 2 and names toktx when --ktx2 cannot find the tool', async () => {

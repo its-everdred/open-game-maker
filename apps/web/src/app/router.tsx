@@ -3,6 +3,7 @@ import { createBrowserRouter, matchPath, Navigate, useLocation, type RouteObject
 
 import { BuildChatDock } from '../features/build-chat/BuildChatDock';
 import { NameForm } from '../features/account/NameForm';
+import { GlassButton, GlassPane } from '../components/glass/Glass';
 import { useSession } from '../lib/api/session';
 import { useCapability } from '../lib/api/capability';
 import { Toasts, useNotificationFeed } from '../lib/notify';
@@ -89,18 +90,18 @@ function RequireName({ children }: { children: ReactNode }) {
     return (
       <div role="alert">
         Could not load your account.{' '}
-        <button type="button" onClick={() => void account.refetch()}>
+        <GlassButton size="sm" onClick={() => void account.refetch()}>
           Try again
-        </button>
+        </GlassButton>
       </div>
     );
   if (account.data?.nameSetupRequired)
     return (
       <main className="auth-screen signin-screen">
-        <section className="auth-card">
+        <GlassPane strong className="auth-card">
           <h1>Your name</h1>
           <NameForm />
-        </section>
+        </GlassPane>
       </main>
     );
   return children;

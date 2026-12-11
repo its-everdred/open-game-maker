@@ -178,3 +178,42 @@ export function healthAssetFailure(raw: string, gamesOrigin: string, status: num
     return undefined;
   }
 }
+
+/** A new API process can take this long from its start to its first answer, so a check begun this soon after still
+ * fell in the restart's gap. */
+export const API_RESTART_LEAD_MS = 30_000;
+/** Waits for an API that is mid-restart when the check ends; one that never answers is an outage, not a restart. */
+export const API_RESTART_WAITS_MS = [2_000, 5_000, 15_000];
+
+/**
+ * When the API's current process started, from its `/healthz` uptime, if that falls in the check's restart window
+ * (#2377): from `API_RESTART_LEAD_MS` before the check began to now. A deploy restart drops prod for seconds, so a
+ * check that failed across one is the host's, not the game's. Undefined when the API did not restart in the window
+ * or never answered.
+ */
+export async function apiRestartedDuring(
+  apiPort: string | undefined,
+  checkStartedMs: number,
+  sleep = (ms: number) => new Promise((done) => setTimeout(done, ms)),
+  now = () => Date.now(),
+): Promise<number | undefined> {
+  if (!apiPort || !/^\d+$/u.test(apiPort)) return undefined;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${apiPort}/healthz`, {
+        redirect: 'error',
+        signal: AbortSignal.timeout(5_000),
+      });
+      const body = (await response.json()) as { uptimeSec?: unknown };
+      if (response.ok && typeof body.uptimeSec === 'number' && Number.isFinite(body.uptimeSec)) {
+        const startedAtMs = now() - Math.max(0, body.uptimeSec) * 1000;
+        return startedAtMs >= checkStartedMs - API_RESTART_LEAD_MS ? startedAtMs : undefined;
+      }
+    } catch {
+      /* Down or still starting: wait for it below. */
+    }
+    const wait = API_RESTART_WAITS_MS[attempt];
+    if (wait === undefined) return undefined;
+    await sleep(wait);
+  }
+}

@@ -38,4 +38,11 @@ describe('LimitReachedSheet', () => {
     rerender(<LimitReachedSheet resetsAt="2026-12-10T17:00:00.000Z" onClose={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Edit by hand' })).not.toBeInTheDocument();
   });
+
+  it('is a library GlassDialog sheet (core #2423)', () => {
+    render(<LimitReachedSheet resetsAt="2026-12-10T17:00:00.000Z" onClose={vi.fn()} />);
+    const sheet = screen.getByRole('dialog', { name: 'Out of Minerals' });
+    expect(sheet).toHaveClass('ogm-glass-sheet', 'ogm-dialog', 'limit-reached');
+    expect(sheet.parentElement).toHaveClass('ogm-glass-scrim', 'limit-reached-scrim');
+  });
 });

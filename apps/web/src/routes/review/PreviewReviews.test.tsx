@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { queryClient } from '../../app/query';
 import { api } from '../../lib/api/client';
 import { PreviewCard } from './PreviewReviews';
+import { rawControls } from '../../test/library-controls';
 
 const gate = vi.hoisted(() => ({ checked: true }));
 vi.mock('../../features/commands-inbox/review-play-gate', () => ({ useReviewPlayGate: () => gate }));
@@ -107,4 +108,20 @@ it('does not mount an unchecked preview', async () => {
   );
   expect(await screen.findByText('Not checked on iPhone')).toBeVisible();
   expect(frame.mount).not.toHaveBeenCalled();
+});
+
+it('builds the note, Re-review and verdicts from the UI library', () => {
+  render(
+    <QueryClientProvider client={queryClient}>
+      <PreviewCard
+        gameId="g"
+        preview={{ ticket: '12', buildId: 'preview-1', accessId: 'access', createdAt: '2026-01-01' }}
+      />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByLabelText('Note (optional)')).toHaveClass('ogm-glass-input');
+  expect(screen.getByRole('checkbox', { name: 'Re-review' }).parentElement).toHaveClass('ogm-glass-checkbox');
+  expect(screen.getByRole('button', { name: 'Looks right' })).toHaveClass('ogm-glass-button');
+  expect(screen.getByRole('button', { name: 'Needs work' })).toHaveClass('ogm-glass-button');
+  expect(rawControls()).toEqual([]);
 });

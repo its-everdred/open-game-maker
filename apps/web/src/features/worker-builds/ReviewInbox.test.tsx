@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { queryClient } from '../../app/query';
 import { ReviewInbox } from './ReviewInbox';
@@ -34,6 +34,7 @@ it('keeps an embedded review inside the page and closes it on Escape', () => {
   );
   const detail = screen.getByRole('dialog', { name: 'Needs Review' });
   expect(container).toContainElement(detail);
+  expect(within(detail).getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb');
   vi.stubGlobal('innerWidth', 390);
   vi.stubGlobal('innerHeight', 844);
   act(() => window.dispatchEvent(new Event('resize')));
@@ -238,6 +239,8 @@ it('keeps a core Command answer when the deck closes and reopens in the same ses
   );
   // Core Commands have no ledger, so the row keeps the answer the deck sent, as a game's ledger row would show it.
   expect(await screen.findByRole('button', { name: /Liked Red/ })).toBeVisible();
+  // An answered review is a library row.
+  expect(screen.getByRole('button', { name: /Liked Red/ })).toHaveClass('ogm-glass-row');
   fireEvent.click(screen.getByRole('button', { name: /Liked Red/ }));
   expect(screen.getAllByText('Liked Red')).toHaveLength(2);
   expect(screen.getByText('The worker already has this answer.')).toBeVisible();
@@ -261,6 +264,7 @@ it('opens the selected review while keeping the rest of the queue', () => {
   );
   expect(screen.getByText('2 left')).toBeVisible();
   expect(screen.getByText('Second?')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Next' })).toHaveClass('ogm-glass-button');
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   expect(screen.getByText('First?')).toBeVisible();
 });
@@ -543,7 +547,7 @@ it('lists core Commands alongside game reviews', () => {
       <ReviewInbox commands={[core]} reviews={[]} onClose={close} />
     </QueryClientProvider>,
   );
-  expect(screen.getByRole('button', { name: '👍' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Like' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   expect(close).toHaveBeenCalledOnce();
 });
@@ -579,7 +583,7 @@ it('refreshes the version and options of the open command', () => {
       />
     </QueryClientProvider>,
   );
-  expect(screen.getByRole('button', { name: '👍' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Like' })).toBeVisible();
   expect(screen.getByLabelText('Note (optional)')).toHaveValue('Keep my note');
 });
 
@@ -688,9 +692,9 @@ it('keeps a command open while an answer is sending', async () => {
       <ReviewInbox commands={[command]} reviews={[]} onClose={close} />
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole('button', { name: '👍' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Like' }));
   fireEvent.click(screen.getByText('Send', { selector: 'button' }));
-  expect(screen.getByRole('button', { name: '👍' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Like' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
   fireEvent.keyDown(screen.getByRole('dialog', { name: 'Needs Review' }), { key: 'Escape' });
   expect(close).not.toHaveBeenCalled();

@@ -34,6 +34,7 @@ let stuckLoading = false;
 let checkIphoneDpr = false;
 let missingTapTarget = false;
 let starvedGame = false;
+let apiUptimeSec = 3_600;
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'health-browser-'));
   server = createServer((req, res) => {
@@ -44,6 +45,7 @@ beforeAll(async () => {
     }
     res.setHeader('access-control-allow-origin', '*');
     res.setHeader('content-type', 'application/json');
+    if (path === '/healthz') return res.end(JSON.stringify({ ok: true, service: 'api', uptimeSec: apiUptimeSec }));
     if (path === '/api/v1/me')
       return res.end(
         JSON.stringify({
@@ -480,6 +482,27 @@ describe('real tile-to-pause check', () => {
     expect(report.network.length).toBeGreaterThan(0);
     expect(readFileSync(join(root, 'broken', 'end.png')).length).toBeGreaterThan(0);
   }, 120_000);
+  // A deploy restart drops prod for seconds (#2377): a failure across one is the host's, not the game's.
+  it('reports a failure across an API restart as inconclusive-host, and one without a restart as a failure', async () => {
+    const apiEnv = join(root, 'env', 'api.env');
+    const before = readFileSync(apiEnv, 'utf8');
+    writeFileSync(apiEnv, `${before}OGM_API_PORT=${new URL(origin).port}\n`);
+    broken = true;
+    try {
+      expect(await check('iphone', 'restart-old')).toBe(1);
+      apiUptimeSec = 3;
+      const output: string[] = [];
+      expect(await check('iphone', 'restart', 'b1', false, 'owner', output)).toBe(75);
+      const report = JSON.parse(readFileSync(join(root, 'restart', 'health-check.json'), 'utf8'));
+      expect(report.failures[0]).toMatch(/^inconclusive-host: API restarted during the check \(up since \S+Z\)$/u);
+      expect(report.failures).toContain('the shell shows Try again');
+      expect(JSON.parse(output[0]!).verdict).toBe('inconclusive-host');
+    } finally {
+      broken = false;
+      apiUptimeSec = 3_600;
+      writeFileSync(apiEnv, before);
+    }
+  }, 240_000);
   it('fails missing game assets and redacts relative grant paths in its evidence', async () => {
     broken = false;
     missingAsset = true;

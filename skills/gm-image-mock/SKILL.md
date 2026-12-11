@@ -67,7 +67,7 @@ The one generation rule every skill links to (gm-asset-variants, gm-3d, gm-sprit
 2. **Write the art brief once per round** (`references/art-brief.md`): the ten axes (shape, silhouette, value, colour
    roles, edge, material, light, detail, camera, motion) in observable words, plus the moment the frame shows
    (`references/moments.md`). Never "beautiful", "epic", "satisfying", "AAA" or a living artist's name.
-3. **Pick the references.** `gm assets search <words> --allowed --use style-reference --pov <camera>` for the scene's
+3. **Pick the references.** `gm assets search <words> --game <slug> --allowed --use style-reference --pov <camera>` for the scene's
    tiles, buildings, props and characters; look at `gm assets sheet <id...> --out lineup.png` before choosing. Attach
    3-6 refs that together cover ground, structure, character and palette (the broker sends at most 8).
 4. **Write the prompt card** (`references/art-brief.md`, "Prompt card"): a fixed baseline block shared by every option
@@ -77,7 +77,7 @@ The one generation rule every skill links to (gm-asset-variants, gm-3d, gm-sprit
 
    ```sh
    python3 <this skill>/scripts/request-mock.py --prompt-file brief/a.txt --out review/mocks/<round> \
-     --name a-phone-portrait --aspect 9:16 --ref assets-local/packs/<pack>/<tile>.png --ref assets-local/sets/<set>/<render>.png
+     --name a-phone-portrait --aspect 9:16 --game <slug> --ref assets-local/packs/<pack>/<tile>.png --ref assets-local/sets/<set>/<render>.png
    ```
 
    One image per option per view; regenerate only the ones that came out wrong. Edits change one thing: pass the

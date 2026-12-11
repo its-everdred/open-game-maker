@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 
 import type { CreatorCommand, QuestionSession } from '@ogm/contracts/browser';
 
+import { GlassButton, GlassMenuItem, GlassOrb, GlassRow } from '../../components/glass';
 import { Icon } from '../../components/Icon';
 import { useEnergy } from '../energy/api';
 import type { WorkerBuild } from '../worker-builds/BuildTracker';
@@ -15,6 +16,10 @@ import { Switch } from './family/SettingsPages';
 import { SoundBlock } from './family/Sound';
 import { decisionSub, type ReviewCard } from './model';
 import './game-menu.css';
+
+/** Links take the library's look: a full-width button, or a list row. */
+const BUTTON_LINK = 'ogm-glass-button ogm-tone-glass ogm-size-md ogm-block';
+const ROW_LINK = 'ogm-glass-row ogm-glass-menu-item';
 
 export type EditMenuAction = {
   id: string;
@@ -185,19 +190,14 @@ export function EditMenu({
       >
         {sheet ? <div className="mf-body">{sheet}</div> : null}
         <div className="mf-root" hidden={Boolean(sheet || view)}>
-          <button
-            ref={first}
-            type="button"
-            className="mf-orb is-sm mf-glass mf-close"
-            aria-label="Close menu"
-            onClick={onClose}
-          >
+          <GlassOrb ref={first} size="sm" className="mf-close" aria-label="Close menu" onClick={onClose}>
             <Icon name="close" />
-          </button>
+          </GlassOrb>
           {play ? (
-            <button
-              type="button"
-              className="mf-btn is-go"
+            <GlassButton
+              tone="go"
+              size="lg"
+              block
               disabled={play.disabled}
               onClick={() => {
                 onClose();
@@ -206,21 +206,15 @@ export function EditMenu({
             >
               <Icon name="play" />
               Play
-            </button>
+            </GlassButton>
           ) : null}
           <div className="mf-pair">
             {games ? (
-              <button
-                type="button"
-                className="mf-btn mf-glass"
-                aria-label="Leave game"
-                disabled={games.disabled}
-                onClick={leave}
-              >
+              <GlassButton block aria-label="Leave game" disabled={games.disabled} onClick={leave}>
                 <Icon name="signOut" />
-              </button>
+              </GlassButton>
             ) : (
-              <Link className="mf-btn mf-glass" to="/all" onClick={onClose}>
+              <Link className={BUTTON_LINK} to="/all" onClick={onClose}>
                 <Icon name="games" />
                 Games
               </Link>
@@ -233,19 +227,18 @@ export function EditMenu({
                   Needs you<span className="game-menu-cnt">{reviewCount}</span>
                 </h3>
                 {cards.map((card) => (
-                  <button key={card.key} type="button" className="game-menu-rev" onClick={() => setReview(card)}>
+                  <GlassMenuItem key={card.key} className="game-menu-rev" onClick={() => setReview(card)}>
                     {card.image ? <img src={card.image} alt="" /> : <span className="game-menu-rev-blank" />}
                     <span className="game-menu-rev-text">
                       <span className="game-menu-rev-title">{card.title}</span>
                       <span className="game-menu-rev-sub">{card.sub}</span>
                     </span>
                     <span className="game-menu-rev-go ogm-glass-button ogm-tone-warn ogm-size-sm">Review</span>
-                  </button>
+                  </GlassMenuItem>
                 ))}
                 {decisions.map((command) => (
-                  <button
+                  <GlassMenuItem
                     key={`decision:${command.decision_id}`}
-                    type="button"
                     className="game-menu-rev"
                     onClick={() => onDecision(command)}
                   >
@@ -257,12 +250,11 @@ export function EditMenu({
                       <span className="game-menu-rev-sub">{decisionSub(command)}</span>
                     </span>
                     <span className="game-menu-rev-go ogm-glass-button ogm-tone-warn ogm-size-sm">Review</span>
-                  </button>
+                  </GlassMenuItem>
                 ))}
                 {sessions.map((session) => (
-                  <button
+                  <GlassMenuItem
                     key={`questions:${session.game_id}`}
-                    type="button"
                     className="game-menu-rev"
                     aria-label={`Quick voice chat, ${session.count} questions`}
                     onClick={() => onQuestions(session)}
@@ -277,27 +269,19 @@ export function EditMenu({
                     <span className="game-menu-rev-go ogm-glass-button ogm-tone-warn ogm-size-sm">
                       <Icon name="mic" />
                     </span>
-                  </button>
+                  </GlassMenuItem>
                 ))}
               </section>
             ) : null)}
           {open && toolGame ? <GameToolTiles game={toolGame} tools={tools} onOpen={setView} /> : null}
           <div className="mf-quiet">
             {sound ? (
-              <button
-                type="button"
-                className="mf-orb mf-glass"
-                aria-label="Sound"
-                aria-expanded={soundOpen}
-                onClick={() => setSoundOpen((value) => !value)}
-              >
+              <GlassOrb aria-label="Sound" aria-expanded={soundOpen} onClick={() => setSoundOpen((value) => !value)}>
                 <Icon name={sound.muted ? 'volumeOff' : 'volume'} />
-              </button>
+              </GlassOrb>
             ) : null}
             {ask ? (
-              <button
-                type="button"
-                className="mf-orb mf-glass"
+              <GlassOrb
                 aria-label={ask.label}
                 disabled={ask.disabled}
                 onClick={() => {
@@ -306,16 +290,16 @@ export function EditMenu({
                 }}
               >
                 <Icon name="chat" />
-              </button>
+              </GlassOrb>
             ) : null}
             {onBug ? (
-              <button type="button" className="mf-orb mf-glass" aria-label="Report a bug" onClick={onBug}>
+              <GlassOrb aria-label="Report a bug" onClick={onBug}>
                 <Icon name="bug" />
-              </button>
+              </GlassOrb>
             ) : null}
-            <button type="button" className="mf-orb mf-glass" aria-label="More" onClick={() => setView('more')}>
+            <GlassOrb aria-label="More" onClick={() => setView('more')}>
               <Icon name="more" />
-            </button>
+            </GlassOrb>
           </div>
           {sound ? (
             <SoundBlock
@@ -334,7 +318,7 @@ export function EditMenu({
             settings={
               <div className="mf-rows">
                 {switches.map((action) => (
-                  <div key={action.id} className="mf-row">
+                  <GlassRow key={action.id}>
                     <span>{action.label}</span>
                     <Switch
                       label={action.label}
@@ -342,30 +326,28 @@ export function EditMenu({
                       disabled={action.disabled}
                       onChange={() => action.onSelect()}
                     />
-                  </div>
+                  </GlassRow>
                 ))}
               </div>
             }
           />
         ) : null}
         {view === 'activity' && onActivity && !sheet ? (
-          <button type="button" className="mf-btn mf-glass" onClick={onActivity}>
+          <GlassButton block onClick={onActivity}>
             Build history
-          </button>
+          </GlassButton>
         ) : null}
         <div className="mf-more" hidden={view !== 'more' || Boolean(sheet)}>
           <div className="mf-rows">
             {onActivity && !toolGame ? (
-              <button type="button" className="mf-row" onClick={onActivity}>
+              <GlassMenuItem onClick={onActivity}>
                 <Icon name="activity" />
                 Activity
-              </button>
+              </GlassMenuItem>
             ) : null}
             {extraActions.map((action) => (
-              <button
+              <GlassMenuItem
                 key={action.id}
-                type="button"
-                className="mf-row"
                 disabled={action.disabled}
                 onClick={() => {
                   onClose();
@@ -374,12 +356,10 @@ export function EditMenu({
               >
                 <Icon name={action.icon} />
                 {action.label}
-              </button>
+              </GlassMenuItem>
             ))}
             {onAsk ? (
-              <button
-                type="button"
-                className="mf-row"
+              <GlassMenuItem
                 onClick={() => {
                   onClose();
                   onAsk();
@@ -387,24 +367,24 @@ export function EditMenu({
               >
                 <Icon name="speak" />
                 Ask
-              </button>
+              </GlassMenuItem>
             ) : null}
-            <Link className="mf-row" to="/settings" onClick={onClose}>
+            <Link className={ROW_LINK} to="/settings" onClick={onClose}>
               <Icon name="settings" />
               Settings
             </Link>
             {admin ? (
-              <Link className="mf-row" to="/admin" onClick={onClose}>
+              <Link className={ROW_LINK} to="/admin" onClick={onClose}>
                 <Icon name="admin" />
                 Admin
               </Link>
             ) : null}
             {signedIn && open ? <EnergySection onClose={onClose} /> : null}
             {signedIn ? (
-              <button type="button" className="mf-row" disabled={signingOut} onClick={onSignOut}>
+              <GlassMenuItem disabled={signingOut} onClick={onSignOut}>
                 <Icon name="signOut" />
                 Sign out
-              </button>
+              </GlassMenuItem>
             ) : null}
           </div>
           {utility}
@@ -445,7 +425,7 @@ function EnergySection({ onClose }: { onClose(): void }) {
   const minerals = remaining((id) => /^(claude|codex):/.test(id));
   const gas = remaining((id) => id === 'fal');
   return (
-    <Link to="/settings/energy" className="mf-row" aria-label={`Minerals ${minerals}, Gas ${gas}`} onClick={onClose}>
+    <Link to="/settings/energy" className={ROW_LINK} aria-label={`Minerals ${minerals}, Gas ${gas}`} onClick={onClose}>
       <img src="/resources/minerals.svg" alt="" width="20" height="20" />
       <span>{minerals}</span>
       <img src="/resources/gas.svg" alt="" width="20" height="20" />

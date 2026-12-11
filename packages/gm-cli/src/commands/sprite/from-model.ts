@@ -59,7 +59,8 @@ async function refreshRecorded(gameDir: string, root: string, ids: string[], ind
 export const command: GmCommand = {
   name: 'sprite from-model',
   summary: 'render a local model into finished directional sprite sheets',
-  usage: '<asset-id> [--dirs 8] [--anim idle,walk] [--animation-source <asset-id>] [--preset <path>] [--game <slug>]',
+  usage:
+    '<asset-id> [--dirs 8] [--anim idle,walk] [--animation-source <asset-id>] [--preset <path>] [--height-px <n>] [--fit-model] [--game <slug>]',
   flags: {
     dirs: { type: 'number', default: 8, help: 'direction count: 1, 2, 4 or 8' },
     anim: { type: 'string', default: 'idle', help: 'comma-separated animation names' },
@@ -69,21 +70,29 @@ export const command: GmCommand = {
     'games-dir': { type: 'string', help: 'directory containing game repositories' },
     python: { type: 'string', help: 'Python with Pillow, NumPy, SciPy and scikit-image (default: gm py environment)' },
     frames: { type: 'number', default: 15, help: 'sample count per animation' },
-    'height-px': { type: 'number', default: 43, help: 'reference character height in pixels' },
+    'height-px': {
+      type: 'number',
+      help: "hero height in pixels (default: the game's gm.lock.json pixel.hero_px, else 43)",
+    },
+    'fit-model': {
+      type: 'boolean',
+      default: false,
+      help: "fit the model to its own height instead of the pack's ref_height (recorded)",
+    },
   },
   async run(ctx, args, flags) {
     if (args.length !== 1) throw new UsageError('provide one model asset card id', help);
     const dirs = flags.dirs as number;
     const frames = flags.frames as number;
-    const heightPx = flags['height-px'] as number;
+    const badPx = (value: unknown): boolean =>
+      typeof value !== 'number' || !Number.isFinite(value) || value < 1 || value > 512;
+    let heightPx = flags['height-px'] as number | undefined;
     if (
       ![1, 2, 4, 8].includes(dirs) ||
       !Number.isSafeInteger(frames) ||
       frames < 1 ||
       frames > 60 ||
-      !Number.isFinite(heightPx) ||
-      heightPx < 1 ||
-      heightPx > 512
+      (heightPx !== undefined && badPx(heightPx))
     )
       throw new UsageError('directions must be 1, 2, 4 or 8, frames 1 to 60 and height-px 1 to 512', help);
     const animations = String(flags.anim).split(',');
@@ -103,8 +112,16 @@ export const command: GmCommand = {
     // Validate the game before creating a lock directory.
     await readFile(join(gameDir, 'gm.manifest.json'));
     return withSpriteLock(gameDir, async (signal) => {
-      const lockData = JSON.parse(await readFile(join(gameDir, 'gm.lock.json'), 'utf8')) as { pov?: string };
+      const lockData = JSON.parse(await readFile(join(gameDir, 'gm.lock.json'), 'utf8')) as {
+        pov?: string;
+        pixel?: { hero_px?: unknown };
+      };
       if (lockData.pov !== 'iso') throw new UsageError('this renderer requires a game with an isometric view', help);
+      if (heightPx === undefined && lockData.pixel?.hero_px !== undefined) {
+        if (badPx(lockData.pixel.hero_px)) throw new UsageError('gm.lock.json pixel.hero_px must be 1 to 512', help);
+        heightPx = lockData.pixel.hero_px as number;
+      }
+      heightPx ??= 43;
       const visibility = await repoVisibility(gameDir);
       const root = requireAssetsRoot(ctx);
       const previousIds = await derivativeSourceIds(join(gameDir, 'assets/sprites'));
@@ -170,6 +187,15 @@ export const command: GmCommand = {
         cards.push(card);
         sources.push(paths);
       }
+      // One pixel scale per pack (#2337): the pack's measured ref_height, never a per-model or 1.8 fallback.
+      const pack = collections[cards[0]!.collection!]!;
+      const refHeight = pack.collection_info?.ref_height;
+      const fit = flags['fit-model'] === true;
+      if (!fit && refHeight === undefined)
+        throw new UsageError(
+          `missing pack ref_height: collection card ${pack.id} has no collection_info.ref_height`,
+          'a library maintainer measures it (skills/gm-sprite-forge/references/pipeline-commands.md, "Pixel-scale contract"); for a one-off comparison pass --fit-model, which breaks one scale per pack',
+        );
       const scriptDir = join(catalogRoot(ctx.cwd, ctx.skillsDir), 'gm-sprite-forge');
       const preset =
         typeof flags.preset === 'string' && flags.preset !== 'finishC'
@@ -212,6 +238,9 @@ export const command: GmCommand = {
           dirs,
           frames,
           height_px: heightPx,
+          ref_height: fit ? null : refHeight,
+          ref_height_source: fit ? 'fit' : pack.id,
+          fit,
           animation: isRig ? animation : null,
           animation_source: sources.slice(1).map((source) => source[0]),
           provenance,

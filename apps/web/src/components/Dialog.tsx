@@ -13,12 +13,15 @@ export function Dialog({
   backdropClassName,
   onClose,
   children,
+  role = 'dialog',
 }: {
   title: ReactNode;
   className: string;
   backdropClassName: string;
   onClose(): void;
   children?: ReactNode;
+  /** `alertdialog` for a question that interrupts (a destructive confirm). */
+  role?: 'dialog' | 'alertdialog';
 }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
@@ -73,7 +76,7 @@ export function Dialog({
         aria-labelledby={titleId}
         aria-modal="true"
         className={className}
-        role="dialog"
+        role={role}
         tabIndex={-1}
         onKeyDown={onKeyDown}
       >

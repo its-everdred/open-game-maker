@@ -124,7 +124,7 @@ export function GlassSheet({
   className,
   placement = 'inset',
   ...props
-}: HTMLAttributes<HTMLDivElement> & { placement?: 'inset' | 'bottom' }) {
+}: ComponentPropsWithRef<'div'> & { placement?: 'inset' | 'bottom' }) {
   return (
     <GlassPane
       {...props}

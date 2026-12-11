@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatAttachment } from '@ogm/contracts/browser';
+import type { VoiceTarget } from '@ogm/contracts';
 import { Dialog } from '../../components/Dialog';
 import { api } from '../../lib/api/client';
 import { blobUrl } from '../../lib/blob-url';
@@ -9,6 +10,8 @@ import { createReplyReader } from '../voice-preferences/reply-reader';
 import { ConversationReviews } from './ConversationReviews';
 import '../build-chat/conversation-modal.css';
 import '../build-chat/chat.css';
+import './review-sheet.css';
+import { GlassButton, GlassOrb, GlassSegmented } from '../../components/glass';
 import { Icon } from '../../components/Icon';
 
 export type ConversationTarget =
@@ -35,6 +38,22 @@ export function TicketConversation({
   const replyReader = useRef<ReturnType<typeof createReplyReader> | undefined>(undefined);
   const knownReplies = useRef<Set<string> | undefined>(undefined);
   const source = 'source' in ticket ? `core:${ticket.daemon ?? 'core'}` : ticket.gameId;
+  const gameId = 'source' in ticket ? 'core' : ticket.gameId;
+  const daemon = 'source' in ticket ? ticket.daemon : undefined;
+  // Two-way voice with this ticket (#2275): the composer's voice switch talks about it and sends what is agreed.
+  const voiceTarget = useMemo<VoiceTarget | undefined>(
+    () =>
+      creatorId
+        ? {
+            kind: 'ticket',
+            game_id: gameId,
+            ticket: ticket.ticket,
+            ...(daemon ? { daemon } : {}),
+            creator_id: creatorId,
+          }
+        : undefined,
+    [creatorId, daemon, gameId, ticket.ticket],
+  );
   const path =
     'source' in ticket
       ? `/core/tickets/${encodeURIComponent(ticket.ticket)}/conversation${ticket.daemon === 'pc' ? '?daemon=pc' : ''}`
@@ -140,30 +159,19 @@ export function TicketConversation({
       backdropClassName="job-conversation-backdrop"
       onClose={onClose}
     >
-      <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
+      <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" onClick={onClose}>
         <Icon name="close" />
-      </button>
+      </GlassOrb>
       {!('source' in ticket) && (
-        <div className="conversation-tabs" role="tablist" aria-label="Conversation">
-          <button
-            className="tap-secondary"
-            type="button"
-            role="tab"
-            aria-selected={tab === 'chat'}
-            onClick={() => setTab('chat')}
-          >
-            Chat
-          </button>
-          <button
-            className="tap-secondary"
-            type="button"
-            role="tab"
-            aria-selected={tab === 'reviews'}
-            onClick={() => setTab('reviews')}
-          >
-            Reviews
-          </button>
-        </div>
+        <GlassSegmented
+          label="Conversation"
+          value={tab}
+          options={[
+            { value: 'chat', label: 'Chat' },
+            { value: 'reviews', label: 'Reviews' },
+          ]}
+          onValueChange={(value) => setTab(value === 'reviews' ? 'reviews' : 'chat')}
+        />
       )}
       {conversation.data?.workerState === 'running' && <p role="status">Working</p>}
       <div
@@ -191,13 +199,13 @@ export function TicketConversation({
                   {' '}
                   (delivery unconfirmed){' '}
                   {message.id && (
-                    <button
-                      type="button"
+                    <GlassButton
+                      size="sm"
                       disabled={sending}
                       onClick={() => void resend({ text: message.text, id: message.id! })}
                     >
                       Retry
-                    </button>
+                    </GlassButton>
                   )}
                 </>
               )}
@@ -228,6 +236,7 @@ export function TicketConversation({
           <AiurComposer
             readAloud
             jobId={ticket.ticket}
+            voiceTarget={voiceTarget}
             postText={post}
             uploadAttachment={upload}
             attachmentsEnabled={!('source' in ticket)}

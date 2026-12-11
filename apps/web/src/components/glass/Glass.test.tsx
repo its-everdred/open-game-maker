@@ -147,3 +147,10 @@ it('exposes resource meter details and toast status', () => {
   expect(screen.getByText('Resets Thursday')).toBeVisible();
   expect(screen.getByRole('status')).toHaveTextContent('Forest road is ready');
 }, 30_000);
+
+it('shows an unknown resource reading as a dash, never as zero', () => {
+  render(<GlassResourceChip minerals={null} gas={40} mineralIcon={<span />} gasIcon={<span />} />);
+  const chip = screen.getByRole('button', { name: 'Minerals unknown, Gas 40%' });
+  expect(chip).toHaveTextContent('–40');
+  expect(chip).not.toHaveClass('ogm-out');
+});

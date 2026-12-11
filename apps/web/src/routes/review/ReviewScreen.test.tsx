@@ -148,6 +148,9 @@ describe('the decision screen with voice', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Choose' }));
     expect(screen.getByRole('heading', { name: 'Saved' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Change' })).toBeVisible();
+    // Both are UI library controls: the X an orb, Change a glass button.
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('button', { name: 'Change' })).toHaveClass('ogm-glass-button');
   });
 
   // An answer sent earlier stays sent in the device's drafts. Changing it must open the deck again, not leave the

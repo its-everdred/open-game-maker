@@ -6,13 +6,14 @@ import { openConversation } from '../build-chat/conversation';
 import { TicketConversation } from './TicketConversation';
 import { TicketDetail } from './TicketDetail';
 import { BuildOrder } from './BuildOrder';
-import { GlassOrb } from '../../components/glass';
+import { GlassButton, GlassMenuItem, GlassOrb, GlassPane } from '../../components/glass';
 import type { PastTicket } from './usePastTickets';
 import type { ConversationTarget } from './TicketConversation';
 import type { WorkerReview } from './useWorkerReviews';
 import type { FinishedWorker } from './useWorkerFinishes';
 import { useNotify, type Update } from '../../lib/notify/slice';
 import './build-tracker.css';
+import './review-sheet.css';
 import { Icon } from '../../components/Icon';
 
 const EMPTY_UPDATES: readonly Update[] = [];
@@ -76,7 +77,7 @@ export function BuildPanel({
       />
     );
   return (
-    <section className="worker-tracker-panel" id={id} aria-label="Activity">
+    <GlassPane strong role="region" className="worker-tracker-panel" id={id} aria-label="Activity">
       <div className="worker-tracker-heading">
         <h2>Activity</h2>
         {gameId && (
@@ -98,9 +99,9 @@ export function BuildPanel({
           </GlassOrb>
         )}
         {onClose && (
-          <button type="button" className="worker-tracker-close" aria-label="Close activity" onClick={onClose}>
-            ×
-          </button>
+          <GlassOrb size="sm" aria-label="Close activity" onClick={onClose}>
+            <Icon name="close" />
+          </GlassOrb>
         )}
       </div>
       {finished.length > 0 && (
@@ -142,12 +143,12 @@ export function BuildPanel({
                 onToggle={() => setExpandedWorker(expandedWorker === worker.ticket ? undefined : worker.ticket)}
               />
               {expandedWorker === worker.ticket && splitTicket(worker.ticket) && (
-                <button
-                  type="button"
+                <GlassButton
+                  size="sm"
                   onClick={() => setDetail({ ...splitTicket(worker.ticket)!, title: worker.title })}
                 >
                   Details
-                </button>
+                </GlassButton>
               )}
               {expandedWorker === worker.ticket && !splitTicket(worker.ticket) && (
                 <small>{worker.percent == null ? 'Progress unavailable' : `${worker.percent}% complete`}</small>
@@ -173,9 +174,7 @@ export function BuildPanel({
             </li>
           ))}
         <li>
-          <button type="button" onClick={() => setModal('completed')}>
-            Completed
-          </button>
+          <GlassMenuItem onClick={() => setModal('completed')}>Completed</GlassMenuItem>
         </li>
       </ul>
       {modal === 'completed' && (
@@ -185,28 +184,22 @@ export function BuildPanel({
           backdropClassName="job-conversation-backdrop"
           onClose={() => setModal(undefined)}
         >
-          <button
-            type="button"
-            className="job-conversation-close"
-            aria-label="Close"
-            onClick={() => setModal(undefined)}
-          >
+          <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" onClick={() => setModal(undefined)}>
             <Icon name="close" />
-          </button>
+          </GlassOrb>
           {historyLoading && <p>Loading completed tickets…</p>}
           {historyError && <p role="alert">Could not load completed tickets.</p>}
           <ul className="worker-tracker-list">
             {past.map((ticket) => (
               <li key={`${ticket.gameId}:${ticket.ticket}`}>
-                <button
-                  type="button"
+                <GlassMenuItem
                   onClick={() => {
                     setModal(undefined);
                     setDetail(ticket);
                   }}
                 >
                   {ticket.title} · {ticket.outcome}
-                </button>
+                </GlassMenuItem>
               </li>
             ))}
           </ul>
@@ -230,7 +223,7 @@ export function BuildPanel({
       {conversation && (
         <TicketConversation creatorId={creatorId} ticket={conversation} onClose={() => setConversation(undefined)} />
       )}
-    </section>
+    </GlassPane>
   );
 }
 
@@ -244,9 +237,9 @@ function splitTicket(ticket: string): { gameId: string; ticket: string } | undef
 
 function WorkerRow({ worker, expanded, onToggle }: { worker: WorkerBuild; expanded: boolean; onToggle(): void }) {
   return (
-    <button type="button" className="worker-tracker-row" aria-expanded={expanded} onClick={onToggle}>
+    <GlassMenuItem className="worker-tracker-row" aria-expanded={expanded} onClick={onToggle}>
       <strong>{worker.title}</strong>
-    </button>
+    </GlassMenuItem>
   );
 }
 

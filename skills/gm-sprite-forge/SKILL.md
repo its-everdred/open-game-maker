@@ -53,7 +53,11 @@ there. A worker trips on:
 - **Camera:** projection, angle from vertical, yaw and the ground tile's size, checked with `blender_iso_rig.py` and
   `carve_hull.py`.
 - **Sheets:** cell size, direction rows and their order, frames per direction.
-- **Scale:** the body's box and foot row in its cell. Never mix pixel scales in one view (no mixels).
+- **Scale:** the body's box and foot row in its cell. Never mix pixel scales in one view (no mixels). A 3D model
+  renders at one pixel scale per pack: the game's `gm.lock.json` `pixel.hero_px` over the pack's measured
+  `collection_info.ref_height`, never fitted per model unless asked (`--fit-model`), and a pack without `ref_height`
+  is refused ([pixel-scale contract](references/pipeline-commands.md#pixel-scale-contract)). Size a sprite in the
+  render, not with a fractional `setScale` in the game (`gm check` warns on one in a pixel-art game).
 - **Finish:** alpha (binary or soft), shade plateaus, outline or darkened rim, hard-step share
   (`spritemetrics.crispness(sm.load(png))`). Finish **C4** is the default (`presets/finish-c.json`), tuned to the
   creator's crisp-finish preference (`preferences/pixel-finish.json`, #1338: "sharper edges and sharper shade/color
