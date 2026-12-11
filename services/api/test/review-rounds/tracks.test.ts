@@ -125,3 +125,18 @@ it('answers a repeat read of a commit without running git again', async () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+it('distinguishes a missing fleet ticket checkout from an invalid existing one', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ogm-track-absent-'));
+  try {
+    const workspace = join(root, 'workspaces', 'owner', 'repo', '42');
+    mkdirSync(join(root, 'workspaces', 'owner', 'repo'), { recursive: true });
+    await expect(reviewCheckout(root, '42', 'owner/repo')).rejects.toThrow('review_checkout_missing');
+    mkdirSync(workspace);
+    const error = await reviewCheckout(root, '42', 'owner/repo').catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).not.toBe('review_checkout_missing');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
