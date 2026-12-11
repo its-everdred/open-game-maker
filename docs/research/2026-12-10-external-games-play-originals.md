@@ -39,12 +39,12 @@ come from search-indexed snapshots and are marked reported.
 
 | #   | Game                 | Simplest way to play unchanged                         | Phone today                     | Cost / gates                                       |
 | --- | -------------------- | ------------------------------------------------------ | ------------------------------- | -------------------------------------------------- |
-| 1   | Mineclonia (Luanti)  | Install Luanti desktop, add Mineclonia from ContentDB  | Luanti Android (F-Droid)        | Free; native install                               |
+| 1   | Mineclonia (Luanti)  | Install Luanti desktop, add Mineclonia from ContentDB  | Luanti Android (Play/F-Droid)   | Free; native install                               |
 | 2   | OpenTTD              | Desktop (Steam/GOG/official site, free)                | No official mobile build        | Free                                               |
 | 3   | OpenRCT2             | Desktop + your own RCT2 files                          | Official Android build (ARM)    | **Buy RCT2** (GOG/Steam)                           |
 | 4   | Unciv                | Browser: official web build (new, partial)             | Android (Play/F-Droid)          | Free                                               |
 | 5   | shapez               | Browser demo on official site                          | No                              | Full game **paid** (Steam); demo ends at level 7   |
-| 6   | VoxeLibre (Luanti)   | Install Luanti desktop, add VoxeLibre from ContentDB   | Luanti Android (F-Droid)        | Free; native install                               |
+| 6   | VoxeLibre (Luanti)   | Install Luanti desktop, add VoxeLibre from ContentDB   | Luanti Android (Play/F-Droid)   | Free; native install                               |
 | 7   | SuperTux             | Desktop (Steam free / official site); browser WASM     | No official mobile build        | Free                                               |
 | 10  | Warzone 2100         | Browser: official Web Edition                          | Tablets (official); phone n/a   | Free; WebGL2, 4–8 GiB RAM                          |
 | 11  | Freeciv              | Desktop client from freeciv.org                        | No official                     | Free                                               |
@@ -80,10 +80,15 @@ Numbers are the export's row numbers in the context dump, so passes (8, 9, 12, 1
   support ([ContentDB package](https://content.luanti.org/packages/ryvnf/mineclonia), reported).
 - **Play unchanged**: install Luanti (Windows, macOS, Linux, Android), open its content browser, install Mineclonia,
   create a world. Requires Luanti 5.9+ (ContentDB, reported).
-- **Phone**: Luanti on Android. Since a DMCA notice in Aug 2026 the app is **not on Google Play**; the project points to
-  F-Droid ([Luanti blog, 2026-08-27](https://blog.luanti.org/2026/08/27/luanti-dmca-tracer-ai/);
-  [mobile docs](https://docs.luanti.org/for-players/mobile/)). No iOS. No working browser build was found; the context
-  dump's inspected WASM build needed threads, JSPI and ~1.875 GiB initial memory.
+- **Phone**: Luanti on Android, via Google Play or F-Droid ([mobile docs](https://docs.luanti.org/for-players/mobile/)).
+  A DMCA notice pulled the app from Google Play on 2026-08-27; the notice was rescinded and the app reinstated on
+  2026-09-08 ([Luanti blog](https://blog.luanti.org/2026/09/08/dmca-rescinded/)). No iOS.
+- **Browser**: a maintained but experimental community port exists,
+  [paradust7/minetest-wasm](https://github.com/paradust7/minetest-wasm) (MIT), with a hosted instance at
+  luanti.dustlabs.io; desktop Chromium only per #1388's research ([PR #2415](https://github.com/its-everdred/open-game-maker/pull/2415),
+  `docs/research/2026-12-10-external-games-luanti-viability.md`). Whether Mineclonia itself loads there is not verified
+  here; treat it as a look, not the faithful route. The context dump's inspected WASM build needed threads, JSPI and
+  ~1.875 GiB initial memory.
 - **Player evidence**: ContentDB 582,487 downloads (context dump, 2026-11-26); one ContentDB thread says it runs on
   devices where MineClone2 crashes (reported). Reviewers note downloads are inflated by frequent updates.
 - **Gates**: none paid; native install required.
@@ -165,7 +170,8 @@ Numbers are the export's row numbers in the context dump, so passes (8, 9, 12, 1
 - **Depth**: ContentDB calls it beta: "fully playable, but not yet feature-complete" (reported). v0.90 (Aug 2025) added
   dynamic settings and fire spread ([GamingOnLinux](https://www.gamingonlinux.com/2025/08/the-minecraft-like-free-and-open-source-game-voxelibre-v0-90-brings-dynamic-settings-and-new-fire-spreading/page=1/)).
 - **Play unchanged**: same as Mineclonia: install Luanti, pick VoxeLibre in the built-in content browser.
-- **Phone**: same as Mineclonia (Android via F-Droid; not on Google Play since Aug 2026).
+- **Phone / browser**: same as Mineclonia (Android via Google Play, reinstated 2026-09-08, or F-Droid; experimental
+  desktop-Chromium browser port, see #1388 / PR #2415).
 - **Player evidence**: ContentDB 798,940 downloads (context dump); reviews mostly positive, e.g. "the best minecraft
   clone we don't deserve" (reported).
 - **Gates**: none paid; native install.
@@ -494,7 +500,7 @@ Lowest friction first, so Kevin spends minutes, not setup, per game:
 
 | Question                                                                                    | Recommended default                                                     | What changes if answered differently                       |
 | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Which phone does Kevin play on (iOS or Android)?                                            | Assume iPhone: Luanti, Unciv Android and DevilutionX phone routes drop  | Android opens Luanti (F-Droid), Unciv and OpenRCT2 on phone |
+| Which phone does Kevin play on (iOS or Android)?                                            | Assume iPhone: Luanti, Unciv Android and DevilutionX phone routes drop  | Android opens Luanti, Unciv and OpenRCT2 on phone          |
 | Buy RCT2 and Diablo to try OpenRCT2 / full DevilutionX?                                     | No purchase yet: try Diablo shareware first; hold OpenRCT2              | A purchase lets those two cards get real impressions       |
 | Run Claude of Duty locally on the PC?                                                       | Not under the research-only hold; use the community port to look        | A local run gives a faithful impression of the original    |
 | Re-verify blocked hosts (Steam, openttd.org, supertux.org, patch.gg) from a normal browser? | Yes, during Kevin's play session; update "reported" labels as he goes   | None for the decision; only confidence in the numbers      |
