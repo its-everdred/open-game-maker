@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useGameMenuControls } from '../../app/GameMenu';
-import { GlassOrb } from '../../components/glass';
 import { FocusZone } from '../../lib/input';
 import { mergeShowcase } from '../games/showcase';
 import './showcase-play.css';
@@ -89,11 +88,11 @@ export function ShowcasePlay() {
     <section className="showcase-play" aria-label="Play and edit">
       {mode === 'edit' && (
         <FocusZone id="editor-bar" className="showcase-play-control">
-          <GlassOrb tone="go" aria-label="Play" onClick={() => setMode('play')}>
+          <button type="button" aria-label="Play" onClick={() => setMode('play')}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M7 3v18l14-9z" />
             </svg>
-          </GlassOrb>
+          </button>
         </FocusZone>
       )}
       <iframe
