@@ -31,7 +31,7 @@ Games that declare `deterministic: true` in their manifest must use `host.rng` f
 
 ## Editor panels and host controls
 
-Games declare the editor panels and controls they support; the editor shows the available panels alongside the running game. Controls can apply changes live, revert them or save them as defaults. The host owns the game menu and on-screen input overlay; game manifests declare actions and their presentation. Supported controls include icon buttons, middle positions and count badges.
+Games declare the editor panels and controls they support; the editor shows the available panels alongside the running game. External games without editor controls keep the playable preview and agent conversation without a fabricated editing palette. Controls can apply changes live, revert them or save them as defaults. The host owns the game menu and on-screen input overlay; game manifests declare actions and their presentation. Supported controls include icon buttons, middle positions and count badges.
 
 ## App UI library
 
