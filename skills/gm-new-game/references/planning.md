@@ -107,6 +107,17 @@ Every new game's stage 1 includes audio concepts (music, sound-effect sets, an a
 rules: `prototype-ladder.md`, "1. Concepts"), worked with `gm-audio` and `gm-voiceover`, laid on the stage 3
 clips and wired into the stage 4 slices.
 
+## Always a UI library ticket
+
+Every game plan files one UI ticket (`role:ui`, blocked on the flow diagram) in the Build Order's standard tickets,
+from the very start. It covers only the game's UI elements (buttons, text, panels, popovers, labels, HUD frames and
+the like), not whole screens, and climbs the fidelity ladder like any creative ticket (mock → prototype → implement):
+the first round offers the creator a few very different options, later rounds narrow them down. It ends with the
+game's component library built up front: the components in the game's code, a gallery page that shows every
+component with its states and variants, and `games/<slug>/design/ui-library.json` pointing at both, so `gm context`
+hands it to every later UI ticket and agents reuse components instead of recreating them. Screen and HUD tickets
+build from that library; a component they need and it lacks is added to the library first.
+
 ## Always a thumbnail, loading image and trailer
 
 Every game plan files three media tickets in the Build Order with native blocked-by edges: the **thumbnail**
