@@ -36,16 +36,6 @@ function refusal(id: string, rule: RefusalRule, detail: string): Refusal {
   return { code: 'rights', rule, id, detail };
 }
 
-export function rightsForCard(card: ResolvedCard, collections: Record<string, ResolvedCard>): LockRights {
-  const declared = card.rights ?? (card.collection === undefined ? undefined : collections[card.collection]?.rights);
-  return {
-    uses: [...card.resolved.rights.uses],
-    audience: card.resolved.rights.audience,
-    redistribution: card.resolved.rights.redistribution,
-    attribution: declared?.attribution ?? null,
-  };
-}
-
 function sameRights(left: LockRights, right: LockRights): boolean {
   return (
     [...left.uses].sort().join('\0') === [...right.uses].sort().join('\0') &&

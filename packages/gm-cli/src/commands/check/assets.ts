@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 
+import { rightsForCard } from '@ogm/asset-cards/lock-entry';
 import { buildPackIndex, cardById, packOf } from '@ogm/asset-cards';
 import { cachePlanSchema, type BoundaryVerdict } from '@ogm/contracts';
 
@@ -11,7 +12,7 @@ import { readLock } from '../../lock.js';
 import { checkPublishManifests } from '../../publish-assets.js';
 import { scanReferences, unlisted, type References } from '../../references.js';
 import { repoPaths, resolveEntry } from '../../resolve.js';
-import { refusalsForCheck, rightsForCard, type Refusal } from '../../rules.js';
+import { refusalsForCheck, type Refusal } from '../../rules.js';
 
 async function assetFiles(cwd: string): Promise<string[]> {
   const root = join(cwd, 'assets');

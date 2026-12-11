@@ -2,8 +2,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { schema } from '@ogm/db';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { getDesignRuntime } from '../src/design/routes.js';
 import { ensureMainBranch } from '../src/design/store.js';
 import { asUser, installUsers, INTERNAL_TOKEN, makeApp, makeDeps, type TestUser } from './helpers.js';
 
@@ -74,6 +75,14 @@ async function setup() {
           path: '/globals/gravity',
           widget: { kind: 'slider', min: 0, max: 10 },
           default: 1,
+        },
+        {
+          id: 'floor.music',
+          label: 'Music',
+          scope: 'global',
+          path: '/globals/music',
+          widget: { kind: 'asset', assetKind: 'music' },
+          default: { id: 't3:game/floor-track' },
         },
       ],
     }),
@@ -158,6 +167,37 @@ describe('design log routes', () => {
       headers: asUser(ids.creator),
     });
     expect((await listed.json()) as unknown[]).toHaveLength(1);
+  });
+
+  // #2341: a picker swap ships only once the catalogue asset is in the game's lock.
+  it('asks to lock a catalogue asset a transaction sets into an asset slot', async () => {
+    const { app, deps } = await setup();
+    const lockSlotAssets = vi.fn(async () => undefined);
+    getDesignRuntime(deps).lockSlotAssets = lockSlotAssets;
+    const lease = await acquire(app, 'browser-one');
+    const track = 't1:kenney-music-loops/loops/night-patrol@1.1';
+    const response = await app.request(`${branchUrl}/transactions`, {
+      method: 'POST',
+      headers: jsonHeaders(),
+      body: JSON.stringify({
+        ...transaction(0, lease.body.token, 'browser-one', 2),
+        label: 'Swap the floor music',
+        commands: [{ op: 'set', control: 'floor.music', targets: 'global', value: { id: track } }],
+      }),
+    });
+    expect(response.status).toBe(200);
+    expect(lockSlotAssets).toHaveBeenCalledWith(ids.game, [track]);
+
+    const plain = await app.request(`${branchUrl}/transactions`, {
+      method: 'POST',
+      headers: jsonHeaders(),
+      body: JSON.stringify({
+        ...transaction(1, lease.body.token, 'browser-one', 3),
+        commands: [{ op: 'set', control: 'world.gravity', targets: 'global', value: 3 }],
+      }),
+    });
+    expect(plain.status).toBe(200);
+    expect(lockSlotAssets).toHaveBeenCalledTimes(1);
   });
 
   it('lets the same user take over while fencing the old session and refusing another user', async () => {

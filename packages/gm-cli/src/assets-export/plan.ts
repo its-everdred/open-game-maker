@@ -3,13 +3,14 @@ import { readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
+import { collectionParts, libraryRoot, rightsForCard } from '@ogm/asset-cards/lock-entry';
 import type { CardIndex, ResolvedCard } from '@ogm/asset-cards';
 import { blobPath } from '@ogm/blob-store';
 import type { AssetsLock, LockEntry } from '@ogm/contracts';
 
 import { readLock } from '../lock.js';
-import { collectionParts, entrySource, libraryRoot, resolveEntry } from '../resolve.js';
-import { rightsForCard, type LockRights } from '../rules.js';
+import { entrySource, resolveEntry } from '../resolve.js';
+import type { LockRights } from '../rules.js';
 
 export type Game = { id: string; dir: string; lock: AssetsLock };
 

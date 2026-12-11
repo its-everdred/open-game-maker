@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AssetAllowlist, AssetAllowlistEntry, AssetPackRules } from './assets-allowlist.js';
 import { AssetScope } from './asset-scope.js';
+import { lockEntrySchema } from './assets.js';
 
 const Visibility = z.enum(['public', 'private']);
 const Identifier = z.string().min(1);
@@ -73,6 +74,17 @@ export const CommitOp = z.discriminatedUnion('kind', [
       /** Replaces the game's `assets.scope.json` (#2382). */
       scope: AssetScope.optional(),
       includeScope: z.boolean().optional(),
+    })
+    .strict(),
+  /*
+   * Adds library lock entries, and their CREDITS.md lines, for catalogue assets the editor picker set (#2341). The
+   * service refuses any id the game's allowlist does not hold and any entry whose rights are not clean.
+   */
+  z
+    .object({
+      kind: z.literal('lock_slot_assets'),
+      gameId: Identifier,
+      entries: z.array(lockEntrySchema).min(1).max(20),
     })
     .strict(),
   z
