@@ -1,5 +1,13 @@
-import { defineConfig, mergeConfig } from 'vitest/config';
+import { defineConfig } from 'vitest/config';
 
 import config from '../vitest.config.js';
 
-export default mergeConfig(config, defineConfig({ test: { include: ['test/publish-temp-probe.fixture.ts'] } }));
+export default defineConfig({
+  ...config,
+  test: {
+    ...config.test,
+    include: ['test/publish-temp-*.fixture.ts'],
+    // Teardown runs in reverse order, so the probe waits after ordinary global teardown.
+    globalSetup: ['./test/publish-temp-probe-setup.ts', './test/publish-temp-setup.ts'],
+  },
+});

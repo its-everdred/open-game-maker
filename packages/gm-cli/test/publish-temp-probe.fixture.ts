@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
@@ -29,11 +30,17 @@ it('removes the skipped test directory', () => {
 
 it('intentionally times out before a late write', async () => {
   timedOutDir = publishTempDir('publish-timeout-');
-  await new Promise((resolve) => setTimeout(resolve, 200));
+  const root = tmpdir();
+  // Model a worker that takes time to stop after Vitest sends SIGTERM.
+  process.on('SIGTERM', () => {});
+  while (!existsSync(join(root, 'probe-teardown-started'))) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
   mkdirSync(join(timedOutDir, 'late-write'), { recursive: true });
+  writeFileSync(join(root, 'probe-late-write'), 'done');
+  process.exit(0);
 }, 25);
 
-it('allows the timed-out work to recreate its directory before worker shutdown', async () => {
-  await new Promise((resolve) => setTimeout(resolve, 400));
-  expect(existsSync(join(timedOutDir, 'late-write'))).toBe(true);
+it('removes the timed-out test directory before the worker resumes', () => {
+  expect(existsSync(timedOutDir)).toBe(false);
 });

@@ -12,12 +12,19 @@ declare module 'vitest' {
 
 export default function setup(project: TestProject): void {
   const root = mkdtempSync(join(tmpdir(), 'publish-test-session-'));
+  const cleanup = () => rmSync(root, { recursive: true, force: true });
   try {
     project.provide('publishTempRoot', root);
+    // Vitest exits directly on interruption, without calling onClose.
+    process.once('exit', cleanup);
     // Vitest closes its workers before onClose; timed-out work cannot recreate the root afterwards.
-    project.vitest.onClose(() => rmSync(root, { recursive: true, force: true }));
+    project.vitest.onClose(() => {
+      cleanup();
+      process.off('exit', cleanup);
+    });
   } catch (error) {
-    rmSync(root, { recursive: true, force: true });
+    process.off('exit', cleanup);
+    cleanup();
     throw error;
   }
 }
