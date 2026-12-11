@@ -601,6 +601,11 @@ textarea.ogm-glass-input {
   -webkit-backdrop-filter: var(--ogm-glass-blur);
   backdrop-filter: var(--ogm-glass-blur);
 }
+.ogm-glass-composer:has(.ogm-glass-menu) aiur-composer::part(card) {
+  /* The neighboring menu supplies the blur. Two sibling backdrop filters can clip the composer in Chromium. */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .ogm-glass-composer aiur-composer[data-recording]::part(mic),
 .ogm-glass-composer aiur-composer[data-live-call]::part(mic) {
   color: var(--ogm-ink-dark);
