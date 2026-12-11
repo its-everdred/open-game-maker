@@ -6,8 +6,8 @@ import type { LockEntry } from '@ogm/contracts/assets';
 import type { LogLine } from '../app/types.js';
 import type { CommitClient } from '../releases/commit-client.js';
 
-/** Locks the catalogue assets a design transaction set into a game's `asset` slots; never throws. */
-export type SlotAssetLocker = (gameId: string, ids: readonly string[]) => Promise<void>;
+/** Returns true only when every selected catalogue asset is locked; never throws. */
+export type SlotAssetLocker = (gameId: string, ids: readonly string[]) => Promise<boolean>;
 
 /** Catalogue ids the commands set into `asset` controls. A `t3:` id is the game's own file, already in its lock. */
 export function slotAssetIds(controls: readonly ControlDecl[], commands: readonly EditorCommand[]): string[] {
@@ -31,15 +31,14 @@ export function createSlotAssetLocker(options: {
   log: (line: LogLine) => void;
   today?: () => string;
 }): SlotAssetLocker {
-  const locked = new Set<string>();
   const today = options.today ?? (() => new Date().toISOString().slice(0, 10));
   return async (gameId, ids) => {
-    const wanted = ids.filter((id) => !locked.has(`${gameId}\0${id}`));
-    if (wanted.length === 0) return;
+    const wanted = [...new Set(ids)];
+    if (wanted.length === 0) return true;
     try {
       if (options.assetsRoot === undefined) {
         options.log({ event: 'design.slot_assets_unlocked', gameId, ids: wanted, reason: 'no_asset_library' });
-        return;
+        return false;
       }
       const index = await loadIdIndex(options.assetsRoot, wanted);
       const entries: LockEntry[] = [];
@@ -49,16 +48,18 @@ export function createSlotAssetLocker(options: {
           const card = index.cards.find((candidate) => candidate.id === id);
           const music = card?.kind === 'audio' && /^music(?:\/|$)/u.test(card.subkind ?? '');
           entries.push(music ? { ...built.entry, phase: SLOT_MUSIC_PHASE } : built.entry);
-        } else options.log({ event: 'design.slot_asset_refused', gameId, id, rule: built.refusal.rule });
+        } else {
+          options.log({ event: 'design.slot_asset_refused', gameId, id, rule: built.refusal.rule });
+          return false;
+        }
       }
-      if (entries.length === 0) return;
       const result = await options.commit().execute({ kind: 'lock_slot_assets', gameId, entries });
       if (!result.ok) {
         options.log({ event: 'design.slot_assets_refused', gameId, reasons: result.verdict.reasons });
-        return;
+        return false;
       }
-      for (const entry of entries) locked.add(`${gameId}\0${entry.id}`);
       options.log({ event: 'design.slot_assets_locked', gameId, ids: entries.map(({ id }) => id), sha: result.sha });
+      return true;
     } catch (error) {
       options.log({
         event: 'design.slot_assets_unlocked',
@@ -66,6 +67,7 @@ export function createSlotAssetLocker(options: {
         ids: wanted,
         reason: error instanceof Error ? error.name : 'unknown',
       });
+      return false;
     }
   };
 }

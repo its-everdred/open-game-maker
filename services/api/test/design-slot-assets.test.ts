@@ -62,7 +62,7 @@ describe('slot asset locker', () => {
     const client = commitClient({ ok: true, sha: 'commit' });
     const log = vi.fn();
     const lock = createSlotAssetLocker({ assetsRoot: root, commit: () => client, log, today: () => '2026-12-11' });
-    await lock('g_1', [TRACK]);
+    expect(await lock('g_1', [TRACK])).toBe(true);
     expect(client.execute).toHaveBeenCalledWith({
       kind: 'lock_slot_assets',
       gameId: 'g_1',
@@ -77,8 +77,8 @@ describe('slot asset locker', () => {
       ],
     });
     expect(log).toHaveBeenCalledWith(expect.objectContaining({ event: 'design.slot_assets_locked', sha: 'commit' }));
-    await lock('g_1', [TRACK]);
-    expect(client.execute).toHaveBeenCalledTimes(1);
+    expect(await lock('g_1', [TRACK])).toBe(true);
+    expect(client.execute).toHaveBeenCalledTimes(2);
   });
 
   it('streams a music card in the slot music group and leaves a model at boot', async () => {
@@ -106,10 +106,15 @@ describe('slot asset locker', () => {
     });
     const log = vi.fn();
     const lock = createSlotAssetLocker({ assetsRoot: root, commit: () => client, log });
-    await lock('g_1', [TRACK]);
-    await lock('g_1', [TRACK]);
+    expect(await lock('g_1', [TRACK])).toBe(false);
+    expect(await lock('g_1', [TRACK])).toBe(false);
     expect(client.execute).toHaveBeenCalledTimes(2);
     expect(log).toHaveBeenCalledWith(expect.objectContaining({ event: 'design.slot_assets_refused' }));
+    client.execute.mockRejectedValueOnce(new Error('connection lost'));
+    expect(await lock('g_1', [TRACK])).toBe(false);
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'design.slot_assets_unlocked', reason: 'Error' }),
+    );
   });
 
   it('never calls the commit service for an id the catalogue cannot lock', async () => {
@@ -117,12 +122,26 @@ describe('slot asset locker', () => {
     cpSync(FIXTURE, root, { recursive: true });
     const client = commitClient({ ok: true, sha: 'commit' });
     const log = vi.fn();
-    await createSlotAssetLocker({ assetsRoot: root, commit: () => client, log })('g_1', [TRACK]);
-    await createSlotAssetLocker({ assetsRoot: undefined, commit: () => client, log })('g_1', [TRACK]);
+    expect(await createSlotAssetLocker({ assetsRoot: root, commit: () => client, log })('g_1', [TRACK])).toBe(false);
+    expect(await createSlotAssetLocker({ assetsRoot: undefined, commit: () => client, log })('g_1', [TRACK])).toBe(
+      false,
+    );
     expect(client.execute).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledWith(
       expect.objectContaining({ event: 'design.slot_asset_refused', rule: 'missing-file' }),
     );
     expect(log).toHaveBeenCalledWith(expect.objectContaining({ reason: 'no_asset_library' }));
+  });
+
+  it('refuses the whole swap when any requested asset cannot be locked', async () => {
+    const { root } = library();
+    const client = commitClient({ ok: true, sha: 'commit' });
+    const log = vi.fn();
+    const locked = await createSlotAssetLocker({ assetsRoot: root, commit: () => client, log })('g_1', [
+      TRACK,
+      't1:kenney-music-loops/loops/missing@1.1',
+    ]);
+    expect(locked).toBe(false);
+    expect(client.execute).not.toHaveBeenCalled();
   });
 });

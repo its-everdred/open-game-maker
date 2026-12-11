@@ -172,7 +172,7 @@ describe('design log routes', () => {
   // #2341: a picker swap ships only once the catalogue asset is in the game's lock.
   it('asks to lock a catalogue asset a transaction sets into an asset slot', async () => {
     const { app, deps } = await setup();
-    const lockSlotAssets = vi.fn(async () => undefined);
+    const lockSlotAssets = vi.fn(async () => true);
     getDesignRuntime(deps).lockSlotAssets = lockSlotAssets;
     const lease = await acquire(app, 'browser-one');
     const track = 't1:kenney-music-loops/loops/night-patrol@1.1';
@@ -198,6 +198,80 @@ describe('design log routes', () => {
     });
     expect(plain.status).toBe(200);
     expect(lockSlotAssets).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not save or broadcast a catalogue swap until its asset has been locked', async () => {
+    const { app, deps } = await setup();
+    const lockSlotAssets = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    getDesignRuntime(deps).lockSlotAssets = lockSlotAssets;
+    const publish = vi.spyOn(getDesignRuntime(deps).stream, 'publish');
+    const lease = await acquire(app, 'browser-one');
+    const track = 't1:music/track@1.0';
+    const body = {
+      ...transaction(0, lease.body.token, 'browser-one', 2),
+      commands: [{ op: 'set', control: 'floor.music', targets: 'global', value: { id: track } }],
+      patches: [{ op: 'add', path: ['globals', 'music'], value: { id: track } }],
+      inverse: [{ op: 'remove', path: ['globals', 'music'] }],
+    };
+    const send = () =>
+      app.request(`${branchUrl}/transactions`, { method: 'POST', headers: jsonHeaders(), body: JSON.stringify(body) });
+
+    const staleLease = await app.request(`${branchUrl}/transactions`, {
+      method: 'POST',
+      headers: jsonHeaders(),
+      body: JSON.stringify({ ...body, leaseToken: lease.body.token + 1 }),
+    });
+    expect(staleLease.status).toBe(423);
+    expect(lockSlotAssets).not.toHaveBeenCalled();
+
+    const failed = await send();
+    expect(failed.status).toBe(503);
+    expect(await failed.json()).toMatchObject({ error: 'slot_asset_unavailable' });
+    expect(publish).not.toHaveBeenCalled();
+    const listed = await app.request(`${branchUrl}/transactions?after=0&format=json`, {
+      headers: asUser(ids.creator),
+    });
+    expect(await listed.json()).toEqual([]);
+
+    const retried = await send();
+    expect(retried.status).toBe(200);
+    expect(await retried.json()).toMatchObject({ rev: 1 });
+    expect(publish).toHaveBeenCalledTimes(1);
+  });
+
+  it('rechecks the lease if another editor takes over while the asset is locking', async () => {
+    const { app, deps } = await setup();
+    let started!: () => void;
+    let finish!: (value: boolean) => void;
+    const locking = new Promise<boolean>((resolve) => {
+      finish = resolve;
+    });
+    const entered = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    getDesignRuntime(deps).lockSlotAssets = vi.fn(() => {
+      started();
+      return locking;
+    });
+    const publish = vi.spyOn(getDesignRuntime(deps).stream, 'publish');
+    const lease = await acquire(app, 'browser-one');
+    const pending = app.request(`${branchUrl}/transactions`, {
+      method: 'POST',
+      headers: jsonHeaders(),
+      body: JSON.stringify({
+        ...transaction(0, lease.body.token, 'browser-one', 2),
+        commands: [{ op: 'set', control: 'floor.music', targets: 'global', value: { id: 't1:music/track@1.0' } }],
+      }),
+    });
+    await entered;
+    expect((await acquire(app, 'browser-two')).response.status).toBe(200);
+    finish(true);
+    expect((await pending).status).toBe(423);
+    expect(publish).not.toHaveBeenCalled();
+    const listed = await app.request(`${branchUrl}/transactions?after=0&format=json`, {
+      headers: asUser(ids.creator),
+    });
+    expect(await listed.json()).toEqual([]);
   });
 
   it('lets the same user take over while fencing the old session and refusing another user', async () => {

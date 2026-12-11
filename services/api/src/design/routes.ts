@@ -29,7 +29,7 @@ import { parseBody, parseQuery } from '../app/validate.js';
 import { findVisibleGame, getGameAccess, hasGameGrant, type GameRow } from '../games/games.js';
 import { authorizedGame, isCurrentGameEditor } from '../games/authorize.js';
 import { FsBaseDocSource, type BaseDocSource } from './base-doc.js';
-import { acquireLease, heartbeatLease, LeaseMismatch, releaseLease } from './lease.js';
+import { acquireLease, assertLeaseForWrite, heartbeatLease, LeaseMismatch, releaseLease } from './lease.js';
 import {
   AnswerConflict,
   answerReport,
@@ -433,6 +433,22 @@ const routes = new Hono<ApiBindings>()
     }
 
     try {
+      const slotIds = slotAssetIds(controls, body.commands);
+      if (slotIds.length > 0) {
+        // Check before the external commit as well as inside appendTransaction after it.
+        if (branch.status !== 'active') throw new BranchArchived();
+        if (body.kind === 'manual' || body.sessionId !== undefined) {
+          if (!body.sessionId) throw new LeaseMismatch();
+          assertLeaseForWrite(deps.sqlite, {
+            gameId,
+            branchId: branch.id,
+            userId: actor,
+            sessionId: body.sessionId,
+            token: body.leaseToken,
+          });
+        }
+        if (!(await runtime.lockSlotAssets(gameId, slotIds))) throw new HttpError(503, 'slot_asset_unavailable');
+      }
       const transaction = appendTransaction(deps.sqlite, {
         gameId,
         branchId: branch.id,
@@ -448,9 +464,6 @@ const routes = new Hono<ApiBindings>()
         sessionId: body.sessionId,
       });
       runtime.stream.publish(branch.id, transaction);
-      /* The swapped asset ships only once it is locked (#2341); the commit runs after the response. */
-      const slotIds = slotAssetIds(controls, body.commands);
-      if (slotIds.length > 0) void runtime.lockSlotAssets(gameId, slotIds);
       return c.json({ rev: transaction.rev, ...(inverseCommands ? { inverseCommands } : {}) });
     } catch (error) {
       if (error instanceof StaleBaseRev) return c.json({ headRev: error.headRev }, 409);

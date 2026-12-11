@@ -341,6 +341,34 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         await becomeReadOnly(result.holder);
         return;
       }
+      if (result.kind === 'asset-unavailable') {
+        pending = undefined;
+        history = [];
+        redoHistory = [];
+        try {
+          const snapshot = await options.api.getSnapshot();
+          if (snapshot.rev < store.getState().headRev) throw new Error('stale snapshot');
+          store.setState({
+            doc: snapshot.doc,
+            headRev: snapshot.rev,
+            buildId: snapshot.buildId,
+            saved: 'not-saved',
+            canUndo: false,
+            canRedo: false,
+            error: result.message,
+          });
+          options.applyDesign?.(snapshot.doc, [], snapshot.rev);
+        } catch {
+          store.setState({
+            saved: 'not-saved',
+            readOnly: true,
+            canUndo: false,
+            canRedo: false,
+            error: 'Could not save this asset. Reload and try again.',
+          });
+        }
+        return;
+      }
       if (result.kind === 'retryable' && transportRetries < (options.maxTransportRetries ?? 2)) {
         transportRetries += 1;
         store.setState({ saved: 'retrying', error: result.message });

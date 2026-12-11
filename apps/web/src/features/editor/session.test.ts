@@ -129,6 +129,42 @@ describe('editor session', () => {
     expect(store.getState()).toMatchObject({ saved: 'not-saved', error: 'refresh offline' });
   });
 
+  it('restores the saved design after a selected asset could not be locked', async () => {
+    const message = 'Could not save this asset. Please try again.';
+    const { store, getSnapshot, applyDesign } = setup(
+      [{ ok: false, kind: 'asset-unavailable', message }],
+      snapshot(5, 2),
+    );
+    const choice = createIntent(
+      doc(),
+      [{ op: 'set', control: 'floor.music', targets: 'global', value: { id: 't1:music/track@1.0' } }],
+      'Change music',
+    );
+    await store.getState().submit(choice);
+    expect(getSnapshot).toHaveBeenCalledOnce();
+    expect(store.getState()).toMatchObject({ headRev: 5, saved: 'not-saved', error: message, doc: doc(2) });
+    expect(applyDesign).toHaveBeenLastCalledWith(doc(2), [], 5);
+  });
+
+  it('prevents more edits when the saved design cannot be reloaded after an asset lock failure', async () => {
+    const message = 'Could not save this asset. Please try again.';
+    const { store, getSnapshot, postTransaction } = setup([{ ok: false, kind: 'asset-unavailable', message }]);
+    getSnapshot.mockRejectedValueOnce(new Error('offline'));
+    await store.getState().submit(intent());
+    await store.getState().submit(intent(store.getState().doc, 5));
+    expect(store.getState()).toMatchObject({ readOnly: true, saved: 'not-saved' });
+    expect(postTransaction).toHaveBeenCalledOnce();
+  });
+
+  it('does not replace newer editor state with a stale snapshot after an asset lock failure', async () => {
+    const { store } = setup(
+      [{ ok: false, kind: 'asset-unavailable', message: 'Could not save this asset. Please try again.' }],
+      snapshot(3),
+    );
+    await store.getState().submit(intent());
+    expect(store.getState()).toMatchObject({ readOnly: true, headRev: 4, saved: 'not-saved' });
+  });
+
   it('appends an inverse transaction for undo and preserves redo', async () => {
     const { store, postTransaction } = setup([
       { ok: true, rev: 5 },

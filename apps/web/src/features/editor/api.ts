@@ -86,6 +86,7 @@ export type TransactionPostResult =
   | { ok: false; kind: 'conflict'; headRev: number }
   | { ok: false; kind: 'lease-lost'; holder: string }
   | { ok: false; kind: 'retryable'; message: string }
+  | { ok: false; kind: 'asset-unavailable'; message: string }
   | { ok: false; kind: 'invalid'; reason: 'patch_too_large' | 'invalid_patches' }
   | { ok: false; kind: 'failure'; status: number; message: string };
 
@@ -248,6 +249,13 @@ export async function postTransaction(
     }
     if (error instanceof ApiError && error.status === 423) {
       return { ok: false, kind: 'lease-lost', holder: stringField(error.body, 'holder', 'other-session') };
+    }
+    if (
+      error instanceof ApiError &&
+      error.status === 503 &&
+      stringField(error.body, 'error', '') === 'slot_asset_unavailable'
+    ) {
+      return { ok: false, kind: 'asset-unavailable', message: 'Could not save this asset. Please try again.' };
     }
     if (error instanceof ApiError) {
       return { ok: false, kind: 'failure', status: error.status, message: error.message };

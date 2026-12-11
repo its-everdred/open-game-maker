@@ -124,6 +124,15 @@ describe('editor API classifications', () => {
     });
   });
 
+  it('gives a useful retry message when a selected asset could not be locked', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(503, { error: 'slot_asset_unavailable' })));
+    await expect(postTransaction(gameId, 'main', body())).resolves.toEqual({
+      ok: false,
+      kind: 'asset-unavailable',
+      message: 'Could not save this asset. Please try again.',
+    });
+  });
+
   it('reports a transport failure as retryable without claiming the write saved', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
 
