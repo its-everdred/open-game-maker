@@ -1,8 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { closeSync, existsSync, mkdtempSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import net from 'node:net';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const runner = resolve(import.meta.dirname, '../scripts/heap-profile.mjs');
@@ -100,22 +99,12 @@ describe('offline heap replay safety', () => {
     const source = `globalThis.kept = []; function ${holder}() { for (let i = 0; i < 4000; i++) globalThis.kept.push(new Array(1000).fill(i)); } ${holder}(); setInterval(() => {}, 1000);`;
     writeFileSync(join(root, 'replay-config.json'), JSON.stringify({ output: root, sockets: {} }));
     const child = spawn(process.execPath, ['--import', preload, '-e', source], { cwd: root, stdio: 'ignore' });
-    let directoryFd: number | undefined;
     try {
-      if (process.platform === 'linux') directoryFd = openSync(root, 'r');
       const socket = join(root, 'snapshot.sock');
-      // Linux socket paths have a small fixed limit; the descriptor keeps this pathname short.
-      const connectPath =
-        directoryFd === undefined ? relative(process.cwd(), socket) : `/proc/self/fd/${directoryFd}/snapshot.sock`;
       for (let i = 0; i < 100 && !existsSync(socket); i++) await new Promise((done) => setTimeout(done, 100));
-      const reply = await new Promise<string>((done, reject) => {
-        let text = '';
-        net
-          .createConnection({ path: connectPath })
-          .on('data', (chunk) => (text += chunk))
-          .once('error', reject)
-          .once('close', () => done(text));
-      });
+      // Run the connector in the fixture directory so the socket path stays short on every platform.
+      const connector = `require('node:net').connect('snapshot.sock').on('data', chunk => process.stdout.write(chunk));`;
+      const reply = execFileSync(process.execPath, ['-e', connector], { cwd: root, encoding: 'utf8', timeout: 20_000 });
       expect(reply).toBe('ok');
       const [row] = readFileSync(join(root, 'measurements.jsonl'), 'utf8')
         .trim()
@@ -130,7 +119,6 @@ describe('offline heap replay safety', () => {
       expect(sites[0].stack.join('\n')).toContain(holder);
     } finally {
       child.kill();
-      if (directoryFd !== undefined) closeSync(directoryFd);
       rmSync(root, { recursive: true, force: true });
     }
   }, 30000);
