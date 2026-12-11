@@ -49,6 +49,9 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
   const proto = Element.prototype;
   const original = Object.getOwnPropertyDescriptor(proto, 'innerHTML');
   if (!original?.set || !original.get) throw new Error('HTML setter unavailable');
+  const nodeProto = Node.prototype;
+  const cloneDescriptor = Object.getOwnPropertyDescriptor(nodeProto, 'cloneNode');
+  const nativeClone = nodeProto.cloneNode;
   const marker = `data-ogm-html-${Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')}`;
   const disposers = new Set<() => void>();
   const finalizer =
@@ -74,6 +77,102 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
   };
   let closed = false;
   let nextId = 0;
+  type Binding = {
+    target: Target;
+    expectedStyle: Map<string, [string, string]>;
+    expectedSheet: string | null;
+    preserved: Set<string>;
+  };
+  const bindings = new WeakMap<Element, Binding>();
+  const changedProperties = (before: Map<string, [string, string]>, after: Map<string, [string, string]>) => {
+    const changed = new Set<string>();
+    for (const name of new Set([...before.keys(), ...after.keys()])) {
+      const first = before.get(name);
+      const second = after.get(name);
+      if (first?.[0] !== second?.[0] || first?.[1] !== second?.[1]) changed.add(name);
+    }
+    return changed;
+  };
+  const bindStyles = (element: Element, target: Target, preserved = new Set<string>()) => {
+    if (!target.style && target.sheet === undefined) return;
+    const styled = element instanceof HTMLElement ? element : undefined;
+    const baseline = styled ? snapshot(styled.style) : new Map<string, [string, string]>();
+    const binding: Binding = {
+      target,
+      expectedStyle: baseline,
+      expectedSheet: element.textContent,
+      preserved: new Set(preserved),
+    };
+    bindings.set(element, binding);
+    for (const [source, declarations] of [
+      [target.style?.source, true],
+      [target.sheet, false],
+    ] as const) {
+      if (source === undefined) continue;
+      void rewriteStyle(source, declarations)
+        .then((css) => {
+          if (closed || (!declarations && element.textContent !== binding.expectedSheet)) return css.dispose();
+          if (declarations && styled && target.style) {
+            const rewritten = parseCss(css.text, { context: 'declarationList', parseCustomProperty: true });
+            if (rewritten.type !== 'DeclarationList') return css.dispose();
+            const current = snapshot(styled.style);
+            const changed = changedProperties(baseline, current);
+            for (const property of binding.preserved) changed.add(property);
+            rewritten.children.forEach((node) => {
+              if (node.type !== 'Declaration') return;
+              const property = ident.decode(node.property);
+              if (!changed.has(property))
+                styled.style.setProperty(property, generate(node.value), node.important ? 'important' : '');
+            });
+            for (const property of changed) {
+              const value = current.get(property);
+              if (value) styled.style.setProperty(property, value[0], value[1]);
+              else styled.style.removeProperty(property);
+            }
+            binding.expectedStyle = snapshot(styled.style);
+            binding.preserved = changed;
+          } else {
+            element.textContent = css.text;
+            binding.expectedSheet = css.text;
+          }
+          retain(element, css.dispose);
+        })
+        .catch(() => undefined);
+    }
+  };
+  const patchedClone = function (this: Node, deep?: boolean): Node {
+    const clone = nativeClone.call(this, deep);
+    const rebind = (source: Node, copy: Node) => {
+      if (source instanceof Element && copy instanceof Element) {
+        const binding = bindings.get(source);
+        if (binding) {
+          const preserved = new Set(binding.preserved);
+          if (source instanceof HTMLElement)
+            for (const property of changedProperties(binding.expectedStyle, snapshot(source.style)))
+              preserved.add(property);
+          if (source instanceof HTMLElement && copy instanceof HTMLElement) {
+            for (const property of preserved) {
+              const value = source.style.getPropertyValue(property);
+              if (value) copy.style.setProperty(property, value, source.style.getPropertyPriority(property));
+              else copy.style.removeProperty(property);
+            }
+          }
+          const target = { ...binding.target };
+          if (source.textContent !== binding.expectedSheet) delete target.sheet;
+          bindStyles(copy, target, preserved);
+        }
+      }
+      if (!deep) return;
+      for (let index = 0; index < source.childNodes.length; index += 1) {
+        const child = copy.childNodes[index];
+        if (child) rebind(source.childNodes[index]!, child);
+      }
+      if (source instanceof HTMLTemplateElement && copy instanceof HTMLTemplateElement)
+        rebind(source.content, copy.content);
+    };
+    rebind(this, clone);
+    return clone;
+  };
   const setter = function (this: Element, value: string | null) {
     const html = value === null ? '' : String(value);
     if (html.length > 4 * 1024 * 1024) throw new Error('HTML fragment too large');
@@ -138,45 +237,11 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
       const element = elementsById.get(target.id);
       if (!element) continue;
       if (target.image !== undefined && element instanceof HTMLImageElement) element.src = target.image;
-      const styled = element instanceof HTMLElement ? element : undefined;
-      const baseline = styled ? snapshot(styled.style) : new Map<string, [string, string]>();
-      for (const [source, declarations] of [
-        [target.style?.source, true],
-        [target.sheet, false],
-      ] as const) {
-        if (source === undefined) continue;
-        void rewriteStyle(source, declarations)
-          .then((css) => {
-            if (closed || (!declarations && element.textContent !== '')) return css.dispose();
-            if (declarations && styled && target.style) {
-              const rewritten = parseCss(css.text, { context: 'declarationList', parseCustomProperty: true });
-              if (rewritten.type !== 'DeclarationList') return css.dispose();
-              const current = snapshot(styled.style);
-              const changed = new Set<string>();
-              for (const name of new Set([...baseline.keys(), ...current.keys()])) {
-                const before = baseline.get(name);
-                const after = current.get(name);
-                if (before?.[0] !== after?.[0] || before?.[1] !== after?.[1]) changed.add(name);
-              }
-              rewritten.children.forEach((node) => {
-                if (node.type !== 'Declaration') return;
-                const property = ident.decode(node.property);
-                if (!changed.has(property))
-                  styled.style.setProperty(property, generate(node.value), node.important ? 'important' : '');
-              });
-              for (const property of changed) {
-                const value = current.get(property);
-                if (value) styled.style.setProperty(property, value[0], value[1]);
-                else styled.style.removeProperty(property);
-              }
-            } else element.textContent = css.text;
-            retain(element, css.dispose);
-          })
-          .catch(() => undefined);
-      }
+      bindStyles(element, target);
     }
   };
   Object.defineProperty(proto, 'innerHTML', { ...original, set: setter });
+  Object.defineProperty(nodeProto, 'cloneNode', { configurable: true, writable: true, value: patchedClone });
   return {
     dispose() {
       if (closed) return;
@@ -185,6 +250,10 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
       disposers.clear();
       if (Object.getOwnPropertyDescriptor(proto, 'innerHTML')?.set === setter)
         Object.defineProperty(proto, 'innerHTML', original);
+      if (nodeProto.cloneNode === patchedClone) {
+        if (cloneDescriptor) Object.defineProperty(nodeProto, 'cloneNode', cloneDescriptor);
+        else delete (nodeProto as Partial<Node>).cloneNode;
+      }
     },
   };
 }

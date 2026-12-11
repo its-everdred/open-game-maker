@@ -98,12 +98,12 @@ export async function startFrameRuntime(options: {
       }
     };
     attempt(() => loader?.dispose());
+    attempt(() => dynamicHtml?.dispose());
     attempt(() => images?.dispose());
     attempt(() => scripts?.dispose());
     attempt(() => xhr?.dispose());
     attempt(() => media?.dispose());
     attempt(() => workers?.dispose());
-    attempt(() => dynamicHtml?.dispose());
     attempt(() => client.close());
     for (const cleanupStylesheet of stylesheetCleanups) attempt(cleanupStylesheet);
     for (const disposeCss of cssDisposers) attempt(disposeCss);

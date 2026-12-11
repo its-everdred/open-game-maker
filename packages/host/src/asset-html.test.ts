@@ -123,6 +123,65 @@ it('binds images cloned from a template while the original request is still pend
   }
 });
 
+it('binds pending and already loaded styles on template clones', async () => {
+  const pending: ((value: { text: string; dispose(): void }) => void)[] = [];
+  const releases: ReturnType<typeof vi.fn>[] = [];
+  const rewrite = vi.fn(
+    () =>
+      new Promise<{ text: string; dispose(): void }>((resolve) => {
+        pending.push(resolve);
+      }),
+  );
+  const html = installAssetHtml(rewrite);
+  try {
+    const template = document.createElement('template');
+    template.innerHTML = '<div style="background:url(scene.png);background-color:red;width:5px"></div>';
+    const early = template.content.cloneNode(true) as DocumentFragment;
+    expect(rewrite).toHaveBeenCalledTimes(2);
+    for (const finish of pending.splice(0)) {
+      const dispose = vi.fn();
+      releases.push(dispose);
+      finish({ text: 'background:url(blob:scene);background-color:red;width:5px', dispose });
+    }
+    const original = template.content.querySelector('div')!;
+    const first = early.querySelector('div')!;
+    await vi.waitFor(() => expect(first.style.background).toContain('blob:scene'));
+    expect(first.style.backgroundColor).toBe('red');
+    original.style.backgroundColor = 'blue';
+    const late = template.content.cloneNode(true) as DocumentFragment;
+    const second = late.querySelector('div')!;
+    expect(rewrite).toHaveBeenCalledTimes(3);
+    const dispose = vi.fn();
+    releases.push(dispose);
+    pending.shift()!({ text: 'background:url(blob:scene);background-color:red;width:5px', dispose });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(second.style.background).toContain('blob:scene');
+    expect(second.style.backgroundColor).toBe('blue');
+    for (const release of releases) expect(release).not.toHaveBeenCalled();
+  } finally {
+    html.dispose();
+  }
+  for (const release of releases) expect(release).toHaveBeenCalledOnce();
+});
+
+it('binds stylesheet assets on cloned templates and restores the clone method', async () => {
+  const originalClone = Node.prototype.cloneNode;
+  const pending: ((value: { text: string; dispose(): void }) => void)[] = [];
+  const rewrite = vi.fn(() => new Promise<{ text: string; dispose(): void }>((resolve) => pending.push(resolve)));
+  const html = installAssetHtml(rewrite);
+  try {
+    const template = document.createElement('template');
+    template.innerHTML = '<style>.art{background:url(scene.png)}</style>';
+    const clone = template.content.cloneNode(true) as DocumentFragment;
+    expect(rewrite).toHaveBeenCalledTimes(2);
+    for (const finish of pending) finish({ text: '.art{background:url(blob:scene)}', dispose: vi.fn() });
+    await vi.waitFor(() => expect(clone.querySelector('style')?.textContent).toContain('blob:scene'));
+  } finally {
+    html.dispose();
+  }
+  expect(Node.prototype.cloneNode).toBe(originalClone);
+});
+
 it('keeps pending styles when a node is moved and reused', async () => {
   let finish!: (value: { text: string; dispose(): void }) => void;
   const rewrite = vi.fn(() => new Promise<{ text: string; dispose(): void }>((resolve) => (finish = resolve)));

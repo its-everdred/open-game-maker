@@ -58,6 +58,15 @@ afterEach(() => {
 });
 
 describe('experimental frame runtime', () => {
+  it('restores the native clone method after disposing both HTML and image adapters', async () => {
+    const clone = Node.prototype.cloneNode;
+    mocks.read.mockResolvedValueOnce(encode('<p>safe</p>'));
+    const runtime = await startFrameRuntime(options);
+    expect(Node.prototype.cloneNode).not.toBe(clone);
+    runtime.dispose();
+    expect(Node.prototype.cloneNode).toBe(clone);
+  });
+
   it('installs the worker adapter before game scripts and disposes it with the frame', async () => {
     vi.stubGlobal('Worker', class {});
     mocks.read.mockResolvedValueOnce(encode('<script>window.test = true</script>'));
