@@ -65,3 +65,4 @@ export * from './editor-library.js';
 export * from './assets-allowlist.js';
 export * from './published-play-link.js';
 export * from './asset-scope.js';
+export * from './imported-saves.js';

@@ -1,6 +1,15 @@
-import type { SaveData, SaveRevision } from '@ogm/contracts';
+import {
+  IMPORTED_SAVE_MAX_BYTES,
+  isImportedSave,
+  isSaveBytes,
+  sameImportedSaveCompatibility,
+  unpackImportedSave,
+  type ImportedSaveCompatibility,
+  type SaveData,
+  type SaveRevision,
+} from '@ogm/contracts';
 
-import { Outbox, type OutboxEntry, type SaveSlotId } from './outbox.js';
+import { Outbox, type LocalSaveCopy, type OutboxEntry, type SaveSlotId } from './outbox.js';
 import type { SaveState } from './machine.js';
 
 const KEEPALIVE_LIMIT = 60 * 1024;
@@ -15,6 +24,7 @@ export type PutResult =
   | { state: 'saved_cloud'; revision: number }
   | { state: 'conflict'; headRevision: number }
   | { state: 'read_only'; heldBy: string | null }
+  | { state: 'quota' | 'invalid' }
   | { state: 'queued' };
 
 type ListedSlot = {
@@ -31,7 +41,9 @@ export type LoadResult<S> =
   | { status: 'unsupported_old' | 'incompatible_after_rollback'; olderCompatible: number[] };
 
 async function gzipJson(value: unknown): Promise<Uint8Array> {
-  const stream = new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream('gzip'));
+  const data = (value as SaveData<unknown>).data;
+  const source = isSaveBytes(data) ? new Uint8Array(data).buffer : JSON.stringify(value);
+  const stream = new Response(source).body!.pipeThrough(new CompressionStream('gzip'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
@@ -45,15 +57,17 @@ export class SaveClient<S> {
   private readonly fetcher: typeof globalThis.fetch;
   private readonly onlineTarget: EventTarget;
   private readonly encode: (value: unknown) => Promise<Uint8Array>;
-  private sequence: number;
   private draining: Promise<void> | undefined;
+  private operation: Promise<void> = Promise.resolve();
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private heartbeatTimer: ReturnType<typeof setInterval> | undefined;
   private disposed = false;
+  private lastCreatedAt = 0;
 
   constructor(
     private readonly options: {
       baseUrl: string;
+      userId: string;
       gameId: string;
       deviceId: string;
       tabId: string;
@@ -65,12 +79,12 @@ export class SaveClient<S> {
       onlineTarget?: EventTarget;
       encode?: (value: unknown) => Promise<Uint8Array>;
       now?: () => number;
+      onState?: (slotId: SaveSlotId, state: SaveState) => void;
     },
   ) {
     this.fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
     this.onlineTarget = options.onlineTarget ?? window;
     this.encode = options.encode ?? gzipJson;
-    this.sequence = this.readSequence();
     this.onlineTarget.addEventListener('online', this.onOnline);
   }
 
@@ -78,31 +92,25 @@ export class SaveClient<S> {
     return this.options.now?.() ?? Date.now();
   }
 
-  private sequenceKey(): string {
-    return `ogm:saves:${this.options.gameId}:${this.options.deviceId}:client-seq`;
+  private scope() {
+    return { userId: this.options.userId, gameId: this.options.gameId, branchId: this.options.branchId };
   }
 
-  private readSequence(): number {
-    try {
-      const value = Number(localStorage.getItem(this.sequenceKey()));
-      return Number.isSafeInteger(value) && value >= 0 ? value : 0;
-    } catch {
-      return 0;
-    }
+  private createdAt(): number {
+    this.lastCreatedAt = Math.max(this.now(), this.lastCreatedAt + 1);
+    return this.lastCreatedAt;
   }
 
   private nextSequence(): number {
-    this.sequence += 1;
-    try {
-      localStorage.setItem(this.sequenceKey(), String(this.sequence));
-    } catch {
-      // IndexedDB still preserves the idempotency key for queued retries.
-    }
-    return this.sequence;
+    // Tabs share a device; a random safe integer avoids racing a shared localStorage counter.
+    const [high, low] = crypto.getRandomValues(new Uint32Array(2));
+    return (high! & 0x1fffff) * 2 ** 32 + low!;
   }
 
   private transition(slotId: SaveSlotId, state: SaveState): void {
+    if (this.states.get(slotId) === state) return;
     this.states.set(slotId, state);
+    this.options.onState?.(slotId, state);
   }
 
   state(slotId: SaveSlotId): SaveState {
@@ -110,34 +118,76 @@ export class SaveClient<S> {
   }
 
   async start(): Promise<void> {
+    for (const copy of await this.options.outbox.localCopies(this.scope())) {
+      if (
+        copy.userId === this.options.userId &&
+        copy.gameId === this.options.gameId &&
+        copy.headers?.['x-save-branch'] === this.options.branchId
+      )
+        this.transition(copy.slotId, 'conflict');
+    }
     await this.drain(true);
+  }
+
+  private exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.operation.then(work);
+    this.operation = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
   }
 
   async put(
     slotId: SaveSlotId,
     save: SaveInput<S>,
-    options: { hidden?: boolean; ifMatch?: number; migratedFromRevision?: number } = {},
+    options: {
+      hidden?: boolean;
+      ifMatch?: number;
+      migratedFromRevision?: number;
+      expectedCompatibility?: ImportedSaveCompatibility;
+    } = {},
   ): Promise<PutResult> {
-    this.transition(slotId, 'pending_local');
+    if (!['conflict', 'read_only', 'quota', 'invalid'].includes(this.state(slotId)))
+      this.transition(slotId, 'pending_local');
     const sequence = this.nextSequence();
-    const body = await this.encode({ saveSchemaVersion: save.saveSchemaVersion, data: save.data });
+    if (isSaveBytes(save.data)) {
+      if (!isImportedSave(save.data)) throw new Error('invalid imported save');
+      const imported = await unpackImportedSave(save.data);
+      if (imported.saveSchemaVersion !== save.saveSchemaVersion) throw new Error('save schema mismatch');
+      if (
+        options.expectedCompatibility &&
+        !sameImportedSaveCompatibility(imported.compatibility, options.expectedCompatibility)
+      )
+        throw new Error('imported save incompatible');
+    }
+    const body = await this.encode({
+      saveSchemaVersion: save.saveSchemaVersion,
+      data: save.data,
+      thumbnail: save.thumbnail,
+    });
     const headers: Record<string, string> = {
       'content-type': 'application/octet-stream',
       'content-encoding': 'gzip',
       'if-match': String(options.ifMatch ?? this.heads.get(slotId) ?? 0),
       'idempotency-key': `${this.options.deviceId}:${sequence}`,
+      'x-save-user': this.options.userId,
       'x-save-schema': String(save.saveSchemaVersion),
       'x-save-branch': this.options.branchId,
       'x-save-build': this.options.buildId,
       'x-save-reason': save.reason,
     };
+    if (isSaveBytes(save.data)) headers['x-save-format'] = 'ogm-imported-v1';
     if (this.options.releaseId) headers['x-save-release'] = this.options.releaseId;
     if (save.label) headers['x-save-label'] = save.label;
     if (options.migratedFromRevision !== undefined) {
       headers['x-save-migrated-from'] = String(options.migratedFromRevision);
     }
     const entry: OutboxEntry = {
-      key: `${this.options.gameId}:${this.options.deviceId}:${sequence}`,
+      key: JSON.stringify([this.options.userId, this.options.gameId, this.options.deviceId, sequence]),
+      userId: this.options.userId,
+      branchId: this.options.branchId,
+      tabId: this.options.tabId,
       gameId: this.options.gameId,
       slotId,
       headers,
@@ -145,15 +195,48 @@ export class SaveClient<S> {
       hidden: options.hidden,
       attempts: 0,
       nextAttemptAt: 0,
-      createdAt: this.now(),
+      createdAt: this.createdAt(),
     };
-    await this.options.outbox.enqueue(entry);
-    this.transition(slotId, 'saved_local');
-    if (options.hidden && body.byteLength > KEEPALIVE_LIMIT) {
-      this.transition(slotId, 'queued');
-      return { state: 'queued' };
-    }
-    return this.sendEntry(entry);
+    return this.exclusive(async () => {
+      const prior = (await this.options.outbox.pending(this.scope()))
+        .filter(
+          (candidate) =>
+            candidate.userId === entry.userId &&
+            candidate.gameId === entry.gameId &&
+            candidate.slotId === slotId &&
+            candidate.headers['x-save-branch'] === this.options.branchId,
+        )
+        .at(-1);
+      if (prior && entry.createdAt <= prior.createdAt) {
+        entry.createdAt = prior.createdAt + 1;
+        this.lastCreatedAt = Math.max(this.lastCreatedAt, entry.createdAt);
+      }
+      const sameChain = prior && prior.tabId === entry.tabId && prior.headers['if-match'] === entry.headers['if-match'];
+      if (sameChain) entry.predecessorKey = prior.key;
+      const replace =
+        sameChain &&
+        prior.predecessorKey &&
+        prior.attempts === 0 &&
+        prior.headers['x-save-reason'] !== 'migration' &&
+        entry.headers['x-save-reason'] !== 'migration' &&
+        ['x-save-schema', 'x-save-build', 'x-save-format'].every((key) => prior.headers[key] === entry.headers[key]) &&
+        (await this.options.outbox.successors(prior.key)).length === 0;
+      if (replace) {
+        entry.predecessorKey = prior.predecessorKey;
+        await this.options.outbox.replacePending(prior.key, entry);
+      } else await this.options.outbox.enqueue(entry);
+      if (this.state(slotId) === 'conflict') return { state: 'conflict', headRevision: this.heads.get(slotId) ?? 0 };
+      if (this.state(slotId) === 'read_only') return { state: 'read_only', heldBy: null };
+      if (this.state(slotId) === 'quota') return { state: 'quota' };
+      if (this.state(slotId) === 'invalid') return { state: 'invalid' };
+      this.transition(slotId, 'saved_local');
+      if (prior || (options.hidden && body.byteLength > KEEPALIVE_LIMIT)) {
+        this.transition(slotId, 'queued');
+        this.scheduleRetry(1_000);
+        return { state: 'queued' };
+      }
+      return this.sendEntry(entry);
+    });
   }
 
   private readonly onOnline = () => {
@@ -186,6 +269,19 @@ export class SaveClient<S> {
       if (response.ok) {
         const result = (await response.json()) as { revision: number };
         await this.options.outbox.remove(entry.key);
+        for (const next of await this.options.outbox.successors(entry.key)) {
+          if (
+            next.userId === entry.userId &&
+            next.gameId === entry.gameId &&
+            next.slotId === entry.slotId &&
+            next.tabId === entry.tabId &&
+            next.predecessorKey === entry.key
+          ) {
+            next.headers['if-match'] = String(result.revision);
+            delete next.predecessorKey;
+            await this.options.outbox.enqueue(next);
+          }
+        }
         this.heads.set(entry.slotId, result.revision);
         this.transition(entry.slotId, 'saved_cloud');
         return { state: 'saved_cloud', revision: result.revision };
@@ -194,6 +290,9 @@ export class SaveClient<S> {
         const result = (await response.json()) as { headRevision: number };
         await this.options.outbox.keepLocalCopy({
           key: `${entry.key}:conflict`,
+          userId: entry.userId,
+          branchId: this.options.branchId,
+          headers: entry.headers,
           gameId: entry.gameId,
           slotId: entry.slotId,
           label: `Copy from ${this.options.deviceId}`,
@@ -210,6 +309,15 @@ export class SaveClient<S> {
         this.transition(entry.slotId, 'read_only');
         return { state: 'read_only', heldBy: result.heldBy };
       }
+      if (response.status === 413 || response.status === 422) {
+        const state = response.status === 413 ? 'quota' : 'invalid';
+        this.transition(entry.slotId, state);
+        return { state };
+      }
+      if (response.status === 401 || response.status === 403) {
+        this.transition(entry.slotId, 'read_only');
+        return { state: 'read_only', heldBy: null };
+      }
     } catch {
       // The entry stays durable and is retried below.
     }
@@ -224,18 +332,169 @@ export class SaveClient<S> {
 
   async drain(force = false): Promise<void> {
     if (this.draining) return this.draining;
-    this.draining = (async () => {
-      for (const entry of await this.options.outbox.pending()) {
-        if (this.state(entry.slotId) === 'read_only') continue;
-        if (!force && entry.nextAttemptAt > this.now()) continue;
-        await this.sendEntry(entry);
+    this.draining = this.exclusive(async () => {
+      const blocked = new Set<SaveSlotId>();
+      for (const queued of await this.options.outbox.pending(this.scope())) {
+        const entry = await this.options.outbox.getPending(queued.key);
+        if (!entry) continue;
+        // Old, unscoped entries cannot be safely attributed to the signed-in account.
+        if (
+          entry.userId !== this.options.userId ||
+          entry.gameId !== this.options.gameId ||
+          entry.headers['x-save-branch'] !== this.options.branchId ||
+          entry.headers['x-save-user'] !== this.options.userId
+        )
+          continue;
+        if (
+          blocked.has(entry.slotId) ||
+          ['read_only', 'conflict', 'quota', 'invalid'].includes(this.state(entry.slotId))
+        )
+          continue;
+        if (!force && entry.nextAttemptAt > this.now()) {
+          blocked.add(entry.slotId);
+          continue;
+        }
+        const result = await this.sendEntry(entry);
+        if (result.state !== 'saved_cloud') blocked.add(entry.slotId);
       }
-    })();
+    });
     try {
       await this.draining;
     } finally {
       this.draining = undefined;
     }
+  }
+
+  /** The newest unsynced local copy for this account and game, including a preserved conflict. */
+  async loadLocal(
+    slotId: SaveSlotId,
+    copyKey?: string,
+  ): Promise<{ state: 'queued' | 'conflict'; save: SaveData<S>; headRevision: number } | undefined> {
+    const [pending, copies] = await Promise.all([
+      this.options.outbox.pending(this.scope()),
+      this.options.outbox.localCopies(this.scope()),
+    ]);
+    return this.localFrom(slotId, copyKey, pending, copies);
+  }
+
+  /** Read each slot from one scoped outbox scan. */
+  async loadLocalSlots(): Promise<
+    Array<{ slotId: SaveSlotId; state: 'queued' | 'conflict'; save: SaveData<S>; headRevision: number }>
+  > {
+    const [pending, copies] = await Promise.all([
+      this.options.outbox.pending(this.scope()),
+      this.options.outbox.localCopies(this.scope()),
+    ]);
+    const slots: SaveSlotId[] = ['auto', '1', '2', '3'];
+    const values = await Promise.all(
+      slots.map(async (slotId) => {
+        const local = await this.localFrom(slotId, undefined, pending, copies);
+        return local ? { slotId, ...local } : undefined;
+      }),
+    );
+    return values.filter((value) => value !== undefined);
+  }
+
+  private async localFrom(
+    slotId: SaveSlotId,
+    copyKey: string | undefined,
+    allPending: OutboxEntry[],
+    allCopies: LocalSaveCopy[],
+  ): Promise<{ state: 'queued' | 'conflict'; save: SaveData<S>; headRevision: number } | undefined> {
+    const pending = allPending.filter(
+      (entry) =>
+        entry.userId === this.options.userId &&
+        entry.gameId === this.options.gameId &&
+        entry.slotId === slotId &&
+        entry.headers['x-save-user'] === this.options.userId &&
+        entry.headers['x-save-branch'] === this.options.branchId,
+    );
+    const copies = allCopies.filter(
+      (copy) =>
+        copy.userId === this.options.userId &&
+        copy.gameId === this.options.gameId &&
+        copy.slotId === slotId &&
+        copy.headers?.['x-save-user'] === this.options.userId &&
+        copy.headers?.['x-save-branch'] === this.options.branchId,
+    );
+    const selected = copyKey === undefined ? copies : copies.filter((copy) => copy.key === copyKey);
+    if (copyKey !== undefined && selected.length === 0) throw new Error('local copy not found');
+    const items = [
+      ...(copyKey === undefined ? pending : []).map((entry) => ({ ...entry, state: 'queued' as const })),
+      ...selected.map((copy) => ({ ...copy, state: 'conflict' as const })),
+    ].sort((a, b) => a.createdAt - b.createdAt);
+    const latest = items.at(-1);
+    if (!latest) return undefined;
+    const reader = new Response(new Uint8Array(latest.body).buffer)
+      .body!.pipeThrough(new DecompressionStream('gzip'))
+      .getReader();
+    const chunks: Uint8Array[] = [];
+    let length = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > IMPORTED_SAVE_MAX_BYTES) {
+        await reader.cancel();
+        throw new Error('local save too large');
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    let save: SaveData<S>;
+    if (latest.headers['x-save-format'] === 'ogm-imported-v1') {
+      const bundle = await unpackImportedSave(bytes);
+      if (String(bundle.saveSchemaVersion) !== latest.headers['x-save-schema']) throw new Error('save schema mismatch');
+      save = { saveSchemaVersion: bundle.saveSchemaVersion, data: bytes as S };
+    } else {
+      save = decodeJson<S>(bytes);
+      if (!Number.isSafeInteger(save.saveSchemaVersion) || save.saveSchemaVersion < 0 || !('data' in save))
+        throw new Error('invalid local save');
+    }
+    if (copies.length) this.transition(slotId, 'conflict');
+    const headRevision = Number(latest.headers['if-match']);
+    if (!Number.isSafeInteger(headRevision) || headRevision < 0) throw new Error('invalid local save revision');
+    return { state: copies.length ? 'conflict' : 'queued', save, headRevision };
+  }
+
+  /** Enumerate preserved conflict files only within this account, game, and branch. */
+  async conflictCopies(slotId: SaveSlotId): Promise<Array<{ key: string; label: string; createdAt: number }>> {
+    return (await this.options.outbox.localCopies(this.scope()))
+      .filter(
+        (copy) =>
+          copy.userId === this.options.userId &&
+          copy.gameId === this.options.gameId &&
+          copy.slotId === slotId &&
+          copy.headers?.['x-save-user'] === this.options.userId &&
+          copy.headers?.['x-save-branch'] === this.options.branchId,
+      )
+      .map(({ key, label, createdAt }) => ({ key, label, createdAt }));
+  }
+
+  /** An explicit discard leaves the cloud head intact. Export the selected copy with `loadLocal(slot, key)` first. */
+  async discardConflict(key: string): Promise<void> {
+    const copy = (await this.options.outbox.localCopies(this.scope())).find((entry) => entry.key === key);
+    if (
+      !copy ||
+      copy.userId !== this.options.userId ||
+      copy.gameId !== this.options.gameId ||
+      copy.headers?.['x-save-user'] !== this.options.userId ||
+      copy.headers?.['x-save-branch'] !== this.options.branchId
+    )
+      throw new Error('local copy not found');
+    await this.options.outbox.removeLocalCopy(key);
+    if ((await this.conflictCopies(copy.slotId)).length === 0) this.transition(copy.slotId, 'idle');
+  }
+
+  /** Retry after storage or access has been corrected; conflicts require an explicit choice. */
+  async retry(slotId: SaveSlotId): Promise<void> {
+    if (this.state(slotId) !== 'conflict') this.transition(slotId, 'idle');
+    await this.drain(true);
   }
 
   async load(
@@ -246,6 +505,7 @@ export class SaveClient<S> {
     if (context.migratesFrom !== undefined) query.set('migratesFrom', String(context.migratesFrom));
     const listResponse = await this.fetcher(
       `${this.options.baseUrl}/saves/${encodeURIComponent(this.options.gameId)}?${query}`,
+      { headers: { 'x-save-user': this.options.userId } },
     );
     if (!listResponse.ok) throw new Error(`save list failed with ${listResponse.status}`);
     const listed = (await listResponse.json()) as { slots: ListedSlot[] };
@@ -258,9 +518,17 @@ export class SaveClient<S> {
 
     const saveResponse = await this.fetcher(
       `${this.options.baseUrl}/saves/${encodeURIComponent(this.options.gameId)}/${slotId}`,
+      { headers: { 'x-save-user': this.options.userId } },
     );
     if (!saveResponse.ok) throw new Error(`save load failed with ${saveResponse.status}`);
-    const save = decodeJson<unknown>(new Uint8Array(await saveResponse.arrayBuffer()));
+    const bytes = new Uint8Array(await saveResponse.arrayBuffer());
+    let save: SaveData<unknown>;
+    if (saveResponse.headers.get('x-save-format') === 'ogm-imported-v1') {
+      const bundle = await unpackImportedSave(bytes);
+      if (String(bundle.saveSchemaVersion) !== saveResponse.headers.get('x-save-schema'))
+        throw new Error('save schema mismatch');
+      save = { saveSchemaVersion: bundle.saveSchemaVersion, data: bytes };
+    } else save = decodeJson<unknown>(bytes);
     if (slot.status === 'ok') return { status: 'ok', save: save as SaveData<S>, revision: slot.headRevision };
     if (!context.migrate) return { status: 'unsupported_old', olderCompatible: slot.olderCompatible };
 
@@ -277,7 +545,7 @@ export class SaveClient<S> {
   async lease(takeover = false): Promise<{ expiresAt: string; previousHolder?: string }> {
     const response = await this.fetcher(`${this.options.baseUrl}/saves/${this.options.gameId}/lease`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-save-user': this.options.userId },
       body: JSON.stringify({ deviceId: this.options.deviceId, tabId: this.options.tabId, takeover }),
     });
     if (!response.ok) throw new Error(`play lease failed with ${response.status}`);
@@ -295,7 +563,7 @@ export class SaveClient<S> {
   private async heartbeat(): Promise<void> {
     await this.fetcher(`${this.options.baseUrl}/saves/${this.options.gameId}/lease/heartbeat`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-save-user': this.options.userId },
       body: JSON.stringify({ deviceId: this.options.deviceId, tabId: this.options.tabId }),
     });
   }
@@ -306,6 +574,6 @@ export class SaveClient<S> {
     this.onlineTarget.removeEventListener('online', this.onOnline);
     if (this.retryTimer !== undefined) clearTimeout(this.retryTimer);
     if (this.heartbeatTimer !== undefined) clearInterval(this.heartbeatTimer);
-    this.options.outbox.close();
+    void this.operation.then(() => this.options.outbox.close());
   }
 }

@@ -1,0 +1,162 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { packImportedSave } from '@ogm/contracts/browser';
+
+const mocks = vi.hoisted(() => ({
+  options: undefined as
+    | undefined
+    | { userId: string; gameId: string; fetch: typeof globalThis.fetch; onState(slot: string, state: string): void },
+  put: vi.fn(),
+  loadLocal: vi.fn(),
+  loadLocalSlots: vi.fn(),
+  start: vi.fn(),
+  dispose: vi.fn(),
+  close: vi.fn(),
+  getOptionalSaves: vi.fn(),
+  getSave: vi.fn(),
+  pushToast: vi.fn(),
+  reason: vi.fn(() => 'checkpoint'),
+}));
+vi.mock('@gm/sdk/saves', () => ({
+  Outbox: { open: vi.fn(async () => ({ close: mocks.close })) },
+  SaveClient: class {
+    constructor(options: typeof mocks.options) {
+      mocks.options = options;
+    }
+    put = mocks.put;
+    loadLocal = mocks.loadLocal;
+    loadLocalSlots = mocks.loadLocalSlots;
+    start = mocks.start;
+    dispose = mocks.dispose;
+  },
+}));
+vi.mock('../../features/editor/api', () => ({
+  getOptionalSaves: mocks.getOptionalSaves,
+  getSave: mocks.getSave,
+  saveDeviceId: () => 'device_one',
+  tabId: 'tab_one',
+  saveReason: mocks.reason,
+}));
+vi.mock('../../lib/notify/slice', () => ({ pushToast: mocks.pushToast }));
+
+import { assertImportedSaveCompatible, PlayerSaves } from './player-saves';
+
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+  mocks.options = undefined;
+  mocks.reason.mockReturnValue('checkpoint');
+});
+
+it('queues player writes under their account and reports that they are waiting to sync', async () => {
+  mocks.put.mockImplementation(async () => {
+    mocks.options?.onState('auto', 'queued');
+    return { state: 'queued' };
+  });
+  const saves = new PlayerSaves({ userId: 'user_one', gameId: 'game_one', branch: 'main', buildId: 'build_one' });
+  await saves.write('game_one', 'auto', { saveSchemaVersion: 1, data: { n: 7 } }, 4, {
+    branch: 'main',
+    buildId: 'build_one',
+  });
+  expect(mocks.options).toMatchObject({ userId: 'user_one', gameId: 'game_one' });
+  expect(mocks.put).toHaveBeenCalledWith('auto', expect.objectContaining({ data: { n: 7 } }), { ifMatch: 4 });
+  expect(mocks.pushToast).toHaveBeenCalledWith('Saved on this device; waiting to sync');
+  saves.dispose();
+});
+
+it('marks hidden-page saves for bounded keepalive handling', async () => {
+  mocks.reason.mockReturnValue('hidden');
+  mocks.put.mockResolvedValue({ state: 'queued' });
+  const saves = new PlayerSaves({ userId: 'user_one', gameId: 'game_one', branch: 'main', buildId: 'build_one' });
+  await saves.write('game_one', 'auto', { saveSchemaVersion: 1, data: {} }, 1, {
+    branch: 'main',
+    buildId: 'build_one',
+  });
+  expect(mocks.put).toHaveBeenCalledWith('auto', expect.anything(), { ifMatch: 1, hidden: true });
+  saves.dispose();
+});
+
+it('rejects a write from an obsolete build instead of assigning it to the new build', async () => {
+  const saves = new PlayerSaves({ userId: 'user_one', gameId: 'game_one', branch: 'main', buildId: 'build_new' });
+  await expect(
+    saves.write('game_one', 'auto', { saveSchemaVersion: 1, data: {} }, 1, {
+      branch: 'main',
+      buildId: 'build_old',
+    }),
+  ).rejects.toThrow('context changed');
+  expect(mocks.put).not.toHaveBeenCalled();
+  saves.dispose();
+});
+
+it('lists the locally queued slot when the cloud is offline', async () => {
+  mocks.getOptionalSaves.mockRejectedValue(new TypeError('offline'));
+  mocks.loadLocalSlots.mockResolvedValue([
+    { slotId: 'auto', state: 'queued', headRevision: 3, save: { saveSchemaVersion: 1, data: { level: 4 } } },
+  ]);
+  const saves = new PlayerSaves({ userId: 'user_one', gameId: 'game_one', branch: 'main', buildId: 'build_one' });
+  expect(await saves.list('game_one', { schema: 1 })).toEqual({
+    available: true,
+    value: {
+      slots: [
+        expect.objectContaining({
+          userId: 'user_one',
+          gameId: 'game_one',
+          slotId: 'auto',
+          headRevision: 3,
+          status: 'ok',
+        }),
+      ],
+    },
+  });
+  saves.dispose();
+});
+
+it('binds a replay lease to the queued account and device', async () => {
+  mocks.start.mockResolvedValue(undefined);
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ expiresAt: 'later' }))
+    .mockResolvedValueOnce(Response.json({ revision: 1 }));
+  vi.stubGlobal('fetch', fetch);
+  const saves = new PlayerSaves({ userId: 'user_one', gameId: 'game_one', branch: 'main', buildId: 'build_one' });
+  await saves.start();
+  await mocks.options!.fetch('/api/v1/saves/game_one/auto', {
+    method: 'PUT',
+    headers: { 'idempotency-key': 'device_old:5', 'x-save-user': 'user_one' },
+  });
+  expect(fetch.mock.calls[0]?.[1]).toMatchObject({
+    headers: expect.objectContaining({ 'x-save-user': 'user_one' }),
+    body: JSON.stringify({ deviceId: 'device_old', tabId: 'tab_one' }),
+  });
+  saves.dispose();
+});
+
+it('refuses imported saves from another namespace before hydration', async () => {
+  const compatibility = {
+    upstream: 'u1',
+    engine: 'e1',
+    game: 'g1',
+    mods: [],
+    shim: 's1',
+    format: 'f1',
+    namespace: 'main',
+  };
+  const data = await packImportedSave({
+    saveSchemaVersion: 1,
+    compatibility,
+    files: [{ path: 'world', bytes: new Uint8Array([1]) }],
+  });
+  const manifest = { importedSave: { ...compatibility, namespace: 'experiment' } };
+  await expect(assertImportedSaveCompatible({ saveSchemaVersion: 1, data }, manifest)).rejects.toThrow('incompatible');
+  await expect(
+    assertImportedSaveCompatible({ saveSchemaVersion: 1, data }, { importedSave: compatibility }),
+  ).resolves.toBeUndefined();
+  const migration = {
+    importedSave: { ...compatibility, format: 'f2' },
+    migratesFrom: 1,
+    importedSaveMigratesFrom: [compatibility],
+  };
+  await expect(assertImportedSaveCompatible({ saveSchemaVersion: 1, data }, migration)).resolves.toBeUndefined();
+  await expect(assertImportedSaveCompatible({ saveSchemaVersion: 1, data }, migration, false)).rejects.toThrow(
+    'incompatible',
+  );
+});

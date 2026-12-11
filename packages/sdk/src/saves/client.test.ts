@@ -6,6 +6,7 @@ import { SaveClient } from './client.js';
 import { Outbox } from './outbox.js';
 
 const ids = {
+  user: 'u_01ARZ3NDEKTSV4RRFFQ69G5FAV',
   game: 'g_01ARZ3NDEKTSV4RRFFQ69G5FAV',
   device: 'device_01ARZ3NDEKTSV4RRFFQ69G5FAV',
   tab: 'tab_01ARZ3NDEKTSV4RRFFQ69G5FAV',
@@ -26,6 +27,7 @@ async function setup(
   const onlineTarget = new EventTarget();
   const client = new SaveClient({
     baseUrl: 'https://app.test/api/v1',
+    userId: ids.user,
     gameId: ids.game,
     deviceId: ids.device,
     tabId: ids.tab,
@@ -60,7 +62,9 @@ describe('save client', () => {
       `https://app.test/api/v1/saves/${ids.game}/auto`,
       expect.objectContaining({
         method: 'PUT',
-        headers: expect.objectContaining({ 'idempotency-key': `${ids.device}:1` }),
+        headers: expect.objectContaining({
+          'idempotency-key': expect.stringMatching(new RegExp(`^${ids.device}:\\d+$`)),
+        }),
       }),
     );
   });
@@ -90,6 +94,17 @@ describe('save client', () => {
     expect(await outbox.pending()).toHaveLength(1);
   });
 
+  it('reports quota exhaustion and keeps the local save without endlessly retrying it', async () => {
+    const fetch = vi.fn(async () => Response.json({ error: 'save_quota_exceeded' }, { status: 413 }));
+    const { client, outbox } = await setup(fetch as typeof globalThis.fetch);
+    expect(await client.put('auto', { saveSchemaVersion: 1, data: { hp: 3 }, reason: 'interval' })).toEqual({
+      state: 'quota',
+    });
+    expect(await outbox.pending()).toHaveLength(1);
+    await client.drain(true);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it('retries a queued upload when the browser comes online', async () => {
     const fetch = vi
       .fn()
@@ -115,6 +130,7 @@ describe('save client', () => {
     const makeClient = (gameId: string) => {
       const client = new SaveClient({
         baseUrl: 'https://app.test/api/v1',
+        userId: ids.user,
         gameId,
         deviceId: ids.device,
         tabId: ids.tab,
@@ -135,8 +151,8 @@ describe('save client', () => {
 
     expect(await outbox.pending()).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ key: `${ids.game}:${ids.device}:1`, gameId: ids.game }),
-        expect.objectContaining({ key: `${otherGame}:${ids.device}:1`, gameId: otherGame }),
+        expect.objectContaining({ userId: ids.user, gameId: ids.game }),
+        expect.objectContaining({ userId: ids.user, gameId: otherGame }),
       ]),
     );
     expect(await outbox.pending()).toHaveLength(2);
@@ -147,9 +163,11 @@ describe('save client', () => {
     const first = await Outbox.open(name);
     await first.enqueue({
       key: `${ids.device}:9`,
+      userId: ids.user,
+      branchId: ids.branch,
       gameId: ids.game,
       slotId: 'auto',
-      headers: { 'idempotency-key': `${ids.device}:9` },
+      headers: { 'idempotency-key': `${ids.device}:9`, 'x-save-user': ids.user, 'x-save-branch': ids.branch },
       body: new Uint8Array([1, 2, 3]),
       attempts: 1,
       nextAttemptAt: Date.now() + 60_000,

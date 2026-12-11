@@ -62,6 +62,16 @@ function putInput(revision: number, overrides: Record<string, unknown> = {}) {
 }
 
 describe('save store', () => {
+  it('enforces byte quotas without changing the existing slot when a write is refused', () => {
+    const deps = setup();
+    const quota = { game: 10, user: 20, instance: 30 };
+    putSaveRevision(deps.sqlite, putInput(0, { payload: new Uint8Array(6), quota }));
+    expect(() => putSaveRevision(deps.sqlite, putInput(1, { payload: new Uint8Array(6), quota }))).toThrow(
+      'save quota exceeded',
+    );
+    expect(getSaveRevision(deps.sqlite, ids.user, ids.game, 'auto').revision).toBe(1);
+    expect(deps.sqlite.prepare('SELECT COUNT(*) AS count FROM save_revisions').get()).toEqual({ count: 1 });
+  });
   it('returns the thumbnail from the current save revision', () => {
     const deps = setup();
     const thumbnail = 'data:image/webp;base64,YWJj';

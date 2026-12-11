@@ -385,7 +385,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         }
         let timer: ReturnType<typeof setTimeout>;
         const deadline = new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('save restore timed out')), 10_000);
+          timer = setTimeout(() => reject(new Error('save restore timed out')), manifest.asyncSaves ? 55_000 : 10_000);
         });
         let restoring = true;
         const restore = Promise.resolve().then(async () => {
@@ -431,7 +431,15 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
          * Only a `save.restore` dispatch answers `save_unsupported`, so this is a Load the build cannot read, not a
          * broken frame: report it to the pause dialog and leave the game running.
          */
-        if (failure.code === 'save_unsupported') {
+        if (
+          failure.code === 'save_unsupported' ||
+          failure.code === 'save_unavailable' ||
+          failure.code === 'save_restore_failed'
+        ) {
+          if (failure.code === 'save_restore_failed') {
+            current = { ...current, startupSaveError: true };
+            publish();
+          }
           if (pendingStartupRestore) {
             pendingStartupRestore.reject(new Error(failure.message));
             pendingStartupRestore = undefined;

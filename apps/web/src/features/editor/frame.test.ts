@@ -885,6 +885,35 @@ describe('game frame adapter', () => {
     expect(loadErrors).toEqual(['save version is not supported']);
   });
 
+  it('disables writes after a native restore fails until a successful recovery', () => {
+    let frameOptions: GameFrameOptions | undefined;
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 0, doc: {} as DesignDoc },
+      create: (options) => {
+        frameOptions = options;
+        return {
+          bridge: { dropped: 0 },
+          on: vi.fn(() => vi.fn()),
+          setMode: vi.fn(),
+          setSettings: vi.fn(),
+          send: vi.fn(),
+          dispose: vi.fn(),
+        };
+      },
+    });
+    frameOptions?.onReady?.(manifest, []);
+    frameOptions?.onError?.({ code: 'save_restore_failed', message: 'Native restore failed' });
+    expect(controller.state()).toMatchObject({ startupSaveError: true });
+    controller.confirmSaveRecovery();
+    expect(controller.state().startupSaveError).toBe(false);
+    controller.dispose();
+  });
+
   it('tracks load progress and fails only after twenty seconds without progress', async () => {
     vi.useFakeTimers();
     let frameOptions: GameFrameOptions | undefined;

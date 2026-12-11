@@ -5,6 +5,7 @@ import {
   type Envelope,
 } from '@ogm/contracts/bridge';
 import { BridgeError } from './errors.js';
+import { binaryReplyMatches, decodeBinarySave, encodeBinarySave } from './binary-save.js';
 import { TokenBucket } from './limits.js';
 import type { Bridge, BridgeStats, Validator } from './types.js';
 
@@ -23,6 +24,7 @@ export class PortBridge implements Bridge {
   private readonly state = zeroStats();
   private readonly bucket = new TokenBucket(BRIDGE_MAX_MSGS_PER_S, BRIDGE_MAX_MSGS_PER_S);
   private readonly captureBucket = new TokenBucket(6, 6);
+  private readonly saveBucket = new TokenBucket(4, 4);
   private readonly pending = new Map<string, Pending>();
   private port: MessagePort | undefined;
   private settled = false;
@@ -54,6 +56,12 @@ export class PortBridge implements Bridge {
   }
   send(env: Envelope<string, unknown>): void {
     if (!this.port) throw new BridgeError(this.closed ? 'closed' : 'not_ready');
+    const binary = encodeBinarySave(env);
+    if (binary) {
+      this.port.postMessage(binary);
+      this.state.sent += 1;
+      return;
+    }
     const data = JSON.stringify(env);
     const captureLimit = REPORT_CAPTURE_MAX_CHARS + 1024;
     if (data.length > BRIDGE_MAX_BYTES && (env.t !== 'capture.frame' || !env.replyTo || data.length > captureLimit)) throw new BridgeError('too_large');
@@ -92,7 +100,7 @@ export class PortBridge implements Bridge {
   }
   private receive(data: unknown): void {
     if (this.closed) return;
-    if (typeof data !== 'string') return this.drop('invalid');
+    if (typeof data !== 'string') return this.receiveBinary(data);
     const large = data.length > BRIDGE_MAX_BYTES;
     if (large && (data.length > REPORT_CAPTURE_MAX_CHARS + 1024 || !Array.from(this.pending.values()).some((pending) => pending.type === 'capture.still'))) return this.drop('tooLarge');
     if (large && !this.captureBucket.take(this.now())) return this.drop('rateLimited');
@@ -103,6 +111,19 @@ export class PortBridge implements Bridge {
     if (!env) return this.drop('invalid');
     if (large && (env.t !== 'capture.frame' || !env.replyTo || this.pending.get(env.replyTo)?.type !== 'capture.still')) return this.drop('tooLarge');
     this.state.received += 1;
+    this.dispatch(env);
+  }
+  private receiveBinary(data: unknown): void {
+    if (!this.saveBucket.take(this.now()) || !this.bucket.take(this.now())) return this.drop('rateLimited');
+    const raw = decodeBinarySave(data);
+    if (!raw || !binaryReplyMatches(raw, raw.replyTo ? this.pending.get(raw.replyTo)?.type : undefined)) return this.drop('invalid');
+    let env: Envelope<string, unknown> | null;
+    try { env = this.opts.validate(raw); } catch { return this.drop('invalid'); }
+    if (!env) return this.drop('invalid');
+    this.state.received += 1;
+    this.dispatch(env);
+  }
+  private dispatch(env: Envelope<string, unknown>): void {
     const request = env.replyTo ? this.pending.get(env.replyTo) : undefined;
     if (!request) return this.opts.onMessage(env);
     this.pending.delete(env.replyTo!);

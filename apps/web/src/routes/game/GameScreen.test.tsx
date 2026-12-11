@@ -107,6 +107,21 @@ const host = vi.hoisted(() => {
 });
 
 vi.mock('../../features/editor/api', () => editorApi);
+vi.mock('./player-saves', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./player-saves')>()),
+  PlayerSaves: class {
+    constructor(private scope: { userId: string; gameId: string }) {}
+    start = async () => undefined;
+    dispose = () => undefined;
+    forManifest = () => this;
+    local = async () => undefined;
+    cloudList = (query: unknown) => editorApi.getOptionalSaves(this.scope.gameId, query, this.scope.userId);
+    list = (_game: string, query: unknown) => this.cloudList(query);
+    read = (_game: string, slot: string) => editorApi.getSave(this.scope.gameId, slot, this.scope.userId);
+    write = (game: string, slot: string, save: unknown, head: unknown, context: unknown) =>
+      editorApi.putSave(game, slot, save, head, context);
+  },
+}));
 /* The signed-in game maker who owns the default game; tests switch it to a player or another user. */
 const session = vi.hoisted(() => ({
   userId: 'owner',
@@ -1708,7 +1723,7 @@ describe('GameScreen', () => {
 
     await waitFor(() => expect(host.controller.onSaveWrite).toHaveBeenCalled());
     await waitFor(() =>
-      expect(editorApi.getOptionalSaves).toHaveBeenCalledWith('game', { schema: 1, migratesFrom: 0 }),
+      expect(editorApi.getOptionalSaves).toHaveBeenCalledWith('game', { schema: 1, migratesFrom: 0 }, 'owner'),
     );
     const save = { saveSchemaVersion: 1, data: { room: 'crypt' } };
     host.controller.onSaveWrite.mock.calls.at(-1)![0](save);

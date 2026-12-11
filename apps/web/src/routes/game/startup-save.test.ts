@@ -1,14 +1,60 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { GameManifest } from '@ogm/contracts/browser';
 
-const api = vi.hoisted(() => ({ getOptionalSaves: vi.fn(), getSave: vi.fn() }));
+const api = vi.hoisted(() => ({
+  getOptionalSaves: vi.fn(),
+  getSave: vi.fn(),
+  saveDeviceId: vi.fn(),
+  saveReason: vi.fn(),
+  tabId: 'tab_test',
+}));
 vi.mock('../../features/editor/api', () => api);
 import { saveOptions } from './startup-save';
+import type { PlayerSaves } from './player-saves';
 
 const manifest = { saves: true, saveSchema: 1 } as GameManifest;
 afterEach(() => {
   vi.clearAllMocks();
   Reflect.deleteProperty(document, 'visibilityState');
+});
+
+it('restores the account-bound offline outbox before trying the cloud', async () => {
+  const save = { saveSchemaVersion: 1, data: { level: 9 } };
+  const playerSaves = {
+    local: vi.fn().mockResolvedValue({ state: 'queued', save, headRevision: 3 }),
+    forManifest: vi.fn(),
+    cloudList: vi.fn(),
+    read: vi.fn(),
+  } as unknown as PlayerSaves;
+  const options = saveOptions(
+    'game',
+    { current: undefined },
+    { current: false },
+    undefined,
+    undefined,
+    undefined,
+    playerSaves,
+  );
+  await expect(options.startupRestore(manifest)).resolves.toEqual(save);
+  expect(playerSaves.cloudList).not.toHaveBeenCalled();
+  expect(api.getOptionalSaves).not.toHaveBeenCalled();
+});
+
+it('refuses to overwrite an incompatible local outbox save', async () => {
+  const playerSaves = {
+    local: vi.fn().mockResolvedValue({ state: 'queued', save: { saveSchemaVersion: 3, data: {} }, headRevision: 0 }),
+    forManifest: vi.fn(),
+  } as unknown as PlayerSaves;
+  const options = saveOptions(
+    'game',
+    { current: undefined },
+    { current: false },
+    undefined,
+    undefined,
+    undefined,
+    playerSaves,
+  );
+  await expect(options.startupRestore(manifest)).rejects.toThrow('local save incompatible');
 });
 
 it('restores an away snapshot instead of the automatic slot and keeps startup paused', async () => {

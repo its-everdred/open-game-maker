@@ -4,6 +4,7 @@ import type { AwaySnapshot } from './away-pause';
 import { getOptionalSaves, getSave } from '../../features/editor/api';
 import { saveSlotLoadable } from '../../features/editor/hud/saves';
 import { pushToast } from '../../lib/notify/slice';
+import { assertImportedSaveCompatible, type PlayerSaves } from './player-saves';
 
 export function saveOptions(
   gameId: string,
@@ -12,11 +13,22 @@ export function saveOptions(
   away?: AwaySnapshot,
   awayHold?: { current: boolean },
   onRestoreError?: (error: unknown) => void,
+  playerSaves?: PlayerSaves,
 ) {
   return {
     startupRestore: async (manifest: GameManifest) => {
       if (!manifest.saves || room.current !== undefined) return undefined;
       if (away?.save) return away.save;
+      playerSaves?.forManifest(manifest);
+      const local = await playerSaves?.local('auto');
+      if (local) {
+        const schema = local.save.saveSchemaVersion;
+        if (manifest.saveSchema !== undefined && schema !== manifest.saveSchema && schema !== manifest.migratesFrom)
+          throw new Error('local save incompatible');
+        await assertImportedSaveCompatible(local.save, manifest);
+        if (local.state === 'conflict') pushToast('A local save conflicts with the cloud copy');
+        return local.save;
+      }
       const query =
         manifest.saveSchema === undefined
           ? undefined
@@ -24,12 +36,13 @@ export function saveOptions(
               schema: manifest.saveSchema,
               ...(manifest.migratesFrom === undefined ? {} : { migratesFrom: manifest.migratesFrom }),
             };
-      const result = await getOptionalSaves(gameId, query);
+      const result = playerSaves ? await playerSaves.cloudList(query) : await getOptionalSaves(gameId, query);
       if (!result.available) throw new Error('saves unavailable');
       const slot = result.value.slots.find((candidate) => candidate.slotId === 'auto');
       if (!slot) return undefined;
       if (!saveSlotLoadable(slot)) throw new Error('save incompatible');
-      const save = await getSave(gameId, 'auto');
+      const save = playerSaves ? await playerSaves.read(gameId, 'auto') : await getSave(gameId, 'auto');
+      if (!playerSaves) await assertImportedSaveCompatible(save, manifest);
       return room.current === undefined ? save : undefined;
     },
     onStartupRestoreError: (error: unknown) => {

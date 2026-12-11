@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 
-import { SaveSlotSchema } from '@ogm/contracts';
+import { isImportedSave, SaveSlotSchema } from '@ogm/contracts';
 import type { SaveRevision, SaveSlot } from '@ogm/contracts';
 import type { Sqlite } from '@ogm/db';
 
@@ -26,7 +26,19 @@ export type PutSaveRevisionInput = {
   label?: string;
   migratedFromRevision?: number;
   now?: Date;
+  /** Test seam; API callers use the instance defaults. */
+  quota?: SaveQuota;
 };
+
+export type SaveQuota = { game: number; user: number; instance: number };
+const DEFAULT_QUOTA: SaveQuota = { game: 256 * 1024 ** 2, user: 512 * 1024 ** 2, instance: 2 * 1024 ** 3 };
+
+export class SaveQuotaExceeded extends Error {
+  constructor() {
+    super('save quota exceeded');
+    this.name = 'SaveQuotaExceeded';
+  }
+}
 
 type RevisionRow = {
   user_id: string;
@@ -60,7 +72,9 @@ export type StoredSaveSlot = {
 
 function saveThumbnail(payload: Buffer): string | undefined {
   try {
-    const parsed: unknown = JSON.parse(gunzipSync(payload, { maxOutputLength: 8 * 1024 * 1024 }).toString('utf8'));
+    const decoded = gunzipSync(payload, { maxOutputLength: 8 * 1024 * 1024 });
+    if (isImportedSave(decoded)) return undefined;
+    const parsed: unknown = JSON.parse(decoded.toString('utf8'));
     const thumbnail =
       typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>).thumbnail : undefined;
     const result = SaveSlotSchema.shape.thumbnail.safeParse(thumbnail);
@@ -143,6 +157,41 @@ export function putSaveRevision(sqlite: Sqlite, input: PutSaveRevisionInput): { 
       if (input.ifMatch !== headRevision) throw new StaleRevision(headRevision);
 
       const revision = headRevision + 1;
+      const prunable =
+        sqlite
+          .prepare<[string, string, SaveSlotId, number, string, string, SaveSlotId, number], { bytes: number }>(
+            `SELECT COALESCE(SUM(length(payload)), 0) AS bytes FROM save_revisions
+         WHERE user_id = ? AND game_id = ? AND slot_id = ? AND revision <= ?
+           AND revision NOT IN (
+             SELECT migrated_from_revision FROM save_revisions
+             WHERE user_id = ? AND game_id = ? AND slot_id = ? AND migrated_from_revision IS NOT NULL
+           ) AND revision != ?`,
+          )
+          .get(
+            input.userId,
+            input.gameId,
+            input.slotId,
+            revision - 5,
+            input.userId,
+            input.gameId,
+            input.slotId,
+            input.migratedFromRevision ?? -1,
+          )?.bytes ?? 0;
+      const totals = sqlite
+        .prepare<[string, string, string], { instance: number; user: number; game: number }>(
+          `SELECT COALESCE(SUM(length(payload)), 0) AS instance,
+                COALESCE(SUM(CASE WHEN user_id = ? THEN length(payload) ELSE 0 END), 0) AS user,
+                COALESCE(SUM(CASE WHEN user_id = ? AND game_id = ? THEN length(payload) ELSE 0 END), 0) AS game
+         FROM save_revisions`,
+        )
+        .get(input.userId, input.userId, input.gameId)!;
+      const quota = input.quota ?? DEFAULT_QUOTA;
+      if (
+        totals.instance - prunable + input.payload.byteLength > quota.instance ||
+        totals.user - prunable + input.payload.byteLength > quota.user ||
+        totals.game - prunable + input.payload.byteLength > quota.game
+      )
+        throw new SaveQuotaExceeded();
       sqlite
         .prepare(
           `INSERT INTO save_revisions

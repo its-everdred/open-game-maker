@@ -49,6 +49,7 @@ function harness(
   options: Partial<Pick<HostBridgeOptions, 'monitorIntervalMs' | 'now' | 'onFatal' | 'readyTimeoutMs'>> = {},
   captureUnavailable = false,
   captureResponse?: unknown,
+  restoreResponse?: unknown,
 ) {
   let inbound!: TransportOptions['onMessage'];
   let validator!: TransportOptions['validate'];
@@ -99,7 +100,9 @@ function harness(
               payload: { image: 'data:image/webp;base64,YWJj', capturedAt: 1_000 },
             }
           : message.t === 'save.restore'
-            ? { v: 1, id: 'restored-1', replyTo: message.id, t: 'save.restored', payload: { save: message.payload } }
+            ? restoreResponse === undefined
+              ? { v: 1, id: 'restored-1', replyTo: message.id, t: 'save.restored', payload: { save: message.payload } }
+              : { ...(restoreResponse as object), replyTo: message.id }
             : message.t === 'editor.project'
               ? {
                   v: 1,
@@ -359,6 +362,23 @@ describe('HostBridge', () => {
     const save = { saveSchemaVersion: 1, data: { checkpoint: 2 } };
     await expect(bridge.restoreSave(save)).resolves.toEqual(save);
     expect(requests.at(-1)).toMatchObject({ t: 'save.restore', payload: save });
+    bridge.close();
+  });
+
+  it('reports a failed asynchronous hydration to the host as well as rejecting the request', async () => {
+    const failure = { code: 'save_restore_failed', message: 'Native restore failed' };
+    const { bridge, inbound } = harness(() => 'owner', {}, false, undefined, {
+      v: 1,
+      id: 'failure',
+      t: 'error',
+      payload: failure,
+    });
+    const listener = vi.fn();
+    bridge.onError(listener);
+    inbound(ready());
+    await bridge.whenReady;
+    await expect(bridge.restoreSave({ saveSchemaVersion: 1, data: {} })).rejects.toThrow('Native restore failed');
+    expect(listener).toHaveBeenCalledWith(failure);
     bridge.close();
   });
 

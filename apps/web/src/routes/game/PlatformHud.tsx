@@ -298,11 +298,17 @@ export function PlatformHud({
                   }
                 }
               })
-              .catch(() => toast('Save failed'));
+              .catch((error: unknown) =>
+                toast(
+                  error instanceof Error && error.message === 'save quota' ? 'Save storage is full' : 'Save failed',
+                ),
+              );
           })
         : () => undefined;
     const stopEvent = frame.onEvent((kind, payload) => handleGameEvent(kind, payload, build, toast));
-    const stopLoadError = frame.onSaveLoadError(() => toast('Load failed'));
+    const stopLoadError = frame.onSaveLoadError((message) =>
+      toast(message === 'Save failed' ? message : 'Load failed'),
+    );
     return () => {
       active = false;
       stopSave();

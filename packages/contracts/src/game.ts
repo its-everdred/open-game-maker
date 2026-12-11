@@ -4,6 +4,7 @@ import type { Patch } from './bridge.js';
 import type { ActionFrame, ActionValue, ControlsLayout, Insets, TouchIcon, Vec3 } from './input.js';
 import { controlSetSchema, touchIconSchema, vec3Schema, viewIdSchema } from './input.js';
 import { netManifestSchema } from './net.js';
+import { ImportedSaveCompatibilitySchema } from './imported-saves.js';
 
 /* Manifest strings are rendered as text by consumers (A4 §4 rule 3); caps keep them bounded. */
 const title = z.string().min(1).max(80);
@@ -336,6 +337,12 @@ export const gameManifestSchema = z.looseObject({
    */
   saveSchema: z.number().int().nonnegative().optional(),
   migratesFrom: z.number().int().nonnegative().optional(),
+  /** The SDK sets this when the game exports or hydrates native saves asynchronously. */
+  asyncSaves: z.boolean().optional(),
+  /** Exact native-save compatibility facts expected by an imported-game adapter. */
+  importedSave: ImportedSaveCompatibilitySchema.optional(),
+  /** Explicit predecessors the adapter can migrate to `importedSave`. */
+  importedSaveMigratesFrom: z.array(ImportedSaveCompatibilitySchema).max(8).optional(),
   /** Netcode v2 (`net.ts`). Absent means host authority, which is every build written before v2. */
   net: netManifestSchema.optional(),
   overrides: z.looseObject({
@@ -376,10 +383,16 @@ export interface GameInstance<D, S> {
   applyDesign(next: D, patches: Patch[]): 'live' | 'restart-scene';
   /** Also the `renderGameToText` source (A9 §3.1). */
   serialize(): SaveData<S>;
+  /** Optional native save/export at a safe checkpoint. `serialize` still returns the last complete snapshot. */
+  serializeAsync?(): Promise<SaveData<S>>;
   /** `false` mid-fight or mid-draft: the SDK's automatic save reuses the last safe save instead of `serialize()`. */
   canSaveNow?(): boolean;
   restore(save: SaveData<S>): void;
+  /** Optional native hydration; resolves only after the game can read the restored state. */
+  restoreAsync?(save: SaveData<S>): Promise<void>;
   migrate?(prev: SaveData<unknown>): SaveData<S>;
+  /** Optional native migration for formats whose conversion or digesting is asynchronous. */
+  migrateAsync?(prev: SaveData<unknown>): Promise<SaveData<S>>;
   pick?(nx: number, ny: number): TargetRef[];
   /** Project a normalized frame point onto the editable surface, or return null when it misses. */
   screenToWorld?(nx: number, ny: number, prefab?: string): Vec3 | null;

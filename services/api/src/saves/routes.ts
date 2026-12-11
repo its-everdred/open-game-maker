@@ -1,12 +1,24 @@
+import { gunzipSync } from 'node:zlib';
+
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-import { SAVES_ROUTE, StableIdSchema, type Principal } from '@ogm/contracts';
+import {
+  IMPORTED_SAVE_MAX_BYTES,
+  isImportedSave,
+  SAVES_ROUTE,
+  sameImportedSaveCompatibility,
+  StableIdSchema,
+  unpackImportedSave,
+  type ImportedSave,
+  type Principal,
+} from '@ogm/contracts';
 import { authorize } from '@ogm/policy';
 
 import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
+import { readBoundedBody } from '../app/read-body.js';
 import type { ApiBindings } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
 import { resolveBranch } from '../design/store.js';
@@ -15,6 +27,7 @@ import { LeaseHeld, LeaseMismatch, acquirePlayLease, heartbeatPlayLease } from '
 import { deriveSaveStatus } from './status.js';
 import {
   SaveNotFound,
+  SaveQuotaExceeded,
   StaleRevision,
   getSaveRevision,
   listCompatibleRevisions,
@@ -26,6 +39,8 @@ import {
 export const prefix = '/api/v1';
 
 const MAX_SAVE_BYTES = 512 * 1024;
+const MAX_IMPORTED_COMPRESSED_BYTES = IMPORTED_SAVE_MAX_BYTES + 128 * 1024;
+const IMPORTED_FORMAT = 'ogm-imported-v1';
 const slotSchema = z.enum(['auto', '1', '2', '3']);
 const reasonSchema = z.enum(['pause', 'checkpoint', 'interval', 'hidden', 'manual', 'migration', 'update']);
 /** The web player lists without `schema` (it learns the game's save schema only when the game saves). */
@@ -67,6 +82,14 @@ function playableGame(c: Parameters<typeof requirePrincipal>[0]): {
     }),
   );
   return { principal, gameId: game.id };
+}
+
+function requireSaveUser(
+  c: Parameters<typeof requirePrincipal>[0],
+  principal: Extract<Principal, { kind: 'user' }>,
+): void {
+  const saveUser = c.req.header('x-save-user');
+  if (saveUser !== undefined && saveUser !== principal.userId) throw new HttpError(403, 'save_user_mismatch');
 }
 
 function requiredHeader(c: Parameters<typeof requirePrincipal>[0], name: string): string {
@@ -124,6 +147,7 @@ const saves = new Hono<ApiBindings>();
 
 saves.get('/', (c) => {
   const { principal, gameId } = playableGame(c);
+  requireSaveUser(c, principal);
   const query = parseQuery(c, listQuery);
   const slots = listSaveSlots(c.get('deps').sqlite, principal.userId, gameId).map(({ headSchema, ...slot }) => {
     const schema = query.schema ?? headSchema;
@@ -138,6 +162,7 @@ saves.get('/', (c) => {
 
 saves.get('/:slotId', (c) => {
   const { principal, gameId } = playableGame(c);
+  requireSaveUser(c, principal);
   const query = parseQuery(c, revisionQuery);
   try {
     const revision = getSaveRevision(c.get('deps').sqlite, principal.userId, gameId, slotParam(c), query.revision);
@@ -147,6 +172,12 @@ saves.get('/:slotId', (c) => {
     c.header('x-save-revision', String(revision.revision));
     c.header('x-save-branch', revision.branchId);
     c.header('x-save-build', revision.buildId);
+    try {
+      const decoded = gunzipSync(revision.payload, { maxOutputLength: IMPORTED_SAVE_MAX_BYTES });
+      if (isImportedSave(decoded)) c.header('x-save-format', IMPORTED_FORMAT);
+    } catch {
+      // Legacy opaque saves may not contain a recognizable bundle.
+    }
     if (revision.releaseId) c.header('x-save-release', revision.releaseId);
     if (revision.migratedFromRevision !== undefined) {
       c.header('x-save-migrated-from', String(revision.migratedFromRevision));
@@ -164,9 +195,14 @@ saves.get('/:slotId', (c) => {
 
 saves.put('/:slotId', async (c) => {
   const { principal, gameId } = playableGame(c);
+  // A queued upload must not be replayed under a later browser login.
+  requireSaveUser(c, principal);
   const slotId = slotParam(c);
+  const format = c.req.header('x-save-format');
+  if (format !== undefined && format !== IMPORTED_FORMAT) throw new HttpError(422, 'invalid_save');
+  const maxBytes = format === IMPORTED_FORMAT ? MAX_IMPORTED_COMPRESSED_BYTES : MAX_SAVE_BYTES;
   const length = c.req.header('content-length');
-  if (length && Number(length) > MAX_SAVE_BYTES) return c.json({ error: 'payload_too_large' }, 413);
+  if (length && Number(length) > maxBytes) return c.json({ error: 'payload_too_large' }, 413);
   if (c.req.header('content-type')?.split(';', 1)[0] !== 'application/octet-stream') {
     throw new HttpError(422, 'invalid_save', undefined, { header: 'content-type' });
   }
@@ -175,8 +211,19 @@ saves.put('/:slotId', async (c) => {
   }
 
   const key = idempotencyKey(c);
-  const payload = new Uint8Array(await c.req.arrayBuffer());
-  if (payload.byteLength > MAX_SAVE_BYTES) return c.json({ error: 'payload_too_large' }, 413);
+  const payload = await readBoundedBody(c.req.raw, maxBytes, 'payload_too_large');
+  const saveSchemaVersion = nonnegativeHeader(c, 'x-save-schema');
+  const branchId = branchHeader(c, gameId);
+  let imported: ImportedSave | undefined;
+  if (format === IMPORTED_FORMAT) {
+    try {
+      const bytes = gunzipSync(payload, { maxOutputLength: IMPORTED_SAVE_MAX_BYTES });
+      imported = await unpackImportedSave(bytes);
+      if (imported.saveSchemaVersion !== saveSchemaVersion) throw new Error('save schema mismatch');
+    } catch {
+      throw new HttpError(422, 'invalid_save');
+    }
+  }
   const reason = reasonSchema.safeParse(requiredHeader(c, 'x-save-reason'));
   if (!reason.success) throw new HttpError(422, 'invalid_save', undefined, { header: 'x-save-reason' });
   const migratedFrom = c.req.header('x-save-migrated-from');
@@ -186,16 +233,46 @@ saves.put('/:slotId', async (c) => {
   }
 
   try {
+    let head: ReturnType<typeof getSaveRevision> | undefined;
+    try {
+      head = getSaveRevision(c.get('deps').sqlite, principal.userId, gameId, slotId);
+    } catch (error) {
+      if (!(error instanceof SaveNotFound)) throw error;
+    }
+    if (head) {
+      let decoded: Buffer | undefined;
+      try {
+        decoded = gunzipSync(head.payload, { maxOutputLength: IMPORTED_SAVE_MAX_BYTES });
+      } catch {
+        /* legacy opaque payload */
+      }
+      let previous: ImportedSave | undefined;
+      if (decoded && isImportedSave(decoded)) {
+        try {
+          previous = await unpackImportedSave(decoded);
+        } catch {
+          throw new HttpError(422, 'invalid_save');
+        }
+      }
+      const incompatible =
+        Boolean(previous) !== Boolean(imported) ||
+        (!!previous &&
+          !!imported &&
+          (head.branchId !== branchId ||
+            !sameImportedSaveCompatibility(previous.compatibility, imported.compatibility)));
+      const migration = reason.data === 'migration' && migratedFromRevision === head.revision;
+      if (incompatible && !migration) throw new StaleRevision(head.revision);
+    }
     const result = putSaveRevision(c.get('deps').sqlite, {
       userId: principal.userId,
       gameId,
       slotId,
       ifMatch: nonnegativeHeader(c, 'if-match'),
       payload,
-      branchId: branchHeader(c, gameId),
+      branchId,
       buildId: stableHeader(c, 'x-save-build'),
       releaseId: optionalStableHeader(c, 'x-save-release'),
-      saveSchemaVersion: nonnegativeHeader(c, 'x-save-schema'),
+      saveSchemaVersion,
       deviceId: key.deviceId,
       clientSeq: key.clientSeq,
       reason: reason.data,
@@ -206,12 +283,14 @@ saves.put('/:slotId', async (c) => {
   } catch (error) {
     if (error instanceof LeaseMismatch) return c.json({ heldBy: error.heldBy }, 423);
     if (error instanceof StaleRevision) return c.json({ headRevision: error.headRevision }, 409);
+    if (error instanceof SaveQuotaExceeded) return c.json({ error: 'save_quota_exceeded' }, 413);
     throw error;
   }
 });
 
 saves.post('/lease', async (c) => {
   const { principal, gameId } = playableGame(c);
+  requireSaveUser(c, principal);
   const body = await parseBody(c, leaseBody);
   try {
     return c.json(
@@ -229,6 +308,7 @@ saves.post('/lease', async (c) => {
 
 saves.post('/lease/heartbeat', async (c) => {
   const { principal, gameId } = playableGame(c);
+  requireSaveUser(c, principal);
   const body = await parseBody(c, heartbeatBody);
   try {
     return c.json(heartbeatPlayLease(c.get('deps').sqlite, { userId: principal.userId, gameId, ...body }));

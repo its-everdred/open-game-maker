@@ -90,6 +90,7 @@ import { useEditConversation } from './useEditConversation';
 import { gameLoadActivity } from './load-analytics';
 import { readAway, useAwayPause, useEarlyAwayHold } from './away-pause';
 import { PlatformHud } from './PlatformHud';
+import { PlayerSaves } from './player-saves';
 import { roomFacts } from './room-facts';
 import { recordPlay } from './recordPlay';
 import { saveOptions } from './startup-save';
@@ -349,6 +350,18 @@ export function GameScreen({
   const linkedSnapshot = otherBuild ? linkedDesign.data : undefined;
   /* The build the frame runs: saves, away state, extras and thumbnails belong to it, not to the branch head. */
   const runningBuildId = linkedSnapshot?.buildId ?? activeSnapshot?.buildId;
+  const playerSaves = useMemo(
+    () =>
+      session?.user?.id && runningBuildId && runningBuildId !== NO_BUILD_ID
+        ? new PlayerSaves({ userId: session.user.id, gameId, branch, buildId: runningBuildId })
+        : undefined,
+    [session?.user?.id, gameId, branch, runningBuildId],
+  );
+  useEffect(() => {
+    if (!playerSaves) return;
+    void playerSaves.start().catch(() => pushToast('Saves unavailable'));
+    return () => playerSaves.dispose();
+  }, [playerSaves]);
   const shippedDesign = useQuery({
     queryKey: ['build-design', gameId, runningBuildId],
     queryFn: () => getBuildDesign(gameId, runningBuildId!),
@@ -818,7 +831,7 @@ export function GameScreen({
                     },
                   }),
               ...(restoreOnStart
-                ? saveOptions(gameId, roomIdRef, menuOpenRef, away, awayHold, reportRestoreError)
+                ? saveOptions(gameId, roomIdRef, menuOpenRef, away, awayHold, reportRestoreError, playerSaves)
                 : openSnapshot !== undefined
                   ? snapshotRestoreOptions(
                       gameId,
@@ -887,6 +900,7 @@ export function GameScreen({
     linkedSnapshot,
     frameGrant,
     grantError,
+    playerSaves,
   ]);
 
   /*
@@ -1588,6 +1602,7 @@ export function GameScreen({
             resumeAt={room.snapshot?.matchPause?.resumeAt}
             serverOffsetMs={room.snapshot?.serverOffsetMs}
             saveContext={{ branch, buildId: runningBuildId ?? activeSnapshot.buildId }}
+            saveApi={playerSaves?.forManifest(frameState.manifest)}
             saves={!isSlice && !snapshotId && frameState.manifest.saves}
             saveWritesDisabled={frameState.startupSaveError}
             manualLoadDisabled={frameState.startupRecoveryUnavailable}

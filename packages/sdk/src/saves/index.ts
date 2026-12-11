@@ -7,4 +7,4 @@ export {
   type SaveWrite,
   type SaveWriteReason,
 } from './machine.js';
-export { Outbox, type LocalSaveCopy, type OutboxEntry, type SaveSlotId } from './outbox.js';
+export { Outbox, type LocalSaveCopy, type OutboxEntry, type OutboxScope, type SaveSlotId } from './outbox.js';

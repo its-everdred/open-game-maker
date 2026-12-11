@@ -1,0 +1,66 @@
+import type { Envelope } from '@ogm/contracts/bridge';
+import { BRIDGE_MAX_BYTES } from '@ogm/contracts/bridge';
+import { IMPORTED_SAVE_MAX_BYTES, isImportedSave, isSaveBytes } from '@ogm/contracts/browser';
+
+import { BridgeError } from './errors.js';
+
+const KIND = 'ogm.save.binary.v1';
+const DIRECT = new Set(['save.write', 'save.restore']);
+const REPLIES = new Set(['save.restored', 'save.captured']);
+
+type WireSave = { kind: typeof KIND; metadata: string; bytes: Uint8Array };
+
+function record(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+}
+
+function saveOf(env: Envelope<string, unknown>): Record<string, unknown> | undefined {
+  const payload = record(env.payload);
+  if (DIRECT.has(env.t)) return payload;
+  if (REPLIES.has(env.t)) return record(payload?.save);
+  return undefined;
+}
+
+export function encodeBinarySave(env: Envelope<string, unknown>): WireSave | undefined {
+  const save = saveOf(env);
+  if (!isSaveBytes(save?.data)) return undefined;
+  if (save.data.byteLength > IMPORTED_SAVE_MAX_BYTES) throw new BridgeError('too_large');
+  if (!isImportedSave(save.data)) throw new TypeError('invalid binary save');
+  const payload = record(env.payload)!;
+  const cleanSave = { ...save, data: null };
+  const clean = { ...env, payload: DIRECT.has(env.t) ? cleanSave : { ...payload, save: cleanSave } };
+  const metadata = JSON.stringify(clean);
+  if (metadata.length > BRIDGE_MAX_BYTES) throw new BridgeError('too_large');
+  return { kind: KIND, metadata, bytes: save.data };
+}
+
+export function decodeBinarySave(raw: unknown): Envelope<string, unknown> | null {
+  const wire = record(raw);
+  if (
+    !wire ||
+    wire.kind !== KIND ||
+    typeof wire.metadata !== 'string' ||
+    wire.metadata.length > BRIDGE_MAX_BYTES ||
+    !isSaveBytes(wire.bytes) ||
+    wire.bytes.byteLength > IMPORTED_SAVE_MAX_BYTES ||
+    !isImportedSave(wire.bytes)
+  )
+    return null;
+  let env: Envelope<string, unknown>;
+  try {
+    env = JSON.parse(wire.metadata) as Envelope<string, unknown>;
+  } catch {
+    return null;
+  }
+  if (!record(env) || typeof env.t !== 'string') return null;
+  const save = saveOf(env);
+  if (!save || save.data !== null) return null;
+  save.data = wire.bytes;
+  return env;
+}
+
+export function binaryReplyMatches(env: Envelope<string, unknown>, pendingType: string | undefined): boolean {
+  if (env.t === 'save.captured') return !!env.replyTo && pendingType === 'save.capture';
+  if (env.t === 'save.restored') return !!env.replyTo && pendingType === 'save.restore';
+  return DIRECT.has(env.t) && !env.replyTo;
+}

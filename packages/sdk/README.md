@@ -58,6 +58,27 @@ For games declaring manual slots, the SDK captures a small image of the largest 
 it. Saves remain usable when no canvas image is available, such as a tainted or discarded WebGL buffer. Older game builds
 with an existing automatic save must be rebuilt with the current SDK before that save can be restored or updated safely.
 
+Imported games can keep native save files in an OGM bundle using `packImportedSave` and `unpackImportedSave` from
+`@ogm/contracts/browser`. The adapter supplies only its declared save/config files, with relative paths, and declares
+the same `importedSave` compatibility facts in the manifest. Do not include licensed game data, executables, or caches.
+The bundle checks each file and its manifest; paths must be portable, unique, and free of traversal. It is limited to
+256 files and 8 MiB decoded, including the manifest. Uploads are limited to 8 MiB plus 128 KiB compressed. The service
+also limits retained save data to 256 MiB per player/game, 512 MiB per player, and 2 GiB per instance.
+
+For a native asynchronous save, implement `serializeAsync` and, when needed, `restoreAsync` on the game instance.
+`serialize` must still return the last complete safe snapshot and its schema version. Flush the upstream filesystem at
+a completed native checkpoint before resolving `serializeAsync`. Hold the native engine's file-reading/start step until
+`restoreAsync` has installed the files; the host waits for hydration before resuming play. For an upgrade, declare the
+exact previous compatibility facts in `importedSaveMigratesFrom` and implement `migrate` or `migrateAsync` for the
+previous schema. A successful migration retains its source revision for rollback. Different branches or incompatible
+formats cannot silently overwrite one another; a migration must name the revision it replaces.
+
+The player saves to an account-, game-, and branch-scoped local outbox first and retries uploads when it reconnects.
+A conflict keeps the cloud head and a local copy. Hosts integrating their own import/export controls can use
+`SaveClient.conflictCopies`, `loadLocal(slot, key)`, `discardConflict`, `retry`, and `lease(true)`; `loadLocal` returns
+the bundle bytes, and `unpackImportedSave` returns its original files. Discard and lease takeover are explicit actions.
+The current slot menu does not yet expose conflict-copy export/import controls.
+
 To let players change keyboard controls, declare the complete code-to-action `controlBindings` mapping in the manifest,
 matching the mapping passed to `runtime.attachInput`. The shared menu sends `keyboardBindings`, and the runtime applies
 them to its keyboard input. Games using their own input handling must apply that field themselves. Escape remains a host

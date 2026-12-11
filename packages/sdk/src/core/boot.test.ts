@@ -197,6 +197,61 @@ describe('boot', () => {
     runtime.dispose();
   });
 
+  it('waits for native async capture and hydration before acknowledging either request', async () => {
+    const { runtime } = await start();
+    const save = runtime.instance.serialize();
+    let captured!: (value: typeof save) => void;
+    let hydrated!: () => void;
+    runtime.instance.serializeAsync = () =>
+      new Promise((resolve) => {
+        captured = resolve;
+      });
+    runtime.instance.restoreAsync = () =>
+      new Promise((resolve) => {
+        hydrated = resolve;
+      });
+    const capture = message('save.capture', {});
+    bridge.onMessage!(capture);
+    expect(bridge.send).not.toHaveBeenCalledWith(expect.objectContaining({ t: 'save.captured' }));
+    captured(save);
+    await vi.waitFor(() =>
+      expect(bridge.send).toHaveBeenCalledWith(expect.objectContaining({ t: 'save.captured', replyTo: capture.id })),
+    );
+    const restore = message('save.restore', save);
+    bridge.onMessage!(restore);
+    expect(bridge.send).not.toHaveBeenCalledWith(expect.objectContaining({ t: 'save.restored', replyTo: restore.id }));
+    hydrated();
+    await vi.waitFor(() =>
+      expect(bridge.send).toHaveBeenCalledWith(expect.objectContaining({ t: 'save.restored', replyTo: restore.id })),
+    );
+    runtime.dispose();
+  });
+
+  it('waits for native asynchronous migration before hydrating the upgraded save', async () => {
+    const { runtime } = await start({ migrate: false });
+    const current = { ...runtime.instance.serialize(), saveSchemaVersion: 2 };
+    runtime.instance.serialize = () => current;
+    let migrate!: (value: typeof current) => void;
+    runtime.instance.migrateAsync = () =>
+      new Promise((resolve) => {
+        migrate = resolve;
+      });
+    const hydrate = vi.fn(async () => undefined);
+    runtime.instance.restoreAsync = hydrate;
+    const request = message('save.restore', { saveSchemaVersion: 1, data: current.data });
+    bridge.onMessage!(request);
+    expect(hydrate).not.toHaveBeenCalled();
+    migrate(current);
+    await vi.waitFor(() =>
+      expect(bridge.send).toHaveBeenCalledWith(expect.objectContaining({ t: 'save.restored', replyTo: request.id })),
+    );
+    expect(hydrate).toHaveBeenCalledWith(current);
+    expect(bridge.send).toHaveBeenCalledWith(
+      expect.objectContaining({ t: 'save.write', payload: expect.objectContaining({ reason: 'migration' }) }),
+    );
+    runtime.dispose();
+  });
+
   it('refuses a snapshot while the game says it cannot save', async () => {
     const { runtime } = await start();
     runtime.instance.canSaveNow = () => false;

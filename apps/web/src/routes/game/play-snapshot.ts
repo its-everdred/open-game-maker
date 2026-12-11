@@ -1,4 +1,4 @@
-import { snapshotPlayLink, type SaveData } from '@ogm/contracts/browser';
+import { isSaveBytes, snapshotPlayLink, type SaveData } from '@ogm/contracts/browser';
 
 import { createPlaySnapshot, getPlaySnapshot } from '../../features/editor/api';
 import { shareInvite } from '../../features/room/share';
@@ -62,6 +62,7 @@ export async function captureSnapshot(input: {
   origin?: string;
 }): Promise<string> {
   const save = await input.capture();
+  if (isSaveBytes(save.data)) throw new Error('binary snapshot links are unavailable');
   const snapshot = await createPlaySnapshot(input.gameId, {
     buildId: input.buildId,
     name: input.name.trim().slice(0, 80) || 'Snapshot',

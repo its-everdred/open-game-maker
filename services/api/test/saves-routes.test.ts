@@ -1,4 +1,7 @@
-import { savesPath } from '@ogm/contracts';
+import { randomBytes } from 'node:crypto';
+import { gzipSync, gunzipSync } from 'node:zlib';
+
+import { packImportedSave, savesPath } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { describe, expect, it } from 'vitest';
 
@@ -66,6 +69,89 @@ function saveHeaders(sequence: number, ifMatch: number, deviceId = ids.device): 
 }
 
 describe('save routes', () => {
+  it('stores a validated binary bundle beyond the JSON save limit and rejects corruption', async () => {
+    const { app } = await setup();
+    await lease(app);
+    const bundle = await packImportedSave({
+      saveSchemaVersion: 3,
+      compatibility: {
+        upstream: 'u1',
+        engine: 'e1',
+        game: 'g1',
+        mods: [],
+        shim: 's1',
+        format: 'f1',
+        namespace: 'main',
+      },
+      files: [{ path: 'world/state.bin', bytes: new Uint8Array(randomBytes(600 * 1024)) }],
+    });
+    const headers = { ...saveHeaders(1, 0), 'x-save-format': 'ogm-imported-v1' };
+    const created = await app.request(`${base}/auto`, { method: 'PUT', headers, body: gzipSync(bundle) });
+    expect(created.status).toBe(200);
+    const loaded = await app.request(`${base}/auto`, { headers: asUser(ids.user) });
+    expect(loaded.headers.get('x-save-format')).toBe('ogm-imported-v1');
+    expect(new Uint8Array(gunzipSync(Buffer.from(await loaded.arrayBuffer())))).toEqual(bundle);
+    bundle[bundle.length - 1] ^= 1;
+    const corrupted = await app.request(`${base}/auto`, {
+      method: 'PUT',
+      headers: { ...headers, 'if-match': '1', 'idempotency-key': `${ids.device}:2` },
+      body: gzipSync(bundle),
+    });
+    expect(corrupted.status).toBe(422);
+  });
+
+  it('keeps a different imported namespace as a conflict unless an explicit migration preserves the old revision', async () => {
+    const { app } = await setup();
+    await lease(app);
+    const make = async (namespace: string) =>
+      gzipSync(
+        await packImportedSave({
+          saveSchemaVersion: 3,
+          compatibility: { upstream: 'u1', engine: 'e1', game: 'g1', mods: [], shim: 's1', format: 'f1', namespace },
+          files: [{ path: 'world', bytes: new Uint8Array([1, 2, 3]) }],
+        }),
+      );
+    const headers = { ...saveHeaders(1, 0), 'x-save-format': 'ogm-imported-v1' };
+    expect((await app.request(`${base}/auto`, { method: 'PUT', headers, body: await make('main') })).status).toBe(200);
+    const next = { ...headers, 'if-match': '1', 'idempotency-key': `${ids.device}:2` };
+    const conflict = await app.request(`${base}/auto`, {
+      method: 'PUT',
+      headers: next,
+      body: await make('experiment'),
+    });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ headRevision: 1 });
+    const migrated = await app.request(`${base}/auto`, {
+      method: 'PUT',
+      headers: { ...next, 'x-save-reason': 'migration', 'x-save-migrated-from': '1' },
+      body: await make('experiment'),
+    });
+    expect(migrated.status).toBe(200);
+    expect((await app.request(`${base}/auto?revision=1`, { headers: asUser(ids.user) })).status).toBe(200);
+  });
+  it('rejects a queued save bound to a different signed-in account', async () => {
+    const { app } = await setup();
+    await lease(app);
+    const response = await app.request(`${base}/auto`, {
+      method: 'PUT',
+      headers: { ...saveHeaders(1, 0), 'x-save-user': 'u_other' },
+      body: new Uint8Array([1, 2, 3]),
+    });
+    expect(response.status).toBe(403);
+    const wrongAccount = { ...jsonHeaders, 'x-save-user': 'u_other' };
+    expect(
+      (
+        await app.request(`${base}/lease`, {
+          method: 'POST',
+          headers: wrongAccount,
+          body: JSON.stringify({ deviceId: ids.device, tabId: ids.tab }),
+        })
+      ).status,
+    ).toBe(403);
+    expect((await app.request(base, { headers: wrongAccount })).status).toBe(403);
+    expect((await (await app.request(base, { headers: asUser(ids.user) })).json()).slots).toEqual([]);
+  });
+
   it('writes, replays, reports stale heads, and streams an opaque revision', async () => {
     const { app, deps } = await setup();
     expect((await lease(app)).status).toBe(200);
