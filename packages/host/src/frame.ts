@@ -11,6 +11,7 @@ import { TouchOverlay } from './overlay.js';
 import { SettingsController, type Settings } from './settings.js';
 import { ViewportTracker } from './viewport.js';
 import { ReplayRecorder, type ReplayRecord } from './replay.js';
+import { navigateAssetFrame } from './asset-navigate.js';
 
 type HostType = Exclude<HostToGame['t'], 'hello'>;
 type GameType = GameToHost['t'];
@@ -35,6 +36,8 @@ export interface GameFrameOptions {
   liveVersion?: string;
   /** Revocable owner access to a draft build. */
   draftGrant?: string;
+  /** Experimental opaque frame with authenticated per-request asset transport. */
+  authenticatedAssets?: boolean;
   build: 'draft' | 'test' | 'published';
   /** Extra query parameters the game reads at boot, such as a review deck's scenario (`speed=slow`). */
   params?: Readonly<Record<string, string>>;
@@ -100,6 +103,10 @@ export class HostError extends Error {
 
 export function createGameFrame(options: GameFrameOptions): GameFrame {
   const isPreview = !!(options.preview || options.live || options.draftGrant);
+  const authenticated = options.authenticatedAssets === true;
+  if (authenticated && (options.preview || options.live))
+    throw new TypeError('authenticated preview and live are unsupported');
+  const opaqueOrigin = isPreview || authenticated;
   let gamesOrigin: URL;
   let appOrigin: URL;
   try {
@@ -119,7 +126,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   iframe.title = 'Game';
   iframe.setAttribute(
     'sandbox',
-    isPreview ? 'allow-scripts allow-pointer-lock' : 'allow-scripts allow-same-origin allow-pointer-lock',
+    opaqueOrigin ? 'allow-scripts allow-pointer-lock' : 'allow-scripts allow-same-origin allow-pointer-lock',
   );
   /* '*', not the default (the src origin): the games host sandboxes /d/, /p/ and /l/ documents by CSP, so they have an
    * opaque origin that matches no listed origin. WebKit then refused getGamepads() inside the frame ("Third-party iframes
@@ -134,12 +141,18 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
       ? `${encodeURIComponent(options.liveVersion)}/index.html`
       : ''
     : 'index.html';
-  const path = options.draftGrant
-    ? `/d/${encodeURIComponent(options.gameId)}/${encodeURIComponent(options.buildId)}/${encodeURIComponent(options.draftGrant)}/index.html`
-    : `/${prefix}/${encodeURIComponent(options.gameId)}/${encodeURIComponent(options.buildId)}/${suffix}`;
+  const path =
+    options.draftGrant && !authenticated
+      ? `/d/${encodeURIComponent(options.gameId)}/${encodeURIComponent(options.buildId)}/${encodeURIComponent(options.draftGrant)}/index.html`
+      : `/${prefix}/${encodeURIComponent(options.gameId)}/${encodeURIComponent(options.buildId)}/${suffix}`;
   const source = new URL(path, gamesOrigin.origin);
   /* The host's own parameters are set after, so a scenario can never change the build or the protocol. */
   for (const [key, value] of Object.entries(options.params ?? {})) source.searchParams.set(key, value);
+  if (authenticated) {
+    for (const key of [...source.searchParams.keys()]) {
+      if (key.toLowerCase() === 'draftgrant') source.searchParams.delete(key);
+    }
+  }
   source.searchParams.set('build', options.build);
   source.searchParams.set('protocol', String(SDK_PROTOCOL));
   source.searchParams.set('frameObserver', '2');
@@ -154,7 +167,27 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   else source.searchParams.delete('audioOutput');
   if (options.gateEntryAudio) source.searchParams.set('entryAudio', 'hold');
   else source.searchParams.delete('entryAudio');
-  iframe.src = source.href;
+  let reportAuthenticatedProgress: () => void = () => undefined;
+  const navigation = authenticated
+    ? navigateAssetFrame(iframe, {
+        gamesOrigin: gamesOrigin.origin,
+        gameId: options.gameId,
+        buildId: options.buildId,
+        params: source.searchParams,
+        onProgress: () => reportAuthenticatedProgress(),
+      })
+    : undefined;
+  if (!authenticated) iframe.src = source.href;
+  let authenticatedLoads = 0;
+  const onAuthenticatedLoad = () => {
+    if (++authenticatedLoads <= 2) return;
+    try {
+      options.onError?.({ code: 'frame-navigation', message: 'The game navigated away.' });
+    } finally {
+      dispose();
+    }
+  };
+  if (authenticated) iframe.addEventListener('load', onAuthenticatedLoad);
   const audioOutput = options.audioOutput
     ? hostAudioOutput(iframe, { ...options.audioOutput, held: !!options.gateEntryAudio })
     : undefined;
@@ -164,13 +197,36 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
 
   let sdkSignalsFrame: boolean | undefined;
   let pendingObservedFrame = false;
+  let classicsAcknowledged = false;
   const observeFirstFrame = (event: MessageEvent) => {
     if (
       !iframe.contentWindow ||
       event.source !== iframe.contentWindow ||
-      event.origin !== (isPreview ? 'null' : gamesOrigin.origin)
+      event.origin !== (opaqueOrigin ? 'null' : gamesOrigin.origin)
     )
       return;
+    if (
+      authenticated &&
+      !classicsAcknowledged &&
+      typeof event.data === 'object' &&
+      event.data !== null &&
+      event.data.type === 'ogm.asset.classics-ready' &&
+      typeof event.data.challenge === 'string' &&
+      /^[0-9a-f]{32}$/u.test(event.data.challenge)
+    ) {
+      classicsAcknowledged = true;
+      try {
+        audioOutput?.reconnect();
+        iframe.contentWindow.postMessage({ type: 'ogm.asset.classics-ack', challenge: event.data.challenge }, '*');
+      } catch {
+        try {
+          options.onError?.({ code: 'frame-bootstrap', message: 'The game could not start.' });
+        } finally {
+          dispose();
+        }
+      }
+      return;
+    }
     if (typeof event.data !== 'object' || event.data === null || event.data.type !== 'ogm.frame.ready.v2') return;
     if (sdkSignalsFrame === undefined) pendingObservedFrame = true;
     else if (!sdkSignalsFrame) firstFrame();
@@ -189,6 +245,8 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     if (disposed) return;
     disposed = true;
     if (keyframeTimer) clearInterval(keyframeTimer);
+    iframe.removeEventListener('load', onAuthenticatedLoad);
+    navigation?.dispose();
     window.removeEventListener('message', observeFirstFrame);
     audioOutput?.stop();
     gamepads.stop();
@@ -200,7 +258,8 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   const bridge = new HostBridge({
     iframe,
     origin: gamesOrigin.origin,
-    ...(isPreview ? { opaqueOrigin: true } : {}),
+    ...(opaqueOrigin ? { opaqueOrigin: true } : {}),
+    ...(authenticated ? { authenticatedBoot: true } : {}),
     role: options.role,
     readyTimeoutMs: options.readyTimeoutMs,
     onFatal: dispose,
@@ -214,6 +273,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
       tier: options.tier,
     },
   });
+  reportAuthenticatedProgress = () => bridge.noteAuthenticatedBootProgress();
   const recorder = options.replay
     ? new ReplayRecorder(
         {
@@ -264,7 +324,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
       // Older games without test hooks remain playable; the resulting replay has no usable state keyframe.
     }
   };
-  if (isPreview) {
+  if (isPreview && !authenticated) {
     let loaded = false;
     iframe.addEventListener('load', () => {
       if (!loaded) {
@@ -273,6 +333,16 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
       }
       options.onError?.({ code: 'frame-navigation', message: 'The preview navigated away.' });
       dispose();
+    });
+  }
+  if (navigation) {
+    void navigation.connected.then((connected) => {
+      if (connected || disposed) return;
+      try {
+        options.onError?.({ code: 'frame-bootstrap', message: 'The game could not start.' });
+      } finally {
+        dispose();
+      }
     });
   }
   bridge.onError((failure) => options.onError?.(failure));

@@ -1,9 +1,81 @@
+// @vitest-environment node
 import { MessageChannel } from 'node:worker_threads';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createAssetClient } from './asset-client.js';
 import { serveAssetPort } from './asset-broker.js';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('does not expose the private port to a replaced MessageEvent.data getter', async () => {
+  const channel = new MessageChannel();
+  const client = createAssetClient(channel.port1 as unknown as MessagePort);
+  const descriptor = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data')!;
+  let stolen = false;
+  Object.defineProperty(MessageEvent.prototype, 'data', {
+    ...descriptor,
+    get() {
+      if (this.currentTarget === channel.port1) stolen = true;
+      return descriptor.get!.call(this);
+    },
+  });
+  try {
+    const pending = client.read('file.bin');
+    channel.port2.postMessage({ id: '0', status: 200, nonce: 'receipt', body: new ArrayBuffer(1) });
+    expect((await pending).byteLength).toBe(1);
+    expect(stolen).toBe(false);
+  } finally {
+    Object.defineProperty(MessageEvent.prototype, 'data', descriptor);
+    client.close();
+    channel.port2.close();
+  }
+});
+
+it('does not expose its private port to prototype patches installed after startup', async () => {
+  class PrivatePort {
+    private message: ((event: MessageEvent<unknown>) => void) | null = null;
+    get onmessage() {
+      return this.message;
+    }
+    set onmessage(value: ((event: MessageEvent<unknown>) => void) | null) {
+      this.message = value;
+    }
+    sent: unknown[] = [];
+    postMessage(value: unknown) {
+      this.sent.push(value);
+    }
+    close() {}
+    start() {}
+  }
+  const port = new PrivatePort();
+  const client = createAssetClient(port as unknown as MessagePort);
+  const interceptedSend = vi.spyOn(PrivatePort.prototype, 'postMessage');
+  const interceptedClose = vi.spyOn(PrivatePort.prototype, 'close');
+  const descriptor = Object.getOwnPropertyDescriptor(PrivatePort.prototype, 'onmessage')!;
+  let interceptedSetter = false;
+  Object.defineProperty(PrivatePort.prototype, 'onmessage', {
+    configurable: true,
+    get: descriptor.get,
+    set() {
+      interceptedSetter = true;
+    },
+  });
+  try {
+    const pending = client.read('file.bin');
+    port.onmessage?.(
+      new MessageEvent('message', { data: { id: '0', status: 200, nonce: 'receipt', body: new ArrayBuffer(1) } }),
+    );
+    expect((await pending).byteLength).toBe(1);
+    client.close();
+    expect(port.sent).toHaveLength(2);
+    expect(interceptedSend).not.toHaveBeenCalled();
+    expect(interceptedClose).not.toHaveBeenCalled();
+    expect(interceptedSetter).toBe(false);
+  } finally {
+    interceptedSend.mockRestore();
+    interceptedClose.mockRestore();
+    Object.defineProperty(PrivatePort.prototype, 'onmessage', descriptor);
+  }
+});
 
 it('requests bytes over a port without putting credentials in the frame URL', async () => {
   const fetch = vi.fn().mockResolvedValue(new Response('asset'));
@@ -75,10 +147,12 @@ it('times out a lost response even while another request completes', async () =>
     const client = createAssetClient(port as unknown as MessagePort);
     const lost = client.read('lost.bin');
     const rejection = expect(lost).rejects.toThrow('Asset channel closed');
-    port.onmessage?.({ data: { type: 'started', id: '0' } } as MessageEvent);
+    port.onmessage?.(new MessageEvent('message', { data: { type: 'started', id: '0' } }));
     await vi.advanceTimersByTimeAsync(59_000);
     const later = client.read('later.bin');
-    port.onmessage?.({ data: { id: '1', status: 200, nonce: 'receipt', body: new ArrayBuffer(1) } } as MessageEvent);
+    port.onmessage?.(
+      new MessageEvent('message', { data: { id: '1', status: 200, nonce: 'receipt', body: new ArrayBuffer(1) } }),
+    );
     expect((await later).byteLength).toBe(1);
     await vi.advanceTimersByTimeAsync(1_001);
     await rejection;
@@ -99,14 +173,18 @@ it('keeps queued requests alive while a slow active request makes progress', asy
     const client = createAssetClient(port as unknown as MessagePort);
     const first = client.read('first.bin');
     const second = client.read('second.bin');
-    port.onmessage?.({ data: { type: 'started', id: '0' } } as MessageEvent);
+    port.onmessage?.(new MessageEvent('message', { data: { type: 'started', id: '0' } }));
     for (let index = 0; index < 20; index += 1) {
       await vi.advanceTimersByTimeAsync(20_000);
-      port.onmessage?.({ data: { type: 'progress', id: '0' } } as MessageEvent);
+      port.onmessage?.(new MessageEvent('message', { data: { type: 'progress', id: '0' } }));
     }
-    port.onmessage?.({ data: { id: '0', status: 200, nonce: 'one', body: new ArrayBuffer(1) } } as MessageEvent);
-    port.onmessage?.({ data: { type: 'started', id: '1' } } as MessageEvent);
-    port.onmessage?.({ data: { id: '1', status: 200, nonce: 'two', body: new ArrayBuffer(1) } } as MessageEvent);
+    port.onmessage?.(
+      new MessageEvent('message', { data: { id: '0', status: 200, nonce: 'one', body: new ArrayBuffer(1) } }),
+    );
+    port.onmessage?.(new MessageEvent('message', { data: { type: 'started', id: '1' } }));
+    port.onmessage?.(
+      new MessageEvent('message', { data: { id: '1', status: 200, nonce: 'two', body: new ArrayBuffer(1) } }),
+    );
     expect((await Promise.all([first, second])).map((value) => value.byteLength)).toEqual([1, 1]);
     client.close();
   } finally {
@@ -123,9 +201,11 @@ it('retries a larger asset with a larger admission limit', async () => {
   };
   const client = createAssetClient(port as unknown as MessagePort);
   const pending = client.read('large.bin');
-  port.onmessage?.({ data: { id: '0', status: 413 } } as MessageEvent);
+  port.onmessage?.(new MessageEvent('message', { data: { id: '0', status: 413 } }));
   expect(port.postMessage.mock.calls[1]![0]).toMatchObject({ id: '0', limit: 128 * 1024 * 1024 });
-  port.onmessage?.({ data: { id: '0', status: 200, nonce: 'receipt', body: new ArrayBuffer(1) } } as MessageEvent);
+  port.onmessage?.(
+    new MessageEvent('message', { data: { id: '0', status: 200, nonce: 'receipt', body: new ArrayBuffer(1) } }),
+  );
   expect((await pending).byteLength).toBe(1);
   client.close();
 });
@@ -162,6 +242,24 @@ it('enforces a caller-supplied streaming size limit without retrying larger', as
   }
 });
 
+it('honors a request-specific byte limit before transferring the response', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('123456')),
+  );
+  const channel = new MessageChannel();
+  const stop = serveAssetPort(channel.port1 as unknown as MessagePort, 'game', 'build');
+  const client = createAssetClient(channel.port2 as unknown as MessagePort);
+  try {
+    const result = await client.request('image.png', { method: 'GET', maximumBytes: 4 });
+    expect(result.status).toBe(413);
+    expect(result.body.byteLength).toBe(0);
+  } finally {
+    client.close();
+    stop();
+  }
+});
+
 it('cancels one in-flight read and acknowledges a response already in transit', async () => {
   const port = {
     onmessage: null as ((event: MessageEvent<unknown>) => void) | null,
@@ -175,10 +273,14 @@ it('cancels one in-flight read and acknowledges a response already in transit', 
   controller.abort();
   await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
   expect(port.postMessage).toHaveBeenCalledWith({ cancel: '0' });
-  port.onmessage?.({ data: { id: '0', status: 200, nonce: 'receipt', body: new ArrayBuffer(1) } } as MessageEvent);
+  port.onmessage?.(
+    new MessageEvent('message', { data: { id: '0', status: 200, nonce: 'receipt', body: new ArrayBuffer(1) } }),
+  );
   expect(port.postMessage).toHaveBeenCalledWith({ ack: '0', nonce: 'receipt' });
   const next = client.read('next.bin');
-  port.onmessage?.({ data: { id: '1', status: 200, nonce: 'next', body: new ArrayBuffer(1) } } as MessageEvent);
+  port.onmessage?.(
+    new MessageEvent('message', { data: { id: '1', status: 200, nonce: 'next', body: new ArrayBuffer(1) } }),
+  );
   await expect(next).resolves.toBeInstanceOf(ArrayBuffer);
   client.close();
 });

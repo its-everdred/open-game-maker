@@ -37,6 +37,37 @@ it('fetches only a selected build and transfers bytes through the port', async (
   stop();
 });
 
+it('reports actual asset bytes and completed successes, but not failures or request starts', async () => {
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const stream = new ReadableStream<Uint8Array>({
+    start(value) {
+      controller = value;
+    },
+  });
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(stream))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }));
+  vi.stubGlobal('fetch', fetch);
+  const port = new Port();
+  const onProgress = vi.fn();
+  const stop = serveAssetPort(port as unknown as MessagePort, 'game', 'build', { onProgress });
+  port.receive({ id: 'one', path: 'index.html' });
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  expect(onProgress).not.toHaveBeenCalled();
+  controller.enqueue(new Uint8Array([1]));
+  await vi.waitFor(() => expect(onProgress).toHaveBeenCalled());
+  for (let index = 0; index < 20; index += 1) controller.enqueue(new Uint8Array([1]));
+  controller.close();
+  await vi.waitFor(() => expect(port.postMessage.mock.calls.some(([message]) => message.status === 200)).toBe(true));
+  expect(onProgress.mock.calls.length).toBeLessThan(4);
+  const progressCount = onProgress.mock.calls.length;
+  port.receive({ id: 'two', path: 'missing.bin' });
+  await vi.waitFor(() => expect(port.postMessage.mock.calls.some(([message]) => message.status === 404)).toBe(true));
+  expect(onProgress).toHaveBeenCalledTimes(progressCount);
+  stop();
+});
+
 it('rejects traversal, foreign URLs and duplicate ids without sending another request', async () => {
   const fetch = vi.fn(() => new Promise<Response>(() => undefined));
   vi.stubGlobal('fetch', fetch);

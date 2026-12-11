@@ -33,6 +33,8 @@ export interface HostBridgeOptions {
   hello: Extract<HostToGame, { t: 'hello' }>['payload'];
   role: () => Role;
   readyTimeoutMs?: number;
+  /** Accept bounded, trusted host-side asset progress before game startup. */
+  authenticatedBoot?: boolean;
   requestTimeoutMs?: number;
   monitorIntervalMs?: number;
   now?: () => number;
@@ -63,6 +65,7 @@ export class HostBridge {
   private resolveReady!: (payload: ReadyPayload) => void;
   private rejectReady!: (error: Error) => void;
   private readyPayload: ReadyPayload | undefined;
+  private readonly authenticatedBootDeadline: number | undefined;
   private readyTimer: ReturnType<typeof setTimeout> | undefined;
   private monitorTimer: ReturnType<typeof setInterval> | undefined;
   private observedDrops = 0;
@@ -70,6 +73,7 @@ export class HostBridge {
 
   constructor(private readonly options: HostBridgeOptions) {
     this.now = options.now ?? (() => performance.now());
+    this.authenticatedBootDeadline = options.authenticatedBoot ? this.now() + 5 * 60_000 : undefined;
     this.whenReady = new Promise((resolve, reject) => {
       this.resolveReady = resolve;
       this.rejectReady = reject;
@@ -106,6 +110,14 @@ export class HostBridge {
   get dropped(): number {
     const dropped = this.transport.stats().dropped;
     return dropped.invalid + dropped.rateLimited + dropped.tooLarge;
+  }
+
+  /** Reset the startup idle timer only for a bounded authenticated asset boot. */
+  noteAuthenticatedBootProgress(): void {
+    if (this.closed || this.readyPayload || this.authenticatedBootDeadline === undefined) return;
+    const remaining = this.authenticatedBootDeadline - this.now();
+    if (remaining <= 0) return;
+    this.armReadyTimer(Math.min(this.options.readyTimeoutMs ?? 30_000, remaining));
   }
 
   send<T extends HostType>(type: T, payload: HostPayload<T>): boolean {
@@ -280,9 +292,8 @@ export class HostBridge {
     for (const callback of this.handlers.get(parsed.data.t) ?? []) callback(parsed.data.payload);
   }
 
-  private armReadyTimer(): void {
+  private armReadyTimer(timeoutMs = this.options.readyTimeoutMs ?? 30_000): void {
     if (this.readyTimer) clearTimeout(this.readyTimer);
-    const timeoutMs = this.options.readyTimeoutMs ?? 30_000;
     this.readyTimer = setTimeout(() => this.fatal('ready-timeout', 'game did not become ready in time'), timeoutMs);
   }
 

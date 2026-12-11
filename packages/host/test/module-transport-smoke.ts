@@ -51,7 +51,7 @@ const frameScript = await bundle(`
           const asset = await module.asset();
           const media = await module.media();
           const head = await module.head();
-          parent.postMessage({type:'ready', value:module.value, cycle, here:module.here, extra:fresh.extra, json:json.default.answer, asset:asset.score, media, head}, '*');
+          parent.postMessage({type:'ready', value:module.value, cycle, here:module.here, extra:fresh.extra, json:json.default.answer, asset:asset.score, assetUrl:asset.url, cloneUrl:asset.cloneUrl, media, head}, '*');
           window.addEventListener('message', async event => {
             if (event.source !== window.parent || event.data?.type !== 'later') return;
             try { await module.later(); parent.postMessage({type:'unexpected-access'}, '*'); }
@@ -85,7 +85,7 @@ const frameScript = await bundle(`
 `);
 const shim = await readFile(new URL('../node_modules/es-module-shims/dist/es-module-shims.js', import.meta.url));
 const modules: Record<string, string> = {
-  'entry.js': `import { value as dependency } from ${process.argv.includes('--native') ? "'\\x61lias'" : "'alias'"}; import { set } from './cycle-a.js'; import { read } from './cycle-b.js'; ${process.argv.includes('--native') ? "import config from './config.json' with {type:'json'}; const globalThis = {};" : ''} export const value = dependency + ${process.argv.includes('--native') ? 'config.step' : '1'}; export const later = () => import('./later.js?rev=1'); export const fresh = () => import('./fresh.js?rev=1'); export const json = () => import('./second.json', {with:{type:'json'}}); export const asset = () => fetch('./asset.json').then(response => response.json()); export const media = async () => {const r=await fetch('./video.mp4',{headers:{range:'bytes=1-3'}}); return [r.status,r.headers.get('content-type'),r.headers.get('content-range'),await r.text()];}; export const head = async () => {const r=await fetch('./video.mp4',{method:'HEAD'}); return [r.status,r.headers.get('content-length'),await r.text()];}; export const here = import.meta.url; export function cycle() { set(2); return read(); }`,
+  'entry.js': `import { value as dependency } from ${process.argv.includes('--native') ? "'\\x61lias'" : "'alias'"}; import { set } from './cycle-a.js'; import { read } from './cycle-b.js'; ${process.argv.includes('--native') ? "import config from './config.json' with {type:'json'}; const globalThis = {};" : ''} export const value = dependency + ${process.argv.includes('--native') ? 'config.step' : '1'}; export const later = () => import('./later.js?rev=1'); export const fresh = () => import('./fresh.js?rev=1'); export const json = () => import('./second.json', {with:{type:'json'}}); export const asset = async () => {const r=await fetch('./asset.json'); const c=r.clone(); return {...await r.json(),url:r.url,cloneUrl:c.url};}; export const media = async () => {const r=await fetch('./video.mp4',{headers:{range:'bytes=1-3'}}); return [r.status,r.headers.get('content-type'),r.headers.get('content-range'),await r.text()];}; export const head = async () => {const r=await fetch('./video.mp4',{method:'HEAD'}); return [r.status,r.headers.get('content-length'),await r.text()];}; export const here = import.meta.url; export function cycle() { set(2); return read(); }`,
   'dep.js': 'export const value = 41;',
   'cycle-a.js': `import { read } from './cycle-b.js'; export let current = 1; export function set(value) { current = value; } export const get = () => read();`,
   'cycle-b.js': `import { current } from './cycle-a.js'; export const read = () => current;`,
@@ -181,6 +181,12 @@ try {
         throw new Error(`${engine.name()}: JSON import failed: ${JSON.stringify(ready)}`);
       if (process.argv.includes('--native') && (ready as { asset?: number }).asset !== 43)
         throw new Error(`${engine.name()}: runtime asset fetch failed: ${JSON.stringify(ready)}`);
+      if (
+        process.argv.includes('--native') &&
+        (!(ready as { assetUrl?: string }).assetUrl?.endsWith('/r/game/build/asset.json') ||
+          (ready as { cloneUrl?: string }).cloneUrl !== (ready as { assetUrl?: string }).assetUrl)
+      )
+        throw new Error(`${engine.name()}: runtime asset response URL failed: ${JSON.stringify(ready)}`);
       if (
         process.argv.includes('--native') &&
         JSON.stringify((ready as { media?: unknown }).media) !==

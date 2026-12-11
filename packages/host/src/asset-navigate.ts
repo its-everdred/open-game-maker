@@ -1,0 +1,63 @@
+import { bindAssetFrame } from './asset-frame.js';
+
+/** Navigate one fresh opaque iframe to the unprivileged games-host bootstrap. */
+export function navigateAssetFrame(
+  frame: HTMLIFrameElement,
+  options: { gamesOrigin: string; gameId: string; buildId: string; params?: URLSearchParams; onProgress?: () => void },
+): { connected: Promise<boolean>; dispose(): void } {
+  const origin = new URL(options.gamesOrigin);
+  if (
+    !['http:', 'https:'].includes(origin.protocol) ||
+    origin.username ||
+    origin.password ||
+    origin.pathname !== '/' ||
+    origin.search ||
+    origin.hash
+  )
+    throw new TypeError('invalid games origin');
+  const destination = new URL(
+    `/frame-bootstrap/${encodeURIComponent(options.gameId)}/${encodeURIComponent(options.buildId)}/index.html`,
+    origin,
+  );
+  destination.search = options.params?.toString() ?? '';
+  const binding = bindAssetFrame(frame, options.gameId, options.buildId, {
+    ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+  });
+  const name = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+  frame.name = `ogm_${name}`;
+  let disposed = false;
+  void binding.ready.then((ready) => {
+    if (!ready || disposed) return;
+    try {
+      binding.arm();
+      const form = frame.ownerDocument.createElement('form');
+      form.hidden = true;
+      form.method = 'POST';
+      form.action = destination.href;
+      form.target = frame.name;
+      const field = frame.ownerDocument.createElement('input');
+      field.type = 'hidden';
+      field.name = 'proof';
+      field.value = binding.proof;
+      form.append(field);
+      frame.ownerDocument.body.append(form);
+      try {
+        form.submit();
+      } finally {
+        form.remove();
+      }
+    } catch {
+      binding.dispose();
+    }
+  });
+  return {
+    connected: binding.connected,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      binding.dispose();
+    },
+  };
+}

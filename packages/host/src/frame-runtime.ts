@@ -1,0 +1,316 @@
+import { createAssetClient } from './asset-client.js';
+import { prepareAssetDocument } from './asset-document.js';
+import { createAssetFetch } from './asset-fetch.js';
+import { createNativeModuleLoader } from './native-module-loader.js';
+import { createModuleHooks, verifyIntegrity } from './module-source.js';
+import { rewriteCssAssets } from './asset-css.js';
+import { installAssetImages } from './asset-image.js';
+
+const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
+const MAX_CLASSIC_BYTES = 16 * 1024 * 1024;
+const MAX_CLASSIC_TOTAL_BYTES = 64 * 1024 * 1024;
+const MAX_CLASSIC_SCRIPTS = 256;
+const CLASSIC_LOAD_TIMEOUT_MS = 30_000;
+const MAX_RESOURCE_BYTES = 64 * 1024 * 1024;
+const MAX_RESOURCES = 2048;
+
+async function waitForHostAfterClassics(appOrigin: string): Promise<void> {
+  const origin = new URL(appOrigin);
+  if (!['http:', 'https:'].includes(origin.protocol) || origin.origin !== appOrigin)
+    throw new TypeError('invalid app origin');
+  const challenge = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+  await new Promise<void>((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      window.removeEventListener('message', receive);
+    };
+    const receive = (event: MessageEvent) => {
+      if (
+        !event.isTrusted ||
+        event.source !== window.parent ||
+        event.origin !== appOrigin ||
+        event.data?.type !== 'ogm.asset.classics-ack' ||
+        event.data?.challenge !== challenge
+      )
+        return;
+      cleanup();
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error('host did not acknowledge frame readiness'));
+    }, 10_000);
+    window.addEventListener('message', receive);
+    try {
+      window.parent.postMessage({ type: 'ogm.asset.classics-ready', challenge }, appOrigin);
+    } catch (error) {
+      cleanup();
+      reject(error);
+    }
+  });
+}
+
+/**
+ * Experimental bootstrap for a frame that already has an authenticated port and
+ * a response-header CSP permitting nonce scripts/import maps and blob modules.
+ * This is not wired to production frames. It intentionally supports only the
+ * document subset accepted by prepareAssetDocument, excluding inline modules.
+ * Classic scripts see the completed document rather than parser-time DOM;
+ * readyState remains that of the bootstrap document during synthetic events.
+ */
+export async function startFrameRuntime(options: {
+  port: MessagePort;
+  gameId: string;
+  buildId: string;
+  rootUrl: string;
+  nonce: string;
+  appOrigin?: string;
+}): Promise<{ dispose(): void }> {
+  const client = createAssetClient(options.port);
+  const revokeBlob = URL.revokeObjectURL.bind(URL);
+  const blobs: string[] = [];
+  const cssDisposers: (() => void)[] = [];
+  const stylesheetCleanups: (() => void)[] = [];
+  let loader: ReturnType<typeof createNativeModuleLoader> | undefined;
+  let runtimeFetch: typeof fetch | undefined;
+  let previousFetch: typeof fetch | undefined;
+  let images: ReturnType<typeof installAssetImages> | undefined;
+  let closed = false;
+  const dispose = () => {
+    if (closed) return;
+    closed = true;
+    const attempt = (cleanup: () => void) => {
+      try {
+        cleanup();
+      } catch {
+        // A game or an individual resource must not prevent other cleanup.
+      }
+    };
+    attempt(() => loader?.dispose());
+    attempt(() => images?.dispose());
+    attempt(() => client.close());
+    for (const cleanupStylesheet of stylesheetCleanups) attempt(cleanupStylesheet);
+    for (const disposeCss of cssDisposers) attempt(disposeCss);
+    for (const blob of blobs) attempt(() => revokeBlob(blob));
+    attempt(() => {
+      if (runtimeFetch && previousFetch && globalThis.fetch === runtimeFetch) globalThis.fetch = previousFetch;
+    });
+  };
+  try {
+    if (!options.nonce) throw new TypeError('missing trusted script nonce');
+    const root = new URL(options.rootUrl);
+    const bootstrapQuery = new URLSearchParams(globalThis.location.search);
+    const documentQuery = new URLSearchParams();
+    if (bootstrapQuery.get('frameObserver') === '2') documentQuery.set('frameObserver', '2');
+    if (bootstrapQuery.get('entryAudio') === 'hold') documentQuery.set('entryAudio', 'hold');
+    const query = documentQuery.toString();
+    const bytes = await client.read(`index.html${query ? `?${query}` : ''}`, MAX_DOCUMENT_BYTES);
+    const html = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    const prepared = prepareAssetDocument(html, root.href);
+    if (prepared.resources.length > MAX_RESOURCES) throw new Error('too many document resources');
+    if (prepared.resources.some((resource) => resource.kind === 'modulepreload' && resource.integrity !== undefined))
+      throw new Error('preload integrity is not supported');
+    if (prepared.scripts.some((script) => script.kind === 'module' && script.src === undefined)) {
+      throw new Error('inline modules require document URL semantics');
+    }
+    const classicScripts = prepared.scripts.filter((script) => script.kind === 'classic');
+    if (classicScripts.length > MAX_CLASSIC_SCRIPTS) throw new Error('too many classic scripts');
+    let classicBytes = 0;
+    const staged = new DOMParser().parseFromString(prepared.markup, 'text/html');
+    const markers = new Map<string, Comment>();
+    const walker = staged.createTreeWalker(staged.documentElement, NodeFilter.SHOW_COMMENT);
+    while (walker.nextNode()) {
+      const marker = walker.currentNode as Comment;
+      if (markers.has(marker.data)) throw new Error('duplicate script marker');
+      markers.set(marker.data, marker);
+    }
+    if (prepared.scripts.some((script) => !markers.has(script.marker))) throw new Error('missing script marker');
+    const resourceElements = new Map<string, Element>();
+    for (const element of staged.querySelectorAll('[data-ogm-resource]')) {
+      const marker = element.getAttribute('data-ogm-resource')!;
+      if (resourceElements.has(marker)) throw new Error('duplicate resource marker');
+      resourceElements.set(marker, element);
+    }
+    let resourceBytes = 0;
+    let resourceRequests = 0;
+    const pathFor = (address: string): string => {
+      const url = new URL(address);
+      if (url.origin !== root.origin || url.username || url.password || /%2f|%5c/iu.test(url.pathname))
+        throw new Error('resource outside selected build');
+      if (url.pathname.startsWith(root.pathname)) return url.pathname.slice(root.pathname.length);
+      if (/^\/a\/[0-9a-f]{64}\.[a-z0-9]{1,12}$/u.test(url.pathname)) return url.pathname.slice(1);
+      throw new Error('resource outside selected build');
+    };
+    const readResource = async (address: string, maximumBytes: number) => {
+      if (++resourceRequests > MAX_RESOURCES) throw new Error('too many document resource requests');
+      const remaining = MAX_RESOURCE_BYTES - resourceBytes;
+      if (remaining <= 0) throw new Error('document resource byte limit exceeded');
+      const result = await client.request(pathFor(address), {
+        method: 'GET',
+        maximumBytes: Math.min(remaining, maximumBytes),
+      });
+      if (result.status !== 200) throw new Error('document resource unavailable');
+      resourceBytes += result.body.byteLength;
+      if (resourceBytes > MAX_RESOURCE_BYTES) throw new Error('document resource byte limit exceeded');
+      return {
+        bytes: result.body,
+        contentType: result.headers['x-ogm-asset-content-type'] ?? 'application/octet-stream',
+      };
+    };
+    const stylesheets: HTMLLinkElement[] = [];
+    for (const resource of prepared.resources) {
+      if (resource.kind === 'modulepreload') {
+        const marker = markers.get(resource.marker);
+        if (!marker) throw new Error('missing preload marker');
+        marker.remove();
+      } else if (resource.kind === 'stylesheet') {
+        const marker = markers.get(resource.marker);
+        if (!marker) throw new Error('missing stylesheet marker');
+        if (resource.type && resource.type.toLowerCase() !== 'text/css') throw new Error('unsupported stylesheet type');
+        const css = await rewriteCssAssets(resource.src, {
+          scope: root.href,
+          maxBytes: MAX_RESOURCE_BYTES - resourceBytes,
+          resolve: async (url, kind, maximumBytes) => {
+            const asset = await readResource(url, maximumBytes);
+            if (kind === 'stylesheet' && !/^text\/css(?:\s*;|$)/iu.test(asset.contentType))
+              throw new Error('invalid stylesheet content type');
+            if (url === resource.src && resource.integrity !== undefined)
+              await verifyIntegrity(asset.bytes, resource.integrity);
+            return asset;
+          },
+        });
+        cssDisposers.push(css.dispose);
+        const link = staged.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = css.url;
+        if (resource.media !== undefined) link.media = resource.media;
+        if (resource.type !== undefined) link.type = resource.type;
+        if (resource.crossOrigin !== undefined) link.crossOrigin = resource.crossOrigin;
+        marker.replaceWith(link);
+        stylesheets.push(link);
+      } else {
+        const element = resourceElements.get(resource.marker);
+        const validTag =
+          resource.kind === 'image'
+            ? element?.tagName === 'IMG'
+            : resource.kind === 'poster'
+              ? element?.tagName === 'VIDEO'
+              : ['VIDEO', 'AUDIO', 'SOURCE'].includes(element?.tagName ?? '');
+        if (!element || !validTag || !resource.attribute) throw new Error('invalid media marker');
+        const asset = await readResource(resource.src, MAX_RESOURCE_BYTES);
+        const blob = URL.createObjectURL(new Blob([asset.bytes], { type: asset.contentType }));
+        blobs.push(blob);
+        element.setAttribute(resource.attribute, blob + new URL(resource.src).hash);
+      }
+    }
+    for (const element of resourceElements.values()) element.removeAttribute('data-ogm-resource');
+    const integrity: Record<string, string> = Object.create(null) as Record<string, string>;
+    for (const script of prepared.scripts) {
+      if (script.kind === 'module' && script.src && script.integrity) {
+        const prior = integrity[script.src];
+        if (prior && prior !== script.integrity) throw new Error('conflicting module integrity');
+        integrity[script.src] = script.integrity;
+      }
+    }
+    const hooks = createModuleHooks(root.href, client);
+    loader = createNativeModuleLoader({
+      hooks,
+      nonce: options.nonce,
+      integrity,
+      resolve(id, parent) {
+        if (!/^(?:\.\.?\/|\/|https?:)/u.test(id)) throw new Error('bare module specifier unsupported');
+        return new URL(id, parent).href;
+      },
+    });
+    previousFetch = globalThis.fetch;
+    runtimeFetch = createAssetFetch(root.href, options.gameId, options.buildId, client, previousFetch);
+    globalThis.fetch = runtimeFetch;
+    images = installAssetImages(root.href, options.gameId, options.buildId, client);
+    const stylesheetLoads = stylesheets.map(
+      (link) =>
+        new Promise<void>((resolve, reject) => {
+          const cleanup = () => {
+            clearTimeout(timer);
+            link.onload = null;
+            link.onerror = null;
+          };
+          const timer = setTimeout(() => {
+            cleanup();
+            reject(new Error('stylesheet timed out'));
+          }, CLASSIC_LOAD_TIMEOUT_MS);
+          stylesheetCleanups.push(cleanup);
+          link.onload = () => {
+            cleanup();
+            resolve();
+          };
+          link.onerror = () => {
+            cleanup();
+            reject(new Error('stylesheet failed'));
+          };
+        }),
+    );
+    document.replaceChild(document.adoptNode(staged.documentElement), document.documentElement);
+    await Promise.all(stylesheetLoads);
+
+    // Classic scripts execute in document order; modules run afterward in order,
+    // matching the deferred ordering of non-async HTML module scripts.
+    for (const entry of classicScripts) {
+      const marker = markers.get(entry.marker)!;
+      if (!marker.isConnected) throw new Error('script marker removed');
+      const script = document.createElement('script');
+      script.nonce = options.nonce;
+      if (entry.src === undefined) {
+        script.textContent = entry.source ?? '';
+        classicBytes += new TextEncoder().encode(script.textContent).byteLength;
+        if (classicBytes > MAX_CLASSIC_TOTAL_BYTES) throw new Error('classic script byte limit exceeded');
+        marker.replaceWith(script);
+        continue;
+      }
+      const url = new URL(entry.src);
+      const path = url.pathname.slice(root.pathname.length);
+      const remaining = MAX_CLASSIC_TOTAL_BYTES - classicBytes;
+      if (remaining <= 0) throw new Error('classic script byte limit exceeded');
+      const limit = Math.min(MAX_CLASSIC_BYTES, remaining);
+      const source = await client.read(path, limit);
+      if (source.byteLength > limit) throw new Error('classic script byte limit exceeded');
+      classicBytes += source.byteLength;
+      await verifyIntegrity(source, entry.integrity ?? '');
+      const blob = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+      blobs.push(blob);
+      script.src = blob;
+      script.async = false;
+      await new Promise<void>((resolve, reject) => {
+        if (!marker.isConnected) return reject(new Error('script marker removed'));
+        const timer = setTimeout(() => reject(new Error('classic script timed out')), CLASSIC_LOAD_TIMEOUT_MS);
+        script.onload = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        script.onerror = () => {
+          clearTimeout(timer);
+          reject(new Error('classic script failed'));
+        };
+        try {
+          marker.replaceWith(script);
+        } catch (error) {
+          clearTimeout(timer);
+          reject(error);
+        }
+      });
+    }
+    if (options.appOrigin) await waitForHostAfterClassics(options.appOrigin);
+    for (const entry of prepared.scripts.filter((script) => script.kind === 'module')) {
+      if (!markers.get(entry.marker)!.isConnected) throw new Error('script marker removed');
+      await loader.load(entry.src!);
+      markers.get(entry.marker)!.remove();
+    }
+    document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
+    window.dispatchEvent(new Event('load'));
+    return { dispose };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+}

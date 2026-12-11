@@ -176,16 +176,16 @@ describe('prepare asset cache', () => {
     expect(context.messages.some((message) => message.t === 'load.done')).toBe(true);
   });
 
-  it('fetches private preview assets without writing the shared cache or ledger', async () => {
+  it.each([
+    'https://game.test/p/game/pv-secret/assets/cache-plan.json',
+    'https://game.test/frame-bootstrap/game/build/assets/cache-plan.json',
+  ])('fetches private assets without writing the shared cache or ledger: %s', async (planUrl) => {
     const ready = { ...entry('a', 4), url: '../a/a.webp' };
     const stream = { ...entry('b', 3, 'stream'), url: '../a/b.mp3' };
     const context = setup(plan([ready, stream]));
     const lockRequest = vi.spyOn(context.locks, 'request');
     const databaseOpen = vi.spyOn(indexedDB, 'open');
-    const result = await prepare(
-      { plan: 'https://game.test/p/game/pv-secret/assets/cache-plan.json', tier: 'desktop', send: context.send },
-      context,
-    );
+    const result = await prepare({ plan: planUrl, tier: 'desktop', send: context.send }, context);
     await vi.waitFor(() => expect(context.requestOrder.some((url) => url.includes('/a/b.mp3'))).toBe(true));
     expect(result?.fetchedFiles).toBe(1);
     expect(context.cacheStorage.opened).toEqual([]);

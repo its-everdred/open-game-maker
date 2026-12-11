@@ -1,0 +1,325 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  read: vi.fn(),
+  request: vi.fn(),
+  close: vi.fn(),
+  load: vi.fn(),
+  disposeLoader: vi.fn(),
+  verify: vi.fn(),
+  createClient: vi.fn(),
+  createFetch: vi.fn(),
+  createLoader: vi.fn(),
+  hooks: vi.fn(),
+}));
+vi.mock('./asset-client.js', () => ({ createAssetClient: mocks.createClient }));
+vi.mock('./asset-fetch.js', () => ({ createAssetFetch: mocks.createFetch }));
+vi.mock('./native-module-loader.js', () => ({ createNativeModuleLoader: mocks.createLoader }));
+vi.mock('./module-source.js', () => ({ createModuleHooks: mocks.hooks, verifyIntegrity: mocks.verify }));
+
+import { startFrameRuntime } from './frame-runtime.js';
+
+const root = 'https://games.example.test/r/game/build/';
+const encode = (value: string) => new TextEncoder().encode(value).buffer;
+const port = {} as MessagePort;
+const options = { port, gameId: 'game', buildId: 'build', rootUrl: root, nonce: 'nonce' };
+let originalFetch: typeof fetch;
+let originalRoot: HTMLElement;
+let originalLocation: string;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  originalRoot = document.documentElement.cloneNode(true) as HTMLElement;
+  originalFetch = globalThis.fetch;
+  originalLocation = window.location.href;
+  mocks.createClient.mockReturnValue({ read: mocks.read, request: mocks.request, close: mocks.close });
+  mocks.createFetch.mockReturnValue(vi.fn());
+  mocks.createLoader.mockReturnValue({ load: mocks.load, dispose: mocks.disposeLoader });
+  mocks.hooks.mockReturnValue({});
+  mocks.verify.mockResolvedValue(undefined);
+  mocks.load.mockResolvedValue({});
+});
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  document.replaceChild(originalRoot, document.documentElement);
+  history.replaceState(null, '', originalLocation);
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('experimental frame runtime', () => {
+  it.each([
+    ['', 'index.html'],
+    ['?frameObserver=2&entryAudio=hold&token=secret', 'index.html?frameObserver=2&entryAudio=hold'],
+    ['?entryAudio=hold', 'index.html?entryAudio=hold'],
+    ['?frameObserver=1&entryAudio=play&other=x', 'index.html'],
+    ['?frameObserver=1&frameObserver=2&entryAudio=hold', 'index.html?entryAudio=hold'],
+  ])('passes only supported document options from %s', async (search, expected) => {
+    history.replaceState(null, '', `${window.location.pathname}${search}`);
+    mocks.read.mockResolvedValueOnce(encode('<p>safe</p>'));
+    const runtime = await startFrameRuntime(options);
+    expect(mocks.read).toHaveBeenCalledWith(expected, 4 * 1024 * 1024);
+    runtime.dispose();
+  });
+
+  it('reads a document through the port, installs safe markup and executes classics before deferred modules', async () => {
+    const events: string[] = [];
+    const html = `<!doctype html><html><head><script type="module" src="./entry.js" integrity="sha256-test"></script></head><body><canvas id="game"></canvas><script>window.ready = true</script><script src="./classic.js?variant=1"></script></body></html>`;
+    mocks.read.mockImplementation(async (path: string) => {
+      events.push(`read:${path}`);
+      if (path === 'index.html') return encode(html);
+      if (path === 'classic.js') return encode('window.classic = true');
+      throw new Error('unknown resource');
+    });
+    mocks.load.mockImplementation(async (url: string) => {
+      events.push(`module:${url}`);
+    });
+    const originalReplace = Comment.prototype.replaceWith;
+    vi.spyOn(Comment.prototype, 'replaceWith').mockImplementation(function (this: Comment, ...nodes) {
+      originalReplace.apply(this, nodes);
+      const node = nodes[0];
+      if (node instanceof HTMLScriptElement) {
+        events.push(node.src ? 'classic:external' : 'classic:inline');
+        if (node.src) queueMicrotask(() => node.dispatchEvent(new Event('load')));
+      }
+    });
+    const makeUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:classic');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    document.addEventListener('DOMContentLoaded', () => events.push('DOMContentLoaded'), { once: true });
+    window.addEventListener('load', () => events.push('load'), { once: true });
+    const runtime = await startFrameRuntime(options);
+    expect(mocks.createClient).toHaveBeenCalledWith(port);
+    expect(mocks.read).toHaveBeenCalledWith('index.html', 4 * 1024 * 1024);
+    expect(document.getElementById('game')).not.toBeNull();
+    expect(events).toEqual([
+      'read:index.html',
+      'classic:inline',
+      'read:classic.js',
+      'classic:external',
+      `module:${root}entry.js`,
+      'DOMContentLoaded',
+      'load',
+    ]);
+    expect(new TextDecoder().decode(mocks.verify.mock.calls[0]![0])).toBe('window.classic = true');
+    expect(mocks.verify.mock.calls[0]![1]).toBe('');
+    expect(mocks.createLoader.mock.calls[0]![0].integrity).toEqual({ [`${root}entry.js`]: 'sha256-test' });
+    expect(makeUrl).toHaveBeenCalledOnce();
+    expect(globalThis.fetch).toBe(mocks.createFetch.mock.results[0]!.value);
+    runtime.dispose();
+    runtime.dispose();
+    expect(revoke).toHaveBeenCalledWith('blob:classic');
+    expect(mocks.close).toHaveBeenCalledOnce();
+    expect(mocks.disposeLoader).toHaveBeenCalledOnce();
+    expect(globalThis.fetch).toBe(originalFetch);
+  });
+
+  it('rejects unsupported markup and inline modules before attaching or executing anything', async () => {
+    for (const html of ['<img src="/secret">', '<script type="module">export const n=1</script>']) {
+      mocks.read.mockResolvedValueOnce(encode(html));
+      await expect(startFrameRuntime(options)).rejects.toThrow();
+      expect(document.documentElement).not.toBeNull();
+      expect(mocks.createLoader).not.toHaveBeenCalled();
+    }
+    expect(mocks.close).toHaveBeenCalledTimes(2);
+  });
+
+  it('cleans up on verification failure and does not execute a failed script', async () => {
+    mocks.read.mockImplementation(async (path: string) =>
+      encode(path === 'index.html' ? '<script src="a.js" integrity="sha256-bad"></script>' : 'bad'),
+    );
+    mocks.verify.mockRejectedValueOnce(new Error('integrity mismatch'));
+    const makeUrl = vi.spyOn(URL, 'createObjectURL');
+    await expect(startFrameRuntime(options)).rejects.toThrow('integrity mismatch');
+    expect(makeUrl).not.toHaveBeenCalled();
+    expect(mocks.load).not.toHaveBeenCalled();
+    expect(mocks.close).toHaveBeenCalledOnce();
+    expect(mocks.disposeLoader).toHaveBeenCalledOnce();
+    expect(globalThis.fetch).toBe(originalFetch);
+  });
+
+  it('fails rather than hanging if a prior script removes a later marker', async () => {
+    mocks.read.mockResolvedValueOnce(encode('<script>window.first = true</script><script src="later.js"></script>'));
+    const originalReplace = Comment.prototype.replaceWith;
+    vi.spyOn(Comment.prototype, 'replaceWith').mockImplementation(function (this: Comment, ...nodes) {
+      originalReplace.apply(this, nodes);
+      const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_COMMENT);
+      if (walker.nextNode()) walker.currentNode.parentNode?.removeChild(walker.currentNode);
+    });
+    await expect(startFrameRuntime(options)).rejects.toThrow('script marker removed');
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+    expect(mocks.close).toHaveBeenCalledOnce();
+  });
+
+  it('rejects too many classic scripts before attaching the document', async () => {
+    mocks.read.mockResolvedValueOnce(encode('<script></script>'.repeat(257)));
+    const originalElement = document.documentElement;
+    await expect(startFrameRuntime(options)).rejects.toThrow('too many classic scripts');
+    expect(document.documentElement).toBe(originalElement);
+    expect(mocks.close).toHaveBeenCalledOnce();
+  });
+
+  it('limits cumulative classic bytes, passing the remaining budget to the reader', async () => {
+    const size = 16 * 1024 * 1024;
+    const bytes = new ArrayBuffer(size);
+    const html = `<script>;</script>${Array.from({ length: 4 }, (_, index) => `<script src="a${index}.js"></script>`).join('')}`;
+    mocks.read.mockImplementation(async (path: string) => (path === 'index.html' ? encode(html) : bytes));
+    const originalReplace = Comment.prototype.replaceWith;
+    vi.spyOn(Comment.prototype, 'replaceWith').mockImplementation(function (this: Comment, ...nodes) {
+      originalReplace.apply(this, nodes);
+      const node = nodes[0];
+      if (node instanceof HTMLScriptElement && node.src) queueMicrotask(() => node.dispatchEvent(new Event('load')));
+    });
+    vi.stubGlobal('Blob', class {});
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:large');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    await expect(startFrameRuntime(options)).rejects.toThrow('classic script byte limit exceeded');
+    expect(mocks.read.mock.calls.slice(1).map(([, limit]) => limit)).toEqual([size, size, size, size - 1]);
+    expect(mocks.close).toHaveBeenCalledOnce();
+  });
+
+  it('prepares linked CSS, shared blobs and media before attaching and revokes them on disposal', async () => {
+    const shared = `${'a'.repeat(64)}.png`;
+    const html = `<link rel="modulepreload" href="./vendor.js"><link rel="stylesheet" href="./main.css" media="screen" integrity="sha256-style"><img src="./cover.png"><video src="./movie.mp4" poster="/a/${shared}"></video>`;
+    const files: Record<string, { text: string; type: string }> = {
+      'main.css': { text: `@import "./nested.css"; body{background:url(/a/${shared})}`, type: 'text/css' },
+      'nested.css': { text: 'body{color:red}', type: 'text/css' },
+      [`a/${shared}`]: { text: 'image', type: 'image/png' },
+      'cover.png': { text: 'cover', type: 'image/png' },
+      'movie.mp4': { text: 'video', type: 'video/mp4' },
+    };
+    mocks.read.mockResolvedValueOnce(encode(html));
+    const originalRoot = document.documentElement;
+    mocks.request.mockImplementation(async (path: string, requestOptions: { maximumBytes: number }) => {
+      expect(document.documentElement).toBe(originalRoot);
+      expect(requestOptions.maximumBytes).toBeGreaterThan(0);
+      const file = files[path];
+      if (!file) throw new Error(`unexpected ${path}`);
+      return { status: 200, headers: { 'x-ogm-asset-content-type': file.type }, body: encode(file.text) };
+    });
+    let count = 0;
+    const create = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:resource-${count++}`);
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const replace = Document.prototype.replaceChild;
+    vi.spyOn(Document.prototype, 'replaceChild').mockImplementation(function (this: Document, node, old) {
+      const result = replace.call(this, node, old);
+      if (this === document)
+        queueMicrotask(() =>
+          document.querySelectorAll('link[rel="stylesheet"]').forEach((link) => link.dispatchEvent(new Event('load'))),
+        );
+      return result;
+    });
+    const runtime = await startFrameRuntime(options);
+    expect(mocks.request.mock.calls.map(([path]) => path)).toEqual([
+      'main.css',
+      'nested.css',
+      `a/${shared}`,
+      'cover.png',
+      'movie.mp4',
+      `a/${shared}`,
+    ]);
+    expect(mocks.verify.mock.calls.some(([, integrity]) => integrity === 'sha256-style')).toBe(true);
+    expect(document.querySelector('link[rel="modulepreload"]')).toBeNull();
+    expect(document.querySelector('link[rel="stylesheet"]')?.getAttribute('href')).toMatch(/^blob:/u);
+    expect(document.querySelector('link[rel="stylesheet"]')?.getAttribute('media')).toBe('screen');
+    expect(document.querySelector('img')?.getAttribute('src')).toMatch(/^blob:/u);
+    expect(document.querySelector('video')?.getAttribute('src')).toMatch(/^blob:/u);
+    expect(document.querySelector('video')?.getAttribute('poster')).toMatch(/^blob:/u);
+    expect(document.documentElement.innerHTML).not.toContain('games.example.test');
+    expect(create.mock.calls.some(([blob]) => blob instanceof Blob && blob.type === 'video/mp4')).toBe(true);
+    expect(create.mock.calls.some(([blob]) => blob instanceof Blob && blob.type === 'image/png')).toBe(true);
+    runtime.dispose();
+    expect(revoke).toHaveBeenCalledTimes(create.mock.calls.length);
+  });
+
+  it('continues cleanup if a loader, client, or individual blob cleanup throws', async () => {
+    mocks.read.mockResolvedValueOnce(encode('<img src="./one.png"><img src="./two.png">'));
+    mocks.request.mockResolvedValue({
+      status: 200,
+      headers: { 'x-ogm-asset-content-type': 'image/png' },
+      body: encode('image'),
+    });
+    let count = 0;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:cleanup-${count++}`);
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementationOnce(() => {
+      throw new Error('first revoke failed');
+    });
+    const runtime = await startFrameRuntime(options);
+    mocks.disposeLoader.mockImplementationOnce(() => {
+      throw new Error('loader cleanup failed');
+    });
+    mocks.close.mockImplementationOnce(() => {
+      throw new Error('client cleanup failed');
+    });
+    expect(() => runtime.dispose()).not.toThrow();
+    expect(mocks.close).toHaveBeenCalledOnce();
+    expect(revoke).toHaveBeenCalledWith('blob:cleanup-0');
+    expect(revoke).toHaveBeenCalledWith('blob:cleanup-1');
+    expect(globalThis.fetch).toBe(originalFetch);
+  });
+
+  it('releases prepared assets when an attached stylesheet fails to load', async () => {
+    mocks.read.mockResolvedValueOnce(encode('<img src="./cover.png"><link rel="stylesheet" href="./main.css">'));
+    mocks.request.mockImplementation(async (path: string) => ({
+      status: 200,
+      headers: { 'x-ogm-asset-content-type': path.endsWith('.css') ? 'text/css' : 'image/png' },
+      body: encode('body{color:red}'),
+    }));
+    let count = 0;
+    const create = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:failed-${count++}`);
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const replace = Document.prototype.replaceChild;
+    vi.spyOn(Document.prototype, 'replaceChild').mockImplementation(function (this: Document, node, old) {
+      const result = replace.call(this, node, old);
+      if (this === document)
+        queueMicrotask(() => document.querySelector('link[rel="stylesheet"]')?.dispatchEvent(new Event('error')));
+      return result;
+    });
+    await expect(startFrameRuntime(options)).rejects.toThrow('stylesheet failed');
+    expect(revoke).toHaveBeenCalledTimes(create.mock.calls.length);
+    expect(mocks.close).toHaveBeenCalledOnce();
+    expect(mocks.load).not.toHaveBeenCalled();
+    expect(globalThis.fetch).toBe(originalFetch);
+  });
+
+  it('observes a stylesheet load fired while the document is attached', async () => {
+    mocks.read.mockResolvedValueOnce(encode('<link rel="stylesheet" href="./main.css">'));
+    mocks.request.mockResolvedValue({
+      status: 200,
+      headers: { 'x-ogm-asset-content-type': 'text/css' },
+      body: encode('body{color:red}'),
+    });
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:style');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const replace = Document.prototype.replaceChild;
+    vi.spyOn(Document.prototype, 'replaceChild').mockImplementation(function (this: Document, node, old) {
+      const result = replace.call(this, node, old);
+      if (this === document) document.querySelector('link[rel="stylesheet"]')?.dispatchEvent(new Event('load'));
+      return result;
+    });
+    const runtime = await startFrameRuntime(options);
+    runtime.dispose();
+  });
+
+  it('rejects integrity-bearing preloads and cleans up resources when stylesheet integrity fails', async () => {
+    const originalRoot = document.documentElement;
+    mocks.read.mockResolvedValueOnce(encode('<link rel="modulepreload" href="./vendor.js" integrity="sha256-test">'));
+    await expect(startFrameRuntime(options)).rejects.toThrow('preload integrity');
+    expect(document.documentElement).toBe(originalRoot);
+    expect(mocks.request).not.toHaveBeenCalled();
+
+    mocks.read.mockResolvedValueOnce(
+      encode('<img src="./cover.png"><link rel="stylesheet" href="./main.css" integrity="sha256-bad">'),
+    );
+    mocks.request.mockImplementation(async (path: string) => ({
+      status: 200,
+      headers: { 'x-ogm-asset-content-type': path.endsWith('.css') ? 'text/css' : 'image/png' },
+      body: encode('body{color:red}'),
+    }));
+    mocks.verify.mockRejectedValueOnce(new Error('integrity mismatch'));
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:cover');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    await expect(startFrameRuntime(options)).rejects.toThrow('integrity mismatch');
+    expect(document.documentElement).toBe(originalRoot);
+    expect(revoke).toHaveBeenCalledWith('blob:cover');
+  });
+});

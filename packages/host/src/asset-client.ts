@@ -12,7 +12,12 @@ type Pending = {
   range?: string;
 };
 export type AssetResult = { status: number; headers: Record<string, string>; body: ArrayBuffer };
-export type AssetRequestOptions = { method: 'GET' | 'HEAD'; range?: string; signal?: AbortSignal };
+export type AssetRequestOptions = {
+  method: 'GET' | 'HEAD';
+  range?: string;
+  signal?: AbortSignal;
+  maximumBytes?: number;
+};
 const MAX_IN_FLIGHT = 200;
 const MAX_REQUESTS = 4096;
 const REQUEST_TIMEOUT_MS = 60_000;
@@ -52,6 +57,13 @@ export function createAssetClient(port: MessagePort): {
   request(path: string, options: AssetRequestOptions): Promise<AssetResult>;
   close(): void;
 } {
+  // The game shares this realm. Capture methods before it can replace the port prototype.
+  const postMessage = port.postMessage.bind(port);
+  const closePort = port.close.bind(port);
+  const startPort = port.start.bind(port);
+  const dataGetter = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data')?.get;
+  if (!dataGetter) throw new Error('MessageEvent data getter unavailable');
+  const readEventData = Function.prototype.call.bind(dataGetter) as (event: MessageEvent<unknown>) => unknown;
   const pending = new Map<string, Pending>();
   const queue: Pending[] = [];
   let sequence = 0;
@@ -62,8 +74,7 @@ export function createAssetClient(port: MessagePort): {
     if (closed) return;
     closed = true;
     clearTimeout(watchdog);
-    port.onmessage = null;
-    port.close();
+    closePort();
     for (const request of pending.values()) {
       clearTimeout(request.timer);
       request.detach?.();
@@ -85,7 +96,7 @@ export function createAssetClient(port: MessagePort): {
       const request = queue.shift()!;
       pending.set(request.id, request);
       try {
-        port.postMessage({
+        postMessage({
           id: request.id,
           path: request.path,
           limit: request.limit,
@@ -100,7 +111,8 @@ export function createAssetClient(port: MessagePort): {
     if (!watchdog && pending.size) watch();
   };
   port.onmessage = (event: MessageEvent<unknown>) => {
-    const data = event.data as {
+    if (closed) return;
+    const data = readEventData(event) as {
       type?: unknown;
       id?: unknown;
       status?: unknown;
@@ -143,7 +155,7 @@ export function createAssetClient(port: MessagePort): {
       Object.prototype.toString.call(data.body) === '[object ArrayBuffer]'
     ) {
       try {
-        port.postMessage({ ack: data.id, nonce: data.nonce });
+        postMessage({ ack: data.id, nonce: data.nonce });
       } catch {
         if (!request.canceled) request.reject(new Error('Asset channel closed'));
         close();
@@ -165,7 +177,7 @@ export function createAssetClient(port: MessagePort): {
     watch();
     pump();
   };
-  port.start();
+  startPort();
   const enqueue = (path: string, maximumBytes: number, options: AssetRequestOptions): Promise<AssetResult> => {
     const { method, range, signal } = options;
     if (closed) return Promise.reject(new Error('Asset channel closed'));
@@ -201,7 +213,7 @@ export function createAssetClient(port: MessagePort): {
             pump();
           } else if (pending.has(id)) {
             try {
-              port.postMessage({ cancel: id });
+              postMessage({ cancel: id });
             } catch {
               close();
             }
@@ -221,7 +233,7 @@ export function createAssetClient(port: MessagePort): {
       return result.body;
     },
     request(path, options) {
-      return enqueue(path, LARGE_ASSET_LIMIT, options);
+      return enqueue(path, options.maximumBytes ?? LARGE_ASSET_LIMIT, options);
     },
     close,
   };

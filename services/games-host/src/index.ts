@@ -1,7 +1,8 @@
 import { serve, type ServerType } from '@hono/node-server';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process, { argv, env } from 'node:process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { loadGamesHostEnv, readGitVersion } from './env.js';
 import { createApp } from './server.js';
@@ -10,6 +11,12 @@ import { checkAuthorizationApi } from './authorization-check.js';
 
 export function main(environment: NodeJS.ProcessEnv = env): ServerType {
   const config = loadGamesHostEnv(environment);
+  let frameRuntimeSource: string | undefined;
+  try {
+    frameRuntimeSource = readFileSync(fileURLToPath(import.meta.resolve('@gm/host/frame-runtime-bundle')), 'utf8');
+  } catch {
+    // Existing routes remain available; the new bootstrap fails closed when its artifact is absent.
+  }
   const check = async (
     request: object,
   ): Promise<{ allowed: boolean; cacheable?: boolean; previewAccessId?: string }> => {
@@ -21,6 +28,7 @@ export function main(environment: NodeJS.ProcessEnv = env): ServerType {
     root: config.root,
     version: readGitVersion(),
     workerScript: config.workerScript,
+    ...(frameRuntimeSource ? { frameRuntimeSource } : {}),
     releaseGate: config.releaseGate,
     requireGameGrants: config.requireGameGrants,
     audioOutput: config.audioOutput,

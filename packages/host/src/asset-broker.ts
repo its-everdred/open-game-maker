@@ -46,7 +46,7 @@ function requestPath(path: string): string | null {
 async function boundedBody(
   response: Response,
   reserve: (bytes: number) => void,
-  progress: () => void,
+  progress: (receivedBytes?: boolean) => void,
   aborted: Promise<never>,
   maxBytes: number,
 ): Promise<ArrayBuffer> {
@@ -63,7 +63,7 @@ async function boundedBody(
     while (true) {
       const { done, value } = await Promise.race([reader.read(), aborted]);
       if (done) break;
-      progress();
+      progress(value.byteLength > 0);
       size += value.byteLength;
       if (size > maxBytes) throw new AssetTooLarge();
       reserve(value.byteLength);
@@ -88,7 +88,7 @@ export function serveAssetPort(
   port: MessagePort,
   gameId: string,
   buildId: string,
-  limits: { maxAssetBytes?: number; maxBufferedBytes?: number; idleTimeoutMs?: number } = {},
+  limits: { maxAssetBytes?: number; maxBufferedBytes?: number; idleTimeoutMs?: number; onProgress?: () => void } = {},
 ): () => void {
   if (!/^[A-Za-z0-9_-]+$/u.test(gameId) || !/^[A-Za-z0-9_-]+$/u.test(buildId)) throw new TypeError('invalid build');
   const maxAssetBytes = limits.maxAssetBytes ?? MAX_BYTES;
@@ -117,6 +117,17 @@ export function serveAssetPort(
   let admitted = 0;
   let buffered = 0;
   let closed = false;
+  let nextProgressReport = 0;
+  const reportProgress = () => {
+    const now = Date.now();
+    if (now < nextProgressReport) return;
+    nextProgressReport = now + 1_000;
+    try {
+      limits.onProgress?.();
+    } catch {
+      // Progress observers must not change asset delivery.
+    }
+  };
   const send = (data: object, transfer: Transferable[] = []) => {
     if (closed) return;
     try {
@@ -140,9 +151,10 @@ export function serveAssetPort(
         controller.signal.addEventListener('abort', stopRequest, { once: true });
         let timer: ReturnType<typeof setTimeout> | undefined;
         let lastProgress = Date.now();
-        const progress = () => {
+        const progress = (receivedBytes = false) => {
           clearTimeout(timer);
           timer = setTimeout(stopRequest, idleTimeoutMs);
+          if (receivedBytes) reportProgress();
           if (Date.now() - lastProgress >= 10_000) {
             lastProgress = Date.now();
             send({ type: 'progress', id: request.id });
@@ -177,6 +189,7 @@ export function serveAssetPort(
           }
           if (!response.ok || request.method === 'HEAD') {
             void response.body?.cancel().catch(() => undefined);
+            if (response.ok) reportProgress();
             const retryAfter = response.headers.get('retry-after');
             send({
               id: request.id,
@@ -198,6 +211,7 @@ export function serveAssetPort(
             aborted,
             request.limit,
           );
+          reportProgress();
           const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
             byte.toString(16).padStart(2, '0'),
           ).join('');

@@ -22,6 +22,7 @@ import { rewriteRootReferences } from './root-references.js';
 import { scanLegacyText } from './text-scan.js';
 import { authorizationResource, type AuthorizationDiagnostic } from './auth-diagnostics.js';
 import { createArtifactProofVerifier } from './artifact-proof.js';
+import { frameBootstrap } from './frame-bootstrap.js';
 
 export interface GamesHostOptions {
   appOrigin: string;
@@ -29,6 +30,8 @@ export interface GamesHostOptions {
   uptimeSec?: () => number;
   version: string;
   workerScript: string;
+  /** Trusted frame runtime compiled from @gm/host; absent means the new bootstrap stays unavailable. */
+  frameRuntimeSource?: string;
   /** Off (the default until #1505 ships private releases and their backfill): /g/ and /a/ serve every complete
    * build as they did before #1473; draft grants (/d/) and previews (/p/) are checked either way. */
   releaseGate?: boolean;
@@ -211,6 +214,17 @@ export function createApp(options: GamesHostOptions): Hono {
       },
       200,
       healthHeaders(),
+    ),
+  );
+
+  // The POST body binds one frame channel. It does not authorize game or asset bytes.
+  app.post('/frame-bootstrap/:gameId/:buildId/index.html', (context) =>
+    frameBootstrap(
+      context.req.raw,
+      options.appOrigin,
+      context.req.param('gameId'),
+      context.req.param('buildId'),
+      options.frameRuntimeSource ?? '',
     ),
   );
 
