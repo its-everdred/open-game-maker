@@ -206,9 +206,9 @@ describe('GET /internal/jobs/by-ticket/:identifier/bundle', () => {
       falCapUsd: 10,
     });
     const energy = async (path: string) => JobBundle.parse(await (await get(path, SECRET_A)).json()).energy!;
-    expect((await energy('/internal/jobs/by-ticket/12/bundle')).level).toBe('healthy');
+    expect((await energy('/internal/jobs/by-ticket/12/bundle')).level).toBe('unknown');
     writeFileSync(ledger, JSON.stringify({ stop_usd: 10, calls: [{ usd: 9 }] }));
-    expect((await energy('/internal/jobs/by-ticket/12/bundle')).level).toBe('healthy');
+    expect((await energy('/internal/jobs/by-ticket/12/bundle')).level).toBe('unknown');
     expect((await energy('/internal/jobs/by-ticket/12/bundle?fresh=1')).level).toBe('limited');
     expect((await get('/internal/jobs/by-ticket/12/bundle?fresh=1')).status).toBe(401);
   });

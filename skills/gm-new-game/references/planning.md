@@ -26,8 +26,10 @@ references (games they mentioned in the private context) in public issues: descr
 
 Read `gm energy --json` in the planner job workspace before cutting tickets and apply the same rule as `gm-core`; it
 reads the job-start snapshot. The host Executor outside that workspace reads `/internal/jobs/by-ticket/<ticket>/bundle?fresh=1`
-using that game's existing hook bearer, never logging it, saves the secret-free bundle in private scratch, and decodes
-it with `gm energy --json --bundle <file>`; if unavailable use Unknown. Use `binding` and service badges to explain the reason and reset.
+using that game's existing hook bearer, `X-OGM-Preview-Token` from the job workspace's `.gm/context/preview.json`,
+and `X-OGM-Workspace` as the SHA-256 of that workspace's canonical path. Never log credentials. Save the secret-free
+bundle in private scratch, and decode it with `gm energy --json --bundle <file>`; if unavailable use Unknown. Use
+`binding` and service badges to explain the reason and reset.
 Treat a missing binding or badge as unknown, not proof of a cap. If the command fails or has no reading, use the
 Unknown rule. Set effort and model hints accordingly without choosing a provider or account.
 

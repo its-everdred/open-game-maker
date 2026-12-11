@@ -155,13 +155,17 @@ export async function readEnergySnapshot(
   now: Date,
   options?: { fresh?: boolean },
 ): Promise<EnergySnapshot> {
-  const readings = (await deps.readings?.read(now, options)) ?? [];
-  const capacity = (await deps.readings?.capacity?.(now)) ?? null;
+  const pair = deps.readings?.snapshot
+    ? await deps.readings.snapshot(now, options)
+    : {
+        readings: (await deps.readings?.read(now, options)) ?? [],
+        capacity: (await deps.readings?.capacity?.(now)) ?? null,
+      };
   const snapshot = energySource({
     db: deps.db,
     zone: deps.zone,
-    readings,
-    capacity,
+    readings: pair.readings,
+    capacity: pair.capacity,
     netlifyLog: deps.netlifyLog,
   }).snapshot(now);
   recordSamples(deps.db, snapshot.resources, now);

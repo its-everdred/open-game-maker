@@ -15,8 +15,14 @@ function readEnergy(cwd: string, bundlePath?: string): EnergyView {
   } catch {
     throw new CommandError('cannot read the job bundle: treat Energy as unknown');
   }
-  const parsed = JobBundle.safeParse(JSON.parse(raw));
-  if (!parsed.success) throw new CommandError('.gm/context/bundle.json is not a valid job bundle');
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new CommandError('invalid job bundle: treat Energy as unknown');
+  }
+  const parsed = JobBundle.safeParse(value);
+  if (!parsed.success) throw new CommandError('invalid job bundle: treat Energy as unknown');
   if (!parsed.data.energy) throw new CommandError('this job bundle carries no Energy: treat Energy as unknown');
   return parsed.data.energy;
 }

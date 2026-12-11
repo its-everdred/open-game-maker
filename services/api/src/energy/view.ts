@@ -124,7 +124,15 @@ function ring(snapshot: EnergySnapshot): { level: EnergyLevel; binding: RingBind
             },
           ];
     });
-  return ringFromCandidates(candidates);
+  const result = ringFromCandidates(candidates);
+  const knownCoding = snapshot.readings.some(
+    (reading) =>
+      /^(claude|codex):/.test(reading.id) &&
+      !reading.stale &&
+      reading.basis !== 'unknown' &&
+      readingPercent(reading) !== null,
+  );
+  return !knownCoding && result.level === 'healthy' ? { level: 'unknown', binding: null } : result;
 }
 
 export function energyLevel(snapshot: EnergySnapshot): EnergyLevel {

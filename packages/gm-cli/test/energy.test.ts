@@ -155,6 +155,15 @@ describe('gm energy', () => {
     });
   });
 
+  it('does not print malformed bundle contents in an error', async () => {
+    const path = join(tempDir('gm-bad-energy-'), 'bundle.json');
+    writeFileSync(path, 'private-fixture-value');
+    const result = await gm(['energy', '--json', '--bundle', path], { cwd: tempDir('gm-host-') });
+    expect(result.code).toBe(1);
+    expect(result.err.join('\n')).toContain('treat Energy as unknown');
+    expect(result.err.join('\n')).not.toContain('private-fixture-value');
+  });
+
   it.each([
     [null, 'unknown'],
     [75, 'healthy'],

@@ -15,7 +15,7 @@ import {
   providerReadings,
   type ProviderReading,
 } from '../../src/energy/providers.js';
-import { energySource } from '../../src/energy/source.js';
+import { energySource, readEnergySnapshot } from '../../src/energy/source.js';
 import { energyLevel, jobEnergyView, playerView } from '../../src/energy/view.js';
 import { asUser, makeApp } from '../helpers.js';
 import { ids, NOW, worked, ZONE } from '../budget/fixture.js';
@@ -296,6 +296,51 @@ describe('provider readings', () => {
     expect(fetcher).toHaveBeenCalledTimes(4);
   });
 
+  it('keeps each overlapping refresh paired with its own capacity result', async () => {
+    const exhausted = {
+      ...capacity,
+      energy: { ...capacity.energy, state: 'exhausted', level: 0, binding_source: null },
+    };
+    const capacityFetcher = vi.fn().mockResolvedValueOnce(exhausted).mockResolvedValueOnce(null);
+    let releaseFirst!: (response: Response) => void;
+    let firstStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      firstStarted = resolve;
+    });
+    const firstVoice = new Promise<Response>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let voiceCalls = 0;
+    const fetcher: typeof fetch = (input) => {
+      if (String(input).includes('elevenlabs')) {
+        voiceCalls++;
+        if (voiceCalls === 1) {
+          firstStarted();
+          return firstVoice;
+        }
+        return respond(subscription);
+      }
+      return respond({}, 503);
+    };
+    const readings = providerReadings({
+      aiur: { baseUrl: 'http://127.0.0.1:4999', token: 't' },
+      capacityFetcher,
+      elevenLabsKey: () => 'k',
+      falLedger: ledger(),
+      falCapUsd: 9,
+      fetcher,
+    });
+    const db = worked().db;
+    const deps = { db, zone: ZONE, readings, netlifyLog: null };
+    const first = readEnergySnapshot(deps, at, { fresh: true });
+    await started;
+    await readEnergySnapshot(deps, new Date(at.getTime() + 1), { fresh: true });
+    releaseFirst(new Response(JSON.stringify(subscription), { status: 200 }));
+    const snapshot = await first;
+    expect(snapshot.capacity?.energy.state).toBe('exhausted');
+    expect(energyLevel(snapshot)).toBe('critical');
+  });
+
   it('falls back to valid usage readings when the capacity response has malformed nested data', async () => {
     const fetcher = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
@@ -384,6 +429,11 @@ describe('Energy with provider readings', () => {
   it('lets no unknown or stale reading decide it', () => {
     expect(level([reading('codex:primary', null, { stale: true, observedAt: NOW.toISOString() })])).toBe('unknown');
     expect(level([reading('claude:week', 10), reading('codex:primary', null)])).toBe('healthy');
+  });
+
+  it('does not report Healthy from fal alone when coding capacity is unknown', () => {
+    expect(level([reading('codex:primary', null), reading('fal', 0)])).toBe('unknown');
+    expect(level([reading('codex:primary', null), reading('fal', 90)])).toBe('limited');
   });
 
   it('uses aiur capacity level and reports null as unknown', () => {
