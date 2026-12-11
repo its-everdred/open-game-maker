@@ -57,7 +57,9 @@ it('cancels a pending retry when the canvas closes', async () => {
     const cache = createModelPreviewCache(notify, vi.fn());
     cache.get('wall', vi.fn().mockRejectedValue(new Error('unavailable')));
     await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(1);
     cache.dispose();
+    expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(notify).toHaveBeenCalledTimes(1);
   } finally {
