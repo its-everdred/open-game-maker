@@ -125,6 +125,16 @@ it('keeps legacy accent labels on the dark ink token in both themes', () => {
   }
 });
 
+it('keeps live voice icons legible against the orange fill', () => {
+  const css = readFileSync(join(process.cwd(), 'src/tokens.css'), 'utf8');
+  const orange = css.match(/--orange:\s*(#[0-9a-fA-F]{6})/)?.[1];
+  expect(orange).toBeDefined();
+  expect(contrast(colour(tokens.color.ink.dark.$value), colour(orange!))).toBeGreaterThanOrEqual(3);
+  for (const file of ['src/routes/review/review-screen.css', 'src/features/commands-inbox/question-session.css']) {
+    expect(readFileSync(join(process.cwd(), file), 'utf8'), file).not.toMatch(/color:\s*var\(--night-2\)/);
+  }
+});
+
 it('keeps light-theme legacy accent text readable on a paper surface', () => {
   const css = readFileSync(join(process.cwd(), 'src/tokens.css'), 'utf8');
   const light = tokens.themes.light;
