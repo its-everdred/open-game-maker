@@ -291,6 +291,16 @@ async function main(): Promise<number> {
           if (
             result.status === 75 &&
             !result.error &&
+            /^inconclusive-host: API restarted during the check /u.test(String(failures[0]))
+          ) {
+            // A deploy restart, not the game (#2377): the request stays queued and the retry timer checks again.
+            hostInconclusive = true;
+            process.stdout.write(`${slug} ${role}/${device}: ${failures.join('; ')}; evidence ${out}\n`);
+            continue;
+          }
+          if (
+            result.status === 75 &&
+            !result.error &&
             failures.some((failure) => /^inconclusive: host (?:frame|capture) /u.test(String(failure))) &&
             failures.every((failure) =>
               /^(?:inconclusive: host frame control failed or fell below 20 fps|inconclusive: host frame starvation \(game \d+ frames in 3 s\)|inconclusive: host capture starvation \(\d+ canvas captures timed out\)|game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?|browser (?:context )?did not close)$/u.test(

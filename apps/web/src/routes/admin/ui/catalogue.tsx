@@ -634,7 +634,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-chat-message',
         name: 'GlassChatMessage',
         status: 'preferred',
-        rule: 'Every chat message. Flat: no rim, gloss or blur.',
+        rule: 'Every chat message. Flat: no rim, gloss or blur. `failed` outlines one that did not send.',
         importLine: lib('GlassChatMessage'),
         exports: ['GlassChatMessage'],
         material: 'flat',
@@ -643,6 +643,9 @@ export const COLLECTIONS: Collection[] = [
             <GlassChatMessage tone="agent">Spikes now guard the doors.</GlassChatMessage>
             <GlassChatMessage tone="self">Make them glow a bit</GlassChatMessage>
             <GlassChatMessage tone="system">Build started</GlassChatMessage>
+            <GlassChatMessage tone="self" failed>
+              Add a second door
+            </GlassChatMessage>
           </div>
         ),
       },

@@ -2,6 +2,7 @@ import { useState, type Ref } from 'react';
 
 import type { PlayerSettings } from '@ogm/contracts/browser';
 
+import { GlassButton, GlassOrb } from '../../../components/glass';
 import { Icon } from '../../../components/Icon';
 import { SoundBlock } from './Sound';
 
@@ -47,56 +48,55 @@ export function PlayRoot({
           {countdown}
         </p>
       ) : null}
-      <button
+      <GlassButton
         ref={resumeRef}
-        type="button"
-        className="mf-btn is-go"
+        tone="go"
+        size="lg"
+        block
         data-part="resume"
         disabled={countdown !== undefined || resumeDisabled}
         onClick={onResume}
       >
         <Icon name="play" />
         Resume
-      </button>
+      </GlassButton>
       {onRestart || onLeave ? (
         <div className="mf-pair">
           {onRestart ? (
-            <button type="button" className="mf-btn mf-glass" data-part="restart" onClick={onRestart}>
+            <GlassButton block data-part="restart" onClick={onRestart}>
               <Icon name="replay" />
               Restart
-            </button>
+            </GlassButton>
           ) : null}
           {onLeave ? (
-            <button type="button" className="mf-btn mf-glass" aria-label="Leave game" onClick={onLeave}>
+            <GlassButton block aria-label="Leave game" onClick={onLeave}>
               <Icon name="signOut" />
-            </button>
+            </GlassButton>
           ) : null}
         </div>
       ) : null}
       <div className="mf-quiet">
-        <button
-          type="button"
-          className="mf-orb mf-glass"
+        <GlassOrb
           aria-label="Sound"
           aria-expanded={soundOpen}
           data-part="sound"
           onClick={() => setSoundOpen((open) => !open)}
         >
           <Icon name={settings.mute ? 'volumeOff' : 'volume'} />
-        </button>
+        </GlassOrb>
         {onEdit ? (
-          <button type="button" className="mf-orb mf-glass" aria-label="Edit" disabled={editDisabled} onClick={onEdit}>
+          <GlassOrb aria-label="Edit" disabled={editDisabled} onClick={onEdit}>
             <Icon name="edit" />
-          </button>
+          </GlassOrb>
         ) : null}
         {onBug ? (
-          <button type="button" className="mf-orb mf-glass" aria-label="Report a bug" onClick={onBug}>
+          <GlassOrb aria-label="Report a bug" onClick={onBug}>
             <Icon name="bug" />
-          </button>
+          </GlassOrb>
         ) : null}
-        <button type="button" className="mf-orb mf-glass" aria-label="More" onClick={onMore}>
+        <GlassOrb aria-label="More" onClick={onMore}>
           <Icon name="more" />
-        </button>
+        </GlassOrb>
       </div>
       <SoundBlock
         open={soundOpen}

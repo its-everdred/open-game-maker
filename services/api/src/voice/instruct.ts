@@ -20,6 +20,7 @@ import {
 import { gameDrafts } from '../new-game/drafts.js';
 import { legacyDrafts } from '../game-drafts/cleanup.js';
 import { voiceActor } from './access.js';
+import { deliverTicketInstruction } from './ticket.js';
 
 type Delivery = { promise: Promise<InstructResponse>; expiresAt: number };
 
@@ -253,7 +254,9 @@ async function attempt(deps: AppDeps, request: InstructRequest): Promise<Instruc
         ? await deliverBuild(deps, request)
         : request.target.kind === 'edit'
           ? await deliverEdit(deps, request)
-          : await deliverScope(deps, request);
+          : request.target.kind === 'ticket'
+            ? await deliverTicketInstruction(deps, request.target, request.text, request.idempotency_key)
+            : await deliverScope(deps, request);
     return { delivery_id, status };
   } catch (error) {
     deps.log({
@@ -269,7 +272,7 @@ export async function deliverInstruction(deps: AppDeps, request: InstructRequest
   if (legacyDrafts(deps).length > 0) {
     return { delivery_id: receiptFor(request.target, request.idempotency_key), status: 'failed' };
   }
-  if (!voiceActor(deps.db, request.target)) {
+  if (!voiceActor(deps.db, request.target, deps.config.instanceOwnerId)) {
     return { delivery_id: receiptFor(request.target, request.idempotency_key), status: 'failed' };
   }
   let cache = deliveries.get(deps);

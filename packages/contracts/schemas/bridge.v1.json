@@ -3887,31 +3887,8 @@
                                     },
                                     "icon": {
                                       "type": "string",
-                                      "enum": [
-                                        "attack",
-                                        "talk",
-                                        "run",
-                                        "heavy-attack",
-                                        "block",
-                                        "roll",
-                                        "use",
-                                        "cast",
-                                        "potion",
-                                        "map",
-                                        "inventory",
-                                        "jump",
-                                        "confirm",
-                                        "back",
-                                        "rotate-cw",
-                                        "rotate-ccw",
-                                        "down",
-                                        "hard-drop",
-                                        "left",
-                                        "right",
-                                        "swap",
-                                        "pause",
-                                        "action"
-                                      ]
+                                      "minLength": 1,
+                                      "maxLength": 32
                                     },
                                     "label": {
                                       "type": "string",
@@ -3934,9 +3911,8 @@
                                     },
                                     "position": {
                                       "type": "string",
-                                      "enum": [
-                                        "bottom-center"
-                                      ]
+                                      "minLength": 1,
+                                      "maxLength": 32
                                     },
                                     "dragStick": {
                                       "type": "string",
@@ -3970,31 +3946,8 @@
                           },
                           "additionalProperties": {
                             "type": "string",
-                            "enum": [
-                              "attack",
-                              "talk",
-                              "run",
-                              "heavy-attack",
-                              "block",
-                              "roll",
-                              "use",
-                              "cast",
-                              "potion",
-                              "map",
-                              "inventory",
-                              "jump",
-                              "confirm",
-                              "back",
-                              "rotate-cw",
-                              "rotate-ccw",
-                              "down",
-                              "hard-drop",
-                              "left",
-                              "right",
-                              "swap",
-                              "pause",
-                              "action"
-                            ]
+                            "minLength": 1,
+                            "maxLength": 32
                           }
                         },
                         "touchGroups": {
@@ -5522,6 +5475,19 @@
                 "layout": {
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+                },
+                "badges": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32
+                  },
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 999
+                  }
                 }
               },
               "required": [

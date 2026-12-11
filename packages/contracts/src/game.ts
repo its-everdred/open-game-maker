@@ -527,9 +527,12 @@ export interface HostApi {
    * reloads at its root screen.
    */
   back?: { set(options: { enabled: boolean; label?: string }): void; on(callback: () => void): () => void };
-  /** Choose the host touch controls for the current screen; `gameplay` until set, and again after a reload. */
+  /**
+   * Choose the host touch controls for the current screen; `gameplay` until set, and again after a reload. `badges`
+   * shows a count on each named button action until the next call; at 0 the button greys and ignores presses.
+   */
   controls?: {
-    set(options: { layout: ControlsLayout }): void;
+    set(options: { layout: ControlsLayout; badges?: Readonly<Record<string, number>> }): void;
     /** The icon the host shows for an action, for in-game prompts: draw it instead of a key or button letter. */
     glyph(action: string): { icon: TouchIcon; svg: string };
   };

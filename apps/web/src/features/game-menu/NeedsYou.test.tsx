@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { CreatorCommand } from '@ogm/contracts/browser';
 import { NeedsYou } from './NeedsYou';
+import { rawControls } from './raw-controls.testing';
 
 vi.mock('../../lib/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/api/client')>()),
@@ -85,11 +86,19 @@ it('dismisses and restores a voice session', async () => {
       onQuestions={vi.fn()}
     />,
   );
+  expect(screen.getByRole('button', { name: /Tasks, 1 open/ })).toHaveClass('ogm-glass-menu-item');
   fireEvent.click(screen.getByRole('button', { name: /Tasks, 1 open/ }));
   expect(screen.getByRole('button', { name: /Quick voice chat.*questions/ })).toHaveTextContent('1h');
+  // Core #2423: Back and Dismiss are library orbs; only the swipe rows' hit areas stay their own markup.
+  expect(screen.getByRole('button', { name: 'Back to menu' })).toHaveClass('ogm-glass-orb');
+  expect(screen.getByRole('button', { name: 'Dismiss: Quick voice chat' })).toHaveClass('ogm-glass-orb');
+  expect(rawControls(document.body, ['.game-menu-rev'])).toEqual([]);
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss: Quick voice chat' }));
   expect(screen.queryByRole('button', { name: /Quick voice chat.*questions/ })).toBeNull();
-  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+  const undo = await screen.findByRole('button', { name: 'Undo' });
+  expect(undo).toHaveClass('ogm-glass-button');
+  expect(undo.closest('[role="status"]')).toHaveClass('ogm-glass-toast');
+  fireEvent.click(undo);
   expect(await screen.findByRole('button', { name: /Quick voice chat.*questions/ })).toBeVisible();
 });
 

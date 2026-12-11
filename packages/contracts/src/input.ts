@@ -70,6 +70,8 @@ export const touchIconSchema = z.enum([
   'use',
   'cast',
   'potion',
+  'heart',
+  'flame',
   'map',
   'inventory',
   'jump',
@@ -87,6 +89,25 @@ export const touchIconSchema = z.enum([
 ]);
 export type TouchIcon = z.infer<typeof touchIconSchema>;
 
+/**
+ * The host's read of a declared icon: a name this web app predates (a game built on a newer core) draws the neutral
+ * `action` icon instead of failing the whole set (#2395, like unknown keys in core #2352). Still a string.
+ */
+export const hostTouchIconSchema = z.string().min(1).max(32).pipe(touchIconSchema.catch('action'));
+/* Emitted JSON Schema states the input the host accepts, not the enum the fallback yields. */
+hostTouchIconSchema._zod.toJSONSchema = () => ({ type: 'string', minLength: 1, maxLength: 32 });
+
+/** Where a button sits instead of the cluster: `bottom-center`, or vertically centred at the left or right edge. */
+export const buttonPositionSchema = z.enum(['bottom-center', 'mid-left', 'mid-right']);
+
+/** The host's read of a button position: one this web app predates leaves the button in its cluster (#2395). */
+export const hostButtonPositionSchema = z
+  .string()
+  .min(1)
+  .max(32)
+  .transform((position) => buttonPositionSchema.safeParse(position).data);
+hostButtonPositionSchema._zod.toJSONSchema = () => ({ type: 'string', minLength: 1, maxLength: 32 });
+
 /** One host touch button in a control set. */
 const controlButtonShape = {
   action: z.string().min(1).max(32),
@@ -95,8 +116,11 @@ const controlButtonShape = {
   behavior: z.enum(['tap', 'hold']),
   /** The screen edge for this button in a `tap` set; sided buttons line up at their edge in display order. */
   side: z.enum(['left', 'right']).optional(),
-  /** `bottom-center` pins the button at the bottom middle of the screen instead of the button cluster. */
-  position: z.enum(['bottom-center']).optional(),
+  /**
+   * `bottom-center` pins the button at the bottom middle of the screen instead of the button cluster; `mid-left` and
+   * `mid-right` stand it at that edge, about halfway up, clear of the sticks (mirrored for left hands).
+   */
+  position: buttonPositionSchema.optional(),
   /** A stick action a drag from this button steers while it is held (turn while blocking). */
   dragStick: z.string().min(1).max(32).optional(),
 };
@@ -135,7 +159,15 @@ export type ControlSet = z.infer<typeof controlSetSchema>;
  */
 export const hostControlSetSchema = z.looseObject({
   ...controlSetShape,
-  buttons: z.array(z.looseObject(controlButtonShape)).max(5),
+  buttons: z
+    .array(
+      z.looseObject({
+        ...controlButtonShape,
+        icon: hostTouchIconSchema,
+        position: hostButtonPositionSchema.optional(),
+      }),
+    )
+    .max(5),
 });
 
 const knownSetKeys = new Set([...Object.keys(controlSetShape), 'buttons']);

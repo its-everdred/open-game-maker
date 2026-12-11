@@ -96,7 +96,7 @@ class PixelDrops(unittest.TestCase):
         self.assertNotIn('legacy', json.dumps(card['source']))
 
     def test_cli_cards_a_pack_whose_licence_has_no_table_row_and_leaves_its_rights_alone(self):
-        # The Black Friday packs' CC-BY and vendor licences have no licences.json row, so build_collection_cards
+        # The Black Friday packs' vendor licences have no licences.json row (#2280), so build_collection_cards
         # refuses them; their intake-written collection card (Kevin-confirmed rights) must survive untouched.
         pack = self.pack('chierit-boss-minotaur-free', {'mino/animations/walk/walk_1.png': png(96, 64),
                                                         'mino/animations/walk/walk_2.png': png(96, 64)})

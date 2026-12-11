@@ -119,6 +119,12 @@ describe('executor thread', () => {
         onOpenCommand={vi.fn()}
       />,
     );
+    expect(screen.getByRole('dialog', { name: 'Blobs' })).toHaveClass(
+      'ogm-glass-sheet',
+      'conversation-dialog',
+      'executor-thread',
+    );
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb');
     const composer = document.querySelector('aiur-composer') as ComposerElement;
     await waitFor(() => expect(composer.onSend).toBeTypeOf('function'));
     composer.value = 'Make Endless the big button';

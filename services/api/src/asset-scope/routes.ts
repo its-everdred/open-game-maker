@@ -42,10 +42,14 @@ export function scopeOptions(index: CatalogIndex): Options {
     if ((asset.previews.thumb || asset.previews.specimen) && (!current || (collection && !current.collection)))
       previews.set(asset.pack.id, { media: asset.previews, collection });
     if (!subpackIds.size || asset.cardType === 'collection') continue;
+    // Each prefix ending at a '/' or '@' is looked up once: a loop over every sub-pack per asset ran for minutes on
+    // the full library and blocked the API's event loop (#2382).
     const path = asset.id.replace(/^t\d:/u, '');
-    for (const id of subpackIds)
-      if (path.startsWith(`${id}/`) || path.startsWith(`${id}@`))
-        subpackAssets.set(id, (subpackAssets.get(id) ?? 0) + 1);
+    for (let end = 0; end < path.length; end++) {
+      if (path[end] !== '/' && path[end] !== '@') continue;
+      const id = path.slice(0, end);
+      if (subpackIds.has(id)) subpackAssets.set(id, (subpackAssets.get(id) ?? 0) + 1);
+    }
   }
   const setLabels = new Map(loadFamilies().flatMap((family) => family.sets.map((set) => [set.id, set.label])));
   const artists = new Map<string, Option>();

@@ -1,7 +1,17 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 import type { GameManifest, PlayerSettings } from '@ogm/contracts/browser';
 
+import {
+  GlassButton,
+  GlassOrb,
+  GlassPane,
+  GlassRow,
+  GlassSegmented,
+  GlassSelect,
+  GlassSlider,
+  GlassSwitch,
+} from '../../../components/glass';
 import { Icon } from '../../../components/Icon';
 import { TextSizeSlider } from '../../settings/TextSizeSlider';
 import { mappableActions } from '../../../routes/game/control-bindings';
@@ -106,9 +116,9 @@ export function ControlsPage({
           </div>
         ))}
       </div>
-      <button type="button" className="mf-btn mf-glass" onClick={onReset}>
+      <GlassButton block onClick={onReset}>
         Reset controls
-      </button>
+      </GlassButton>
     </>
   );
 }
@@ -125,14 +135,12 @@ export function Switch({
   onChange(checked: boolean): void;
 }) {
   return (
-    <button
-      type="button"
+    <GlassSwitch
       className="mf-switch"
-      role="switch"
-      aria-checked={checked}
+      checked={checked}
       aria-label={label}
       disabled={disabled}
-      onClick={() => onChange(!checked)}
+      onCheckedChange={onChange}
     />
   );
 }
@@ -154,24 +162,24 @@ function Slider({
   text: string;
   onChange(value: number): void;
 }) {
+  const id = useId();
   return (
-    <label className="mf-row mf-ctl">
-      <span>{label}</span>
-      <input
-        type="range"
+    <GlassRow className="mf-ctl">
+      <label htmlFor={id}>{label}</label>
+      <GlassSlider
+        id={id}
         aria-label={label}
         min={min}
         max={max}
         step={step}
         value={value}
-        style={{ '--v': `${((value - min) / (max - min)) * 100}%` } as React.CSSProperties}
         onChange={(event) => {
           const next = event.currentTarget.valueAsNumber;
           if (Number.isFinite(next)) onChange(next);
         }}
       />
       <output>{text}</output>
-    </label>
+    </GlassRow>
   );
 }
 
@@ -195,10 +203,10 @@ export function AccessibilityPage({
     />
   );
   const toggle = (label: string, key: 'reduceMotion' | 'reduceFlash') => (
-    <div className="mf-row">
+    <GlassRow>
       <span>{label}</span>
       <Switch label={label} checked={settings[key] ?? false} onChange={(value) => onChange({ [key]: value })} />
-    </div>
+    </GlassRow>
   );
   return (
     <div className="mf-rows">
@@ -227,21 +235,22 @@ export function GameOptionsPage({
         if (option.kind === 'toggle') {
           const value = values[option.id];
           return (
-            <div key={option.id} className="mf-row">
+            <GlassRow key={option.id}>
               <span>{option.label}</span>
               <Switch
                 label={option.label}
                 checked={typeof value === 'boolean' ? value : option.default}
                 onChange={(next) => set(option.id, next)}
               />
-            </div>
+            </GlassRow>
           );
         }
         if (option.kind === 'choice')
           return (
-            <label key={option.id} className="mf-row mf-ctl">
-              <span>{option.label}</span>
-              <select
+            <GlassRow key={option.id} className="mf-ctl">
+              <label htmlFor={`game-option-${option.id}`}>{option.label}</label>
+              <GlassSelect
+                id={`game-option-${option.id}`}
                 aria-label={option.label}
                 value={String(values[option.id] ?? option.default)}
                 onChange={(event) => set(option.id, event.currentTarget.value)}
@@ -251,8 +260,8 @@ export function GameOptionsPage({
                     {choice.label}
                   </option>
                 ))}
-              </select>
-            </label>
+              </GlassSelect>
+            </GlassRow>
           );
         const value = Number(values[option.id] ?? option.default);
         return (
@@ -296,70 +305,62 @@ export function RunOptionsPage({
         if (option.kind === 'toggle') {
           const value = values[option.id];
           return (
-            <div key={option.id} className="mf-optl is-toggle">
+            <GlassPane key={option.id} className="mf-optl is-toggle">
               <span>{option.label}</span>
               <Switch
                 label={option.label}
                 checked={typeof value === 'boolean' ? value : option.default}
                 onChange={(next) => set(option.id, next)}
               />
-            </div>
+            </GlassPane>
           );
         }
         if (option.kind === 'choice') {
           const value = String(values[option.id] ?? option.default);
           return (
-            <div key={option.id} className="mf-optl">
+            <GlassPane key={option.id} className="mf-optl">
               <span>{option.label}</span>
-              <span className="mf-vis" role="group" aria-label={option.label}>
-                {option.choices.map((choice) => (
-                  <button
-                    key={choice.value}
-                    type="button"
-                    aria-pressed={value === choice.value}
-                    onClick={() => set(option.id, choice.value)}
-                  >
-                    {choice.label}
-                  </button>
-                ))}
-              </span>
-            </div>
+              <GlassSegmented
+                label={option.label}
+                value={value}
+                options={option.choices}
+                onValueChange={(next) => set(option.id, next)}
+              />
+            </GlassPane>
           );
         }
         const value = Number(values[option.id] ?? option.default);
         const step = (direction: number) =>
           set(option.id, snapOptionNumber(value + direction * option.step, option.min, option.max, option.step));
         return (
-          <div key={option.id} className="mf-optl">
+          <GlassPane key={option.id} className="mf-optl">
             <span>{option.label}</span>
             <span className="mf-stepper">
-              <button
-                type="button"
-                className="mf-orb is-sm mf-glass"
+              <GlassOrb
+                size="sm"
                 aria-label={`Lower ${option.label.toLowerCase()}`}
                 disabled={value <= option.min}
                 onClick={() => step(-1)}
               >
                 <Icon name="caretLeft" />
-              </button>
+              </GlassOrb>
               <output aria-live="polite">{value}</output>
-              <button
-                type="button"
-                className="mf-orb is-sm mf-glass"
+              <GlassOrb
+                size="sm"
                 aria-label={`Higher ${option.label.toLowerCase()}`}
                 disabled={value >= option.max}
                 onClick={() => step(1)}
               >
                 <Icon name="caretRight" />
-              </button>
+              </GlassOrb>
             </span>
-          </div>
+          </GlassPane>
         );
       })}
-      <button ref={playRef} type="button" className="mf-btn is-go" onClick={onPlay}>
+      <GlassButton ref={playRef} tone="go" size="lg" block className="mf-play" onClick={onPlay}>
         <Icon name="play" />
         Play
-      </button>
+      </GlassButton>
     </div>
   );
 }

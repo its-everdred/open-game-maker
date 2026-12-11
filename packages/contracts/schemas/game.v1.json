@@ -294,6 +294,8 @@
                         "use",
                         "cast",
                         "potion",
+                        "heart",
+                        "flame",
                         "map",
                         "inventory",
                         "jump",
@@ -332,7 +334,9 @@
                     "position": {
                       "type": "string",
                       "enum": [
-                        "bottom-center"
+                        "bottom-center",
+                        "mid-left",
+                        "mid-right"
                       ]
                     },
                     "dragStick": {
@@ -377,6 +381,8 @@
               "use",
               "cast",
               "potion",
+              "heart",
+              "flame",
               "map",
               "inventory",
               "jump",

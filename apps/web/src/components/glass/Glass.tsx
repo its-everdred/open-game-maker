@@ -90,7 +90,7 @@ export function GlassOrb({
   );
 }
 
-type PaneProps = HTMLAttributes<HTMLDivElement> & {
+type PaneProps = ComponentPropsWithRef<'div'> & {
   strong?: boolean;
   tint?: 'go' | 'create' | 'warn' | 'info' | 'danger' | 'live';
 };
@@ -113,7 +113,7 @@ export function GlassSheet({
   className,
   placement = 'inset',
   ...props
-}: HTMLAttributes<HTMLDivElement> & { placement?: 'inset' | 'bottom' }) {
+}: ComponentPropsWithRef<'div'> & { placement?: 'inset' | 'bottom' }) {
   return (
     <GlassPane
       {...props}

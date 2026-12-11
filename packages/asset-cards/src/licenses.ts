@@ -12,7 +12,7 @@ export type LicenseRow = {
     attribution: string | null;
     forbids?: Use[];
   };
-  /** `local-only` for every `LicenseRef-*` row and `NOASSERTION`. */
+  /** `local-only` for every `LicenseRef-*` row, `NOASSERTION` and the unconfirmed CC rows (never wider than intake). */
   processing: Processing;
   /** Where the terms were read: a file name or a vendor page, never a link with a key or serial. */
   ref: string;
@@ -30,6 +30,46 @@ const PIXEL_USES: Use[] = ['in-game', 'placeholder', 'style-reference', 'vision-
 
 /** Sorted by id; `pnpm --filter @ogm/asset-cards licenses:emit` writes it to `data/licenses.json`. */
 export const LICENSES: LicenseRow[] = [
+  {
+    id: 'CC-BY-4.0',
+    aliases: [],
+    ceiling: {
+      uses: ALL_USES,
+      audience: 'public',
+      redistribution: 'free',
+      attribution: "Credit the creator the pack's licence file names, link CC BY 4.0 and say if the asset was changed",
+    },
+    processing: 'local-only',
+    ref: 'https://creativecommons.org/licenses/by/4.0/legalcode',
+    note: 'CC BY 4.0: use, adapt and redistribute, commercial use included, with credit. Unconfirmed: a rebuild keeps a card only when its confirmed rights equal this ceiling.',
+  },
+  {
+    id: 'CC-BY-ND-4.0',
+    aliases: [],
+    ceiling: {
+      uses: ['in-game', 'placeholder', 'vision-input'],
+      audience: 'public',
+      redistribution: 'free',
+      attribution: "Credit the creator the pack's licence file names and link CC BY-ND 4.0",
+    },
+    processing: 'local-only',
+    ref: 'https://creativecommons.org/licenses/by-nd/4.0/legalcode',
+    note: 'CC BY-ND 4.0: use and share unchanged copies with credit; no derivatives, so no recolour, edit, derive-layout or style-reference. Unconfirmed.',
+  },
+  {
+    id: 'CC-BY-SA-4.0',
+    aliases: [],
+    ceiling: {
+      uses: ALL_USES,
+      audience: 'public',
+      redistribution: 'free',
+      attribution:
+        "Credit the creator the pack's licence file names, link CC BY-SA 4.0, say if changed and share changes under CC BY-SA 4.0",
+    },
+    processing: 'local-only',
+    ref: 'https://creativecommons.org/licenses/by-sa/4.0/legalcode',
+    note: 'CC BY-SA 4.0: use, adapt and redistribute with credit; adapted assets must be shared under CC BY-SA 4.0. Unconfirmed.',
+  },
   {
     id: 'CC0-1.0',
     aliases: ['angais-pixel-art-atlas', 'kaykit', 'kenney'],

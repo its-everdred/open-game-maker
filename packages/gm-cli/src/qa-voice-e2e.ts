@@ -343,7 +343,7 @@ export async function openChat(page: Page, origin: string, title = TITLE): Promi
   await page.getByRole('dialog', { name: title }).getByRole('button', { name: 'Conversation' }).click(timeout);
   await page
     .getByRole('dialog', { name: title })
-    .and(page.locator('.job-conversation-dialog:not(.ticket-detail-dialog)'))
+    .and(page.locator('.conversation-dialog:not(.ticket-detail-dialog)'))
     .waitFor(timeout);
 }
 
@@ -476,7 +476,7 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
     };
     const dialog = page
       .getByRole('dialog', { name: TITLE })
-      .and(page.locator('.job-conversation-dialog:not(.ticket-detail-dialog)'));
+      .and(page.locator('.conversation-dialog:not(.ticket-detail-dialog)'));
     let reopenForVoice = false;
 
     try {

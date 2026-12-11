@@ -1,7 +1,38 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { AccessibilityPage, ControlsPage, GameOptionsPage } from './SettingsPages';
+import type { GameManifest } from '@ogm/contracts/browser';
+
+import { rawControls } from '../raw-controls.testing';
+import { AccessibilityPage, ControlsPage, GameOptionsPage, RunOptionsPage } from './SettingsPages';
+
+const OPTIONS: NonNullable<GameManifest['gameOptions']> = [
+  { id: 'gore', kind: 'toggle', label: 'Gore', default: true },
+  { id: 'pace', kind: 'choice', label: 'Pace', default: 'slow', choices: [{ value: 'slow', label: 'Slow' }] },
+  { id: 'foes', kind: 'number', label: 'Foes', default: 2, min: 0, max: 10, step: 2 },
+];
+
+// Core #2423: switches, sliders, selects, segmented choices, steppers and buttons come from the UI library. The key
+// cells of the controls page stay their own (the remap surface, left in place for its own review).
+it('builds every settings page from the UI library', () => {
+  const { container, rerender } = render(<AccessibilityPage settings={{} as never} onChange={vi.fn()} />);
+  expect(screen.getByRole('switch', { name: 'Reduce motion' })).toHaveClass('ogm-glass-switch');
+  expect(screen.getByRole('slider', { name: 'Screen shake' })).toHaveClass('ogm-glass-slider');
+  // The row's visible name still belongs to its control.
+  expect(screen.getByLabelText('Effect intensity', { selector: 'input' })).toHaveClass('ogm-glass-slider');
+  expect(rawControls(container)).toEqual([]);
+  rerender(<GameOptionsPage options={OPTIONS} values={{}} onChange={vi.fn()} />);
+  expect(screen.getByRole('combobox', { name: 'Pace' }).parentElement).toHaveClass('ogm-glass-select');
+  expect(rawControls(container)).toEqual([]);
+  rerender(<RunOptionsPage options={OPTIONS} values={{}} onChange={vi.fn()} onPlay={vi.fn()} />);
+  expect(screen.getByRole('group', { name: 'Pace' })).toHaveClass('ogm-glass-segmented');
+  expect(screen.getByRole('button', { name: 'Lower foes' })).toHaveClass('ogm-glass-orb');
+  expect(screen.getByRole('button', { name: 'Play' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+  expect(rawControls(container)).toEqual([]);
+  rerender(<ControlsPage actions={{}} bindings={{ Space: 'jump' }} onChange={vi.fn()} onReset={vi.fn()} />);
+  expect(screen.getByRole('button', { name: 'Reset controls' })).toHaveClass('ogm-glass-button');
+  expect(rawControls(container, ['.mf-key'])).toEqual([]);
+});
 
 afterEach(cleanup);
 

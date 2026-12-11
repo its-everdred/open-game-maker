@@ -468,8 +468,8 @@ button.editor-play-button {
   --control-blue: #0878dd;
 }
 
-/* The menu family's slider fill (ticket 2155); `--v` is the slider's own value. */
-.mf input[type='range']::-webkit-slider-runnable-track {
+/* The menu family's slider fill (ticket 2155); `--v` is the slider's own value. GlassSlider draws its own fill. */
+.mf input[type='range']:not(.ogm-glass-slider)::-webkit-slider-runnable-track {
   height: 8px;
   border-radius: 4px;
   background: linear-gradient(90deg, var(--action-primary) var(--v, 50%), var(--m-track) var(--v, 50%));

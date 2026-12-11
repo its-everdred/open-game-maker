@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { GlassMenuItem } from '../../../components/glass';
 import { Icon } from '../../../components/Icon';
 
 /** A row that opens its actions in place. */
@@ -21,7 +22,7 @@ export function Fold({
 }) {
   return (
     <div className="mf-fold">
-      <button type="button" className="mf-row" aria-expanded={open} onClick={onToggle}>
+      <GlassMenuItem aria-expanded={open} onClick={onToggle}>
         {icon ? (
           <span className="mf-tint" style={{ '--k': tint } as CSSProperties}>
             <Icon name={icon} />
@@ -32,7 +33,7 @@ export function Fold({
           {sub ? <small className="mf-sub">{sub}</small> : null}
         </span>
         <Icon name="caretRight" />
-      </button>
+      </GlassMenuItem>
       {open ? <div className="mf-fold-body">{children}</div> : null}
     </div>
   );

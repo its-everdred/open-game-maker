@@ -83,6 +83,14 @@ class StateTest(unittest.TestCase):
         added = finding(kind="update", pack="p", version="2.1", released="2026-12-12")
         self.assertEqual(len(pack_watch.fresh(state, [added])[0]), 1)
 
+    def test_pending_lists_owned_sources_not_checked_this_run(self) -> None:
+        # The runner judges a sweep by this list, not by the agent's own word (Codex reported 25 passes of progress
+        # on 2026-12-11 without recording one source as checked).
+        sources = {"kenney": "2026-12-14", "kaykit": "2026-12-07"}
+        artists = ["kaykit", "kenney", "quaternius"]
+        self.assertEqual(pack_watch.pending(sources, artists, "2026-12-14"), ["kaykit", "quaternius"])
+        self.assertEqual(pack_watch.pending(sources, artists, "2026-12-07"), ["quaternius"])
+
     def test_duplicates_within_one_run_make_one_card_and_invalid_ones_are_reported(self) -> None:
         new, invalid = pack_watch.fresh({"surfaced": {}, "sources": {}}, [finding(), finding(), finding(sets=[])])
         self.assertEqual(len(new), 1)

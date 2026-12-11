@@ -25,7 +25,7 @@ vi.mock('../../lib/api/session', () => ({ useSession: mocks.session }));
 
 import { AIUR_CONVERSATION_TAG } from '../aiur/embed';
 import type { AiurComposer as AiurComposerElement } from '@aiur/conversation';
-import { ScopeChat } from './ScopeChat';
+import { AllowanceStatus, ScopeChat } from './ScopeChat';
 import { Dictation } from '@ogm/voice-client';
 
 const scope: AgreedScope = {
@@ -139,6 +139,7 @@ describe('ScopeChat offers', () => {
     );
 
     const finish = screen.getByRole('button', { name: 'Finish' });
+    expect(finish).toHaveClass('ogm-glass-button', 'ogm-tone-go');
     act(() => {
       fireEvent.click(finish);
       fireEvent.click(finish);
@@ -421,3 +422,15 @@ function chat(queryClient: QueryClient, gameId = 'g_1') {
     </QueryClientProvider>
   );
 }
+
+describe('AllowanceStatus library surfaces (core 2423)', () => {
+  it('draws the allowance as a glass pane with a glass Try again button', () => {
+    const onTry = vi.fn();
+    render(<AllowanceStatus disabled={false} onTry={onTry} />);
+    const region = screen.getByRole('region', { name: 'Allowance status' });
+    expect(region).toHaveClass('ogm-glass-pane', 'scope-allowance');
+    const tryAgain = screen.getByRole('button', { name: 'Try again' });
+    expect(tryAgain).toHaveClass('ogm-glass-button');
+    expect(tryAgain).toBeDisabled();
+  });
+});
