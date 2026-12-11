@@ -28,6 +28,30 @@ each service with `ops/bin/ogm-prod-start <api|games|rooms|commit>`. It installs
 `ogm-prod-<service>` unit, and logs to `~/ogm-stack.<service>.log`. Check placement with
 `systemd-cgls --user-unit ogm-prod.slice`.
 
+`ogm-agents-capture.slice` is a three-core CPU cap for worker captures. Its parent `ogm-agents.slice` also enforces
+the agent memory and task limits. Installing the slice alone does not route workers into it: the host supervisor must
+start the capture inside it before entering the worker sandbox. Sandboxed workers cannot assume a user systemd bus is
+available and must not move themselves to a sibling slice. To install just this unit after updating the checkout:
+
+```sh
+(
+  set -eu
+  unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  install -d -m 0755 "$unit_dir"
+  unit_tmp=$(mktemp "$unit_dir/.ogm-agents-capture.slice.XXXXXX")
+  trap 'rm -f -- "$unit_tmp"' EXIT
+  install -m 0644 ops/patches/ogm-agents-capture.slice "$unit_tmp"
+  mv -f "$unit_tmp" "$unit_dir/ogm-agents-capture.slice"
+  systemctl --user daemon-reload
+  systemctl --user show ogm-agents-capture.slice -p FragmentPath -p CPUQuotaPerSecUSec
+)
+```
+
+Confirm the printed `FragmentPath` names the installed unit and `CPUQuotaPerSecUSec` represents three CPU seconds per
+second. Before relying on this cap, verify the worker and its browser are both in the capture slice and that its
+effective `cpu.max` reflects the quota. The host supervisor wiring and this real-worker check remain to be done on the
+NUC.
+
 The API writes `<file>.br` beside each text file a build serves right after the build goes live, so the games host
 streams it instead of compressing on request.
 
