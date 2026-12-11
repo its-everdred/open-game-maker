@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { AssetsLock } from '@ogm/contracts';
 
-import { MAP, ORC, SYNTY, WALL, preparedLibrary, useOrc } from './assets-fixture.js';
+import { ORC, SYNTY, WALL, preparedLibrary, useOrc } from './assets-fixture.js';
 import { gm, tempDir } from './helpers.js';
 
 function writeSource(cwd: string, file: string, text: string): void {
@@ -23,6 +23,7 @@ function readLockFile(cwd: string): AssetsLock {
  * needs.
  */
 describe("the game's asset list", () => {
+  const TEXTURE = 't1:kenney-prototype-textures/dark/texture-01@1.0';
   it('records the curated set an entry belongs to, and none for a pack outside every set', async () => {
     const cwd = tempDir();
     const root = preparedLibrary();
@@ -35,14 +36,14 @@ describe("the game's asset list", () => {
     const lock = readLockFile(cwd);
     expect(lock.minor).toBe(8);
     expect(lock.assets.find((entry) => entry.id === SYNTY)).toMatchObject({ set: 'synty-polygon' });
-    // Mini Dungeon joined the Kenney colormap set (core #2393); the ProFantasy map is in no set.
+    // Mini Dungeon joined the Kenney colormap set (core #2393); Kenney's prototype textures are in no set.
     expect(lock.assets.find((entry) => entry.id === ORC)).toMatchObject({ set: 'kenney-colormap' });
-    const map = await gm(['assets', 'use', MAP, '--exception', 'layout reference'], {
+    const texture = await gm(['assets', 'use', TEXTURE, '--exception', 'blockout texture'], {
       cwd,
       env: { OGM_ASSETS_ROOT: root },
     });
-    expect(map.code).toBe(0);
-    expect(readLockFile(cwd).assets.find((entry) => entry.id === MAP)).not.toHaveProperty('set');
+    expect(texture.code).toBe(0);
+    expect(readLockFile(cwd).assets.find((entry) => entry.id === TEXTURE)).not.toHaveProperty('set');
   });
 
   it('fails the build naming an asset the code uses after its entry is removed', async () => {
