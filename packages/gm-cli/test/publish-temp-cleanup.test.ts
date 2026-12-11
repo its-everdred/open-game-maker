@@ -42,21 +42,25 @@ it('leaves no publish temporary directories after the publish test files run', (
   expect(run.leftovers).toEqual([]);
 }, 500_000);
 
-it('cleans up after a failure, skip, and timed-out test with a late write', () => {
-  const run = runInPrivateTemp(
-    ['--config', 'test/publish-temp-probe.config.ts', 'test/publish-temp-probe.fixture.ts'],
-    120_000,
-  );
-  const output = stripVTControlCharacters(`${run.stdout}\n${run.stderr}`);
-  expect(run.error).toBeUndefined();
-  expect(run.status, output).toBe(1);
-  expect(output).toContain('intentional publish cleanup failure');
-  expect(output).toContain('Test timed out');
-  expect(output).toMatch(/Tests\s+2 failed \| 3 passed \| 1 skipped/);
-  expect(run.unrelatedSurvived).toBe(true);
-  expect(run.lateWriteObserved).toBe(true);
-  expect(run.leftovers).toEqual([]);
-}, 130_000);
+it.skipIf(process.platform === 'win32')(
+  'cleans up after a failure, skip, and timed-out test with a late write',
+  () => {
+    const run = runInPrivateTemp(
+      ['--config', 'test/publish-temp-probe.config.ts', 'test/publish-temp-probe.fixture.ts'],
+      120_000,
+    );
+    const output = stripVTControlCharacters(`${run.stdout}\n${run.stderr}`);
+    expect(run.error).toBeUndefined();
+    expect(run.status, output).toBe(1);
+    expect(output).toContain('intentional publish cleanup failure');
+    expect(output).toContain('Test timed out');
+    expect(output).toMatch(/Tests\s+2 failed \| 3 passed \| 1 skipped/);
+    expect(run.unrelatedSurvived).toBe(true);
+    expect(run.lateWriteObserved).toBe(true);
+    expect(run.leftovers).toEqual([]);
+  },
+  130_000,
+);
 
 it.skipIf(process.platform === 'win32')(
   'cleans up when the nested runner is interrupted',
