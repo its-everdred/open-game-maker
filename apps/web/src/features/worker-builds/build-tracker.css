@@ -1,10 +1,7 @@
-/* The library pane's rows are taller than the old text rows: in a short landscape menu the panel must keep its height
-   (the menu scrolls) rather than shrink under the build list that follows it. */
+/* The panel sits in the menu sheet, which scrolls; a scrolling panel of its own would shrink in a short landscape sheet
+   and let the build list after it cover its rows. */
 .worker-tracker-panel {
-  min-height: min-content;
   width: min(380px, calc(100vw - 32px));
-  max-height: calc(100dvh - var(--safe-t) - 84px);
-  overflow-y: auto;
   padding: 12px;
 }
 .worker-tracker-heading {
