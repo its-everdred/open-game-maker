@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { JobBundle, type EnergyView } from '@ogm/contracts';
+import { energyLevelFromUsedPercent, JobBundle, type EnergyView } from '@ogm/contracts';
 
 import { CommandError, EXIT, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
@@ -31,7 +31,14 @@ export const command: GmCommand = {
   async run(ctx) {
     const energy = readEnergy(ctx.cwd);
     if (ctx.json) {
-      printJson(ctx, energy);
+      printJson(ctx, {
+        ...energy,
+        binding: energy.binding ?? null,
+        services: energy.services.map((service) => ({
+          ...service,
+          level: energyLevelFromUsedPercent(service.usedPercent),
+        })),
+      });
       return EXIT.ok;
     }
     ctx.out(`energy ${energy.level}, preference ${energy.preference}`);

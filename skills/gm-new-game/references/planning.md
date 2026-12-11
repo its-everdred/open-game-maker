@@ -22,6 +22,26 @@ is known), then the diagnosis, done-when and rules (Kevin, 2026-11-19). Reconcil
 device and quests vs. game state in the plan before anything is coded (spec v0.4). Never name the creator's private
 references (games they mentioned in the private context) in public issues: describe the quality instead.
 
+## Energy when cutting tickets
+
+Read `gm energy --json` before cutting tickets and apply the same rule as `gm-core`; use `binding` and service badges
+to explain the reason and reset. If the command fails or has no reading, use the Unknown rule. Set effort and model
+hints accordingly without choosing a provider or account.
+
+| Ring | Save | Balanced | Best |
+|---|---|---|---|
+| Healthy | Lower effort; cheaper model hint; paid generation asks first | Default effort and default model; paid generation within caps | Strongest model, high effort; paid generation within caps |
+| Limited | Lower effort; cheaper model hint; defer optional work; paid generation requires `gm decide` first | Lower effort one step; keep the default model; paid generation asks first; propose scope cuts through `gm decide` | Keep model and high effort; paid generation asks first |
+| Critical | Wait for the reset before new builds | Wait for the reset before new builds | Wait for the reset before new builds |
+| Unknown | Use Balanced model choice and default effort; paid generation requires a known cap | Use Balanced model choice and default effort; paid generation requires a known cap | Use Balanced model choice and default effort; paid generation requires a known cap |
+
+At Save, paid generation always asks first, including when Energy is Unknown. At Limited every preference asks first
+for fal or ElevenLabs generation: use `gm decide` and wait for explicit approval before the paid call; a provisional
+choice is not approval. Unknown never starts paid generation without a known cap, even with approval. Propose scope cuts
+only through `gm decide`; never cut scope silently. Never lower a quality gate or route around an aiur hold; wait with
+its reason. aiur alone chooses the provider and account: Codex first, Claude reserved for the Executor, OpenRouter last
+resort. OGM provides effort and model hints, not a provider choice.
+
 ## Automated tester planning
 
 When a dispatched planning ticket names this mode (the builder files it as "automated tester planning mode"), follow

@@ -160,6 +160,36 @@ describe('GET /internal/jobs/by-ticket/:identifier/bundle', () => {
     expect(energy?.level).toBe('unknown');
   });
 
+  it('hands the agent the ring reason and service badges in its actual job bundle', async () => {
+    const { deps, get } = await setup();
+    deps.registry.energyReadings = {
+      read: async () => [
+        {
+          id: 'codex:primary',
+          label: 'Codex',
+          provider: 'codex',
+          kind: 'subscription_window',
+          usedPercent: 90,
+          resetsAt: '2026-11-25T16:28:48.000Z',
+          observedAt: '2026-11-22T05:07:24.000Z',
+          stale: false,
+          basis: 'reported',
+          spentMicroUsd: null,
+          capMicroUsd: null,
+        },
+      ],
+    };
+    const { energy } = JobBundle.parse(await (await get('/internal/jobs/by-ticket/12/bundle', SECRET_A)).json());
+    expect(energy).toMatchObject({
+      level: 'limited',
+      binding: { id: 'codex/primary', resetsAt: '2026-11-25T16:28:48.000Z' },
+      services: [
+        { service: 'voice', level: 'unknown' },
+        { service: 'images', level: 'unknown' },
+      ],
+    });
+  });
+
   it('allows generated assets in job bundles despite legacy settings', async () => {
     const { deps, get } = await setup();
     const at = new Date().toISOString();

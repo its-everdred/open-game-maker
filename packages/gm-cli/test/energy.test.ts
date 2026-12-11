@@ -9,6 +9,7 @@ import { gm, tempDir } from './helpers.js';
 const energy = {
   level: 'limited',
   preference: 'save',
+  binding: { id: 'instance/day', resetsAt: '2026-11-09T08:00:00.000Z' },
   windows: [
     { window: 'day', usedPercent: 80, resetsAt: '2026-11-09T08:00:00.000Z' },
     { window: 'week', usedPercent: null, resetsAt: '2026-11-09T08:00:00.000Z' },
@@ -77,7 +78,13 @@ describe('gm energy', () => {
     const cwd = workspace(bundle({ energy }));
     const json = await gm(['energy', '--json'], { cwd });
     expect(json).toMatchObject({ code: 0, err: [] });
-    expect(JSON.parse(json.out[0]!)).toEqual(energy);
+    expect(JSON.parse(json.out[0]!)).toEqual({
+      ...energy,
+      services: [
+        { service: 'voice', usedPercent: null, level: 'unknown' },
+        { service: 'images', usedPercent: null, level: 'unknown' },
+      ],
+    });
 
     const text = await gm(['energy'], { cwd });
     expect(text.out).toEqual([
@@ -94,10 +101,25 @@ describe('gm energy', () => {
   });
 
   it('reads a bundle written before provider readings existed as having none', async () => {
-    const { sources: _sources, ...older } = energy;
+    const { sources: _sources, binding: _binding, ...older } = energy;
     const result = await gm(['energy', '--json'], { cwd: workspace(bundle({ energy: older })) });
     expect(result.code).toBe(0);
     expect(JSON.parse(result.out[0]!).sources).toEqual([]);
+    expect(JSON.parse(result.out[0]!).binding).toBeNull();
+    expect(JSON.parse(result.out[0]!).services[0].level).toBe('unknown');
+  });
+
+  it.each([
+    [null, 'unknown'],
+    [75, 'healthy'],
+    [75.1, 'limited'],
+    [100, 'critical'],
+  ])('reports the service badge for %s percent used as %s', async (usedPercent, level) => {
+    const result = await gm(['energy', '--json'], {
+      cwd: workspace(bundle({ energy: { ...energy, services: [{ service: 'images', usedPercent }] } })),
+    });
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out[0]!).services).toEqual([{ service: 'images', usedPercent, level }]);
   });
 
   it('fails loud, saying to treat Energy as unknown, when the bundle has none', async () => {

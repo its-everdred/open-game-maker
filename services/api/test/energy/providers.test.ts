@@ -382,6 +382,63 @@ describe('Energy with provider readings', () => {
     ).toBe('unknown');
   });
 
+  it('reports the resource behind aiur capacity, not a tighter reserved or image resource', () => {
+    const snapshot = energySource({
+      db: worked().db,
+      zone: ZONE,
+      capacity,
+      readings: [
+        reading('fal', 99, {
+          kind: 'metered_spend',
+          basis: 'estimate',
+          spentMicroUsd: 8_910_000,
+          capMicroUsd: 9_000_000,
+        }),
+      ],
+    }).snapshot(NOW);
+    const view = playerView(snapshot, 'save');
+    expect(view.level).toBe('healthy');
+    expect(view.binding).toEqual({ id: 'codex/default', resetsAt: '2026-11-09T17:00:00.000Z' });
+    expect(view.services.find(({ service }) => service === 'images')).toEqual({
+      service: 'images',
+      usedPercent: 99,
+      level: 'limited',
+    });
+  });
+
+  it('reports an instance cap when it is tighter than aiur and does not invent an unknown reason', () => {
+    const snapshot = energySource({ db: worked().db, zone: ZONE, capacity }).snapshot(NOW);
+    const day = snapshot.resources.find(({ id }) => id === 'instance/day')!;
+    day.limit = 100;
+    day.left = 10;
+    expect(playerView(snapshot, 'balanced')).toMatchObject({
+      level: 'limited',
+      binding: { id: 'instance/day', resetsAt: day.resetsAt },
+    });
+
+    const noSource = {
+      ...capacity,
+      energy: { ...capacity.energy, level: null, state: 'exhausted', binding_source: null },
+    };
+    const unknown = energySource({ db: worked().db, zone: ZONE, capacity: noSource }).snapshot(NOW);
+    expect(playerView(unknown, 'balanced')).toMatchObject({ level: 'critical', binding: null });
+  });
+
+  it('uses the actual fresh legacy reading for the binding and never attributes it to a stale one', () => {
+    const snapshot = energySource({
+      db: worked().db,
+      zone: ZONE,
+      readings: [
+        reading('claude:week', 90, { provider: 'claude', stale: true, basis: 'unknown' }),
+        reading('codex:primary', 80, { provider: 'codex', resetsAt: '2026-11-25T16:28:48.000Z' }),
+      ],
+    }).snapshot(NOW);
+    expect(playerView(snapshot, 'save')).toMatchObject({
+      level: 'limited',
+      binding: { id: 'codex/primary', resetsAt: '2026-11-25T16:28:48.000Z' },
+    });
+  });
+
   it('fills the voice service from ElevenLabs and lists every source without money', () => {
     const snapshot = energySource({
       db: worked().db,
@@ -398,14 +455,31 @@ describe('Energy with provider readings', () => {
     }).snapshot(NOW);
     const view = playerView(snapshot, 'balanced');
     expect(view.services).toEqual([
-      { service: 'voice', usedPercent: 40 },
-      { service: 'images', usedPercent: null },
+      { service: 'voice', usedPercent: 40, level: 'healthy' },
+      { service: 'images', usedPercent: 20, level: 'healthy' },
     ]);
     expect(view.sources.map(({ id, basis }) => [id, basis])).toEqual([
       ['elevenlabs', 'reported'],
       ['fal', 'estimate'],
     ]);
     expect(JSON.stringify(view)).not.toMatch(/MicroUsd/);
+  });
+
+  it('uses the tightest known service cap and ignores stale service readings', () => {
+    const snapshot = energySource({
+      db: worked().db,
+      zone: ZONE,
+      readings: [
+        reading('elevenlabs', 90, { service: 'voice' }),
+        reading('fal', 100, { stale: true, basis: 'unknown' }),
+      ],
+    }).snapshot(NOW);
+    snapshot.usage.voice = 75;
+    snapshot.limits.voice = 100;
+    expect(playerView(snapshot, 'balanced').services).toEqual([
+      { service: 'voice', usedPercent: 90, level: 'limited' },
+      { service: 'images', usedPercent: null, level: 'unknown' },
+    ]);
   });
 
   it('serves the readings on /energy and the dollars only on /energy/admin', async () => {
