@@ -276,7 +276,7 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
   },
   {
     name: 'OGM_ARTIFACT_PROOF_SECRET',
-    unit: 'shared',
+    unit: 'api',
     kind: 'secret',
     doc: 'shared API and games-host key for authenticated asset requests',
   },
