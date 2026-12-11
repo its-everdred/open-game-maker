@@ -1,7 +1,9 @@
 const MAX_MODULE_BYTES = 16 * 1024 * 1024;
+const MAX_GRAPH_BYTES = 64 * 1024 * 1024;
+const MAX_MODULES = 2048;
 
 type ModuleType = 'js' | 'json' | 'css' | 'wasm';
-type Reader = { read(path: string, maximumBytes?: number): Promise<ArrayBuffer> };
+type Reader = { read(path: string, maximumBytes?: number): Promise<ArrayBuffer>; close?(): void };
 
 async function verifyIntegrity(bytes: ArrayBuffer, integrity: string): Promise<void> {
   if (!integrity) return;
@@ -24,6 +26,7 @@ async function verifyIntegrity(bytes: ArrayBuffer, integrity: string): Promise<v
 export function createModuleHooks(
   rootUrl: string,
   client: Reader,
+  limits: { maxModuleBytes?: number; maxGraphBytes?: number; maxModules?: number } = {},
 ): {
   resolve(id: string, parent: string, defaultResolve: (id: string, parent: string) => string): string;
   source(
@@ -41,6 +44,58 @@ export function createModuleHooks(
     root.password
   )
     throw new TypeError('invalid module root');
+  const maxModuleBytes = limits.maxModuleBytes ?? MAX_MODULE_BYTES;
+  const maxGraphBytes = limits.maxGraphBytes ?? MAX_GRAPH_BYTES;
+  const maxModules = limits.maxModules ?? MAX_MODULES;
+  if (
+    !Number.isSafeInteger(maxModuleBytes) ||
+    maxModuleBytes < 1 ||
+    maxModuleBytes > MAX_MODULE_BYTES ||
+    !Number.isSafeInteger(maxGraphBytes) ||
+    maxGraphBytes < 1 ||
+    maxGraphBytes > MAX_GRAPH_BYTES ||
+    !Number.isSafeInteger(maxModules) ||
+    maxModules < 1 ||
+    maxModules > MAX_MODULES
+  )
+    throw new TypeError('invalid module limits');
+  const seen = new Set<string>();
+  const waiters: (() => void)[] = [];
+  let active = 0;
+  let totalBytes = 0;
+  let reservedBytes = 0;
+  let stopped = false;
+  const wake = () => {
+    for (const resolve of waiters.splice(0)) resolve();
+  };
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    client.close?.();
+    wake();
+  };
+  const enter = async (): Promise<number> => {
+    for (;;) {
+      if (stopped) throw new Error('module graph unavailable');
+      const available = maxGraphBytes - totalBytes - reservedBytes;
+      if (active < 4 && (available >= maxModuleBytes || (active === 0 && available > 0))) {
+        const reservation = Math.min(available, maxModuleBytes);
+        active += 1;
+        reservedBytes += reservation;
+        return reservation;
+      }
+      if (active === 0 && available <= 0) {
+        stop();
+        throw new Error('module graph too large');
+      }
+      await new Promise<void>((resolve) => waiters.push(resolve));
+    }
+  };
+  const leave = (reservation: number) => {
+    active -= 1;
+    reservedBytes -= reservation;
+    wake();
+  };
   const checked = (value: string) => {
     const url = new URL(value);
     if (url.origin !== root.origin || !url.pathname.startsWith(root.pathname) || url.username || url.password)
@@ -55,19 +110,39 @@ export function createModuleHooks(
       return checked(defaultResolve(id, parent)).href;
     },
     async source(value, options) {
-      const url = checked(value);
-      const bytes = await client.read(url.pathname.slice(root.pathname.length), MAX_MODULE_BYTES);
-      await verifyIntegrity(bytes, options.integrity ?? '');
-      const type: ModuleType = /\.json$/iu.test(url.pathname)
-        ? 'json'
-        : /\.css$/iu.test(url.pathname)
-          ? 'css'
-          : /\.wasm$/iu.test(url.pathname)
-            ? 'wasm'
-            : 'js';
-      const source =
-        type === 'wasm' ? await WebAssembly.compile(bytes) : new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      return { url: url.href, type, source };
+      let reservation = 0;
+      try {
+        const url = checked(value);
+        if (/\.css$/iu.test(url.pathname)) throw new Error('CSS module assets need authenticated rewriting');
+        if (stopped) throw new Error('module graph unavailable');
+        if (!seen.has(url.href) && seen.size >= maxModules) {
+          stop();
+          throw new Error('module graph too large');
+        }
+        seen.add(url.href);
+        reservation = await enter();
+        if (stopped) throw new Error('module graph unavailable');
+        const bytes = await client.read(url.pathname.slice(root.pathname.length), reservation);
+        if (stopped) throw new Error('module graph unavailable');
+        if (bytes.byteLength > reservation) {
+          stop();
+          throw new Error('module graph too large');
+        }
+        totalBytes += bytes.byteLength;
+        await verifyIntegrity(bytes, options.integrity ?? '');
+        const type: ModuleType = /\.json$/iu.test(url.pathname)
+          ? 'json'
+          : /\.css$/iu.test(url.pathname)
+            ? 'css'
+            : /\.wasm$/iu.test(url.pathname)
+              ? 'wasm'
+              : 'js';
+        const source =
+          type === 'wasm' ? await WebAssembly.compile(bytes) : new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        return { url: url.href, type, source };
+      } finally {
+        if (reservation) leave(reservation);
+      }
     },
   };
 }

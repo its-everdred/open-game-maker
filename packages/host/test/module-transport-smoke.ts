@@ -42,7 +42,7 @@ const frameScript = await bundle(`
       try {
         window.importShim.addImportMap({ imports: { alias: new URL('dep.js', root).href } });
         const module = await window.importShim(new URL('entry.js', root).href);
-        parent.postMessage({type:'ready', value:module.value}, '*');
+        parent.postMessage({type:'ready', value:module.value, cycle:module.cycle()}, '*');
         window.addEventListener('message', async event => {
           if (event.source !== window.parent || event.data?.type !== 'later') return;
           try { await module.later(); parent.postMessage({type:'unexpected-access'}, '*'); }
@@ -56,8 +56,10 @@ const frameScript = await bundle(`
 `);
 const shim = await readFile(new URL('../node_modules/es-module-shims/dist/es-module-shims.js', import.meta.url));
 const modules: Record<string, string> = {
-  'entry.js': `import { value as dependency } from 'alias'; export const value = dependency + 1; export const later = () => import('./later.js?rev=1');`,
+  'entry.js': `import { value as dependency } from 'alias'; import { set } from './cycle-a.js'; import { read } from './cycle-b.js'; export const value = dependency + 1; export const later = () => import('./later.js?rev=1'); export function cycle() { set(2); return read(); }`,
   'dep.js': 'export const value = 41;',
+  'cycle-a.js': `import { read } from './cycle-b.js'; export let current = 1; export function set(value) { current = value; } export const get = () => read();`,
+  'cycle-b.js': `import { current } from './cycle-a.js'; export const read = () => current;`,
   'later.js': 'export default 99;',
 };
 const paths: string[] = [];
@@ -121,7 +123,11 @@ try {
         { timeout: 20_000 },
       );
       const ready = await page.evaluate(() => (window as unknown as { fixtureResult: unknown }).fixtureResult);
-      if (JSON.stringify(ready) !== JSON.stringify({ type: 'ready', value: 42 }))
+      if (
+        (ready as { type?: unknown; value?: unknown }).type !== 'ready' ||
+        (ready as { value?: unknown }).value !== 42 ||
+        (ready as { cycle?: unknown }).cycle !== 2
+      )
         throw new Error(`${engine.name()}: ${JSON.stringify(ready)}`);
       await page.context().clearCookies();
       await page.evaluate(() => {

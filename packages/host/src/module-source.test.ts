@@ -21,14 +21,59 @@ it('uses the shim resolver and reads only the selected build', async () => {
   await expect(hooks.source(`${root}assets/a%2Fb.js`, {})).rejects.toThrow('invalid module path');
 });
 
-it('preserves JSON and CSS module types and verifies integrity', async () => {
+it('preserves JSON module type, verifies integrity, and rejects unsafe CSS modules', async () => {
   vi.stubGlobal('crypto', webcrypto);
   const source = '{"ok":true}';
   const hooks = createModuleHooks(root, { read: async () => bytes(source) });
   const integrity = `sha256-${createHash('sha256').update(source).digest('base64')}`;
   expect((await hooks.source(`${root}data.json`, { integrity })).type).toBe('json');
-  expect((await hooks.source(`${root}style.css`, {})).type).toBe('css');
+  await expect(hooks.source(`${root}style.css`, {})).rejects.toThrow('authenticated rewriting');
   await expect(
     hooks.source(`${root}data.json`, { integrity: 'sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }),
   ).rejects.toThrow('integrity mismatch');
+});
+
+it('bounds the module graph and stops the reader when its budget is exceeded', async () => {
+  const close = vi.fn();
+  const read = vi.fn(async () => bytes('1234'));
+  const hooks = createModuleHooks(root, { read, close }, { maxModuleBytes: 4, maxGraphBytes: 8, maxModules: 4 });
+  await hooks.source(`${root}one.js`, {});
+  await hooks.source(`${root}two.js`, {});
+  await expect(hooks.source(`${root}three.js`, {})).rejects.toThrow('module graph too large');
+  expect(close).toHaveBeenCalledTimes(1);
+  await expect(hooks.source(`${root}four.js`, {})).rejects.toThrow('module graph unavailable');
+  expect(read).toHaveBeenCalledWith('one.js', 4);
+});
+
+it('reserves graph budget for concurrent reads and reuses unused reservations', async () => {
+  const pending: ((value: ArrayBuffer) => void)[] = [];
+  const read = vi.fn(() => new Promise<ArrayBuffer>((resolve) => pending.push(resolve)));
+  const hooks = createModuleHooks(root, { read }, { maxModuleBytes: 4, maxGraphBytes: 8 });
+  const reads = ['one', 'two', 'three'].map((name) => hooks.source(`${root}${name}.js`, {}));
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  pending[0]!(bytes('12'));
+  await reads[0];
+  expect(read).toHaveBeenCalledTimes(2);
+  pending[1]!(bytes('34'));
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+  expect(read).toHaveBeenLastCalledWith('three.js', 4);
+  pending[2]!(bytes('5678'));
+  await expect(Promise.all(reads)).resolves.toHaveLength(3);
+});
+
+it('continues waiting requests after an optional module read fails', async () => {
+  const close = vi.fn();
+  let rejectRead!: (error: Error) => void;
+  const read = vi
+    .fn()
+    .mockImplementationOnce(() => new Promise<ArrayBuffer>((_resolve, reject) => (rejectRead = reject)))
+    .mockResolvedValueOnce(bytes('1234'));
+  const hooks = createModuleHooks(root, { read, close }, { maxModuleBytes: 4, maxGraphBytes: 4 });
+  const first = hooks.source(`${root}one.js`, {});
+  const waiting = hooks.source(`${root}two.js`, {});
+  const outcomes = Promise.allSettled([first, waiting]);
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  rejectRead(new Error('denied'));
+  expect((await outcomes).map((result) => result.status)).toEqual(['rejected', 'fulfilled']);
+  expect(close).not.toHaveBeenCalled();
 });
