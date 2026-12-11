@@ -83,6 +83,24 @@ class Library(unittest.TestCase):
             self.assertEqual(rights['redistribution'], 'none')
             self.assertEqual(rights['processing'], 'local-only')
 
+    def test_creative_commons_packs_rebuild_and_keep_matching_confirmed_rights(self):
+        # The Black Friday CC packs were refused here (#2280); a Kevin-confirmed card equal to the row survives a rebuild.
+        for licence in ('CC-BY-4.0', 'CC-BY-ND-4.0', 'CC-BY-SA-4.0'):
+            pid = 'acme-' + licence.lower().replace('.', '-')
+            pack = add_pack(self.root, pid, 'acme', licence, {'sample.png': png(1, 1)})
+            self.assertEqual(bcc.run(self.root, only=pid)['failures'], {})
+            card = card_of(self.root, pid)
+            licence_basis = card['rights']['basis'][0]
+            licence_basis['confirmed_by'] = 'kevin'
+            card['rights'] = {**{k: licence_basis[k] for k in ('uses', 'audience', 'redistribution', 'attribution')},
+                              'processing': card['rights']['processing'], 'basis': [licence_basis]}
+            (pack / 'collection.card.json').write_text(json.dumps(card))
+            self.assertEqual(bcc.run(self.root, only=pid)['failures'], {})
+            self.assertEqual(card_of(self.root, pid)['rights'], card['rights'])
+        nd = card_of(self.root, 'acme-cc-by-nd-4-0')['rights']['uses']
+        self.assertNotIn('derive-layout', nd)
+        self.assertNotIn('style-reference', nd)
+
     def test_fresh_tiny_swords_enemy_card_keeps_standing_private_rights(self):
         pid = 'pixelfrog-tiny-swords-enemy'
         add_pack(self.root, pid, 'pixelfrog', 'LicenseRef-pixelfrog-enemy', {'sample.png': png(1, 1)})
