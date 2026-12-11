@@ -65,6 +65,12 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
         return c.json({ error: 'invalid_rights' }, 400);
       const words = c.req.query('q');
       if (words !== undefined && words.length > 200) return c.json({ error: 'invalid_query' }, 400);
+      const editorKind = c.req.query('editorKind');
+      const editorRig = c.req.query('editorRig');
+      if (editorKind !== undefined && !['animation', 'music', 'sfx'].includes(editorKind))
+        return c.json({ error: 'invalid_editor_kind' }, 400);
+      if (editorRig !== undefined && (!editorKind || editorRig.length > 200))
+        return c.json({ error: 'invalid_editor_rig' }, 400);
       const source = await index();
       if (!source) return c.json({ error: 'catalog_unavailable' }, 503);
       const query: CatalogQuery = {
@@ -78,6 +84,8 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
         rightsFilter: rights as CatalogRightsFilter | undefined,
         use: use === 'all' ? undefined : (use ?? 'in-game'),
         tag,
+        editorKind: editorKind as CatalogQuery['editorKind'],
+        editorRig: editorRig || undefined,
       };
       const ai = c.req.query('aiGenerated');
       if (ai !== undefined && ai !== 'true' && ai !== 'false') return c.json({ error: 'invalid_ai_generated' }, 400);
@@ -85,7 +93,8 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
       const cursor = c.req.query('cursor');
       if (cursor && !decodeCatalogCursor(cursor)) return c.json({ error: 'invalid_cursor' }, 400);
       try {
-        return c.json(searchCatalogPage(source, query, limit, cursor));
+        const page = searchCatalogPage(source, query, limit, cursor);
+        return c.json(editorKind ? { ...page, editorFilterApplied: true } : page);
       } catch (error) {
         // The catalogue was rebuilt or the cursor belongs to another query: start again from page one.
         if (error instanceof CatalogCursorExpired) return c.json({ error: 'cursor_expired', restart: true }, 409);

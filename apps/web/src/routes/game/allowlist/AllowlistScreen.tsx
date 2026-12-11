@@ -51,6 +51,7 @@ type CatalogResult = {
   assets: CatalogueAsset[];
   nextCursor: string | null;
   facets: { license: Record<string, number> };
+  editorFilterApplied?: boolean;
 };
 
 async function catalogue(
@@ -61,9 +62,13 @@ async function catalogue(
   cursor?: string,
   pack?: string,
   includeRigModels = false,
+  editorKind?: 'animation' | 'music' | 'sfx',
+  editorRig?: string,
 ): Promise<CatalogResult> {
   const params = new URLSearchParams({ q: query, kind, limit: '100' });
   if (includeRigModels) params.append('kind', 'model');
+  if (editorKind) params.set('editorKind', editorKind);
+  if (editorRig) params.set('editorRig', editorRig);
   if (style) {
     params.set('style', style);
     if (style !== 'any') params.append('style', 'any');
@@ -76,7 +81,9 @@ async function catalogue(
   }
   const response = await fetch(`/api/catalog/assets?${params}`, { credentials: 'include' });
   if (!response.ok) throw new ApiError(response.status, 'catalogue unavailable');
-  return response.json() as Promise<CatalogResult>;
+  const page = (await response.json()) as CatalogResult;
+  if (editorKind && page.editorFilterApplied !== true) throw new Error('editor catalogue filter unavailable');
+  return page;
 }
 
 export function AllowlistScreen() {
@@ -89,7 +96,7 @@ export function AllowlistScreen() {
   const queryClient = useQueryClient();
   const path = `/games/${encodeURIComponent(gameId)}/assets/allowlist`;
   const gamePath = `/g/${encodeURIComponent(gameId)}`;
-  const returnToEditor = editorAssetReturnUrl(gameId, params.get('returnTo'));
+  const returnToEditor = editorAssetReturnUrl(gameId, params.get('returnTo'), params);
   const requestedKind = params.get('kind');
   const editorKind =
     returnToEditor && (requestedKind === 'animation' || requestedKind === 'music' || requestedKind === 'sfx')
@@ -132,8 +139,17 @@ export function AllowlistScreen() {
   const gameStyle = families.data?.find((family) => family.sets.some((set) => set.id === library.data?.set))?.id;
   const includeRigModels = editorKind === 'animation' && kind === 'animation' && !!editorRig;
   const searchKey = useMemo(
-    () => ['catalogue-allow', query, kind, styleOnly ? gameStyle : undefined, license, includeRigModels],
-    [query, kind, styleOnly, gameStyle, license, includeRigModels],
+    () => [
+      'catalogue-allow',
+      query,
+      kind,
+      styleOnly ? gameStyle : undefined,
+      license,
+      includeRigModels,
+      editorKind,
+      editorRig,
+    ],
+    [query, kind, styleOnly, gameStyle, license, includeRigModels, editorKind, editorRig],
   );
   useEffect(() => {
     cursorRecovery.current = false;
@@ -141,7 +157,17 @@ export function AllowlistScreen() {
   const search = useInfiniteQuery({
     queryKey: searchKey,
     queryFn: ({ pageParam }) =>
-      catalogue(query, kind, styleOnly ? gameStyle : undefined, license, pageParam, undefined, includeRigModels),
+      catalogue(
+        query,
+        kind,
+        styleOnly ? gameStyle : undefined,
+        license,
+        pageParam,
+        undefined,
+        includeRigModels,
+        editorKind,
+        editorRig,
+      ),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: adding && !game.isPending && !library.isPending && !families.isPending,
@@ -301,11 +327,16 @@ export function AllowlistScreen() {
               {title} style
             </CatalogueChip>
             <GlassSelect aria-label="Type" value={kind} onChange={(event) => setKind(event.target.value)}>
-              {kinds.map(([id, label]) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
-              ))}
+              {kinds
+                .filter(
+                  ([id]) =>
+                    !editorKind || id === editorKind || (editorKind === 'animation' && !!editorRig && id === 'model'),
+                )
+                .map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
             </GlassSelect>
             <GlassSelect aria-label="Licence" value={license} onChange={(event) => setLicense(event.target.value)}>
               <option value="">Licence</option>

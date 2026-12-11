@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -77,6 +78,7 @@ const QUERIES: CatalogQuery[] = [
   { words: 'wall', use: 'in-game' },
   { words: 'zanzibar theme' },
   { kind: 'music' },
+  { kind: 'music', editorKind: 'music' },
   { kind: 'sprite', use: 'in-game' },
   {},
   { use: 'vision-input' },
@@ -114,6 +116,27 @@ async function inMemory(root: string, query: CatalogQuery, limit: number): Promi
 }
 
 describe('persisted catalogue search snapshot', () => {
+  it('rebuilds older snapshots that do not mark unindexed assets', async () => {
+    const root = library();
+    await searchCatalogue(root, { words: 'zanzibar theme' }, 10);
+    const path = join(root, CATALOG_SNAPSHOT_PATH);
+    const db = new DatabaseSync(path);
+    const rows = db.prepare('SELECT position, rest FROM assets').all() as { position: number; rest: string }[];
+    for (const row of rows) {
+      const [keys, rest] = JSON.parse(row.rest) as [string[], Record<string, unknown>];
+      if (!rest.unindexed) continue;
+      delete rest.unindexed;
+      db.prepare('UPDATE assets SET rest = ? WHERE position = ?').run(
+        JSON.stringify([keys.filter((key) => key !== 'unindexed'), rest]),
+        row.position,
+      );
+    }
+    db.prepare("UPDATE meta SET value = '6' WHERE key = 'version'").run();
+    db.close();
+    const hits = await searchCatalogue(root, { words: 'zanzibar theme' }, 10);
+    expect(hits[0]?.asset).toMatchObject({ unindexed: true });
+  });
+
   it('returns exactly the in-memory catalogue results, with full assets and cards', async () => {
     const root = library();
     for (const query of QUERIES) {

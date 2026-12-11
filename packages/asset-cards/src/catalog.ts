@@ -57,6 +57,8 @@ export type CatalogAsset = {
   title: string;
   kind: CatalogKind | null;
   cardType?: 'collection';
+  /** This catalogue-only entry has no validated asset card in the card index and cannot be locked into a build. */
+  unindexed?: true;
   kinds?: CatalogKind[];
   pack: Pick<CatalogPack, 'id' | 'vendor' | 'title' | 'storeUrl'>;
   license: string;
@@ -482,6 +484,9 @@ export type CatalogQuery = {
   /** A cross-style use tag (`use:tabletop`): only assets whose pack curation gave that tag. */
   tag?: string;
   aiGenerated?: boolean;
+  /** Editor-slot compatibility is applied before pagination, so incompatible rows cannot hide later matches. */
+  editorKind?: 'animation' | 'music' | 'sfx';
+  editorRig?: string;
   /** A game lock: its style family (plus `any`) and, when set, its compatibility sets or locked packs. */
   gameFamily?: string;
   gameSets?: string[];
@@ -661,6 +666,24 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
   const tagged = query.tag === undefined ? undefined : packsTagged(query.tag);
   const inScope = query.scope ? assetScopeMatcher(query.scope) : undefined;
   const matches = (asset: CatalogAsset, tokensVerified = false) => {
+    if (query.editorKind) {
+      if (asset.unindexed || asset.cardType === 'collection') return false;
+      const ownClips =
+        query.editorKind === 'animation' &&
+        !!query.editorRig &&
+        asset.kind === 'model' &&
+        asset.rigId === query.editorRig;
+      if (!ownClips && (asset.kind !== query.editorKind || (query.editorRig && asset.targetRigId !== query.editorRig)))
+        return false;
+      const source = asset.previews.source ?? asset.previews.loop ?? asset.previews.clip;
+      if (!source?.startsWith('/api/catalog/') || source.includes('\\')) return false;
+      try {
+        if (!new URL(source, 'https://catalogue.invalid').pathname.startsWith('/api/catalog/')) return false;
+      } catch {
+        return false;
+      }
+      if (query.editorKind === 'animation' && asset.clips.length === 0) return false;
+    }
     if (excludedIds.has(asset.id)) return false;
     if (inScope && !inScope(asset.id)) return false;
     if (allowedIds && !allowedIds.has(asset.id) && !allowedPacks.has(asset.pack.id)) return false;
@@ -773,6 +796,7 @@ export function searchCatalogPage(
   const styles = anyOf(query.style, query.styles);
   if (
     index.atlas &&
+    !query.editorKind &&
     (!query.words?.trim() || normalized.length > 0) &&
     pack &&
     collection &&

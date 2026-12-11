@@ -17,6 +17,7 @@ type MockFrameState = {
   back?: { enabled: boolean; label?: string };
   manifest?: unknown;
   editorPanels?: Record<string, { visible: boolean; values?: Record<string, unknown> }>;
+  hd2d?: { doc: unknown; weather?: string };
   error?: string;
   errorCode?: string;
   load?: { phase: 'boot' | 'ready' | 'stream'; loaded: number; total: number; done: boolean };
@@ -71,6 +72,7 @@ vi.mock('../../lib/api/capability', () => ({
 const host = vi.hoisted(() => {
   const controller = {
     applyDesign: vi.fn(),
+    applyHd2d: vi.fn(),
     editorAction: vi.fn(),
     back: vi.fn(),
     camera: vi.fn(),
@@ -218,6 +220,15 @@ function LocationProbe() {
   return <output data-testid="location-search">{search}</output>;
 }
 
+function CatalogueProbe() {
+  const navigate = useNavigate();
+  return (
+    <div data-testid="catalogue-child">
+      <button onClick={() => navigate(-1)}>Return to editor</button>
+    </div>
+  );
+}
+
 function renderGame(
   entry = '/g/game',
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
@@ -232,6 +243,7 @@ function renderGame(
           <Routes>
             <Route path="/g/:gameId" element={<GameScreen {...props} />}>
               <Route path="versions" element={<div>Versions</div>} />
+              <Route path="assets" element={<CatalogueProbe />} />
             </Route>
             <Route path="/all" element={<h1>Games destination</h1>} />
           </Routes>
@@ -710,6 +722,26 @@ describe('GameScreen', () => {
       host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
         bridgeState: 'ready',
         dropped: 0,
+        hd2d: {
+          doc: {
+            version: 1,
+            lighting: {
+              ambient: { color: '#ffffff', intensity: 1 },
+              shafts: {
+                direction: 1.1,
+                color: '#ffd77a',
+                intensity: 0.4,
+                count: 5,
+                cycle: 8,
+                chance: 0.8,
+                when: { weather: ['clear'] },
+              },
+            },
+            focus: { mode: 'depthBands', target: 'player', smoothing: 0.15, strength: 0.6, range: 0.25 },
+            atmosphere: {},
+            particles: { emitters: [], wind: { direction: [1, 0, 0], strength: 1, seed: 1 } },
+          },
+        },
         manifest: {
           id: 'cellar',
           sdk: '^1',
@@ -740,6 +772,30 @@ describe('GameScreen', () => {
     await waitFor(() => expect(document.querySelector('.ogm-editor-picker[aria-label="Music"]')).not.toBeNull());
     expect(screen.getByTestId('location-search')).toHaveTextContent('?mode=edit&v=main');
     expect(screen.getByTestId('location-search')).not.toHaveTextContent('assetPicker');
+    fireEvent.click(screen.getByRole('button', { name: 'Lighting' }));
+    const lightingDraft = screen.getByRole('slider', { name: 'Brightness' });
+    fireEvent.change(lightingDraft, { target: { value: '0.6' } });
+    host.controller.setMode.mockClear();
+    host.controller.pause.mockClear();
+    host.controller.resume.mockClear();
+    const editorUnderlay = document.querySelector('[data-game-underlay]')!;
+    expect(editorUnderlay).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Add from the catalogue' }));
+    expect(await screen.findByTestId('catalogue-child')).toBeVisible();
+    expect(document.querySelector('.editor-asset-picker')).toBeNull();
+    expect(document.querySelector('[data-game-underlay]')).toHaveAttribute('inert');
+    expect(editorUnderlay).not.toBeVisible();
+    expect(document.querySelector('.game-screen.is-editing')).not.toBeNull();
+    expect(screen.getByTestId('location-search')).toHaveTextContent('mode=edit');
+    expect(screen.getByTestId('location-search')).toHaveTextContent('v=main');
+    expect(lightingDraft).toHaveValue('0.6');
+    expect(host.controller.setMode).toHaveBeenLastCalledWith('edit');
+    expect(host.controller.pause).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Return to editor' }));
+    expect(editorUnderlay).toBeVisible();
+    expect(screen.getByRole('slider', { name: 'Brightness' })).toHaveValue('0.6');
+    expect(host.controller.setMode).toHaveBeenLastCalledWith('play');
+    expect(host.controller.resume).toHaveBeenCalled();
   });
 
   it.each([

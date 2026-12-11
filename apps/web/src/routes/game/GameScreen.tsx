@@ -164,6 +164,8 @@ export function GameScreen({
   /** The snapshot this frame fetched for its startup restore; ready without it is not a landed snapshot. */
   const [snapshotLoaded, setSnapshotLoaded] = useState<string>();
   const isGameRoute = useMatch('/g/:gameId') !== null;
+  const isGameRouteRef = useRef(isGameRoute);
+  isGameRouteRef.current = isGameRoute;
   const wantsEdit = searchParams.get('mode') === 'edit';
   const gamesOrigin = import.meta.env.VITE_GAMES_ORIGIN ?? 'http://127.0.0.1:10000';
   const { data: session, isPending: sessionPending } = useSession();
@@ -946,14 +948,24 @@ export function GameScreen({
   }, [frameController, mode]);
 
   useEffect(() => {
-    frameController?.setMode(mode === 'edit' && editorPlaying ? 'play' : mode);
-  }, [frameController, mode, editorPlaying]);
+    frameController?.setMode(mode === 'edit' && editorPlaying && isGameRoute ? 'play' : mode);
+  }, [frameController, mode, editorPlaying, isGameRoute]);
+
+  useEffect(() => {
+    if (mode !== 'edit' || isGameRoute || !frameController || roomId !== undefined) return;
+    frameController.pause();
+    return () => {
+      if (!menuOpenRef.current && !awayHold.current) frameController.resume();
+    };
+  }, [frameController, isGameRoute, mode, roomId]);
 
   // The editor's menu pauses a solo game like the play menu does (#1326); a room pauses through the match instead.
   useEffect(() => {
     if (mode !== 'edit' || !menuOpen || !frameController || roomId !== undefined) return;
     frameController.pause();
-    return () => frameController.resume();
+    return () => {
+      if (isGameRouteRef.current) frameController.resume();
+    };
   }, [frameController, menuOpen, mode, roomId]);
 
   useEffect(() => {
@@ -1691,6 +1703,9 @@ export function GameScreen({
       <EditorChrome
         gameId={gameId}
         manifest={editorManifest}
+        editorSearch={searchParams.toString()}
+        onCatalogueNavigate={(path) => navigate(path)}
+        suspendEditorPortals={!isGameRoute}
         requestedAssetSlot={
           searchParams.has('assetPicker')
             ? {
@@ -1846,35 +1861,41 @@ export function GameScreen({
       className={`game-screen is-${mode === 'edit' ? 'editing' : 'playing'}${frameState.manifest?.capabilities.includes('scenery') ? ' is-scenery' : ''}${['not-saved', 'read-only', 'retrying'].includes(editStartup ?? sessionView?.saved ?? '') ? ' is-unsaved' : ''}`}
       aria-label="Play and edit"
     >
-      {mode === 'edit' ? (
-        <EditPlayBar
-          disabled={room.snapshot?.role === 'peer'}
-          onPlay={() => (editorPlaying ? requestMode('play') : setEditorPlaying(true))}
-          saved={savedLabel(editStartup ?? sessionView?.saved)}
+      <div
+        data-game-underlay
+        style={{ display: 'contents', visibility: isGameRoute ? 'visible' : 'hidden' }}
+        inert={!isGameRoute}
+      >
+        {mode === 'edit' ? (
+          <EditPlayBar
+            disabled={room.snapshot?.role === 'peer'}
+            onPlay={() => (editorPlaying ? requestMode('play') : setEditorPlaying(true))}
+            saved={savedLabel(editStartup ?? sessionView?.saved)}
+          />
+        ) : null}
+        <GameEditWorkspace
+          editing={mode === 'edit'}
+          onPanelMap={() => setPanelMapOpen((value) => !value)}
+          onPanelMapClose={() => setPanelMapOpen(false)}
+          panelChat={
+            !!editorChrome &&
+            !!frameState.manifest?.editorPanels?.length &&
+            !!(activePreview ? previewDesign.data?.doc : shippedDesign.data?.doc)
+          }
+          game={gameStage}
+          conversation={{
+            gameId,
+            branchId: jobBranch,
+            title: game.data?.title ?? '',
+            ...conversation,
+            reading: searchParams.get('composer') === 'stacked' ? 'stacked' : 'inline',
+          }}
+          editor={editorChrome}
         />
-      ) : null}
-      <GameEditWorkspace
-        editing={mode === 'edit'}
-        onPanelMap={() => setPanelMapOpen((value) => !value)}
-        onPanelMapClose={() => setPanelMapOpen(false)}
-        panelChat={
-          !!editorChrome &&
-          !!frameState.manifest?.editorPanels?.length &&
-          !!(activePreview ? previewDesign.data?.doc : shippedDesign.data?.doc)
-        }
-        game={gameStage}
-        conversation={{
-          gameId,
-          branchId: jobBranch,
-          title: game.data?.title ?? '',
-          ...conversation,
-          reading: searchParams.get('composer') === 'stacked' ? 'stacked' : 'inline',
-        }}
-        editor={editorChrome}
-      />
+      </div>
       {/* The map maker edits the scene document, not the running build: a game that failed to load waits behind it. */}
       {playFailed ? (
-        <div className="screen-error" role="alert">
+        <div className="screen-error" role="alert" inert={!isGameRoute} hidden={!isGameRoute}>
           <GlassButton
             tone="go"
             onClick={() => {
@@ -1893,17 +1914,19 @@ export function GameScreen({
         </div>
       ) : null}
       {canEdit && pendingBuild ? (
-        <ReapplyCard
-          report={pendingBuild.report}
-          onConfirm={(choices) => {
-            void submitReapply(gameId, branch, choices)
-              .then(() => {
-                setAdopted({ gameId, branch, snapshot: pendingBuild.snapshot });
-                setPendingBuild(undefined);
-              })
-              .catch(() => pushToast('Update failed'));
-          }}
-        />
+        <div style={{ display: 'contents', visibility: isGameRoute ? 'visible' : 'hidden' }} inert={!isGameRoute}>
+          <ReapplyCard
+            report={pendingBuild.report}
+            onConfirm={(choices) => {
+              void submitReapply(gameId, branch, choices)
+                .then(() => {
+                  setAdopted({ gameId, branch, snapshot: pendingBuild.snapshot });
+                  setPendingBuild(undefined);
+                })
+                .catch(() => pushToast('Update failed'));
+            }}
+          />
+        </div>
       ) : null}
       {canEdit || (verified && me.data?.platformRole === 'qa') ? <Outlet context={{ readOnly: !canEdit }} /> : null}
     </section>

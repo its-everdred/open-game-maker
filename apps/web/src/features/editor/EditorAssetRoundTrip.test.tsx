@@ -29,8 +29,71 @@ vi.mock('./EditorAssetPicker', () => ({
     </section>
   ),
 }));
+vi.mock('./DevPanelHost', () => ({
+  DevPanelHost: () => (
+    <div data-testid="dev-panel">
+      <input aria-label="Draft tuning" defaultValue="initial" />
+    </div>
+  ),
+}));
 
 afterEach(cleanup);
+
+it('hides editor portals while preserving their state during catalogue browsing', () => {
+  const doc = { schemaVersion: 1, globals: {}, entities: {} };
+  const manifest = {
+    palette: { categories: [], items: [] },
+    tools: [],
+    editorPanels: [{ id: 'tuning' }],
+  } as unknown as GameManifest;
+  const session = {
+    doc,
+    selection: [],
+    readOnly: false,
+    saved: 'saved',
+    tool: 'select',
+    canUndo: false,
+    canRedo: false,
+  } as unknown as EditorSessionState;
+  const props = {
+    gameId: 'game',
+    manifest,
+    session,
+    defaults: doc,
+    onCommand: vi.fn(),
+    onTool: vi.fn(),
+    onUndo: vi.fn(),
+    onRedo: vi.fn(),
+    onDelete: vi.fn(),
+    onDuplicate: vi.fn(),
+    onInstanceCount: vi.fn(),
+    onPanelAction: vi.fn(),
+    onPanelRevert: vi.fn(),
+    onPanelSave: vi.fn(),
+  };
+  const view = render(
+    <>
+      <div id="studio-editor-tools" />
+      <EditorChrome {...props} />
+    </>,
+  );
+  fireEvent.change(screen.getByRole('textbox', { name: 'Draft tuning' }), { target: { value: 'unsaved' } });
+  view.rerender(
+    <>
+      <div id="studio-editor-tools" />
+      <EditorChrome {...props} suspendEditorPortals />
+    </>,
+  );
+  expect(screen.getByTestId('dev-panel')).not.toBeVisible();
+  expect(document.querySelector('#studio-editor-tools .editor-tools')).not.toBeVisible();
+  view.rerender(
+    <>
+      <div id="studio-editor-tools" />
+      <EditorChrome {...props} />
+    </>,
+  );
+  expect(screen.getByRole('textbox', { name: 'Draft tuning' })).toHaveValue('unsaved');
+});
 
 it('reopens the returned asset slot with its latest saved value and targets', () => {
   const manifest = {
@@ -150,6 +213,7 @@ it('keeps the originally opened entity if the canvas selection changes before ad
     canRedo: false,
   } as unknown as EditorSessionState;
   const url = vi.spyOn(navigation, 'editorAssetCatalogueUrl').mockReturnValue('#asset-picker-test');
+  const navigate = vi.fn();
   const props = {
     gameId: 'game',
     manifest,
@@ -160,12 +224,14 @@ it('keeps the originally opened entity if the canvas selection changes before ad
     onDelete: vi.fn(),
     onDuplicate: vi.fn(),
     onInstanceCount: vi.fn(),
+    onCatalogueNavigate: navigate,
   };
   const view = render(<EditorChrome {...props} session={session} />);
   fireEvent.click(screen.getByRole('button', { name: 'Attack' }));
   view.rerender(<EditorChrome {...props} session={{ ...session, selection: ['b'] }} />);
   fireEvent.click(screen.getByRole('button', { name: 'Add from the catalogue' }));
   expect(url).toHaveBeenCalledWith('game', expect.objectContaining({ targets: ['a'] }), 'a', expect.any(String));
+  expect(navigate).toHaveBeenCalledWith('#asset-picker-test');
   url.mockRestore();
 });
 
@@ -209,6 +275,54 @@ it('does not leave the editor for the catalogue while design changes are unsaved
   expect(screen.getByRole('button', { name: 'Add from the catalogue' })).toBeDisabled();
   view.rerender(<EditorChrome {...props} session={{ ...session, saved: 'saved' }} />);
   expect(screen.getByRole('button', { name: 'Add from the catalogue' })).toBeEnabled();
+});
+
+it('closes a suspended asset picker if the editor loses its write lease', () => {
+  const manifest = {
+    palette: { categories: [], items: [] },
+    tools: [],
+    controls: [
+      {
+        id: 'scene.music',
+        label: 'Music',
+        scope: 'global',
+        path: '/globals/scene.music',
+        widget: { kind: 'asset', assetKind: 'music' },
+        default: { id: 't3:game/default' },
+      },
+    ],
+  } as unknown as GameManifest;
+  const session = {
+    doc: { schemaVersion: 1, globals: {}, entities: {} },
+    selection: [],
+    readOnly: false,
+    saved: 'saved',
+    tool: 'select',
+    canUndo: false,
+    canRedo: false,
+  } as unknown as EditorSessionState;
+  const onCommand = vi.fn();
+  const props = {
+    gameId: 'game',
+    manifest,
+    onCommand,
+    onTool: vi.fn(),
+    onUndo: vi.fn(),
+    onRedo: vi.fn(),
+    onDelete: vi.fn(),
+    onDuplicate: vi.fn(),
+    onInstanceCount: vi.fn(),
+  };
+  const view = render(<EditorChrome {...props} session={session} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+  expect(screen.getByRole('region', { name: 'Restored picker' })).toBeVisible();
+  view.rerender(<EditorChrome {...props} session={session} suspendEditorPortals />);
+  view.rerender(<EditorChrome {...props} session={{ ...session, readOnly: true }} suspendEditorPortals />);
+  view.rerender(<EditorChrome {...props} session={{ ...session, readOnly: true }} />);
+  expect(screen.queryByRole('region', { name: 'Restored picker' })).toBeNull();
+  view.rerender(<EditorChrome {...props} session={session} />);
+  expect(screen.queryByRole('region', { name: 'Restored picker' })).toBeNull();
+  expect(onCommand).not.toHaveBeenCalled();
 });
 
 it('restores an instance slot against the current entity and highlights it', () => {

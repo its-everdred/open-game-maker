@@ -358,14 +358,19 @@ it('returns to the original editor slot after adding a music asset', async () =>
     if (url.endsWith('/editor/library')) return Response.json({});
     if (url === '/api/catalog/style-families') return Response.json([]);
     if (url.startsWith('/api/catalog/assets'))
-      return Response.json({ assets: [asset], nextCursor: null, facets: { license: {} } });
+      return Response.json({
+        assets: [asset, { ...asset, id: 'uncarded', title: 'Unindexed track', unindexed: true }],
+        editorFilterApplied: true,
+        nextCursor: null,
+        facets: { license: {} },
+      });
     if (url.endsWith('/assets/allowlist')) return Response.json({ assets: [] });
     if (url.endsWith('/games/game')) return Response.json({ id: 'game', title: 'Sample' });
     return new Response(null, { status: 404 });
   });
   vi.stubGlobal('fetch', fetcher);
   const returnTo = '/g/game?mode=edit&v=branch&assetPicker=scene.music';
-  const query = new URLSearchParams({ add: '1', kind: 'music', returnTo });
+  const query = new URLSearchParams({ mode: 'edit', v: 'branch', add: '1', kind: 'music', returnTo });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 10_000 } } });
   client.setQueryData(['editor-picker-allowlist', 'game', 'creator'], { assets: [] });
   render(
@@ -381,6 +386,7 @@ it('returns to the original editor slot after adding a music asset', async () =>
     </QueryClientProvider>,
   );
   fireEvent.click(await screen.findByRole('button', { name: 'Track, Pack' }));
+  expect(screen.queryByRole('button', { name: 'Unindexed track, Pack' })).toBeNull();
   expect(screen.getByRole('combobox', { name: 'Type' })).toHaveValue('music');
   expect(
     fetcher.mock.calls.some(
@@ -415,6 +421,7 @@ it('shows universal music when the game has a visual style', async () => {
       const styles = new URL(url, 'http://local.test').searchParams.getAll('style');
       return Response.json({
         assets: styles.length === 0 || styles.includes('any') ? [asset] : [],
+        editorFilterApplied: true,
         nextCursor: null,
         facets: { license: {} },
       });
@@ -457,12 +464,16 @@ it('shows only playable animations compatible with the returning editor slot', a
     { ...base, id: 'model', title: 'Own clips', kind: 'model', rigId: 'rig:hero' },
     { ...base, id: 'other-model', title: 'Other model', kind: 'model', rigId: 'rig:other' },
   ];
-  const fetcher = vi.fn(async (input: string | URL | Request) => {
+  const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
+    if (init?.method === 'POST') return Response.json({ ok: true, sha: 'commit' });
     if (url.endsWith('/editor/library')) return Response.json({});
     if (url === '/api/catalog/style-families') return Response.json([]);
-    if (url.startsWith('/api/catalog/assets'))
-      return Response.json({ assets, nextCursor: null, facets: { license: {} } });
+    if (url.startsWith('/api/catalog/assets')) {
+      const kind = new URL(url, 'http://local.test').searchParams.get('kind');
+      const result = kind === 'model' ? assets.filter((asset) => asset.kind === 'model') : assets;
+      return Response.json({ assets: result, nextCursor: null, facets: { license: {} }, editorFilterApplied: true });
+    }
     if (url.endsWith('/assets/allowlist')) return Response.json({ assets: [] });
     if (url.endsWith('/games/game')) return Response.json({ id: 'game', title: 'Sample' });
     return new Response(null, { status: 404 });
@@ -476,6 +487,7 @@ it('shows only playable animations compatible with the returning editor slot', a
         <MemoryRouter initialEntries={[`/g/game/assets?${query}`]}>
           <Routes>
             <Route path="/g/:gameId/assets" element={<AllowlistScreen />} />
+            <Route path="/g/:gameId" element={<output data-testid="returned">Editor</output>} />
           </Routes>
         </MemoryRouter>
       </GameMenuProvider>
@@ -488,6 +500,53 @@ it('shows only playable animations compatible with the returning editor slot', a
   expect(screen.queryByRole('button', { name: 'Other model, Pack' })).toBeNull();
   const search = fetcher.mock.calls.map(([url]) => String(url)).find((url) => url.startsWith('/api/catalog/assets'))!;
   expect(new URL(search, 'http://local.test').searchParams.getAll('kind')).toEqual(['animation', 'model']);
+  expect(new URL(search, 'http://local.test').searchParams.get('editorKind')).toBe('animation');
+  expect(new URL(search, 'http://local.test').searchParams.get('editorRig')).toBe('rig:hero');
+  const types = screen.getByRole('combobox', { name: 'Type' });
+  expect([...types.querySelectorAll('option')].map((option) => option.value)).toEqual(['model', 'animation']);
+  fireEvent.change(types, { target: { value: 'model' } });
+  expect(await screen.findByRole('button', { name: 'Own clips, Pack' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Other model, Pack' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Own clips, Pack' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add 1 to Sample' }));
+  expect(await screen.findByTestId('returned')).toBeVisible();
+  expect(fetcher).toHaveBeenCalledWith(
+    '/api/v1/games/game/assets/allowlist',
+    expect.objectContaining({ method: 'POST', body: JSON.stringify({ ids: ['model'] }) }),
+  );
+});
+
+it('stops with a recoverable error when an older catalogue API cannot filter editor candidates', async () => {
+  const fetcher = vi.fn(async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.endsWith('/editor/library')) return Response.json({});
+    if (url === '/api/catalog/style-families') return Response.json([]);
+    if (url.startsWith('/api/catalog/assets'))
+      return Response.json({ assets: [], nextCursor: 'next', facets: { license: {} } });
+    if (url.endsWith('/assets/allowlist')) return Response.json({ assets: [] });
+    if (url.endsWith('/games/game')) return Response.json({ id: 'game', title: 'Sample' });
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const query = new URLSearchParams({
+    mode: 'edit',
+    add: '1',
+    kind: 'music',
+    returnTo: '/g/game?mode=edit&assetPicker=scene.music',
+  });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <GameMenuProvider>
+        <MemoryRouter initialEntries={[`/g/game/assets?${query}`]}>
+          <Routes>
+            <Route path="/g/:gameId/assets" element={<AllowlistScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </GameMenuProvider>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load assets. Try again.');
+  expect(fetcher.mock.calls.filter(([url]) => String(url).startsWith('/api/catalog/assets'))).toHaveLength(1);
 });
 
 it('returns to the editor when closing the picker catalogue without adding anything', async () => {

@@ -26,15 +26,34 @@ export function EditorAssetPicker({
   const list = useQuery({
     queryKey: ['editor-picker-allowlist', gameId, userId],
     queryFn: () =>
-      api<{ assets: { id: string; asset: Asset | null }[] }>(`/games/${encodeURIComponent(gameId)}/assets/allowlist`),
+      api<{ assets: { id: string; asset: Asset | null }[]; used?: Asset[] }>(
+        `/games/${encodeURIComponent(gameId)}/assets/allowlist`,
+      ),
   });
   if (widget.kind !== 'asset') return null;
   const current = context.value;
   if (!current || typeof current !== 'object' || !('id' in current) || typeof current.id !== 'string') return null;
   const clip = 'clip' in current && typeof current.clip === 'string' ? current.clip : undefined;
+  const fallback = context.control.default;
+  const defaultId = fallback && typeof fallback === 'object' && 'id' in fallback ? fallback.id : undefined;
+  const rigs = [...(list.data?.assets ?? []).map(({ asset }) => asset), ...(list.data?.used ?? [])].flatMap((asset) =>
+    widget.assetKind === 'animation' &&
+    widget.rigId &&
+    asset?.kind === 'model' &&
+    asset.rigId === widget.rigId &&
+    catalogueMediaUrl(asset.previews.source)
+      ? [asset]
+      : [],
+  );
+  const rig = rigs.find((asset) => asset.id === defaultId) ?? rigs.find((asset) => asset.id === current.id) ?? rigs[0];
+  const rigSource = catalogueMediaUrl(rig?.previews.source);
+  const rigResources = rig?.sourceResources?.flatMap((entry) => {
+    const url = catalogueMediaUrl(entry.url);
+    return url ? [{ path: entry.path, url }] : [];
+  });
   const assets: EditorPickerAsset[] = (list.data?.assets ?? []).flatMap(({ asset }) => {
     if (!asset) return [];
-    if (!editorAssetCompatible(asset, widget.assetKind, widget.rigId)) return [];
+    if (!editorAssetCompatible(asset, widget.assetKind, widget.rigId, asset.id === current.id)) return [];
     const source = catalogueMediaUrl(asset.previews.source ?? asset.previews.loop ?? asset.previews.clip);
     if (!source) return [];
     const base = {
@@ -68,6 +87,8 @@ export function EditorAssetPicker({
       kind={widget.assetKind}
       assets={assets}
       current={{ id: current.id, ...(clip ? { clip } : {}) }}
+      rigSource={rigSource}
+      rigResources={rigResources}
       onAdd={onAdd}
       addDisabled={addDisabled}
       onUndo={onUndo}

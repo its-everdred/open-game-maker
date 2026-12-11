@@ -54,6 +54,9 @@ type EditorChromeProps = {
   onRequestLight?(preset: 'warm-forest' | 'night' | 'cave'): void;
   requestedAssetSlot?: { controlId: string; entityId?: string };
   onAssetSlotRestored?(): void;
+  onCatalogueNavigate?(path: string): void;
+  editorSearch?: string;
+  suspendEditorPortals?: boolean;
 };
 
 export function EditorChrome({
@@ -85,6 +88,9 @@ export function EditorChrome({
   onRequestLight,
   requestedAssetSlot,
   onAssetSlotRestored,
+  onCatalogueNavigate,
+  editorSearch,
+  suspendEditorPortals = false,
 }: EditorChromeProps) {
   const [category, setCategory] = useState(
     () =>
@@ -134,6 +140,9 @@ export function EditorChrome({
     assetSlot?.entityId && Object.hasOwn(session.doc.entities, assetSlot.entityId)
       ? session.doc.entities[assetSlot.entityId]
       : undefined;
+  useEffect(() => {
+    if (session.readOnly) setAssetSlot(undefined);
+  }, [session.readOnly]);
   const liveAssetContext = assetSlot && controlContext(assetSlot.context.control, session.doc, assetEntity);
   const palette = useMemo(() => {
     if (!session.doc.globals['scenery.backdrop'] || !sceneryAssets) return manifest.palette;
@@ -213,18 +222,23 @@ export function EditorChrome({
   );
   return (
     <div className="editor-chrome">
-      {assetSlot && liveAssetContext
+      {!suspendEditorPortals && !session.readOnly && assetSlot && liveAssetContext
         ? createPortal(
             <div className="editor-asset-picker">
               <EditorAssetPicker
                 gameId={gameId}
                 context={liveAssetContext}
                 addDisabled={session.ephemeral || session.saved !== 'saved'}
-                onAdd={() =>
-                  window.location.assign(
-                    editorAssetCatalogueUrl(gameId, liveAssetContext, assetSlot.entityId, window.location.search),
-                  )
-                }
+                onAdd={() => {
+                  const path = editorAssetCatalogueUrl(
+                    gameId,
+                    liveAssetContext,
+                    assetSlot.entityId,
+                    editorSearch ?? window.location.search,
+                  );
+                  if (onCatalogueNavigate) onCatalogueNavigate(path);
+                  else window.location.assign(path);
+                }}
                 onUndo={() => {
                   onUndo();
                   setAssetSlot(undefined);
@@ -245,32 +259,34 @@ export function EditorChrome({
         : null}
       {manifest.editorPanels && defaults && onPanelAction && onPanelRevert && onPanelSave
         ? createPortal(
-            <DevPanelHost
-              panels={manifest.editorPanels}
-              panelState={panelState}
-              controls={allControls}
-              doc={session.doc}
-              shipped={defaults}
-              propertyBaseline={propertyDefaults ?? defaults}
-              overrideKeys={overrideKeys}
-              selectedIds={session.selection}
-              readOnly={session.readOnly}
-              saving={
-                !baselineReady ||
-                session.saved === 'saving' ||
-                session.saved === 'retrying' ||
-                (!session.ephemeral && session.saved !== 'saved')
-              }
-              saveDisabled={session.ephemeral}
-              error={session.error ?? baselineError}
-              onCommand={onCommand}
-              onInstanceCount={onInstanceCount}
-              onAction={onPanelAction}
-              onRevert={onPanelRevert}
-              onSave={onPanelSave}
-              captureLook={captureLook}
-              compareRoot={compareRoot}
-            />,
+            <div hidden={suspendEditorPortals}>
+              <DevPanelHost
+                panels={manifest.editorPanels}
+                panelState={panelState}
+                controls={allControls}
+                doc={session.doc}
+                shipped={defaults}
+                propertyBaseline={propertyDefaults ?? defaults}
+                overrideKeys={overrideKeys}
+                selectedIds={session.selection}
+                readOnly={session.readOnly}
+                saving={
+                  !baselineReady ||
+                  session.saved === 'saving' ||
+                  session.saved === 'retrying' ||
+                  (!session.ephemeral && session.saved !== 'saved')
+                }
+                saveDisabled={session.ephemeral}
+                error={session.error ?? baselineError}
+                onCommand={onCommand}
+                onInstanceCount={onInstanceCount}
+                onAction={onPanelAction}
+                onRevert={onPanelRevert}
+                onSave={onPanelSave}
+                captureLook={captureLook}
+                compareRoot={compareRoot}
+              />
+            </div>,
             document.body,
           )
         : null}
@@ -348,10 +364,10 @@ export function EditorChrome({
       <div className="editor-inspector-stack">
         {toolsTarget ? (
           createPortal(
-            <>
+            <div hidden={suspendEditorPortals}>
               {tools}
               {inspector}
-            </>,
+            </div>,
             toolsTarget,
           )
         ) : (

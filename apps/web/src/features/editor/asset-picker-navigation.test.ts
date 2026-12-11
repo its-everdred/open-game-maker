@@ -15,6 +15,9 @@ describe('editor asset catalogue navigation', () => {
     expect(catalogue.pathname).toBe('/g/game/assets');
     expect(catalogue.searchParams.get('kind')).toBe('animation');
     expect(catalogue.searchParams.get('rigId')).toBe('rig:hero');
+    expect(catalogue.searchParams.get('mode')).toBe('edit');
+    expect(catalogue.searchParams.get('v')).toBe('branch');
+    expect(catalogue.searchParams.get('scene')).toBe('2');
     const returnTo = editorAssetReturnUrl('game', catalogue.searchParams.get('returnTo'));
     const editor = new URL(returnTo!, 'https://example.test');
     expect(editor.pathname).toBe('/g/game');
@@ -35,5 +38,21 @@ describe('editor asset catalogue navigation', () => {
       '/g/game?mode=edit',
     ])
       expect(editorAssetReturnUrl('game', url)).toBeUndefined();
+  });
+
+  it('retains live branch and room changes made while the catalogue is open', () => {
+    const current = new URLSearchParams('mode=edit&v=new-branch&room=new-room&add=1&kind=music');
+    const result = editorAssetReturnUrl(
+      'game',
+      '/g/game?mode=edit&v=old-branch&assetPicker=scene.music&assetPickerTarget=hero',
+      current,
+    );
+    expect(Object.fromEntries(new URL(result!, 'https://example.test').searchParams)).toEqual({
+      mode: 'edit',
+      v: 'new-branch',
+      room: 'new-room',
+      assetPicker: 'scene.music',
+      assetPickerTarget: 'hero',
+    });
   });
 });

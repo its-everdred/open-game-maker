@@ -34,13 +34,84 @@ vi.mock('../../lib/api/client', () => ({
 }));
 vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: 'creator' } } }) }));
 vi.mock('../../components/glass', () => ({
-  EditorPicker: ({ assets, addDisabled }: { assets: { title: string }[]; addDisabled?: boolean }) => (
+  EditorPicker: ({
+    assets,
+    addDisabled,
+    rigSource,
+    rigResources,
+  }: {
+    assets: { title: string }[];
+    addDisabled?: boolean;
+    rigSource?: string;
+    rigResources?: readonly { path: string; url: string }[];
+  }) => (
     <div>
       {assets.map((asset) => asset.title).join(', ')}
       <button disabled={addDisabled}>Add</button>
+      <output aria-label="Preview rig">{rigSource}</output>
+      <output aria-label="Preview rig resources">{JSON.stringify(rigResources)}</output>
     </div>
   ),
 }));
+
+it('previews external animation clips on the slot default model rig', async () => {
+  const { api } = await import('../../lib/api/client');
+  const model = (id: string) => ({
+    id,
+    asset: {
+      id,
+      title: id,
+      kind: 'model',
+      rigId: 'rig:hero',
+      pack: { title: 'Pack' },
+      license: 'CC0',
+      clips: [{ name: 'idle', duration_s: 1 }],
+      previews: { source: `/api/catalog/media/${id}` },
+      sourceResources: [{ path: 'hero.bin', url: '/api/catalog/media/hero-file' }],
+    },
+  });
+  vi.mocked(api).mockResolvedValueOnce({
+    used: [model('hero').asset],
+    assets: [
+      model('other'),
+      {
+        id: 'animation',
+        asset: {
+          id: 'animation',
+          title: 'Swing',
+          kind: 'animation',
+          targetRigId: 'rig:hero',
+          clips: [{ name: 'swing', duration_s: 1 }],
+          pack: { title: 'Pack' },
+          license: 'CC0',
+          previews: { source: '/api/catalog/media/swing' },
+        },
+      },
+    ],
+  });
+  const context = {
+    control: {
+      id: 'hero.attack',
+      label: 'Attack',
+      scope: 'global',
+      path: '/globals/hero.attack',
+      widget: { kind: 'asset', assetKind: 'animation', rigId: 'rig:hero' },
+      default: { id: 'hero', clip: 'idle' },
+    },
+    targets: 'global',
+    value: { id: 'animation', clip: 'swing' },
+    scopeLabel: 'Game',
+  } as ControlContext;
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <EditorAssetPicker gameId="game" context={context} onAdd={vi.fn()} onUndo={vi.fn()} onSwap={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole('status', { name: 'Preview rig' })).toHaveTextContent('/api/catalog/media/hero');
+  expect(screen.getByRole('status', { name: 'Preview rig resources' })).toHaveTextContent(
+    '/api/catalog/media/hero-file',
+  );
+});
 
 it('forwards the editor save state to the shared picker', async () => {
   const context = {
@@ -93,6 +164,43 @@ it('offers only allowlisted assets of the slot kind', async () => {
   );
   expect(await screen.findByText('Music')).toBeInTheDocument();
   expect(screen.queryByText('Effect')).toBeNull();
+});
+
+it('keeps the current unindexed asset visible while excluding other unindexed choices', async () => {
+  const { api } = await import('../../lib/api/client');
+  const asset = (id: string) => ({
+    id,
+    asset: {
+      id,
+      title: id,
+      kind: 'music',
+      unindexed: true,
+      pack: { title: 'Pack' },
+      license: 'CC0',
+      previews: { source: `/api/catalog/media/${id}` },
+    },
+  });
+  vi.mocked(api).mockResolvedValueOnce({ assets: [asset('current'), asset('other')] });
+  const context = {
+    control: {
+      id: 'scene.music',
+      label: 'Music',
+      scope: 'global',
+      path: '/music',
+      widget: { kind: 'asset', assetKind: 'music' },
+      default: { id: 'current' },
+    },
+    targets: 'global',
+    value: { id: 'current' },
+    scopeLabel: 'Game',
+  } as ControlContext;
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <EditorAssetPicker gameId="game" context={context} onAdd={vi.fn()} onUndo={vi.fn()} onSwap={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText('current')).toBeVisible();
+  expect(screen.queryByText('other')).toBeNull();
 });
 
 it('offers the clips of a rigged model on the slot rig, not models on other rigs', async () => {

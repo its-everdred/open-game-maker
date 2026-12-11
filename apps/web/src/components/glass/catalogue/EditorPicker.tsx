@@ -30,6 +30,7 @@ export function EditorPicker({
   onUndo,
   onSwap,
   rigSource,
+  rigResources,
   mannequin,
 }: {
   title: string;
@@ -41,6 +42,7 @@ export function EditorPicker({
   onUndo(): void;
   onSwap(selection: EditorAssetSelection): void;
   rigSource?: string;
+  rigResources?: readonly { path: string; url: string }[];
   mannequin?: boolean;
 }) {
   const [selectedId, setSelectedId] = useState<EditorAssetSelection>(current);
@@ -90,6 +92,7 @@ export function EditorPicker({
           key={`${current.id}:${current.clip ?? ''}`}
           source={clips[0]!.source}
           defaultRigSource={rigSource}
+          rigResources={rigResources}
           mannequin={mannequin}
           compact={!compare}
           compare={compare}
