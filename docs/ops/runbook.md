@@ -95,6 +95,12 @@ The commit file must also set the shared `OGM_INTERNAL_TOKEN` so boundary checks
 creator PII terms. The Aiur Executor's unit needs the same `OGM_INTERNAL_TOKEN`: it reads a New Game request's private
 context through the API's `/internal/new-game` routes, can mint a scoped one-hour token for the worker it starts, and
 puts neither credential in the parent issue ([New Game request parent issue](../reference/new-game-request.md)).
+For authenticated asset byte requests, generate a separate `OGM_ARTIFACT_PROOF_SECRET` and set the same value in
+`api.env` and `games.env` (mode `0600`); restart both services after changing it. The byte endpoint returns 503 when
+the API secret is absent, and the games host denies requests when its secret is absent or differs.
+Each proof is restricted to one method and path and expires after 30 seconds. Replay tracking is local to a games-host
+process, so a captured proof could be replayed after a restart or against a second instance before it expires. Keep
+service-to-service traffic private and do not log request headers.
 `OGM_BLOCKLIST_FILE` defaults to `$OGM_DATA_DIR/blocklist.txt`. Set
 `OGM_GITHUB_WEBHOOK_SECRET` when GitHub pull-request webhooks are exposed; the 60-second poller remains active as the
 fallback when it is blank.

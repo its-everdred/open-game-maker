@@ -28,6 +28,7 @@ export const apiEnvSpec = {
   OGM_GAMES_ROOT: { kind: 'path', required: false },
   OGM_GAMES_ORIGIN: { kind: 'url' },
   OGM_INTERNAL_TOKEN: { kind: 'secret' },
+  OGM_ARTIFACT_PROOF_SECRET: { kind: 'secret', required: false },
   OGM_ASSET_WATCH_TOKEN: { kind: 'secret', required: false },
   OGM_JOB_TOKEN_SECRET: { kind: 'secret' },
   OGM_BLOB_ROOT: { kind: 'path' },

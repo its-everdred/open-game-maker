@@ -20,6 +20,7 @@ export interface AppDeps {
   reviewLiveVersion?: (game: import('../games/games.js').GameRow, ticket: string) => Promise<string>;
   config: {
     internalToken: string;
+    artifactProofSecret?: string;
     jobTokenSecret: string;
     blobSigningKey: string;
     appOrigin: string;

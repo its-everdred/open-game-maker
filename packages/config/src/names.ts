@@ -274,6 +274,12 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     kind: 'secret',
     doc: 'service -> API bearer (X-Ogm-Service names the caller)',
   },
+  {
+    name: 'OGM_ARTIFACT_PROOF_SECRET',
+    unit: 'shared',
+    kind: 'secret',
+    doc: 'shared API and games-host key for authenticated asset requests',
+  },
   { name: 'OGM_ASSET_WATCH_TOKEN', unit: 'api', kind: 'secret', doc: 'scoped asset watcher credential' },
   { name: 'OGM_JOB_TOKEN_SECRET', unit: 'api', kind: 'secret', doc: 'HMAC key for gmj1 job tokens' },
   {

@@ -21,6 +21,7 @@ import { ENTRY_AUDIO, ENTRY_AUDIO_FILE } from './entry-audio.js';
 import { rewriteRootReferences } from './root-references.js';
 import { scanLegacyText } from './text-scan.js';
 import { authorizationResource, type AuthorizationDiagnostic } from './auth-diagnostics.js';
+import { createArtifactProofVerifier } from './artifact-proof.js';
 
 export interface GamesHostOptions {
   appOrigin: string;
@@ -47,6 +48,7 @@ export interface GamesHostOptions {
   audioOutput?: boolean;
   /** This host's public origin. A sandboxed frame's policy names it beside 'self' (see secureResponse). */
   gamesOrigin?: string;
+  artifactProofSecret?: string;
 }
 
 export function createApp(options: GamesHostOptions): Hono {
@@ -57,6 +59,7 @@ export function createApp(options: GamesHostOptions): Hono {
   const fileChecks = new WeakSet<Request>();
   const cacheableFiles = new WeakSet<Request>();
   const immutableFiles = new WeakSet<Request>();
+  const verifyArtifactProof = createArtifactProofVerifier(options.artifactProofSecret ?? '');
   const reportFailure = (context: Context, diagnostic: AuthorizationDiagnostic) => {
     reported.add(context.req.raw);
     options.onAuthorizationFailure?.(diagnostic);
@@ -71,16 +74,7 @@ export function createApp(options: GamesHostOptions): Hono {
   const inFlight = new Map<string, Promise<Authorization>>();
   const allowedUntil = new Map<string, { until: number; result: Authorization }>();
   const authorize = options.authorize
-    ? (
-        request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0],
-        fresh = false,
-        isolated = false,
-      ): Promise<Authorization> => {
-        if (isolated) {
-          return options.authorize!(request).then((response) =>
-            typeof response === 'boolean' ? { allowed: response } : response,
-          );
-        }
+    ? (request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0], fresh = false): Promise<Authorization> => {
         const key = JSON.stringify(request);
         const until = allowedUntil.get(key);
         if (until !== undefined && !fresh) {
@@ -109,11 +103,10 @@ export function createApp(options: GamesHostOptions): Hono {
     context: Context,
     request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0],
     fresh = false,
-    isolated = false,
   ): Promise<'allowed' | 'denied' | 'unavailable'> => {
     let outcome: AuthorizationDiagnostic['outcome'] = 'not_allowed';
     try {
-      const result = await authorize?.(request, fresh, isolated);
+      const result = await authorize?.(request, fresh);
       if (result?.allowed) {
         if (result.cacheable === true) cacheableFiles.add(context.req.raw);
         return 'allowed';
@@ -258,12 +251,18 @@ export function createApp(options: GamesHostOptions): Hono {
 
     const isHeaderGrant = new URL(context.req.url).pathname.startsWith('/h/');
     const isDraft = isHeaderGrant || new URL(context.req.url).pathname.startsWith('/d/');
-    const grant = isHeaderGrant
-      ? context.req.header('x-ogm-artifact-grant')
-      : isDraft
-        ? context.req.param('grant')
-        : undefined;
-    if (isDraft && (!grant || !/^[A-Za-z0-9_-]{43,2048}$/u.test(grant))) {
+    const grant = isDraft && !isHeaderGrant ? context.req.param('grant') : undefined;
+    const url = new URL(context.req.url);
+    if (
+      isHeaderGrant &&
+      !verifyArtifactProof(
+        context.req.header('x-ogm-artifact-proof') ?? '',
+        context.req.method,
+        url.pathname + url.search,
+      )
+    )
+      return context.text('Not Found', 404);
+    if (isDraft && !isHeaderGrant && (!grant || !/^[A-Za-z0-9_-]{43,2048}$/u.test(grant))) {
       reportFailure(context, {
         gameId,
         buildId,
@@ -272,7 +271,7 @@ export function createApp(options: GamesHostOptions): Hono {
       });
       return context.text('Not Found', 404);
     }
-    if (!new URL(context.req.url).pathname.startsWith('/p/') && (options.releaseGate || isDraft)) {
+    if (!isHeaderGrant && !new URL(context.req.url).pathname.startsWith('/p/') && (options.releaseGate || isDraft)) {
       const rawPath = new URL(context.req.url).pathname
         .split('/')
         .slice(isDraft && !isHeaderGrant ? 5 : 4)
@@ -291,7 +290,6 @@ export function createApp(options: GamesHostOptions): Hono {
         context,
         { gameId, buildId, ...(grant ? { grant } : {}) },
         cacheCandidate,
-        isHeaderGrant,
       );
       if (result !== 'allowed') return authFailure(context, result);
     }
