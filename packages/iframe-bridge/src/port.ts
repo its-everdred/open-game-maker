@@ -9,7 +9,7 @@ import { TokenBucket } from './limits.js';
 import type { Bridge, BridgeStats, Validator } from './types.js';
 
 // prettier-ignore
-export interface PortOptions { validate: Validator; onMessage: (env: Envelope<string, unknown>) => void; now?: () => number; }
+export interface PortOptions { validate: Validator; onMessage: (env: Envelope<string, unknown>) => void; onOwnedDataPort?: (port: MessagePort) => void; now?: () => number; }
 // prettier-ignore
 interface HandshakeOptions extends PortOptions { localWindow: Window; origin: string; source?: MessageEventSource | null; cleanup?: () => void; }
 // prettier-ignore
@@ -41,7 +41,7 @@ export class PortBridge implements Bridge {
     if (this.settled) return port.close();
     this.port = port;
     this.settled = true;
-    port.onmessage = ({ data }) => this.receive(data);
+    port.onmessage = (event) => this.receive(event);
     port.start();
     this.cleanup();
     this.resolveReady();
@@ -58,6 +58,12 @@ export class PortBridge implements Bridge {
     const captureLimit = REPORT_CAPTURE_MAX_CHARS + 1024;
     if (data.length > BRIDGE_MAX_BYTES && (env.t !== 'capture.frame' || !env.replyTo || data.length > captureLimit)) throw new BridgeError('too_large');
     this.port.postMessage(data);
+    this.state.sent += 1;
+  }
+  /** The offer travels on the connected document's port, never on an iframe WindowProxy. */
+  sendOwnedDataPort(port: MessagePort): void {
+    if (!this.port || this.closed) throw new BridgeError(this.closed ? 'closed' : 'not_ready');
+    this.port.postMessage({ t: 'ogm.owned-data.port.v1' }, [port]);
     this.state.sent += 1;
   }
   request<R>(env: Envelope<string, unknown>, timeoutMs = 5000): Promise<R> {
@@ -90,9 +96,21 @@ export class PortBridge implements Bridge {
   stats(): BridgeStats {
     return { ...this.state, dropped: { ...this.state.dropped } };
   }
-  private receive(data: unknown): void {
-    if (this.closed) return;
-    if (typeof data !== 'string') return this.drop('invalid');
+  private receive(event: MessageEvent): void {
+    const { data, ports } = event;
+    if (this.closed) { for (const port of ports) port.close(); return; }
+    if (typeof data !== 'string' || ports.length) {
+      const valid = typeof data === 'object' && data !== null && Object.keys(data).length === 1 &&
+        data.t === 'ogm.owned-data.port.v1' && ports.length === 1 && this.opts.onOwnedDataPort;
+      if (valid && this.bucket.take(this.now())) {
+        this.state.received += 1;
+        try { this.opts.onOwnedDataPort!(ports[0]!); }
+        catch { ports[0]!.close(); this.drop('invalid'); }
+        return;
+      }
+      for (const port of ports) port.close();
+      return this.drop(valid ? 'rateLimited' : 'invalid');
+    }
     const large = data.length > BRIDGE_MAX_BYTES;
     if (large && (data.length > REPORT_CAPTURE_MAX_CHARS + 1024 || !Array.from(this.pending.values()).some((pending) => pending.type === 'capture.still'))) return this.drop('tooLarge');
     if (large && !this.captureBucket.take(this.now())) return this.drop('rateLimited');

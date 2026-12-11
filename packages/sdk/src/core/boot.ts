@@ -33,6 +33,8 @@ export interface BootOptions {
   hostOrigin?: string;
   build?: BuildKind;
   headless?: boolean;
+  /** Opt in to a host-authorized channel for player-owned game data before the engine mounts. */
+  onOwnedDataPort?: (port: MessagePort) => void;
 }
 
 function canonicalOrigin(origin: string): string {
@@ -150,6 +152,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
 
   const bridge = openGameBridge({
     hostOrigin,
+    ...(options.onOwnedDataPort ? { onOwnedDataPort: options.onOwnedDataPort } : {}),
     validate: (raw) => {
       const parsed = hostToGameSchema.safeParse(raw);
       return parsed.success ? parsed.data : null;

@@ -67,6 +67,8 @@ export interface GameFrameOptions {
 
 export interface GameFrame {
   iframe: HTMLIFrameElement;
+  /** True after the first document load and false again after navigation or disposal. */
+  initialDocumentLoaded(): boolean;
   bridge: HostBridge;
   gamepads: GamepadPoller;
   overlay: TouchOverlay;
@@ -116,6 +118,10 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   const wrapper = document.createElement('div');
   Object.assign(wrapper.style, { position: 'relative', width: '100%', height: '100%' });
   const iframe = document.createElement('iframe');
+  let documentLoads = 0;
+  iframe.addEventListener('load', () => {
+    documentLoads += 1;
+  });
   iframe.title = 'Game';
   iframe.setAttribute(
     'sandbox',
@@ -406,6 +412,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
 
   return {
     iframe,
+    initialDocumentLoaded: () => !disposed && documentLoads === 1 && iframe.src === source.href,
     bridge,
     gamepads,
     overlay,

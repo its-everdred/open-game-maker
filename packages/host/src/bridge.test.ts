@@ -59,6 +59,7 @@ function harness(
   const close = vi.fn();
   const transport: Bridge = {
     ready: Promise.resolve(),
+    sendOwnedDataPort: vi.fn(),
     send: (message) => {
       sent.push(message);
       stats.sent += 1;
@@ -144,6 +145,7 @@ function harness(
   return {
     bridge,
     close,
+    transport,
     inbound: (value: unknown) => inbound(value as Envelope<string, unknown>),
     validator,
     sent,
@@ -156,6 +158,17 @@ function harness(
 afterEach(() => vi.useRealTimers());
 
 describe('HostBridge', () => {
+  it('exposes the connected document bridge before a game becomes ready', async () => {
+    const { bridge, transport } = harness(() => 'player');
+    expect(bridge.whenConnected).toBe(transport.ready);
+    await bridge.whenConnected;
+    const port = {} as MessagePort;
+    bridge.sendOwnedDataPort(port);
+    expect(transport.sendOwnedDataPort).toHaveBeenCalledWith(port);
+    bridge.close();
+    expect(() => bridge.sendOwnedDataPort(port)).toThrow();
+  });
+
   it('allows mutations only for owner and editor roles', () => {
     expect(canApply('owner')).toBe(true);
     expect(canApply('editor')).toBe(true);

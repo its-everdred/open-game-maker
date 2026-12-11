@@ -6,6 +6,33 @@ import { createGameFrame, HostError } from './frame.js';
 afterEach(() => document.body.replaceChildren());
 
 describe('createGameFrame', () => {
+  it('reports initial document load and invalidates it after navigation or disposal', () => {
+    const frame = createGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'https://games.test',
+      appOrigin: 'https://app.test',
+      gameId: 'g1',
+      buildId: 'b1',
+      draftGrant: 'grant',
+      build: 'draft',
+      mode: 'play',
+      playerIndex: 0,
+      capabilities: [],
+      role: () => 'player',
+    });
+    expect(frame.initialDocumentLoaded()).toBe(false);
+    frame.iframe.dispatchEvent(new Event('load'));
+    expect(frame.initialDocumentLoaded()).toBe(true);
+    const originalSource = frame.iframe.src;
+    frame.iframe.src = 'https://games.test/another-document';
+    expect(frame.initialDocumentLoaded()).toBe(false);
+    frame.iframe.src = originalSource;
+    frame.iframe.dispatchEvent(new Event('load'));
+    expect(frame.initialDocumentLoaded()).toBe(false);
+    frame.dispose();
+    expect(frame.initialDocumentLoaded()).toBe(false);
+  });
+
   it('records the SDK applied tick instead of host elapsed time', async () => {
     let now = 1_000_000;
     const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => now);
