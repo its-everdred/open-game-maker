@@ -228,7 +228,7 @@ function main(argv) {
   }
 
   if (argv.includes('--update')) {
-    writeFileSync(baselinePath, `${JSON.stringify(lowered(baseline, current), null, 1)}\n`);
+    writeFileSync(baselinePath, `${JSON.stringify(lowered(baseline, current), null, 2)}\n`);
     const over = growth(baseline, current);
     console.log(`ui-lint: wrote ${BASELINE}${over.length ? `; ${over.length} entries are over it (fix them)` : ''}`);
     return over.length ? 1 : 0;

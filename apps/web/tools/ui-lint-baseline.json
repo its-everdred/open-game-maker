@@ -75,82 +75,39 @@
     "box-shadow": 3
   },
   "apps/web/src/features/editor/DevPanelControls.tsx": {
-    "own-button": 2
-  },
-  "apps/web/src/features/editor/DevPanelHost.tsx": {
-    "own-button": 4
-  },
-  "apps/web/src/features/editor/EditorChrome.tsx": {
     "own-button": 1
   },
   "apps/web/src/features/editor/GizmoOverlay.tsx": {
     "own-button": 3
   },
   "apps/web/src/features/editor/Inspector.tsx": {
-    "own-button": 8,
-    "own-input": 3,
-    "own-select": 1
+    "own-input": 1
   },
   "apps/web/src/features/editor/Palette.tsx": {
-    "own-button": 2,
-    "own-tabs": 2
-  },
-  "apps/web/src/features/editor/Rail.tsx": {
     "own-button": 1
-  },
-  "apps/web/src/features/editor/ReapplyCard.tsx": {
-    "own-button": 5
   },
   "apps/web/src/features/editor/ReplayViewer.tsx": {
-    "own-button": 2,
-    "own-input": 2
-  },
-  "apps/web/src/features/editor/SplitCompare.tsx": {
-    "own-button": 1
-  },
-  "apps/web/src/features/editor/Tools.tsx": {
-    "own-button": 3,
-    "own-input": 2
+    "own-input": 1
   },
   "apps/web/src/features/editor/dev-panel.css": {
-    "backdrop-filter": 2,
-    "box-shadow": 3
+    "box-shadow": 2
   },
   "apps/web/src/features/editor/editor.css": {
     "backdrop-filter": 2,
     "box-shadow": 2
   },
-  "apps/web/src/features/editor/hd2d/Hd2dPanel.tsx": {
-    "own-button": 5,
-    "own-input": 1,
-    "own-tabs": 2,
-    "own-toggle": 1
-  },
-  "apps/web/src/features/editor/hd2d/hd2d-panel.css": {
-    "backdrop-filter": 2,
-    "box-shadow": 1
-  },
   "apps/web/src/features/editor/library/AssetLibrary.tsx": {
-    "own-button": 7,
-    "own-input": 1
-  },
-  "apps/web/src/features/editor/library/asset-library.css": {
-    "backdrop-filter": 2,
-    "box-shadow": 1
-  },
-  "apps/web/src/features/editor/map/MapEditor.tsx": {
-    "own-button": 10,
-    "own-tabs": 2
-  },
-  "apps/web/src/features/editor/replay-viewer.css": {
-    "box-shadow": 1
-  },
-  "apps/web/src/features/editor/scenes/SceneStrip.tsx": {
     "own-button": 3
   },
+  "apps/web/src/features/editor/map/MapEditor.tsx": {
+    "own-button": 2,
+    "own-tabs": 2
+  },
+  "apps/web/src/features/editor/scenes/SceneStrip.tsx": {
+    "own-button": 1
+  },
   "apps/web/src/features/editor/scenes/scene-strip.css": {
-    "backdrop-filter": 2,
-    "box-shadow": 2
+    "box-shadow": 1
   },
   "apps/web/src/features/energy/EnergyButton.tsx": {
     "own-progress-bar": 1
@@ -176,24 +133,8 @@
   "apps/web/src/features/game-menu/game-menu.css": {
     "box-shadow": 1
   },
-  "apps/web/src/features/room/InviteButton.tsx": {
-    "own-button": 1
-  },
   "apps/web/src/features/room/MembersPopover.tsx": {
-    "own-button": 2,
     "own-modal-sheet": 1
-  },
-  "apps/web/src/features/room/PhaseScreens.tsx": {
-    "own-button": 1
-  },
-  "apps/web/src/features/room/RoomBadge.tsx": {
-    "own-button": 1
-  },
-  "apps/web/src/features/room/RoomEntry.tsx": {
-    "own-button": 1
-  },
-  "apps/web/src/features/room/WatcherOverlay.tsx": {
-    "own-button": 2
   },
   "apps/web/src/features/worker-builds/BuildTracker.tsx": {
     "own-modal-sheet": 1,
@@ -217,9 +158,6 @@
   "apps/web/src/features/worker-builds/build-tracker.css": {
     "backdrop-filter": 1,
     "box-shadow": 1
-  },
-  "apps/web/src/routes/activity/ActivityScreen.tsx": {
-    "own-button": 3
   },
   "apps/web/src/routes/admin/ConfirmDialog.tsx": {
     "own-modal-sheet": 1
@@ -251,127 +189,43 @@
   "apps/web/src/routes/catalogue-detail/FlagForGame.tsx": {
     "own-input": 1
   },
-  "apps/web/src/routes/catalogue/AudioPacks.tsx": {
-    "own-button": 3
-  },
-  "apps/web/src/routes/catalogue/CatalogueScreen.tsx": {
-    "own-button": 8
-  },
-  "apps/web/src/routes/catalogue/catalogue-screen.css": {
-    "box-shadow": 2
-  },
-  "apps/web/src/routes/game/EditWorkspace.tsx": {
-    "own-button": 2
-  },
   "apps/web/src/routes/game/GameScreen.tsx": {
-    "own-button": 3,
     "raw-colour": 1
-  },
-  "apps/web/src/routes/game/LoadingLayer.tsx": {
-    "own-progress-bar": 1
   },
   "apps/web/src/routes/game/PlatformHud.tsx": {
     "own-button": 3
   },
-  "apps/web/src/routes/game/PlayEditBar.tsx": {
-    "own-button": 4
-  },
-  "apps/web/src/routes/game/UpdateIndicator.tsx": {
-    "own-button": 1
-  },
-  "apps/web/src/routes/game/allowlist/AllowlistScreen.tsx": {
-    "own-button": 6,
-    "own-select": 2
-  },
-  "apps/web/src/routes/game/allowlist/allowlist.css": {
-    "backdrop-filter": 2,
-    "box-shadow": 2
-  },
-  "apps/web/src/routes/game/asset-scope/AssetScopeScreen.tsx": {
-    "own-button": 3
-  },
   "apps/web/src/routes/game/edit-workspace.css": {
-    "box-shadow": 2
+    "box-shadow": 1
   },
   "apps/web/src/routes/game/game-prototype.css": {
-    "box-shadow": 9
+    "box-shadow": 8
   },
   "apps/web/src/routes/game/game.css": {
     "backdrop-filter": 2,
-    "box-shadow": 9
-  },
-  "apps/web/src/routes/game/merge/ConflictCard.tsx": {
-    "own-button": 1,
-    "own-input": 1
-  },
-  "apps/web/src/routes/game/merge/MergeScreen.tsx": {
-    "own-button": 13
-  },
-  "apps/web/src/routes/game/merge/merge.css": {
-    "backdrop-filter": 1,
-    "box-shadow": 2
-  },
-  "apps/web/src/routes/game/releases/PublishDialog.tsx": {
-    "own-button": 2,
-    "own-input": 1
-  },
-  "apps/web/src/routes/game/releases/ReleasesScreen.tsx": {
-    "own-button": 5
-  },
-  "apps/web/src/routes/game/releases/RollbackDialog.tsx": {
-    "own-button": 2
-  },
-  "apps/web/src/routes/game/releases/releases.css": {
-    "box-shadow": 2
-  },
-  "apps/web/src/routes/game/versions/NewVersionDialog.tsx": {
-    "own-button": 2,
-    "own-input": 1
-  },
-  "apps/web/src/routes/game/versions/PublishSection.tsx": {
-    "own-button": 2
-  },
-  "apps/web/src/routes/game/versions/VersionControls.tsx": {
-    "own-button": 2
-  },
-  "apps/web/src/routes/game/versions/VersionRow.tsx": {
-    "own-button": 6
-  },
-  "apps/web/src/routes/game/versions/VersioningDialog.tsx": {
-    "own-modal-sheet": 1
-  },
-  "apps/web/src/routes/game/versions/VersionsScreen.tsx": {
-    "own-button": 5
+    "box-shadow": 4
   },
   "apps/web/src/routes/game/versions/versioning.css": {
-    "backdrop-filter": 1,
-    "box-shadow": 5
-  },
-  "apps/web/src/routes/games/GameDetail.tsx": {
-    "own-button": 4,
-    "own-chip-tag": 1
+    "backdrop-filter": 1
   },
   "apps/web/src/routes/games/GamesScreen.tsx": {
-    "own-button": 2,
     "own-progress-bar": 1
   },
   "apps/web/src/routes/games/Tile.tsx": {
-    "own-button": 2,
-    "own-chip-tag": 2
+    "own-button": 2
   },
   "apps/web/src/routes/games/game-access.css": {
     "backdrop-filter": 1,
     "box-shadow": 3
   },
   "apps/web/src/routes/games/games-list.css": {
-    "backdrop-filter": 2,
-    "box-shadow": 5
+    "box-shadow": 3
   },
   "apps/web/src/routes/games/games-responsive.css": {
     "box-shadow": 2
   },
   "apps/web/src/routes/games/games.css": {
-    "box-shadow": 3
+    "box-shadow": 2
   },
   "apps/web/src/routes/glass-kit.module.css": {
     "backdrop-filter": 2,
@@ -393,23 +247,11 @@
   "apps/web/src/routes/new/sound-step.css": {
     "box-shadow": 2
   },
-  "apps/web/src/routes/review-play-test/screen.tsx": {
-    "own-button": 1
-  },
   "apps/web/src/routes/review/review-screen.css": {
     "backdrop-filter": 1
   },
   "apps/web/src/routes/settings/settings.css": {
     "box-shadow": 1
-  },
-  "apps/web/src/routes/showcase/ShowcasePlay.tsx": {
-    "own-button": 1
-  },
-  "apps/web/src/routes/showcase/showcase-play.css": {
-    "box-shadow": 1
-  },
-  "apps/web/src/routes/slice/SliceScreen.tsx": {
-    "own-button": 1
   },
   "apps/web/src/routes/title/title.css": {
     "backdrop-filter": 2,
