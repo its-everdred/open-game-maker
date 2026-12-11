@@ -25,11 +25,25 @@ export function catalogAssetRoutes(
 ): Hono<ApiBindings> {
   const withWaveform = async (asset: CatalogIndex['assets'][number], catalog: CatalogIndex) => {
     if (!waveforms || !audioRole(asset)) return asset;
-    const peaks = await waveforms.peek(asset, catalog);
+    const cached = await waveforms.describe(asset, catalog);
     return {
       ...asset,
-      waveform: { url: `/api/catalog/assets/${encodeURIComponent(asset.id)}/waveform`, ...(peaks ? { peaks } : {}) },
+      waveform: {
+        url: `/api/catalog/assets/${encodeURIComponent(asset.id)}/waveform${cached ? `?v=${cached.revision}` : ''}`,
+        ...(cached?.peaks ? { peaks: cached.peaks } : {}),
+      },
     };
+  };
+  // Most pages request many waveforms at once; index only audio entries once per catalogue generation.
+  const audioIndexes = new WeakMap<CatalogIndex, Map<string, CatalogIndex['assets'][number]>>();
+  const audioAsset = (catalog: CatalogIndex, id: string) => {
+    let assets = audioIndexes.get(catalog);
+    if (!assets) {
+      assets = new Map();
+      for (const asset of catalog.assets) if (audioRole(asset)) assets.set(asset.id, asset);
+      audioIndexes.set(catalog, assets);
+    }
+    return assets.get(id);
   };
   return new Hono<ApiBindings>()
     .get('/identity', async (c) => {
@@ -109,10 +123,12 @@ export function catalogAssetRoutes(
       requirePrincipal(c, ['user']);
       const source = await index();
       if (!source) return c.json({ error: 'catalog_unavailable' }, 503);
-      const asset = source.assets.find((item) => item.id === c.req.param('id'));
-      if (!asset || !waveforms || !audioRole(asset)) return c.json({ error: 'not_found' }, 404);
+      const asset = audioAsset(source, c.req.param('id'));
+      if (!asset || !waveforms) return c.json({ error: 'not_found' }, 404);
       const result = await Promise.race([
-        waveforms.get(asset, source).then((peaks) => ({ peaks })),
+        waveforms
+          .get(asset, source)
+          .then((peaks) => (peaks ? { peaks } : { pending: true as const, retryAfterMs: 60_000 })),
         new Promise<{ pending: true }>((resolve) => setTimeout(() => resolve({ pending: true }), 1000)),
       ]);
       return c.json(result, 'pending' in result ? 202 : 200);

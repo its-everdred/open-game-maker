@@ -104,7 +104,7 @@ export function audioSource(asset: Asset): string | undefined {
 export function catalogueWaveform(
   path: string,
   signal?: AbortSignal,
-): Promise<{ peaks?: number[]; pending?: boolean }> {
+): Promise<{ peaks?: number[]; pending?: boolean; retryAfterMs?: number }> {
   if (!catalogueMediaUrl(path)) return Promise.reject(new Error('Invalid catalogue waveform URL'));
   return catalogRequest(path.slice('/api/catalog'.length), signal);
 }

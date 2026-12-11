@@ -86,8 +86,9 @@ export function audioRole(asset: CatalogAsset): 'source' | 'loop' | 'clip' | und
 }
 
 /** Persistent by file identity and revision; concurrent requests share bounded decoding work. */
-export function waveformCache(root: string, generate = generateWaveform) {
-  const pending = new Map<string, Promise<number[]>>();
+export function waveformCache(root: string, generate = generateWaveform, maxQueued = 256) {
+  const pending = new Map<string, Promise<number[] | undefined>>();
+  const retryAfter = new Map<string, number>();
   const memory = new Map<string, number[]>();
   let running = 0;
   const queue: (() => void)[] = [];
@@ -127,20 +128,33 @@ export function waveformCache(root: string, generate = generateWaveform) {
     }
   };
   return {
-    async peek(asset: CatalogAsset, catalog: CatalogIndex): Promise<number[] | undefined> {
+    async describe(
+      asset: CatalogAsset,
+      catalog: CatalogIndex,
+    ): Promise<{ revision: string; peaks?: number[] } | undefined> {
       const file = await lookup(asset, catalog);
-      return file ? read(file.key, file.cachePath) : undefined;
+      if (!file) return undefined;
+      const peaks = await read(file.key, file.cachePath);
+      return { revision: file.key, ...(peaks ? { peaks } : {}) };
     },
-    async get(asset: CatalogAsset, catalog: CatalogIndex): Promise<number[]> {
+    async get(asset: CatalogAsset, catalog: CatalogIndex): Promise<number[] | undefined> {
       const file = await lookup(asset, catalog);
       if (!file) return [];
       const cached = await read(file.key, file.cachePath);
       if (cached) return cached;
       const existing = pending.get(file.key);
       if (existing) return existing;
-      if (queue.length >= 256) return [];
+      if ((running >= 2 && queue.length >= maxQueued) || (retryAfter.get(file.key) ?? 0) > Date.now()) return undefined;
       const task = runLimited(async () => {
-        const peaks = await generate(file.path).catch(() => []);
+        let peaks: number[];
+        try {
+          peaks = await generate(file.path);
+        } catch {
+          // A missing decoder, timeout or transient I/O failure should recover without changing the audio file.
+          retryAfter.set(file.key, Date.now() + 60_000);
+          return undefined;
+        }
+        retryAfter.delete(file.key);
         const safe = validPeaks(peaks) ? peaks : [];
         memory.set(file.key, safe);
         // The API may have a read-only library; in-memory caching still keeps requests usable.

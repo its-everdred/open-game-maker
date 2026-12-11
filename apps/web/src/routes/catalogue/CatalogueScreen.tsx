@@ -480,6 +480,15 @@ function AssetResults({
       ),
     [result.data, inPack],
   );
+  useEffect(() => {
+    if (
+      result.isSuccess &&
+      !result.isFetching &&
+      audioPlayer.current &&
+      !assets.some((asset) => asset.id === audioPlayer.current)
+    )
+      audioPlayer.stop();
+  }, [assets, result.isSuccess, result.isFetching, audioPlayer]);
   const groups: Asset[][] = [];
   for (const asset of assets) {
     const last = groups[groups.length - 1];
@@ -561,6 +570,12 @@ function useAudioTilePlayer() {
     playing,
     current: current.current,
     progress,
+    stop() {
+      audio.current?.pause();
+      current.current = null;
+      setPlaying(null);
+      setProgress(0);
+    },
     toggle(id: string, url: string) {
       audio.current ??= new Audio();
       const element = audio.current;
@@ -598,7 +613,7 @@ function AssetResultTile({ asset, player, onOpen }: { asset: Asset; player: Audi
     enabled: isAudio && !!asset.waveform?.url && !asset.waveform.peaks,
     retry: false,
     staleTime: Infinity,
-    refetchInterval: (query) => (query.state.data?.pending ? 3000 : false),
+    refetchInterval: (query) => (query.state.data?.pending ? (query.state.data.retryAfterMs ?? 3000) : false),
   });
   const common = {
     title: asset.title,

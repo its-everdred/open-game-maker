@@ -73,9 +73,11 @@ it('shares decoding, persists it across cache instances, and invalidates changed
     const [first, second] = await Promise.all([cache.get(asset, catalog), cache.get(asset, catalog)]);
     expect(first).toEqual(second);
     expect(generate).toHaveBeenCalledTimes(1);
-    expect(await waveformCache(root, generate).peek(asset, catalog)).toEqual(first);
+    expect((await waveformCache(root, generate).describe(asset, catalog))?.peaks).toEqual(first);
+    const before = await cache.describe(asset, catalog);
     await writeFile(path, 'replacement');
-    expect(await cache.peek(asset, catalog)).toBeUndefined();
+    expect((await cache.describe(asset, catalog))?.peaks).toBeUndefined();
+    expect((await cache.describe(asset, catalog))?.revision).not.toBe(before?.revision);
     await cache.get(asset, catalog);
     expect(generate).toHaveBeenCalledTimes(2);
   } finally {
@@ -83,20 +85,27 @@ it('shares decoding, persists it across cache instances, and invalidates changed
   }
 });
 
-it('caches a flat fallback for failed files and refuses inaccessible source media', async () => {
+it('retries transient decoder failures and refuses inaccessible source media', async () => {
   const { root, asset, catalog } = await library();
+  const now = vi.spyOn(Date, 'now').mockReturnValue(0);
   try {
-    const generate = vi.fn(async () => {
-      throw new Error('unreadable');
-    });
+    const generate = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('unreadable'))
+      .mockResolvedValue(Array(WAVEFORM_BUCKETS).fill(0.7));
     const cache = waveformCache(root, generate);
-    expect(await cache.get(asset, catalog)).toEqual([]);
-    expect(await cache.get(asset, catalog)).toEqual([]);
+    expect(await cache.get(asset, catalog)).toBeUndefined();
+    expect(await cache.get(asset, catalog)).toBeUndefined();
+    expect((await waveformCache(root, generate).describe(asset, catalog))?.peaks).toBeUndefined();
     expect(generate).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(60_001);
+    expect(await cache.get(asset, catalog)).toEqual(Array(WAVEFORM_BUCKETS).fill(0.7));
+    expect(generate).toHaveBeenCalledTimes(2);
     catalog.recovered.get(asset.id)!.rights.uses = [];
     expect(await cache.get(asset, catalog)).toEqual([]);
-    expect(await cache.peek(asset, catalog)).toBeUndefined();
+    expect((await cache.describe(asset, catalog))?.peaks).toBeUndefined();
   } finally {
+    now.mockRestore();
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -124,7 +133,8 @@ it('requires a user and serves cached peaks on the catalogue item', async () => 
     const item = `/api/catalog/assets/${encodeURIComponent(asset.id)}`;
     expect((await app.request(`${item}/waveform`)).status).toBe(401);
     const request = { headers: asUser('wave') };
-    expect(await (await app.request(item, request)).json()).toMatchObject({ waveform: { url: `${item}/waveform` } });
+    const initial = (await (await app.request(item, request)).json()) as { waveform: { url: string } };
+    expect(initial.waveform.url).toMatch(new RegExp(`^${item}/waveform\\?v=[a-f0-9]{64}$`));
     expect(await (await app.request(`${item}/waveform`, request)).json()).toEqual({
       peaks: Array(WAVEFORM_BUCKETS).fill(0.5),
     });
@@ -183,6 +193,37 @@ it('returns promptly while a slow waveform is generated and serves the completed
     finish(Array(WAVEFORM_BUCKETS).fill(0.6));
     const complete = await app.request(url, { headers: asUser('wave') });
     expect(await complete.json()).toEqual({ peaks: Array(WAVEFORM_BUCKETS).fill(0.6) });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('keeps an overloaded decoder retryable rather than caching a flat waveform', async () => {
+  const { root, asset, catalog } = await library();
+  try {
+    const releases: ((peaks: number[]) => void)[] = [];
+    const cache = waveformCache(root, () => new Promise((resolve) => releases.push(resolve)), 0);
+    const assets: CatalogAsset[] = [];
+    for (let index = 0; index < 3; index++) {
+      const id = `sound-${index}`;
+      const path = `packs/sample/1/extracted/${id}.wav`;
+      await copyFile(fixture, join(root, path));
+      const item = { ...asset, id };
+      catalog.recovered.set(id, { ...catalog.recovered.get(asset.id)!, sourcePath: path });
+      assets.push(item);
+    }
+    const first = cache.get(assets[0]!, catalog);
+    const second = cache.get(assets[1]!, catalog);
+    await vi.waitFor(() => expect(releases).toHaveLength(2));
+    expect(await cache.get(assets[2]!, catalog)).toBeUndefined();
+    releases[0]!(Array(WAVEFORM_BUCKETS).fill(0.2));
+    await first;
+    const third = cache.get(assets[2]!, catalog);
+    await vi.waitFor(() => expect(releases).toHaveLength(3));
+    releases[1]!(Array(WAVEFORM_BUCKETS).fill(0.3));
+    releases[2]!(Array(WAVEFORM_BUCKETS).fill(0.4));
+    await second;
+    expect(await third).toEqual(Array(WAVEFORM_BUCKETS).fill(0.4));
   } finally {
     await rm(root, { recursive: true, force: true });
   }

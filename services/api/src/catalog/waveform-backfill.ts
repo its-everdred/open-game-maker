@@ -12,6 +12,6 @@ for (const asset of catalog.assets) {
   if (!audioRole(asset)) continue;
   const peaks = await waveforms.get(asset, catalog);
   processed++;
-  if (!peaks.length) flat++;
+  if (!peaks?.length) flat++;
 }
 console.log(`Waveforms processed: ${processed}; flat fallbacks: ${flat}`);

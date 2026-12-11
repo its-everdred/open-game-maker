@@ -486,3 +486,43 @@ it('loads server peaks for audio tiles and shows playback progress without decod
   fireEvent.click(screen.getByRole('button', { name: 'Rain, Pack' }));
   expect(await screen.findByTestId('where')).toHaveTextContent('/all/catalogue/asset/sound');
 });
+
+it('stops an audio preview when filtering removes its tile', async () => {
+  const instances: FakeAudio[] = [];
+  class FakeAudio {
+    src = '';
+    paused = true;
+    duration = 1;
+    currentTime = 0;
+    constructor() {
+      instances.push(this);
+    }
+    play() {
+      this.paused = false;
+      return Promise.resolve();
+    }
+    pause() {
+      this.paused = true;
+    }
+  }
+  vi.stubGlobal('Audio', FakeAudio);
+  const sound = { ...asset('sound', 'Rain', 'sfx'), previews: { source: '/api/catalog/media/rain.wav' } };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string) => {
+      const url = new URL(input, 'http://localhost');
+      if (url.pathname.endsWith('/packs')) return json({ packs: [{ id: 'pack', title: 'Pack' }] });
+      return json({
+        assets: url.searchParams.has('q') ? [] : [sound],
+        facets: { pack: { pack: 1 } },
+        nextCursor: null,
+      });
+    }),
+  );
+  renderAt(leaf);
+  fireEvent.click(await screen.findByRole('button', { name: 'Play Rain' }));
+  expect(instances[0]!.paused).toBe(false);
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search the catalogue' }), { target: { value: 'other' } });
+  await waitFor(() => expect(instances[0]!.paused).toBe(true));
+  expect(screen.queryByRole('button', { name: 'Pause Rain' })).toBeNull();
+});
