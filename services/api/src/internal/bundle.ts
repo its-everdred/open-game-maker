@@ -12,7 +12,7 @@ import type { ApiBindings, AppDeps } from '../app/types.js';
 import { getAttachment, jobAttachments, readBlob, workspacePath } from '../build-chat/attachments.js';
 import { readEnergySnapshot } from '../energy/source.js';
 import { readPreference } from '../energy/store.js';
-import { playerView } from '../energy/view.js';
+import { jobEnergyView } from '../energy/view.js';
 import { paidApisDuringGameplay } from '../gameplay/policy.js';
 import { scopeSessions } from '../scope/store.js';
 import { LEAKY } from './leaky.js';
@@ -212,7 +212,7 @@ export function bundleRoutes(opts: {
           .from(schema.jobs)
           .where(eq(schema.jobs.id, job.jobId))
           .get()?.creatorId;
-        const energy = playerView(
+        const energy = jobEnergyView(
           await readEnergySnapshot(
             {
               db: deps.db,

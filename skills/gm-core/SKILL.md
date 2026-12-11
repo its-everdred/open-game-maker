@@ -40,7 +40,7 @@ Before building any core or game ticket, run `gm work search <ticket topic>` fro
 A playable build that changes what the creator can do or see is delivered only with its prototype review (`gm-design-review`). Build the choice. After every `gm run`, send exactly one still or clip with `gm chat post`, unasked. Done means the change works in the running product, meets the request and approved design, passes regression checks, and has evidence attached. Run `gm check`, `gm test`, and `gm run` and answer the PR checklist from the evidence sheet; look first. A failed verification returns the ticket to implementation.
 
 ## Energy
-Run `gm energy --json` at the start. Use its `level`, `preference`, `binding` resource and reset, and service badges. If the command fails or has no reading, use the Unknown rule. Apply this table to the work and ticket hints:
+Run `gm energy --json` at the start. Use its `level`, `preference`, `binding` resource and reset, and service badges. Treat a missing binding or badge as unknown, not proof of a cap. If the command fails or has no reading, use the Unknown rule. Apply this table to the work and ticket hints:
 
 | Ring | Save | Balanced | Best |
 |---|---|---|---|

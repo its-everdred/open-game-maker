@@ -180,13 +180,17 @@ describe('GET /internal/jobs/by-ticket/:identifier/bundle', () => {
       ],
     };
     const { energy } = JobBundle.parse(await (await get('/internal/jobs/by-ticket/12/bundle', SECRET_A)).json());
-    expect(energy).toMatchObject({
-      level: 'limited',
-      binding: { id: 'codex/primary', resetsAt: '2026-11-25T16:28:48.000Z' },
-      services: [
-        { service: 'voice', level: 'unknown' },
-        { service: 'images', level: 'unknown' },
-      ],
+    expect(energy).not.toHaveProperty('binding');
+    expect(energy?.services.every((service) => !('level' in service))).toBe(true);
+    expect(energy).toMatchObject({ level: 'limited' });
+    expect(energy?.sources).toContainEqual({
+      id: 'ogm:energy-binding:codex/primary',
+      label: 'Energy binding',
+      usedPercent: null,
+      resetsAt: '2026-11-25T16:28:48.000Z',
+      basis: 'unknown',
+      observedAt: null,
+      stale: false,
     });
   });
 

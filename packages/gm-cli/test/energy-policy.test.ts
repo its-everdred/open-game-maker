@@ -59,7 +59,7 @@ function fixture(level: string, preference: string): string {
         branch: 'main',
         lockfilePath: 'assets.lock.json',
       },
-      energy: { level, preference, windows: [], services: [], sources: [], binding: null },
+      energy: { level, preference, windows: [], services: [], sources: [] },
     }),
   );
   return cwd;
@@ -85,6 +85,9 @@ describe('Energy conservation guidance', () => {
       expect(document).toMatch(/scope cuts?[^\n]*gm decide/i);
       expect(document).toMatch(/never (?:silently cut scope|cut scope silently)/i);
       expect(document).toMatch(/never lower (?:a )?quality gate/i);
+      expect(document.replace(/\s+/g, ' ')).toMatch(
+        /use `gm decide` and wait for explicit approval before the paid call/i,
+      );
     }
   });
 });

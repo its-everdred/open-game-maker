@@ -26,6 +26,9 @@ export const EnergyServes = z.enum(['coding', 'images', 'voice', 'deploy']);
 // How a reading is known: reported by the provider, estimated from listed prices, or unknown (missing or stale).
 export const EnergyBasis = z.enum(['reported', 'estimate', 'unknown']);
 
+// A reserved source id carries the job's binding without adding fields to the strict v1 bundle.
+export const ENERGY_BINDING_SOURCE_PREFIX = 'ogm:energy-binding:';
+
 // null = no limit set, or usage unknown: shown as unknown, never as full or empty.
 const Percent = z.number().min(0).max(100).nullable();
 
@@ -54,12 +57,6 @@ export const EnergyView = z
   .object({
     level: EnergyLevel,
     preference: EnergyPreference,
-    // Optional for older job bundles. Null means the ring's binding resource is not known.
-    binding: z
-      .object({ id: z.string().min(1), resetsAt: IsoTime.nullable() })
-      .strict()
-      .nullable()
-      .optional(),
     weeklyJobs: z
       .object({
         newGames: z.object({
@@ -74,9 +71,7 @@ export const EnergyView = z
       })
       .optional(),
     windows: z.array(z.object({ window: EnergyWindowName, usedPercent: Percent, resetsAt: IsoTime }).strict()),
-    services: z.array(
-      z.object({ service: EnergyServiceName, usedPercent: Percent, level: EnergyLevel.optional() }).strict(),
-    ),
+    services: z.array(z.object({ service: EnergyServiceName, usedPercent: Percent }).strict()),
     // Bundles written before #1217 carry no sources.
     sources: z.array(EnergySource).default([]),
   })

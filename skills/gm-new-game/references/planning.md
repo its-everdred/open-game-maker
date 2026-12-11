@@ -25,7 +25,7 @@ references (games they mentioned in the private context) in public issues: descr
 ## Energy when cutting tickets
 
 Read `gm energy --json` before cutting tickets and apply the same rule as `gm-core`; use `binding` and service badges
-to explain the reason and reset. If the command fails or has no reading, use the Unknown rule. Set effort and model
+to explain the reason and reset. Treat a missing binding or badge as unknown, not proof of a cap. If the command fails or has no reading, use the Unknown rule. Set effort and model
 hints accordingly without choosing a provider or account.
 
 | Ring | Save | Balanced | Best |

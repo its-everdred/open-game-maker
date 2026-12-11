@@ -9,7 +9,6 @@ import { gm, tempDir } from './helpers.js';
 const energy = {
   level: 'limited',
   preference: 'save',
-  binding: { id: 'instance/day', resetsAt: '2026-11-09T08:00:00.000Z' },
   windows: [
     { window: 'day', usedPercent: 80, resetsAt: '2026-11-09T08:00:00.000Z' },
     { window: 'week', usedPercent: null, resetsAt: '2026-11-09T08:00:00.000Z' },
@@ -39,6 +38,15 @@ const energy = {
       stale: true,
     },
     { id: 'fal', label: 'fal', usedPercent: 20, resetsAt: null, basis: 'estimate', observedAt: null, stale: false },
+    {
+      id: 'ogm:energy-binding:instance/day',
+      label: 'Energy binding',
+      usedPercent: null,
+      resetsAt: '2026-11-09T08:00:00.000Z',
+      basis: 'unknown',
+      observedAt: null,
+      stale: false,
+    },
   ],
 };
 
@@ -80,6 +88,8 @@ describe('gm energy', () => {
     expect(json).toMatchObject({ code: 0, err: [] });
     expect(JSON.parse(json.out[0]!)).toEqual({
       ...energy,
+      binding: { id: 'instance/day', resetsAt: '2026-11-09T08:00:00.000Z' },
+      sources: energy.sources.slice(0, -1),
       services: [
         { service: 'voice', usedPercent: null, level: 'unknown' },
         { service: 'images', usedPercent: null, level: 'unknown' },
@@ -101,12 +111,33 @@ describe('gm energy', () => {
   });
 
   it('reads a bundle written before provider readings existed as having none', async () => {
-    const { sources: _sources, binding: _binding, ...older } = energy;
+    const { sources: _sources, ...older } = energy;
     const result = await gm(['energy', '--json'], { cwd: workspace(bundle({ energy: older })) });
     expect(result.code).toBe(0);
     expect(JSON.parse(result.out[0]!).sources).toEqual([]);
     expect(JSON.parse(result.out[0]!).binding).toBeNull();
     expect(JSON.parse(result.out[0]!).services[0].level).toBe('unknown');
+  });
+
+  it('reads a binding encoded in the legacy-compatible source list', async () => {
+    const legacy = { ...energy, sources: energy.sources.slice(0, -1) };
+    const marker = {
+      id: 'ogm:energy-binding:codex/primary',
+      label: 'Energy binding',
+      usedPercent: null,
+      resetsAt: '2026-11-25T16:28:48.000Z',
+      basis: 'unknown',
+      observedAt: null,
+      stale: false,
+    };
+    const result = await gm(['energy', '--json'], {
+      cwd: workspace(bundle({ energy: { ...legacy, sources: [...legacy.sources, marker] } })),
+    });
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out[0]!)).toMatchObject({
+      binding: { id: 'codex/primary', resetsAt: marker.resetsAt },
+      sources: legacy.sources,
+    });
   });
 
   it.each([

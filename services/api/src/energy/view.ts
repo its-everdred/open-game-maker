@@ -1,5 +1,5 @@
 import {
-  energyLevelFromUsedPercent,
+  ENERGY_BINDING_SOURCE_PREFIX,
   type EnergyAdminView,
   type EnergyLevel,
   type EnergyPreference,
@@ -8,6 +8,7 @@ import {
 } from '@ogm/contracts';
 
 import { bindingConstraint, readingResourceId, subscriptionEstimates } from './resources.js';
+import type { ProviderReading } from './providers.js';
 import type { EnergySnapshot } from './source.js';
 
 const WINDOWS: readonly EnergyWindowName[] = ['day', 'week', 'month'];
@@ -15,13 +16,23 @@ const SERVICES = ['voice', 'images'] as const;
 // Below this share left in the tightest known limit, Energy is Limited.
 const LIMITED_BELOW = 0.25;
 
-function usedPercent(used: number | null, limit: number | null): number | null {
+function exactUsedPercent(used: number | null, limit: number | null): number | null {
   if (used === null || limit === null) return null;
   if (limit === 0) return 100;
-  return Math.min(100, Math.round((used / limit) * 100));
+  return Math.min(100, (used / limit) * 100);
 }
 
-type RingBinding = NonNullable<EnergyView['binding']>;
+function readingPercent(reading: ProviderReading): number | null {
+  if (reading.provider === 'fal') {
+    return exactUsedPercent(reading.spentMicroUsd, reading.capMicroUsd) ?? reading.usedPercent;
+  }
+  if (reading.provider === 'elevenlabs' && reading.amount) {
+    return exactUsedPercent(reading.amount.used, reading.amount.limit);
+  }
+  return reading.usedPercent;
+}
+
+type RingBinding = { id: string; resetsAt: string | null };
 type RingCandidate = { left: number; binding: RingBinding | null };
 
 function ringFromCandidates(candidates: RingCandidate[]): { level: EnergyLevel; binding: RingBinding | null } {
@@ -34,27 +45,27 @@ function ringFromCandidates(candidates: RingCandidate[]): { level: EnergyLevel; 
 // aiur names the source, not necessarily an account. Only quote an account when it can be identified unambiguously.
 function capacityBinding(snapshot: EnergySnapshot): RingBinding | null {
   const capacity = snapshot.capacity;
-  if (!capacity?.energy.binding_source) return null;
-  const source = capacity.sources.find(({ backend }) => backend === capacity.energy.binding_source);
+  if (!capacity) return null;
+  const source = capacity.energy.binding_source
+    ? capacity.sources.find(({ backend }) => backend === capacity.energy.binding_source)
+    : capacity.energy.state === 'exhausted' && capacity.sources.length === 1
+      ? capacity.sources[0]
+      : undefined;
   if (!source) return null;
   const target = capacity.energy.level === null ? null : capacity.energy.level * 100;
   const matching = source.accounts.filter((account) => {
-    const remaining = account.projected_percent ?? account.remaining_percent;
+    const remaining = account.projected_percent;
+    const headroom = remaining === null ? null : Math.max(0, remaining - (account.reserve_percent ?? 0));
     return (
-      !account.reserved &&
       (account.freshness === 'fresh' || account.freshness === 'partial') &&
-      remaining !== null &&
-      (target === null
-        ? capacity.energy.state === 'exhausted' && remaining === 0
-        : Math.abs(remaining - target) < 0.001)
+      headroom !== null &&
+      (!capacity.energy.binding_source && capacity.energy.state === 'exhausted'
+        ? source.accounts.length === 1
+        : target !== null && Math.abs(headroom - target) < 0.001)
     );
   });
   if (matching.length === 1) {
     const resource = snapshot.resources.find(({ id }) => id === `${source.backend}/${matching[0]!.account}`);
-    return resource?.freshness === 'fresh' ? { id: resource.id, resetsAt: resource.resetsAt } : null;
-  }
-  if (matching.length === 0 && source.accounts.length === 0 && source.balance) {
-    const resource = snapshot.resources.find(({ id }) => id === `${source.backend}/balance`);
     return resource?.freshness === 'fresh' ? { id: resource.id, resetsAt: resource.resetsAt } : null;
   }
   return null;
@@ -85,16 +96,17 @@ function ring(snapshot: EnergySnapshot): { level: EnergyLevel; binding: RingBind
   }
   const candidates = snapshot.readings
     .filter(({ id, stale, basis }) => (/^(claude|codex):/.test(id) || id === 'fal') && !stale && basis !== 'unknown')
-    .flatMap((reading) =>
-      reading.usedPercent === null
+    .flatMap((reading) => {
+      const share = readingPercent(reading);
+      return share === null
         ? []
         : [
             {
-              left: 1 - reading.usedPercent / 100,
+              left: 1 - share / 100,
               binding: { id: readingResourceId(reading), resetsAt: reading.resetsAt },
             },
-          ],
-    );
+          ];
+    });
   return ringFromCandidates(candidates);
 }
 
@@ -104,17 +116,16 @@ export function energyLevel(snapshot: EnergySnapshot): EnergyLevel {
 
 export function playerView(snapshot: EnergySnapshot, preference: EnergyPreference): EnergyView {
   return {
-    ...ring(snapshot),
+    level: energyLevel(snapshot),
     preference,
-    windows: WINDOWS.map((window) => ({
-      window,
-      usedPercent: usedPercent(snapshot.usage[window], snapshot.limits[window]),
-      resetsAt: snapshot.resetsAt[window],
-    })),
+    windows: WINDOWS.map((window) => {
+      const share = exactUsedPercent(snapshot.usage[window], snapshot.limits[window]);
+      return { window, usedPercent: share === null ? null : Math.round(share), resetsAt: snapshot.resetsAt[window] };
+    }),
     // Both the service cap and provider allowance must fit; unknown or stale readings cannot supply a share.
     services: SERVICES.map((service) => {
       const known = [
-        usedPercent(snapshot.usage[service], snapshot.limits[service]),
+        exactUsedPercent(snapshot.usage[service], snapshot.limits[service]),
         ...snapshot.readings
           .filter(
             (reading) =>
@@ -122,10 +133,10 @@ export function playerView(snapshot: EnergySnapshot, preference: EnergyPreferenc
               reading.basis !== 'unknown' &&
               (reading.service === service || (service === 'images' && reading.provider === 'fal')),
           )
-          .map((reading) => reading.usedPercent),
+          .map(readingPercent),
       ].filter((value): value is number => value !== null);
       const share = known.length ? Math.max(...known) : null;
-      return { service, usedPercent: share, level: energyLevelFromUsedPercent(share) };
+      return { service, usedPercent: share };
     }),
     sources: snapshot.readings
       .filter(({ kind }) => kind !== 'cap')
@@ -139,6 +150,24 @@ export function playerView(snapshot: EnergySnapshot, preference: EnergyPreferenc
         stale,
       })),
   };
+}
+
+// Old workers parse the v1 bundle strictly. Encode the reason as a reserved source rather than changing its shape.
+export function jobEnergyView(snapshot: EnergySnapshot, preference: EnergyPreference): EnergyView {
+  const view = playerView(snapshot, preference);
+  const binding = ring(snapshot).binding;
+  if (binding) {
+    view.sources.push({
+      id: `${ENERGY_BINDING_SOURCE_PREFIX}${binding.id}`,
+      label: 'Energy binding',
+      usedPercent: null,
+      resetsAt: binding.resetsAt,
+      basis: 'unknown',
+      observedAt: null,
+      stale: false,
+    });
+  }
+  return view;
 }
 
 export function adminView(

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { energyLevelFromUsedPercent, JobBundle, type EnergyView } from '@ogm/contracts';
+import { ENERGY_BINDING_SOURCE_PREFIX, energyLevelFromUsedPercent, JobBundle, type EnergyView } from '@ogm/contracts';
 
 import { CommandError, EXIT, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
@@ -30,10 +30,18 @@ export const command: GmCommand = {
   flags: {},
   async run(ctx) {
     const energy = readEnergy(ctx.cwd);
+    const isBinding = (source: EnergyView['sources'][number]) =>
+      source.label === 'Energy binding' && source.id.startsWith(ENERGY_BINDING_SOURCE_PREFIX);
+    const markers = energy.sources.filter(isBinding);
+    const marker = markers.length === 1 ? markers[0] : undefined;
+    const id = marker?.id.slice(ENERGY_BINDING_SOURCE_PREFIX.length);
+    const binding = id && marker ? { id, resetsAt: marker.resetsAt } : null;
+    const sources = energy.sources.filter((source) => !isBinding(source));
     if (ctx.json) {
       printJson(ctx, {
         ...energy,
-        binding: energy.binding ?? null,
+        binding,
+        sources,
         services: energy.services.map((service) => ({
           ...service,
           level: energyLevelFromUsedPercent(service.usedPercent),
@@ -47,7 +55,7 @@ export const command: GmCommand = {
     }
     for (const { service, usedPercent } of energy.services) ctx.out(`${service}  ${percent(usedPercent)}`);
     // Provider readings: a stale one is unknown, with the time it was last measured.
-    for (const { label, usedPercent, resetsAt, basis, observedAt, stale } of energy.sources) {
+    for (const { label, usedPercent, resetsAt, basis, observedAt, stale } of sources) {
       const reset = resetsAt === null ? '' : `  resets ${resetsAt}`;
       const age = stale && observedAt !== null ? `  stale since ${observedAt}` : '';
       ctx.out(`${label}  ${percent(usedPercent)}${reset}  ${basis}${age}`);

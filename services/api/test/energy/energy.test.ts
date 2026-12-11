@@ -106,7 +106,6 @@ describe('energy routes', () => {
     expect(body).toEqual({
       level: 'unknown',
       preference: 'balanced',
-      binding: null,
       weeklyJobs: {
         newGames: { limit: 2, remaining: 2 },
         edits: { limit: 20, remaining: 19 },
@@ -118,8 +117,8 @@ describe('energy routes', () => {
         { window: 'month', usedPercent: null, resetsAt: RESETS_AT },
       ],
       services: [
-        { service: 'voice', usedPercent: null, level: 'unknown' },
-        { service: 'images', usedPercent: null, level: 'unknown' },
+        { service: 'voice', usedPercent: null },
+        { service: 'images', usedPercent: null },
       ],
       sources: [],
     });
