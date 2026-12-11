@@ -252,6 +252,31 @@ describe('ScopeChat offers', () => {
     expect(screen.getByRole('button', { name: 'Finish' })).toBeDisabled();
   });
 
+  it('shows the refusal options again when an admin retry is refused', async () => {
+    mocks.admit.mockResolvedValue({ kind: 'refused', ...refusal });
+    mocks.api.mockResolvedValue({
+      units: refusal.remainingUnits,
+      remainingPercent: 50,
+      unitLabel: 'credits',
+      resetsAt: refusal.resetsAt,
+      freeSlots: { new_game: 0, edit: 0 },
+      queued: [],
+    });
+    renderChat();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask an admin' }));
+    await screen.findByText(/remain/);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('The build still exceeds the available allowance.')).toHaveAttribute(
+      'role',
+      'alert',
+    );
+    expect(screen.getByRole('button', { name: 'Ask an admin' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
   // New Game creation hands its job-backed conversation to aiur's element; the admission controls stay OGM's (#478, A2).
   it('hands the job-backed scope conversation to aiur’s element when installed', () => {
     if (!customElements.get(AIUR_CONVERSATION_TAG)) {
