@@ -442,3 +442,16 @@ it('binds a floating aim stick and its tap action on a gamepad', () => {
   mappings.mockRestore();
   frame.dispose();
 });
+
+it('shows the counts the game sends with its controls, greying a button at 0 (#2395)', () => {
+  const { frame, game, layer } = phoneFrame();
+  game('ready', { protocol: 1, manifest, marks: [], firstFrameSignal: true });
+  game('load.frame', {});
+  game('host.controls', { layout: 'gameplay', badges: { use: 2, cast: 0 } });
+  const badge = (action: string) => layer.querySelector(`[data-action="${action}"] [data-badge]`)?.textContent;
+  expect([badge('use'), badge('cast'), badge('attack')]).toEqual(['2', '0', undefined]);
+  expect(layer.querySelector<HTMLElement>('[data-action="cast"]')!.getAttribute('aria-disabled')).toBe('true');
+  game('host.controls', { layout: 'gameplay' });
+  expect(badge('cast')).toBeUndefined();
+  frame.dispose();
+});

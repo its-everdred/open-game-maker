@@ -83,6 +83,28 @@ it('checks a bottom-center button and the stick its drag steers', () => {
   );
 });
 
+it('allows one heart and one flame at the mid edges, never two at one edge (#2395)', () => {
+  const button = (action: string, icon: string, position: string) => ({
+    action,
+    icon,
+    label: action,
+    behavior: 'tap',
+    position,
+  });
+  const withButtons = (buttons: object[]) =>
+    game({
+      ...inputs,
+      actions: { ...inputs.actions, use: 'button' },
+      controls: { gameplay: { ...inputs.controls.gameplay, buttons } },
+    });
+  expect(
+    checkControls(withButtons([button('attack', 'heart', 'mid-left'), button('use', 'flame', 'mid-right')])),
+  ).toEqual([]);
+  expect(
+    checkControls(withButtons([button('attack', 'heart', 'mid-left'), button('use', 'flame', 'mid-left')])).join(' '),
+  ).toMatch(/only one button can sit at mid-left/u);
+});
+
 it('flags recognizable game-owned on-screen controller markup', () => {
   expect(
     checkControls(game(inputs, '<div class="virtual-joystick"><button class="touch-button">A</button></div>')).join(

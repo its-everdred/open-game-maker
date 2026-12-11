@@ -385,10 +385,11 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     overlay.setLoading(false);
     options.onLoad?.({ t: 'load.frame', payload });
   });
-  bridge.on('host.controls', ({ layout }) => {
+  bridge.on('host.controls', ({ layout, badges }) => {
     const contextChanged = layout !== controlLayout;
     controlLayout = layout;
     overlay.setLayout(layout);
+    overlay.setBadges(badges);
     updateGamepad(contextChanged);
   });
   bridge.on('load.done', (payload) => options.onLoad?.({ t: 'load.done', payload }));

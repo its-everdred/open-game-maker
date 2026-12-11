@@ -98,9 +98,9 @@ export class SdkHostApi implements HostApi {
   };
 
   readonly controls: NonNullable<HostApi['controls']> = {
-    set: ({ layout }) => {
+    set: ({ layout, badges }) => {
       setMenuControlLayout(layout);
-      this.send('host.controls', { layout });
+      this.send('host.controls', badges ? { layout, badges: { ...badges } } : { layout });
     },
     glyph: controlGlyph,
   };

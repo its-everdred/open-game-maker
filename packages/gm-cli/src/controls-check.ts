@@ -36,8 +36,9 @@ export function checkControls(game: string): string[] {
       errors.push(`inputs.controls.${name}: stick actions must differ`);
     if (set.layout === 'two-stick' && (!set.secondStick || actions[set.secondStick] !== 'stick'))
       errors.push(`inputs.controls.${name}: secondStick must name a stick action`);
-    if (set.buttons.filter((button) => button.position === 'bottom-center').length > 1)
-      errors.push(`inputs.controls.${name}: only one button can sit at bottom-center`);
+    for (const position of ['bottom-center', 'mid-left', 'mid-right'] as const)
+      if (set.buttons.filter((button) => button.position === position).length > 1)
+        errors.push(`inputs.controls.${name}: only one button can sit at ${position}`);
     if (set.layout !== 'tap' && set.buttons.some((button) => button.side))
       errors.push(`inputs.controls.${name}: button sides require tap layout`);
     if (set.layout !== 'two-stick' && (set.secondStickMode || set.secondStickZone || set.secondStickTap))

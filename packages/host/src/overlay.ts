@@ -7,9 +7,18 @@ export { actionIcon, actionLabel };
 
 type TouchMode = RigInputMapping['touch'];
 
+/* The overlay's one look: a dark glass disc, a light rim, and dark ink on the light nub or a count badge. */
+const SURFACE = 'rgba(0, 0, 0, 0.35)';
+const RIM = 'rgba(255, 255, 255, 0.6)';
+const INK = 'rgba(0, 0, 0, 0.7)';
+/* A button whose count is 0 is greyed like this and ignores presses (#2395). */
+const DISABLED_OPACITY = '0.4';
 const EDGE = 24;
 const STICK_SIZE = 100;
 const BUTTON_PITCH = 76;
+/* A mid-left or mid-right button (#2395): this size, and this far clear of a floating stick's zone below it. */
+const MID_SIZE = 56;
+const MID_GAP = 12;
 const DOUBLE_DROP_MS = 350;
 /* A floating stick is barely there at rest and takes its full look under the thumb (#1542). */
 const STICK_REST_OPACITY = '0.2';
@@ -27,6 +36,11 @@ const STICK_HELD_OPACITY = '0.6';
 const MENU_BUTTONS = [0, 2];
 
 const LANDSCAPE_CSS = `
+[data-ogm-mid] {
+  bottom: min(max(calc(50% - ${MID_SIZE / 2}px), calc(var(--ogm-mid-floor) + ${MID_GAP}px)), calc(100% - ${MID_SIZE + EDGE}px - env(safe-area-inset-top, 0px)));
+}
+[data-ogm-mid="left"] { transform: translateX(env(safe-area-inset-left, 0px)); }
+[data-ogm-mid="right"] { transform: translateX(calc(-1 * env(safe-area-inset-right, 0px))); }
 [data-ogm-safe-side="left"] { transform: translate(env(safe-area-inset-left, 0px), calc(-1 * env(safe-area-inset-bottom, 0px))); }
 [data-ogm-safe-side="right"] { transform: translate(calc(-1 * env(safe-area-inset-right, 0px)), calc(-1 * env(safe-area-inset-bottom, 0px))); }
 @media (orientation: landscape) {
@@ -68,6 +82,8 @@ export class TouchOverlay {
   private lastDownTap: number | undefined;
   private buttonResets: (() => void)[] = [];
   private readonly heldButtons = new Set<string>();
+  private badges: Readonly<Record<string, number>> = {};
+  private badgeViews: { action: string; show: (count: number | undefined) => void }[] = [];
   private shortcutDrop: string | undefined;
 
   constructor(private readonly options: TouchOverlayOptions) {
@@ -125,6 +141,12 @@ export class TouchOverlay {
     }
   }
 
+  /** The count each named button action shows until the next call; at 0 that button greys and ignores presses. */
+  setBadges(badges: Readonly<Record<string, number>> = {}): void {
+    this.badges = badges;
+    for (const view of this.badgeViews) view.show(this.badgeFor(view.action));
+  }
+
   /** Hidden while the game has not drawn its first frame. */
   setLoading(loading: boolean): void {
     if (loading) this.deactivate(true);
@@ -154,6 +176,7 @@ export class TouchOverlay {
     layer.replaceChildren();
     this.clearDpadPointers = undefined;
     this.buttonResets = [];
+    this.badgeViews = [];
     this.outsideMenu = [];
     const controls = this.inputs.controls;
     const selected = controls && Object.hasOwn(controls, this.layout) ? controls[this.layout] : undefined;
@@ -194,6 +217,7 @@ export class TouchOverlay {
           .filter(([, kind]) => kind === 'stick')
           .slice(0, this.touch === 'two-stick' ? 2 : 1)
           .map(([action]) => action);
+    const floatingZones: { width: number; height: number }[] = [];
     if (selected?.layout !== 'tap')
       sticks.forEach((action, index) => {
         if (selected?.layout === 'dpad') return layer.append(this.createDpad(action));
@@ -202,6 +226,7 @@ export class TouchOverlay {
           this.layout !== 'menu' &&
           (index === 0 ? (selected?.stickMode ?? 'floating') === 'floating' : selected?.secondStickMode === 'floating');
         const zone = index === 0 ? selected?.stickZone : selected?.secondStickZone;
+        if (floating) floatingZones.push(zone ?? { width: 0.5, height: 0.5 });
         const tap = index === 1 && selected?.secondStickTap;
         const stick = this.createStick(
           action,
@@ -223,6 +248,8 @@ export class TouchOverlay {
     const aboveStick =
       (selected?.layout === 'two-stick' || (!selected && this.touch === 'two-stick')) && sticks.length > 1;
 
+    /* Mid buttons stand clear above the tallest floating stick zone, so both edges keep one height (#2395). */
+    const midFloor = Math.max(0, ...floatingZones.map((zone) => zone.height));
     const base = EDGE + (aboveStick ? STICK_SIZE + 12 : 0);
     const columns = aboveStick ? 3 : 2;
     buttons.forEach(([action, declaration], index) => {
@@ -239,6 +266,26 @@ export class TouchOverlay {
           height: '64px',
           transform: 'translate(-50%, calc(-1 * env(safe-area-inset-bottom, 0px)))',
         });
+        layer.append(button);
+        return;
+      }
+      if (declaration?.position === 'mid-left' || declaration?.position === 'mid-right') {
+        /* Halfway up its edge, inside the safe insets; mirrored with the rest of the controls for left hands. */
+        const named = declaration.position === 'mid-left' ? 'left' : 'right';
+        const side = this.touchSide === 'left' ? (named === 'left' ? 'right' : 'left') : named;
+        delete button.dataset.ogmSafeSide;
+        button.dataset.side = side;
+        button.dataset.ogmMid = side;
+        button.style.setProperty('--ogm-mid-floor', `${midFloor * 100}%`);
+        Object.assign(button.style, {
+          left: side === 'left' ? `${EDGE}px` : 'auto',
+          right: side === 'right' ? `${EDGE}px` : 'auto',
+          bottom: '',
+          width: `${MID_SIZE}px`,
+          height: `${MID_SIZE}px`,
+        });
+        const icon = button.querySelector<HTMLElement>('[data-icon]')!;
+        icon.style.width = icon.style.height = `${MID_SIZE / 2}px`;
         layer.append(button);
         return;
       }
@@ -270,8 +317,8 @@ export class TouchOverlay {
       width: `${STICK_SIZE}px`,
       height: `${STICK_SIZE}px`,
       borderRadius: '50%',
-      background: 'rgba(0, 0, 0, 0.35)',
-      border: '1px solid rgba(255, 255, 255, 0.6)',
+      background: SURFACE,
+      border: `1px solid ${RIM}`,
       pointerEvents: 'auto',
       touchAction: 'none',
       ...(zone ? { opacity: STICK_REST_OPACITY, transition: 'opacity 150ms' } : {}),
@@ -282,7 +329,7 @@ export class TouchOverlay {
     nub.style.height = '44px';
     nub.style.margin = '28px';
     nub.style.borderRadius = '50%';
-    nub.style.background = 'rgba(255, 255, 255, 0.6)';
+    nub.style.background = RIM;
     if (tap) {
       /* The stick is also the tap action's button, so it carries that action's icon. */
       const icon = this.hostDocument.createElement('span');
@@ -295,7 +342,7 @@ export class TouchOverlay {
         width: '24px',
         height: '24px',
         margin: '10px',
-        color: 'rgba(0, 0, 0, 0.7)',
+        color: INK,
       });
       nub.append(icon);
     }
@@ -520,9 +567,9 @@ export class TouchOverlay {
         display: 'grid',
         placeItems: 'center',
         color: 'white',
-        border: '1px solid rgba(255, 255, 255, 0.6)',
+        border: `1px solid ${RIM}`,
         borderRadius: '6px',
-        background: 'rgba(0, 0, 0, 0.35)',
+        background: SURFACE,
         touchAction: 'none',
       });
       button.addEventListener('pointerdown', (event) => {
@@ -570,7 +617,8 @@ export class TouchOverlay {
     const button = this.hostDocument.createElement('button');
     button.type = 'button';
     button.dataset.action = action;
-    button.setAttribute('aria-label', declaration?.label ?? actionLabel(action));
+    const label = declaration?.label ?? actionLabel(action);
+    button.setAttribute('aria-label', label);
     if (declaration) {
       button.dataset.behavior = declaration.behavior;
       button.setAttribute('aria-description', declaration.behavior === 'hold' ? 'Hold' : 'Tap');
@@ -598,6 +646,7 @@ export class TouchOverlay {
     let dragX = 0;
     let dragY = 0;
     let dragging = false;
+    let disabled = false;
     this.buttonResets.push(() => {
       pointerId = undefined;
       dropping = false;
@@ -626,14 +675,14 @@ export class TouchOverlay {
       padding: '0',
       color: 'white',
       borderRadius: '50%',
-      background: 'rgba(0, 0, 0, 0.35)',
-      border: '1px solid rgba(255, 255, 255, 0.6)',
+      background: SURFACE,
+      border: `1px solid ${RIM}`,
       pointerEvents: 'auto',
       touchAction: 'none',
     });
     button.addEventListener('pointerdown', (event) => {
       event.preventDefault();
-      if (!this.shown(button) || pointerId !== undefined) return;
+      if (!this.shown(button) || disabled || pointerId !== undefined) return;
       pointerId = event.pointerId;
       dragX = event.clientX;
       dragY = event.clientY;
@@ -672,8 +721,7 @@ export class TouchOverlay {
         this.actions[dragStick] = { x: x / 50, y: y / 50 };
         this.emit();
       });
-    const release = (event: PointerEvent) => {
-      if (event.pointerId !== pointerId) return;
+    const letGo = (cancelled: boolean) => {
       pointerId = undefined;
       if (dragStick && dragging) this.actions[dragStick] = { x: 0, y: 0 };
       dragging = false;
@@ -683,15 +731,62 @@ export class TouchOverlay {
         this.shortcutDrop = undefined;
         this.actions[hardDrop] = this.heldButtons.has(hardDrop);
       }
-      if (event.type === 'pointercancel') this.lastDownTap = undefined;
+      if (cancelled) this.lastDownTap = undefined;
       dropping = false;
       this.emit();
       this.stopKeepaliveIfIdle();
     };
+    const release = (event: PointerEvent) => {
+      if (event.pointerId === pointerId) letGo(event.type === 'pointercancel');
+    };
     button.addEventListener('pointerup', release);
     button.addEventListener('pointercancel', release);
     button.addEventListener('touchstart', (event) => event.preventDefault(), { passive: false });
+    /* A count the game sets with its controls (#2395): shown on the button; at 0 it greys and a press does nothing. */
+    let badge: HTMLElement | undefined;
+    const show = (count: number | undefined) => {
+      if (count === undefined) {
+        badge?.remove();
+        badge = undefined;
+      } else {
+        if (!badge) {
+          badge = this.hostDocument.createElement('span');
+          badge.setAttribute('aria-hidden', 'true');
+          badge.dataset.badge = '';
+          Object.assign(badge.style, {
+            position: 'absolute',
+            top: '-4px',
+            right: '-4px',
+            boxSizing: 'border-box',
+            minWidth: '20px',
+            height: '20px',
+            padding: '0 5px',
+            borderRadius: '10px',
+            background: RIM,
+            color: INK,
+            font: '600 12px/20px system-ui, sans-serif',
+            textAlign: 'center',
+            pointerEvents: 'none',
+          });
+          button.append(badge);
+        }
+        badge.textContent = count > 99 ? '99+' : String(count);
+      }
+      button.setAttribute('aria-label', count === undefined ? label : `${label}, ${count}`);
+      disabled = count === 0;
+      if (disabled) button.setAttribute('aria-disabled', 'true');
+      else button.removeAttribute('aria-disabled');
+      button.style.opacity = disabled ? DISABLED_OPACITY : '';
+      /* Greyed under a thumb: let go of the press as if it lifted. */
+      if (disabled && pointerId !== undefined) letGo(true);
+    };
+    this.badgeViews.push({ action, show });
+    show(this.badgeFor(action));
     return button;
+  }
+
+  private badgeFor(action: string): number | undefined {
+    return Object.hasOwn(this.badges, action) ? this.badges[action] : undefined;
   }
 
   private emit(cancelPending = false): void {

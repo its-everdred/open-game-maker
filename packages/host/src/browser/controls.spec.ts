@@ -183,3 +183,89 @@ test('a button held by the other thumb leaves the floating stick steering', asyn
   await touches('touchEnd', []);
   await expect(stick).toHaveCSS('opacity', '0.2');
 });
+
+/* Kevin, 2026-12-10 (open-games #1730): a heart and a flame button at the mid left and mid right of the HUD (#2395). */
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+]) {
+  for (const hand of ['right', 'left'] as const) {
+    test(`heart and flame stand mid-edge clear of the sticks, their zones and Block at ${viewport.width}x${viewport.height}, ${hand} hand`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await open(page, 'controls=gameplay');
+      // The fixture omits the viewport meta tag supplied by the real shell.
+      await page.evaluate(() => {
+        const meta = document.createElement('meta');
+        meta.name = 'viewport';
+        meta.content = 'width=device-width, initial-scale=1';
+        document.head.append(meta);
+      });
+      await expect.poll(() => page.evaluate(() => window.__host.ready.length)).toBe(1);
+      await page.evaluate((side) => {
+        const overlay = window.__host.frame.overlay;
+        overlay.setInputs(
+          {
+            actions: { move: 'stick', aim: 'stick', attack: 'button', block: 'button', heal: 'button', fire: 'button' },
+            controls: {
+              gameplay: {
+                layout: 'two-stick',
+                stick: 'move',
+                secondStick: 'aim',
+                secondStickMode: 'floating',
+                secondStickTap: 'attack',
+                buttons: [
+                  { action: 'attack', icon: 'attack', label: 'Attack', behavior: 'tap' },
+                  { action: 'block', icon: 'block', label: 'Block', behavior: 'hold', position: 'bottom-center' },
+                  { action: 'heal', icon: 'heart', label: 'Health potion', behavior: 'tap', position: 'mid-left' },
+                  { action: 'fire', icon: 'flame', label: 'Fire potion', behavior: 'tap', position: 'mid-right' },
+                ],
+              },
+            },
+          },
+          'two-stick',
+        );
+        overlay.setTouchSide(side);
+        overlay.setLayout('gameplay');
+        overlay.setBadges({ heal: 2, fire: 0 });
+      }, hand);
+      const box = async (selector: string) => {
+        const rect = (await page.locator(selector).boundingBox())!;
+        return { left: rect.x, top: rect.y, right: rect.x + rect.width, bottom: rect.y + rect.height };
+      };
+      type Box = Awaited<ReturnType<typeof box>>;
+      const apart = (a: Box, b: Box) =>
+        a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+      const heart = await box('[data-action="heal"]');
+      const flame = await box('[data-action="fire"]');
+      const [heartSide, flameSide] = hand === 'right' ? ['left', 'right'] : ['right', 'left'];
+      for (const [mid, side] of [
+        [heart, heartSide],
+        [flame, flameSide],
+      ] as const) {
+        expect(mid.right - mid.left).toBeCloseTo(56, 1);
+        expect(side === 'left' ? mid.left : viewport.width - mid.right).toBeCloseTo(24, 1);
+        /* About halfway up, inside the screen. */
+        expect(mid.top).toBeGreaterThanOrEqual(0);
+        expect(mid.bottom).toBeLessThanOrEqual(viewport.height);
+        expect(Math.abs((mid.top + mid.bottom) / 2 - viewport.height / 2)).toBeLessThanOrEqual(56);
+        for (const zone of ['move', 'aim']) expect(apart(mid, await box(`[data-ogm-stick-zone="${zone}"]`))).toBe(true);
+      }
+      expect(heart.top).toBeCloseTo(flame.top, 1);
+      const others = [
+        await box('[data-stick="move"]'),
+        await box('[data-stick="aim"]'),
+        await box('[data-action="attack"]'),
+        await box('[data-action="block"]'),
+      ];
+      for (const other of others) {
+        expect(apart(heart, other)).toBe(true);
+        expect(apart(flame, other)).toBe(true);
+      }
+      await expect(page.locator('[data-action="fire"]')).toHaveCSS('opacity', '0.4');
+      await expect(page.locator('[data-action="heal"] [data-badge]')).toHaveText('2');
+      await page.screenshot({ path: test.info().outputPath(`mid-${viewport.width}x${viewport.height}-${hand}.png`) });
+    });
+  }
+}
