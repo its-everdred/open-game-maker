@@ -17,6 +17,7 @@ const KEEPALIVE_LIMIT = 60 * 1024;
 const MAX_RETRY_MS = 60_000;
 const LEASE_RETRY_MS = 15_000;
 const REQUEST_TIMEOUT_MS = 15_000;
+const MAX_LOCAL_JSON_BYTES = 64 * 1024 * 1024;
 
 export type SaveInput<S> = SaveData<S> & {
   reason: SaveRevision['reason'];
@@ -144,6 +145,18 @@ export class SaveClient<S> {
   /** Establish a baseline after the player has confirmed that a slot is empty. */
   adoptEmpty(slotId: SaveSlotId): void {
     if (!this.heads.has(slotId)) this.heads.set(slotId, 0);
+  }
+
+  /** Confirm a successfully hydrated revision before using it as the next write baseline. */
+  adoptRevision(slotId: SaveSlotId, revision: number): void {
+    if (!Number.isSafeInteger(revision) || revision <= 0) throw new Error('invalid save revision');
+    this.heads.set(slotId, revision);
+  }
+
+  /** An unversioned recovery must conflict with any existing cloud head. */
+  protectUnversioned(slotId: SaveSlotId): void {
+    this.heads.set(slotId, 0);
+    this.restoredKeys.delete(slotId);
   }
 
   async start(): Promise<void> {
@@ -479,12 +492,14 @@ export class SaveClient<S> {
   async loadLocal(
     slotId: SaveSlotId,
     copyKey?: string,
+    adopt = true,
   ): Promise<{ state: 'queued' | 'conflict' | 'cached'; save: SaveData<S>; headRevision: number } | undefined> {
+    const previousHead = this.heads.get(slotId);
     const [pending, copies] = await Promise.all([
       this.options.outbox.pending(this.scope()),
       this.options.outbox.localCopies(this.scope()),
     ]);
-    return this.localFrom(slotId, copyKey, pending, copies, true);
+    return this.localFrom(slotId, copyKey, pending, copies, adopt, previousHead);
   }
 
   /** Read each slot from one scoped outbox scan. */
@@ -511,6 +526,7 @@ export class SaveClient<S> {
     allPending: OutboxEntry[],
     allCopies: LocalSaveCopy[],
     adopt = false,
+    previousHead?: number,
   ): Promise<{ state: 'queued' | 'conflict' | 'cached'; save: SaveData<S>; headRevision: number } | undefined> {
     const pending = allPending.filter(
       (entry) =>
@@ -546,7 +562,9 @@ export class SaveClient<S> {
       const { value, done } = await reader.read();
       if (done) break;
       length += value.byteLength;
-      if (length > IMPORTED_SAVE_MAX_BYTES) {
+      const maximum =
+        latest.headers['x-save-format'] === 'ogm-imported-v1' ? IMPORTED_SAVE_MAX_BYTES : MAX_LOCAL_JSON_BYTES;
+      if (length > maximum) {
         await reader.cancel();
         throw new Error('local save too large');
       }
@@ -572,7 +590,7 @@ export class SaveClient<S> {
     if (adopt && pending.some((entry) => entry.key === latest.key)) this.restoredKeys.set(slotId, latest.key);
     const headRevision = Number(latest.headers['if-match']);
     if (!Number.isSafeInteger(headRevision) || headRevision < 0) throw new Error('invalid local save revision');
-    if (adopt) this.heads.set(slotId, headRevision);
+    if (adopt && this.heads.get(slotId) === previousHead) this.heads.set(slotId, headRevision);
     return {
       state: conflicts.length ? 'conflict' : 'kind' in latest && latest.kind === 'cache' ? 'cached' : 'queued',
       save,
@@ -680,7 +698,6 @@ export class SaveClient<S> {
     const bytes = new Uint8Array(await saveResponse.arrayBuffer());
     const revision = Number(saveResponse.headers.get('x-save-revision') ?? slot.headRevision);
     if (!Number.isSafeInteger(revision) || revision <= 0) throw new Error('invalid save revision');
-    this.heads.set(slotId, revision);
     let save: SaveData<unknown>;
     if (saveResponse.headers.get('x-save-format') === 'ogm-imported-v1') {
       const bundle = await unpackImportedSave(bytes);
@@ -688,8 +705,16 @@ export class SaveClient<S> {
         throw new Error('save schema mismatch');
       save = { saveSchemaVersion: bundle.saveSchemaVersion, data: bytes };
     } else save = decodeJson<unknown>(bytes);
-    if (slot.status === 'ok') return { status: 'ok', save: save as SaveData<S>, revision };
-    if (!context.migrate) return { status: 'unsupported_old', olderCompatible: slot.olderCompatible };
+    if (save.saveSchemaVersion === context.schema) {
+      return { status: 'ok', save: save as SaveData<S>, revision };
+    }
+    if (save.saveSchemaVersion !== context.migratesFrom || !context.migrate) {
+      return {
+        status: save.saveSchemaVersion > context.schema ? 'incompatible_after_rollback' : 'unsupported_old',
+        olderCompatible: slot.olderCompatible,
+      };
+    }
+    const previousHead = this.heads.get(slotId);
 
     const migrated = context.migrate(save);
     const result = await this.put(
@@ -698,10 +723,13 @@ export class SaveClient<S> {
       { ifMatch: revision, migratedFromRevision: revision },
     );
     if (result.state !== 'saved_cloud') throw new Error(`migration upload ended in ${result.state}`);
+    if (previousHead === undefined) this.heads.delete(slotId);
+    else this.heads.set(slotId, previousHead);
     return { status: 'needs_migration', save: migrated, revision: result.revision };
   }
 
   async lease(takeover = false): Promise<{ expiresAt: string; previousHolder?: string }> {
+    if (this.disposed) throw new Error('save client closed');
     if (this.heartbeatTimer === undefined) {
       this.heartbeatTimer = setInterval(() => {
         if (this.heartbeatRunning) return;
@@ -733,6 +761,7 @@ export class SaveClient<S> {
   }
 
   private async heartbeat(): Promise<void> {
+    if (this.disposed) return;
     const response = await this.withDeadline((signal) =>
       this.fetcher(`${this.options.baseUrl}${savesPath(this.options.gameId)}/lease/heartbeat`, {
         method: 'POST',
@@ -741,7 +770,7 @@ export class SaveClient<S> {
         signal,
       }),
     );
-    if (!response.ok) await this.lease(false);
+    if (!this.disposed && !response.ok) await this.lease(false);
   }
 
   dispose(): void {

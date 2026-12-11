@@ -112,6 +112,30 @@ it('retains an acknowledged cloud save for a later offline launch', async () => 
   await Outbox.deleteDatabase(name);
 });
 
+it('can reopen a compressible legacy JSON save larger than the binary bundle limit', async () => {
+  const name = `save-large-json-${crypto.randomUUID()}`;
+  const outbox = await Outbox.open(name);
+  const client = new SaveClient({
+    baseUrl: '/api/v1',
+    userId: 'u_one',
+    gameId: 'g_one',
+    deviceId: 'device_one',
+    tabId: 'tab_one',
+    branchId: 'b_one',
+    buildId: 'build_one',
+    outbox,
+    fetch: vi.fn() as typeof globalThis.fetch,
+    onlineTarget: new EventTarget(),
+    encode: async (value) => new Uint8Array(gzipSync(JSON.stringify(value))),
+  });
+  const text = 'a'.repeat(9 * 1024 * 1024);
+  await client.cacheCloud('auto', { saveSchemaVersion: 1, data: { text } }, 1);
+  const local = await client.loadLocal('auto');
+  expect((local?.save.data as { text: string }).text.length).toBe(text.length);
+  client.dispose();
+  await Outbox.deleteDatabase(name);
+});
+
 it('retries automatically after a competing play lease expires', async () => {
   const name = `save-lease-retry-${crypto.randomUUID()}`;
   const outbox = await Outbox.open(name);

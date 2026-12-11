@@ -303,6 +303,7 @@ describe('game frame adapter', () => {
     let restored!: () => void;
     let startupWrite!: (value: { saveSchemaVersion: number; data: unknown }) => void;
     const save = { saveSchemaVersion: 1, data: { room: 'crypt' } };
+    const confirmed = vi.fn().mockResolvedValue(undefined);
     const frame = {
       bridge: { dropped: 0 },
       on: vi.fn((type: string, callback: (payload: never) => void) => {
@@ -335,6 +336,7 @@ describe('game frame adapter', () => {
         new Promise((resolve) => {
           resolveSave = resolve;
         }),
+      onStartupRestoreSuccess: confirmed,
     });
     expect(options?.startupHold).toBe(true);
     options?.onReady?.(manifest, [], true);
@@ -346,6 +348,7 @@ describe('game frame adapter', () => {
     startupWrite(save);
     restored();
     await vi.waitFor(() => expect(controller.state().bridgeState).toBe('ready'));
+    expect(confirmed).toHaveBeenCalledOnce();
     expect(frame.send.mock.calls.map(([type]) => type)).toEqual(['design.apply', 'lifecycle.resume']);
     const onSaveWrite = vi.fn();
     controller.onSaveWrite(onSaveWrite);
@@ -955,6 +958,72 @@ describe('game frame adapter', () => {
     expect(controller.state()).toMatchObject({ startupSaveError: true });
     controller.confirmSaveRecovery();
     expect(controller.state().startupSaveError).toBe(false);
+    controller.dispose();
+  });
+
+  it('retires the frame when a manual native restore times out', async () => {
+    let options: GameFrameOptions | undefined;
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn(() => vi.fn()),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      restoreSave: vi.fn().mockRejectedValue(new Error('timeout')),
+      dispose: vi.fn(),
+    };
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 0, doc: {} as DesignDoc },
+      create: (value) => {
+        options = value;
+        return frame;
+      },
+    });
+    options?.onReady?.({ ...manifest, asyncSaves: true }, []);
+    await expect(controller.restoreSave({ saveSchemaVersion: 1, data: {} })).rejects.toThrow('timeout');
+    expect(controller.state()).toMatchObject({ bridgeState: 'error', startupSaveError: true });
+    expect(frame.dispose).toHaveBeenCalledOnce();
+    controller.dispose();
+  });
+
+  it('blocks save writes immediately after a manual restore fails', async () => {
+    let options: GameFrameOptions | undefined;
+    let write!: (save: SaveData<unknown>) => void;
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn((type: string, callback: (save: never) => void) => {
+        if (type === 'save.write') write = (save) => callback(save as never);
+        return vi.fn();
+      }),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      restoreSave: vi.fn().mockRejectedValue(new Error('unsupported')),
+      dispose: vi.fn(),
+    };
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 0, doc: {} as DesignDoc },
+      create: (value) => {
+        options = value;
+        return frame;
+      },
+    });
+    options?.onReady?.(manifest, []);
+    const persisted = vi.fn();
+    controller.onSaveWrite(persisted);
+    await expect(controller.restoreSave({ saveSchemaVersion: 1, data: {} })).rejects.toThrow('unsupported');
+    write({ saveSchemaVersion: 1, data: { stale: true } });
+    expect(persisted).not.toHaveBeenCalled();
     controller.dispose();
   });
 

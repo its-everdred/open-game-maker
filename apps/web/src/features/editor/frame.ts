@@ -108,6 +108,7 @@ export type GameFrameController = {
   pause(): void;
   resume(): void;
   restoreSave(save: SaveData<unknown>): Promise<SaveData<unknown>>;
+  disableSaving?(): void;
   confirmSaveRecovery(): void;
   /**
    * A `save.restore` the running build refused, as a failed Load rather than a frame error. The game keeps running.
@@ -159,6 +160,7 @@ export type MountGameFrameOptions = {
   params?: Readonly<Record<string, string>>;
   /** Load an initial save while a compatible SDK holds simulation. */
   startupRestore?(manifest: GameManifest): Promise<SaveData<unknown> | undefined>;
+  onStartupRestoreSuccess?(): Promise<void>;
   onStartupRestoreError?(error: unknown): void;
   resumeAfterStartup?(): boolean;
   create?(options: GameFrameOptions): FrameLike;
@@ -408,6 +410,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
           try {
             if (!frame.restoreSave) throw new Error('Save restore unavailable');
             await frame.restoreSave(save);
+            await options.onStartupRestoreSuccess?.();
           } finally {
             startupRestoreInFlight = false;
           }
@@ -713,9 +716,30 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     },
     restoreSave: async (save) => {
       if (!frame.restoreSave) throw new Error('Save restore unavailable');
-      const restored = await frame.restoreSave(save);
+      try {
+        const restored = await frame.restoreSave(save);
+        startupWrites.length = 0;
+        return restored;
+      } catch (error) {
+        current = { ...current, startupSaveError: true };
+        startupWrites.length = 0;
+        if (current.manifest?.asyncSaves && error instanceof Error && error.message === 'timeout') {
+          current = {
+            ...current,
+            bridgeState: 'error',
+            error: 'Save restore timed out',
+            errorCode: 'save_restore_timeout',
+          };
+          frame.dispose();
+        }
+        publish();
+        throw error;
+      }
+    },
+    disableSaving: () => {
+      current = { ...current, startupSaveError: true };
       startupWrites.length = 0;
-      return restored;
+      publish();
     },
     confirmSaveRecovery: () => {
       if (current.startupSaveError) {
@@ -762,7 +786,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       startupWriteWindow = false;
       saveWriteSubscribers += 1;
       const stop = frame.on('save.write', (save) => {
-        if (currentMode === 'play') callback(save);
+        if (currentMode === 'play' && !current.startupSaveError) callback(save);
       });
       for (const save of startupWrites.splice(0)) callback(save);
       let active = true;

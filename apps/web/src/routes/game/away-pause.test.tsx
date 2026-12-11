@@ -73,6 +73,14 @@ describe('useAwayPause (#874)', () => {
     });
   });
 
+  it('keeps only an away marker for binary saves, which live in the durable outbox', () => {
+    const { controller, write } = fakeFrame();
+    mount({ frame: controller });
+    write({ saveSchemaVersion: 1, data: new Uint8Array([1, 2, 3]) });
+    act(() => setVisibility('hidden'));
+    expect(JSON.parse(sessionStorage.getItem('ogm.away.game')!)).toEqual({ buildId: 'b1' });
+  });
+
   it('tracks a connecting frame without consuming startup save writes', () => {
     const { frame, controller } = fakeFrame();
     const { rerender, initial } = mount({ frame: controller, captureSaves: false });

@@ -174,3 +174,20 @@ it('retains the final save when the receiver handles delayed messages as a burst
   receiver.close();
   closePorts(left, right);
 });
+
+it('rejects an oversized untrusted reason before retaining a binary transfer', async () => {
+  const [left, right] = ports();
+  const received = vi.fn();
+  const receiver = attachPort(right, { validate, onMessage: received });
+  left.postMessage({
+    kind: 'ogm.save.binary.v1',
+    type: 'save.write',
+    reason: 'x'.repeat(100_000),
+    metadata: '{}',
+    bytes: bundle(16),
+  });
+  await vi.waitFor(() => expect(receiver.stats().dropped.invalid).toBe(1));
+  expect(received).not.toHaveBeenCalled();
+  receiver.close();
+  closePorts(left, right);
+});

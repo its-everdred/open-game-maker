@@ -19,9 +19,14 @@ export function saveOptions(
   return {
     startupRestore: async (manifest: GameManifest) => {
       if (!manifest.saves || room.current !== undefined) return undefined;
-      if (away?.save) return away.save;
       playerSaves?.forManifest(manifest);
       const local = await playerSaves?.local('auto');
+      if (away?.save && !manifest.importedSave) {
+        if (local && JSON.stringify(local.save) === JSON.stringify(away.save))
+          return room.current === undefined ? local.save : undefined;
+        await playerSaves?.protectUnversioned('auto');
+        return room.current === undefined ? away.save : undefined;
+      }
       const useLocal = async () => {
         if (!local) return undefined;
         const schema = local.save.saveSchemaVersion;
@@ -60,6 +65,10 @@ export function saveOptions(
     onStartupRestoreError: (error: unknown) => {
       pushToast('Could not restore save; saving is off');
       onRestoreError?.(error);
+    },
+    onStartupRestoreSuccess: async () => {
+      if (room.current !== undefined) throw new Error('room changed during save restore');
+      await playerSaves?.confirmRead('auto');
     },
     resumeAfterStartup: () => !awayHold?.current && !menu.current && document.visibilityState !== 'hidden',
   };

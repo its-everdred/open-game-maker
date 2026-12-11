@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { GameManifest } from '@ogm/contracts/browser';
+import { packImportedSave } from '@ogm/contracts/browser';
 
 const api = vi.hoisted(() => ({
   getOptionalSaves: vi.fn(),
@@ -113,6 +114,53 @@ it('restores an away snapshot instead of the automatic slot and keeps startup pa
   expect(options.resumeAfterStartup()).toBe(false);
   hold.current = false;
   expect(options.resumeAfterStartup()).toBe(true);
+});
+
+it('restores imported away progress from the scoped outbox, not JSON session storage', async () => {
+  const compatibility = { upstream: 'u', engine: 'e', game: 'g', mods: [], shim: 's', format: 'f', namespace: 'n' };
+  const data = await packImportedSave({
+    saveSchemaVersion: 1,
+    compatibility,
+    files: [{ path: 'world', bytes: new Uint8Array([3]) }],
+  });
+  const save = { saveSchemaVersion: 1, data };
+  const playerSaves = {
+    local: vi.fn().mockResolvedValue({ state: 'queued', save, headRevision: 1 }),
+    forManifest: vi.fn(),
+    cloudList: vi.fn(),
+  } as unknown as PlayerSaves;
+  const away = { buildId: 'build', save: { saveSchemaVersion: 1, data: { 0: 1, 1: 2 } } };
+  const options = saveOptions(
+    'game',
+    { current: undefined },
+    { current: false },
+    away,
+    undefined,
+    undefined,
+    playerSaves,
+  );
+  await expect(options.startupRestore({ ...manifest, importedSave: compatibility })).resolves.toEqual(save);
+  expect(playerSaves.cloudList).not.toHaveBeenCalled();
+});
+
+it('fences an unversioned away snapshot from overwriting a newer cloud head', async () => {
+  const save = { saveSchemaVersion: 1, data: { level: 7 } };
+  const playerSaves = {
+    local: vi.fn().mockResolvedValue(undefined),
+    forManifest: vi.fn(),
+    protectUnversioned: vi.fn().mockResolvedValue(undefined),
+  } as unknown as PlayerSaves;
+  const options = saveOptions(
+    'game',
+    { current: undefined },
+    { current: false },
+    { buildId: 'build', save },
+    undefined,
+    undefined,
+    playerSaves,
+  );
+  await expect(options.startupRestore(manifest)).resolves.toEqual(save);
+  expect(playerSaves.protectUnversioned).toHaveBeenCalledWith('auto');
 });
 
 it('uses a valid auto slot for an away marker with no snapshot while staying paused', async () => {

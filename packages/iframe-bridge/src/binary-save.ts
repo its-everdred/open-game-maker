@@ -7,6 +7,7 @@ import { BridgeError } from './errors.js';
 const KIND = 'ogm.save.binary.v1';
 const DIRECT = new Set(['save.write', 'save.restore']);
 const REPLIES = new Set(['save.restored', 'save.captured']);
+const REASONS = new Set(['pause', 'checkpoint', 'interval', 'hidden', 'manual', 'migration', 'update']);
 
 export type WireSave = { kind: typeof KIND; type: string; reason?: string; metadata: string; bytes: Uint8Array };
 
@@ -41,7 +42,7 @@ export function isBinarySaveWire(raw: unknown): raw is WireSave {
     !!wire &&
     wire.kind === KIND &&
     typeof wire.type === 'string' &&
-    (wire.reason === undefined || typeof wire.reason === 'string') &&
+    (wire.reason === undefined || (typeof wire.reason === 'string' && REASONS.has(wire.reason))) &&
     typeof wire.metadata === 'string' &&
     wire.metadata.length <= BRIDGE_MAX_BYTES &&
     isSaveBytes(wire.bytes) &&

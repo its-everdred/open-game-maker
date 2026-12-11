@@ -776,7 +776,7 @@ describe('PlatformHud', () => {
     );
     await openSettingsSection('Saves');
     fireEvent.click(await screen.findByRole('button', { name: 'Load' }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('Load failed'));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Load failed; saving is off'));
     expect(test.frame.confirmSaveRecovery).not.toHaveBeenCalled();
     expect(onResume).not.toHaveBeenCalled();
   });

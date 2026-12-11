@@ -40,6 +40,7 @@ class MemoryOutbox {
   async acknowledge(entry: OutboxEntry, revision: number) {
     for (const next of await this.successors(entry.key)) {
       next.headers['if-match'] = String(revision);
+      if (next.headers['x-save-reason'] === 'migration') next.headers['x-save-migrated-from'] = String(revision);
       delete next.predecessorKey;
       await this.enqueue(next);
     }
@@ -136,6 +137,7 @@ it('moves native files between devices, survives an offline reopen, and preserve
   expect(loaded.status).toBe('ok');
   if (loaded.status !== 'ok') throw new Error('expected saved world');
   expect((await unpackImportedSave(loaded.save.data)).files[0]?.bytes).toEqual(file);
+  deviceB.adoptRevision('auto', loaded.revision);
   await deviceB.lease(true);
   const changed = await packImportedSave({
     saveSchemaVersion: 1,

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
-import type { SaveData } from '@ogm/contracts/browser';
+import { isSaveBytes, type SaveData } from '@ogm/contracts/browser';
 
 import type { GameFrameController } from '../../features/editor/frame';
 
@@ -81,7 +81,8 @@ export function readAway(gameId: string, buildId: string): AwaySnapshot | undefi
 
 function writeAway(gameId: string, snapshot: AwaySnapshot): void {
   try {
-    sessionStorage.setItem(storageKey(gameId), JSON.stringify(snapshot));
+    const safe = snapshot.save && isSaveBytes(snapshot.save.data) ? { buildId: snapshot.buildId } : snapshot;
+    sessionStorage.setItem(storageKey(gameId), JSON.stringify(safe));
   } catch {
     // A full or blocked store still pauses; only the reload restore is lost.
   }
@@ -247,7 +248,10 @@ export function useAwayPause({
       if (restored) {
         latestSave.current = current;
         if (away.current && solo && buildId !== undefined) writeAway(gameId, { buildId, save: current });
-      } else if (JSON.stringify(current) !== JSON.stringify(latestSave.current)) {
+      } else if (
+        current.data !== latestSave.current?.data &&
+        (isSaveBytes(current.data) || JSON.stringify(current) !== JSON.stringify(latestSave.current))
+      ) {
         return;
       }
       awaitingPersistence.current = false;

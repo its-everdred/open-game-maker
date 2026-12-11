@@ -41,6 +41,17 @@ export async function assertImportedSaveCompatible(
     throw new Error('imported save incompatible');
 }
 
+function sameSave(left: SaveData<unknown>, right: SaveData<unknown>): boolean {
+  if (left.saveSchemaVersion !== right.saveSchemaVersion) return false;
+  if (isSaveBytes(left.data) || isSaveBytes(right.data)) {
+    if (!isSaveBytes(left.data) || !isSaveBytes(right.data) || left.data.byteLength !== right.data.byteLength)
+      return false;
+    const rightBytes = right.data;
+    return left.data.every((value, index) => value === rightBytes[index]);
+  }
+  return JSON.stringify(left.data) === JSON.stringify(right.data);
+}
+
 /** The player's account-bound outbox. Each upload reacquires the ordinary play lease before replay. */
 export class PlayerSaves {
   readonly localFirst = true;
@@ -50,6 +61,7 @@ export class PlayerSaves {
   private notifiedOffline = false;
   private manifest?: GameManifest;
   private readonly cloudHeads = new Map<SaveSlotId, number>();
+  private readonly prepared = new Map<SaveSlotId, { save: SaveData<unknown>; revision?: number; local: boolean }>();
 
   constructor(private readonly scope: { userId: string; gameId: string; branch: string; buildId: string }) {}
 
@@ -108,11 +120,33 @@ export class PlayerSaves {
   }
 
   async local(slotId: SaveSlotId) {
-    return (await this.client()).loadLocal(slotId);
+    const local = await (await this.client()).loadLocal(slotId, undefined, false);
+    if (local) this.prepared.set(slotId, { save: local.save, revision: local.headRevision, local: true });
+    else this.prepared.delete(slotId);
+    return local;
   }
 
   async adoptEmpty(slotId: SaveSlotId): Promise<void> {
     (await this.client()).adoptEmpty(slotId);
+  }
+
+  async protectUnversioned(slotId: SaveSlotId): Promise<void> {
+    this.prepared.delete(slotId);
+    (await this.client()).protectUnversioned(slotId);
+  }
+
+  /** Adopt a baseline only after the game confirms that it applied these exact bytes. */
+  async confirmRead(slotId: SaveSlotId): Promise<void> {
+    const prepared = this.prepared.get(slotId);
+    if (!prepared) return;
+    const client = await this.client();
+    if (prepared.local) {
+      const current = await client.loadLocal(slotId);
+      if (!current || !sameSave(current.save, prepared.save)) throw new Error('local save changed during restore');
+    } else if (prepared.revision !== undefined) {
+      await client.cacheCloud(slotId, prepared.save, prepared.revision);
+    }
+    this.prepared.delete(slotId);
   }
 
   forManifest(manifest: GameManifest): this {
@@ -192,10 +226,15 @@ export class PlayerSaves {
       if (!this.manifest) throw new Error('save manifest unavailable');
       await assertImportedSaveCompatible(save, this.manifest);
     }
-    if (revision !== undefined) {
-      this.cloudHeads.set(slotId, revision);
-      await (await this.client()).cacheCloud(slotId, save, revision);
-    }
+    if (
+      this.manifest?.saveSchema !== undefined &&
+      save.saveSchemaVersion !== this.manifest.saveSchema &&
+      save.saveSchemaVersion !== this.manifest.migratesFrom
+    )
+      throw new Error('save incompatible');
+    if (revision !== undefined) this.cloudHeads.set(slotId, revision);
+    if (revision !== undefined) this.prepared.set(slotId, { save, revision, local: false });
+    else if (!local || local.state === 'cached') await this.protectUnversioned(slotId);
     return save;
   };
 

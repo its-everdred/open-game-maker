@@ -146,6 +146,7 @@ export class Outbox {
         )
           continue;
         next.headers['if-match'] = String(revision);
+        if (next.headers['x-save-reason'] === 'migration') next.headers['x-save-migrated-from'] = String(revision);
         delete next.predecessorKey;
         await pending.put(next);
       }

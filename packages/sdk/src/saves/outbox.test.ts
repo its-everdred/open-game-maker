@@ -126,6 +126,34 @@ describe('save outbox', () => {
     expect(await outbox.localCopies()).toEqual([]);
     outbox.close();
   });
+  it('rebases a queued migration source to the acknowledged offline predecessor', async () => {
+    const outbox = await Outbox.open(databaseName());
+    const base = {
+      userId: 'u1',
+      gameId: 'g1',
+      branchId: 'main',
+      tabId: 'tab1',
+      slotId: 'auto' as const,
+      body: new Uint8Array([1]),
+      attempts: 0,
+      nextAttemptAt: 0,
+      createdAt: 1,
+      headers: { 'if-match': '0' },
+    };
+    const first = { ...base, key: 'first' };
+    await outbox.enqueue(first);
+    await outbox.enqueue({
+      ...base,
+      key: 'migration',
+      predecessorKey: 'first',
+      headers: { 'if-match': '0', 'x-save-reason': 'migration' },
+    });
+    await outbox.acknowledge(first, 1);
+    expect(await outbox.getPending('migration')).toMatchObject({
+      headers: { 'if-match': '1', 'x-save-migrated-from': '1' },
+    });
+    outbox.close();
+  });
   it('persists pending uploads across a simulated reload', async () => {
     const name = databaseName();
     const first = await Outbox.open(name);

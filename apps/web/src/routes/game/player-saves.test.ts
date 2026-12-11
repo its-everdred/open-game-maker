@@ -151,7 +151,19 @@ it('caches a cloud save with the revision of its response, not an older slot lis
   const saves = new PlayerSaves({ userId: 'user_one', gameId: 'game_one', branch: 'main', buildId: 'build_one' });
   await saves.cloudList();
   expect(await saves.read('game_one', 'auto')).toEqual({ saveSchemaVersion: 1, data: { level: 5 } });
+  expect(mocks.cacheCloud).not.toHaveBeenCalled();
+  await saves.confirmRead('auto');
   expect(mocks.cacheCloud).toHaveBeenCalledWith('auto', { saveSchemaVersion: 1, data: { level: 5 } }, 5);
+  saves.dispose();
+});
+
+it('refuses to adopt a local snapshot that changed while the game restored it', async () => {
+  mocks.loadLocal
+    .mockResolvedValueOnce({ state: 'queued', headRevision: 1, save: { saveSchemaVersion: 1, data: { n: 1 } } })
+    .mockResolvedValueOnce({ state: 'queued', headRevision: 1, save: { saveSchemaVersion: 1, data: { n: 2 } } });
+  const saves = new PlayerSaves({ userId: 'user_one', gameId: 'game_one', branch: 'main', buildId: 'build_one' });
+  await saves.local('auto');
+  await expect(saves.confirmRead('auto')).rejects.toThrow('local save changed');
   saves.dispose();
 });
 

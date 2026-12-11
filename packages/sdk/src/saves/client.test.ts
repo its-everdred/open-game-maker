@@ -65,6 +65,32 @@ describe('save client', () => {
       vi.useRealTimers();
     }
   });
+
+  it('does not reacquire a lease after disposal while a heartbeat is in flight', async () => {
+    let finish!: (response: Response) => void;
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ expiresAt: 'later' }))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+    const { client } = await setup(fetch);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      await client.lease();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(finish).toBeTypeOf('function');
+      client.dispose();
+      finish(Response.json({ heldBy: 'other' }, { status: 423 }));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('uploads from the outbox and reaches saved_cloud', async () => {
     const fetch = vi.fn(async () => Response.json({ revision: 1 }));
     const { client, outbox } = await setup(fetch as typeof globalThis.fetch);
@@ -233,6 +259,26 @@ describe('save client', () => {
         }),
       }),
     );
+  });
+
+  it('rejects a newer schema returned after a stale slot list', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          slots: [{ slotId: 'auto', headRevision: 1, status: 'ok', olderCompatible: [] }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ saveSchemaVersion: 2, data: {} }), {
+          headers: { 'x-save-revision': '2' },
+        }),
+      );
+    const { client } = await setup(fetch as typeof globalThis.fetch);
+    expect(await client.load('auto', { schema: 1 })).toEqual({
+      status: 'incompatible_after_rollback',
+      olderCompatible: [],
+    });
   });
 
   it('does not migrate unsupported old saves', async () => {

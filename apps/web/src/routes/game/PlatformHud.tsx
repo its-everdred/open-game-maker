@@ -47,6 +47,7 @@ import { BugComposer, type BugCapture, type BugReplay, type FileBug } from '../.
 
 export type PlatformSaveApi = {
   localFirst?: boolean;
+  confirmRead?(slotId: SaveSlotId): Promise<void>;
   list(gameId: string, query?: SaveListQuery): Promise<OptionalCapability<{ slots: SaveSlot[] }>>;
   read(gameId: string, slotId: SaveSlotId): Promise<SaveData<unknown>>;
   write: SaveWrite;
@@ -410,6 +411,7 @@ export function PlatformHud({
     setLoadingSave(true);
     const transaction = saveQueueRef.current.then(async () => {
       const restored = await frame.restoreSave(await saveApi.read(gameId, selectedSlot));
+      await saveApi.confirmRead?.(selectedSlot);
       const latest = await saveApi.list(gameId, listQuery(saveSchema, migratesFrom));
       if (!latest.available) throw new Error('saves unavailable');
       const restoredWrite = slot?.status === 'needs_migration' ? { ...restored, reason: 'migration' } : restored;
@@ -428,7 +430,8 @@ export function PlatformHud({
       setCloseLocked?.(false);
       onResume();
     } catch {
-      toast('Load failed');
+      frame.disableSaving?.();
+      toast('Load failed; saving is off');
     } finally {
       loadingSaveRef.current = false;
       setCloseLocked?.(false);
