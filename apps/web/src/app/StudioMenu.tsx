@@ -22,6 +22,8 @@ import { Icon } from '../components/Icon';
 import {
   GlassActivityBanner,
   GlassButton,
+  GlassEditorActivityBanner,
+  GlassEditorTopBar,
   GlassMenuItem,
   GlassOrb,
   GlassProgress,
@@ -55,7 +57,9 @@ import {
 import { signOut } from '../lib/api/auth';
 import { readUpdates } from '../lib/notify/slice';
 import { useSession } from '../lib/api/session';
+import { FocusZone } from '../lib/input';
 import { getVolume, onChange, setMuted, setVolume, status } from '../lib/sound';
+import { EDITOR_FOCUS_ZONES } from '../features/editor/focus';
 import { useAdminMe } from '../routes/admin/api';
 import { requireAdmin } from '../routes/admin/guard';
 import { useGames } from '../routes/games/useGames';
@@ -164,6 +168,7 @@ export function StudioMenu() {
   // The catalogue's close button returns here.
   const catalogueState = { from: `${location.pathname}${location.search}` };
   const gameId = game?.params.gameId;
+  const editor = matchPath('/g/:gameId', location.pathname) ? controls?.editor : undefined;
   useEffect(() => {
     setGlobalOpen(
       Boolean(isGameView && controls && new URLSearchParams(location.search).get('mode') !== 'edit' && open),
@@ -427,6 +432,12 @@ export function StudioMenu() {
     }
   };
   const close = () => setOpen(false);
+  const toggleMenu = () => {
+    if (hostsPlayMenu) return setGameMenuOpen(true);
+    openedFromButton.current = true;
+    setOpen((current) => !current);
+    setSheet(undefined);
+  };
   const gamePath = gameId === undefined ? undefined : `/g/${encodeURIComponent(gameId)}`;
   const toggleSheet = (next: Sheet) => setSheet((current) => (current === next ? undefined : next));
   // Nearest the menu button first; the row runs right to left.
@@ -857,10 +868,10 @@ export function StudioMenu() {
         </span>
       )}
       <GlassOrb
-        ref={trigger}
+        ref={editor ? undefined : trigger}
         type="button"
         className="studio-menu-button"
-        hidden={pausePanelVisible}
+        hidden={pausePanelVisible || Boolean(editor)}
         aria-hidden={open || undefined}
         tabIndex={open ? -1 : undefined}
         data-game-play={Boolean(isGameView && controls)}
@@ -871,13 +882,7 @@ export function StudioMenu() {
         aria-describedby={badge > 0 || menuProgress !== undefined ? 'studio-menu-requests' : undefined}
         aria-expanded={open}
         aria-controls="studio-menu-panel"
-        onClick={() => {
-          // In play, every game opens the same play menu (ticket 2155).
-          if (hostsPlayMenu) return setGameMenuOpen(true);
-          openedFromButton.current = true;
-          setOpen((current) => !current);
-          setSheet(undefined);
-        }}
+        onClick={toggleMenu}
       >
         <MenuRing percent={menuProgress} />
         <Icon name="menu" />
@@ -887,6 +892,27 @@ export function StudioMenu() {
           </span>
         ) : null}
       </GlassOrb>
+      {editor && (
+        <div data-studio-menu-boundary>
+          <FocusZone id={EDITOR_FOCUS_ZONES.bar} className="studio-editor-bar" domNavigation="horizontal">
+            <GlassEditorTopBar
+              {...editor}
+              menuOpen={open}
+              menuRef={trigger}
+              attentionCount={open ? 0 : badge}
+              onMenu={toggleMenu}
+              resources={canCreate && <ResourceChip onToggle={() => void navigate('/settings/energy')} />}
+            />
+            {!open && gameId && (
+              <GlassEditorActivityBanner
+                className="studio-editor-activity"
+                count={workers.filter((worker) => worker.running).length}
+                onOpen={() => void navigate(`/all/activity?game=${encodeURIComponent(gameId)}`)}
+              />
+            )}
+          </FocusZone>
+        </div>
+      )}
       {libraryMenu &&
         !open &&
         canCreate &&

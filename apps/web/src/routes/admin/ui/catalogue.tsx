@@ -14,6 +14,8 @@ import {
   GlassChoice,
   GlassCover,
   GlassDialog,
+  GlassEditorActivityBanner,
+  GlassEditorTopBar,
   GlassField,
   GlassInput,
   GlassMenu,
@@ -35,6 +37,7 @@ import {
   GlassTag,
   GlassTextarea,
   GlassToast,
+  GlassToolRail,
   LicenceBadge,
   UsedInBadge,
 } from '../../../components/glass';
@@ -100,6 +103,51 @@ function SegmentedDemo({ label }: { label: string }) {
         { value: 'c', label: 'Activity' },
       ]}
     />
+  );
+}
+
+function EditorBarDemo() {
+  const [mode, setMode] = useState<'play' | 'edit'>('edit');
+  const [menuOpen, setMenuOpen] = useState(false);
+  return (
+    <GlassEditorTopBar
+      title="Dusk Helm"
+      mode={mode}
+      onModeChange={setMode}
+      onBack={() => setMode('edit')}
+      resources={<GlassResourceChip minerals={62} gas={40} mineralIcon={mineral} gasIcon={gas} />}
+      attentionCount={1}
+      menuOpen={menuOpen}
+      onMenu={() => setMenuOpen(!menuOpen)}
+    />
+  );
+}
+
+function ToolRailDemo() {
+  const [active, setActive] = useState('pointer');
+  return (
+    <Row>
+      <GlassToolRail
+        label="Tools"
+        tools={[
+          {
+            id: 'pointer',
+            label: 'Select',
+            icon: <Icon name="pointer" />,
+            pressed: active === 'pointer',
+            onClick: () => setActive('pointer'),
+          },
+          {
+            id: 'brush',
+            label: 'Paint terrain',
+            icon: <Icon name="brush" />,
+            pressed: active === 'brush',
+            onClick: () => setActive('brush'),
+          },
+          { id: 'undo', label: 'Undo', icon: <Icon name="undo" /> },
+        ]}
+      />
+    </Row>
   );
 }
 
@@ -369,6 +417,16 @@ export const COLLECTIONS: Collection[] = [
         demo: () => (
           <GlassActivityBanner endIcon={<Icon name="caretRight" />}>Building Goblin Cellar</GlassActivityBanner>
         ),
+      },
+      {
+        id: 'glass-editor-activity-banner',
+        name: 'GlassEditorActivityBanner',
+        status: 'use',
+        rule: 'Show the current game’s active agent count and open its Activity view.',
+        importLine: lib('GlassEditorActivityBanner'),
+        exports: ['GlassEditorActivityBanner'],
+        material: 'glass',
+        demo: () => <GlassEditorActivityBanner count={2} onOpen={() => undefined} />,
       },
     ],
   },
@@ -677,6 +735,26 @@ export const COLLECTIONS: Collection[] = [
             </GlassOrb>
           </div>
         ),
+      },
+      {
+        id: 'glass-editor-top-bar',
+        name: 'GlassEditorTopBar',
+        status: 'use',
+        rule: 'The editor’s Back, Play/Edit, Resources and Menu controls.',
+        importLine: lib('GlassEditorTopBar'),
+        exports: ['GlassEditorTopBar'],
+        material: 'glass',
+        demo: () => <EditorBarDemo />,
+      },
+      {
+        id: 'glass-tool-rail',
+        name: 'GlassToolRail',
+        status: 'use',
+        rule: 'A vertical editor toolbar. Show the selected tool and keep unavailable tools disabled.',
+        importLine: lib('GlassToolRail'),
+        exports: ['GlassToolRail'],
+        material: 'glass',
+        demo: () => <ToolRailDemo />,
       },
     ],
   },

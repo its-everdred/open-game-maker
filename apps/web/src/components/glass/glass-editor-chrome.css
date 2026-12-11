@@ -1,0 +1,121 @@
+.ogm-editor-top-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.ogm-editor-top-bar button {
+  pointer-events: auto;
+}
+
+.ogm-editor-back {
+  margin-top: 4px;
+}
+
+.ogm-editor-top-bar .ogm-glass-segmented {
+  width: 150px;
+  min-width: 54px;
+  background: var(--ogm-component-banner-fill);
+}
+
+.ogm-editor-top-bar .ogm-glass-segmented > button {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 0;
+}
+
+.ogm-editor-top-bar .ogm-glass-segmented > button[aria-pressed='true'] {
+  background: var(--ogm-glass-gloss), var(--ogm-role-create);
+}
+
+.ogm-editor-top-bar .ogm-glass-segmented svg {
+  width: 20px;
+  height: 20px;
+}
+
+.ogm-editor-top-bar .ogm-editor-compact-mode,
+.ogm-editor-title {
+  display: none;
+}
+
+.ogm-editor-corner {
+  display: flex;
+  gap: 10px;
+  margin-inline-start: auto;
+}
+
+.ogm-editor-menu > svg {
+  width: 22px;
+  height: 22px;
+}
+
+.ogm-editor-menu .ogm-glass-badge {
+  box-shadow: 0 0 0 2px var(--ogm-ground-night-2);
+  font: 800 12px/1 var(--ogm-font-body);
+}
+
+@media (min-width: 1100px) and (min-height: 501px) {
+  .ogm-editor-top-bar .ogm-glass-segmented {
+    width: 160px;
+  }
+
+  .ogm-editor-title {
+    display: block;
+    overflow: hidden;
+    margin-inline-start: 8px;
+    color: var(--ogm-ink-ink);
+    font: 600 calc(18px * var(--ogm-text-scale, 1))/48px var(--ogm-font-display);
+    text-overflow: ellipsis;
+    text-shadow: var(--ogm-component-cover-name-shadow);
+    white-space: nowrap;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .ogm-editor-top-bar,
+  .ogm-editor-corner {
+    gap: 8px;
+  }
+
+  .ogm-editor-back {
+    margin-top: 0;
+  }
+
+  .ogm-editor-top-bar .ogm-glass-segmented,
+  .ogm-editor-corner :is(.ogm-resource-separator, .ogm-resource-gas) {
+    display: none;
+  }
+
+  .ogm-editor-top-bar .ogm-editor-compact-mode {
+    display: grid;
+  }
+
+  .ogm-editor-corner .ogm-glass-resources {
+    height: 36px;
+  }
+
+  .ogm-editor-corner .ogm-glass-resources :is(img, svg),
+  .ogm-editor-menu > svg,
+  .ogm-editor-compact-mode > svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .ogm-editor-corner .ogm-editor-menu {
+    width: var(--ogm-orb-sm);
+    height: var(--ogm-orb-sm);
+  }
+}
+
+@media (max-width: 359px) {
+  .ogm-editor-top-bar,
+  .ogm-editor-corner {
+    gap: 8px;
+  }
+
+  .ogm-editor-corner :is(.ogm-resource-separator, .ogm-resource-gas) {
+    display: none;
+  }
+}

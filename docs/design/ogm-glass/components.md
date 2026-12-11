@@ -24,9 +24,12 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Host Back | `.orb` | Orb top left over a game, ← icon, `aria-label` Back (or the game's label). On every game screen but the title and live play (core #2180); a game cannot leave a player without it on a menu. |
 | Leave game | `.orb`, PauseMenu artboards | In every game menu, sign-out icon, `aria-label` Leave game, no visible label. Goes to the games list; in an online match it leaves the room first. |
 | Top bar | `.top` | 76 px phone: GM mark left, `.res` then menu orb right. Inner screens: back orb + h1 instead of the mark. |
+| Editor top bar | `GlassEditorTopBar` | Back and icon-only Play/Edit switch, with Resources and the badged Menu. The active segment uses the yellow create accent. Short landscape uses a single orb for switching modes. |
 | Resources chip | `.res` | 40 px glass pill: mineral icon + %, divider, gas icon + %. Border turns orange at ≤10% and red at 0. Opens Resources. |
 | Resource meter | `.meter` | Icon, name, % right, thin gradient bar, reset or budget line. Low: orange ring; out: red ring and greyed icon. |
 | Activity banner | `.banner` | 48 px purple-tinted glass pill with a pulse dot: "N agents working · <ticket> <n>%". Under the corner, never in play view. Opens Activity. |
+| Editor activity banner | `GlassEditorActivityBanner` | Pulse, game-specific agent count and chevron. Opens Activity filtered to the current game. Hidden when the count is zero. |
+| Editor tool rail | `GlassToolRail` | Persistent vertical pane with icon-only tools. The selected tool uses the yellow create accent. Unavailable tools stay disabled in their slots. Controls are 44 px in portrait, 40 px in short landscape and 48 px on desktop. |
 | Chat | `.thread`, `.msg.a/.me/.sys`, `.step` | Content is flat (core #2422, Kevin's iOS Messages reference): agent bubbles solid grey, mine solid blue with no gloss, system centred muted. Use shape or icon to distinguish states; media uses object-fit cover. A message that did not send (`GlassChatMessage failed`) keeps its text, outlined in danger with no fill. |
 | Composer | `.composer` | Glass pill: attach, text, dictate and live voice. Chat controls share one blue accent; embedded buttons have no border or shadow. |
 | Live voice | VoiceLive artboard | Blurred game, blue breathing orb with waveform, my words muted above the agent's reply, three orbs: mute, end and show chat. |

@@ -102,6 +102,7 @@ test('the lighting panel hides while the map maker covers the game', async ({ pa
   release();
   await expect(page.getByLabel('Map', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Lighting' })).toHaveCount(0);
+  expect(intersects(await box(page, '.ogm-glass-tool-rail'), await box(page, '.dev-panel-picks'))).toBe(false);
 });
 
 for (const viewport of [
@@ -118,12 +119,15 @@ for (const viewport of [
     const game = await openEditor(page);
     await game.evaluate((doc) => fixture().send('hd2d.scene', { doc, biome: 'forest', weather: 'clear' }), forest);
     await page.getByRole('button', { name: 'Lighting' }).click();
+    const compact = viewport.width > viewport.height && viewport.height <= 500;
+    const mode = compact ? '.ogm-editor-compact-mode' : '.ogm-editor-top-bar .ogm-glass-segmented';
     const parts = {
       toggle: await box(page, '.hd2d-toggle'),
       panel: await box(page, '.hd2d-panel'),
-      play: await box(page, '.editor-play-button'),
-      menu: await box(page, '.studio-menu-button'),
-      editor: await box(page, 'summary[aria-label="Game editor"]'),
+      back: await box(page, '.ogm-editor-back'),
+      mode: await box(page, mode),
+      menu: await box(page, '.ogm-editor-menu'),
+      tools: await box(page, '.ogm-glass-tool-rail'),
       chat: await box(page, '.edit-workspace-chat-bubble'),
     };
     const names = Object.keys(parts) as (keyof typeof parts)[];

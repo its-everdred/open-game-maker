@@ -82,16 +82,15 @@ test('runs the cross-origin editor transaction, undo, and mode flow', async ({ p
   expect(api.transactions[0]?.baseRev).toBe(4);
   await expect.poll(() => gameState(page).then((state) => state?.saved)).toBe('saved');
 
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'More' }).click();
-  await page.getByRole('button', { name: 'Undo' }).click();
-  await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Back' }).click();
-  await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Close menu' }).click();
+  const tools = toolRail(page);
+  await expect(tools.getByRole('button', { name: 'Paint terrain' })).toBeDisabled();
+  await expect(tools.getByRole('button', { name: 'Erase' })).toBeDisabled();
+  await tools.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => api.transactions.length).toBe(2);
   expect(api.transactions[1]?.label).toContain('Undo');
 
   if (testInfo.project.name === 'phone') {
-    for (const name of ['Play', 'Menu']) {
+    for (const name of ['Select', 'Place', 'Menu']) {
       const box = await page.getByRole('button', { name, exact: true }).boundingBox();
       expect(box?.width).toBeGreaterThanOrEqual(44);
       expect(box?.height).toBeGreaterThanOrEqual(44);
@@ -100,7 +99,11 @@ test('runs the cross-origin editor transaction, undo, and mode flow', async ({ p
     await expect(page.locator('[data-focus-zone="editor-inspector"]')).toBeAttached();
   }
 
-  await page.getByRole('button', { name: /Play/ }).click({ force: true });
+  const runningFrame = page.frames().find((frame) => frame.url().startsWith(`${bridgeOrigin}/d/`));
+  expect(runningFrame).toBeDefined();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page).toHaveURL(/[?&]mode=play(?:&|$)/);
+  await expect(tools).toHaveCount(0);
   await expect
     .poll(() => playFrameState(page), { timeout: 10_000 })
     .toEqual({
@@ -108,6 +111,7 @@ test('runs the cross-origin editor transaction, undo, and mode flow', async ({ p
       bridgeState: 'ready',
       mode: 'play',
     });
+  expect(page.frames().find((frame) => frame.url().startsWith(`${bridgeOrigin}/d/`))).toBe(runningFrame);
 });
 
 test('replays one conflict and becomes read-only on lease loss', async ({ page }, testInfo) => {
@@ -191,19 +195,22 @@ test.describe('carrying a palette piece onto the game with a finger', () => {
 
 async function openReadyEditor(page: Page, api: GameApiFixture): Promise<void> {
   await page.goto('/g/game?mode=edit&test');
-  await page.getByLabel('Game editor').click();
+  await toolRail(page).getByRole('button', { name: 'Place', exact: true }).click();
   await page.getByRole('button', { name: 'Skeleton' }).click();
   await Promise.all([api.transactionStreamReady, page.getByLabel('Editor canvas').waitFor()]);
 }
 
 async function selectSkeleton(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Skeleton' }).click({ force: true });
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'More' }).click();
-  await expect(page.getByRole('button', { name: 'place', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(toolRail(page).getByRole('button', { name: 'Place', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(page.getByText('Place a skeleton', { exact: true })).toBeAttached();
-  await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Back' }).click();
-  await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Close menu' }).click();
+}
+
+function toolRail(page: Page) {
+  return page.getByRole('toolbar', { name: 'Tools' });
 }
 
 function gameState(page: Page): Promise<GameHook | undefined> {

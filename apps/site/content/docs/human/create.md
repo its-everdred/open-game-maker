@@ -20,4 +20,6 @@ Use art and sound made by people: from asset stores, artists you know, or your o
 
 ## Make changes
 
-In the editor, available panels let you tune your game while it plays. For supported scenes, the map maker lets you place and move pieces, undo changes and save.
+Switch between Play and Edit above the game. The tool rail stays visible in Edit, and your game determines which tools you can use. When agents are working on your game, open the activity banner to see their progress.
+
+Available panels let you tune your game while it plays. For supported scenes, the map maker lets you place and move pieces, undo changes and save.

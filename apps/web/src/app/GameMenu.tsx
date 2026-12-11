@@ -28,6 +28,13 @@ export type GameMenuAction = {
 export type GameMenuControls = {
   actions: GameMenuAction[];
   extras: ReactElement[];
+  editor?: {
+    mode: 'play' | 'edit';
+    modeDisabled: boolean;
+    title?: string;
+    onModeChange(mode: 'play' | 'edit'): void;
+    onBack(): void;
+  };
   /** Game whose current screen verified creator ownership. */
   editorGameId?: string;
   bug?: {

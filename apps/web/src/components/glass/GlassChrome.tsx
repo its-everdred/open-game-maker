@@ -58,8 +58,10 @@ export function GlassResourceChip({
       <span aria-hidden="true">{mineralIcon}</span>
       <span>{min ?? '–'}</span>
       <span className="ogm-resource-separator" aria-hidden="true" />
-      <span aria-hidden="true">{gasIcon}</span>
-      <span>{remainingGas ?? '–'}</span>
+      <span className="ogm-resource-gas" aria-hidden="true">
+        {gasIcon}
+      </span>
+      <span className="ogm-resource-gas">{remainingGas ?? '–'}</span>
     </button>
   );
 }

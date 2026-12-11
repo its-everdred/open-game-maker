@@ -1,5 +1,5 @@
 import { FocusContext, init, setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, type KeyboardEvent, type ReactNode } from 'react';
 
 import { ZONE_EVENT } from './gamepad';
 
@@ -20,11 +20,40 @@ function setFocusInput(input: 'keyboard' | 'pointer'): void {
   document.documentElement.dataset.focusInput = input;
 }
 
-export function FocusZone({ id, children, className }: { id: string; children: ReactNode; className?: string }) {
+export function FocusZone({
+  id,
+  children,
+  className,
+  domNavigation,
+}: {
+  id: string;
+  children: ReactNode;
+  className?: string;
+  domNavigation?: 'horizontal' | 'vertical';
+}) {
   const { ref, focusKey } = useFocusable({ focusKey: id, trackChildren: true, saveLastFocusedChild: true });
+  const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented) return;
+    const horizontal = domNavigation === 'horizontal';
+    const previous = horizontal ? 'ArrowLeft' : 'ArrowUp';
+    const next = horizontal ? 'ArrowRight' : 'ArrowDown';
+    if (event.key !== previous && event.key !== next) return;
+    const controls = domControls(event.currentTarget);
+    const current = controls.indexOf(event.target as HTMLElement);
+    if (current < 0) return;
+    event.preventDefault();
+    const step = event.key === previous ? -1 : 1;
+    controls[(current + step + controls.length) % controls.length]?.focus();
+  };
   return (
     <FocusContext.Provider value={focusKey}>
-      <div ref={ref} className={className} data-focus-zone={id}>
+      <div
+        ref={ref}
+        className={className}
+        data-focus-zone={id}
+        data-dom-navigation={domNavigation}
+        onKeyDown={domNavigation ? move : undefined}
+      >
         {children}
       </div>
     </FocusContext.Provider>
@@ -39,12 +68,21 @@ export function useInitialFocus(id: string): void {
 }
 
 function cycleZone(dir: 'prev' | 'next'): void {
-  const zones = [...document.querySelectorAll<HTMLElement>('[data-focus-zone]')];
+  const zones = [...document.querySelectorAll<HTMLElement>('[data-focus-zone]')].filter(
+    (zone) => !zone.closest('[hidden], [inert]') && (!zone.dataset.domNavigation || domControls(zone).length > 0),
+  );
   if (zones.length === 0) return;
   const current = zones.findIndex((z) => z.contains(document.activeElement));
   const step = dir === 'next' ? 1 : -1;
   const next = zones[(current + step + zones.length) % zones.length]!;
-  setFocus(next.dataset.focusZone!);
+  if (next.dataset.domNavigation) domControls(next)[0]?.focus();
+  else setFocus(next.dataset.focusZone!);
+}
+
+function domControls(zone: HTMLElement): HTMLElement[] {
+  return [...zone.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]')].filter(
+    (control) => control.getClientRects().length > 0 && !control.closest('[inert], [aria-hidden="true"]'),
+  );
 }
 
 export { useFocusable };
