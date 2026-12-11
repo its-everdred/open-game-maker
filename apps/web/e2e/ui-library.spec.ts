@@ -43,6 +43,15 @@ test('switches and restores the app theme', async ({ page }) => {
   await expect(page.getByRole('switch', { name: 'Light mode' })).toHaveAttribute('aria-checked', 'true');
 });
 
+test('paints the light loading surface before the app bundle runs', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('ogm.theme', 'light'));
+  await page.route('**/assets/index-*.js', (route) => route.abort());
+  await page.goto('/settings', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'light');
+  await expect(page.locator('#initial-title-poster')).toHaveCSS('background-color', 'rgb(255, 180, 140)');
+  await expect(page.locator('#initial-title-poster img')).toHaveCSS('visibility', 'hidden');
+});
+
 test('keeps the catalogue behind admin access', async ({ page }) => {
   await installAuthRoutes(page, { signedIn: true });
   await installMe(page, 'none');
