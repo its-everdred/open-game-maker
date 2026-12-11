@@ -23,6 +23,32 @@ function contrast(a: Colour, b: Colour): number {
   const values = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (values[0]! + 0.05) / (values[1]! + 0.05);
 }
+function mixOklab(a: Colour, b: Colour, weight: number): Colour {
+  const lab = (c: Colour) => {
+    const [r, g, b] = c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    const l = Math.cbrt(0.4122214708 * r! + 0.5363325363 * g! + 0.0514459929 * b!);
+    const m = Math.cbrt(0.2119034982 * r! + 0.6806995451 * g! + 0.1073969566 * b!);
+    const s = Math.cbrt(0.0883024619 * r! + 0.2817188376 * g! + 0.6299787005 * b!);
+    return [
+      0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+      1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+      0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+    ];
+  };
+  const x = lab(a),
+    y = lab(b);
+  const [L, A, B] = x.map((v, i) => v * weight + y[i]! * (1 - weight));
+  const l = (L! + 0.3963377774 * A! + 0.2158037573 * B!) ** 3;
+  const m = (L! - 0.1055613458 * A! - 0.0638541728 * B!) ** 3;
+  const s = (L! - 0.0894841775 * A! - 1.291485548 * B!) ** 3;
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ]
+    .map((v) => Math.max(0, Math.min(1, v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)))
+    .concat(1) as Colour;
+}
 it.each(['dark', 'light'])('%s text and focus contrast over the theme surfaces', (mode) => {
   const overrides: Record<string, string> = mode === 'light' ? tokens.themes.light : {};
   const get = (name: string, value: string) => colour(overrides[name] ?? value);
@@ -34,16 +60,36 @@ it.each(['dark', 'light'])('%s text and focus contrast over the theme surfaces',
     get('ink-muted', tokens.color.ink.muted.$value),
   ];
   const focus = get('role-focus', tokens.color.role.focus.$value);
+  expect(contrast(texts[0]!, get('component-status-wait', tokens.component['status-wait']))).toBeGreaterThanOrEqual(
+    4.5,
+  );
   const fills = [
     get('glass-fill', tokens.glass.fill.$value),
     ...['row', 'field', 'button', 'message-agent', 'tag'].map((n) =>
       get(`component-${n}-fill`, tokens.component[`${n}-fill`]),
     ),
   ];
+  if (mode === 'light') fills.push(get('glass-fill-strong', tokens.glass['fill-strong'].$value));
+  const roles = ['go', 'create', 'needs-you', 'working', 'agents', 'danger'];
+  const mix = parseFloat(overrides['component-accent-ink-mix'] ?? tokens.component['accent-ink-mix']) / 100;
+  const inkDark = colour(tokens.color.ink.dark.$value);
+  for (const role of roles)
+    expect(contrast(inkDark, colour(tokens.color.role[role].$value))).toBeGreaterThanOrEqual(4.5);
   for (const bg of grounds) {
     expect(contrast(focus, bg)).toBeGreaterThanOrEqual(3);
     for (const surface of [bg, ...fills.map((fill) => over(fill, bg))]) {
       for (const text of texts) expect(contrast(over(text, surface), surface)).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const surface of fills.map((fill) => over(fill, bg))) {
+      for (const role of roles) {
+        const ink =
+          role === 'danger'
+            ? get('role-danger-ink', tokens.color.role['danger-ink'].$value)
+            : mixOklab(colour(tokens.color.role[role].$value), texts[0]!, mix);
+        expect(contrast(ink, surface), `${role} on ${mode} surface`).toBeGreaterThanOrEqual(
+          ['needs-you', 'working', 'danger'].includes(role) ? 4.5 : 3,
+        );
+      }
     }
     const field = over(get('component-field-fill', tokens.component['field-fill']), bg);
     expect(
