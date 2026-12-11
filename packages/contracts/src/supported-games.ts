@@ -2,7 +2,11 @@ import { z } from 'zod';
 
 const text = z.string().trim().min(1);
 const revision = z.string().regex(/^[0-9a-f]{40}$/u);
-const version = z.string().regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/u);
+const version = z
+  .string()
+  .regex(
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u,
+  );
 const httpsUrl = z
   .string()
   .url()
@@ -35,7 +39,9 @@ const Shim = z
     'entry is outside package',
   )
   .refine(
-    (shim) => new RegExp(`(?:-|\\.)core\\.${shim.coreRevision.slice(0, 12)}$`, 'u').test(shim.version),
+    (shim) =>
+      shim.version.endsWith(`-core.${shim.coreRevision.slice(0, 12)}`) ||
+      shim.version.endsWith(`.core.${shim.coreRevision.slice(0, 12)}`),
     'shim version does not match core revision',
   );
 
@@ -57,7 +63,19 @@ const SupportedRelease = z
       .strict(),
     verification: z.object({ date: z.iso.date(), evidence: httpsUrl }).strict(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (release) => {
+      const pins = new Map<string, { version: string; coreRevision: string }>();
+      return release.shims.every((shim) => {
+        const prior = pins.get(shim.package);
+        if (prior) return prior.version === shim.version && prior.coreRevision === shim.coreRevision;
+        pins.set(shim.package, { version: shim.version, coreRevision: shim.coreRevision });
+        return true;
+      });
+    },
+    { message: 'entries from one shim package must use the same pin', path: ['shims'] },
+  );
 
 export const SupportedGame = z
   .object({

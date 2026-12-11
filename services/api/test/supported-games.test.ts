@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app/app.js';
 import { createGameRow } from '../src/games/games.js';
 import { createSupportedGamesRoutes } from '../src/supported-games/routes.js';
-import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
+import { asUser, installUsers, INTERNAL_TOKEN, makeApp, makeDeps, type TestUser } from './helpers.js';
 
 const user: TestUser = {
   kind: 'user',
@@ -58,6 +58,10 @@ describe('supported games routes', () => {
     app.route('/api/v1/supported-games', createSupportedGamesRoutes(fixture));
     const path = '/api/v1/supported-games';
     expect((await app.request(path)).status).toBe(401);
+    expect((await app.request(`${path}/fixture-game`)).status).toBe(401);
+    const serviceHeaders = { authorization: `Bearer ${INTERNAL_TOKEN}`, 'x-ogm-service': 'builder' };
+    expect((await app.request(path, { headers: serviceHeaders })).status).toBe(403);
+    expect((await app.request(`${path}/fixture-game`, { headers: serviceHeaders })).status).toBe(403);
     const headers = asUser(user.userId);
     const list = await app.request(path, { headers });
     expect(list.status).toBe(200);

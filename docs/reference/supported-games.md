@@ -20,6 +20,9 @@ Each game has an id, title, description and attributed, real screenshots or clip
 - The core package, import entry, exact released version and full core commit for each packaged shim. The release
   version must contain the same core-commit prefix used by core releases. The existing mGBA adapter is
   `@gm/sdk/shim-mgba`; its staging entry is `@gm/sdk/shim-mgba/stage`. See [its contract](shim-mgba.md).
+  Entries from the same package must share one version and core pin. The package and entry use their source names;
+  resolve the install specifier and registry from the destination instance's matching `vendor/core-packages.json`,
+  which may map `@gm/sdk` to a published package with an `npm:` alias.
 - Tested devices and controls, editor and save behavior, known limitations, a verification date and an evidence link.
 
 Media and evidence links must not contain credentials or private data. Treat the recipe and patch paths as references

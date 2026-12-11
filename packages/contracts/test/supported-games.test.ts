@@ -45,6 +45,13 @@ describe('supported games catalog', () => {
     expect(SupportedGamesCatalog.parse({ schemaVersion: 1, games: [] }).games).toEqual([]);
     expect(SupportedGamesCatalog.parse(catalog()).games[0]).toEqual(game);
     expect(BrowserCatalog.parse(catalog()).games[0]).toEqual(game);
+    const prerelease = catalog();
+    prerelease.games[0]!.releases[0]!.shims[0]!.version = '0.0.0-alpha.1.core.aaaaaaaaaaaa';
+    prerelease.games[0]!.releases[0]!.shims.push({
+      ...prerelease.games[0]!.releases[0]!.shims[0]!,
+      entry: '@gm/sdk/shim-mgba/stage',
+    });
+    expect(SupportedGamesCatalog.safeParse(prerelease).success).toBe(true);
   });
 
   it('rejects unpinned or inconsistent source, recipe, and shim releases', () => {
@@ -60,9 +67,51 @@ describe('supported games catalog', () => {
     noEvidence.games[0]!.releases[0]!.verification.evidence = '';
     const unsafeEntry = catalog();
     unsafeEntry.games[0]!.releases[0]!.shims[0]!.entry = '@gm/sdk/../other';
-    for (const invalid of [movingSource, movingRecipe, wrongShim, unsafeRecipe, noEvidence, unsafeEntry]) {
+    const insecureUrl = catalog();
+    insecureUrl.games[0]!.releases[0]!.upstream.repository = 'http://example.test/game';
+    const credentialsUrl = catalog();
+    credentialsUrl.games[0]!.media[0]!.url = 'https://user:password@example.test/image.png';
+    const shortCore = catalog();
+    shortCore.games[0]!.releases[0]!.shims[0]!.coreRevision = 'a'.repeat(12);
+    for (const invalid of [
+      movingSource,
+      movingRecipe,
+      wrongShim,
+      unsafeRecipe,
+      noEvidence,
+      unsafeEntry,
+      insecureUrl,
+      credentialsUrl,
+      shortCore,
+    ]) {
       expect(SupportedGamesCatalog.safeParse(invalid).success).toBe(false);
     }
+  });
+
+  it('reports malformed shim revisions as validation failures', () => {
+    const invalid = catalog();
+    invalid.games[0]!.releases[0]!.shims[0]!.coreRevision = '['.repeat(40);
+    expect(SupportedGamesCatalog.safeParse(invalid).success).toBe(false);
+  });
+
+  it.each(['0.0.0-..core.aaaaaaaaaaaa', '0.0.0-01.core.aaaaaaaaaaaa'])(
+    'rejects invalid semantic version %s',
+    (value) => {
+      const invalid = catalog();
+      invalid.games[0]!.releases[0]!.shims[0]!.version = value;
+      expect(SupportedGamesCatalog.safeParse(invalid).success).toBe(false);
+    },
+  );
+
+  it('rejects conflicting pins for two entries of one shim package', () => {
+    const invalid = catalog();
+    invalid.games[0]!.releases[0]!.shims.push({
+      package: '@gm/sdk',
+      entry: '@gm/sdk/shim-mgba/stage',
+      version: '0.0.0-core.bbbbbbbbbbbb',
+      coreRevision: 'b'.repeat(40),
+    });
+    expect(SupportedGamesCatalog.safeParse(invalid).success).toBe(false);
   });
 
   it('rejects missing support details and ambiguous game or release identifiers', () => {
