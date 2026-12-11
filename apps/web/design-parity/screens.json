@@ -1,0 +1,22 @@
+{
+  "screens": {
+    "new-game": {
+      "source": "prototypes/ogm-glass/NewGame.html",
+      "route": "/new",
+      "fixture": "new-game",
+      "viewports": ["390x844"],
+      "implementation": [
+        "apps/web/src/routes/new/",
+        "apps/web/src/app/",
+        "apps/web/src/components/glass/",
+        "apps/web/src/glass-tokens.css",
+        "apps/web/src/tokens.css"
+      ],
+      "resources": ["prototypes/ogm-glass/glass.css", "apps/web/design-parity/fonts/"],
+      "parts": {
+        "header": { "design": ".top", "live": ".new-game-head" },
+        "choices": { "design": "div[style*='grid-template-columns']", "live": ".new-option-grid" }
+      }
+    }
+  }
+}

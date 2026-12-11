@@ -17,6 +17,7 @@ const types: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
   '.json': 'application/json',
 };
 
@@ -115,6 +116,15 @@ export function designParts(): Record<string, Rect> {
   return parts;
 }
 
+/** Annotate existing elements for an exported design or app that cannot be edited for parity. */
+export function annotateParts(selectors: Record<string, string>): void {
+  for (const [name, selector] of Object.entries(selectors)) {
+    const matches = document.querySelectorAll(selector);
+    if (matches.length !== 1) throw new Error(`part ${name} matched ${matches.length} elements`);
+    matches[0]!.setAttribute('data-part', name);
+  }
+}
+
 /**
  * Render the artboard at a fixed CSS-pixel viewport with WebKit. `game` is the same still with the artboard's drawing of
  * the OGM host layer (`data-host` elements and everything inside them) hidden. The page runs on a paused clock at `clock.time`, advanced by `clock.ms` as the live game's
@@ -126,6 +136,7 @@ export async function captureDesign(
   width: number,
   height: number,
   clock = { time: Date.now(), ms: 0 },
+  options: { fontStylesheet?: string; parts?: Record<string, string> } = {},
 ): Promise<{
   image: Buffer;
   game: Buffer;
@@ -142,6 +153,12 @@ export async function captureDesign(
     await context.route('**/*', async (route) => {
       const target = new URL(route.request().url());
       if (target.origin === new URL(url).origin) await route.continue();
+      else if (
+        options.fontStylesheet &&
+        target.origin === 'https://fonts.googleapis.com' &&
+        target.pathname === '/css2'
+      )
+        await route.fulfill({ status: 302, headers: { location: new URL(options.fontStylesheet, url).href } });
       else {
         errors.add('external design resource blocked');
         await route.abort();
@@ -157,6 +174,13 @@ export async function captureDesign(
     let assetsVerified = true;
     page.on('response', (response) => {
       const resource = new URL(response.url());
+      if (
+        options.fontStylesheet &&
+        resource.origin === 'https://fonts.googleapis.com' &&
+        resource.pathname === '/css2' &&
+        response.status() === 302
+      )
+        return;
       if (resource.origin !== new URL(url).origin || !response.ok()) {
         assetsVerified = false;
         errors.add(`design resource returned HTTP ${response.status()}: ${resource.pathname.slice(0, 160)}`);
@@ -195,6 +219,7 @@ export async function captureDesign(
     });
     if (clock.ms > 0) await page.clock.runFor(clock.ms);
     await page.evaluate(freezeAnimations, clock.ms);
+    if (options.parts) await page.evaluate(annotateParts, options.parts);
     const parts = await page.evaluate(designParts);
     const image = await page.screenshot();
     let game = image;
