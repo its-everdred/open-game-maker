@@ -6,6 +6,7 @@ import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
 import { withBrowser, withWebkit } from '../../qa.js';
 import { costLine, elevenLabsUsage, voiceE2e, voiceE2eStepsPassed } from '../../qa-voice-e2e.js';
+import { executorVoiceE2e, executorVoiceStepsPassed } from '../../qa-executor-voice.js';
 import { readEnvFile } from '../publish/index.js';
 
 // Each run replaces the QA game's voice build, so two runs at once (the deploy hook and a manual run) would delete each
@@ -23,11 +24,13 @@ function headSha(cwd: string): string {
 export const command: GmCommand = {
   name: 'qa voice-e2e',
   summary: 'dictate into a build chat and hold a short voice session as the QA creator, on the deployed app',
-  usage: '[--sha <deployed sha>] [--browser chromium|webkit] [--origin <app origin>] [--api <url>] [--out <dir>]',
+  usage:
+    '[--target build|executor] [--sha <deployed sha>] [--browser chromium|webkit] [--origin <app origin>] [--api <url>] [--out <dir>]',
   example: 'qa voice-e2e --sha 56d3dc1a2',
   flags: {
     sha: { type: 'string', help: 'the deployed commit, which names the stills folder (default: this checkout)' },
     browser: { type: 'string', help: 'chromium (default) or webkit, the engine of every iPhone browser' },
+    target: { type: 'string', help: 'build (default), or executor on an isolated QA-owned instance' },
     origin: { type: 'string', help: 'the app origin (default: OGM_APP_ORIGIN in api.env)' },
     api: { type: 'string', help: 'the API the host reaches (default: http://127.0.0.1:<OGM_API_PORT>)' },
     out: { type: 'string', help: 'stills and log folder (default: assets-local/review/app/voice-e2e/<sha>)' },
@@ -63,9 +66,12 @@ export const command: GmCommand = {
     const engine = (flags.browser as string | undefined) ?? 'chromium';
     if (engine !== 'chromium' && engine !== 'webkit')
       throw new UsageError('--browser must be chromium or webkit', 'gm help qa voice-e2e');
+    const target = (flags.target as string | undefined) ?? 'build';
+    if (target !== 'build' && target !== 'executor')
+      throw new UsageError('--target must be build or executor', 'gm help qa voice-e2e');
     const sha = (flags.sha as string | undefined) ?? headSha(ctx.cwd);
     const out = resolve(ctx.cwd, (flags.out as string | undefined) ?? join('assets-local/review/app/voice-e2e', sha));
-    let result: Awaited<ReturnType<typeof voiceE2e>>;
+    let result: Awaited<ReturnType<typeof voiceE2e>> | Awaited<ReturnType<typeof executorVoiceE2e>>;
     let lock: { release(): void } | undefined;
     try {
       const { acquireSlot } = await import('@ogm/gm-verify');
@@ -80,7 +86,7 @@ export const command: GmCommand = {
         throw new Error(`another voice E2E still held the QA game after ${waitMs} ms`);
       });
       const run = (browser: Parameters<typeof voiceE2e>[0]) =>
-        voiceE2e(browser, {
+        (target === 'executor' ? executorVoiceE2e : voiceE2e)(browser, {
           browser: engine,
           origin,
           api: apiUrl.replace(/\/$/, ''),
@@ -100,7 +106,10 @@ export const command: GmCommand = {
     } finally {
       lock?.release();
     }
-    const ok = voiceE2eStepsPassed(result.steps);
+    const ok =
+      target === 'executor'
+        ? executorVoiceStepsPassed(result.steps as Awaited<ReturnType<typeof executorVoiceE2e>>['steps'])
+        : voiceE2eStepsPassed(result.steps as Awaited<ReturnType<typeof voiceE2e>>['steps']);
     if (ctx.json) printJson(ctx, { ok, out: relative(ctx.cwd, out) || '.', ...result });
     else {
       for (const step of result.steps)

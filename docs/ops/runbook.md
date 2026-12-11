@@ -627,6 +627,12 @@ a deploy that touches a path in `ops/voice-paths` (the list CI's voice host job 
 appends a `qa-voice-e2e failed` line to the attention file when it
 fails. Run `ops/bin/ogm-voice-host build` and `restart` before it when the voice host changed.
 
+`gm qa voice-e2e --target executor --browser webkit --sha <deployed sha>` checks the pinned Executor chat: it sends
+text, sends dictated speech, and checks for a listening voice session with text capability and an agent audio frame.
+Run it only on an isolated QA instance whose session owns its Executor thread; it writes real messages to that thread
+and uses voice credits. The normal QA account is not given owner access. The result and screenshots are saved beside
+the other voice evidence as `executor-voice-e2e.json` and `executor-*.png`.
+
 ## Check the ticket chat round trip
 
 `gm qa ticket-chat` (#1417) chats with a running QA ticket over the app API when signed in as the instance owner with edit access to the QA game. It seeds a running ticket and a worker reply on the QA game, then:

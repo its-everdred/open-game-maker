@@ -20,7 +20,7 @@ export const CLIP_SECONDS = { dictate: 1.61, talk: 1.62 } as const;
 export const DICTATED = /\bmake\b.*\bthe\b.*\bsk(?:y|ies)\b.*\bblue\b/iu;
 const MEDIA_DIR = new URL('../qa/voice-e2e/', import.meta.url);
 const VIEWPORT = { width: 390, height: 844 };
-const IPHONE_UA =
+export const IPHONE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1';
 const TITLE = 'QA voice';
 /** The vendored aiur composer's button names (apps/web/vendor/aiur-conversation); a renamed button blinds this check. */
@@ -365,10 +365,10 @@ export async function openNewGameChat(page: Page, context: Context, origin: stri
   if (!intercepted) throw new StepFailed('New Game did not request its QA draft fixture');
 }
 
-async function dictateOn(
+export async function dictateOn(
   page: Page,
   container: Locator,
-  name: 'new-game-dictation' | 'dictation',
+  name: 'new-game-dictation' | 'dictation' | 'executor-dictation',
   wait: number,
   onAudioSent: () => void,
 ): Promise<string> {
