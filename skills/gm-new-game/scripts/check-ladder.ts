@@ -5,7 +5,8 @@
  *
  * Prints one problem per line and exits 1 when the plan has no filled-in features, is missing a stage, has the stages
  * out of order, changes a stage's Review or Roles line, has a stage whose rows are not exactly the plan's features,
- * each with a ticket, or lacks a standard ticket (flow diagram, UI library) or a media ticket. Exits 0 and prints nothing when the plan is complete.
+ * each with a ticket, or lacks a standard ticket (flow diagram, UI library) or a media ticket. Exits 0 and prints
+ * nothing when the plan is complete.
  */
 import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
