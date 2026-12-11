@@ -6,11 +6,11 @@ Tickets are not filed: the NUC Executor files and queues them after Kevin reads 
 ## Summary
 
 - Tickets: 54 (39 MVP, 15 later), in 11 epics.
-- MVP critical path: **7 tickets** (23 complexity points): HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40.
-- Heaviest MVP chain by complexity: HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40.
+- MVP critical path: **8 tickets** (26 complexity points): HX-02 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40.
+- Heaviest MVP chain by complexity: HX-02 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40.
 - Widest MVP wave: 9 tickets. With 4 agents, waves 1–3 are capacity-bound; later waves are dependency-bound.
-- **Combined with the portable standard (PGS-*)**, the MVP critical path is **8 tickets**: PGS-01 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40. Combined MVP waves are listed below.
-- Lanes tied at 8 tickets into the capstone (any slip on one of them moves the MVP date): PGS-01 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40; PGS-01 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-39 → HX-40; PGS-01 → HX-01 → HX-03 → HX-04 → HX-05 → HX-54 → HX-56 → HX-40.
+- **Combined with the portable standard (PGS-*)**, the MVP critical path is **8 tickets**: HX-02 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40. Combined MVP waves are listed below.
+- Lanes tied at 8 tickets into the capstone (any slip on one of them moves the MVP date): HX-02 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40; HX-02 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-39 → HX-40; HX-02 → HX-01 → HX-03 → HX-04 → HX-05 → HX-54 → HX-56 → HX-40; HX-02 → HX-01 → HX-03 → HX-12 → HX-25 → HX-14 → HX-58 → HX-40.
 - MVP subject (D19): **Kevin plays Blobs VS Blocks on his Miyoo Mini Flip** (solo Endless and Versus-CPU; online later). Design: `blobs-flip.md`.
 - Gates: `kevin-review` (HX-56: Kevin approves Flip stills from the harness before hardware), `kevin-hardware` (HX-14, HX-40 need Kevin's Mini Flip), `deck-hardware` (HX-49). Agents verify everything else with the harness (E7).
 - Mechanical checks: pass (no cycles, no missing deps, every ticket reaches its capstone, no MVP ticket depends on or gates on a later one, HX or PGS).
@@ -19,13 +19,14 @@ Tickets are not filed: the NUC Executor files and queues them after Kevin reads 
 
 | Wave | Tickets |
 |---|---|
-| 1 | **HX-01** Handheld export contracts (library, Player, export request), HX-02 Positional host button names, HX-08 ogmrt core: QuickJS-ng, framebuffer, tick loop, replay, dump, HX-18 Export rights gate (exportBlockers) |
-| 2 | HX-03 Device input profiles, HX-09 ogm2d: native Canvas2D-subset renderer, HX-10 Audio: SDK audio facade on device (MP3 via minimp3), HX-19 Mini packager: PGS-12 bundle → .ogmpak, **HX-23** Device pairing: claim token + device principal, HX-35 Fake handheld API, HX-37 ARM CI lane under qemu, HX-51 Blobs mini art bake from the existing render and HUD, HX-57 Runtime for Blobs: native structuredClone + CPU worker on core 2 |
-| 3 | HX-04 Profile-aware binding, stick fallback, Start/Select, HX-12 Miyoo presenter, evdev input and App/OGM package, HX-20 Export API: build export zips from published builds, **HX-27** Scores and device-record contracts + DB, HX-36 Handheld pad journeys: profile-driven fake pads, HX-38 Perf gate on work units, HX-50 Blobs mini entry: simulation host, flow and menus on the mini subset, HX-53 Blobs mini audio tier: music, SFX and voice within budget |
-| 4 | HX-05 One confirm/back source, HX-14 Device bring-up on Kevin's Mini Flip, HX-21 SD-card layout builder and validator, HX-22 Export UX in the OGM app, HX-24 Library and update API, HX-25 Player updater: Wi-Fi sync and self-update, HX-28 Browser high scores end to end, **HX-29** @gm/device-sync library, HX-52 Blobs mini renderer: boards, pieces and anime HUD on the Canvas2D subset |
-| 5 | **HX-11** Native host shim (host.js): HostApi inside the Player, HX-30 Ingest and Wi-Fi sync endpoints, HX-54 Blobs input actions on the Flip, HX-55 Blobs scores through @gm/sdk/scores (moved from PGS-21), HX-58 Blobs perf and memory budget on the Flip |
-| 6 | **HX-13** Player library screen and settings, HX-39 Cross-layer parity check, HX-56 Review card: Kevin approves Flip stills from the harness |
-| 7 | **HX-40** MVP acceptance: Kevin plays Blobs VS Blocks on his Mini Flip |
+| 1 | **HX-02** Positional host button names, HX-08 ogmrt core: QuickJS-ng, framebuffer, tick loop, replay, dump, HX-18 Export rights gate (exportBlockers) |
+| 2 | **HX-01** Handheld export contracts (library, Player, export request), HX-10 Audio: SDK audio facade on device (MP3 via minimp3), HX-37 ARM CI lane under qemu, HX-51 Blobs mini art bake from the existing render and HUD, HX-57 Runtime for Blobs: native structuredClone + CPU worker on core 2 |
+| 3 | HX-03 Device input profiles, HX-09 ogm2d: native Canvas2D-subset renderer, HX-19 Mini packager: PGS-12 bundle → .ogmpak, HX-21 SD-card layout builder and validator, **HX-23** Device pairing: claim token + device principal, HX-35 Fake handheld API, HX-38 Perf gate on work units, HX-50 Blobs mini entry: simulation host, flow and menus on the mini subset, HX-53 Blobs mini audio tier: music, SFX and voice within budget |
+| 4 | HX-04 Profile-aware binding, stick fallback, Start/Select, HX-12 Miyoo presenter, evdev input and App/OGM package, HX-20 Export API: build export zips from published builds, **HX-27** Scores and device-record contracts + DB, HX-36 Handheld pad journeys: profile-driven fake pads, HX-52 Blobs mini renderer: boards, pieces and anime HUD on the Canvas2D subset |
+| 5 | HX-05 One confirm/back source, HX-22 Export UX in the OGM app, HX-24 Library and update API, HX-25 Player updater: Wi-Fi sync and self-update, HX-28 Browser high scores end to end, **HX-29** @gm/device-sync library |
+| 6 | **HX-11** Native host shim (host.js): HostApi inside the Player, HX-14 Device bring-up on Kevin's Mini Flip, HX-30 Ingest and Wi-Fi sync endpoints, HX-54 Blobs input actions on the Flip, HX-55 Blobs scores through @gm/sdk/scores (moved from PGS-21) |
+| 7 | **HX-13** Player library screen and settings, HX-39 Cross-layer parity check, HX-56 Review card: Kevin approves Flip stills from the harness, HX-58 Blobs perf and memory budget on the Flip |
+| 8 | **HX-40** MVP acceptance: Kevin plays Blobs VS Blocks on his Mini Flip |
 
 Bold = on the MVP critical path (HX graph alone).
 
@@ -35,13 +36,13 @@ PGS gates on `arch:*` ids are mapped to HX tickets with `companion_gate_map`; HX
 
 | Wave | Tickets |
 |---|---|
-| 1 | HX-02, HX-08, HX-18, **PGS-01** |
+| 1 | **HX-02**, HX-08, HX-18, PGS-01 |
 | 2 | **HX-01**, HX-10, HX-37, HX-57, PGS-02, PGS-06, PGS-08, PGS-10 |
-| 3 | HX-03, HX-09, **HX-23**, HX-35, HX-38, HX-51, HX-53, PGS-11, PGS-12 |
+| 3 | HX-03, HX-09, HX-21, **HX-23**, HX-35, HX-38, HX-51, HX-53, PGS-11, PGS-12 |
 | 4 | HX-04, HX-12, HX-19, **HX-27**, HX-36, HX-50 |
-| 5 | HX-05, HX-14, HX-20, HX-21, HX-25, HX-28, **HX-29**, HX-52, PGS-03, PGS-09 |
-| 6 | **HX-11**, HX-22, HX-24, HX-30, HX-54, HX-55, HX-58 |
-| 7 | **HX-13**, HX-39, HX-56 |
+| 5 | HX-05, HX-20, HX-25, HX-28, **HX-29**, HX-52, PGS-03, PGS-09 |
+| 6 | **HX-11**, HX-14, HX-22, HX-24, HX-30, HX-54, HX-55 |
+| 7 | **HX-13**, HX-39, HX-56, HX-58 |
 | 8 | **HX-40** |
 
 ## Waves (later phase)
@@ -50,11 +51,12 @@ PGS gates on `arch:*` ids are mapped to HX tickets with `companion_gate_map`; HX
 |---|---|
 | 1 | HX-43 Offline cache for pinned games |
 | 2 | HX-47 Offline web zip for Android handhelds |
-| 3 | HX-06 On-screen controls setting: Auto / Show / Hide, HX-45 libretro core build + RetroArch smoke |
-| 4 | HX-41 Deck input fixes: pad de-dup, resume rescan, touch modality, HX-46 Profiles + export for Anbernic/TrimUI (knulli, muOS) |
-| 5 | HX-07 Device-aware prompt glyphs (position badge), HX-26 'Update SD card' from the browser, HX-42 Steam Deck installer (.desktop + script) |
-| 6 | HX-31 SD import UX (drop the OGM folder), HX-32 Saves 'Copy from device' in the Saves HUD, HX-33 QR score claim, HX-34 Owner review of flagged scores, HX-44 Steam Input community layout |
-| 8 | HX-49 Later-phase acceptance: Deck and wider handhelds |
+| 3 | HX-45 libretro core build + RetroArch smoke |
+| 5 | HX-06 On-screen controls setting: Auto / Show / Hide, HX-46 Profiles + export for Anbernic/TrimUI (knulli, muOS) |
+| 6 | HX-07 Device-aware prompt glyphs (position badge), HX-41 Deck input fixes: pad de-dup, resume rescan, touch modality |
+| 7 | HX-31 SD import UX (drop the OGM folder), HX-32 Saves 'Copy from device' in the Saves HUD, HX-33 QR score claim, HX-34 Owner review of flagged scores, HX-42 Steam Deck installer (.desktop + script) |
+| 8 | HX-26 'Update SD card' from the browser, HX-44 Steam Input community layout |
+| 9 | HX-49 Later-phase acceptance: Deck and wider handhelds |
 
 ## Epics
 
@@ -64,7 +66,7 @@ One contracts file family every lane builds against.
 
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
-| HX-01 | Handheld export contracts (library, Player, export request) | MVP | 3 | 1 | — |
+| HX-01 | Handheld export contracts (library, Player, export request) | MVP | 3 | 2 | HX-02 |
 
 ### E1 Controller layer
 
@@ -73,11 +75,11 @@ Host stays the single controller layer: positional buttons, device profiles, Aut
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
 | HX-02 | Positional host button names | MVP | 2 | 1 | — |
-| HX-03 | Device input profiles | MVP | 3 | 2 | HX-01, HX-02 |
-| HX-04 | Profile-aware binding, stick fallback, Start/Select | MVP | 3 | 3 | HX-03 |
-| HX-05 | One confirm/back source | MVP | 2 | 4 | HX-04 |
-| HX-06 | On-screen controls setting: Auto / Show / Hide | later | 3 | 3 | HX-03 |
-| HX-07 | Device-aware prompt glyphs (position badge) | later | 2 | 5 | HX-05 |
+| HX-03 | Device input profiles | MVP | 3 | 3 | HX-01, HX-02 |
+| HX-04 | Profile-aware binding, stick fallback, Start/Select | MVP | 3 | 4 | HX-03 |
+| HX-05 | One confirm/back source | MVP | 2 | 5 | HX-04 |
+| HX-06 | On-screen controls setting: Auto / Show / Hide | later | 3 | 5 | HX-03, HX-04 |
+| HX-07 | Device-aware prompt glyphs (position badge) | later | 2 | 6 | HX-05 |
 
 ### E2 OGM Player runtime
 
@@ -86,12 +88,12 @@ C + QuickJS-ng player with its own framebuffer; Miyoo presenter first, libretro 
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
 | HX-08 | ogmrt core: QuickJS-ng, framebuffer, tick loop, replay, dump | MVP | 4 | 1 | — |
-| HX-09 | ogm2d: native Canvas2D-subset renderer | MVP | 3 | 2 | HX-08, HX-01 |
-| HX-10 | Audio: SDK audio facade on device (MP3 via minimp3) | MVP | 2 | 2 | HX-08 |
-| HX-11 | Native host shim (host.js): HostApi inside the Player | MVP | 3 | 5 | HX-04, HX-08, HX-01, HX-29 |
-| HX-12 | Miyoo presenter, evdev input and App/OGM package | MVP | 3 | 3 | HX-08, HX-03 |
-| HX-13 | Player library screen and settings | MVP | 3 | 6 | HX-11, HX-09 |
-| HX-14 | Device bring-up on Kevin's Mini Flip | MVP | 2 | 4 | HX-12 |
+| HX-09 | ogm2d: native Canvas2D-subset renderer | MVP | 3 | 3 | HX-08, HX-01 |
+| HX-10 | Audio: SDK audio facade on device (MP3 via minimp3) | MVP | 3 | 2 | HX-08 |
+| HX-11 | Native host shim (host.js): HostApi inside the Player | MVP | 4 | 6 | HX-04, HX-08, HX-01, HX-29, HX-12, HX-09 |
+| HX-12 | Miyoo presenter, evdev input and App/OGM package | MVP | 4 | 4 | HX-08, HX-03, HX-09 |
+| HX-13 | Player library screen and settings | MVP | 3 | 7 | HX-11, HX-09, HX-25, HX-12 |
+| HX-14 | Device bring-up on Kevin's Mini Flip | MVP | 3 | 6 | HX-12, HX-09, HX-38, HX-25, HX-29 |
 | HX-57 | Runtime for Blobs: native structuredClone + CPU worker on core 2 | MVP | 3 | 2 | HX-08 |
 
 ### E3 Game side (owned by the portable game standard)
@@ -108,10 +110,10 @@ Rights gate, .ogmpak bundler, SD-card layout, export API and the export UX in th
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
 | HX-18 | Export rights gate (exportBlockers) | MVP | 2 | 1 | — |
-| HX-19 | Mini packager: PGS-12 bundle → .ogmpak | MVP | 3 | 2 | HX-01, HX-08 |
-| HX-20 | Export API: build export zips from published builds | MVP | 3 | 3 | HX-19, HX-18, HX-23 |
-| HX-21 | SD-card layout builder and validator | MVP | 2 | 4 | HX-01, HX-12 |
-| HX-22 | Export UX in the OGM app | MVP | 3 | 4 | HX-20 |
+| HX-19 | Mini packager: PGS-12 bundle → .ogmpak | MVP | 3 | 3 | HX-01, HX-08 |
+| HX-20 | Export API: build export zips from published builds | MVP | 4 | 4 | HX-19, HX-18, HX-23, HX-21 |
+| HX-21 | SD-card layout builder and validator | MVP | 2 | 3 | HX-01 |
+| HX-22 | Export UX in the OGM app | MVP | 3 | 5 | HX-20 |
 
 ### E5 Install, updates and pairing
 
@@ -119,10 +121,10 @@ Pair once, then the Player updates itself and its games over Wi-Fi; SD write fro
 
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
-| HX-23 | Device pairing: claim token + device principal | MVP | 3 | 2 | HX-01 |
-| HX-24 | Library and update API | MVP | 2 | 4 | HX-23, HX-20 |
-| HX-25 | Player updater: Wi-Fi sync and self-update | MVP | 3 | 4 | HX-12, HX-35, HX-01 |
-| HX-26 | 'Update SD card' from the browser | later | 2 | 5 | HX-22, HX-21 |
+| HX-23 | Device pairing: claim token + device principal | MVP | 3 | 3 | HX-01 |
+| HX-24 | Library and update API | MVP | 2 | 5 | HX-23, HX-20 |
+| HX-25 | Player updater: Wi-Fi sync and self-update | MVP | 4 | 5 | HX-12, HX-35, HX-01, HX-19, HX-23 |
+| HX-26 | 'Update SD card' from the browser | later | 2 | 8 | HX-22, HX-21, HX-31 |
 
 ### E6 Scores and saves sync
 
@@ -130,14 +132,14 @@ Local signed score/save records, re-import over Wi-Fi or SD drop, merge rules.
 
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
-| HX-27 | Scores and device-record contracts + DB | MVP | 3 | 3 | HX-01, HX-23 |
-| HX-28 | Browser high scores end to end | MVP | 3 | 4 | HX-27 |
-| HX-29 | @gm/device-sync library | MVP | 3 | 4 | HX-27 |
-| HX-30 | Ingest and Wi-Fi sync endpoints | MVP | 3 | 5 | HX-27, HX-23, HX-29 |
-| HX-31 | SD import UX (drop the OGM folder) | later | 2 | 6 | HX-30 |
-| HX-32 | Saves 'Copy from device' in the Saves HUD | later | 2 | 6 | HX-30 |
-| HX-33 | QR score claim | later | 2 | 6 | HX-30 |
-| HX-34 | Owner review of flagged scores | later | 2 | 6 | HX-30 |
+| HX-27 | Scores and device-record contracts + DB | MVP | 3 | 4 | HX-01, HX-23 |
+| HX-28 | Browser high scores end to end | MVP | 3 | 5 | HX-27 |
+| HX-29 | @gm/device-sync library | MVP | 3 | 5 | HX-27 |
+| HX-30 | Ingest and Wi-Fi sync endpoints | MVP | 3 | 6 | HX-27, HX-23, HX-29 |
+| HX-31 | SD import UX (drop the OGM folder) | later | 2 | 7 | HX-30 |
+| HX-32 | Saves 'Copy from device' in the Saves HUD | later | 2 | 7 | HX-30 |
+| HX-33 | QR score claim | later | 2 | 7 | HX-30 |
+| HX-34 | Owner review of flagged scores | later | 2 | 7 | HX-30 |
 
 ### E7 Local test and emulation harness
 
@@ -145,13 +147,13 @@ Browser twin, native x86, ARM under qemu, perf gate, fake API, parity check.
 
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
-| HX-35 | Fake handheld API | MVP | 1 | 2 | HX-01 |
-| HX-36 | Handheld pad journeys: profile-driven fake pads | MVP | 2 | 3 | HX-03 |
+| HX-35 | Fake handheld API | MVP | 1 | 3 | HX-01 |
+| HX-36 | Handheld pad journeys: profile-driven fake pads | MVP | 2 | 4 | HX-03 |
 | HX-37 | ARM CI lane under qemu | MVP | 2 | 2 | HX-08 |
 | HX-38 | Perf gate on work units | MVP | 2 | 3 | HX-37 |
-| HX-39 | Cross-layer parity check | MVP | 2 | 6 | HX-11, HX-36, HX-37, HX-52 |
-| HX-40 | MVP acceptance: Kevin plays Blobs VS Blocks on his Mini Flip | MVP | 5 | 7 | HX-05, HX-09, HX-10, HX-13, HX-14, HX-20, HX-21, HX-22, HX-23, HX-24, HX-25, HX-28, HX-30, HX-38, HX-39, HX-53, HX-54, HX-55, HX-56, HX-58 |
-| HX-58 | Blobs perf and memory budget on the Flip | MVP | 2 | 5 | HX-14, HX-38, HX-52, HX-57 |
+| HX-39 | Cross-layer parity check | MVP | 2 | 7 | HX-11, HX-36, HX-37, HX-52 |
+| HX-40 | MVP acceptance: Kevin plays Blobs VS Blocks on his Mini Flip | MVP | 5 | 8 | HX-05, HX-09, HX-10, HX-13, HX-14, HX-20, HX-21, HX-22, HX-23, HX-24, HX-25, HX-28, HX-30, HX-38, HX-39, HX-53, HX-54, HX-55, HX-56, HX-58 |
+| HX-58 | Blobs perf and memory budget on the Flip | MVP | 2 | 7 | HX-14, HX-38, HX-52, HX-57 |
 
 ### E8 Steam Deck shell (later)
 
@@ -159,10 +161,10 @@ Chrome Flatpak kiosk shortcut installer, Deck input fixes, offline cache.
 
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
-| HX-41 | Deck input fixes: pad de-dup, resume rescan, touch modality | later | 2 | 4 | HX-04, HX-06 |
-| HX-42 | Steam Deck installer (.desktop + script) | later | 3 | 5 | HX-41 |
+| HX-41 | Deck input fixes: pad de-dup, resume rescan, touch modality | later | 2 | 6 | HX-04, HX-06 |
+| HX-42 | Steam Deck installer (.desktop + script) | later | 3 | 7 | HX-41 |
 | HX-43 | Offline cache for pinned games | later | 3 | 1 | — |
-| HX-44 | Steam Input community layout | later | 1 | 6 | HX-42 |
+| HX-44 | Steam Input community layout | later | 1 | 8 | HX-42 |
 
 ### E9 Wider handhelds (later)
 
@@ -171,9 +173,9 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
 | HX-45 | libretro core build + RetroArch smoke | later | 3 | 3 | HX-08, HX-37 |
-| HX-46 | Profiles + export for Anbernic/TrimUI (knulli, muOS) | later | 3 | 4 | HX-45, HX-20 |
+| HX-46 | Profiles + export for Anbernic/TrimUI (knulli, muOS) | later | 3 | 5 | HX-45, HX-20 |
 | HX-47 | Offline web zip for Android handhelds | later | 3 | 2 | HX-18, HX-43 |
-| HX-49 | Later-phase acceptance: Deck and wider handhelds | later | 4 | 8 | HX-06, HX-07, HX-26, HX-31, HX-32, HX-33, HX-34, HX-40, HX-42, HX-43, HX-44, HX-46, HX-47 |
+| HX-49 | Later-phase acceptance: Deck and wider handhelds | later | 4 | 9 | HX-06, HX-07, HX-26, HX-31, HX-32, HX-33, HX-34, HX-40, HX-42, HX-43, HX-44, HX-46, HX-47 |
 
 ### E10 Blobs VS Blocks on the Flip (MVP subject)
 
@@ -185,9 +187,9 @@ Kevin's MVP ("blobs on flip is my MVP", 2026-12-11): a mini entry, renderer, bak
 | HX-51 | Blobs mini art bake from the existing render and HUD | MVP | 4 | 2 | HX-18 |
 | HX-52 | Blobs mini renderer: boards, pieces and anime HUD on the Canvas2D subset | MVP | 5 | 4 | HX-50, HX-51, HX-09 |
 | HX-53 | Blobs mini audio tier: music, SFX and voice within budget | MVP | 2 | 3 | HX-18, HX-10 |
-| HX-54 | Blobs input actions on the Flip | MVP | 2 | 5 | HX-03, HX-04, HX-05, HX-50 |
-| HX-55 | Blobs scores through @gm/sdk/scores (moved from PGS-21) | MVP | 2 | 5 | HX-28, HX-50 |
-| HX-56 | Review card: Kevin approves Flip stills from the harness | MVP | 2 | 6 | HX-52, HX-53, HX-54, HX-12 |
+| HX-54 | Blobs input actions on the Flip | MVP | 2 | 6 | HX-03, HX-04, HX-05, HX-50 |
+| HX-55 | Blobs scores through @gm/sdk/scores (moved from PGS-21) | MVP | 2 | 6 | HX-28, HX-50 |
+| HX-56 | Review card: Kevin approves Flip stills from the harness | MVP | 2 | 7 | HX-52, HX-53, HX-54, HX-12 |
 
 ## Research-note ticket ids
 
@@ -233,7 +235,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 ### HX-01 — Handheld export contracts (library, Player, export request)
 
-*Epic E0 · MVP · complexity 3 · wave 1 · kind impl* · gates: pgs:PGS-01
+*Epic E0 · MVP · complexity 3 · wave 2 · kind impl* · gates: pgs:PGS-01
 
 **Goal.** Add the contracts the export, Player and update lanes share; device profiles, the manifest portable block and bridge messages are PGS-01's.
 
@@ -253,9 +255,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Test plan.** pnpm --filter @gm/contracts test; vitest round-trip of every fixture
 
-**Depends on.** none
+**Depends on.** HX-02
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/ogm-code-read.md`; `docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md`; `docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md`
+
+**Deep dive.** [`tickets/HX-01.md`](tickets/HX-01.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Fixtures in packages/contracts/fixtures/{handheld,handheld-negative,input-profile/...}; test `pnpm --filter @ogm/contracts test`. OgmPakManifest split into immutable ogmpak.json + HandheldGameStamp (game.json) because build ids are assigned after upload; pak field `profile:'mini'`; release fields optional (all or none); runtime nullable; optional minRuntime; library URLs use /api/v1/devices/me/files/...; adds scoreboardDeclSchema, exportBlockerSchema (+optional license), playerReleaseSchema, ExportCompat; HOST_BUTTONS imported from HX-02's contracts/src/input.ts; no alias table; subpath exports ./handheld and ./input-profile.
 
 ### HX-02 — Positional host button names
 
@@ -283,9 +289,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#12-normalised-host-buttons-rename-exported`
 
+**Deep dive.** [`tickets/HX-02.md`](tickets/HX-02.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** HOST_BUTTONS/HostButton/hostBindingSchema live in packages/contracts/src/input.ts and @gm/host re-exports; no a/b/x/y aliases (no-backwards-compat); scope adds packages/host/test/app/main.ts, gamepad.test.ts, frame.controls.test.ts and rigInputMappingSchema.gamepad (flipped to action→binding).
+
 ### HX-03 — Device input profiles
 
-*Epic E1 · MVP · complexity 3 · wave 2 · kind impl*
+*Epic E1 · MVP · complexity 3 · wave 3 · kind impl*
 
 **Goal.** Profiles turn native input (evdev, SDL joystick, W3C Gamepad) into a virtual standard pad fed to GamepadPoller, and declare physical vs touch, stick count and confirm side.
 
@@ -307,9 +317,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#1-per-device-input-profile-json`
 
+**Deep dive.** [`tickets/HX-03.md`](tickets/HX-03.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Miyoo width 752; RG35XX Plus west/north corrected (x:b2,y:b3); host tsconfig resolveJsonModule; input-profile.ts stays DOM- and zod-free for QuickJS; matchProfile accepts 'OGM profile <id>' test ids.
+
 ### HX-04 — Profile-aware binding, stick fallback, Start/Select
 
-*Epic E1 · MVP · complexity 3 · wave 3 · kind impl*
+*Epic E1 · MVP · complexity 3 · wave 4 · kind impl*
 
 **Goal.** Bind control sets through the active profile: stick actions also read the d-pad, two-stick degrades, Start opens host pause, Select is host Back, Menu opens pause.
 
@@ -334,9 +348,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#3-glyphs-confirmback-and-degrading-layouts`
 
+**Deep dive.** [`tickets/HX-04.md`](tickets/HX-04.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Wiring goes in apps/web/src/features/editor/frame.ts (mountGameFrame) + guard in apps/web/src/routes/game/GameScreen.tsx (features/play does not exist); bindControlSet moves to new pure packages/host/src/binding.ts (PGS-03 points there); Start→Escape in apps/web/src/lib/input/gamepad.ts; 'faceDiamond' binding in contracts input.ts; Select is host Back only while no game action binds it.
+
 ### HX-05 — One confirm/back source
 
-*Epic E1 · MVP · complexity 2 · wave 4 · kind impl*
+*Epic E1 · MVP · complexity 2 · wave 5 · kind impl*
 
 **Goal.** Confirm/back comes from the profile in the app shell, the host and the SDK menu; the SDK menu stops polling getGamepads itself.
 
@@ -354,13 +372,17 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Test plan.** vitest; apps/web Playwright menu spec
 
-**Depends on.** HX-04
+**Depends on.** HX-04; serializes with HX-06
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#31-confirmback-per-profile`
 
+**Deep dive.** [`tickets/HX-05.md`](tickets/HX-05.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** HX-05 adds PlayerSettings.confirmButton itself (HX-06 is later after D25) and defines the host.input envelope; scope adds sdk menu/host-frames.ts, core/boot.ts, menu tests, Confirm-button row in SettingsPages.tsx/SettingsScreen.tsx, gm-input 'Menus'; remove the focus-drop at packages/sdk/src/menu/index.ts:176 together with pollPads.
+
 ### HX-06 — On-screen controls setting: Auto / Show / Hide
 
-*Epic E1 · later (D25: web/phone on-screen controls; the Flip has no touchscreen, so Blobs on the Flip does not need it) · complexity 3 · wave 3 · kind impl*
+*Epic E1 · later (D25: web/phone on-screen controls; the Flip has no touchscreen, so Blobs on the Flip does not need it) · complexity 3 · wave 5 · kind impl*
 
 **Goal.** Add PlayerSettings.onScreenControls with smart defaults: Auto hides once a pad or keys are used or the profile is physical, shows on touch-only, shows again when the last pad disconnects (and pauses).
 
@@ -384,13 +406,17 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Test plan.** vitest overlay state table; Playwright specs 1-4 and 7 from research §5.2
 
-**Depends on.** HX-03
+**Depends on.** HX-03, HX-04; serializes with HX-05
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#2-setting-on-screen-controls-auto--show--hide`
 
+**Deep dive.** [`tickets/HX-06.md`](tickets/HX-06.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** input.modality carries 'touch' and 'keys'; scope adds sdk core/boot.ts, apps/web features/editor/frame.ts (pause on last pad lost), PlatformHud.tsx; PGS-04 owns controlsInset; on no-touch profiles Auto behaves as hide.
+
 ### HX-07 — Device-aware prompt glyphs (position badge)
 
-*Epic E1 · later · complexity 2 · wave 5 · kind impl*
+*Epic E1 · later · complexity 2 · wave 6 · kind impl*
 
 **Goal.** glyph(action) returns the live binding's position; host draws an icon position badge (no letters, per controller-icons preference).
 
@@ -436,9 +462,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l2-native-runtime-on-the-x86-host`
 
+**Deep dive.** [`tickets/HX-08.md`](tickets/HX-08.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Owns scripts/fetch-toolchain.sh + cmake/toolchain-miyoo.cmake (moved from HX-37); quickjs-ng v0.18.0 (d7215b0); stb_image_write pinned; replay is a raw 'OGMR' v1 pad-mask file; adds --trace, --stats-json, --game, --host, ogm_rt_on_tick, boot_work_units; build dirs build/x86 and build/arm; OOM exit code 3.
+
 ### HX-09 — ogm2d: native Canvas2D-subset renderer
 
-*Epic E2 · MVP · complexity 3 · wave 2 · kind impl* · gates: pgs:PGS-10
+*Epic E2 · MVP · complexity 3 · wave 3 · kind impl* · gates: pgs:PGS-10
 
 **Goal.** Software renderer implementing the mini API subset (standard §4.7 / PGS-10): drawImage with integer positions and source rect, fillRect, clearRect, fillText with SDK bitmap fonts, save/restore, globalAlpha, integer translate/scale; RGB565 output, 2x scale into 640x480, centred in 752x560, 180° rotation where the firmware needs it.
 
@@ -460,9 +490,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#recommendation`
 
+**Deep dive.** [`tickets/HX-09.md`](tickets/HX-09.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** HX-09 owns test/conformance/*.js + chromium-parity runner; PGS-10 should publish packages/sdk/src/mini/subset.json (allow-list + error templates) from which subset_gen.h is generated; bitmap font format proposed for PGS-10; adds stb_image + image.c; exposes ogm_present_rgb565 and a host overlay layer.
+
 ### HX-10 — Audio: SDK audio facade on device (MP3 via minimp3)
 
-*Epic E2 · MVP · complexity 2 · wave 2 · kind impl*
+*Epic E2 · MVP · complexity 3 · wave 2 · kind impl*
 
 **Goal.** Mixer with 8 SFX voices decoded at load (<= 4 MB PCM total) and one streamed music track; MP3 only (standard decision S6: mono 22.05 kHz ~64 kbps mini tier), via vendored minimp3.
 
@@ -483,9 +517,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md`
 
+**Deep dive.** [`tickets/HX-10.md`](tickets/HX-10.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Adds packages/sdk/src/audio/native.ts + selection in createAudio() (GmAudio is WebAudio-only today); minimp3 pinned 48e3a08 with MINIMP3_NO_SIMD and -ffp-contract=off (byte-identical x86/ARM).
+
 ### HX-11 — Native host shim (host.js): HostApi inside the Player
 
-*Epic E2 · MVP · complexity 3 · wave 5 · kind impl* · gates: pgs:PGS-06
+*Epic E2 · MVP · complexity 4 · wave 6 · kind impl* · gates: pgs:PGS-06, pgs:PGS-01, pgs:PGS-10
 
 **Goal.** host.js built from @gm/host pure modules implements HostApi for the Player: profile binding into ActionFrames, settings, lifecycle (Menu = pause, lid close = lifecycle.suspend flush), local saves in the PGS-06 envelope, scores via @gm/device-sync, no multiplayer capability. Exposes a native structuredClone global (HX-57) and the CPU worker channel. host.textEntry (PGS-07) is later.
 
@@ -504,13 +542,17 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Test plan.** ogmrt headless replay test; vitest for pure modules
 
-**Depends on.** HX-04, HX-08, HX-01, HX-29
+**Depends on.** HX-04, HX-08, HX-01, HX-29, HX-12, HX-09
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/ogm-code-read.md#4-host-controller-layer-gmhost`; `docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#9-sdk-change`
 
+**Deep dive.** [`tickets/HX-11.md`](tickets/HX-11.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** No multiplayer capability exists: capabilities equal the Player allowlist, net.room.join answered offline, other net.* dropped; no zod in host.js (≤ 200 KB); adds a test mode emitting replayFingerprint per tick for HX-39; writes OGM/data/last-session.json (fps, peak heap) for HX-40.
+
 ### HX-12 — Miyoo presenter, evdev input and App/OGM package
 
-*Epic E2 · MVP · complexity 3 · wave 3 · kind impl*
+*Epic E2 · MVP · complexity 4 · wave 4 · kind impl*
 
 **Goal.** Present the framebuffer on the Mini Flip (vendored SDL2 mmiyoo driver, fbdev fallback), read /dev/input/event0 through the Miyoo profile, set CPU governor, and produce App/OGM/{config.json,launch.sh,ogmrt,lib/,icon.png}.
 
@@ -528,13 +570,17 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Test plan.** test-arm.sh (HX-37); layout validator (HX-21)
 
-**Depends on.** HX-08, HX-03
+**Depends on.** HX-08, HX-03, HX-09
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#q2-firmware`; `docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l5-sd-card-image-simulation`
 
+**Deep dive.** [`tickets/HX-12.md`](tickets/HX-12.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Runtime lives in OGM/runtime/<v>/ with pointer files (FAT32: no symlinks); App/OGM keeps launch.sh, config.json, icon.png; fbdev is the default presenter, SDL2 dlopen'ed from firmware; scope adds src/bind/{fs,sys,input}.c, src/audio_out/{oss,null}.c, pkg/miyoo/run.sh; ogm.sys.random/clockSynced; stage-miyoo.sh emits the runtime pak and --zip.
+
 ### HX-13 — Player library screen and settings
 
-*Epic E2 · MVP · complexity 3 · wave 6 · kind impl*
+*Epic E2 · MVP · complexity 3 · wave 7 · kind impl* · gates: pgs:PGS-10
 
 **Goal.** The Player's own JS UI: game list with icons and versions, Play, Update all, Sync now, Settings (confirm button, profile names, Wi-Fi status, pairing state).
 
@@ -551,11 +597,15 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Test plan.** ogmrt replay goldens; browser twin goldens (HX-36)
 
-**Depends on.** HX-11, HX-09
+**Depends on.** HX-11, HX-09, HX-25, HX-12
+
+**Deep dive.** [`tickets/HX-13.md`](tickets/HX-13.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** games/*/current is a pointer file; games recognised by ogmpak.json + game.json; sync via HX-29 syncOnce over HX-25 transport; 'Update all ⟳ N' focused by default; asks HX-19 for media/icon-32.png.
 
 ### HX-14 — Device bring-up on Kevin's Mini Flip
 
-*Epic E2 · MVP · complexity 2 · wave 4 · kind gate* · gates: kevin-hardware
+*Epic E2 · MVP · complexity 3 · wave 6 · kind gate* · gates: kevin-hardware
 
 **Goal.** Human-in-the-loop gate: Kevin copies the test SD folder, runs the bring-up app, and the ticket records firmware version, free RAM, qjs bench, blit rate at 640x480/752x560, evtest codes and photos.
 
@@ -574,9 +624,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Test plan.** bring-up app prints a report file to SD; worker transcribes it
 
-**Depends on.** HX-12
+**Depends on.** HX-12, HX-09, HX-38, HX-25, HX-29
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#recommendation`; `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
+
+**Deep dive.** [`tickets/HX-14.md`](tickets/HX-14.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Scope adds the bring-up app (pkg/bringup, js/bringup, make-bringup-zip.sh, emulated test); 13 timed steps ≈ 14 min; measures 640×480 centred in 752×560; probes curl/TLS/clock and signing time; auto GO/NO-GO.
 
 ### HX-18 — Export rights gate (exportBlockers)
 
@@ -602,9 +656,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/research/2026-12-01-game-export/report.md#35-licence-and-rights-checks`
 
+**Deep dive.** [`tickets/HX-18.md`](tickets/HX-18.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Adds LicenseRow.personal_devices {by, on, quote} in packages/asset-cards/src/licenses.ts (no row set until Kevin confirms Q1); gm check assets --export personal|shareable; 'export' RefusalRule in rules.ts; tests in packages/gm-cli/test/. PGS-12 should list HX-18 as suggested_after.
+
 ### HX-19 — Mini packager: PGS-12 bundle → .ogmpak
 
-*Epic E4 · MVP · complexity 3 · wave 2 · kind impl* · gates: pgs:PGS-12
+*Epic E4 · MVP · complexity 3 · wave 3 · kind impl* · gates: pgs:PGS-12
 
 **Goal.** Pack the PGS-12 `gm export --profile mini` bundle into a deterministic .ogmpak (tar, sha256 per file in OgmPakManifest), smoke-run it in ogmrt, and have gm publish ship it in the build tar for games whose portable.targets include mini.
 
@@ -623,9 +681,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Depends on.** HX-01, HX-08
 
+**Deep dive.** [`tickets/HX-19.md`](tickets/HX-19.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Pak is written into the publish snapshot at handheld/<slug>-mini.ogmpak + .ogmpak.json sidecar (dist must not change after tests, publish/index.ts:722); no build ids in the pak; PGS-12 must emit one-file game/game.js; budget warns at 24 MiB and fails at 30 MiB (S7 1.25×); publish fails closed without a built ogmrt.
+
 ### HX-20 — Export API: build export zips from published builds
 
-*Epic E4 · MVP · complexity 3 · wave 3 · kind impl*
+*Epic E4 · MVP · complexity 4 · wave 4 · kind impl*
 
 **Goal.** POST /api/v1/games/:gameId/exports {target, mode} assembles a zip from the published build's .ogmpak, the current Player release and (personal mode) pair.json; GET returns it. Steam Deck/Android targets return their installer/zip later.
 
@@ -643,13 +705,17 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Test plan.** vitest route tests; HX-21 validate on output
 
-**Depends on.** HX-19, HX-18, HX-23
+**Depends on.** HX-19, HX-18, HX-23, HX-21
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#5-device-pairing`
 
+**Deep dive.** [`tickets/HX-20.md`](tickets/HX-20.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Builds zips by running `gm export handheld` via createGmRunner (as checkPublishRights does); caches shareable zips by (buildId, playerVersion, firmware), personal exports get a fresh pair.json each time; adds the Player release store (PUT /internal/operator/handheld/player/:version → <gamesRoot>/.handheld/player/<v>/), GET …/exports/compat and …/exports/:id/files/*; uses HX-23 mintClaimToken.
+
 ### HX-21 — SD-card layout builder and validator
 
-*Epic E4 · MVP · complexity 2 · wave 4 · kind impl*
+*Epic E4 · MVP · complexity 2 · wave 3 · kind impl*
 
 **Goal.** gm export handheld --fw spruce|onion|minui|allium --out <root> lays out App/OGM (or .pak) and OGM/games, and `validate` checks it.
 
@@ -666,13 +732,17 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Test plan.** vitest; docker armv7 smoke (skips with reason without dockerd)
 
-**Depends on.** HX-01, HX-12
+**Depends on.** HX-01
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l5-sd-card-image-simulation`
 
+**Deep dive.** [`tickets/HX-21.md`](tickets/HX-21.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Uses fixture Player trees (no HX-12 dependency); ROM saves go to firmware save folders (spruce Saves/saves/arqGBA, Onion Saves/CurrentProfile/saves/gpSP, MinUI Saves/GBA/*.sav); app icons 70×70 / 64×64; thin launcher shells per firmware, runtime in OGM/runtime/<v>/; writes OGM/.ogm-sd.json last; ZipWriter gains exec-mode.
+
 ### HX-22 — Export UX in the OGM app
 
-*Epic E4 · MVP · complexity 3 · wave 4 · kind impl* · gates: design-review
+*Epic E4 · MVP · complexity 3 · wave 5 · kind impl* · gates: design-review
 
 **Goal.** Game menu Download item opens 'Play on a handheld': pick device (Mini Flip now; Deck, Android, other handhelds marked Soon), see a compatibility check (kind, rights, size), choose For my devices / Shareable, download the SD zip with a 3-step picture guide.
 
@@ -694,9 +764,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/research/2026-12-01-game-export/report.md#4-decisions-for-kevin`
 
+**Deep dive.** [`tickets/HX-22.md`](tickets/HX-22.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** No menu ring today: add a `download` page to the Page union and a Download row on the More page of apps/web/src/routes/game/PlatformHud.tsx; add a download icon to apps/web/src/icons.ts, features/export/api.ts, e2e/export.spec.ts, six guide pictures from a mock round.
+
 ### HX-23 — Device pairing: claim token + device principal
 
-*Epic E5 · MVP · complexity 3 · wave 2 · kind impl*
+*Epic E5 · MVP · complexity 3 · wave 3 · kind impl*
 
 **Goal.** Single-use ogp1 claim token (30 days) written as pair.json into personal exports; Player exchanges it for a revocable ogd1 device credential; Settings → Devices lists and revokes.
 
@@ -719,9 +793,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#5-device-pairing`
 
+**Deep dive.** [`tickets/HX-23.md`](tickets/HX-23.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Device-code flow deferred to the Deck phase (kind enum reserves 'device_code'); scope adds contracts/src/devices.ts, db schema index append, apps/web/src/routes/settings/SettingsDevices.tsx + child route; lost-response replay within 10 min returns 200; pre-bound tokens (409 claim_token_bound).
+
 ### HX-24 — Library and update API
 
-*Epic E5 · MVP · complexity 2 · wave 4 · kind impl*
+*Epic E5 · MVP · complexity 2 · wave 5 · kind impl*
 
 **Goal.** GET /api/v1/devices/me/library returns the Player release and the paired account's handheld games (latest compatible build per game) with sha256 and download URLs; downloads resume via Range.
 
@@ -740,9 +818,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Depends on.** HX-23, HX-20
 
+**Deep dive.** [`tickets/HX-24.md`](tickets/HX-24.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** No games-host change: /g/* is grant-gated and there is no /h/; downloads are API routes /devices/me/files/games/:gameId/:buildId and /devices/me/files/runtime/:version with Range in devices/download.ts; routes registered in devices/routes.ts; runtime nullable.
+
 ### HX-25 — Player updater: Wi-Fi sync and self-update
 
-*Epic E5 · MVP · complexity 3 · wave 4 · kind impl*
+*Epic E5 · MVP · complexity 4 · wave 5 · kind impl*
 
 **Goal.** launch.sh + Player check the library when Wi-Fi is up: download changed paks and runtime with curl + bundled CA file, verify sha256, swap atomically (games/<slug>/<buildId> + current pointer), keep one previous version, roll back if the new runtime fails to start twice.
 
@@ -759,13 +841,17 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Test plan.** fake API integration under qemu; docker armv7 smoke
 
-**Depends on.** HX-12, HX-35, HX-01
+**Depends on.** HX-12, HX-35, HX-01, HX-19, HX-23
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l6-sync-simulation`
 
+**Deep dive.** [`tickets/HX-25.md`](tickets/HX-25.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Owns device-side pairing (pair.json → credential.json); scope adds src/tools/pak.c (ustar unpack + per-file sha256, setclock), scripts/build-curl.sh (curl + mbedTLS), js/player/net.ts, library-check.ts; networking is a shell daemon driven by request files; never -k; trampoline rollback after two failed starts; downloaded updates install at next launch (zero presses) or via 'Update all' (one press); runtime pak is ustar with runtime.json first.
+
 ### HX-26 — 'Update SD card' from the browser
 
-*Epic E5 · later (D25: Wi-Fi "Update all" (HX-25) plus the zip install (HX-20/22) cover Kevin's Flip; Chromium SD write is a convenience) · complexity 2 · wave 5 · kind impl*
+*Epic E5 · later (D25: Wi-Fi "Update all" (HX-25) plus the zip install (HX-20/22) cover Kevin's Flip; Chromium SD write is a convenience) · complexity 2 · wave 8 · kind impl*
 
 **Goal.** In Chromium, Export sheet offers 'Write to SD card': showDirectoryPicker on the card root, diff against OGM/ manifest, write only changed files, and pull OGM/data for score import in the same step.
 
@@ -782,11 +868,15 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Test plan.** Playwright with a mocked directory handle
 
-**Depends on.** HX-22, HX-21
+**Depends on.** HX-22, HX-21, HX-31
+
+**Deep dive.** [`tickets/HX-26.md`](tickets/HX-26.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** showDirectoryPicker: Chrome/Edge 86+, Chrome Android 132+, not Firefox/Safari (mdn browser-compat-data); writes via createWritable+close (abort on error), pointers and .ogm-sd.json last; adds e2e fake-fsa.
 
 ### HX-27 — Scores and device-record contracts + DB
 
-*Epic E6 · MVP · complexity 3 · wave 3 · kind impl*
+*Epic E6 · MVP · complexity 3 · wave 4 · kind impl*
 
 **Goal.** Contracts and tables for scoreboards and device records: manifest scoreboards, score record (deviceId:seq id, prev-hash, Ed25519 sig), game_scores unique (device_id, client_seq), device_sync_batches, save_imports.
 
@@ -809,9 +899,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#2-local-file-format-on-the-device`
 
+**Deep dive.** [`tickets/HX-27.md`](tickets/HX-27.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Scope adds contracts bridge.ts (score.submit/query/result), index.ts, db schema index, fixtures under packages/contracts/fixtures/scores; device_profiles lives here; scoreboard defs keyed (game_id, build_id), read lazily from the build manifest; scope name `household`; test filter @ogm/*.
+
 ### HX-28 — Browser high scores end to end
 
-*Epic E6 · MVP · complexity 3 · wave 4 · kind impl*
+*Epic E6 · MVP · complexity 3 · wave 5 · kind impl*
 
 **Goal.** HostApi.scores submit/best/top in the web host with outbox; useful before any handheld ships.
 
@@ -835,9 +929,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#62-scores-browser-and-shared`
 
+**Deep dive.** [`tickets/HX-28.md`](tickets/HX-28.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** frame.ts unchanged; real scope sdk core/host-api.ts, core/boot.ts, index.ts, package.json, apps/web features/editor/frame.ts, routes/game/PlatformHud.tsx, services/api/src/scores/{boards,plausibility}.ts; separate ogm-scores IndexedDB (idb 8.0.3); owns best score on the game tile (Tile.tsx [data-best-score]).
+
 ### HX-29 — @gm/device-sync library
 
-*Epic E6 · MVP · complexity 3 · wave 4 · kind impl*
+*Epic E6 · MVP · complexity 3 · wave 5 · kind impl*
 
 **Goal.** DOM-free library for the on-device file layout, canonical JSON, signing, chaining, merge and .ogmsync packing; runs in QuickJS, the browser and Node.
 
@@ -857,9 +955,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#2-local-file-format-on-the-device`
 
+**Deep dive.** [`tickets/HX-29.md`](tickets/HX-29.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Pure-JS signing (@noble/ed25519 3.2.0 + @noble/hashes 2.4.0; RFC 8032 vector passes in QuickJS); /device entry has no zod (≤ 80 KB); needs ogm.sys.random/clockSynced from HX-12; one remote.json per device.
+
 ### HX-30 — Ingest and Wi-Fi sync endpoints
 
-*Epic E6 · MVP · complexity 3 · wave 5 · kind impl*
+*Epic E6 · MVP · complexity 3 · wave 6 · kind impl*
 
 **Goal.** ingestDeviceRecords(): verify signature and chain, flag (not reject) implausible scores, merge scores as a grow-only set, fast-forward or keep-both saves; POST /devices/me/sync and GET /devices/me/state.
 
@@ -882,9 +984,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#4-conflict-rules`
 
+**Deep dive.** [`tickets/HX-30.md`](tickets/HX-30.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Handlers in sync.ts, routes in devices/routes.ts; acquirePlayLease ttlMs:1 via saves/lease.ts; PATCH /me/devices/:id/profiles/:profileId; ingestDeviceRecords dryRun; too_fast reduced to minRunMs.
+
 ### HX-31 — SD import UX (drop the OGM folder)
 
-*Epic E6 · later (D25: Wi-Fi sync (HX-30) carries the score; promote back to MVP if HX-14 finds Wi-Fi unusable from launch.sh) · complexity 2 · wave 6 · kind impl*
+*Epic E6 · later (D25: Wi-Fi sync (HX-30) carries the score; promote back to MVP if HX-14 finds Wi-Fi unusable from launch.sh) · complexity 2 · wave 7 · kind impl*
 
 **Goal.** Drop the card's OGM folder or a .ogmsync file into the app: preview counts, never upload device.key, link an unknown device, 'Nothing new' on repeat.
 
@@ -905,9 +1011,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#33-b-sd-card-into-the-ogm-app`
 
+**Deep dive.** [`tickets/HX-31.md`](tickets/HX-31.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Handlers in imports.ts; adds POST /me/device-imports/link; preview via HX-30 dryRun; shared card fixture in packages/device-sync/test/fixtures/OGM.
+
 ### HX-32 — Saves 'Copy from device' in the Saves HUD
 
-*Epic E6 · later · complexity 2 · wave 6 · kind impl*
+*Epic E6 · later · complexity 2 · wave 7 · kind impl*
 
 **Goal.** Pending save imports listed with device and date; Use this one writes a new revision; Dismiss keeps the row.
 
@@ -930,7 +1040,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 ### HX-33 — QR score claim
 
-*Epic E6 · later · complexity 2 · wave 6 · kind impl*
+*Epic E6 · later · complexity 2 · wave 7 · kind impl*
 
 **Goal.** Player shows a QR of a signed best score; phone page claims it once.
 
@@ -952,7 +1062,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 ### HX-34 — Owner review of flagged scores
 
-*Epic E6 · later · complexity 2 · wave 6 · kind impl*
+*Epic E6 · later · complexity 2 · wave 7 · kind impl*
 
 **Goal.** Flagged scores hidden from shared boards until the game owner approves.
 
@@ -973,7 +1083,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 ### HX-35 — Fake handheld API
 
-*Epic E7 · MVP · complexity 1 · wave 2 · kind impl*
+*Epic E7 · MVP · complexity 1 · wave 3 · kind impl*
 
 **Goal.** Local server for library/update checks and score sync with fault injection (500, slow, drop) and idempotency, used by every device-side test.
 
@@ -993,9 +1103,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l6-sync-simulation`
 
+**Deep dive.** [`tickets/HX-35.md`](tickets/HX-35.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Mirrors HX-24 routes (/api/v1/devices/me/files/... with Range) and the claim route; library built from real files; faults 500/404/401/slow/drop/truncate/badsha.
+
 ### HX-36 — Handheld pad journeys: profile-driven fake pads
 
-*Epic E7 · MVP · complexity 2 · wave 3 · kind impl*
+*Epic E7 · MVP · complexity 2 · wave 4 · kind impl*
 
 **Goal.** Delta under PGS-09: gm-qa journeys gain a `profile` field that installs a fake pad generated from an input profile (button count, labels, ids), guarded to the host page.
 
@@ -1018,6 +1132,10 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l1-browser-level-device-simulation-correctness-layout-and-input-not-perf`
 
+**Deep dive.** [`tickets/HX-36.md`](tickets/HX-36.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Test moves to packages/gm-verify/test/handheld-pad.browser.test.ts (host cannot import gm-verify); fixture is the qa fixture game; scope adds qa/drive.ts, test/qa.test.ts, skills/gm-qa; frame guard window.top !== window; PGS-09 reuses installFakePad/fakePadSpec.
+
 ### HX-37 — ARM CI lane under qemu
 
 *Epic E7 · MVP · complexity 2 · wave 2 · kind impl*
@@ -1037,9 +1155,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Test plan.** the script itself in CI
 
-**Depends on.** HX-08
+**Depends on.** HX-08; serializes with HX-38
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l3-arm-fidelity`
+
+**Deep dive.** [`tickets/HX-37.md`](tickets/HX-37.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Uses HX-08's fetch-toolchain.sh and goldens; adds a `handheld` output to the CI changes job and the new job to `required`.
 
 ### HX-38 — Perf gate on work units
 
@@ -1061,13 +1183,17 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Test plan.** fixture runs
 
-**Depends on.** HX-37
+**Depends on.** HX-37; serializes with HX-37
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#recommended-tickets`
 
+**Deep dive.** [`tickets/HX-38.md`](tickets/HX-38.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Perf step lives in HX-37's CI job; fixtures perf/fixtures/work-{1x,2x}.js and scripts/perf-gate.test.mjs.
+
 ### HX-39 — Cross-layer parity check
 
-*Epic E7 · MVP · complexity 2 · wave 6 · kind impl* · gates: pgs:PGS-09
+*Epic E7 · MVP · complexity 2 · wave 7 · kind impl* · gates: pgs:PGS-09
 
 **Goal.** One command runs a replay through the PGS-09 browser lane, x86 ogmrt and ARM ogmrt (and libretro when built) and diffs fingerprints and frames; this is standard §7's 'emulation lane'.
 
@@ -1088,9 +1214,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#recommended-tickets`
 
+**Deep dive.** [`tickets/HX-39.md`](tickets/HX-39.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** --runtime repeatable, lane from ELF header, ARM via qemu-arm-static -L $OGM_TOOLCHAIN_DIR/...; libretro lane reported skipped until HX-45; pixelmatch 7.1.0 + pngjs 7.0.0.
+
 ### HX-40 — MVP acceptance: Kevin plays Blobs VS Blocks on his Mini Flip
 
-*Epic E7 · MVP · complexity 5 · wave 7 · kind capstone* · gates: kevin-hardware, kevin-review
+*Epic E7 · MVP · complexity 5 · wave 8 · kind capstone* · gates: kevin-hardware, kevin-review
 
 **Goal.** Capstone: Blobs VS Blocks is exported from the OGM app as a personal export, installed from the zip on a simulated card and on Kevin's Flip, played in solo Endless and Versus-CPU on the Flip's buttons, updated by one "Update all" press over Wi-Fi, and its score synced back and shown on the Blobs tile in OGM (household only, S5). Online play, other games and other devices are later.
 
@@ -1113,9 +1243,13 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`; `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
+**Deep dive.** [`tickets/HX-40.md`](tickets/HX-40.md) (research-spike step 3; follow it where it is more specific than this contract)
+
+**Deep-dive corrections (merged).** Scope adds scripts/handheld/mvp-acceptance.sh, apps/web/e2e/handheld-mvp.case.ts, scripts/handheld/{sd-headless.sh,...}, evidence/mvp-acceptance/*.json; 'staging API' = HX-35 fake API + local real API (startLocalApi/startLocalGamesHost); simulated device is debian:bookworm-slim armv7 at 128 MB (glibc); container needs Node 24.
+
 ### HX-41 — Deck input fixes: pad de-dup, resume rescan, touch modality
 
-*Epic E8 · later · complexity 2 · wave 4 · kind impl*
+*Epic E8 · later · complexity 2 · wave 6 · kind impl*
 
 **Goal.** Treat Valve 28de:11ff and 28de:1205 as one device, re-scan pads on visibilitychange/resume, report touch modality so Auto works on the Deck touchscreen.
 
@@ -1137,7 +1271,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 ### HX-42 — Steam Deck installer (.desktop + script)
 
-*Epic E8 · later · complexity 3 · wave 5 · kind impl*
+*Epic E8 · later · complexity 3 · wave 7 · kind impl*
 
 **Goal.** One file the family runs in Desktop Mode: installs Chrome Flatpak, applies the /run/udev override, backs up and writes shortcuts.vdf with artwork and kiosk launch options, restarts Steam; uninstaller restores.
 
@@ -1181,7 +1315,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 ### HX-44 — Steam Input community layout
 
-*Epic E8 · later · complexity 1 · wave 6 · kind impl*
+*Epic E8 · later · complexity 1 · wave 8 · kind impl*
 
 **Goal.** Publish a layout for the 'Open Game Maker' shortcut: gamepad with mouse trackpad base, L4 push-to-talk, R4 host menu.
 
@@ -1224,7 +1358,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 ### HX-46 — Profiles + export for Anbernic/TrimUI (knulli, muOS)
 
-*Epic E9 · later · complexity 3 · wave 4 · kind impl*
+*Epic E9 · later · complexity 3 · wave 5 · kind impl*
 
 **Goal.** Export target 'libretro' with per-firmware layout (Roms/OGM + core) and input via RetroArch.
 
@@ -1266,7 +1400,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 ### HX-49 — Later-phase acceptance: Deck and wider handhelds
 
-*Epic E9 · later · complexity 4 · wave 8 · kind capstone* · gates: deck-hardware, pgs:PGS-30
+*Epic E9 · later · complexity 4 · wave 9 · kind capstone* · gates: deck-hardware, pgs:PGS-30
 
 **Goal.** Capstone for the post-MVP phase.
 
@@ -1309,7 +1443,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
-**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ### HX-51 — Blobs mini art bake from the existing render and HUD
 
@@ -1335,7 +1469,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`; `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
 
-**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ### HX-52 — Blobs mini renderer: boards, pieces and anime HUD on the Canvas2D subset
 
@@ -1361,7 +1495,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
-**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ### HX-53 — Blobs mini audio tier: music, SFX and voice within budget
 
@@ -1387,11 +1521,11 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
-**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ### HX-54 — Blobs input actions on the Flip
 
-*Epic E10 · MVP · complexity 2 · wave 5 · kind impl* · gates: pgs:PGS-03
+*Epic E10 · MVP · complexity 2 · wave 6 · kind impl* · gates: pgs:PGS-03
 
 **Goal.** Declare Blobs' portable.pad for the Miyoo profile per blobs-flip.md section 4 (A rotate/confirm, B rotate back/back, X hold, Y swap, d-pad move/soft/hard drop, L1/R1 alternate rotations; Start = host pause, Select = host back, Menu = host menu), with icon prompts.
 
@@ -1413,11 +1547,11 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
-**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ### HX-55 — Blobs scores through @gm/sdk/scores (moved from PGS-21)
 
-*Epic E10 · MVP · complexity 2 · wave 5 · kind impl*
+*Epic E10 · MVP · complexity 2 · wave 6 · kind impl*
 
 **Goal.** Move Blobs' profile high-score tables (src/features/profile.ts) to @gm/sdk/scores boards declared in portable.scores, with a one-time migration on the web, so the same submit path writes scores.jsonl on the Flip and shows on the Blobs tile in OGM.
 
@@ -1439,11 +1573,11 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
-**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ### HX-56 — Review card: Kevin approves Flip stills from the harness
 
-*Epic E10 · MVP · complexity 2 · wave 6 · kind gate* · gates: kevin-review
+*Epic E10 · MVP · complexity 2 · wave 7 · kind gate* · gates: kevin-review
 
 **Goal.** Render the real Flip build in ogmrt at 752x560 from scripted replays (title, mode/CPU select, Endless Blobs mid-chain, Endless Blocks 4-line clear, Versus-CPU clash, results with score), pair each with the same moment from the phone build, add a 10 s Versus GIF and the HX-51 contact sheet, and post one review round with gm review post; Kevin approves before any hardware run.
 
@@ -1462,7 +1596,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
-**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ### HX-57 — Runtime for Blobs: native structuredClone + CPU worker on core 2
 
@@ -1489,11 +1623,11 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
-**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ### HX-58 — Blobs perf and memory budget on the Flip
 
-*Epic E7 · MVP · complexity 2 · wave 5 · kind impl*
+*Epic E7 · MVP · complexity 2 · wave 7 · kind impl*
 
 **Goal.** Add the three Blobs replays to the work-unit gate with budgets derived from HX-14's msPerWorkUnit; measure peak memory (main + worker heaps, atlases, audio) in the 128 MB armv7 container; turn blobs-flip.md section 5 and 6 estimates into gates.
 
@@ -1515,7 +1649,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`; `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
 
-**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ## Discovery policy
 

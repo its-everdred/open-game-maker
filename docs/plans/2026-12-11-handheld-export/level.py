@@ -142,7 +142,8 @@ for t in pack["tickets"]:
          ["", "**Test plan.** " + "; ".join(t["test_plan"]), "",
           "**Depends on.** " + (", ".join(t["depends_on"]) or "none") + (("; serializes with " + ", ".join(t["serializes_with"])) if t["serializes_with"] else ""), ""]
     if t["research"]: L += ["**Research.** " + "; ".join(f"`{r}`" for r in t["research"]), ""]
-    if t.get("deep_dive"): L += [f"**Deep dive.** `{t['deep_dive']}`", ""]
+    if t.get("deep_dive"): L += [f"**Deep dive.** [`{t['deep_dive']}`]({t['deep_dive']}) (research-spike step 3; follow it where it is more specific than this contract)", ""]
+    if t.get("corrections"): L += [f"**Deep-dive corrections (merged).** {t['corrections']}", ""]
 L += ["## Discovery policy", "",
       "- An acceptance blocker found during a ticket becomes a new ticket linked `depends_on` from the blocked one; the Executor asks Kevin only if it changes MVP scope.",
       "- Review findings go back to the owning ticket, never to a new ticket.",

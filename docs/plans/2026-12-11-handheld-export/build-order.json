@@ -93,7 +93,9 @@
    "title": "Handheld export contracts (library, Player, export request)",
    "mvp": true,
    "complexity": 3,
-   "depends_on": [],
+   "depends_on": [
+    "HX-02"
+   ],
    "serializes_with": [],
    "suggested_after": [],
    "gates": [
@@ -123,7 +125,9 @@
     "docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md"
    ],
    "tracker": null,
-   "wave": 1
+   "wave": 2,
+   "deep_dive": "tickets/HX-01.md",
+   "corrections": "Fixtures in packages/contracts/fixtures/{handheld,handheld-negative,input-profile/...}; test `pnpm --filter @ogm/contracts test`. OgmPakManifest split into immutable ogmpak.json + HandheldGameStamp (game.json) because build ids are assigned after upload; pak field `profile:'mini'`; release fields optional (all or none); runtime nullable; optional minRuntime; library URLs use /api/v1/devices/me/files/...; adds scoreboardDeclSchema, exportBlockerSchema (+optional license), playerReleaseSchema, ExportCompat; HOST_BUTTONS imported from HX-02's contracts/src/input.ts; no alias table; subpath exports ./handheld and ./input-profile."
   },
   {
    "id": "HX-02",
@@ -157,7 +161,9 @@
     "docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#12-normalised-host-buttons-rename-exported"
    ],
    "tracker": null,
-   "wave": 1
+   "wave": 1,
+   "deep_dive": "tickets/HX-02.md",
+   "corrections": "HOST_BUTTONS/HostButton/hostBindingSchema live in packages/contracts/src/input.ts and @gm/host re-exports; no a/b/x/y aliases (no-backwards-compat); scope adds packages/host/test/app/main.ts, gamepad.test.ts, frame.controls.test.ts and rigInputMappingSchema.gamepad (flipped to action→binding)."
   },
   {
    "id": "HX-03",
@@ -191,7 +197,9 @@
     "docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#1-per-device-input-profile-json"
    ],
    "tracker": null,
-   "wave": 2
+   "wave": 3,
+   "deep_dive": "tickets/HX-03.md",
+   "corrections": "Miyoo width 752; RG35XX Plus west/north corrected (x:b2,y:b3); host tsconfig resolveJsonModule; input-profile.ts stays DOM- and zod-free for QuickJS; matchProfile accepts 'OGM profile <id>' test ids."
   },
   {
    "id": "HX-04",
@@ -228,7 +236,9 @@
     "docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#3-glyphs-confirmback-and-degrading-layouts"
    ],
    "tracker": null,
-   "wave": 3
+   "wave": 4,
+   "deep_dive": "tickets/HX-04.md",
+   "corrections": "Wiring goes in apps/web/src/features/editor/frame.ts (mountGameFrame) + guard in apps/web/src/routes/game/GameScreen.tsx (features/play does not exist); bindControlSet moves to new pure packages/host/src/binding.ts (PGS-03 points there); Start→Escape in apps/web/src/lib/input/gamepad.ts; 'faceDiamond' binding in contracts input.ts; Select is host Back only while no game action binds it."
   },
   {
    "id": "HX-05",
@@ -239,7 +249,9 @@
    "depends_on": [
     "HX-04"
    ],
-   "serializes_with": [],
+   "serializes_with": [
+    "HX-06"
+   ],
    "suggested_after": [],
    "gates": [],
    "kind": "impl",
@@ -262,7 +274,9 @@
     "docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#31-confirmback-per-profile"
    ],
    "tracker": null,
-   "wave": 4
+   "wave": 5,
+   "deep_dive": "tickets/HX-05.md",
+   "corrections": "HX-05 adds PlayerSettings.confirmButton itself (HX-06 is later after D25) and defines the host.input envelope; scope adds sdk menu/host-frames.ts, core/boot.ts, menu tests, Confirm-button row in SettingsPages.tsx/SettingsScreen.tsx, gm-input 'Menus'; remove the focus-drop at packages/sdk/src/menu/index.ts:176 together with pollPads."
   },
   {
    "id": "HX-06",
@@ -271,9 +285,12 @@
    "mvp": false,
    "complexity": 3,
    "depends_on": [
-    "HX-03"
+    "HX-03",
+    "HX-04"
    ],
-   "serializes_with": [],
+   "serializes_with": [
+    "HX-05"
+   ],
    "suggested_after": [],
    "gates": [],
    "kind": "impl",
@@ -302,8 +319,10 @@
     "docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#2-setting-on-screen-controls-auto--show--hide"
    ],
    "tracker": null,
-   "wave": 3,
-   "later_reason": "D25: web/phone on-screen controls; the Flip has no touchscreen, so Blobs on the Flip does not need it"
+   "wave": 5,
+   "later_reason": "D25: web/phone on-screen controls; the Flip has no touchscreen, so Blobs on the Flip does not need it",
+   "deep_dive": "tickets/HX-06.md",
+   "corrections": "input.modality carries 'touch' and 'keys'; scope adds sdk core/boot.ts, apps/web features/editor/frame.ts (pause on last pad lost), PlatformHud.tsx; PGS-04 owns controlsInset; on no-touch profiles Auto behaves as hide."
   },
   {
    "id": "HX-07",
@@ -337,7 +356,7 @@
     "docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#32-glyphs-prompts"
    ],
    "tracker": null,
-   "wave": 5
+   "wave": 6
   },
   {
    "id": "HX-08",
@@ -369,7 +388,9 @@
     "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l2-native-runtime-on-the-x86-host"
    ],
    "tracker": null,
-   "wave": 1
+   "wave": 1,
+   "deep_dive": "tickets/HX-08.md",
+   "corrections": "Owns scripts/fetch-toolchain.sh + cmake/toolchain-miyoo.cmake (moved from HX-37); quickjs-ng v0.18.0 (d7215b0); stb_image_write pinned; replay is a raw 'OGMR' v1 pad-mask file; adds --trace, --stats-json, --game, --host, ogm_rt_on_tick, boot_work_units; build dirs build/x86 and build/arm; OOM exit code 3."
   },
   {
    "id": "HX-09",
@@ -406,14 +427,16 @@
     "docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#recommendation"
    ],
    "tracker": null,
-   "wave": 2
+   "wave": 3,
+   "deep_dive": "tickets/HX-09.md",
+   "corrections": "HX-09 owns test/conformance/*.js + chromium-parity runner; PGS-10 should publish packages/sdk/src/mini/subset.json (allow-list + error templates) from which subset_gen.h is generated; bitmap font format proposed for PGS-10; adds stb_image + image.c; exposes ogm_present_rgb565 and a host overlay layer."
   },
   {
    "id": "HX-10",
    "epic": "E2",
    "title": "Audio: SDK audio facade on device (MP3 via minimp3)",
    "mvp": true,
-   "complexity": 2,
+   "complexity": 3,
    "depends_on": [
     "HX-08"
    ],
@@ -438,24 +461,30 @@
     "docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md"
    ],
    "tracker": null,
-   "wave": 2
+   "wave": 2,
+   "deep_dive": "tickets/HX-10.md",
+   "corrections": "Adds packages/sdk/src/audio/native.ts + selection in createAudio() (GmAudio is WebAudio-only today); minimp3 pinned 48e3a08 with MINIMP3_NO_SIMD and -ffp-contract=off (byte-identical x86/ARM)."
   },
   {
    "id": "HX-11",
    "epic": "E2",
    "title": "Native host shim (host.js): HostApi inside the Player",
    "mvp": true,
-   "complexity": 3,
+   "complexity": 4,
    "depends_on": [
     "HX-04",
     "HX-08",
     "HX-01",
-    "HX-29"
+    "HX-29",
+    "HX-12",
+    "HX-09"
    ],
    "serializes_with": [],
    "suggested_after": [],
    "gates": [
-    "pgs:PGS-06"
+    "pgs:PGS-06",
+    "pgs:PGS-01",
+    "pgs:PGS-10"
    ],
    "kind": "impl",
    "goal": "host.js built from @gm/host pure modules implements HostApi for the Player: profile binding into ActionFrames, settings, lifecycle (Menu = pause, lid close = lifecycle.suspend flush), local saves in the PGS-06 envelope, scores via @gm/device-sync, no multiplayer capability. Exposes a native structuredClone global (HX-57) and the CPU worker channel. host.textEntry (PGS-07) is later.",
@@ -479,17 +508,20 @@
     "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#9-sdk-change"
    ],
    "tracker": null,
-   "wave": 5
+   "wave": 6,
+   "deep_dive": "tickets/HX-11.md",
+   "corrections": "No multiplayer capability exists: capabilities equal the Player allowlist, net.room.join answered offline, other net.* dropped; no zod in host.js (≤ 200 KB); adds a test mode emitting replayFingerprint per tick for HX-39; writes OGM/data/last-session.json (fps, peak heap) for HX-40."
   },
   {
    "id": "HX-12",
    "epic": "E2",
    "title": "Miyoo presenter, evdev input and App/OGM package",
    "mvp": true,
-   "complexity": 3,
+   "complexity": 4,
    "depends_on": [
     "HX-08",
-    "HX-03"
+    "HX-03",
+    "HX-09"
    ],
    "serializes_with": [],
    "suggested_after": [],
@@ -515,7 +547,9 @@
     "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l5-sd-card-image-simulation"
    ],
    "tracker": null,
-   "wave": 3
+   "wave": 4,
+   "deep_dive": "tickets/HX-12.md",
+   "corrections": "Runtime lives in OGM/runtime/<v>/ with pointer files (FAT32: no symlinks); App/OGM keeps launch.sh, config.json, icon.png; fbdev is the default presenter, SDL2 dlopen'ed from firmware; scope adds src/bind/{fs,sys,input}.c, src/audio_out/{oss,null}.c, pkg/miyoo/run.sh; ogm.sys.random/clockSynced; stage-miyoo.sh emits the runtime pak and --zip."
   },
   {
    "id": "HX-13",
@@ -525,11 +559,15 @@
    "complexity": 3,
    "depends_on": [
     "HX-11",
-    "HX-09"
+    "HX-09",
+    "HX-25",
+    "HX-12"
    ],
    "serializes_with": [],
    "suggested_after": [],
-   "gates": [],
+   "gates": [
+    "pgs:PGS-10"
+   ],
    "kind": "impl",
    "goal": "The Player's own JS UI: game list with icons and versions, Play, Update all, Sync now, Settings (confirm button, profile names, Wi-Fi status, pairing state).",
    "scope": [
@@ -547,16 +585,22 @@
    ],
    "research": [],
    "tracker": null,
-   "wave": 6
+   "wave": 7,
+   "deep_dive": "tickets/HX-13.md",
+   "corrections": "games/*/current is a pointer file; games recognised by ogmpak.json + game.json; sync via HX-29 syncOnce over HX-25 transport; 'Update all ⟳ N' focused by default; asks HX-19 for media/icon-32.png."
   },
   {
    "id": "HX-14",
    "epic": "E2",
    "title": "Device bring-up on Kevin's Mini Flip",
    "mvp": true,
-   "complexity": 2,
+   "complexity": 3,
    "depends_on": [
-    "HX-12"
+    "HX-12",
+    "HX-09",
+    "HX-38",
+    "HX-25",
+    "HX-29"
    ],
    "serializes_with": [],
    "suggested_after": [],
@@ -584,7 +628,9 @@
     "docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md"
    ],
    "tracker": null,
-   "wave": 4
+   "wave": 6,
+   "deep_dive": "tickets/HX-14.md",
+   "corrections": "Scope adds the bring-up app (pkg/bringup, js/bringup, make-bringup-zip.sh, emulated test); 13 timed steps ≈ 14 min; measures 640×480 centred in 752×560; probes curl/TLS/clock and signing time; auto GO/NO-GO."
   },
   {
    "id": "HX-18",
@@ -615,7 +661,9 @@
     "docs/research/2026-12-01-game-export/report.md#35-licence-and-rights-checks"
    ],
    "tracker": null,
-   "wave": 1
+   "wave": 1,
+   "deep_dive": "tickets/HX-18.md",
+   "corrections": "Adds LicenseRow.personal_devices {by, on, quote} in packages/asset-cards/src/licenses.ts (no row set until Kevin confirms Q1); gm check assets --export personal|shareable; 'export' RefusalRule in rules.ts; tests in packages/gm-cli/test/. PGS-12 should list HX-18 as suggested_after."
   },
   {
    "id": "HX-19",
@@ -649,18 +697,21 @@
    ],
    "research": [],
    "tracker": null,
-   "wave": 2
+   "wave": 3,
+   "deep_dive": "tickets/HX-19.md",
+   "corrections": "Pak is written into the publish snapshot at handheld/<slug>-mini.ogmpak + .ogmpak.json sidecar (dist must not change after tests, publish/index.ts:722); no build ids in the pak; PGS-12 must emit one-file game/game.js; budget warns at 24 MiB and fails at 30 MiB (S7 1.25×); publish fails closed without a built ogmrt."
   },
   {
    "id": "HX-20",
    "epic": "E4",
    "title": "Export API: build export zips from published builds",
    "mvp": true,
-   "complexity": 3,
+   "complexity": 4,
    "depends_on": [
     "HX-19",
     "HX-18",
-    "HX-23"
+    "HX-23",
+    "HX-21"
    ],
    "serializes_with": [],
    "suggested_after": [],
@@ -685,7 +736,9 @@
     "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#5-device-pairing"
    ],
    "tracker": null,
-   "wave": 3
+   "wave": 4,
+   "deep_dive": "tickets/HX-20.md",
+   "corrections": "Builds zips by running `gm export handheld` via createGmRunner (as checkPublishRights does); caches shareable zips by (buildId, playerVersion, firmware), personal exports get a fresh pair.json each time; adds the Player release store (PUT /internal/operator/handheld/player/:version → <gamesRoot>/.handheld/player/<v>/), GET …/exports/compat and …/exports/:id/files/*; uses HX-23 mintClaimToken."
   },
   {
    "id": "HX-21",
@@ -694,8 +747,7 @@
    "mvp": true,
    "complexity": 2,
    "depends_on": [
-    "HX-01",
-    "HX-12"
+    "HX-01"
    ],
    "serializes_with": [],
    "suggested_after": [],
@@ -719,7 +771,9 @@
     "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l5-sd-card-image-simulation"
    ],
    "tracker": null,
-   "wave": 4
+   "wave": 3,
+   "deep_dive": "tickets/HX-21.md",
+   "corrections": "Uses fixture Player trees (no HX-12 dependency); ROM saves go to firmware save folders (spruce Saves/saves/arqGBA, Onion Saves/CurrentProfile/saves/gpSP, MinUI Saves/GBA/*.sav); app icons 70×70 / 64×64; thin launcher shells per firmware, runtime in OGM/runtime/<v>/; writes OGM/.ogm-sd.json last; ZipWriter gains exec-mode."
   },
   {
    "id": "HX-22",
@@ -755,7 +809,9 @@
     "docs/research/2026-12-01-game-export/report.md#4-decisions-for-kevin"
    ],
    "tracker": null,
-   "wave": 4
+   "wave": 5,
+   "deep_dive": "tickets/HX-22.md",
+   "corrections": "No menu ring today: add a `download` page to the Page union and a Download row on the More page of apps/web/src/routes/game/PlatformHud.tsx; add a download icon to apps/web/src/icons.ts, features/export/api.ts, e2e/export.spec.ts, six guide pictures from a mock round."
   },
   {
    "id": "HX-23",
@@ -790,7 +846,9 @@
     "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#5-device-pairing"
    ],
    "tracker": null,
-   "wave": 2
+   "wave": 3,
+   "deep_dive": "tickets/HX-23.md",
+   "corrections": "Device-code flow deferred to the Deck phase (kind enum reserves 'device_code'); scope adds contracts/src/devices.ts, db schema index append, apps/web/src/routes/settings/SettingsDevices.tsx + child route; lost-response replay within 10 min returns 200; pre-bound tokens (409 claim_token_bound)."
   },
   {
    "id": "HX-24",
@@ -822,18 +880,22 @@
    ],
    "research": [],
    "tracker": null,
-   "wave": 4
+   "wave": 5,
+   "deep_dive": "tickets/HX-24.md",
+   "corrections": "No games-host change: /g/* is grant-gated and there is no /h/; downloads are API routes /devices/me/files/games/:gameId/:buildId and /devices/me/files/runtime/:version with Range in devices/download.ts; routes registered in devices/routes.ts; runtime nullable."
   },
   {
    "id": "HX-25",
    "epic": "E5",
    "title": "Player updater: Wi-Fi sync and self-update",
    "mvp": true,
-   "complexity": 3,
+   "complexity": 4,
    "depends_on": [
     "HX-12",
     "HX-35",
-    "HX-01"
+    "HX-01",
+    "HX-19",
+    "HX-23"
    ],
    "serializes_with": [],
    "suggested_after": [],
@@ -857,7 +919,9 @@
     "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l6-sync-simulation"
    ],
    "tracker": null,
-   "wave": 4
+   "wave": 5,
+   "deep_dive": "tickets/HX-25.md",
+   "corrections": "Owns device-side pairing (pair.json → credential.json); scope adds src/tools/pak.c (ustar unpack + per-file sha256, setclock), scripts/build-curl.sh (curl + mbedTLS), js/player/net.ts, library-check.ts; networking is a shell daemon driven by request files; never -k; trampoline rollback after two failed starts; downloaded updates install at next launch (zero presses) or via 'Update all' (one press); runtime pak is ustar with runtime.json first."
   },
   {
    "id": "HX-26",
@@ -867,7 +931,8 @@
    "complexity": 2,
    "depends_on": [
     "HX-22",
-    "HX-21"
+    "HX-21",
+    "HX-31"
    ],
    "serializes_with": [],
    "suggested_after": [],
@@ -888,8 +953,10 @@
    ],
    "research": [],
    "tracker": null,
-   "wave": 5,
-   "later_reason": "D25: Wi-Fi \"Update all\" (HX-25) plus the zip install (HX-20/22) cover Kevin's Flip; Chromium SD write is a convenience"
+   "wave": 8,
+   "later_reason": "D25: Wi-Fi \"Update all\" (HX-25) plus the zip install (HX-20/22) cover Kevin's Flip; Chromium SD write is a convenience",
+   "deep_dive": "tickets/HX-26.md",
+   "corrections": "showDirectoryPicker: Chrome/Edge 86+, Chrome Android 132+, not Firefox/Safari (mdn browser-compat-data); writes via createWritable+close (abort on error), pointers and .ogm-sd.json last; adds e2e fake-fsa."
   },
   {
    "id": "HX-27",
@@ -927,7 +994,9 @@
     "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#2-local-file-format-on-the-device"
    ],
    "tracker": null,
-   "wave": 3
+   "wave": 4,
+   "deep_dive": "tickets/HX-27.md",
+   "corrections": "Scope adds contracts bridge.ts (score.submit/query/result), index.ts, db schema index, fixtures under packages/contracts/fixtures/scores; device_profiles lives here; scoreboard defs keyed (game_id, build_id), read lazily from the build manifest; scope name `household`; test filter @ogm/*."
   },
   {
    "id": "HX-28",
@@ -963,7 +1032,9 @@
     "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#62-scores-browser-and-shared"
    ],
    "tracker": null,
-   "wave": 4
+   "wave": 5,
+   "deep_dive": "tickets/HX-28.md",
+   "corrections": "frame.ts unchanged; real scope sdk core/host-api.ts, core/boot.ts, index.ts, package.json, apps/web features/editor/frame.ts, routes/game/PlatformHud.tsx, services/api/src/scores/{boards,plausibility}.ts; separate ogm-scores IndexedDB (idb 8.0.3); owns best score on the game tile (Tile.tsx [data-best-score])."
   },
   {
    "id": "HX-29",
@@ -995,7 +1066,9 @@
     "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#2-local-file-format-on-the-device"
    ],
    "tracker": null,
-   "wave": 4
+   "wave": 5,
+   "deep_dive": "tickets/HX-29.md",
+   "corrections": "Pure-JS signing (@noble/ed25519 3.2.0 + @noble/hashes 2.4.0; RFC 8032 vector passes in QuickJS); /device entry has no zod (≤ 80 KB); needs ogm.sys.random/clockSynced from HX-12; one remote.json per device."
   },
   {
    "id": "HX-30",
@@ -1031,7 +1104,9 @@
     "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#4-conflict-rules"
    ],
    "tracker": null,
-   "wave": 5
+   "wave": 6,
+   "deep_dive": "tickets/HX-30.md",
+   "corrections": "Handlers in sync.ts, routes in devices/routes.ts; acquirePlayLease ttlMs:1 via saves/lease.ts; PATCH /me/devices/:id/profiles/:profileId; ingestDeviceRecords dryRun; too_fast reduced to minRunMs."
   },
   {
    "id": "HX-31",
@@ -1063,8 +1138,10 @@
     "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#33-b-sd-card-into-the-ogm-app"
    ],
    "tracker": null,
-   "wave": 6,
-   "later_reason": "D25: Wi-Fi sync (HX-30) carries the score; promote back to MVP if HX-14 finds Wi-Fi unusable from launch.sh"
+   "wave": 7,
+   "later_reason": "D25: Wi-Fi sync (HX-30) carries the score; promote back to MVP if HX-14 finds Wi-Fi unusable from launch.sh",
+   "deep_dive": "tickets/HX-31.md",
+   "corrections": "Handlers in imports.ts; adds POST /me/device-imports/link; preview via HX-30 dryRun; shared card fixture in packages/device-sync/test/fixtures/OGM."
   },
   {
    "id": "HX-32",
@@ -1096,7 +1173,7 @@
     "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#42-saves-descend-from-a-server-revision-keep-both-otherwise"
    ],
    "tracker": null,
-   "wave": 6
+   "wave": 7
   },
   {
    "id": "HX-33",
@@ -1128,7 +1205,7 @@
     "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#34-c-qr-code"
    ],
    "tracker": null,
-   "wave": 6
+   "wave": 7
   },
   {
    "id": "HX-34",
@@ -1158,7 +1235,7 @@
     "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#8-anti-tamper-for-a-family-app"
    ],
    "tracker": null,
-   "wave": 6
+   "wave": 7
   },
   {
    "id": "HX-35",
@@ -1189,7 +1266,9 @@
     "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l6-sync-simulation"
    ],
    "tracker": null,
-   "wave": 2
+   "wave": 3,
+   "deep_dive": "tickets/HX-35.md",
+   "corrections": "Mirrors HX-24 routes (/api/v1/devices/me/files/... with Range) and the claim route; library built from real files; faults 500/404/401/slow/drop/truncate/badsha."
   },
   {
    "id": "HX-36",
@@ -1201,7 +1280,9 @@
     "HX-03"
    ],
    "serializes_with": [],
-   "suggested_after": [],
+   "suggested_after": [
+    "HX-04"
+   ],
    "gates": [],
    "kind": "impl",
    "goal": "Delta under PGS-09: gm-qa journeys gain a `profile` field that installs a fake pad generated from an input profile (button count, labels, ids), guarded to the host page.",
@@ -1223,7 +1304,9 @@
     "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l1-browser-level-device-simulation-correctness-layout-and-input-not-perf"
    ],
    "tracker": null,
-   "wave": 3
+   "wave": 4,
+   "deep_dive": "tickets/HX-36.md",
+   "corrections": "Test moves to packages/gm-verify/test/handheld-pad.browser.test.ts (host cannot import gm-verify); fixture is the qa fixture game; scope adds qa/drive.ts, test/qa.test.ts, skills/gm-qa; frame guard window.top !== window; PGS-09 reuses installFakePad/fakePadSpec."
   },
   {
    "id": "HX-37",
@@ -1234,7 +1317,9 @@
    "depends_on": [
     "HX-08"
    ],
-   "serializes_with": [],
+   "serializes_with": [
+    "HX-38"
+   ],
    "suggested_after": [],
    "gates": [],
    "kind": "impl",
@@ -1255,7 +1340,9 @@
     "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l3-arm-fidelity"
    ],
    "tracker": null,
-   "wave": 2
+   "wave": 2,
+   "deep_dive": "tickets/HX-37.md",
+   "corrections": "Uses HX-08's fetch-toolchain.sh and goldens; adds a `handheld` output to the CI changes job and the new job to `required`."
   },
   {
    "id": "HX-38",
@@ -1266,7 +1353,9 @@
    "depends_on": [
     "HX-37"
    ],
-   "serializes_with": [],
+   "serializes_with": [
+    "HX-37"
+   ],
    "suggested_after": [],
    "gates": [],
    "kind": "impl",
@@ -1288,7 +1377,9 @@
     "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#recommended-tickets"
    ],
    "tracker": null,
-   "wave": 3
+   "wave": 3,
+   "deep_dive": "tickets/HX-38.md",
+   "corrections": "Perf step lives in HX-37's CI job; fixtures perf/fixtures/work-{1x,2x}.js and scripts/perf-gate.test.mjs."
   },
   {
    "id": "HX-39",
@@ -1325,7 +1416,9 @@
     "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#recommended-tickets"
    ],
    "tracker": null,
-   "wave": 6
+   "wave": 7,
+   "deep_dive": "tickets/HX-39.md",
+   "corrections": "--runtime repeatable, lane from ELF header, ARM via qemu-arm-static -L $OGM_TOOLCHAIN_DIR/...; libretro lane reported skipped until HX-45; pixelmatch 7.1.0 + pngjs 7.0.0."
   },
   {
    "id": "HX-40",
@@ -1383,7 +1476,9 @@
     "docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md"
    ],
    "tracker": null,
-   "wave": 7
+   "wave": 8,
+   "deep_dive": "tickets/HX-40.md",
+   "corrections": "Scope adds scripts/handheld/mvp-acceptance.sh, apps/web/e2e/handheld-mvp.case.ts, scripts/handheld/{sd-headless.sh,...}, evidence/mvp-acceptance/*.json; 'staging API' = HX-35 fake API + local real API (startLocalApi/startLocalGamesHost); simulated device is debian:bookworm-slim armv7 at 128 MB (glibc); container needs Node 24."
   },
   {
    "id": "HX-41",
@@ -1416,7 +1511,7 @@
     "docs/plans/2026-12-11-handheld-export/research/steam-deck-shell.md#6-chromium-gamepad-api-on-linux-and-the-deck"
    ],
    "tracker": null,
-   "wave": 4
+   "wave": 6
   },
   {
    "id": "HX-42",
@@ -1448,7 +1543,7 @@
     "docs/plans/2026-12-11-handheld-export/research/steam-deck-shell.md#recommendation-mvp-later"
    ],
    "tracker": null,
-   "wave": 5
+   "wave": 7
   },
   {
    "id": "HX-43",
@@ -1507,7 +1602,7 @@
     "docs/plans/2026-12-11-handheld-export/research/steam-deck-shell.md#3-steam-input-config-for-a-non-steam-shortcut"
    ],
    "tracker": null,
-   "wave": 6
+   "wave": 8
   },
   {
    "id": "HX-45",
@@ -1569,7 +1664,7 @@
     "docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#q7-similar-devices"
    ],
    "tracker": null,
-   "wave": 4
+   "wave": 5
   },
   {
    "id": "HX-47",
@@ -1643,7 +1738,7 @@
    ],
    "research": [],
    "tracker": null,
-   "wave": 8
+   "wave": 9
   },
   {
    "serializes_with": [],
@@ -1844,7 +1939,7 @@
     "HX-36 journeys",
     "gm check portable --profile mini"
    ],
-   "wave": 5
+   "wave": 6
   },
   {
    "serializes_with": [],
@@ -1880,7 +1975,7 @@
     "game vitest",
     "ogmrt + fake API run"
    ],
-   "wave": 5
+   "wave": 6
   },
   {
    "serializes_with": [],
@@ -1917,7 +2012,7 @@
     "ogmrt --dump for each scenario",
     "gm review post dry run"
    ],
-   "wave": 6
+   "wave": 7
   },
   {
    "serializes_with": [],
@@ -1993,7 +2088,7 @@
     "scripts/perf-gate.mjs",
     "docker armv7 -m 128m run"
    ],
-   "wave": 5
+   "wave": 7
   }
  ],
  "contains": [
@@ -2120,7 +2215,7 @@
   "mvp_critical_path": {
    "length": 8,
    "path": [
-    "PGS-01",
+    "HX-02",
     "HX-01",
     "HX-23",
     "HX-27",
@@ -2132,7 +2227,7 @@
   },
   "mvp_tied_lanes": [
    [
-    "PGS-01",
+    "HX-02",
     "HX-01",
     "HX-23",
     "HX-27",
@@ -2142,7 +2237,7 @@
     "HX-40"
    ],
    [
-    "PGS-01",
+    "HX-02",
     "HX-01",
     "HX-23",
     "HX-27",
@@ -2152,13 +2247,23 @@
     "HX-40"
    ],
    [
-    "PGS-01",
+    "HX-02",
     "HX-01",
     "HX-03",
     "HX-04",
     "HX-05",
     "HX-54",
     "HX-56",
+    "HX-40"
+   ],
+   [
+    "HX-02",
+    "HX-01",
+    "HX-03",
+    "HX-12",
+    "HX-25",
+    "HX-14",
+    "HX-58",
     "HX-40"
    ]
   ],
@@ -2182,6 +2287,7 @@
    "3": [
     "HX-03",
     "HX-09",
+    "HX-21",
     "HX-23",
     "HX-35",
     "HX-38",
@@ -2200,9 +2306,7 @@
    ],
    "5": [
     "HX-05",
-    "HX-14",
     "HX-20",
-    "HX-21",
     "HX-25",
     "HX-28",
     "HX-29",
@@ -2212,17 +2316,18 @@
    ],
    "6": [
     "HX-11",
+    "HX-14",
     "HX-22",
     "HX-24",
     "HX-30",
     "HX-54",
-    "HX-55",
-    "HX-58"
+    "HX-55"
    ],
    "7": [
     "HX-13",
     "HX-39",
-    "HX-56"
+    "HX-56",
+    "HX-58"
    ],
    "8": [
     "HX-40"
@@ -2231,135 +2336,140 @@
  },
  "waves": {
   "1": [
-   "HX-01",
    "HX-02",
    "HX-08",
    "HX-18",
    "HX-43"
   ],
   "2": [
-   "HX-03",
-   "HX-09",
+   "HX-01",
    "HX-10",
-   "HX-19",
-   "HX-23",
-   "HX-35",
    "HX-37",
    "HX-47",
    "HX-51",
    "HX-57"
   ],
   "3": [
-   "HX-04",
-   "HX-06",
-   "HX-12",
-   "HX-20",
-   "HX-27",
-   "HX-36",
+   "HX-03",
+   "HX-09",
+   "HX-19",
+   "HX-21",
+   "HX-23",
+   "HX-35",
    "HX-38",
    "HX-45",
    "HX-50",
    "HX-53"
   ],
   "4": [
+   "HX-04",
+   "HX-12",
+   "HX-20",
+   "HX-27",
+   "HX-36",
+   "HX-52"
+  ],
+  "5": [
    "HX-05",
-   "HX-14",
-   "HX-21",
+   "HX-06",
    "HX-22",
    "HX-24",
    "HX-25",
    "HX-28",
    "HX-29",
-   "HX-41",
-   "HX-46",
-   "HX-52"
-  ],
-  "5": [
-   "HX-07",
-   "HX-11",
-   "HX-26",
-   "HX-30",
-   "HX-42",
-   "HX-54",
-   "HX-55",
-   "HX-58"
+   "HX-46"
   ],
   "6": [
+   "HX-07",
+   "HX-11",
+   "HX-14",
+   "HX-30",
+   "HX-41",
+   "HX-54",
+   "HX-55"
+  ],
+  "7": [
    "HX-13",
    "HX-31",
    "HX-32",
    "HX-33",
    "HX-34",
    "HX-39",
-   "HX-44",
-   "HX-56"
-  ],
-  "7": [
-   "HX-40"
+   "HX-42",
+   "HX-56",
+   "HX-58"
   ],
   "8": [
+   "HX-26",
+   "HX-40",
+   "HX-44"
+  ],
+  "9": [
    "HX-49"
   ]
  },
  "mvp_waves": {
   "1": [
-   "HX-01",
    "HX-02",
    "HX-08",
    "HX-18"
   ],
   "2": [
-   "HX-03",
-   "HX-09",
+   "HX-01",
    "HX-10",
-   "HX-19",
-   "HX-23",
-   "HX-35",
    "HX-37",
    "HX-51",
    "HX-57"
   ],
   "3": [
-   "HX-04",
-   "HX-12",
-   "HX-20",
-   "HX-27",
-   "HX-36",
+   "HX-03",
+   "HX-09",
+   "HX-19",
+   "HX-21",
+   "HX-23",
+   "HX-35",
    "HX-38",
    "HX-50",
    "HX-53"
   ],
   "4": [
+   "HX-04",
+   "HX-12",
+   "HX-20",
+   "HX-27",
+   "HX-36",
+   "HX-52"
+  ],
+  "5": [
    "HX-05",
-   "HX-14",
-   "HX-21",
    "HX-22",
    "HX-24",
    "HX-25",
    "HX-28",
-   "HX-29",
-   "HX-52"
-  ],
-  "5": [
-   "HX-11",
-   "HX-30",
-   "HX-54",
-   "HX-55",
-   "HX-58"
+   "HX-29"
   ],
   "6": [
-   "HX-13",
-   "HX-39",
-   "HX-56"
+   "HX-11",
+   "HX-14",
+   "HX-30",
+   "HX-54",
+   "HX-55"
   ],
   "7": [
+   "HX-13",
+   "HX-39",
+   "HX-56",
+   "HX-58"
+  ],
+  "8": [
    "HX-40"
   ]
  },
  "critical_path": {
   "mvp_by_tickets": {
-   "length": 7,
+   "length": 8,
    "path": [
+    "HX-02",
     "HX-01",
     "HX-23",
     "HX-27",
@@ -2370,8 +2480,9 @@
    ]
   },
   "mvp_by_complexity": {
-   "points": 23,
+   "points": 26,
    "path": [
+    "HX-02",
     "HX-01",
     "HX-23",
     "HX-27",
@@ -2382,15 +2493,16 @@
    ]
   },
   "later_by_tickets": {
-   "length": 8,
+   "length": 9,
    "path": [
+    "HX-02",
     "HX-01",
     "HX-23",
     "HX-27",
     "HX-29",
-    "HX-11",
-    "HX-13",
-    "HX-40",
+    "HX-30",
+    "HX-31",
+    "HX-26",
     "HX-49"
    ]
   }
