@@ -50,4 +50,14 @@ assert_eq 1 "$(wc -l < "$scratch/failed.attention")" 'one attention line per fai
 assert_grep "pack-watch $day failed" "$scratch/failed.attention"
 assert_grep "$scratch/failed/$day.log" "$scratch/failed.attention"
 assert_grep 'exit=3 codex' "$scratch/failed/$day.log"
+
+# Yesterday's or this morning's report is not this run's: a rerun that writes nothing still fails.
+mkdir -p "$scratch/stale" && printf 'old\n' > "$scratch/stale/$day.md" && touch -d '1 hour ago' "$scratch/stale/$day.md"
+if run stale CODEX_DOES=idle CLAUDE_DOES=idle; then fail 'an old report must not pass a run that wrote nothing'; fi
+assert_grep "pack-watch $day failed" "$scratch/stale.attention"
+
+# A hung agent is cut off so the fallback and the attention line still happen inside the unit's time limit.
+printf '#!/usr/bin/env bash\nsleep 30\n' > "$scratch/hang" && chmod +x "$scratch/hang"
+run hung OGM_PACK_WATCH_TIMEOUT=1 OGM_PACK_WATCH_CODEX="$scratch/hang" CLAUDE_DOES=report || fail 'Claude runs after a hung Codex'
+assert_grep 'exit=124 codex' "$scratch/hung/$day.log"
 echo 'pack-watch: ok'

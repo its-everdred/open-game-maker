@@ -13,6 +13,8 @@ attention=${HS_ATTENTION:-${OGM_QA_ATTENTION:-}}
 umask 077
 mkdir -p "$dir" || exit 1
 log=$dir/$day.log
+started=$(date +%s)
+limit=${OGM_PACK_WATCH_TIMEOUT:-80m}
 
 prompt="Run part A (the weekly run) of the gm-pack-watch skill for $day. Read $repo/.claude/skills/gm-pack-watch/SKILL.md \
 first and follow it exactly. Run its scripts by absolute path from $repo (the library is $repo/assets-local); keep \
@@ -20,12 +22,13 @@ every file you make (findings.json, previews, notes) in $dir and never write ins
 and end with a one-line summary."
 
 codex_run() {
-  CODEX_HOME=${OGM_PACK_WATCH_CODEX_HOME:-$HOME/.aiur/accounts/codex/gamebuilder} "${OGM_PACK_WATCH_CODEX:-codex}" exec \
+  CODEX_HOME=${OGM_PACK_WATCH_CODEX_HOME:-$HOME/.aiur/accounts/codex/gamebuilder} timeout "$limit" \
+    "${OGM_PACK_WATCH_CODEX:-codex}" exec \
     --skip-git-repo-check -C "$dir" -s workspace-write \
     -c sandbox_workspace_write.network_access=true "$prompt"
 }
 claude_run() {
-  (cd "$dir" && "${OGM_PACK_WATCH_CLAUDE:-claude}" -p --setting-sources project --strict-mcp-config \
+  (cd "$dir" && timeout "$limit" "${OGM_PACK_WATCH_CLAUDE:-claude}" -p --setting-sources project --strict-mcp-config \
     --no-session-persistence --allowedTools 'Bash,Read,Write,Edit,WebFetch' "$prompt")
 }
 
@@ -34,7 +37,8 @@ for agent in codex claude; do
   "${agent}_run" < /dev/null >> "$log" 2>&1
   rc=$?
   printf '%s exit=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "$agent" >> "$log"
-  if [[ $rc == 0 && -s $report ]]; then
+  # A report left by an earlier run today does not count: it must be written by this run.
+  if [[ $rc == 0 && -s $report && $(stat -c %Y "$report") -ge $started ]]; then
     printf 'exit=0 pack-watch %s (%s)\n' "$day" "$agent"
     exit 0
   fi

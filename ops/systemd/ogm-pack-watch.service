@@ -10,4 +10,5 @@ EnvironmentFile=-%h/.config/ogm/env/qa-hook.env
 Environment=OGM_REPO=@REPO@
 ExecStart=@REPO@/ops/bin/ogm-pack-watch
 UMask=0077
+NoNewPrivileges=yes
 TimeoutStartSec=3h
