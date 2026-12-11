@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { schema } from '@ogm/db';
 import { createReviewSync } from '../../src/review-rounds/runner.js';
 import * as monitor from '../../src/review-rounds/monitor.js';
+import { reconcileStale } from '../../src/review-rounds/heartbeat.js';
 import { answerRound, getRound, postRound } from '../../src/review-rounds/store.js';
 import { GAME, seedDesignGame } from '../design-decisions/fixtures.js';
 import { makeDeps } from '../helpers.js';
@@ -100,6 +101,7 @@ it('backs off owner inspections without stopping the review sync', async () => {
     now = 29_999;
     await sync();
     expect(inspect).toHaveBeenCalledOnce();
+    expect(reconcileStale(deps.db, now, 1_000)).toBe(false);
     now = 30_000;
     await sync();
     expect(inspect).toHaveBeenCalledTimes(2);

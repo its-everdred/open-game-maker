@@ -25,6 +25,8 @@ import { markReviewAnswered } from './answer-guard.js';
 import { latestRoundForTicket, type ReviewRound } from './store.js';
 import { inboxDismissals, inboxMessageKey, settleInbox } from '../commands/dismissals.js';
 
+const OWNER_INSPECTION_INTERVAL_MS = 30_000;
+
 function isLiveRound(round: { id: string; media: string }): boolean {
   try {
     const media: unknown = JSON.parse(round.media);
@@ -61,6 +63,7 @@ export function createReviewSync(deps: {
 }) {
   const now = deps.now ?? Date.now;
   let delivering: Promise<void> | undefined;
+  let lastOwnerInspection: number | undefined;
   const lastAttempt = new Map<string, number>();
   const shouldAttempt = (key: string) => {
     if (!deps.backgroundDeliveries) return true;
@@ -447,12 +450,20 @@ export function createReviewSync(deps: {
     } catch (error) {
       deps.log({ event: 'preview_change_sync_error', error: (error as Error).name });
     }
-    await inspectReviewOwners({
-      db: deps.db,
-      clientForGame: deps.clientForGame,
-      log: deps.log,
-      now: () => new Date(now()).toISOString(),
-    });
+    const inspectionAt = now();
+    if (
+      lastOwnerInspection === undefined ||
+      inspectionAt < lastOwnerInspection ||
+      inspectionAt - lastOwnerInspection >= OWNER_INSPECTION_INTERVAL_MS
+    ) {
+      lastOwnerInspection = inspectionAt;
+      await inspectReviewOwners({
+        db: deps.db,
+        clientForGame: deps.clientForGame,
+        log: deps.log,
+        now: () => new Date(now()).toISOString(),
+      });
+    }
     recordReconcileHeartbeat(deps.db, now());
   };
 }
