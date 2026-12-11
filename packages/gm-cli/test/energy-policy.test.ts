@@ -19,7 +19,7 @@ const rows: Record<string, Record<string, RegExp[]>> = {
     best: [/strongest model/i, /high effort/i],
   },
   limited: {
-    save: [/defer optional work/i, /paid generation.*gm decide/i],
+    save: [/defer optional work/i, /paid generation.*executor/i, /scope cuts.*gm decide/i],
     balanced: [/lower effort one step/i, /paid generation.*ask/i, /scope cuts.*gm decide/i],
     best: [/keep model/i, /paid generation.*ask/i],
   },
@@ -81,13 +81,17 @@ describe('Energy conservation guidance', () => {
 
   it('retains the common paid-generation and quality safeguards', () => {
     for (const document of [core, planning]) {
-      expect(document).toMatch(/save[^\n]*paid generation[^\n]*ask/i);
-      expect(document).toMatch(/scope cuts?[^\n]*gm decide/i);
-      expect(document).toMatch(/never (?:silently cut scope|cut scope silently)/i);
-      expect(document).toMatch(/never lower (?:a )?quality gate/i);
-      expect(document.replace(/\s+/g, ' ')).toMatch(
-        /use `gm decide` and wait for explicit approval before the paid call/i,
-      );
+      const section = document.match(/## Energy[^\n]*\n[\s\S]*?(?=\n## |$)/i)?.[0] ?? '';
+      const guidance = section.replace(/\s+/g, ' ');
+      expect(guidance).toMatch(/save.*paid generation.*ask/i);
+      expect(guidance).toMatch(/scope cuts?.*gm decide/i);
+      expect(guidance).toMatch(/never (?:silently cut scope|cut scope silently)/i);
+      expect(guidance).toMatch(/never lower (?:a )?quality gate/i);
+      expect(guidance).toMatch(/Executor.*fresh Energy reading/i);
+      expect(guidance).toMatch(/wait for explicit approval before the paid call/i);
+      expect(guidance).toMatch(/`gm decide`.*player-facing scope/i);
+      expect(guidance).toMatch(/never ask the creator.*providers.*budgets/i);
+      expect(guidance).toMatch(/at critical.*wait for the reset before .*paid generation/i);
     }
   });
 });
