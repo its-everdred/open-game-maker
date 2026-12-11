@@ -140,3 +140,20 @@ it('distinguishes a missing fleet ticket checkout from an invalid existing one',
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+it('distinguishes an invalid nested checkout from a managed fleet inside a checkout', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ogm-track-parent-'));
+  try {
+    execFileSync('git', ['init', '-q', root]);
+    const nested = join(root, 'nested');
+    mkdirSync(nested);
+    const error = await reviewCheckout(nested, '42', 'owner/repo').catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).not.toBe('review_checkout_missing');
+    await expect(reviewCheckout(nested, '42', 'owner/repo', { managedFleet: true })).rejects.toThrow(
+      'review_checkout_missing',
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
