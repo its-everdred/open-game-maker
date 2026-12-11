@@ -1,10 +1,24 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { WorkerOptions } from 'node:worker_threads';
 
 import { expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ loads: vi.fn(), cardFileGroups: vi.fn(), index: {} }));
+const mocks = vi.hoisted(() => ({ loads: vi.fn(), cardFileGroups: vi.fn(), catalogScans: 0, index: {} }));
+
+vi.mock('node:worker_threads', async (original) => {
+  const actual = await original<typeof import('node:worker_threads')>();
+  return {
+    ...actual,
+    Worker: class extends actual.Worker {
+      constructor(filename: string | URL, options?: WorkerOptions) {
+        if (options?.workerData?.kind === 'catalog-metadata' && options.workerData.catalog) mocks.catalogScans++;
+        super(filename, options);
+      }
+    },
+  };
+});
 
 vi.mock('@ogm/asset-cards', async (importOriginal) => {
   const original = await importOriginal<typeof import('@ogm/asset-cards')>();
@@ -50,12 +64,14 @@ it('waits for changing inputs to settle before rebuilding an unstable catalog', 
     const load = catalogCache(root, now);
     await load();
     expect(mocks.loads).toHaveBeenCalledTimes(1);
+    expect(mocks.catalogScans).toBe(1);
 
     writeFileSync(catalog, 'first change');
     clock = 6000;
     await load();
     await vi.waitFor(() => expect(now).toHaveBeenCalledTimes(3));
     expect(mocks.loads).toHaveBeenCalledTimes(1);
+    expect(mocks.catalogScans).toBe(2);
     expect(projection.assets[0]?.usedIn).toEqual([{ game: 'first', file: 'first.ts', line: 1 }]);
 
     clock = 12000;
