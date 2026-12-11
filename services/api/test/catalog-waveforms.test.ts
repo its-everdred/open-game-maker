@@ -91,7 +91,9 @@ it('retries transient decoder failures and refuses inaccessible source media', a
   try {
     const generate = vi
       .fn()
-      .mockRejectedValueOnce(new Error('unreadable'))
+      .mockRejectedValueOnce(
+        Object.assign(new Error('decoder unavailable'), { code: 1, stderr: 'Decoder (codec xyz) not found' }),
+      )
       .mockResolvedValue(Array(WAVEFORM_BUCKETS).fill(0.7));
     const cache = waveformCache(root, generate);
     expect(await cache.get(asset, catalog)).toBeUndefined();
@@ -252,11 +254,29 @@ it('backfill reports transient failures and unwritable cache results as deferred
     const failed = waveformCache(root, async () => {
       throw new Error('decoder unavailable');
     });
-    expect(await backfillWaveforms(catalog, failed, verifier)).toEqual({ completed: 0, flat: 0, deferred: 1 });
+    expect(await backfillWaveforms(catalog, failed, verifier)).toEqual({
+      completed: 0,
+      flat: 0,
+      skipped: 0,
+      deferred: 1,
+    });
     const generated = waveformCache(root, async () => Array(WAVEFORM_BUCKETS).fill(0.6));
-    const cannotRead = { ...verifier, describe: vi.fn(async () => undefined) };
-    expect(await backfillWaveforms(catalog, generated, cannotRead)).toEqual({ completed: 0, flat: 0, deferred: 1 });
-    expect(await backfillWaveforms(catalog, generated, verifier)).toEqual({ completed: 1, flat: 0, deferred: 0 });
+    const cannotRead = {
+      ...verifier,
+      describe: vi.fn().mockResolvedValueOnce({ revision: 'available' }).mockResolvedValue(undefined),
+    };
+    expect(await backfillWaveforms(catalog, generated, cannotRead)).toEqual({
+      completed: 0,
+      flat: 0,
+      skipped: 0,
+      deferred: 1,
+    });
+    expect(await backfillWaveforms(catalog, generated, verifier)).toEqual({
+      completed: 1,
+      flat: 0,
+      skipped: 0,
+      deferred: 0,
+    });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -295,6 +315,13 @@ it('does not advertise an image clip as playable audio', async () => {
     });
     const body = (await response.json()) as { waveform: { source?: string } };
     expect(body.waveform.source).toBeUndefined();
+    const { backfillWaveforms } = await import('../src/catalog/waveform-backfill-core.js');
+    expect(await backfillWaveforms(catalog, waveformCache(root), waveformCache(root))).toEqual({
+      completed: 0,
+      flat: 0,
+      skipped: 1,
+      deferred: 0,
+    });
   } finally {
     await rm(root, { recursive: true, force: true });
   }

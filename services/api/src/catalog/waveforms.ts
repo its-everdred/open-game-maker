@@ -91,9 +91,7 @@ function invalidAudio(error: unknown): boolean {
   const failure = error as { code?: unknown; killed?: boolean; signal?: unknown; stderr?: unknown };
   if (typeof failure.code !== 'number' || failure.killed || failure.signal) return false;
   const stderr = Buffer.isBuffer(failure.stderr) ? failure.stderr.toString('utf8') : String(failure.stderr ?? '');
-  return /invalid data found when processing input|moov atom not found|decoder (?:\([^\n]*\) )?not found|unknown (?:input )?format/i.test(
-    stderr,
-  );
+  return /invalid data found when processing input|moov atom not found|unknown (?:input )?format/i.test(stderr);
 }
 
 /** Persistent by file identity and revision; concurrent requests share bounded decoding work. */
