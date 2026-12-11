@@ -14,7 +14,6 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { modelFrame } from './map/model-projection';
 
 const cache = new Map<string, Promise<string>>();
-const sceneCache = new Map<string, Promise<SceneModelPreview>>();
 let queue = Promise.resolve();
 let thumbnailRenderer: WebGLRenderer | undefined;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -40,20 +39,15 @@ export function renderSceneryThumbnail(url: string, rotation = 0): Promise<strin
 export type SceneModelPreview = { image: string; anchorX: number; anchorY: number; scale: number };
 
 /** Render with a shared world scale and preserve the model's origin for the map canvas. */
-export function renderSceneModel(url: string, rotation: number): Promise<SceneModelPreview> {
-  const key = `${url}#${rotation}`;
-  const existing = sceneCache.get(key);
-  if (existing) return existing;
-  const result = queue.then(() => render(url, rotation, true));
+export function renderSceneModel(url: string, rotation: number, isActive: () => boolean): Promise<SceneModelPreview> {
+  const result = queue.then(() => {
+    if (!isActive()) throw new Error('scene closed');
+    return render(url, rotation, true);
+  });
   queue = result.then(
     () => undefined,
     () => undefined,
   );
-  sceneCache.set(key, result);
-  if (sceneCache.size > 64) sceneCache.delete(sceneCache.keys().next().value!);
-  void result.catch(() => {
-    if (sceneCache.get(key) === result) sceneCache.delete(key);
-  });
   return result;
 }
 

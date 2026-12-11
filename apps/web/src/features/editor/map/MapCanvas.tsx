@@ -4,7 +4,7 @@ import type { SceneDoc } from '@ogm/contracts/browser';
 import { parseCell, tileLayersFrontToBack, type Cell, type TileRef } from './edit';
 import type { MapPack, Point, SceneDrawPiece, Sprites } from './pack';
 import { spriteBounds, spritePixelAt } from './sprite-geometry';
-import type { SceneModelPreview } from '../scenery-thumbnail-renderer';
+import { createModelPreviewCache } from './model-preview-cache';
 
 /** Map pixel → screen pixel: `screen = map * scale + offset`. */
 type View = { scale: number; x: number; y: number };
@@ -12,27 +12,26 @@ export type MapPointer = { point: Point; cell?: Cell; pick?: TileRef };
 /** What a press starts: a drag the editor follows, or a pan of the map. */
 export type PressResult = 'drag' | 'pan';
 
-const images = new Map<string, HTMLImageElement>();
-const modelImages = new Map<string, SceneModelPreview>();
-const modelRequests = new Set<string>();
-const modelPending = new Set<string>();
-const alphas = new Map<string, { width: number; height: number; data: Uint8ClampedArray } | null>();
+type ImageCache = {
+  images: Map<string, HTMLImageElement>;
+  alphas: Map<string, { width: number; height: number; data: Uint8ClampedArray } | null>;
+};
 
-function image(url: string, onLoad: () => void): HTMLImageElement | undefined {
-  let found = images.get(url);
+function image(cache: ImageCache, url: string, onLoad: () => void): HTMLImageElement | undefined {
+  let found = cache.images.get(url);
   if (!found) {
     found = new Image();
     found.decoding = 'async';
     found.src = url;
-    images.set(url, found);
+    cache.images.set(url, found);
   }
   if (found.complete && found.naturalWidth > 0) return found;
   found.addEventListener('load', onLoad, { once: true });
   return undefined;
 }
 
-function alphaOf(url: string, img: HTMLImageElement) {
-  let alpha = alphas.get(url);
+function alphaOf(cache: ImageCache, url: string, img: HTMLImageElement) {
+  let alpha = cache.alphas.get(url);
   if (alpha === undefined) {
     try {
       const canvas = document.createElement('canvas');
@@ -45,23 +44,23 @@ function alphaOf(url: string, img: HTMLImageElement) {
     } catch {
       alpha = null;
     }
-    alphas.set(url, alpha);
+    cache.alphas.set(url, alpha);
   }
   return alpha;
 }
 
 /** Whether a piece's image is solid at a pixel, so a tap picks the tree you see, not the cell behind it. */
-function solidAt(url: string, img: HTMLImageElement, x: number, y: number): boolean {
+function solidAt(cache: ImageCache, url: string, img: HTMLImageElement, x: number, y: number): boolean {
   if (x < 0 || y < 0 || x >= img.naturalWidth || y >= img.naturalHeight) return false;
-  const alpha = alphaOf(url, img);
+  const alpha = alphaOf(cache, url, img);
   /* Without pixels (a test canvas), the image's box stands in. */
   if (!alpha) return true;
   return alpha.data[(Math.floor(y) * alpha.width + Math.floor(x)) * 4 + 3]! > 40;
 }
 
 /** The first row of an image with any solid pixel: the top of what the player sees. */
-function solidTop(url: string, img: HTMLImageElement): number {
-  const alpha = alphaOf(url, img);
+function solidTop(cache: ImageCache, url: string, img: HTMLImageElement): number {
+  const alpha = alphaOf(cache, url, img);
   if (!alpha) return 0;
   for (let y = 0; y < alpha.height; y++) {
     for (let x = 0; x < alpha.width; x++) if (alpha.data[(y * alpha.width + x) * 4 + 3]! > 40) return y;
@@ -72,7 +71,8 @@ function solidTop(url: string, img: HTMLImageElement): number {
 function previewOf(
   sprites: Sprites,
   piece: Pick<SceneDrawPiece, 'asset' | 'facing' | 'rotation'>,
-  reload?: () => void,
+  cache: ReturnType<typeof createModelPreviewCache> | undefined,
+  load = false,
 ): { image: string; anchorX?: number; anchorY?: number; scale?: number } | undefined {
   const asset = sprites[piece.asset];
   const facings = asset?.facings;
@@ -81,33 +81,15 @@ function previewOf(
   if (!asset?.model) return undefined;
   const rotation = piece.rotation ?? ({ E: 0, N: 90, W: 180, S: 270 } as Record<string, number>)[piece.facing] ?? 0;
   const key = `${asset.model}#${rotation}`;
-  if (reload && !modelImages.has(key) && !modelRequests.has(key)) {
-    if (modelRequests.size >= 64) {
-      const oldest = [...modelRequests].find((candidate) => !modelPending.has(candidate));
-      if (!oldest) return undefined;
-      modelRequests.delete(oldest);
-      const discarded = modelImages.get(oldest);
-      if (discarded) {
-        images.delete(discarded.image);
-        alphas.delete(discarded.image);
-      }
-      modelImages.delete(oldest);
-    }
-    modelRequests.add(key);
-    modelPending.add(key);
-    void import('../scenery-thumbnail-renderer')
-      .then(({ renderSceneModel }) => renderSceneModel(asset.model!, rotation))
-      .then((preview) => {
-        if (!modelRequests.has(key)) return;
-        modelImages.set(key, preview);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        modelPending.delete(key);
-        reload();
-      });
-  }
-  return modelImages.get(key);
+  return cache?.get(
+    key,
+    load
+      ? (isActive) =>
+          import('../scenery-thumbnail-renderer').then(({ renderSceneModel }) =>
+            renderSceneModel(asset.model!, rotation, isActive),
+          )
+      : undefined,
+  );
 }
 
 function imageBounds(
@@ -182,11 +164,31 @@ export function MapCanvas({
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [view, setView] = useState<View>();
   const [, setLoaded] = useState(0);
+  const imageCache = useRef<ImageCache>({ images: new Map(), alphas: new Map() }).current;
+  const modelCache = useRef<ReturnType<typeof createModelPreviewCache>>(undefined);
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<
     { kind: 'drag' | 'pan'; last: Point } | { kind: 'pinch'; distance: number; mid: Point } | undefined
   >(undefined);
   const pieces = pack.draw(doc);
+
+  useEffect(() => {
+    const cache = createModelPreviewCache(
+      () => setLoaded((count) => count + 1),
+      ({ image }) => {
+        imageCache.images.delete(image);
+        imageCache.alphas.delete(image);
+      },
+    );
+    modelCache.current = cache;
+    setLoaded((count) => count + 1);
+    return () => {
+      cache.dispose();
+      if (modelCache.current === cache) modelCache.current = undefined;
+      imageCache.images.clear();
+      imageCache.alphas.clear();
+    };
+  }, [imageCache]);
 
   useLayoutEffect(() => {
     const element = wrap.current;
@@ -231,8 +233,8 @@ export function MapCanvas({
         scale?: number;
       },
     ) => {
-      const preview = previewOf(sprites, piece, reload);
-      const img = preview ? image(preview.image, reload) : undefined;
+      const preview = previewOf(sprites, piece, modelCache.current, true);
+      const img = preview ? image(imageCache, preview.image, reload) : undefined;
       if (img && preview) {
         const { bounds } = imageBounds(piece, img, preview);
         context.drawImage(img, bounds.x, bounds.y, bounds.width, bounds.height);
@@ -301,12 +303,12 @@ export function MapCanvas({
   function pick(point: Point, cell: Cell | undefined): { pick?: TileRef } {
     for (const piece of [...pieces].reverse()) {
       if (piece.floor) continue;
-      const preview = previewOf(sprites, piece);
-      const img = preview ? images.get(preview.image) : undefined;
+      const preview = previewOf(sprites, piece, modelCache.current);
+      const img = preview ? imageCache.images.get(preview.image) : undefined;
       if (!preview || !img?.naturalWidth) continue;
       const { scale, bounds } = imageBounds(piece, img, preview);
       const { x, y } = spritePixelAt(point, bounds, scale);
-      if (solidAt(preview.image, img, x, y))
+      if (solidAt(imageCache, preview.image, img, x, y))
         return {
           pick: {
             layer: piece.layer,
@@ -353,13 +355,13 @@ export function MapCanvas({
               (selected.objectId ? `object:${selected.objectId}` : `tile:${selected.layer}:${selected.cell}`),
           );
           const center = piece?.center ?? pack.cellCenter(doc, parseCell(selected.cell));
-          const preview = piece ? previewOf(sprites, piece) : undefined;
-          const img = preview ? images.get(preview.image) : undefined;
+          const preview = piece ? previewOf(sprites, piece, modelCache.current) : undefined;
+          const img = preview ? imageCache.images.get(preview.image) : undefined;
           /* Just above the piece's visible top, or the cell's diamond when its picture has not loaded. */
           const top =
             preview && img?.naturalWidth && piece
               ? imageBounds(piece, img, preview).bounds.y +
-                solidTop(preview.image, img) * imageBounds(piece, img, preview).scale -
+                solidTop(imageCache, preview.image, img) * imageBounds(piece, img, preview).scale -
                 8
               : center.y - 40;
           return { x: center.x * view.scale + view.x, y: top * view.scale + view.y };
