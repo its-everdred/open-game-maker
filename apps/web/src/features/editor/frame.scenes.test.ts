@@ -9,6 +9,7 @@ import { saveEditorScene } from './api';
 afterEach(() => {
   api.mockReset();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 it('forwards scene requests for the mounted game and returns unavailable reads', async () => {
@@ -43,22 +44,24 @@ it('forwards scene requests for the mounted game and returns unavailable reads',
       scenes: [{ scene: 'room', rev: 3 }],
     }),
   );
-  expect(api).toHaveBeenCalledWith('/games/game/scenes');
+  expect(api.mock.calls[0]?.[0]).toBe('/games/game/scenes');
   api.mockRejectedValueOnce(new Error('missing'));
   listeners.get('scenes.request')!({ requestId: 'two', kind: 'read', ref: { scene: 'room', rev: 3 } } as never);
   await vi.waitFor(() => expect(frame.send).toHaveBeenCalledWith('scenes.result', { requestId: 'two', ok: false }));
-  expect(api).toHaveBeenCalledWith('/games/game/scenes/room?rev=3');
+  expect(api.mock.calls[1]?.[0]).toBe('/games/game/scenes/room?rev=3');
   const release: ((value: { scenes: never[] }) => void)[] = [];
   api.mockImplementation(() => new Promise((resolve) => release.push(resolve)));
-  for (let index = 0; index < 5; index++) {
+  for (let index = 0; index < 9; index++) {
     listeners.get('scenes.request')!({ requestId: `busy-${index}`, kind: 'list' } as never);
   }
-  expect(frame.send).toHaveBeenCalledWith('scenes.result', { requestId: 'busy-4', ok: false });
+  expect(frame.send).toHaveBeenCalledWith('scenes.result', { requestId: 'busy-8', ok: false });
   expect(api).toHaveBeenCalledTimes(6);
-  release.forEach((resolve) => resolve({ scenes: [] }));
+  release.slice().forEach((resolve) => resolve({ scenes: [] }));
+  await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(10));
+  release.slice(4).forEach((resolve) => resolve({ scenes: [] }));
   await vi.waitFor(() =>
     expect(frame.send).toHaveBeenCalledWith('scenes.result', {
-      requestId: 'busy-3',
+      requestId: 'busy-7',
       ok: true,
       kind: 'list',
       scenes: [],
@@ -75,6 +78,89 @@ it('forwards scene requests for the mounted game and returns unavailable reads',
     }),
   );
   controller.dispose();
+});
+
+it('waits for the host rate window before starting a scene request', async () => {
+  vi.useFakeTimers();
+  api.mockResolvedValue({ scenes: [] });
+  const listeners = new Map<string, (payload: never) => void>();
+  const frame = {
+    bridge: { dropped: 0 },
+    on: vi.fn((type: string, callback: (payload: never) => void) => {
+      listeners.set(type, callback);
+      return vi.fn();
+    }),
+    setMode: vi.fn(),
+    setSettings: vi.fn(),
+    send: vi.fn(),
+    dispose: vi.fn(),
+  };
+  const controller = mountGameFrame({
+    container: document.createElement('div'),
+    gamesOrigin: 'http://127.0.0.1:10001',
+    gameId: 'game',
+    buildId: 'build',
+    mode: 'play',
+    design: { rev: 0, doc: {} as DesignDoc },
+    create: () => frame,
+  });
+  await vi.advanceTimersByTimeAsync(300);
+  for (let index = 0; index < 12; index++) {
+    listeners.get('scenes.request')!({ requestId: `scene-${index}`, kind: 'list' } as never);
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  await vi.advanceTimersByTimeAsync(701);
+  listeners.get('scenes.request')!({ requestId: 'delayed', kind: 'list' } as never);
+  expect(api).toHaveBeenCalledTimes(12);
+  expect(frame.send).not.toHaveBeenCalledWith('scenes.result', { requestId: 'delayed', ok: false });
+  await vi.advanceTimersByTimeAsync(300);
+  expect(api).toHaveBeenCalledTimes(13);
+  expect(frame.send).toHaveBeenCalledWith('scenes.result', {
+    requestId: 'delayed',
+    ok: true,
+    kind: 'list',
+    scenes: [],
+  });
+  controller.dispose();
+});
+
+it('aborts stalled scene requests and starts a waiting request', async () => {
+  vi.useFakeTimers();
+  const signals: AbortSignal[] = [];
+  api.mockImplementation((_path: string, init: { signal: AbortSignal }) => {
+    signals.push(init.signal);
+    return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+  });
+  const listeners = new Map<string, (payload: never) => void>();
+  const frame = {
+    bridge: { dropped: 0 },
+    on: vi.fn((type: string, callback: (payload: never) => void) => {
+      listeners.set(type, callback);
+      return vi.fn();
+    }),
+    setMode: vi.fn(),
+    setSettings: vi.fn(),
+    send: vi.fn(),
+    dispose: vi.fn(),
+  };
+  const controller = mountGameFrame({
+    container: document.createElement('div'),
+    gamesOrigin: 'http://127.0.0.1:10001',
+    gameId: 'game',
+    buildId: 'build',
+    mode: 'play',
+    design: { rev: 0, doc: {} as DesignDoc },
+    create: () => frame,
+  });
+  for (let index = 0; index < 5; index++) {
+    listeners.get('scenes.request')!({ requestId: `slow-${index}`, kind: 'list' } as never);
+  }
+  expect(api).toHaveBeenCalledTimes(4);
+  await vi.advanceTimersByTimeAsync(8_000);
+  expect(signals.slice(0, 4).every((signal) => signal.aborted)).toBe(true);
+  expect(api).toHaveBeenCalledTimes(5);
+  controller.dispose();
+  expect(signals[4]?.aborted).toBe(true);
 });
 
 it('forwards the same saved editor revision to the running game', async () => {

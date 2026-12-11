@@ -507,23 +507,25 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   });
   let activeSceneRequests = 0;
   const recentSceneRequests: number[] = [];
-  const stopScenes = frame.on('scenes.request', (request) => {
+  const queuedSceneRequests: Extract<GameToHost, { t: 'scenes.request' }>['payload'][] = [];
+  const sceneControllers = new Set<AbortController>();
+  let sceneRateTimer: ReturnType<typeof setTimeout> | undefined;
+  function startSceneRequest(request: Extract<GameToHost, { t: 'scenes.request' }>['payload']) {
     const { requestId } = request;
-    const now = performance.now();
-    while (recentSceneRequests[0] !== undefined && now - recentSceneRequests[0] >= 1000) recentSceneRequests.shift();
-    if (activeSceneRequests >= 4 || recentSceneRequests.length >= 12) {
-      frame.send('scenes.result', { requestId, ok: false });
-      return;
-    }
-    recentSceneRequests.push(now);
     activeSceneRequests++;
+    const controller = new AbortController();
+    sceneControllers.add(controller);
+    const timeout = setTimeout(() => controller.abort(), 8_000);
     const root = `/games/${encodeURIComponent(options.gameId)}/scenes`;
     const result =
       request.kind === 'list'
-        ? api<{ scenes: SceneRef[] }>(root).then(({ scenes }) => ({ kind: 'list' as const, scenes }))
-        : api<{ head: SceneHead }>(`${root}/${encodeURIComponent(request.ref.scene)}?rev=${request.ref.rev}`).then(
-            ({ head }) => ({ kind: 'read' as const, head }),
-          );
+        ? api<{ scenes: SceneRef[] }>(root, { signal: controller.signal }).then(({ scenes }) => ({
+            kind: 'list' as const,
+            scenes,
+          }))
+        : api<{ head: SceneHead }>(`${root}/${encodeURIComponent(request.ref.scene)}?rev=${request.ref.rev}`, {
+            signal: controller.signal,
+          }).then(({ head }) => ({ kind: 'read' as const, head }));
     void result
       .then((payload) => {
         if (disposed) return;
@@ -536,8 +538,37 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         if (!disposed) frame.send('scenes.result', { requestId, ok: false });
       })
       .finally(() => {
+        clearTimeout(timeout);
+        sceneControllers.delete(controller);
         activeSceneRequests--;
+        drainSceneRequests();
       });
+  }
+  function drainSceneRequests() {
+    if (disposed) return;
+    const now = performance.now();
+    while (recentSceneRequests[0] !== undefined && now - recentSceneRequests[0] >= 1_000) recentSceneRequests.shift();
+    while (queuedSceneRequests.length && activeSceneRequests < 4 && recentSceneRequests.length < 12) {
+      recentSceneRequests.push(now);
+      startSceneRequest(queuedSceneRequests.shift()!);
+    }
+    if (queuedSceneRequests.length && recentSceneRequests.length >= 12 && !sceneRateTimer) {
+      sceneRateTimer = setTimeout(
+        () => {
+          sceneRateTimer = undefined;
+          drainSceneRequests();
+        },
+        Math.max(1, 1_001 - (now - recentSceneRequests[0]!)),
+      );
+    }
+  }
+  const stopScenes = frame.on('scenes.request', (request) => {
+    if (activeSceneRequests + queuedSceneRequests.length >= 8) {
+      frame.send('scenes.result', { requestId: request.requestId, ok: false });
+      return;
+    }
+    queuedSceneRequests.push(request);
+    drainSceneRequests();
   });
   const stopBack = frame.on('host.back', (back) => {
     if (disposed) return;
@@ -802,6 +833,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopPauseRequest();
       stopRunOptions();
       stopScenes();
+      if (sceneRateTimer) clearTimeout(sceneRateTimer);
+      queuedSceneRequests.length = 0;
+      for (const controller of sceneControllers) controller.abort();
       stopBack();
       stopRootRequest();
       stopHd2d();

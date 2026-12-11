@@ -43,7 +43,7 @@ describe('host scene pool', () => {
     await expect(host.scenes.list()).rejects.toThrow('unavailable');
   });
 
-  it('queues a pool of concurrent reads below the host concurrency and rate limits', async () => {
+  it('queues a pool of concurrent reads below the host concurrency limit', async () => {
     vi.useFakeTimers();
     try {
       const send = vi.fn();
@@ -71,11 +71,8 @@ describe('host scene pool', () => {
           },
         });
       };
-      for (let index = 0; index < 10; index++) finish(index);
-      expect(send).toHaveBeenCalledTimes(10);
-      await vi.advanceTimersByTimeAsync(1_001);
+      for (let index = 0; index < 14; index++) finish(index);
       expect(send).toHaveBeenCalledTimes(14);
-      for (let index = 10; index < 14; index++) finish(index);
       expect((await Promise.all(reads)).map((head) => head.doc.scene)).toEqual(
         Array.from({ length: 14 }, (_, index) => `room-${index}`),
       );
