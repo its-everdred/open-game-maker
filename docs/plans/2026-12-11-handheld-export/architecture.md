@@ -406,7 +406,7 @@ says otherwise.*
 | Q7 | Confirm button on Nintendo-labelled devices | follow device (A/east) / south everywhere | Follow the device, with a player override | HX-03, HX-05 | Kevin · before HX-03 |
 | Q8 | Pause when the last pad disconnects? | yes / no | Yes | HX-06 | Kevin · before HX-06 |
 | Q9 | Auto-install updates at Player launch, or only on "Update all"? | auto / button | Auto when on Wi-Fi and the battery is above 30%, with a setting to turn it off | HX-25 | Kevin · before HX-25 |
-| Q10 | Device bring-up on Kevin's Flip (15 min checklist, now including the Blobs spike bundle) | — | Schedule once HX-12 lands | HX-14, HX-58, HX-40 | Kevin · wave 4 |
+| Q10 | Device bring-up on Kevin's Flip (15 min checklist, now including the Blobs spike bundle) | — | Schedule once HX-12 lands | HX-14, HX-58, HX-40 | Kevin · wave 6 (after HX-25, HX-29) |
 | Q11 | Approve the Flip stills of Blobs (review card) | approve / needs changes | — (Kevin's eye) | HX-40 device run | Kevin · wave 6 |
 | Q12 | CPU levels 4–5 on the Flip | hide until optimised / offer slow | Hide until a later search-optimisation ticket (D20) | nothing in the MVP | Kevin · any time |
 
