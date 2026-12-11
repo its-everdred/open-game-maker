@@ -25,11 +25,13 @@ After this PR merges, on the Executor host:
    staging file and the Executor broker before starting again. A broker whose core import is unavailable fails at
    startup instead of starting without this check.
 3. If `ogm-mock-broker.service` is installed and active or enabled, stop and disable it with
-   `systemctl --user disable --now ogm-mock-broker.service`. Save the old Executor broker, then install the staged file:
+   `systemctl --user disable --now ogm-mock-broker.service`. Save the old Executor broker, then install the staged file
+   only if the backup succeeds. Do not overwrite an existing backup:
 
    ```sh
-   cp -p "$E/mock-broker.py" "$E/mock-broker.py.2475-backup"
-   mv "$E/.mock-broker.2475.staged" "$E/mock-broker.py"
+   test ! -e "$E/mock-broker.py.2475-backup" && \
+     cp -p "$E/mock-broker.py" "$E/mock-broker.py.2475-backup" && \
+     mv "$E/.mock-broker.2475.staged" "$E/mock-broker.py"
    ```
 
 4. Identify the old Executor broker PID from `ps -eo pid,args` (match the Python process whose script is
