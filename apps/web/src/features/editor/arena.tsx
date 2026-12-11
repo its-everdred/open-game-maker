@@ -98,10 +98,8 @@ export function useArena(
       current.current.frame.focusGame?.();
     },
     reset() {
-      if (!current.current.frame) return;
+      if (!current.current.frame || current.current.pending > 0) return;
       current.current.generation += 1;
-      current.current.pending = 0;
-      setPending(0);
       current.current.frame.setMode('edit');
       send('reset', current.current.layout);
       current.current.playing = false;
@@ -210,7 +208,7 @@ export function ArenaPanel({
         >
           Play
         </GlassButton>
-        <GlassButton size="sm" disabled={disabled || !arena.selected} onClick={arena.reset}>
+        <GlassButton size="sm" disabled={disabled || !arena.selected || arena.pending > 0} onClick={arena.reset}>
           Reset
         </GlassButton>
       </section>
