@@ -290,6 +290,8 @@ export function GameScreen({
   const roomIdRef = useRef(roomId);
   const [editorPlaying, setEditorPlaying] = useState(true);
   const arena = useArena(frameController, gameId, setEditorPlaying);
+  const arenaRef = useRef(arena);
+  arenaRef.current = arena;
   const [replayViewerOpen, setReplayViewerOpen] = useState(false);
   menuOpenRef.current = menuOpen;
   useEffect(() => {
@@ -1248,8 +1250,9 @@ export function GameScreen({
                       icon: 'play',
                       disabled: room.snapshot?.role === 'peer' || arena.pending > 0,
                       onSelect: (): void => {
-                        if (arena.pending > 0) return;
-                        if (arena.selected && !arena.playing) arena.play();
+                        const currentArena = arenaRef.current;
+                        if (currentArena.pending > 0) return;
+                        if (currentArena.selected && !currentArena.playing) currentArena.play();
                         else if (editorPlaying) void requestMode('play');
                         else setEditorPlaying(true);
                       },
@@ -1309,8 +1312,9 @@ export function GameScreen({
                 icon: 'play',
                 disabled: room.snapshot?.role === 'peer' || arena.pending > 0,
                 onSelect: (): void => {
-                  if (arena.pending > 0) return;
-                  if (arena.selected && !arena.playing) arena.play();
+                  const currentArena = arenaRef.current;
+                  if (currentArena.pending > 0) return;
+                  if (currentArena.selected && !currentArena.playing) currentArena.play();
                   else if (editorPlaying) void requestMode('play');
                   else setEditorPlaying(true);
                 },
@@ -1341,7 +1345,7 @@ export function GameScreen({
           },
     [
       askForChange,
-      arena,
+      arena.pending,
       canCreate,
       canEdit,
       captureBugStills,
