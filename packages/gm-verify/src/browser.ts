@@ -31,6 +31,30 @@ export const VIEWPORTS: Record<ViewportName, BrowserContextOptions> = {
   'tablet-landscape': { viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
 };
 
+const PAST_PAUSE = 'Cannot fast-forward to the past';
+
+/**
+ * Pauses the page's installed clock a little ahead of its own time. The page clock keeps running while the target is
+ * read and sent back, so under host load the target can already be past by the time Playwright applies it (#2366).
+ * On that error it reads the page time afresh and tries again, doubling the lead each time.
+ */
+export async function pauseClockAhead(
+  page: Pick<Page, 'evaluate'> & { clock: Pick<Page['clock'], 'pauseAt'> },
+  leadMs = 100,
+  attempts = 6,
+): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    const now = await page.evaluate(() => Date.now());
+    try {
+      await page.clock.pauseAt(now + leadMs);
+      return;
+    } catch (error) {
+      if (attempt >= attempts || !(error instanceof Error) || !error.message.includes(PAST_PAUSE)) throw error;
+      leadMs *= 2;
+    }
+  }
+}
+
 export function isSoftware(renderer: string): boolean {
   return SOFTWARE_RENDERER.test(renderer);
 }
@@ -284,10 +308,7 @@ export async function openGame(browser: Browser, url: string, options: OpenGameO
     ready = true;
     const renderer = await rendererString(page);
     const hooks = await HookDriver.attach(page, options.rig, game);
-    if (options.trailerAudio) {
-      const now = await page.evaluate(() => Date.now());
-      await page.clock.pauseAt(now + 100);
-    }
+    if (options.trailerAudio) await pauseClockAhead(page);
     return {
       page,
       game,
