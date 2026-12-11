@@ -14,6 +14,12 @@ import { SeededRng } from './rng.js';
 
 export type SendEnvelope = (type: string, payload: unknown, replyTo?: string) => void;
 type SceneAnswer = { kind: 'list'; scenes: SceneRef[] } | { kind: 'read'; head: SceneHead };
+type SceneRequest = {
+  requestId: string;
+  payload: { kind: 'list' } | { kind: 'read'; ref: SceneRef };
+  resolve: (answer: SceneAnswer) => void;
+  reject: (error: Error) => void;
+};
 
 const defaultViewport: Viewport = {
   w: 0,
@@ -38,6 +44,9 @@ export class SdkHostApi implements HostApi {
   private saveHandler: (() => void) | undefined;
   private nextSceneRequest = 0;
   private sceneServiceClosed = false;
+  private readonly sceneQueue: SceneRequest[] = [];
+  private readonly sceneSentAt: number[] = [];
+  private sceneQueueTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly sceneRequests = new Map<
     string,
     { resolve: (answer: SceneAnswer) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
@@ -71,6 +80,8 @@ export class SdkHostApi implements HostApi {
   dispose(): void {
     this.stopBackScreen();
     this.sceneServiceClosed = true;
+    if (this.sceneQueueTimer) clearTimeout(this.sceneQueueTimer);
+    for (const request of this.sceneQueue.splice(0)) request.reject(new Error('Scene service closed'));
     for (const request of this.sceneRequests.values()) {
       clearTimeout(request.timer);
       request.reject(new Error('Scene service closed'));
@@ -100,9 +111,23 @@ export class SdkHostApi implements HostApi {
       return Promise.reject(new Error('Scene service unavailable'));
     const requestId = `scene-${++this.nextSceneRequest}`;
     return new Promise((resolve, reject) => {
+      this.sceneQueue.push({ requestId, payload, resolve, reject });
+      this.drainSceneQueue();
+    });
+  }
+
+  /** Leave headroom below the host's per-frame limits when games read a scene pool concurrently. */
+  private drainSceneQueue(): void {
+    if (this.sceneServiceClosed || this.sceneQueueTimer) return;
+    const now = performance.now();
+    while (this.sceneSentAt[0] !== undefined && now - this.sceneSentAt[0] >= 1_000) this.sceneSentAt.shift();
+    while (this.sceneQueue.length && this.sceneRequests.size < 4 && this.sceneSentAt.length < 10) {
+      const { requestId, payload, resolve, reject } = this.sceneQueue.shift()!;
+      this.sceneSentAt.push(now);
       const timer = setTimeout(() => {
         this.sceneRequests.delete(requestId);
         reject(new Error('Scene service timed out'));
+        this.drainSceneQueue();
       }, 10_000);
       this.sceneRequests.set(requestId, { resolve, reject, timer });
       try {
@@ -112,7 +137,14 @@ export class SdkHostApi implements HostApi {
         this.sceneRequests.delete(requestId);
         reject(error);
       }
-    });
+    }
+    if (this.sceneQueue.length && this.sceneRequests.size < 4 && this.sceneSentAt.length >= 10) {
+      const delay = Math.max(1, 1_001 - (now - this.sceneSentAt[0]!));
+      this.sceneQueueTimer = setTimeout(() => {
+        this.sceneQueueTimer = undefined;
+        this.drainSceneQueue();
+      }, delay);
+    }
   }
 
   receiveScenes(result: ({ requestId: string; ok: true } & SceneAnswer) | { requestId: string; ok: false }): void {
@@ -122,6 +154,7 @@ export class SdkHostApi implements HostApi {
     clearTimeout(request.timer);
     if (result.ok) request.resolve(result);
     else request.reject(new Error('Scene service unavailable'));
+    this.drainSceneQueue();
   }
 
   readonly haptics: HostApi['haptics'] = {
