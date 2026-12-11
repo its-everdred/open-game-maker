@@ -396,6 +396,7 @@ textarea.ogm-glass-input {
   height: 100%;
   border-radius: inherit;
   background: var(--ogm-role-working);
+  box-shadow: inset 0 0 0 1px var(--ogm-component-state-edge);
 }
 .ogm-progress-you > span {
   background: var(--ogm-role-needs-you);
@@ -563,11 +564,13 @@ textarea.ogm-glass-input {
   border-bottom-left-radius: var(--ogm-component-message-tail-radius);
   color: var(--ogm-ink-ink);
   background: var(--ogm-component-message-agent-fill);
+  box-shadow: inset 0 0 0 1px var(--ogm-component-message-edge);
 }
 .ogm-message-self {
   align-self: flex-end;
   border-bottom-right-radius: var(--ogm-component-message-tail-radius);
   color: var(--ogm-ink-dark);
+  box-shadow: inset 0 0 0 1px var(--ogm-component-message-edge);
   background: var(--ogm-glass-gloss), var(--ogm-role-chat);
 }
 .ogm-glass-message.ogm-message-failed {
@@ -706,6 +709,7 @@ textarea.ogm-glass-input {
 .ogm-glass-segmented > button[aria-pressed='true'] {
   color: var(--ogm-component-active-ink);
   background: var(--ogm-glass-gloss), var(--ogm-component-active-fill);
+  box-shadow: inset 0 0 0 1px var(--ogm-component-state-edge);
 }
 .ogm-glass-segmented > button:disabled {
   opacity: var(--ogm-component-disabled-opacity);

@@ -57,7 +57,9 @@ carries it to the canvas and the export. Building from an exported design is [gm
 - Never stretch an image: the rule and its gate are in gm-ui-hud's image-distortion reference.
 - The edit page always shows the live playable game with the game-agent chat prominent and the one- and two-way voice
   buttons; game-specific editors appear only when the game has them (Kevin, 2026-11-19).
-- Dark mode only, over the glassy colourful glow background, never flat black (Kevin, 2026-11-27).
+- Dark is the default. Sunrise and Prism are the light palettes. Use the shared coloured gradients in every theme and
+  keep them still when reduced motion is enabled (preferences `ui-theme-backgrounds`, `ui-theme-background-motion`).
+  Keep neighbouring light surfaces distinct with the library's keylines and shadows (`ui-theme-surface-separation`).
 - Every chat input imports the one aiur composer (upload, text, tap-to-dictate mic, two-way voice, send); never a local
   copy (Kevin, 2026-11-19). Voice is offered wherever text is typed but is never the only route (spec v0.4), and
   every spoken agent reply shows matching on-screen text (spec v0.4).

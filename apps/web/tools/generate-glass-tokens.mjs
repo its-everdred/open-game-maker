@@ -63,8 +63,10 @@ for (const name of ['ease', 'spring']) {
  * Settings toggle or on any subtree (the catalogue shows both modes side by side). A custom property resolves its var()
  * where it is declared, so the theme block also redeclares every base token that reads another token.
  */
-const themeBlocks = Object.entries(tokens.themes ?? {}).map(([theme, overrides]) => {
-  const lines = [`  color-scheme: ${theme};`];
+const themeBlocks = Object.entries(tokens.themes ?? {}).map(([theme, delta]) => {
+  // Prism uses the light glass materials with a different ground and accent glows.
+  const overrides = theme === 'prism' ? { ...tokens.themes.light, ...delta } : delta;
+  const lines = ['  color-scheme: light;'];
   for (const [name, value] of Object.entries(overrides)) {
     if (name.startsWith('$')) continue;
     if (!baseValues.has(name)) throw new Error(`themes.${theme}.${name} overrides no base token`);

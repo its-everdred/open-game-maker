@@ -3,10 +3,11 @@ import { Link, Outlet, useLocation } from 'react-router';
 import type { PlayerSettings } from '@ogm/contracts/browser';
 
 import { Icon } from '../../components/Icon';
-import { GlassMenuItem, GlassRow, GlassSegmented, GlassSwitch } from '../../components/glass';
+import { GlassMenuItem, GlassRow, GlassSegmented } from '../../components/glass';
 import { loadSettings, saveSettings } from '../../features/editor/hud/settings';
 import { TextSizeSlider } from '../../features/settings/TextSizeSlider';
-import { useTheme } from '../../features/settings/theme';
+import { LightThemePicker, ThemeSwitch } from '../../features/settings/ThemeControls';
+import { isLightTheme, useTheme } from '../../features/settings/theme';
 import { signOut } from '../../lib/api/auth';
 import { useAdminMe } from '../admin/api';
 import { requireAdmin } from '../admin/guard';
@@ -20,7 +21,7 @@ export function SettingsScreen() {
   const location = useLocation();
   const [settings, setSettings] = useState(loadSettings);
   const [signOutFailed, setSignOutFailed] = useState(false);
-  const [theme, setTheme] = useTheme();
+  const [theme] = useTheme();
   const admin = useAdminMe();
   const update = (patch: Partial<PlayerSettings>) => {
     let latest = settings;
@@ -65,12 +66,14 @@ export function SettingsScreen() {
               <Icon name="sun" />
             </span>
             <span className="settings-grow">Light mode</span>
-            <GlassSwitch
-              aria-label="Light mode"
-              checked={theme === 'light'}
-              onCheckedChange={(light) => setTheme(light ? 'light' : 'dark')}
-            />
+            <ThemeSwitch theme={theme} />
           </GlassRow>
+          {isLightTheme(theme) && (
+            <GlassRow className="settings-row">
+              <span className="settings-grow">Light palette</span>
+              <LightThemePicker theme={theme} />
+            </GlassRow>
+          )}
         </div>
       </div>
       <div className="settings-column">

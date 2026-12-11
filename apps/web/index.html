@@ -57,11 +57,14 @@
         object-fit: cover;
       }
 
-      html[data-ogm-theme='light'][data-ogm-initial-surface='app'] #initial-title-poster {
+      html:is([data-ogm-theme='light'], [data-ogm-theme='prism'])[data-ogm-initial-surface='app']
+        #initial-title-poster {
         background: var(--ogm-ground-night);
       }
 
-      html[data-ogm-theme='light'][data-ogm-initial-surface='app'] #initial-title-poster img {
+      html:is([data-ogm-theme='light'], [data-ogm-theme='prism'])[data-ogm-initial-surface='app']
+        #initial-title-poster
+        img {
         visibility: hidden;
       }
     </style>

@@ -49,11 +49,19 @@ function mixOklab(a: Colour, b: Colour, weight: number): Colour {
     .map((v) => Math.max(0, Math.min(1, v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)))
     .concat(1) as Colour;
 }
-it.each(['dark', 'light'])('%s text and focus contrast over the theme surfaces', (mode) => {
-  const overrides: Record<string, string> = mode === 'light' ? tokens.themes.light : {};
+it.each(['dark', 'light', 'prism'])('%s text and focus contrast over the theme surfaces', (mode) => {
+  const isLight = mode !== 'dark';
+  const overrides: Record<string, string> = isLight ? { ...tokens.themes.light, ...tokens.themes[mode] } : {};
   const get = (name: string, value: string) => colour(overrides[name] ?? value);
   const ground = get('ground-night', tokens.color.ground.night.$value);
-  const grounds = [ground, ...[1, 2, 3, 4].map((i) => over(get(`glow-${i}`, tokens.color.glow[i].$value), ground))];
+  const glows = [1, 2, 3, 4].map((i) => get(`glow-${i}`, tokens.color.glow[i].$value));
+  const grounds = [ground, ...glows.map((glow) => over(glow, ground))];
+  // Sample overlapping shoulders as well as individual peaks. The two animation planes have opaque grounds.
+  for (const glow of glows) {
+    for (const neighbour of glows) {
+      if (glow !== neighbour) grounds.push(over([glow[0], glow[1], glow[2], glow[3] / 2], over(neighbour, ground)));
+    }
+  }
   const texts = [
     get('ink-ink', tokens.color.ink.ink.$value),
     get('ink-ink-2', tokens.color.ink['ink-2'].$value),
@@ -69,15 +77,30 @@ it.each(['dark', 'light'])('%s text and focus contrast over the theme surfaces',
       get(`component-${n}-fill`, tokens.component[`${n}-fill`]),
     ),
   ];
-  if (mode === 'light') fills.push(get('glass-fill-strong', tokens.glass['fill-strong'].$value));
+  if (isLight) fills.push(get('glass-fill-strong', tokens.glass['fill-strong'].$value));
   const roles = ['go', 'create', 'needs-you', 'working', 'agents', 'danger'];
   const mix = parseFloat(overrides['component-accent-ink-mix'] ?? tokens.component['accent-ink-mix']) / 100;
   const inkDark = colour(tokens.color.ink.dark.$value);
   for (const role of roles)
     expect(contrast(inkDark, colour(tokens.color.role[role].$value))).toBeGreaterThanOrEqual(4.5);
-  if (mode === 'light') {
+  if (isLight) {
     expect(overrides['component-option-catalogue-selected-ink']).toBe('var(--ogm-ink-ink)');
     expect(overrides['component-catalogue-chip-selected-ink']).toBe('var(--ogm-ink-ink)');
+    const stateEdge = get('component-state-edge', tokens.component['state-edge']);
+    const progressTrack = get('component-progress-track', tokens.component['progress-track']);
+    for (const role of ['needs-you', 'go', 'working']) {
+      expect(
+        contrast(stateEdge, colour(tokens.color.role[role].$value)),
+        `${role} progress edge`,
+      ).toBeGreaterThanOrEqual(3);
+    }
+    for (const bg of grounds)
+      expect(contrast(stateEdge, over(progressTrack, bg)), 'progress edge on track').toBeGreaterThanOrEqual(3);
+    const segmentFill = get('component-active-fill', tokens.component['active-fill']);
+    const segmentTrack = get('component-segment-fill', tokens.component['segment-fill']);
+    expect(contrast(stateEdge, segmentFill), 'selected segment edge on fill').toBeGreaterThanOrEqual(3);
+    for (const bg of grounds)
+      expect(contrast(stateEdge, over(segmentTrack, bg)), 'selected segment edge on track').toBeGreaterThanOrEqual(3);
     const fill = get('component-option-catalogue-fill', tokens.component['option-catalogue-fill']);
     const chipFill = get('component-button-fill', tokens.component['button-fill']);
     const chipAccent = colour(tokens.color.role.working.$value);
@@ -193,10 +216,13 @@ it('keeps light-theme legacy accent text readable on a paper surface', () => {
 });
 
 it('derives the app backdrop glows from the shared theme tokens', () => {
-  const css = readFileSync(join(process.cwd(), 'src/tokens.css'), 'utf8');
+  const css = readFileSync(join(process.cwd(), 'src/components/glass/ambient.css'), 'utf8');
   for (const index of [1, 2, 3, 4]) {
-    const declarations = [...css.matchAll(new RegExp(`--glow-${index}:`, 'g'))];
-    expect(declarations).toHaveLength(1);
-    expect(css).toContain(`var(--ogm-glow-${index})`);
+    expect([...css.matchAll(new RegExp(`var\\(--ogm-glow-${index}\\)`, 'g'))]).toHaveLength(2);
   }
+});
+
+it('uses contrasting ink for the review progress arc', () => {
+  const css = readFileSync(join(process.cwd(), 'src/features/commands-inbox/review-glass.css'), 'utf8');
+  expect(css).toMatch(/\.review-row-progress circle \+ circle\s*\{\s*stroke: var\(--yellow-ink\)/);
 });

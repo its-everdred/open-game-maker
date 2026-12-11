@@ -45,17 +45,21 @@ test('switches and restores the app theme', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'light');
   await expect(darkPill).toHaveCSS('color', darkInk);
   await expect(lightPill).toHaveCSS('color', lightInk);
+  await page.getByRole('button', { name: 'Prism' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'prism');
+  await expect(page.getByTestId('specimen-legacy-pill-prism').locator('.glass-pill')).toHaveCSS('color', lightInk);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'light');
+  await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'prism');
   await expect(page.getByRole('switch', { name: 'Light mode' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('button', { name: 'Prism' })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('paints the light loading surface before the app bundle runs', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('ogm.theme', 'light'));
+test('paints the Prism loading surface before the app bundle runs', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('ogm.theme', 'prism'));
   await page.route('**/assets/index-*.js', (route) => route.abort());
   await page.goto('/settings', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'light');
-  await expect(page.locator('#initial-title-poster')).toHaveCSS('background-color', 'rgb(255, 180, 140)');
+  await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'prism');
+  await expect(page.locator('#initial-title-poster')).toHaveCSS('background-color', 'rgb(201, 163, 242)');
   await expect(page.locator('#initial-title-poster img')).toHaveCSS('visibility', 'hidden');
 });
 

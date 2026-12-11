@@ -119,6 +119,8 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 390px));
 }
 .ui-specimen {
+  position: relative;
+  isolation: isolate;
   display: grid;
   align-content: start;
   gap: 14px;
@@ -127,11 +129,6 @@
   border-radius: var(--ogm-radius-lg);
   overflow: hidden;
   color: var(--ogm-ink-ink);
-  background:
-    radial-gradient(260px circle at 12% 14%, var(--ogm-glow-1), transparent),
-    radial-gradient(240px circle at 92% 22%, var(--ogm-glow-2), transparent),
-    radial-gradient(260px circle at 28% 96%, var(--ogm-glow-3), transparent),
-    radial-gradient(220px circle at 90% 88%, var(--ogm-glow-4), transparent), var(--ogm-ground-night);
 }
 .ui-demo-row {
   display: flex;

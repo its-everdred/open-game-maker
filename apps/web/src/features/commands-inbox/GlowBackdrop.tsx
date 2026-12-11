@@ -1,14 +1,12 @@
-// The games screen's living background from the studio prototype (prototypes/studio-v0/app.js, "living background"):
-// five soft glows drift on slow, unrelated cycles behind the review's glass panes. The glows are tokens (tokens.css)
-// and the drift is CSS (review-glass.css), so reduced motion holds them still like every other animation.
-export function GlowBackdrop() {
+import '../../components/glass/ambient.css';
+
+/** The viewport backdrop animates. Catalogue specimens hold the first frame for comparison. */
+export function GlowBackdrop({ specimen = false }: { specimen?: boolean }) {
   return (
-    <div className="glow-backdrop" aria-hidden="true" data-gm-overlay-allowed>
-      <span />
-      <span />
-      <span />
-      <span />
-      <span />
-    </div>
+    <div
+      className={specimen ? 'glow-backdrop is-specimen' : 'glow-backdrop'}
+      aria-hidden="true"
+      data-gm-overlay-allowed
+    />
   );
 }

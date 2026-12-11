@@ -13,8 +13,9 @@ components out (grid, gap, position). If the library lacks a variant, add it to 
 
 Open the catalogue at **`/admin/ui`** (admin and maintainer accounts). Each collection has a stable link to paste into a
 ticket or chat: `/admin/ui#buttons`, `#cards`, `#modals`, `#forms`, `#progress`, `#navigation`, `#chat`, `#assets`.
-Each entry shows the component live in dark and light themes, side by side, with its import line. Choose phone or
-desktop width in the catalogue; its Light mode switch changes the app theme. The data is
+Each entry shows the component live in dark and in the selected light palette, side by side, with its import line.
+Choose phone or desktop width in the catalogue. The Light mode switch and the Sunrise and Prism picker also appear in
+Settings. The app starts in dark mode and remembers the theme and last light palette on this device. The data is
 `apps/web/src/routes/admin/ui/catalogue.tsx`; a new library export must be added there (its test fails otherwise).
 
 ## Rules (the catalogue repeats them per collection)
@@ -28,7 +29,8 @@ desktop width in the catalogue; its Light mode switch changes the app theme. The
 - Progress: `GlassProgress`; a state word: `GlassStatus`; a label: `GlassTag`; a toast: `GlassToast`.
 - Lists: `GlassRow`; sections of one screen: `GlassSegmented`.
 - **Glass or flat.** Chrome is glass (controls, navigation, the composer, floating buttons, panels). Content is flat
-  (chat bubbles, list content, text blocks, pictures): solid fill, no rim, gloss or blur. `GlassChatMessage` is flat.
+  (chat bubbles, list content, text blocks, pictures). A shared keyline separates light-theme chat bubbles and progress
+  fills from similarly coloured surfaces.
 - One glass recipe for every shape (circle, pill, panel): frosted fill, a thin rim brightest at top and bottom
   (`component.rim`), soft gloss. Inactive controls are glass; the active one is solid (accent fill).
 

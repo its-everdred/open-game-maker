@@ -78,6 +78,14 @@ it('switches and persists the app theme from settings', () => {
   fireEvent.click(screen.getByRole('switch', { name: 'Light mode' }));
   expect(document.documentElement.dataset.ogmTheme).toBe('light');
   expect(localStorage.getItem('ogm.theme')).toBe('light');
+  fireEvent.click(screen.getByRole('button', { name: 'Prism' }));
+  expect(document.documentElement.dataset.ogmTheme).toBe('prism');
+  expect(localStorage.getItem('ogm.theme')).toBe('prism');
+  const toggle = screen.getByRole('switch', { name: 'Light mode' });
+  fireEvent.click(toggle);
+  expect(document.documentElement.dataset.ogmTheme).toBe('dark');
+  fireEvent.click(toggle);
+  expect(document.documentElement.dataset.ogmTheme).toBe('prism');
 });
 
 it('builds its rows and Sign out from the UI library (core #2423)', () => {

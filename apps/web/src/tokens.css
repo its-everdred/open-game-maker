@@ -257,32 +257,6 @@
   --review-button-text: var(--dark);
   --review-button-alternate: var(--red-b);
   --glow-night: #0f0e16;
-  /* Toned subtler (Kevin 2026-12-11, core #2489). */
-  --glow-1: radial-gradient(
-    closest-side,
-    var(--ogm-glow-1),
-    color-mix(in srgb, var(--ogm-glow-1) 45%, transparent) 55%,
-    transparent
-  );
-  --glow-2: radial-gradient(
-    closest-side,
-    var(--ogm-glow-2),
-    color-mix(in srgb, var(--ogm-glow-2) 45%, transparent) 55%,
-    transparent
-  );
-  --glow-3: radial-gradient(
-    closest-side,
-    var(--ogm-glow-3),
-    color-mix(in srgb, var(--ogm-glow-3) 45%, transparent) 55%,
-    transparent
-  );
-  --glow-4: radial-gradient(
-    closest-side,
-    var(--ogm-glow-4),
-    color-mix(in srgb, var(--ogm-glow-4) 45%, transparent) 55%,
-    transparent
-  );
-  --glow-5: radial-gradient(closest-side, rgb(104 157 106 / 0.1), rgb(104 157 106 / 0.045) 55%, transparent);
   --glow-sheen: linear-gradient(
     135deg,
     rgb(255 255 255 / 0.07),
@@ -337,13 +311,13 @@
 }
 
 /*
- * Light mode (core #2489): the Settings toggle sets data-ogm-theme='light' on <html>. The glass tokens switch in
+ * Light mode (core #2489): Settings sets data-ogm-theme to 'light' (Sunrise) or 'prism' on <html>. The glass tokens switch in
  * glass-tokens.css; these are the app-wide page tokens. Bright coloured ground, never white; plum ink.
  */
-:root[data-ogm-theme='light'] {
+:root:is([data-ogm-theme='light'], [data-ogm-theme='prism']) {
   color-scheme: light;
   --surface-page: var(--ogm-ground-night);
-  --surface-deep: #ffe3d0;
+  --surface-deep: var(--ogm-ground-night-2);
   --surface-card: rgb(255 255 255 / 0.6);
   --surface-raised: rgb(255 255 255 / 0.75);
   --text: var(--ogm-ink-ink);
@@ -374,9 +348,8 @@
   --glass-fill-strong: var(--ogm-glass-fill-strong);
   --glass-edge: rgb(255 255 255 / 0.8);
   --orb-fill: var(--ogm-component-orb-fill);
-  --review-header: rgb(255 249 244 / 0.85);
+  --review-header: var(--ogm-glass-fill-strong);
   --glow-night: var(--ogm-ground-night);
-  --glow-5: radial-gradient(closest-side, rgb(148 215 66 / 0.5), rgb(148 215 66 / 0.2) 55%, transparent);
   --glow-sheen: linear-gradient(
     135deg,
     rgb(255 255 255 / 0.22),

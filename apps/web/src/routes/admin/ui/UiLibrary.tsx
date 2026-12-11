@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { Icon } from '../../../components/Icon';
-import { GlassOrb, GlassSegmented, GlassSwitch, GlassTag } from '../../../components/glass';
-import { useTheme, type Theme } from '../../../features/settings/theme';
+import { GlassOrb, GlassSegmented, GlassTag } from '../../../components/glass';
+import { GlowBackdrop } from '../../../features/commands-inbox/GlowBackdrop';
+import { LightThemePicker, ThemeSwitch } from '../../../features/settings/ThemeControls';
+import { isLightTheme, useTheme, type LightTheme } from '../../../features/settings/theme';
 import { COLLECTIONS, type Entry, type Status } from './catalogue';
 import './ui-library.css';
 
@@ -18,7 +20,7 @@ const STATUS_LABEL: Record<Status, string> = {
 
 /** /admin/ui: the UI library catalogue. Each collection has a stable link, /admin/ui#<collection>. */
 export function UiLibrary() {
-  const [theme, setTheme] = useTheme();
+  const [theme] = useTheme();
   const [width, setWidth] = useState<Width>('desktop');
   const navigate = useNavigate();
 
@@ -34,11 +36,8 @@ export function UiLibrary() {
           <Icon name="arrowLeft" />
         </GlassOrb>
         <h1>UI library</h1>
-        <GlassSwitch
-          aria-label="Light mode"
-          checked={theme === 'light'}
-          onCheckedChange={(light) => setTheme(light ? 'light' : 'dark')}
-        />
+        <ThemeSwitch theme={theme} />
+        {isLightTheme(theme) && <LightThemePicker theme={theme} />}
         <GlassSegmented
           label="Width"
           value={width}
@@ -68,7 +67,7 @@ export function UiLibrary() {
           </h2>
           <p className="ui-collection-rule">{collection.rule}</p>
           {collection.entries.map((entry) => (
-            <EntryView key={entry.id} entry={entry} width={width} />
+            <EntryView key={entry.id} entry={entry} width={width} lightTheme={isLightTheme(theme) ? theme : 'light'} />
           ))}
         </section>
       ))}
@@ -76,9 +75,7 @@ export function UiLibrary() {
   );
 }
 
-const MODES: Theme[] = ['dark', 'light'];
-
-function EntryView({ entry, width }: { entry: Entry; width: Width }) {
+function EntryView({ entry, width, lightTheme }: { entry: Entry; width: Width; lightTheme: LightTheme }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
     navigator.clipboard
@@ -107,8 +104,14 @@ function EntryView({ entry, width }: { entry: Entry; width: Width }) {
       )}
       {entry.demo && (
         <div className={`ui-specimens is-${width}`}>
-          {MODES.map((mode) => (
-            <div key={mode} className="ui-specimen" data-ogm-theme={mode} data-testid={`specimen-${entry.id}-${mode}`}>
+          {(
+            [
+              ['dark', 'dark'],
+              ['light', lightTheme],
+            ] as const
+          ).map(([slot, mode]) => (
+            <div key={slot} className="ui-specimen" data-ogm-theme={mode} data-testid={`specimen-${entry.id}-${mode}`}>
+              <GlowBackdrop specimen />
               {entry.demo?.()}
             </div>
           ))}

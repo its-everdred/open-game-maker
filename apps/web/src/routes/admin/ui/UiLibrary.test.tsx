@@ -70,7 +70,7 @@ describe('UI library catalogue', () => {
 
   /* Kevin 2026-12-11: "a toggle in the storybook page" switches the whole app, the same one as in Settings. */
   it('has the app-wide light mode switch', () => {
-    localStorage.removeItem('ogm.theme');
+    localStorage.clear();
     render(
       <MemoryRouter>
         <UiLibrary />
@@ -82,6 +82,13 @@ describe('UI library catalogue', () => {
     expect(document.documentElement.dataset.ogmTheme).toBe('light');
     expect(localStorage.getItem('ogm.theme')).toBe('light');
     expect(toggle.getAttribute('aria-checked')).toBe('true');
+    const lightButton = screen.getByTestId('specimen-glass-button-light');
+    fireEvent.click(screen.getByRole('button', { name: 'Prism' }));
+    expect(localStorage.getItem('ogm.theme')).toBe('prism');
+    expect(screen.getByTestId('specimen-glass-button-prism')).toBe(lightButton);
+    for (const pair of document.querySelectorAll('.ui-specimens')) {
+      expect([...pair.children].map((s) => s.getAttribute('data-ogm-theme'))).toEqual(['dark', 'prism']);
+    }
     fireEvent.click(toggle);
     expect(document.documentElement.dataset.ogmTheme).toBe('dark');
   });

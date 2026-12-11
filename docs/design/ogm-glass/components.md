@@ -2,12 +2,12 @@
 
 Class names are those in [glass.css](glass.css); the canvas's Components artboard shows each one. Build them once in `apps/web/src/components/` (core #1449) and use them everywhere.
 
-The values below describe the dark theme. Light mode uses the shared light token overrides for glass fills, edges,
-shadows, text and focus, on a bright coloured ground. The catalogue shows each component in both themes (#2489).
+The values below describe the dark theme. Sunrise and Prism use light token overrides for glass fills, edges,
+shadows, text and focus on apricot and lavender grounds. The catalogue pairs dark with the selected light palette (#2489).
 
 | Component | Class | Spec |
 |---|---|---|
-| Glow backdrop | `.glows` | Four radial glows, 84 vw (330 px phone), drifting on 41/53/47/61 s. Shipped as `GlowBackdrop`; every app screen except play and the title town. |
+| Glow backdrop | `GlowBackdrop` | Two layers of theme gradients drift and crossfade slowly using CSS transforms and opacity. Reduced motion and catalogue specimens use a still gradient. |
 | Pane | `.pane`, `.pane.strong`, `.pane.tint` | Fill `glass.fill` (.55) or `fill-strong` (.88 over a live game); blur 22 saturate 1.4; masked 1 px rim `component.rim` (core #2422); radius 20 (28 for sheets). Tint mixes 14% of a role colour and ends the edge in it. |
 | Sheet | `.sheet` | Pane strong, inset 10 px, radius 28, over `.scrim`. Bottom sheets: radius 28 28 0 0 with a 44×5 grab handle. Enters with spring 600 ms. |
 | Orb | `.orb` (+ `.sm` 40, `.lg` 60) | Round glass button, 48 px, soft gloss from the top, masked 1 px rim `component.rim` (brightest top and bottom, shaded sides; core #2422). Solid only for `.go` (green), `.new` (yellow), `.rec` (red), `.live` (purple), and `info` (blue) for an open toggle such as the catalogue's Filters (core #2423). Icon only; `aria-label` required. A toggle (`pressed`) is solid ink when on, like the active segment (#2423). Badge `.dot` is always orange. Activity choice B adds a purple progress `.ring`. Icon always centred by `components/glass/circle-button.css`: a 22 px box (`--ogm-orb-icon`) filled by the drawing, never a text glyph or a nudge (#2190). |
@@ -17,7 +17,7 @@ shadows, text and focus, on a bright coloured ground. The catalogue shows each c
 | Count | `.cnt` | 20 px chip after a section label. |
 | Section label | `.cap` | 11 px caps, muted, .09em. |
 | Row | `.row` | 56 px min, radius 18, glass .5. Work rows stack title + % (blue, or orange when waiting on you), 8 px bar, status pill + last step. Review rows are orange-tinted with a 60–72 px thumb and an orange Review pill. Grouped rows (`.grp`) join with 2 px gaps and outer radius 18. |
-| Progress bar | `.bar` (`.thin` 6 px) | Track `rgba(15,14,22,.6)`; fill blue (working), orange (waiting), green (done), mineral or gas gradient for resources. |
+| Progress bar | `.bar` (`.thin` 6 px) | Track `rgba(15,14,22,.6)` in dark mode. Blue (working), orange (waiting), green (done), or a mineral or gas gradient for resources. Light mode adds a thin inset edge to the progress fill. |
 | Field | `.field`, `.input` | 52 px, radius 16, themed glass, caps label above. |
 | Switch | `.switch[role=switch]` | 52×32, gloss knob; on = green. |
 | Select | `GlassSelect` | Field-sized themed glass with the shared rim and a chevron; for more than four fixed choices (core #2422). |
@@ -30,7 +30,7 @@ shadows, text and focus, on a bright coloured ground. The catalogue shows each c
 | Resources chip | `.res` | 40 px glass pill: mineral icon + %, divider, gas icon + %. Border turns orange at ≤10% and red at 0. Opens Resources. |
 | Resource meter | `.meter` | Icon, name, % right, thin gradient bar, reset or budget line. Low: orange ring; out: red ring and greyed icon. |
 | Activity banner | `.banner` | 48 px purple-tinted glass pill with a pulse dot: "N agents working · <ticket> <n>%". Under the corner, never in play view. Opens Activity. |
-| Chat | `.thread`, `.msg.a/.me/.sys`, `.step` | Content is flat (core #2422, Kevin's iOS Messages reference): agent bubbles solid grey, mine solid blue with no gloss, system centred muted. Use shape or icon to distinguish states; media uses object-fit cover. A message that did not send (`GlassChatMessage failed`) keeps its text, outlined in danger with no fill. |
+| Chat | `.thread`, `.msg.a/.me/.sys`, `.step` | Content is flat (core #2422): agent bubbles use the themed fill, mine use chat blue, system text is centred and muted. Light bubbles carry a subtle inset edge. Use shape or icon to distinguish states; media uses object-fit cover. A message that did not send (`GlassChatMessage failed`) keeps its text, outlined in danger with no fill. |
 | Composer | `.composer` | Glass pill: attach, text, dictate and live voice. Chat controls share one blue accent; embedded buttons have no border or shadow. |
 | Live voice | VoiceLive artboard | Blurred game, blue breathing orb with waveform, my words muted above the agent's reply, three orbs: mute, end and show chat. |
 | Choice card | `.choice`, `.pick` | Full-width media with a lettered orb (A, B…); selected = orange ring and glow. Every option has media. |

@@ -3,6 +3,7 @@ import { expect, test, type Page, type Route, type TestInfo } from '@playwright/
 import type { GameCommand } from '@ogm/contracts';
 
 import { installAuthRoutes } from './fixtures/auth-routes';
+import { expectAmbientGradient } from './support/ambient-gradient';
 
 // The review deck's first real decks (A3): the Blobs' six voice samples (Open-Games #53) and the 3x3 image-mock matrix
 // (Open-Games games/blobs/review/mock-matrix). Each Command opens as one link on a phone and judges its cards one at a
@@ -375,8 +376,7 @@ test('opens questions from the rows, keeps each draft and answers one by swipe',
   await expect(rows.getByRole('link', { name: 'Which of these two voices…, open' })).toBeVisible();
   const lookThumb = rows.getByRole('link', { name: 'Pick the Blobs look, open' }).locator('img');
   await expect.poll(() => lookThumb.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-  // The review is the glossy surface: the glows sit behind it, not a flat panel.
-  await expect(page.locator('.review-screen .glow-backdrop span')).toHaveCount(5);
+  await expectAmbientGradient(page.locator('.review-screen .glow-backdrop'));
   await capture(page, testInfo, 'rows-open');
 
   // Open the look and judge two of its cards.
