@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { gzipSync } from 'node:zlib';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { expect, it, vi } from 'vitest';
 
 import { SaveClient } from './client.js';
@@ -40,7 +40,127 @@ it('uploads consecutive offline saves from the same tab in order after reconnect
   await client.drain(true);
   expect(head).toBe(2);
   expect(await outbox.pending()).toEqual([]);
-  expect(await outbox.localCopies()).toEqual([]);
+  expect((await outbox.localCopies()).filter((copy) => copy.kind !== 'cache')).toEqual([]);
+  client.dispose();
+  await Outbox.deleteDatabase(name);
+});
+
+it('continues the explicitly restored offline chain after a reload creates a new tab', async () => {
+  const name = `save-resumed-chain-${crypto.randomUUID()}`;
+  let online = false;
+  let head = 0;
+  const uploaded: number[] = [];
+  const fetch = vi.fn(async (_path: RequestInfo | URL, init?: RequestInit) => {
+    if (!online) throw new TypeError('offline');
+    const headers = init?.headers as Record<string, string>;
+    if (Number(headers['if-match']) !== head) return Response.json({ headRevision: head }, { status: 409 });
+    const data = JSON.parse(gunzipSync(Buffer.from(init?.body as ArrayBuffer)).toString());
+    uploaded.push(data.data.n);
+    return Response.json({ revision: ++head });
+  });
+  const common = {
+    baseUrl: '/api/v1',
+    userId: 'u_one',
+    gameId: 'g_one',
+    deviceId: 'device_one',
+    branchId: 'b_one',
+    buildId: 'build_one',
+    fetch: fetch as typeof globalThis.fetch,
+    onlineTarget: new EventTarget(),
+    encode: async (value: unknown) => new Uint8Array(gzipSync(JSON.stringify(value))),
+  };
+  const first = new SaveClient({ ...common, tabId: 'tab_old', outbox: await Outbox.open(name) });
+  await first.put('auto', { saveSchemaVersion: 1, data: { n: 1 }, reason: 'checkpoint' });
+  first.dispose();
+  const box = await Outbox.open(name);
+  const second = new SaveClient({ ...common, tabId: 'tab_new', outbox: box });
+  expect((await second.loadLocal('auto'))?.save.data).toEqual({ n: 1 });
+  await second.put('auto', { saveSchemaVersion: 1, data: { n: 2 }, reason: 'checkpoint' });
+  online = true;
+  await second.drain(true);
+  expect(uploaded).toEqual([1, 2]);
+  expect(await second.conflictCopies('auto')).toEqual([]);
+  second.dispose();
+  await Outbox.deleteDatabase(name);
+});
+
+it('retains an acknowledged cloud save for a later offline launch', async () => {
+  const name = `save-cloud-cache-${crypto.randomUUID()}`;
+  const common = {
+    baseUrl: '/api/v1',
+    userId: 'u_one',
+    gameId: 'g_one',
+    deviceId: 'device_one',
+    branchId: 'b_one',
+    buildId: 'build_one',
+    fetch: vi.fn(async () => Response.json({ revision: 3 })) as typeof globalThis.fetch,
+    onlineTarget: new EventTarget(),
+    encode: async (value: unknown) => new Uint8Array(gzipSync(JSON.stringify(value))),
+  };
+  const first = new SaveClient({ ...common, tabId: 'tab_old', outbox: await Outbox.open(name) });
+  expect((await first.put('auto', { saveSchemaVersion: 1, data: { n: 3 }, reason: 'checkpoint' })).state).toBe(
+    'saved_cloud',
+  );
+  first.dispose();
+  const second = new SaveClient({ ...common, tabId: 'tab_new', outbox: await Outbox.open(name) });
+  expect(await second.loadLocal('auto')).toEqual({
+    state: 'cached',
+    headRevision: 3,
+    save: { saveSchemaVersion: 1, data: { n: 3 } },
+  });
+  second.dispose();
+  await Outbox.deleteDatabase(name);
+});
+
+it('retries automatically after a competing play lease expires', async () => {
+  const name = `save-lease-retry-${crypto.randomUUID()}`;
+  const outbox = await Outbox.open(name);
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ heldBy: 'another' }, { status: 423 }))
+    .mockResolvedValueOnce(Response.json({ revision: 1 }));
+  const client = new SaveClient({
+    baseUrl: '/api/v1',
+    userId: 'u_one',
+    gameId: 'g_one',
+    deviceId: 'device_one',
+    tabId: 'tab_one',
+    branchId: 'b_one',
+    buildId: 'build_one',
+    outbox,
+    fetch: fetch as typeof globalThis.fetch,
+    onlineTarget: new EventTarget(),
+    leaseRetryMs: 20,
+    encode: async (value) => new Uint8Array(gzipSync(JSON.stringify(value))),
+  });
+  expect((await client.put('auto', { saveSchemaVersion: 1, data: {}, reason: 'checkpoint' })).state).toBe('read_only');
+  await vi.waitFor(() => expect(client.state('auto')).toBe('saved_cloud'));
+  expect(await outbox.pending()).toEqual([]);
+  client.dispose();
+  await Outbox.deleteDatabase(name);
+});
+
+it('bounds a stalled upload and retains its local snapshot for retry', async () => {
+  const name = `save-timeout-${crypto.randomUUID()}`;
+  const outbox = await Outbox.open(name);
+  const client = new SaveClient({
+    baseUrl: '/api/v1',
+    userId: 'u_one',
+    gameId: 'g_one',
+    deviceId: 'device_one',
+    tabId: 'tab_one',
+    branchId: 'b_one',
+    buildId: 'build_one',
+    outbox,
+    fetch: (() => new Promise(() => undefined)) as typeof globalThis.fetch,
+    onlineTarget: new EventTarget(),
+    requestTimeoutMs: 20,
+    encode: async (value) => new Uint8Array(gzipSync(JSON.stringify(value))),
+  });
+  expect((await client.put('auto', { saveSchemaVersion: 1, data: { n: 5 }, reason: 'checkpoint' })).state).toBe(
+    'queued',
+  );
+  expect((await client.loadLocal('auto'))?.save.data).toEqual({ n: 5 });
   client.dispose();
   await Outbox.deleteDatabase(name);
 });
@@ -137,5 +257,153 @@ it('exports an account-bound conflict copy and removes it only after an explicit
   expect(await client.conflictCopies('auto')).toEqual([]);
   expect(client.state('auto')).toBe('idle');
   client.dispose();
+  await Outbox.deleteDatabase(name);
+});
+
+it('restores the newer pending snapshot when an older offline write conflicts', async () => {
+  const name = `save-conflict-order-${crypto.randomUUID()}`;
+  const outbox = await Outbox.open(name);
+  let online = false;
+  const client = new SaveClient({
+    baseUrl: '/api/v1',
+    userId: 'u_one',
+    gameId: 'g_one',
+    deviceId: 'device_one',
+    tabId: 'tab_one',
+    branchId: 'b_one',
+    buildId: 'build_one',
+    outbox,
+    fetch: (async () => {
+      if (!online) throw new TypeError('offline');
+      return Response.json({ headRevision: 4 }, { status: 409 });
+    }) as typeof globalThis.fetch,
+    onlineTarget: new EventTarget(),
+    encode: async (value) => new Uint8Array(gzipSync(JSON.stringify(value))),
+  });
+  await client.put('auto', { saveSchemaVersion: 1, data: { progress: 1 }, reason: 'interval' });
+  await client.put('auto', { saveSchemaVersion: 1, data: { progress: 2 }, reason: 'interval' });
+  online = true;
+  await client.drain(true);
+  expect((await client.loadLocal('auto'))?.save.data).toEqual({ progress: 2 });
+  expect(await client.conflictCopies('auto')).toHaveLength(1);
+  client.dispose();
+  await Outbox.deleteDatabase(name);
+});
+
+it('advances a stale player-list head after this client has synced its own save', async () => {
+  const name = `save-head-${crypto.randomUUID()}`;
+  const outbox = await Outbox.open(name);
+  let online = false;
+  let head = 0;
+  const client = new SaveClient({
+    baseUrl: '/api/v1',
+    userId: 'u_one',
+    gameId: 'g_one',
+    deviceId: 'device_one',
+    tabId: 'tab_one',
+    branchId: 'b_one',
+    buildId: 'build_one',
+    outbox,
+    onlineTarget: new EventTarget(),
+    encode: async (value) => new TextEncoder().encode(JSON.stringify(value)),
+    fetch: (async (_url, init) => {
+      if (!online) throw new TypeError('offline');
+      if (Number((init?.headers as Record<string, string>)['if-match']) !== head)
+        return Response.json({ headRevision: head }, { status: 409 });
+      return Response.json({ revision: ++head });
+    }) as typeof globalThis.fetch,
+  });
+  await client.put('auto', { saveSchemaVersion: 1, data: 1, reason: 'interval' }, { ifMatch: 0 });
+  online = true;
+  await client.drain(true);
+  expect(
+    (
+      await client.put(
+        'auto',
+        { saveSchemaVersion: 1, data: 2, reason: 'interval' },
+        { ifMatch: 0, advanceOwnHead: true },
+      )
+    ).state,
+  ).toBe('saved_cloud');
+  expect(head).toBe(2);
+  client.dispose();
+  await Outbox.deleteDatabase(name);
+});
+
+it('persists later snapshots while an earlier cloud upload is stalled', async () => {
+  const name = `save-stalled-${crypto.randomUUID()}`;
+  const outbox = await Outbox.open(name);
+  let finish!: (response: Response) => void;
+  const fetch = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValue(Response.json({ revision: 2 }));
+  const client = new SaveClient({
+    baseUrl: '/api/v1',
+    userId: 'u_one',
+    gameId: 'g_one',
+    deviceId: 'device_one',
+    tabId: 'tab_one',
+    branchId: 'b_one',
+    buildId: 'build_one',
+    outbox,
+    fetch: fetch as typeof globalThis.fetch,
+    onlineTarget: new EventTarget(),
+    encode: async (value) => new Uint8Array(gzipSync(JSON.stringify(value))),
+  });
+  expect(
+    (await client.put('auto', { saveSchemaVersion: 1, data: { n: 1 }, reason: 'interval' }, { durableOnly: true }))
+      .state,
+  ).toBe('saved_local');
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  expect(
+    (await client.put('auto', { saveSchemaVersion: 1, data: { n: 2 }, reason: 'interval' }, { durableOnly: true }))
+      .state,
+  ).toBe('saved_local');
+  expect(await outbox.pending()).toHaveLength(2);
+  expect((await client.loadLocal('auto'))?.save.data).toEqual({ n: 2 });
+  finish(Response.json({ revision: 1 }));
+  await vi.waitFor(async () => expect(await outbox.pending()).toHaveLength(0));
+  client.dispose();
+  await Outbox.deleteDatabase(name);
+});
+
+it('finishes an in-flight local encode before closing the outbox', async () => {
+  const name = `save-dispose-${crypto.randomUUID()}`;
+  const outbox = await Outbox.open(name);
+  let finish!: (bytes: Uint8Array) => void;
+  const client = new SaveClient({
+    baseUrl: '/api/v1',
+    userId: 'u_one',
+    gameId: 'g_one',
+    deviceId: 'device_one',
+    tabId: 'tab_one',
+    branchId: 'b_one',
+    buildId: 'build_one',
+    outbox,
+    fetch: vi.fn() as typeof globalThis.fetch,
+    onlineTarget: new EventTarget(),
+    encode: () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  });
+  const pending = client.put(
+    'auto',
+    { saveSchemaVersion: 1, data: { n: 7 }, reason: 'interval' },
+    { durableOnly: true },
+  );
+  await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+  client.dispose();
+  finish(new Uint8Array(gzipSync(JSON.stringify({ saveSchemaVersion: 1, data: { n: 7 } }))));
+  expect((await pending).state).toBe('saved_local');
+  const reopened = await Outbox.open(name);
+  expect(await reopened.pending()).toHaveLength(1);
+  reopened.close();
   await Outbox.deleteDatabase(name);
 });

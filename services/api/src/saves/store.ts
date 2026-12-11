@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 
-import { isImportedSave, SaveSlotSchema } from '@ogm/contracts';
+import { SaveSlotSchema } from '@ogm/contracts';
+import { isImportedGzip } from './imported-gzip.js';
 import type { SaveRevision, SaveSlot } from '@ogm/contracts';
 import type { Sqlite } from '@ogm/db';
 
@@ -71,9 +72,9 @@ export type StoredSaveSlot = {
 };
 
 function saveThumbnail(payload: Buffer): string | undefined {
+  if (isImportedGzip(payload)) return undefined;
   try {
     const decoded = gunzipSync(payload, { maxOutputLength: 8 * 1024 * 1024 });
-    if (isImportedSave(decoded)) return undefined;
     const parsed: unknown = JSON.parse(decoded.toString('utf8'));
     const thumbnail =
       typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>).thumbnail : undefined;
@@ -96,6 +97,31 @@ export class SaveNotFound extends Error {
     super('save revision not found');
     this.name = 'SaveNotFound';
   }
+}
+
+/** Idempotency is checked after the lease, before any current-head compatibility rule. */
+export function findSaveReplay(
+  sqlite: Sqlite,
+  input: {
+    userId: string;
+    gameId: string;
+    slotId: SaveSlotId;
+    deviceId: string;
+    clientSeq: number;
+    now?: Date;
+  },
+): number | undefined {
+  assertPlayLease(sqlite, {
+    userId: input.userId,
+    gameId: input.gameId,
+    deviceId: input.deviceId,
+    now: input.now ?? new Date(),
+  });
+  return sqlite
+    .prepare<[string, string, SaveSlotId, string, number], { revision: number }>(
+      `SELECT revision FROM save_revisions WHERE user_id = ? AND game_id = ? AND slot_id = ? AND device_id = ? AND client_seq = ?`,
+    )
+    .get(input.userId, input.gameId, input.slotId, input.deviceId, input.clientSeq)?.revision;
 }
 
 function revisionFromRow(row: RevisionRow): SaveRevision {
@@ -122,19 +148,8 @@ export function putSaveRevision(sqlite: Sqlite, input: PutSaveRevisionInput): { 
   const now = input.now ?? new Date();
   return sqlite
     .transaction(() => {
-      assertPlayLease(sqlite, {
-        userId: input.userId,
-        gameId: input.gameId,
-        deviceId: input.deviceId,
-        now,
-      });
-      const replay = sqlite
-        .prepare<[string, string, SaveSlotId, string, number], { revision: number }>(
-          `SELECT revision FROM save_revisions
-           WHERE user_id = ? AND game_id = ? AND slot_id = ? AND device_id = ? AND client_seq = ?`,
-        )
-        .get(input.userId, input.gameId, input.slotId, input.deviceId, input.clientSeq);
-      if (replay) return { revision: replay.revision, replayed: true };
+      const replay = findSaveReplay(sqlite, { ...input, now });
+      if (replay !== undefined) return { revision: replay, replayed: true };
 
       sqlite
         .prepare(
@@ -161,7 +176,7 @@ export function putSaveRevision(sqlite: Sqlite, input: PutSaveRevisionInput): { 
         sqlite
           .prepare<[string, string, SaveSlotId, number, string, string, SaveSlotId, number], { bytes: number }>(
             `SELECT COALESCE(SUM(length(payload)), 0) AS bytes FROM save_revisions
-         WHERE user_id = ? AND game_id = ? AND slot_id = ? AND revision <= ?
+         WHERE user_id = ? AND game_id = ? AND slot_id = ? AND revision <= ? AND migrated_from_revision IS NULL
            AND revision NOT IN (
              SELECT migrated_from_revision FROM save_revisions
              WHERE user_id = ? AND game_id = ? AND slot_id = ? AND migrated_from_revision IS NOT NULL
@@ -227,7 +242,7 @@ export function putSaveRevision(sqlite: Sqlite, input: PutSaveRevisionInput): { 
       sqlite
         .prepare(
           `DELETE FROM save_revisions
-           WHERE user_id = ? AND game_id = ? AND slot_id = ? AND revision <= ?
+           WHERE user_id = ? AND game_id = ? AND slot_id = ? AND revision <= ? AND migrated_from_revision IS NULL
              AND revision NOT IN (
                SELECT migrated_from_revision FROM save_revisions
                WHERE user_id = ? AND game_id = ? AND slot_id = ? AND migrated_from_revision IS NOT NULL

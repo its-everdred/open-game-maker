@@ -213,6 +213,7 @@ describe('boot', () => {
     const capture = message('save.capture', {});
     bridge.onMessage!(capture);
     expect(bridge.send).not.toHaveBeenCalledWith(expect.objectContaining({ t: 'save.captured' }));
+    await vi.waitFor(() => expect(captured).toBeTypeOf('function'));
     captured(save);
     await vi.waitFor(() =>
       expect(bridge.send).toHaveBeenCalledWith(expect.objectContaining({ t: 'save.captured', replyTo: capture.id })),
@@ -220,6 +221,7 @@ describe('boot', () => {
     const restore = message('save.restore', save);
     bridge.onMessage!(restore);
     expect(bridge.send).not.toHaveBeenCalledWith(expect.objectContaining({ t: 'save.restored', replyTo: restore.id }));
+    await vi.waitFor(() => expect(hydrated).toBeTypeOf('function'));
     hydrated();
     await vi.waitFor(() =>
       expect(bridge.send).toHaveBeenCalledWith(expect.objectContaining({ t: 'save.restored', replyTo: restore.id })),
@@ -241,6 +243,7 @@ describe('boot', () => {
     const request = message('save.restore', { saveSchemaVersion: 1, data: current.data });
     bridge.onMessage!(request);
     expect(hydrate).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(migrate).toBeTypeOf('function'));
     migrate(current);
     await vi.waitFor(() =>
       expect(bridge.send).toHaveBeenCalledWith(expect.objectContaining({ t: 'save.restored', replyTo: request.id })),
@@ -249,6 +252,50 @@ describe('boot', () => {
     expect(bridge.send).toHaveBeenCalledWith(
       expect.objectContaining({ t: 'save.write', payload: expect.objectContaining({ reason: 'migration' }) }),
     );
+    runtime.dispose();
+  });
+
+  it('does not overlap a pending checkpoint with native restoration', async () => {
+    const { runtime } = await start();
+    const save = runtime.instance.serialize();
+    let finish!: (value: typeof save) => void;
+    runtime.instance.serializeAsync = () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      });
+    const restore = vi.fn(async () => undefined);
+    runtime.instance.restoreAsync = restore;
+    (runtime as RuntimeImpl<unknown, unknown>).advance(100);
+    bridge.onMessage!(message('lifecycle.pause', {}));
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    bridge.onMessage!(message('save.restore', save));
+    expect(restore).not.toHaveBeenCalled();
+    finish(save);
+    await vi.waitFor(() => expect(restore).toHaveBeenCalledOnce());
+    runtime.dispose();
+  });
+
+  it('does not overlap a named capture with a checkpoint', async () => {
+    const { runtime } = await start();
+    const save = runtime.instance.serialize();
+    let finish!: (value: typeof save) => void;
+    const capture = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      )
+      .mockResolvedValue(save);
+    runtime.instance.serializeAsync = capture;
+    bridge.onMessage!(message('save.capture', {}));
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    (runtime as RuntimeImpl<unknown, unknown>).advance(100);
+    bridge.onMessage!(message('lifecycle.pause', {}));
+    expect(capture).toHaveBeenCalledOnce();
+    finish(save);
+    await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(2));
     runtime.dispose();
   });
 

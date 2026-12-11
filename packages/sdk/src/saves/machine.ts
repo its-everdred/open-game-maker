@@ -1,4 +1,4 @@
-import { isSaveBytes, type GameInstance, type SaveData, type SaveRevision } from '@ogm/contracts';
+import { isSaveBytes, type GameInstance, type SaveData, type SaveRevision } from '@ogm/contracts/browser';
 
 export type SaveState =
   'idle' | 'pending_local' | 'saved_local' | 'saved_cloud' | 'conflict' | 'queued' | 'read_only' | 'quota' | 'invalid';

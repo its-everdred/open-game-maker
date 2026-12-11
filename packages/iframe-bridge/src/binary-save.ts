@@ -8,7 +8,7 @@ const KIND = 'ogm.save.binary.v1';
 const DIRECT = new Set(['save.write', 'save.restore']);
 const REPLIES = new Set(['save.restored', 'save.captured']);
 
-type WireSave = { kind: typeof KIND; metadata: string; bytes: Uint8Array };
+export type WireSave = { kind: typeof KIND; type: string; metadata: string; bytes: Uint8Array };
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
@@ -31,28 +31,33 @@ export function encodeBinarySave(env: Envelope<string, unknown>): WireSave | und
   const clean = { ...env, payload: DIRECT.has(env.t) ? cleanSave : { ...payload, save: cleanSave } };
   const metadata = JSON.stringify(clean);
   if (metadata.length > BRIDGE_MAX_BYTES) throw new BridgeError('too_large');
-  return { kind: KIND, metadata, bytes: save.data };
+  return { kind: KIND, type: env.t, metadata, bytes: save.data };
+}
+
+export function isBinarySaveWire(raw: unknown): raw is WireSave {
+  const wire = record(raw);
+  return (
+    !!wire &&
+    wire.kind === KIND &&
+    typeof wire.type === 'string' &&
+    typeof wire.metadata === 'string' &&
+    wire.metadata.length <= BRIDGE_MAX_BYTES &&
+    isSaveBytes(wire.bytes) &&
+    wire.bytes.byteLength <= IMPORTED_SAVE_MAX_BYTES &&
+    isImportedSave(wire.bytes)
+  );
 }
 
 export function decodeBinarySave(raw: unknown): Envelope<string, unknown> | null {
-  const wire = record(raw);
-  if (
-    !wire ||
-    wire.kind !== KIND ||
-    typeof wire.metadata !== 'string' ||
-    wire.metadata.length > BRIDGE_MAX_BYTES ||
-    !isSaveBytes(wire.bytes) ||
-    wire.bytes.byteLength > IMPORTED_SAVE_MAX_BYTES ||
-    !isImportedSave(wire.bytes)
-  )
-    return null;
+  if (!isBinarySaveWire(raw)) return null;
+  const wire = raw;
   let env: Envelope<string, unknown>;
   try {
     env = JSON.parse(wire.metadata) as Envelope<string, unknown>;
   } catch {
     return null;
   }
-  if (!record(env) || typeof env.t !== 'string') return null;
+  if (!record(env) || env.t !== wire.type) return null;
   const save = saveOf(env);
   if (!save || save.data !== null) return null;
   save.data = wire.bytes;

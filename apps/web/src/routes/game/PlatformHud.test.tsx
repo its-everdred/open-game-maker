@@ -52,6 +52,25 @@ afterEach(() => {
 });
 
 describe('PlatformHud', () => {
+  it('persists checkpoints while the cloud slot list is still stalled', async () => {
+    const test = frameHarness();
+    const write = vi.fn().mockResolvedValue(undefined);
+    render(
+      <PlatformHud
+        build="draft"
+        frame={test.frame}
+        gameId="game"
+        paused={false}
+        saveContext={saveContext}
+        saves
+        onResume={vi.fn()}
+        saveApi={{ localFirst: true, list: () => new Promise(() => undefined), read: vi.fn(), write }}
+      />,
+    );
+    await waitFor(() => expect(test.frame.onSaveWrite).toHaveBeenCalledOnce());
+    test.saveWrite({ saveSchemaVersion: 1, data: { checkpoint: 9 } });
+    await waitFor(() => expect(write).toHaveBeenCalledWith('game', 'auto', expect.anything(), undefined, saveContext));
+  });
   it('shows the pauser and holds the game during the resume countdown', () => {
     const test = frameHarness();
     const view = render(
@@ -563,6 +582,8 @@ describe('PlatformHud', () => {
 
     test.saveLoadError('save version is not supported');
     expect(toast).toHaveBeenCalledWith('Load failed');
+    test.saveLoadError('Load failed; saving is off');
+    expect(toast).toHaveBeenCalledWith('Load failed; saving is off');
   });
 
   it('renders all contract slots and writes game saves into the selected host slot', async () => {
@@ -645,7 +666,7 @@ describe('PlatformHud', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Save slot 1' }));
     await waitFor(() => expect(test.frame.onSaveWrite).toHaveBeenCalledOnce());
     test.saveWrite({ saveSchemaVersion: 1, data: { checkpoint: 1 } });
-    await waitFor(() => expect(write).toHaveBeenCalledOnce());
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
     fireEvent.click(screen.getByRole('button', { name: 'Save slot 2' }));
     finishAuto();
     await waitFor(() => expect(write).toHaveBeenCalledTimes(2));

@@ -43,16 +43,19 @@ export async function assertImportedSaveCompatible(
 
 /** The player's account-bound outbox. Each upload reacquires the ordinary play lease before replay. */
 export class PlayerSaves {
+  readonly localFirst = true;
   private clientPromise?: Promise<SaveClient<unknown>>;
   private closed = false;
+  private pendingWrites = 0;
   private notifiedOffline = false;
   private manifest?: GameManifest;
+  private readonly cloudHeads = new Map<SaveSlotId, number>();
 
   constructor(private readonly scope: { userId: string; gameId: string; branch: string; buildId: string }) {}
 
   private client(): Promise<SaveClient<unknown>> {
     this.clientPromise ??= Outbox.open('ogm-saves-v2').then((outbox) => {
-      if (this.closed) {
+      if (this.closed && this.pendingWrites === 0) {
         outbox.close();
         throw new Error('save client closed');
       }
@@ -87,6 +90,7 @@ export class PlayerSaves {
       const lease = await fetch(`/api/v1${savesPath(this.scope.gameId)}/lease`, {
         method: 'POST',
         credentials: 'include',
+        signal: init.signal,
         headers: { 'content-type': 'application/json', 'x-save-user': this.scope.userId },
         body: JSON.stringify({ deviceId, tabId }),
       });
@@ -110,8 +114,24 @@ export class PlayerSaves {
     return this;
   }
 
-  cloudList(query?: SaveListQuery): Promise<OptionalCapability<{ slots: SaveSlot[] }>> {
-    return getOptionalSaves(this.scope.gameId, query, this.scope.userId);
+  async cloudList(query?: SaveListQuery): Promise<OptionalCapability<{ slots: SaveSlot[] }>> {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const result = await Promise.race([
+        getOptionalSaves(this.scope.gameId, query, this.scope.userId, controller.signal),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(new Error('save list timed out'));
+          }, 5_000);
+        }),
+      ]);
+      if (result.available) for (const slot of result.value.slots) this.cloudHeads.set(slot.slotId, slot.headRevision);
+      return result;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
   }
 
   readonly list = async (
@@ -129,10 +149,10 @@ export class PlayerSaves {
         const status =
           query === undefined || query.schema === schema
             ? 'ok'
-            : query.schema < schema
-              ? 'incompatible_after_rollback'
-              : query.migratesFrom === schema
-                ? 'needs_migration'
+            : query.migratesFrom === schema
+              ? 'needs_migration'
+              : query.schema < schema
+                ? 'incompatible_after_rollback'
                 : 'unsupported_old';
         slots.push({
           userId: this.scope.userId,
@@ -149,11 +169,24 @@ export class PlayerSaves {
 
   readonly read = async (_gameId: string, slotId: SaveSlotId): Promise<SaveData<unknown>> => {
     const local = await this.local(slotId);
-    const save = local?.save ?? (await getSave(this.scope.gameId, slotId, this.scope.userId));
+    let save: SaveData<unknown>;
+    let cloud = false;
+    if (local && local.state !== 'cached') save = local.save;
+    else {
+      try {
+        save = await getSave(this.scope.gameId, slotId, this.scope.userId, this.scope.branch);
+        cloud = true;
+      } catch (error) {
+        if (!local || (error instanceof ApiError && error.status < 500)) throw error;
+        save = local.save;
+      }
+    }
     if (isSaveBytes(save.data)) {
       if (!this.manifest) throw new Error('save manifest unavailable');
       await assertImportedSaveCompatible(save, this.manifest);
     }
+    const revision = this.cloudHeads.get(slotId);
+    if (cloud && revision !== undefined) await (await this.client()).cacheCloud(slotId, save, revision);
     return save;
   };
 
@@ -164,38 +197,59 @@ export class PlayerSaves {
     headRevision: number | undefined,
     context: SaveContext,
   ): Promise<unknown> => {
+    if (this.closed) throw new Error('save client closed');
     if (gameId !== this.scope.gameId || context.branch !== this.scope.branch || context.buildId !== this.scope.buildId)
       throw new Error('save context changed');
     if (isSaveBytes(save.data)) {
       if (!this.manifest?.importedSave) throw new Error('save manifest unavailable');
     }
-    const reason = saveReason(save);
-    const result = await (
-      await this.client()
-    ).put(
-      slotId,
-      { ...save, reason },
-      {
-        ifMatch: headRevision,
-        ...(reason === 'hidden' ? { hidden: true } : {}),
-        ...(isSaveBytes(save.data) ? { expectedCompatibility: this.manifest!.importedSave } : {}),
-        ...(reason === 'migration' && headRevision ? { migratedFromRevision: headRevision } : {}),
-      },
-    );
-    if (
-      result.state === 'conflict' ||
-      result.state === 'read_only' ||
-      result.state === 'quota' ||
-      result.state === 'invalid'
-    )
-      throw new Error(`save ${result.state}`);
-    return result;
+    this.pendingWrites += 1;
+    try {
+      const reason = saveReason(save);
+      const result = await (
+        await this.client()
+      ).put(
+        slotId,
+        { ...save, reason },
+        {
+          ifMatch: headRevision,
+          durableOnly: true,
+          advanceOwnHead: true,
+          ...(reason === 'hidden' ? { hidden: true } : {}),
+          ...(isSaveBytes(save.data) ? { expectedCompatibility: this.manifest!.importedSave } : {}),
+          ...(reason === 'migration' && headRevision ? { migratedFromRevision: headRevision } : {}),
+        },
+      );
+      if (
+        result.state === 'conflict' ||
+        result.state === 'read_only' ||
+        result.state === 'quota' ||
+        result.state === 'invalid'
+      )
+        throw new Error(`save ${result.state}`);
+      return result;
+    } finally {
+      this.pendingWrites -= 1;
+      this.closeIfIdle();
+    }
   };
+
+  /** Persist a final native snapshot before the frame is explicitly closed. */
+  async checkpoint(save: SaveData<unknown>): Promise<void> {
+    const local = await this.local('auto');
+    await this.write(this.scope.gameId, 'auto', save, this.cloudHeads.get('auto') ?? local?.headRevision, {
+      branch: this.scope.branch,
+      buildId: this.scope.buildId,
+    });
+  }
+
+  private closeIfIdle(): void {
+    if (this.closed && this.pendingWrites === 0)
+      void this.clientPromise?.then((client) => client.dispose()).catch(() => undefined);
+  }
 
   dispose(): void {
     this.closed = true;
-    queueMicrotask(() => {
-      if (this.closed) void this.clientPromise?.then((client) => client.dispose()).catch(() => undefined);
-    });
+    queueMicrotask(() => this.closeIfIdle());
   }
 }

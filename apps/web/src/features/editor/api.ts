@@ -286,10 +286,11 @@ export function getOptionalSaves(
   gameId: string,
   query?: SaveListQuery,
   userId?: string,
+  signal?: AbortSignal,
 ): Promise<OptionalCapability<{ slots: SaveSlot[] }>> {
   return optionalApi(
     query === undefined ? savesPath(gameId) : savesListPath(gameId, query),
-    userId ? { headers: { 'x-save-user': userId } } : undefined,
+    userId || signal ? { ...(userId ? { headers: { 'x-save-user': userId } } : {}), signal } : undefined,
   );
 }
 
@@ -297,10 +298,17 @@ export function getOptionalSaves(
 export type SaveContext = { branch: string; buildId: string };
 
 /** The browser has already gunzipped the body: the API serves the bytes with `content-encoding: gzip`. */
-export async function getSave(gameId: string, slotId: SaveSlot['slotId'], userId?: string): Promise<SaveData<unknown>> {
+export async function getSave(
+  gameId: string,
+  slotId: SaveSlot['slotId'],
+  userId?: string,
+  branch?: string,
+): Promise<SaveData<unknown>> {
   const response = await apiFetch(
     savesPath(gameId, slotId),
-    userId ? { headers: { 'x-save-user': userId } } : undefined,
+    userId || branch
+      ? { headers: { ...(userId ? { 'x-save-user': userId } : {}), ...(branch ? { 'x-save-branch': branch } : {}) } }
+      : undefined,
   );
   if (!response.ok) throw new ApiError(response.status, undefined);
   if (response.headers.get('x-save-format') === 'ogm-imported-v1') {

@@ -91,6 +91,7 @@ import { gameLoadActivity } from './load-analytics';
 import { readAway, useAwayPause, useEarlyAwayHold } from './away-pause';
 import { PlatformHud } from './PlatformHud';
 import { PlayerSaves } from './player-saves';
+import { persistBeforeLeave } from './leave-save';
 import { roomFacts } from './room-facts';
 import { recordPlay } from './recordPlay';
 import { saveOptions } from './startup-save';
@@ -702,8 +703,31 @@ export function GameScreen({
     reloadWhenSolo.current = false;
     setFrameAttempt((attempt) => attempt + 1);
   }, [roomId]);
+  const persistNativeBeforeClose = useCallback(async () => {
+    if (
+      roomId !== undefined ||
+      mode !== 'play' ||
+      isSlice ||
+      snapshotId ||
+      scenario ||
+      freshStart ||
+      frameState.bridgeState !== 'ready' ||
+      frameState.startupSaveError ||
+      !frameState.manifest?.saves ||
+      !frameState.manifest.asyncSaves ||
+      !frameRef.current ||
+      !playerSaves
+    )
+      return;
+    try {
+      await persistBeforeLeave(frameRef.current, playerSaves);
+    } catch {
+      pushToast('Could not save before leaving');
+    }
+  }, [roomId, mode, isSlice, snapshotId, scenario, freshStart, frameState, playerSaves]);
   /* Back with no handler in the game: leave any room cleanly, then reload the game at its title. */
   const returnToRoot = useCallback(async () => {
+    await persistNativeBeforeClose();
     if (roomIdRef.current !== undefined) {
       try {
         await roomSessionRef.current?.leave();
@@ -723,7 +747,7 @@ export function GameScreen({
       return;
     }
     setFrameAttempt((attempt) => attempt + 1);
-  }, [setSearchParams]);
+  }, [persistNativeBeforeClose, setSearchParams]);
   const returnToRootRef = useRef(returnToRoot);
   returnToRootRef.current = returnToRoot;
   const wasMatchPaused = useRef(false);
@@ -1068,6 +1092,7 @@ export function GameScreen({
   );
   const leaveRoom = useCallback(async () => {
     try {
+      await persistNativeBeforeClose();
       await room.session?.leave();
     } catch {
       pushToast('Could not close room cleanly');
@@ -1076,7 +1101,7 @@ export function GameScreen({
       frameRef.current?.dispose();
       void navigate('/all');
     }
-  }, [navigate, room.session]);
+  }, [navigate, persistNativeBeforeClose, room.session]);
   const ownsGame = Boolean(canCreate && session && game.data && game.data.ownerId === session.user?.id);
   const signedIn = session?.user?.id !== undefined;
   /** Keeps this moment of play as a named snapshot (#2330) and returns its link; rejects when it cannot. */
@@ -1614,13 +1639,14 @@ export function GameScreen({
             onLeave={() => void leaveRoom()}
             onRestart={
               roomId === undefined
-                ? () => {
-                    suppressMenuStart.current = true;
-                    setMenuOpen(false);
-                    resetAway();
-                    skipRestore.current = true;
-                    setFrameAttempt((attempt) => attempt + 1);
-                  }
+                ? () =>
+                    void persistNativeBeforeClose().then(() => {
+                      suppressMenuStart.current = true;
+                      setMenuOpen(false);
+                      resetAway();
+                      skipRestore.current = true;
+                      setFrameAttempt((attempt) => attempt + 1);
+                    })
                 : undefined
             }
             onEdit={

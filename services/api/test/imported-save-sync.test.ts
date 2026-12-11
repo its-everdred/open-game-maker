@@ -37,6 +37,18 @@ class MemoryOutbox {
   async successors(key: string) {
     return (await this.pending()).filter((entry) => entry.predecessorKey === key);
   }
+  async acknowledge(entry: OutboxEntry, revision: number) {
+    for (const next of await this.successors(entry.key)) {
+      next.headers['if-match'] = String(revision);
+      delete next.predecessorKey;
+      await this.enqueue(next);
+    }
+    await this.remove(entry.key);
+  }
+  async recordConflict(key: string, copy: LocalSaveCopy) {
+    await this.keepLocalCopy(copy);
+    await this.remove(key);
+  }
   async remove(key: string) {
     this.entries.delete(key);
   }

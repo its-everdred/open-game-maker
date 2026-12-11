@@ -1,11 +1,8 @@
-import { gunzipSync } from 'node:zlib';
-
 import { Hono } from 'hono';
 import { z } from 'zod';
 
 import {
   IMPORTED_SAVE_MAX_BYTES,
-  isImportedSave,
   SAVES_ROUTE,
   sameImportedSaveCompatibility,
   StableIdSchema,
@@ -24,12 +21,14 @@ import { parseBody, parseQuery } from '../app/validate.js';
 import { resolveBranch } from '../design/store.js';
 import { findVisibleGame, getGameAccess, hasGameGrant } from '../games/games.js';
 import { LeaseHeld, LeaseMismatch, acquirePlayLease, heartbeatPlayLease } from './lease.js';
+import { decodeImportedGzip, encodeImportedGzip, isImportedGzip } from './imported-gzip.js';
 import { deriveSaveStatus } from './status.js';
 import {
   SaveNotFound,
   SaveQuotaExceeded,
   StaleRevision,
   getSaveRevision,
+  findSaveReplay,
   listCompatibleRevisions,
   listSaveSlots,
   putSaveRevision,
@@ -172,11 +171,10 @@ saves.get('/:slotId', (c) => {
     c.header('x-save-revision', String(revision.revision));
     c.header('x-save-branch', revision.branchId);
     c.header('x-save-build', revision.buildId);
-    try {
-      const decoded = gunzipSync(revision.payload, { maxOutputLength: IMPORTED_SAVE_MAX_BYTES });
-      if (isImportedSave(decoded)) c.header('x-save-format', IMPORTED_FORMAT);
-    } catch {
-      // Legacy opaque saves may not contain a recognizable bundle.
+    if (isImportedGzip(revision.payload)) {
+      if (c.req.header('x-save-branch') && branchHeader(c, gameId) !== revision.branchId)
+        throw new HttpError(409, 'save_branch_mismatch');
+      c.header('x-save-format', IMPORTED_FORMAT);
     }
     if (revision.releaseId) c.header('x-save-release', revision.releaseId);
     if (revision.migratedFromRevision !== undefined) {
@@ -211,15 +209,16 @@ saves.put('/:slotId', async (c) => {
   }
 
   const key = idempotencyKey(c);
-  const payload = await readBoundedBody(c.req.raw, maxBytes, 'payload_too_large');
+  let payload = await readBoundedBody(c.req.raw, maxBytes, 'payload_too_large');
   const saveSchemaVersion = nonnegativeHeader(c, 'x-save-schema');
   const branchId = branchHeader(c, gameId);
   let imported: ImportedSave | undefined;
   if (format === IMPORTED_FORMAT) {
     try {
-      const bytes = gunzipSync(payload, { maxOutputLength: IMPORTED_SAVE_MAX_BYTES });
+      const bytes = await decodeImportedGzip(payload);
       imported = await unpackImportedSave(bytes);
       if (imported.saveSchemaVersion !== saveSchemaVersion) throw new Error('save schema mismatch');
+      payload = await encodeImportedGzip(bytes);
     } catch {
       throw new HttpError(422, 'invalid_save');
     }
@@ -233,6 +232,9 @@ saves.put('/:slotId', async (c) => {
   }
 
   try {
+    const replayInput = { userId: principal.userId, gameId, slotId, ...key };
+    const replay = findSaveReplay(c.get('deps').sqlite, replayInput);
+    if (replay !== undefined) return c.json({ revision: replay });
     let head: ReturnType<typeof getSaveRevision> | undefined;
     try {
       head = getSaveRevision(c.get('deps').sqlite, principal.userId, gameId, slotId);
@@ -240,16 +242,10 @@ saves.put('/:slotId', async (c) => {
       if (!(error instanceof SaveNotFound)) throw error;
     }
     if (head) {
-      let decoded: Buffer | undefined;
-      try {
-        decoded = gunzipSync(head.payload, { maxOutputLength: IMPORTED_SAVE_MAX_BYTES });
-      } catch {
-        /* legacy opaque payload */
-      }
       let previous: ImportedSave | undefined;
-      if (decoded && isImportedSave(decoded)) {
+      if (isImportedGzip(head.payload)) {
         try {
-          previous = await unpackImportedSave(decoded);
+          previous = await unpackImportedSave(await decodeImportedGzip(head.payload));
         } catch {
           throw new HttpError(422, 'invalid_save');
         }
@@ -261,7 +257,11 @@ saves.put('/:slotId', async (c) => {
           (head.branchId !== branchId ||
             !sameImportedSaveCompatibility(previous.compatibility, imported.compatibility)));
       const migration = reason.data === 'migration' && migratedFromRevision === head.revision;
-      if (incompatible && !migration) throw new StaleRevision(head.revision);
+      if (incompatible && !migration) {
+        const laterReplay = findSaveReplay(c.get('deps').sqlite, replayInput);
+        if (laterReplay !== undefined) return c.json({ revision: laterReplay });
+        throw new StaleRevision(head.revision);
+      }
     }
     const result = putSaveRevision(c.get('deps').sqlite, {
       userId: principal.userId,

@@ -5,7 +5,7 @@ import {
   type Envelope,
 } from '@ogm/contracts/bridge';
 import { BridgeError } from './errors.js';
-import { binaryReplyMatches, decodeBinarySave, encodeBinarySave } from './binary-save.js';
+import { binaryReplyMatches, decodeBinarySave, encodeBinarySave, type WireSave } from './binary-save.js';
 import { TokenBucket } from './limits.js';
 import type { Bridge, BridgeStats, Validator } from './types.js';
 
@@ -25,7 +25,11 @@ export class PortBridge implements Bridge {
   private readonly bucket = new TokenBucket(BRIDGE_MAX_MSGS_PER_S, BRIDGE_MAX_MSGS_PER_S);
   private readonly captureBucket = new TokenBucket(6, 6);
   private readonly saveBucket = new TokenBucket(4, 4);
+  private readonly saveReplyBucket = new TokenBucket(4, 4);
+  private readonly outgoingSaveBucket = new TokenBucket(4, 4);
   private readonly pending = new Map<string, Pending>();
+  private readonly deferredSaves: Array<{ data: WireSave; migration: boolean }> = [];
+  private deferredTimer: ReturnType<typeof setTimeout> | undefined;
   private port: MessagePort | undefined;
   private settled = false;
   private closed = false;
@@ -58,6 +62,17 @@ export class PortBridge implements Bridge {
     if (!this.port) throw new BridgeError(this.closed ? 'closed' : 'not_ready');
     const binary = encodeBinarySave(env);
     if (binary) {
+      if (env.t === 'save.write' && (this.deferredSaves.length > 0 || !this.outgoingSaveBucket.take(this.now()))) {
+        const migration = typeof env.payload === 'object' && env.payload !== null &&
+          (env.payload as { reason?: unknown }).reason === 'migration';
+        const snapshot = { ...binary, bytes: new Uint8Array(binary.bytes) };
+        const last = this.deferredSaves.at(-1);
+        if (last && !last.migration && !migration) this.deferredSaves[this.deferredSaves.length - 1] = { data: snapshot, migration };
+        else if (this.deferredSaves.length < 4) this.deferredSaves.push({ data: snapshot, migration });
+        else throw new Error('save transfer backlog full');
+        this.scheduleDeferredSave();
+        return;
+      }
       this.port.postMessage(binary);
       this.state.sent += 1;
       return;
@@ -87,6 +102,7 @@ export class PortBridge implements Bridge {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.clearDeferredSaves();
     this.port?.close();
     if (!this.settled) this.fail(new BridgeError('closed'));
     for (const request of this.pending.values()) {
@@ -114,7 +130,9 @@ export class PortBridge implements Bridge {
     this.dispatch(env);
   }
   private receiveBinary(data: unknown): void {
-    if (!this.saveBucket.take(this.now()) || !this.bucket.take(this.now())) return this.drop('rateLimited');
+    const hint = typeof data === 'object' && data !== null ? (data as { type?: unknown }).type : undefined;
+    const bucket = hint === 'save.captured' || hint === 'save.restored' ? this.saveReplyBucket : this.saveBucket;
+    if (!bucket.take(this.now()) || !this.bucket.take(this.now())) return this.drop('rateLimited');
     const raw = decodeBinarySave(data);
     if (!raw || !binaryReplyMatches(raw, raw.replyTo ? this.pending.get(raw.replyTo)?.type : undefined)) return this.drop('invalid');
     let env: Envelope<string, unknown> | null;
@@ -123,7 +141,25 @@ export class PortBridge implements Bridge {
     this.state.received += 1;
     this.dispatch(env);
   }
+  private scheduleDeferredSave(): void {
+    if (this.deferredTimer !== undefined || this.closed) return;
+    this.deferredTimer = setTimeout(() => {
+      this.deferredTimer = undefined;
+      if (!this.deferredSaves.length || this.closed || !this.port) return;
+      if (!this.outgoingSaveBucket.take(this.now())) return this.scheduleDeferredSave();
+      this.port.postMessage(this.deferredSaves.shift()!.data);
+      this.state.sent += 1;
+      if (this.deferredSaves.length) this.scheduleDeferredSave();
+    }, 300);
+  }
+  private clearDeferredSaves(): void {
+    if (this.deferredTimer !== undefined) clearTimeout(this.deferredTimer);
+    this.deferredTimer = undefined;
+    this.deferredSaves.length = 0;
+  }
   private dispatch(env: Envelope<string, unknown>): void {
+    // Loading deliberately replaces the pending game state; do not send an older delayed checkpoint afterward.
+    if (env.t === 'save.restore') this.clearDeferredSaves();
     const request = env.replyTo ? this.pending.get(env.replyTo) : undefined;
     if (!request) return this.opts.onMessage(env);
     this.pending.delete(env.replyTo!);

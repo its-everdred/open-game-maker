@@ -4,6 +4,7 @@ import type { AwaySnapshot } from './away-pause';
 import { getOptionalSaves, getSave } from '../../features/editor/api';
 import { saveSlotLoadable } from '../../features/editor/hud/saves';
 import { pushToast } from '../../lib/notify/slice';
+import { ApiError } from '../../lib/api/client';
 import { assertImportedSaveCompatible, type PlayerSaves } from './player-saves';
 
 export function saveOptions(
@@ -21,14 +22,16 @@ export function saveOptions(
       if (away?.save) return away.save;
       playerSaves?.forManifest(manifest);
       const local = await playerSaves?.local('auto');
-      if (local) {
+      const useLocal = async () => {
+        if (!local) return undefined;
         const schema = local.save.saveSchemaVersion;
         if (manifest.saveSchema !== undefined && schema !== manifest.saveSchema && schema !== manifest.migratesFrom)
           throw new Error('local save incompatible');
         await assertImportedSaveCompatible(local.save, manifest);
         if (local.state === 'conflict') pushToast('A local save conflicts with the cloud copy');
-        return local.save;
-      }
+        return room.current === undefined ? local.save : undefined;
+      };
+      if (local && local.state !== 'cached') return useLocal();
       const query =
         manifest.saveSchema === undefined
           ? undefined
@@ -36,7 +39,13 @@ export function saveOptions(
               schema: manifest.saveSchema,
               ...(manifest.migratesFrom === undefined ? {} : { migratesFrom: manifest.migratesFrom }),
             };
-      const result = playerSaves ? await playerSaves.cloudList(query) : await getOptionalSaves(gameId, query);
+      let result;
+      try {
+        result = playerSaves ? await playerSaves.cloudList(query) : await getOptionalSaves(gameId, query);
+      } catch (error) {
+        if (!local || (error instanceof ApiError && error.status < 500)) throw error;
+        return useLocal();
+      }
       if (!result.available) throw new Error('saves unavailable');
       const slot = result.value.slots.find((candidate) => candidate.slotId === 'auto');
       if (!slot) return undefined;

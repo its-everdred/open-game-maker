@@ -29,7 +29,14 @@ export type LocalSaveCopy = {
   label: string;
   body: Uint8Array;
   createdAt: number;
+  kind?: 'cache';
 };
+
+export type LegacySaveRecord = Omit<OutboxEntry, 'userId'> | Omit<LocalSaveCopy, 'userId' | 'headers'>;
+
+export function cachedSaveKey(scope: OutboxScope, slotId: SaveSlotId): string {
+  return JSON.stringify(['cached', scope.userId, scope.gameId, scope.branchId, slotId]);
+}
 
 interface SavesDatabase extends DBSchema {
   pending: { key: string; value: OutboxEntry; indexes: { scope: [string, string, string]; predecessor: string } };
@@ -110,12 +117,81 @@ export class Outbox {
     return entries.sort((left, right) => left.createdAt - right.createdAt);
   }
 
+  /** Unattributed pre-account outbox records, for explicit export or account attribution by the host. */
+  async legacyRecords(): Promise<LegacySaveRecord[]> {
+    const [pending, copies] = await Promise.all([this.database.getAll('pending'), this.database.getAll('copies')]);
+    return [...pending, ...copies].filter((record) => typeof record.userId !== 'string');
+  }
+
   async getPending(key: string): Promise<OutboxEntry | undefined> {
     return this.database.get('pending', key);
   }
 
   async successors(key: string): Promise<OutboxEntry[]> {
     return this.database.getAllFromIndex('pending', 'predecessor', key);
+  }
+
+  /** Commit a cloud acknowledgement and its dependent head updates atomically. */
+  async acknowledge(entry: OutboxEntry, revision: number): Promise<void> {
+    const transaction = this.database.transaction(['pending', 'copies'], 'readwrite');
+    try {
+      const pending = transaction.objectStore('pending');
+      const copies = transaction.objectStore('copies');
+      for (const next of await pending.index('predecessor').getAll(entry.key)) {
+        if (
+          next.userId !== entry.userId ||
+          next.gameId !== entry.gameId ||
+          next.branchId !== entry.branchId ||
+          next.slotId !== entry.slotId
+        )
+          continue;
+        next.headers['if-match'] = String(revision);
+        delete next.predecessorKey;
+        await pending.put(next);
+      }
+      if (entry.branchId) {
+        const key = cachedSaveKey(
+          { userId: entry.userId, gameId: entry.gameId, branchId: entry.branchId },
+          entry.slotId,
+        );
+        const previous = await copies.get(key);
+        if (!previous || Number(previous.headers['if-match']) <= revision) {
+          await copies.put({
+            ...entry,
+            key,
+            kind: 'cache',
+            label: '',
+            headers: { ...entry.headers, 'if-match': String(revision) },
+          });
+        }
+      }
+      await pending.delete(entry.key);
+      await transaction.done;
+    } catch (error) {
+      try {
+        transaction.abort();
+      } catch {
+        /* already aborted */
+      }
+      await transaction.done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /** Cache only a newer cloud revision; a slow read cannot replace a newer acknowledgement. */
+  async cacheSnapshot(copy: LocalSaveCopy): Promise<void> {
+    const transaction = this.database.transaction('copies', 'readwrite');
+    const previous = await transaction.store.get(copy.key);
+    if (!previous || Number(previous.headers['if-match']) <= Number(copy.headers['if-match']))
+      await transaction.store.put(copy);
+    await transaction.done;
+  }
+
+  async recordConflict(entryKey: string, copy: LocalSaveCopy): Promise<void> {
+    const transaction = this.database.transaction(['pending', 'copies'], 'readwrite');
+    await transaction.objectStore('copies').put(copy);
+    await transaction.objectStore('pending').delete(entryKey);
+    await transaction.done;
   }
 
   async remove(key: string): Promise<void> {

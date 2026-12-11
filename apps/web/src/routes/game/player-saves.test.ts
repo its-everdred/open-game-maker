@@ -58,7 +58,11 @@ it('queues player writes under their account and reports that they are waiting t
     buildId: 'build_one',
   });
   expect(mocks.options).toMatchObject({ userId: 'user_one', gameId: 'game_one' });
-  expect(mocks.put).toHaveBeenCalledWith('auto', expect.objectContaining({ data: { n: 7 } }), { ifMatch: 4 });
+  expect(mocks.put).toHaveBeenCalledWith('auto', expect.objectContaining({ data: { n: 7 } }), {
+    ifMatch: 4,
+    durableOnly: true,
+    advanceOwnHead: true,
+  });
   expect(mocks.pushToast).toHaveBeenCalledWith('Saved on this device; waiting to sync');
   saves.dispose();
 });
@@ -71,7 +75,12 @@ it('marks hidden-page saves for bounded keepalive handling', async () => {
     branch: 'main',
     buildId: 'build_one',
   });
-  expect(mocks.put).toHaveBeenCalledWith('auto', expect.anything(), { ifMatch: 1, hidden: true });
+  expect(mocks.put).toHaveBeenCalledWith('auto', expect.anything(), {
+    ifMatch: 1,
+    hidden: true,
+    durableOnly: true,
+    advanceOwnHead: true,
+  });
   saves.dispose();
 });
 
@@ -108,6 +117,23 @@ it('lists the locally queued slot when the cloud is offline', async () => {
     },
   });
   saves.dispose();
+});
+
+it('falls back to local slots when the cloud list never responds', async () => {
+  vi.useFakeTimers();
+  try {
+    mocks.getOptionalSaves.mockImplementation(() => new Promise(() => undefined));
+    mocks.loadLocalSlots.mockResolvedValue([
+      { slotId: 'auto', state: 'cached', headRevision: 3, save: { saveSchemaVersion: 2, data: {} } },
+    ]);
+    const saves = new PlayerSaves({ userId: 'user_one', gameId: 'game_one', branch: 'main', buildId: 'build_one' });
+    const result = saves.list('game_one', { schema: 1, migratesFrom: 2 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await result).toMatchObject({ available: true, value: { slots: [{ status: 'needs_migration' }] } });
+    saves.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('binds a replay lease to the queued account and device', async () => {

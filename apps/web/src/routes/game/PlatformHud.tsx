@@ -46,6 +46,7 @@ import './pause-menu.css';
 import { BugComposer, type BugCapture, type BugReplay, type FileBug } from '../../features/game-menu/BugComposer';
 
 export type PlatformSaveApi = {
+  localFirst?: boolean;
   list(gameId: string, query?: SaveListQuery): Promise<OptionalCapability<{ slots: SaveSlot[] }>>;
   read(gameId: string, slotId: SaveSlotId): Promise<SaveData<unknown>>;
   write: SaveWrite;
@@ -226,6 +227,7 @@ export function PlatformHud({
   const selectedSlotRef = useRef(selectedSlot);
   const saveContextRef = useRef(saveContext);
   const saveQueueRef = useRef(Promise.resolve());
+  const saveRefreshRef = useRef(0);
   slotsRef.current = slots;
   selectedSlotRef.current = selectedSlot;
   saveContextRef.current = saveContext;
@@ -276,38 +278,42 @@ export function PlatformHud({
   useEffect(() => {
     let active = true;
     const stopSave =
-      savesAvailable && !saveWritesDisabled
+      (savesAvailable || (saves && saveApi.localFirst)) && !saveWritesDisabled
         ? frame.onSaveWrite((payload) => {
             const selected = selectedSlotRef.current;
             const context = saveContextRef.current;
-            saveQueueRef.current = saveQueueRef.current
-              .then(async () => {
-                try {
-                  for (const slot of selected === 'auto' ? (['auto'] as const) : (['auto', selected] as const)) {
-                    await storeSaveWrite(gameId, slot, payload, slotsRef.current ?? [], saveApi.write, context);
-                  }
-                  onSavePersisted?.(payload);
-                } finally {
-                  // A write whose response was lost may still have landed: reread the heads either way.
-                  const result = await saveApi.list(gameId, listQuery(saveSchema, migratesFrom));
-                  if (active) {
-                    setSavesAvailable(result.available);
-                    const nextSlots = result.available ? result.value.slots : undefined;
-                    slotsRef.current = nextSlots;
-                    setSlots(nextSlots);
-                  }
-                }
-              })
+            const persist = () =>
+              Promise.all(
+                (selected === 'auto' ? (['auto'] as const) : (['auto', selected] as const)).map((slot) =>
+                  storeSaveWrite(gameId, slot, payload, slotsRef.current ?? [], saveApi.write, context),
+                ),
+              );
+            const work = (loadingSaveRef.current ? saveQueueRef.current.then(persist) : persist())
+              .then(() => onSavePersisted?.(payload))
               .catch((error: unknown) =>
                 toast(
                   error instanceof Error && error.message === 'save quota' ? 'Save storage is full' : 'Save failed',
                 ),
               );
+            saveQueueRef.current = Promise.all([saveQueueRef.current, work]).then(() => undefined);
+            void work.then(() => {
+              const request = ++saveRefreshRef.current;
+              void saveApi
+                .list(gameId, listQuery(saveSchema, migratesFrom))
+                .then((result) => {
+                  if (!active || request !== saveRefreshRef.current) return;
+                  setSavesAvailable(result.available);
+                  const nextSlots = result.available ? result.value.slots : undefined;
+                  slotsRef.current = nextSlots;
+                  setSlots(nextSlots);
+                })
+                .catch(() => undefined);
+            });
           })
         : () => undefined;
     const stopEvent = frame.onEvent((kind, payload) => handleGameEvent(kind, payload, build, toast));
     const stopLoadError = frame.onSaveLoadError((message) =>
-      toast(message === 'Save failed' ? message : 'Load failed'),
+      toast(message === 'Save failed' || message === 'Load failed; saving is off' ? message : 'Load failed'),
     );
     return () => {
       active = false;

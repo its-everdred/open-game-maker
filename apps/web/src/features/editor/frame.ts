@@ -384,10 +384,18 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
           return;
         }
         let timer: ReturnType<typeof setTimeout>;
+        let timedOut = false;
         const deadline = new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('save restore timed out')), manifest.asyncSaves ? 55_000 : 10_000);
+          timer = setTimeout(
+            () => {
+              timedOut = true;
+              reject(new Error('save restore timed out'));
+            },
+            manifest.asyncSaves ? 55_000 : 10_000,
+          );
         });
         let restoring = true;
+        let nativeRestoreDispatched = false;
         const restore = Promise.resolve().then(async () => {
           const save = await options.startupRestore!(manifest);
           if (!restoring || disposed || currentMode !== 'play' || !save) return;
@@ -397,12 +405,24 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
           }
           await new Promise<void>((resolve, reject) => {
             pendingStartupRestore = { resolve, reject };
+            nativeRestoreDispatched = true;
             frame.send('save.restore', save);
           });
         });
         void Promise.race([restore, deadline])
           .catch((error: unknown) => {
             if (!disposed) {
+              if (timedOut && manifest.asyncSaves && nativeRestoreDispatched) {
+                current = {
+                  ...current,
+                  bridgeState: 'error',
+                  error: 'Save restore timed out',
+                  errorCode: 'save_restore_timeout',
+                  startupSaveError: true,
+                };
+                frame.dispose();
+                publish();
+              }
               current = {
                 ...current,
                 startupSaveError: true,
@@ -417,7 +437,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
             restoring = false;
             clearTimeout(timer);
             pendingStartupRestore = undefined;
-            finish();
+            if (current.bridgeState !== 'error') finish();
           });
       },
       onLoad: handleLoad,
@@ -445,7 +465,8 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
             pendingStartupRestore = undefined;
             return;
           }
-          for (const callback of saveLoadErrors) callback(failure.message);
+          for (const callback of saveLoadErrors)
+            callback(failure.code === 'save_restore_failed' ? 'Load failed; saving is off' : failure.message);
           return;
         }
         clearLoadStall();

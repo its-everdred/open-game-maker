@@ -40,6 +40,53 @@ it('restores the account-bound offline outbox before trying the cloud', async ()
   expect(api.getOptionalSaves).not.toHaveBeenCalled();
 });
 
+it('uses a synced cache only when the cloud is offline', async () => {
+  const cached = { saveSchemaVersion: 1, data: { level: 4 } };
+  const cloud = { saveSchemaVersion: 1, data: { level: 8 } };
+  const playerSaves = {
+    local: vi.fn().mockResolvedValue({ state: 'cached', save: cached, headRevision: 1 }),
+    forManifest: vi.fn(),
+    cloudList: vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce({
+        available: true,
+        value: { slots: [{ slotId: 'auto', status: 'ok' }] },
+      }),
+    read: vi.fn().mockResolvedValue(cloud),
+  } as unknown as PlayerSaves;
+  const options = saveOptions(
+    'game',
+    { current: undefined },
+    { current: false },
+    undefined,
+    undefined,
+    undefined,
+    playerSaves,
+  );
+  await expect(options.startupRestore(manifest)).resolves.toEqual(cached);
+  await expect(options.startupRestore(manifest)).resolves.toEqual(cloud);
+});
+
+it('does not restore a local solo save after the player joins a room', async () => {
+  let finish!: (value: unknown) => void;
+  const playerSaves = {
+    local: vi.fn(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    ),
+    forManifest: vi.fn(),
+  } as unknown as PlayerSaves;
+  const room: { current: string | undefined } = { current: undefined };
+  const options = saveOptions('game', room, { current: false }, undefined, undefined, undefined, playerSaves);
+  const pending = options.startupRestore(manifest);
+  room.current = 'room';
+  finish({ state: 'queued', save: { saveSchemaVersion: 1, data: {} }, headRevision: 1 });
+  await expect(pending).resolves.toBeUndefined();
+});
+
 it('refuses to overwrite an incompatible local outbox save', async () => {
   const playerSaves = {
     local: vi.fn().mockResolvedValue({ state: 'queued', save: { saveSchemaVersion: 3, data: {} }, headRevision: 0 }),

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 
-import { packImportedSave, savesPath } from '@ogm/contracts';
+import { IMPORTED_SAVE_MAX_BYTES, packImportedSave, savesPath } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { describe, expect, it } from 'vitest';
 
@@ -69,6 +69,31 @@ function saveHeaders(sequence: number, ifMatch: number, deviceId = ids.device): 
 }
 
 describe('save routes', () => {
+  it('round-trips an incompressible imported save near the supported decoded limit', async () => {
+    const { app } = await setup();
+    await lease(app);
+    const bundle = await packImportedSave({
+      saveSchemaVersion: 3,
+      compatibility: {
+        upstream: 'u1',
+        engine: 'e1',
+        game: 'g1',
+        mods: [],
+        shim: 's1',
+        format: 'f1',
+        namespace: 'main',
+      },
+      files: [{ path: 'world', bytes: new Uint8Array(randomBytes(IMPORTED_SAVE_MAX_BYTES - 4096)) }],
+    });
+    const created = await app.request(`${base}/auto`, {
+      method: 'PUT',
+      headers: { ...saveHeaders(1, 0), 'x-save-format': 'ogm-imported-v1' },
+      body: gzipSync(bundle),
+    });
+    expect(created.status).toBe(200);
+    const loaded = await app.request(`${base}/auto`, { headers: asUser(ids.user) });
+    expect(Buffer.compare(gunzipSync(Buffer.from(await loaded.arrayBuffer())), Buffer.from(bundle))).toBe(0);
+  });
   it('stores a validated binary bundle beyond the JSON save limit and rejects corruption', async () => {
     const { app } = await setup();
     await lease(app);
@@ -128,6 +153,18 @@ describe('save routes', () => {
     });
     expect(migrated.status).toBe(200);
     expect((await app.request(`${base}/auto?revision=1`, { headers: asUser(ids.user) })).status).toBe(200);
+    const replay = await app.request(`${base}/auto`, { method: 'PUT', headers, body: await make('main') });
+    expect(await replay.json()).toEqual({ revision: 1 });
+    expect(
+      (await app.request(`${base}/auto`, { headers: { ...asUser(ids.user), 'x-save-branch': ids.branch } })).status,
+    ).toBe(200);
+    expect(
+      (
+        await app.request(`${base}/auto`, {
+          headers: { ...asUser(ids.user), 'x-save-branch': 'b_01BX5ZZKBKACTAV9WEVGEMMVRZ' },
+        })
+      ).status,
+    ).toBe(409);
   });
   it('rejects a queued save bound to a different signed-in account', async () => {
     const { app } = await setup();

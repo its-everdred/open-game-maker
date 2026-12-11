@@ -59,7 +59,7 @@ describe('save client', () => {
     });
     expect(await outbox.pending()).toEqual([]);
     expect(fetch).toHaveBeenCalledWith(
-      `https://app.test/api/v1/saves/${ids.game}/auto`,
+      `https://app.test/api/v1/games/${ids.game}/saves/auto`,
       expect.objectContaining({
         method: 'PUT',
         headers: expect.objectContaining({

@@ -42,3 +42,102 @@ it('refuses oversized binary saves and binary data on unrelated messages', () =>
   bridge.close();
   closePorts(left, right);
 });
+
+it('retains the newest checkpoint when binary saves arrive faster than the limit', async () => {
+  const [left, right] = ports();
+  const received = vi.fn();
+  const sender = attachPort(left, { validate, onMessage: vi.fn() });
+  const receiver = attachPort(right, { validate, onMessage: received });
+  for (let n = 0; n < 6; n++) {
+    const bytes = bundle(16);
+    bytes[8] = n;
+    sender.send({ v: 1, id: `s${n}`, t: 'save.write', payload: { saveSchemaVersion: 1, data: bytes } });
+    bytes[8] = 99;
+  }
+  await vi.waitFor(() => expect(received).toHaveBeenCalledTimes(5), { timeout: 2_000 });
+  expect(received.mock.calls.at(-1)?.[0].payload.data[8]).toBe(5);
+  sender.close();
+  receiver.close();
+  closePorts(left, right);
+});
+
+it('correlates binary capture and restore replies over actual ports', async () => {
+  const [left, right] = ports();
+  const bytes = bundle(4096);
+  const host = attachPort(left, { validate, onMessage: vi.fn() });
+  const game = attachPort(right, {
+    validate,
+    onMessage: (request) => {
+      if (request.t === 'save.capture')
+        game.send({
+          v: 1,
+          id: 'captured',
+          t: 'save.captured',
+          replyTo: request.id,
+          payload: { save: { saveSchemaVersion: 1, data: bytes } },
+        });
+      if (request.t === 'save.restore')
+        game.send({
+          v: 1,
+          id: 'restored',
+          t: 'save.restored',
+          replyTo: request.id,
+          payload: { save: request.payload },
+        });
+    },
+  });
+  const captured = await host.request<{ payload: { save: { data: Uint8Array } } }>({
+    v: 1,
+    id: 'capture',
+    t: 'save.capture',
+    payload: {},
+  });
+  expect(Array.from(captured.payload.save.data)).toEqual(Array.from(bytes));
+  const restored = await host.request<{ payload: { save: { data: Uint8Array } } }>({
+    v: 1,
+    id: 'restore',
+    t: 'save.restore',
+    payload: { saveSchemaVersion: 1, data: bytes },
+  });
+  expect(Array.from(restored.payload.save.data)).toEqual(Array.from(bytes));
+  host.close();
+  game.close();
+  closePorts(left, right);
+});
+
+it('keeps a migration ahead of later checkpoints in a transfer burst', async () => {
+  const [left, right] = ports();
+  const received = vi.fn();
+  const sender = attachPort(left, { validate, onMessage: vi.fn() });
+  const receiver = attachPort(right, { validate, onMessage: received });
+  for (let n = 0; n < 6; n++) {
+    sender.send({
+      v: 1,
+      id: `s${n}`,
+      t: 'save.write',
+      payload: { saveSchemaVersion: 1, data: bundle(16), reason: n === 4 ? 'migration' : 'checkpoint' },
+    });
+  }
+  await vi.waitFor(() => expect(received).toHaveBeenCalledTimes(6), { timeout: 2_000 });
+  expect(received.mock.calls.slice(-2).map(([event]) => event.payload.reason)).toEqual(['migration', 'checkpoint']);
+  sender.close();
+  receiver.close();
+  closePorts(left, right);
+});
+
+it('discards a delayed checkpoint when the host requests an explicit restore', async () => {
+  const [left, right] = ports();
+  const received = vi.fn();
+  const gameMessages = vi.fn();
+  const sender = attachPort(left, { validate, onMessage: gameMessages });
+  const receiver = attachPort(right, { validate, onMessage: received });
+  for (let n = 0; n < 5; n++)
+    sender.send({ v: 1, id: `s${n}`, t: 'save.write', payload: { saveSchemaVersion: 1, data: bundle(16) } });
+  receiver.send({ v: 1, id: 'restore', t: 'save.restore', payload: { saveSchemaVersion: 1, data: bundle(16) } });
+  await vi.waitFor(() => expect(gameMessages).toHaveBeenCalledOnce());
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(received).toHaveBeenCalledTimes(4);
+  sender.close();
+  receiver.close();
+  closePorts(left, right);
+});

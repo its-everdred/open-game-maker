@@ -484,6 +484,40 @@ describe('game frame adapter', () => {
     expect(frame.send).toHaveBeenCalledWith('lifecycle.resume', {});
     controller.dispose();
   });
+  it('closes an in-flight native restore after its deadline instead of resuming it late', async () => {
+    vi.useFakeTimers();
+    let options: GameFrameOptions | undefined;
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn(() => vi.fn()),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 1, doc: {} as DesignDoc },
+      create: (value) => {
+        options = value;
+        return frame;
+      },
+      startupRestore: async () => ({ saveSchemaVersion: 1, data: {} }),
+    });
+    options?.onReady?.({ ...manifest, asyncSaves: true }, [], true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(frame.send).toHaveBeenCalledWith('save.restore', expect.anything());
+    await vi.advanceTimersByTimeAsync(55_000);
+    expect(controller.state()).toMatchObject({ bridgeState: 'error', startupSaveError: true });
+    expect(frame.dispose).toHaveBeenCalled();
+    expect(frame.send).not.toHaveBeenCalledWith('lifecycle.resume', {});
+    controller.dispose();
+    vi.useRealTimers();
+  });
   it('drops buffered edit-mode writes when returning to play', () => {
     const callbacks = new Map<string, (payload: never) => void>();
     const frame = {
@@ -907,7 +941,10 @@ describe('game frame adapter', () => {
       },
     });
     frameOptions?.onReady?.(manifest, []);
+    const loadError = vi.fn();
+    controller.onSaveLoadError(loadError);
     frameOptions?.onError?.({ code: 'save_restore_failed', message: 'Native restore failed' });
+    expect(loadError).toHaveBeenCalledWith('Load failed; saving is off');
     expect(controller.state()).toMatchObject({ startupSaveError: true });
     controller.confirmSaveRecovery();
     expect(controller.state().startupSaveError).toBe(false);
