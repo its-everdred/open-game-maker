@@ -168,6 +168,15 @@ class ScopeCoverage(unittest.TestCase):
         lines = audit.alerts(self.report(now=time.time() + 2 * DAY), 24)
         self.assertIn("ASSET-GAP scope goblin-cellar: 1 of its 2 packs have gaps, e.g. kenney-castle-kit", lines)
 
+    def test_pack_flag_names_the_games_whose_scope_takes_the_pack_in(self):
+        # The intake report line for a new pack.
+        import subprocess
+        run = lambda pid: subprocess.run(
+            [sys.executable, "-I", str(HERE / "audit.py"), "--library", str(self.lib), "--downloads",
+             "--games", str(self.games), "--pack", pid], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(run("kenney-mini-dungeon"), "scope\tkenney-mini-dungeon\tgoblin-cellar\n")
+        self.assertEqual(run("kenney-pixel-platformer"), "scope\tkenney-pixel-platformer\tno game scope\n")
+
     def test_without_games_there_is_no_scope_section(self):
         self.assertNotIn("scopes", audit.audit(self.lib, []))
 
