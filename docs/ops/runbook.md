@@ -680,7 +680,7 @@ fails. Run `ops/bin/ogm-voice-host build` and `restart` before it when the voice
 
 `gm qa voice-e2e --target executor --browser webkit --sha <deployed sha>` checks the pinned Executor chat: it sends
 text and dictated speech and waits for each reply. In two-way voice it checks that the spoken turn lands in the
-Executor thread and that browser speech synthesis starts for the matching journal reply. On a physical
+Executor thread and that browser speech synthesis completes the matching journal reply. On a physical
 iPhone, listen for the reply in Safari and speak a second turn to verify that the microphone still works afterward.
 Run it only on an isolated QA instance because it writes real messages and uses voice credits. Sign in as that
 instance's owner and set `OGM_QA_SESSION_COOKIE_NAME` and `OGM_QA_SESSION_COOKIE` in its separate `qa.env`. The

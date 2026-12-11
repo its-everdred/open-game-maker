@@ -77,6 +77,7 @@ export async function cropAround(
   const width = document.documentElement.clientWidth;
   const height = document.documentElement.clientHeight;
   const selection = element.getBoundingClientRect();
+  if (!element.isConnected || selection.width <= 0 || selection.height <= 0) return undefined;
   const x = Math.max(0, Math.floor(selection.left - PAD));
   const y = Math.max(0, Math.floor(selection.top - PAD));
   const rect = new DOMRect(

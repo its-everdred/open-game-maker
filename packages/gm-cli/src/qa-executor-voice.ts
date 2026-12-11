@@ -23,12 +23,12 @@ type StepName = 'executor-text' | 'executor-dictation' | 'executor-two-way';
 type SpeechProbeWindow = Window & { __ogmSpokenReplies: string[] };
 
 function observeSpokenReplies() {
-  const started: string[] = [];
-  Object.defineProperty(window, '__ogmSpokenReplies', { value: started });
+  const completed: string[] = [];
+  Object.defineProperty(window, '__ogmSpokenReplies', { value: completed });
   if (typeof speechSynthesis === 'undefined') return;
   const speak = speechSynthesis.speak.bind(speechSynthesis);
   speechSynthesis.speak = (utterance) => {
-    if (utterance.volume > 0) utterance.addEventListener('start', () => started.push(utterance.text), { once: true });
+    if (utterance.volume > 0) utterance.addEventListener('end', () => completed.push(utterance.text), { once: true });
     speak(utterance);
   };
 }
@@ -101,24 +101,24 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
     const dialog = page.getByRole('dialog', { name: 'Executor' });
     const creatorRows = dialog.locator('article.build-chat-row.text.creator');
     const replyRows = dialog.locator('article.build-chat-row.text.agent');
-    const awaitReply = async (priorReplyCount: number) => {
-      if (!(await until(async () => (await replyRows.count()) > priorReplyCount)))
-        throw new Error('Executor reply did not appear');
+    const awaitReply = async (marker: string) => {
+      if (!(await until(async () => (await replyRows.filter({ hasText: marker }).count()) > 0)))
+        throw new Error('Executor reply for this smoke-test message did not appear');
     };
     await step('executor-text', async () => {
-      const before = await replyRows.count();
-      await dialog.getByRole('textbox').fill(`QA voice check ${config.stamp}. Please reply OK to confirm receipt.`);
+      const marker = `QA-${config.stamp}-text`;
+      await dialog.getByRole('textbox').fill(`This is a QA chat check. Please reply with ${marker}.`);
       const response = page.waitForResponse(
         (item) => item.url().includes('/me/executor/thread/messages') && item.request().method() === 'POST',
       );
       await dialog.getByRole('button', { name: 'Send' }).click();
       if (!(await response).ok()) throw new Error('Executor text send failed');
-      await awaitReply(before);
+      await awaitReply(marker);
       return 'Text sent and reply shown';
     });
     await step('executor-dictation', async () => {
       const before = dictationSockets.length;
-      const previousReplies = await replyRows.count();
+      const marker = `QA-${config.stamp}-dictation`;
       const text = await dictateOn(page, dialog, 'executor-dictation', wait, () => {
         cost.audioSentSeconds += CLIP_SECONDS.dictate;
       });
@@ -126,13 +126,13 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
         throw new Error('Dictation socket did not settle cleanly');
       await dialog
         .getByRole('textbox')
-        .fill(`QA dictation test. Please acknowledge this sample transcription: ${text}`);
+        .fill(`QA dictation test. Please reply with ${marker}. Sample transcription: ${text}`);
       const response = page.waitForResponse(
         (item) => item.url().includes('/me/executor/thread/messages') && item.request().method() === 'POST',
       );
       await dialog.getByRole('button', { name: 'Send' }).click();
       if (!(await response).ok()) throw new Error('Dictated message send failed');
-      await awaitReply(previousReplies);
+      await awaitReply(marker);
       return text;
     });
     await step('executor-two-way', async () => {
@@ -162,7 +162,7 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
       await endVoiceConversation(dialog);
       cost.callSeconds = (Date.now() - started) / 1000;
       started = undefined;
-      return 'Spoken turn reached the thread and the browser started speaking the matching reply';
+      return 'Spoken turn reached the thread and the browser finished speaking the matching reply';
     });
   } finally {
     if (started !== undefined) cost.callSeconds = (Date.now() - started) / 1000;
@@ -207,10 +207,10 @@ export function executorRoundTrip(
     return expected.length > 0 && creatorTurns.some((turn) => normalize(turn).includes(expected));
   });
   // The shared reader sends one utterance per sentence. Check the sequence rather than a single matching word.
-  const startedSpeech = normalize(spoken.join(' '));
+  const completedSpeech = normalize(spoken.join(' '));
   const matchingSpeech = replies.some((reply) => {
     const expected = normalize(reply);
-    return expected.length > 0 && ` ${startedSpeech} `.includes(` ${expected} `);
+    return expected.length > 0 && ` ${completedSpeech} `.includes(` ${expected} `);
   });
   return transcriptReachedThread && matchingSpeech;
 }

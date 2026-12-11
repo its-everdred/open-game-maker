@@ -57,20 +57,24 @@ test('captures the selected area after document and nested scrolling', async ({ 
       context.drawImage(image, 0, 0);
       const pixel = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data];
       const scale = Math.min(devicePixelRatio, 2);
+      const scroll = [scrollY, scroller.scrollLeft, scroller.scrollTop];
+      selected.remove();
+      const removed = await pointCapture?.cropAround(selected, null, new AbortController().signal);
       return {
-        scroll: [scrollY, scroller.scrollLeft, scroller.scrollTop],
+        scroll,
         width: canvas.width / scale,
         height: canvas.height / scale,
         selected: pixel(49 * scale, 36 * scale),
         backdrop: pixel(7 * scale, 36 * scale),
         fixed: pixel(18 * scale, 36 * scale),
         marked: scroller.hasAttribute('data-ogm-point-scroll'),
+        removed: Boolean(removed),
       };
     } finally {
       URL.revokeObjectURL(url);
     }
   });
-  expect(result).toMatchObject({ scroll: [900, 45, 165], width: 98, height: 73, marked: false });
+  expect(result).toMatchObject({ scroll: [900, 45, 165], width: 98, height: 73, marked: false, removed: false });
   // The WebP encoder may shift an individual channel slightly.
   const expectPixel = (pixel: number[], color: number[]) =>
     expect(pixel.every((channel, index) => Math.abs(channel - color[index]!) < 12)).toBe(true);

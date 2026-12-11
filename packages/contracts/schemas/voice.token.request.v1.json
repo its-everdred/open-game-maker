@@ -197,7 +197,7 @@
             "screen": {
               "type": "string",
               "maxLength": 300,
-              "pattern": "^\\/[^\\[\\]\\r\\n]*$"
+              "pattern": "^\\/[^[\\]\\r\\n]*$"
             },
             "element": {
               "type": "object",
@@ -205,12 +205,12 @@
                 "component": {
                   "type": "string",
                   "maxLength": 80,
-                  "pattern": "^[^\\[\\]\\r\\n]+$"
+                  "pattern": "^[^[\\]\\r\\n]+$"
                 },
                 "label": {
                   "type": "string",
                   "maxLength": 120,
-                  "pattern": "^[^\\[\\]\\r\\n]+$"
+                  "pattern": "^[^[\\]\\r\\n]+$"
                 },
                 "viewport": {
                   "type": "string",
@@ -266,6 +266,10 @@
         "context"
       ],
       "additionalProperties": false
+    },
+    "executor_resume": {
+      "type": "boolean",
+      "const": true
     }
   },
   "required": [
