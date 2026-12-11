@@ -167,6 +167,7 @@ it('shows a Demo pill only for flagged games, including showcase tiles', () => {
   expect(screen.queryByText('Demo')).toBeNull();
   rerender(<Tile game={{ ...game, demo: true }} {...props} />);
   expect(screen.getByText('Demo')).toBeVisible();
+  expect(screen.getByText('Demo')).toHaveClass('ogm-glass-tag');
   expect(screen.getByRole('button', { name: 'Game, Demo' })).toBeInTheDocument();
   rerender(<Tile game={{ ...curatedFixtures()[0]!, demo: true }} {...props} />);
   expect(screen.getByText('Demo')).toBeVisible();

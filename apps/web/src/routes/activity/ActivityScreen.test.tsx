@@ -149,6 +149,8 @@ describe('Activity', () => {
         <ActivityScreen />
       </MemoryRouter>,
     );
+    // Core #2423: Activity rows are the library's pressable row.
+    expect(screen.getByRole('button', { name: /Finished conversation/ })).toHaveClass('ogm-glass-menu-item');
     fireEvent.click(screen.getByRole('button', { name: /Finished conversation/ }));
     expect(openConversation).toHaveBeenCalledWith(admin ? 'other-closed' : 'own-closed');
     state.closedJob = false;
@@ -162,6 +164,7 @@ describe('Activity', () => {
         <ActivityScreen />
       </MemoryRouter>,
     );
+    expect(screen.getByRole('button', { name: /own ticket/i })).toHaveClass('ogm-glass-menu-item');
     fireEvent.click(screen.getByRole('button', { name: /own ticket/i }));
     expect(screen.getByRole('dialog')).toHaveTextContent('own:12');
   }, 30_000);

@@ -482,8 +482,7 @@
   pointer-events: none;
 }
 
-.game-screen .update-indicator,
-.game-screen .room-phase-card {
+.game-screen .update-indicator {
   border-color: var(--ink);
   background-color: var(--editor-card);
   color: var(--ink);

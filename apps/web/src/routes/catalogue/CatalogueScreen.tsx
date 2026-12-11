@@ -3,7 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { PACK_USE_TAGS } from '@ogm/contracts/browser';
 import { ApiError } from '../../lib/api/client';
-import { AssetTile, CatalogueChip, CatalogueIcon, CatalogueSearch } from '../../components/glass';
+import {
+  AssetTile,
+  CatalogueChip,
+  CatalogueIcon,
+  CatalogueSearch,
+  GlassButton,
+  GlassOrb,
+} from '../../components/glass';
 import { AudioPacks } from './AudioPacks';
 import { cataloguePage, cataloguePacks, previewUrl, type Asset, type Query } from './api';
 import {
@@ -112,9 +119,9 @@ export function CatalogueScreen() {
     <section className="catalogue-screen">
       <header className={`catalogue-header${showAssets ? ' has-filter' : ''}`}>
         {parent && (
-          <button type="button" aria-label="Back" className="catalogue-round" onClick={up}>
+          <GlassOrb aria-label="Back" className="catalogue-round" onClick={up}>
             <CatalogueIcon name="back" size={20} />
-          </button>
+          </GlassOrb>
         )}
         <div className="catalogue-heading">
           {trail.length > 0 && (
@@ -135,25 +142,24 @@ export function CatalogueScreen() {
         </div>
         <CatalogueSearch value={search} onChange={setSearch} />
         {showAssets && (
-          <button
-            type="button"
+          <GlassOrb
             className="catalogue-filter-toggle"
+            tone={filtersOpen ? 'info' : 'glass'}
             aria-label="Filters"
             aria-expanded={filtersOpen}
+            badge={chosenFilters > 0 ? chosenFilters : undefined}
             onClick={() => setFiltersOpen((open) => !open)}
           >
             <CatalogueIcon name="filter" />
-            {chosenFilters > 0 && <span className="catalogue-filter-count">{chosenFilters}</span>}
-          </button>
+          </GlassOrb>
         )}
-        <button
-          type="button"
+        <GlassOrb
           aria-label="Close catalogue"
           className="catalogue-round catalogue-close"
           onClick={() => navigate(from ?? '/all')}
         >
           <CatalogueIcon name="close" size={20} />
-        </button>
+        </GlassOrb>
       </header>
       {showAssets ? (
         <AssetResults
@@ -220,13 +226,13 @@ export function CatalogueScreen() {
 
 function Card({ icon, title, count, onOpen }: { icon: string; title: string; count?: number; onOpen(): void }) {
   return (
-    <button type="button" className="catalogue-card" onClick={onOpen}>
+    <GlassButton shape="card" className="catalogue-card" onClick={onOpen}>
       <span className="catalogue-card-icon">
         <CatalogueIcon name={icon} size={28} />
       </span>
       <span className="catalogue-card-title">{title}</span>
       {count !== undefined && <span className="catalogue-card-count">{count.toLocaleString()}</span>}
-    </button>
+    </GlassButton>
   );
 }
 
@@ -256,9 +262,9 @@ function FacetCards({
     return (
       <div role="alert">
         <p>Could not load the catalogue.</p>
-        <button type="button" onClick={() => void facets.refetch()}>
+        <GlassButton size="sm" onClick={() => void facets.refetch()}>
           Retry
-        </button>
+        </GlassButton>
       </div>
     );
   const facet = (name: string) => Object.entries(facets.data.facets[name] ?? {}).filter(([, count]) => count > 0);
@@ -311,9 +317,9 @@ function AudioLevel({
         {facets.isError && (
           <div role="alert">
             <p>Could not load the catalogue.</p>
-            <button type="button" onClick={() => void facets.refetch()}>
+            <GlassButton size="sm" onClick={() => void facets.refetch()}>
               Retry
-            </button>
+            </GlassButton>
           </div>
         )}
         {facets.isSuccess && packs.length === 0 && <p>No assets found.</p>}
@@ -495,9 +501,9 @@ function AssetResults({
         {result.isError && !result.isFetchNextPageError && (
           <div role="alert">
             <p>Could not load the catalogue.</p>
-            <button type="button" onClick={() => void resetCatalogue()}>
+            <GlassButton size="sm" onClick={() => void resetCatalogue()}>
               Retry
-            </button>
+            </GlassButton>
           </div>
         )}
         {result.isSuccess && assets.length === 0 && <p>No assets found.</p>}
@@ -520,15 +526,15 @@ function AssetResults({
           ))}
         </div>
         {result.isFetchNextPageError && (
-          <button
-            type="button"
+          <GlassButton
+            size="sm"
             onClick={() => {
               if (result.error instanceof ApiError && result.error.status === 409) void resetCatalogue();
               else void fetchNextPage({ cancelRefetch: false });
             }}
           >
             Retry
-          </button>
+          </GlassButton>
         )}
         <div ref={sentinel} />
       </div>
