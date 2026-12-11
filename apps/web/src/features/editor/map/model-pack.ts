@@ -12,7 +12,11 @@ export const modelSceneAdapter: ScenePackAdapter = {
 };
 
 export function modelPack(doc: SceneDoc): MapPack {
-  const layer = Object.entries(doc.layers).find(([, value]) => value.kind === 'objects')?.[0] ?? 'objects';
+  let layer = Object.entries(doc.layers).find(([, value]) => value.kind === 'objects')?.[0];
+  if (!layer) {
+    layer = 'objects';
+    for (let suffix = 2; doc.layers[layer]; suffix++) layer = `objects-${suffix}`;
+  }
   const bounded = (scene: SceneDoc): SceneDoc =>
     scene.bounds ? scene : { ...scene, bounds: { width: 16, height: 16 } };
   return {

@@ -79,6 +79,11 @@ function urlOf(
   const rotation = ({ E: 0, N: 90, W: 180, S: 270 } as Record<string, number>)[piece.facing] ?? 0;
   const key = `${asset.model}#${rotation}`;
   if (reload && !modelImages.has(key) && !modelRequests.has(key)) {
+    if (modelRequests.size >= 200) {
+      const oldest = modelRequests.values().next().value!;
+      modelRequests.delete(oldest);
+      modelImages.delete(oldest);
+    }
     modelRequests.add(key);
     void import('../scenery-thumbnail-renderer')
       .then(({ renderSceneryThumbnail }) => renderSceneryThumbnail(asset.model!, rotation))
