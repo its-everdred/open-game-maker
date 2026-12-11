@@ -439,7 +439,7 @@ describe('jobs routes', () => {
     expect(response.status).toBe(402);
     expect(await response.json()).toMatchObject({
       error: 'allowance_exceeded',
-      remainingMicroUsd: 5_000_000,
+      remainingUnits: 50,
       offers: ['trim', 'split', 'queue', 'ask_admin'],
     });
   });

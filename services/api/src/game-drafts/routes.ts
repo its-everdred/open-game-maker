@@ -20,6 +20,7 @@ import { DraftDispatchUnknown, DraftScopeNotDispatched } from '../new-game/draft
 import { discardGameDraft } from './cleanup.js';
 import { clearPendingDispatch, markPendingDispatch } from './pending-dispatch.js';
 import { weeklyJobs } from '../budget/weekly-jobs.js';
+import { budgetAudience, refusalView } from '../budget/audience.js';
 import { AdmissionRefused } from '../jobs/admission.js';
 import { isEnergyProbe } from '../qa/energy-probe.js';
 import { allowScopeStart } from '../scope/rate-limit.js';
@@ -122,7 +123,7 @@ const routes = new Hono<ApiBindings>()
         })
         .immediate());
     } catch (error) {
-      if (error instanceof AdmissionRefused) return c.json(error.body, 402);
+      if (error instanceof AdmissionRefused) return c.json(refusalView(budgetAudience(c), error.body), 402);
       throw error;
     }
     const repo = `${deps.config.instanceRepo.owner}/${deps.config.instanceRepo.name}`;

@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 
-import type { AgreedScope, AllowanceExceeded } from '@ogm/contracts';
+import type { AgreedScope, MemberAllowanceExceeded } from '@ogm/contracts';
 
 const mocks = vi.hoisted(() => ({
   admit: vi.fn(),
@@ -48,9 +48,9 @@ const scope: AgreedScope = {
   ideas: [],
 };
 
-const refusal: AllowanceExceeded = {
+const refusal: MemberAllowanceExceeded = {
   error: 'allowance_exceeded',
-  remainingMicroUsd: 1_200_000,
+  remainingUnits: 1.2,
   resetsAt: '2026-11-02T07:00:00.000Z',
   offers: ['queue', 'ask_admin'],
 };
@@ -233,7 +233,7 @@ describe('ScopeChat offers', () => {
   it('polls allowance status before enabling an admin retry', async () => {
     mocks.admit.mockResolvedValue({ kind: 'refused', ...refusal });
     mocks.api.mockResolvedValue({
-      remainingMicroUsd: 4_000_000,
+      units: 4,
       remainingPercent: 80,
       unitLabel: 'credits',
       resetsAt: refusal.resetsAt,

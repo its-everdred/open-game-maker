@@ -31,7 +31,7 @@ describe('admitNewGame', () => {
         status: 402,
         body: {
           error: 'energy_limit_reached',
-          remainingMicroUsd: 0,
+          remainingUnits: 0,
           resetsAt: '2026-11-28T08:00:00.000Z',
           offers: ['ask_admin'],
           window: 'day',
@@ -81,7 +81,7 @@ describe('admitNewGame', () => {
       status: 402,
       body: {
         error: 'allowance_exceeded',
-        remainingMicroUsd: 1200000,
+        remainingUnits: 1.2,
         resetsAt: '2026-11-02T07:00:00.000Z',
         offers: ['trim', 'queue'],
       },
