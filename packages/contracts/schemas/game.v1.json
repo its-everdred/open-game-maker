@@ -2,6 +2,40 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
+    "runtime": {
+      "type": "object",
+      "properties": {
+        "family": {
+          "type": "string",
+          "enum": [
+            "wasm",
+            "emscripten",
+            "teavm"
+          ]
+        },
+        "features": {
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "simd",
+              "bulk-memory"
+            ]
+          }
+        },
+        "threads": {
+          "type": "boolean"
+        },
+        "webgl2": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "family"
+      ],
+      "additionalProperties": false
+    },
     "editorPanels": {
       "maxItems": 6,
       "type": "array",

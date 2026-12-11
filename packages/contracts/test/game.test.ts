@@ -23,6 +23,20 @@ const control = {
 };
 
 describe('game contract', () => {
+  it('validates declared WebAssembly requirements in both manifest validators', () => {
+    const valid = { family: 'emscripten', features: ['simd', 'bulk-memory'], threads: false, webgl2: false };
+    expect(gameManifestSchema.safeParse({ ...manifest(), runtime: valid }).success).toBe(true);
+    expect(gameJson({ ...manifest(), runtime: valid })).toBe(true);
+    for (const runtime of [
+      { family: 'emscripten', features: ['unknown-feature'] },
+      { family: 'emscripten', threads: 'yes' },
+      { family: 'emscripten', surprise: true },
+    ]) {
+      expect(gameManifestSchema.safeParse({ ...manifest(), runtime }).success).toBe(false);
+      expect(gameJson({ ...manifest(), runtime })).toBe(false);
+    }
+  });
+
   it('accepts only explicit true for deterministic replay declaration', () => {
     expect(gameManifestSchema.safeParse({ ...manifest(), deterministic: true }).success).toBe(true);
     expect(gameManifestSchema.safeParse({ ...manifest(), deterministic: false }).success).toBe(false);

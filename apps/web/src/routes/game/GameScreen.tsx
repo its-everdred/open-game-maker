@@ -1857,21 +1857,27 @@ export function GameScreen({
       {/* The map maker edits the scene document, not the running build: a game that failed to load waits behind it. */}
       {playFailed && !(isScopeRoute && verified && !me.isError && !account.isError) ? (
         <div className="screen-error" role="alert">
-          <GlassButton
-            tone="go"
-            onClick={() => {
-              if (game.isError) void game.refetch();
-              if (me.isError) void me.refetch();
-              if (account.isError) void account.refetch();
-              if (designLoadFailed) void design.refetch();
-              if (activeSnapshot?.buildId === NO_BUILD_ID) void scenerySource.refetch();
-              if (linkedDesign.isError) void linkedDesign.refetch();
-              if (draftGrant.isError) void draftGrant.refetch();
-              setFrameAttempt((attempt) => attempt + 1);
-            }}
-          >
-            Try again
-          </GlassButton>
+          {frameState.errorCode === 'runtime-unsupported' ? (
+            <p>This game can’t run in this browser. Try a newer browser or another device.</p>
+          ) : frameState.errorCode === 'runtime-out-of-memory' ? (
+            <p>This game needs more memory than this device can provide. Try another device.</p>
+          ) : (
+            <GlassButton
+              tone="go"
+              onClick={() => {
+                if (game.isError) void game.refetch();
+                if (me.isError) void me.refetch();
+                if (account.isError) void account.refetch();
+                if (designLoadFailed) void design.refetch();
+                if (activeSnapshot?.buildId === NO_BUILD_ID) void scenerySource.refetch();
+                if (linkedDesign.isError) void linkedDesign.refetch();
+                if (draftGrant.isError) void draftGrant.refetch();
+                setFrameAttempt((attempt) => attempt + 1);
+              }}
+            >
+              Try again
+            </GlassButton>
+          )}
         </div>
       ) : null}
       {canEdit && pendingBuild ? (

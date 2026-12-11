@@ -125,6 +125,17 @@ export const gameDescriptionSchema = z
   .max(GAME_DESCRIPTION_MAX_LENGTH)
   .regex(/^[^\r\n]+$/u);
 
+/** Browser features a WebAssembly build needs before it starts downloading its engine. */
+export const wasmRuntimeSchema = z.strictObject({
+  family: z.enum(['wasm', 'emscripten', 'teavm']),
+  features: z
+    .array(z.enum(['simd', 'bulk-memory']))
+    .max(2)
+    .optional(),
+  threads: z.boolean().optional(),
+  webgl2: z.boolean().optional(),
+});
+
 /** A4 §6 `core.manifest` fields plus the B7 §3 minimum additions. */
 /** A game-declared editor action runs transiently and never enters its design document. */
 export const editorActionSchema = z.looseObject({
@@ -141,6 +152,8 @@ export const editorPanelSchema = z.looseObject({
 });
 
 export const gameManifestSchema = z.looseObject({
+  /** Omit for games that do not declare WebAssembly requirements. */
+  runtime: wasmRuntimeSchema.optional(),
   /** Optional game-declared developer panels; unsupported panels stay hidden. */
   editorPanels: z.array(editorPanelSchema).max(6).optional(),
   id: z.string().min(1).max(64),

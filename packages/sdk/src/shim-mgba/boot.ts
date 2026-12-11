@@ -8,6 +8,7 @@ import { createPlaybackGate } from './playback-gate.js';
 import { createSramStore } from './sram.js';
 import { installStandaloneHost } from './standalone.js';
 import { createStartGate } from './start-gate.js';
+import { startupHeartbeat } from './startup-heartbeat.js';
 import { fitViewport, GBA_SCREEN } from './viewport.js';
 import { createVolumeGate } from './volume-gate.js';
 
@@ -132,7 +133,9 @@ export async function bootMgba<D>(options: MgbaBootOptions<D>): Promise<void> {
     frame = requestAnimationFrame(tick);
   };
   frame = requestAnimationFrame(tick);
+  let stopHeartbeat = () => {};
   cleanup = () => {
+    stopHeartbeat();
     cancelAnimationFrame(frame);
     input?.dispose();
     stopViewport();
@@ -146,12 +149,16 @@ export async function bootMgba<D>(options: MgbaBootOptions<D>): Promise<void> {
   runtime.hooks.ready = false;
   startGate.booted(options.restoreWaitMs ?? RESTORE_WAIT_MS);
   runtime.send('load.progress', { phase: 'boot', loaded: 0, total: 1, cachedBytes: 0 });
+  stopHeartbeat = startupHeartbeat(() =>
+    runtime.send('load.progress', { phase: 'boot', loaded: 0, total: 1, cachedBytes: 0 }),
+  );
   let started = false;
   let drawn = false;
   let signaled = false;
   const maybeReady = () => {
     if (!started || !drawn || signaled) return;
     signaled = true;
+    stopHeartbeat();
     playback.firstFrame();
     runtime.hooks.ready = true;
     window.dispatchEvent(new Event('gm-frame-ready'));
