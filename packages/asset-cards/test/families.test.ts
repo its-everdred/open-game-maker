@@ -59,7 +59,8 @@ const SMALLSCALEINT_PACKS = [
   'smallscaleint-projectiles-barbarian-pack-hd',
 ].sort();
 
-const family = (overrides: Partial<StyleFamily>): StyleFamily => ({ ...loadFamilies()[0], ...overrides });
+// A family holding exactly the packs a test names: the base family's sets (now Kenney's own packs) are dropped.
+const family = (overrides: Partial<StyleFamily>): StyleFamily => ({ ...loadFamilies()[0], sets: [], ...overrides });
 
 let index: CardIndex;
 beforeAll(async () => {
@@ -158,7 +159,28 @@ describe('style-families.json', () => {
     expect(
       setFor('limezu-modern-farm')?.packs.find((pack) => pack.id === 'limezu-modern-farm')?.compatible_with,
     ).toEqual(['limezu-modern-interiors', 'limezu-modern-exteriors', 'limezu-modern-user-interface']);
-    expect(loadFamilies().flatMap((f) => f.sets)).toHaveLength(15);
+    expect(loadFamilies().flatMap((f) => f.sets)).toHaveLength(20);
+  });
+
+  // Kevin 2026-12-10: Kenney low-poly 3D packs that match Kenney Mini Dungeon are one style set. The colormap atlas
+  // is the measured line between that look and Kenney's earlier, retro and character kits, which stay in sets of their own
+  // so a game built on Mini Dungeon is never steered toward a kit that looks different.
+  it('groups the Kenney colormap kits with Mini Dungeon and keeps the other Kenney 3D lines apart', () => {
+    const colormap = setFor('kenney-mini-dungeon');
+    expect(colormap?.id).toBe('kenney-colormap');
+    expect(colormap?.traits.texture_style).toContain('colormap');
+    expect(colormap?.packs.map((pack) => pack.id)).toEqual(
+      expect.arrayContaining(['kenney-mini-characters', 'kenney-modular-cave-kit', 'kenney-graveyard-kit']),
+    );
+    expect(setFor('kenney-nature-kit-classic')?.id).toBe('kenney-3d-classic');
+    expect(setFor('kenney-retro-fantasy-kit')?.id).toBe('kenney-retro-3d');
+    expect(setFor('kenney-animated-characters-survivors')?.id).toBe('kenney-animated-characters');
+    expect(setFor('kenney-blocky-characters')?.id).toBe('kenney-blocky-characters');
+    const chunky = loadFamilies().find((f) => f.id === 'chunky-low-poly')!;
+    const unset = [...chunky.packs.primary, ...chunky.packs.extras].filter(
+      (id) => id.startsWith('kenney-') && setFor(id) === undefined,
+    );
+    expect(unset).toEqual([]);
   });
 
   it('registers every imported SmallScaleInt pack in one measured isometric set', () => {
