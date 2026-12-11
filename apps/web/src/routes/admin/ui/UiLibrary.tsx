@@ -84,10 +84,13 @@ export function UiLibrary() {
 function EntryView({ entry, backdrop, width }: { entry: Entry; backdrop: Backdrop; width: Width }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
-    void navigator.clipboard?.writeText(entry.importLine).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1200);
-    });
+    navigator.clipboard
+      ?.writeText(entry.importLine)
+      .then(() => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1200);
+      })
+      .catch(() => undefined); /* no clipboard (insecure origin): the line stays selectable */
   };
   return (
     <article id={entry.id} className={`ui-entry is-${entry.status}`}>
