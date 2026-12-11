@@ -27,6 +27,7 @@ ogm_config_dir=$HOME/.config/ogm
 units=(ogm-api ogm-review-watchdog ogm-rooms ogm-games ogm-commit ogm-voice-host ogm-intake ogm-drive-sync ogm-mock-broker ogm-backup.timer ogm-asset-watch.timer ogm-core-bump.timer ogm-qa-new-game.timer ogm-qa-publish-review.timer ogm-qa-game-health.timer ogm-qa-game-health-retry.timer ogm-qa-catalogue-retry.timer ogm-qa-release-health.timer ogm-milestone-unblock.timer ogm-telemetry-listen)
 
 if [[ $mode == stop ]]; then
+  [[ ! -f $unit_dir/ogm-api.socket ]] || units=(ogm-api.socket "${units[@]}")
   "$systemctl" --user disable --now "${units[@]}"
   exit 0
 fi
@@ -77,11 +78,29 @@ unit_sources=("$repo"/ops/systemd/*)
   exit 1
 }
 
+# ogm-api.socket holds the API's ports across restarts (#2377). They come from api.env, read by name only (it holds
+# secrets); until both are set the socket is skipped and the API binds its ports itself.
+api_port() {
+  local value
+  value=$(sed -n "s/^$1=//p" "$ogm_config_dir/env/api.env" 2> /dev/null || true)
+  value=${value##*$'\n'}
+  value=${value//[[:space:]\"\']/}
+  [[ $value =~ ^[1-9][0-9]*$ ]] && ((value <= 65535)) && printf '%s' "$value"
+}
+private_port=$(api_port OGM_API_PORT || true)
+public_port=$(api_port OGM_PUBLIC_API_PORT || true)
+socket_changed=
+
 for source in "${unit_sources[@]}"; do
   name=${source##*/}
   destination=$unit_dir/$name
+  if [[ $name == ogm-api.socket && ( -z $private_port || -z $public_port ) ]]; then
+    printf 'Skipped %s: set OGM_API_PORT and OGM_PUBLIC_API_PORT in api.env, then re-run\n' "$name"
+    continue
+  fi
   temporary=$(mktemp "$unit_dir/.$name.XXXXXX")
-  sed -e "s#@REPO@#$escaped_repo#g" -e "/^\[Service\]\$/a Environment=\"PATH=$escaped_path\"" "$source" > "$temporary"
+  sed -e "s#@REPO@#$escaped_repo#g" -e "s#@OGM_API_PORT@#$private_port#g" -e "s#@OGM_PUBLIC_API_PORT@#$public_port#g" \
+    -e "/^\[Service\]\$/a Environment=\"PATH=$escaped_path\"" "$source" > "$temporary"
   chmod 0644 "$temporary"
 
   if [[ -f $destination ]] && cmp -s "$temporary" "$destination"; then
@@ -89,9 +108,15 @@ for source in "${unit_sources[@]}"; do
   else
     mv -f -- "$temporary" "$destination"
     printf 'Installed %s\n' "$name"
+    [[ $name != ogm-api.socket ]] || socket_changed=1
   fi
 done
 
 "$systemctl" --user daemon-reload
+if [[ -f $unit_dir/ogm-api.socket ]]; then
+  units=(ogm-api.socket "${units[@]}")
+  # A running API holds the ports the new socket must bind: stop both once, so `enable --now` starts them together.
+  [[ -z $socket_changed ]] || "$systemctl" --user stop ogm-api.socket ogm-api
+fi
 "$systemctl" --user enable --now "${units[@]}"
 "$systemctl" --user list-units 'ogm-*' --no-pager

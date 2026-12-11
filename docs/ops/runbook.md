@@ -41,6 +41,12 @@ journalctl --user -u ogm-api -f             # follow one unit
 journalctl --user -u 'ogm-*' --since -1h    # everything recent
 ```
 
+`ogm-api.socket` holds the API's two ports (from `api.env`) while `ogm-api` restarts, so requests wait for the new
+process instead of getting 502s (#2377). Restart `ogm-api` alone; restarting the socket (or `'ogm-*'`) drops it. A
+request to a stopped API starts it again, so stop both to take it down: `systemctl --user stop ogm-api.socket ogm-api`.
+Setup installs the socket once `api.env` has both ports, and re-run it after changing them (the API refuses a socket on
+another port).
+
 Builder daemons run as `ogm-aiur@<slug>`, one per active game, at most four live; several daemons can share one instance
 repository and each checks only its own `games/<slug>/` out of it. The API's fleet manager (`@ogm/builder`) renders
 `~/.local/share/ogm/daemons/<slug>/` and `~/.config/ogm/env/ogm-aiur@<slug>.env`, starts the

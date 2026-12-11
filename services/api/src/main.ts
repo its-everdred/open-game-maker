@@ -9,7 +9,7 @@ import type { Server } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { serve } from '@hono/node-server';
+import { createAdaptorServer } from '@hono/node-server';
 
 import { FsBlobStore } from '@ogm/blob-store';
 import { AiurHttpError, createAiurClient } from '@ogm/aiur-client';
@@ -20,6 +20,7 @@ import { skillPack } from '@ogm/game-repo-template';
 
 import { createApp } from './app/app.js';
 import { shutdown } from './app/shutdown.js';
+import { inheritedSockets, listen } from './app/listen.js';
 import { API_HOST, loadApiEnv } from './app/env.js';
 import { createAppEvents } from './app/events.js';
 import { createRegistry } from './app/registry.js';
@@ -436,14 +437,15 @@ await fleet
   .catch((error: unknown) =>
     log({ event: 'daemon_hooks_refresh_failed', reason: error instanceof Error ? error.name : 'unknown_error' }),
   );
-const server = serve({ fetch: app.fetch, hostname: API_HOST, port: env.OGM_API_PORT });
-const publicServer = serve({
+const [privateFd, publicFd] = inheritedSockets();
+const server = createAdaptorServer({ fetch: app.fetch, hostname: API_HOST });
+const publicServer = createAdaptorServer({
   fetch: publicFetch(app.fetch, deps.config.internalToken),
   hostname: API_HOST,
-  port: env.OGM_PUBLIC_API_PORT,
 });
-server.once('listening', () => log({ event: 'listening', host: API_HOST, port: env.OGM_API_PORT }));
-publicServer.once('listening', () => log({ event: 'public_listening', host: API_HOST }));
+const inherited = privateFd !== undefined;
+server.once('listening', () => log({ event: 'listening', host: API_HOST, port: env.OGM_API_PORT, inherited }));
+publicServer.once('listening', () => log({ event: 'public_listening', host: API_HOST, inherited }));
 process.once('SIGTERM', () => {
   void shutdown({
     stop: () => {
@@ -479,3 +481,7 @@ process.once('SIGTERM', () => {
     exit: (code) => process.exit(code),
   });
 });
+await Promise.all([
+  listen(server as Server, { host: API_HOST, port: env.OGM_API_PORT, fd: privateFd }),
+  listen(publicServer as Server, { host: API_HOST, port: env.OGM_PUBLIC_API_PORT, fd: publicFd }),
+]);

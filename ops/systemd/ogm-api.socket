@@ -1,0 +1,12 @@
+# Holds the API's loopback ports while ogm-api restarts, so requests queue instead of getting 502s (#2377).
+# Installed by ops/bin/ogm-host-setup.sh, which fills the ports from api.env; re-run it after changing them.
+# The API takes the descriptors in this order: private (OGM_API_PORT), then public (OGM_PUBLIC_API_PORT).
+[Unit]
+Description=OGM API sockets
+
+[Socket]
+ListenStream=127.0.0.1:@OGM_API_PORT@
+ListenStream=127.0.0.1:@OGM_PUBLIC_API_PORT@
+
+[Install]
+WantedBy=sockets.target

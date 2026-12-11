@@ -1,8 +1,9 @@
 # OGM API. Installed by ops/bin/ogm-host-setup.sh (replaces @REPO@). Logs: journalctl --user -u ogm-api -f
+# Its ports live in ogm-api.socket while it restarts (#2377): restart ogm-api alone, not the socket.
 [Unit]
 Description=OGM API
-After=network-online.target
-Wants=network-online.target
+After=network-online.target ogm-api.socket
+Wants=network-online.target ogm-api.socket
 
 [Service]
 Type=simple

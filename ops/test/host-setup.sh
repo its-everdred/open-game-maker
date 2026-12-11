@@ -229,4 +229,37 @@ expected_stop='--user disable --now ogm-api ogm-review-watchdog ogm-rooms ogm-ga
 actual_stop=$(cat "$stop_log")
 assert_eq "$expected_stop" "$actual_stop" "stop mode should disable every enabled unit"
 
+# Zero-gap restarts (#2377): once api.env names both ports, ogm-api.socket holds them while ogm-api restarts.
+assert_grep 'Skipped ogm-api.socket: set OGM_API_PORT and OGM_PUBLIC_API_PORT in api.env' "$scratch/first.out"
+[[ ! -e $unit_dir/ogm-api.socket ]] || fail 'the API socket needs both ports'
+assert_grep 'Wants=network-online.target ogm-api.socket' "$unit_dir/ogm-api.service"
+assert_grep 'After=network-online.target ogm-api.socket' "$unit_dir/ogm-api.service"
+printf 'OGM_SESSION_SECRET=do-not-print\nOGM_API_PORT=3101\nOGM_PUBLIC_API_PORT="3100"\n' > "$home/.config/ogm/env/api.env"
+: > "$systemctl_log"
+run_setup > "$scratch/socket.out"
+assert_not_grep 'do-not-print' "$scratch/socket.out"
+socket=$unit_dir/ogm-api.socket
+# Order matters: the API takes the first descriptor as the private port and checks both ports.
+assert_eq $'ListenStream=127.0.0.1:3101\nListenStream=127.0.0.1:3100' "$(grep '^ListenStream=' "$socket")" \
+  'the socket should listen on the private port, then the public one'
+assert_not_grep '@' "$socket"
+assert_not_grep 'do-not-print' "$socket"
+units_with_socket='ogm-api.socket ogm-api ogm-review-watchdog ogm-rooms'
+expected_socket_log=$'--user daemon-reload\n--user stop ogm-api.socket ogm-api\n--user enable --now '"$units_with_socket"
+[[ $(head -n 3 "$systemctl_log") == "$expected_socket_log"* ]] ||
+  fail "a new socket should stop the API that holds its ports, then start both: $(cat "$systemctl_log")"
+: > "$systemctl_log"
+run_setup > /dev/null
+assert_not_grep 'stop ogm-api' "$systemctl_log"
+assert_grep "enable --now $units_with_socket" "$systemctl_log"
+sed -i 's/^OGM_PUBLIC_API_PORT=.*/OGM_PUBLIC_API_PORT=3102/' "$home/.config/ogm/env/api.env"
+: > "$systemctl_log"
+run_setup > /dev/null
+assert_grep 'ListenStream=127.0.0.1:3102' "$socket"
+assert_grep 'stop ogm-api.socket ogm-api' "$systemctl_log"
+: > "$stop_log"
+HOME=$home XDG_CONFIG_HOME=$config_home OGM_SYSTEMCTL=$fake_bin/systemctl OGM_SYSTEMCTL_LOG=$stop_log PATH=$fake_bin:$PATH \
+  "$repo/ops/bin/ogm-host-setup.sh" --stop
+assert_grep "disable --now $units_with_socket" "$stop_log"
+
 printf 'host setup tests passed\n'
