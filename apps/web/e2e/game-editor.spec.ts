@@ -129,6 +129,22 @@ test('replays one conflict and becomes read-only on lease loss', async ({ page }
   await expect.poll(() => gameState(page).then((state) => state?.readOnly)).toBe(true);
 });
 
+test('keeps the tray on screen to place a second piece', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'the phone tray is the one that left the screen (#2345)');
+  await installAuthRoutes(page, { signedIn: true });
+  const api = await installGameApi(page);
+  await openReadyEditor(page, api);
+  const canvas = page.getByLabel('Editor canvas');
+  await canvas.click({ force: true, position: { x: 180, y: 120 } });
+  await expect.poll(() => api.transactions.length).toBe(1);
+  const tray = (await page.locator('.editor-palette').boundingBox())!;
+  expect(tray.y).toBeGreaterThanOrEqual(0);
+  expect(tray.y + tray.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  await page.getByRole('button', { name: 'Skeleton' }).click();
+  await canvas.click({ force: true, position: { x: 220, y: 160 } });
+  await expect.poll(() => api.transactions.length).toBe(2);
+});
+
 test.describe('carrying a palette piece onto the game with a finger', () => {
   /* A phone has only the finger: the creator presses a piece in the tray, drags it up and lets go over the game
      (ticket 1363). Real touches stay with the piece they started on, which jsdom cannot show. */
@@ -178,7 +194,6 @@ async function openReadyEditor(page: Page, api: GameApiFixture): Promise<void> {
   await page.getByLabel('Game editor').click();
   await page.getByRole('button', { name: 'Skeleton' }).click();
   await Promise.all([api.transactionStreamReady, page.getByLabel('Editor canvas').waitFor()]);
-  await page.getByLabel('Game editor').click();
 }
 
 async function selectSkeleton(page: Page): Promise<void> {

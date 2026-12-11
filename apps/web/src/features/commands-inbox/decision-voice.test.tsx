@@ -112,7 +112,11 @@ describe('voice inside a decision', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Talk about this decision' }));
 
     await screen.findByRole('button', { name: 'End voice' });
-    expect(created).toEqual([{ url: 'wss://voice.example.test', token: 'vct1.token', target }]);
+    expect(created).toEqual([
+      { url: 'wss://voice.example.test', token: 'vct1.token', target, reconnectToken: expect.any(Function) },
+    ]);
+    // A dropped call reconnects with a fresh token for the same decision (#2285).
+    await expect(created[0]!.reconnectToken!()).resolves.toBe('vct1.token');
     expect(onLive).toHaveBeenLastCalledWith(true);
 
     fireEvent.click(screen.getByRole('button', { name: 'End voice' }));

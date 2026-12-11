@@ -12,3 +12,11 @@ Potential candidates for later listening:
 - **Editor sounds:** Mobile Game Audio UI describes clicks, deletions, scrolling and other interface cues. Battle Inventory includes named fabric and bag drops. The UI filenames alone do not identify all desired actions.
 
 These are leads from publisher descriptions and archive names, not listening assessments. The remaining intake includes completing extraction, generating cards, rebuilding the shared catalog and index, and verifying search. Check the host extraction and card checkpoints before restarting jobs. The workspace cannot start new heavy-slice jobs while its systemd user bus is unavailable.
+
+## Intake complete (2026-12-10)
+
+All 49 archives are installed. Forty-eight are `humble-audio-<archive>` collections; Complete Fantasy Action RPG is `humble-jacob-lives-fantasy-action-rpg` (143 tracks: its archive lists 286 WAV entries, but 143 of them are `__MACOSX` resource forks). Ultimate Game Music Loops, the 32-bit header overflow archive, is in with 672 cards.
+
+The first host rebuild skipped 12 cards. Ten `ogm-tools` cards had been checked against an older contracts build and validate against the current one. The other two were silent Silk Road Steppes stems whose silence was written to fields the card schema rejects. `scripts/assets/repair_humble_silent_cards.py` moves that observation into `audio.search_notes`. After the repair, the catalog and card index were rebuilt in `ogm-heavy.slice`: 278,960 cards with 0 errors (12 before). The index holds every card of all 49 collections (132,677 cards, matching the card files on disk one for one). Word searches on the catalogue index find the newly installed collections, for example "wasteland" (39), "silk" (407) and "stinger" (801).
+
+`python3 -I scripts/py/audio/music_search_metrics.py --fit dungeon` now indexes Kevin's liked Nocturnal Vibes Theme 08 (dark, ambient; rank 187 of 689 dungeon matches). Mood, genre and game-fit tags are still missing for most Humble music (Ultimate Game Music Loops 672, Dark Fantasy Boss Battles 346, Ultimate Everything 324 and others), so mood searches rank those tracks low. Tagging them is card and tag gap work, not intake. Music and editor sound candidates above are still leads that nobody has listened to.

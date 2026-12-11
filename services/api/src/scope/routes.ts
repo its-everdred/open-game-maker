@@ -18,6 +18,7 @@ import { createRateLimiter } from '../auth/rate-limit.js';
 import { MediaError, putCreatorImage } from '../build-chat/media.js';
 import { getChatRuntime } from '../build-chat/routes.js';
 import { insertChatRow } from '../build-chat/store.js';
+import { budgetAudience, refusalView } from '../budget/audience.js';
 import { AdmissionRefused, admit } from '../jobs/admission.js';
 import { findJobRow } from '../jobs/repo.js';
 import { markJobTerminal } from '../jobs/terminal.js';
@@ -145,7 +146,7 @@ const routes = new Hono<ApiBindings>()
       if (error instanceof AdmissionRefused) return { refusal: error.body } as const;
       throw error;
     });
-    if ('refusal' in result) return c.json(result.refusal, 402);
+    if ('refusal' in result) return c.json(refusalView(budgetAudience(c), result.refusal), 402);
     return c.json({ sessionId: result.session.id, jobId: result.session.job_id }, result.created ? 201 : 200);
   })
   .get('/:gameId/scope/sessions/:id', (c) => {

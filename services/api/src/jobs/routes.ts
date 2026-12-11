@@ -14,6 +14,7 @@ import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
+import { acceptedView, budgetAudience, jobView, refusalView } from '../budget/audience.js';
 import { AdmissionRefused, admit } from './admission.js';
 import { isEnergyProbe } from '../qa/energy-probe.js';
 import { createControlsRoutes, storedDaemonFor } from './controls.js';
@@ -79,9 +80,9 @@ const routes = new Hono<ApiBindings>()
         actorFromPrincipal(principal),
       );
       if (bindReportCaptures) scheduleReportCaptures(deps, bindReportCaptures.reportId);
-      return c.json(accepted, 202);
+      return c.json(acceptedView(budgetAudience(c), accepted), 202);
     } catch (error) {
-      if (error instanceof AdmissionRefused) return c.json(error.body, 402);
+      if (error instanceof AdmissionRefused) return c.json(refusalView(budgetAudience(c), error.body), 402);
       throw error;
     }
   })
@@ -91,7 +92,8 @@ const routes = new Hono<ApiBindings>()
     const deps = c.get('deps');
     if ('gameId' in query) {
       requireRead(c, query.gameId);
-      return c.json({ jobs: listJobs(deps.db, query.gameId) });
+      const audience = budgetAudience(c);
+      return c.json({ jobs: listJobs(deps.db, query.gameId).map((job) => jobView(audience, job)) });
     }
 
     const admin = isReviewAdmin(deps, principal);
@@ -111,7 +113,10 @@ const routes = new Hono<ApiBindings>()
             isCurrentGameEditor(deps, game, principal)),
       )
       .map((game) => game.id);
-    const jobs = listJobs(deps.db, visibleGameIds).filter((job) => !isTerminal(job.state));
+    const audience = budgetAudience(c);
+    const jobs = listJobs(deps.db, visibleGameIds)
+      .filter((job) => !isTerminal(job.state))
+      .map((job) => jobView(audience, job));
     return c.json({ jobs });
   })
   .get('/jobs/:id', (c) => {
@@ -119,7 +124,7 @@ const routes = new Hono<ApiBindings>()
     const deps = c.get('deps');
     const row = findJobRow(deps.db, c.req.param('id'));
     requireRead(c, row.gameId);
-    return c.json(findJob(deps.db, row.id));
+    return c.json(jobView(budgetAudience(c), findJob(deps.db, row.id)));
   })
   .patch('/jobs/:id', async (c) => {
     requirePrincipal(c, ['user']);
@@ -135,7 +140,7 @@ const routes = new Hono<ApiBindings>()
       .where(and(eq(schema.jobs.id, row.id), eq(schema.jobs.state, 'queued')))
       .run();
     if (updated.changes !== 1) throw new HttpError(409, 'job_not_queued');
-    return c.json(findJob(deps.db, row.id));
+    return c.json(jobView(budgetAudience(c), findJob(deps.db, row.id)));
   })
   .post('/jobs/:id/raise-cap', async (c) => {
     const principal = requirePrincipal(c, ['user']);

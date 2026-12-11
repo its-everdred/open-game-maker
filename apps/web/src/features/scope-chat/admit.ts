@@ -1,4 +1,10 @@
-import type { AgreedScope, AllowanceExceeded, CreateJobAccepted, CreateJobRequest, JobPlan } from '@ogm/contracts';
+import type {
+  AgreedScope,
+  MemberAllowanceExceeded,
+  CreateJobAccepted,
+  CreateJobRequest,
+  JobPlan,
+} from '@ogm/contracts';
 
 import { api, ApiError, type ApiInit } from '../../lib/api/client';
 
@@ -10,11 +16,11 @@ export type AdmissionInput = {
   start: 'now' | 'at_reset';
 };
 
-export type SupportedOffer = Extract<AllowanceExceeded['offers'][number], 'queue' | 'ask_admin'>;
+export type SupportedOffer = Extract<MemberAllowanceExceeded['offers'][number], 'queue' | 'ask_admin'>;
 
 export type AdmissionResult =
   | { kind: 'accepted'; jobId: string; reused?: boolean; samePlan?: boolean }
-  | ({ kind: 'refused' } & Omit<AllowanceExceeded, 'offers'> & { offers: SupportedOffer[] });
+  | ({ kind: 'refused' } & Omit<MemberAllowanceExceeded, 'offers'> & { offers: SupportedOffer[] });
 
 type AdmissionDeps = {
   request<T>(path: string, init: ApiInit): Promise<T>;
@@ -73,11 +79,11 @@ export async function admitJob(
 export function admissionRefusal(error: unknown): Extract<AdmissionResult, { kind: 'refused' }> | null {
   const response = error as Partial<ApiError> | null;
   if (response?.status !== 402 || !response.body || typeof response.body !== 'object') return null;
-  const body = response.body as AllowanceExceeded;
+  const body = response.body as MemberAllowanceExceeded;
   const offers = body.offers.filter(isSupportedOffer);
   return { kind: 'refused', ...body, offers: offers.length > 0 ? offers : ['ask_admin'] };
 }
 
-function isSupportedOffer(offer: AllowanceExceeded['offers'][number]): offer is SupportedOffer {
+function isSupportedOffer(offer: MemberAllowanceExceeded['offers'][number]): offer is SupportedOffer {
   return offer === 'queue' || offer === 'ask_admin';
 }

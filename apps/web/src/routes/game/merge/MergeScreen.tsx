@@ -22,7 +22,9 @@ import {
   canLand,
   canPreview,
   initialResolutions,
+  isOffer,
   reduceResolutions,
+  withOffer,
   type ConflictResolution,
 } from './resolution';
 import { FramePreview } from './SideBySide';
@@ -44,9 +46,14 @@ export function MergeScreen() {
     queryFn: () => getDesignSnapshot(gameId, plan!.targetBranchId),
     enabled: plan !== undefined && plan.conflicts.length > 0,
   });
+  const offer = plan !== undefined && isOffer(plan, gameId);
   const theirs = useQuery({
-    queryKey: ['game', gameId, 'merge-snapshot', plan?.sourceBranchId],
-    queryFn: () => getDesignSnapshot(gameId, plan!.sourceBranchId),
+    queryKey: ['game', gameId, 'merge-snapshot', plan?.sourceBranchId, offer ? plan?.id : null],
+    queryFn: async () => {
+      if (!offer) return getDesignSnapshot(gameId, plan!.sourceBranchId);
+      const snapshot = await getDesignSnapshot(gameId, plan!.targetBranchId);
+      return { ...snapshot, doc: withOffer(snapshot.doc, plan!) };
+    },
     enabled: plan !== undefined && plan.conflicts.length > 0,
   });
   const jobs = useQuery({

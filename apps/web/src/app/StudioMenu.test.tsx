@@ -1017,6 +1017,55 @@ describe('StudioMenu', () => {
     expect(screen.getByRole('dialog', { name: 'Tasks' })).toBeVisible();
   });
 
+  // #2275: a review card links straight to the Tasks list, or to one card in it.
+  it('opens the Tasks list from a link', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.decisions = [decision('d1')];
+    renderMenu('/all?menu=reviews');
+
+    expect(screen.getByRole('dialog', { name: 'Tasks' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to menu' }));
+    expect(screen.queryByRole('dialog', { name: 'Tasks' })).not.toBeInTheDocument();
+  });
+
+  it('opens the Tasks list from a link followed while the menu is open', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.decisions = [decision('d1')];
+    let go: ((path: string) => void) | undefined;
+    function Navigator() {
+      const navigate = useNavigate();
+      go = (path) => void navigate(path);
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={['/all']}>
+        <Navigator />
+        <TestStudioMenu />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.queryByRole('dialog', { name: 'Tasks' })).not.toBeInTheDocument();
+    act(() => go?.('/all?menu=reviews'));
+    expect(screen.getByRole('dialog', { name: 'Tasks' })).toBeVisible();
+  });
+
+  it('opens one review card from a link', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.admin = { data: { platformRole: 'admin', capability: 'creator' } };
+    state.adminReviewGames = { games: [{ id: 'foreign', ownerId: 'other', title: 'Other', slug: 'other' }] };
+    state.workerReviews = [
+      {
+        kind: 'round',
+        gameId: 'foreign',
+        round: { id: 'r', ticket: '3', question: 'Linked review', media: [{ kind: 'still', url: '/review.png' }] },
+      },
+    ];
+    renderMenu('/all?menu=reviews&review=r');
+
+    expect(screen.getByRole('dialog', { name: 'Tasks' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Needs Review' })).toBeVisible();
+  });
+
   it('shows Tasks without the Executor bar to a creator who is not the instance owner', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.newestThreadText = 'Moved the boss to the front';

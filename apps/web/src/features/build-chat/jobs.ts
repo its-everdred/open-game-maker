@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
-import type { BudgetStatus, Job } from '@ogm/contracts';
+import type { MemberBudgetStatus, MemberJob } from '@ogm/contracts';
 
 import { queryClient } from '../../app/query';
 import { api, ApiError } from '../../lib/api/client';
@@ -18,8 +18,8 @@ type GameSummary = {
   live?: boolean;
   coverUrl?: string | null;
 };
-type JobsData = { jobs: Job[]; games: GameSummary[] };
-const EMPTY_JOBS: Job[] = [];
+type JobsData = { jobs: MemberJob[]; games: GameSummary[] };
+const EMPTY_JOBS: MemberJob[] = [];
 const EMPTY_GAMES: GameSummary[] = [];
 
 export const myJobsQueryKey = ['build-chat', 'jobs'] as const;
@@ -61,7 +61,7 @@ export function useBudgetUnitLabel(): string {
     queryKey: ['build-chat', 'budget-unit'],
     queryFn: async () => {
       try {
-        return (await api<BudgetStatus>('/budget/status')).unitLabel;
+        return (await api<MemberBudgetStatus>('/budget/status')).unitLabel;
       } catch (error) {
         if (error instanceof ApiError && error.status === 404) return 'coins';
         throw error;
@@ -121,6 +121,6 @@ export async function fetchMyJobs(creatorId: string, sessionId?: string): Promis
   };
 }
 
-export function isTerminal(state: Job['state']): boolean {
+export function isTerminal(state: MemberJob['state']): boolean {
   return state === 'done' || state === 'failed' || state === 'cancelled';
 }

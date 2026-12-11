@@ -83,7 +83,7 @@ async function openEditChat(page: Page, reminders: unknown[]): Promise<void> {
             error: 'energy_limit_reached',
             reason: 'weekly_user',
             window: 'week',
-            remainingMicroUsd: 0,
+            remainingUnits: 0,
             resetsAt: RESETS_AT,
             offers: ['ask_admin'],
           },

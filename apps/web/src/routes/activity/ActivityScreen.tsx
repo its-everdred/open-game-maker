@@ -2,15 +2,16 @@ import { useState } from 'react';
 import { useQueries, useQueryClient, type Query } from '@tanstack/react-query';
 import { api } from '../../lib/api/client';
 import { blobUrl } from '../../lib/blob-url';
-import type { Job } from '@ogm/contracts';
+import type { MemberJob } from '@ogm/contracts';
 import type { TicketDetailView } from '../../features/worker-builds/TicketDetail';
 import type { Round } from '../review/RoundReviews';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { Icon } from '../../components/Icon';
 import { GlassButton, GlassOrb, GlassSegmented, GlassStatus } from '../../components/glass';
 import { isTerminal } from '../../features/build-chat/jobs';
 import { openConversation } from '../../features/build-chat/conversation';
 import { TicketConversation, type ConversationTarget } from '../../features/worker-builds/TicketConversation';
+import { parseTicketLink, ticketLinkTarget } from '../../features/worker-builds/ticket-link';
 import { usePastTickets } from '../../features/worker-builds/usePastTickets';
 import { useWorkers } from '../../features/worker-builds/useWorkers';
 import { RoundMedia } from '../review/RoundMedia';
@@ -21,7 +22,8 @@ import './activity.css';
 export function ActivityScreen() {
   const { session, creatorId, admin, allGames, jobs, games } = useActivityGames();
   const queryClient = useQueryClient();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const requestedGame = params.get('game');
   const [scope, setScope] = useState(requestedGame ?? 'all');
   const scopeReady = !jobs.isLoading && !(admin && allGames.isLoading);
@@ -46,10 +48,7 @@ export function ActivityScreen() {
     })),
   });
   const { adminJobs, list: activityJobs } = useActivityJobs(scopedGames, { session, creatorId, allGames, jobs });
-  const [conversation, setConversation] = useState<{
-    owner: string;
-    target: Extract<ConversationTarget, { gameId: string }>;
-  }>();
+  const [picked, setConversation] = useState<{ owner: string; target: ConversationTarget }>();
   const scopedJobs = creatorId ? activityJobs.filter((job) => scopedGames.some((game) => game.id === job.gameId)) : [];
   const jobRows = scopedJobs.filter((job) => !isTerminal(job.state));
   const closedJobs = scopedJobs.filter((job) => isTerminal(job.state));
@@ -73,6 +72,30 @@ export function ActivityScreen() {
       retry: false,
     })),
   });
+  // A link names a ticket (#2275); its title comes from the lists once they load.
+  const link = parseTicketLink(params.get('ticket'), location.hash);
+  const linkedTitle =
+    link &&
+    [...workers.activity.map(({ gameId, worker }) => ({ gameId, ...worker })), ...past.tickets].find(
+      (item) => item.gameId === link.source && item.ticket === link.ticket,
+    )?.title;
+  const conversation =
+    picked ??
+    (link && creatorId
+      ? { owner: creatorId, target: ticketLinkTarget(link, linkedTitle ?? `#${link.ticket}`) }
+      : undefined);
+  const closeConversation = () => {
+    setConversation(undefined);
+    if (link)
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.delete('ticket');
+          return next;
+        },
+        { replace: true },
+      );
+  };
   const live = [
     ...workers.activity.map(({ gameId, worker }) => ({
       gameId,
@@ -245,12 +268,15 @@ export function ActivityScreen() {
           )}
           {conversation &&
             conversation.owner === creatorId &&
-            scopedGames.some((game) => game.id === conversation.target.gameId) && (
+            ('source' in conversation.target ||
+              scopedGames.some(
+                (game) => 'gameId' in conversation.target && game.id === conversation.target.gameId,
+              )) && (
               <TicketConversation
-                key={`${conversation.target.gameId}:${conversation.target.ticket}`}
+                key={`${'source' in conversation.target ? `core:${conversation.target.daemon ?? 'core'}` : conversation.target.gameId}:${conversation.target.ticket}`}
                 ticket={conversation.target}
                 creatorId={creatorId}
-                onClose={() => setConversation(undefined)}
+                onClose={closeConversation}
               />
             )}
         </div>
@@ -274,7 +300,7 @@ const workerStatus = (state: string | undefined) =>
             ? 'Queued'
             : 'Working';
 
-const jobStatus = (job: Job) =>
+const jobStatus = (job: MemberJob) =>
   job.stage === 'paused' || job.stage === 'out_of_budget'
     ? 'Paused'
     : job.stage === 'parked'

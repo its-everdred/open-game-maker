@@ -16,7 +16,6 @@ describe('GET /api/v1/budget/status', () => {
     const response = await status(app, ids.creator);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      remainingMicroUsd: 2_000_000,
       dailyLimitActive: false,
       weeklyJobs: { newGames: 2, edits: 19, resetsAt: '2026-11-02T08:00:00.000Z' },
       remainingPercent: 40,
@@ -58,7 +57,7 @@ describe('POST /api/v1/budget/estimate', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       sizeClass: 'large',
-      rangeMicroUsd: [4_000_000, 9_000_000],
+      rangeUnits: [40, 90],
       confidence: 'low',
       fits: true,
     });

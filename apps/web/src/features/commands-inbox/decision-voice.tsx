@@ -4,7 +4,7 @@ import type { VoiceTarget } from '@ogm/contracts';
 import { VoiceClient, type VoiceClientOptions } from '@ogm/voice-client';
 
 import { Icon } from '../../components/Icon';
-import { probeVoice, type VoiceAvailability } from '../build-chat/voice';
+import { probeVoice, voiceReconnectToken, type VoiceAvailability } from '../build-chat/voice';
 import { beginLiveVoice } from '../voice-preferences/live';
 import { loadVoicePreferences } from '../voice-preferences/settings';
 
@@ -104,7 +104,12 @@ export function useDecisionVoice({
         setNotice('Voice is not available right now.');
         return;
       }
-      const created = createVoiceClient({ url: voice.url, token: voice.token, target });
+      const created = createVoiceClient({
+        url: voice.url,
+        token: voice.token,
+        target,
+        reconnectToken: () => voiceReconnectToken(target, probe),
+      });
       clientRef.current = created;
       releaseLiveRef.current = beginLiveVoice();
       const speech = speakingClock((speaking) => callbacks.current.onSpeaking(speaking));

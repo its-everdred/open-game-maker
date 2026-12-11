@@ -20,6 +20,16 @@ export async function probeVoice(target: VoiceTarget): Promise<VoiceAvailability
   }
 }
 
+/** A fresh token for a dropped call's one reconnect (#2285): the first token may have expired mid-call. */
+export async function voiceReconnectToken(
+  target: VoiceTarget,
+  probe: (target: VoiceTarget) => Promise<VoiceAvailability> = probeVoice,
+): Promise<string> {
+  const voice = await probe(target);
+  if (!voice.available) throw new Error(voice.code ?? 'voice_unavailable');
+  return voice.token;
+}
+
 /** Keeps why the token probe failed, so a later voice start can name it. */
 export function voiceProbeFailure(error: unknown): VoiceAvailability {
   return { available: false, code: error instanceof ApiError ? `api_${error.status}` : 'probe_failed' };

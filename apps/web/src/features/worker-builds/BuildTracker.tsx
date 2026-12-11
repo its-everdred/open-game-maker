@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Job } from '@ogm/contracts';
+import type { MemberJob } from '@ogm/contracts';
 import { commandSource, type ReviewCommand } from './review-command';
 import { Dialog } from '../../components/Dialog';
 import { openConversation } from '../build-chat/conversation';
@@ -43,7 +43,7 @@ type PanelProps = {
   historyError?: boolean;
   historyLoading?: boolean;
   creatorId?: string;
-  jobs?: readonly Job[];
+  jobs?: readonly MemberJob[];
   finished?: readonly FinishedWorker[];
 };
 export function BuildPanel({
@@ -252,7 +252,7 @@ function WorkerRow({ worker, expanded, onToggle }: { worker: WorkerBuild; expand
 
 // A ticket's conversation from its detail: its job's build chat when a job filed it, else the ticket's own
 // creator-visible discussion, running or closed.
-function conversationOf(target: DetailTarget, jobs: readonly Job[]): string | ConversationTarget {
+function conversationOf(target: DetailTarget, jobs: readonly MemberJob[]): string | ConversationTarget {
   const past = 'outcome' in target ? target : undefined;
   const job =
     (past?.jobId ? jobs.find((item) => item.id === past.jobId) : undefined) ??

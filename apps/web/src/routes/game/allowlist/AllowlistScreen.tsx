@@ -242,6 +242,16 @@ export function AllowlistScreen() {
         </button>
         <h1>{adding ? `Add to ${title}` : title}</h1>
         {!adding && (
+          <button
+            type="button"
+            className="gb round"
+            aria-label="Asset scope"
+            onClick={() => navigate(`${gamePath}/assets/scope`)}
+          >
+            <CatalogueIcon size={20} name="layers" />
+          </button>
+        )}
+        {!adding && (
           <button type="button" className="gb round" aria-label="Menu" onClick={() => setOpen(true)}>
             <CatalogueIcon size={20} name="menu" />
           </button>

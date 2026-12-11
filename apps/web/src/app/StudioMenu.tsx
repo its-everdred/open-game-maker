@@ -9,12 +9,12 @@ import {
   type ReactElement,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, matchPath, useLocation } from 'react-router';
+import { Link, matchPath, useLocation, useNavigate } from 'react-router';
 
 import {
   JOB_STAGE_WORDS,
   type CreatorCommand,
-  type Job,
+  type MemberJob,
   type QuestionSession as QueuedSession,
 } from '@ogm/contracts/browser';
 
@@ -144,6 +144,9 @@ export function StudioMenu() {
   // The deck belongs to the creator who opened it: another account signed in on this device never sees it.
   const [deck, setDeck] = useState<{ creatorId: string; command: CreatorCommand; gameScope?: string }>();
   const [questions, setQuestions] = useState<{ creatorId: string; session: QueuedSession }>();
+  // `/all?menu=reviews[&review=<card>]` (#2275) opens the Tasks list, and that card, for the creator signed in.
+  const [tasksLink, setTasksLink] = useState<{ creatorId: string; card?: string }>();
+  const navigate = useNavigate();
   const isShowcase = Boolean(matchPath('/g/showcase/:id', location.pathname));
   const game = isShowcase ? null : matchPath('/g/:gameId/*', location.pathname);
   const isGameView = Boolean(game || isShowcase);
@@ -354,6 +357,27 @@ export function StudioMenu() {
     }
     if (open) wasOpen.current = true;
   }, [hasStudioHeader, open, sheet, pausePanelVisible]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (!libraryMenu || params.get('menu') !== 'reviews' || !canCreate || !creatorId) return;
+    const card = params.get('review');
+    setTasksLink({ creatorId, ...(card ? { card } : {}) });
+    setOpen(true);
+    params.delete('menu');
+    params.delete('review');
+    const search = params.toString();
+    void navigate({ search: search ? `?${search}` : '', hash: location.hash }, { replace: true });
+  }, [canCreate, creatorId, libraryMenu, location.hash, location.search, navigate]);
+
+  const linkMenuOpen = useRef(false);
+  useEffect(() => {
+    if (open) linkMenuOpen.current = true;
+    else if (linkMenuOpen.current) {
+      linkMenuOpen.current = false;
+      setTasksLink(undefined);
+    }
+  }, [open]);
 
   useEffect(() => {
     if (deck && deck.creatorId !== creatorId) setDeck(undefined);
@@ -675,6 +699,12 @@ export function StudioMenu() {
     <NeedsYou
       key={reviewPrincipal ? `${reviewViewKey}:${gameId ?? 'all'}` : 'no-review'}
       creatorId={reviewPrincipal}
+      initialOpen={Boolean(tasksLink && tasksLink.creatorId === reviewPrincipal)}
+      initialCard={tasksLink && tasksLink.creatorId === reviewPrincipal ? tasksLink.card : undefined}
+      onOpenChange={(next) => {
+        if (!next) setTasksLink(undefined);
+      }}
+      onCardLinked={() => setTasksLink((link) => link && { creatorId: link.creatorId })}
       gameTitles={gameTitles}
       gameCovers={new Map((gamesForCovers.data ?? []).map((item) => [item.id, item.coverUrl]))}
       workers={workers}
@@ -1126,7 +1156,7 @@ function MenuAction({ action, close }: { action: GameMenuAction; close(): void }
   );
 }
 
-function recentBuilds(jobs: readonly Job[], now = Date.now()): Job[] {
+function recentBuilds(jobs: readonly MemberJob[], now = Date.now()): MemberJob[] {
   return jobs.filter((job) => {
     if (!isTerminal(job.state)) return true;
     const finishedAt = Date.parse(job.terminalAt ?? job.updatedAt);
@@ -1134,10 +1164,10 @@ function recentBuilds(jobs: readonly Job[], now = Date.now()): Job[] {
   });
 }
 
-type BuildGroup = { gameId: string; title: string; jobs: Job[]; playable?: Job; live?: boolean };
+type BuildGroup = { gameId: string; title: string; jobs: MemberJob[]; playable?: MemberJob; live?: boolean };
 type MenuJobState = 'not-started' | 'active' | 'paused' | 'parked' | 'finished';
 
-function groupBuilds(jobs: readonly Job[], names: ReadonlyMap<string, string | undefined>): BuildGroup[] {
+function groupBuilds(jobs: readonly MemberJob[], names: ReadonlyMap<string, string | undefined>): BuildGroup[] {
   const groups = new Map<string, BuildGroup>();
   for (const job of jobs) {
     const group = groups.get(job.gameId) ?? {
@@ -1167,11 +1197,11 @@ function statusGroups(
   ];
 }
 
-function buildPath(job: Job): string {
+function buildPath(job: MemberJob): string {
   return `/g/${encodeURIComponent(job.gameId)}?v=${encodeURIComponent(job.branchId)}`;
 }
 
-function menuJobState(job: Job): MenuJobState {
+function menuJobState(job: MemberJob): MenuJobState {
   if (isTerminal(job.state)) return 'finished';
   if (job.stage === 'parked') return 'parked';
   if (job.stage === 'paused' || job.stage === 'out_of_budget') return 'paused';
@@ -1189,7 +1219,7 @@ function menuJobState(job: Job): MenuJobState {
 }
 
 // A build aiur can pause: its ticket is filed and its agent is not held by the budget. Resume undoes only a pause made here.
-function pauseAction(job: Job): 'pause' | 'resume' | null {
+function pauseAction(job: MemberJob): 'pause' | 'resume' | null {
   if (!job.aiurRepo || typeof job.aiurIssueNumber !== 'number') return null;
   if (!['filed', 'running'].includes(job.state)) return null;
   if (job.pausedReason === 'admin') return 'resume';
@@ -1197,7 +1227,7 @@ function pauseAction(job: Job): 'pause' | 'resume' | null {
   return 'pause';
 }
 
-function PauseControl({ job }: { job: Job }): ReactElement | null {
+function PauseControl({ job }: { job: MemberJob }): ReactElement | null {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const action = pauseAction(job);
@@ -1228,7 +1258,7 @@ function PauseControl({ job }: { job: Job }): ReactElement | null {
   );
 }
 
-function isBuilding(job: Job): boolean {
+function isBuilding(job: MemberJob): boolean {
   if (isTerminal(job.state)) return false;
   if (job.stage) return job.stage === 'building' || job.stage === 'final_tests' || job.stage === 'fixing';
   return job.state === 'running';
@@ -1244,7 +1274,7 @@ function menuJobStateLabel(state: MenuJobState): string {
   }[state];
 }
 
-function nextRecentBuildExpiry(jobs: readonly Job[], now = Date.now()): number | undefined {
+function nextRecentBuildExpiry(jobs: readonly MemberJob[], now = Date.now()): number | undefined {
   const expiries = jobs.flatMap((job) => {
     if (!isTerminal(job.state)) return [];
     const finishedAt = Date.parse(job.terminalAt ?? job.updatedAt);
@@ -1256,8 +1286,8 @@ function nextRecentBuildExpiry(jobs: readonly Job[], now = Date.now()): number |
 
 function buildAnnouncements(
   creatorId: string,
-  jobs: readonly Job[],
-  active: readonly Job[],
+  jobs: readonly MemberJob[],
+  active: readonly MemberJob[],
   names: ReadonlyMap<string, string | undefined>,
 ): string[] {
   const known = activeBuildsByCreator.get(creatorId) ?? new Set<string>();
@@ -1278,16 +1308,16 @@ function buildAnnouncements(
   return messages;
 }
 
-function buildName(job: Job, names: ReadonlyMap<string, string | undefined>): string {
+function buildName(job: MemberJob, names: ReadonlyMap<string, string | undefined>): string {
   return names.get(job.gameId) ?? job.plan.title;
 }
 
-function buildStage(job: Job): string {
+function buildStage(job: MemberJob): string {
   if (job.stageText) return job.stageText;
   if (job.stage) return JOB_STAGE_WORDS[job.stage];
   return job.state === 'done' ? 'Ready to try' : 'Building';
 }
 
-function buildPercent(job: Job): number {
+function buildPercent(job: MemberJob): number {
   return job.state === 'done' ? 100 : (job.progressPercent ?? 0);
 }

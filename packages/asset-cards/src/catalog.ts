@@ -8,6 +8,8 @@ import { clipMedia } from './catalog-clip-media.js';
 import { sourceMedia } from './catalog-source-media.js';
 import { randomUUID } from 'node:crypto';
 
+import { assetScopeMatcher, scopeHasWholePack, type AssetScopePack, type ResolvedAssetScope } from '@ogm/contracts';
+
 import {
   CatalogCursorExpired,
   catalogCursorScope,
@@ -33,6 +35,10 @@ export type CatalogPackInput = {
   version?: string;
   category?: string | null;
   asset_cards?: number;
+  /** Scope tags from the pack card (#2382); `artist` falls back to the vendor. */
+  artist?: string;
+  styles?: string[];
+  subpacks?: string[];
 };
 export type CatalogPack = {
   id: string;
@@ -45,7 +51,7 @@ export type CatalogPack = {
   aiGenerated: boolean;
   /** Cross-style use tags curation gave the pack (`data/pack-tags.json`), e.g. `use:tabletop`. */
   tags: string[];
-};
+} & Omit<AssetScopePack, 'id'>;
 export type CatalogAsset = {
   id: string;
   title: string;
@@ -104,6 +110,23 @@ export function safeStoreUrl(value: string | null | undefined): string | null {
   }
 }
 
+const scopeSlug = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, '-')
+    .replace(/^-+|-+$/gu, '');
+
+/** A pack's artist, styles and sub-packs for game asset scopes (#2382): card tags first, then vendor and style set. */
+export function scopeTags(input: Pick<CatalogPackInput, 'id' | 'vendor' | 'artist' | 'styles' | 'subpacks'>) {
+  const artist = scopeSlug(input.artist ?? input.vendor ?? '');
+  const set = setFor(input.id)?.id;
+  return {
+    artist: artist || null,
+    styles: [...new Set([...(set ? [set] : []), ...(input.styles ?? []).map(scopeSlug).filter(Boolean)])].sort(),
+    subpacks: [...new Set(input.subpacks ?? [])].filter((id) => id.startsWith(`${input.id}/`)).sort(),
+  } satisfies Omit<AssetScopePack, 'id'>;
+}
+
 /** Project the authoritative card index and pack catalogue without copying source assets. */
 function* buildCatalogSteps(
   index: CardIndex,
@@ -122,6 +145,7 @@ function* buildCatalogSteps(
       rights: null,
       aiGenerated: false,
       tags: tagsOfPack(input.id),
+      ...scopeTags(input),
     });
   // Map inspiration collections live beside packs and are indexed by `gm maps`.
   for (const card of Object.values(index.collections)) {
@@ -138,6 +162,7 @@ function* buildCatalogSteps(
       rights: null,
       aiGenerated: false,
       tags: tagsOfPack(id),
+      ...scopeTags({ id, vendor: card.collection_info?.vendor }),
     });
   }
   // Sprite Forge output lives in its own `*-generated` packs, which the vendor catalogue never lists.
@@ -156,6 +181,7 @@ function* buildCatalogSteps(
       rights: null,
       aiGenerated: false,
       tags: tagsOfPack(id),
+      ...scopeTags({ id }),
     });
   }
   const assets: CatalogAsset[] = [];
@@ -460,6 +486,8 @@ export type CatalogQuery = {
   gameFamily?: string;
   gameSets?: string[];
   gamePacks?: string[];
+  /** A game's resolved asset scope (`docs/<slug>/assets.scope.json`, #2382). */
+  scope?: ResolvedAssetScope;
 };
 
 const generatedSets = new WeakMap<CatalogAsset, string>();
@@ -631,8 +659,10 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
   const types = query.types?.length ? query.types : undefined;
   const genres = query.genres?.length ? query.genres : undefined;
   const tagged = query.tag === undefined ? undefined : packsTagged(query.tag);
+  const inScope = query.scope ? assetScopeMatcher(query.scope) : undefined;
   const matches = (asset: CatalogAsset, tokensVerified = false) => {
     if (excludedIds.has(asset.id)) return false;
+    if (inScope && !inScope(asset.id)) return false;
     if (allowedIds && !allowedIds.has(asset.id) && !allowedPacks.has(asset.pack.id)) return false;
     if (searchableStatus.get(asset) === false) return false;
     if (kinds && !kinds.some((kind) => kindMatches(kind, asset.kind) || hasKind(collectionKinds.get(asset), kind)))
@@ -748,6 +778,7 @@ export function searchCatalogPage(
     collection &&
     (!kinds || kinds.includes('sprite')) &&
     (!packs || packs.includes(pack.id)) &&
+    (!query.scope || scopeHasWholePack(query.scope, pack.id)) &&
     !query.types?.length &&
     !query.genres?.length &&
     (query.tag === undefined || (tagsOfPack(pack.id) as string[]).includes(query.tag))

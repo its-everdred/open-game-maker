@@ -30,6 +30,7 @@ import type { StreamedChatMessage } from './stream';
 import {
   connectDictation as defaultConnectDictation,
   probeVoice as defaultProbeVoice,
+  voiceReconnectToken,
   type VoiceAvailability,
 } from './voice';
 
@@ -203,7 +204,12 @@ export function Composer({
     setVoiceStarting(true);
     setNotice('Voice chat uses ElevenLabs conversational-AI credits.');
     setCaptions({ you: [], builder: [] });
-    const client = createVoiceClient({ url: voice.url, token: voice.token, target: voiceTarget });
+    const client = createVoiceClient({
+      url: voice.url,
+      token: voice.token,
+      target: voiceTarget,
+      reconnectToken: () => voiceReconnectToken(voiceTarget, probeVoice),
+    });
     voiceClientRef.current = client;
     const releaseLive = beginLiveVoice();
     releaseLiveRef.current = releaseLive;

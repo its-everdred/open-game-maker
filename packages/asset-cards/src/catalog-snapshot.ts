@@ -107,8 +107,10 @@ function dependencies(root: string, catalogue: CatalogIndex): string[] {
  */
 export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, index: CardIndex, built: number): string {
   // The card index is derived and rewritten by this same build; card files themselves are checked against `built`.
+  // `built` is whole milliseconds (Date.now()) while mtimes carry fractions, so an input written in the same millisecond
+  // the build started in, just before it, would read as newer; compare at the clock's resolution instead (#2378).
   const deps = dependencies(root, catalogue).map((path) => stamp(root, path));
-  const changed = deps.find(([path, mtimeMs]) => path !== INDEX_PATH && mtimeMs > built);
+  const changed = deps.find(([path, mtimeMs]) => path !== INDEX_PATH && Math.floor(mtimeMs) > built);
   if (changed) throw new Error(`${changed[0]} changed while the catalogue snapshot was being built`);
   const directory = join(root, 'index');
   mkdirSync(directory, { recursive: true });

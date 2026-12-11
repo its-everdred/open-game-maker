@@ -11,10 +11,10 @@ import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
+import { budgetAudience, estimateView, statusView } from './audience.js';
 import { estimate } from './estimate.js';
 import { getBudgetSettings } from './settings.js';
 import { budgetStatus } from './status.js';
-import { toUnits } from './units.js';
 
 const statusQuery = z.object({ userId: Id.optional(), unit: z.enum(['units', 'usd']).default('units') }).strict();
 
@@ -39,7 +39,7 @@ const routes = new Hono<ApiBindings>()
     const status = budgetStatus({ db: deps.db, defaults: defaults(deps) }, { userId, now: new Date() });
     if (unit === 'usd') return c.json({ ...status, usd: status.remainingMicroUsd / 1_000_000 });
     const settings = getBudgetSettings(deps.db, defaults(deps));
-    return c.json({ ...status, ...toUnits(status.remainingMicroUsd, settings) });
+    return c.json(statusView(budgetAudience(c), status, settings.unitLabel));
   })
   .post('/estimate', async (c) => {
     const actor = actorFromPrincipal(requirePrincipal(c, ['user']));
@@ -49,9 +49,12 @@ const routes = new Hono<ApiBindings>()
     if (!game) throw new HttpError(404, 'game_not_found');
     requireAuthorization(authorize(actor, 'job.create', { gameId: game.id, ownerId: game.ownerId }));
     return c.json(
-      estimate(
-        { db: deps.db, defaults: defaults(deps) },
-        { creatorId: actor.userId, gameId: game.id, summary: body.summary },
+      estimateView(
+        budgetAudience(c),
+        estimate(
+          { db: deps.db, defaults: defaults(deps) },
+          { creatorId: actor.userId, gameId: game.id, summary: body.summary },
+        ),
       ),
     );
   });
