@@ -13,8 +13,10 @@ thing that runs a game's tests before main. This lists the PRs merged into main 
 Flag = one `MERGE-UNTESTED #<pr> <head9>` line, printed every pass while the merge is in the window and written to the
 Executor inbox once per PR. Run by reconcile-deploys.py on its timer; `--dry-run` writes no inbox line and no state.
 
-Env: OGM_EXECUTOR (dir with the og-merge logs), OGM_RECONCILE_INBOX (inbox file), OGM_MERGE_UNTESTED_STATE (reported
-PRs), MERGE_UNTESTED_WINDOW_S. Lists PRs with `gh api` (REST).
+A pass after the timer was down for longer than the window reaches back to the last good listing (up to 30 days).
+
+Env: OGM_EXECUTOR (dir with the og-merge logs), OGM_RECONCILE_INBOX (inbox file), OGM_MERGE_UNTESTED_STATE (last good
+listing and reported PRs), MERGE_UNTESTED_WINDOW_S. Lists PRs with `gh api` (REST).
 """
 import calendar, json, os, re, subprocess, sys, time
 
@@ -36,15 +38,15 @@ def merged_prs(since):
     out = []
     for page in range(1, 11):
         r = subprocess.run(['gh', 'api', f'repos/{REPO}/pulls?state=closed&base=main&sort=updated&direction=desc'
-                            f'&per_page=100&page={page}'], capture_output=True, text=True)
+                            f'&per_page=100&page={page}'], capture_output=True, text=True, timeout=120)
         if r.returncode:
             raise RuntimeError(r.stderr.strip() or f'gh exit {r.returncode}')
         prs = json.loads(r.stdout or '[]')
         out += [p for p in prs if p.get('merged_at') and iso(p['merged_at']) >= since]
         # Sorted by update time, and a merge updates the PR: past the window, nothing older can have merged in it.
         if len(prs) < 100 or iso(prs[-1].get('updated_at')) < since:
-            break
-    return out
+            return out
+    raise RuntimeError('over 1000 closed PRs updated in the window; the list would be cut short')
 
 
 def tested(pr, head):
@@ -62,8 +64,10 @@ def tested(pr, head):
         for s in re.findall(r'^-- CI set \S+ \[([^\]]*)\]: exit 0$', sec, re.M):
             if str(pr) in s.split():
                 return True
-    # og-merge: og-local-ci exit 0, at the head it wrote down (og-merge.sh merges only that head).
-    if re.search(rf'^exit=0 og-ci {pr}$', log, re.M):
+    # og-merge: its last og-local-ci run exited 0, at the head that run wrote down (og-merge.sh merges only that head;
+    # og-local-ci writes the sha before testing, so an earlier green run does not count for a later red one).
+    runs = re.findall(rf'^exit=(\d+) og-ci {pr}$', log, re.M)
+    if runs and runs[-1] == '0':
         try:
             return open(os.path.join(EXEC, f'.og-ci-{pr}.sha')).read().strip() == head
         except OSError:
@@ -75,26 +79,35 @@ def main():
     dry = '--dry-run' in sys.argv[1:]
     now = time.time()
     try:
-        prs = merged_prs(now - WINDOW)
-    except (RuntimeError, ValueError) as e:
-        sys.exit(f'MERGE-UNTESTED-ERROR listing merged open-games PRs failed: {e}')
-    try:
-        reported = json.load(open(STATE))
+        old = json.load(open(STATE))
     except (OSError, ValueError):
-        reported = {}
-    state = {k: v for k, v in reported.items() if now - v.get('at', 0) < KEEP}
+        old = {}
+    old = old if isinstance(old, dict) else {}
+    reported = old.get('reported')
+    reported = {k: v for k, v in (reported if isinstance(reported, dict) else {}).items()
+                if isinstance(v, dict) and isinstance(v.get('at'), (int, float)) and now - v['at'] < KEEP}
+    checked = old.get('checked')
+    # Reach back to the last good listing when the timer was down longer than the window (up to KEEP).
+    since = now - WINDOW
+    if isinstance(checked, (int, float)):
+        since = max(min(since, checked - 3600), now - KEEP)
+    try:
+        prs = merged_prs(since)
+    except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as e:
+        sys.exit(f'MERGE-UNTESTED-ERROR listing merged open-games PRs failed: {e}')
+    state = {'checked': now, 'reported': reported}
     for p in sorted(prs, key=lambda p: p['number']):
         n, head = p['number'], p['head']['sha']
         if tested(n, head):
             continue
         line = f'MERGE-UNTESTED #{n} {head[:9]}'
         print(line)
-        if str(n) not in state and INBOX and not dry:
+        if str(n) not in reported and INBOX and not dry:
             with open(INBOX, 'a') as f:
                 f.write(f'- {time.strftime("%H:%MZ", time.gmtime())} {line} (merged {p["merged_at"]} with no local-CI '
                         f'pass at that head in executor/og-merge-{n}.log; not merged by og-batch or og-merge)\n')
-            state[str(n)] = {'sha': head, 'at': now}
-    if not dry and state != reported:
+            reported[str(n)] = {'sha': head, 'at': now}
+    if not dry:
         os.makedirs(os.path.dirname(STATE), exist_ok=True)
         tmp = STATE + '.tmp'
         with open(tmp, 'w') as f:

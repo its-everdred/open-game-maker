@@ -80,8 +80,11 @@ def affected(base, head):
 
 def main():
     dry = '--dry-run' in sys.argv[1:]
-    subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'merge-untested.py'),
-                    *(['--dry-run'] if dry else [])])
+    try:
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'merge-untested.py'),
+                        *(['--dry-run'] if dry else [])], timeout=600)
+    except subprocess.TimeoutExpired:
+        print('MERGE-UNTESTED-ERROR check timed out', file=sys.stderr)
     fetch = git('-c', 'credential.helper=!gh auth git-credential', 'fetch', '-q', '--no-write-fetch-head',
                 'https://github.com/its-everdred/open-games', f'+main:{MAIN_REF}')
     if fetch.returncode:

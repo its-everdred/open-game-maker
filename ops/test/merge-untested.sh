@@ -24,35 +24,46 @@ export PATH="$tmp/bin:$PATH" OGM_EXECUTOR="$tmp/exec" OGM_RECONCILE_INBOX="$tmp/
 A=aaaaaaaaa1111111111111111111111111111111 B=bbbbbbbbb2222222222222222222222222222222
 C=ccccccccc3333333333333333333333333333333 D=ddddddddd4444444444444444444444444444444
 E=eeeeeeeee5555555555555555555555555555555 F=fffffffff6666666666666666666666666666666
+G=9999999990000000000000000000000000000000
 ago() { date -u -d "@$(($(date +%s) - $1))" +%FT%TZ; }
 pr() { printf '{"number":%s,"merged_at":%s,"updated_at":"%s","head":{"sha":"%s"}}' "$1" "$2" "$(ago 60)" "$3"; }
 # 101 og-batch green at its head; 102 og-batch red, then hand-merged; 103 hand-merged, no log; 104 green at an older
 # head, new head hand-merged; 105 og-merge.sh green at its head; 106 og-merge.sh green at another head; 107 hand-merged
-# 30 h ago (outside the window); 108 closed without merging.
-printf '[%s,%s,%s,%s,%s,%s,%s,%s]\n' \
+# 30 h ago (outside the window); 108 closed without merging; 110 og-merge.sh green, then red at the merged head.
+printf '[%s,%s,%s,%s,%s,%s,%s,%s,%s]\n' \
   "$(pr 101 "\"$(ago 3600)\"" $A)" "$(pr 102 "\"$(ago 1800)\"" $B)" "$(pr 103 "\"$(ago 600)\"" $C)" \
   "$(pr 104 "\"$(ago 900)\"" $D)" "$(pr 105 "\"$(ago 7200)\"" $E)" "$(pr 106 "\"$(ago 300)\"" $F)" \
-  "$(pr 107 "\"$(ago 108000)\"" $A)" "$(pr 108 null $B)" >"$tmp/prs.json"
+  "$(pr 107 "\"$(ago 108000)\"" $A)" "$(pr 108 null $B)" "$(pr 110 "\"$(ago 120)\"" $G)" >"$tmp/prs.json"
 
 out=$(python3 "$script" --dry-run)
 expect="MERGE-UNTESTED #102 ${B:0:9}
 MERGE-UNTESTED #103 ${C:0:9}
 MERGE-UNTESTED #104 ${D:0:9}
-MERGE-UNTESTED #106 ${F:0:9}"
+MERGE-UNTESTED #106 ${F:0:9}
+MERGE-UNTESTED #110 ${G:0:9}"
 assert_eq "$expect" "$out" "hand merges are flagged; og-batch and og-merge merges are not"
 [[ ! -e "$tmp/inbox" && ! -e "$HOME/.local/state/ogm/merge-untested.json" ]] || fail "dry run writes no inbox or state"
 assert_grep "repos/its-everdred/open-games/pulls?state=closed&base=main&sort=updated" "$tmp/gh-calls"
 
 out=$(python3 "$script")
 assert_eq "$expect" "$out" "a pass prints every flagged merge"
-assert_eq 4 "$(grep -c 'MERGE-UNTESTED' "$tmp/inbox")" "one inbox line per flagged PR"
+assert_eq 5 "$(grep -c 'MERGE-UNTESTED' "$tmp/inbox")" "one inbox line per flagged PR"
 assert_grep "MERGE-UNTESTED #103 ${C:0:9} (merged" "$tmp/inbox"
 assert_not_grep "#101" "$tmp/inbox"
 assert_not_grep "#105" "$tmp/inbox"
 
 python3 "$script" >/dev/null
 python3 "$script" >/dev/null
-assert_eq 4 "$(grep -c 'MERGE-UNTESTED' "$tmp/inbox")" "each PR reaches the inbox once"
+assert_eq 5 "$(grep -c 'MERGE-UNTESTED' "$tmp/inbox")" "each PR reaches the inbox once"
+
+# After the timer was down for 3 days, a pass reaches back to its last good listing: 107 (30 h ago) is flagged once.
+state="$HOME/.local/state/ogm/merge-untested.json"
+python3 -c 'import json,sys,time;p=sys.argv[1];s=json.load(open(p));s["checked"]=time.time()-3*86400;json.dump(s,open(p,"w"))' "$state"
+out=$(python3 "$script")
+assert_eq "MERGE-UNTESTED #107 ${A:0:9}" "$(grep '#107' <<<"$out")" "a merge during the outage is flagged"
+out=$(python3 "$script")
+assert_eq "" "$(grep '#107' <<<"$out" || true)" "the next pass is back to the window"
+assert_eq 6 "$(grep -c 'MERGE-UNTESTED' "$tmp/inbox")" "the outage merge reaches the inbox once"
 
 # A gh failure is loud and writes nothing.
 touch "$tmp/gh-fail"
