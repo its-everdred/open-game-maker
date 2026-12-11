@@ -191,7 +191,6 @@ describe('screen route collection', () => {
       },
     });
     render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/all'] })} />);
-    expect(screen.getByRole('button', { name: 'Try again' })).toHaveClass('ogm-glass-button');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(capability.refetch).toHaveBeenCalledOnce();
   });
@@ -395,7 +394,6 @@ describe('screen route collection', () => {
     render(<RouterProvider router={router} />);
 
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Try again' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
     crashing = false;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 

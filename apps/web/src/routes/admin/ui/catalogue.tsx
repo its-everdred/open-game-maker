@@ -345,7 +345,6 @@ export const COLLECTIONS: Collection[] = [
           <div className="ui-demo-frame">
             <GlassSheet placement="bottom">
               <GlassMenuItem>Sheet row</GlassMenuItem>
-              <GlassMenuItem tint="warn">Waiting on you</GlassMenuItem>
             </GlassSheet>
           </div>
         ),

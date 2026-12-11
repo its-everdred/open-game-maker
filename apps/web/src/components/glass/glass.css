@@ -412,9 +412,6 @@ textarea.ogm-glass-input {
   cursor: pointer;
   font: var(--ogm-component-menu-font);
 }
-.ogm-glass-menu-item.ogm-tint {
-  background: color-mix(in srgb, var(--ogm-action-color) var(--ogm-component-tint-mix), var(--ogm-component-row-fill));
-}
 .ogm-glass-resources,
 .ogm-glass-banner {
   cursor: pointer;

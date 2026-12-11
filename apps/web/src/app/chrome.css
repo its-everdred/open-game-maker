@@ -94,12 +94,17 @@ body:has(> .studio-activity-banner) .games-screen {
   top: 0;
 }
 
+.studio-library-volume .volume-circle {
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  box-shadow: var(--pop-sm);
+}
+
 .studio-library-volume .menu-circle-ring {
   display: none;
 }
 
-/* Circles not yet on GlassOrb keep their own fill. */
-.menu-circle:not(.ogm-glass-orb) {
+.menu-circle {
   display: grid;
   place-items: center;
   padding: 0;
@@ -254,11 +259,6 @@ body:has(> .studio-activity-banner) .games-screen {
   text-decoration: none;
 }
 
-.menu-circle.ogm-glass-orb {
-  width: 50px;
-  height: 50px;
-}
-
 .menu-circle:active {
   scale: 0.96;
 }
@@ -337,6 +337,10 @@ body:has(> .studio-activity-banner) .games-screen {
   min-height: 0;
   padding: 12px;
   overflow-y: auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  background: var(--night-2);
+  color: var(--cream);
   pointer-events: auto;
 }
 
@@ -356,6 +360,10 @@ body:has(> .studio-activity-banner) .games-screen {
 .studio-library-sheet {
   width: min(560px, 100%);
   padding: 14px;
+  border-radius: 26px;
+  background: var(--surface-card);
+  color: var(--ink);
+  box-shadow: var(--menu-sheet-shadow);
 }
 
 .studio-menu-tray:has(.studio-library-sheet)::before {
@@ -397,9 +405,10 @@ body:has(> .studio-activity-banner) .games-screen {
   background: color-mix(in srgb, white 20%, transparent);
 }
 
-.studio-library-sheet-head > .ogm-glass-orb:last-child {
+.studio-library-sheet-head > button:last-child {
   width: 44px;
   height: 44px;
+  border-radius: 50%;
 }
 
 .studio-library-places {
@@ -414,12 +423,12 @@ body:has(> .studio-activity-banner) .games-screen {
   text-decoration: none;
 }
 
-.studio-menu-sheet button:not([class*='ogm-glass']) {
+.studio-menu-sheet button {
   color: inherit;
   cursor: pointer;
 }
 
-.studio-menu-sheet button:not([class*='ogm-glass']):focus-visible,
+.studio-menu-sheet button:focus-visible,
 .studio-menu-sheet a:focus-visible,
 .studio-reviews-page button:focus-visible {
   outline: 3px solid var(--focus-ring);
@@ -431,9 +440,10 @@ body:has(> .studio-activity-banner) .games-screen {
   align-items: center;
 }
 
-.studio-menu-volume .ogm-glass-slider {
+.studio-menu-volume input {
   min-width: 0;
   flex: 1;
+  accent-color: var(--orange-b);
 }
 
 .studio-menu-decisions,
@@ -480,11 +490,15 @@ body:has(> .studio-activity-banner) .games-screen {
   text-decoration: none;
 }
 
-.studio-menu-job.ogm-glass-row {
+.studio-menu-job {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 3px 10px;
   padding: 10px;
+  border-radius: 12px;
+  background: var(--night-3);
+  color: var(--cream);
+  text-decoration: none;
 }
 .studio-menu-job-row {
   display: grid;
@@ -493,9 +507,27 @@ body:has(> .studio-activity-banner) .games-screen {
   gap: 4px 6px;
 }
 
-.studio-menu-job-control .icon {
+.studio-menu-job-control {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--night-3);
+  color: var(--cream);
+  cursor: pointer;
+}
+
+.studio-menu-job-control svg {
   width: 20px;
   height: 20px;
+}
+
+.studio-menu-job-control:disabled {
+  opacity: 0.5;
+  cursor: progress;
 }
 
 .studio-menu-job-error {
@@ -504,6 +536,22 @@ body:has(> .studio-activity-banner) .games-screen {
   color: var(--orange-b);
   font-size: 13px;
   font-weight: 700;
+}
+
+button.studio-menu-job {
+  width: 100%;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.studio-menu-job[data-action-needed='true'] {
+  background: color-mix(in srgb, var(--orange-b) 28%, var(--night-3));
+}
+
+.studio-menu-job[data-blocking='true'] {
+  background: color-mix(in srgb, var(--red-b) 28%, var(--night-3));
 }
 
 /* A game's quick voice chat (ticket 612): set apart from the decisions by its mic, its count and its outline. */
@@ -529,6 +577,10 @@ button.studio-menu-questions {
   background: var(--orange-b);
   color: var(--night);
   font: 800 13px/1 var(--body);
+}
+
+.studio-menu-job[data-status='finished'][data-success='true'] {
+  background: color-mix(in srgb, var(--green-b) 28%, var(--night-3));
 }
 
 .studio-menu-job[data-status='parked'] {
@@ -564,6 +616,21 @@ button.studio-menu-questions {
 
 .studio-menu-job-progress {
   grid-column: 1 / -1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cream) 16%, transparent);
+}
+
+.studio-menu-job-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--orange-b);
+}
+
+.studio-menu-job[data-status='finished'][data-success='true'] .studio-menu-job-progress > span {
+  background: var(--green-b);
 }
 
 @keyframes studio-menu-out {
@@ -619,6 +686,15 @@ button.studio-menu-questions {
   display: grid;
   place-items: center;
   background: var(--night);
+}
+
+.screen-error button {
+  padding-inline: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--action-primary);
+  color: var(--action-primary-text);
+  font-weight: 700;
 }
 
 .studio-editor-tools {
