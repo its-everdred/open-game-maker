@@ -5,6 +5,7 @@ import { GameFault } from './telemetry.js';
 import { REPORT_CAPTURE_MAX_CHARS } from './reports.js';
 export { REPORT_CAPTURE_MAX_CHARS, REPORT_CAPTURE_MAX_DIMENSION } from './reports.js';
 import { gameManifestSchema, poseSchema, targetRefSchema } from './game.js';
+import { SceneHeadSchema, SceneRefSchema } from './scene.js';
 import {
   actionFrameSchema,
   controlsLayoutSchema,
@@ -138,6 +139,19 @@ export const hostToGameSchema = z
     envelope('mode.set', z.looseObject({ mode: playMode })),
     /** The run-start sheet closed: `play` when the player pressed Play, false when they backed out. */
     envelope('run.options.closed', z.looseObject({ play: z.boolean() })),
+    envelope(
+      'scenes.result',
+      z.union([
+        z.strictObject({
+          requestId: messageId,
+          ok: z.literal(true),
+          kind: z.literal('list'),
+          scenes: z.array(SceneRefSchema),
+        }),
+        z.strictObject({ requestId: messageId, ok: z.literal(true), kind: z.literal('read'), head: SceneHeadSchema }),
+        z.strictObject({ requestId: messageId, ok: z.literal(false) }),
+      ]),
+    ),
     /** Host-validated effective design; the host checks the sender's role before forwarding. */
     envelope(
       'design.apply',
@@ -327,6 +341,13 @@ const readyManifestSchema = gameManifestSchema.extend({
 
 export const gameToHostSchema = z
   .discriminatedUnion('t', [
+    envelope(
+      'scenes.request',
+      z.union([
+        z.strictObject({ requestId: messageId, kind: z.literal('list') }),
+        z.strictObject({ requestId: messageId, kind: z.literal('read'), ref: SceneRefSchema }),
+      ]),
+    ),
     envelope(
       'haptics.pulse',
       z.looseObject({

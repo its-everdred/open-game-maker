@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, gt } from 'drizzle-orm';
 
 import {
   SceneDocSchema,
@@ -50,6 +50,16 @@ export function listScenes(db: Db, gameId: string): SceneSummary[] {
     const log = readScene(db, gameId, scene)?.log ?? [];
     return log.length > 0 ? [sceneSummary(scene, log)] : [];
   });
+}
+
+/** List only saved scene heads and their current revisions. */
+export function listSceneHeads(db: Db, gameId: string): { scene: string; rev: number }[] {
+  return db
+    .select({ scene: schema.sceneHeads.scene, rev: schema.sceneHeads.rev })
+    .from(schema.sceneHeads)
+    .where(and(eq(schema.sceneHeads.gameId, gameId), gt(schema.sceneHeads.rev, 0)))
+    .orderBy(asc(schema.sceneHeads.scene))
+    .all();
 }
 
 /**

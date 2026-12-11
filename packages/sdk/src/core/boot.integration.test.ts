@@ -51,17 +51,32 @@ describe('boot bridge integration', () => {
         const parsed = gameBridgeInboundSchema.safeParse(raw);
         return parsed.success ? parsed.data : null;
       },
-      onMessage: vi.fn(),
+      onMessage: (message) => {
+        if (message.t === 'scenes.request') {
+          const { requestId } = message.payload as { requestId: string };
+          host.send({
+            v: 1,
+            id: 'scene-answer',
+            t: 'scenes.result',
+            payload: { requestId, ok: true, kind: 'list', scenes: [{ scene: 'room', rev: 1 }] },
+          });
+        }
+      },
       hello: {
         v: 1,
         id: 'host-hello',
         t: 'hello',
-        payload: { protocol: 1, capabilities: [], mode: 'test', build: 'test', playerIndex: 0 },
+        payload: { protocol: 1, capabilities: ['scenes'], mode: 'test', build: 'test', playerIndex: 0 },
       },
     });
 
     vi.stubGlobal('window', gameWindow);
     const { module } = createCounterGame();
+    const mount = module.mount;
+    module.mount = async (hostApi, design, save) => {
+      expect(await hostApi.scenes!.list()).toEqual([{ scene: 'room', rev: 1 }]);
+      return mount(hostApi, design, save);
+    };
     const runtime = await boot(module, { hostOrigin: 'https://app.test', build: 'test', headless: true });
     await host.ready;
     const response = await host.request<Envelope<'test.result', { ok: boolean }>>({

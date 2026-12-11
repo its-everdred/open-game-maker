@@ -118,7 +118,7 @@ export class HostBridge {
     }
     const parsed = hostToGameSchema.safeParse({ v: 1, id: this.nextId(), t: type, payload });
     if (!parsed.success) throw new TypeError(`invalid ${type} payload`);
-    if (!this.readyPayload) {
+    if (!this.readyPayload && type !== 'scenes.result') {
       this.queued.push(parsed.data);
       return true;
     }

@@ -155,6 +155,7 @@ export type EditorScene = {
   doc: SceneDoc;
   author: string | null;
   sprites: Record<string, { facings: Record<string, string> }>;
+  models?: Record<string, string>;
 };
 
 export function getEditorScene(gameId: string, scene: string): Promise<EditorScene> {

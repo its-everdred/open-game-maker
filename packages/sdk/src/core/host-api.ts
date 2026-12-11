@@ -1,8 +1,19 @@
-import type { ActionFrame, ActionValue, GmTestHooks, HostApi, PlayerSettings, Viewport } from '@ogm/contracts';
+import {
+  SceneRefSchema,
+  type ActionFrame,
+  type ActionValue,
+  type GmTestHooks,
+  type HostApi,
+  type PlayerSettings,
+  type SceneHead,
+  type SceneRef,
+  type Viewport,
+} from '@ogm/contracts';
 import { controlGlyph, currentBackScreen, onBackScreen, setMenuControlLayout } from '../menu/host-frames.js';
 import { SeededRng } from './rng.js';
 
 export type SendEnvelope = (type: string, payload: unknown, replyTo?: string) => void;
+type SceneAnswer = { kind: 'list'; scenes: SceneRef[] } | { kind: 'read'; head: SceneHead };
 
 const defaultViewport: Viewport = {
   w: 0,
@@ -25,6 +36,11 @@ export class SdkHostApi implements HostApi {
   private readonly viewportListeners = new Set<(viewport: Viewport) => void>();
   // Checkpoints delegate to the save machine so it can persist before transport.
   private saveHandler: (() => void) | undefined;
+  private nextSceneRequest = 0;
+  private readonly sceneRequests = new Map<
+    string,
+    { resolve: (answer: SceneAnswer) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
+  >();
 
   constructor(
     private readonly send: SendEnvelope,
@@ -53,6 +69,48 @@ export class SdkHostApi implements HostApi {
 
   dispose(): void {
     this.stopBackScreen();
+    for (const request of this.sceneRequests.values()) {
+      clearTimeout(request.timer);
+      request.reject(new Error('Scene service closed'));
+    }
+    this.sceneRequests.clear();
+  }
+
+  readonly scenes: NonNullable<HostApi['scenes']> = {
+    list: async () => {
+      const answer = await this.requestScenes({ kind: 'list' });
+      if (answer.kind !== 'list') throw new Error('Invalid scene response');
+      return answer.scenes;
+    },
+    read: async (ref) => {
+      if (!SceneRefSchema.safeParse(ref).success) throw new Error('Invalid scene reference');
+      const answer = await this.requestScenes({ kind: 'read', ref });
+      if (answer.kind !== 'read' || answer.head.rev !== ref.rev || answer.head.doc.scene !== ref.scene)
+        throw new Error('Invalid scene response');
+      return answer.head;
+    },
+  };
+
+  private requestScenes(payload: { kind: 'list' } | { kind: 'read'; ref: SceneRef }): Promise<SceneAnswer> {
+    if (!this.capabilities.has('scenes')) return Promise.reject(new Error('Scene service unavailable'));
+    const requestId = `scene-${++this.nextSceneRequest}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.sceneRequests.delete(requestId);
+        reject(new Error('Scene service timed out'));
+      }, 10_000);
+      this.sceneRequests.set(requestId, { resolve, reject, timer });
+      this.send('scenes.request', { requestId, ...payload });
+    });
+  }
+
+  receiveScenes(result: ({ requestId: string; ok: true } & SceneAnswer) | { requestId: string; ok: false }): void {
+    const request = this.sceneRequests.get(result.requestId);
+    if (!request) return;
+    this.sceneRequests.delete(result.requestId);
+    clearTimeout(request.timer);
+    if (result.ok) request.resolve(result);
+    else request.reject(new Error('Scene service unavailable'));
   }
 
   readonly haptics: HostApi['haptics'] = {

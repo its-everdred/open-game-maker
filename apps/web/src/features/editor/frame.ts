@@ -23,10 +23,12 @@ import type {
   SaveData,
   TargetRef,
 } from '@ogm/contracts/browser';
-import { hostToGameSchema, SDK_PROTOCOL, unknownControlKeys } from '@ogm/contracts/browser';
+import { BRIDGE_MAX_BYTES, hostToGameSchema, SDK_PROTOCOL, unknownControlKeys } from '@ogm/contracts/browser';
 
 import { ctx as appAudio, master, node, ramp, getVolume, isMuted, onChange } from '../../lib/sound/context';
 import { breadcrumb } from '../telemetry/telemetry';
+import { api } from '../../lib/api/client';
+import type { SceneHead, SceneRef } from '@ogm/contracts/browser';
 
 type FrameLike = Pick<GameFrame, 'dispose' | 'on' | 'send' | 'setMode' | 'setSettings' | 'restoreSave'> & {
   iframe?: HTMLIFrameElement;
@@ -335,6 +337,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       ...(options.startupRestore ? { startupHold: true } : {}),
       playerIndex: 0,
       capabilities: [
+        'scenes',
         ...(options.hostBack ? ['host.back'] : []),
         ...(options.onPauseRequest ? ['host.pause', 'host.menuResume'] : []),
         ...(options.runOptions ? ['host.runOptions'] : []),
@@ -501,6 +504,27 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     if (disposed) return;
     current = { ...current, runOptions: request };
     publish();
+  });
+  const stopScenes = frame.on('scenes.request', (request) => {
+    const { requestId } = request;
+    const root = `/games/${encodeURIComponent(options.gameId)}/scenes`;
+    const result =
+      request.kind === 'list'
+        ? api<{ scenes: SceneRef[] }>(root).then(({ scenes }) => ({ kind: 'list' as const, scenes }))
+        : api<{ head: SceneHead }>(`${root}/${encodeURIComponent(request.ref.scene)}?rev=${request.ref.rev}`).then(
+            ({ head }) => ({ kind: 'read' as const, head }),
+          );
+    void result
+      .then((payload) => {
+        if (disposed) return;
+        // Include room for the envelope, so an oversized response fails instead of silently timing out.
+        if (new TextEncoder().encode(JSON.stringify(payload)).length > BRIDGE_MAX_BYTES - 1024) {
+          frame.send('scenes.result', { requestId, ok: false });
+        } else frame.send('scenes.result', { requestId, ok: true, ...payload });
+      })
+      .catch(() => {
+        if (!disposed) frame.send('scenes.result', { requestId, ok: false });
+      });
   });
   const stopBack = frame.on('host.back', (back) => {
     if (disposed) return;
@@ -764,6 +788,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopHostPause();
       stopPauseRequest();
       stopRunOptions();
+      stopScenes();
       stopBack();
       stopRootRequest();
       stopHd2d();

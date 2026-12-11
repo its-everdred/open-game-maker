@@ -8,26 +8,28 @@ let thumbnailRenderer: WebGLRenderer | undefined;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Render actual locked models one at a time so a palette cannot exhaust WebGL contexts. */
-export function renderSceneryThumbnail(url: string): Promise<string> {
-  const existing = cache.get(url);
+export function renderSceneryThumbnail(url: string, rotation = 0): Promise<string> {
+  const key = `${url}#${rotation}`;
+  const existing = cache.get(key);
   if (existing) return existing;
-  const result = queue.then(() => render(url));
+  const result = queue.then(() => render(url, rotation));
   queue = result.then(
     () => undefined,
     () => undefined,
   );
-  cache.set(url, result);
+  cache.set(key, result);
   if (cache.size > 200) cache.delete(cache.keys().next().value!);
   void result.catch(() => {
-    if (cache.get(url) === result) cache.delete(url);
+    if (cache.get(key) === result) cache.delete(key);
   });
   return result;
 }
 
-async function render(url: string): Promise<string> {
+async function render(url: string, rotation: number): Promise<string> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const gltf = await loader.loadAsync(url);
   const model = gltf.scene;
+  model.rotation.y = (rotation * Math.PI) / 180;
   let renderer: WebGLRenderer | undefined;
   try {
     const bounds = new Box3().setFromObject(model);

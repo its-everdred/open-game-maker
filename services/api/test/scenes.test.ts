@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { SceneDoc, SceneRevision } from '@ogm/contracts';
+import type { AssetsLock, SceneDoc, SceneRevision } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { commitScene, emptyScene } from '@ogm/design-log';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app/app.js';
 import { agentSceneRoutes } from '../src/internal/agent-scenes.js';
 import { creatorAuthor } from '../src/scenes/store.js';
+import { modelUrls } from '../src/scenes/routes.js';
 import { ids, insertJob } from './budget/fixture.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
 
@@ -171,6 +172,92 @@ const json = (body: unknown, headers: Record<string, string> = {}) => ({
 });
 
 describe('shared scene store', () => {
+  it('offers only locked GLB models through the authenticated asset route', () => {
+    const lock = {
+      assets: [
+        { id: 'model', path: 'Models/Stone Wall.GLB', sha256: 'a'.repeat(64) },
+        { id: 'texture', path: 'texture.png', sha256: 'b'.repeat(64) },
+      ],
+    } as AssetsLock;
+    expect(modelUrls('game', lock)).toEqual({
+      model: `/api/v1/games/game/scenery/assets/0/${'a'.repeat(64)}/Models/Stone%20Wall.GLB`,
+    });
+  });
+  it('creates a model scene as the creator and exposes its saved revision', async () => {
+    const { root } = checkout();
+    const deps = setup(root);
+    const { app } = await makeApp(deps);
+    const doc: SceneDoc = {
+      schemaVersion: 1,
+      game: 'dusk-helm',
+      scene: 'new-room',
+      packAdapter: 'models-3d',
+      bounds: { width: 4, height: 4 },
+      layers: { objects: { kind: 'objects', order: 0 } },
+      objects: { wall: { asset: 't1:kenney/wall', layer: 'objects', pose: { x: 1, y: 2 }, rotation: 90 } },
+      hd2d: {},
+    };
+    const headers = asUser(ids.creator);
+    const path = `/api/v1/games/${ids.game}`;
+    const saved = await app.request(`${path}/editor/scenes/new-room/revisions`, json({ baseRev: 0, doc }, headers));
+    expect(saved.status).toBe(200);
+    const result = (await saved.json()) as { rev: number; doc: SceneDoc };
+    expect(result.rev).toBe(1);
+    const read = await app.request(`${path}/scenes/new-room?rev=${result.rev}`, { headers });
+    expect(await read.json()).toEqual({ head: { rev: result.rev, doc: result.doc } });
+    expect(
+      (await app.request(`${path}/editor/scenes/other/revisions`, json({ baseRev: 0, doc }, headers))).status,
+    ).toBe(400);
+  });
+  it('exposes the saved scene head for play without granting editing or leaking other games', async () => {
+    const { root } = checkout();
+    const deps = setup(root);
+    const { app } = await makeApp(deps);
+    const editor = `/api/v1/games/${ids.game}/editor/scenes/goblin-cave`;
+    const runtime = `/api/v1/games/${ids.game}/scenes`;
+    const headers = asUser(ids.creator);
+    const opened = (await (await app.request(editor, { headers })).json()) as { rev: number; doc: SceneDoc };
+    const doc = structuredClone(opened.doc);
+    doc.layers.floor!.tiles!['2,2'] = { asset: GROUND };
+    const saved = (await (
+      await app.request(`${editor}/revisions`, json({ baseRev: opened.rev, doc }, headers))
+    ).json()) as { rev: number; doc: SceneDoc };
+    expect((await app.request(runtime)).status).toBe(401);
+    expect((await app.request(runtime, { headers: asUser(ids.other) })).status).toBe(404);
+    const result = await app.request(runtime, { headers });
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({ scenes: [{ scene: 'goblin-cave', rev: saved.rev }] });
+    const read = await app.request(`${runtime}/goblin-cave?rev=${saved.rev}`, { headers });
+    expect(await read.json()).toEqual({ head: { rev: saved.rev, doc: saved.doc } });
+    expect((await app.request(`${runtime}/goblin-cave?rev=${opened.rev}`, { headers })).status).toBe(409);
+    expect((await app.request(`${runtime}/missing?rev=1`, { headers })).status).toBe(404);
+    const now = new Date('2026-11-01T00:00:00Z');
+    deps.db
+      .insert(schema.user)
+      .values({
+        id: ids.other,
+        email: `${ids.other}@example.test`,
+        name: 'Someone',
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+    deps.db
+      .insert(schema.gameAccess)
+      .values({
+        gameId: ids.game,
+        email: `${ids.other}@example.test`,
+        access: 'play',
+        updatedBy: ids.creator,
+        updatedAt: now.toISOString(),
+      })
+      .run();
+    expect((await app.request(runtime, { headers: asUser(ids.other) })).ok).toBe(false);
+    expect((await app.request(`${editor}/revisions`, json({ baseRev: saved.rev, doc }, asUser(ids.other)))).ok).toBe(
+      false,
+    );
+  });
   it("saves Kevin's map edits as his revisions, which the agent pulls and cannot overwrite", async () => {
     const { root } = checkout();
     const deps = setup(root);

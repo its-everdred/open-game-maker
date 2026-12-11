@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { SceneDoc } from '@ogm/contracts/browser';
+import { SCENE_MODEL_PACK_ADAPTER, type SceneDoc } from '@ogm/contracts/browser';
 
 import { Icon } from '../../../components/Icon';
 import { GlassMenuItem, GlassOrb, GlassPane } from '../../../components/glass';
 import { pushToast } from '../../../lib/notify/slice';
 import { getEditorScene, saveEditorScene, type EditorScene } from '../api';
 import { editorSfx } from '../sfx';
+import { SceneryThumbnail } from '../SceneryThumbnail';
 import {
   cellKey,
   duplicate,
@@ -34,6 +35,12 @@ type Draft = { rev: number; saved: SceneDoc; history: History; sprites: Sprites 
  * must find the edits where they were (edit → play → edit, as in the Goblin Cellar proof of concept).
  */
 const drafts = new Map<string, Draft>();
+
+function sceneSprites(opened: EditorScene): Sprites {
+  const sprites: Sprites = { ...opened.sprites };
+  for (const [id, model] of Object.entries(opened.models ?? {})) sprites[id] = { facings: {}, model };
+  return sprites;
+}
 
 const layerName = (id: string) => {
   const words = id.replace(/-(\d+)$/, ' $1');
@@ -73,10 +80,10 @@ export function MapEditor({
         const held = drafts.get(key);
         /* Unsaved edits stay; otherwise the head (perhaps an agent's newer revision) is what opens. */
         if (held && held.history.present !== held.saved) {
-          setDraft({ ...held, sprites: opened.sprites });
+          setDraft({ ...held, sprites: sceneSprites(opened) });
           return;
         }
-        setDraft({ rev: opened.rev, saved: opened.doc, history: historyOf(opened.doc), sprites: opened.sprites });
+        setDraft({ rev: opened.rev, saved: opened.doc, history: historyOf(opened.doc), sprites: sceneSprites(opened) });
       })
       .catch(() => current && !kept && setFailed(true));
     return () => {
@@ -108,7 +115,7 @@ function MapEditorReady({
   setDraft(next: Draft): void;
 }) {
   const doc = draft.history.present;
-  const pack = useMemo(() => packFor(doc, draft.sprites), [doc.packAdapter, draft.sprites]);
+  const pack = useMemo(() => packFor(doc, draft.sprites), [doc.packAdapter, doc.layers, draft.sprites]);
   const [tool, setTool] = useState<Tool>('select');
   const [group, setGroup] = useState<string>(pack?.groups[0] ?? '');
   const [armed, setArmed] = useState<string>();
@@ -135,7 +142,10 @@ function MapEditorReady({
   const items = useMemo(() => {
     if (!pack) return {};
     const byGroup: Record<string, string[]> = {};
-    for (const asset of Object.keys(draft.sprites).sort()) (byGroup[pack.layerFor(asset)] ??= []).push(asset);
+    for (const asset of Object.keys(draft.sprites).sort()) {
+      if (pack.adapter.id === SCENE_MODEL_PACK_ADAPTER && !draft.sprites[asset]?.model) continue;
+      (byGroup[pack.layerFor(asset)] ??= []).push(asset);
+    }
     return byGroup;
   }, [pack, draft.sprites]);
 
@@ -154,7 +164,7 @@ function MapEditorReady({
   const commit = (next: SceneDoc) => setDraft({ ...draft, history: record(draft.history, next) });
   const paintLayer = (asset: string) => {
     const base = pack.layerFor(asset);
-    return doc.layers[base]?.kind === 'tiles' ? base : undefined;
+    return doc.layers[base] || adapter.id === SCENE_MODEL_PACK_ADAPTER ? base : undefined;
   };
   const selectedTile = selected ? tileAt(doc, selected) : undefined;
 
@@ -188,7 +198,12 @@ function MapEditorReady({
     current.last = cellId;
     if (tool === 'paint' && armed) {
       const layer = paintLayer(armed);
-      if (layer) current.doc = paint(current.doc, adapter, layer, at.cell, armed);
+      if (layer) {
+        if (!current.doc.layers[layer] && adapter.id === SCENE_MODEL_PACK_ADAPTER) {
+          current.doc = { ...current.doc, layers: { ...current.doc.layers, [layer]: { kind: 'objects', order: 0 } } };
+        }
+        current.doc = paint(current.doc, adapter, layer, at.cell, armed);
+      }
     } else if (tool === 'erase' && at.pick) {
       current.doc = erase(current.doc, adapter, at.pick);
     }
@@ -208,7 +223,7 @@ function MapEditorReady({
       if (next !== doc) {
         commit(next);
         editorSfx('drop');
-        setSelected({ layer: current.dragging.layer, cell: cellKey(to) });
+        setSelected({ ...current.dragging, cell: cellKey(to) });
       }
       return;
     }
@@ -253,7 +268,13 @@ function MapEditorReady({
   ];
   const ghost =
     tool === 'select' && dragTo && selectedTile
-      ? { asset: selectedTile.asset, facing: selectedTile.facing ?? 'E', cell: dragTo }
+      ? {
+          asset: selectedTile.asset,
+          facing: selected?.objectId
+            ? (pack.draw(doc).find((item) => item.unit === `object:${selected.objectId}`)?.facing ?? 'E')
+            : (selectedTile.facing ?? 'E'),
+          cell: dragTo,
+        }
       : tool === 'paint' && armed && hover && !stroke.current
         ? { asset: armed, facing: adapter.facings(armed)[0] ?? 'E', cell: hover }
         : undefined;
@@ -283,7 +304,7 @@ function MapEditorReady({
           <GlassPane strong className="map-selection" role="toolbar" aria-label="Selected piece">
             <GlassOrb
               aria-label="Turn"
-              disabled={adapter.facings(selectedTile.asset).length < 2}
+              disabled={!selected.objectId && adapter.facings(selectedTile.asset).length < 2}
               onClick={() => {
                 commit(rotate(doc, adapter, selected));
                 editorSfx('setting');
@@ -377,7 +398,7 @@ function MapEditorReady({
         {layersOpen ? (
           <ul className="map-layers" aria-label="Layers">
             {Object.entries(doc.layers)
-              .filter(([, layer]) => layer.kind === 'tiles')
+              .filter(([, layer]) => layer.kind === 'tiles' || layer.kind === 'objects')
               .sort(([, a], [, b]) => b.order - a.order)
               .map(([id]) => (
                 <li key={id}>
@@ -443,6 +464,8 @@ function MapEditorReady({
 }
 
 function Thumb({ sprites, asset }: { sprites: Sprites; asset: string }) {
+  const model = sprites[asset]?.model;
+  if (model) return <SceneryThumbnail url={model} />;
   const facings = sprites[asset]?.facings;
   const url = facings?.E ?? (facings ? Object.values(facings)[0] : undefined);
   return url ? <img src={url} alt="" loading="lazy" draggable={false} /> : null;

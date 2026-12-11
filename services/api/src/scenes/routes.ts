@@ -12,7 +12,15 @@ import type { ApiBindings } from '../app/types.js';
 import { authorizedGame } from '../games/authorize.js';
 import type { GameRow } from '../games/games.js';
 import { readGameLock, readSceneFiles } from '../scenery/source.js';
-import { creatorAuthor, readScene, seedRefusal, seedScene, writeScene, type SceneStore } from './store.js';
+import {
+  creatorAuthor,
+  listSceneHeads,
+  readScene,
+  seedRefusal,
+  seedScene,
+  writeScene,
+  type SceneStore,
+} from './store.js';
 
 export const prefix = '/api/v1';
 
@@ -66,6 +74,17 @@ export function spriteUrls(
   return sprites;
 }
 
+/** Only models locked to this game are offered to the map maker. */
+export function modelUrls(gameId: string, lock: AssetsLock): Record<string, string> {
+  const models: Record<string, string> = {};
+  lock.assets.forEach((entry, index) => {
+    if (!entry.path.toLowerCase().endsWith('.glb')) return;
+    const path = entry.path.split('/').map(encodeURIComponent).join('/');
+    models[entry.id] = `${prefix}/games/${encodeURIComponent(gameId)}/scenery/assets/${index}/${entry.sha256}/${path}`;
+  });
+  return models;
+}
+
 /** Every asset a scene draws. */
 function usedAssets(doc: SceneDoc): Set<string> {
   return new Set([
@@ -81,6 +100,26 @@ const SaveSchema = z.strictObject({
 });
 
 export default new Hono<ApiBindings>()
+  .get('/games/:gameId/scenes', (c) => {
+    // Runtime reads use the caller's existing editor access; the embedded game receives no edit authority.
+    const game = authorizedGame(c, 'game.edit');
+    c.header('Cache-Control', 'private, no-store');
+    return c.json({ scenes: listSceneHeads(c.get('deps').db, game.id) });
+  })
+  .get('/games/:gameId/scenes/:scene', (c) => {
+    const game = authorizedGame(c, 'game.edit');
+    const scene = SceneIdSchema.safeParse(c.req.param('scene'));
+    const rawRev = c.req.query('rev');
+    if (!scene.success || rawRev === undefined || !/^[1-9][0-9]*$/.test(rawRev))
+      throw new HttpError(400, 'invalid_request');
+    const rev = Number(rawRev);
+    if (!Number.isSafeInteger(rev)) throw new HttpError(400, 'invalid_request');
+    const head = readScene(c.get('deps').db, game.id, scene.data)?.head;
+    if (!head) throw new HttpError(404, 'scene_not_found');
+    if (head.rev !== rev) throw new HttpError(409, 'scene_revision_changed');
+    c.header('Cache-Control', 'private, no-store');
+    return c.json({ head });
+  })
   .get('/games/:gameId/editor/scenes/:scene', async (c) => {
     const game = authorizedGame(c, 'game.edit');
     const scene = SceneIdSchema.safeParse(c.req.param('scene'));
@@ -89,20 +128,19 @@ export default new Hono<ApiBindings>()
     if (!store) throw new HttpError(404, 'scene_not_found');
     const target = checkoutOf(c, game);
     let sprites: ReturnType<typeof spriteUrls> = {};
+    let models: ReturnType<typeof modelUrls> = {};
     if (target) {
       try {
-        sprites = spriteUrls(
-          c.req.param('gameId'),
-          (await readGameLock(target.checkout, target.path)).lock,
-          usedAssets(store.head.doc),
-        );
+        const { lock } = await readGameLock(target.checkout, target.path);
+        sprites = spriteUrls(c.req.param('gameId'), lock, usedAssets(store.head.doc));
+        models = modelUrls(c.req.param('gameId'), lock);
       } catch {
         /* A game with no readable lock opens with no pictures; its tiles still show as outlines. */
       }
     }
     const last = store.log.at(-1);
     c.header('Cache-Control', 'private, no-store');
-    return c.json({ rev: store.head.rev, doc: store.head.doc, author: last?.author ?? null, sprites });
+    return c.json({ rev: store.head.rev, doc: store.head.doc, author: last?.author ?? null, sprites, models });
   })
   .post('/games/:gameId/editor/scenes/:scene/revisions', async (c) => {
     const game = authorizedGame(c, 'game.edit');
@@ -112,8 +150,9 @@ export default new Hono<ApiBindings>()
     if (!scene.success || !body.success) throw new HttpError(400, 'invalid_request');
     const { doc, baseRev, label } = body.data;
     const existing = await sharedScene(c, game, scene.data);
-    if (!existing) throw new HttpError(404, 'scene_not_found');
-    if (doc.scene !== scene.data || doc.game !== existing.head.doc.game) throw new HttpError(400, 'invalid_request');
+    if (doc.scene !== scene.data || doc.game !== (existing?.head.doc.game ?? game.slug))
+      throw new HttpError(400, 'invalid_request');
+    if (!existing && baseRev !== 0) throw new HttpError(409, 'scene_conflict');
     let result;
     try {
       result = writeScene(c.get('deps').db, game.id, {
@@ -132,6 +171,7 @@ export default new Hono<ApiBindings>()
     }
     /* A creator's write is never refused (#1207: Kevin's edit wins); a failed result here is a store bug. */
     if (!result.ok) throw new HttpError(409, 'scene_conflict');
+    if (!existing && !result.revision) throw new HttpError(400, 'invalid_request');
     c.header('Cache-Control', 'private, no-store');
     return c.json({ rev: result.head.rev, doc: result.head.doc, saved: result.revision !== null });
   });

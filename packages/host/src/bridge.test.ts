@@ -156,6 +156,17 @@ function harness(
 afterEach(() => vi.useRealTimers());
 
 describe('HostBridge', () => {
+  it('returns scene requests while the game is still mounting', () => {
+    const { bridge, sent } = harness(() => 'owner');
+    bridge.send('scenes.result', { requestId: 'scene-1', ok: true, kind: 'list', scenes: [] });
+    expect(sent).toEqual([
+      expect.objectContaining({
+        t: 'scenes.result',
+        payload: { requestId: 'scene-1', ok: true, kind: 'list', scenes: [] },
+      }),
+    ]);
+    bridge.close();
+  });
   it('allows mutations only for owner and editor roles', () => {
     expect(canApply('owner')).toBe(true);
     expect(canApply('editor')).toBe(true);
