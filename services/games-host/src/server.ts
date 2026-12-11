@@ -167,7 +167,7 @@ export function createApp(options: GamesHostOptions): Hono {
       if (scoped)
         context.res.headers.set('Content-Security-Policy', `${scoped}; sandbox allow-scripts allow-pointer-lock`);
     }
-    if (/^\/h(?:p)?\//u.test(new URL(context.req.url).pathname)) {
+    if (/^\/h(?:p|l)?\//u.test(new URL(context.req.url).pathname)) {
       context.res.headers.set('Cache-Control', 'no-store');
     } else if (
       context.res.status === 200 &&
@@ -191,6 +191,7 @@ export function createApp(options: GamesHostOptions): Hono {
   app.use('/d/*', secureResponse);
   app.use('/h/*', secureResponse);
   app.use('/hp/*', secureResponse);
+  app.use('/hl/*', secureResponse);
   app.use('/a/*', secureResponse);
   app.use('/game-cache.js', secureResponse);
   app.use('/diag/*', secureResponse);
@@ -486,6 +487,18 @@ export function createApp(options: GamesHostOptions): Hono {
   app.on(['GET', 'HEAD'], '/d/:gameId/:buildId/:grant/*', serveGame);
   app.on(['GET', 'HEAD'], '/h/:gameId/:buildId/*', serveGame);
   app.on(['GET', 'HEAD'], '/hp/:gameId/:buildId/*', serveGame);
+  app.on(['GET', 'HEAD'], '/hl/:gameId/:accessId/:version/*', async (context, next) => {
+    const url = new URL(context.req.url);
+    if (
+      !verifyArtifactProof(
+        context.req.header('x-ogm-artifact-proof') ?? '',
+        context.req.method,
+        url.pathname + url.search,
+      )
+    )
+      return context.text('Not Found', 404);
+    return liveAsset(options.root, async (_gameId, accessId) => accessId, options.audioOutput !== false)(context, next);
+  });
   app.on(['GET', 'HEAD'], '/p/:gameId/:buildId/*', serveGame);
   app.on(['GET', 'HEAD'], '/l/:gameId/:accessId', liveEntry(options.root, options.resolvePreview));
   app.on(['GET', 'HEAD'], '/l/:gameId/:accessId/', liveEntry(options.root, options.resolvePreview));

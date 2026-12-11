@@ -6,7 +6,12 @@ import { createApp as createGamesHost } from '../../../services/games-host/src/s
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const preview = process.argv.includes('--preview');
-const buildId = preview ? 'preview-12345678-1234-1234-1234-123456789abc' : 'build';
+const live = process.argv.includes('--live');
+const buildId = live
+  ? '12345678-1234-1234-1234-123456789abc'
+  : preview
+    ? 'preview-12345678-1234-1234-1234-123456789abc'
+    : 'build';
 const parentScript = (
   await build({
     stdin: {
@@ -14,7 +19,7 @@ const parentScript = (
       loader: 'js',
       contents: process.argv.includes('--frame')
         ? `import { createGameFrame } from './src/frame.ts';
-const game=createGameFrame({container:document.body,gamesOrigin:window.gameOrigin,appOrigin:location.origin,gameId:'game',buildId:${JSON.stringify(buildId)},${preview ? "preview:true,previewTicket:'123'," : ''}authenticatedAssets:true,build:'draft',mode:'play',playerIndex:0,capabilities:[],role:()=>'owner',params:{seed:'42'},onError:error=>{window.probeResult={kind:'host-error',message:error.message}}});
+const game=createGameFrame({container:document.body,gamesOrigin:window.gameOrigin,appOrigin:location.origin,gameId:'game',buildId:${JSON.stringify(buildId)},${live ? `live:true,liveTicket:'123',liveVersion:${JSON.stringify(buildId)},` : preview ? "preview:true,previewTicket:'123'," : ''}authenticatedAssets:true,build:'draft',mode:'play',playerIndex:0,capabilities:[],role:()=>'owner',params:{seed:'42'},onError:error=>{window.probeResult={kind:'host-error',message:error.message}}});
 const frame=game.iframe;
 window.addEventListener('message', event => {
   if(event.source!==frame.contentWindow || event.origin!=='null') return;
@@ -23,7 +28,7 @@ window.addEventListener('message', event => {
 });`
         : `import { navigateAssetFrame } from './src/asset-navigate.ts';
 const frame=document.createElement('iframe'); frame.sandbox='allow-scripts';
-const binding=navigateAssetFrame(frame,{gamesOrigin:window.gameOrigin,gameId:'game',buildId:${JSON.stringify(buildId)},${preview ? "previewTicket:'123'," : ''}params:new URLSearchParams({seed:'42'})});
+const binding=navigateAssetFrame(frame,{gamesOrigin:window.gameOrigin,gameId:'game',buildId:${JSON.stringify(buildId)},${live ? "liveTicket:'123'," : preview ? "previewTicket:'123'," : ''}params:new URLSearchParams({seed:'42'})});
 binding.connected.then(connected => {window.probeHandshake=connected;});
 window.addEventListener('message', event => {
   if(event.source!==frame.contentWindow || event.origin!=='null') return;
@@ -60,9 +65,11 @@ const app = createServer((request, response) => {
   if (request.url === '/parent.js')
     return response.writeHead(200, { 'content-type': 'text/javascript' }).end(parentScript);
   const requestPath = new URL(request.url ?? '/', appOrigin || 'http://127.0.0.1').pathname;
-  const assetPrefix = preview
-    ? `/api/v1/artifacts/preview-bytes/game/123/${buildId}/`
-    : `/api/v1/artifacts/bytes/game/${buildId}/`;
+  const assetPrefix = live
+    ? `/api/v1/artifacts/live-bytes/game/123/${buildId}/`
+    : preview
+      ? `/api/v1/artifacts/preview-bytes/game/123/${buildId}/`
+      : `/api/v1/artifacts/bytes/game/${buildId}/`;
   if (requestPath.startsWith(assetPrefix)) {
     if (!request.headers.cookie?.includes('session=ok') || request.headers['x-ogm-artifact-request'] !== '1')
       return response.writeHead(404).end();

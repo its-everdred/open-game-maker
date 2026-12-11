@@ -10,6 +10,7 @@ export function navigateAssetFrame(
     params?: URLSearchParams;
     onProgress?: () => void;
     previewTicket?: string;
+    liveTicket?: string;
   },
 ): { connected: Promise<boolean>; dispose(): void } {
   const origin = new URL(options.gamesOrigin);
@@ -30,6 +31,7 @@ export function navigateAssetFrame(
   const binding = bindAssetFrame(frame, options.gameId, options.buildId, {
     ...(options.onProgress ? { onProgress: options.onProgress } : {}),
     ...(options.previewTicket ? { previewTicket: options.previewTicket } : {}),
+    ...(options.liveTicket ? { liveTicket: options.liveTicket } : {}),
   });
   const name = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, '0'),

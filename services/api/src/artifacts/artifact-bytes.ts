@@ -2,18 +2,23 @@ import type { Context } from 'hono';
 import type { ApiBindings } from '../app/types.js';
 import { authorizedGrant } from './authorized-grant.js';
 import { authorizedPreview } from './authorized-preview.js';
+import { authorizedLive } from './authorized-live.js';
 import { createArtifactProof } from '@ogm/games-host/artifact-proof';
 
 // The response is always an attachment: untrusted game HTML and scripts must never execute on the app origin.
 export async function artifactBytes(c: Context<ApiBindings>): Promise<Response> {
-  return serveArtifactBytes(c, false);
+  return serveArtifactBytes(c, 'build');
 }
 
 export async function previewBytes(c: Context<ApiBindings>): Promise<Response> {
-  return serveArtifactBytes(c, true);
+  return serveArtifactBytes(c, 'preview');
 }
 
-async function serveArtifactBytes(c: Context<ApiBindings>, preview: boolean): Promise<Response> {
+export async function liveBytes(c: Context<ApiBindings>): Promise<Response> {
+  return serveArtifactBytes(c, 'live');
+}
+
+async function serveArtifactBytes(c: Context<ApiBindings>, kind: 'build' | 'preview' | 'live'): Promise<Response> {
   const fetchSite = c.req.header('sec-fetch-site');
   const origin = c.req.header('origin');
   if (
@@ -22,17 +27,20 @@ async function serveArtifactBytes(c: Context<ApiBindings>, preview: boolean): Pr
     c.req.header('x-ogm-artifact-request') !== '1'
   )
     return c.notFound();
-  const path = new URL(c.req.url).pathname.slice(`/api/v1/artifacts/${preview ? 'preview-bytes' : 'bytes'}/`.length);
-  const match = (
-    preview
-      ? /^([A-Za-z0-9_-]+)\/([1-9]\d{0,15})\/(preview-[0-9a-f-]{36})\/(.+)$/u
-      : /^([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)\/(.+)$/u
-  ).exec(path);
+  const prefix = kind === 'build' ? 'bytes' : `${kind}-bytes`;
+  const path = new URL(c.req.url).pathname.slice(`/api/v1/artifacts/${prefix}/`.length);
+  const pattern =
+    kind === 'build'
+      ? /^([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)\/(.+)$/u
+      : kind === 'preview'
+        ? /^([A-Za-z0-9_-]+)\/([1-9]\d{0,15})\/(preview-[0-9a-f-]{36})\/(.+)$/u
+        : /^([A-Za-z0-9_-]+)\/([1-9]\d{0,15})\/([0-9a-f-]{36})\/(.+)$/u;
+  const match = pattern.exec(path);
   if (!match) return c.notFound();
   const gameId = match[1]!;
-  const ticket = preview ? match[2]! : '';
-  const buildId = match[preview ? 3 : 2]!;
-  const rawFile = match[preview ? 4 : 3]!;
+  const ticket = kind !== 'build' ? match[2]! : '';
+  const buildId = match[kind !== 'build' ? 3 : 2]!;
+  const rawFile = match[kind !== 'build' ? 4 : 3]!;
   let file: string;
   try {
     const parts = rawFile.split('/').map(decodeURIComponent);
@@ -42,13 +50,20 @@ async function serveArtifactBytes(c: Context<ApiBindings>, preview: boolean): Pr
   } catch {
     return c.notFound();
   }
-  const allowed = preview
-    ? await authorizedPreview(c.get('deps'), c.get('principal'), gameId, ticket, buildId)
-    : await authorizedGrant(c.get('deps'), c.get('principal'), gameId, buildId, c.req.raw.headers);
+  const allowed =
+    kind === 'preview'
+      ? await authorizedPreview(c.get('deps'), c.get('principal'), gameId, ticket, buildId)
+      : kind === 'live'
+        ? await authorizedLive(c.get('deps'), c.get('principal'), gameId, ticket, buildId)
+        : await authorizedGrant(c.get('deps'), c.get('principal'), gameId, buildId, c.req.raw.headers);
   if (!allowed) return c.notFound();
   const secret = c.get('deps').config.artifactProofSecret;
   if (!secret) return c.text('Asset unavailable', 503, { 'Cache-Control': 'no-store' });
-  const target = new URL(`/${preview ? 'hp' : 'h'}/${gameId}/${buildId}/${file}`, c.get('deps').config.gamesOrigin);
+  const hostPath =
+    kind === 'live'
+      ? `/hl/${gameId}/${allowed as string}/${buildId}/${file}`
+      : `/${kind === 'preview' ? 'hp' : 'h'}/${gameId}/${buildId}/${file}`;
+  const target = new URL(hostPath, c.get('deps').config.gamesOrigin);
   if (file === 'index.html') {
     if (c.req.query('frameObserver') === '2') target.searchParams.set('frameObserver', '2');
     if (c.req.query('entryAudio') === 'hold') target.searchParams.set('entryAudio', 'hold');

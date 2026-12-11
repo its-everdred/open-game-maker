@@ -32,6 +32,7 @@ export function bindAssetFrame(
     timeoutMs?: number;
     onProgress?: () => void;
     previewTicket?: string;
+    liveTicket?: string;
   } = {},
 ): { proof: string; ready: Promise<boolean>; connected: Promise<boolean>; arm(): void; dispose(): void } {
   if (!/^[A-Za-z0-9_-]+$/u.test(gameId) || !/^[A-Za-z0-9_-]+$/u.test(buildId)) throw new TypeError('invalid build');
@@ -84,6 +85,7 @@ export function bindAssetFrame(
           const limits = {
             ...(options.onProgress ? { onProgress: options.onProgress } : {}),
             ...(options.previewTicket ? { previewTicket: options.previewTicket } : {}),
+            ...(options.liveTicket ? { liveTicket: options.liveTicket } : {}),
           };
           stopBroker = Object.keys(limits).length
             ? (options.startBroker ?? serveAssetPort)(current.port1, gameId, buildId, limits)

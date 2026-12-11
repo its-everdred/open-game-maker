@@ -140,7 +140,7 @@ describe('createGameFrame', () => {
 
   it.each([
     [{ preview: true }, 'missing preview ticket'],
-    [{ live: true }, 'unsupported'],
+    [{ live: true }, 'missing live ticket'],
   ] as const)('rejects an unsupported authenticated frame: %s', (extra, expected) => {
     const container = document.createElement('div');
     expect(() =>

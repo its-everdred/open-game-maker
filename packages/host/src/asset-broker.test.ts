@@ -50,6 +50,19 @@ it('binds preview requests to the selected ticket and immutable build', async ()
   stop();
 });
 
+it('binds live requests to the selected ticket and generation', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response('live'));
+  vi.stubGlobal('fetch', fetch);
+  const port = new Port();
+  const generation = '12345678-1234-1234-1234-123456789abc';
+  const stop = serveAssetPort(port as unknown as MessagePort, 'game', generation, { liveTicket: '123' });
+  port.receive({ id: 'one', path: 'game.js' });
+  await vi.waitFor(() => expect(port.postMessage.mock.calls.some(([message]) => message.status === 200)).toBe(true));
+  expect(fetch.mock.calls[0]![0]).toBe(`/api/v1/artifacts/live-bytes/game/123/${generation}/game.js`);
+  expect(() => serveAssetPort(port as unknown as MessagePort, 'game', generation, { liveTicket: '../4' })).toThrow();
+  stop();
+});
+
 it('reports actual asset bytes and completed successes, but not failures or request starts', async () => {
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   const stream = new ReadableStream<Uint8Array>({

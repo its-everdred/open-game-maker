@@ -94,6 +94,7 @@ export function serveAssetPort(
     idleTimeoutMs?: number;
     onProgress?: () => void;
     previewTicket?: string;
+    liveTicket?: string;
   } = {},
 ): () => void {
   if (!/^[A-Za-z0-9_-]+$/u.test(gameId) || !/^[A-Za-z0-9_-]+$/u.test(buildId)) throw new TypeError('invalid build');
@@ -102,6 +103,13 @@ export function serveAssetPort(
     (!/^[1-9]\d{0,15}$/u.test(limits.previewTicket) || !/^preview-[0-9a-f-]{36}$/u.test(buildId))
   )
     throw new TypeError('invalid preview');
+  if (
+    limits.liveTicket !== undefined &&
+    (limits.previewTicket !== undefined ||
+      !/^[1-9]\d{0,15}$/u.test(limits.liveTicket) ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(buildId))
+  )
+    throw new TypeError('invalid live preview');
   const maxAssetBytes = limits.maxAssetBytes ?? MAX_BYTES;
   const maxBufferedBytes = limits.maxBufferedBytes ?? MAX_BUFFERED_BYTES;
   const idleTimeoutMs = limits.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
@@ -120,7 +128,9 @@ export function serveAssetPort(
   if (maxBufferedBytes < 2 * maxAssetBytes) throw new TypeError('asset buffer limit is too small');
   const prefix = limits.previewTicket
     ? `/api/v1/artifacts/preview-bytes/${gameId}/${limits.previewTicket}/${buildId}/`
-    : `/api/v1/artifacts/bytes/${gameId}/${buildId}/`;
+    : limits.liveTicket
+      ? `/api/v1/artifacts/live-bytes/${gameId}/${limits.liveTicket}/${buildId}/`
+      : `/api/v1/artifacts/bytes/${gameId}/${buildId}/`;
   const queue: AssetRequest[] = [];
   const ids = new Set<string>();
   const activeRequests = new Map<string, { controller: AbortController; canceled: boolean; waitingAck: boolean }>();

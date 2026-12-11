@@ -17,6 +17,7 @@ import { requirePrincipal } from '../app/principal.js';
 import { bindPreview, canAccessDraft } from '../artifacts/grants.js';
 import type { GameRow } from '../games/games.js';
 import { issueLiveAccess } from './live.js';
+import { rememberLiveBinding } from './live-bindings.js';
 import { captureRoundTrack } from '../review-rounds/capture-track.js';
 import { requireCommandOwner } from '../commands/owner.js';
 import { recordOlderFeedback } from '../review-rounds/older-feedback.js';
@@ -99,10 +100,27 @@ export default new Hono<ApiBindings>()
       );
     if (!(isReviewAdmin(c.get('deps'), principal) && isLiveReview) && !canAccessDraft(c.get('deps'), game, principal))
       throw new HttpError(404, 'live_preview_not_found');
+    const secureTransport = c.req.header('x-ogm-live-transport') === '1';
+    const origin = c.req.header('origin');
+    const site = c.req.header('sec-fetch-site');
+    if (secureTransport && ((origin && origin !== c.get('deps').config.appOrigin) || (site && site !== 'same-origin')))
+      throw new HttpError(404, 'live_preview_not_found');
     const live = await issueLiveAccess(c.get('deps'), game, c.req.param('ticket'));
     const expectedGeneration = c.req.query('generation');
     if (expectedGeneration !== undefined && expectedGeneration !== live.version)
       throw new HttpError(409, 'live_preview_changed');
+    if (secureTransport) {
+      rememberLiveBinding(
+        c.get('deps'),
+        principal.userId,
+        game.id,
+        c.req.param('ticket'),
+        live.version,
+        live.accessId,
+        game,
+      );
+      return c.json({ gameId: game.id, version: live.version, design: live.design });
+    }
     const accessId = bindPreview(c.get('deps'), game.id, live.accessId, principal.userId, c.req.raw.headers);
     return c.json({ gameId: game.id, ...live, accessId });
   })
