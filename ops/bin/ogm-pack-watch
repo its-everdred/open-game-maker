@@ -33,8 +33,10 @@ sweep_prompt() {
   printf '%s' "Part A of the gm-pack-watch skill for $day, steps 1-4, for these owned sources only: $1. $rules For \
 each source: read its store front newest first back to its last check (step 3) and check its owned packs for \
 updates (step 2, from public pages; nothing is downloaded), add any finding to $dir/findings.json, then record it at \
-once with \`python3 -I $tool record $state $dir/findings.json --checked <source>=$day\`. A source you could not \
-check stays unrecorded; note why in $dir/notes-$day.md. End with a one-line summary."
+once with \`python3 -I $tool record $state $dir/findings.json --checked <source>=$day\`. Checked means you read \
+those pages: what public pages cannot show (release order, exact dates, full file lists) is noted in \
+$dir/notes-$day.md and does not hold the source back. Leave a source unrecorded only when its pages could not be \
+reached, and say why in the notes. End with a one-line summary."
 }
 finish_prompt="Part A of the gm-pack-watch skill for $day, steps 5-7: every owned source is recorded as checked today. \
 $rules Drop repeats and bad cards from $dir/findings.json, file the one ticket for the fresh findings, record them, \

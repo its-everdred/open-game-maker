@@ -26,8 +26,10 @@ and one report per run, `<date>.md`. `scripts/assets/pack_watch.py` does every d
 `systemctl --user start ogm-pack-watch`. The runner hands each pass a few owned sources from
 `pack_watch.py pending <assets-local> <state.json>` (steps 1-4 for those only; record each with `--checked
 <source>=<today>` the moment it is checked), and once none are left, one last pass does steps 5-7. A source is
-"checked" when its store front was read back to its last check and its owned packs' public pages compared (no
-downloads); the runner counts recorded sources, never the agent's own verdict.
+"checked" once its store front and its owned packs' public pages were read and compared with our copy (no downloads);
+what public pages cannot show (release order, exact dates, full file lists) goes in the notes and never holds a
+source back. Only an unreachable page leaves a source unrecorded. The runner counts recorded sources, never the
+agent's own verdict (2026-12-11: Codex recorded none of six sources it had read, for want of exact dates).
 
 1. **What we own.** `python3 -I scripts/assets/pack_watch.py owned <assets-local>` lists owned packs by artist
    (the card's or pack's `artist` tag, else the pack vendor), each with its store page and version. Bundles count too:
