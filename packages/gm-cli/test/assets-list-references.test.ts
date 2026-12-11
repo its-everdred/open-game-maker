@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { AssetsLock } from '@ogm/contracts';
 
-import { ORC, SYNTY, WALL, preparedLibrary, useOrc } from './assets-fixture.js';
+import { MAP, ORC, SYNTY, WALL, preparedLibrary, useOrc } from './assets-fixture.js';
 import { gm, tempDir } from './helpers.js';
 
 function writeSource(cwd: string, file: string, text: string): void {
@@ -35,7 +35,14 @@ describe("the game's asset list", () => {
     const lock = readLockFile(cwd);
     expect(lock.minor).toBe(8);
     expect(lock.assets.find((entry) => entry.id === SYNTY)).toMatchObject({ set: 'synty-polygon' });
-    expect(lock.assets.find((entry) => entry.id === ORC)).not.toHaveProperty('set');
+    // Mini Dungeon joined the Kenney colormap set (core #2393); the ProFantasy map is in no set.
+    expect(lock.assets.find((entry) => entry.id === ORC)).toMatchObject({ set: 'kenney-colormap' });
+    const map = await gm(['assets', 'use', MAP, '--exception', 'layout reference'], {
+      cwd,
+      env: { OGM_ASSETS_ROOT: root },
+    });
+    expect(map.code).toBe(0);
+    expect(readLockFile(cwd).assets.find((entry) => entry.id === MAP)).not.toHaveProperty('set');
   });
 
   it('fails the build naming an asset the code uses after its entry is removed', async () => {
