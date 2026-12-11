@@ -1,24 +1,23 @@
-import { copyFile, lstat, mkdir, readFile, stat, unlink } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readFile, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { ATLAS_PACK, isAtlasSpriteId, loadIdIndex, packOf, setFor, type ResolvedCard } from '@ogm/asset-cards/lookup';
 import {
-  povIdSchema,
-  styleFamilyIdSchema,
-  type AssetMetadata,
-  type AssetsLock,
-  type LockEntry,
-} from '@ogm/contracts/assets';
+  collectionParts,
+  creditForCard,
+  librarySources,
+  lockEntryFor,
+  type LibrarySourceFile,
+} from '@ogm/asset-cards/lock-entry';
+import { ATLAS_PACK, isAtlasSpriteId, loadIdIndex, packOf, type ResolvedCard } from '@ogm/asset-cards/lookup';
+import { povIdSchema, styleFamilyIdSchema, type AssetsLock, type LockEntry } from '@ogm/contracts/assets';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { repoVisibility, requireAssetsRoot, resolveContainedPath } from '../../context.js';
 import { renderGameCredits } from '../../credits.js';
-import { creditForCard } from '../../license-metadata.js';
 import { readLock, sha256File, upsertLock, writeGeneratedText, writeLock } from '../../lock.js';
-import { collectionParts, libraryRoot, repoPaths } from '../../resolve.js';
-import { refusalsForUse, rightsForCard, type Refusal } from '../../rules.js';
+import { repoPaths } from '../../resolve.js';
+import { refusalsForUse, type Refusal } from '../../rules.js';
 
-type SourceFile = { path: string; absolute: string; sha256: string };
 type CopySource = { source: string; destination: string; sha256: string };
 
 function safeDestination(cwd: string, value: string): string {
@@ -39,50 +38,7 @@ function safeDestination(cwd: string, value: string): string {
   return destination;
 }
 
-/** The card's primary file first, then its textures and companions, each located and hashed in the library. */
-export async function librarySources(
-  assetsRoot: string,
-  card: ResolvedCard,
-  collection: ResolvedCard,
-): Promise<{ files: SourceFile[]; refusal?: Refusal }> {
-  const sourceFiles = card.source?.files.filter(
-    (file) =>
-      file.role === undefined || file.role === 'primary' || file.role === 'texture' || file.role === 'companion',
-  );
-  const primary = sourceFiles?.find((file) => file.role === 'primary') ?? sourceFiles?.[0];
-  if (!primary || !card.kind) {
-    return {
-      files: [],
-      refusal: { code: 'rights', rule: 'missing-file', id: card.id, detail: 'card has no primary source file' },
-    };
-  }
-  const root = libraryRoot(assetsRoot, card.id, collection);
-  const files: SourceFile[] = [];
-  for (const sourceFile of [primary, ...(sourceFiles ?? []).filter((file) => file !== primary)]) {
-    let realSource: string | null;
-    try {
-      realSource = await resolveContainedPath(root, resolve(root, sourceFile.path));
-      if (realSource !== null && !(await stat(realSource)).isFile()) realSource = null;
-    } catch {
-      realSource = null;
-    }
-    if (realSource === null) {
-      return {
-        files: [],
-        refusal: {
-          code: 'rights',
-          rule: 'missing-file',
-          id: card.id,
-          detail: `source file ${sourceFile.path} is missing or escapes the extracted collection`,
-        },
-      };
-    }
-    files.push({ path: sourceFile.path, absolute: realSource, sha256: await sha256File(realSource) });
-  }
-  return { files };
-}
-
-function vendorCopies(destinationRoot: string, card: ResolvedCard, files: SourceFile[]): CopySource[] {
+function vendorCopies(destinationRoot: string, card: ResolvedCard, files: LibrarySourceFile[]): CopySource[] {
   const { slug } = collectionParts(card.id);
   return files.map((file) => ({
     source: file.absolute,
@@ -93,18 +49,6 @@ function vendorCopies(destinationRoot: string, card: ResolvedCard, files: Source
 
 function refusalLine(refusal: Refusal): string {
   return `${refusal.id}  ${refusal.rule}  ${refusal.detail}. Try: gm assets why ${refusal.id}`;
-}
-
-function metadataFor(card: ResolvedCard): AssetMetadata | undefined {
-  const meta: AssetMetadata = {
-    ...(card.sprite === undefined ? {} : { sprite: card.sprite }),
-    ...(card.rig === undefined ? {} : { rig: card.rig }),
-    ...(card.kit === undefined ? {} : { kit: card.kit }),
-    ...(card.geometry === undefined ? {} : { geometry: card.geometry }),
-    ...(card.generation === undefined ? {} : { generation: card.generation }),
-    ...(card.generated === undefined ? {} : { generated: card.generated }),
-  };
-  return Object.keys(meta).length === 0 ? undefined : meta;
 }
 
 async function idsFromArgs(cwd: string, args: string[], picks: unknown): Promise<string[]> {
@@ -239,7 +183,7 @@ export const command: GmCommand = {
     const refusals: Refusal[] = [];
     const accepted: Array<{
       card: ResolvedCard;
-      files: SourceFile[];
+      files: LibrarySourceFile[];
       existing?: LockEntry;
       familyException: boolean;
       credit: NonNullable<LockEntry['credit']>;
@@ -396,19 +340,16 @@ export const command: GmCommand = {
           ...(companions.length === 0 ? {} : { files: companions }),
         };
       }
-      const meta = metadataFor(item.card);
-      const pack = packOf(item.card.id);
-      const set = pack === undefined ? undefined : setFor(pack)?.id;
-      lock = upsertLock(lock, {
-        id: item.card.id,
-        ...located,
-        license: item.card.resolved.license,
-        rights: rightsForCard(item.card, index.collections),
-        credit: item.credit,
-        ...(meta === undefined ? {} : { meta }),
-        ...(set === undefined ? {} : { set }),
-        added: item.existing?.added ?? new Date().toISOString().slice(0, 10),
-      });
+      lock = upsertLock(
+        lock,
+        lockEntryFor({
+          card: item.card,
+          collections: index.collections,
+          located,
+          credit: item.credit,
+          added: item.existing?.added ?? new Date().toISOString().slice(0, 10),
+        }),
+      );
       if (item.familyException) {
         ctx.emit('assets.family_exception', { id: item.card.id, reason: exception });
       }

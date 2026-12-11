@@ -5,8 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { buildPackIndex, cardById } from '@ogm/asset-cards';
 
 import { repoVisibility } from '../context.js';
-import { collectionParts } from '../resolve.js';
-import { rightsForCard } from '../rules.js';
+import { collectionParts, rightsForCard } from '@ogm/asset-cards/lock-entry';
 
 type Snapshot = {
   assets_root: string;

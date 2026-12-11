@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { buildPackIndex, cardById } from '@ogm/asset-cards';
 import { expect, it } from 'vitest';
 
-import { rightsForCard } from '../src/rules.js';
+import { rightsForCard } from '@ogm/asset-cards/lock-entry';
 import { checkRights } from '../src/sprite/check-rights.js';
 import { library, tempDir } from './helpers.js';
 

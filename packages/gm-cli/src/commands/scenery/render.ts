@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { collectionParts } from '@ogm/asset-cards/lock-entry';
 import { buildPackIndex } from '@ogm/asset-cards';
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { readLock } from '../../lock.js';
-import { collectionParts, resolveEntry } from '../../resolve.js';
+import { resolveEntry } from '../../resolve.js';
 import { readScene } from '../../scenery/files.js';
 import { testSoftwareRenderer } from '../../test-renderer.js';
 

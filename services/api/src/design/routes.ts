@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 
+import { loadEnv } from '@ogm/config';
 import {
   controlDeclSchema,
   OverrideKeySchema,
@@ -9,6 +10,7 @@ import {
   EntityOverrideSchema,
   StableIdSchema,
   TransactionSchema,
+  type ControlDecl,
   type Principal,
   type Transaction,
 } from '@ogm/contracts';
@@ -21,6 +23,7 @@ import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { currentPublishedBuild } from '../artifacts/published.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
+import { HttpCommitClient } from '../releases/commit-client.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
 import { findVisibleGame, getGameAccess, hasGameGrant, type GameRow } from '../games/games.js';
@@ -36,6 +39,7 @@ import {
   switchBranchBuild,
   effectiveTransactions,
 } from './reapply.js';
+import { createSlotAssetLocker, slotAssetIds, type SlotAssetLocker } from './slot-assets.js';
 import { snapshotAt } from './snapshot.js';
 import { inverseCommandsForControls } from './inverse-commands.js';
 import { publishedSnapshot } from './published-snapshot.js';
@@ -53,7 +57,7 @@ import { createDesignStreamHub, formatTransactionFrame, type DesignStreamHub } f
 
 export const prefix = '/api/v1';
 
-type DesignRuntime = { source: BaseDocSource; stream: DesignStreamHub };
+type DesignRuntime = { source: BaseDocSource; stream: DesignStreamHub; lockSlotAssets: SlotAssetLocker };
 const runtimes = new WeakMap<AppDeps, DesignRuntime>();
 
 const leaseBody = z.object({ sessionId: z.string().trim().min(1).max(200) }).strict();
@@ -86,7 +90,16 @@ const switchBody = fencedLeaseBody.extend({ buildId: StableIdSchema }).strict();
 
 export function setup(deps: AppDeps): void {
   if (!runtimes.has(deps)) {
-    runtimes.set(deps, { source: new FsBaseDocSource(deps.config.gamesRoot), stream: createDesignStreamHub() });
+    const env = loadEnv('api', { OGM_ASSETS_ROOT: { kind: 'path', required: false } });
+    runtimes.set(deps, {
+      source: new FsBaseDocSource(deps.config.gamesRoot),
+      stream: createDesignStreamHub(),
+      lockSlotAssets: createSlotAssetLocker({
+        assetsRoot: env.OGM_ASSETS_ROOT,
+        commit: () => new HttpCommitClient(deps.config.commitInternalUrl, deps.config.commitServiceToken),
+        log: deps.log,
+      }),
+    });
   }
 }
 
@@ -162,7 +175,7 @@ async function validateTransaction(
   runtime: DesignRuntime,
   branch: ReturnType<typeof resolveBranch>,
   body: z.output<typeof transactionBody>,
-): Promise<void> {
+): Promise<ControlDecl[]> {
   try {
     for (const [field, value] of [
       ['patches', body.patches],
@@ -179,7 +192,7 @@ async function validateTransaction(
     throw error;
   }
 
-  if (branch.latestBuildId === null || body.commands.length === 0) return;
+  if (branch.latestBuildId === null || body.commands.length === 0) return [];
   const restores = body.commands.filter((command) => command.op === 'invoke' && command.command === 'entity.restore');
   if (restores.length) {
     const txs = effectiveTransactions(readChain(deps.sqlite, branch.id));
@@ -277,6 +290,7 @@ async function validateTransaction(
   if (!controlsResult.success) throw new HttpError(422, 'invalid_transaction', undefined, controlsResult.error.issues);
   const commands = validateCommands(controlsResult.data, doc, body.commands);
   if (!commands.ok) throw new HttpError(422, 'invalid_transaction', undefined, commands.errors);
+  return controlsResult.data;
 }
 
 function effectiveAfter(c: Parameters<typeof parseQuery>[0], queryAfter: number): number {
@@ -404,7 +418,7 @@ const routes = new Hono<ApiBindings>()
     validateBodyPath(body, gameId, branch.id, routeParam(c, 'branch'));
     if (branch.headRev !== body.baseRev) return c.json({ headRev: branch.headRev }, 409);
     const runtime = getDesignRuntime(deps);
-    await validateTransaction(deps, runtime, branch, body);
+    const controls = await validateTransaction(deps, runtime, branch, body);
     let inverseCommands;
     if (branch.latestBuildId && body.commands.length && body.commands.every((command) => command.op !== 'invoke')) {
       const baseDoc = await runtime.source.load(gameId, branch.latestBuildId);
@@ -434,6 +448,9 @@ const routes = new Hono<ApiBindings>()
         sessionId: body.sessionId,
       });
       runtime.stream.publish(branch.id, transaction);
+      /* The swapped asset ships only once it is locked (#2341); the commit runs after the response. */
+      const slotIds = slotAssetIds(controls, body.commands);
+      if (slotIds.length > 0) void runtime.lockSlotAssets(gameId, slotIds);
       return c.json({ rev: transaction.rev, ...(inverseCommands ? { inverseCommands } : {}) });
     } catch (error) {
       if (error instanceof StaleBaseRev) return c.json({ headRev: error.headRev }, 409);

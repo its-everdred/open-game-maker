@@ -1,8 +1,9 @@
 import { extname, dirname } from 'node:path';
 
+import { collectionParts } from '@ogm/asset-cards/lock-entry';
 import type { AssetsLock, CacheEntryKind, Tier } from '@ogm/contracts';
 
-import { collectionParts, entrySource, resolveEntry, type Locations } from '../../../resolve.js';
+import { entrySource, resolveEntry, type Locations } from '../../../resolve.js';
 import { inspectGltf } from './gltf.js';
 import { slugFromId } from './files.js';
 import type { BuildFailure, BuildItem, BuildJob } from './types.js';

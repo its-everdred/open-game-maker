@@ -4,6 +4,7 @@ import { cp, lstat, mkdir, open, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
+import { collectionParts, rightsForCard } from '@ogm/asset-cards/lock-entry';
 import { cardById, type ResolvedCard } from '@ogm/asset-cards';
 import { AssetsLockSchema, lockEntrySchema, type AssetsLock, type LockEntry } from '@ogm/contracts';
 import { FsBlobStore } from '@ogm/blob-store';
@@ -11,8 +12,7 @@ import { z } from 'zod';
 
 import { planUsed } from './assets-export/plan.js';
 import { sha256File } from './lock.js';
-import { refusalsForCheck, rightsForCard } from './rules.js';
-import { collectionParts } from './resolve.js';
+import { refusalsForCheck } from './rules.js';
 import { MIME } from './commands/packs/index.js';
 import { loadPublishIndex } from './publish-index-cache.js';
 
