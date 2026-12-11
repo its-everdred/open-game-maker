@@ -38,7 +38,6 @@ it('checks the authenticated capability of the actual loopback commit endpoint',
     repos,
     operations,
     audit: { async append() {} },
-    remoteAddress: () => '127.0.0.1',
   });
   const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 });
   try {
