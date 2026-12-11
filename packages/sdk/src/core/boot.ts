@@ -608,6 +608,17 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
         case 'report.capture':
           send('report.captured', { screenshot: reportScreenshot?.() }, envelope.id);
           return;
+        case 'save.capture': {
+          /* A named snapshot (#2330): this moment, whether or not the game keeps player saves or runs a scenario. */
+          if (active.instance.canSaveNow?.() === false) {
+            send('error', { code: 'save_unavailable', message: 'the game cannot save at this moment' }, envelope.id);
+            return;
+          }
+          const save = structuredClone(active.instance.serialize());
+          const thumbnail = save.thumbnail ?? reportScreenshot?.();
+          send('save.captured', { save: thumbnail ? { ...save, thumbnail } : save }, envelope.id);
+          return;
+        }
         case 'save.restore': {
           let save = envelope.payload as SaveData<unknown>;
           const currentVersion = active.instance.serialize().saveSchemaVersion;

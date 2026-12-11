@@ -3,6 +3,9 @@
 A pack is up to today's standard when it is in catalog.json, has a collection card that is tagged, has item cards, and,
 for visual packs, a lineup or contact sheet and a set (or compatible_with) in its card. A download is anything under
 the download folders that no pack.json or pack id names; an inbox drop is open until it has an intake.json.
+A folder holding nothing but a fetch record (sources.json) is not a download. A download triaged without becoming a
+pack (installed elsewhere, a duplicate, declined, failed) is listed under "recorded" with the outcome, reason and
+ticket from assets-local/download-outcomes.json, and never raises an alert.
 
 Run: python3 -I scripts/assets/audit.py [--library assets-local] [--downloads DIR ...] [--json] [--alerts HOURS]
 --alerts prints one line per kind of gap older than HOURS (silent when none), for the hourly health check.
@@ -19,6 +22,28 @@ ARCHIVE = re.compile(r"\.(zip|7z|rar|unitypackage|tar|tgz|gz)$", re.I)
 VISUAL = {"2d", "3d", "ui", "icons"}
 # Installers, manuals, stage/output folders and Unreal working copies (-ue, -ue-x) are not packs.
 SKIP_DOWNLOAD = re.compile(r"\.(exe|pdf|deb|msi|log)$|-(stage|out|render)$|(^|-)ue(-x)?(-|$)", re.I)
+OUTCOMES = "download-outcomes.json"
+
+
+def outcomes(library: Path) -> dict:
+    """Triage records by download path: {path: {"outcome", "reason", "into"?, "ticket"?}} (~ expands to home)."""
+    data = read_json(library / OUTCOMES) or {}
+    return {str(Path(o["path"]).expanduser().absolute()): o for o in data.get("downloads", [])
+            if isinstance(o, dict) and isinstance(o.get("path"), str) and o.get("outcome")}
+
+
+def holds_nothing(d: Path) -> bool:
+    """An empty folder, or one whose only file is a fetch record (sources.json) that lists no files."""
+    try:
+        entries = [c for c in d.iterdir() if not c.name.startswith(".")]
+    except OSError:
+        return False
+    if not entries:
+        return True
+    if [c.name for c in entries] != ["sources.json"]:
+        return False
+    record = read_json(entries[0])
+    return record is not None and not record.get("files")
 
 
 def norm(s: str) -> str:
@@ -89,7 +114,7 @@ def audit(library: Path, downloads: list, now: float | None = None) -> dict:
         if d.parent.name == "packs":
             missing = pack_missing(d, entries.get(d.name), read_json(d / "collection.card.json"))
             packs.append({"id": d.name, "missing": missing, "age_h": age_h(pj, now)})
-    found = []
+    found, recorded, triaged = [], [], outcomes(library)
     for root in downloads:
         if not root.is_dir():
             continue
@@ -104,6 +129,8 @@ def audit(library: Path, downloads: list, now: float | None = None) -> dict:
                 found.append({"path": str(child), "missing": ["unreadable"], "age_h": age_h(child, now)})
                 continue
             for item in items:
+                if item.is_dir() and holds_nothing(item):
+                    continue
                 # A pack records its download by folder name or by the archive names in its originals.
                 try:
                     files = [f.name.lower() for f in item.iterdir() if ARCHIVE.search(f.name)] if item.is_dir() else []
@@ -112,6 +139,11 @@ def audit(library: Path, downloads: list, now: float | None = None) -> dict:
                     continue
                 names = {item.name.lower(), norm(item.stem)} - {""}
                 if names & tokens or tokens.intersection(files) or {norm(n) for n in names} & tokens:
+                    continue
+                record = triaged.get(str(item.absolute()))
+                if record:
+                    recorded.append({"path": str(item), **{k: record[k] for k in ("outcome", "reason", "into", "ticket")
+                                                          if k in record}})
                     continue
                 found.append({"path": str(item), "missing": ["intake"], "age_h": age_h(item, now)})
     inbox = []
@@ -128,7 +160,7 @@ def audit(library: Path, downloads: list, now: float | None = None) -> dict:
             if q.get("manifest") and not (manifest.parent / "intake.json").exists():
                 inbox.append({"manifest": q["manifest"], "missing": ["intake"],
                               "age_h": age_h(manifest if manifest.exists() else queue, now)})
-    return {"packs": packs, "downloads": found, "inbox": inbox}
+    return {"packs": packs, "downloads": found, "recorded": recorded, "inbox": inbox}
 
 
 def alerts(report: dict, hours: float) -> list:
@@ -167,6 +199,9 @@ def main():
             print(f"pack\t{p['id']}\t{'ok' if not p['missing'] else 'missing ' + ','.join(p['missing'])}")
         for d in report["downloads"]:
             print(f"download\t{d['path']}\tmissing intake")
+        for d in report["recorded"]:
+            print(f"download\t{d['path']}\t{d['outcome']}: {d.get('reason', '')}"
+                  + (f" ({d['ticket']})" if d.get("ticket") else ""))
         for i in report["inbox"]:
             print(f"inbox\t{i['manifest']}\tmissing intake")
         gaps = sum(1 for p in report["packs"] if p["missing"])

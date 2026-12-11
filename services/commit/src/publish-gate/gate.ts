@@ -38,6 +38,7 @@ const gatedKinds = [
   'create_game',
   'fold_design',
   'update_asset_allowlist',
+  'lock_slot_assets',
   'merge',
   'release',
   'restore_game',
@@ -75,7 +76,11 @@ export class RealBoundaryGate implements BoundaryGate {
 
       const github = await this.#app.forOwner(input.repository.owner);
 
-      if (input.kind === 'fold_design' || input.kind === 'update_asset_allowlist') {
+      if (
+        input.kind === 'fold_design' ||
+        input.kind === 'update_asset_allowlist' ||
+        input.kind === 'lock_slot_assets'
+      ) {
         return evaluateBoundary(
           await buildInlineDiffInput({
             request: github.request,

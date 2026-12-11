@@ -1,0 +1,77 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { MemoryRouter } from 'react-router';
+import { describe, expect, it } from 'vitest';
+
+import * as library from '../../../components/glass';
+import { COLLECTIONS } from './catalogue';
+import { UiLibrary } from './UiLibrary';
+
+/*
+ * The catalogue is how agents find a component before writing their own (Kevin 2026-12-11: "a storybook style page
+ * that makes it quick and easy for agents to pull off the shelf elements"). A component nobody can find gets rebuilt
+ * on a screen, so every export of the library must be catalogued.
+ */
+describe('UI library catalogue', () => {
+  it('lists every component the library exports', () => {
+    const catalogued = new Set(COLLECTIONS.flatMap((c) => c.entries.flatMap((e) => e.exports)));
+    const exported = Object.keys(library).filter((name) => /^[A-Z]/.test(name));
+    expect(exported.filter((name) => !catalogued.has(name))).toEqual([]);
+  });
+
+  it('catalogues only real exports, so an import line copied from it resolves', () => {
+    for (const entry of COLLECTIONS.flatMap((c) => c.entries)) {
+      for (const name of entry.exports) expect(library, `${entry.id}: ${name}`).toHaveProperty(name);
+      const imported = /^import \{ (.+) \} from '..\/components\/glass';$/.exec(entry.importLine);
+      for (const name of imported?.[1]?.split(', ') ?? []) expect(library, `${entry.id}: ${name}`).toHaveProperty(name);
+    }
+  });
+
+  it('puts a preferred component first in every collection Kevin can link to', () => {
+    for (const collection of COLLECTIONS) {
+      expect(collection.id).toMatch(/^[a-z-]+$/);
+      expect(collection.entries[0]?.status, collection.id).toBe(collection.id === 'assets' ? 'use' : 'preferred');
+    }
+    expect(new Set(COLLECTIONS.map((c) => c.id)).size).toBe(COLLECTIONS.length);
+  });
+
+  it('renders every collection with a deep link and every demo', () => {
+    render(
+      <MemoryRouter>
+        <UiLibrary />
+      </MemoryRouter>,
+    );
+    for (const collection of COLLECTIONS) {
+      const links = screen.getAllByRole('link', { name: collection.title });
+      expect(links.map((link) => link.getAttribute('href'))).toEqual([`#${collection.id}`, `#${collection.id}`]);
+      expect(document.getElementById(collection.id)).not.toBeNull();
+    }
+    const demos = COLLECTIONS.flatMap((c) => c.entries).filter((e) => e.demo);
+    expect(document.querySelectorAll('.ui-specimen')).toHaveLength(demos.length);
+  });
+
+  it('switches every specimen to the chosen backdrop and width', () => {
+    render(
+      <MemoryRouter>
+        <UiLibrary />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Light' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Phone' }));
+    const specimens = [...document.querySelectorAll('.ui-specimen')];
+    expect(specimens.every((s) => s.classList.contains('is-light') && s.classList.contains('is-phone'))).toBe(true);
+  });
+});
+
+describe('glass rim token', () => {
+  /* Kevin 2026-12-11: the #2156 edge change "didn't show up on most elements because they don't read the shared token". */
+  it('is the one edge for buttons, orbs, panes and the older circle controls', () => {
+    const css = readFileSync(join(__dirname, '../../../components/glass/glass.css'), 'utf8');
+    expect(css).toMatch(/\.ogm-glass-orb::after[^{]*\{[^}]*background: var\(--ogm-component-rim\)/);
+    expect(css).toMatch(/\.ogm-glass-pane::before \{\s*background: var\(--ogm-component-rim\)/);
+    expect(css).toMatch(
+      /\.glass-controls:not\(\[data-theme='light'\]\) \{\s*--control-rim: var\(--ogm-component-rim\)/,
+    );
+  });
+});

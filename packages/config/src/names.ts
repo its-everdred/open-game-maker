@@ -58,7 +58,7 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     name: 'OGM_RESET_ZONE_DEFAULT',
     unit: 'api',
     kind: 'string',
-    doc: 'default IANA time zone for family budget resets',
+    doc: 'default IANA time zone for account budget resets',
   },
   {
     name: 'OGM_INTAKE_DIR',
@@ -335,6 +335,12 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     unit: 'gm',
     kind: 'int',
     doc: 'gm publish: 1-min load as % of cores at which game test timeouts are the host (default 200)',
+  },
+  {
+    name: 'OGM_PUBLISH_RETRY_TEST_TIMEOUT_MS',
+    unit: 'gm',
+    kind: 'int',
+    doc: 'gm publish: test and hook timeout of the rerun after host-load timeouts, in ms (default 300000)',
   },
   {
     name: 'OGM_API_INTERNAL_URL',

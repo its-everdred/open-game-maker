@@ -5,58 +5,8 @@
     "dimension": "3d",
     "fidelity": "low-poly, flat colours, shared colormap",
     "packs": {
-      "primary": ["kenney-mini-dungeon", "kenney-mini-characters", "kenney-mini-forest", "kenney-castle-kit", "kenney-nature-kit", "kenney-fantasy-town-kit", "kenney-animated-characters-bundle"],
-      "extras": [
-        "kenney-graveyard-kit",
-        "kenney-pirate-kit",
-        "kenney-survival-kit",
-        "kenney-food-kit",
-        "kenney-furniture-kit",
-        "kenney-animated-characters-protagonists",
-        "kenney-animated-characters-retro",
-        "kenney-animated-characters-survivors",
-        "kenney-blaster-kit",
-        "kenney-blocky-characters",
-        "kenney-brick-kit",
-        "kenney-building-kit",
-        "kenney-car-kit",
-        "kenney-city-kit-commercial",
-        "kenney-city-kit-industrial",
-        "kenney-city-kit-roads",
-        "kenney-city-kit-suburban",
-        "kenney-coaster-kit",
-        "kenney-cube-pets",
-        "kenney-factory-kit",
-        "kenney-hexagon-kit",
-        "kenney-holiday-kit",
-        "kenney-marble-kit",
-        "kenney-mini-arcade",
-        "kenney-mini-arena",
-        "kenney-mini-market",
-        "kenney-mini-skate",
-        "kenney-minigolf-kit",
-        "kenney-modular-buildings",
-        "kenney-modular-cave-kit",
-        "kenney-modular-dungeon-kit",
-        "kenney-modular-space-kit",
-        "kenney-nature-kit-classic",
-        "kenney-platformer-kit",
-        "kenney-prototype-kit",
-        "kenney-racing-kit",
-        "kenney-retro-fantasy-kit",
-        "kenney-retro-urban-kit",
-        "kenney-road-block-kit",
-        "kenney-space-kit",
-        "kenney-space-station-kit",
-        "kenney-tower-defense-classic",
-        "kenney-tower-defense-kit",
-        "kenney-toy-car-kit",
-        "kenney-train-kit",
-        "kenney-watercraft-pack",
-        "kenney-weapon-pack",
-        "quaternius-ultimate-monsters",
-        "maxparata-monogon-essential-animations"
-      ]
+      "primary": [],
+      "extras": ["quaternius-ultimate-monsters", "maxparata-monogon-essential-animations"]
     },
     "sets": [
       {
@@ -101,6 +51,108 @@
           { "id": "kaykit-skeletons", "compatible_with": ["quaternius-ultimate-monsters"] },
           { "id": "kaykit-space-base-bits" }
         ]
+      },
+      {
+        "id": "kenney-colormap",
+        "label": "Kenney 3D kits",
+        "vendors": ["kenney"],
+        "traits": {
+          "polycount_band": "low-poly, flat shaded",
+          "texture_style": "one small colormap.png palette atlas per pack (measured: every pack in the set ships it)",
+          "scale": "Kenney kit grid, pack-defined",
+          "perspective": "3d",
+          "judgment": "Looked at side by side from each pack's Kenney preview (2026-12-11, core #2393): one line of flat colour blocks on a shared muted palette. Kevin 2026-12-10: Kenney low-poly 3D packs that match Kenney Mini Dungeon are one style set."
+        },
+        "packs": [
+          { "id": "kenney-mini-dungeon" },
+          { "id": "kenney-mini-characters" },
+          { "id": "kenney-mini-forest" },
+          { "id": "kenney-castle-kit" },
+          { "id": "kenney-fantasy-town-kit" },
+          { "id": "kenney-graveyard-kit" },
+          { "id": "kenney-pirate-kit" },
+          { "id": "kenney-survival-kit" },
+          { "id": "kenney-food-kit" },
+          { "id": "kenney-blaster-kit" },
+          { "id": "kenney-brick-kit" },
+          { "id": "kenney-building-kit" },
+          { "id": "kenney-car-kit" },
+          { "id": "kenney-city-kit-commercial" },
+          { "id": "kenney-city-kit-industrial" },
+          { "id": "kenney-city-kit-roads" },
+          { "id": "kenney-city-kit-suburban" },
+          { "id": "kenney-coaster-kit" },
+          { "id": "kenney-cube-pets" },
+          { "id": "kenney-factory-kit" },
+          { "id": "kenney-hexagon-kit" },
+          { "id": "kenney-holiday-kit" },
+          { "id": "kenney-marble-kit" },
+          { "id": "kenney-mini-arcade" },
+          { "id": "kenney-mini-arena" },
+          { "id": "kenney-mini-market" },
+          { "id": "kenney-mini-skate" },
+          { "id": "kenney-minigolf-kit" },
+          { "id": "kenney-modular-buildings" },
+          { "id": "kenney-modular-cave-kit" },
+          { "id": "kenney-modular-dungeon-kit" },
+          { "id": "kenney-modular-space-kit" },
+          { "id": "kenney-platformer-kit" },
+          { "id": "kenney-prototype-kit" },
+          { "id": "kenney-road-block-kit" },
+          { "id": "kenney-space-station-kit" },
+          { "id": "kenney-tower-defense-kit" },
+          { "id": "kenney-toy-car-kit" },
+          { "id": "kenney-train-kit" },
+          { "id": "kenney-watercraft-pack" }
+        ]
+      },
+      {
+        "id": "kenney-3d-classic",
+        "label": "Kenney classic 3D kits",
+        "vendors": ["kenney"],
+        "traits": {
+          "polycount_band": "low-poly, flat shaded",
+          "texture_style": "material colours, no colormap atlas (measured)",
+          "perspective": "3d",
+          "judgment": "Looked at side by side from each pack's Kenney preview (2026-12-11, core #2393): Kenney's earlier kits, more saturated and without the shared atlas; kept apart from the colormap line until a test scene mixes them."
+        },
+        "packs": [{ "id": "kenney-nature-kit" }, { "id": "kenney-furniture-kit" }, { "id": "kenney-nature-kit-classic" }, { "id": "kenney-tower-defense-classic" }, { "id": "kenney-space-kit" }, { "id": "kenney-weapon-pack" }, { "id": "kenney-racing-kit" }]
+      },
+      {
+        "id": "kenney-retro-3d",
+        "label": "Kenney retro 3D kits",
+        "vendors": ["kenney"],
+        "traits": {
+          "polycount_band": "low-poly",
+          "texture_style": "pixel-art textures on simple geometry (measured: texture PNGs, no colormap)",
+          "perspective": "3d",
+          "judgment": "Looked at side by side from each pack's Kenney preview (2026-12-11, core #2393): the two retro kits share a pixel-textured look unlike the flat-colour kits."
+        },
+        "packs": [{ "id": "kenney-retro-fantasy-kit" }, { "id": "kenney-retro-urban-kit" }]
+      },
+      {
+        "id": "kenney-animated-characters",
+        "label": "Kenney animated characters",
+        "vendors": ["kenney"],
+        "traits": {
+          "polycount_band": "low-poly rigged humanoids",
+          "texture_style": "skin textures on one shared rig (measured: FBX only)",
+          "perspective": "3d",
+          "judgment": "Looked at side by side from each pack's Kenney preview (2026-12-11, core #2393): the bundle and its three themed packs are one character line."
+        },
+        "packs": [{ "id": "kenney-animated-characters-bundle" }, { "id": "kenney-animated-characters-protagonists" }, { "id": "kenney-animated-characters-retro" }, { "id": "kenney-animated-characters-survivors" }]
+      },
+      {
+        "id": "kenney-blocky-characters",
+        "label": "Kenney blocky characters",
+        "vendors": ["kenney"],
+        "traits": {
+          "polycount_band": "cube characters",
+          "texture_style": "per-character skin textures (measured: 54 PNGs, no colormap)",
+          "perspective": "3d",
+          "judgment": "Looked at side by side from each pack's Kenney preview (2026-12-11, core #2393): cube-built characters that fit no other Kenney line, kept as their own set."
+        },
+        "packs": [{ "id": "kenney-blocky-characters" }]
       }
     ],
     "views": ["iso", "topdown", "follow", "orbit"],

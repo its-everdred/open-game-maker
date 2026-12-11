@@ -23,7 +23,7 @@ export {
   GlassToast,
 } from './GlassChrome';
 export { GlassDialog } from './GlassDialog';
-export { GlassField, GlassSegmented, GlassSlider } from './GlassForms';
+export { GlassCheckbox, GlassField, GlassSegmented, GlassSelect, GlassSlider } from './GlassForms';
 export { GlassChoice, GlassCover, GlassOption } from './GlassMedia';
 export { AssetTile, CatalogueChip, LicenceBadge, UsedInBadge, type LicenceKind } from './Catalogue';
 export { CatalogueIcon } from './CatalogueIcon';

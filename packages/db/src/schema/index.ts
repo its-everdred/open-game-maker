@@ -44,3 +44,4 @@ export * from './publish-checks.js';
 export * from './release-tag-reservations.js';
 export * from './game-health-events.js';
 export * from './variant-offers.js';
+export * from './play-snapshots.js';

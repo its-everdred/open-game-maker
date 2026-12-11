@@ -215,6 +215,32 @@ describe('RealBoundaryGate', () => {
     expect(verdict).toMatchObject({ allowed: false, reasons: [expect.objectContaining({ code: 'secret' })] });
   });
 
+  it('checks a slot asset lock against the diff rules and the game folder', async () => {
+    const request = fakeRequest((call) => {
+      if (call.route.endsWith('/contents/{path}')) return encoded(JSON.stringify(lock()));
+      throw new Error(`unexpected route ${call.route}`);
+    }).request;
+    const gate = new RealBoundaryGate(dependencies(request));
+    const verdict = await gate.evaluate({
+      kind: 'lock_slot_assets',
+      gameId: 'game-1',
+      repository,
+      sha: 'base-sha',
+      gamePath: 'games/sample',
+      files: [
+        { path: 'games/sample/CREDITS.md', content: 'ghp_abcdefghijklmnopqrstuvwxyz123456' },
+        { path: 'games/other/assets.lock.json', content: '{}' },
+      ],
+    });
+    expect(verdict).toMatchObject({
+      allowed: false,
+      reasons: expect.arrayContaining([
+        expect.objectContaining({ code: 'secret' }),
+        expect.objectContaining({ code: 'path', path: 'games/other/assets.lock.json' }),
+      ]),
+    });
+  });
+
   it('fails closed without leaking an I/O error message', async () => {
     const gate = new RealBoundaryGate({
       ...dependencies(fakeRequest(() => ({})).request),

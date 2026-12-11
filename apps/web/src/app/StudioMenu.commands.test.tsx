@@ -69,7 +69,7 @@ function renderMenu() {
 
 const creator = { capability: 'creator', platformRole: 'none' };
 
-// #1782: a family creator who is not the instance owner polled /me/commands and /me/core-commands into 403s on every
+// #1782: a creator who is not the instance owner polled /me/commands and /me/core-commands into 403s on every
 // game page, and the production game-health matrix counted each one as a P0 failure. The owner must keep the inbox,
 // including against an API that predates the field.
 it('asks for Commands only once the API says this creator may read them', () => {

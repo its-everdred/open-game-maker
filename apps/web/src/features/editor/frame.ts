@@ -35,6 +35,7 @@ type FrameLike = Pick<GameFrame, 'dispose' | 'on' | 'send' | 'setMode' | 'setSet
   request?: GameFrame['request'];
   captureStill?: GameFrame['captureStill'];
   captureReport?: GameFrame['captureReport'];
+  captureSave?: GameFrame['captureSave'];
   captureReplay?: GameFrame['captureReplay'];
   project?: GameFrame['project'];
   pick?: GameFrame['pick'];
@@ -124,6 +125,8 @@ export type GameFrameController = {
   netInfo(timeoutMs?: number): Promise<unknown>;
   captureStill(offsetMs: 0 | 5_000 | 10_000): Promise<{ image: string; fallback?: boolean } | undefined>;
   captureReport?(): Promise<string | undefined>;
+  /** The running game serialized now, for a named snapshot (#2330); rejects when the build cannot answer. */
+  captureSave?(): Promise<SaveData<unknown>>;
   captureReplay?(): Promise<ReplayRecord | undefined>;
   /** Seek a saved replay in this frame. The game keeps rendering through its own assets. */
   seekReplay?(replay: ReplayRecord, tick: number): Promise<void>;
@@ -572,6 +575,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopEntryVolume = onChange(() => sendEntryLevel('ogm.entry-audio.level.v1'));
     },
     captureReport: () => frame.captureReport?.() ?? Promise.resolve(undefined),
+    captureSave: () => frame.captureSave?.() ?? Promise.reject(new Error('Snapshot capture unavailable')),
     captureReplay: () => frame.captureReplay?.() ?? Promise.resolve(undefined),
     seekReplay: async (replay, targetTick) => {
       if (!frame.request) throw new Error('game frame does not support replay');

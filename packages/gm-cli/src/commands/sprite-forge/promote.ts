@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { copyFile, link, mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 
+import { creditForCard, rightsForCard } from '@ogm/asset-cards/lock-entry';
 import { validateCard } from '@ogm/contracts';
 import { buildIndex, resolve as resolveCard } from '@ogm/asset-cards';
 import { z } from 'zod';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
-import { creditForCard } from '../../license-metadata.js';
-import { intersectLockRights, rightsForCard } from '../../rules.js';
+import { intersectLockRights } from '../../rules.js';
 import { containedFile, pixelSha256, readRecipe, sha256 } from '../../sprite-forge.js';
 
 // Captured Blender recipes are preserved as evidence, never executed by gm.

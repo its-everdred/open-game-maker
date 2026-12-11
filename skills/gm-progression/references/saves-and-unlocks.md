@@ -18,6 +18,12 @@ state is safe to keep. Background practice (atomic writes, versioning, migration
 - `canSaveNow()` (optional on `GameInstance`; the SDK save machine reads it) returning `false` makes a write reuse the last safe save. Return `false` mid-wave or mid-draft so a reload
   never lands inside a fight with half its state.
 - A scenario run (`?scenario=`) never restores or keeps saves. Test persistence on a normal boot, not a scenario.
+- A named snapshot keeps one moment of play: the host's "Share this moment" (game menu) and every filed bug ask the
+  game to `serialize()` now (refused while `canSaveNow()` is `false`) and store it apart from the player's slots. Its
+  link, `/g/<game>?build=<build>&snapshot=<id>`, boots that build with the payload restored and the scenario run's
+  isolation: no restore from, and no writes to, the player's saves. A payload one schema older goes through `migrate`;
+  older ones report that the snapshot cannot open. So `serialize()` must capture any moment a player can reach, not
+  only checkpoints.
 
 ## What to keep
 

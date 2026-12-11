@@ -1,0 +1,103 @@
+import { createHash } from 'node:crypto';
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import type { CommitOp, CommitResult, ControlDecl } from '@ogm/contracts';
+import { describe, expect, it, vi } from 'vitest';
+
+import { createSlotAssetLocker, slotAssetIds } from '../src/design/slot-assets.js';
+
+const FIXTURE = fileURLToPath(new URL('../../../packages/asset-cards/test/fixtures/library', import.meta.url));
+const TRACK = 't1:kenney-music-loops/loops/night-patrol@1.1';
+
+const music = {
+  id: 'floor.music',
+  label: 'Music',
+  scope: 'global',
+  path: '/globals/music',
+  widget: { kind: 'asset', assetKind: 'music' },
+  default: { id: TRACK },
+} as unknown as ControlDecl;
+const gravity = {
+  id: 'world.gravity',
+  label: 'Gravity',
+  scope: 'global',
+  path: '/globals/gravity',
+  widget: { kind: 'slider', min: 0, max: 10 },
+  default: 1,
+} as unknown as ControlDecl;
+
+function library(): { root: string; sha256: string } {
+  const root = mkdtempSync(join(tmpdir(), 'slot-assets-'));
+  cpSync(FIXTURE, root, { recursive: true });
+  const file = join(root, 'packs/kenney-music-loops/1.1/extracted/Loops/night-patrol.ogg');
+  mkdirSync(join(file, '..'), { recursive: true });
+  writeFileSync(file, 'night-patrol-bytes');
+  return { root, sha256: createHash('sha256').update('night-patrol-bytes').digest('hex') };
+}
+
+function commitClient(result: CommitResult) {
+  const execute = vi.fn<(op: CommitOp) => Promise<CommitResult>>(async () => result);
+  return { execute };
+}
+
+describe('slot asset ids', () => {
+  it('takes catalogue ids set into asset controls only', () => {
+    expect(
+      slotAssetIds([music, gravity], [
+        { op: 'set', control: 'floor.music', targets: 'global', value: { id: TRACK } },
+        { op: 'set', control: 'floor.music', targets: 'global', value: { id: 't3:game/own-track' } },
+        { op: 'set', control: 'world.gravity', targets: 'global', value: 3 },
+        { op: 'reset', control: 'floor.music', targets: 'global' },
+      ] as never),
+    ).toEqual([TRACK]);
+  });
+});
+
+describe('slot asset locker', () => {
+  it('sends the library entry gm assets use would write to the commit service', async () => {
+    const { root, sha256 } = library();
+    const client = commitClient({ ok: true, sha: 'commit' });
+    const log = vi.fn();
+    const lock = createSlotAssetLocker({ assetsRoot: root, commit: () => client, log, today: () => '2026-12-11' });
+    await lock('g_1', [TRACK]);
+    expect(client.execute).toHaveBeenCalledWith({
+      kind: 'lock_slot_assets',
+      gameId: 'g_1',
+      entries: [expect.objectContaining({ id: TRACK, source: 'library', sha256, path: 'Loops/night-patrol.ogg' })],
+    });
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ event: 'design.slot_assets_locked', sha: 'commit' }));
+    await lock('g_1', [TRACK]);
+    expect(client.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs a refusal and keeps asking until the commit service accepts', async () => {
+    const { root } = library();
+    const client = commitClient({
+      ok: false,
+      verdict: { allowed: false, reasons: [{ code: 'rights', detail: 'no' }] },
+    });
+    const log = vi.fn();
+    const lock = createSlotAssetLocker({ assetsRoot: root, commit: () => client, log });
+    await lock('g_1', [TRACK]);
+    await lock('g_1', [TRACK]);
+    expect(client.execute).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ event: 'design.slot_assets_refused' }));
+  });
+
+  it('never calls the commit service for an id the catalogue cannot lock', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'slot-assets-'));
+    cpSync(FIXTURE, root, { recursive: true });
+    const client = commitClient({ ok: true, sha: 'commit' });
+    const log = vi.fn();
+    await createSlotAssetLocker({ assetsRoot: root, commit: () => client, log })('g_1', [TRACK]);
+    await createSlotAssetLocker({ assetsRoot: undefined, commit: () => client, log })('g_1', [TRACK]);
+    expect(client.execute).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'design.slot_asset_refused', rule: 'missing-file' }),
+    );
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ reason: 'no_asset_library' }));
+  });
+});

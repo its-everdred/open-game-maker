@@ -42,13 +42,23 @@
   );
   --ogm-glass-gloss: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.24),
-    rgba(255, 255, 255, 0.04) 50%,
-    rgba(255, 255, 255, 0) 51%
+    rgba(255, 255, 255, 0.2),
+    rgba(255, 255, 255, 0.06) 45%,
+    rgba(255, 255, 255, 0) 80%,
+    rgba(255, 255, 255, 0.05)
   );
   --ogm-component-border-light-tb: rgba(255, 255, 255, 0.38);
   --ogm-component-border-dark-lr: rgba(0, 0, 0, 0.28);
   --ogm-component-shadow-soft: 0 2px 8px rgba(0, 0, 0, 0.16);
+  --ogm-component-rim: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.55),
+    rgba(255, 255, 255, 0.14) 22%,
+    rgba(0, 0, 0, 0.22) 50%,
+    rgba(255, 255, 255, 0.14) 78%,
+    rgba(255, 255, 255, 0.45)
+  );
+  --ogm-component-rim-width: 1px;
   --ogm-component-orb-fill: rgba(55, 51, 64, 0.5);
   --ogm-component-orb-edge: rgba(255, 255, 255, 0.38);
   --ogm-component-orb-blur: blur(14px) saturate(1.35);

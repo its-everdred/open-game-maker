@@ -224,3 +224,24 @@ it('keeps the ready manifest scenarios the shell receives on its game port', asy
     vi.unstubAllGlobals();
   }
 });
+
+it('passes a snapshot link the app shell restored and fails one it could not open', async () => {
+  const page = (opened: unknown) =>
+    Object.assign(scenarioPage([], null), {
+      evaluate: vi.fn(async (read: () => unknown) =>
+        String(read).includes('__ogmSnapshot') ? opened : { seen: true, connected: true },
+      ),
+    });
+  const link = 'https://example.test/g/cellar?build=build_1&snapshot=snap_1';
+  expect(await runScenario(link, page({ id: 'snap_1', state: 'restored' }))).toMatchObject({ verdict: 'pass' });
+  vi.useRealTimers();
+  expect(await runScenario(link, page({ id: 'snap_1', state: 'failed' }))).toMatchObject({
+    verdict: 'fail',
+    reason: 'snapshot snap_1 did not open (got failed)',
+  });
+  vi.useRealTimers();
+  expect(await runScenario(link, page(undefined))).toMatchObject({
+    verdict: 'fail',
+    reason: 'snapshot snap_1 did not open (got unknown)',
+  });
+});

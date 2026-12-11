@@ -27,6 +27,9 @@ suggestions.
 
 ## Library upkeep
 
+Find components in the catalogue at `/admin/ui` and the rules in `docs/design/ui-library.md` (core #2422): never write
+your own button, card, modal, form-control or progress CSS on a screen; add a missing variant to the library and its
+catalogue entry (`apps/web/src/routes/admin/ui/catalogue.tsx`).
 A PR that adds or changes a reusable app UI component (a shared control, card, sheet, list or overlay) builds it from
 `apps/web/src/components/glass/` and the tokens, adds or updates its row in `components.md` and its screen in
 `screens.md`, and writes `Executor: canvas <component>` in the workpad: workers have no canvas tool, so the Executor

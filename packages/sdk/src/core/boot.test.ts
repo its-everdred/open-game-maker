@@ -183,6 +183,36 @@ describe('boot', () => {
     runtime.dispose();
   });
 
+  it('serializes the running game for a named snapshot', async () => {
+    const { runtime } = await start();
+    const request = message('save.capture', {});
+    bridge.onMessage!(request);
+    expect(bridge.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        t: 'save.captured',
+        replyTo: request.id,
+        payload: { save: runtime.instance.serialize() },
+      }),
+    );
+    runtime.dispose();
+  });
+
+  it('refuses a snapshot while the game says it cannot save', async () => {
+    const { runtime } = await start();
+    runtime.instance.canSaveNow = () => false;
+    const request = message('save.capture', {});
+    bridge.onMessage!(request);
+    expect(bridge.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        t: 'error',
+        replyTo: request.id,
+        payload: expect.objectContaining({ code: 'save_unavailable' }),
+      }),
+    );
+    expect(bridge.send).not.toHaveBeenCalledWith(expect.objectContaining({ t: 'save.captured' }));
+    runtime.dispose();
+  });
+
   it('answers a screenshot request even when no canvas is available', async () => {
     const { runtime } = await start({ helloBuild: 'published' });
     const request = message('report.capture', {});

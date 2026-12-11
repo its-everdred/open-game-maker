@@ -110,7 +110,7 @@ function queuePosition(db: Db, row: JobRow, at = new Date()): number | undefined
       .from(schema.jobs)
       .where(
         and(
-          // Creator capacity is shared across games and families. A creator waiting on that
+          // Creator capacity is shared across games. A creator waiting on that
           // limit needs one coherent position across every queue that can consume the slot.
           eq(schema.jobs.creatorId, row.creatorId),
           eq(schema.jobs.state, 'queued'),

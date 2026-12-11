@@ -5,21 +5,20 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
+import { collectionParts, librarySources, rightsForCard } from '@ogm/asset-cards/lock-entry';
 import { buildPackIndex, cardById, type CardIndex, type ResolvedCard } from '@ogm/asset-cards';
 
 import { gameIdOf, scanGames } from '../../assets-export/plan.js';
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { repoVisibility, requireAssetsRoot } from '../../context.js';
 import { pythonEnv } from '../../python-env.js';
-import { collectionParts } from '../../resolve.js';
-import { intersectLockRights, rightsForCard } from '../../rules.js';
+import { intersectLockRights } from '../../rules.js';
 import { catalogRoot } from '../../skills/catalog.js';
 import { derivativeSourceIds, invalidateDerivatives } from '../../sprite/invalidate.js';
 import { inspectModel } from '../../sprite/model.js';
 import { withSpriteLock } from '../../sprite/lock.js';
 import { readLock, writeLock, writeGeneratedText } from '../../lock.js';
 import { renderGameCredits } from '../../credits.js';
-import { librarySources } from '../assets/use.js';
 import { rejectSymlinkDirectories } from '../capture/shell.js';
 
 const exec = promisify(execFile);

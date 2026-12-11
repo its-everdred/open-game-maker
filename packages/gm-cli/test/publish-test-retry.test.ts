@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { failedTestFiles, hostSaturated, namesTestFiles, onlyTimeouts } from '../src/publish-test-retry.js';
+import {
+  failedTestFiles,
+  hostSaturated,
+  namesTestFiles,
+  onlyTimeouts,
+  retryTestArgs,
+} from '../src/publish-test-retry.js';
 
 /* Output shapes from the Blobs publishes that failed at host load 76-100 on 2026-12-09 (og#1641). */
 const TEST_TIMEOUT = [
@@ -65,5 +71,28 @@ describe('namesTestFiles: pnpm appends file names to the whole script', () => {
     expect(namesTestFiles('node --test tests/*.mjs && vitest run --maxWorkers=2')).toBe(true);
     expect(namesTestFiles('vitest run && node check.mjs')).toBe(false);
     expect(namesTestFiles('gm test')).toBe(false);
+  });
+});
+
+describe('retryTestArgs: the one rerun (core #2276)', () => {
+  it('lengthens the test and hook timeout, then names the timed-out files', () => {
+    expect(retryTestArgs('vitest run', ['tests/a.test.ts'], 300000)).toEqual([
+      '--testTimeout=300000',
+      '--hookTimeout=300000',
+      'tests/a.test.ts',
+    ]);
+    expect(retryTestArgs('vitest run', null, 300000)).toEqual(['--testTimeout=300000', '--hookTimeout=300000']);
+  });
+
+  it('leaves a timeout the script already sets, as vitest refuses an option given twice', () => {
+    expect(retryTestArgs('vitest run --testTimeout=60000', ['tests/a.test.ts'], 300000)).toEqual([
+      '--hookTimeout=300000',
+      'tests/a.test.ts',
+    ]);
+    expect(retryTestArgs('vitest run --hookTimeout=1 --testTimeout=2', null, 300000)).toEqual([]);
+  });
+
+  it('passes nothing to a script whose last command is not vitest run', () => {
+    expect(retryTestArgs('vitest run && node check.mjs', ['tests/a.test.ts'], 300000)).toEqual([]);
   });
 });

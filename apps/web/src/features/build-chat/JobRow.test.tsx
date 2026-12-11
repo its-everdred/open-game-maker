@@ -7,7 +7,7 @@ import { buildChatJob } from './test-fixtures';
 afterEach(() => cleanup());
 
 describe('JobRow', () => {
-  it('shows reset timing, edit, cancel, and family units while queued', () => {
+  it('shows reset timing, edit, cancel, and the instance unit while queued', () => {
     render(
       <JobRow
         job={buildChatJob({ state: 'queued', start: 'at_reset', startAt: null })}
