@@ -16,6 +16,7 @@ import {
   type PlayTraceEntry,
 } from '../../qa-play-check.js';
 import {
+  apiRestartedDuring,
   HEALTH_DEVICES,
   HEALTH_ROLES,
   drainHealthResponseReadings,
@@ -146,7 +147,10 @@ export const command: GmCommand = {
         : value;
       return redactHealthText(withoutSession).replace(/https?:\/\/[^\s)]+/gu, (url) => healthResource(url));
     };
-    const finish = () => {
+    let httpRecorded = false;
+    const recordHttpFailures = () => {
+      if (httpRecorded) return;
+      httpRecorded = true;
       for (const response of httpResponses) {
         if (
           !expectedHealthHttpError(
@@ -167,14 +171,19 @@ export const command: GmCommand = {
           if (failures.length < 100) failures.push(failure);
         }
       }
+    };
+    let apiRestartedAtMs: number | undefined;
+    const finish = () => {
+      recordHttpFailures();
       const safeFailures = failures.map(safeText);
       const inconclusive =
-        hostInconclusive &&
-        failures.every((failure) =>
-          /^(?:inconclusive: host frame control failed or fell below 20 fps|inconclusive: host frame starvation \(game \d+ frames in 3 s\)|inconclusive: host capture starvation \(\d+ canvas captures timed out\)|game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?|browser (?:context )?did not close)$/u.test(
-            failure,
-          ),
-        );
+        apiRestartedAtMs !== undefined ||
+        (hostInconclusive &&
+          failures.every((failure) =>
+            /^(?:inconclusive: host frame control failed or fell below 20 fps|inconclusive: host frame starvation \(game \d+ frames in 3 s\)|inconclusive: host capture starvation \(\d+ canvas captures timed out\)|game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?|browser (?:context )?did not close)$/u.test(
+              failure,
+            ),
+          ));
       const safeConsole = consoleLog.map(safeText);
       const safeNetwork = network.map(safeText);
       const safeHttpErrors = httpErrors.map(safeText);
@@ -185,7 +194,7 @@ export const command: GmCommand = {
       );
       if (ctx.json)
         printJson(ctx, {
-          verdict: inconclusive ? 'inconclusive' : failures.length ? 'fail' : 'pass',
+          verdict: inconclusive ? 'inconclusive-host' : failures.length ? 'fail' : 'pass',
           out,
           gameId,
           buildId,
@@ -201,7 +210,7 @@ export const command: GmCommand = {
       else {
         for (const failure of safeFailures) ctx.out(`fail: ${failure}`);
         ctx.out(
-          `${inconclusive ? 'inconclusive' : failures.length ? 'fail' : 'pass'}: health check ${role}/${device}; evidence in ${out}`,
+          `${inconclusive ? 'inconclusive-host' : failures.length ? 'fail' : 'pass'}: health check ${role}/${device}; evidence in ${out}`,
         );
       }
       return inconclusive ? EXIT.host : failures.length ? EXIT.failed : EXIT.ok;
@@ -663,6 +672,15 @@ export const command: GmCommand = {
     }
     // Responses can arrive while the final screenshot and context shutdown are in progress.
     await drainResponses();
+    recordHttpFailures();
+    // A deploy restart drops prod for seconds (#2377): a check that failed across one is the host's, so it runs again.
+    if (failures.length) {
+      apiRestartedAtMs = await apiRestartedDuring(api.OGM_API_PORT, checkStarted);
+      if (apiRestartedAtMs !== undefined)
+        failures.unshift(
+          `inconclusive-host: API restarted during the check (up since ${new Date(apiRestartedAtMs).toISOString()})`,
+        );
+    }
     return finish();
   },
 };
