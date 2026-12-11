@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The weekly pack watch must never fail silently: Codex runs first, Claude takes over when Codex fails or leaves no
-# report, and a run with no report from either raises one attention line and fails the unit (core #2384).
+# The weekly pack watch must never fail silently or stop at the agent's word: the runner hands out owned sources a few
+# per pass, counts the ones recorded as checked, has a last pass write the report, and raises one attention line when
+# a run ends with sources left or no report (core #2384; Codex ran 25 passes on 2026-12-11 without recording one).
 set -euo pipefail
 test_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo=$(git -C "$test_dir" rev-parse --show-toplevel)
@@ -9,21 +10,33 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 day=$(date -u +%F)
 
-# Fake agents: each records its call and does what $<NAME>_DOES says (report = write the dated report, fail, idle).
+# A library with three owned sources (artists): alpha, beta, gamma.
+for artist in alpha beta gamma; do
+  mkdir -p "$scratch/library/packs/$artist-pack"
+  printf '{"id": "%s-pack", "vendor": "%s"}\n' "$artist" "$artist" > "$scratch/library/packs/$artist-pack/pack.json"
+done
+
+# Fake agents. A sweep prompt names its sources after "for these owned sources only: "; $<NAME>_DOES says what to do:
+# sweep = record those sources and, on the last pass, write the report; skip = run but record nothing; fail; hang.
 for name in codex claude; do
   cat > "$scratch/$name" <<SH
 #!/usr/bin/env bash
-printf '%s %s\n' "$name" "\$*" >> "$scratch/calls"
+prompt=\${@: -1}
+printf '%s\n' "$name" >> "$scratch/calls"
 case \${${name^^}_DOES:-fail} in
-  report) printf 'report\nstatus: complete\n' > "\$OGM_PACK_WATCH_DIR/$day.md" ;;
-  partial) printf 'report\nstatus: incomplete\n' > "\$OGM_PACK_WATCH_DIR/$day.md" ;;
-  # Each pass adds a line but never finishes (progress without end).
-  grind) { printf 'progress %s\n' "\$RANDOM"; printf 'status: incomplete\n'; } >> "\$OGM_PACK_WATCH_DIR/$day.md" ;;
-  idle) exit 0 ;;
-  # Incomplete on the first call, complete on the continuation (which must name the incomplete report).
-  resume) if [[ -e "\$OGM_PACK_WATCH_DIR/$day.md" ]] && [[ \$* == *'ends \`status: incomplete\`'* ]]; then
-      printf 'report\nstatus: complete\n' > "\$OGM_PACK_WATCH_DIR/$day.md"
-    else printf 'report\nstatus: incomplete\n' > "\$OGM_PACK_WATCH_DIR/$day.md"; fi ;;
+  sweep)
+    if [[ \$prompt == *'owned sources only: '* ]]; then
+      sources=\${prompt#*owned sources only: }; sources=\${sources%%.*}
+      printf '[]\n' > "\$OGM_PACK_WATCH_DIR/findings.json"
+      args=(); for s in \$sources; do args+=(--checked "\$s=$day"); done
+      python3 -I "$repo/scripts/assets/pack_watch.py" record "\$OGM_PACK_WATCH_DIR/state.json" \
+        "\$OGM_PACK_WATCH_DIR/findings.json" "\${args[@]}"
+      printf 'sweep %s\n' "\$sources" >> "$scratch/calls"
+    else
+      printf 'report\n' > "\$OGM_PACK_WATCH_DIR/$day.md"
+    fi ;;
+  skip) exit 0 ;;
+  hang) sleep 30 ;;
   *) exit 3 ;;
 esac
 SH
@@ -34,54 +47,49 @@ run() {
   local case_dir=$scratch/$1
   shift
   rm -f "$scratch/calls"
-  env OGM_REPO="$repo" OGM_PACK_WATCH_DIR="$case_dir" HS_ATTENTION="$case_dir.attention" \
+  env OGM_REPO="$repo" OGM_PACK_WATCH_DIR="$case_dir" OGM_PACK_WATCH_LIBRARY="$scratch/library" \
+    HS_ATTENTION="$case_dir.attention" OGM_PACK_WATCH_BATCH=2 \
     OGM_PACK_WATCH_CODEX="$scratch/codex" OGM_PACK_WATCH_CLAUDE="$scratch/claude" "$@" \
     "$repo/ops/bin/ogm-pack-watch" > "$case_dir.out" 2>&1
 }
 
-# Codex finishes the run: Claude is never started and nothing is raised.
-run ok CODEX_DOES=report || fail 'a run with a report succeeds'
-assert_grep "exit=0 pack-watch $day (codex, pass 1)" "$scratch/ok.out"
-assert_eq 1 "$(wc -l < "$scratch/calls")" 'Claude is not started after a good Codex run'
-assert_grep 'gm-pack-watch/SKILL.md' "$scratch/calls"
+# Codex sweeps every source two at a time, then a last pass writes the report: Claude never starts.
+run ok CODEX_DOES=sweep || fail 'a run that checks every source and writes the report succeeds'
+assert_grep "exit=0 pack-watch $day (codex, pass 3)" "$scratch/ok.out"
+assert_eq "$(printf 'codex\nsweep alpha beta\ncodex\nsweep gamma\ncodex')" "$(cat "$scratch/calls")" \
+  'each pass gets the next unchecked sources, then the finish pass'
 [[ ! -e $scratch/ok.attention ]] || fail 'a good run raises no attention'
 
-# Codex exits 0 without a report (a silent no-op): Claude reruns it, isolated from the user's plugins and MCP.
-run fallback CODEX_DOES=idle CLAUDE_DOES=report || fail 'Claude finishes the run when Codex leaves no report'
-assert_grep "exit=0 pack-watch $day (claude, pass 1)" "$scratch/fallback.out"
-assert_grep 'claude -p --setting-sources project --strict-mcp-config --no-session-persistence' "$scratch/calls"
+# Codex runs but records nothing (a silent no-op): Claude redoes it, isolated from the user's plugins and MCP.
+run fallback CODEX_DOES=skip CLAUDE_DOES=sweep || fail 'Claude finishes the run when Codex checks nothing'
+assert_grep "exit=0 pack-watch $day (claude, pass 3)" "$scratch/fallback.out"
 
-# Neither agent produces a report: the unit fails and the Executor's inbox gets one line naming the log.
-if run failed CODEX_DOES=fail CLAUDE_DOES=idle; then fail 'a run without a report must fail'; fi
+# Neither agent checks a source: the unit fails and the Executor's inbox gets one line naming the log.
+if run failed CODEX_DOES=fail CLAUDE_DOES=skip; then fail 'a run that checks nothing must fail'; fi
 assert_eq 1 "$(wc -l < "$scratch/failed.attention")" 'one attention line per failed run'
-assert_grep "pack-watch $day failed" "$scratch/failed.attention"
+assert_grep "pack-watch $day failed: no agent checked a source" "$scratch/failed.attention"
 assert_grep "$scratch/failed/$day.log" "$scratch/failed.attention"
 assert_grep 'exit=3 codex' "$scratch/failed/$day.log"
 
-# Yesterday's or this morning's report is not this run's: a rerun that writes nothing still fails.
+# An agent that checks some sources and then stalls owns the run: it fails loud with the count left, and Claude does
+# not start over.
+cat > "$scratch/once" <<SH
+#!/usr/bin/env bash
+[[ -e "$scratch/once.done" ]] && exit 0
+touch "$scratch/once.done"; CODEX_DOES=sweep exec "$scratch/codex" "\$@"
+SH
+chmod +x "$scratch/once"
+if run stalled OGM_PACK_WATCH_CODEX="$scratch/once"; then fail 'a sweep with sources left must fail'; fi
+assert_grep "pack-watch $day incomplete (codex): 1 sources unchecked" "$scratch/stalled.attention"
+assert_not_grep claude "$scratch/calls"
+
+# Every source checked but the finish pass writes no report (or an earlier one is left): the run fails.
 mkdir -p "$scratch/stale" && printf 'old\n' > "$scratch/stale/$day.md" && touch -d '1 hour ago' "$scratch/stale/$day.md"
-if run stale CODEX_DOES=idle CLAUDE_DOES=idle; then fail 'an old report must not pass a run that wrote nothing'; fi
-assert_grep "pack-watch $day failed" "$scratch/stale.attention"
+printf '{"sources": {"alpha": "%s", "beta": "%s", "gamma": "%s"}}\n' "$day" "$day" "$day" > "$scratch/stale/state.json"
+if run stale CODEX_DOES=skip; then fail 'an old report must not pass a run that wrote none'; fi
+assert_grep "every source checked but no report written" "$scratch/stale.attention"
 
 # A hung agent is cut off so the fallback and the attention line still happen inside the unit's time limit.
-printf '#!/usr/bin/env bash\nsleep 30\n' > "$scratch/hang" && chmod +x "$scratch/hang"
-run hung OGM_PACK_WATCH_TIMEOUT=1 OGM_PACK_WATCH_CODEX="$scratch/hang" CLAUDE_DOES=report || fail 'Claude runs after a hung Codex'
+run hung OGM_PACK_WATCH_TIMEOUT=1 CODEX_DOES=hang CLAUDE_DOES=sweep || fail 'Claude runs after a hung Codex'
 assert_grep 'exit=124 codex' "$scratch/hung/$day.log"
-# A report the agent marks incomplete is not a finished run, whatever the agent's exit code (Codex exited 0 on one,
-# 2026-12-11): attention names the report and the unit fails, so the next run is not assumed to start from a full sweep.
-if run partial CODEX_DOES=partial; then fail 'an incomplete report must fail the run'; fi
-assert_grep "$scratch/partial/$day.md" "$scratch/partial.attention"
-assert_eq codex "$(cut -d' ' -f1 "$scratch/calls" | sort -u)" 'Claude does not redo the sweep of an agent that wrote a report'
-assert_eq 2 "$(wc -l < "$scratch/calls")" 'a pass that leaves the report unchanged ends the run (no progress)'
-assert_grep "pack-watch $day incomplete (codex, 2 passes)" "$scratch/partial.attention"
-
-# An agent that keeps making progress gets passes up to OGM_PACK_WATCH_PASSES, then the run fails loud.
-if run grind CODEX_DOES=grind OGM_PACK_WATCH_PASSES=4; then fail 'a never-finished sweep must fail'; fi
-assert_eq 4 "$(wc -l < "$scratch/calls")" 'passes continue while the report changes, up to the cap'
-assert_grep "pack-watch $day incomplete (codex, 4 passes)" "$scratch/grind.attention"
-
-# Codex stops early on a partial sweep (run 1 on the NUC, 2026-12-11): a continuation pass finishes it from the report.
-run resumed CODEX_DOES=resume || fail 'a continuation pass that completes the report passes the run'
-assert_grep "exit=0 pack-watch $day (codex, pass 2)" "$scratch/resumed.out"
-[[ ! -e $scratch/resumed.attention ]] || fail 'a run finished by a continuation raises no attention'
 echo 'pack-watch: ok'
