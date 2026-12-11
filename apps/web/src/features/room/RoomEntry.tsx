@@ -48,7 +48,7 @@ export function RoomEntry({
       <div className="room-entry" role="status" aria-live="polite">
         <GlassPane strong className="room-phase-card">
           <p>{action.message}</p>
-          <GlassButton tone="go" onClick={action.reload ? onReload : onLeave}>
+          <GlassButton tone="go" size="lg" onClick={action.reload ? onReload : onLeave}>
             {action.label}
           </GlassButton>
         </GlassPane>

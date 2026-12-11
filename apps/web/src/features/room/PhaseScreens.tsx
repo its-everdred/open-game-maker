@@ -65,7 +65,7 @@ export function PhaseScreens({ lastSaveAt, now = Date.now, onLeave, ...input }: 
         {remaining === undefined ? null : <p>{remaining} seconds</p>}
         {lastSaveAt ? <p>Last autosave {new Date(lastSaveAt).toLocaleTimeString()}</p> : null}
         {screen.kind === 'ended' ? (
-          <GlassButton tone="go" onClick={onLeave}>
+          <GlassButton tone="go" size="lg" onClick={onLeave}>
             Leave
           </GlassButton>
         ) : null}

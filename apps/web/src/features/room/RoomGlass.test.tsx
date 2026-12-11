@@ -56,7 +56,8 @@ it('shows phase and join cards as glass panes with one go button', () => {
     <PhaseScreens ended="host-left" now={() => 10_000} onLeave={vi.fn()} ownerName="Kim" phase="ended" phaseAt={1} />,
   );
   expect(phase.container.querySelector('.room-phase-card')).toHaveClass('ogm-glass-pane', 'ogm-strong');
-  expect(screen.getByRole('button', { name: 'Leave' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+  // The primary tap size (64px) holds: lg is the 68px pill.
+  expect(screen.getByRole('button', { name: 'Leave' })).toHaveClass('ogm-glass-button', 'ogm-tone-go', 'ogm-size-lg');
   expectOnlyLibraryButtons(phase.container);
   cleanup();
 
@@ -64,7 +65,11 @@ it('shows phase and join cards as glass panes with one go button', () => {
     <RoomEntry gameTitle="Cellar" onLeave={vi.fn()} rejection={{ code: 'ROOM_FULL', max: 4 }} status="rejected" />,
   );
   expect(entry.container.querySelector('.room-phase-card')).toHaveClass('ogm-glass-pane', 'ogm-strong');
-  expect(screen.getByRole('button', { name: 'Back to games' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+  expect(screen.getByRole('button', { name: 'Back to games' })).toHaveClass(
+    'ogm-glass-button',
+    'ogm-tone-go',
+    'ogm-size-lg',
+  );
   expectOnlyLibraryButtons(entry.container);
 });
 
