@@ -124,8 +124,8 @@ describe('supported games catalog', () => {
     invalid.games[0]!.releases[0]!.shims.push({
       package: '@gm/sdk',
       entry: '@gm/sdk/shim-mgba/stage',
-      version: '0.0.0-core.bbbbbbbbbbbb',
-      coreRevision: 'b'.repeat(40),
+      version: '1.0.0-core.aaaaaaaaaaaa',
+      coreRevision: commit,
     });
     expect(SupportedGamesCatalog.safeParse(invalid).success).toBe(false);
   });
