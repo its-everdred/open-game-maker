@@ -3,7 +3,14 @@ import { bindAssetFrame } from './asset-frame.js';
 /** Navigate one fresh opaque iframe to the unprivileged games-host bootstrap. */
 export function navigateAssetFrame(
   frame: HTMLIFrameElement,
-  options: { gamesOrigin: string; gameId: string; buildId: string; params?: URLSearchParams; onProgress?: () => void },
+  options: {
+    gamesOrigin: string;
+    gameId: string;
+    buildId: string;
+    params?: URLSearchParams;
+    onProgress?: () => void;
+    previewTicket?: string;
+  },
 ): { connected: Promise<boolean>; dispose(): void } {
   const origin = new URL(options.gamesOrigin);
   if (
@@ -22,6 +29,7 @@ export function navigateAssetFrame(
   destination.search = options.params?.toString() ?? '';
   const binding = bindAssetFrame(frame, options.gameId, options.buildId, {
     ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+    ...(options.previewTicket ? { previewTicket: options.previewTicket } : {}),
   });
   const name = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, '0'),

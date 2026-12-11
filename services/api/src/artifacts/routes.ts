@@ -5,7 +5,7 @@ import { inspectGrant, validPreview } from './grants.js';
 import { publishedBuilds } from './published.js';
 import { mediaProxy } from './media-proxy.js';
 import { authorizedGrant } from './authorized-grant.js';
-import { artifactBytes } from './artifact-bytes.js';
+import { artifactBytes, previewBytes } from './artifact-bytes.js';
 
 export const prefix = '/api/v1/artifacts';
 
@@ -37,6 +37,7 @@ async function allows(deps: AppDeps, body: unknown): Promise<{ allowed: boolean;
 export default new Hono<ApiBindings>()
   .on(['GET', 'HEAD'], '/media/*', mediaProxy)
   .on(['GET', 'HEAD'], '/bytes/*', artifactBytes)
+  .on(['GET', 'HEAD'], '/preview-bytes/*', previewBytes)
   .post('/authorize', async (c) => {
     const body = await c.req.json().catch(() => null);
     if (body && typeof body === 'object' && typeof body.gameId === 'string' && typeof body.preview === 'string') {

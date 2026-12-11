@@ -5,6 +5,7 @@ import { createNativeModuleLoader } from './native-module-loader.js';
 import { createModuleHooks, verifyIntegrity } from './module-source.js';
 import { rewriteCssAssets } from './asset-css.js';
 import { installAssetImages } from './asset-image.js';
+import { installAssetScripts } from './asset-script.js';
 
 const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
 const MAX_CLASSIC_BYTES = 16 * 1024 * 1024;
@@ -77,6 +78,7 @@ export async function startFrameRuntime(options: {
   let runtimeFetch: typeof fetch | undefined;
   let previousFetch: typeof fetch | undefined;
   let images: ReturnType<typeof installAssetImages> | undefined;
+  let scripts: ReturnType<typeof installAssetScripts> | undefined;
   let closed = false;
   const dispose = () => {
     if (closed) return;
@@ -90,6 +92,7 @@ export async function startFrameRuntime(options: {
     };
     attempt(() => loader?.dispose());
     attempt(() => images?.dispose());
+    attempt(() => scripts?.dispose());
     attempt(() => client.close());
     for (const cleanupStylesheet of stylesheetCleanups) attempt(cleanupStylesheet);
     for (const disposeCss of cssDisposers) attempt(disposeCss);
@@ -228,6 +231,7 @@ export async function startFrameRuntime(options: {
     runtimeFetch = createAssetFetch(root.href, options.gameId, options.buildId, client, previousFetch);
     globalThis.fetch = runtimeFetch;
     images = installAssetImages(root.href, options.gameId, options.buildId, client);
+    scripts = installAssetScripts(root.href, client);
     const stylesheetLoads = stylesheets.map(
       (link) =>
         new Promise<void>((resolve, reject) => {
@@ -280,6 +284,7 @@ export async function startFrameRuntime(options: {
       const blob = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
       blobs.push(blob);
       script.src = blob;
+      scripts.remember(script, entry.src);
       script.async = false;
       await new Promise<void>((resolve, reject) => {
         if (!marker.isConnected) return reject(new Error('script marker removed'));

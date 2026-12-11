@@ -1,10 +1,19 @@
 import type { Context } from 'hono';
 import type { ApiBindings } from '../app/types.js';
 import { authorizedGrant } from './authorized-grant.js';
+import { authorizedPreview } from './authorized-preview.js';
 import { createArtifactProof } from '@ogm/games-host/artifact-proof';
 
 // The response is always an attachment: untrusted game HTML and scripts must never execute on the app origin.
 export async function artifactBytes(c: Context<ApiBindings>): Promise<Response> {
+  return serveArtifactBytes(c, false);
+}
+
+export async function previewBytes(c: Context<ApiBindings>): Promise<Response> {
+  return serveArtifactBytes(c, true);
+}
+
+async function serveArtifactBytes(c: Context<ApiBindings>, preview: boolean): Promise<Response> {
   const fetchSite = c.req.header('sec-fetch-site');
   const origin = c.req.header('origin');
   if (
@@ -13,24 +22,33 @@ export async function artifactBytes(c: Context<ApiBindings>): Promise<Response> 
     c.req.header('x-ogm-artifact-request') !== '1'
   )
     return c.notFound();
-  const path = new URL(c.req.url).pathname.slice('/api/v1/artifacts/bytes/'.length);
-  const match = /^([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)\/(.+)$/u.exec(path);
+  const path = new URL(c.req.url).pathname.slice(`/api/v1/artifacts/${preview ? 'preview-bytes' : 'bytes'}/`.length);
+  const match = (
+    preview
+      ? /^([A-Za-z0-9_-]+)\/([1-9]\d{0,15})\/(preview-[0-9a-f-]{36})\/(.+)$/u
+      : /^([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)\/(.+)$/u
+  ).exec(path);
   if (!match) return c.notFound();
-  const [, gameId, buildId, rawFile] = match;
+  const gameId = match[1]!;
+  const ticket = preview ? match[2]! : '';
+  const buildId = match[preview ? 3 : 2]!;
+  const rawFile = match[preview ? 4 : 3]!;
   let file: string;
   try {
-    const parts = rawFile!.split('/').map(decodeURIComponent);
+    const parts = rawFile.split('/').map(decodeURIComponent);
     if (parts.some((part) => !part || part === '.' || part === '..' || /[/\\]/u.test(part) || part.includes('\0')))
       return c.notFound();
     file = parts.map(encodeURIComponent).join('/');
   } catch {
     return c.notFound();
   }
-  const token = await authorizedGrant(c.get('deps'), c.get('principal'), gameId!, buildId!, c.req.raw.headers);
-  if (!token) return c.notFound();
+  const allowed = preview
+    ? await authorizedPreview(c.get('deps'), c.get('principal'), gameId, ticket, buildId)
+    : await authorizedGrant(c.get('deps'), c.get('principal'), gameId, buildId, c.req.raw.headers);
+  if (!allowed) return c.notFound();
   const secret = c.get('deps').config.artifactProofSecret;
   if (!secret) return c.text('Asset unavailable', 503, { 'Cache-Control': 'no-store' });
-  const target = new URL(`/h/${gameId}/${buildId}/${file}`, c.get('deps').config.gamesOrigin);
+  const target = new URL(`/${preview ? 'hp' : 'h'}/${gameId}/${buildId}/${file}`, c.get('deps').config.gamesOrigin);
   if (file === 'index.html') {
     if (c.req.query('frameObserver') === '2') target.searchParams.set('frameObserver', '2');
     if (c.req.query('entryAudio') === 'hold') target.searchParams.set('entryAudio', 'hold');

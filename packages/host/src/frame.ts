@@ -38,6 +38,8 @@ export interface GameFrameOptions {
   draftGrant?: string;
   /** Experimental opaque frame with authenticated per-request asset transport. */
   authenticatedAssets?: boolean;
+  /** Ticket owning an authenticated preview; buildId must be its immutable preview build ID. */
+  previewTicket?: string;
   build: 'draft' | 'test' | 'published';
   /** Extra query parameters the game reads at boot, such as a review deck's scenario (`speed=slow`). */
   params?: Readonly<Record<string, string>>;
@@ -104,8 +106,9 @@ export class HostError extends Error {
 export function createGameFrame(options: GameFrameOptions): GameFrame {
   const isPreview = !!(options.preview || options.live || options.draftGrant);
   const authenticated = options.authenticatedAssets === true;
-  if (authenticated && (options.preview || options.live))
-    throw new TypeError('authenticated preview and live are unsupported');
+  if (authenticated && options.live) throw new TypeError('authenticated live is unsupported');
+  if (authenticated && options.preview && !options.previewTicket) throw new TypeError('missing preview ticket');
+  if (options.previewTicket && (!authenticated || !options.preview)) throw new TypeError('unexpected preview ticket');
   const opaqueOrigin = isPreview || authenticated;
   let gamesOrigin: URL;
   let appOrigin: URL;
@@ -175,6 +178,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
         buildId: options.buildId,
         params: source.searchParams,
         onProgress: () => reportAuthenticatedProgress(),
+        ...(options.previewTicket ? { previewTicket: options.previewTicket } : {}),
       })
     : undefined;
   if (!authenticated) iframe.src = source.href;

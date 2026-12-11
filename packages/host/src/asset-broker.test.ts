@@ -37,6 +37,19 @@ it('fetches only a selected build and transfers bytes through the port', async (
   stop();
 });
 
+it('binds preview requests to the selected ticket and immutable build', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response('preview'));
+  vi.stubGlobal('fetch', fetch);
+  const port = new Port();
+  const buildId = 'preview-12345678-1234-1234-1234-123456789abc';
+  const stop = serveAssetPort(port as unknown as MessagePort, 'game', buildId, { previewTicket: '123' });
+  port.receive({ id: 'one', path: 'game.js' });
+  await vi.waitFor(() => expect(port.postMessage.mock.calls.some(([message]) => message.status === 200)).toBe(true));
+  expect(fetch.mock.calls[0]![0]).toBe(`/api/v1/artifacts/preview-bytes/game/123/${buildId}/game.js`);
+  expect(() => serveAssetPort(port as unknown as MessagePort, 'game', buildId, { previewTicket: '../4' })).toThrow();
+  stop();
+});
+
 it('reports actual asset bytes and completed successes, but not failures or request starts', async () => {
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   const stream = new ReadableStream<Uint8Array>({

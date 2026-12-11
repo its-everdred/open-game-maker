@@ -145,6 +145,33 @@ describe('games-host server', () => {
     expect(authorize).not.toHaveBeenCalled();
   });
 
+  it('serves complete preview bytes only with a matching single-use internal proof', async () => {
+    const previewId = 'preview-12345678-1234-1234-1234-123456789abc';
+    const preview = join(root, '.previews', 'demo', '.builds', previewId);
+    await mkdir(preview, { recursive: true });
+    await writeFile(join(preview, 'game.js'), 'preview bytes');
+    await markComplete(preview);
+    const secret = 'test-internal-secret';
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      artifactProofSecret: secret,
+    });
+    const path = `/hp/demo/${previewId}/game.js`;
+    expect((await host.request(path)).status).toBe(404);
+    const proof = createArtifactProof(secret, 'GET', path);
+    const headers = { 'x-ogm-artifact-proof': proof };
+    expect((await host.request(`/hp/demo/${previewId}/other.js`, { headers })).status).toBe(404);
+    const result = await host.request(path, { headers });
+    expect(result.status).toBe(200);
+    expect(result.headers.get('cache-control')).toBe('no-store');
+    expect(await result.text()).toBe('preview bytes');
+    expect((await host.request(path, { headers })).status).toBe(404);
+    expect((await host.request(`/h/demo/${previewId}/game.js`, { headers })).status).toBe(404);
+  });
+
   it('reports release authorization failures as retryable but continues to deny revoked access', async () => {
     let unavailable = true;
     const host = createApp({

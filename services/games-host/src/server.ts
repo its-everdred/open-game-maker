@@ -167,7 +167,7 @@ export function createApp(options: GamesHostOptions): Hono {
       if (scoped)
         context.res.headers.set('Content-Security-Policy', `${scoped}; sandbox allow-scripts allow-pointer-lock`);
     }
-    if (new URL(context.req.url).pathname.startsWith('/h/')) {
+    if (/^\/h(?:p)?\//u.test(new URL(context.req.url).pathname)) {
       context.res.headers.set('Cache-Control', 'no-store');
     } else if (
       context.res.status === 200 &&
@@ -190,6 +190,7 @@ export function createApp(options: GamesHostOptions): Hono {
   app.use('/l/*', secureResponse);
   app.use('/d/*', secureResponse);
   app.use('/h/*', secureResponse);
+  app.use('/hp/*', secureResponse);
   app.use('/a/*', secureResponse);
   app.use('/game-cache.js', secureResponse);
   app.use('/diag/*', secureResponse);
@@ -233,18 +234,24 @@ export function createApp(options: GamesHostOptions): Hono {
     const buildId = context.req.param('buildId') ?? '';
     let directory: string;
     try {
-      if (buildId.startsWith('preview-')) return context.text('Not Found', 404);
-      const previewId = new URL(context.req.url).pathname.startsWith('/p/')
-        ? await options.resolvePreview?.(gameId, buildId).catch(() => null)
-        : undefined;
-      directory = new URL(context.req.url).pathname.startsWith('/p/')
-        ? previewId
-          ? ((await previewDirectory(options.root, gameId, previewId)) ?? '')
-          : ''
-        : buildDir(options.root, gameId, buildId);
-      if (buildId.startsWith('pv-') && !new URL(context.req.url).pathname.startsWith('/p/'))
-        return context.text('Not Found', 404);
-      if (!directory) return context.text('Not Found', 404);
+      const isHeaderPreview = new URL(context.req.url).pathname.startsWith('/hp/');
+      if (isHeaderPreview) {
+        if (!isServableId(gameId) || !/^preview-[0-9a-f-]{36}$/u.test(buildId)) return context.text('Not Found', 404);
+        directory = join(options.root, '.previews', gameId, '.builds', buildId);
+      } else {
+        if (buildId.startsWith('preview-')) return context.text('Not Found', 404);
+        const previewId = new URL(context.req.url).pathname.startsWith('/p/')
+          ? await options.resolvePreview?.(gameId, buildId).catch(() => null)
+          : undefined;
+        directory = new URL(context.req.url).pathname.startsWith('/p/')
+          ? previewId
+            ? ((await previewDirectory(options.root, gameId, previewId)) ?? '')
+            : ''
+          : buildDir(options.root, gameId, buildId);
+        if (buildId.startsWith('pv-') && !new URL(context.req.url).pathname.startsWith('/p/'))
+          return context.text('Not Found', 404);
+        if (!directory) return context.text('Not Found', 404);
+      }
     } catch (error) {
       if (error instanceof BadId) {
         return context.text('Not Found', 404);
@@ -263,7 +270,7 @@ export function createApp(options: GamesHostOptions): Hono {
       return context.text('Not Found', 404);
     }
 
-    const isHeaderGrant = new URL(context.req.url).pathname.startsWith('/h/');
+    const isHeaderGrant = /^\/h(?:p)?\//u.test(new URL(context.req.url).pathname);
     const isDraft = isHeaderGrant || new URL(context.req.url).pathname.startsWith('/d/');
     const grant = isDraft && !isHeaderGrant ? context.req.param('grant') : undefined;
     const url = new URL(context.req.url);
@@ -478,6 +485,7 @@ export function createApp(options: GamesHostOptions): Hono {
   app.on(['GET', 'HEAD'], '/g/:gameId/:buildId/*', serveGame);
   app.on(['GET', 'HEAD'], '/d/:gameId/:buildId/:grant/*', serveGame);
   app.on(['GET', 'HEAD'], '/h/:gameId/:buildId/*', serveGame);
+  app.on(['GET', 'HEAD'], '/hp/:gameId/:buildId/*', serveGame);
   app.on(['GET', 'HEAD'], '/p/:gameId/:buildId/*', serveGame);
   app.on(['GET', 'HEAD'], '/l/:gameId/:accessId', liveEntry(options.root, options.resolvePreview));
   app.on(['GET', 'HEAD'], '/l/:gameId/:accessId/', liveEntry(options.root, options.resolvePreview));

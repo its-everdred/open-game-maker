@@ -5,6 +5,8 @@ import { chromium, webkit } from '@playwright/test';
 import { createApp as createGamesHost } from '../../../services/games-host/src/server.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const preview = process.argv.includes('--preview');
+const buildId = preview ? 'preview-12345678-1234-1234-1234-123456789abc' : 'build';
 const parentScript = (
   await build({
     stdin: {
@@ -12,7 +14,7 @@ const parentScript = (
       loader: 'js',
       contents: process.argv.includes('--frame')
         ? `import { createGameFrame } from './src/frame.ts';
-const game=createGameFrame({container:document.body,gamesOrigin:window.gameOrigin,appOrigin:location.origin,gameId:'game',buildId:'build',authenticatedAssets:true,build:'draft',mode:'play',playerIndex:0,capabilities:[],role:()=>'owner',params:{seed:'42'},onError:error=>{window.probeResult={kind:'host-error',message:error.message}}});
+const game=createGameFrame({container:document.body,gamesOrigin:window.gameOrigin,appOrigin:location.origin,gameId:'game',buildId:${JSON.stringify(buildId)},${preview ? "preview:true,previewTicket:'123'," : ''}authenticatedAssets:true,build:'draft',mode:'play',playerIndex:0,capabilities:[],role:()=>'owner',params:{seed:'42'},onError:error=>{window.probeResult={kind:'host-error',message:error.message}}});
 const frame=game.iframe;
 window.addEventListener('message', event => {
   if(event.source!==frame.contentWindow || event.origin!=='null') return;
@@ -21,7 +23,7 @@ window.addEventListener('message', event => {
 });`
         : `import { navigateAssetFrame } from './src/asset-navigate.ts';
 const frame=document.createElement('iframe'); frame.sandbox='allow-scripts';
-const binding=navigateAssetFrame(frame,{gamesOrigin:window.gameOrigin,gameId:'game',buildId:'build',params:new URLSearchParams({seed:'42'})});
+const binding=navigateAssetFrame(frame,{gamesOrigin:window.gameOrigin,gameId:'game',buildId:${JSON.stringify(buildId)},${preview ? "previewTicket:'123'," : ''}params:new URLSearchParams({seed:'42'})});
 binding.connected.then(connected => {window.probeHandshake=connected;});
 window.addEventListener('message', event => {
   if(event.source!==frame.contentWindow || event.origin!=='null') return;
@@ -58,7 +60,9 @@ const app = createServer((request, response) => {
   if (request.url === '/parent.js')
     return response.writeHead(200, { 'content-type': 'text/javascript' }).end(parentScript);
   const requestPath = new URL(request.url ?? '/', appOrigin || 'http://127.0.0.1').pathname;
-  const assetPrefix = '/api/v1/artifacts/bytes/game/build/';
+  const assetPrefix = preview
+    ? `/api/v1/artifacts/preview-bytes/game/123/${buildId}/`
+    : `/api/v1/artifacts/bytes/game/${buildId}/`;
   if (requestPath.startsWith(assetPrefix)) {
     if (!request.headers.cookie?.includes('session=ok') || request.headers['x-ogm-artifact-request'] !== '1')
       return response.writeHead(404).end();
@@ -66,9 +70,12 @@ const app = createServer((request, response) => {
       'index.html':
         '<!doctype html><html><head><title>Synthetic</title><link rel="modulepreload" href="./dep.js"><link rel="stylesheet" href="./style.css"></head><body><img id="art" src="./pixel.svg"><script src="./classic.js"></script><script type="module" src="./entry.js"></script></body></html>',
       'classic.js':
-        "window.syntheticOrder=['classic']; const dataGetter=Object.getOwnPropertyDescriptor(MessageEvent.prototype,'data').get; Object.defineProperty(MessageEvent.prototype,'data',{configurable:true,get(){if(this.currentTarget instanceof MessagePort) window.portLeaked=true; return dataGetter.call(this);}}); document.addEventListener('DOMContentLoaded',()=>window.syntheticOrder.push('dom')); addEventListener('load',()=>window.syntheticOrder.push('load'));",
-      'entry.js': `import {value} from './dep.js'; window.syntheticOrder.push('module'); const data=await (await fetch('./asset.json')).json(); const image=new Image(); const loaded=new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject}); image.src='./pixel.svg'; await Promise.all([loaded,image.decode()]); const dynamicImage=image.src.endsWith('/frame-bootstrap/game/build/pixel.svg'); let direct='allowed'; try { await fetch(${JSON.stringify(`${appOrigin}/api/v1/artifacts/bytes/game/build/asset.json`)}); } catch { direct='blocked'; } const runtimeExposed=typeof window.OGMFrameRuntime!=='undefined'; const portLeaked=!!window.portLeaked; const resources=document.querySelector('#art').src.startsWith('blob:') && document.querySelector('link[rel=stylesheet]').href.startsWith('blob:'); addEventListener('load',()=>parent.postMessage({kind:'synthetic-ready',order:window.syntheticOrder,value,data,direct,runtimeExposed,portLeaked,resources,dynamicImage},'*')); addEventListener('message',async event => { if(event.source!==parent || event.data?.kind!=='after-signout') return; const result=await fetch('./after.json'); parent.postMessage({kind:'synthetic-revoked',status:result.status},'*'); });`,
+        "window.syntheticOrder=['classic']; window.logicalClassicSrc=document.currentScript.src; window.dynamicOrder=[]; const dataGetter=Object.getOwnPropertyDescriptor(MessageEvent.prototype,'data').get; Object.defineProperty(MessageEvent.prototype,'data',{configurable:true,get(){if(this.currentTarget instanceof MessagePort) window.portLeaked=true; return dataGetter.call(this);}}); document.addEventListener('DOMContentLoaded',()=>window.syntheticOrder.push('dom')); addEventListener('load',()=>window.syntheticOrder.push('load'));",
+      'entry.js': `import {value} from './dep.js'; window.syntheticOrder.push('module'); const data=await (await fetch('./asset.json')).json(); const image=new Image(); const loaded=new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject}); image.src='./pixel.svg'; await Promise.all([loaded,image.decode()]); const dynamicImage=image.src.endsWith('/frame-bootstrap/game/${buildId}/pixel.svg'); const dynamicScript=await new Promise((resolve,reject)=>{const script=document.createElement('script');script.onload=()=>resolve(window.dynamicScriptLoaded);script.onerror=reject;script.src=new URL('./dynamic.js',window.logicalClassicSrc).href;document.body.append(script)}); await Promise.all(['ordered-a.js','ordered-b.js'].map(name=>new Promise((resolve,reject)=>{const script=document.createElement('script');script.async=false;script.onload=resolve;script.onerror=reject;script.src=new URL(name,window.logicalClassicSrc).href;document.body.append(script)}))); const dynamicOrder=window.dynamicOrder; let direct='allowed'; try { await fetch(${JSON.stringify(`${appOrigin}/api/v1/artifacts/bytes/game/build/asset.json`)}); } catch { direct='blocked'; } const runtimeExposed=typeof window.OGMFrameRuntime!=='undefined'; const portLeaked=!!window.portLeaked; const resources=document.querySelector('#art').src.startsWith('blob:') && document.querySelector('link[rel=stylesheet]').href.startsWith('blob:'); addEventListener('load',()=>parent.postMessage({kind:'synthetic-ready',order:window.syntheticOrder,value,data,direct,runtimeExposed,portLeaked,resources,dynamicImage,dynamicScript,dynamicOrder},'*')); addEventListener('message',async event => { if(event.source!==parent || event.data?.kind!=='after-signout') return; const result=await fetch('./after.json'); parent.postMessage({kind:'synthetic-revoked',status:result.status},'*'); });`,
       'dep.js': 'export const value=42;',
+      'dynamic.js': 'window.dynamicScriptLoaded=true;',
+      'ordered-a.js': "window.dynamicOrder.push('a');",
+      'ordered-b.js': "window.dynamicOrder.push('b');",
       'asset.json': '{"score":43}',
       'style.css': 'body{background-image:url("./pixel.svg")}',
       'pixel.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>',
@@ -79,11 +86,14 @@ const app = createServer((request, response) => {
       : requestPath.endsWith('.svg')
         ? 'image/svg+xml'
         : 'application/octet-stream';
-    return content === undefined
-      ? response.writeHead(404).end()
-      : response
-          .writeHead(200, { 'content-type': 'application/octet-stream', 'x-ogm-asset-content-type': type })
-          .end(content);
+    if (content === undefined) return response.writeHead(404).end();
+    const send = () =>
+      response
+        .writeHead(200, { 'content-type': 'application/octet-stream', 'x-ogm-asset-content-type': type })
+        .end(content);
+    if (requestPath.endsWith('/ordered-a.js')) setTimeout(send, 150);
+    else send();
+    return;
   }
   response.writeHead(200, { 'content-type': 'text/html', 'set-cookie': 'session=ok; Path=/; SameSite=Lax' });
   response.end(
@@ -151,6 +161,8 @@ try {
         portLeaked: false,
         resources: true,
         dynamicImage: true,
+        dynamicScript: true,
+        dynamicOrder: ['a', 'b'],
       })
     )
       throw new Error(JSON.stringify(result));
@@ -159,7 +171,7 @@ try {
     const location = new URL(path, gameOrigin);
     if (
       method !== 'POST' ||
-      location.pathname !== '/frame-bootstrap/game/build/index.html' ||
+      location.pathname !== `/frame-bootstrap/game/${buildId}/index.html` ||
       location.searchParams.get('seed') !== '42' ||
       path.includes(proof)
     )

@@ -138,7 +138,10 @@ describe('createGameFrame', () => {
     frame.dispose();
   });
 
-  it.each([{ preview: true }, { live: true }])('rejects unsupported authenticated preview or live: %s', (extra) => {
+  it.each([
+    [{ preview: true }, 'missing preview ticket'],
+    [{ live: true }, 'unsupported'],
+  ] as const)('rejects an unsupported authenticated frame: %s', (extra, expected) => {
     const container = document.createElement('div');
     expect(() =>
       createGameFrame({
@@ -155,8 +158,33 @@ describe('createGameFrame', () => {
         role: () => 'owner',
         ...extra,
       }),
-    ).toThrow('unsupported');
+    ).toThrow(expected);
     expect(container.childElementCount).toBe(0);
+  });
+
+  it('passes the immutable preview context to authenticated navigation', () => {
+    const navigate = vi.spyOn(assetNavigate, 'navigateAssetFrame').mockReturnValue({
+      connected: new Promise<boolean>(() => undefined),
+      dispose: vi.fn(),
+    });
+    const frame = createGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'https://games.test',
+      appOrigin: 'https://app.test',
+      gameId: 'g',
+      buildId: 'preview-12345678-1234-1234-1234-123456789abc',
+      preview: true,
+      previewTicket: '123',
+      authenticatedAssets: true,
+      build: 'draft',
+      mode: 'play',
+      playerIndex: 0,
+      capabilities: [],
+      role: () => 'owner',
+    });
+    expect(navigate).toHaveBeenCalledWith(frame.iframe, expect.objectContaining({ previewTicket: '123' }));
+    expect(frame.iframe.getAttribute('sandbox')).toBe('allow-scripts allow-pointer-lock');
+    frame.dispose();
   });
 
   it('records the SDK applied tick instead of host elapsed time', async () => {
