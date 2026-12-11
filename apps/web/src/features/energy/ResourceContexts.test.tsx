@@ -38,14 +38,19 @@ const asset = {
   gasPercent: 9,
   items: [{ id: 'tower', label: 'Tower', gasPercent: 9 }],
 };
-const admin = { ...readings, assets: [asset], players: [{ id: 'player-1', name: 'Casey', games: [game], ...share }] };
+const admin = {
+  ...readings,
+  assets: [asset],
+  players: [{ id: 'player-1', name: 'Casey', games: [game], ...share }],
+  gasSpend: { usedMicroUsd: 3_000_000, limitMicroUsd: 5_000_000 },
+};
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 
-function renderContext(context: ResourcesContext, tracker = false) {
+function renderContext(context: ResourcesContext, tracker = false, games = [game]) {
   const requests: string[] = [];
   let unavailable = false;
   vi.stubGlobal(
@@ -54,6 +59,7 @@ function renderContext(context: ResourcesContext, tracker = false) {
       const path = new URL(input instanceof Request ? input.url : String(input), window.location.origin).pathname;
       requests.push(path);
       if (path === '/api/v1/energy/resources/admin') return Response.json(admin);
+      if (path === '/api/v1/energy/admin') return Response.json({ resources: [] });
       if (path === `/api/v1/games/${game.id}/workers`) {
         return Response.json({
           workers: tracker
@@ -92,7 +98,7 @@ function renderContext(context: ResourcesContext, tracker = false) {
       }
       if (path === '/api/v1/energy/resources' || path === `/api/v1/energy/resources/games/${game.id}`) {
         if (unavailable) return Response.json({ error: 'unavailable' }, { status: 503 });
-        return Response.json({ ...readings, games: [game] });
+        return Response.json({ ...readings, games });
       }
       return Response.json({ error: 'not_found' }, { status: 404 });
     }),
@@ -117,6 +123,8 @@ function renderContext(context: ResourcesContext, tracker = false) {
 it('keeps the shared meters visible while revealing shipped work for the editor game', async () => {
   const { requests } = renderContext({ kind: 'editor', gameId: game.id });
   expect(await screen.findByText('Place pine trees')).toBeVisible();
+  expect(screen.getByText('This game, this period').parentElement).toHaveTextContent('4%');
+  expect(screen.getByRole('heading', { name: 'Working now 1' })).toBeVisible();
   const minerals = screen.getByRole('region', { name: 'Minerals' });
   expect(minerals).toHaveTextContent('Weekly');
   expect(within(minerals).getByRole('progressbar', { name: 'Minerals used' })).toHaveAttribute('aria-valuenow', '62');
@@ -132,14 +140,16 @@ it('keeps the shared meters visible while revealing shipped work for the editor 
 
 it('adds tracker-only work with unknown shares and deduplicates metered tasks', async () => {
   const { requests } = renderContext({ kind: 'games' }, true);
-  fireEvent.click(await screen.findByRole('button', { name: /^Forest Road/ }));
+  const choice = await screen.findByRole('button', { name: /^Forest Road/ });
+  expect(requests).not.toContain(`/api/v1/games/${game.id}/tickets/completed`);
+  fireEvent.click(choice);
   const row = await screen.findByText('Tracker-only task');
   expect(within(row.closest('li')!).getByRole('img', { name: 'Minerals: Unknown' })).toBeVisible();
   await waitFor(() => expect(document.querySelector('img[src="/tracker-work.webp"]')).toBeVisible());
   expect(document.querySelector('img[src="/reference-only.webp"]')).not.toBeInTheDocument();
   expect(screen.getAllByText('Place pine trees')).toHaveLength(1);
-  expect(requests).not.toContain(`/api/v1/games/${game.id}/tickets/completed`);
-  fireEvent.click(screen.getByRole('button', { name: /^Previous work/ }));
+  expect(screen.queryByText('Shipped tracker task')).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: 'Previous work (2)' }));
   expect(await screen.findByText('Shipped tracker task')).toBeVisible();
   expect(screen.getAllByText('Build bridge')).toHaveLength(1);
   expect(screen.queryByText('Earlier tracker task')).not.toBeInTheDocument();
@@ -153,17 +163,55 @@ it('shows game covers and hides the work until a game is disclosed', async () =>
   fireEvent.click(row);
   expect(await screen.findByText('Place pine trees')).toBeVisible();
   expect(screen.queryByText('Build bridge')).not.toBeInTheDocument();
+  expect(screen.queryByRole('list', { name: 'Games' })).not.toBeInTheDocument();
+  const back = screen.getByRole('button', { name: 'All games' });
+  expect(back).toHaveFocus();
+  fireEvent.click(back);
+  expect(screen.getByRole('button', { name: /^Forest Road/ })).toHaveFocus();
+  expect(screen.queryByText('Place pine trees')).not.toBeInTheDocument();
+});
+
+it('keeps the games list visible with a default selection and changes the work pane on desktop', async () => {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({ matches: true })),
+  );
+  const second = { ...game, id: 'dusk-helm', title: 'Dusk Helm', active: [], previous: [] };
+  renderContext({ kind: 'games' }, false, [game, second]);
+
+  expect(await screen.findByText('Place pine trees')).toBeVisible();
+  expect(screen.getByRole('button', { name: /^Forest Road/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryByRole('button', { name: 'All games' })).not.toBeInTheDocument();
+  const dusk = screen.getByRole('button', { name: /^Dusk Helm/ });
+  fireEvent.click(dusk);
+  expect(dusk).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('heading', { name: 'Dusk Helm' })).toBeVisible();
+  expect(screen.queryByText('Place pine trees')).not.toBeInTheDocument();
 });
 
 it('drills into player and asset usage with the admin endpoint', async () => {
   const { requests } = renderContext({ kind: 'admin' });
   fireEvent.click(await screen.findByRole('button', { name: /^Casey/ }));
+  expect(screen.getByRole('region', { name: 'Gas' })).toHaveTextContent('$2.00 of $5.00 left');
   expect(screen.getByRole('button', { name: /^Forest Road/ })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
   fireEvent.click(screen.getByRole('button', { name: 'Assets' }));
   fireEvent.click(screen.getByRole('button', { name: /^3D models/ }));
   expect(screen.getByText('Tower')).toBeVisible();
   expect(requests).toContain('/api/v1/energy/resources/admin');
   expect(requests).not.toContain('/api/v1/energy/resources');
+});
+
+it('keeps focus on the selected Admin tab when entering or leaving Sources', async () => {
+  renderContext({ kind: 'admin' });
+  const sources = await screen.findByRole('button', { name: 'Sources' });
+  sources.focus();
+  fireEvent.click(sources);
+  expect(screen.getByRole('button', { name: 'Sources' })).toHaveFocus();
+  const assets = screen.getByRole('button', { name: 'Assets' });
+  assets.focus();
+  fireEvent.click(assets);
+  expect(screen.getByRole('button', { name: 'Assets' })).toHaveFocus();
 });
 
 it('keeps expanded work and its last reading if a background refresh fails', async () => {

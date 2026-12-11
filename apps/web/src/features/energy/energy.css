@@ -166,9 +166,39 @@
   }
 }
 
-/* The shared Resources page. */
+/* Contextual Resources uses the shared settings shell with the canvas header and columns. */
+.resources-screen > .settings-glass-header,
+.resources-screen > .settings-glass-content {
+  max-width: 1360px;
+  margin-inline: auto;
+}
+
+.resources-screen > .settings-glass-header {
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.resources-screen .settings-glass-header h1 {
+  line-height: 30px;
+  text-align: left;
+}
+
+.settings-glass-subtitle {
+  display: block;
+  margin-top: 2px;
+  color: var(--ogm-ink-muted);
+  font: var(--ogm-component-row-detail-font);
+}
+
+.resources-screen > .settings-glass-content {
+  display: block;
+  margin-top: 16px;
+}
+
 .resource-layout,
+.resource-overview,
 .resource-tiles,
+.resource-main,
 .resource-list,
 .resource-disclosure {
   display: grid;
@@ -177,9 +207,13 @@
   gap: 12px;
 }
 
-.resource-layout {
+.resource-tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.resource-tiles > [role='status'] {
   grid-column: 1 / -1;
-  gap: 18px;
 }
 
 .resource-list,
@@ -196,24 +230,18 @@ ul.resource-list {
   font: var(--ogm-component-row-title-font);
 }
 
-.resource-list .resource-context-title {
-  font: var(--ogm-component-sheet-title-font);
-}
-
-.resource-disclosure > div:not([hidden]) {
-  margin-inline-start: 10px;
-}
-
 .resource-share {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  font: var(--ogm-component-row-detail-font);
+  gap: 5px;
+  font: 700 calc(14px * var(--ogm-text-scale, 1)) / 1 var(--ogm-font-display);
   white-space: nowrap;
 }
 
 .resource-share > img {
   flex: none;
+  width: 16px;
+  height: 16px;
   object-fit: contain;
 }
 
@@ -222,15 +250,20 @@ ul.resource-list {
   font: var(--ogm-component-row-detail-font);
 }
 
-@media (min-width: 780px) {
-  .settings-glass-content:has(> .resource-layout) {
-    display: block;
-    max-width: 1040px;
+@media (min-width: 1024px) {
+  .settings-glass.resources-screen {
+    padding-inline: max(40px, var(--safe-l)) max(40px, var(--safe-r));
+    padding-bottom: max(32px, var(--safe-b));
   }
 
   .resource-layout {
-    grid-template-columns: minmax(290px, 2fr) minmax(0, 3fr);
-    gap: 24px;
+    grid-template-columns: 400px minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .resource-tiles {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
   }
 }
 

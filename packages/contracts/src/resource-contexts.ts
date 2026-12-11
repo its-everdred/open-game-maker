@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { IsoTime } from './api.js';
+import { IsoTime, MicroUsd } from './api.js';
 import { EnergyBasis } from './energy.js';
 
 const Percent = z.number().min(0).max(100).nullable();
@@ -63,6 +63,7 @@ export const ResourceContexts = ResourceContext.extend({ games: z.array(Resource
 export const ResourceAdminContexts = ResourceContext.extend({
   players: z.array(ResourcePlayer),
   assets: z.array(ResourceAsset),
+  gasSpend: z.strictObject({ usedMicroUsd: MicroUsd, limitMicroUsd: MicroUsd }).optional(),
 });
 
 export type ResourceMeter = z.infer<typeof ResourceMeter>;

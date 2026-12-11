@@ -814,85 +814,71 @@ textarea.ogm-glass-input {
   font: var(--ogm-component-meter-detail-font);
 }
 .ogm-meter-used {
-  gap: 12px;
-  padding: 18px;
-  border-radius: var(--ogm-radius-lg);
-  background: color-mix(in srgb, var(--ogm-meter-tint) 12%, var(--ogm-component-meter-fill));
+  gap: 6px;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--ogm-meter-tint) 12%, var(--ogm-glass-fill));
 }
 .ogm-meter-minerals {
-  --ogm-meter-tint: var(--ogm-role-chat);
+  --ogm-meter-tint: var(--ogm-resource-minerals-2);
 }
 .ogm-meter-gas {
-  --ogm-meter-tint: var(--ogm-role-go);
+  --ogm-meter-tint: var(--ogm-resource-gas-2);
 }
 .ogm-meter-used .ogm-meter-heading {
-  gap: 14px;
-  font: var(--ogm-component-sheet-title-font);
+  font: 600 calc(18px * var(--ogm-text-scale, 1)) / 1.2 var(--ogm-font-display);
+}
+.ogm-meter-used .ogm-meter-detail {
+  font-size: calc(12px * var(--ogm-text-scale, 1));
 }
 .ogm-meter-used .ogm-meter-icon {
   flex: none;
 }
 .ogm-meter-used .ogm-meter-icon > img {
   display: block;
-  width: 56px;
-  height: 56px;
+  width: 28px;
+  height: 28px;
   object-fit: contain;
 }
-.ogm-meter-used .ogm-meter-detail {
-  display: block;
-}
-.ogm-meter-used .ogm-meter-heading > strong {
-  font: var(--ogm-component-resource-hero-font);
-  font-variant-numeric: tabular-nums;
-}
-.ogm-meter-used.ogm-unknown .ogm-meter-heading > strong {
-  font: var(--ogm-component-meter-value-font);
-}
-.ogm-meter-used .ogm-glass-progress {
-  height: 12px;
-}
-.ogm-work-card {
-  position: relative;
-  isolation: isolate;
-  gap: 8px;
-  min-height: 58px;
-}
-.ogm-work-card-illustrated {
-  min-height: 68px;
-  padding-left: 23%;
-}
-.ogm-work-card-media {
-  position: absolute;
-  z-index: -1;
-  inset: 0 auto 0 0;
-  width: 48%;
-  height: 100%;
-  border-radius: inherit;
-  object-fit: cover;
-  mask-image: linear-gradient(to right, black 25%, transparent);
-  opacity: 0.72;
-}
-.ogm-work-card-copy {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  gap: 2px;
-  overflow-wrap: anywhere;
-  font: var(--ogm-component-row-title-font);
-}
-.ogm-work-card-illustrated .ogm-work-card-copy {
-  text-align: center;
-}
-.ogm-work-card-copy > small {
+.ogm-meter-usage {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 6px;
   color: var(--ogm-ink-muted);
   font: var(--ogm-component-row-detail-font);
 }
-.ogm-work-card-metrics {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
+.ogm-meter-usage > strong {
+  color: var(--ogm-ink-ink);
+  font: 700 calc(34px * var(--ogm-text-scale, 1)) / 1 var(--ogm-font-display);
   font-variant-numeric: tabular-nums;
+}
+.ogm-meter-used.ogm-unknown .ogm-meter-usage > strong {
+  font: var(--ogm-component-meter-value-font);
+}
+.ogm-meter-period {
+  display: block;
+}
+.ogm-meter-used .ogm-glass-progress {
+  height: 10px;
+}
+@media (min-width: 1024px) {
+  .ogm-meter-used {
+    gap: 12px;
+    padding: 22px;
+  }
+  .ogm-meter-used .ogm-meter-icon > img {
+    width: 40px;
+    height: 40px;
+  }
+  .ogm-meter-usage > strong {
+    font-size: calc(52px * var(--ogm-text-scale, 1));
+  }
+  .ogm-meter-used .ogm-meter-detail {
+    font-size: calc(14px * var(--ogm-text-scale, 1));
+  }
+  .ogm-meter-used .ogm-glass-progress {
+    height: 12px;
+  }
 }
 .ogm-glass-toast {
   display: flex;
@@ -1197,7 +1183,8 @@ div.ogm-choice-picture {
 }
 .ogm-glass-button:not(.ogm-embedded, .ogm-tone-ghost)::after,
 .ogm-glass-orb::after,
-.ogm-glass-select::after {
+.ogm-glass-select::after,
+.ogm-work-card-illustrated::after {
   position: absolute;
   inset: calc(-1 * var(--ogm-component-rim-width));
   content: '';

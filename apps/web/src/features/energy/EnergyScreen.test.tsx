@@ -140,8 +140,8 @@ describe('EnergyScreen', () => {
     serve('none', { ...baseView, sources });
     const minerals = await screen.findByRole('region', { name: 'Minerals' });
     // Codex is stale, so Claude's reading sets the figure and its reset.
-    expect(minerals).toHaveTextContent(/Weekly.*Resets Nov 27.*53%/);
-    expect(screen.getByRole('region', { name: 'Gas' })).toHaveTextContent(/estimate.*20%/);
+    expect(minerals).toHaveTextContent(/53%.*Resets Nov 27.*Weekly/);
+    expect(screen.getByRole('region', { name: 'Gas' })).toHaveTextContent(/20%.*estimate/);
     expect(await screen.findByText('Voice')).toBeVisible();
     expect(document.body.textContent).not.toContain('$');
   });

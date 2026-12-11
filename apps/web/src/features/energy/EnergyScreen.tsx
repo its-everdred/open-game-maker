@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import type { ResourceAdminContexts, ResourceContexts } from '@ogm/contracts/browser';
 import { GlassWorkCard } from '../../components/glass';
 import { api, ApiError } from '../../lib/api/client';
@@ -12,23 +13,30 @@ import './energy.css';
 
 type GameContext = { kind: 'games' } | { kind: 'editor'; gameId: string };
 export type ResourcesContext = GameContext | { kind: 'admin' } | { kind: 'settings' };
+type Back = string | -1;
 
 export function EnergyScreen({
   context = { kind: 'settings' },
   back = '/settings',
 }: {
   context?: ResourcesContext;
-  back?: string | -1;
+  back?: Back;
 }) {
+  if (context.kind === 'admin') return <AdminResources back={back} />;
+  if (context.kind === 'settings') return <SettingsResources back={back} />;
+  return <MemberResources context={context} back={back} />;
+}
+
+function ResourcesPage({ back, scope, children }: { back: Back; scope?: string; children: ReactNode }) {
   return (
-    <SettingsPage title="Resources" back={back} replaceBack={context.kind !== 'settings'}>
-      {context.kind === 'admin' ? (
-        <AdminResources />
-      ) : context.kind === 'settings' ? (
-        <SettingsResources />
-      ) : (
-        <MemberResources context={context} />
-      )}
+    <SettingsPage
+      title="Resources"
+      subtitle={scope}
+      className="resources-screen"
+      back={back}
+      replaceBack={Boolean(scope)}
+    >
+      {children}
     </SettingsPage>
   );
 }
@@ -45,87 +53,110 @@ function useResources<Payload>(path: string) {
   return { ...query, data: lostAccess ? undefined : query.data };
 }
 
-function SettingsResources() {
+function SettingsResources({ back }: { back: Back }) {
   const resources = useResources<ResourceContexts>('/energy/resources');
   return (
-    <div className="resource-layout">
-      {resources.isPending ? (
-        <p>Loading…</p>
-      ) : resources.data ? (
-        <ResourceBalances meters={resources.data.meters} refreshFailed={resources.isRefetchError} />
-      ) : (
-        <ResourcesError error={resources.error} />
-      )}
-      <section className="resource-list" aria-label="Resource settings">
-        <ResourceSettings showStatus={Boolean(resources.data)} />
-      </section>
-    </div>
+    <ResourcesPage back={back}>
+      <div className="resource-layout">
+        {resources.isPending ? (
+          <p>Loading…</p>
+        ) : resources.data ? (
+          <ResourceBalances meters={resources.data.meters} refreshFailed={resources.isRefetchError} />
+        ) : (
+          <ResourcesError error={resources.error} />
+        )}
+        <section className="resource-list" aria-label="Resource settings">
+          <ResourceSettings showStatus={Boolean(resources.data)} />
+        </section>
+      </div>
+    </ResourcesPage>
   );
 }
 
-function MemberResources({ context }: { context: GameContext }) {
+function MemberResources({ context, back }: { context: GameContext; back: Back }) {
   const path =
     context.kind === 'editor' ? `/energy/resources/games/${encodeURIComponent(context.gameId)}` : '/energy/resources';
   const resources = useResources<ResourceContexts>(path);
-  if (resources.isPending) return <p>Loading…</p>;
-  if (!resources.data) return <ResourcesError error={resources.error} />;
-  const { meters, games, attribution } = resources.data;
-  const game = context.kind === 'editor' ? games[0] : undefined;
+  const data = resources.data;
+  const game = context.kind === 'editor' ? data?.games[0] : undefined;
+  const scope = context.kind === 'games' ? 'All games' : (game?.title ?? 'Game editor');
   return (
-    <div className="resource-layout">
-      <ResourceBalances meters={meters} refreshFailed={resources.isRefetchError} />
-      <section className="resource-list" aria-label={game?.title ?? 'Resource details'}>
-        <h2 className="resource-context-title">{game?.title ?? (context.kind === 'games' ? 'Games' : 'Game usage')}</h2>
-        <Attribution attribution={attribution} />
-        {context.kind === 'games' ? (
-          <GameUsage games={games} period={attribution.minerals} />
-        ) : game ? (
-          <GameWork key={game.id} game={game} period={attribution.minerals} />
-        ) : (
-          <p>No resource activity for this game</p>
-        )}
-      </section>
-    </div>
+    <ResourcesPage back={back} scope={scope}>
+      {resources.isPending ? (
+        <p>Loading…</p>
+      ) : data ? (
+        <div className="resource-layout">
+          <ResourceOverview data={data} refreshFailed={resources.isRefetchError} />
+          <section className="resource-main" aria-label={game?.title ?? 'Resource details'}>
+            {context.kind === 'games' ? (
+              <GameUsage games={data.games} period={data.attribution.minerals} context />
+            ) : game ? (
+              <GameWork key={game.id} game={game} period={data.attribution.minerals} editor />
+            ) : (
+              <p>No resource activity for this game</p>
+            )}
+          </section>
+        </div>
+      ) : (
+        <ResourcesError error={resources.error} />
+      )}
+    </ResourcesPage>
   );
 }
 
-function AdminResources() {
+function AdminResources({ back }: { back: Back }) {
   const resources = useResources<ResourceAdminContexts>('/energy/resources/admin');
-  if (resources.isPending) return <p>Loading…</p>;
-  if (!resources.data) return <ResourcesError error={resources.error} />;
-  const { meters, players, assets, attribution } = resources.data;
-  const { mineralsPercent, gasPercent } = attribution.unassigned;
+  const data = resources.data;
   return (
-    <div className="resource-layout">
-      <ResourceBalances meters={meters} refreshFailed={resources.isRefetchError} />
-      <section className="resource-list" aria-label="Resource details">
-        <Attribution attribution={attribution} />
-        <ResourceAdminDetails
-          players={players}
-          assets={assets}
-          unassigned={
-            mineralsPercent || gasPercent ? (
-              <GlassWorkCard title="Unassigned usage" metrics={<Share {...attribution.unassigned} />} />
-            ) : null
-          }
-        />
-      </section>
-    </div>
+    <ResourcesPage back={back} scope="Admin · all players">
+      {resources.isPending ? (
+        <p>Loading…</p>
+      ) : data ? (
+        <div className="resource-layout">
+          <ResourceOverview data={data} refreshFailed={resources.isRefetchError} gasSpend={data.gasSpend} />
+          <section className="resource-main" aria-label="Resource details">
+            <ResourceAdminDetails
+              players={data.players}
+              assets={data.assets}
+              unassigned={
+                data.attribution.unassigned.mineralsPercent || data.attribution.unassigned.gasPercent ? (
+                  <GlassWorkCard title="Unassigned usage" metrics={<Share {...data.attribution.unassigned} />} />
+                ) : null
+              }
+            />
+          </section>
+        </div>
+      ) : (
+        <ResourcesError error={resources.error} />
+      )}
+    </ResourcesPage>
   );
 }
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
-function Attribution({ attribution }: { attribution: ResourceContexts['attribution'] }) {
+function ResourceOverview({
+  data: { meters, attribution },
+  refreshFailed,
+  gasSpend,
+}: {
+  data: Pick<ResourceContexts, 'meters' | 'attribution'>;
+  refreshFailed: boolean;
+  gasSpend?: ResourceAdminContexts['gasSpend'];
+}) {
   const minerals = attribution.minerals.basis === 'estimate';
   const gas = attribution.gas.basis === 'estimate';
-  if (!minerals && !gas) return null;
   return (
-    <small className="resource-share-note">
-      {minerals &&
-        `Estimated shares of recorded Minerals use, ${day(attribution.minerals.startsAt)}–${day(attribution.minerals.resetsAt)}.`}
-      {minerals && gas && ' '}
-      {gas && 'Estimated shares of recorded Gas use.'}
-    </small>
+    <div className="resource-overview">
+      <ResourceBalances meters={meters} refreshFailed={refreshFailed} gasSpend={gasSpend} />
+      {(minerals || gas) && (
+        <small className="resource-share-note">
+          {minerals &&
+            `Estimated shares of recorded Minerals use, ${day(attribution.minerals.startsAt)}–${day(attribution.minerals.resetsAt)}.`}
+          {minerals && gas && ' '}
+          {gas && 'Estimated shares of recorded Gas use.'}
+        </small>
+      )}
+    </div>
   );
 }

@@ -111,5 +111,16 @@ export async function adminResources(
         (b.gasPercent ?? 0) - (a.gasPercent ?? 0) ||
         a.name.localeCompare(b.name),
     );
-  return { meters, attribution, players, assets: gasTotal === null ? [] : resourceAssets(falCalls ?? [], gasTotal) };
+  const gas = readings.find(({ id, stale, basis }) => id === 'fal' && !stale && basis !== 'unknown');
+  const gasSpend =
+    gas && gas.spentMicroUsd !== null && gas.capMicroUsd !== null
+      ? { usedMicroUsd: gas.spentMicroUsd, limitMicroUsd: gas.capMicroUsd }
+      : undefined;
+  return {
+    meters,
+    attribution,
+    players,
+    assets: gasTotal === null ? [] : resourceAssets(falCalls ?? [], gasTotal),
+    gasSpend,
+  };
 }

@@ -177,6 +177,7 @@ describe('contextual Resources API', () => {
     const response = await app.request(url, { headers: asUser(ids.admin) });
     expect(response.status).toBe(200);
     const body = ResourceAdminContexts.parse(await response.json());
+    expect(body.gasSpend).toEqual({ usedMicroUsd: 2_500_000, limitMicroUsd: 8_000_000 });
     expect(body.players).toMatchObject([
       { id: ids.creator, mineralsPercent: 75, gasPercent: 60, games: [{ id: ids.game }] },
       { id: ids.other, mineralsPercent: 25, gasPercent: 20, games: [{ id: PRIVATE }] },

@@ -1,6 +1,9 @@
-import type { ResourceMeter } from '@ogm/contracts/browser';
+import type { ResourceAdminContexts, ResourceMeter } from '@ogm/contracts/browser';
 import { GlassResourceMeter } from '../../components/glass';
 import type { Resource } from './resource-readings';
+
+const usd = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });
+const formatUsd = (micro: number) => usd.format(micro / 1_000_000);
 
 export function resetDate(iso: string) {
   return new Date(iso).toLocaleString(undefined, {
@@ -15,10 +18,15 @@ export function resetDate(iso: string) {
 export function ResourceBalances({
   meters,
   refreshFailed,
+  gasSpend,
 }: {
   meters: Record<Resource, ResourceMeter>;
   refreshFailed: boolean;
+  gasSpend?: ResourceAdminContexts['gasSpend'];
 }) {
+  const gasDetail = gasSpend
+    ? `${formatUsd(Math.max(0, gasSpend.limitMicroUsd - gasSpend.usedMicroUsd))} of ${formatUsd(gasSpend.limitMicroUsd)} left`
+    : undefined;
   return (
     <div className="resource-tiles">
       {refreshFailed && (
@@ -37,14 +45,10 @@ export function ResourceBalances({
             resource={resource}
             presentation="used"
             value={usedPercent === null ? null : Math.round(usedPercent)}
-            icon={<img src={`/resources/${resource}.svg`} width="56" height="56" alt="" />}
-            detail={[
-              period,
-              resetsAt ? `Resets ${resetDate(resetsAt)}` : null,
-              basis === 'estimate' ? 'estimate' : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+            icon={<img src={`/resources/${resource}.svg`} width="28" height="28" alt="" />}
+            detail={resetsAt ? `Resets ${resetDate(resetsAt)}` : ''}
+            period={[period, basis === 'estimate' ? 'estimate' : null].filter(Boolean).join(' · ')}
+            extraDetail={resource === 'gas' ? gasDetail : undefined}
           />
         );
       })}

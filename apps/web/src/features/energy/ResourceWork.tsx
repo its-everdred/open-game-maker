@@ -1,15 +1,32 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ResourceGame, ResourceShare, ResourceTask } from '@ogm/contracts/browser';
-import { GlassWorkCard } from '../../components/glass';
+import { Icon } from '../../components/Icon';
+import { GlassMenuItem, GlassOrb, GlassPane, GlassTag, GlassWorkCard } from '../../components/glass';
 import { api } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
 import type { Round } from '../../routes/review/RoundReviews';
 import { usePastTickets } from '../worker-builds/usePastTickets';
 import { useWorkers } from '../worker-builds/useWorkers';
+import './resource-work.css';
 
 type WorkPeriod = { startsAt: string; resetsAt: string };
 const ACTIVE_TICKET_STATES = new Set(['in-progress', 'rework', 'ci-wait', 'merging', 'human-review']);
+const DESKTOP_RESOURCES = '(min-width: 1024px)';
+
+function subscribeToLayout(listener: () => void) {
+  const query = window.matchMedia?.(DESKTOP_RESOURCES);
+  query?.addEventListener?.('change', listener);
+  return () => query?.removeEventListener?.('change', listener);
+}
+
+export function useWideResourcesLayout() {
+  return useSyncExternalStore(
+    subscribeToLayout,
+    () => window.matchMedia?.(DESKTOP_RESOURCES).matches ?? false,
+    () => false,
+  );
+}
 
 function percent(value: number | null) {
   if (value === null) return 'Unknown';
@@ -83,22 +100,28 @@ function linkedTickets(game: ResourceGame) {
   return new Set([...game.active, ...game.previous].flatMap(({ ticketIds }) => ticketIds ?? []));
 }
 
-function trackerTask(ticket: string, title: string): ResourceTask {
+function trackerTask(ticket: string, title: string, detail?: string): ResourceTask {
   return {
     id: `ticket:${ticket}`,
     ticketIds: [ticket],
     title,
+    detail,
     imageUrl: null,
     mineralsPercent: null,
     gasPercent: null,
   };
 }
 
-function useTrackerWorkImages(game: ResourceGame, accountId: string | undefined, tasks: ResourceTask[]) {
+function useTrackerWorkImages(
+  game: ResourceGame,
+  accountId: string | undefined,
+  tasks: ResourceTask[],
+  enabled = true,
+) {
   // The activity feed includes answered rounds. Editors with shared access can still use open review stills.
   const query = useQuery({
     queryKey: ['resource-work-images', game.id, accountId, game.canReadActivity],
-    enabled: Boolean(accountId && tasks.length),
+    enabled: enabled && Boolean(accountId && tasks.length),
     queryFn: ({ signal }) =>
       api<{ rounds: Round[] }>(
         `/games/${encodeURIComponent(game.id)}/review-rounds?includeGameplay=1${game.canReadActivity ? '&activity=1' : ''}`,
@@ -116,6 +139,8 @@ function useTrackerWorkImages(game: ResourceGame, accountId: string | undefined,
 }
 
 function PreviousWork({ game, period }: { game: ResourceGame; period?: WorkPeriod }) {
+  const id = useId();
+  const [expanded, setExpanded] = useState(false);
   const { data: session } = useSession();
   const history = usePastTickets(period ? [game] : [], session?.user.id);
   const linked = linkedTickets(game);
@@ -124,43 +149,204 @@ function PreviousWork({ game, period }: { game: ResourceGame; period?: WorkPerio
   const trackerOnly = history.tickets.flatMap(({ ticket, title, outcome, closedAt, jobId }) => {
     const closed = Date.parse(closedAt);
     return outcome === 'Completed' && !jobId && !linked.has(ticket) && closed >= start && closed <= end
-      ? [trackerTask(ticket, title)]
+      ? [
+          trackerTask(
+            ticket,
+            title,
+            `Shipped ${new Date(closed).toLocaleDateString(undefined, {
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric',
+            })}`,
+          ),
+        ]
       : [];
   });
-  const trackerTasks = useTrackerWorkImages(game, session?.user.id, trackerOnly);
+  const trackerTasks = useTrackerWorkImages(game, session?.user.id, trackerOnly, expanded);
   const tasks = [...game.previous, ...trackerTasks];
-  if (tasks.length) return <Tasks tasks={tasks} label="Previous work" />;
-  if (history.loading) return <p>Loading…</p>;
-  return <p>{history.error ? 'Previous work unavailable' : 'No work shipped this period'}</p>;
+  const count = history.loading || history.error ? null : tasks.length;
+  return (
+    <div className="resource-work-section">
+      <GlassMenuItem
+        className="ogm-resource-previous"
+        aria-label={count === null ? 'Previous work' : `Previous work (${count})`}
+        aria-expanded={expanded}
+        aria-controls={id}
+        onClick={() => setExpanded((current) => !current)}
+      >
+        <span className="resource-work-grow">Previous work</span>
+        {count !== null && <GlassTag className="ogm-resource-count">{count}</GlassTag>}
+        <Icon name="caretDown" />
+      </GlassMenuItem>
+      <div id={id} hidden={!expanded}>
+        {expanded &&
+          (tasks.length ? (
+            <Tasks tasks={tasks} label="Previous work" />
+          ) : (
+            <p>
+              {history.loading
+                ? 'Loading…'
+                : history.error
+                  ? 'Previous work unavailable'
+                  : 'No work shipped this period'}
+            </p>
+          ))}
+      </div>
+    </div>
+  );
 }
 
-export function GameWork({ game, period }: { game: ResourceGame; period?: WorkPeriod }) {
+export function GameWork({
+  game,
+  period,
+  editor = false,
+}: {
+  game: ResourceGame;
+  period?: WorkPeriod;
+  editor?: boolean;
+}) {
   const { data: session } = useSession();
   const workers = useWorkers(period ? [game] : [], game.id, session?.user.id, game.canReadActivity, 30_000);
   const linked = linkedTickets(game);
   const trackerOnly = workers.activity.flatMap(({ worker }) =>
     !linked.has(worker.ticket) && (worker.running || ACTIVE_TICKET_STATES.has(worker.state ?? ''))
-      ? [trackerTask(worker.ticket, worker.title)]
+      ? [
+          trackerTask(
+            worker.ticket,
+            worker.title,
+            worker.elapsedSeconds === undefined
+              ? worker.last
+              : `Working ${Math.max(1, Math.floor(worker.elapsedSeconds / 60))} min`,
+          ),
+        ]
       : [],
   );
   const trackerTasks = useTrackerWorkImages(game, session?.user.id, trackerOnly);
   const active = [...game.active, ...trackerTasks];
-  return (
-    <div className="resource-list">
-      <h2>Active agents</h2>
+  const activeWork = (
+    <div className="resource-work-section">
+      <h2 className="resource-work-caption resource-work-inset">
+        Working now <GlassTag className="ogm-resource-count">{active.length}</GlassTag>
+      </h2>
       {active.length ? (
         <Tasks tasks={active} label="Active agents" />
       ) : (
-        <p>{workers.loading ? 'Loading…' : workers.error ? 'Active agents unavailable' : 'No active agents'}</p>
+        <p className="resource-work-empty">
+          {workers.loading ? 'Loading…' : workers.error ? 'Active agents unavailable' : 'No agents working'}
+        </p>
       )}
-      <ResourceDisclosure title="Previous work">
-        <PreviousWork game={game} period={period} />
-      </ResourceDisclosure>
+    </div>
+  );
+  const previousWork = <PreviousWork game={game} period={period} />;
+  if (!editor)
+    return (
+      <div className="resource-work-section">
+        {activeWork}
+        {previousWork}
+      </div>
+    );
+
+  return (
+    <div className="resource-work-panes">
+      <GlassPane className="resource-work-pane">
+        <div className="resource-work-summary resource-work-inset">
+          <span className="resource-work-caption resource-work-grow">This game, this period</span>
+          <Share {...game} />
+        </div>
+        {activeWork}
+      </GlassPane>
+      <GlassPane className="resource-work-pane">{previousWork}</GlassPane>
     </div>
   );
 }
 
-export function GameUsage({ games, period }: { games: ResourceGame[]; period?: WorkPeriod }) {
+function recordedTaskCount(game: ResourceGame) {
+  const count = game.active.length + game.previous.length;
+  return `${count} recorded ${count === 1 ? 'task' : 'tasks'}`;
+}
+
+function GamePicker({ games, period }: { games: ResourceGame[]; period?: WorkPeriod }) {
+  const wide = useWideResourcesLayout();
+  const [pickedId, setPickedId] = useState<string>();
+  const selected = games.find(({ id }) => id === pickedId) ?? (wide ? games[0] : undefined);
+  const back = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const nextFocus = useRef<{ gameId: string } | 'back' | null>(null);
+
+  useEffect(() => {
+    const target = nextFocus.current;
+    nextFocus.current = null;
+    if (target === 'back') back.current?.focus();
+    else if (target) {
+      [...(list.current?.children ?? [])]
+        .find((row) => row.getAttribute('data-resource-game') === target.gameId)
+        ?.querySelector('button')
+        ?.focus();
+    }
+  }, [pickedId, wide]);
+
+  return (
+    <div className="resource-work-panes">
+      {(wide || !selected) && (
+        <GlassPane className="resource-work-pane">
+          <h2 className="resource-work-caption resource-work-inset">This period by game</h2>
+          <ul className="resource-list" aria-label="Games" ref={list}>
+            {games.map((game) => (
+              <li key={game.id} data-resource-game={game.id}>
+                <GlassWorkCard
+                  variant="game"
+                  title={game.title}
+                  image={game.imageUrl}
+                  detail={recordedTaskCount(game)}
+                  progress={game.mineralsPercent}
+                  metrics={<Share {...game} />}
+                  selected={wide ? selected?.id === game.id : undefined}
+                  onSelect={() => {
+                    if (!wide) nextFocus.current = 'back';
+                    setPickedId(game.id);
+                  }}
+                />
+              </li>
+            ))}
+          </ul>
+        </GlassPane>
+      )}
+      {selected && (
+        <GlassPane className="resource-work-pane">
+          <div className="resource-work-summary resource-work-crumb">
+            {!wide && (
+              <GlassOrb
+                size="sm"
+                ref={back}
+                aria-label="All games"
+                onClick={() => {
+                  nextFocus.current = { gameId: selected.id };
+                  setPickedId(undefined);
+                }}
+              >
+                <Icon name="caretLeft" />
+              </GlassOrb>
+            )}
+            <h2 className="resource-work-game-title resource-work-grow">{selected.title}</h2>
+            <Share {...selected} />
+          </div>
+          <GameWork key={selected.id} game={selected} period={period} />
+        </GlassPane>
+      )}
+    </div>
+  );
+}
+
+export function GameUsage({
+  games,
+  period,
+  context = false,
+}: {
+  games: ResourceGame[];
+  period?: WorkPeriod;
+  context?: boolean;
+}) {
+  if (context && games.length) return <GamePicker games={games} period={period} />;
   return games.length ? (
     <ul className="resource-list" aria-label="Games">
       {games.map((game) => (
