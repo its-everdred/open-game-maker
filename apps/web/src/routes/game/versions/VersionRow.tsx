@@ -1,5 +1,6 @@
 import type { Build } from '@ogm/contracts/browser';
 
+import { GlassButton, GlassPane, GlassTag } from '../../../components/glass';
 import type { VersionBranch } from './rules';
 
 export function VersionRow({
@@ -26,57 +27,53 @@ export function VersionRow({
   const active = branch.status === 'active';
   const main = branch.name === 'main';
   return (
-    <article className="version-row" aria-current={current ? 'true' : undefined} aria-label={`${branch.name} version`}>
+    <GlassPane
+      role="article"
+      tint={current ? 'info' : undefined}
+      className="version-row"
+      aria-current={current ? 'true' : undefined}
+      aria-label={`${branch.name} version`}
+    >
       <header>
         <div>
           <h2>{branch.name}</h2>
           <p className="version-number">{branch.version}</p>
         </div>
         <div className="version-row-badges">
-          {current ? <span>Current</span> : null}
-          <span>{branch.status}</span>
-          <span>{buildStatusUnavailable ? 'Build unavailable' : (build?.status ?? 'No build')}</span>
+          {current ? <GlassTag>Current</GlassTag> : null}
+          <GlassTag>{branch.status}</GlassTag>
+          <GlassTag>{buildStatusUnavailable ? 'Build unavailable' : (build?.status ?? 'No build')}</GlassTag>
         </div>
       </header>
       {!main && active ? <p className="version-builder-note">Builders work on the main version</p> : null}
       {active ? (
         <div className="version-row-actions">
-          <button className="tap-primary" type="button" onClick={() => onOpen(branch.id)}>
+          <GlassButton size="lg" onClick={() => onOpen(branch.id)}>
             Switch to {branch.name}
-          </button>
-          <button className="tap-primary" type="button" onClick={() => onOpen(branch.id, 'play')}>
+          </GlassButton>
+          <GlassButton size="lg" onClick={() => onOpen(branch.id, 'play')}>
             Play {branch.name}
-          </button>
-          <button className="tap-primary" type="button" disabled={readOnly} onClick={() => onOpen(branch.id, 'edit')}>
+          </GlassButton>
+          <GlassButton size="lg" disabled={readOnly} onClick={() => onOpen(branch.id, 'edit')}>
             Edit {branch.name}
-          </button>
+          </GlassButton>
           {!main ? (
-            <button className="tap-secondary" type="button" disabled={readOnly} onClick={() => onArchive(branch)}>
+            <GlassButton disabled={readOnly} onClick={() => onArchive(branch)}>
               Archive {branch.name}
-            </button>
+            </GlassButton>
           ) : null}
           {!main && mainBranchId !== undefined ? (
             <>
-              <button
-                className="tap-secondary"
-                type="button"
-                disabled={readOnly}
-                onClick={() => onMerge(branch.id, mainBranchId)}
-              >
+              <GlassButton disabled={readOnly} onClick={() => onMerge(branch.id, mainBranchId)}>
                 Bring {branch.name} into main
-              </button>
-              <button
-                className="tap-secondary"
-                type="button"
-                disabled={readOnly}
-                onClick={() => onMerge(mainBranchId, branch.id)}
-              >
+              </GlassButton>
+              <GlassButton disabled={readOnly} onClick={() => onMerge(mainBranchId, branch.id)}>
                 Bring main into {branch.name}
-              </button>
+              </GlassButton>
             </>
           ) : null}
         </div>
       ) : null}
-    </article>
+    </GlassPane>
   );
 }

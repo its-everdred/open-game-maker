@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { rawControls } from '../../../test/library-controls';
 
 import type { VersionBranch } from './rules';
 import { VersionsScreen } from './VersionsScreen';
@@ -161,3 +162,22 @@ function stubVersionApi(branches: VersionBranch[], buildStatus = 200) {
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
+
+// Core #2423: the screen, its rows and the new-version dialog are built from the UI library, no screen-styled controls.
+it('builds the versions screen, its rows and the new-version dialog from the UI library', async () => {
+  stubVersionApi([branch('main', { name: 'main' }), branch('blue')]);
+  renderVersions('/g/game/versions?v=blue');
+
+  const selected = await screen.findByRole('article', { name: 'blue version' });
+  expect(selected).toHaveClass('ogm-glass-pane', 'ogm-tint');
+  expect(screen.getByRole('article', { name: 'main version' })).not.toHaveClass('ogm-tint');
+  expect(screen.getByText('2 of 5')).toHaveClass('ogm-glass-tag');
+  expect(screen.getByRole('button', { name: 'Publish' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+  expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-button');
+  expect(rawControls()).toEqual([]);
+
+  fireEvent.click(screen.getByRole('button', { name: 'New version from here' }));
+  expect(screen.getByRole('textbox', { name: 'Name' })).toHaveClass('ogm-glass-input');
+  expect(screen.getByRole('button', { name: 'Create version' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+  expect(rawControls()).toEqual([]);
+}, 15_000);

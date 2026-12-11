@@ -374,18 +374,9 @@
 .game-loading-progress {
   margin-top: auto;
   width: min(320px, calc(100% - 24px));
-  height: 12px;
-  overflow: hidden;
-  border: 3px solid var(--ink);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--paper) 35%, transparent);
 }
 
 .game-loading-progress span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--ink);
   transition: width 100ms linear;
 }
 
@@ -420,17 +411,16 @@
   gap: 6px;
 }
 
-.update-indicator {
+/* Library buttons are position: relative; these two float over the stage. */
+.game-stage > .replay-viewer-toggle {
+  position: absolute;
+}
+
+.game-screen .update-indicator {
   position: absolute;
   right: max(8px, var(--safe-r));
   bottom: max(8px, var(--safe-b));
   z-index: 4;
-  min-height: 44px;
-  border: 3px solid var(--ink);
-  border-radius: 999px;
-  background: var(--green-b);
-  color: var(--dark);
-  box-shadow: var(--pop-sm);
 }
 
 .reapply-card.ogm-glass-pane {

@@ -24,7 +24,6 @@ import '../../src/features/commands-inbox/review-deck.css';
 import '../../src/features/commands-inbox/review-glass.css';
 import '../../src/features/worker-builds/review-inbox.css';
 import '../../src/routes/catalogue/catalogue-screen.css';
-import '../../src/routes/game/allowlist/allowlist.css';
 import '../../src/features/game-menu/family/menu-family.css';
 import { Icon } from '../../src/components/Icon';
 import { GlassOrb } from '../../src/components/glass';
@@ -88,7 +87,6 @@ const circles: [string, string][] = [
 
 /* Icon-only buttons whose drawing is its own SVG component. */
 const drawn: [string, string, ReactNode][] = [
-  ['gb round', 'allowlist-screen', <CatalogueIcon name="back" size={20} />],
   ['new-audio-play', '', <Icon name="soundOn" className="new-option-icon" />],
 ];
 

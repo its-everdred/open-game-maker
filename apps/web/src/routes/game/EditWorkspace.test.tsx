@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import type { StreamedChatMessage } from '../../features/build-chat/stream';
 import { usePanelNavigation } from '../../features/editor/panel-navigation';
-import { EditWorkspace, GameEditWorkspace } from './EditWorkspace';
+import { EditPlayBar, EditWorkspace, GameEditWorkspace } from './EditWorkspace';
 
 /* The real conversation streams from the API; the test plays its messages in directly. */
 let emitMessages: ((messages: StreamedChatMessage[]) => void) | undefined;
@@ -238,4 +238,21 @@ it('opens chat and the map chooser from the panel navigation', () => {
   expect(screen.getByText('Conversation')).toBeVisible();
   fireEvent.click(screen.getByText('Panel map'));
   expect(map).toHaveBeenCalledOnce();
+});
+
+// Core #2423: the chat bubble and the editor's Play button are library orbs; unread shows as the orb's badge.
+it('draws the chat bubble and the Play button as library orbs', () => {
+  const { rerender } = render(<EditWorkspace game={<div />} chat={<div />} lastReply={0} />);
+  const bubble = screen.getByRole('button', { name: 'Chat' });
+  expect(bubble).toHaveClass('ogm-glass-orb', 'edit-workspace-chat-bubble');
+  expect(bubble.querySelector('.ogm-glass-badge')).toBeNull();
+  rerender(<EditWorkspace game={<div />} chat={<div />} lastReply={1000} />);
+  expect(screen.getByRole('button', { name: 'Chat, new reply' }).querySelector('.ogm-glass-badge')).not.toBeNull();
+
+  const play = vi.fn();
+  render(<EditPlayBar disabled={false} onPlay={play} saved="Saved" />);
+  const button = screen.getByRole('button', { name: 'Play' });
+  expect(button).toHaveClass('ogm-glass-orb', 'ogm-tone-go');
+  fireEvent.click(button);
+  expect(play).toHaveBeenCalledOnce();
 });

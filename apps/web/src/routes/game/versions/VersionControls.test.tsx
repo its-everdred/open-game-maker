@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import { rawControls } from '../../../test/library-controls';
 
 import { VersionControls } from './VersionControls';
 
@@ -61,3 +62,19 @@ function renderControls(mode: 'play' | 'edit') {
     </MemoryRouter>,
   );
 }
+
+// Core #2423: icon orbs from the library, with drawn icons rather than text glyphs.
+it('draws the version and release shortcuts as library icon orbs', () => {
+  render(
+    <MemoryRouter>
+      <VersionControls gameId="game" branchId="main" mode="play" canEdit />
+    </MemoryRouter>,
+  );
+  for (const name of ['Versions', 'Releases']) {
+    const orb = screen.getByRole('button', { name });
+    expect(orb).toHaveClass('ogm-glass-orb');
+    expect(orb.querySelector('svg')).not.toBeNull();
+    expect(orb).toHaveTextContent(/^$/);
+  }
+  expect(rawControls()).toEqual([]);
+});

@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 
 import type { Build } from '@ogm/contracts/browser';
 
-import { GlassSwitch } from '../../../components/glass/Glass';
+import { GlassButton, GlassMenuItem, GlassRow, GlassSwitch, GlassTag } from '../../../components/glass';
 import { getGame } from '../../../features/editor/api';
 import { api } from '../../../lib/api/client';
 import { PublishDialog } from '../releases/PublishDialog';
@@ -46,17 +46,18 @@ export function PublishSection({
     <section className="version-publish" aria-labelledby="version-publish-title">
       <h2 id="version-publish-title">Publish</h2>
       <div className="version-publish-rows">
-        <button
-          className="tap-primary version-publish-go"
-          type="button"
+        <GlassButton
+          tone="go"
+          size="lg"
+          block
           disabled={readOnly || eligible === undefined || game.data === undefined}
           onClick={() => setPublishing(eligible?.id)}
         >
           Publish
-        </button>
+        </GlassButton>
         {game.data?.canManageRelease ? (
-          <div className="version-publish-row">
-            <span className="version-publish-soon">Coming soon</span>
+          <GlassRow>
+            <GlassTag>Coming soon</GlassTag>
             <span>Card on home</span>
             <GlassSwitch
               aria-label="Coming soon card"
@@ -64,9 +65,9 @@ export function PublishSection({
               disabled={readOnly || release.isPending}
               onCheckedChange={(on) => release.mutate(on ? 'coming_soon' : 'released')}
             />
-          </div>
+          </GlassRow>
         ) : null}
-        <button className="version-publish-row" type="button" onClick={() => navigate(releasesPath)}>
+        <GlassMenuItem onClick={() => navigate(releasesPath)}>
           <span>Releases</span>
           <svg
             viewBox="0 0 24 24"
@@ -81,7 +82,7 @@ export function PublishSection({
           >
             <path d="M9 5l7 7-7 7" />
           </svg>
-        </button>
+        </GlassMenuItem>
       </div>
       {release.isError ? <p role="alert">Couldn’t change the Coming soon card. Try again.</p> : null}
       {publishing && game.data ? (

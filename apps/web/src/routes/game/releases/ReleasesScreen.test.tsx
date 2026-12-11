@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { rawControls } from '../../../test/library-controls';
 
 import type { Build, Release } from '@ogm/contracts/browser';
 
@@ -241,3 +242,18 @@ function stubReleaseApi(
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
+
+// Core #2423: release cards, their state labels and actions come from the UI library.
+it('builds the release history from the UI library', async () => {
+  stubReleaseApi([main], [tested], { releases: [release(1, 'build_1'), release(2, 'build_2')] });
+  renderScreen('/g/game/releases?v=branch_main');
+
+  const live = await screen.findByRole('article', { name: '1.2.0 release' });
+  expect(live).toHaveClass('ogm-glass-pane');
+  expect(within(live).getByText('Live')).toHaveClass('ogm-glass-tag');
+  expect(within(screen.getByRole('region', { name: 'Published release' })).getByText('Published')).toHaveClass(
+    'ogm-glass-status',
+  );
+  expect(screen.getByRole('button', { name: 'Roll back to 1.1.0' })).toHaveClass('ogm-glass-button');
+  expect(rawControls()).toEqual([]);
+}, 15_000);
