@@ -7,7 +7,7 @@ import { schema } from '@ogm/db';
 import { isReviewAdmin } from '../games/review-admin.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
-import type { ApiBindings } from '../app/types.js';
+import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
 import { reviewMediaUrl } from '../blobs/review-url.js';
 import { isForCreator } from '../job-commands/correlate.js';
@@ -41,7 +41,7 @@ import {
 } from '../review-rounds/answer-guard.js';
 
 export const prefix = '/api/v1';
-const coreChatKey = (daemon: string, repo: { owner: string; name: string }, ticket: string) =>
+export const coreChatKey = (daemon: string, repo: { owner: string; name: string }, ticket: string) =>
   `ticket:core:${daemon}:${repo.owner.toLowerCase()}/${repo.name.toLowerCase()}:${ticket}`;
 const Answer = CommandAnswerBody.extend({
   version: z.number().int().positive(),
@@ -63,15 +63,19 @@ export function owner(c: import('hono').Context<ApiBindings>): {
     throw new HttpError(403, 'forbidden');
   const daemon = c.req.query('daemon') ?? 'core';
   if (daemon !== 'core' && daemon !== 'pc') throw new HttpError(400, 'invalid_daemon');
+  const found = coreDaemon(deps, daemon);
+  if (!found) throw new HttpError(503, 'core_daemon_unavailable');
+  return { ...found, principal, daemon };
+}
+export function coreDaemon(
+  deps: AppDeps,
+  daemon: 'core' | 'pc',
+): { client: AiurClient; repo?: { owner: string; name: string } } | null {
   const entry = deps.registry.coreAiurClients.find((item) => item.id === daemon);
   const client = entry?.client ?? (daemon === 'core' ? deps.registry.coreAiurClient : null);
-  if (!client) throw new HttpError(503, 'core_daemon_unavailable');
-  return {
-    client,
-    principal,
-    daemon,
-    repo: entry?.repo ?? (daemon === 'core' ? deps.config.coreRepo : deps.config.pcCoreRepo),
-  };
+  return client
+    ? { client, repo: entry?.repo ?? (daemon === 'core' ? deps.config.coreRepo : deps.config.pcCoreRepo) }
+    : null;
 }
 async function coreCall<T>(operation: () => Promise<T>): Promise<T> {
   try {
