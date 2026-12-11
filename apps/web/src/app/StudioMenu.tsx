@@ -19,7 +19,15 @@ import {
 } from '@ogm/contracts/browser';
 
 import { Icon } from '../components/Icon';
-import { GlassActivityBanner, GlassOrb, GlassSheet } from '../components/glass';
+import {
+  GlassActivityBanner,
+  GlassMenuItem,
+  GlassOrb,
+  GlassPane,
+  GlassProgress,
+  GlassSheet,
+  GlassSlider,
+} from '../components/glass';
 import { MenuRing } from '../components/MenuCircle';
 import { BugButton, BugSheet, useBugDraft } from '../features/bug-report';
 import { EnergyButton, EnergyDetail } from '../features/energy/EnergyButton';
@@ -436,9 +444,8 @@ export function StudioMenu() {
   }
   if (canCreate && threadAccess) {
     circles.push(
-      <button
+      <GlassOrb
         key="ask"
-        type="button"
         className="menu-circle"
         aria-label={unreadReplies > 0 ? `Ask: ${unreadReplies} new` : 'Ask'}
         onClick={() => {
@@ -454,7 +461,7 @@ export function StudioMenu() {
             {unreadReplies}
           </span>
         ) : null}
-      </button>,
+      </GlassOrb>,
     );
   }
   if (session && canCreate) {
@@ -549,9 +556,8 @@ export function StudioMenu() {
       circles.push(<MenuLink key="admin" label="Admin" icon="admin" to="/admin" close={close} />);
     }
     circles.push(
-      <button
+      <GlassOrb
         key="sign-out"
-        type="button"
         className="menu-circle"
         aria-label="Sign out"
         disabled={signingOut}
@@ -559,7 +565,7 @@ export function StudioMenu() {
       >
         <MenuRing />
         <Icon name="signOut" />
-      </button>,
+      </GlassOrb>,
     );
   }
 
@@ -567,10 +573,9 @@ export function StudioMenu() {
   if (sheet === 'volume') {
     sheetContent = (
       <div id="studio-menu-volume" className="studio-menu-volume">
-        <input
-          type="range"
-          min="0"
-          max="1"
+        <GlassSlider
+          min={0}
+          max={1}
           step="0.01"
           aria-label="Volume"
           value={volume}
@@ -641,11 +646,11 @@ export function StudioMenu() {
                       .filter((command) => command.game_id === group.gameId)
                       .map((command) => (
                         <li key={command.decision_id} className="studio-menu-job-row">
-                          <button
+                          <GlassMenuItem
                             className="studio-menu-job"
+                            tint={command.blocking ? 'danger' : 'warn'}
                             data-action-needed="true"
                             data-blocking={command.blocking}
-                            type="button"
                             onClick={() => {
                               trigger.current?.focus();
                               close();
@@ -654,7 +659,7 @@ export function StudioMenu() {
                           >
                             <strong>{command.summary ?? command.title}</strong>
                             <span className="studio-menu-job-state">Waiting on you</span>
-                          </button>
+                          </GlassMenuItem>
                         </li>
                       ))}
                     {group.jobs.map((job) => {
@@ -662,12 +667,18 @@ export function StudioMenu() {
                       const percent = buildPercent(job);
                       return (
                         <li key={job.id} className="studio-menu-job-row">
-                          <button
+                          <GlassMenuItem
                             className="studio-menu-job"
+                            tint={
+                              (job.openRequestCount ?? 0) > 0
+                                ? 'warn'
+                                : state === 'finished' && job.state === 'done'
+                                  ? 'go'
+                                  : undefined
+                            }
                             data-status={state}
                             data-success={job.state === 'done'}
                             data-action-needed={(job.openRequestCount ?? 0) > 0}
-                            type="button"
                             onClick={() => {
                               close();
                               openConversation(job.id);
@@ -677,10 +688,14 @@ export function StudioMenu() {
                             <span className="studio-menu-job-state">{menuJobStateLabel(state)}</span>
                             <span className="studio-menu-job-stage">{buildStage(job)}</span>
                             <span className="studio-menu-job-percent">{percent}%</span>
-                            <span className="studio-menu-job-progress" aria-hidden="true">
-                              <span style={{ width: `${percent}%` }} />
-                            </span>
-                          </button>
+                            <GlassProgress
+                              className="studio-menu-job-progress"
+                              aria-hidden="true"
+                              label={`${job.plan.title} progress`}
+                              value={percent}
+                              tone={job.state === 'done' ? 'done' : 'work'}
+                            />
+                          </GlassMenuItem>
                           <PauseControl job={job} />
                         </li>
                       );
@@ -761,7 +776,8 @@ export function StudioMenu() {
         ))}
       </div>
       {trayOpen && libraryMenu && fullMenu ? (
-        <div
+        <GlassPane
+          strong
           id={libraryMenu ? 'studio-menu-panel' : undefined}
           className={libraryMenu ? 'studio-menu-sheet studio-library-sheet' : 'studio-menu-sheet'}
           role={libraryMenu ? 'dialog' : undefined}
@@ -770,9 +786,9 @@ export function StudioMenu() {
           {libraryMenu && (
             <header className="studio-library-sheet-head">
               {session && canCreate ? <ResourceChip onToggle={() => toggleSheet('energy')} /> : null}
-              <button ref={libraryClose} type="button" aria-label="Close menu" onClick={close}>
+              <GlassOrb ref={libraryClose} aria-label="Close menu" onClick={close}>
                 <Icon name="close" />
-              </button>
+              </GlassOrb>
             </header>
           )}
           {libraryMenu && !session && !sheetContent && (
@@ -845,7 +861,7 @@ export function StudioMenu() {
             </>
           ) : null}
           {sheetContent}
-        </div>
+        </GlassPane>
       ) : null}
     </div>
   );
@@ -1140,9 +1156,8 @@ function MenuLink({
 
 function MenuAction({ action, close }: { action: GameMenuAction; close(): void }) {
   return (
-    <button
+    <GlassOrb
       className="menu-circle"
-      type="button"
       aria-label={action.label}
       disabled={action.disabled}
       onClick={() => {
@@ -1152,7 +1167,7 @@ function MenuAction({ action, close }: { action: GameMenuAction; close(): void }
     >
       <MenuRing />
       <Icon name={action.icon} />
-    </button>
+    </GlassOrb>
   );
 }
 
@@ -1234,9 +1249,9 @@ function PauseControl({ job }: { job: MemberJob }): ReactElement | null {
   if (action === null) return null;
   return (
     <>
-      <button
+      <GlassOrb
+        size="sm"
         className="studio-menu-job-control"
-        type="button"
         aria-label={`${action === 'pause' ? 'Pause' : 'Resume'} ${job.plan.title}`}
         disabled={pending}
         onClick={() => {
@@ -1248,7 +1263,7 @@ function PauseControl({ job }: { job: MemberJob }): ReactElement | null {
         }}
       >
         <Icon name={action === 'pause' ? 'pause' : 'play'} />
-      </button>
+      </GlassOrb>
       {failed ? (
         <span className="studio-menu-job-error" role="alert">
           {action === 'pause' ? "Couldn't pause" : "Couldn't resume"}

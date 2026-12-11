@@ -12,6 +12,24 @@ import {
 } from './GlassChrome';
 
 describe('glass controls', () => {
+  it('draws a pressable card and a tinted row from the library (core 2423)', () => {
+    render(
+      <>
+        <GlassButton shape="card">Art</GlassButton>
+        <GlassButton>Pill</GlassButton>
+        <GlassMenuItem tint="warn">Waiting</GlassMenuItem>
+        <GlassMenuItem>Plain</GlassMenuItem>
+      </>,
+    );
+    expect(screen.getByRole('button', { name: 'Art' })).toHaveClass('ogm-glass-button', 'ogm-shape-card');
+    expect(screen.getByRole('button', { name: 'Pill' })).not.toHaveClass('ogm-shape-card');
+    expect(screen.getByRole('button', { name: 'Waiting' })).toHaveClass(
+      'ogm-glass-menu-item',
+      'ogm-tint',
+      'ogm-tone-warn',
+    );
+    expect(screen.getByRole('button', { name: 'Plain' })).not.toHaveClass('ogm-tint');
+  });
   it('keeps embedded buttons native and marks their material variant', () => {
     render(<GlassButton embedded>Attach</GlassButton>);
     expect(screen.getByRole('button', { name: 'Attach' })).toHaveClass('ogm-embedded');

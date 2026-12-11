@@ -11,15 +11,25 @@ export function GlassTag({ className, ...props }: HTMLAttributes<HTMLSpanElement
 export function GlassMenuItem({
   className,
   type = 'button',
+  tint,
   onClick,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement>) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  /** A state colour mixed into the row (needs you, failed, done), as GlassPane's tint. */
+  tint?: 'go' | 'create' | 'warn' | 'info' | 'danger' | 'live';
+}) {
   return (
     <button
       {...props}
       type={type}
       onClick={glassActivation(props['aria-disabled'], onClick)}
-      className={classes('ogm-glass-row', 'ogm-glass-menu-item', className)}
+      className={classes(
+        'ogm-glass-row',
+        'ogm-glass-menu-item',
+        tint && 'ogm-tint',
+        tint && `ogm-tone-${tint}`,
+        className,
+      )}
     />
   );
 }

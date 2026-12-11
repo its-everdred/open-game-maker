@@ -81,7 +81,7 @@ it('creates one room, requests a fresh link per press, and confirms copied links
   render(<InviteButton branchId="main" buildId="build" gameId="game" onRoomCreated={onRoomCreated} />);
 
   const invite = screen.getByRole('button', { name: 'Invite' });
-  expect(invite).toHaveTextContent('↗');
+  expect(invite).toHaveClass('ogm-glass-orb');
   fireEvent.click(invite);
   await screen.findByText('Copied');
   fireEvent.click(invite);

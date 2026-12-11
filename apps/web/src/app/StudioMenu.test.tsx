@@ -678,6 +678,7 @@ describe('StudioMenu', () => {
     vi.useFakeTimers();
     renderMenu('/new');
     const volume = screen.getByRole('button', { name: 'Mute' });
+    expect(volume).toHaveClass('ogm-glass-orb', 'volume-circle');
 
     fireEvent.click(volume);
     expect(sound.setMuted).toHaveBeenCalledWith(true);
@@ -699,6 +700,7 @@ describe('StudioMenu', () => {
     fireEvent.pointerUp(volume);
     fireEvent.click(volume);
     expect(screen.getByRole('slider', { name: 'Volume' })).toHaveValue('0.9');
+    expect(screen.getByRole('slider', { name: 'Volume' })).toHaveClass('ogm-glass-slider');
     expect(sound.setMuted).not.toHaveBeenCalled();
   });
 
@@ -734,6 +736,13 @@ describe('StudioMenu', () => {
     // Credits belong to each game (its pause menu), not to the studio.
     expect(screen.queryByRole('link', { name: 'Credits' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    // Core #2423: the studio circles are GlassOrbs.
+    expect(document.querySelector('.studio-menu-row [aria-label="Sign out"]')).toHaveClass(
+      'ogm-glass-orb',
+      'menu-circle',
+    );
+    expect(document.querySelector('.studio-library-sheet-head [aria-label="Close menu"]')).toHaveClass('ogm-glass-orb');
+    expect(document.querySelector('.studio-library-sheet')).toHaveClass('ogm-glass-pane', 'ogm-strong');
     expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin');
     expect(screen.queryByRole('link', { name: 'Versions' })).not.toBeInTheDocument();
 
@@ -1099,6 +1108,11 @@ describe('StudioMenu', () => {
     const blobs = screen.getByRole('group', { name: 'Blobs builds' });
     expect(within(blobs).getByRole('link', { name: 'Live' })).toHaveAttribute('href', '/g/game-blobs');
     expect(blobs).toHaveTextContent('Which menu?Waiting on you');
+    expect(within(blobs).getByRole('button', { name: /Which menu/ })).toHaveClass(
+      'ogm-glass-menu-item',
+      'ogm-tint',
+      'ogm-tone-warn',
+    );
     expect(blobs).toHaveTextContent('Big Endless button');
     const cellar = screen.getByRole('group', { name: 'Goblin Cellar builds' });
     expect(within(cellar).queryByRole('link', { name: 'Live' })).toBeNull();
@@ -1425,6 +1439,10 @@ describe('StudioMenu', () => {
     const moon = screen.getByRole('group', { name: 'Moon Vault builds' });
     expect(moon).toHaveTextContent('Choose the moon gatePausedWaiting for your answer');
     expect(moon).toHaveTextContent('Paint the observatoryParked');
+    for (const row of moon.querySelectorAll('.studio-menu-job')) {
+      expect(row).toHaveClass('ogm-glass-menu-item');
+      expect(row.querySelector('.ogm-glass-progress')).not.toBeNull();
+    }
     const forest = screen.getByRole('group', { name: 'Forest Run builds' });
     expect(forest).toHaveTextContent('Ready to try');
     expect(screen.getByRole('button', { name: /Prototype the forest.*Finished.*Ready to try/ })).toHaveAttribute(
@@ -1471,6 +1489,7 @@ describe('StudioMenu', () => {
     expect(screen.queryByRole('button', { name: 'Resume Light the beacon' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Pause Dig the moat' })).not.toBeInTheDocument();
 
+    expect(screen.getByRole('button', { name: 'Pause Build the moon gate' })).toHaveClass('ogm-glass-orb');
     fireEvent.click(screen.getByRole('button', { name: 'Pause Build the moon gate' }));
     expect(jobControls.setJobPaused).toHaveBeenLastCalledWith('job-1', true);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Pause Build the moon gate' })).toBeEnabled(), {

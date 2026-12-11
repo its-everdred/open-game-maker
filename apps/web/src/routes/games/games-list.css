@@ -193,24 +193,6 @@
   display: none;
 }
 
-/* The menu family's small glass orb (ticket 2155). */
-.games-screen .games-close,
-.games-screen .games-settings {
-  display: grid;
-  padding: 0;
-  place-items: center;
-  border: 1px solid var(--m-edge);
-  border-radius: 50%;
-  background: var(--m-fill);
-  color: var(--m-ink);
-  box-shadow:
-    inset 0 1px 0 var(--m-hi),
-    var(--m-shadow);
-  cursor: pointer;
-  -webkit-backdrop-filter: var(--m-blur);
-  backdrop-filter: var(--m-blur);
-}
-
 .games-screen .games-close {
   position: absolute;
   z-index: 6;
@@ -221,14 +203,8 @@
 }
 
 .games-screen .games-close .icon {
-  display: grid;
   width: 18px;
   height: 18px;
-}
-
-.games-screen .games-close .icon svg {
-  width: 100%;
-  height: 100%;
 }
 
 .games-screen .games-spotlight-copy {
@@ -356,29 +332,9 @@
 
 .games-screen .games-play,
 .games-screen .games-edit {
-  --c: var(--green-b);
   min-width: 0;
   min-height: var(--h);
   padding: 0 10px;
-  border: 1px solid var(--orb-edge-bright);
-  border-radius: 999px;
-  background: var(--gloss), var(--c);
-  color: var(--dark);
-  font: 600 20px/1 var(--display);
-  box-shadow:
-    inset 0 1px 0 var(--games-button-highlight),
-    0 12px 30px -10px var(--c);
-  cursor: pointer;
-}
-
-.games-screen .games-edit {
-  --c: var(--yellow-b);
-}
-
-.games-screen .games-play:disabled {
-  cursor: not-allowed;
-  filter: saturate(0.4);
-  opacity: 0.45;
 }
 
 .games-screen .games-settings {
@@ -522,11 +478,6 @@
     --h: 56px;
   }
 
-  .games-screen .games-play,
-  .games-screen .games-edit {
-    font-size: 22px;
-  }
-
   .games-screen .games-close {
     top: 14px;
     right: 14px;
@@ -603,10 +554,5 @@
   .games-screen .games-spotlight-actions {
     --h: 46px;
     gap: 8px;
-  }
-
-  .games-screen .games-play,
-  .games-screen .games-edit {
-    font-size: 18px;
   }
 }

@@ -189,6 +189,7 @@ export const COLLECTIONS: Collection[] = [
                 Glassy
               </GlassButton>
               <GlassButton tone="ghost">Ghost</GlassButton>
+              <GlassButton shape="card">Card</GlassButton>
             </Row>
           </>
         ),
@@ -341,6 +342,7 @@ export const COLLECTIONS: Collection[] = [
           <div className="ui-demo-frame">
             <GlassSheet placement="bottom">
               <GlassMenuItem>Sheet row</GlassMenuItem>
+              <GlassMenuItem tint="warn">Waiting on you</GlassMenuItem>
             </GlassSheet>
           </div>
         ),

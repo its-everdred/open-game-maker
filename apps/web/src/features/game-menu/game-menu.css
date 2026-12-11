@@ -579,7 +579,14 @@
   justify-content: start;
   justify-items: start;
   border-radius: var(--ogm-component-row-radius);
+  border-color: transparent;
   background: transparent;
+  box-shadow: none;
+}
+
+/* Listed as rows here, the circles (GlassOrb) drop the orb rim. */
+.mf-more .studio-menu-tray.is-global .studio-menu-slot > .menu-circle::after {
+  content: none;
 }
 
 .mf-more .studio-menu-tray.is-global .studio-menu-slot .menu-circle-ring {

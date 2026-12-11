@@ -483,7 +483,6 @@
 }
 
 .game-screen .update-indicator,
-.game-screen .room-phase-card,
 .game-screen .reapply-card {
   border-color: var(--ink);
   background-color: var(--editor-card);

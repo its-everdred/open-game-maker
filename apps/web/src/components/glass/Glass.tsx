@@ -21,6 +21,8 @@ type ButtonProps = ComponentPropsWithRef<'button'> & {
   block?: boolean;
   embedded?: boolean;
   accent?: 'go' | 'create' | 'warn' | 'info' | 'danger' | 'live';
+  /** card: a pressable card (radius lg, content laid out by the screen) instead of a pill. */
+  shape?: 'pill' | 'card';
 };
 export function GlassButton({
   tone = 'glass',
@@ -28,6 +30,7 @@ export function GlassButton({
   block,
   embedded,
   accent,
+  shape = 'pill',
   className,
   type = 'button',
   onClick,
@@ -44,6 +47,7 @@ export function GlassButton({
         `ogm-size-${size}`,
         block && 'ogm-block',
         embedded && 'ogm-embedded',
+        shape === 'card' && 'ogm-shape-card',
         tone === 'glassy' && accent && `ogm-accent-${accent}`,
         className,
       )}

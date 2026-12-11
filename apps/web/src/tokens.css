@@ -385,8 +385,7 @@ select {
 }
 
 button.tap-primary:not(.new-option):not(.palette-item):not(.game-tile):not(.new-style-set),
-button.editor-play-button,
-.showcase-play-control button {
+button.editor-play-button {
   background-image: var(--button-sheen);
 }
 

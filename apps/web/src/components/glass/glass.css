@@ -93,6 +93,10 @@
   font: var(--ogm-component-button-font-lg);
   padding: 0 32px;
 }
+.ogm-glass-button.ogm-shape-card {
+  border-radius: var(--ogm-radius-lg);
+  text-align: start;
+}
 .ogm-glass-button.ogm-block {
   display: flex;
   width: 100%;
@@ -407,6 +411,9 @@ textarea.ogm-glass-input {
 .ogm-glass-menu-item {
   cursor: pointer;
   font: var(--ogm-component-menu-font);
+}
+.ogm-glass-menu-item.ogm-tint {
+  background: color-mix(in srgb, var(--ogm-action-color) var(--ogm-component-tint-mix), var(--ogm-component-row-fill));
 }
 .ogm-glass-resources,
 .ogm-glass-banner {

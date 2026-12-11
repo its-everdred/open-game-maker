@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { registerTestApi } from '../../app/testHook';
+import { GlassButton, GlassOrb } from '../../components/glass';
 import { useAdminMe } from '../admin/api';
 import { useSession } from '../../lib/api/session';
 import { ApiError } from '../../lib/api/client';
@@ -466,13 +467,13 @@ export function GamesScreen({
       )}
 
       {!selected && canCreate && !editLoading && !libraryDenied && !denied && (
-        <button type="button" className="tap-primary games-new" aria-label="New game" onClick={() => navigate('/new')}>
+        <GlassOrb tone="create" size="fab" className="games-new" aria-label="New game" onClick={() => navigate('/new')}>
           <span className="plus" aria-hidden="true">
             <svg viewBox="0 0 16 16" width="14" height="14">
               <path d="M8 2.5v11M2.5 8h11" stroke="currentColor" strokeWidth="3" strokeLinecap="round" fill="none" />
             </svg>
           </span>
-        </button>
+        </GlassOrb>
       )}
     </div>
   );
@@ -554,9 +555,9 @@ function RetryLine({ onRetry }: { onRetry(): void }) {
   return (
     <p className="games-retry" role="alert">
       Couldn’t refresh the library.{' '}
-      <button type="button" onClick={onRetry}>
+      <GlassButton size="sm" onClick={onRetry}>
         Try again
-      </button>
+      </GlassButton>
     </p>
   );
 }
