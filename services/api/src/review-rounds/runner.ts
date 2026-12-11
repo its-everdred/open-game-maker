@@ -392,7 +392,10 @@ export function createReviewSync(deps: {
             : daemon && (await reviewCheckout(daemon.checkoutPath, round.ticket, daemon.repo));
           if (!checkout && !snapshot) throw new Error('review_game_not_configured');
           const tracks = checkout ? await listTracks(checkout, game.githubPath, round.sha) : [];
-          const currentTracks = checkout ? await listTracks(checkout, game.githubPath) : [];
+          // A live snapshot can outlast its workspace. Seed owners from the daemon's current checkout before
+          // closing or cancelling a shared ticket, even when the periodic owner inspection was deferred.
+          const currentCheckout = checkout ?? daemon?.checkoutPath;
+          const currentTracks = currentCheckout ? await listTracks(currentCheckout, game.githubPath) : [];
           for (const candidate of [...tracks, ...currentTracks]) {
             const first = candidate.phases[0];
             if (first) phaseOwner(deps.db, round.gameId, candidate, first.id);
