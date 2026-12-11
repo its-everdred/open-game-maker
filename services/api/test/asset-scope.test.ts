@@ -4,7 +4,7 @@ import type { CatalogIndex } from '@ogm/asset-cards';
 import { EMPTY_ASSET_SCOPE, type AssetScope } from '@ogm/contracts';
 
 import { createApp } from '../src/app/app.js';
-import { assetScopeRoutes, prefix } from '../src/asset-scope/routes.js';
+import { assetScopeRoutes, prefix, scopeOptions } from '../src/asset-scope/routes.js';
 import { asUser, installUsers, makeDeps } from './helpers.js';
 
 const creator = 'u_01K8Z6Y7X8P9Q0R1S2T3V4W5X7';
@@ -131,4 +131,39 @@ it('shows the scope with its options and lets only the editor replace it', async
     includeScope: true,
     scope: kenney3d,
   });
+});
+
+// The first visit to the scope screen counts every sub-pack's assets on the API's event loop. The real library
+// (hundreds of thousands of assets, ~300 sub-packs) took 189 s and stalled every other request (#2382, 2026-12-11).
+it('counts sub-pack assets across a full-size library without stalling the API', () => {
+  const packs = Array.from({ length: 100 }, (_, p) => ({
+    id: `pack-${p}`,
+    vendor: 'Kenney',
+    title: `pack-${p}`,
+    counts: { model: 1 },
+    artist: 'kenney',
+    styles: [],
+    subpacks: Array.from({ length: 10 }, (_, s) => `pack-${p}/kit-${s}`),
+  }));
+  const assets = Array.from({ length: 200_000 }, (_, i) => {
+    const p = i % 100;
+    return { id: `t1:pack-${p}/kit-${i % 10}/models/item-${i}@1`, pack: { id: `pack-${p}` }, previews: {} };
+  });
+  // Nested and '@'-terminated sub-pack ids still count; a collection card never does.
+  packs[0]!.subpacks.push('pack-0/kit-0/models');
+  assets.push({ id: 't1:pack-0/kit-1@1', pack: { id: 'pack-0' }, previews: {} }, {
+    id: 't1:pack-0/kit-2/x@1',
+    cardType: 'collection',
+    pack: { id: 'pack-0' },
+    previews: {},
+  } as never);
+  const started = performance.now();
+  const options = scopeOptions({ assets, packs } as unknown as CatalogIndex);
+  expect(performance.now() - started).toBeLessThan(5_000);
+  const counts = new Map(options.packs.flatMap((pack) => pack.subpacks.map((item) => [item.id, item.assets])));
+  expect(counts.get('pack-0/kit-0')).toBe(2_000);
+  expect(counts.get('pack-0/kit-0/models')).toBe(2_000);
+  expect(counts.get('pack-0/kit-1')).toBe(1);
+  expect(counts.get('pack-0/kit-2')).toBe(0);
+  expect(counts.get('pack-37/kit-7')).toBe(2_000);
 });
