@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { GlassScrollParallax } from '../../components/glass';
 import { preloadDisplayImage } from './DisplayImage';
 import { Cover } from './Cover';
 import { holdCoverStill } from './coverStill';
@@ -38,6 +39,7 @@ export function GameCell({
   const previousSize = useRef<{ width: number; height: number } | null>(null);
   const [host] = useState(() => document.createElement('span'));
   host.className = 'game-cover-host';
+  host.dataset.parallaxArt = '';
   const closing = !selected && (wasSelected.current || exiting);
   useLayoutEffect(() => {
     if (selected && !wasSelected.current) setShowTrailer(false);
@@ -127,9 +129,14 @@ export function GameCell({
       className={selected ? 'is-selected' : undefined}
       style={accent ? ({ '--k': accent } as CSSProperties) : undefined}
     >
-      <div className="game-cell-tile" aria-hidden={selected || undefined} inert={selected}>
+      <GlassScrollParallax
+        enabled={!selected}
+        className="game-cell-tile"
+        aria-hidden={selected || undefined}
+        inert={selected}
+      >
         {tile}
-      </div>
+      </GlassScrollParallax>
       {(selected || closing) && (
         <div
           className={selected ? 'game-cell-spotlight' : 'game-cell-spotlight game-cell-exiting'}

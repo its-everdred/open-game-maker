@@ -12,6 +12,7 @@ import {
   GlassCheckbox,
   GlassChoice,
   GlassCover,
+  GlassScrollParallax,
   GlassDialog,
   GlassField,
   GlassInput,
@@ -353,6 +354,24 @@ export const COLLECTIONS: Collection[] = [
           <div className="ui-demo-cover">
             <GlassCover title="Goblin Cellar" image="/proto/art/goblin-play.webp" badges={<GlassTag>New</GlassTag>} />
           </div>
+        ),
+      },
+      {
+        id: 'glass-scroll-parallax',
+        name: 'GlassScrollParallax',
+        status: 'use',
+        rule: 'Opt-in viewport motion for a card and its art; respects reduced motion.',
+        importLine: lib('GlassScrollParallax'),
+        exports: ['GlassScrollParallax'],
+        material: 'flat',
+        demo: () => (
+          <GlassScrollParallax className="ui-demo-cover">
+            <div data-parallax-card>
+              <div data-parallax-art>
+                <GlassCover title="Goblin Cellar" image="/proto/art/goblin-play.webp" />
+              </div>
+            </div>
+          </GlassScrollParallax>
         ),
       },
       {
