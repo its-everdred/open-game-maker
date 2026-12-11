@@ -31,13 +31,15 @@ def main():
     broker.PACKS = str(library / 'packs')
     broker.log = lambda _message: None
     refs = []
+    request_refs = []
     for ref in args.ref:
         path, error = broker.ref_ok(str(workspace), ref)
         if error or not os.path.isfile(path):
             parser.exit(1, f'Invalid reference: {error or ref}\n')
         refs.append(path)
+        request_refs.append(os.path.relpath(os.path.join(workspace, ref), workspace))
     request_id = 'scope-probe-' + uuid.uuid4().hex
-    request = {'id': request_id, 'game': args.game, 'refs': refs, 'out': '/', '_scope_probe_2475': True}
+    request = {'id': request_id, 'game': args.game, 'refs': request_refs, 'out': '/', '_scope_probe_2475': True}
     # Confirm the exact data is meaningful before queuing it. There is deliberately no
     # prompt, and the output is outside the workspace, so it cannot generate an image.
     expected = broker.scope_refused(str(workspace), request, refs)

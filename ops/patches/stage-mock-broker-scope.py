@@ -15,8 +15,9 @@ def stage(source, core_root):
     if not audit.is_file():
         raise ValueError('core asset audit is missing')
     core_tree = ast.parse(core.read_text())
-    if not any(isinstance(n, ast.FunctionDef) and n.name == 'scope_refused' for n in core_tree.body):
-        raise ValueError('core broker has no scope_refused function')
+    core_functions = {n.name for n in core_tree.body if isinstance(n, ast.FunctionDef)}
+    if not {'scope_refused', '_scope_packs'}.issubset(core_functions):
+        raise ValueError('core broker has no scope resolver')
 
     tree = ast.parse(source)
     functions = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'handle']
@@ -44,7 +45,18 @@ def stage(source, core_root):
                 after = block.body[index + 1:]
                 calls = lambda nodes: {n.func.id for node in nodes for n in ast.walk(node)
                                        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
-                if 'ref_ok' in calls(before) and {'RuntimeError', 'generate'}.issubset(calls(after)):
+                guard = after[0] if after else None
+                raises_err = (isinstance(guard, ast.If) and isinstance(guard.test, ast.Name)
+                              and guard.test.id == 'err' and not guard.orelse and len(guard.body) == 1
+                              and isinstance(guard.body[0], ast.Raise)
+                              and isinstance(guard.body[0].exc, ast.Call)
+                              and isinstance(guard.body[0].exc.func, ast.Name)
+                              and guard.body[0].exc.func.id == 'RuntimeError'
+                              and len(guard.body[0].exc.args) == 1
+                              and isinstance(guard.body[0].exc.args[0], ast.Name)
+                              and guard.body[0].exc.args[0].id == 'err')
+                if ('ref_ok' in calls(before) and 'generate' not in calls(before)
+                        and raises_err and 'generate' in calls(after[1:])):
                     candidates.append(statement)
     if len(candidates) != 1:
         raise ValueError('unrecognized broker: expected exactly one reference/kit/generation sequence')
@@ -57,7 +69,8 @@ def stage(source, core_root):
     indent = line[:len(line) - len(line.lstrip())]
     lines[gate.lineno - 1] = (
         line.replace('kit_refs_missing(refs)',
-                     '_scope_core_2475.scope_refused(ws, req, refs) or kit_refs_missing(refs)')
+                     '_scope_core_2475.scope_refused(ws, req, '
+                     '[os.path.realpath(os.path.join(ws, r)) for r in refs]) or kit_refs_missing(refs)')
         + indent + "if req.get('_scope_probe_2475') and not err: raise RuntimeError('scope probe was not refused')\n"
     )
     bootstrap = (
@@ -67,7 +80,9 @@ def stage(source, core_root):
         '_scope_core_2475 = _scope_import_2475.module_from_spec(_scope_spec_2475)\n'
         '_scope_spec_2475.loader.exec_module(_scope_core_2475)\n'
         '_scope_core_2475.PACKS = PACKS\n'
-        '_scope_core_2475.LOG = LOG\n\n'
+        '_scope_core_2475.LOG = LOG\n'
+        '_scope_resolve_2475 = _scope_core_2475._scope_packs()\n'
+        '_scope_core_2475._scope_packs = lambda: _scope_resolve_2475\n\n'
     )
     lines.insert(handle.lineno - 1, bootstrap)
     result = ''.join(lines)

@@ -295,6 +295,62 @@ class ExecutorScopeCutover(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.staged.read_text(), 'keep')
 
+    def test_stager_rejects_a_broker_that_discards_the_refusal(self):
+        source = self.original.read_text()
+        gate = 'err = kit_refs_missing(refs)\n        if err: raise RuntimeError(err)'
+        self.assertEqual(source.count(gate), 1)
+        self.original.write_text(source.replace(gate, 'err = kit_refs_missing(refs)\n        err = None\n'
+                                                       '        if err: raise RuntimeError(err)'))
+        result = self.stage()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.staged.exists())
+
+    def test_relative_references_are_checked_against_the_scope(self):
+        source = self.original.read_text()
+        before, handle = source.split('def handle(ws, f):', 1)
+        self.assertEqual(handle.count('refs.append(p)'), 1)
+        self.original.write_text(before + 'def handle(ws, f):' + handle.replace('refs.append(p)', 'refs.append(rel)'))
+        result = self.stage()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        done = self.submit(self.staged, 'cutover-relative')
+        self.assertIn('pack ok-card is outside cellar', done['error'])
+        self.assertFalse(self.marker.exists())
+
+    def copy_core(self):
+        core = self.scratch / 'core'
+        for path in ('services/mock-broker/mock_broker.py', 'scripts/assets/audit.py'):
+            destination = core / path
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(self.repo / path, destination)
+        return core
+
+    def test_missing_scope_audit_prevents_broker_startup(self):
+        core = self.copy_core()
+        result = self.stage(core=core)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        (core / 'scripts/assets/audit.py').unlink()
+        process = self.run_broker(self.staged)
+        self.assertNotEqual(process.returncode, 0)
+        self.assertIn('audit.py', process.stderr)
+        self.assertFalse(self.marker.exists())
+
+    def test_scope_resolver_survives_an_audit_file_disappearing_after_startup(self):
+        core = self.copy_core()
+        result = self.stage(core=core)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        code = '''import os, runpy, sys
+broker = runpy.run_path(sys.argv[1])
+os.unlink(sys.argv[2])
+refs = [os.path.realpath(os.path.join(sys.argv[3], rel)) for rel in sys.argv[4:]]
+error = broker['_scope_core_2475'].scope_refused(sys.argv[3], {'id': 'test', 'game': 'cellar'}, refs)
+assert error and 'pack ok-card is outside cellar' in error, error
+'''
+        process = subprocess.run([sys.executable, '-I', '-c', code, str(self.staged),
+                                  str(core / 'scripts/assets/audit.py'), str(WS),
+                                  ref('kenney-dungeon'), ref('ok-card')],
+                                 env=self.env, text=True, capture_output=True, timeout=10)
+        self.assertEqual(process.returncode, 0, process.stderr)
+
     def run_probe(self, broker):
         command = [sys.executable, '-I', str(self.probe), '--workspace', str(WS), '--library', str(LIB),
                    '--game', 'cellar', '--ref', str(LIB / 'packs/kenney-dungeon/tiles/a.png'),
@@ -306,6 +362,9 @@ class ExecutorScopeCutover(unittest.TestCase):
                 if probe.poll() is not None:
                     break
                 time.sleep(0.05)
+            queued = list((WS / '.gm-mock/requests').glob('scope-probe-*.json'))
+            self.assertEqual(len(queued), 1)
+            self.assertTrue(all(not os.path.isabs(ref) for ref in json.loads(queued[0].read_text())['refs']))
             process = self.run_broker(broker)
             self.assertEqual(process.returncode, 0, process.stderr)
             stdout, stderr = probe.communicate(timeout=7)

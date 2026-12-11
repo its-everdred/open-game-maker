@@ -10,7 +10,8 @@ After this PR merges, on the Executor host:
 
 1. Update the deployed core checkout to the merged revision. Set `STACK` to that checkout and `E` to the Executor
    directory. Confirm the checkout contains `services/mock-broker/mock_broker.py` and `scripts/assets/audit.py`.
-   The staged broker imports those files at startup and on scoped requests respectively; keep that checkout available.
+   The staged broker loads both files at startup and keeps the resolver in memory; keep that checkout available for
+   future restarts.
 2. When no mock generation is in flight, stage the change without modifying the running file:
 
    ```sh
