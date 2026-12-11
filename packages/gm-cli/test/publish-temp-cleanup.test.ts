@@ -1,34 +1,53 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { expect, it } from 'vitest';
 
-it('leaves no publish temporary directories after the publish test files run', () => {
+function runInPrivateTemp(args: string[], timeout: number) {
   const require = createRequire(import.meta.url);
   const vitest = join(dirname(require.resolve('vitest/package.json')), 'vitest.mjs');
   // A private temp root keeps other workers' publish directories out of this check.
   const root = mkdtempSync(join(tmpdir(), 'gm-publish-cleanup-check-'));
   try {
-    const run = spawnSync(
-      process.execPath,
-      [vitest, 'run', 'test/assets-export.test.ts', 'test/publish-sandbox.test.ts'],
-      {
-        cwd: fileURLToPath(new URL('..', import.meta.url)),
-        // The nested runner needs the parent test environment as well as its isolated temp root.
-        // eslint-disable-next-line no-restricted-properties
-        env: { ...process.env, TMPDIR: root, TMP: root, TEMP: root },
-        encoding: 'utf8',
-        timeout: 480_000,
-      },
-    );
-    expect(run.error).toBeUndefined();
-    expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0);
-    expect(readdirSync(root).filter((name) => name.startsWith('publish-'))).toEqual([]);
+    const unrelated = mkdtempSync(join(root, 'publish-unrelated-worker-'));
+    const run = spawnSync(process.execPath, [vitest, 'run', ...args], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      // The nested runner needs the parent test environment as well as its isolated temp root.
+      // eslint-disable-next-line no-restricted-properties
+      env: { ...process.env, TMPDIR: root, TMP: root, TEMP: root },
+      encoding: 'utf8',
+      timeout,
+    });
+    return {
+      ...run,
+      unrelatedSurvived: existsSync(unrelated),
+      leftovers: readdirSync(root).filter((name) => name.startsWith('publish-') && name !== basename(unrelated)),
+    };
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+}
+
+it('leaves no publish temporary directories after the publish test files run', () => {
+  const run = runInPrivateTemp(['test/assets-export.test.ts', 'test/publish-sandbox.test.ts'], 480_000);
+  expect(run.error).toBeUndefined();
+  expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0);
+  expect(run.unrelatedSurvived).toBe(true);
+  expect(run.leftovers).toEqual([]);
 }, 500_000);
+
+it('cleans up after a failure, skip, and timed-out test with a late write', () => {
+  const run = runInPrivateTemp(['--config', 'test/publish-temp-probe.config.ts'], 120_000);
+  const output = `${run.stdout}\n${run.stderr}`;
+  expect(run.error).toBeUndefined();
+  expect(run.status, output).toBe(1);
+  expect(output).toContain('intentional publish cleanup failure');
+  expect(output).toContain('Test timed out');
+  expect(output).toMatch(/Tests\s+2 failed \| 3 passed \| 1 skipped/);
+  expect(run.unrelatedSurvived).toBe(true);
+  expect(run.leftovers).toEqual([]);
+}, 130_000);

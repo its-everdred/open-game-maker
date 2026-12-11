@@ -1,30 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { publishSandboxEnv, writePublishSandbox } from '../src/publish-sandbox.js';
-import { tempDir } from './helpers.js';
-
-const publishTempDirs: string[] = [];
-const allPublishTempDirs = new Set<string>();
-
-function publishTempDir(prefix: string): string {
-  const dir = tempDir(prefix);
-  publishTempDirs.push(dir);
-  allPublishTempDirs.add(dir);
-  return dir;
-}
-
-function removePublishTempDirs(dirs: Iterable<string>): void {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
-}
-
-afterEach(() => removePublishTempDirs(publishTempDirs.splice(0)));
-// Timed-out async work can continue after afterEach and recreate a directory.
-afterAll(() => removePublishTempDirs(allPublishTempDirs));
-process.once('exit', () => removePublishTempDirs(allPublishTempDirs));
+import { publishTempDir } from './publish-temp.js';
 
 it('constructs a network-off profile input without host credentials in the game environment', () => {
   const root = publishTempDir('publish-sandbox-');

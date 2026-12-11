@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 
 import AdmZip from 'adm-zip';
 import sharp from 'sharp';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { blobPath, FsBlobStore } from '@ogm/blob-store';
 import type { AssetsLock, LockEntry } from '@ogm/contracts';
@@ -25,25 +25,7 @@ import { ZipWriter } from '../src/assets-export/zip-write.js';
 import { writeLock } from '../src/lock.js';
 import { ORC, SHEET, SYNTY, preparedLibrary } from './assets-fixture.js';
 import { gm, library, tempDir } from './helpers.js';
-
-const publishTempDirs: string[] = [];
-const allPublishTempDirs = new Set<string>();
-
-function publishTempDir(prefix: string): string {
-  const dir = tempDir(prefix);
-  publishTempDirs.push(dir);
-  allPublishTempDirs.add(dir);
-  return dir;
-}
-
-function removePublishTempDirs(dirs: Iterable<string>): void {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
-}
-
-afterEach(() => removePublishTempDirs(publishTempDirs.splice(0)));
-// Timed-out async work can continue after afterEach and recreate a directory.
-afterAll(() => removePublishTempDirs(allPublishTempDirs));
-process.once('exit', () => removePublishTempDirs(allPublishTempDirs));
+import { publishTempDir } from './publish-temp.js';
 
 const LOOP = 't1:kenney-music-loops/loops/infinite-descent@1.1';
 const LOOP_FILE = 'packs/kenney-music-loops/1.1/extracted/Loops/Infinite Descent.ogg';
