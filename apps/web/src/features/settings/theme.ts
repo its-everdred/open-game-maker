@@ -19,6 +19,11 @@ function applyTheme(theme: Theme): void {
   document.documentElement.dataset.ogmTheme = theme;
 }
 
+function currentTheme(): Theme {
+  const current = document.documentElement.dataset.ogmTheme;
+  return current === 'light' || current === 'dark' ? current : loadTheme();
+}
+
 export function saveTheme(theme: Theme, storage?: Storage): void {
   try {
     (storage ?? localStorage).setItem(STORAGE_KEY, theme);
@@ -38,10 +43,7 @@ export function installTheme(): void {
 }
 
 export function useTheme(): [Theme, (theme: Theme) => void] {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const current = document.documentElement.dataset.ogmTheme;
-    return current === 'light' || current === 'dark' ? current : loadTheme();
-  });
+  const [theme, setTheme] = useState<Theme>(currentTheme);
   useEffect(() => {
     const sync = (event: Event) => {
       if (event instanceof StorageEvent && event.key !== STORAGE_KEY && event.key !== null) return;
@@ -53,6 +55,7 @@ export function useTheme(): [Theme, (theme: Theme) => void] {
     };
     window.addEventListener(EVENT, sync);
     window.addEventListener('storage', sync);
+    setTheme(currentTheme());
     return () => {
       window.removeEventListener(EVENT, sync);
       window.removeEventListener('storage', sync);

@@ -89,6 +89,9 @@ it.each(['dark', 'light'])('%s text and focus contrast over the theme surfaces',
   }
   for (const bg of grounds) {
     expect(contrast(focus, bg)).toBeGreaterThanOrEqual(3);
+    const composer = over(get('glass-fill-strong', tokens.glass['fill-strong'].$value), bg);
+    const composerPlaceholder = get('component-composer-placeholder', tokens.component['composer-placeholder']);
+    expect(contrast(over(composerPlaceholder, composer), composer)).toBeGreaterThanOrEqual(4.5);
     for (const surface of [bg, ...fills.map((fill) => over(fill, bg))]) {
       for (const text of texts) expect(contrast(over(text, surface), surface)).toBeGreaterThanOrEqual(4.5);
     }

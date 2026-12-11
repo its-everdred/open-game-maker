@@ -46,3 +46,14 @@ it('retains the current theme between screens when storage is unavailable', () =
   expect(second.result.current[0]).toBe('light');
   write.mockRestore();
 });
+
+it('reconciles a theme change that occurs before the hook subscribes', () => {
+  const add = window.addEventListener.bind(window);
+  const listen = vi.spyOn(window, 'addEventListener').mockImplementation((...args) => {
+    if (args[0] === 'storage') document.documentElement.dataset.ogmTheme = 'light';
+    return add(...args);
+  });
+  const { result } = renderHook(() => useTheme());
+  expect(result.current[0]).toBe('light');
+  listen.mockRestore();
+});
