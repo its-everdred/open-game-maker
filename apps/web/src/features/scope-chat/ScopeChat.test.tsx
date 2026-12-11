@@ -277,6 +277,30 @@ describe('ScopeChat offers', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
+  it('moves to the limit sheet if an admin retry hits an energy limit', async () => {
+    mocks.admit
+      .mockResolvedValueOnce({ kind: 'refused', ...refusal })
+      .mockResolvedValueOnce({ kind: 'refused', ...refusal, error: 'energy_limit_reached', window: 'week' });
+    mocks.api.mockResolvedValue({
+      units: refusal.remainingUnits,
+      remainingPercent: 50,
+      unitLabel: 'credits',
+      resetsAt: refusal.resetsAt,
+      freeSlots: { new_game: 0, edit: 0 },
+      queued: [],
+    });
+    renderChat();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask an admin' }));
+    await screen.findByText(/remain/);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Out of Minerals' })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Allowance status' })).not.toBeInTheDocument();
+    expect(screen.queryByText('The build still exceeds the available allowance.')).not.toBeInTheDocument();
+  });
+
   // New Game creation hands its job-backed conversation to aiur's element; the admission controls stay OGM's (#478, A2).
   it('hands the job-backed scope conversation to aiur’s element when installed', () => {
     if (!customElements.get(AIUR_CONVERSATION_TAG)) {
