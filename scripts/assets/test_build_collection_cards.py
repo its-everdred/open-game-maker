@@ -57,7 +57,7 @@ class Library(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        add_pack(self.root, KENNEY, "kenney", "CC0-1.0", {"Tiles/a.png": b"p", "License.txt": b"cc0"})
+        add_pack(self.root, KENNEY, "kenney", "CC0-1.0", {"Tiles/a.png": png(16, 16), "License.txt": b"cc0"})
         add_pack(self.root, SYNTY, "synty", "synty-personal", {"Anim/run.fbx": b"f"}, ver="v1")
         add_pack(self.root, "limezu-test-pack", "limezu", "LimeZu-commercial", {"a.png": b"p"}, ver="2026-10-30")
         add_pack(self.root, "smallscaleint-2d-character-knight", "smallscaleint", "smallscaleint-itch", {

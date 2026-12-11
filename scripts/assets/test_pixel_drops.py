@@ -108,5 +108,44 @@ class PixelDrops(unittest.TestCase):
         self.assertTrue((pack / 'sheets' / 'contact.html').is_file())
 
 
+    def test_kenney_scale_folders_are_one_item_and_vector_atlas_exports_and_store_shots_are_skipped(self):
+        # Kenney ships each sprite at Default and Double scale, again as vector/atlas exports and with a store preview;
+        # an agent searching for a button needs one card per button, not four, and never the preview.
+        cards = self.cards('kenney-ui-pack-adventure', {
+            'PNG/Default/button_brown.png': png(48, 24),
+            'PNG/Double/button_brown.png': png(96, 48),
+            'Vector/button_brown.png': png(48, 24),
+            'Spritesheet/spritesheet-default.png': png(512, 512),
+            'Preview.png': png(800, 600),
+        })
+        self.assertEqual(list(cards), ['button brown'])
+        card = cards['button brown']
+        self.assertEqual((card['kind'], card['subkind']), ('ui', 'button'))
+        self.assertEqual(card['image']['width_px'], 96)
+        self.assertEqual(sorted(f['path'] for f in card['source']['files']),
+                         ['PNG/Default/button_brown.png', 'PNG/Double/button_brown.png'])
+
+    def test_kenney_numbered_tiles_are_one_tile_set_not_an_animation(self):
+        # tile_0000..tile_0179 share one size; under the loose-pack rules they would be one 180-frame animation.
+        cards = self.cards('kenney-pixel-platformer', {
+            **{f'Tiles/tile_{n:04d}.png': png(18, 18) for n in range(4)},
+            'Tilemap/tilemap_packed.png': png(36, 36),
+        })
+        card, = cards.values()
+        self.assertEqual((card['kind'], card['subkind'], card['sprite']['drawn_view']), ('sprite', 'tile', 'side'))
+        self.assertNotIn('animations', card['sprite'])
+        self.assertEqual(len(card['source']['files']), 4)
+
+    def test_kenney_animation_frames_still_group_as_one_animation(self):
+        cards = self.cards('kenney-platformer-characters-1', {
+            f'PNG/Adventurer/Poses/adventurer_walk{n}.png': png(80, 110) for n in (1, 2)})
+        card, = cards.values()
+        self.assertEqual(card['sprite']['animations'][0]['frames'], [0, 1])
+
+    def test_a_pack_with_no_camera_entry_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'no camera and subkind entry'):
+            self.cards('kenney-not-a-pack', {'a.png': png(8, 8)})
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -68,7 +68,7 @@ ITEM_BUILDERS = {
         "tinyrpg-characters-02-demon-blood-monster": tinyrpg_layout.build_cards,
     },
 }
-for _pid in pixel_drops.PACKS:  # loose 2D pixel packs (core #1503); their vendor ids start each pack id
+for _pid in [*pixel_drops.PACKS, *pixel_drops.KENNEY]:  # loose 2D packs (core #1503, Kenney #2391); vendor id starts each pack id
     ITEM_BUILDERS.setdefault(_pid.split("-", 1)[0], {})[_pid] = pixel_drops.build_cards
 
 
