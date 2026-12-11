@@ -1,4 +1,5 @@
 import { schema } from '@ogm/db';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { asUser, installUsers, makeApp } from '../helpers.js';
@@ -92,5 +93,39 @@ describe('budget audience', () => {
       remainingMicroUsd: expect.any(Number),
       remainingUnits: expect.any(Number),
     });
+  });
+
+  it('preserves small unit amounts and allowance increases for member readers', async () => {
+    const deps = worked();
+    deps.db.insert(schema.allowances).values({ userId: ids.creator, dailyMicroUsd: 5_000_000 }).run();
+    deps.db
+      .update(schema.jobs)
+      .set({
+        reservation: JSON.stringify({ amountMicroUsd: 1_000, sizeClass: 'medium', confidence: 'low' }),
+        usageMicroUsd: 50,
+      })
+      .where(eq(schema.jobs.id, ids.running))
+      .run();
+    const { app } = await makeApp(deps);
+
+    const refusal = await post(app, ids.creator, '/jobs', overBudget);
+    expect(refusal.status).toBe(402);
+    const refused = await refusal.json();
+    expect(refused.remainingUnits).toBe(20);
+
+    const detail = await (await get(app, ids.creator, `/jobs/${ids.running}`)).json();
+    expect(detail).toMatchObject({ reservationUnits: 0.01, usageUnits: 0.0005 });
+    const list = await (await get(app, ids.creator, '/jobs?state=active')).json();
+    expect(list.jobs).toEqual([expect.objectContaining({ reservationUnits: 0.01, usageUnits: 0.0005 })]);
+
+    deps.db
+      .update(schema.allowances)
+      .set({ dailyMicroUsd: 5_001_000 })
+      .where(eq(schema.allowances.userId, ids.creator))
+      .run();
+    const status = await (await get(app, ids.creator, '/budget/status')).json();
+    expect(status.units).toBe(20.01);
+    expect(status.units).toBeGreaterThan(refused.remainingUnits);
+    expect(usdKeys({ refused, detail, list, status })).toEqual([]);
   });
 });
