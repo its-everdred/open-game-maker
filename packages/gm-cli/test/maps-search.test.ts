@@ -114,7 +114,11 @@ describe('gm maps index', () => {
     for (const command of ['maps', 'packs']) {
       const result = await gm([command, 'index', '--json'], { env: { OGM_ASSETS_ROOT: library } });
       expect(result.code).toBe(0);
-      expect(result.err).toContainEqual(expect.stringContaining('source card does not link this layout'));
+      expect(result.err).toContainEqual(
+        expect.stringContaining(
+          'invalid: inspiration/cc0-dungeon-maps/layouts/small-crypt.layout.json: source card does not link this layout',
+        ),
+      );
     }
     const info = await gm(['maps', 'info', CC0_MAP, '--json'], { env: { OGM_ASSETS_ROOT: library } });
     expect(info.code).toBe(1);
