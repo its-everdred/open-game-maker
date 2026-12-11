@@ -675,7 +675,7 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
         asset.rigId === query.editorRig;
       if (!ownClips && (asset.kind !== query.editorKind || (query.editorRig && asset.targetRigId !== query.editorRig)))
         return false;
-      const source = asset.previews.source ?? asset.previews.loop ?? asset.previews.clip;
+      const source = asset.previews.source;
       if (!source?.startsWith('/api/catalog/') || source.includes('\\')) return false;
       try {
         if (!new URL(source, 'https://catalogue.invalid').pathname.startsWith('/api/catalog/')) return false;

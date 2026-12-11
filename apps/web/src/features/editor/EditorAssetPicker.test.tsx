@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest';
 import type { ControlContext } from './Inspector';
 import { EditorAssetPicker } from './EditorAssetPicker';
 
+const pickerProps = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/api/client', () => ({
   api: vi.fn(async () => ({
     assets: [
@@ -44,14 +45,17 @@ vi.mock('../../components/glass', () => ({
     addDisabled?: boolean;
     rigSource?: string;
     rigResources?: readonly { path: string; url: string }[];
-  }) => (
-    <div>
-      {assets.map((asset) => asset.title).join(', ')}
-      <button disabled={addDisabled}>Add</button>
-      <output aria-label="Preview rig">{rigSource}</output>
-      <output aria-label="Preview rig resources">{JSON.stringify(rigResources)}</output>
-    </div>
-  ),
+  }) => {
+    pickerProps({ assets, rigResources });
+    return (
+      <div>
+        {assets.map((asset) => asset.title).join(', ')}
+        <button disabled={addDisabled}>Add</button>
+        <output aria-label="Preview rig">{rigSource}</output>
+        <output aria-label="Preview rig resources">{JSON.stringify(rigResources)}</output>
+      </div>
+    );
+  },
 }));
 
 it('previews external animation clips on the slot default model rig', async () => {
@@ -85,6 +89,7 @@ it('previews external animation clips on the slot default model rig', async () =
           pack: { title: 'Pack' },
           license: 'CC0',
           previews: { source: '/api/catalog/media/swing' },
+          sourceResources: [{ path: 'swing.bin', url: '/api/catalog/media/swing-file' }],
         },
       },
     ],
@@ -102,15 +107,26 @@ it('previews external animation clips on the slot default model rig', async () =
     value: { id: 'animation', clip: 'swing' },
     scopeLabel: 'Game',
   } as ControlContext;
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <EditorAssetPicker gameId="game" context={context} onAdd={vi.fn()} onUndo={vi.fn()} onSwap={vi.fn()} />
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const props = { gameId: 'game', context, onAdd: vi.fn(), onUndo: vi.fn(), onSwap: vi.fn() };
+  const view = render(
+    <QueryClientProvider client={client}>
+      <EditorAssetPicker {...props} />
     </QueryClientProvider>,
   );
   expect(await screen.findByRole('status', { name: 'Preview rig' })).toHaveTextContent('/api/catalog/media/hero');
   expect(screen.getByRole('status', { name: 'Preview rig resources' })).toHaveTextContent(
     '/api/catalog/media/hero-file',
   );
+  const before = pickerProps.mock.lastCall![0];
+  view.rerender(
+    <QueryClientProvider client={client}>
+      <EditorAssetPicker {...props} addDisabled />
+    </QueryClientProvider>,
+  );
+  const after = pickerProps.mock.lastCall![0];
+  expect(after.rigResources).toBe(before.rigResources);
+  expect(after.assets[1].resources).toBe(before.assets[1].resources);
 });
 
 it('forwards the editor save state to the shared picker', async () => {
@@ -166,7 +182,7 @@ it('offers only allowlisted assets of the slot kind', async () => {
   expect(screen.queryByText('Effect')).toBeNull();
 });
 
-it('keeps the current unindexed asset visible while excluding other unindexed choices', async () => {
+it('keeps previously allowlisted unindexed assets selectable after switching away', async () => {
   const { api } = await import('../../lib/api/client');
   const asset = (id: string) => ({
     id,
@@ -199,8 +215,7 @@ it('keeps the current unindexed asset visible while excluding other unindexed ch
       <EditorAssetPicker gameId="game" context={context} onAdd={vi.fn()} onUndo={vi.fn()} onSwap={vi.fn()} />
     </QueryClientProvider>,
   );
-  expect(await screen.findByText('current')).toBeVisible();
-  expect(screen.queryByText('other')).toBeNull();
+  expect(await screen.findByText('current, other')).toBeVisible();
 });
 
 it('offers the clips of a rigged model on the slot rig, not models on other rigs', async () => {

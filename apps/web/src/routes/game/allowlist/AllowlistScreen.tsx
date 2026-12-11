@@ -115,8 +115,9 @@ export function AllowlistScreen() {
   const tiles = useRef<HTMLDivElement>(null);
   const cursorRecovery = useRef(false);
   const atlasCursorRecovery = useRef<string | null>(null);
-  const activePicker = useRef({ adding, gameId });
-  activePicker.current = { adding, gameId };
+  const returnKey = params.get('returnTo');
+  const activePicker = useRef({ adding, gameId, returnKey, returnToEditor });
+  activePicker.current = { adding, gameId, returnKey, returnToEditor };
   useEffect(() => {
     if (!adding) setSelected([]);
   }, [adding]);
@@ -427,9 +428,13 @@ export function AllowlistScreen() {
           onClick={() =>
             save.mutate(undefined, {
               onSuccess: () => {
-                if (activePicker.current.adding && activePicker.current.gameId === gameId) {
+                if (
+                  activePicker.current.adding &&
+                  activePicker.current.gameId === gameId &&
+                  activePicker.current.returnKey === returnKey
+                ) {
                   setSelected([]);
-                  navigate(returnToEditor ?? `${gamePath}/assets`);
+                  navigate(activePicker.current.returnToEditor ?? `${gamePath}/assets`);
                 }
               },
             })

@@ -121,16 +121,22 @@ describe('persisted catalogue search snapshot', () => {
     await searchCatalogue(root, { words: 'zanzibar theme' }, 10);
     const path = join(root, CATALOG_SNAPSHOT_PATH);
     const db = new DatabaseSync(path);
-    const rows = db.prepare('SELECT position, rest FROM assets').all() as { position: number; rest: string }[];
+    const rows = db.prepare('SELECT position, lean FROM rows').all() as { position: number; lean: string }[];
+    let changed = 0;
     for (const row of rows) {
-      const [keys, rest] = JSON.parse(row.rest) as [string[], Record<string, unknown>];
-      if (!rest.unindexed) continue;
-      delete rest.unindexed;
+      const lean = JSON.parse(row.lean) as { asset: Record<string, unknown> };
+      if (!lean.asset.unindexed) continue;
+      changed++;
+      delete lean.asset.unindexed;
+      db.prepare('UPDATE rows SET lean = ? WHERE position = ?').run(JSON.stringify(lean), row.position);
+      const saved = db.prepare('SELECT rest FROM assets WHERE position = ?').get(row.position) as { rest: string };
+      const [keys, rest] = JSON.parse(saved.rest) as [string[], Record<string, unknown>];
       db.prepare('UPDATE assets SET rest = ? WHERE position = ?').run(
         JSON.stringify([keys.filter((key) => key !== 'unindexed'), rest]),
         row.position,
       );
     }
+    expect(changed).toBeGreaterThan(0);
     db.prepare("UPDATE meta SET value = '6' WHERE key = 'version'").run();
     db.close();
     const hits = await searchCatalogue(root, { words: 'zanzibar theme' }, 10);

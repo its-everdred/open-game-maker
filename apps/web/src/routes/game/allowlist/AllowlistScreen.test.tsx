@@ -337,11 +337,34 @@ it('restarts atlas paging when a catalogue cursor expires', async () => {
 });
 
 it('returns to the original editor slot after adding a music asset', async () => {
-  const { useLocation } = await import('react-router');
+  const { useLocation, useNavigate } = await import('react-router');
   function Destination() {
     const location = useLocation();
     return <output data-testid="destination">{location.pathname + location.search}</output>;
   }
+  function CatalogueWithRoomChange() {
+    const location = useLocation();
+    const navigate = useNavigate();
+    return (
+      <>
+        <button
+          onClick={() => {
+            const search = new URLSearchParams(location.search);
+            search.set('v', 'updated-branch');
+            search.set('room', 'new-room');
+            navigate(`${location.pathname}?${search}`);
+          }}
+        >
+          Update room
+        </button>
+        <AllowlistScreen />
+      </>
+    );
+  }
+  let finishSave!: (value: Response) => void;
+  const saveResponse = new Promise<Response>((resolve) => {
+    finishSave = resolve;
+  });
   const asset = {
     id: 'track-a',
     title: 'Track',
@@ -354,7 +377,7 @@ it('returns to the original editor slot after adding a music asset', async () =>
   };
   const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
-    if (init?.method === 'POST') return Response.json({ ok: true, sha: 'commit' });
+    if (init?.method === 'POST') return saveResponse;
     if (url.endsWith('/editor/library')) return Response.json({});
     if (url === '/api/catalog/style-families') return Response.json([]);
     if (url.startsWith('/api/catalog/assets'))
@@ -378,7 +401,7 @@ it('returns to the original editor slot after adding a music asset', async () =>
       <GameMenuProvider>
         <MemoryRouter initialEntries={[`/g/game/assets?${query}`]}>
           <Routes>
-            <Route path="/g/:gameId/assets" element={<AllowlistScreen />} />
+            <Route path="/g/:gameId/assets" element={<CatalogueWithRoomChange />} />
             <Route path="/g/:gameId" element={<Destination />} />
           </Routes>
         </MemoryRouter>
@@ -396,7 +419,15 @@ it('returns to the original editor slot after adding a music asset', async () =>
     ),
   ).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Add 1 to Sample' }));
-  expect(await screen.findByTestId('destination')).toHaveTextContent(returnTo);
+  fireEvent.click(screen.getByRole('button', { name: 'Update room' }));
+  finishSave(Response.json({ ok: true, sha: 'commit' }));
+  const destination = new URL((await screen.findByTestId('destination')).textContent!, 'https://example.test');
+  expect(Object.fromEntries(destination.searchParams)).toEqual({
+    mode: 'edit',
+    v: 'updated-branch',
+    room: 'new-room',
+    assetPicker: 'scene.music',
+  });
   expect(client.getQueryState(['editor-picker-allowlist', 'game', 'creator'])?.isInvalidated).toBe(true);
 });
 

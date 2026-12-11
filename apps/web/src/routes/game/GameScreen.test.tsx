@@ -109,6 +109,16 @@ const host = vi.hoisted(() => {
 });
 
 vi.mock('../../features/editor/api', () => editorApi);
+// MapEditor has its own tests for editing a scene; this stateful stand-in checks that navigation keeps it mounted.
+vi.mock('../../features/editor/map/MapEditor', async () => {
+  const { useState } = await import('react');
+  return {
+    MapEditor: () => {
+      const [draft, setDraft] = useState('original');
+      return <input aria-label="Map draft" value={draft} onChange={(event) => setDraft(event.target.value)} />;
+    },
+  };
+});
 /* The signed-in game maker who owns the default game; tests switch it to a player or another user. */
 const session = vi.hoisted(() => ({
   userId: 'owner',
@@ -716,7 +726,7 @@ describe('GameScreen', () => {
         return Response.json({});
       }),
     );
-    renderGame('/g/game?mode=edit&v=main&assetPicker=scene.music');
+    renderGame('/g/game?mode=edit&v=main&scene=map&assetPicker=scene.music');
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
     act(() => {
       host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
@@ -770,11 +780,13 @@ describe('GameScreen', () => {
       });
     });
     await waitFor(() => expect(document.querySelector('.ogm-editor-picker[aria-label="Music"]')).not.toBeNull());
-    expect(screen.getByTestId('location-search')).toHaveTextContent('?mode=edit&v=main');
+    expect(screen.getByTestId('location-search')).toHaveTextContent('?mode=edit&v=main&scene=map');
     expect(screen.getByTestId('location-search')).not.toHaveTextContent('assetPicker');
     fireEvent.click(screen.getByRole('button', { name: 'Lighting' }));
     const lightingDraft = screen.getByRole('slider', { name: 'Brightness' });
     fireEvent.change(lightingDraft, { target: { value: '0.6' } });
+    const mapDraft = screen.getByRole('textbox', { name: 'Map draft' });
+    fireEvent.change(mapDraft, { target: { value: 'unsaved map' } });
     host.controller.setMode.mockClear();
     host.controller.pause.mockClear();
     host.controller.resume.mockClear();
@@ -789,11 +801,13 @@ describe('GameScreen', () => {
     expect(screen.getByTestId('location-search')).toHaveTextContent('mode=edit');
     expect(screen.getByTestId('location-search')).toHaveTextContent('v=main');
     expect(lightingDraft).toHaveValue('0.6');
+    expect(mapDraft).toHaveValue('unsaved map');
     expect(host.controller.setMode).toHaveBeenLastCalledWith('edit');
     expect(host.controller.pause).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Return to editor' }));
     expect(editorUnderlay).toBeVisible();
     expect(screen.getByRole('slider', { name: 'Brightness' })).toHaveValue('0.6');
+    expect(screen.getByRole('textbox', { name: 'Map draft' })).toHaveValue('unsaved map');
     expect(host.controller.setMode).toHaveBeenLastCalledWith('play');
     expect(host.controller.resume).toHaveBeenCalled();
   });
