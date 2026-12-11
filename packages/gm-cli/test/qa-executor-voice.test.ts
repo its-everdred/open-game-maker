@@ -22,11 +22,12 @@ it('requires all three Executor checks in order', () => {
 });
 
 it('requires the spoken turn and the actual Executor reply in both thread and voice', () => {
-  const final = ['Hello there'];
-  const creator = ['Hello there'];
+  const final = ['Hello. Can you hear me?'];
+  const creator = ['Hello, can you hear me?'];
   const replies = ['Build is ready. Play it now.'];
   const spoken = ['Build is ready.', 'Play it now.'];
   expect(executorRoundTrip(final, creator, replies, spoken)).toBe(true);
+  expect(executorRoundTrip(['Can you hear me?'], ['Can you hear me?'], replies, spoken)).toBe(false);
   expect(executorRoundTrip(final, [], replies, spoken)).toBe(false);
   expect(executorRoundTrip(final, creator, ['A different reply'], spoken)).toBe(false);
   expect(executorRoundTrip(final, creator, replies, ['Build is ready.'])).toBe(false);

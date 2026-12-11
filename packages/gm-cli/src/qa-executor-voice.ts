@@ -204,7 +204,11 @@ export function executorRoundTrip(
       .trim();
   const transcriptReachedThread = transcripts.some((transcript) => {
     const expected = normalize(transcript);
-    return expected.length > 0 && creatorTurns.some((turn) => normalize(turn).includes(expected));
+    // The known hello.wav clip catches a clipped opening even when the rest reached the journal.
+    return (
+      /\bhello can you hear me\b/u.test(expected) &&
+      creatorTurns.some((turn) => ` ${normalize(turn)} `.includes(` ${expected} `))
+    );
   });
   // The shared reader sends one utterance per sentence. Check the sequence rather than a single matching word.
   const completedSpeech = normalize(spoken.join(' '));
