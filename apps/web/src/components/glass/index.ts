@@ -23,8 +23,8 @@ export {
   GlassToast,
 } from './GlassChrome';
 export { GlassDialog } from './GlassDialog';
-export { GlassCheckbox, GlassField, GlassSegmented, GlassSelect, GlassSlider } from './GlassForms';
-export { GlassChoice, GlassCover, GlassOption } from './GlassMedia';
+export { GlassCheckbox, GlassField, GlassNoteField, GlassSegmented, GlassSelect, GlassSlider } from './GlassForms';
+export { GlassChoice, GlassCover, GlassOption, GlassPictureChoice } from './GlassMedia';
 export { AssetTile, CatalogueChip, LicenceBadge, UsedInBadge, type LicenceKind } from './Catalogue';
 export { CatalogueIcon } from './CatalogueIcon';
 export { CatalogueSearch } from './CatalogueSearch';

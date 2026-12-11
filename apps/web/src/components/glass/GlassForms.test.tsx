@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { GlassField, GlassSegmented, GlassSlider } from './GlassForms';
+import { GlassCheckbox, GlassField, GlassNoteField, GlassSegmented, GlassSlider } from './GlassForms';
 import { GlassInput, GlassTextarea } from './Glass';
 
 it('reports segmented choices and respects disabled options', () => {
@@ -63,4 +63,22 @@ it('connects a field label to its control', () => {
     </GlassField>,
   );
   expect(screen.getByRole('textbox', { name: 'Email' })).toHaveAttribute('type', 'email');
+}, 30_000);
+
+it('keeps a note and its companion controls in one note box, labelled visibly or only by name', () => {
+  const change = vi.fn();
+  const { rerender } = render(
+    <GlassNoteField label="Note (optional)" labelVisible value="" onChange={change}>
+      <GlassCheckbox label="Re-review" />
+    </GlassNoteField>,
+  );
+  const note = screen.getByRole('textbox', { name: 'Note (optional)' });
+  const box = note.closest('.ogm-glass-note-field');
+  expect(box).toContainElement(screen.getByRole('checkbox', { name: 'Re-review' }));
+  expect(screen.getByText('Note (optional)')).toHaveClass('ogm-note-label');
+  fireEvent.change(note, { target: { value: 'Warmer' } });
+  expect(change).toHaveBeenCalledOnce();
+  rerender(<GlassNoteField label="Note (optional)" placeholder="Add a note" value="" onChange={change} />);
+  expect(screen.getByRole('textbox', { name: 'Note (optional)' })).toHaveAttribute('placeholder', 'Add a note');
+  expect(screen.queryByText('Note (optional)')).toBeNull();
 }, 30_000);

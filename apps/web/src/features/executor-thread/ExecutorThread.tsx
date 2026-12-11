@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 import type { ChatAttachment, CreatorCommand } from '@ogm/contracts/browser';
 
-import { GlassDialog, GlassOrb } from '../../components/glass';
+import { GlassDialog, GlassOrb, GlassPictureChoice } from '../../components/glass';
 import { AiurComposer } from '../build-chat/AiurComposer';
 import { useExecutorReplyReader } from './useExecutorReplyReader';
 import {
@@ -185,24 +185,20 @@ function CommandCard({ command, onOpen }: { command: CreatorCommand; onOpen(): v
       <strong id={titleId}>{command.summary ?? command.title}</strong>
       <div className="build-chat-options">
         {command.options.map((option) => (
-          <button
+          <GlassPictureChoice
             key={option.id}
-            type="button"
-            className="build-chat-option"
-            aria-label={option.label}
+            label={option.label}
             onClick={onOpen}
-          >
-            {option.media && option.media.kind !== 'audio' ? (
-              <span className="command-option-media">
-                {option.media.kind === 'video' ? (
+            media={
+              option.media && option.media.kind !== 'audio' ? (
+                option.media.kind === 'video' ? (
                   <video muted playsInline preload="metadata" poster={option.media.poster} src={option.media.url} />
                 ) : (
                   <img alt="" src={option.media.url} />
-                )}
-              </span>
-            ) : null}
-            <span className="command-option-label">{option.label}</span>
-          </button>
+                )
+              ) : undefined
+            }
+          />
         ))}
       </div>
     </article>

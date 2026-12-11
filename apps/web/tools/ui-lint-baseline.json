@@ -52,18 +52,8 @@
   "apps/web/src/features/build-chat/Composer.tsx": {
     "own-input": 1
   },
-  "apps/web/src/features/build-chat/command-card.tsx": {
-    "own-button": 1
-  },
   "apps/web/src/features/build-chat/conversation-modal.css": {
     "box-shadow": 1
-  },
-  "apps/web/src/features/commands-inbox/CommandOptions.tsx": {
-    "own-button": 1,
-    "own-input": 1
-  },
-  "apps/web/src/features/commands-inbox/ReviewDeck.tsx": {
-    "own-input": 1
   },
   "apps/web/src/features/commands-inbox/decision-voice.tsx": {
     "own-button": 1
@@ -111,9 +101,6 @@
   },
   "apps/web/src/features/energy/EnergyButton.tsx": {
     "own-progress-bar": 1
-  },
-  "apps/web/src/features/executor-thread/ExecutorThread.tsx": {
-    "own-button": 1
   },
   "apps/web/src/features/game-menu/NeedsYou.tsx": {
     "own-button": 4,

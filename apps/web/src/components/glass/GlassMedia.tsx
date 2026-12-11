@@ -97,3 +97,60 @@ export function GlassChoice({
     </button>
   );
 }
+
+type PictureChoiceProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'aria-label' | 'aria-pressed'> & {
+  label: string;
+  /** The option's picture or looping clip, drawn above the label. */
+  media?: ReactNode;
+  /** A short line under the label, such as the builder's pick. */
+  detail?: ReactNode;
+  /** Pressed state, for a choice that stays answered. Leave out for a plain tap target. */
+  selected?: boolean;
+  /** Shows the option without a tap target, while it can't be answered yet. */
+  readOnly?: boolean;
+};
+
+export function GlassPictureChoice({
+  label,
+  media,
+  detail,
+  selected,
+  readOnly = false,
+  className,
+  style,
+  type = 'button',
+  onClick,
+  ...props
+}: PictureChoiceProps) {
+  const contents = (
+    <>
+      {media && (
+        <span className="ogm-choice-media" aria-hidden="true">
+          {media}
+        </span>
+      )}
+      <span className="ogm-choice-label">{label}</span>
+      {detail && <span className="ogm-choice-detail">{detail}</span>}
+    </>
+  );
+  const pictureClass = classes('ogm-glass-choice', 'ogm-choice-picture', className);
+  if (readOnly)
+    return (
+      <div className={pictureClass} style={style}>
+        {contents}
+      </div>
+    );
+  return (
+    <button
+      {...props}
+      type={type}
+      style={style}
+      aria-label={label}
+      aria-pressed={selected}
+      onClick={glassActivation(props['aria-disabled'], onClick)}
+      className={pictureClass}
+    >
+      {contents}
+    </button>
+  );
+}

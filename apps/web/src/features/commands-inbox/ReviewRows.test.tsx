@@ -219,6 +219,10 @@ it('carries the checkbox and note with a text-only needs-work verdict', () => {
     />,
   );
   expect(screen.getByRole('checkbox', { name: 'Re-review' })).not.toBeChecked();
+  expect(screen.getByLabelText('Note (optional)').closest('.ogm-glass-note-field')).toContainElement(
+    screen.getByRole('checkbox', { name: 'Re-review' }),
+  );
+  expect(screen.getByRole('button', { name: 'Needs changes' })).toHaveClass('ogm-choice-picture');
   fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
   fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'More contrast' } });
   fireEvent.click(screen.getByRole('button', { name: 'Needs changes' }));

@@ -170,6 +170,9 @@ describe('ReviewDeck', () => {
   // The deck answers the Command itself once every card has a vote, with the whole map, and marks it sent.
   it('keeps the checked re-review choice in the draft and sends it', async () => {
     renderDeck();
+    expect(screen.getByRole('textbox', { name: 'Note (optional)' }).closest('.ogm-glass-note-field')).toContainElement(
+      screen.getByRole('checkbox', { name: 'Re-review' }),
+    );
     fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
     await waitFor(() => expect(draftSaves().at(-1)?.body).toMatchObject({ deck: { reReview: true } }));
     vote('Like');
