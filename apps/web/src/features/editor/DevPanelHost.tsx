@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ControlDecl, DesignDoc, EditorCommand, GameManifest } from '@ogm/contracts/browser';
-import { Icon } from '../../components/Icon';
-import { GlassButton, GlassOrb, GlassPane } from '../../components/glass';
+import { GlassButton } from '../../components/glass';
+import { GlassEditorRail } from '../../components/glass/GlassEditor';
+import { GlassEditorControlGroup } from '../../components/glass/GlassEditorControls';
+import { ArenaPalette, isPaletteAction, useArenaLandscape } from './ArenaPalette';
+import { useHd2dDraft, type Hd2dPanelProps } from './hd2d/useHd2dDraft';
+import { changedVisuals } from './hd2d/visuals-controls';
+import { VisualsControls } from './hd2d/VisualsControls';
 import { DevPanel } from './DevPanel';
 import { DevPanelIcon } from './DevPanelIcon';
-import { DevPanelControls } from './DevPanelControls';
+import { DevPanelControl, DevPanelControls } from './DevPanelControls';
 import { SplitCompare } from './SplitCompare';
 import { usePanelNavigation } from './panel-navigation';
 import { controlContext, type ControlContext } from './Inspector';
@@ -22,6 +27,8 @@ export type PanelChange = {
 };
 type Props = {
   panels: readonly Panel[];
+  palette?: GameManifest['palette']['items'];
+  lighting?: Hd2dPanelProps;
   controls: readonly ControlDecl[];
   doc: DesignDoc;
   shipped: DesignDoc;
@@ -60,6 +67,8 @@ const order: Panel['id'][] = ['map', 'arena', 'visuals', 'characters', 'tuning',
 
 export function DevPanelHost({
   panels,
+  palette = [],
+  lighting,
   controls,
   doc,
   shipped,
@@ -80,16 +89,21 @@ export function DevPanelHost({
   compareRoot,
 }: Props) {
   const navigation = usePanelNavigation();
+  const arenaLandscape = useArenaLandscape();
+  const runtimeLighting = useHd2dDraft(lighting);
   const available = order.flatMap((id) => {
+    if (panelState[id]?.visible === false) return [];
     const panel = panels.find((candidate) => candidate.id === id);
-    return panel && panelState[panel.id]?.visible !== false ? [panel] : [];
+    if (panel) return [panel];
+    return id === 'visuals' && runtimeLighting ? [{ id, controls: [] }] : [];
   });
   const [selected, setSelected] = useState<Panel['id']>();
-  const [railOpen, setRailOpen] = useState(true);
   useEffect(() => {
     if (selected && !available.some((candidate) => candidate.id === selected)) setSelected(undefined);
   }, [available, selected]);
-  const panel = available.find((candidate) => candidate.id === selected);
+  const panel = navigation.mapOpen || navigation.chatOpen ? undefined : available.find(({ id }) => id === selected);
+  const visuals = panel?.id === 'visuals' ? runtimeLighting : undefined;
+  const panelRef = useRef<HTMLDivElement>(null);
   const selectedEntity = selectedIds.map((id) => doc.entities[id]).find((entity) => entity !== undefined);
   const lastEntity = useRef(selectedEntity);
   useEffect(() => {
@@ -163,16 +177,29 @@ export function DevPanelHost({
     }
   }
   const changed = changes.filter((change) => isPanelChange(change, overrideKeys));
-  const unsaved = changed.length > 0;
+  const visualChanges = visuals?.changed
+    ? Math.max(1, Object.values(changedVisuals(visuals.draft, visuals.kept)).filter(Boolean).length)
+    : 0;
+  const unsaved = changed.length + visualChanges > 0;
   const unsavedRef = useRef(unsaved);
   unsavedRef.current = unsaved;
-  const [savedLook, setSavedLook] = useState<string>();
+  const [captured, setCaptured] = useState<{
+    panel: Panel['id'];
+    image: string;
+    root: HTMLElement | null | undefined;
+    lighting: NonNullable<typeof visuals>['kept'] | undefined;
+  }>();
   const [split, setSplit] = useState(false);
   const panelId = panel?.id;
+  const savedLighting = visuals?.kept;
+  const savedLook =
+    captured && captured.panel === panelId && captured.root === compareRoot && captured.lighting === savedLighting
+      ? captured.image
+      : undefined;
   const wasUnsaved = useRef(unsaved);
   useEffect(() => {
     // After a save or revert the old still no longer shows the saved values; take a new one before offering Split.
-    if (wasUnsaved.current && !unsaved) setSavedLook(undefined);
+    if (wasUnsaved.current && !unsaved) setCaptured(undefined);
     wasUnsaved.current = unsaved;
   }, [unsaved]);
   useEffect(() => {
@@ -181,7 +208,9 @@ export function DevPanelHost({
     const timer = setTimeout(() => {
       captureLook().then(
         (image) => {
-          if (current && image && !unsavedRef.current) setSavedLook(image);
+          if (current && image && !unsavedRef.current) {
+            setCaptured({ panel: panelId, image, root: compareRoot, lighting: savedLighting });
+          }
         },
         () => undefined,
       );
@@ -190,121 +219,143 @@ export function DevPanelHost({
       current = false;
       clearTimeout(timer);
     };
-  }, [captureLook, panelId, unsaved]);
+  }, [captureLook, compareRoot, panelId, savedLighting, unsaved]);
   useEffect(() => {
     if (!unsaved || !panelId) setSplit(false);
   }, [panelId, unsaved]);
   const selectedChanged = active.filter((change) => isPanelChange(change, overrideKeys));
   const actionGroups = new Map<string, NonNullable<Panel['actions']>>();
+  const paletteActions: NonNullable<Panel['actions']> = [];
   const seenActions = new Set<string>();
   for (const action of panel?.actions ?? []) {
     if (seenActions.has(action.id)) continue;
     seenActions.add(action.id);
-    const group = action.group || 'Actions';
-    actionGroups.set(group, [...(actionGroups.get(group) ?? []), action]);
+    if (panel?.id === 'arena' && isPaletteAction(action)) {
+      paletteActions.push(action);
+    } else {
+      const group = action.group || 'Actions';
+      actionGroups.set(group, [...(actionGroups.get(group) ?? []), action]);
+    }
   }
   if (available.length === 0) return null;
+  const busy = readOnly || saving || visuals?.saving === true;
+  const controlActions = {
+    palette,
+    changedIds: new Set(selectedChanged.map(({ context }) => context.control.id)),
+    onReset: (id: string) => onRevert(selectedChanged.filter(({ context }) => context.control.id === id)),
+    onCommand,
+    onInstanceCount,
+  };
+  const contexts = active.map(({ context }) => context);
+  const arenaChoices =
+    panel?.id === 'arena' && !arenaLandscape
+      ? contexts.filter(({ control }) => control.widget.kind === 'choice' && /^(Count|Placement)$/u.test(control.label))
+      : [];
+  const enemyAi =
+    panel?.id === 'arena' && !arenaLandscape
+      ? contexts.find(({ control }) => control.widget.kind === 'toggle' && control.label === 'Enemy AI')
+      : undefined;
+  const arenaPalette = paletteActions.length > 0 && (
+    <ArenaPalette
+      actions={paletteActions}
+      palette={palette}
+      values={liveValues}
+      disabled={readOnly}
+      side={arenaLandscape}
+      countAndPlacement={
+        arenaChoices.length > 0 && (
+          <div className="dev-arena-choice-row">
+            {arenaChoices.map((context) => (
+              <DevPanelControl key={context.control.id} context={context} compact="choice" {...controlActions} />
+            ))}
+          </div>
+        )
+      }
+      enemyAi={enemyAi && <DevPanelControl context={enemyAi} {...controlActions} />}
+      onAction={onAction}
+    />
+  );
   return (
     <div className="dev-panel-host">
-      <GlassPane strong role="navigation" className="dev-panel-picks" aria-label="Editor panels">
-        <GlassOrb
-          aria-label={railOpen ? 'Minimize editor panels' : 'Show editor panels'}
-          aria-expanded={railOpen}
-          onClick={() => {
-            setRailOpen(!railOpen);
-            if (railOpen) {
-              setSelected(undefined);
-              navigation.closeMap();
+      <GlassEditorRail
+        className="dev-panel-picks"
+        picks={[
+          ...available.map(({ id }) => ({
+            id,
+            label: labels[id],
+            icon: <DevPanelIcon id={id} />,
+            active: id === 'map' ? navigation.mapOpen : id === panel?.id,
+            onPick: () => {
               navigation.closeChat();
-            }
-          }}
-        >
-          <Icon name={railOpen ? 'caretLeft' : 'caretRight'} />
-        </GlassOrb>
-        {railOpen &&
-          available.map((item) => (
-            <GlassOrb
-              key={item.id}
-              aria-label={labels[item.id]}
-              pressed={item.id === panel?.id}
-              onClick={() => {
-                navigation.closeChat();
-                if (item.id === 'map') {
-                  setSelected(undefined);
-                  navigation.map();
-                } else {
-                  navigation.closeMap();
-                  setSelected(item.id === selected ? undefined : item.id);
-                }
-              }}
-            >
-              <DevPanelIcon id={item.id} />
-            </GlassOrb>
-          ))}
-        {railOpen && (
-          <GlassOrb
-            aria-label="Chat"
-            onClick={() => {
+              if (id === 'map') {
+                setSelected(undefined);
+                navigation.map();
+              } else {
+                navigation.closeMap();
+                setSelected(id === panel?.id ? undefined : id);
+              }
+            },
+          })),
+          {
+            id: 'chat',
+            label: 'Chat',
+            icon: <DevPanelIcon id="chat" />,
+            active: navigation.chatOpen,
+            onPick: () => {
               setSelected(undefined);
               navigation.closeMap();
               navigation.chat();
-            }}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="22"
-              height="22"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              aria-hidden="true"
-            >
-              <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-5 4v-4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
-            </svg>
-          </GlassOrb>
-        )}
-      </GlassPane>
-      {panel ? (
+            },
+          },
+        ]}
+      />
+      {panel && (
         <DevPanel
           key={panel.id}
+          panelRef={panelRef}
           title={labels[panel.id]}
-          changed={changed.length}
-          saving={readOnly || saving}
-          saveDisabled={saveDisabled}
-          error={error}
-          onRevert={() => onRevert(changed)}
-          onSave={() => onSave(changed)}
-          compare={savedLook && compareRoot ? { on: split, onChange: setSplit } : undefined}
+          layout={panel.id === 'arena' || panel.id === 'visuals' ? panel.id : undefined}
+          changed={changed.length + visualChanges}
+          saving={busy}
+          saveDisabled={saveDisabled || (!!visualChanges && !lighting?.onSave)}
+          error={visuals?.error ?? error}
+          onRevert={() => {
+            if (visuals?.changed) visuals.revert();
+            if (changed.length > 0) onRevert(changed);
+          }}
+          onSave={() => {
+            if (visuals?.changed) void visuals.save(changed);
+            else if (changed.length > 0) onSave(changed);
+          }}
+          compare={panel.id === 'visuals' && savedLook && compareRoot ? { on: split, onChange: setSplit } : undefined}
+          sideControls={arenaLandscape ? arenaPalette : undefined}
         >
-          <fieldset className="dev-panel-fields" disabled={readOnly || saving}>
+          <fieldset className="dev-panel-fields" disabled={busy}>
+            {!arenaLandscape && arenaPalette}
+            {visuals && <VisualsControls lighting={visuals} />}
             <DevPanelControls
-              contexts={active.map(({ context }) => context)}
-              changedIds={new Set(selectedChanged.map(({ context }) => context.control.id))}
-              onReset={(id) => onRevert(selectedChanged.filter(({ context }) => context.control.id === id))}
-              onCommand={onCommand}
-              onInstanceCount={onInstanceCount}
+              contexts={
+                arenaPalette
+                  ? contexts.filter((context) => context !== enemyAi && !arenaChoices.includes(context))
+                  : contexts
+              }
+              {...controlActions}
+              layout={panel.id === 'arena' ? 'arena' : undefined}
             />
           </fieldset>
           {[...actionGroups].map(([group, actions]) => (
-            <section className="dev-control-group" aria-label={group} key={group}>
-              <h3>{group}</h3>
+            <GlassEditorControlGroup label={group} key={group}>
               {actions.map((action) => (
-                <GlassButton
-                  size="sm"
-                  className="dev-panel-action"
-                  key={action.id}
-                  disabled={readOnly}
-                  onClick={() => onAction(action.id)}
-                >
+                <GlassButton size="sm" key={action.id} disabled={readOnly} onClick={() => onAction(action.id)}>
                   {action.label}
                 </GlassButton>
               ))}
-            </section>
+            </GlassEditorControlGroup>
           ))}
         </DevPanel>
-      ) : null}
-      {panel && split && unsaved && savedLook && compareRoot ? (
-        <SplitCompare before={savedLook} root={compareRoot} />
+      )}
+      {panel?.id === 'visuals' && split && unsaved && savedLook && compareRoot ? (
+        <SplitCompare before={savedLook} root={compareRoot} panelRef={panelRef} />
       ) : null}
     </div>
   );

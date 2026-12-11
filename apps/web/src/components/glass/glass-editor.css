@@ -1,0 +1,206 @@
+/* EditorPicks, Visuals and Arena share the canvas .picks and .dp geometry. */
+.ogm-glass-pane.ogm-editor-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 24px;
+}
+
+.ogm-editor-picks .ogm-editor-pick {
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 16px;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: var(--ink-2);
+}
+
+.ogm-editor-picks .ogm-editor-pick::after {
+  display: none;
+}
+
+.ogm-editor-picks .ogm-editor-pick[aria-pressed='true'] {
+  background: var(--ogm-gloss), var(--ink);
+  color: var(--dark);
+  box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--ink) 60%, transparent);
+}
+
+.ogm-editor-pick svg {
+  width: 20px;
+  height: 20px;
+}
+
+.ogm-glass-pane.ogm-editor-panel {
+  position: absolute;
+  right: max(0px, var(--safe-r, 0px));
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  border-radius: 26px 26px 0 0;
+  pointer-events: auto;
+  color: var(--ink);
+}
+
+.ogm-editor-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 8px 16px;
+}
+
+.ogm-editor-panel-header h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: 600 18px/1.2 var(--display);
+}
+
+.ogm-editor-panel-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ogm-editor-panel-content[hidden] {
+  display: none;
+}
+
+.ogm-editor-panel-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 12px 10px;
+  touch-action: pan-y;
+}
+
+.ogm-editor-panel-footer {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px max(12px, var(--safe-b, 0px));
+  border-top: 1px solid var(--rule);
+}
+
+.ogm-editor-panel-footer > :first-child {
+  flex: 1;
+}
+.ogm-editor-panel-footer > :last-child {
+  flex: 2;
+}
+
+.ogm-editor-panel-map .ogm-editor-panel-body {
+  gap: 10px;
+}
+
+.ogm-editor-search {
+  position: relative;
+}
+.ogm-editor-search .ogm-glass-input {
+  height: 44px;
+  padding-inline-start: 44px;
+}
+.ogm-editor-search .icon {
+  position: absolute;
+  inset: 12px auto auto 14px;
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.ogm-glass-button.ogm-editor-chip {
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--rule);
+  background: var(--ogm-component-tag-fill);
+  box-shadow: none;
+  color: var(--ink-2);
+  font: 700 13px/1 var(--body);
+}
+
+.ogm-glass-button.ogm-editor-chip[aria-pressed='true'] {
+  border-color: var(--green);
+  color: var(--ink);
+  background: var(--ogm-component-tag-fill);
+}
+
+.ogm-glass-button.ogm-editor-thumbnail,
+.ogm-glass-button.ogm-editor-thumbnail[aria-pressed='true'] {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  overflow: hidden;
+  aspect-ratio: 1;
+  background: var(--ogm-component-tag-fill);
+  box-shadow: none;
+  color: var(--ink);
+  font: 700 13px/1.2 var(--body);
+}
+
+.ogm-glass-button.ogm-editor-thumbnail[aria-pressed='true'] {
+  border: 2px solid var(--yellow-b);
+}
+.ogm-editor-chip::after,
+.ogm-editor-thumbnail::after {
+  display: none;
+}
+.ogm-editor-thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .ogm-glass-pane.ogm-editor-panel {
+    inset-inline: 0;
+    width: auto;
+    max-height: 51.42%;
+  }
+  .ogm-glass-pane.ogm-editor-panel[data-expanded='true']:is(
+      .ogm-editor-panel-map,
+      .ogm-editor-panel-arena,
+      .ogm-editor-panel-visuals
+    ) {
+    height: 51.42%;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .ogm-glass-pane.ogm-editor-panel {
+    width: min(340px, 100%);
+    border-radius: 26px 0 0 26px;
+  }
+  .ogm-glass-pane.ogm-editor-panel[data-expanded='true']:is(
+      .ogm-editor-panel-map,
+      .ogm-editor-panel-arena,
+      .ogm-editor-panel-visuals
+    ) {
+    height: 100%;
+    border-radius: 0;
+  }
+  .ogm-editor-panel-header {
+    padding-block: 8px 4px;
+  }
+  .ogm-editor-panel-footer {
+    padding: 6px 10px max(8px, var(--safe-b, 0px));
+  }
+}
+
+.ogm-editor-panel-visuals .ogm-editor-panel-body {
+  gap: 8px;
+}

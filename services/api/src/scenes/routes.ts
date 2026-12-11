@@ -12,7 +12,15 @@ import type { ApiBindings } from '../app/types.js';
 import { authorizedGame } from '../games/authorize.js';
 import type { GameRow } from '../games/games.js';
 import { readGameLock, readSceneFiles } from '../scenery/source.js';
-import { creatorAuthor, readScene, seedRefusal, seedScene, writeScene, type SceneStore } from './store.js';
+import {
+  creatorAuthor,
+  readScene,
+  SceneAlreadyExistsError,
+  seedRefusal,
+  seedScene,
+  writeScene,
+  type SceneStore,
+} from './store.js';
 
 export const prefix = '/api/v1';
 
@@ -78,6 +86,7 @@ const SaveSchema = z.strictObject({
   baseRev: z.number().int().nonnegative(),
   doc: SceneDocSchema,
   label: z.string().max(200).optional(),
+  createOnly: z.literal(true).optional(),
 });
 
 export default new Hono<ApiBindings>()
@@ -110,10 +119,16 @@ export default new Hono<ApiBindings>()
     const scene = SceneIdSchema.safeParse(c.req.param('scene'));
     const body = SaveSchema.safeParse(await c.req.json().catch(() => undefined));
     if (!scene.success || !body.success) throw new HttpError(400, 'invalid_request');
-    const { doc, baseRev, label } = body.data;
+    const { doc, baseRev, label, createOnly } = body.data;
     const existing = await sharedScene(c, game, scene.data);
-    if (!existing) throw new HttpError(404, 'scene_not_found');
-    if (doc.scene !== scene.data || doc.game !== existing.head.doc.game) throw new HttpError(400, 'invalid_request');
+    if (!existing && !createOnly) throw new HttpError(404, 'scene_not_found');
+    if (
+      doc.scene !== scene.data ||
+      doc.game !== (existing?.head.doc.game ?? game.slug) ||
+      (createOnly && baseRev !== 0)
+    ) {
+      throw new HttpError(400, 'invalid_request');
+    }
     let result;
     try {
       result = writeScene(c.get('deps').db, game.id, {
@@ -123,15 +138,21 @@ export default new Hono<ApiBindings>()
         source: 'editor',
         label: label ?? '',
         now: new Date(),
+        createOnly,
       });
     } catch (error) {
-      if (error instanceof InvalidSceneError || error instanceof SceneBaseUnavailableError) {
+      if (
+        error instanceof InvalidSceneError ||
+        error instanceof SceneBaseUnavailableError ||
+        error instanceof SceneAlreadyExistsError
+      ) {
         throw new HttpError(409, 'scene_conflict');
       }
       throw error;
     }
     /* A creator's write is never refused (#1207: Kevin's edit wins); a failed result here is a store bug. */
     if (!result.ok) throw new HttpError(409, 'scene_conflict');
+    if (createOnly && !result.revision) throw new HttpError(400, 'invalid_request');
     c.header('Cache-Control', 'private, no-store');
     return c.json({ rev: result.head.rev, doc: result.head.doc, saved: result.revision !== null });
   });

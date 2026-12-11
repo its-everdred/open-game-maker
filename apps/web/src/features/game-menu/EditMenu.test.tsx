@@ -47,6 +47,15 @@ vi.mock('../worker-builds/ReviewInbox', () => ({
     </div>
   ),
 }));
+vi.mock('../worker-builds/TicketConversation', () => ({
+  TicketConversation: ({ ticket, onClose }: { ticket: { title: string }; onClose(): void }) => (
+    <div role="dialog" aria-label={ticket.title}>
+      <button type="button" onClick={onClose}>
+        Close conversation
+      </button>
+    </div>
+  ),
+}));
 afterEach(() => {
   cleanup();
 });
@@ -89,6 +98,83 @@ function renderMenu(props: Partial<Parameters<typeof EditMenu>[0]> = {}) {
 }
 
 describe('edit menu (#1326)', () => {
+  it('shows navigation in the editor grid and preserves the game actions', () => {
+    const onLeave = vi.fn();
+    const onPlay = vi.fn();
+    const { onClose } = renderMenu({
+      editorLayout: true,
+      admin: true,
+      actions: [
+        { id: 'play', label: 'Play', icon: 'play', onSelect: onPlay },
+        { id: 'games', label: 'Games', icon: 'games', onSelect: onLeave },
+      ],
+    });
+    const panel = screen.getByRole('dialog', { name: 'Menu' });
+    expect(panel).toHaveClass('ogm-edit-menu-sheet');
+    expect(screen.getByRole('button', { name: 'Close menu' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Play' })).toHaveClass('ogm-glass-orb', 'ogm-tone-go');
+    expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin');
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+    expect(screen.getByRole('link', { name: 'Minerals 38%, Gas –' })).toHaveAttribute('href', '/settings/energy');
+    fireEvent.click(screen.getByRole('button', { name: 'Publish and access' }));
+    expect(screen.getByRole('heading', { name: 'Versions' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave game' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    expect(onLeave).toHaveBeenCalledOnce();
+    expect(onPlay).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(rawControls(panel)).toEqual([]);
+  });
+
+  it('shows real work progress and opens the worker conversation or all activity', () => {
+    const decision = {
+      game_id: 'g1',
+      decision_id: 'lighting',
+      title: 'Torch tone',
+      question: 'Warmer torch or cooler dusk?',
+      ticket: '42',
+      options: [{}],
+    } as unknown as CreatorCommand;
+    renderMenu({
+      editorLayout: true,
+      decisions: [decision],
+      inbox: {
+        workers: [
+          { ticket: 'g1:42', title: 'Dusk and torch', state: 'in-progress', percent: 80, etaSeconds: null },
+          {
+            ticket: 'g1:43',
+            title: 'Forest road',
+            state: 'in-progress',
+            percent: 55,
+            etaSeconds: null,
+            last: 'Placing trees',
+          },
+          { ticket: 'g1:44', title: 'Queued branch', state: 'todo', percent: null, etaSeconds: null },
+          { ticket: 'g2:55', title: 'Another game', state: 'in-progress', percent: null, etaSeconds: null },
+        ],
+        reviews: [review],
+        commands: [],
+        targets: [],
+        error: false,
+        incomplete: false,
+      },
+    });
+    const work = within(screen.getByRole('region', { name: 'Work' }));
+    expect(work.getByRole('heading')).toHaveTextContent('Work 2');
+    expect(work.getByText('Warmer torch or cooler dusk?')).toBeVisible();
+    expect(work.getByText('Placing trees')).toBeVisible();
+    expect(work.getByRole('progressbar', { name: 'Dusk and torch progress' })).toHaveAttribute('aria-valuenow', '80');
+    expect(work.queryByText('Queued branch')).not.toBeInTheDocument();
+    expect(work.queryByText('Another game')).not.toBeInTheDocument();
+    fireEvent.click(work.getByRole('button', { name: 'Open Dusk and torch, Waiting on you' }));
+    const conversation = screen.getByRole('dialog', { name: 'Dusk and torch' });
+    expect(conversation).toBeVisible();
+    fireEvent.click(within(conversation).getByRole('button', { name: 'Close conversation' }));
+    fireEvent.click(work.getByRole('button', { name: 'All' }));
+    expect(screen.getByRole('heading', { name: 'Activity' })).toBeVisible();
+  });
+
   // Ticket 2155: reviews waiting on the creator come first, then the game's tools; everything else sits behind More.
   it('lists ready reviews above the game tools, with the rest behind More', () => {
     renderMenu();

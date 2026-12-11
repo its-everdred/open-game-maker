@@ -121,11 +121,13 @@ export function ControlWidget({
   onCommand,
   onInstanceCount,
   onPickAsset,
+  editorStyle,
 }: {
   context: ControlContext;
   onCommand(command: EditorCommand): void;
   onInstanceCount?(change: InstanceCountChange): Promise<PlacementResult>;
   onPickAsset?(context: ControlContext): void;
+  editorStyle?: 'changed' | 'saved';
 }) {
   const { control, targets } = context;
   const [instanceError, setInstanceError] = useState<string>();
@@ -149,6 +151,7 @@ export function ControlWidget({
       return (
         <GlassSlider
           aria-label={control.label}
+          fillTone={editorStyle && (editorStyle === 'changed' ? 'create' : 'go')}
           min={control.widget.min}
           max={control.widget.max}
           step={control.widget.step}
@@ -205,6 +208,7 @@ export function ControlWidget({
         return (
           <GlassSegmented
             label={control.label}
+            density={editorStyle ? 'compact' : undefined}
             value={typeof context.value === 'string' ? context.value : ''}
             options={control.widget.options}
             onValueChange={set}

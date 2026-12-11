@@ -39,6 +39,7 @@ import {
   LicenceBadge,
   UsedInBadge,
 } from '../../../components/glass';
+import { EDITOR_COLLECTION } from './editor-catalogue';
 
 /*
  * The UI library catalogue (core #2422): every shared component, grouped into collections Kevin and agents can link
@@ -722,6 +723,7 @@ export const COLLECTIONS: Collection[] = [
       },
     ],
   },
+  EDITOR_COLLECTION,
   {
     id: 'assets',
     title: 'Asset catalogue',

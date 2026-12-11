@@ -1,100 +1,30 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { Icon } from '../../../components/Icon';
 import { GlassButton, GlassOrb, GlassPane, GlassSegmented, GlassSlider, GlassSwitch } from '../../../components/glass';
-import type { Hd2dReport } from '../frame';
 import {
   anyWeather,
   FOCUS_MODES,
   readable,
-  sameDoc,
-  setClouds,
   setFocusMode,
-  setShafts,
   shaftWeathers,
   slidersFor,
   TABS,
   toggleShaftWeather,
   weathers,
-  type Hd2dDoc,
   type Slider,
   type TabId,
 } from './controls';
+import { useHd2dDraft, type Hd2dPanelProps } from './useHd2dDraft';
 import './hd2d-panel.css';
 
-/** Echoes of a drag arrive a frame or two late; this many recent sends are recognised as Kevin's own. */
-const ECHOES = 24;
-
-/**
- * Kevin's lighting tool (#1211): sun shafts, clouds, weather, light, focus and particles for the running scene. Each
- * change goes straight to the game, which re-renders through its own HD-2D, so what he sees is what plays.
- */
-export function Hd2dPanel({
-  report,
-  apply,
-  onSave,
-}: {
-  /** What the running scene renders, as the game last reported it. */
-  report?: Hd2dReport;
-  apply?: (doc: Hd2dDoc, weather?: string) => void;
-  /** Keeps the tuned document; `false` when it could not be sent, so Reset still returns to the last kept look. */
-  onSave?: (doc: Hd2dDoc) => Promise<boolean>;
-}) {
+/** Detailed lighting tool retained for edit sessions that cannot mount the panel rail. */
+export function Hd2dPanel(props: Hd2dPanelProps) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<TabId>('shafts');
-  const [draft, setDraft] = useState<Hd2dDoc>();
-  const [weather, setWeather] = useState<string>();
-  /** The document the scene started with or Kevin last saved: Reset returns to it, Save waits for a change from it. */
-  const [kept, setKept] = useState<Hd2dDoc>();
-  const recent = useRef<unknown[]>([]);
-  /** Shafts and clouds Kevin switched off, so switching them back on restores his settings. */
-  const parked = useRef<{ shafts?: Hd2dDoc['lighting']['shafts']; clouds?: Hd2dDoc['lighting']['clouds'] }>({});
-  const queued = useRef<{ doc: Hd2dDoc; weather?: string } | undefined>(undefined);
-  const frame = useRef<number | undefined>(undefined);
-
-  useEffect(() => {
-    const doc = report?.doc as Hd2dDoc | null | undefined;
-    setWeather(report?.weather);
-    if (!doc) {
-      /* The game went away (a rebuild, another scenario): whatever it reports next is a fresh scene. */
-      recent.current = [];
-      setDraft(undefined);
-      setKept(undefined);
-      return;
-    }
-    if (recent.current.some((sent) => sameDoc(sent, doc))) return;
-    /* A new scene, or the game changed its own document: start over from what it renders. */
-    recent.current = [];
-    parked.current = {};
-    setKept(doc);
-    setDraft(doc);
-  }, [report]);
-
-  useEffect(
-    () => () => {
-      if (frame.current !== undefined) cancelAnimationFrame(frame.current);
-    },
-    [],
-  );
-
-  if (!draft || !apply) return null;
-
-  /* One send per frame however fast a slider moves; the last value always goes. */
-  const push = (doc: Hd2dDoc, preview = weather) => {
-    setDraft(doc);
-    /* A previewed weather holds for the next edits, before the game's report confirms it. */
-    setWeather(preview);
-    queued.current = { doc, weather: preview };
-    if (frame.current !== undefined) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = undefined;
-      const next = queued.current;
-      if (!next) return;
-      queued.current = undefined;
-      recent.current = [...recent.current.slice(1 - ECHOES), next.doc];
-      apply(next.doc, next.weather);
-    });
-  };
+  const lighting = useHd2dDraft(props);
+  if (!lighting) return null;
+  const { draft, weather, push, toggleClouds, toggleShafts, revert, save, changed, saving } = lighting;
 
   const shafts = draft.lighting.shafts;
   const clouds = draft.lighting.clouds;
@@ -130,47 +60,26 @@ export function Hd2dPanel({
             size="sm"
             className="hd2d-reset"
             aria-label="Reset lighting"
-            disabled={kept === undefined || sameDoc(kept, draft)}
-            onClick={() => kept && push(kept)}
+            disabled={!changed || saving}
+            onClick={revert}
           >
             <Icon name="replay" />
           </GlassOrb>
-          {onSave && (
+          {props.onSave && (
             <GlassOrb
               size="sm"
               className="hd2d-save"
               aria-label="Save lighting"
-              disabled={kept !== undefined && sameDoc(kept, draft)}
-              onClick={() => {
-                const saved = draft;
-                void onSave(saved).then((sent) => sent && setKept(saved));
-              }}
+              disabled={!changed || saving}
+              onClick={() => void save()}
             >
               <Icon name="check" />
             </GlassOrb>
           )}
         </div>
         <div className="hd2d-body" role="group" aria-label={TABS.find((entry) => entry.id === tab)!.label}>
-          {tab === 'shafts' && (
-            <Switch
-              label="Sun shafts"
-              on={shafts !== undefined}
-              onChange={(on) => {
-                if (!on) parked.current.shafts = shafts;
-                push(setShafts(draft, on, parked.current.shafts));
-              }}
-            />
-          )}
-          {tab === 'clouds' && (
-            <Switch
-              label="Cloud shadows"
-              on={clouds !== undefined}
-              onChange={(on) => {
-                if (!on) parked.current.clouds = clouds;
-                push(setClouds(draft, on, parked.current.clouds));
-              }}
-            />
-          )}
+          {tab === 'shafts' && <Switch label="Sun shafts" on={shafts !== undefined} onChange={toggleShafts} />}
+          {tab === 'clouds' && <Switch label="Cloud shadows" on={clouds !== undefined} onChange={toggleClouds} />}
           {tab === 'focus' && (
             <Chips label="Focus">
               {FOCUS_MODES.map((mode) => (

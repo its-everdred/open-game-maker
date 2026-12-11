@@ -1,6 +1,6 @@
 import type { GameManifest } from '@ogm/contracts/browser';
 
-type PanelId = NonNullable<GameManifest['editorPanels']>[number]['id'];
+type PanelId = NonNullable<GameManifest['editorPanels']>[number]['id'] | 'chat';
 
 /** The editor pick icons from the approved OGM Glass artboard. */
 export function DevPanelIcon({ id }: { id: PanelId }) {
@@ -45,6 +45,7 @@ export function DevPanelIcon({ id }: { id: PanelId }) {
           <circle cx="18" cy="18" r="2" />
         </>
       )}
+      {id === 'chat' && <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-5 4v-4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />}
       {id === 'audio' && (
         <>
           <path d="M9 18V5l11-2v13" />

@@ -129,6 +129,23 @@
 .ui-specimen.is-light {
   background: var(--ui-specimen-light);
 }
+
+.ui-editor-panel-demo {
+  position: relative;
+  inline-size: 100%;
+  min-block-size: 220px;
+}
+
+.ui-editor-picks-demo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.ui-editor-picks-demo .ogm-editor-thumbnail {
+  inline-size: 64px;
+}
 .ui-demo-row {
   display: flex;
   flex-wrap: wrap;

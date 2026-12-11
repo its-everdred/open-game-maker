@@ -1,6 +1,7 @@
-import type { ButtonHTMLAttributes, ComponentPropsWithRef, HTMLAttributes, ReactNode } from 'react';
-import { GlassPane, GlassProgress, GlassRow, GlassStatus } from './Glass';
+import type { ButtonHTMLAttributes, ComponentPropsWithRef, HTMLAttributes, MouseEventHandler, ReactNode } from 'react';
+import { GlassButton, GlassPane, GlassProgress, GlassRow, GlassStatus } from './Glass';
 import { glassActivation } from './activation';
+import './editor-menu.css';
 
 const classes = (...items: (string | undefined)[]) => items.filter(Boolean).join(' ');
 
@@ -16,6 +17,31 @@ export function GlassMenuItem({ className, type = 'button', onClick, ...props }:
       onClick={glassActivation(props['aria-disabled'], onClick)}
       className={classes('ogm-glass-row', 'ogm-glass-menu-item', className)}
     />
+  );
+}
+
+export function GlassReviewRow({
+  title,
+  subtitle,
+  media,
+  actionLabel = 'Review',
+  className,
+  ...props
+}: Omit<ComponentPropsWithRef<'button'>, 'children' | 'title'> & {
+  title: string;
+  subtitle?: string;
+  media?: ReactNode;
+  actionLabel?: string;
+}) {
+  return (
+    <GlassMenuItem {...props} className={classes('ogm-edit-menu-review', className)}>
+      {media ? <span className="ogm-edit-menu-review-media">{media}</span> : null}
+      <span className="ogm-edit-menu-review-copy">
+        <span>{title}</span>
+        {subtitle ? <span>{subtitle}</span> : null}
+      </span>
+      <span className="ogm-glass-button ogm-tone-warn ogm-size-sm">{actionLabel}</span>
+    </GlassMenuItem>
   );
 }
 
@@ -86,32 +112,57 @@ export function GlassActivityBanner({
   );
 }
 
-type ActivityRowProps = HTMLAttributes<HTMLDivElement> & {
+type ActivityRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'> & {
   title: string;
-  detail: string;
-  progress: number;
+  detail?: string;
+  progress: number | null;
   state: 'work' | 'you' | 'done' | 'fail' | 'wait' | 'soon';
   status: string;
+  onSelect?: MouseEventHandler<HTMLButtonElement>;
 };
-export function GlassActivityRow({ title, detail, progress, state, status, children, ...props }: ActivityRowProps) {
+export function GlassActivityRow({
+  title,
+  detail,
+  progress,
+  state,
+  status,
+  children,
+  onSelect,
+  className,
+  ...props
+}: ActivityRowProps) {
   return (
-    <GlassRow {...props}>
+    <GlassRow {...props} className={classes(onSelect ? 'ogm-activity-actionable' : undefined, className)}>
       <div className="ogm-activity-content" data-state={state}>
         <div className="ogm-activity-heading">
           <span>{title}</span>
-          <span>{Math.max(0, Math.min(100, Number.isFinite(progress) ? progress : 0))}%</span>
+          {progress !== null ? (
+            <span className="ogm-activity-percent">
+              {Math.max(0, Math.min(100, Number.isFinite(progress) ? progress : 0))}%
+            </span>
+          ) : null}
         </div>
-        <GlassProgress
-          label={`${title} progress`}
-          value={progress}
-          tone={state === 'you' ? 'you' : state === 'done' ? 'done' : 'work'}
-        />
+        {progress !== null ? (
+          <GlassProgress
+            label={`${title} progress`}
+            value={progress}
+            tone={state === 'you' ? 'you' : state === 'done' ? 'done' : 'work'}
+          />
+        ) : null}
         <div className="ogm-activity-detail">
           <GlassStatus tone={state}>{status}</GlassStatus>
-          <span>{detail}</span>
+          {detail ? <span>{detail}</span> : null}
         </div>
       </div>
       {children}
+      {onSelect ? (
+        <GlassButton
+          tone="ghost"
+          className="ogm-activity-action"
+          aria-label={`Open ${title}, ${status}`}
+          onClick={onSelect}
+        />
+      ) : null}
     </GlassRow>
   );
 }

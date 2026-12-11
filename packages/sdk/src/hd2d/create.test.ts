@@ -35,7 +35,8 @@ function threeTarget() {
   const hero = new Object3D();
   hero.name = 'hero';
   scene.add(hero);
-  const renderer = {} as WebGLRenderer;
+  const style = { imageRendering: 'crisp-edges' };
+  const renderer = { domElement: { style } } as unknown as WebGLRenderer;
   return { target: { three: { renderer, scene, camera: new OrthographicCamera() } }, hero };
 }
 
@@ -93,6 +94,22 @@ describe('createHd2d', () => {
     const hd2d = createHd2d(threeTarget().target, HD2D_FOREST_DEFAULTS, { quality: 'high', budget: false });
     for (let time = 0; time < 5000; time += 100) hd2d.update(time);
     expect(hd2d.quality).toBe('high');
+  });
+
+  it('previews pixel finish and restores the game’s own canvas sampling on Off and disposal', () => {
+    const { target } = threeTarget();
+    const { style } = target.three.renderer.domElement;
+    const crisp = { ...HD2D_FOREST_DEFAULTS, atmosphere: { pixelArt: { filter: 'nearest' as const, sharp: true } } };
+    const soft = { ...crisp, atmosphere: { pixelArt: { ...crisp.atmosphere.pixelArt, sharp: false } } };
+    const hd2d = createHd2d(target, crisp);
+    expect(style.imageRendering).toBe('pixelated');
+    hd2d.applyScene(soft);
+    expect(style.imageRendering).toBe('auto');
+    hd2d.applyScene(HD2D_FOREST_DEFAULTS);
+    expect(style.imageRendering).toBe('crisp-edges');
+    hd2d.applyScene(crisp);
+    hd2d.dispose();
+    expect(style.imageRendering).toBe('crisp-edges');
   });
 
   it('applies a running scene in place and restarts only what changed', () => {

@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { SceneDoc } from '@ogm/contracts/browser';
+import type { EditorLibrary, SceneDoc } from '@ogm/contracts/browser';
 
 import { Icon } from '../../../components/Icon';
-import { GlassMenuItem, GlassOrb, GlassPane } from '../../../components/glass';
-import { pushToast } from '../../../lib/notify/slice';
+import { GlassButton, GlassEditorPanel, GlassMenuItem, GlassOrb, GlassPane } from '../../../components/glass';
 import { getEditorScene, saveEditorScene, type EditorScene } from '../api';
 import { editorSfx } from '../sfx';
 import {
@@ -23,7 +22,10 @@ import {
   type TileRef,
 } from './edit';
 import { MapCanvas, type MapPointer, type PressResult } from './MapCanvas';
-import { assetLabels, packFor, type Sprites } from './pack';
+import { MapPicks } from './MapPicks';
+import { MapSaveDialog } from './MapSaveDialog';
+import { layerName, mapAssetLibrary, spriteThumbnail } from './map-palette';
+import { packFor, type Sprites } from './pack';
 import './map-editor.css';
 
 type Tool = 'select' | 'paint' | 'erase';
@@ -35,25 +37,22 @@ type Draft = { rev: number; saved: SceneDoc; history: History; sprites: Sprites 
  */
 const drafts = new Map<string, Draft>();
 
-const layerName = (id: string) => {
-  const words = id.replace(/-(\d+)$/, ' $1');
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
-
-/**
- * The map maker (#1209, Kevin's direction A): the scene drawn as the game draws it, undo/redo and save on top, the
- * selected piece's actions above it, and a bottom tray with the tools over the pieces to paint.
- */
-export function MapEditor({
-  gameId,
-  scene,
-  onOpen,
-}: {
+type MapEditorProps = {
   gameId: string;
   scene: string;
+  catalogue?: EditorLibrary;
   /** Whether a scene document opened, so the page can keep the game's own overlays out of the way. */
   onOpen?(open: boolean): void;
-}) {
+  onSaved?(scene: string): void;
+  onScenes?(): void;
+};
+
+/** The map maker (#1209): the editable scene and its placement tools, with the EditorPicks sheet. */
+export function MapEditor(props: MapEditorProps) {
+  return <MapEditorScene key={`${props.gameId}/${props.scene}`} {...props} />;
+}
+
+function MapEditorScene({ gameId, scene, catalogue, onOpen, onSaved, onScenes }: MapEditorProps) {
   const key = `${gameId}/${scene}`;
   const [draft, setDraftState] = useState<Draft | undefined>(() => drafts.get(key));
   const [failed, setFailed] = useState(false);
@@ -65,8 +64,6 @@ export function MapEditor({
   useEffect(() => {
     let current = true;
     const kept = drafts.get(key);
-    setDraftState(kept);
-    setFailed(false);
     void getEditorScene(gameId, scene)
       .then((opened: EditorScene) => {
         if (!current) return;
@@ -85,63 +82,78 @@ export function MapEditor({
     /* reopen only when the scene changes */
   }, [key]);
 
-  const open = draft !== undefined && !failed;
+  const pack = useMemo(() => (draft ? packFor(draft.saved, draft.sprites) : undefined), [draft?.saved, draft?.sprites]);
+  const open = pack !== undefined && !failed;
   useEffect(() => {
     onOpen?.(open);
     return () => onOpen?.(false);
   }, [open, onOpen]);
 
   /* A scenario chip names no scene document: nothing opens, and the game stays in view. */
-  if (!draft || failed) return null;
-  return <MapEditorReady key={key} gameId={gameId} scene={scene} draft={draft} setDraft={setDraft} />;
+  if (!draft || !pack || failed) return null;
+  return <MapEditorReady {...{ gameId, scene, draft, pack, setDraft, catalogue, onSaved, onScenes }} />;
 }
 
 function MapEditorReady({
   gameId,
   scene,
   draft,
+  pack,
   setDraft,
+  catalogue,
+  onSaved,
+  onScenes,
 }: {
   gameId: string;
   scene: string;
   draft: Draft;
+  pack: NonNullable<ReturnType<typeof packFor>>;
   setDraft(next: Draft): void;
+  catalogue?: EditorLibrary;
+  onSaved?(scene: string): void;
+  onScenes?(): void;
 }) {
   const doc = draft.history.present;
-  const pack = useMemo(() => packFor(doc, draft.sprites), [doc.packAdapter, draft.sprites]);
   const [tool, setTool] = useState<Tool>('select');
-  const [group, setGroup] = useState<string>(pack?.groups[0] ?? '');
   const [armed, setArmed] = useState<string>();
   const [selected, setSelected] = useState<TileRef>();
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [layersOpen, setLayersOpen] = useState(false);
   const [hover, setHover] = useState<Cell>();
+  const [saveOpen, setSaveOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   /** A stroke or drag in progress: the document it started from, and where a dragged piece would land. */
   const stroke = useRef<{ start: SceneDoc; doc: SceneDoc; last?: string; dragging?: TileRef; to?: Cell }>(undefined);
   const [dragTo, setDragTo] = useState<Cell>();
   const [strokeDoc, setStrokeDoc] = useState<SceneDoc>();
   const tray = useRef<HTMLDivElement>(null);
-  const [trayHeight, setTrayHeight] = useState(0);
+  const [trayInset, setTrayInset] = useState({ bottom: 0, right: 0 });
 
   useEffect(() => {
     const element = tray.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => setTrayHeight(element.offsetHeight));
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      const surface = element.parentElement;
+      if (!surface) return;
+      const beside = element.offsetWidth <= surface.offsetWidth / 2 && element.offsetHeight > 50;
+      const bottom = beside ? 0 : element.offsetHeight;
+      const right = beside ? element.offsetWidth : 0;
+      setTrayInset((current) => (current.bottom === bottom && current.right === right ? current : { bottom, right }));
+    });
     observer.observe(element);
+    if (element.parentElement) observer.observe(element.parentElement);
     return () => observer.disconnect();
   }, []);
 
-  const items = useMemo(() => {
-    if (!pack) return {};
-    const byGroup: Record<string, string[]> = {};
-    for (const asset of Object.keys(draft.sprites).sort()) (byGroup[pack.layerFor(asset)] ??= []).push(asset);
-    return byGroup;
-  }, [pack, draft.sprites]);
-
-  const labels = useMemo(() => assetLabels(Object.keys(draft.sprites)), [draft.sprites]);
-
-  if (!pack) return null;
+  const library = useMemo(() => mapAssetLibrary(draft.sprites, pack, catalogue), [draft.sprites, pack, catalogue]);
   const adapter = pack.adapter;
   const shown = strokeDoc ?? doc;
   const view: SceneDoc = {
@@ -218,30 +230,29 @@ function MapEditorReady({
     }
   }
 
-  async function save() {
-    if (!dirty || saving) return;
+  async function save(id: string, name: string) {
     editorSfx('confirm');
     setSaving(true);
     try {
-      const result = await saveEditorScene(gameId, scene, { baseRev: draft.rev, doc, label: 'Map maker' });
-      /* Edits made while the save was out are newer than this render's draft: start from the kept one. */
-      const latest = drafts.get(`${gameId}/${scene}`) ?? draft;
-      if (latest.history.present === doc) {
-        /* The head comes back with Kevin's units locked (and any agent work merged around them). */
-        setDraft({
+      if (id !== scene) {
+        await saveEditorScene(gameId, id, { baseRev: 0, doc: { ...doc, scene: id }, label: name, createOnly: true });
+      } else {
+        const result = await saveEditorScene(gameId, scene, { baseRev: draft.rev, doc, label: 'Map maker' });
+        const key = `${gameId}/${scene}`;
+        const latest = drafts.get(key) ?? draft;
+        const next = {
           ...latest,
           rev: result.rev,
           saved: result.doc,
-          history: { ...latest.history, present: result.doc },
-        });
-      } else {
-        /* Keep the newer edits on screen and unsaved; the next save sends them on top of this revision. */
-        setDraft({ ...latest, rev: result.rev, saved: result.doc });
+          /* Keep any edits made while the save was pending. */
+          history: latest.history.present === doc ? { ...latest.history, present: result.doc } : latest.history,
+        };
+        if (mounted.current) setDraft(next);
+        else drafts.set(key, next);
       }
-    } catch {
-      pushToast('Not saved');
+      if (mounted.current) onSaved?.(id);
     } finally {
-      setSaving(false);
+      if (mounted.current) setSaving(false);
     }
   }
 
@@ -259,7 +270,7 @@ function MapEditorReady({
         : undefined;
 
   return (
-    <div className="map-editor" style={{ ['--map-tray' as string]: `${trayHeight}px` }}>
+    <div className="map-editor">
       <MapCanvas
         doc={view}
         pack={pack}
@@ -267,7 +278,7 @@ function MapEditorReady({
         {...(selected && selectedTile ? { selected } : {})}
         {...(ghost ? { ghost } : {})}
         {...(hover && tool !== 'select' ? { hover } : {})}
-        inset={{ top: 72, bottom: trayHeight + 16 }}
+        inset={{ top: 116, bottom: trayInset.bottom + 16, right: trayInset.right }}
         onPress={onPress}
         onDrag={applyStroke}
         onRelease={onRelease}
@@ -318,62 +329,73 @@ function MapEditorReady({
         ) : null}
       </MapCanvas>
 
-      <div className="map-topbar">
-        <GlassPane strong className="map-pill">
+      <GlassPane strong className="map-pill map-tools" role="toolbar" aria-label="Tools">
+        {onScenes && (
+          <GlassOrb size="sm" aria-label="Scenes" onClick={onScenes}>
+            <Icon name="map" />
+          </GlassOrb>
+        )}
+        {tools.map((entry) => (
           <GlassOrb
-            aria-label="Undo"
-            disabled={draft.history.past.length === 0}
+            key={entry.id}
+            size="sm"
+            aria-label={entry.label}
+            pressed={entry.id === 'layers' ? layersOpen : tool === entry.id}
             onClick={() => {
-              editorSfx('undo');
-              setDraft({ ...draft, history: undo(draft.history) });
+              if (entry.id === 'layers') setLayersOpen((open) => !open);
+              else {
+                setTool(entry.id);
+                if (entry.id !== 'select') setSelected(undefined);
+              }
             }}
           >
-            <Icon name="undo" />
+            <Icon name={entry.icon} />
           </GlassOrb>
-          <GlassOrb
-            aria-label="Redo"
-            disabled={draft.history.future.length === 0}
-            onClick={() => {
-              editorSfx('undo');
-              setDraft({ ...draft, history: redo(draft.history) });
-            }}
-          >
-            <Icon name="redo" />
-          </GlassOrb>
-        </GlassPane>
-        <GlassPane strong className="map-pill">
-          <GlassOrb
-            className="map-save"
-            tone={!dirty || saving ? 'glass' : 'go'}
-            aria-label={dirty ? 'Save' : 'Saved'}
-            aria-busy={saving}
-            disabled={!dirty || saving}
-            onClick={() => void save()}
-          >
-            <Icon name="check" />
-          </GlassOrb>
-        </GlassPane>
-      </div>
+        ))}
+        <GlassOrb
+          size="sm"
+          aria-label="Redo"
+          disabled={draft.history.future.length === 0}
+          onClick={() => {
+            editorSfx('undo');
+            setDraft({ ...draft, history: redo(draft.history) });
+          }}
+        >
+          <Icon name="redo" />
+        </GlassOrb>
+      </GlassPane>
 
-      <GlassPane strong className="map-tray" ref={tray}>
-        <GlassPane strong className="map-pill map-tools" role="toolbar" aria-label="Tools">
-          {tools.map((entry) => (
-            <GlassOrb
-              key={entry.id}
-              aria-label={entry.label}
-              pressed={entry.id === 'layers' ? layersOpen : tool === entry.id}
+      <GlassEditorPanel
+        ref={tray}
+        title="Map"
+        layout="map"
+        className="map-tray"
+        footer={
+          <>
+            <GlassButton
+              size="sm"
+              tone="ghost"
+              disabled={draft.history.past.length === 0}
               onClick={() => {
-                if (entry.id === 'layers') setLayersOpen((open) => !open);
-                else {
-                  setTool(entry.id);
-                  if (entry.id !== 'select') setSelected(undefined);
-                }
+                editorSfx('undo');
+                setDraft({ ...draft, history: undo(draft.history) });
               }}
             >
-              <Icon name={entry.icon} />
-            </GlassOrb>
-          ))}
-        </GlassPane>
+              Undo
+            </GlassButton>
+            <GlassButton
+              size="sm"
+              tone="go"
+              aria-busy={saving}
+              data-unchanged={!dirty}
+              disabled={saving}
+              onClick={() => setSaveOpen(true)}
+            >
+              Save map
+            </GlassButton>
+          </>
+        }
+      >
         {layersOpen ? (
           <ul className="map-layers" aria-label="Layers">
             {Object.entries(doc.layers)
@@ -399,51 +421,19 @@ function MapEditorReady({
               ))}
           </ul>
         ) : (
-          <>
-            <div className="map-groups" role="tablist" aria-label="Kinds">
-              {pack.groups
-                .filter((id) => items[id]?.length)
-                .map((id) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={group === id}
-                    aria-label={layerName(id)}
-                    onClick={() => setGroup(id)}
-                  >
-                    <Thumb sprites={draft.sprites} asset={items[id]![0]!} />
-                  </button>
-                ))}
-            </div>
-            <div className="map-items" role="listbox" aria-label="Pieces">
-              {(items[group] ?? []).map((asset) => (
-                <button
-                  key={asset}
-                  type="button"
-                  role="option"
-                  aria-selected={armed === asset}
-                  aria-label={labels.get(asset)}
-                  title={labels.get(asset)}
-                  onClick={() => {
-                    setArmed(asset);
-                    setTool('paint');
-                    setSelected(undefined);
-                  }}
-                >
-                  <Thumb sprites={draft.sprites} asset={asset} />
-                </button>
-              ))}
-            </div>
-          </>
+          <MapPicks
+            library={library}
+            thumbnail={(id) => spriteThumbnail(draft.sprites, id)}
+            armed={armed}
+            onPick={(asset) => {
+              setArmed(asset);
+              setTool('paint');
+              setSelected(undefined);
+            }}
+          />
         )}
-      </GlassPane>
+      </GlassEditorPanel>
+      {saveOpen && <MapSaveDialog scene={scene} dirty={dirty} onClose={() => setSaveOpen(false)} onSave={save} />}
     </div>
   );
-}
-
-function Thumb({ sprites, asset }: { sprites: Sprites; asset: string }) {
-  const facings = sprites[asset]?.facings;
-  const url = facings?.E ?? (facings ? Object.values(facings)[0] : undefined);
-  return url ? <img src={url} alt="" loading="lazy" draggable={false} /> : null;
 }

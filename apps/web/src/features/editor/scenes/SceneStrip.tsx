@@ -16,6 +16,8 @@ export function SceneStrip({
   scenarios,
   panelOpen,
   hideToggle = false,
+  revision,
+  onSceneOpen,
 }: {
   gameId: string;
   /** The running build; its scenarios are only offered while it runs. */
@@ -23,6 +25,8 @@ export function SceneStrip({
   scenarios?: readonly string[];
   panelOpen?: boolean;
   hideToggle?: boolean;
+  revision?: number;
+  onSceneOpen?(): void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   /** `fixture` shows the sample scenes. */
@@ -33,9 +37,11 @@ export function SceneStrip({
   const onOpen = (card: SceneCard) => {
     const next = new URLSearchParams(searchParams);
     next.set('scene', card.id);
+    next.delete('rev');
     if (card.scenario === undefined) next.delete('scenario');
     else next.set('scenario', card.scenario);
     setSearchParams(next, { replace: true });
+    onSceneOpen?.();
   };
   const [loaded, setScenes] = useState<SceneCard[]>([]);
   /* The list outlives the frame: picking a scenario remounts the game, which reports its scenarios again once ready.
@@ -57,7 +63,7 @@ export function SceneStrip({
     return () => {
       current = false;
     };
-  }, [gameId, source]);
+  }, [gameId, source, revision]);
   const open = scenes.find((card) =>
     scene !== null ? card.id === scene : scenario !== null && card.scenario === scenario,
   );

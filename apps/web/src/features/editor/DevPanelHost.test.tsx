@@ -26,7 +26,7 @@ it('offers only declared panels and sends their declared actions', () => {
   );
   expect(screen.queryByRole('button', { name: 'Visuals' })).not.toBeInTheDocument();
   expect(screen.getByRole('navigation', { name: 'Editor panels' })).toHaveClass('ogm-glass-pane');
-  for (const name of ['Minimize editor panels', 'Arena', 'Chat']) {
+  for (const name of ['Arena', 'Chat']) {
     expect(screen.getByRole('button', { name })).toHaveClass('ogm-glass-orb');
   }
   fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
@@ -36,9 +36,8 @@ it('offers only declared panels and sends their declared actions', () => {
   expect(action).toHaveBeenCalledExactlyOnceWith('enemy.clear');
   fireEvent.click(screen.getByRole('button', { name: 'Collapse panel' }));
   expect(screen.queryByRole('button', { name: 'Clear all' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Minimize editor panels' }));
-  expect(screen.queryByRole('button', { name: 'Arena' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Show editor panels' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
+  expect(screen.queryByRole('region', { name: 'Arena' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Arena' })).toBeVisible();
 });
 
@@ -215,7 +214,9 @@ it('opens the existing map chooser and chat from the rail', () => {
   const map = vi.fn();
   const chat = vi.fn();
   render(
-    <PanelNavigationContext.Provider value={{ map, chat, closeMap: vi.fn(), closeChat: vi.fn() }}>
+    <PanelNavigationContext.Provider
+      value={{ map, chat, closeMap: vi.fn(), closeChat: vi.fn(), mapOpen: false, chatOpen: false }}
+    >
       <DevPanelHost
         panels={[{ id: 'map', controls: [] }]}
         controls={[]}
@@ -536,7 +537,7 @@ describe('before/after split', () => {
     rerender(changed);
     expect(screen.getByLabelText('1 changed')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Split' }));
-    const before = root.querySelector<HTMLImageElement>('.dev-compare-before');
+    const before = root.querySelector<HTMLImageElement>('.ogm-editor-compare-before');
     expect(before?.getAttribute('src')).toBe('data:image/jpeg;base64,saved');
     expect(before?.style.clipPath).toBe('inset(0 calc(100% - 200px) 0 0)');
     const handle = screen.getByRole('slider', { name: 'Drag to compare' });
@@ -545,11 +546,11 @@ describe('before/after split', () => {
     expect(before?.style.clipPath).toBe('inset(0 calc(100% - 240px) 0 0)');
 
     fireEvent.click(screen.getByRole('button', { name: 'Off' }));
-    expect(root.querySelector('.dev-compare')).toBeNull();
+    expect(root.querySelector('.ogm-editor-compare')).toBeNull();
     // Reverting leaves nothing to compare, so the toggle and the split go away.
     fireEvent.click(screen.getByRole('button', { name: 'Split' }));
     rerender(shipped);
-    expect(root.querySelector('.dev-compare')).toBeNull();
+    expect(root.querySelector('.ogm-editor-compare')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Compare' })).not.toBeInTheDocument();
   });
 

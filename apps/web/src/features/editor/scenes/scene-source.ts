@@ -56,8 +56,8 @@ export function scenarioCards(scenarios: readonly string[], scenes: readonly Sce
 }
 
 /**
- * Whether + can make a scene. Not yet: the editor can't write a scene document, and the game can't load one, so a new
- * chip would vanish on reload while the game kept showing the last scenario.
+ * The + action needs a blank-scene adapter for the running game. Save map can already copy an open scene under a
+ * different name using the open scene's adapter and assets.
  */
 export function canCreateScene(): boolean {
   return false;

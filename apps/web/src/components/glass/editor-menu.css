@@ -1,0 +1,198 @@
+/* EditMenu artboard variants of the sheet, row, orb, and activity row. */
+.mf-shade.ogm-edit-menu-shade {
+  background: var(--ogm-component-scrim-fill);
+  backdrop-filter: var(--ogm-component-scrim-blur);
+}
+
+.mf.mf-panel.ogm-edit-menu-sheet {
+  position: absolute;
+  inset: calc(var(--safe-t, 0px) + 10px) max(10px, var(--safe-r, 0px)) calc(var(--safe-b, 0px) + 10px)
+    max(10px, var(--safe-l, 0px));
+  width: auto;
+  max-width: 560px;
+  max-height: 860px;
+  margin: auto;
+}
+
+.ogm-edit-menu-sheet .mf-head.is-editor-root {
+  display: flex;
+  gap: 10px;
+  padding: 16px 14px 10px 20px;
+}
+
+.ogm-edit-menu-sheet .mf-head.is-editor-root h2 {
+  flex: 1;
+  min-width: 0;
+  font: var(--ogm-type-h1);
+  text-align: left;
+}
+
+.ogm-edit-menu-sheet:has(.is-editor-root) > .mf-body {
+  padding: 0 14px 14px;
+}
+
+.mf-root.ogm-edit-menu-root {
+  gap: 18px;
+}
+
+.ogm-edit-menu-orbs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  justify-items: center;
+}
+
+.ogm-edit-menu-orbs .icon {
+  width: 24px;
+  height: 24px;
+}
+
+.ogm-edit-menu-places {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ogm-edit-menu-place {
+  min-width: 0;
+  min-height: 52px;
+  font: 600 calc(16px * var(--ogm-text-scale, 1)) / 1.2 var(--ogm-font-display);
+  text-decoration: none;
+}
+
+.ogm-edit-menu-place .icon,
+.ogm-edit-menu-place img {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.ogm-edit-menu-place[data-place='activity'] .icon {
+  color: var(--ogm-role-agents);
+}
+
+.ogm-edit-menu-place[data-resources] {
+  gap: 8px;
+}
+
+.ogm-edit-menu-place[data-resources] > span:first-of-type {
+  flex: 1;
+}
+
+.ogm-glass-orb.ogm-edit-menu-report {
+  color: var(--ogm-role-danger-ink);
+}
+
+.ogm-edit-menu-review {
+  padding: 8px;
+  border-color: color-mix(in srgb, var(--ogm-role-needs-you) 55%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ogm-role-needs-you) 16%, transparent),
+    color-mix(in srgb, var(--ogm-role-needs-you) 6%, transparent)
+  );
+}
+
+.ogm-edit-menu-review-media {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--ogm-component-row-fill);
+}
+
+.ogm-edit-menu-review-media > :not(.icon),
+.ogm-edit-menu-review-media :is(img, video) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ogm-edit-menu-review-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ogm-edit-menu-review-copy > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ogm-edit-menu-review-copy > :first-child {
+  font: var(--ogm-component-row-title-font);
+}
+
+.ogm-edit-menu-review-copy > :nth-child(2) {
+  color: var(--ogm-ink-muted);
+  font: var(--ogm-component-row-detail-font);
+}
+
+.ogm-glass-button.ogm-edit-menu-section-action {
+  min-height: 24px;
+  padding: 0;
+  border: none;
+  color: var(--ogm-role-working);
+  font: 800 calc(12px * var(--ogm-text-scale, 1)) / 1 var(--ogm-font-body);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ogm-glass-button.ogm-edit-menu-section-action[data-needs-you] {
+  gap: 8px;
+  color: var(--ogm-ink-muted);
+  font: var(--ogm-type-cap);
+  letter-spacing: var(--ogm-type-cap-spacing);
+}
+
+.ogm-edit-menu-section-action[data-all] {
+  margin-inline-start: auto;
+}
+
+.ogm-edit-menu-review > .ogm-glass-button {
+  flex: none;
+  height: var(--ogm-pill-sm);
+}
+
+.ogm-activity-actionable {
+  position: relative;
+}
+
+.ogm-glass-button.ogm-activity-action {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  min-height: 0;
+  border-radius: inherit;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+}
+
+.ogm-activity-actionable .ogm-activity-content {
+  gap: 8px;
+}
+
+.ogm-activity-actionable .ogm-activity-heading {
+  align-items: baseline;
+}
+
+.ogm-activity-actionable .ogm-activity-heading > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ogm-ink-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ogm-activity-actionable .ogm-activity-percent {
+  font: 700 calc(20px * var(--ogm-text-scale, 1)) / 1 var(--ogm-font-display);
+  font-variant-numeric: tabular-nums;
+}

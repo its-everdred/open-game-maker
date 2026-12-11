@@ -16,6 +16,7 @@ import { DevPanelHost, type PanelChange } from './DevPanelHost';
 import { HintStrip } from './HintStrip';
 import { Inspector, type ControlContext } from './Inspector';
 import { EditorAssetPicker } from './EditorAssetPicker';
+import type { Hd2dPanelProps } from './hd2d/useHd2dDraft';
 import type { InstanceCountChange } from './instanceCount';
 import { Palette } from './Palette';
 import { Rail } from './Rail';
@@ -41,6 +42,7 @@ type EditorChromeProps = {
   panelState?: Readonly<Record<string, { visible: boolean; values?: Record<string, unknown> }>>;
   captureLook?(): Promise<string | undefined>;
   compareRoot?: HTMLElement | null;
+  lighting?: Hd2dPanelProps;
   onCommand(command: EditorCommand): void;
   onTool(tool: string): void;
   onUndo(): void;
@@ -71,6 +73,7 @@ export function EditorChrome({
   panelState,
   captureLook,
   compareRoot,
+  lighting,
   onTool,
   onUndo,
   onRedo,
@@ -189,10 +192,12 @@ export function EditorChrome({
             document.body,
           )
         : null}
-      {manifest.editorPanels && defaults && onPanelAction && onPanelRevert && onPanelSave
+      {(manifest.editorPanels?.length || lighting) && defaults && onPanelAction && onPanelRevert && onPanelSave
         ? createPortal(
             <DevPanelHost
-              panels={manifest.editorPanels}
+              panels={manifest.editorPanels ?? []}
+              palette={palette.items}
+              lighting={lighting}
               panelState={panelState}
               controls={allControls}
               doc={session.doc}

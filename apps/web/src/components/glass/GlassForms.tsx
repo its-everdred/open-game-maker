@@ -14,15 +14,21 @@ export function GlassSegmented({
   options,
   onValueChange,
   disabled = false,
+  density,
 }: {
   label: string;
   value: string;
   options: readonly Segment[];
   onValueChange(value: string): void;
   disabled?: boolean;
+  density?: 'compact' | 'tight';
 }) {
   return (
-    <div className="ogm-glass-segmented" role="group" aria-label={label}>
+    <div
+      className={density ? `ogm-glass-segmented ogm-segmented-${density}` : 'ogm-glass-segmented'}
+      role="group"
+      aria-label={label}
+    >
       {options.map((option) => (
         <button
           key={option.value}
@@ -43,8 +49,9 @@ type SliderProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' 
   value: number;
   min?: number;
   max?: number;
+  fillTone?: 'go' | 'create';
 };
-export function GlassSlider({ value, min = 0, max = 100, className, style, ...props }: SliderProps) {
+export function GlassSlider({ value, min = 0, max = 100, fillTone, className, style, ...props }: SliderProps) {
   const low = Number.isFinite(min) ? min : 0;
   const high = Number.isFinite(max) && max > low ? max : low + 1;
   const bounded = Number.isFinite(value) ? Math.max(low, Math.min(high, value)) : low;
@@ -64,7 +71,7 @@ export function GlassSlider({ value, min = 0, max = 100, className, style, ...pr
       min={low}
       max={high}
       value={current}
-      className={['ogm-glass-slider', className].filter(Boolean).join(' ')}
+      className={['ogm-glass-slider', fillTone && `ogm-slider-${fillTone}`, className].filter(Boolean).join(' ')}
       style={{ ...style, '--ogm-slider-fill': fill } as CSSProperties}
     />
   );

@@ -171,6 +171,44 @@ const json = (body: unknown, headers: Record<string, string> = {}) => ({
 });
 
 describe('shared scene store', () => {
+  it('creates a named copy atomically and reopens it through the scene list', async () => {
+    const { root } = checkout();
+    const { app } = await makeApp(setup(root));
+    const scenesUrl = `/api/v1/games/${ids.game}/editor/scenes`;
+    const url = `${scenesUrl}/hall-of-statues`;
+    const doc = { ...cave(), scene: 'hall-of-statues' };
+    const owner = asUser(ids.creator);
+    const request = json({ doc, baseRev: 0, createOnly: true, label: 'Hall of Statues' }, owner);
+
+    expect((await app.request(`${url}/revisions`, json({ doc, baseRev: 0 }, owner))).status).toBe(404);
+    expect(
+      (await app.request(`${url}/revisions`, json({ doc, baseRev: 0, createOnly: true }, asUser(ids.other)))).status,
+    ).toBe(404);
+    expect(
+      (
+        await app.request(
+          `${scenesUrl}/goblin-cave/revisions`,
+          json({ doc: cave(), baseRev: 0, createOnly: true }, owner),
+        )
+      ).status,
+    ).toBe(409);
+    const first = await Promise.all([
+      app.request(`${url}/revisions`, request),
+      app.request(`${url}/revisions`, request),
+    ]);
+    expect(first.map((response) => response.status).sort()).toEqual([200, 409]);
+
+    const listed = await app.request(scenesUrl, { headers: owner });
+    expect(await listed.json()).toMatchObject({
+      scenes: expect.arrayContaining([expect.objectContaining({ id: doc.scene, rev: 1, author: 'kevin' })]),
+    });
+    const opened = await app.request(url, { headers: owner });
+    expect(await opened.json()).toMatchObject({
+      rev: 1,
+      doc: { scene: doc.scene, layers: { decor: { tiles: { '1,1': { asset: CHEST, lockedBy: 'creator' } } } } },
+    });
+  });
+
   it("saves Kevin's map edits as his revisions, which the agent pulls and cannot overwrite", async () => {
     const { root } = checkout();
     const deps = setup(root);

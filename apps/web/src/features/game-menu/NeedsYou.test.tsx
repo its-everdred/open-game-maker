@@ -234,6 +234,38 @@ it('opens grouped reviews from the counted menu entry', () => {
   expect(within(list).getByRole('button', { name: /Quick voice chat.*questions/ })).toBeDisabled();
 });
 
+it('opens the featured editor review and returns to the full Tasks list', () => {
+  render(
+    <NeedsYou
+      inline
+      workers={[]}
+      reviews={[]}
+      commands={[]}
+      targets={[
+        { source: 'core', ticket: '42', title: 'Edit menu parity' },
+        { source: 'core', ticket: '43', title: 'Second task' },
+      ]}
+      decisions={[]}
+      directCommands={[]}
+      sessions={[]}
+      gameTitles={new Map()}
+      readOnlyReviewGames={[]}
+      error={false}
+      incomplete={false}
+      onDecision={vi.fn()}
+      onQuestions={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole('button', { name: 'Tasks, 2 open' })).toHaveTextContent('Needs you');
+  expect(screen.queryByText('Second task')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /^Edit menu parity/ }));
+  expect(screen.getByText('Opened Edit menu parity')).toBeVisible();
+  const list = within(screen.getByRole('dialog', { name: 'Tasks' }));
+  fireEvent.click(list.getByRole('button', { name: 'Close detail' }));
+  expect(list.getByRole('button', { name: 'Back to menu' })).toHaveFocus();
+  expect(list.getByRole('button', { name: /^Second task/ })).toBeVisible();
+});
+
 it('returns focus to Back if the selected review disappears', () => {
   const props = {
     workers: [],
