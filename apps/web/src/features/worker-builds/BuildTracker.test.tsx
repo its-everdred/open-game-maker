@@ -73,6 +73,7 @@ describe('build tracker', () => {
     expect(rawControls(panel, ['.worker-tracker-bar'])).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Completed' }));
     const dialog = screen.getByRole('dialog', { name: 'Completed' });
+    expect(dialog).toHaveClass('ogm-glass-sheet', 'ogm-dialog');
     expect(within(dialog).getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb');
     expect(within(dialog).getByRole('button', { name: 'Newer · Completed' })).toHaveClass('ogm-glass-row');
     expect(rawControls(dialog)).toEqual([]);

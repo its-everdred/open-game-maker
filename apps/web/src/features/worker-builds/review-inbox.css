@@ -1,5 +1,6 @@
 /* Use the established review deck's glass, controls and drag affordances. */
-.build-review-dialog.decision-deck {
+.build-review-dialog.decision-deck,
+.ogm-glass-sheet.conversation-dialog.build-review-dialog.decision-deck {
   height: min(100%, 820px);
 }
 .build-review-dialog .decision-deck-body {

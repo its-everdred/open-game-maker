@@ -46,6 +46,20 @@ it('keeps an embedded review inside the page and closes it on Escape', () => {
   expect(onClose).toHaveBeenCalledOnce();
 });
 
+// Opened from the edit menu (not embedded), the review is the library dialog sheet (core #2423).
+it('opens a modal review as a library dialog sheet', () => {
+  api.mockResolvedValue({ reviews: [] });
+  const target = { source: 'core' as const, ticket: '42', title: 'Menu prototype' };
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ReviewInbox commands={[]} reviews={[]} targets={[target]} initialTarget={target} onClose={() => {}} />
+    </QueryClientProvider>,
+  );
+  const dialog = screen.getByRole('dialog', { name: 'Needs Review' });
+  expect(dialog).toHaveClass('ogm-glass-sheet', 'ogm-dialog', 'build-review-dialog');
+  expect(within(dialog).getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb');
+});
+
 it('shows another creator’s round without verdict controls or missing-media requests', () => {
   api.mockResolvedValue({ reviews: [] });
   render(

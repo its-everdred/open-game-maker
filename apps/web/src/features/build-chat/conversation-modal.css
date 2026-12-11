@@ -29,7 +29,7 @@
   font-size: 24px;
 }
 
-.ticket-conversation-dialog {
+.ogm-glass-sheet.conversation-dialog.ticket-conversation-dialog {
   grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 

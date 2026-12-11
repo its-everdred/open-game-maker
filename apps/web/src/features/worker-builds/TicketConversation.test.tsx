@@ -38,6 +38,22 @@ it('retries an unconfirmed message with its original ID after reopening', async 
   expect(JSON.parse(String(post?.[1]?.body))).toEqual({ text: 'Hello', id: 'message-1' });
 });
 
+// The conversation sheet is the library dialog, so a glass token change reaches it (core #2423).
+it('opens as a library dialog sheet', () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () => new Response(JSON.stringify({ messages: [] }), { headers: { 'content-type': 'application/json' } }),
+    ),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <TicketConversation ticket={{ gameId: 'game', ticket: '12', title: 'Build' }} onClose={() => {}} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByRole('dialog', { name: 'Build' })).toHaveClass('ogm-glass-sheet', 'ogm-dialog');
+});
+
 const composer = async () => {
   const element = document.querySelector('aiur-composer') as ComposerElement;
   await waitFor(() => expect(element.onSend).toBeTypeOf('function'), { timeout: 30000 });
