@@ -15,7 +15,9 @@ type Connection = MapLayoutSpec['connections'][number];
 type StringConnection = Connection & { from: string; to: string };
 
 export function layoutSourceMatches(spec: MapLayoutSpec, card: Pick<AssetCard, 'id' | 'source'> | null): boolean {
-  return card !== null && card.id === spec.source.card_id && card.source?.content_hash === spec.source.content_hash;
+  if (!card?.source || card.id !== spec.source.card_id || card.source.content_hash !== spec.source.content_hash)
+    return false;
+  return card.source.files.every((file) => file.role !== 'primary' || file.sha256 === spec.source.content_hash);
 }
 
 function hasStringEndpoints(connection: Connection): connection is StringConnection {

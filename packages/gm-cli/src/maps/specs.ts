@@ -82,7 +82,8 @@ async function loadSpec(abs: string, path: string, cards: Map<string, ResolvedCa
       `tags.computed.total_area_cells is ${computed.total_area_cells} but the graph gives ${metrics.total_area_cells}`,
     );
   if (spec.extraction.status === 'image-only') errors.push('image-only extraction has no layout graph');
-  if (!layoutSourceMatches(spec, sourceCard)) errors.push('source content hash does not match the source card');
+  if (!layoutSourceMatches(spec, sourceCard))
+    errors.push('source content hash does not match the source card or its primary file');
   const allowed = sourceCard?.resolved.rights.uses.includes('derive-layout') === true;
   return { path, spec, sourceCard, allowed, errors };
 }

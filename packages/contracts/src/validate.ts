@@ -117,7 +117,7 @@ export function checkDocuments(docs: Document[]): { ok: boolean; results: CheckR
         file,
         'spec-source-hash',
         layoutSourceMatches(doc, sourceCard),
-        'source content hash does not match the source card',
+        'source content hash does not match the source card or its primary file',
       );
 
       const metrics = layoutMetrics(doc);

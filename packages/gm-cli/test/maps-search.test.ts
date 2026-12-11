@@ -79,25 +79,29 @@ describe('gm maps index', () => {
     expect(result.err).toContainEqual(expect.stringContaining(`invalid: ${DRIFTED}: tags.computed.loop_count is 4`));
   });
 
-  it.each(['different', 'missing'] as const)('does not index a layout when its card hash is %s', async (hashState) => {
-    const library = mapsLibrary();
-    await index(library);
-    const before = await gm(['maps', 'info', CC0_MAP, '--json'], { env: { OGM_ASSETS_ROOT: library } });
-    expect(before.code).toBe(0);
-    const path = join(library, 'inspiration/cc0-dungeon-maps/cards/roads-of-the-old-crypt.card.json');
-    const card = JSON.parse(readFileSync(path, 'utf8'));
-    if (hashState === 'different') card.source.content_hash = `sha256:${'f'.repeat(64)}`;
-    else delete card.source.content_hash;
-    writeFileSync(path, JSON.stringify(card));
+  it.each(['different', 'missing', 'different primary'] as const)(
+    'does not index a layout when its card hash is %s',
+    async (hashState) => {
+      const library = mapsLibrary();
+      await index(library);
+      const before = await gm(['maps', 'info', CC0_MAP, '--json'], { env: { OGM_ASSETS_ROOT: library } });
+      expect(before.code).toBe(0);
+      const path = join(library, 'inspiration/cc0-dungeon-maps/cards/roads-of-the-old-crypt.card.json');
+      const card = JSON.parse(readFileSync(path, 'utf8'));
+      if (hashState === 'different') card.source.content_hash = `sha256:${'f'.repeat(64)}`;
+      if (hashState === 'missing') delete card.source.content_hash;
+      if (hashState === 'different primary') card.source.files[0].sha256 = `sha256:${'f'.repeat(64)}`;
+      writeFileSync(path, JSON.stringify(card));
 
-    const result = await index(library);
-    expect(result.err).toContainEqual(expect.stringContaining('source content hash does not match the source card'));
-    const info = await gm(['maps', 'info', CC0_MAP, '--json'], { env: { OGM_ASSETS_ROOT: library } });
-    expect(info.code).toBe(1);
-    expect(info.err).toContainEqual(expect.stringContaining('has no validated layout graph'));
-    const valid = await gm(['maps', 'info', EXAMPLE_MAP, '--json'], { env: { OGM_ASSETS_ROOT: library } });
-    expect(valid.code).toBe(0);
-  });
+      const result = await index(library);
+      expect(result.err).toContainEqual(expect.stringContaining('source content hash does not match the source card'));
+      const info = await gm(['maps', 'info', CC0_MAP, '--json'], { env: { OGM_ASSETS_ROOT: library } });
+      expect(info.code).toBe(1);
+      expect(info.err).toContainEqual(expect.stringContaining('has no validated layout graph'));
+      const valid = await gm(['maps', 'info', EXAMPLE_MAP, '--json'], { env: { OGM_ASSETS_ROOT: library } });
+      expect(valid.code).toBe(0);
+    },
+  );
 
   it.each(['room area', 'total area', 'missing total area', 'image-only'] as const)(
     'does not index a layout that info cannot serve: %s',

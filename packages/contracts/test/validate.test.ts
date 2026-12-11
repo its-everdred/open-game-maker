@@ -31,16 +31,20 @@ describe('document checks', () => {
     expect(legacyLines).toBe(snapshot);
   });
 
-  it.each(['different', 'missing'] as const)('rejects a layout when its card hash is %s', (hashState) => {
-    const docs = cardFixtureDocs();
-    const card = docs.find(({ file }) => file === 'map-profantasy-example-dungeon.json')!.doc as AssetCard;
-    if (hashState === 'different') card.source!.content_hash = `sha256:${'f'.repeat(64)}`;
-    else delete card.source!.content_hash;
+  it.each(['different', 'missing', 'different primary'] as const)(
+    'rejects a layout when its card hash is %s',
+    (hashState) => {
+      const docs = cardFixtureDocs();
+      const card = docs.find(({ file }) => file === 'map-profantasy-example-dungeon.json')!.doc as AssetCard;
+      if (hashState === 'different') card.source!.content_hash = `sha256:${'f'.repeat(64)}`;
+      if (hashState === 'missing') delete card.source!.content_hash;
+      if (hashState === 'different primary') card.source!.files[0]!.sha256 = `sha256:${'f'.repeat(64)}`;
 
-    const result = checkDocuments(docs);
-    expect(result.ok).toBe(false);
-    expect(result.results).toContainEqual(expect.objectContaining({ check: 'spec-source-hash', ok: false }));
-  });
+      const result = checkDocuments(docs);
+      expect(result.ok).toBe(false);
+      expect(result.results).toContainEqual(expect.objectContaining({ check: 'spec-source-hash', ok: false }));
+    },
+  );
 
   for (const [file, check] of Object.entries(expectedFailure)) {
     it(`${file} fails only ${check}`, () => {
