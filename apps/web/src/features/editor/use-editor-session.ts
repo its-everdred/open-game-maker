@@ -200,7 +200,9 @@ function createSession(
       getSnapshot: (signal) => getDesignSnapshot(gameId, branch, signal),
       resetInstances: previewOnly ? undefined : (body) => resetInstanceCount(gameId, branch, body),
     },
-    applyDesign: (doc, patches, rev) => frameRef.current?.applyDesign(rev, doc, patches),
+    applyDesign: (doc, patches, rev) => {
+      if (isActive?.() !== false) frameRef.current?.applyDesign(rev, doc, patches);
+    },
     sound: editorSfx,
   });
 }

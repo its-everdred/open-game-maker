@@ -378,6 +378,78 @@ describe('editor session', () => {
     expect(notifyState().toasts).toEqual([]);
   });
 
+  it('keeps lease loss authoritative when an earlier save response arrives late', async () => {
+    const { store, postTransaction } = setup([], snapshot(6, 9));
+    let finish!: (result: TransactionPostResult) => void;
+    postTransaction.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const saved = store.getState().submit(intent());
+    await vi.waitFor(() => expect(postTransaction).toHaveBeenCalledOnce());
+    await store.getState().loseLease('another editor');
+    finish({ ok: true, rev: 5 });
+    await saved;
+    expect(store.getState()).toMatchObject({
+      readOnly: true,
+      saved: 'read-only',
+      headRev: 6,
+      canUndo: false,
+      error: 'Editing moved to another editor',
+    });
+  });
+
+  it('does not replay a conflict after the editor session has ended', async () => {
+    let active = true;
+    let finish!: (value: DesignSnapshot) => void;
+    const getSnapshot = vi.fn(
+      () =>
+        new Promise<DesignSnapshot>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const postTransaction = vi.fn(async () => ({ ok: false as const, kind: 'conflict' as const, headRev: 5 }));
+    const applyDesign = vi.fn();
+    const store = createEditorSession({
+      sessionId: 'session-a',
+      leaseToken: 8,
+      snapshot: snapshot(),
+      isActive: () => active,
+      api: { postTransaction, getSnapshot },
+      applyDesign,
+    });
+    const saved = store.getState().submit(intent());
+    await vi.waitFor(() => expect(getSnapshot).toHaveBeenCalledOnce());
+    active = false;
+    finish(snapshot(5));
+    await saved;
+    expect(postTransaction).toHaveBeenCalledOnce();
+    expect(applyDesign).toHaveBeenCalledOnce();
+  });
+
+  it('does not replay a conflict after the edit lease is lost', async () => {
+    const { store, postTransaction, getSnapshot } = setup(
+      [{ ok: false, kind: 'conflict', headRev: 5 }],
+      snapshot(6, 9),
+    );
+    let finish!: (value: DesignSnapshot) => void;
+    getSnapshot.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const saved = store.getState().submit(intent());
+    await vi.waitFor(() => expect(getSnapshot).toHaveBeenCalledOnce());
+    await store.getState().loseLease('another editor');
+    finish(snapshot(5));
+    await saved;
+    expect(postTransaction).toHaveBeenCalledOnce();
+    expect(store.getState()).toMatchObject({ readOnly: true, saved: 'read-only', headRev: 6 });
+  });
+
   it('appends an inverse transaction for undo and preserves redo', async () => {
     const { store, postTransaction } = setup([
       { ok: true, rev: 5 },

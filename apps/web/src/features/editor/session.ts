@@ -262,6 +262,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
     applyOptimistic(intent);
 
     for (;;) {
+      if (!isActive() || store.getState().readOnly) return;
       const context: TransactionContext = {
         baseRev,
         leaseToken: options.leaseToken,
@@ -272,7 +273,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
       const result = selectsCatalogueAsset(intent.commands)
         ? await postAssetTransaction(options.api, body)
         : await options.api.postTransaction(body);
-      if (!isActive()) return;
+      if (!isActive() || store.getState().readOnly) return;
       if (result.ok) {
         pending = undefined;
         if (result.inverseCommands !== undefined) intent = { ...intent, inverseCommands: result.inverseCommands };
@@ -299,6 +300,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         try {
           snapshot = await options.api.getSnapshot();
         } catch (error) {
+          if (!isActive() || store.getState().readOnly) return;
           pending = undefined;
           store.setState({
             saved: 'not-saved',
@@ -306,6 +308,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
           });
           return;
         }
+        if (!isActive() || store.getState().readOnly) return;
         // A transport failure may mean the previous POST committed even though its reply was lost.
         // Replaying it after a conflict would invent a new inverse and make undo restore the wrong state.
         if (transportRetries > 0) {
