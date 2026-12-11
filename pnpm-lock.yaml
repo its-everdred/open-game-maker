@@ -523,6 +523,9 @@ importers:
       '@ogm/iframe-bridge':
         specifier: workspace:*
         version: link:../iframe-bridge
+      es-module-lexer:
+        specifier: 2.3.2
+        version: 2.3.2
       es-module-shims:
         specifier: 2.8.4
         version: 2.8.4
