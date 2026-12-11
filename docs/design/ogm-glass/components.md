@@ -2,6 +2,9 @@
 
 Class names are those in [glass.css](glass.css); the canvas's Components artboard shows each one. Build them once in `apps/web/src/components/` (core #1449) and use them everywhere.
 
+The values below describe the dark theme. Light mode uses the shared light token overrides for glass fills, edges,
+shadows, text and focus, on a bright coloured ground. The catalogue shows each component in both themes (#2489).
+
 | Component | Class | Spec |
 |---|---|---|
 | Glow backdrop | `.glows` | Four radial glows, 84 vw (330 px phone), drifting on 41/53/47/61 s. Shipped as `GlowBackdrop`; every app screen except play and the title town. |
@@ -15,9 +18,9 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Section label | `.cap` | 11 px caps, muted, .09em. |
 | Row | `.row` | 56 px min, radius 18, glass .5. Work rows stack title + % (blue, or orange when waiting on you), 8 px bar, status pill + last step. Review rows are orange-tinted with a 60–72 px thumb and an orange Review pill. Grouped rows (`.grp`) join with 2 px gaps and outer radius 18. |
 | Progress bar | `.bar` (`.thin` 6 px) | Track `rgba(15,14,22,.6)`; fill blue (working), orange (waiting), green (done), mineral or gas gradient for resources. |
-| Field | `.field`, `.input` | 52 px, radius 16, dark glass, caps label above. |
+| Field | `.field`, `.input` | 52 px, radius 16, themed glass, caps label above. |
 | Switch | `.switch[role=switch]` | 52×32, gloss knob; on = green. |
-| Select | `GlassSelect` | Field-sized dark glass with the shared rim and a chevron; for more than four fixed choices (core #2422). |
+| Select | `GlassSelect` | Field-sized themed glass with the shared rim and a chevron; for more than four fixed choices (core #2422). |
 | Checkbox | `GlassCheckbox` | 24 px rounded square, ticked = chat blue with a dark tick; for items saved later (a live setting is a Switch; core #2422). |
 | Segmented | `.seg` | Pill track; selected = ink with gloss and dark text. Used for mode (Play/Edit), scope, role, text size, admin tabs. |
 | Slider | `.slider` | 8 px track, green fill, 26 px gloss knob, speaker icon. |

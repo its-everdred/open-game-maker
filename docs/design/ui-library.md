@@ -13,9 +13,9 @@ components out (grid, gap, position). If the library lacks a variant, add it to 
 
 Open the catalogue at **`/admin/ui`** (admin and maintainer accounts). Each collection has a stable link to paste into a
 ticket or chat: `/admin/ui#buttons`, `#cards`, `#modals`, `#forms`, `#progress`, `#navigation`, `#chat`, `#assets`.
-Each entry shows the component live over a colourful, a flat dark and a flat light backdrop, at phone or desktop width,
-with its import line. The data is `apps/web/src/routes/admin/ui/catalogue.tsx`; a new library export must be added there
-(its test fails otherwise).
+Each entry shows the component live in dark and light themes, side by side, with its import line. Choose phone or
+desktop width in the catalogue; its Light mode switch changes the app theme. The data is
+`apps/web/src/routes/admin/ui/catalogue.tsx`; a new library export must be added there (its test fails otherwise).
 
 ## Rules (the catalogue repeats them per collection)
 

@@ -24,6 +24,8 @@ it('applies the saved theme in a blocking script before the app and stylesheet',
   const html = readFileSync(join(process.cwd(), 'index.html'), 'utf8');
   expect(html.indexOf('src="/theme-init.js"')).toBeGreaterThan(0);
   expect(html.indexOf('src="/theme-init.js"')).toBeLessThan(html.indexOf('src="/src/main.tsx"'));
+  expect(html.indexOf('href="/src/glass-tokens.css"')).toBeGreaterThan(html.indexOf('src="/theme-init.js"'));
+  expect(html.indexOf('href="/src/glass-tokens.css"')).toBeLessThan(html.indexOf('<style>'));
   const script = readFileSync(join(process.cwd(), 'public/theme-init.js'), 'utf8');
   localStorage.setItem('ogm.theme', 'light');
   runInNewContext(script, { document, localStorage, location: { pathname: '/settings', hash: '' } });
