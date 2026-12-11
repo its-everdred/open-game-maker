@@ -120,3 +120,4 @@ export { isGamePack, packCameras, packSettings } from './pack-scene.js';
 export { cooperativeSort } from './cooperative-sort.js';
 export { loadIdIndex } from './id-index.js';
 export { readIndexJson } from './index-json.js';
+export { carryPreviewBlobs, readPreviewBlobs } from './preview-blobs.js';

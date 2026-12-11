@@ -102,6 +102,23 @@ async function scanCollections(root, assetCardsUrl) {
 
 /** Read only the collections on a worker, including any stale-index rebuild. */
 export function readStyleCollections(root: string, packs: string[]): Promise<Record<string, ResolvedCard>> {
+  return scanOnWorker(root, { packs });
+}
+
+/**
+ * Thumbnail hashes of public, non-private collections, read from the collections section alone (#2327): the blob
+ * routes used to parse the whole card index for this, and every thumb 504ed for minutes after an index rewrite.
+ */
+export function readPublicCatalogThumbs(root: string): Promise<string[]> {
+  return scanOnWorker(root, { thumbs: true });
+}
+
+function scanOnWorker(root: string, select: { packs: string[] }): Promise<Record<string, ResolvedCard>>;
+function scanOnWorker(root: string, select: { thumbs: true }): Promise<string[]>;
+function scanOnWorker(
+  root: string,
+  select: { packs?: string[]; thumbs?: true },
+): Promise<Record<string, ResolvedCard> | string[]> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(
       `
@@ -109,10 +126,19 @@ export function readStyleCollections(root: string, packs: string[]): Promise<Rec
       ${scanner}
       scanCollections(workerData.root, workerData.assetCardsUrl).then(
         async (collections) => {
+          if (workerData.thumbs) {
+            const thumbs = [];
+            for (const card of Object.values(collections)) {
+              const thumb = card?.previews?.blob?.thumb;
+              if (thumb && card.visibility !== 'private' && card.resolved?.rights?.audience === 'public') thumbs.push(thumb);
+            }
+            parentPort.postMessage({ result: thumbs });
+            return;
+          }
           const { packOf } = await import(workerData.assetCardsUrl);
           const wanted = new Set(workerData.packs);
           const selected = Object.fromEntries(Object.entries(collections).filter(([, card]) => wanted.has(packOf(card.id))));
-          parentPort.postMessage({ collections: selected });
+          parentPort.postMessage({ result: selected });
         },
         (error) => { throw error; },
       );
@@ -120,13 +146,13 @@ export function readStyleCollections(root: string, packs: string[]): Promise<Rec
       {
         eval: true,
         execArgv: process.execArgv.filter((arg) => !arg.startsWith('--input-type')),
-        workerData: { root, packs, assetCardsUrl: import.meta.resolve('@ogm/asset-cards') },
+        workerData: { root, ...select, assetCardsUrl: import.meta.resolve('@ogm/asset-cards') },
       },
     );
     let finished = false;
-    worker.once('message', (message: { collections: Record<string, ResolvedCard> }) => {
+    worker.once('message', (message: { result: Record<string, ResolvedCard> | string[] }) => {
       finished = true;
-      resolve(message.collections);
+      resolve(message.result);
     });
     worker.once('error', reject);
     worker.once('exit', (code) => {
