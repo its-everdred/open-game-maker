@@ -82,13 +82,17 @@ def audit(rows, policy, since):
             result[prefix + 'no_policy'].append({**identity, 'roles': missing_policy})
         expected = {skill for role in roles for skill in mappings.get(role, [])}
         observed = set()
+        attempted = set()
         for field in ('mapped', 'read', 'acting'):
             values = row.get(field)
             if isinstance(values, list):
-                observed.update(value for value in values if isinstance(value, str))
-        unobserved = sorted(expected - observed)
-        if unobserved:
-            result[prefix + 'findings'].append({**identity, 'roles': roles, 'unobserved_skills': unobserved})
+                target = observed if field == 'mapped' else attempted
+                target.update(value for value in values if isinstance(value, str))
+        unobserved = sorted(expected - observed - attempted)
+        attempted_only = sorted((expected & attempted) - observed)
+        if unobserved or attempted_only:
+            result[prefix + 'findings'].append({**identity, 'roles': roles, 'unobserved_skills': unobserved,
+                                                'attempted_only_skills': attempted_only})
     return result
 
 
@@ -113,7 +117,8 @@ def main():
         rows = [json.loads(line) for line in source if line.strip()]
     result = {'generated_at': now.isoformat(), 'since': since.isoformat(), 'collection_status': args.collection_status,
               'source_coverage': 'unknown',
-              'note': 'Unobserved does not prove a skill was not used. Current mappings may differ from historical ones. '
+              'note': 'Unobserved does not prove a skill was not used; attempted reads and actions may have failed. '
+                      'Current mappings may differ from historical ones. '
                       'Unlabelled UI work and some PC workspace paths are not identifiable in the ledger.',
               **audit(rows, policy, since)}
     output = args.state_dir / 'coverage-audit.json'
@@ -122,13 +127,17 @@ def main():
         tmp.write('\n')
         temporary = tmp.name
     os.replace(temporary, output)
-    print(f"skill coverage audit: {len(result['findings'])} UI/visual turn(s) with unobserved skills; "
+    print(f"skill coverage audit: {len(result['findings'])} UI/visual turn(s) with unverified skills; "
           f"{len(result['no_policy'])} without a role policy; {len(result['unknown_labels'])} with unknown labels; "
           f"{len(result['unknown_time'])} with unknown time. {len(result['earlier_findings'])} earlier turns have "
-          f"unobserved skills. Collection: {args.collection_status}; source coverage: unknown. See {output}.")
+          f"unverified skills. Collection: {args.collection_status}; source coverage: unknown. See {output}.")
     for finding in result['findings']:
-        print(f"  {finding['repo']}#{finding['ticket']} turn {finding['turn_id']}: "
-              f"unobserved {', '.join(finding['unobserved_skills'])}")
+        evidence = []
+        if finding['unobserved_skills']:
+            evidence.append(f"unobserved {', '.join(finding['unobserved_skills'])}")
+        if finding['attempted_only_skills']:
+            evidence.append(f"attempted only {', '.join(finding['attempted_only_skills'])}")
+        print(f"  {finding['repo']}#{finding['ticket']} turn {finding['turn_id']}: {'; '.join(evidence)}")
     for finding in result['no_policy']:
         print(f"  {finding['repo']}#{finding['ticket']} turn {finding['turn_id']}: "
               f"no policy for {', '.join(finding['roles'])}")

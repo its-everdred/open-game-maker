@@ -9,6 +9,8 @@ import sys
 import tempfile
 import unittest
 
+import collector
+
 SCRIPT = Path(__file__).with_name('coverage-audit.py')
 
 
@@ -42,10 +44,23 @@ class CoverageAuditTest(unittest.TestCase):
         result = audit.audit(rows, {'open-games': roles}, audit.parse_time('2026-12-11T12:00:00Z'))
         self.assertEqual([(r['ticket'], r['turn_id'], r['unobserved_skills']) for r in result['findings']],
                          [(1, 'a', ['gm-design-implement', 'gm-verify'])])
+        self.assertEqual(result['findings'][0]['attempted_only_skills'], ['impeccable'])
         self.assertEqual([(r['ticket'], r['turn_id']) for r in result['earlier_findings']], [(2, 'c')])
         self.assertEqual([r['ticket'] for r in result['no_policy']], [3])
         self.assertEqual([r['ticket'] for r in result['unknown_labels']], [4])
         self.assertEqual([r['ticket'] for r in result['unknown_time']], [5])
+
+    def test_failed_read_is_not_treated_as_confirmed_coverage(self):
+        audit = module()
+        row = collector.empty_row('open-games', 8, 'failed-read', '2026-12-11T12:30:00Z')
+        row['labels'] = ['role:ui']
+        collector.update(row, {'type': 'event_msg', 'payload': {'type': 'item_completed',
+            'item': {'type': 'CommandExecution', 'command': 'cat skills/impeccable/SKILL.md', 'exit_code': 1}}}, {})
+        result = audit.audit([row], {'open-games': {'role:ui': ['impeccable']}},
+                             audit.parse_time('2026-12-11T12:00:00Z'))
+        self.assertEqual(row['read'], ['impeccable'])
+        self.assertEqual(result['findings'][0]['attempted_only_skills'], ['impeccable'])
+        self.assertEqual(result['findings'][0]['unobserved_skills'], [])
 
     def test_role_policy_is_read_from_the_role_table_and_must_be_complete(self):
         audit = module()
