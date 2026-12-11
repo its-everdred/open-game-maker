@@ -1,4 +1,5 @@
 import { Icon } from '../../components/Icon';
+import { GlassOption } from '../../components/glass';
 import type { PickerFamily } from './catalog';
 import type { Option } from './options';
 import { SuggestedBadge } from './SuggestedBadge';
@@ -21,16 +22,17 @@ export function FamilyStep({
   onOpen(id: string): void;
 }) {
   return families.map((family) => (
-    <button
-      className="new-option tap-primary"
-      type="button"
+    <GlassOption
+      className="new-glass-option"
       data-style-family={family.id}
+      label={family.label}
+      icon={<Icon name={FAMILY_ICONS[family.id] ?? 'other'} />}
+      selected={false}
+      accent="info"
+      material="catalogue"
+      badge={suggestedBy && family.suggested ? <SuggestedBadge genre={suggestedBy} /> : null}
       onClick={() => onOpen(family.id)}
       key={family.id}
-    >
-      <Icon name={FAMILY_ICONS[family.id] ?? 'other'} className="new-option-icon" />
-      {suggestedBy && family.suggested ? <SuggestedBadge genre={suggestedBy} /> : null}
-      <span>{family.label}</span>
-    </button>
+    />
   ));
 }

@@ -32,6 +32,14 @@ export const VoiceTarget = z.discriminatedUnion('kind', [
     session_id: z.string().uuid(),
     job_id: z.string().min(1).optional(),
   }),
+  // A ticket's Conversation (#2275): `game_id` is the game, or `core` for a core ticket (`daemon: 'pc'` for the PC's).
+  z.object({
+    kind: z.literal('ticket'),
+    game_id: z.string().min(1),
+    ticket: z.string().regex(/^[1-9]\d{0,18}$/),
+    daemon: z.literal('pc').optional(),
+    creator_id: z.string().min(1),
+  }),
 ]);
 // POST /api/v1/voice/token { target } → a 300 s `vct1.<payload>.<mac>` token the voice host verifies.
 export const VoiceTokenRequest = z.object({ target: VoiceTarget }).strict();
@@ -42,7 +50,7 @@ export const VoiceTokenResponse = z.object({
 });
 // API → voice host: POST /internal/briefing, keyed "scope:<session_id>" or "build:<job_id>".
 export const BriefingPush = z.object({
-  target_key: z.string().regex(/^(scope|build|questions|edit):.+$/),
+  target_key: z.string().regex(/^(scope|build|questions|edit|ticket):.+$/),
   observed_at: IsoTime,
   summary: z.string().optional(),
   current_task: z.string().optional(),

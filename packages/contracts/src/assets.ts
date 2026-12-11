@@ -26,6 +26,15 @@ export type LoadPhase = z.infer<typeof loadPhaseSchema>;
 /** Game asset residency, independent of the cache plan's ready/stream scheduling. */
 export const assetPhaseSchema = z.string().regex(/^(?:boot|lazy:[a-z0-9]+(?:[._-][a-z0-9]+)*)$/);
 
+/**
+ * Lazy group for music cards the editor asset picker locks into a game (#2341). A lazy entry stays out of the boot
+ * download and the game fetches it by id when it plays it; its `music` group key makes `gm build assets` treat it as
+ * streamed music and budget it under `assetBudgets.lazy.music` when the game tracks one.
+ */
+export const SLOT_MUSIC_PHASE = 'lazy:music-slots';
+/** Stream budget in bytes recorded for {@link SLOT_MUSIC_PHASE} when a game tracks none: half the stream-only ceiling. */
+export const SLOT_MUSIC_BUDGET = { mobile: 16 * 1024 * 1024, desktop: 32 * 1024 * 1024 } as const;
+
 export const cacheEntryKindSchema = z.enum([
   'code',
   'model',

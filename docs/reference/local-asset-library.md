@@ -50,7 +50,7 @@ assets-local/
   index/cards.index.json               # gm's card index (gm packs index rebuilds it; a stale one is refreshed per changed pack)
   index/cards.ids.sqlite               # sidecar: card offsets and per-pack stamps for gm assets use/register and search
   index/maps.index.json                # gm maps index: rights-gated map and tileset metadata
-  index/catalog-search.sqlite          # gm assets search / gm work search snapshot (gm packs index, or the first search after a change)
+  index/catalog-search.sqlite          # gm assets search / gm work search snapshot (gm packs index; a stale one answers with a warning while one background rebuild refreshes it)
   inbox/                               # Drive watch-folder intake (scripts/drive-sync/)
     queue.jsonl                        # one line per downloaded drop, appended by the listener
     quarantine/<time>-<slug>-<id8>/

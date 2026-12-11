@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { command } from '../src/commands/qa/health-check.js';
 import type { GmContext } from '../src/command.js';
 import {
+  apiRestartedDuring,
+  API_RESTART_WAITS_MS,
   capturesStarved,
   expectedHealthHttpError,
   drainHealthResponseReadings,
@@ -297,5 +301,79 @@ describe('health check diagnostics', () => {
     expect(healthRequestFailure('net::ERR_X https://games.example/d/g/b/grant')).toBe('other');
     expect(healthRequestFailure('Blocked https://games.example/d/g/b/grant')).toBe('other');
     expect(healthRequestFailure(undefined)).toBe('unknown');
+  });
+});
+
+// A deploy restart drops prod for seconds (#2377): a check that failed across one must not page as a game failure.
+describe('API restart window', () => {
+  async function withHealthz(uptimeSec: () => number | undefined, run: (port: string) => Promise<void>) {
+    const server = createServer((_req, res) => {
+      const uptime = uptimeSec();
+      if (uptime === undefined) {
+        res.statusCode = 502;
+        return res.end('{}');
+      }
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ ok: true, service: 'api', version: 'test', uptimeSec: uptime }));
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    try {
+      await run(String((server.address() as AddressInfo).port));
+    } finally {
+      await new Promise<void>((done) => server.close(() => done()));
+    }
+  }
+  const now = () => 1_000_000_000;
+  const noWait = async () => undefined;
+
+  it('reports an API that started during the check, or just before it began', async () => {
+    await withHealthz(
+      () => 20,
+      async (port) => {
+        expect(await apiRestartedDuring(port, now() - 60_000, noWait, now)).toBe(now() - 20_000);
+        expect(await apiRestartedDuring(port, now() - 10_000, noWait, now)).toBe(now() - 20_000);
+      },
+    );
+  });
+  it('does not excuse a failure when the API has been up since well before the check', async () => {
+    await withHealthz(
+      () => 3_600,
+      async (port) => {
+        expect(await apiRestartedDuring(port, now() - 60_000, noWait, now)).toBeUndefined();
+      },
+    );
+    await withHealthz(
+      () => 50,
+      async (port) => {
+        expect(await apiRestartedDuring(port, now() - 10_000, noWait, now)).toBeUndefined();
+      },
+    );
+  });
+  it('waits out an API that is still restarting when the check ends', async () => {
+    let up = false;
+    const waits: number[] = [];
+    await withHealthz(
+      () => (up ? 1 : undefined),
+      async (port) => {
+        const sleep = async (ms: number) => {
+          waits.push(ms);
+          if (waits.length === 2) up = true;
+        };
+        expect(await apiRestartedDuring(port, now() - 30_000, sleep, now)).toBe(now() - 1_000);
+      },
+    );
+    expect(waits).toEqual(API_RESTART_WAITS_MS.slice(0, 2));
+  });
+  it('treats an API that never answers as an outage, not a restart', async () => {
+    const waits: number[] = [];
+    await withHealthz(
+      () => undefined,
+      async (port) => {
+        const sleep = async (ms: number) => void waits.push(ms);
+        expect(await apiRestartedDuring(port, now() - 30_000, sleep, now)).toBeUndefined();
+      },
+    );
+    expect(waits).toEqual(API_RESTART_WAITS_MS);
+    expect(await apiRestartedDuring(undefined, now(), noWait, now)).toBeUndefined();
   });
 });

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatAttachment } from '@ogm/contracts/browser';
+import type { VoiceTarget } from '@ogm/contracts';
 import { Dialog } from '../../components/Dialog';
 import { api } from '../../lib/api/client';
 import { blobUrl } from '../../lib/blob-url';
@@ -35,6 +36,22 @@ export function TicketConversation({
   const replyReader = useRef<ReturnType<typeof createReplyReader> | undefined>(undefined);
   const knownReplies = useRef<Set<string> | undefined>(undefined);
   const source = 'source' in ticket ? `core:${ticket.daemon ?? 'core'}` : ticket.gameId;
+  const gameId = 'source' in ticket ? 'core' : ticket.gameId;
+  const daemon = 'source' in ticket ? ticket.daemon : undefined;
+  // Two-way voice with this ticket (#2275): the composer's voice switch talks about it and sends what is agreed.
+  const voiceTarget = useMemo<VoiceTarget | undefined>(
+    () =>
+      creatorId
+        ? {
+            kind: 'ticket',
+            game_id: gameId,
+            ticket: ticket.ticket,
+            ...(daemon ? { daemon } : {}),
+            creator_id: creatorId,
+          }
+        : undefined,
+    [creatorId, daemon, gameId, ticket.ticket],
+  );
   const path =
     'source' in ticket
       ? `/core/tickets/${encodeURIComponent(ticket.ticket)}/conversation${ticket.daemon === 'pc' ? '?daemon=pc' : ''}`
@@ -228,6 +245,7 @@ export function TicketConversation({
           <AiurComposer
             readAloud
             jobId={ticket.ticket}
+            voiceTarget={voiceTarget}
             postText={post}
             uploadAttachment={upload}
             attachmentsEnabled={!('source' in ticket)}

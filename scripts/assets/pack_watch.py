@@ -10,6 +10,10 @@ of 5+"), so a finding without themed sets of five or more pieces never reaches a
     python3 -I scripts/assets/pack_watch.py fresh <state.json> <findings.json>
     python3 -I scripts/assets/pack_watch.py record <state.json> <findings.json> [--checked <source>=<YYYY-MM-DD>] ...
     python3 -I scripts/assets/pack_watch.py last <state.json> [<source>]
+    python3 -I scripts/assets/pack_watch.py pending <assets-local> <state.json> [--since <YYYY-MM-DD>]
+
+`pending` prints, one per line, every owned source (the `owned` artist keys) not recorded as checked on or after
+`--since` (default today): the runner's measure of how much of the sweep is left.
 
 `findings.json` is a list of findings:
 ``{"kind": "update" | "new-pack", "artist", "title", "url", "price", "licence", "change", "pack" (owned id, updates),
@@ -209,6 +213,11 @@ def record(state: dict, findings: list, checked: dict[str, str], today: str) -> 
     return state
 
 
+def pending(sources: dict[str, str], artists: list[str], since: str) -> list[str]:
+    """Owned sources whose last check is missing or before `since` (ISO dates compare as text)."""
+    return [artist for artist in artists if sources.get(artist, "") < since]
+
+
 def _checked(values: list[str]) -> dict[str, str]:
     out: dict[str, str] = {}
     for value in values:
@@ -244,8 +253,16 @@ def main(argv: list[str] | None = None) -> int:
     last_cmd = sub.add_parser("last")
     last_cmd.add_argument("state", type=Path)
     last_cmd.add_argument("source", nargs="?")
+    pending_cmd = sub.add_parser("pending")
+    pending_cmd.add_argument("assets_local", type=Path)
+    pending_cmd.add_argument("state", type=Path)
+    pending_cmd.add_argument("--since", default=datetime.now(timezone.utc).date().isoformat())
     args = parser.parse_args(argv)
 
+    if args.command == "pending":
+        for source in pending(load_state(args.state)["sources"], list(owned(args.assets_local)), args.since):
+            print(source)
+        return 0
     if args.command == "owned":
         print(json.dumps(owned(args.assets_local), indent=2))
         return 0

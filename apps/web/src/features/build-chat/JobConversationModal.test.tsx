@@ -84,6 +84,21 @@ describe('JobConversationModal', () => {
     expect(document.querySelector('aiur-composer')).not.toBeNull();
   });
 
+  it('draws the conversation as a glass dialog with an orb close and segmented tabs (core 2423)', () => {
+    useConversation.getState().open('j_1');
+    renderModal();
+    expect(screen.getByRole('dialog', { name: 'Moon gate' })).toHaveClass('ogm-glass-sheet', 'conversation-dialog');
+    // The studio menu treats this backdrop as inside it, so a press in the conversation never closes the menu.
+    expect(screen.getByRole('dialog', { name: 'Moon gate' }).parentElement).toHaveClass('job-conversation-backdrop');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb');
+    const tabs = screen.getByRole('group', { name: 'Conversation' });
+    expect(tabs).toHaveClass('ogm-glass-segmented');
+    expect(screen.getByRole('button', { name: 'Chat' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Reviews' }));
+    expect(screen.getByRole('button', { name: 'Reviews' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('tab')).toBeNull();
+  });
+
   it('loads an authorized job outside the creator’s own job list', async () => {
     vi.stubGlobal(
       'fetch',

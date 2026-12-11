@@ -252,3 +252,36 @@ it('hides cached messages and reviews after access is revoked', async () => {
   expect(screen.queryByText('Private worker message')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Reviews')).not.toBeInTheDocument();
 });
+
+it("gives the composer two-way voice with the ticket's Conversation", async () => {
+  const fetcher = vi.fn(
+    async (url: RequestInfo | URL, init?: RequestInit) =>
+      new Response(
+        JSON.stringify(
+          String(url).endsWith('/voice/token') && init?.method === 'POST'
+            ? { token: 'vct1.a.b', url: 'wss://voice.example.test/ws', expires_at: '2026-12-11T05:00:00.000Z' }
+            : { messages: [], workerUnavailable: false },
+        ),
+        { headers: { 'content-type': 'application/json' } },
+      ),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <TicketConversation
+        ticket={{ source: 'core', daemon: 'pc', ticket: '2275', title: 'Deep links' }}
+        creatorId="u-owner"
+        onClose={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/voice/token'))).toBe(true), {
+    timeout: 30000,
+  });
+  const probe = fetcher.mock.calls.find(([url]) => String(url).endsWith('/voice/token'));
+  expect(JSON.parse(String(probe?.[1]?.body))).toEqual({
+    target: { kind: 'ticket', game_id: 'core', ticket: '2275', daemon: 'pc', creator_id: 'u-owner' },
+  });
+  const element = await composer();
+  expect(element.adapters.voice).toBeDefined();
+});

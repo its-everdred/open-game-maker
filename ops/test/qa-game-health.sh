@@ -38,6 +38,10 @@ if [[ $role == player && $device == android && ${CAPTURE_STARVED:-} == 1 ]]; the
   printf '{"failures":["game did not reach a ready first frame","inconclusive: host capture starvation (11 canvas captures timed out)"]}\n' > "$out/health-check.json"
   exit 75
 fi
+if [[ $role == player && $device == iphone && ${RESTARTED:-} == 1 ]]; then
+  printf '{"failures":["inconclusive-host: API restarted during the check (up since 2026-12-10T11:46:20.000Z)","HTTP 502 https://app.example/api/v1/games/g1"]}\n' > "$out/health-check.json"
+  exit 75
+fi
 if [[ $role == player && $device == android && ${DNS_FAIL:-} == 1 ]]; then
   printf '{"failures":["public games host DNS unavailable"]}\n' > "$out/health-check.json"
   exit 1
@@ -124,6 +128,13 @@ set -e
 assert_eq 75 "$rc" 'a drawing game whose canvas captures all timed out makes the matrix inconclusive'
 assert_grep 'player/android: inconclusive: game did not reach a ready first frame; inconclusive: host capture starvation (11 canvas captures timed out)' "$scratch/out"
 if [[ -f $scratch/attention ]] && grep -Fq 'P0 game health failed:' "$scratch/attention"; then fail 'capture starvation must not produce a P0'; fi
+set +e
+RESTARTED=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 75 "$rc" 'a check that failed across an API restart makes the matrix inconclusive (#2377)'
+assert_grep 'player/iphone: inconclusive-host: API restarted during the check (up since 2026-12-10T11:46:20.000Z); HTTP 502' "$scratch/out"
+if [[ -f $scratch/attention ]] && grep -Fq 'P0 game health failed:' "$scratch/attention"; then fail 'an API restart must not produce a P0'; fi
 set +e
 STARVED=1 FAIL=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
 rc=$?

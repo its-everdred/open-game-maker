@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 
 import type { MemberBudgetStatus, ScopeChoices } from '@ogm/contracts';
 
+import { GlassButton, GlassPane } from '../../components/glass';
 import { api } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
 import { answerJobCommand } from '../build-chat/commands';
@@ -152,9 +153,9 @@ export function ScopeChat({
             ) : (
               <>
                 {scopeSession.error}{' '}
-                <button className="tap-secondary" type="button" onClick={scopeSession.tryAgain}>
+                <GlassButton size="sm" onClick={scopeSession.tryAgain}>
                   Try again
-                </button>
+                </GlassButton>
               </>
             )}
           </p>
@@ -226,14 +227,14 @@ export function ScopeChat({
         ) : null}
         <footer className="scope-controls">
           <span className="grow" />
-          <button
-            className="scope-finish tap-primary"
-            type="button"
+          <GlassButton
+            className="scope-finish"
+            tone="go"
             disabled={!scopeSession.scope || submitting || Boolean(refusal) || waitingForAdmin}
             onClick={() => void admit('now')}
           >
             {submitting ? 'Starting…' : 'Finish'}
-          </button>
+          </GlassButton>
         </footer>
       </section>
     </div>
@@ -266,12 +267,12 @@ export function AllowanceStatus({
       ? `${formatUnitCount(budget.units, budget.unitLabel)} remain`
       : 'Checking your allowance…';
   return (
-    <section className="scope-allowance" aria-label="Allowance status">
+    <GlassPane className="scope-allowance" role="region" aria-label="Allowance status">
       <b>{status}</b>
       {reset ? <span>Resets {new Date(reset).toLocaleString()}</span> : null}
-      <button className="tap-secondary" disabled={disabled || !canTry} type="button" onClick={onTry}>
+      <GlassButton size="sm" disabled={disabled || !canTry} onClick={onTry}>
         Try again
-      </button>
-    </section>
+      </GlassButton>
+    </GlassPane>
   );
 }

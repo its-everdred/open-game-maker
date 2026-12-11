@@ -92,6 +92,26 @@ describe('BuildChatDock', () => {
     expect(document.querySelector('aiur-composer')).not.toBeNull();
   });
 
+  it('draws the dock, its build list and the chat head from the library (core 2423)', () => {
+    const job = buildChatJob({ progressPercent: 40 });
+    jobState.jobs = [job];
+    renderDock();
+    act(() => useDock.getState().openChat(job.id, [job]));
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-button');
+    expect(document.querySelector('.build-chat-panel')).toHaveClass('ogm-glass-pane', 'ogm-strong');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-button');
+    const summary = screen.getByRole('button', { name: /in progress/ });
+    expect(summary).toHaveClass('ogm-glass-menu-item');
+    expect(summary.querySelector('.ogm-glass-progress')).toHaveAttribute('aria-valuenow', '40');
+    const row = screen.getByRole('button', { name: new RegExp(job.plan.title) });
+    expect(row).toHaveClass('ogm-glass-menu-item');
+    expect(row.querySelector('.ogm-glass-tag')).toHaveTextContent('Feature');
+    expect(row.querySelector('.ogm-glass-progress')).toHaveAttribute('aria-valuenow', '40');
+    expect(document.querySelector('.build-chat-panel .build-chat-bar:not(.ogm-glass-progress)')).toBeNull();
+  });
+
   it('shows optimistic text while a chat post is pending', async () => {
     const job = buildChatJob();
     jobState.jobs = [job];

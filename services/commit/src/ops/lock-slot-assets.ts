@@ -6,6 +6,8 @@ import {
   AssetsLockSchema,
   compareLockAssetIds,
   gameSourcePath,
+  SLOT_MUSIC_BUDGET,
+  SLOT_MUSIC_PHASE,
   type AssetsLock,
   type LockEntry,
 } from '@ogm/contracts';
@@ -63,6 +65,19 @@ function rightsReasons(entry: LockEntry, lock: AssetsLock, repository: GameRepos
 }
 
 /*
+ * A picked music card streams in its own lazy group, and the build fails a lazy group over 1.5 MiB on mobile unless the
+ * game tracks a budget for it (#2341). Returns the game manifest with {@link SLOT_MUSIC_BUDGET} recorded for that group
+ * when it has none of its own and no `music` budget it falls back to, or null when the game already tracks one.
+ */
+function withSlotMusicBudget(manifest: Record<string, unknown>): Record<string, unknown> | null {
+  const group = SLOT_MUSIC_PHASE.slice('lazy:'.length);
+  const budgets = (manifest.assetBudgets ?? {}) as { lazy?: Record<string, unknown> };
+  const lazy = budgets.lazy ?? {};
+  if (lazy[group] !== undefined || lazy[group.split('-')[0]!] !== undefined) return null;
+  return { ...manifest, assetBudgets: { ...budgets, lazy: { ...lazy, [group]: { ...SLOT_MUSIC_BUDGET } } } };
+}
+
+/*
  * Adds the library lock entries of catalogue assets the editor picker set (#2341), so the game's next publish ships
  * them, and re-renders CREDITS.md from the new lock. Only ids on the game's allowlist with clean rights get in; an id
  * the lock already holds keeps its entry. Re-read on every retry so concurrent changes cannot overwrite one another.
@@ -78,12 +93,15 @@ export async function lockSlotAssets(
   const lockPath = gameSourcePath(repository.path, 'assets.lock.json');
   const creditsPath = gameSourcePath(repository.path, 'CREDITS.md');
   const codeCreditsPath = gameSourcePath(repository.path, 'code-credits.json');
+  const manifestPath = gameSourcePath(repository.path, 'gm.manifest.json');
   const github = await context.app.forOwner(repository.owner);
   const identity = await context.app.identity();
   for (let attempt = 0; attempt < 3; attempt++) {
     const base = await mainHead(github.request, repository);
-    const [allowText, lockText, codeText] = await Promise.all(
-      [allowPath, lockPath, codeCreditsPath].map((path) => readText(github.request, repository, path, base)),
+    const [allowText, lockText, codeText, manifestText] = await Promise.all(
+      [allowPath, lockPath, codeCreditsPath, manifestPath].map((path) =>
+        readText(github.request, repository, path, base),
+      ),
     );
     if (lockText === null) return refused('rights', 'assets.lock.json is missing', lockPath);
     const lock = AssetsLockSchema.parse(JSON.parse(lockText));
@@ -110,6 +128,11 @@ export async function lockSlotAssets(
       { path: lockPath, content: `${JSON.stringify(next, null, 2)}\n` },
       { path: creditsPath, content: renderCredits(next, code) },
     ];
+    if (fresh.some((entry) => entry.phase === SLOT_MUSIC_PHASE)) {
+      if (manifestText === null) return refused('path', 'gm.manifest.json is missing', manifestPath);
+      const budgeted = withSlotMusicBudget(JSON.parse(manifestText) as Record<string, unknown>);
+      if (budgeted !== null) files.push({ path: manifestPath, content: `${JSON.stringify(budgeted, null, 2)}\n` });
+    }
     const verdict = await context.gate.evaluate({
       kind: op.kind,
       gameId: op.gameId,

@@ -5,7 +5,14 @@ import { GameFault } from './telemetry.js';
 import { REPORT_CAPTURE_MAX_CHARS } from './reports.js';
 export { REPORT_CAPTURE_MAX_CHARS, REPORT_CAPTURE_MAX_DIMENSION } from './reports.js';
 import { gameManifestSchema, poseSchema, targetRefSchema } from './game.js';
-import { actionFrameSchema, controlsLayoutSchema, hostControlSetSchema, insetsSchema, MAX_PLAYERS } from './input.js';
+import {
+  actionFrameSchema,
+  controlsLayoutSchema,
+  hostControlSetSchema,
+  hostTouchIconSchema,
+  insetsSchema,
+  MAX_PLAYERS,
+} from './input.js';
 import {
   authorityModeSchema,
   netEventPayloadSchema,
@@ -306,6 +313,8 @@ const readyManifestSchema = gameManifestSchema.extend({
     touch: z.literal('self').optional(),
     // A game built on a newer core may declare control keys this web app predates; it plays without them (#2352).
     controls: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/u), hostControlSetSchema).optional(),
+    // Likewise an icon this app predates draws the neutral `action` icon (#2395).
+    icons: z.record(z.string().min(1).max(32), hostTouchIconSchema).optional(),
   }),
   logo: gameManifestSchema.shape.logo.unwrap().or(sharedMedia('png|webp|svg')).optional(),
   loading: z
@@ -421,7 +430,17 @@ export const gameToHostSchema = z
       }),
     ),
     /** Which host touch controls the current screen shows; `gameplay` until the game says otherwise. */
-    envelope('host.controls', z.looseObject({ layout: controlsLayoutSchema })),
+    envelope(
+      'host.controls',
+      z.looseObject({
+        layout: controlsLayoutSchema,
+        /**
+         * A count on each named on-screen button's action (not a stick's tap action); at 0 the button greys and the host
+         * ignores its touch presses (#2395).
+         */
+        badges: z.record(z.string().min(1).max(32), z.number().int().min(0).max(999)).optional(),
+      }),
+    ),
     envelope('host.back', z.looseObject({ enabled: z.boolean(), label: z.string().min(1).max(80).optional() })),
     /** Back was pressed and nothing in the game handles it: the host reloads the game at its root screen. */
     envelope('host.root', z.looseObject({})),
