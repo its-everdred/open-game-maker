@@ -7,6 +7,11 @@ description: Use whenever a scene or game needs a model, character, creature, bu
 
 In a game workspace, select assets from that game's `docs/<slug>/assets.allow.json` allowlist. Use `gm assets search --allowed` to search it and `gm assets allow --list` to inspect it; only use an asset outside the allowlist when the ticket explicitly permits it. `gm assets allow <id...>` adds selections and `gm assets allow --remove <id...>` removes them.
 
+A game's asset scope (`docs/<slug>/assets.scope.json`; `gm assets scope` shows it, the creator edits it in the app) is
+the artists, styles, packs and sub-packs it may draw from; `gm assets search` stays inside it by default. Record a
+creator's scope words ("only Kenney low-poly 3D packs") there with `gm assets scope include|exclude ...`, not in prose,
+and leave it only with `--any-scope --reason "<why>"` when the ticket permits.
+
 Order: **installed packs → free online packs → variants of what we have → made from scratch.**
 
 ## Search what we have
@@ -129,4 +134,4 @@ Clone, never modify originals: `gm-asset-variants`. Procedural models only when 
 fits, and say that you did it.
 
 ## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets allow`, `gm assets info`, `gm assets register`, `gm assets search`, `gm assets sheet`, `gm assets unused`, `gm assets use`, `gm assets used-in`, `gm py`, `gm tools add`.
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets allow`, `gm assets info`, `gm assets scope`, `gm assets register`, `gm assets search`, `gm assets sheet`, `gm assets unused`, `gm assets use`, `gm assets used-in`, `gm py`, `gm tools add`.

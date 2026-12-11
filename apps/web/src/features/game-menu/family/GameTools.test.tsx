@@ -51,6 +51,8 @@ const releases = [1, 2].map((n) => ({
 const allVariants = {
   forkedFrom: { id: 'g0', title: 'Blobs VS Blocks' },
   forkReleaseId: 'r2',
+  canOffer: false,
+  offers: [] as object[],
   variants: [
     { id: 'g2', title: 'Blobs Zen', creatorName: 'Ada', published: true },
     { id: 'g3', title: 'Blobs Night', creatorName: 'Owner', published: false },
@@ -58,10 +60,12 @@ const allVariants = {
 };
 let variants_: object = allVariants;
 let forkStatus = 201;
+let branches_: object[] = [{ id: 'main', name: 'main', status: 'active', version: '3', latestBuildId: null }];
 
 beforeEach(() => {
   variants_ = allVariants;
   forkStatus = 201;
+  branches_ = [{ id: 'main', name: 'main', status: 'active', version: '3', latestBuildId: null }];
 });
 let game_ = { id: 'g1', ownerId: 'owner', visibility: 'private', releaseState: 'released', canManageRelease: true };
 
@@ -72,21 +76,25 @@ function renderCog(game: Partial<ToolGame> = {}) {
         JSON.stringify(
           init?.method === 'PUT'
             ? {}
-            : url.endsWith('/fork')
-              ? forkStatus === 201
-                ? { game: { id: 'g9' } }
-                : { rights: [{ asset: 'pack/hero.png' }] }
-              : url.endsWith('/variants')
-                ? variants_
-                : url.includes('/access')
-                  ? { users }
-                  : url.endsWith('/branches')
-                    ? { branches: [{ id: 'main', name: 'main', status: 'active', version: '3', latestBuildId: null }] }
-                    : url.endsWith('/builds')
-                      ? { builds: [] }
-                      : url.endsWith('/releases')
-                        ? { releases }
-                        : game_,
+            : url.endsWith('/take')
+              ? { offer: {}, plan: { id: 'merge1', targetBranchId: 'b7' } }
+              : url.endsWith('/offers') || url.endsWith('/decline')
+                ? {}
+                : url.endsWith('/fork')
+                  ? forkStatus === 201
+                    ? { game: { id: 'g9' } }
+                    : { rights: [{ asset: 'pack/hero.png' }] }
+                  : url.endsWith('/variants')
+                    ? variants_
+                    : url.includes('/access')
+                      ? { users }
+                      : url.endsWith('/branches')
+                        ? { branches: branches_ }
+                        : url.endsWith('/builds')
+                          ? { builds: [] }
+                          : url.endsWith('/releases')
+                            ? { releases }
+                            : game_,
         ),
         {
           status: url.endsWith('/fork') ? forkStatus : 200,
@@ -258,10 +266,60 @@ it('says why a game whose assets are protected cannot be copied', async () => {
 });
 
 it('offers no copy when the game cannot be copied', async () => {
-  variants_ = { forkedFrom: null, forkReleaseId: null, variants: [] };
+  variants_ = { forkedFrom: null, forkReleaseId: null, canOffer: false, variants: [], offers: [] };
   const { fetcher } = renderCog();
   fireEvent.click(screen.getByRole('button', { name: /^Variants/ }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledWith('/api/v1/games/g1/variants', expect.anything()));
   await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
   expect(screen.queryByRole('button', { name: 'Make my own version' })).toBeNull();
+});
+
+// Ticket 2340: a copy's maker offers a version's changes back; the original's owner reviews it in a new version or
+// declines it.
+it("lists what was offered back, and reviews an offer in a new version's merge or declines it", async () => {
+  variants_ = {
+    ...allVariants,
+    offers: [
+      { id: 'offer1', title: 'Chain counter sound', from: { id: 'g2', title: 'Blobs Zen' }, creatorName: 'Ada' },
+    ],
+  };
+  const { fetcher, path } = renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Variants/ }));
+  const offered = await screen.findByRole('group', { name: 'Offered back' });
+  expect(offered).toHaveTextContent('Chain counter sound');
+  expect(offered).toHaveTextContent('From Blobs Zen');
+
+  fireEvent.click(within(offered).getByRole('button', { name: 'Decline Chain counter sound' }));
+  await waitFor(() =>
+    expect(fetcher).toHaveBeenCalledWith(
+      '/api/v1/games/g1/offers/offer1/decline',
+      expect.objectContaining({ method: 'POST' }),
+    ),
+  );
+  fireEvent.click(within(offered).getByRole('button', { name: 'Review Chain counter sound' }));
+  await waitFor(() => expect(path()).toBe('/g/g1/merge/merge1'));
+  expect(fetcher).toHaveBeenCalledWith(
+    '/api/v1/games/g1/offers/offer1/take',
+    expect.objectContaining({ method: 'POST' }),
+  );
+});
+
+it("offers a copy's changed versions back to the original", async () => {
+  variants_ = { ...allVariants, canOffer: true };
+  branches_ = [
+    { id: 'main', name: 'main', status: 'active', headRev: 2 },
+    { id: 'b2', name: 'Night sky', status: 'active', headRev: 0 },
+  ];
+  const { fetcher } = renderCog();
+  fireEvent.click(screen.getByRole('button', { name: /^Variants/ }));
+  const group = await screen.findByRole('group', { name: 'Offer back to Blobs VS Blocks' });
+  expect(within(group).queryByRole('button', { name: /Night sky/ })).toBeNull();
+  fireEvent.click(within(group).getByRole('button', { name: /All my changes/ }));
+  await waitFor(() =>
+    expect(within(group).getByRole('button', { name: /All my changes/ })).toHaveTextContent('Offered'),
+  );
+  expect(fetcher).toHaveBeenCalledWith(
+    '/api/v1/games/g1/offers',
+    expect.objectContaining({ method: 'POST', body: JSON.stringify({ branchId: 'main' }) }),
+  );
 });

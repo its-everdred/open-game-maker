@@ -98,6 +98,120 @@
         },
         "includePackRules": {
           "type": "boolean"
+        },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "number",
+              "const": 1
+            },
+            "include": {
+              "type": "object",
+              "properties": {
+                "artists": {
+                  "maxItems": 500,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                  }
+                },
+                "styles": {
+                  "maxItems": 500,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                  }
+                },
+                "packs": {
+                  "maxItems": 500,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                  }
+                },
+                "subpacks": {
+                  "maxItems": 500,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:\\/[a-z0-9][a-z0-9._-]*)+$"
+                  }
+                }
+              },
+              "required": [
+                "artists",
+                "styles",
+                "packs",
+                "subpacks"
+              ],
+              "additionalProperties": false
+            },
+            "exclude": {
+              "type": "object",
+              "properties": {
+                "artists": {
+                  "maxItems": 500,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                  }
+                },
+                "styles": {
+                  "maxItems": 500,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                  }
+                },
+                "packs": {
+                  "maxItems": 500,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                  }
+                },
+                "subpacks": {
+                  "maxItems": 500,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:\\/[a-z0-9][a-z0-9._-]*)+$"
+                  }
+                }
+              },
+              "required": [
+                "artists",
+                "styles",
+                "packs",
+                "subpacks"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "version",
+            "include",
+            "exclude"
+          ],
+          "additionalProperties": false
+        },
+        "includeScope": {
+          "type": "boolean"
         }
       },
       "required": [

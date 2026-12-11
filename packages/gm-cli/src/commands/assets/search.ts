@@ -14,6 +14,9 @@ import {
   type CatalogRightsFilter,
 } from '@ogm/asset-cards/catalogue-search';
 
+import { assetScopeMatcher, resolveAssetScope, type ResolvedAssetScope } from '@ogm/contracts';
+
+import { assetScopeLocation, catalogScopePacks, currentAssetScopeLocation, readAssetScope } from '../../asset-scope.js';
 import { CARD_KIND_ALIASES, CATALOG_FILTER_FLAGS, FILTER_FLAGS, catalogTag, toQuery } from '../../assets-query.js';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
@@ -87,6 +90,8 @@ export const command: GmCommand = {
     'any-family': { type: 'boolean', default: false, help: "search outside this game's style family (needs --reason)" },
     reason: { type: 'string', help: "why the search leaves this game's family (logged)" },
     allowed: { type: 'boolean', default: false, help: "only assets on this game's allowlist" },
+    game: { type: 'string', help: 'search as this game (its asset scope), from anywhere in the workspace' },
+    'any-scope': { type: 'boolean', default: false, help: "search outside this game's asset scope (needs --reason)" },
     offset: { type: 'number', default: 0, help: 'skip the first N results (the next page starts at --offset <limit>)' },
   },
   async run(ctx, args, flags) {
@@ -112,7 +117,25 @@ export const command: GmCommand = {
     if (anyFamily && !reason) {
       throw new UsageError('--any-family needs --reason', 'gm assets search <words> --any-family --reason "<why>"');
     }
-    const lock = lockContext(ctx.cwd);
+    // #2382: a game's asset scope (docs/<slug>/assets.scope.json) bounds the search unless an exception is logged.
+    const anyScope = flags['any-scope'] === true;
+    if (anyScope && !reason) {
+      throw new UsageError('--any-scope needs --reason', 'gm assets search <words> --any-scope --reason "<why>"');
+    }
+    const place =
+      typeof flags.game === 'string' ? assetScopeLocation(ctx.cwd, flags.game) : currentAssetScopeLocation(ctx.cwd);
+    const savedScope = place ? readAssetScope(place.file) : undefined;
+    if (typeof flags.game === 'string' && !savedScope && !anyScope) {
+      throw new UsageError(
+        `${flags.game} has no asset scope`,
+        `gm assets scope include artist <id> --game ${flags.game}`,
+      );
+    }
+    let scope: ResolvedAssetScope | undefined;
+    if (savedScope && !anyScope) scope = resolveAssetScope(savedScope, catalogScopePacks(assetsRoot));
+    if (savedScope && anyScope)
+      ctx.emit('assets.scope_exception', { game: place?.slug, reason, query: args.join(' ') });
+    const lock = lockContext(typeof flags.game === 'string' && place ? place.folder : ctx.cwd);
     const gameFamily = lock?.family;
     // `--family` picks another family for a lineup; leaving the game's family still needs a logged reason.
     const leaves = gameFamily !== undefined && (anyFamily || (q.family !== undefined && q.family !== gameFamily));
@@ -135,6 +158,7 @@ export const command: GmCommand = {
       q.gameFamily = undefined;
       q.gameSets = undefined;
       q.gamePacks = undefined;
+      scope = undefined;
     }
     if (leaves) ctx.emit('assets.family_exception', { family: gameFamily, reason, query: args.join(' ') });
     // The catalogue and CLI share one index and ordering; a game lock is a filter on those results.
@@ -176,6 +200,7 @@ export const command: GmCommand = {
         allowedIds: allowed ? [...allowed].sort() : undefined,
         allowedPacks: allowed ? [...allowedPacks].sort() : undefined,
         excludedIds: allowed ? [...excluded].sort() : undefined,
+        scope,
       };
       // A persisted snapshot: rebuilding the full projection per call took a minute on the real library (#1771).
       const matches: Record<string, number> = {};
@@ -227,10 +252,12 @@ export const command: GmCommand = {
             .map((id) => cardById(assetsRoot, index, id))
             .filter((card): card is ResolvedCard => card !== undefined && packOf(card.id) === ATLAS_PACK)
         : undefined;
+    const inScope = scope ? assetScopeMatcher(scope) : () => true;
     const want = offset + ctx.limit;
-    const atlas = allowedAtlas
+    const atlasHits = allowedAtlas
       ? search({ ...index, cards: allowedAtlas.filter((card) => !excluded.has(card.id)) }, { ...q, limit: want })
       : searchAtlas(assetsRoot, index, { ...q, limit: want }, allowed ? [...excluded] : undefined);
+    const atlas = atlasHits.filter((card) => inScope(card.id));
     const atlasSubjectPrefix = `t1:${ATLAS_PACK}/subjects/`;
     const indexed = search(
       {
@@ -239,6 +266,7 @@ export const command: GmCommand = {
           (card) =>
             !card.id.startsWith(atlasSubjectPrefix) &&
             !excluded.has(card.id) &&
+            inScope(card.id) &&
             (!allowed || allowed.has(card.id) || allowedPacks.has(packOf(card.id) ?? '')),
         ),
       },

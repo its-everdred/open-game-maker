@@ -3,7 +3,10 @@ import { basename } from 'node:path';
 import {
   AssetAllowlist,
   AssetPackRules,
+  AssetScope,
+  EMPTY_ASSET_SCOPE,
   serializeAssetAllowlist,
+  serializeAssetScope,
   serializeAssetPackRules,
   updateAssetAllowlist as updateList,
   updateAssetPackRules,
@@ -28,6 +31,8 @@ export async function updateAssetAllowlist(
   const folder = `docs/${slug}`;
   const path = `${folder}/assets.allow.json`;
   const rulesPath = `${folder}/assets.pack-rules.json`;
+  const scopePath = `${folder}/assets.scope.json`;
+  const wantsScope = op.scope !== undefined || op.includeScope === true;
   const github = await context.app.forOwner(repository.owner);
   const identity = await context.app.identity();
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -66,7 +71,23 @@ export async function updateAssetAllowlist(
     } catch (error) {
       if (!(error instanceof GitHubRequestError && error.status === 404)) throw error;
     }
+    let scope: AssetScope = EMPTY_ASSET_SCOPE;
+    // Read only when asked: callers that never touch the scope keep their request count and response shape.
+    if (wantsScope) {
+      try {
+        const result = await github.request<{ content: string; encoding: string }>(
+          'GET /repos/{owner}/{repo}/contents/{path}',
+          { owner: repository.owner, repo: repository.name, path: scopePath, ref: base },
+        );
+        if (result.data.encoding !== 'base64') return refused('denylist', 'invalid asset scope encoding', scopePath);
+        scope = AssetScope.parse(JSON.parse(Buffer.from(result.data.content, 'base64').toString('utf8')));
+      } catch (error) {
+        if (!(error instanceof GitHubRequestError && error.status === 404)) throw error;
+      }
+    }
+    const scopeResult = (value: AssetScope) => (op.includeScope ? { scope: value } : {});
     if (
+      op.scope === undefined &&
       !op.additions.length &&
       !op.removals.length &&
       !op.packAdditions?.length &&
@@ -79,6 +100,7 @@ export async function updateAssetAllowlist(
         sha: base,
         allowlist: current,
         ...(hasRules && op.includePackRules ? { packRules: rules } : {}),
+        ...scopeResult(scope),
       };
     const next = updateList(current, op.additions, op.removals);
     const nextRules = updateAssetPackRules(rules, {
@@ -91,16 +113,21 @@ export async function updateAssetAllowlist(
     const rulesContent = serializeAssetPackRules(nextRules);
     const listChanged = content !== serializeAssetAllowlist(current);
     const rulesChanged = rulesContent !== serializeAssetPackRules(rules);
-    if (!listChanged && !rulesChanged)
+    const scopeContent = op.scope ? serializeAssetScope(op.scope) : undefined;
+    const nextScope = scopeContent ? (JSON.parse(scopeContent) as AssetScope) : scope;
+    const scopeChanged = scopeContent !== undefined && scopeContent !== serializeAssetScope(scope);
+    if (!listChanged && !rulesChanged && !scopeChanged)
       return {
         ok: true,
         sha: base,
         allowlist: current,
         ...(hasRules && op.includePackRules ? { packRules: rules } : {}),
+        ...scopeResult(scope),
       };
     const files = [
       ...(listChanged ? [{ path, content }] : []),
       ...(rulesChanged ? [{ path: rulesPath, content: rulesContent }] : []),
+      ...(scopeChanged && scopeContent ? [{ path: scopePath, content: scopeContent }] : []),
     ];
     const verdict = await context.gate.evaluate({
       kind: op.kind,
@@ -134,6 +161,7 @@ export async function updateAssetAllowlist(
         sha,
         allowlist: next,
         ...((hasRules || rulesChanged) && op.includePackRules ? { packRules: nextRules } : {}),
+        ...scopeResult(nextScope),
       };
     } catch (error) {
       if (!(

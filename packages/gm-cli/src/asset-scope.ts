@@ -1,0 +1,101 @@
+import { randomUUID } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+
+import { scopeTags } from '@ogm/asset-cards/catalogue-search';
+import { AssetScope, serializeAssetScope, type AssetScopePack } from '@ogm/contracts';
+
+import { CommandError, UsageError } from './command.js';
+import { gameDir, workspaceRoot } from './outbox.js';
+
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+
+/**
+ * A game's asset scope file, `docs/<slug>/assets.scope.json` beside its allowlist (#2382). `game` names the game
+ * from anywhere in the workspace; without it the current game folder is used.
+ */
+export function assetScopeLocation(cwd: string, game?: string): { file: string; slug: string; folder: string } {
+  const root = workspaceRoot(cwd);
+  let slug = game;
+  if (slug === undefined) {
+    const folder = gameDir(cwd, root);
+    if (!existsSync(join(folder, 'gm.manifest.json')))
+      throw new UsageError('not inside a game workspace', 'run gm from a game folder or pass --game <slug>');
+    slug = basename(folder);
+  }
+  if (!SLUG.test(slug)) throw new UsageError('invalid game slug', 'pass --game <slug>, e.g. --game goblin-cellar');
+  const file = join(root, 'docs', slug, 'assets.scope.json');
+  for (const path of [join(root, 'docs'), join(root, 'docs', slug), file]) {
+    try {
+      if (lstatSync(path).isSymbolicLink()) throw new CommandError(`asset scope path is a symbolic link: ${path}`);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  const named = join(root, 'games', slug);
+  return { file, slug, folder: game === undefined ? gameDir(cwd, root) : existsSync(named) ? named : cwd };
+}
+
+/** The scope inside the current game, or undefined outside a game workspace. */
+export function currentAssetScopeLocation(cwd: string): ReturnType<typeof assetScopeLocation> | undefined {
+  try {
+    return assetScopeLocation(cwd);
+  } catch (error) {
+    if (error instanceof UsageError) return undefined;
+    throw error;
+  }
+}
+
+/** The saved scope, or undefined when the game has none. */
+export function readAssetScope(file: string): AssetScope | undefined {
+  let text: string;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+  try {
+    return AssetScope.parse(JSON.parse(text));
+  } catch {
+    throw new CommandError(`invalid asset scope: ${file}`);
+  }
+}
+
+export function writeAssetScope(file: string, scope: AssetScope): void {
+  mkdirSync(dirname(file), { recursive: true });
+  const temporary = join(dirname(file), `.assets.scope.${randomUUID()}.tmp`);
+  try {
+    writeFileSync(temporary, serializeAssetScope(scope), { flag: 'wx' });
+    renameSync(temporary, file);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
+/** Every catalogued pack's artist, styles and sub-packs, read from the library's `catalog.json`. */
+export function catalogScopePacks(assetsRoot: string): AssetScopePack[] {
+  const file = join(assetsRoot, 'catalog.json');
+  if (!existsSync(file)) return [];
+  const parsed = JSON.parse(readFileSync(file, 'utf8')) as { packs?: unknown };
+  if (!Array.isArray(parsed.packs)) return [];
+  const strings = (value: unknown) =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined;
+  return parsed.packs.flatMap((raw) => {
+    if (typeof raw !== 'object' || raw === null) return [];
+    const pack = raw as Record<string, unknown>;
+    if (typeof pack.id !== 'string') return [];
+    return [
+      {
+        id: pack.id,
+        ...scopeTags({
+          id: pack.id,
+          vendor: typeof pack.vendor === 'string' ? pack.vendor : undefined,
+          artist: typeof pack.artist === 'string' ? pack.artist : undefined,
+          styles: strings(pack.styles),
+          subpacks: strings(pack.subpacks),
+        }),
+      },
+    ];
+  });
+}
