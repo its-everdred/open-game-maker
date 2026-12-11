@@ -8,6 +8,7 @@ import { Icon } from '../../components/Icon';
 import { useEnergy } from '../energy/api';
 import type { WorkerBuild } from '../worker-builds/BuildTracker';
 import type { ReviewCommand, ReviewTarget } from '../worker-builds/review-command';
+import { ReadAloudToggle } from '../voice-preferences/ReadAloudToggle';
 import { ReviewInbox } from '../worker-builds/ReviewInbox';
 import type { WorkerReview } from '../worker-builds/useWorkerReviews';
 import { GameTool, GameToolTiles, toolLabel, type ToolGame, type ToolName } from './family/GameTools';
@@ -307,6 +308,7 @@ export function EditMenu({
               sliders={[{ label: 'Volume', icon: 'volume', value: sound.volume, onChange: sound.onVolume }]}
               muted={sound.muted}
               onMute={sound.onMute}
+              extraToggle={<ReadAloudToggle />}
             />
           ) : null}
         </div>

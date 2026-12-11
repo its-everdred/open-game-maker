@@ -39,7 +39,9 @@ export function useInitialFocus(id: string): void {
 }
 
 function cycleZone(dir: 'prev' | 'next'): void {
-  const zones = [...document.querySelectorAll<HTMLElement>('[data-focus-zone]')];
+  const zones = [...document.querySelectorAll<HTMLElement>('[data-focus-zone]')].filter(
+    (zone) => zone.checkVisibility?.() ?? true,
+  );
   if (zones.length === 0) return;
   const current = zones.findIndex((z) => z.contains(document.activeElement));
   const step = dir === 'next' ? 1 : -1;

@@ -1,8 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import type { MemberJob, VoiceTarget } from '@ogm/contracts';
+import { GlassOrb, GlassStatus } from '../../components/glass';
+import { Icon } from '../../components/Icon';
 import { Chat } from '../../features/build-chat/Chat';
 import type { StreamedChatMessage } from '../../features/build-chat/stream';
 import { useSession } from '../../lib/api/session';
+
+export type ConversationView = {
+  open: boolean;
+  unread: boolean;
+  threadId: string;
+  onOpen(): void;
+  onClose(): void;
+};
 
 export function EditConversation({
   gameId,
@@ -14,6 +25,7 @@ export function EditConversation({
   onAdmitted,
   reading,
   onMessages,
+  view,
 }: {
   gameId: string;
   branchId: string;
@@ -24,6 +36,7 @@ export function EditConversation({
   onAdmitted(id: string): void;
   reading: 'inline' | 'stacked';
   onMessages?(jobId: string, messages: StreamedChatMessage[]): void;
+  view: ConversationView;
 }) {
   const { data: session } = useSession();
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
@@ -52,15 +65,60 @@ export function EditConversation({
     <Chat
       key={`${gameId}:${branchId}`}
       draft={{ gameId, branchId, title }}
+      jobId={admittedJobId}
       job={job}
       heading={false}
       onBack={() => {}}
       onAdmitted={onAdmitted}
       onMessages={onMessages}
-      useAiurComposer
       composerReading={reading}
       dictationTarget={dictationTarget}
       conversationVoiceTarget={dictationTarget}
+      editor={{
+        ...view,
+        header: (
+          <header className="edit-chat-header">
+            <div className="edit-chat-heading">
+              <h3>{job?.plan.title ?? title}</h3>
+              {job && (
+                <div className="edit-chat-job">
+                  <GlassStatus tone={job.state === 'paused_budget' || job.state === 'queued' ? 'wait' : 'work'}>
+                    {job.state === 'paused_budget' ? 'Paused' : job.state === 'queued' ? 'Queued' : 'Working'}
+                  </GlassStatus>
+                  <span className="edit-chat-game-title">{title}</span>
+                </div>
+              )}
+            </div>
+            <Link
+              className="ogm-glass-orb ogm-tone-glass ogm-size-sm edit-chat-activity"
+              to="/all/activity"
+              aria-label="All conversations"
+            >
+              <Icon name="activity" />
+            </Link>
+            <GlassOrb
+              size="sm"
+              aria-label="Minimise"
+              aria-expanded
+              aria-controls={view.threadId}
+              data-edit-chat-toggle=""
+              onClick={view.onClose}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </GlassOrb>
+          </header>
+        ),
+      }}
     />
   );
 }

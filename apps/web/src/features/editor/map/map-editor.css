@@ -14,14 +14,10 @@
   touch-action: none;
 }
 
-/* The scene chips stay above the map so another scene is one tap away. */
-.game-stage-area:has(.map-editor) :is(.scene-strip, .scene-strip-toggle) {
-  z-index: 13;
-}
-
 .map-canvas {
   position: absolute;
   inset: 0;
+  bottom: var(--edit-bottom-controls, 0px);
 }
 
 .map-canvas canvas {
@@ -73,7 +69,7 @@
   position: absolute;
   z-index: 1;
   right: 12px;
-  bottom: calc(var(--safe-b, 0px) + 12px);
+  bottom: calc(max(var(--safe-b, 0px), var(--edit-bottom-controls, 0px)) + 12px);
   left: 12px;
   display: grid;
   justify-items: center;
@@ -136,13 +132,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-/* Where the centred tray would reach the chat bubble in the bottom-right corner, it stops short of it. */
-@media (max-width: 1040px) {
-  .map-editor > .map-tray {
-    right: 76px;
-  }
 }
 
 /* Phone portrait: the tray wraps its pieces in rows, as in the approved mock. */

@@ -16,7 +16,6 @@ export type SceneCard = {
   author: string;
   /** The ticket whose agent started the scene (`SceneRevision.author` of rev 1). */
   ticket?: string;
-  thumbnail?: string;
   /** An agent is changing this scene right now. */
   live?: boolean;
   /** Until the game loads scene documents, the game scenario that shows this scene. */
@@ -39,7 +38,7 @@ export async function loadScenes(gameId: string, source: string | null): Promise
     const { scenes } = await getEditorScenes(gameId);
     return scenes.map(({ id, rev, author, ticket }) => ({ id, title: sceneTitle(id), rev, author, ticket }));
   } catch {
-    /* A game with no checkout to read has no scenes to list; the strip stays out of the way. */
+    /* A game with no checkout to read has no scenes to list. */
     return [];
   }
 }
@@ -55,24 +54,16 @@ export function scenarioCards(scenarios: readonly string[], scenes: readonly Sce
     .map((name) => ({ id: name, title: sceneTitle(name.replace('/', ' ')), rev: 0, author: 'agent:', scenario: name }));
 }
 
-/**
- * Whether + can make a scene. Not yet: the editor can't write a scene document, and the game can't load one, so a new
- * chip would vanish on reload while the game kept showing the last scenario.
- */
-export function canCreateScene(): boolean {
-  return false;
-}
-
-/** A new, empty scene owned by the creator. */
-export function newScene(existing: readonly SceneCard[]): SceneCard {
-  const ids = new Set(existing.map((scene) => scene.id));
-  let n = existing.length + 1;
-  while (ids.has(`scene-${n}`)) n += 1;
-  return { id: `scene-${n}`, title: `Scene ${n}`, rev: 0, author: 'kevin' };
-}
-
-export function isAgent(author: string): boolean {
-  return author.startsWith('agent:');
+/** Who changed the scene, its revision and the ticket that started it. */
+export function sceneChipLabel(card: SceneCard): string {
+  const who = card.live
+    ? 'an agent is changing it'
+    : card.author.startsWith('agent:')
+      ? 'changed by an agent'
+      : 'changed by you';
+  return [card.title, who, card.rev > 0 && `revision ${card.rev}`, card.ticket && `from ticket ${card.ticket}`]
+    .filter(Boolean)
+    .join(', ');
 }
 
 /** Scene ids are readable slugs (`goblin-cave`); the card shows them as words. */

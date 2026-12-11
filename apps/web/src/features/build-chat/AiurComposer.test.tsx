@@ -69,6 +69,104 @@ const voiceTarget = {
   session_id: '29000000-0000-4000-8000-000000000001',
 };
 
+it('uses one editor composer for the chat orb, typed input and dictation', async () => {
+  const onOpen = vi.fn();
+  const postText = vi.fn().mockResolvedValue(undefined);
+  const { container, getByRole, queryByRole, rerender } = render(
+    <AiurComposer jobId="job-1" voiceTarget={voiceTarget} postText={postText} editor={{ open: false, onOpen }} />,
+  );
+  const composer = container.querySelector('aiur-composer')!;
+  await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+  const orb = getByRole('button', { name: 'Chat' });
+  expect(composer.shadowRoot!.querySelector('slot')?.assignedElements()).toEqual([orb]);
+  orb.click();
+  expect(onOpen).toHaveBeenCalledOnce();
+
+  composer.value = 'Make the torches warmer';
+  rerender(
+    <AiurComposer jobId="job-1" voiceTarget={voiceTarget} postText={postText} editor={{ open: true, onOpen }} />,
+  );
+  expect(container.querySelector('aiur-composer')).toBe(composer);
+  expect(queryByRole('button', { name: 'Chat' })).toBeNull();
+  expect(composer.value).toBe('Make the torches warmer');
+  await act(async () => {
+    expect(await composer.send()).toBe(true);
+  });
+  expect(postText).toHaveBeenLastCalledWith('job-1', 'Make the torches warmer', undefined);
+
+  composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!.click();
+  await waitFor(() => expect(composer.hasAttribute('data-recording')).toBe(true));
+  await act(async () => {
+    const sending = composer.send();
+    fake.listeners.get('transcript')!({ kind: 'final', text: 'Make it rain' });
+    expect(await sending).toBe(true);
+  });
+  expect(postText).toHaveBeenLastCalledWith('job-1', 'Make it rain', undefined);
+});
+
+it('starts and ends two-way voice directly from the idle editor input without clearing its draft', async () => {
+  fake.start.mockClear();
+  fake.end.mockClear();
+  fake.voiceMuted.mockClear();
+  const { container, getByRole, rerender } = render(
+    <AiurComposer jobId="job-1" voiceTarget={voiceTarget} postText={vi.fn()} editor={{ open: false, onOpen() {} }} />,
+  );
+  const composer = container.querySelector('aiur-composer')!;
+  const voice = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="voice"]')!;
+  const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
+  expect(voice).toHaveAttribute('aria-label', 'Talk live');
+  expect(voice.hidden).toBe(false);
+  composer.value = 'Keep this draft';
+  await act(async () => {});
+  await act(async () => voice.click());
+  expect(fake.start).toHaveBeenCalledOnce();
+  expect(composer).not.toHaveAttribute('data-recording');
+  expect(voice).toHaveAttribute('aria-label', 'End voice conversation');
+
+  rerender(
+    <AiurComposer jobId="job-1" voiceTarget={voiceTarget} postText={vi.fn()} editor={{ open: true, onOpen() {} }} />,
+  );
+  expect(getByRole('log', { name: 'Live voice conversation' })).toBeVisible();
+  mic.click();
+  expect(fake.voiceMuted).toHaveBeenCalledWith(true);
+  await act(async () => voice.click());
+  expect(fake.end).toHaveBeenCalledOnce();
+  expect(mic).toHaveAttribute('aria-label', 'Dictate');
+  expect(voice).toHaveAttribute('aria-label', 'Talk live');
+  expect(composer.value).toBe('Keep this draft');
+});
+
+it('blocks dictation and sending while a direct live call awaits microphone permission', async () => {
+  let deny: (error: Error) => void;
+  fake.start.mockImplementationOnce(
+    () =>
+      new Promise<void>((_, reject) => {
+        deny = reject;
+      }),
+  );
+  const postText = vi.fn();
+  const { container, findByRole } = render(
+    <AiurComposer jobId="job-1" voiceTarget={voiceTarget} postText={postText} editor={{ open: false, onOpen() {} }} />,
+  );
+  const composer = container.querySelector('aiur-composer')!;
+  const voice = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="voice"]')!;
+  const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
+  const input = composer.shadowRoot!.querySelector('textarea')!;
+  composer.value = 'Keep this draft';
+  await act(async () => {});
+  voice.click();
+  expect(input).toBeDisabled();
+  mic.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, composed: true, button: 0 }));
+  expect(composer).not.toHaveAttribute('data-recording');
+  expect(await composer.send()).toBe(false);
+  expect(postText).not.toHaveBeenCalled();
+  await act(async () => deny(new DOMException('Permission denied', 'NotAllowedError')));
+  expect(await findByRole('alert')).toBeVisible();
+  expect(input).toBeEnabled();
+  expect(voice).toHaveAttribute('aria-label', 'Talk live');
+  expect(composer.value).toBe('Keep this draft');
+});
+
 it('keeps a short microphone tap recording when event delivery is delayed', async () => {
   fake.dictationEnd.mockClear();
   const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);

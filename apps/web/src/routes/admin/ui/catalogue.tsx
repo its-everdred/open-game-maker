@@ -14,6 +14,7 @@ import {
   GlassChoice,
   GlassCover,
   GlassDialog,
+  GlassEditorStrip,
   GlassField,
   GlassInput,
   GlassMenu,
@@ -45,6 +46,7 @@ import {
   NEW_GAME_COLLECTION,
   SLIDER_ENTRY,
 } from './canvas-catalogue';
+import { AiurComposer } from '../../../features/build-chat/AiurComposer';
 
 /*
  * The UI library catalogue (core #2422): every shared component, grouped into collections Kevin and agents can link
@@ -84,6 +86,58 @@ function SwitchDemo() {
       <GlassSwitch aria-label="Off" checked={off} onCheckedChange={setOff} />
       <GlassSwitch aria-label="Disabled" checked={false} onCheckedChange={() => undefined} disabled />
     </Row>
+  );
+}
+
+function EditorStripDemo() {
+  const [selected, setSelected] = useState('Dungeon');
+  const [search, setSearch] = useState(false);
+  const previews = [
+    { label: 'Dungeon', file: 'dungeon.png' },
+    { label: 'Cellar entrance', file: 'goblin-play.webp' },
+    { label: 'Cellar layout', file: 'goblin-placed.webp' },
+    { label: 'Cellar fight', file: 'goblin-fight.webp' },
+  ];
+  return (
+    <>
+      <GlassEditorStrip
+        items={previews.map(({ label, file }) => ({
+          id: label,
+          label,
+          thumbnail: `/proto/art/${file}`,
+          pressed: selected === label,
+          onSelect: () => setSelected(label),
+        }))}
+        onSearch={() => setSearch(!search)}
+        searchExpanded={search}
+      />
+      {search && <GlassInput aria-label="Search assets" placeholder="Search assets" />}
+    </>
+  );
+}
+
+function EditorComposerDemo() {
+  const [conversation, setConversation] = useState(false);
+  const [message, setMessage] = useState('');
+  return (
+    <div className="ui-demo-chat">
+      {conversation && (
+        <>
+          <GlassOrb size="sm" aria-label="Minimise" onClick={() => setConversation(false)}>
+            <Icon name="minus" />
+          </GlassOrb>
+          <GlassChatMessage tone="agent">Spikes now guard the doors.</GlassChatMessage>
+        </>
+      )}
+      {message && <GlassChatMessage tone="self">{message}</GlassChatMessage>}
+      <AiurComposer
+        editor={{ open: conversation, onOpen: () => setConversation(true) }}
+        jobId="preview"
+        postText={async (_jobId, text) => setMessage(text)}
+        dictationTarget={{ kind: 'edit', game_id: 'preview', creator_id: 'preview', session_id: 'preview' }}
+        voicePending
+      />
+    </div>
   );
 }
 
@@ -714,6 +768,16 @@ export const COLLECTIONS: Collection[] = [
         exports: ['GlassComposerChrome'],
         material: 'glass',
       },
+      {
+        id: 'editor-composer',
+        name: 'GlassComposerChrome editor variant',
+        status: 'use',
+        rule: 'Keep Ask for a change, conversation, dictation and live voice visible in the editor through AiurComposer.',
+        importLine: lib('GlassComposerChrome'),
+        exports: [],
+        material: 'glass',
+        demo: EditorComposerDemo,
+      },
     ],
   },
   {
@@ -739,6 +803,16 @@ export const COLLECTIONS: Collection[] = [
             </div>
           </Row>
         ),
+      },
+      {
+        id: 'editor-asset-strip',
+        name: 'GlassEditorStrip',
+        status: 'use',
+        rule: 'One scrolling strip for the editor’s scene and asset thumbnails. Search opens the editor picker.',
+        importLine: lib('GlassEditorStrip'),
+        exports: ['GlassEditorStrip'],
+        material: 'glass',
+        demo: EditorStripDemo,
       },
       {
         id: 'audio-asset-tile',

@@ -278,6 +278,7 @@ it('builds every control from the UI library', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Sound' }));
   expect(screen.getByRole('slider', { name: 'Volume' })).toHaveClass('ogm-glass-slider');
   expect(screen.getByRole('button', { name: 'Mute' })).toHaveClass('ogm-glass-button');
+  expect(screen.getByRole('button', { name: 'Read replies aloud' })).toHaveClass('ogm-glass-orb');
   expect(rawControls(panel)).toEqual([]);
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   expect(screen.getByRole('switch', { name: 'Grid' })).toHaveClass('ogm-glass-switch');

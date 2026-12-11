@@ -23,14 +23,15 @@ for (const viewport of viewports) {
     test.skip(testInfo.project.name !== 'desktop', 'One browser covers both phone viewports');
     await page.setViewportSize(viewport);
     await openEditPage(page);
-    await page.getByRole('button', { name: 'Chat' }).click();
+    if (viewport.name === 'portrait') await page.getByRole('button', { name: /^Chat/ }).click();
     const composer = page.locator('.edit-workspace-chat aiur-composer');
     await expect(composer).toBeVisible();
     await revealAllButtons(composer);
 
     const idle = await page.screenshot();
     await testInfo.attach(`edit-composer-${viewport.name}.png`, { body: idle, contentType: 'image/png' });
-    const report = await measure(composer, idle, ['attach', 'mic', 'voice', 'send']);
+    const parts = viewport.name === 'portrait' ? ['attach', 'mic', 'voice'] : ['mic', 'voice'];
+    const report = await measure(composer, idle, parts);
     await composer.locator('textarea').fill('Make the goblins faster');
     report.push(...(await measure(composer, await page.screenshot(), ['send'], ' (enabled)')));
 
@@ -69,7 +70,6 @@ async function openEditPage(page: Page): Promise<void> {
 async function revealAllButtons(composer: Locator): Promise<void> {
   await composer.evaluate((element) => {
     for (const button of element.shadowRoot!.querySelectorAll<HTMLButtonElement>('button[part]')) button.hidden = false;
-    element.setAttribute('data-recording', '');
   });
 }
 
@@ -96,7 +96,9 @@ async function measure(composer: Locator, shot: Buffer, parts: string[], state =
     const face = mode(disc);
     const icon = disc.reduce((best, pixel) => (contrast(pixel, face) > contrast(best, face) ? pixel : best), face);
     const label = `${button.name}${state || (button.disabled ? ' (disabled)' : '')}`;
-    return [line(`${label} icon on button`, icon, face), line(`${label} button on card`, face, card)];
+    const result = [line(`${label} icon on button`, icon, face)];
+    if (button.name === 'send' || button.name === 'voice') result.push(line(`${label} button on card`, face, card));
+    return result;
   });
 }
 

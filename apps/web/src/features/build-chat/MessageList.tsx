@@ -3,14 +3,14 @@ import { useEffect, useRef } from 'react';
 import { rowFor } from './rows';
 import type { StreamedChatMessage } from './stream';
 
-export function MessageList({ messages }: { messages: StreamedChatMessage[] }) {
+export function MessageList({ messages, visible = true }: { messages: StreamedChatMessage[]; visible?: boolean }) {
   const listRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
 
   useEffect(() => {
     const list = listRef.current;
-    if (list && pinned.current) list.scrollTop = list.scrollHeight;
-  }, [messages]);
+    if (visible && list && pinned.current) list.scrollTop = list.scrollHeight;
+  }, [messages, visible]);
 
   return (
     <div

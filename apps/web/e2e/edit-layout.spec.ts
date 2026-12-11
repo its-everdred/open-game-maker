@@ -7,22 +7,27 @@ type Box = { x: number; y: number; width: number; height: number };
 
 test.use({ serviceWorkers: 'block', reducedMotion: 'reduce' });
 
-// Kevin's phone (#1199): the controls covered each other and the frame. #1269: no orientation buttons.
-// #1295: the preview fills the page under the top bar at every shape, and the chat waits behind a bottom-right bubble.
+// The live frame stays full size as the editor composer moves between its inline bar, sheet and dock.
 for (const viewport of [
   { width: 390, height: 844 },
   { width: 844, height: 390 },
   { width: 820, height: 1180 },
   { width: 1180, height: 820 },
 ]) {
-  test(`edit preview fills the page and the chat opens from its bubble at ${viewport.width}x${viewport.height}`, async ({
+  test(`the editor keeps one composer across its chat layouts at ${viewport.width}x${viewport.height}`, async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'the test sets its own viewport');
     await page.setViewportSize(viewport);
     await openEditor(page);
     await expect(page.getByRole('group', { name: 'Game orientation' })).toHaveCount(0);
-    await expect(page.locator('.edit-workspace-chat')).toBeHidden();
+    const docked = viewport.width > viewport.height;
+    const composer = page.locator('.edit-workspace-chat aiur-composer');
+    const chat = page.locator('.edit-workspace-chat');
+    await expect(composer).toBeVisible();
+    if (docked) await page.getByRole('button', { name: 'Minimise' }).click();
+    await expect(chat).not.toHaveClass(/is-open/);
+    await expect(composer).toHaveCount(1);
 
     const frame = await box(page, '.game-stage');
     expect(frame.width, 'preview width').toBeGreaterThanOrEqual(viewport.width - 1);
@@ -33,7 +38,8 @@ for (const viewport of [
       play: await box(page, '.editor-play-button'),
       menu: await box(page, '.studio-menu-button'),
       editor: await box(page, 'summary[aria-label="Game editor"]'),
-      chat: await box(page, '.edit-workspace-chat-bubble'),
+      chat: await box(page, '.edit-workspace-chat aiur-composer'),
+      strip: await box(page, '.ogm-editor-strip'),
     };
     const names = Object.keys(parts) as (keyof typeof parts)[];
     for (const [i, a] of names.entries()) {
@@ -41,29 +47,32 @@ for (const viewport of [
         expect(intersects(parts[a], parts[b]), `${a} overlaps ${b}`).toBe(false);
       }
     }
-    expect(parts.chat.x + parts.chat.width, 'bubble at the right').toBeGreaterThan(viewport.width - 80);
-    expect(parts.chat.y + parts.chat.height, 'bubble at the bottom').toBeGreaterThan(viewport.height - 80);
+    expect(parts.strip.y + parts.strip.height, 'strip above the composer').toBeLessThanOrEqual(parts.chat.y);
+    expect(parts.chat.y + parts.chat.height, 'composer at the bottom').toBeGreaterThan(viewport.height - 80);
     await testInfo.attach(`edit-closed-${viewport.width}x${viewport.height}`, {
       body: await page.screenshot(),
       contentType: 'image/png',
     });
 
-    await page.getByRole('button', { name: 'Chat' }).click();
+    await composer.locator('textarea').fill('Keep my draft');
+    await page.getByRole('button', { name: /^Chat/ }).click();
     const sheet = await box(page, '.edit-workspace-chat');
-    await expect(page.locator('.edit-workspace-chat aiur-composer')).toBeVisible();
-    expect(sheet.y + sheet.height, 'sheet sits on the bottom').toBeGreaterThanOrEqual(viewport.height - 1);
-    await expect(page.locator('.edit-workspace-chat-bubble')).toHaveAttribute('aria-expanded', 'true');
-    const openBubble = await box(page, '.edit-workspace-chat-bubble');
-    expect(intersects(sheet, openBubble), 'bubble clear of the sheet').toBe(false);
-    for (const name of ['play', 'menu', 'editor'] as const) {
-      expect(intersects(openBubble, parts[name]), `open bubble overlaps ${name}`).toBe(false);
+    await expect(chat).toHaveClass(/is-open/);
+    await expect(composer).toHaveCount(1);
+    await expect(composer.locator('textarea')).toHaveValue('Keep my draft');
+    if (docked) {
+      const liveFrame = await box(page, '.game-stage');
+      expect(Math.abs(liveFrame.x + liveFrame.width - sheet.x), 'the playable frame ends at the dock').toBeLessThan(2);
     }
+    expect(sheet.y + sheet.height, 'sheet sits on the bottom').toBeGreaterThanOrEqual(viewport.height - 1);
+    if (viewport.width === 844) await expect(page.locator('.ogm-editor-strip')).toBeHidden();
     await testInfo.attach(`edit-open-${viewport.width}x${viewport.height}`, {
       body: await page.screenshot(),
       contentType: 'image/png',
     });
-    await page.getByRole('button', { name: 'Chat' }).click();
-    await expect(page.locator('.edit-workspace-chat')).toBeHidden();
+    await page.getByRole('button', { name: 'Minimise' }).click();
+    await expect(chat).not.toHaveClass(/is-open/);
+    await expect(composer.locator('textarea')).toHaveValue('Keep my draft');
   });
 }
 
@@ -75,6 +84,22 @@ test('turning the phone turns the edit preview', async ({ page }, testInfo) => {
   expect(ratio(portrait)).toBeLessThan(1);
   await page.setViewportSize({ width: 844, height: 390 });
   await expect.poll(async () => ratio(await box(page, '.game-stage'))).toBeGreaterThan(1);
+});
+
+test.describe('touch edit', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('leaves the bottom of the playable frame clear of the inline editor controls', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'one Chromium run covers this touch viewport');
+    await openEditor(page);
+    await expect
+      .poll(async () => {
+        const frame = await box(page, '.edit-workspace-game .game-frame');
+        const strip = await box(page, '.ogm-editor-strip');
+        return frame.y + frame.height - strip.y;
+      })
+      .toBeLessThanOrEqual(1);
+  });
 });
 
 async function openEditor(page: Page) {

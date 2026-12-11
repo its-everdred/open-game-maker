@@ -50,6 +50,7 @@ type EditorChromeProps = {
   onDuplicate(entityId: string): void;
   onInstanceCount(change: InstanceCountChange): Promise<PlacementResult>;
   onSelection?(ids: string[]): void;
+  assetSelection?: { prefab?: string; onChange(prefab?: string): void };
   onCanvasChange?(value: { prefab?: string; snap: SnapPrefs }): void;
   onRequestLight?(preset: 'warm-forest' | 'night' | 'cave'): void;
   requestedAssetSlot?: { controlId: string; entityId?: string };
@@ -84,6 +85,7 @@ export function EditorChrome({
   onDuplicate,
   onInstanceCount,
   onSelection,
+  assetSelection,
   onCanvasChange,
   onRequestLight,
   requestedAssetSlot,
@@ -98,7 +100,9 @@ export function EditorChrome({
         manifest.palette.items.some((item) => item.category === candidate.id),
       )?.id ?? '',
   );
-  const [pickedPrefab, setPickedPrefab] = useState<string>();
+  const [localPrefab, setLocalPrefab] = useState<string>();
+  const pickedPrefab = assetSelection ? assetSelection.prefab : localPrefab;
+  const setPickedPrefab = assetSelection?.onChange ?? setLocalPrefab;
   const [snap, setSnap] = useState<SnapPrefs>(() => loadSnapPrefs(gameId, manifest.grid?.size ?? 1));
   const [toolsTarget, setToolsTarget] = useState<HTMLElement | null>(null);
   const [assetSlot, setAssetSlot] = useState<{ context: ControlContext; entityId?: string }>();
@@ -170,7 +174,7 @@ export function EditorChrome({
   const picked = palette.items.find((item) => item.prefab === pickedPrefab);
   useLayoutEffect(() => {
     if (pickedPrefab !== undefined && picked === undefined) setPickedPrefab(undefined);
-  }, [picked, pickedPrefab]);
+  }, [picked, pickedPrefab, setPickedPrefab]);
   // Layout, not passive: the canvas must hold the pick in the same commit the palette shows it, or a quick tap
   // after picking lands as a select and places nothing (issue 297).
   useLayoutEffect(() => onCanvasChange?.({ prefab: picked?.prefab, snap }), [onCanvasChange, picked?.prefab, snap]);

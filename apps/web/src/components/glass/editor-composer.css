@@ -1,0 +1,29 @@
+.ogm-editor-composer {
+  --ogm-editor-composer-padding: 8px;
+  --ogm-editor-composer-input-height: 44px;
+  --ogm-editor-composer-input-font: var(--ogm-component-composer-font);
+  --ogm-orb-icon: 18px;
+  min-width: 0;
+}
+
+.ogm-editor-composer .ogm-glass-orb {
+  box-shadow: var(--ogm-component-orb-shadow);
+}
+
+.ogm-editor-composer .ogm-glass-orb::after {
+  background: var(--ogm-component-orb-edge);
+}
+
+.ogm-editor-composer .ogm-glass-badge {
+  min-width: 8px;
+  height: 8px;
+  padding: 0;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .ogm-editor-composer {
+    --ogm-editor-composer-padding: 5px;
+    --ogm-editor-composer-input-height: 38px;
+    --ogm-editor-composer-input-font: 600 calc(15px * var(--ogm-text-scale, 1)) var(--ogm-font-body);
+  }
+}

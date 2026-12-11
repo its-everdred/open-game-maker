@@ -33,11 +33,10 @@ import { EditorChrome } from '../../features/editor/EditorChrome';
 import { ReplayViewer } from '../../features/editor/ReplayViewer';
 import { defaultSaveInstruction } from '../../features/editor/default-save';
 import { loadSettings } from '../../features/editor/hud/settings';
-import { SceneStrip } from '../../features/editor/scenes/SceneStrip';
 import { Hd2dPanel } from '../../features/editor/hd2d/Hd2dPanel';
 import type { Hd2dDoc } from '../../features/editor/hd2d/controls';
 import { hd2dSaveRequest } from '../../features/editor/hd2d/save';
-import { AssetLibrary } from '../../features/editor/library/AssetLibrary';
+import { EditorAssetStrip } from '../../features/editor/library/EditorAssetStrip';
 import { fallbackEditRequest, previewEditRequest } from '../../features/editor/fallback-request';
 import { GizmoOverlay } from '../../features/editor/GizmoOverlay';
 import { changeInstanceCount } from '../../features/editor/instanceCount';
@@ -312,7 +311,8 @@ export function GameScreen({
   }, [editorPlaying, frameState.bridgeState, menuOpen, mode]);
   roomIdRef.current = roomId;
   const [canvasOptions, setCanvasOptions] = useState<{ prefab?: string; snap: SnapPrefs }>();
-  const [panelMapOpen, setPanelMapOpen] = useState(false);
+  const [picksQuery, setPicksQuery] = useState<string | null>(null);
+  const [pickedPrefab, setPickedPrefab] = useState<string>();
   const { jobs, ...conversation } = useEditConversation(
     gameId,
     jobBranch,
@@ -320,6 +320,10 @@ export function GameScreen({
     (canEdit || isAdmin) && me.data?.platformRole !== 'qa',
   );
   useEffect(() => setEditorPlaying(true), [gameId, mode]);
+  useEffect(() => {
+    setPicksQuery(null);
+    setPickedPrefab(undefined);
+  }, [gameId, branch, mode]);
   const fallbackInFlight = useRef(false);
   const [adopted, setAdopted] = useState<{ gameId: string; branch: string; snapshot: DesignSnapshot }>();
   const [pendingBuild, setPendingBuild] = useState<{ snapshot: DesignSnapshot; report: ReapplyReport }>();
@@ -1462,18 +1466,6 @@ export function GameScreen({
     (room.snapshot?.matchPause !== undefined || awayHold.current);
   const gameStage = (
     <div className="game-stage-area" data-edit-frame={mode === 'edit' ? '' : undefined}>
-      {mode === 'edit' && frameState.editorPanels?.map?.visible !== false && (
-        <SceneStrip
-          gameId={gameId}
-          build={runningBuildId}
-          scenarios={frameState.manifest?.scenarios}
-          panelOpen={frameState.manifest?.editorPanels?.some((panel) => panel.id === 'map') ? panelMapOpen : undefined}
-          hideToggle={
-            !!frameState.manifest?.editorPanels?.some((panel) => panel.id === 'map') &&
-            !!(activePreview ? previewDesign.data?.doc : shippedDesign.data?.doc)
-          }
-        />
-      )}
       {mode === 'edit' && !mapOpen && (
         <Hd2dPanel report={frameState.hd2d} apply={frameController?.applyHd2d} onSave={saveLighting} />
       )}
@@ -1505,7 +1497,6 @@ export function GameScreen({
           </GlassOrb>
         ) : null}
         <div className="game-frame" ref={containerRef} />
-        {mode === 'edit' && !mapOpen && !frameState.manifest?.palette?.items.length && <AssetLibrary gameId={gameId} />}
         {mode === 'edit' && openScene ? <MapEditor gameId={gameId} scene={openScene} onOpen={setMapOpen} /> : null}
         {mode === 'play' && frameController !== undefined ? (
           <DiagnosticsOverlay
@@ -1849,6 +1840,7 @@ export function GameScreen({
           }
           return changeInstanceCount(change, frameState.manifest!, frameRef.current!, sessionStore);
         }}
+        assetSelection={{ prefab: pickedPrefab, onChange: setPickedPrefab }}
         onCanvasChange={setCanvasOptions}
       />
     ) : null;
@@ -1876,12 +1868,30 @@ export function GameScreen({
         ) : null}
         <GameEditWorkspace
           editing={mode === 'edit'}
-          onPanelMap={() => setPanelMapOpen((value) => !value)}
-          onPanelMapClose={() => setPanelMapOpen(false)}
-          panelChat={
-            !!editorChrome &&
-            !!frameState.manifest?.editorPanels?.length &&
-            !!(activePreview ? previewDesign.data?.doc : shippedDesign.data?.doc)
+          onPanelMap={() => setPicksQuery((value) => (value === null ? '' : null))}
+          onPanelMapClose={() => setPicksQuery(null)}
+          strip={
+            <EditorAssetStrip
+              gameId={gameId}
+              build={runningBuildId}
+              scenarios={frameState.manifest?.scenarios}
+              scenesVisible={frameState.editorPanels?.map?.visible !== false}
+              assetsReady={frameState.bridgeState !== 'connecting'}
+              palette={editorManifest?.palette}
+              selectedPrefab={pickedPrefab}
+              onPickPrefab={
+                editorChrome && !sessionView?.readOnly && sessionStore
+                  ? (prefab) => {
+                      setPickedPrefab(prefab);
+                      setEditorPlaying(false);
+                      sessionStore.getState().setTool('place');
+                    }
+                  : undefined
+              }
+              picksQuery={picksQuery}
+              onOpenPicks={setPicksQuery}
+              onClosePicks={() => setPicksQuery(null)}
+            />
           }
           game={gameStage}
           conversation={{

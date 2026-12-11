@@ -124,7 +124,7 @@ for (const viewport of [
       play: await box(page, '.editor-play-button'),
       menu: await box(page, '.studio-menu-button'),
       editor: await box(page, 'summary[aria-label="Game editor"]'),
-      chat: await box(page, '.edit-workspace-chat-bubble'),
+      chat: await box(page, '.edit-workspace-chat aiur-composer'),
     };
     const names = Object.keys(parts) as (keyof typeof parts)[];
     for (const [i, a] of names.entries()) {

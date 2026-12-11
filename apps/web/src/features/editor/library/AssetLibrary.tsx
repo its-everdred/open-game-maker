@@ -63,6 +63,16 @@ export function libraryThumbUrl(gameId: string, card: string): string {
   return `/api/v1/games/${encodeURIComponent(gameId)}/editor/library/thumb?card=${encodeURIComponent(card)}`;
 }
 
+export function useEditorAssetLibrary(gameId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['editor', 'library', gameId],
+    queryFn: () => api<unknown>(`/games/${encodeURIComponent(gameId)}/editor/library`).then(libraryOrEmpty),
+    enabled,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
 /**
  * The map maker's asset library (Kevin's approved browse sheet, #1191 direction A): search, kind chips, finer chips and
  * labelled thumbnails. Drag a piece onto the game with a mouse; on a phone, tap a piece to arm it, then tap the game.
@@ -71,18 +81,17 @@ export function libraryThumbUrl(gameId: string, card: string): string {
 export function AssetLibrary({
   gameId,
   onPlace,
+  picks,
 }: {
   gameId: string;
   onPlace?(asset: string, point: PlacePoint): void;
+  /** Search is already open and hosted by the editor's picks sheet. */
+  picks?: { query: string };
 }) {
-  const library = useQuery({
-    queryKey: ['editor', 'library', gameId],
-    queryFn: () => api<unknown>(`/games/${encodeURIComponent(gameId)}/editor/library`).then(libraryOrEmpty),
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
-  const [open, setOpen] = useState(false);
-  const [filter, setFilter] = useState<LibraryFilter>({ query: '' });
+  const library = useEditorAssetLibrary(gameId);
+  const [expanded, setOpen] = useState(false);
+  const open = picks !== undefined || expanded;
+  const [filter, setFilter] = useState<LibraryFilter>({ query: picks?.query ?? '' });
   const [armed, setArmed] = useState<string>();
   const [drag, setDrag] = useState<{ id: string; x: number; y: number }>();
   const sheet = useRef<HTMLDivElement>(null);
@@ -101,7 +110,9 @@ export function AssetLibrary({
     return () => window.removeEventListener('keydown', disarm);
   }, [armed]);
 
-  if (!data || data.items.length === 0) return null;
+  if (!picks && (!data || data.items.length === 0)) return null;
+
+  const libraryData = data ?? EMPTY;
 
   /** A drop counts only over the game, never over the sheet itself. */
   const overGame = (x: number, y: number) => {
@@ -112,12 +123,129 @@ export function AssetLibrary({
     return !own || x < own.left || x > own.right || y < own.top || y > own.bottom;
   };
 
+  const content = (
+    <>
+      <label className="asset-library-search">
+        <Icon name="search" />
+        <GlassInput
+          type="search"
+          aria-label="Search"
+          placeholder={picks ? 'Search' : undefined}
+          value={filter.query}
+          onFocus={() => setOpen(true)}
+          onChange={(event) => setFilter({ ...filter, query: event.target.value })}
+        />
+        <span className="asset-library-count">{shown.length.toLocaleString('en')}</span>
+      </label>
+      {picks && (library.isPending || library.isError) && (
+        <p role={library.isError ? 'alert' : 'status'}>
+          {library.isError ? 'Could not load assets.' : 'Loading assets…'}
+        </p>
+      )}
+      {open ? (
+        <GlassSegmented
+          label="Browse by"
+          value={browse}
+          options={BROWSE}
+          onValueChange={(value) => setFilter(chooseBrowse(filter, value as BrowseBy))}
+        />
+      ) : null}
+      {browse === 'type' ? (
+        <div className="asset-library-chips" role="group" aria-label="Kinds">
+          {libraryData.groups.map((group) => (
+            <GlassButton
+              key={group.id}
+              size="sm"
+              className="asset-library-chip"
+              pressed={filter.group === group.id}
+              onClick={() => {
+                setFilter(chooseGroup(filter, group.id));
+                setOpen(true);
+              }}
+            >
+              <Icon name={GROUP_ICONS[group.id] ?? 'chest'} />
+              {group.label}
+            </GlassButton>
+          ))}
+        </div>
+      ) : null}
+      {browse === 'set' ? (
+        <div className="asset-library-chips" role="group" aria-label="Sets">
+          {libraryData.packs.map((pack) => (
+            <GlassButton
+              key={pack.id}
+              size="sm"
+              className="asset-library-chip"
+              pressed={filter.pack === pack.id}
+              onClick={() => {
+                setFilter(choosePack(filter, pack.id));
+                setOpen(true);
+              }}
+            >
+              {pack.label}
+            </GlassButton>
+          ))}
+        </div>
+      ) : null}
+      {browse === 'tags' && tags.length > 0 ? (
+        <div className="asset-library-chips" role="group" aria-label="Tags">
+          {tags.map((tag) => (
+            <GlassButton
+              key={tag.value}
+              size="sm"
+              className="asset-library-chip"
+              pressed={filter.tags?.includes(tag.value) ?? false}
+              onClick={() => setFilter(toggleTag(filter, tag.value))}
+            >
+              {tag.label}
+            </GlassButton>
+          ))}
+        </div>
+      ) : null}
+      {open && chips.length > 0 ? (
+        <div className="asset-library-chips is-finer" role="group" aria-label="Filters">
+          {chips.map((chip) => (
+            <GlassButton
+              key={`${chip.step}:${chip.value}`}
+              size="sm"
+              className={`asset-library-chip is-${chip.step}`}
+              pressed={filter[chip.step] === chip.value}
+              onClick={() => setFilter(toggleChip(filter, chip))}
+            >
+              {chip.label}
+            </GlassButton>
+          ))}
+        </div>
+      ) : null}
+      {open ? (
+        <LibraryGrid
+          gameId={gameId}
+          items={shown}
+          armed={armed}
+          onArm={(id, touch) => {
+            setArmed((current) => (current === id ? undefined : id));
+            targetPressed.current = false;
+            /* On a phone the sheet covers the game: get it out of the way so the next tap can place. */
+            if (touch && onPlace) setOpen(false);
+          }}
+          onDrag={setDrag}
+          onDrop={(id, x, y) => {
+            setDrag(undefined);
+            if (overGame(x, y)) onPlace?.(id, { clientX: x, clientY: y });
+          }}
+        />
+      ) : null}
+    </>
+  );
+
+  if (picks) return <div className="editor-picks-content">{content}</div>;
+
   return (
     <div className="asset-library-layer">
       {armedItem && onPlace ? (
-        <button
+        <GlassButton
           className="asset-library-target"
-          type="button"
+          embedded
           aria-label={`Place ${armedItem.label}`}
           /* Only a press that starts here places: the tap that armed the piece must not land as a place. */
           onPointerDown={() => (targetPressed.current = true)}
@@ -134,120 +262,15 @@ export function AssetLibrary({
         ref={sheet}
         className={open ? 'asset-library is-open' : 'asset-library'}
         aria-label="Library"
-        /* The chat bubble rises above the sheet; the value changes with its height so the edit page measures again. */
-        data-bubble-clear={open ? 'open' : 'closed'}
       >
-        <button
+        <GlassButton
           className="asset-library-handle"
-          type="button"
+          embedded
           aria-label="Library"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
         />
-        <label className="asset-library-search">
-          <Icon name="search" />
-          <GlassInput
-            type="search"
-            aria-label="Search"
-            value={filter.query}
-            onFocus={() => setOpen(true)}
-            onChange={(event) => setFilter({ ...filter, query: event.target.value })}
-          />
-          <span className="asset-library-count">{shown.length.toLocaleString('en')}</span>
-        </label>
-        {open ? (
-          <GlassSegmented
-            label="Browse by"
-            value={browse}
-            options={BROWSE}
-            onValueChange={(value) => setFilter(chooseBrowse(filter, value as BrowseBy))}
-          />
-        ) : null}
-        {browse === 'type' ? (
-          <div className="asset-library-chips" role="group" aria-label="Kinds">
-            {data.groups.map((group) => (
-              <GlassButton
-                key={group.id}
-                size="sm"
-                className="asset-library-chip"
-                pressed={filter.group === group.id}
-                onClick={() => {
-                  setFilter(chooseGroup(filter, group.id));
-                  setOpen(true);
-                }}
-              >
-                <Icon name={GROUP_ICONS[group.id] ?? 'chest'} />
-                {group.label}
-              </GlassButton>
-            ))}
-          </div>
-        ) : null}
-        {browse === 'set' ? (
-          <div className="asset-library-chips" role="group" aria-label="Sets">
-            {data.packs.map((pack) => (
-              <GlassButton
-                key={pack.id}
-                size="sm"
-                className="asset-library-chip"
-                pressed={filter.pack === pack.id}
-                onClick={() => {
-                  setFilter(choosePack(filter, pack.id));
-                  setOpen(true);
-                }}
-              >
-                {pack.label}
-              </GlassButton>
-            ))}
-          </div>
-        ) : null}
-        {browse === 'tags' && tags.length > 0 ? (
-          <div className="asset-library-chips" role="group" aria-label="Tags">
-            {tags.map((tag) => (
-              <GlassButton
-                key={tag.value}
-                size="sm"
-                className="asset-library-chip"
-                pressed={filter.tags?.includes(tag.value) ?? false}
-                onClick={() => setFilter(toggleTag(filter, tag.value))}
-              >
-                {tag.label}
-              </GlassButton>
-            ))}
-          </div>
-        ) : null}
-        {open && chips.length > 0 ? (
-          <div className="asset-library-chips is-finer" role="group" aria-label="Filters">
-            {chips.map((chip) => (
-              <GlassButton
-                key={`${chip.step}:${chip.value}`}
-                size="sm"
-                className={`asset-library-chip is-${chip.step}`}
-                pressed={filter[chip.step] === chip.value}
-                onClick={() => setFilter(toggleChip(filter, chip))}
-              >
-                {chip.label}
-              </GlassButton>
-            ))}
-          </div>
-        ) : null}
-        {open ? (
-          <LibraryGrid
-            gameId={gameId}
-            items={shown}
-            armed={armed}
-            onArm={(id, touch) => {
-              setArmed((current) => (current === id ? undefined : id));
-              targetPressed.current = false;
-              /* On a phone the sheet covers the game: get it out of the way so the next tap can place. */
-              if (touch && onPlace) setOpen(false);
-            }}
-            onDrag={setDrag}
-            onDrop={(id, x, y) => {
-              setDrag(undefined);
-              if (overGame(x, y)) onPlace?.(id, { clientX: x, clientY: y });
-            }}
-          />
-        ) : null}
+        {content}
       </GlassPane>
       {drag ? (
         <img

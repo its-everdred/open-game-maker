@@ -46,6 +46,7 @@ const editorApi = vi.hoisted(() => ({
   getGame: vi.fn(),
   getFallbackPalette: vi.fn(),
   getEditorPreviews: vi.fn(),
+  getEditorScenes: vi.fn(),
   getEditorStage: vi.fn(),
   getPreviewDesign: vi.fn(),
   getScenerySource: vi.fn(),
@@ -305,6 +306,7 @@ beforeEach(() => {
   editorApi.requestDraftGrant.mockResolvedValue({ grant: 'test-grant' });
   editorApi.getFallbackPalette.mockResolvedValue({ mode: 'request', palette: { categories: [], items: [] } });
   editorApi.getEditorPreviews.mockResolvedValue({ previews: [] });
+  editorApi.getEditorScenes.mockResolvedValue({ scenes: [] });
   editorApi.getEditorStage.mockResolvedValue({ stage: null });
   editorApi.getScenerySource.mockRejectedValue(new Error('unavailable'));
   editorApi.getPreviewDesign.mockResolvedValue({ rev: 0, doc: { schemaVersion: 1, globals: {}, entities: {} } });
@@ -1766,9 +1768,10 @@ describe('GameScreen', () => {
     };
     const onState = host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState;
     act(() => onState?.({ bridgeState: 'ready', dropped: 0, manifest }));
-    expect(await screen.findByRole('button', { name: 'Scenes' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Test,/ })).toBeInTheDocument();
     act(() => onState?.({ bridgeState: 'ready', dropped: 0, manifest, editorPanels: { map: { visible: false } } }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Scenes' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /^Test,/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Search assets' })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Arena' }, { timeout: 5000 }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
     expect(host.controller.setMode).toHaveBeenCalledWith('edit');
@@ -1836,16 +1839,22 @@ describe('GameScreen', () => {
       });
     });
 
-    fireEvent.click(await screen.findByLabelText('Game editor'));
-    expect(await screen.findByRole('button', { name: 'Skeleton' }, { timeout: 5_000 })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Skeleton' }).querySelector('img')).toHaveAttribute(
+    const editorToggle = await screen.findByLabelText('Game editor');
+    const strip = screen.getByRole('group', { name: 'Scenes and assets' });
+    const tile = within(strip).getByRole('button', { name: 'Skeleton' });
+    expect(tile.querySelector('img')).toHaveAttribute(
       'src',
       'http://127.0.0.1:10000/d/game/build/test-grant/art/skeleton.png',
     );
     expect(screen.getByRole('button', { name: 'Play' })).toBeVisible();
+    fireEvent.click(tile);
+    expect(tile).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(editorToggle);
+    const editor = editorToggle.closest('details')!;
+    expect(within(editor).getByRole('button', { name: 'place' })).toHaveAttribute('aria-pressed', 'true');
     // Picking a piece keeps the tray open, so a second piece needs no trip back through the editor button (#2345).
-    fireEvent.click(screen.getByRole('button', { name: 'Skeleton' }));
-    expect(screen.getByLabelText('Game editor').closest('details')).toHaveAttribute('open');
+    fireEvent.click(within(editor).getByRole('button', { name: 'Skeleton' }));
+    expect(editor).toHaveAttribute('open');
   }, 10_000);
 
   // The API files each save under the branch and build that wrote it; the player knows them only here.
@@ -1892,6 +1901,32 @@ describe('GameScreen', () => {
         buildId: 'build',
       }),
     );
+  });
+
+  it('opens the asset picks only from the edit strip and searches for a chosen thumbnail', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['editor', 'library', 'game'], {
+      groups: [{ id: 'props', label: 'Props' }],
+      packs: [{ id: 'pack', label: 'Pack' }],
+      items: [{ id: 'chest', label: 'Chest', pack: 'pack', group: 'props', tag: 'Chest' }],
+    });
+    renderGame('/g/game?mode=edit', client);
+    const strip = await screen.findByRole('group', { name: 'Scenes and assets' });
+    const chest = within(strip).getByRole('button', { name: 'Chest' });
+    expect(chest.querySelector('img')).toHaveAttribute('src', '/api/v1/games/game/editor/library/thumb?card=chest');
+    expect(screen.queryByRole('dialog', { name: 'Map' })).not.toBeInTheDocument();
+    chest.focus();
+    fireEvent.click(chest);
+    const dialog = screen.getByRole('dialog', { name: 'Map' });
+    const search = within(dialog).getByRole('searchbox');
+    expect(search).toHaveValue('Chest');
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Map' })).not.toBeInTheDocument();
+    expect(chest).toHaveFocus();
+    const openSearch = screen.getByRole('button', { name: 'Search assets' });
+    fireEvent.click(openSearch);
+    expect(within(screen.getByRole('dialog', { name: 'Map' })).getByRole('searchbox')).toHaveValue('');
+    expect(openSearch).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('keeps the mounted game container when returning from edit to play', async () => {

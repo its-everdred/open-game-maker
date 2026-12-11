@@ -1,0 +1,89 @@
+import { useMemo } from 'react';
+import type { EditorLibraryItem, GameManifest } from '@ogm/contracts/browser';
+import { Icon } from '../../../components/Icon';
+import { GlassDialog, GlassEditorStrip, GlassOrb, type GlassEditorStripItem } from '../../../components/glass';
+import { CatalogueIcon } from '../../../components/glass/CatalogueIcon';
+import { useEditorSceneStripItems } from '../scenes/useEditorSceneStripItems';
+import { AssetLibrary, libraryThumbUrl, useEditorAssetLibrary } from './AssetLibrary';
+
+const QUICK_ASSETS = 12;
+const EMPTY_CARDS: readonly EditorLibraryItem[] = [];
+
+export function EditorAssetStrip({
+  gameId,
+  build,
+  scenarios,
+  scenesVisible,
+  assetsReady,
+  palette,
+  selectedPrefab,
+  onPickPrefab,
+  picksQuery,
+  onOpenPicks,
+  onClosePicks,
+}: {
+  gameId: string;
+  build?: string;
+  scenarios?: readonly string[];
+  scenesVisible: boolean;
+  assetsReady: boolean;
+  palette?: GameManifest['palette'];
+  selectedPrefab?: string;
+  onPickPrefab?(prefab: string): void;
+  picksQuery: string | null;
+  onOpenPicks(query: string): void;
+  onClosePicks(): void;
+}) {
+  const scenes = useEditorSceneStripItems(gameId, build, scenarios, scenesVisible);
+  // A game with four pictured palette items already fills the visible strip.
+  const useLibrary = !onPickPrefab || (palette?.items.filter((item) => item.thumbnail).length ?? 0) < 4;
+  const library = useEditorAssetLibrary(gameId, assetsReady && useLibrary);
+  const cards = library.data?.items ?? EMPTY_CARDS;
+  const byId = useMemo(() => new Map(cards.map((card) => [card.id, card])), [cards]);
+  const shownCards = new Set<string>();
+  const assets: GlassEditorStripItem[] = [];
+  for (const item of palette?.items ?? []) {
+    const card = typeof item.assetId === 'string' ? byId.get(item.assetId) : undefined;
+    const thumbnail = item.thumbnail ?? (card && libraryThumbUrl(gameId, card.id));
+    if (!thumbnail || !onPickPrefab) continue;
+    if (card) shownCards.add(card.id);
+    assets.push({
+      id: `prefab:${item.prefab}`,
+      label: item.label,
+      thumbnail,
+      fallback: <Icon name="chest" />,
+      pressed: item.prefab === selectedPrefab,
+      onSelect: () => onPickPrefab(item.prefab),
+    });
+    if (assets.length === QUICK_ASSETS) break;
+  }
+  for (const card of cards) {
+    if (assets.length === QUICK_ASSETS) break;
+    if (shownCards.has(card.id)) continue;
+    assets.push({
+      id: `asset:${card.id}`,
+      label: card.label,
+      thumbnail: libraryThumbUrl(gameId, card.id),
+      fallback: <Icon name="chest" />,
+      onSelect: () => onOpenPicks(card.label),
+    });
+  }
+
+  return (
+    <>
+      <GlassEditorStrip
+        items={[...scenes, ...assets]}
+        onSearch={() => onOpenPicks('')}
+        searchExpanded={picksQuery !== null}
+      />
+      {picksQuery !== null && (
+        <GlassDialog title="Map" className="ogm-bottom editor-picks-dialog" onClose={onClosePicks}>
+          <AssetLibrary key={picksQuery} gameId={gameId} picks={{ query: picksQuery }} />
+          <GlassOrb size="sm" aria-label="Collapse panel" className="editor-picks-close" onClick={onClosePicks}>
+            <CatalogueIcon name="chevronDown" />
+          </GlassOrb>
+        </GlassDialog>
+      )}
+    </>
+  );
+}
