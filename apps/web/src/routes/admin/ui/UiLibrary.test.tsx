@@ -88,6 +88,11 @@ describe('UI library catalogue', () => {
 });
 
 describe('glass rim token', () => {
+  it('uses the generated theme-aware token for option icons', () => {
+    const css = readFileSync(join(__dirname, '../../../components/glass/glass.css'), 'utf8');
+    expect(css).toMatch(/\.ogm-option-icon\s*\{\s*color:\s*var\(--ogm-component-action-ink\)/);
+  });
+
   /* Kevin 2026-12-11: the #2156 edge change "didn't show up on most elements because they don't read the shared token". */
   it('is the one edge for buttons, orbs, panes and the older circle controls', () => {
     const css = readFileSync(join(__dirname, '../../../components/glass/glass.css'), 'utf8');

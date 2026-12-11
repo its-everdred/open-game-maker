@@ -19,7 +19,7 @@
   border: 1px solid color-mix(in srgb, white 55%, transparent);
   border-radius: 50%;
   background: var(--button-sheen), var(--orange-b);
-  color: var(--night);
+  color: var(--ogm-ink-dark);
 }
 
 .studio-reviews-entry .icon {

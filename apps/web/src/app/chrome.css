@@ -164,7 +164,7 @@ body:has(> .studio-activity-banner) .games-screen {
   place-items: center;
   border-radius: 999px;
   background: var(--orange-b);
-  color: var(--night);
+  color: var(--ogm-ink-dark);
   font: 800 13px/1 var(--body);
 }
 
@@ -442,7 +442,7 @@ body:has(> .studio-activity-banner) .games-screen {
   padding: 5px 8px;
   border-radius: 999px;
   background: var(--green-b);
-  color: var(--night);
+  color: var(--ogm-ink-dark);
   font-size: 13px;
   font-weight: 800;
   text-decoration: none;
@@ -507,7 +507,7 @@ button.studio-menu-questions {
   place-items: center;
   border-radius: 999px;
   background: var(--orange-b);
-  color: var(--night);
+  color: var(--ogm-ink-dark);
   font: 800 13px/1 var(--body);
 }
 

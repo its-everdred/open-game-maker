@@ -8,6 +8,7 @@ import { installTheme, loadTheme, saveTheme, useTheme } from './theme';
 afterEach(() => {
   localStorage.clear();
   delete document.documentElement.dataset.ogmTheme;
+  delete document.documentElement.dataset.ogmInitialSurface;
 });
 
 it('defaults to dark and persists the chosen theme', () => {
@@ -25,8 +26,10 @@ it('applies the saved theme in a blocking script before the app and stylesheet',
   expect(html.indexOf('src="/theme-init.js"')).toBeLessThan(html.indexOf('src="/src/main.tsx"'));
   const script = readFileSync(join(process.cwd(), 'public/theme-init.js'), 'utf8');
   localStorage.setItem('ogm.theme', 'light');
-  runInNewContext(script, { document, localStorage });
+  runInNewContext(script, { document, localStorage, location: { pathname: '/settings', hash: '' } });
   expect(document.documentElement.dataset.ogmTheme).toBe('light');
+  expect(document.documentElement.dataset.ogmInitialSurface).toBe('app');
+  expect(html).toContain("html[data-ogm-theme='light'][data-ogm-initial-surface='app'] #initial-title-poster img");
 });
 
 it('retains the current theme between screens when storage is unavailable', () => {

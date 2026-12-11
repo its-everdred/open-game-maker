@@ -97,3 +97,15 @@ it.each(['dark', 'light'])('%s text and focus contrast over the theme surfaces',
     ).toBeGreaterThanOrEqual(4.5);
   }
 });
+
+it('keeps legacy accent labels on the dark ink token in both themes', () => {
+  for (const file of [
+    'src/app/chrome.css',
+    'src/app/reviews.css',
+    'src/features/build-chat/chat.css',
+    'src/features/game-menu/family/menu-family.css',
+  ]) {
+    const css = readFileSync(join(process.cwd(), file), 'utf8');
+    expect(css, file).not.toMatch(/color:\s*var\(--night\)/);
+  }
+});

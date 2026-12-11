@@ -877,7 +877,7 @@ textarea.ogm-glass-input {
   outline-offset: var(--ogm-component-focus-offset);
 }
 .ogm-option-icon {
-  color: var(--ogm-action-ink);
+  color: var(--ogm-component-action-ink);
 }
 .ogm-glass-option.ogm-option-catalogue {
   min-height: 92px;

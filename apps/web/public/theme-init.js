@@ -4,3 +4,7 @@ try {
 } catch {
   document.documentElement.dataset.ogmTheme = 'dark';
 }
+// The title poster is artwork for the home page, not a loading screen for other routes.
+if (location.pathname !== '/' || location.hash === '#new' || location.hash === '#library') {
+  document.documentElement.dataset.ogmInitialSurface = 'app';
+}
