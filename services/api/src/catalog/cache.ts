@@ -29,8 +29,8 @@ async function fingerprint(
   const usage = await usageState(root);
   const usageKey = usage.key;
   const files = [join(root, 'catalog.json'), indexPath];
-  for await (const group of cardFileGroups(root)) files.push(...group);
-  files.push(...current.packs.map((pack) => join(root, 'packs', pack.id, 'pack.json')));
+  for await (const group of cardFileGroups(root)) for (const file of group) files.push(file);
+  for (const pack of current.packs) files.push(join(root, 'packs', pack.id, 'pack.json'));
   const scan = await scanCardMetadata({
     root,
     indexPath,
