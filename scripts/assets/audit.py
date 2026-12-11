@@ -28,7 +28,7 @@ OUTCOMES = "download-outcomes.json"
 def outcomes(library: Path) -> dict:
     """Triage records by download path: {path: {"outcome", "reason", "into"?, "ticket"?}} (~ expands to home)."""
     data = read_json(library / OUTCOMES) or {}
-    return {str(Path(o["path"]).expanduser()): o for o in data.get("downloads", [])
+    return {str(Path(o["path"]).expanduser().absolute()): o for o in data.get("downloads", [])
             if isinstance(o, dict) and isinstance(o.get("path"), str) and o.get("outcome")}
 
 
@@ -140,7 +140,7 @@ def audit(library: Path, downloads: list, now: float | None = None) -> dict:
                 names = {item.name.lower(), norm(item.stem)} - {""}
                 if names & tokens or tokens.intersection(files) or {norm(n) for n in names} & tokens:
                     continue
-                record = triaged.get(str(item))
+                record = triaged.get(str(item.absolute()))
                 if record:
                     recorded.append({"path": str(item), **{k: record[k] for k in ("outcome", "reason", "into", "ticket")
                                                           if k in record}})
