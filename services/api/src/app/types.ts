@@ -11,6 +11,8 @@ export type LogLine = Record<string, unknown>;
 export interface AppDeps {
   db: Db;
   sqlite: Sqlite;
+  /** Present only while the operator's isolated review-daemon check is running. */
+  qaReviewDaemon?: import('../qa/daemon.js').QaReviewDaemon;
   /** Runs review Play checks asynchronously; missing means not checked. */
   reviewPlayGate?: (
     url: string,
@@ -34,6 +36,7 @@ export interface AppDeps {
     // The main instance repository, parsed from OGM_INSTANCE_REPO.
     instanceRepo: { owner: string; name: string };
     qaInstanceRepo?: { owner: string; name: string };
+    qaAiurReleaseDir?: string;
     coreRepo?: { owner: string; name: string };
     pcCoreRepo?: { owner: string; name: string };
     instanceOwnerId?: string;

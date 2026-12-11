@@ -59,7 +59,7 @@ async function internal(config: ReviewE2eConfig, path: string, init: RequestInit
   const response = await fetch(`${config.api}/internal/qa${path}`, {
     ...init,
     headers: { 'content-type': 'application/json', 'x-ogm-internal': config.internalToken, ...init.headers },
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(path === '/review-fixtures' && init.method === 'POST' ? 120_000 : 30_000),
   });
   const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   if (!response.ok) throw new StepFailed(`${init.method ?? 'GET'} ${path} answered ${response.status}`);

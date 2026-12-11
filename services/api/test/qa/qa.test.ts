@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AiurClient } from '@ogm/aiur-client';
+import type { AiurClient, Decision } from '@ogm/aiur-client';
 import { schema } from '@ogm/db';
 
 import { createReviewSync } from '../../src/review-rounds/runner.js';
 import { createQaAiurClient, withQaAiur } from '../../src/qa/aiur.js';
-import { readQaState } from '../../src/qa/state.js';
+import type { QaReviewDaemon } from '../../src/qa/daemon.js';
+import { QA_DAEMON_TICKET, readQaState } from '../../src/qa/state.js';
 import { authContextFor } from '../../src/auth/routes.js';
 import { signIn } from '../auth-helpers.js';
 import { INTERNAL_TOKEN, makeApp, makeDeps } from '../helpers.js';
@@ -20,10 +21,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function qaApp(maintainer?: string) {
+async function qaApp(maintainer?: string, daemon?: QaReviewDaemon) {
   if (maintainer) vi.stubEnv('OGM_MAINTAINER_EMAILS', maintainer);
   const deps = makeDeps();
-  const qa = createQaAiurClient(deps.db, () => deps.blobStore);
+  deps.qaReviewDaemon = daemon;
+  const qa = createQaAiurClient(
+    deps.db,
+    () => deps.blobStore,
+    () => deps.qaReviewDaemon,
+  );
   const real = async (): Promise<AiurClient> => {
     throw new Error('real aiur reached');
   };
@@ -40,7 +46,7 @@ async function qaApp(maintainer?: string) {
     issues: {} as never,
     log: deps.log,
   });
-  return { app, deps, internal, sync };
+  return { app, deps, internal, sync, qa };
 }
 
 async function session(internal: Awaited<ReturnType<typeof qaApp>>['internal'], email = QA_EMAIL) {
@@ -117,6 +123,8 @@ describe('QA creator account (#859)', () => {
     ['GET', '/internal/qa/review-fixtures/run-1'],
     ['DELETE', '/internal/qa/review-fixtures/run-1'],
     ['DELETE', '/internal/qa/review-fixtures'],
+    ['POST', '/internal/qa/review-daemon'],
+    ['DELETE', '/internal/qa/review-daemon'],
   ])('refuses %s %s without the internal token', async (method, path) => {
     const { app, internal } = await qaApp();
     const { body } = await session(internal);
@@ -207,6 +215,89 @@ describe('QA account setup that fails midway', () => {
 });
 
 describe('QA review fixtures (#859)', () => {
+  it('routes the isolated review fixture through its daemon and fails closed when it disappears', async () => {
+    const decision: Decision = {
+      decision_id: 'dec-real',
+      version: 1,
+      ticket: { identifier: QA_DAEMON_TICKET },
+      kind: 'direction_checkpoint',
+      authority: 'supervisor_allowed',
+      blocking: false,
+      reversibility: 'reversible',
+      question: 'QA: which one?',
+      options: [
+        { id: 'a', label: 'Picture' },
+        { id: 'b', label: 'Clip' },
+        { id: 'c', label: 'Sound' },
+      ],
+      context: { short_summary: 'QA review', long_context_markdown: '<!-- gm-audience:creator -->' },
+      answer: null,
+      active_answer: null,
+      created_at: new Date().toISOString(),
+      decision_status: 'open',
+    };
+    const answerAsCreator = vi.fn().mockResolvedValue(undefined);
+    const rework = vi.fn().mockResolvedValue(undefined);
+    const client = {
+      decisions: vi.fn().mockResolvedValue([decision, { ...decision, decision_id: 'not-qa' }]),
+      decision: vi.fn().mockResolvedValue(decision),
+      answerAsCreator,
+      rework,
+      ticketTranscript: vi.fn().mockResolvedValue({ events: [], nextCursor: null }),
+    } as unknown as AiurClient;
+    const daemon: QaReviewDaemon = {
+      client,
+      seed: vi.fn().mockResolvedValue(decision),
+      received: vi.fn().mockResolvedValue([{ kind: 'answer', decisionId: 'dec-real', option: 'b' }]),
+      stop: vi.fn().mockResolvedValue(undefined),
+    };
+    const { app, deps, internal, sync, qa } = await qaApp(undefined, daemon);
+    const { body } = await session(internal);
+    await authorizeCreatorFixture(app, deps, body);
+    const cookie = { cookie: `${body.cookie.name}=${body.cookie.value}` };
+    const seeded = await internal('/internal/qa/review-fixtures', {
+      method: 'POST',
+      body: JSON.stringify({ run: 'daemon-run', media: MEDIA }),
+    });
+    expect(seeded.status).toBe(201);
+    const fixture = (await seeded.json()) as { gameId: string; roundId: string; decisionId: string };
+    expect(fixture.decisionId).toBe('dec-real');
+    expect((await qa.decisions()).map((item) => item.decision_id)).toEqual(['dec-real']);
+
+    const picked = await app.request(`/api/v1/games/${fixture.gameId}/commands/${fixture.decisionId}/answer`, {
+      method: 'POST',
+      headers: { ...cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ option_id: 'b', version: 1 }),
+    });
+    expect(picked.status).toBe(200);
+    expect(answerAsCreator).toHaveBeenCalledWith(
+      'dec-real',
+      expect.objectContaining({ ticket: QA_DAEMON_TICKET, option: 'b' }),
+    );
+
+    const answered = await app.request(`/api/v1/games/${fixture.gameId}/review-rounds/${fixture.roundId}/answer`, {
+      method: 'POST',
+      headers: { ...cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ verdict: 'needs_work', note: 'QA note' }),
+    });
+    expect(answered.status).toBe(200);
+    await sync();
+    expect(rework).toHaveBeenCalledWith(
+      QA_DAEMON_TICKET,
+      expect.stringContaining('QA note'),
+      expect.stringMatching(/^review-round:/),
+    );
+    const report = await internal('/internal/qa/review-fixtures/daemon-run');
+    expect(await report.json()).toMatchObject({ received: [{ kind: 'answer', decisionId: 'dec-real' }] });
+    expect(daemon.received).toHaveBeenCalledWith('daemon-run', 'dec-real', fixture.gameId, fixture.roundId, true);
+
+    delete deps.qaReviewDaemon;
+    await expect(qa.rework(QA_DAEMON_TICKET, 'QA note', 'key')).rejects.toMatchObject({ status: 503 });
+    expect((await internal('/internal/qa/review-fixtures/daemon-run')).status).toBe(503);
+    expect((await internal('/internal/qa/review-fixtures/daemon-run', { method: 'DELETE' })).status).toBe(200);
+    expect(readQaState(deps.db)?.daemonDecisions).toEqual({});
+  });
+
   it("carry the creator's round and Command verdicts through the real routes to the QA aiur boundary", async () => {
     const { app, deps, internal, sync } = await qaApp();
     const { body } = await session(internal);

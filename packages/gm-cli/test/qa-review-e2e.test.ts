@@ -583,6 +583,23 @@ describe('gm qa review-e2e', () => {
     expect(err.join('\n')).toContain('expired');
   });
 
+  it('cleans up its own daemon lease if startup is refused', async () => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('', { status: 409 }))
+      .mockResolvedValueOnce(new Response('', { status: 409 }));
+    vi.stubGlobal('fetch', fetcher);
+    const result = await gm(['qa', 'review-e2e', '--daemon'], {
+      home: host('OGM_QA_SESSION_COOKIE_NAME=s\nOGM_QA_SESSION_COOKIE=v\n'),
+    });
+    expect(result.code).toBe(1);
+    expect(result.err.join('\n')).toContain('QA daemon start returned 409');
+    expect(fetcher.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'DELETE']);
+    const [started, stopped] = fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+    expect(started.lease).toMatch(/^[a-f0-9]{32}$/u);
+    expect(stopped).toEqual(started);
+  });
+
   // Two runs at once share the host's one QA game: each clears and seeds its fixtures, so one wiped the other's cards
   // and the deck never opened (#875). A second run waits for the first and gives up rather than run alongside it.
   it('does not start while another run holds the QA game', async () => {

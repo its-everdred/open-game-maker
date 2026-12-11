@@ -15,6 +15,7 @@ import { cardGames } from './cards.js';
 import { deleteTicketFixtures, seedTicketFixtures } from './tickets.js';
 import { deleteTicketChatFixtures, seedTicketChatFixture, ticketChatReport } from './ticket-chat.js';
 import { deleteReviewFixtures, reviewFixtureReport, seedReviewFixtures } from './fixtures.js';
+import { beginQaReviewDaemon, endQaReviewDaemon } from './daemon-lifecycle.js';
 import { deleteVoiceFixtures, seedVoiceFixture, voiceFixtureReport } from './voice.js';
 import { deleteQaNewGame, listNewQaGames, newGameQaReport } from './unprovisioned-games.js';
 
@@ -30,6 +31,7 @@ const HealthSessionBody = z
   .strict();
 const Base64 = z.string().min(1).max(4_000_000);
 const RunBody = z.object({ run: z.string().regex(RUN) }).strict();
+const DaemonLease = z.object({ lease: z.string().regex(/^[a-f0-9]{32}$/u) }).strict();
 const FenceBody = z.object({ owner: z.string().regex(RUN) }).strict();
 const DeleteNewGameBody = z
   .object({
@@ -218,9 +220,21 @@ export default new Hono<ApiBindings>()
     });
     return c.json(seeded, 201);
   })
-  .get('/review-fixtures/:run', (c) => {
+  .post('/review-daemon', async (c) => {
     requireOperator(c);
-    return c.json(reviewFixtureReport(c.get('deps'), run(c)));
+    const body = await parseBody(c, DaemonLease);
+    await beginQaReviewDaemon(c.get('deps'), body.lease);
+    return c.json({ status: 'started' }, 201);
+  })
+  .delete('/review-daemon', async (c) => {
+    requireOperator(c);
+    const body = await parseBody(c, DaemonLease);
+    await endQaReviewDaemon(c.get('deps'), body.lease);
+    return c.json({ status: 'stopped' });
+  })
+  .get('/review-fixtures/:run', async (c) => {
+    requireOperator(c);
+    return c.json(await reviewFixtureReport(c.get('deps'), run(c)));
   })
   .delete('/review-fixtures', (c) => {
     requireOperator(c);
