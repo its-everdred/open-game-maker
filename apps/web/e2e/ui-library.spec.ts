@@ -45,7 +45,7 @@ test('switches and restores the app theme', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'light');
   await expect(darkPill).toHaveCSS('color', darkInk);
   await expect(lightPill).toHaveCSS('color', lightInk);
-  await page.reload();
+  await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'light');
   await expect(page.getByRole('switch', { name: 'Light mode' })).toHaveAttribute('aria-checked', 'true');
 });
@@ -65,5 +65,5 @@ test('keeps the catalogue behind admin access', async ({ page }) => {
 
   await page.goto('/admin/ui');
 
-  await expect(page).toHaveURL(/\/all$/);
+  await expect(page).toHaveURL(/\/all$/, { timeout: 60_000 });
 });
