@@ -199,7 +199,10 @@ export function MergeScreen() {
   return (
     <section className="versioning-screen merge-screen" aria-labelledby="merge-title">
       <header className="versioning-head">
-        <GlassButton onClick={() => navigate(`${gamePath}/versions?v=${encodeURIComponent(plan.targetBranchId)}`)}>
+        <GlassButton
+          size="lg"
+          onClick={() => navigate(`${gamePath}/versions?v=${encodeURIComponent(plan.targetBranchId)}`)}
+        >
           Back
         </GlassButton>
         <h1 id="merge-title">Merge versions</h1>
@@ -224,6 +227,7 @@ export function MergeScreen() {
               </p>
             ) : null}
             <GlassButton
+              size="lg"
               disabled={codeJob === undefined}
               onClick={() => useDock.getState().openChat(codeJobId, jobs.data?.jobs ?? [])}
             >
@@ -291,15 +295,16 @@ export function MergeScreen() {
         ) : null}
         <GlassPane strong className="merge-actions">
           <GlassButton
+            size="lg"
             disabled={choicesLocked || plan.conflicts.length === 0 || pendingResolutions > 0}
             onClick={() => void keepAllMine()}
           >
             Keep all of mine
           </GlassButton>
-          <GlassButton disabled={!previewEnabled} onClick={() => void buildPreview()}>
+          <GlassButton size="lg" disabled={!previewEnabled} onClick={() => void buildPreview()}>
             {previewBusy ? 'Building preview…' : 'Preview'}
           </GlassButton>
-          <GlassButton tone="go" disabled={!landEnabled} onClick={() => void land()}>
+          <GlassButton tone="go" size="lg" disabled={!landEnabled} onClick={() => void land()}>
             {landBusy ? 'Landing…' : 'Land'}
           </GlassButton>
           <GlassButton onClick={() => setConfirmAbandon(true)}>Abandon</GlassButton>
@@ -313,7 +318,7 @@ export function MergeScreen() {
             <GlassButton disabled={abandonBusy} onClick={() => setConfirmAbandon(false)}>
               Cancel
             </GlassButton>
-            <GlassButton tone="go" disabled={abandonBusy} onClick={() => void abandon()}>
+            <GlassButton tone="go" size="lg" disabled={abandonBusy} onClick={() => void abandon()}>
               {abandonBusy ? 'Abandoning…' : 'Abandon merge'}
             </GlassButton>
           </div>

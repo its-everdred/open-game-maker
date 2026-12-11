@@ -60,11 +60,14 @@ export function ReleasesScreen() {
   return (
     <section className="versioning-screen release-screen" aria-labelledby="releases-title">
       <header className="versioning-head">
-        <GlassButton onClick={returnToGame}>Back</GlassButton>
+        <GlassButton size="lg" onClick={returnToGame}>
+          Back
+        </GlassButton>
         <h1 id="releases-title">Releases</h1>
         {current?.name === 'main' ? (
           <GlassButton
             tone="go"
+            size="lg"
             className="release-publish"
             disabled={readOnly || eligibleBuild === undefined || game.data === undefined}
             onClick={() => setPublishingBuildId(eligibleBuild?.id)}
@@ -122,7 +125,10 @@ export function ReleasesScreen() {
                 ) : null}
                 {states.get(release.id) !== 'History only' ? (
                   <div className="release-actions">
-                    <GlassButton onClick={() => navigate(`${gamePath}?build=${encodeURIComponent(release.buildId)}`)}>
+                    <GlassButton
+                      size="lg"
+                      onClick={() => navigate(`${gamePath}?build=${encodeURIComponent(release.buildId)}`)}
+                    >
                       Play {release.version}
                     </GlassButton>
                     {release.id !== published?.id ? (

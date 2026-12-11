@@ -53,7 +53,7 @@ export function NewVersionDialog({
           <GlassButton disabled={busy} onClick={onClose}>
             Cancel
           </GlassButton>
-          <GlassButton tone="go" type="submit" disabled={busy || name.trim() === ''}>
+          <GlassButton tone="go" size="lg" type="submit" disabled={busy || name.trim() === ''}>
             {busy ? 'Creating…' : 'Create version'}
           </GlassButton>
         </div>

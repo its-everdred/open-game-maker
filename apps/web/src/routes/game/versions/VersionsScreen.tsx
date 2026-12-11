@@ -54,12 +54,16 @@ export function VersionsScreen() {
   return (
     <section className="versioning-screen" aria-labelledby="versions-title">
       <header className="versioning-head">
-        <GlassButton onClick={() => navigate(current ? `${gamePath}?v=${encodeURIComponent(current.id)}` : gamePath)}>
+        <GlassButton
+          size="lg"
+          onClick={() => navigate(current ? `${gamePath}?v=${encodeURIComponent(current.id)}` : gamePath)}
+        >
           Back
         </GlassButton>
         <h1 id="versions-title">Versions</h1>
         <GlassTag>{activeCount} of 5</GlassTag>
         <GlassButton
+          size="lg"
           className="version-new"
           disabled={readOnly || !canCreateVersion(rows) || current?.status !== 'active'}
           onClick={() => setCreating(true)}
@@ -132,7 +136,7 @@ export function VersionsScreen() {
             <GlassButton disabled={archiveBusy} onClick={() => setArchiving(undefined)}>
               Cancel
             </GlassButton>
-            <GlassButton tone="go" disabled={archiveBusy} onClick={() => void confirmArchive()}>
+            <GlassButton tone="go" size="lg" disabled={archiveBusy} onClick={() => void confirmArchive()}>
               {archiveBusy ? 'Archiving…' : 'Archive version'}
             </GlassButton>
           </div>

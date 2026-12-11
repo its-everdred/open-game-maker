@@ -57,7 +57,7 @@ export function RollbackDialog({
         <GlassButton disabled={busy} onClick={onClose}>
           Cancel
         </GlassButton>
-        <GlassButton tone="go" disabled={preview.data === undefined || busy} onClick={() => void confirm()}>
+        <GlassButton tone="go" size="lg" disabled={preview.data === undefined || busy} onClick={() => void confirm()}>
           {busy ? 'Rolling back…' : `Roll back to ${release.version}`}
         </GlassButton>
       </div>

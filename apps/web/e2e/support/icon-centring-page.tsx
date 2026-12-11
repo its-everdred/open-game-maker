@@ -25,7 +25,6 @@ import '../../src/features/commands-inbox/review-glass.css';
 import '../../src/features/editor/map/map-editor.css';
 import '../../src/features/worker-builds/review-inbox.css';
 import '../../src/routes/catalogue/catalogue-screen.css';
-import '../../src/routes/game/allowlist/allowlist.css';
 import '../../src/features/game-menu/family/menu-family.css';
 import { Icon } from '../../src/components/Icon';
 import { GlassOrb } from '../../src/components/glass';
@@ -95,7 +94,6 @@ const circles: [string, string][] = [
 const drawn: [string, string, ReactNode][] = [
   ['games-settings mf', 'games-screen', <CogGlyph />],
   ['catalogue-round', '', <CatalogueIcon name="back" size={20} />],
-  ['gb round', 'allowlist-screen', <CatalogueIcon name="back" size={20} />],
   ['audio-track-play', '', <PreviewIcon name="play" />],
   ['new-audio-play', '', <Icon name="soundOn" className="new-option-icon" />],
 ];

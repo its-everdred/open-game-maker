@@ -77,7 +77,12 @@ export function PublishDialog({
           <GlassButton disabled={busy} onClick={onClose}>
             Cancel
           </GlassButton>
-          <GlassButton tone="go" type="submit" disabled={preview.data === undefined || busy || text.trim() === ''}>
+          <GlassButton
+            tone="go"
+            size="lg"
+            type="submit"
+            disabled={preview.data === undefined || busy || text.trim() === ''}
+          >
             {busy ? 'Publishing…' : version === undefined ? 'Publish' : `Publish ${version}`}
           </GlassButton>
         </div>

@@ -48,9 +48,13 @@ export function VersionRow({
       {!main && active ? <p className="version-builder-note">Builders work on the main version</p> : null}
       {active ? (
         <div className="version-row-actions">
-          <GlassButton onClick={() => onOpen(branch.id)}>Switch to {branch.name}</GlassButton>
-          <GlassButton onClick={() => onOpen(branch.id, 'play')}>Play {branch.name}</GlassButton>
-          <GlassButton disabled={readOnly} onClick={() => onOpen(branch.id, 'edit')}>
+          <GlassButton size="lg" onClick={() => onOpen(branch.id)}>
+            Switch to {branch.name}
+          </GlassButton>
+          <GlassButton size="lg" onClick={() => onOpen(branch.id, 'play')}>
+            Play {branch.name}
+          </GlassButton>
+          <GlassButton size="lg" disabled={readOnly} onClick={() => onOpen(branch.id, 'edit')}>
             Edit {branch.name}
           </GlassButton>
           {!main ? (
