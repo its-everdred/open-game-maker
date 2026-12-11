@@ -86,10 +86,12 @@ describe('host scene pool', () => {
   });
 
   it('rejects queued reads when the scene service closes', async () => {
-    const host = new SdkHostApi(vi.fn(), vi.fn());
+    const send = vi.fn();
+    const host = new SdkHostApi(send, vi.fn());
     host.setCapabilities(['scenes']);
     const reads = Array.from({ length: 5 }, (_, index) => host.scenes.read({ scene: `room-${index}`, rev: 1 }));
     const settled = Promise.allSettled(reads);
+    expect(send).toHaveBeenCalledTimes(4);
     host.dispose();
     expect((await settled).map((result) => result.status)).toEqual(Array(5).fill('rejected'));
   });

@@ -18,7 +18,7 @@ type SceneRequest = {
   requestId: string;
   payload: { kind: 'list' } | { kind: 'read'; ref: SceneRef };
   resolve: (answer: SceneAnswer) => void;
-  reject: (error: Error) => void;
+  reject: (error: unknown) => void;
 };
 
 const defaultViewport: Viewport = {
