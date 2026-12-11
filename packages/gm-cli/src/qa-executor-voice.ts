@@ -10,7 +10,7 @@ import {
   endVoiceConversation,
   installFakeMic,
   IPHONE_UA,
-  startVoiceFromDictation,
+  startVoiceConversation,
   tallyFrames,
   type VoiceE2eConfig,
   type VoiceE2eResult,
@@ -83,8 +83,7 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
         stills.push(file);
         steps.push({ name, ok: true, detail });
       } catch (error) {
-        if (name === 'executor-dictation')
-          await cancelFailedDictation(page, page.getByRole('dialog', { name: 'Executor' }));
+        if (name === 'executor-dictation') await cancelFailedDictation(page.getByRole('dialog', { name: 'Executor' }));
         steps.push({ name, ok: false, failure: error instanceof Error ? error.message : String(error) });
       }
     };
@@ -99,8 +98,9 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
     await page.goto(`${config.origin}/all`, { waitUntil: 'load', timeout: 60_000 });
     await page.getByRole('button', { name: 'Open the Executor chat' }).first().click({ timeout: 20_000 });
     const dialog = page.getByRole('dialog', { name: 'Executor' });
-    const creatorRows = dialog.locator('article.build-chat-row.text.creator');
-    const replyRows = dialog.locator('article.build-chat-row.text.agent');
+    const journal = dialog.getByRole('log', { name: '', exact: true });
+    const creatorRows = journal.locator('.build-chat-row.text.creator');
+    const replyRows = journal.locator('.build-chat-row.text.agent');
     const awaitReply = async (marker: string) => {
       if (!(await until(async () => (await replyRows.filter({ hasText: marker }).count()) > 0)))
         throw new Error('Executor reply for this smoke-test message did not appear');
@@ -141,7 +141,7 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
       const previousCreator = await creatorRows.count();
       const previousReplies = await replyRows.count();
       started = Date.now();
-      await startVoiceFromDictation(dialog);
+      await startVoiceConversation(dialog);
       if (!(await until(() => tallyFrames(frames).states.includes('listening'))))
         throw new Error('Voice never reached listening');
       await page.evaluate(() =>

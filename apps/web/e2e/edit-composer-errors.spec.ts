@@ -15,21 +15,13 @@ test('the edit page names a blocked microphone, a refused voice token and a fail
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
   });
-  let dictationConnected = false;
-  await page.routeWebSocket('wss://dictation.example.test/**', (socket) => {
-    dictationConnected = true;
-    socket.onMessage((message) => {
-      if ((JSON.parse(String(message)) as { type: string }).type === 'commit') {
-        socket.send(JSON.stringify({ v: 1, type: 'transcript', kind: 'final', text: '' }));
-        socket.send(JSON.stringify({ v: 1, type: 'ended' }));
-      }
-    });
-  });
   const reports = await openEditChat(page);
   const composer = page.locator('.edit-workspace-chat aiur-composer');
   const alert = page.locator('.edit-workspace-chat [role="alert"]');
+  const voiceMode = page.getByRole('group', { name: 'Voice mode' });
 
-  await composer.getByRole('button', { name: 'Dictate' }).click();
+  await composer.getByRole('button', { name: 'Choose voice mode' }).click();
+  await voiceMode.getByRole('button', { name: 'Dictate', exact: true }).click();
   await composer.getByRole('button', { name: 'Stop and send' }).click();
   await expect(alert).toHaveText(/^Microphone blocked\..*Safari.*\(dictation: mic_denied\)$/);
   await page.screenshot({ path: testInfo.outputPath('edit-mic-denied.png') });
@@ -37,23 +29,8 @@ test('the edit page names a blocked microphone, a refused voice token and a fail
     .poll(() => reports)
     .toContainEqual(expect.objectContaining({ action: 'dictation', code: 'mic_denied', target_kind: 'edit' }));
 
-  await page.evaluate(() => {
-    navigator.mediaDevices.getUserMedia = async () => {
-      const audio = new AudioContext();
-      const destination = audio.createMediaStreamDestination();
-      const oscillator = audio.createOscillator();
-      oscillator.connect(destination);
-      oscillator.start();
-      await audio.resume();
-      return destination.stream;
-    };
-  });
-  await page.route('**/api/v1/voice/dictation-token', (route) =>
-    json(route, { token: 'dictation-token', url: 'wss://dictation.example.test/session' }),
-  );
-  await composer.getByRole('button', { name: 'Dictate' }).click();
-  await expect.poll(() => dictationConnected).toBe(true);
-  await composer.getByRole('button', { name: 'Switch to voice conversation' }).click();
+  await composer.getByRole('button', { name: 'Choose voice mode' }).click();
+  await voiceMode.getByRole('button', { name: 'Two-way voice', exact: true }).click();
   await expect(alert).toHaveText('Voice unavailable. (voice: api_403)');
   await page.screenshot({ path: testInfo.outputPath('edit-token-403.png') });
   await expect

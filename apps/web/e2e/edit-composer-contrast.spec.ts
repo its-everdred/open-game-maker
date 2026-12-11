@@ -30,7 +30,7 @@ for (const viewport of viewports) {
 
     const idle = await page.screenshot();
     await testInfo.attach(`edit-composer-${viewport.name}.png`, { body: idle, contentType: 'image/png' });
-    const report = await measure(composer, idle, ['attach', 'mic', 'voice', 'send']);
+    const report = await measure(composer, idle, ['attach', 'mic', 'send']);
     await composer.locator('textarea').fill('Make the goblins faster');
     report.push(...(await measure(composer, await page.screenshot(), ['send'], ' (enabled)')));
 
@@ -65,11 +65,11 @@ async function openEditPage(page: Page): Promise<void> {
   });
 }
 
-/* Mic, two-way voice and attach show only when this browser's voice and upload probes pass; colour doesn't depend on that. */
+/* Mic and attach may be hidden depending on browser capabilities. Their colours are independent of that. */
 async function revealAllButtons(composer: Locator): Promise<void> {
   await composer.evaluate((element) => {
-    for (const button of element.shadowRoot!.querySelectorAll<HTMLButtonElement>('button[part]')) button.hidden = false;
-    element.setAttribute('data-recording', '');
+    for (const button of element.shadowRoot!.querySelectorAll<HTMLButtonElement>('[part="attach"], [part="mic"]'))
+      button.hidden = false;
   });
 }
 

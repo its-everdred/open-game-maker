@@ -3,6 +3,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const SCROLL_MARK = 'data-ogm-point-scroll';
 
 type Scroll = { left: number; top: number };
+type NestedScroll = Scroll & { element: HTMLElement };
 
 function visibleContents(root: HTMLElement, crop: DOMRect): Set<Element> {
   const included = new Set<Element>([root]);
@@ -74,29 +75,31 @@ export async function cropAround(
   overlay: Element | null,
   signal: AbortSignal,
 ): Promise<Blob | undefined> {
-  const width = document.documentElement.clientWidth;
-  const height = document.documentElement.clientHeight;
-  const selection = element.getBoundingClientRect();
-  if (!element.isConnected || selection.width <= 0 || selection.height <= 0) return undefined;
-  const x = Math.max(0, Math.floor(selection.left - PAD));
-  const y = Math.max(0, Math.floor(selection.top - PAD));
-  const rect = new DOMRect(
-    x,
-    y,
-    Math.min(width, Math.ceil(selection.right + PAD)) - x,
-    Math.min(height, Math.ceil(selection.bottom + PAD)) - y,
-  );
-  if (rect.width <= 0 || rect.height <= 0) return undefined;
-  const scroll = { left: window.scrollX, top: window.scrollY };
-  const nestedScroll: Scroll[] = [];
-  const marked: HTMLElement[] = [];
+  const nestedScroll: NestedScroll[] = [];
+  let marksCleared = false;
   const unmark = () => {
-    for (const node of marked.splice(0)) node.removeAttribute(SCROLL_MARK);
+    if (marksCleared) return;
+    marksCleared = true;
+    for (const { element: node } of nestedScroll) node.removeAttribute(SCROLL_MARK);
   };
   signal.addEventListener('abort', unmark, { once: true });
   try {
     const { toSvg } = await import('html-to-image');
     signal.throwIfAborted();
+    const width = document.documentElement.clientWidth;
+    const height = document.documentElement.clientHeight;
+    const selection = element.getBoundingClientRect();
+    if (!element.isConnected || selection.width <= 0 || selection.height <= 0) return undefined;
+    const x = Math.max(0, Math.floor(selection.left - PAD));
+    const y = Math.max(0, Math.floor(selection.top - PAD));
+    const rect = new DOMRect(
+      x,
+      y,
+      Math.min(width, Math.ceil(selection.right + PAD)) - x,
+      Math.min(height, Math.ceil(selection.bottom + PAD)) - y,
+    );
+    if (rect.width <= 0 || rect.height <= 0) return undefined;
+    const scroll = { left: window.scrollX, top: window.scrollY };
     const body = document.body;
     const included = visibleContents(body, rect);
     const bodyStyle = getComputedStyle(body);
@@ -115,14 +118,28 @@ export async function cropAround(
         if (node.parentElement && !included.has(node.parentElement)) return false;
         if (node instanceof HTMLElement && (node.scrollLeft || node.scrollTop)) {
           node.setAttribute(SCROLL_MARK, String(nestedScroll.length));
-          marked.push(node);
-          nestedScroll.push({ left: node.scrollLeft, top: node.scrollTop });
+          nestedScroll.push({ element: node, left: node.scrollLeft, top: node.scrollTop });
         }
         return true;
       },
     });
     signal.throwIfAborted();
     unmark();
+    // The DOM can move while the rasterizer clones it and embeds its images.
+    const current = element.getBoundingClientRect();
+    if (
+      !element.isConnected ||
+      current.left !== selection.left ||
+      current.top !== selection.top ||
+      current.width !== selection.width ||
+      current.height !== selection.height ||
+      width !== document.documentElement.clientWidth ||
+      height !== document.documentElement.clientHeight ||
+      scroll.left !== window.scrollX ||
+      scroll.top !== window.scrollY ||
+      nestedScroll.some(({ element: node, left, top }) => left !== node.scrollLeft || top !== node.scrollTop)
+    )
+      return undefined;
     const scale = Math.min(window.devicePixelRatio || 1, 2);
     const image = viewportImage(source, scroll, nestedScroll);
     await image.decode();

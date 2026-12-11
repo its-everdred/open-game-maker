@@ -8,6 +8,7 @@ import type { GameCommand } from '@ogm/contracts';
 import type { EnergyView } from '@ogm/contracts/browser';
 import type { WorkerReview } from '../features/worker-builds/useWorkerReviews';
 import { buildChatJob } from '../features/build-chat/test-fixtures';
+import { enterComposerText } from '../features/build-chat/composer.testing';
 
 import { useDeckDraft, useReviewDraft } from '../features/commands-inbox/drafts';
 import { GameMenuProvider, useGameMenu, useGameMenuControls, type GameMenuControls } from './GameMenu';
@@ -643,11 +644,9 @@ describe('StudioMenu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
     expect(screen.getByText(/game\.log/)).toBeVisible();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
-      target: { value: 'The gate froze' },
-    });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const send = enterComposerText('The gate froze');
+    await waitFor(() => expect(send).not.toHaveAttribute('aria-disabled', 'true'));
+    fireEvent.click(send);
     await waitFor(() => expect(file).toHaveBeenCalledWith('The gate froze', 'frame log', expect.any(String), []));
   });
 

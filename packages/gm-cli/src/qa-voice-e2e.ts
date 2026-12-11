@@ -8,8 +8,8 @@ type Context = Awaited<ReturnType<Browser['newContext']>>;
 type Page = Awaited<ReturnType<Awaited<ReturnType<Browser['newContext']>>['newPage']>>;
 type Locator = ReturnType<Page['locator']>;
 
-// The prod voice check (#879): as the QA creator, open a seeded build's chat on a phone, hold the mic while a recorded
-// clip plays into a fake microphone and see the words land in the message box, then hold a short voice session and
+// The prod voice check (#879): as the QA creator, open a seeded build's chat on a phone, dictate a recorded clip
+// into a fake microphone and see the words land in the message box, then hold a short voice session and
 // see the agent's audio stream back and the turn stored in the chat. Everything after the seed is the deployed path:
 // the app, the API's tokens, the voice host and ElevenLabs.
 
@@ -23,33 +23,31 @@ const VIEWPORT = { width: 390, height: 844 };
 export const IPHONE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1';
 const TITLE = 'QA voice';
-/** The vendored aiur composer's button names (apps/web/vendor/aiur-conversation); a renamed button blinds this check. */
 export const LABELS = {
+  voiceMode: 'Choose voice mode',
   dictate: 'Dictate',
-  startVoice: 'Switch to voice conversation',
+  stopDictation: 'Stop dictation',
+  startVoice: 'Two-way voice',
   endVoice: 'End voice conversation',
 } as const;
 
-/** Voice is offered from the active dictation row in the shared composer. */
-export async function startVoiceFromDictation(dialog: ReturnType<Page['getByRole']>): Promise<void> {
-  await dialog.getByRole('button', { name: LABELS.dictate }).click({ timeout: 20_000 });
-  // The dictation row animates in, and under host load WebKit never sees the offer stable; the step still fails
-  // unless the call reaches listening.
-  const start = dialog.getByRole('button', { name: LABELS.startVoice });
-  await start.waitFor({ state: 'visible', timeout: 20_000 });
-  await start.click({ timeout: 20_000, force: true });
+async function chooseVoiceMode(container: Locator, name: typeof LABELS.dictate | typeof LABELS.startVoice) {
+  await container.getByRole('button', { name: LABELS.voiceMode, exact: true }).tap({ timeout: 20_000 });
+  await container.getByRole('button', { name, exact: true }).tap({ timeout: 20_000 });
+}
+
+export async function startVoiceConversation(container: Locator): Promise<void> {
+  await chooseVoiceMode(container, LABELS.startVoice);
 }
 
 export async function endVoiceConversation(dialog: ReturnType<Page['getByRole']>): Promise<void> {
-  // The control pulses while the call is live, so WebKit never sees it stable; it is already resolved and visible.
-  await dialog.getByRole('button', { name: LABELS.endVoice }).click({ timeout: 20_000, force: true });
+  await dialog.getByRole('button', { name: LABELS.endVoice, exact: true }).tap({ timeout: 20_000 });
 }
 
 /** Release a failed one-way attempt so it cannot hide the next attempt's microphone. */
-export async function cancelFailedDictation(page: Page, dialog: ReturnType<Page['getByRole']>): Promise<void> {
+export async function cancelFailedDictation(dialog: Locator): Promise<void> {
   const cancel = dialog.getByRole('button', { name: 'Cancel dictation' });
   if (await cancel.isVisible().catch(() => false)) await cancel.dispatchEvent('click').catch(() => undefined);
-  await page.mouse.up().catch(() => undefined);
 }
 
 export type VoiceE2eConfig = {
@@ -372,19 +370,13 @@ export async function dictateOn(
   wait: number,
   onAudioSent: () => void,
 ): Promise<string> {
-  const mic = container.getByRole('button', { name: LABELS.dictate });
-  await mic.waitFor({ timeout: 20_000 });
-  // New Game's talk step puts its composer below the fold at phone size; a press off screen never reaches the mic.
-  await mic.scrollIntoViewIfNeeded();
   const composer = container.locator('aiur-composer');
   await composer.evaluate((element) => {
     element.addEventListener('aiur-composer-error', () => element.setAttribute('data-qa-dictation-error', ''));
   });
-  const box = (await mic.boundingBox())!;
   const textbox = container.locator('textarea').first();
   const requestedBefore = await page.evaluate(() => (window as unknown as MicWindow).__ogmFakeMic.requested);
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
+  await chooseVoiceMode(container, LABELS.dictate);
   await page.waitForFunction(
     (before) => (window as unknown as MicWindow).__ogmFakeMic.requested > before,
     requestedBefore,
@@ -394,7 +386,7 @@ export async function dictateOn(
   await page.evaluate(() => (window as unknown as MicWindow).__ogmFakeMic.play('dictate'));
   onAudioSent();
   await page.waitForTimeout(CLIP_SECONDS.dictate * 1000 + 800);
-  await page.mouse.up();
+  await container.getByRole('button', { name: LABELS.stopDictation, exact: true }).tap({ timeout: 20_000 });
   await waitForDictationCommit(
     async () => textbox.evaluate((input) => !(input as HTMLTextAreaElement).readOnly),
     async () =>
@@ -491,7 +483,7 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
       await page.locator('.talk-host textarea').first().fill('');
       steps.push({ name: 'new-game-dictation', ok: true, detail: text });
     } catch (error) {
-      await cancelFailedDictation(page, page.locator('.talk-host'));
+      await cancelFailedDictation(page.locator('.talk-host'));
       await failed('new-game-dictation', error);
     }
 
@@ -508,7 +500,7 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
       await dialog.locator('textarea').first().fill('');
       steps.push({ name: 'dictation', ok: true, detail: text });
     } catch (error) {
-      await cancelFailedDictation(page, dialog);
+      await cancelFailedDictation(dialog);
       reopenForVoice = true;
       await failed('dictation', error);
     }
@@ -517,7 +509,7 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
       if (reopenForVoice || !(await dialog.isVisible())) await openChat(page, config.origin);
       frames.length = 0;
       callStarted = Date.now();
-      await startVoiceFromDictation(dialog);
+      await startVoiceConversation(dialog);
       const listening = await until(() => tallyFrames(frames).states.includes('listening'), wait);
       if (!listening)
         throw new StepFailed(

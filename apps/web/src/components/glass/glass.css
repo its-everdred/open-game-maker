@@ -581,6 +581,8 @@ textarea.ogm-glass-input {
   font: var(--ogm-component-message-system-font);
 }
 .ogm-glass-composer {
+  --ogm-role-focus: var(--ogm-role-chat);
+  --focus-ring: var(--ogm-role-chat);
   --aiur-composer-bg: var(--ogm-glass-fill-strong);
   --aiur-composer-fg: var(--ogm-ink-ink);
   --aiur-composer-muted: var(--ogm-component-composer-placeholder);
@@ -592,55 +594,23 @@ textarea.ogm-glass-input {
   --aiur-composer-radius: var(--ogm-radius-xl);
   --aiur-composer-font: var(--ogm-font-body);
   --aiur-composer-shadow: var(--ogm-component-shadow-soft);
-}
-.ogm-glass-composer aiur-composer {
-  /* The existing composer sets these on its host; override only inside the kit. */
-  --blue-b: var(--ogm-role-chat);
-  --muted: var(--ogm-component-composer-placeholder);
-  --aiur-composer-bg: var(--ogm-glass-fill-strong) !important;
-  --aiur-composer-fg: var(--ogm-ink-ink) !important;
-  --aiur-composer-muted: var(--ogm-component-composer-placeholder) !important;
-  --aiur-composer-line: var(--ogm-component-border-light-tb) !important;
-  --aiur-composer-button-bg: var(--ogm-component-orb-fill) !important;
-  --aiur-composer-accent: var(--ogm-role-chat) !important;
-  --aiur-composer-on-accent: var(--ogm-ink-dark) !important;
-  --aiur-composer-focus: var(--ogm-role-chat) !important;
-  --aiur-composer-radius: var(--ogm-radius-xl) !important;
-  --aiur-composer-font: var(--ogm-font-body) !important;
-  --aiur-composer-shadow: var(--ogm-component-shadow-soft) !important;
+  --aiur-composer-button-size: 40px;
 }
 .ogm-glass-composer aiur-composer::part(card) {
   border-color: var(--ogm-component-border-light-tb) var(--ogm-component-border-dark-lr);
+  -webkit-backdrop-filter: var(--ogm-glass-blur);
+  backdrop-filter: var(--ogm-glass-blur);
 }
-.ogm-glass-composer aiur-composer.build-chat-aiur-composer::part(card) {
-  border-color: var(--ogm-component-border-light-tb) var(--ogm-component-border-dark-lr);
-  background: var(--ogm-glass-fill-strong);
-  box-shadow: var(--ogm-component-shadow-soft);
-}
-.ogm-glass-composer aiur-composer.build-chat-aiur-composer::part(input) {
-  color: var(--ogm-ink-ink);
-}
-.ogm-glass-composer aiur-composer.build-chat-aiur-composer::part(attach),
-.ogm-glass-composer aiur-composer.build-chat-aiur-composer::part(mic),
-.ogm-glass-composer aiur-composer.build-chat-aiur-composer::part(voice),
-.ogm-glass-composer aiur-composer.build-chat-aiur-composer::part(cancel) {
-  color: var(--ogm-ink-ink);
-  background: var(--ogm-component-orb-fill);
-}
-.ogm-glass-composer aiur-composer.build-chat-aiur-composer::part(send),
-.ogm-glass-composer aiur-composer.build-chat-aiur-composer[data-recording]::part(mic),
-.ogm-glass-composer aiur-composer.build-chat-aiur-composer[data-voice-live]::part(mic),
-.ogm-glass-composer aiur-composer.build-chat-aiur-composer[data-voice-live]::part(voice) {
+.ogm-glass-composer aiur-composer[data-recording]::part(mic),
+.ogm-glass-composer aiur-composer[data-live-call]::part(mic) {
   color: var(--ogm-ink-dark);
   background: var(--ogm-role-chat);
 }
-.ogm-glass-composer aiur-composer::part(attach),
-.ogm-glass-composer aiur-composer::part(mic),
-.ogm-glass-composer aiur-composer::part(voice),
-.ogm-glass-composer aiur-composer::part(send) {
-  border: 0;
-  box-shadow: none;
+.ogm-glass-composer aiur-composer::part(mic) {
   animation: none;
+}
+.ogm-glass-composer aiur-composer[data-send-disabled]::part(send) {
+  opacity: var(--ogm-component-disabled-opacity);
 }
 .ogm-glass-button:not(.ogm-embedded),
 .ogm-glass-orb {

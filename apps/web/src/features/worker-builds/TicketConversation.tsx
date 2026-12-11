@@ -4,13 +4,12 @@ import type { ChatAttachment } from '@ogm/contracts/browser';
 import type { VoiceTarget } from '@ogm/contracts';
 import { api } from '../../lib/api/client';
 import { blobUrl } from '../../lib/blob-url';
-import { AiurComposer } from '../build-chat/AiurComposer';
+import { Conversation } from '../build-chat/Conversation';
 import { createReplyReader } from '../voice-preferences/reply-reader';
 import { ConversationReviews } from './ConversationReviews';
 import '../build-chat/conversation-modal.css';
-import '../build-chat/chat.css';
 import './review-sheet.css';
-import { GlassButton, GlassDialog, GlassOrb, GlassSegmented } from '../../components/glass';
+import { GlassButton, GlassChatMessage, GlassDialog, GlassOrb, GlassSegmented } from '../../components/glass';
 import { Icon } from '../../components/Icon';
 
 export type ConversationTarget =
@@ -32,8 +31,6 @@ export function TicketConversation({
   // Pasted text never uploads; the composer hands back its id and the words go into the message.
   const pasted = useRef(new Map<string, string>());
   const retry = useRef<{ key: string; id: string }>(undefined);
-  const messagesRef = useRef<HTMLDivElement>(null);
-  const pinned = useRef(true);
   const replyReader = useRef<ReturnType<typeof createReplyReader> | undefined>(undefined);
   const knownReplies = useRef<Set<string> | undefined>(undefined);
   const source = 'source' in ticket ? `core:${ticket.daemon ?? 'core'}` : ticket.gameId;
@@ -107,9 +104,6 @@ export function TicketConversation({
       });
     }
   }, [conversation.data, conversation.isError, conversation.isFetchedAfterMount, source, ticket.ticket]);
-  useEffect(() => {
-    if (messagesRef.current && pinned.current) messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
-  }, [conversation.data, tab]);
   async function deliver(message: { text: string; id: string; attachments?: string[] }) {
     await queryClient.cancelQueries({ queryKey: ['ticket-conversation', creatorId, source, ticket.ticket] });
     try {
@@ -173,21 +167,27 @@ export function TicketConversation({
         />
       )}
       {conversation.data?.workerState === 'running' && <p role="status">Working</p>}
-      <div
-        className="build-chat-messages"
-        ref={messagesRef}
-        onScroll={(event) => {
-          const el = event.currentTarget;
-          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 32;
-        }}
+      <Conversation
+        composer={
+          tab === 'chat' && !conversation.isError
+            ? {
+                readAloud: true,
+                jobId: ticket.ticket,
+                voiceTarget,
+                postText: post,
+                uploadAttachment: upload,
+                attachmentsEnabled: !('source' in ticket),
+              }
+            : undefined
+        }
       >
         {tab === 'chat' &&
           !conversation.isError &&
           conversation.data?.messages.map((message, index) => (
-            <p
-              key={index}
-              className={message.actor === 'creator' ? 'build-chat-row text creator' : undefined}
-              style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
+            <GlassChatMessage
+              key={message.id ?? index}
+              tone={message.actor === 'creator' ? 'self' : 'agent'}
+              className="build-chat-row text"
             >
               {message.text}
               {message.images?.map((image) => (
@@ -208,7 +208,7 @@ export function TicketConversation({
                   )}
                 </>
               )}
-            </p>
+            </GlassChatMessage>
           ))}
         {tab === 'chat' && conversation.isLoading && <p>Loading conversation…</p>}
         {conversation.isError && <p role="alert">Could not load this conversation.</p>}
@@ -229,19 +229,9 @@ export function TicketConversation({
             showEmpty={tab === 'reviews'}
           />
         )}
-      </div>
-      {tab === 'chat' && !conversation.isError && (
-        <>
-          <AiurComposer
-            readAloud
-            jobId={ticket.ticket}
-            voiceTarget={voiceTarget}
-            postText={post}
-            uploadAttachment={upload}
-            attachmentsEnabled={!('source' in ticket)}
-          />
-          {sendError && <p role="alert">Message delivery could not be confirmed. Try again.</p>}
-        </>
+      </Conversation>
+      {tab === 'chat' && !conversation.isError && sendError && (
+        <p role="alert">Message delivery could not be confirmed. Try again.</p>
       )}
     </GlassDialog>
   );

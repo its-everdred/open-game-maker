@@ -13,12 +13,11 @@ import { clearSavedRequest, readSavedRequest, saveRefusedRequest, type SavedRequ
 import { createReplyReader } from '../voice-preferences/reply-reader';
 import { Offers } from '../scope-chat/Offers';
 import { AllowanceStatus } from '../scope-chat/ScopeChat';
-import { Composer } from './Composer';
-import { AiurComposer } from './AiurComposer';
+import { Conversation } from './Conversation';
 import type { EditDraft } from './dock';
 import { editJobRequest } from './edit';
 import { gameJobsQueryKey, isTerminal, myJobsQueryKey } from './jobs';
-import { MessageList } from './MessageList';
+import { MessageRows } from './MessageList';
 import { ConversationReviews } from '../worker-builds/ConversationReviews';
 import { reduceMessages, subscribeChat, type StreamedChatMessage } from './stream';
 import './chat.css';
@@ -38,7 +37,6 @@ export function Chat({
   onAdmitted,
   onMessages,
   heading = true,
-  useAiurComposer = false,
   composerReading = 'inline',
   dictationTarget,
   conversationVoiceTarget,
@@ -51,7 +49,6 @@ export function Chat({
   onMessages?(jobId: string, messages: StreamedChatMessage[]): void;
   // The dock keeps its own header; the conversation modal already names the job, so it hides this one.
   heading?: boolean;
-  useAiurComposer?: boolean;
   composerReading?: 'inline' | 'stacked';
   dictationTarget?: VoiceTarget;
   conversationVoiceTarget?: VoiceTarget;
@@ -201,6 +198,45 @@ export function Chat({
     setWaitingForAdmin(true);
   };
 
+  const admissionStatus = (
+    <>
+      {limit ? (
+        <LimitReachedSheet
+          resetsAt={limit.resetsAt}
+          request={limit.text}
+          remindUrl={editUrl}
+          onEditByHand={() => {
+            setLimit(undefined);
+            if (`${window.location.pathname}${window.location.search}` !== editUrl) window.location.assign(editUrl);
+          }}
+          onClose={() => setLimit(undefined)}
+        />
+      ) : null}
+      {refusal && !waitingForAdmin ? (
+        <Offers
+          offers={refusal.offers}
+          message={energyRefusalText(refusal.window, refusal.resetsAt, refusal.reason)}
+          disabled={submitting}
+          onChoose={(offer) => void choose(offer)}
+        />
+      ) : null}
+      {refusal && waitingForAdmin ? (
+        <AllowanceStatus
+          budget={budget.data}
+          fallback={refusal}
+          disabled={submitting}
+          slot="edit"
+          onTry={() => void retry('now')}
+        />
+      ) : null}
+      {admissionError ? (
+        <p className="scope-admission-error" role="alert">
+          {admissionError}
+        </p>
+      ) : null}
+    </>
+  );
+
   return (
     <section className="build-chat-chat" aria-label={`${job?.plan.title ?? target.title} build chat`}>
       {heading ? (
@@ -233,67 +269,25 @@ export function Chat({
         </div>
       )}
       <div style={{ display: tab === 'chat' ? 'contents' : 'none' }}>
-        <MessageList messages={messages} />
-        {limit ? (
-          <LimitReachedSheet
-            resetsAt={limit.resetsAt}
-            request={limit.text}
-            remindUrl={editUrl}
-            onEditByHand={() => {
-              setLimit(undefined);
-              if (`${window.location.pathname}${window.location.search}` !== editUrl) window.location.assign(editUrl);
-            }}
-            onClose={() => setLimit(undefined)}
-          />
-        ) : null}
-        {refusal && !waitingForAdmin ? (
-          <Offers
-            offers={refusal.offers}
-            message={energyRefusalText(refusal.window, refusal.resetsAt, refusal.reason)}
-            disabled={submitting}
-            onChoose={(offer) => void choose(offer)}
-          />
-        ) : null}
-        {refusal && waitingForAdmin ? (
-          <AllowanceStatus
-            budget={budget.data}
-            fallback={refusal}
-            disabled={submitting}
-            slot="edit"
-            onTry={() => void retry('now')}
-          />
-        ) : null}
-        {admissionError ? (
-          <p className="scope-admission-error" role="alert">
-            {admissionError}
-          </p>
-        ) : null}
-        {useAiurComposer ? (
-          <AiurComposer
-            readAloud
-            reading={composerReading}
-            initialDraft={savedReady ? savedRequest?.text : undefined}
-            dictationTarget={dictationTarget}
-            jobId={streamId ?? `edit-${target.gameId}-${target.branchId}`}
-            voiceTarget={voiceTarget}
-            postText={postChatText}
-            startJob={canPost ? undefined : (text) => admit(text, 'now')}
-            wasAdmissionReused={() => admissionReused.current}
-            onOptimistic={addMessage}
-            onPosted={addMessage}
-            onFailed={removeMessage}
-          />
-        ) : (
-          <Composer
-            jobId={streamId ?? `edit-${target.gameId}-${target.branchId}`}
-            voiceTarget={voiceTarget}
-            postText={postChatText}
-            startJob={canPost ? undefined : (text) => admit(text, 'now')}
-            onOptimistic={addMessage}
-            onPosted={addMessage}
-            onFailed={removeMessage}
-          />
-        )}
+        <Conversation
+          beforeComposer={admissionStatus}
+          composer={{
+            readAloud: true,
+            reading: composerReading,
+            initialDraft: savedReady ? savedRequest?.text : undefined,
+            dictationTarget,
+            jobId: streamId ?? `edit-${target.gameId}-${target.branchId}`,
+            voiceTarget,
+            postText: postChatText,
+            startJob: canPost ? undefined : (text) => admit(text, 'now'),
+            wasAdmissionReused: () => admissionReused.current,
+            onOptimistic: addMessage,
+            onPosted: addMessage,
+            onFailed: removeMessage,
+          }}
+        >
+          <MessageRows messages={messages} />
+        </Conversation>
       </div>
     </section>
   );

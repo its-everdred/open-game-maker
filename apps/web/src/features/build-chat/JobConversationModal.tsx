@@ -65,7 +65,7 @@ export function JobConversationModal() {
         title={job.plan.title}
         onAnswer={answer}
       >
-        <Chat key={job.id} jobId={job.id} job={job} onBack={close} heading={false} useAiurComposer />
+        <Chat key={job.id} jobId={job.id} job={job} onBack={close} heading={false} />
       </AiurConversation>
     </GlassDialog>
   );

@@ -3,6 +3,7 @@ import { create } from 'zustand';
 
 import { api, ApiError } from '../../lib/api/client';
 import { pollWithAccess } from '../../lib/api/poll-access';
+import { codedError } from '../build-chat/composer-errors';
 
 // The creator's conversation with the Executor, through the API's owner-only proxy of aiur's thread
 // (aiur-team/aiur#8034). The thread is one conversation for the whole instance, so it lives in one store that the
@@ -308,6 +309,10 @@ export async function sendThreadMessage(
         ...(attachments.length > 0 ? { attachments } : {}),
       },
     });
+    if (message.delivery === 'outcome_unknown') {
+      void pull(creatorId).catch(() => undefined);
+      throw codedError('executor_delivery_unknown', 'The Executor did not confirm delivery.');
+    }
     useThreadStore.setState((state) => ({
       local: state.local.map((item) =>
         item.id === local.id

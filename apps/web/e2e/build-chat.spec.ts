@@ -345,19 +345,10 @@ test('asking for a change with no build running starts an edit job and streams i
 
 // #1223: each composer failure names its cause on the phone and reaches the API log.
 test('names a blocked microphone and a refused voice token at 390x844', async ({ page }, testInfo) => {
+  test.slow(); // Capture both error states on the high-DPI phone project.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
-  });
-  let dictationConnected = false;
-  await page.routeWebSocket('wss://dictation.example.test/**', (socket) => {
-    dictationConnected = true;
-    socket.onMessage((message) => {
-      if ((JSON.parse(String(message)) as { type: string }).type === 'commit') {
-        socket.send(JSON.stringify({ v: 1, type: 'transcript', kind: 'final', text: '' }));
-        socket.send(JSON.stringify({ v: 1, type: 'ended' }));
-      }
-    });
   });
   await installAuthRoutes(page, { signedIn: true });
   await installBuildRoutes(page);
@@ -373,31 +364,18 @@ test('names a blocked microphone and a refused voice token at 390x844', async ({
 
   const composer = page.locator('#chat-dock-slot aiur-composer');
   const alert = page.locator('.build-chat-panel [role="alert"]');
-  await composer.getByRole('button', { name: 'Dictate' }).click();
+  const voiceMode = page.getByRole('group', { name: 'Voice mode' });
+  await composer.getByRole('button', { name: 'Choose voice mode' }).click();
+  await voiceMode.getByRole('button', { name: 'Dictate', exact: true }).click();
   await composer.getByRole('button', { name: 'Stop and send' }).click();
   await expect(alert).toHaveText(/^Microphone blocked\..*Safari.*\(dictation: mic_denied\)$/);
-  await page.screenshot({ path: testInfo.outputPath('mic-denied.png') });
+  await page.screenshot({ path: testInfo.outputPath('mic-denied.png'), scale: 'css' });
   await expect.poll(() => reports).toContainEqual(expect.objectContaining({ action: 'dictation', code: 'mic_denied' }));
 
-  await page.evaluate(() => {
-    navigator.mediaDevices.getUserMedia = async () => {
-      const audio = new AudioContext();
-      const destination = audio.createMediaStreamDestination();
-      const oscillator = audio.createOscillator();
-      oscillator.connect(destination);
-      oscillator.start();
-      await audio.resume();
-      return destination.stream;
-    };
-  });
-  await page.route('**/api/v1/voice/dictation-token', (route) =>
-    json(route, { token: 'dictation-token', url: 'wss://dictation.example.test/session' }),
-  );
-  await composer.getByRole('button', { name: 'Dictate' }).click();
-  await expect.poll(() => dictationConnected).toBe(true);
-  await composer.getByRole('button', { name: 'Switch to voice conversation' }).click();
+  await composer.getByRole('button', { name: 'Choose voice mode' }).click();
+  await voiceMode.getByRole('button', { name: 'Two-way voice', exact: true }).click();
   await expect(alert).toHaveText('Voice unavailable. (voice: api_403)');
-  await page.screenshot({ path: testInfo.outputPath('token-403.png') });
+  await page.screenshot({ path: testInfo.outputPath('token-403.png'), scale: 'css' });
   await expect.poll(() => reports).toContainEqual(expect.objectContaining({ action: 'voice', code: 'api_403' }));
 });
 
@@ -578,7 +556,8 @@ test('build composer keeps voice controls at the right through dictation and liv
   const card = composer.locator('[part="card"]');
   const attach = composer.locator('[part="attach"]');
   const mic = composer.locator('[part="mic"]');
-  const voice = composer.locator('[part="voice"]');
+  const voiceMode = page.getByRole('group', { name: 'Voice mode' });
+  const endVoice = page.getByRole('button', { name: 'End voice conversation' });
   const send = composer.locator('[part="send"]');
   const input = composer.locator('[part="input"]');
   const composerStack = page.locator('.build-chat-composer-stack');
@@ -593,9 +572,9 @@ test('build composer keeps voice controls at the right through dictation and liv
   expect(await card.evaluate((node) => getComputedStyle(node).borderRadius)).toBe('28px');
   await expect(card).toHaveCSS('border-top-width', '1px');
   await expect(card).toHaveCSS('border-right-width', '1px');
-  await expect(card).toHaveCSS('border-top-color', 'rgba(242, 234, 214, 0.32)');
-  await expect(card).toHaveCSS('border-right-color', 'rgba(0, 0, 0, 0.6)');
-  expect(await card.evaluate((node) => getComputedStyle(node).boxShadow)).toContain('0px 12px 32px');
+  await expect(card).toHaveCSS('border-top-color', 'rgba(255, 255, 255, 0.38)');
+  await expect(card).toHaveCSS('border-right-color', 'rgba(0, 0, 0, 0.28)');
+  expect(await card.evaluate((node) => getComputedStyle(node).boxShadow)).toContain('0px 2px 8px');
   await expect(attach).toHaveCSS('border-width', '0px');
   await expect(attach).toHaveCSS('box-shadow', 'none');
   await expect(mic).toHaveCSS('border-width', '0px');
@@ -603,18 +582,21 @@ test('build composer keeps voice controls at the right through dictation and liv
   await expect(mic).toHaveCSS('border-radius', '999px');
   await expect(send).toHaveCSS('border-radius', '999px');
   await expect(send).toHaveCSS('background-color', 'rgb(116, 200, 237)');
-  await expect(send).toHaveCSS('opacity', '1');
+  await expect(send).toBeDisabled();
+  await expect(send).toHaveCSS('opacity', '0.45');
 
   await mic.click();
+  await voiceMode.getByRole('button', { name: 'Dictate', exact: true }).click();
   await expect(composer).toHaveAttribute('data-recording', '');
   await expect(mic).toBeVisible();
   await expect(mic).toHaveAttribute('aria-label', 'Mute microphone');
   await expect(mic).toHaveCSS('background-color', 'rgb(116, 200, 237)');
   await expect(input).toHaveValue('Make the moonlight warmer');
-  await expect(input).toHaveCSS('overflow-wrap', 'break-word');
+  await expect(input).toHaveCSS('overflow-wrap', 'anywhere');
   await expect(input).toHaveCSS('word-break', 'normal');
   await expect(composer.locator('[part="waveform"]')).toBeVisible();
-  await expect(composer.locator('[part="voice"]')).toBeVisible();
+  await expect(composer.getByRole('button', { name: 'Stop dictation' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Switch to voice conversation' })).toHaveCount(0);
   await expect
     .poll(() =>
       composer.evaluate((node) => {
@@ -645,7 +627,7 @@ test('build composer keeps voice controls at the right through dictation and liv
   expect(Math.abs(recordingMic!.x - idleMic!.x)).toBeLessThan(1);
   expect(Math.abs(recordingSend!.x - idleSend!.x)).toBeLessThan(1);
   expect(inputBox!.width).toBeGreaterThan(composerBox!.width * 0.9);
-  expect(inputBox!.y + inputBox!.height).toBeLessThan((await composer.locator('[part="voice"]').boundingBox())!.y);
+  expect(inputBox!.y + inputBox!.height).toBeLessThan(recordingMic!.y);
   const dictationStackBox = await composerStack.boundingBox();
   expect(inputBox!.x).toBeGreaterThanOrEqual(dictationStackBox!.x);
   expect(inputBox!.x + inputBox!.width).toBeLessThanOrEqual(dictationStackBox!.x + dictationStackBox!.width + 1);
@@ -669,11 +651,12 @@ test('build composer keeps voice controls at the right through dictation and liv
     .toBeLessThanOrEqual(3);
   await mic.click();
   await expect(mic).toHaveAttribute('aria-label', 'Mute microphone');
-  await composer.locator('[part="voice"]').click();
-  await expect(composer).toHaveAttribute('data-voice-live', '');
-  await expect(voice).toHaveAttribute('aria-pressed', 'true');
-  await expect(composer.locator('[part="voice"] svg path').first()).toHaveAttribute('stroke-width', '1.5');
-  await expect(composer.locator('[part="voice"] svg path').first()).toHaveAttribute('fill', 'var(--blue-b)');
+  await composer.getByRole('button', { name: 'Stop dictation' }).click();
+  await expect(input).toBeEditable();
+  await mic.click();
+  await voiceMode.getByRole('button', { name: 'Two-way voice', exact: true }).click();
+  await expect(composer).toHaveAttribute('data-live-call', '');
+  await expect(endVoice).toBeVisible();
   await expect(composer.locator('[part="waveform"]')).toBeVisible();
   await expect
     .poll(() =>
@@ -710,10 +693,8 @@ test('build composer keeps voice controls at the right through dictation and liv
   await expect(agentBubble).toHaveClass(/agent/);
   await expect(userBubble).toHaveCSS('overflow-wrap', 'break-word');
   await expect(userBubble).toHaveCSS('word-break', 'normal');
-  await expect(userBubble).toHaveCSS(
-    'background-color',
-    await agentBubble.evaluate((node) => getComputedStyle(node).backgroundColor),
-  );
+  await expect(userBubble).toHaveClass(/ogm-message-self/);
+  await expect(agentBubble).toHaveClass(/ogm-message-agent/);
   await expect(userBubble).toHaveCSS('max-width', '84%');
   await expect(userBubble).toHaveCSS('padding', '10px 14px');
   await expect(userBubble).toHaveCSS('font-size', '15px');
@@ -723,6 +704,6 @@ test('build composer keeps voice controls at the right through dictation and liv
   const agentBubbleBox = await agentBubble.boundingBox();
   expect(userBubbleBox!.x).toBeGreaterThan(agentBubbleBox!.x);
   expect(userBubbleBox!.y).toBeLessThan(agentBubbleBox!.y);
-  expect(userBubbleBox!.y + userBubbleBox!.height).toBeLessThan((await voice.boundingBox())!.y);
-  await composer.locator('[part="voice"]').click({ timeout: 15_000 });
+  expect(userBubbleBox!.y + userBubbleBox!.height).toBeLessThan((await endVoice.boundingBox())!.y);
+  await endVoice.click({ timeout: 15_000 });
 });

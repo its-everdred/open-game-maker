@@ -222,7 +222,9 @@ describe('executor thread', () => {
   });
 
   // A send whose reply was lost may already be queued in aiur: the retry must be the same message, not a second one.
-  it('retries a failed send under the same request id', async () => {
+  it.each(['network error', 'unknown delivery'])('keeps a pointed draft and retries after %s', async (failure) => {
+    const pointed = { component: 'GlassButton', route: '/all', viewport: '390x844@3x', build: 'abc123' };
+    useThreadStore.setState({ owner: OWNER, pointed });
     const fetchMock = vi.mocked(fetch);
     const original = fetchMock.getMockImplementation()!;
     let failed = false;
@@ -230,6 +232,7 @@ describe('executor thread', () => {
       if (!failed && init?.method === 'POST' && String(input).endsWith('/thread/messages')) {
         failed = true;
         calls.push({ url: String(input), method: 'POST', body: JSON.parse(String(init.body)) });
+        if (failure === 'unknown delivery') return json({ message: { delivery: 'outcome_unknown' } }, 202);
         return json({ error: 'core_daemon_unavailable' }, 502);
       }
       return original(input, init);
@@ -239,7 +242,10 @@ describe('executor thread', () => {
     await waitFor(() => expect(composer.onSend).toBeTypeOf('function'));
     composer.value = 'Ship it';
     await composer.send();
-    await waitFor(() => expect(composer.value).toBe('Ship it'));
+    expect(composer.value).toBe('Ship it');
+    expect(useThreadStore.getState().pointed).toBe(pointed);
+    if (failure === 'unknown delivery')
+      expect(await screen.findByText(/message may have arrived.*executor_delivery_unknown/)).toBeVisible();
     await composer.send();
     /* The composer also reports the failed send to /voice/client-error; count only thread posts. */
     const posts = () => calls.filter((call) => call.method === 'POST' && call.url.endsWith('/thread/messages'));
@@ -248,6 +254,7 @@ describe('executor thread', () => {
       body: { client_request_id: string };
     }>;
     expect(second!.body.client_request_id).toBe(first!.body.client_request_id);
+    expect(useThreadStore.getState().pointed).toBeUndefined();
   });
 
   it('uploads a screenshot to the thread and sends it as an attachment', async () => {
@@ -360,8 +367,8 @@ describe('executor thread', () => {
     render(<ExecutorThread creatorId={OWNER} title="Blobs" context={{}} commands={[]} onOpenCommand={vi.fn()} />);
     expect(screen.queryByText(/private/u)).toBeNull();
     for (const text of [example, '<command-name>example</command-name>', 'Make it blue'])
-      expect(screen.getByText(text).closest('article')?.classList.contains('creator')).toBe(true);
-    expect(screen.getByText('Done').closest('article')?.classList.contains('agent')).toBe(true);
+      expect(screen.getByText(text).closest('.ogm-glass-message')).toHaveClass('ogm-message-self');
+    expect(screen.getByText('Done').closest('.ogm-glass-message')).toHaveClass('ogm-message-agent');
   });
 
   it('hides the context note from the creator’s own messages', () => {

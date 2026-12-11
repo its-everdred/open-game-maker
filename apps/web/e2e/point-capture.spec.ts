@@ -58,6 +58,14 @@ test('captures the selected area after document and nested scrolling', async ({ 
       const pixel = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data];
       const scale = Math.min(devicePixelRatio, 2);
       const scroll = [scrollY, scroller.scrollLeft, scroller.scrollTop];
+      // The scan marks nested offsets as it clones. Scroll during that work to ensure a stale crop is discarded.
+      const scrollDuringCapture = new MutationObserver(() => {
+        scrollDuringCapture.disconnect();
+        scroller.scrollTop = 0;
+      });
+      scrollDuringCapture.observe(scroller, { attributes: true, attributeFilter: ['data-ogm-point-scroll'] });
+      const stale = await pointCapture?.cropAround(selected, null, new AbortController().signal);
+      scrollDuringCapture.disconnect();
       selected.remove();
       const removed = await pointCapture?.cropAround(selected, null, new AbortController().signal);
       return {
@@ -68,13 +76,21 @@ test('captures the selected area after document and nested scrolling', async ({ 
         backdrop: pixel(7 * scale, 36 * scale),
         fixed: pixel(18 * scale, 36 * scale),
         marked: scroller.hasAttribute('data-ogm-point-scroll'),
+        stale: Boolean(stale),
         removed: Boolean(removed),
       };
     } finally {
       URL.revokeObjectURL(url);
     }
   });
-  expect(result).toMatchObject({ scroll: [900, 45, 165], width: 98, height: 73, marked: false, removed: false });
+  expect(result).toMatchObject({
+    scroll: [900, 45, 165],
+    width: 98,
+    height: 73,
+    marked: false,
+    stale: false,
+    removed: false,
+  });
   // The WebP encoder may shift an individual channel slightly.
   const expectPixel = (pixel: number[], color: number[]) =>
     expect(pixel.every((channel, index) => Math.abs(channel - color[index]!) < 12)).toBe(true);

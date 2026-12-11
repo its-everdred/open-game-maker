@@ -475,22 +475,6 @@
 .talk-log > * {
   flex: none;
 }
-.talk-log .build-chat-row {
-  max-width: 85%;
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: 16px;
-  font: 600 16px/1.4 var(--body);
-}
-.talk-log .build-chat-row.creator {
-  align-self: flex-end;
-  background: var(--blue-b);
-  color: var(--dark);
-}
-.talk-log .build-chat-row.agent {
-  align-self: flex-start;
-  background: var(--surface-raised);
-}
 .talk-status {
   margin: auto 0 0;
   color: var(--muted);
@@ -518,7 +502,6 @@
   align-self: stretch;
   min-height: 0;
 }
-.talk-host .build-chat-composer,
 .scope-offers,
 .scope-allowance,
 .scope-controls,

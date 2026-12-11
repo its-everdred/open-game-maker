@@ -131,6 +131,6 @@ export async function describePoint(
     route,
     viewport: dimensions,
     build: webBuild(),
-    ...(crop ? { crop } : {}),
+    ...(crop && viewport() === dimensions && clean(location.pathname, 300) === route ? { crop } : {}),
   };
 }

@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { MAX_EXECUTOR_THREAD_ATTACHMENTS, type ChatAttachment, type CreatorCommand } from '@ogm/contracts/browser';
 
-import { GlassDialog, GlassOrb, GlassPane, GlassPictureChoice } from '../../components/glass';
-import { AiurComposer } from '../build-chat/AiurComposer';
+import { GlassChatMessage, GlassDialog, GlassOrb, GlassPane, GlassPictureChoice } from '../../components/glass';
+import { Conversation } from '../build-chat/Conversation';
 import { codedError } from '../build-chat/composer-errors';
 import type { ExecutorVoicePoint, OpenExecutorVoice } from '../build-chat/voice';
 import { useExecutorReplyReader } from './useExecutorReplyReader';
@@ -22,7 +22,6 @@ import {
   type ThreadMedia,
   type ThreadMessage,
 } from './thread';
-import '../build-chat/chat.css';
 import '../build-chat/command-card.css';
 import '../build-chat/conversation-modal.css';
 import './executor-thread.css';
@@ -64,19 +63,12 @@ export function ExecutorThread({
     setCropUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [pointed?.crop]);
-  const listRef = useRef<HTMLDivElement>(null);
-  const pinned = useRef(true);
   // What each upload was, by the id the composer hands back; pasted text never uploads and goes into the message.
   const uploads = useRef(new Map<string, ThreadAttachment | { text: string; name: string }>());
   const retry = useRef<{ key: string; id: string }>(undefined);
   const cropUpload = useRef<{ crop: Blob; attachment: Promise<ScreenshotAttachment> }>(undefined);
   const messages = threadMessages({ journal, queued, local });
   useExecutorReplyReader(creatorId, open);
-
-  useEffect(() => {
-    const list = listRef.current;
-    if (list && pinned.current) list.scrollTop = list.scrollHeight;
-  }, [messages.length, commands.length, open]);
 
   if (!open) return null;
 
@@ -174,15 +166,30 @@ export function ExecutorThread({
         <Icon name="close" />
       </GlassOrb>
       <section className="build-chat-chat" aria-label="Executor">
-        <div
-          ref={listRef}
-          className="build-chat-messages"
-          role="log"
-          aria-live="polite"
-          aria-relevant="additions text"
-          onScroll={(event) => {
-            const list = event.currentTarget;
-            pinned.current = list.scrollHeight - list.scrollTop - list.clientHeight <= 32;
+        <Conversation
+          beforeComposer={
+            pointed ? (
+              <GlassPane className="executor-thread-pointed">
+                {cropUrl ? <img src={cropUrl} alt="" /> : null}
+                <div>
+                  <strong>{pointed.component}</strong>
+                  <small>
+                    {pointed.route} · {pointed.viewport}
+                  </small>
+                </div>
+                <GlassOrb size="sm" aria-label="Remove" disabled={pointed === voicePoint} onClick={clearPointed}>
+                  <Icon name="close" />
+                </GlassOrb>
+              </GlassPane>
+            ) : null
+          }
+          composer={{
+            readAloud: true,
+            jobId: 'executor-thread',
+            voiceTarget,
+            openExecutorVoice,
+            postText: post,
+            uploadAttachment: upload,
           }}
         >
           {messages.map((message) => (
@@ -191,29 +198,7 @@ export function ExecutorThread({
           {commands.map((command) => (
             <CommandCard key={command.decision_id} command={command} onOpen={() => onOpenCommand(command)} />
           ))}
-        </div>
-        {pointed ? (
-          <GlassPane className="executor-thread-pointed">
-            {cropUrl ? <img src={cropUrl} alt="" /> : null}
-            <div>
-              <strong>{pointed.component}</strong>
-              <small>
-                {pointed.route} · {pointed.viewport}
-              </small>
-            </div>
-            <GlassOrb size="sm" aria-label="Remove" disabled={pointed === voicePoint} onClick={clearPointed}>
-              <Icon name="close" />
-            </GlassOrb>
-          </GlassPane>
-        ) : null}
-        <AiurComposer
-          readAloud
-          jobId="executor-thread"
-          voiceTarget={voiceTarget}
-          openExecutorVoice={openExecutorVoice}
-          postText={post}
-          uploadAttachment={upload}
-        />
+        </Conversation>
       </section>
     </GlassDialog>
   );
@@ -246,9 +231,13 @@ function ThreadRow({ message }: { message: ThreadMessage }) {
   return (
     <>
       {text ? (
-        <article className={`build-chat-row text ${actor}`} data-waiting={waiting || undefined}>
+        <GlassChatMessage
+          tone={actor === 'creator' ? 'self' : actor}
+          className={`build-chat-row text ${actor}`}
+          data-waiting={waiting || undefined}
+        >
           <p>{text}</p>
-        </article>
+        </GlassChatMessage>
       ) : null}
       {pictures.length > 0 ? (
         <div
