@@ -476,11 +476,23 @@ export function AiurComposer({
                 setVoiceTranscript({ captions: { you: [], builder: [] }, order: [] });
                 setVoiceDropped(false);
                 let openingPending = initialText;
+                let openingAttempted = false;
+                let socketStarted = false;
+                let executorReady = false;
                 const restoreOpening = () => {
                   if (openingPending && element.isConnected) {
                     element.value = [openingPending, element.value.trim()].filter(Boolean).join(' ');
                     openingPending = '';
                   }
+                };
+                const executorError = (action: 'voice' | 'send', code: string, message: string) => {
+                  const failure = describeComposerError({ action, error: codedError(code, message) });
+                  setError(failure.text);
+                  reportComposerError(action, failure, 'executor');
+                };
+                const openingOutcomeUnknown = () => {
+                  openingPending = '';
+                  executorError('send', 'delivery_unknown', 'The first voice turn was not acknowledged.');
                 };
                 voiceStarting.current = true;
                 const releaseLive = beginLiveVoice();
@@ -491,7 +503,11 @@ export function AiurComposer({
                   executorSession?.close();
                   releaseLive();
                   if (releaseLiveRef.current === releaseLive) releaseLiveRef.current = undefined;
-                  restoreOpening();
+                  if (openingPending && openingAttempted) {
+                    openingOutcomeUnknown();
+                  } else {
+                    restoreOpening();
+                  }
                   if (voiceRef.current === voice) voiceRef.current = undefined;
                   setVoiceLive(false);
                   element.removeAttribute('data-recording');
@@ -503,11 +519,8 @@ export function AiurComposer({
                 if (executor) {
                   voice.on('delivery', (frame) => {
                     if (frame.status === 'failed') {
-                      if (frame.input === 'text') restoreOpening();
-                      const error = codedError('executor_turn_failed', 'Executor voice turn was not sent.');
-                      const failure = describeComposerError({ action: 'send', error });
-                      setError(failure.text);
-                      reportComposerError('send', failure, 'executor');
+                      if (frame.input === 'text' && openingPending && openingAttempted) openingOutcomeUnknown();
+                      else executorError('send', 'delivery_unknown', 'The voice turn was not acknowledged.');
                       if (executorSession?.hasPendingPoint()) voice.end();
                     } else {
                       if (frame.input === 'text' && (frame.status === 'delivered' || frame.status === 'queued'))
@@ -524,20 +537,33 @@ export function AiurComposer({
                   );
                 }
                 voice.on('error', (frame) => {
-                  if (frame.code === 'mic_lost' || frame.code === 'session_expired') setError(frame.message);
+                  if (frame.code === 'mic_lost' || frame.code === 'session_expired') {
+                    setError(frame.message);
+                  } else if (executor && socketStarted) {
+                    if (frame.code === 'unsupported_frame' && openingAttempted) {
+                      restoreOpening();
+                      executorError('send', frame.code, frame.message);
+                    } else {
+                      executorError('voice', frame.code, frame.message);
+                      if (!executorReady) voice.end();
+                    }
+                  }
                 });
                 const offState = voice.on('state', (frame) => {
                   const capabilities = (frame as unknown as { capabilities?: { text?: boolean } }).capabilities;
                   if (!capabilities?.text) return;
+                  executorReady = true;
                   offState();
                   if (openingPending && voiceRef.current === voice) {
                     voice.sendText(openingPending);
-                    if (!executor) openingPending = '';
+                    if (executor) openingAttempted = true;
+                    else openingPending = '';
                   }
                 });
                 try {
                   if (input) input.readOnly = true;
                   await voice.startFromGesture();
+                  socketStarted = true;
                   if (voiceRef.current === voice) setVoiceLive(true);
                 } catch (error) {
                   executorSession?.close();
@@ -552,7 +578,6 @@ export function AiurComposer({
                 }
                 return {
                   stop: async () => {
-                    restoreOpening();
                     voice.end();
                     setVoiceLive(false);
                     if (voiceRef.current === voice) voiceRef.current = undefined;

@@ -466,7 +466,7 @@ it('starts Executor voice with a stable session target and captions the thread r
   expect(composer.value).toBe('');
 });
 
-it('ends a failed pointed Executor call and restores the unacknowledged opening words', async () => {
+it('ends a failed pointed Executor call without automatically restoring an attempted message', async () => {
   fake.end.mockClear();
   const { container, findByRole } = render(
     <AiurComposer
@@ -486,11 +486,71 @@ it('ends a failed pointed Executor call and restores the unacknowledged opening 
   await act(async () => {
     await composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: 'Adjust the button.' });
   });
-  act(() => fake.listeners.get('voice:delivery')!({ type: 'delivery', status: 'failed', input: 'text' }));
+  act(() => {
+    fake.listeners.get('voice:state')!({ state: 'listening', capabilities: { text: true } });
+    fake.listeners.get('voice:delivery')!({ type: 'delivery', status: 'failed', input: 'text' });
+  });
   expect(fake.end).toHaveBeenCalledOnce();
-  expect(composer.value).toBe('Adjust the button.');
-  expect(await findByRole('alert')).toHaveTextContent('Message not sent. (send: executor_turn_failed)');
+  expect(composer.value).toBe('');
+  expect(await findByRole('alert')).toHaveTextContent(
+    'The voice message may have arrived. Check the thread before resending. (send: delivery_unknown)',
+  );
 });
+
+it('reports an Executor socket startup rejection and keeps words that were never sent', async () => {
+  fake.end.mockClear();
+  const close = vi.fn();
+  const { container, findByRole } = render(
+    <AiurComposer
+      jobId="executor-thread"
+      voiceTarget={executorTarget}
+      postText={vi.fn()}
+      openExecutorVoice={() => ({
+        point: async () => undefined,
+        hasPendingPoint: () => true,
+        delivered: vi.fn(),
+        close,
+      })}
+    />,
+  );
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.voice).toBeDefined());
+  await act(async () => {
+    await composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: 'Adjust the button.' });
+  });
+  act(() => {
+    fake.listeners.get('voice:error')!({ code: 'internal', message: 'Internal transport error.' });
+    fake.listeners.get('voice:ended')!({ reason: 'user_end' });
+  });
+  expect(fake.end).toHaveBeenCalledOnce();
+  expect(close).toHaveBeenCalledOnce();
+  expect(composer.value).toBe('Adjust the button.');
+  expect(await findByRole('alert')).toHaveTextContent('Voice could not start. (voice: internal)');
+});
+
+it.each([
+  { rejected: false, alert: 'The voice message may have arrived.', draft: '' },
+  { rejected: true, alert: 'Message not sent.', draft: 'Adjust the button.' },
+])(
+  'only restores the opening after a definitive response (rejected: $rejected)',
+  async ({ rejected, alert, draft }) => {
+    const { container, findByRole } = render(
+      <AiurComposer jobId="executor-thread" voiceTarget={executorTarget} postText={vi.fn()} />,
+    );
+    const composer = container.querySelector('aiur-composer') as ComposerElement;
+    await waitFor(() => expect(composer.adapters.voice).toBeDefined());
+    await act(async () => {
+      await composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: 'Adjust the button.' });
+    });
+    act(() => {
+      fake.listeners.get('voice:state')!({ state: 'listening', capabilities: { text: true } });
+      if (rejected) fake.listeners.get('voice:error')!({ code: 'unsupported_frame', message: 'Text is unavailable.' });
+      fake.listeners.get('voice:ended')!({ reason: 'user_end' });
+    });
+    expect(composer.value).toBe(draft);
+    expect(await findByRole('alert')).toHaveTextContent(alert);
+  },
+);
 
 it('shows a microphone-disconnected error during conversation', async () => {
   const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
