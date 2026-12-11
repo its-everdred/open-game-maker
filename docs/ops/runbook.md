@@ -569,7 +569,10 @@ the app sends to aiur for it is recorded on the host instead of starting an agen
 
 1. `ops/bin/ogm-qa-session` creates the QA account the first time (`qa@<app host>` unless `--email` names another
    address no one signs in with), then signs in through a magic link and writes the session into `~/.config/ogm/env/qa.env` (mode 600). It prints the
-   account, the game and the key names it wrote, never the cookie.
+   account, the game and the key names it wrote, never the cookie. Its default output, including with a configured
+   `OGM_ENV_DIR`, also refreshes
+   `~/.config/ogm/qa/storage.json` (mode 600) for signed-in browser captures. A custom `--out` does not replace that
+   shared browser state. The agent proof still expires after 24 hours; run the sign-in again for later captures.
 2. After obtaining a fresh instance-owner session with edit access to the QA game, run
    `gm qa review-e2e --sha <deployed sha>`, at 390×844, 844×390, 820×1180 and 1180×820: seeds a round (picture, clip,
    sound) and a Command (A picture, B clip, C sound), verifies the image decodes and the video and audio load, swipes
@@ -601,6 +604,10 @@ the app sends to aiur for it is recorded on the host instead of starting an agen
    `apps/web/src/features/{worker-builds,commands-inbox}/`, `apps/web/src/app/StudioMenu*`) or the review API
    (`services/api/src/{review-rounds,commands,previews,qa,worker-progress,blobs,blob-proxy}/`) and appends one line to the attention file when the run fails, which wakes the Executor. Its log is
    `~/.local/state/ogm/qa/review-e2e/<sha>.log`.
+
+   Every app deploy also runs `gm qa app-routes` with the fresh QA session. It opens `/all/activity`,
+   `/settings/energy` and the QA game's review inbox, requires their reads and loaded screen states, and fails the hook for
+   an error or incomplete screen. Its log is `~/.local/state/ogm/qa/app-routes-e2e/<sha>.log`.
 
    Every app deploy also measures phone performance after signing in the QA creator. The check uses a fresh Chromium
    context for each surface, an Android-sized viewport, 4x CPU slowdown and a 4G network profile (150 ms latency,
