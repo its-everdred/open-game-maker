@@ -43,7 +43,7 @@ export type EditorSessionState = {
 };
 
 type SessionApi = {
-  postTransaction(body: TransactionBody): Promise<TransactionPostResult>;
+  postTransaction(body: TransactionBody, signal?: AbortSignal): Promise<TransactionPostResult>;
   getSnapshot(signal?: AbortSignal): Promise<DesignSnapshot>;
   resetInstances?(
     input: InstanceResetRequest,
@@ -96,10 +96,12 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         if (get().readOnly) return;
         let stroke: EditorIntent;
         try {
-          stroke = replayIntent(coalesceIntents(intents, label), get().doc);
+          const combined = coalesceIntents(intents, label);
+          stroke = combined.beforeDoc === get().doc ? combined : replayIntent(combined, get().doc);
         } catch {
           const message = 'Could not apply this change. Please try again.';
           set({ error: message });
+          options.applyDesign?.(get().doc, [], get().headRev);
           pushToast(message);
           return;
         }
@@ -266,7 +268,9 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         sessionId: options.sessionId,
       };
       const body = toTransactionBody(intent, context);
-      const result = await options.api.postTransaction(body);
+      const result = selectsCatalogueAsset(intent.commands)
+        ? await postAssetTransaction(options.api, body)
+        : await options.api.postTransaction(body);
       if (result.ok) {
         pending = undefined;
         if (result.inverseCommands !== undefined) intent = { ...intent, inverseCommands: result.inverseCommands };
@@ -366,32 +370,39 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
           const snapshot = await withDeadline(new AbortController().signal, (signal) =>
             options.api.getSnapshot(signal),
           );
-          if (snapshot.rev < store.getState().headRev) throw new Error('stale snapshot');
-          store.setState({
-            doc: snapshot.doc,
-            headRev: snapshot.rev,
-            buildId: snapshot.buildId,
-            saved: options.ephemeral ? 'not-saved' : 'saved',
-            canUndo: false,
-            canRedo: false,
-            error: result.message,
-          });
-          options.applyDesign?.(snapshot.doc, [], snapshot.rev);
+          if (!store.getState().readOnly) {
+            if (snapshot.rev < store.getState().headRev) throw new Error('stale snapshot');
+            store.setState({
+              doc: snapshot.doc,
+              headRev: snapshot.rev,
+              buildId: snapshot.buildId,
+              saved: options.ephemeral ? 'not-saved' : 'saved',
+              canUndo: false,
+              canRedo: false,
+              error: result.message,
+            });
+            options.applyDesign?.(snapshot.doc, [], snapshot.rev);
+          }
         } catch {
-          store.setState({
-            saved: 'not-saved',
-            readOnly: true,
-            canUndo: false,
-            canRedo: false,
-            error: 'Could not save this asset. Reload and try again.',
-          });
+          if (!store.getState().readOnly) {
+            store.setState({
+              saved: 'not-saved',
+              readOnly: true,
+              canUndo: false,
+              canRedo: false,
+              error: 'Could not save this asset. Reload and try again.',
+            });
+          }
         }
         // Later intents were created against the rejected optimistic design; they must be retried from the snapshot.
         queueGeneration += 1;
         pushToast(store.getState().error ?? result.message);
         return;
       }
-      if (result.kind === 'retryable' && selectsCatalogueAsset(intent.commands)) {
+      if (
+        selectsCatalogueAsset(intent.commands) &&
+        (result.kind === 'retryable' || (result.kind === 'failure' && (result.status === 408 || result.status >= 500)))
+      ) {
         // A disconnected POST may still finish server-side. Do not race it with a second lock request.
         pending = undefined;
         history = [];
@@ -501,6 +512,26 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
   }
 
   return store;
+}
+
+async function postAssetTransaction(api: SessionApi, body: TransactionBody): Promise<TransactionPostResult> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      api.postTransaction(body, controller.signal),
+      new Promise<TransactionPostResult>((resolve) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          resolve({ ok: false, kind: 'retryable', message: 'Request timed out' });
+        }, 120_000);
+      }),
+    ]);
+  } catch (error) {
+    return { ok: false, kind: 'retryable', message: error instanceof Error ? error.message : 'network error' };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function selectsCatalogueAsset(commands: readonly EditorCommand[]): boolean {

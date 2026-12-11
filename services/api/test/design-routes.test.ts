@@ -268,6 +268,9 @@ describe('design log routes', () => {
     finish('locked');
     expect((await pending).status).toBe(423);
     expect(publish).not.toHaveBeenCalled();
+    expect(deps.lines).toContainEqual(
+      expect.objectContaining({ event: 'design.slot_assets_not_attached', gameId: ids.game, reason: 'LeaseMismatch' }),
+    );
     const listed = await app.request(`${branchUrl}/transactions?after=0&format=json`, {
       headers: asUser(ids.creator),
     });

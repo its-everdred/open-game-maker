@@ -111,8 +111,15 @@ describe('editor API classifications', () => {
 
   it('preserves the server-provided inverse for undo', async () => {
     const inverseCommands = [{ op: 'reset', control: 'hero.speed', targets: 'global' }];
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(200, { rev: 5, inverseCommands })));
-    await expect(postTransaction(gameId, 'main', body())).resolves.toEqual({ ok: true, rev: 5, inverseCommands });
+    const fetch = vi.fn().mockResolvedValue(response(200, { rev: 5, inverseCommands }));
+    vi.stubGlobal('fetch', fetch);
+    const controller = new AbortController();
+    await expect(postTransaction(gameId, 'main', body(), controller.signal)).resolves.toEqual({
+      ok: true,
+      rev: 5,
+      inverseCommands,
+    });
+    expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ signal: controller.signal }));
   });
 
   it('reports 409 as a conflict with the authoritative head revision', async () => {
@@ -145,7 +152,7 @@ describe('editor API classifications', () => {
     await expect(postTransaction(gameId, 'main', body())).resolves.toEqual({
       ok: false,
       kind: 'asset-unavailable',
-      message: 'This asset could not be added. Choose another or report it.',
+      message: 'This asset could not be added. Choose another or report it, then retry your changes.',
     });
   });
 

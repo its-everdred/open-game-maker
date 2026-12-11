@@ -432,8 +432,9 @@ const routes = new Hono<ApiBindings>()
       inverseCommands = inverseCommandsForControls(body.commands, prior);
     }
 
+    const slotIds = slotAssetIds(controls, body.commands);
+    let lockedSlots = false;
     try {
-      const slotIds = slotAssetIds(controls, body.commands);
       if (slotIds.length > 0) {
         // Check before the external commit as well as inside appendTransaction after it.
         if (branch.status !== 'active') throw new BranchArchived();
@@ -449,7 +450,11 @@ const routes = new Hono<ApiBindings>()
         }
         const locked = await runtime.lockSlotAssets(gameId, slotIds);
         if (locked === 'refused') throw new HttpError(422, 'slot_asset_refused');
-        if (locked !== 'locked') throw new HttpError(503, 'slot_asset_unavailable');
+        if (locked !== 'locked') {
+          deps.log({ event: 'design.slot_assets_not_attached', gameId, ids: slotIds, reason: 'lock_unavailable' });
+          throw new HttpError(503, 'slot_asset_unavailable');
+        }
+        lockedSlots = true;
       }
       const transaction = appendTransaction(deps.sqlite, {
         gameId,
@@ -468,6 +473,12 @@ const routes = new Hono<ApiBindings>()
       runtime.stream.publish(branch.id, transaction);
       return c.json({ rev: transaction.rev, ...(inverseCommands ? { inverseCommands } : {}) });
     } catch (error) {
+      if (
+        lockedSlots &&
+        (error instanceof StaleBaseRev || error instanceof LeaseMismatch || error instanceof BranchArchived)
+      ) {
+        deps.log({ event: 'design.slot_assets_not_attached', gameId, ids: slotIds, reason: error.name });
+      }
       if (error instanceof StaleBaseRev) return c.json({ headRev: error.headRev }, 409);
       if (error instanceof LeaseMismatch) return c.json({ holder: 'other-session' }, 423);
       if (error instanceof BranchArchived) return c.json({ error: 'branch_archived' }, 409);

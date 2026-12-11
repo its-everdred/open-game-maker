@@ -35,6 +35,10 @@ export function createSlotAssetLocker(options: {
   return async (gameId, ids) => {
     const wanted = [...new Set(ids)];
     if (wanted.length === 0) return 'locked';
+    if (wanted.length > 20) {
+      options.log({ event: 'design.slot_assets_refused', gameId, ids: wanted, reason: 'too_many_assets' });
+      return 'refused';
+    }
     try {
       if (options.assetsRoot === undefined) {
         options.log({ event: 'design.slot_assets_unlocked', gameId, ids: wanted, reason: 'no_asset_library' });
@@ -56,7 +60,12 @@ export function createSlotAssetLocker(options: {
       const result = await options.commit().execute({ kind: 'lock_slot_assets', gameId, entries });
       if (!result.ok) {
         options.log({ event: 'design.slot_assets_refused', gameId, reasons: result.verdict.reasons });
-        return result.verdict.reasons.some((reason) => reason.detail.startsWith('gate error:'))
+        return result.verdict.reasons.some(
+          (reason) =>
+            reason.detail.startsWith('gate error:') ||
+            reason.detail === 'blocklist unavailable' ||
+            reason.detail === 'main moved during slot asset lock',
+        )
           ? 'unavailable'
           : 'refused';
       }

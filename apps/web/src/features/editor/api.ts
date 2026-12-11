@@ -224,6 +224,7 @@ export async function postTransaction(
   gameId: string,
   branch: string,
   body: TransactionBody,
+  signal?: AbortSignal,
 ): Promise<TransactionPostResult> {
   try {
     for (const candidate of [body.patches, body.inverse]) {
@@ -239,6 +240,7 @@ export async function postTransaction(
     return await api<{ rev: number; inverseCommands?: EditorCommand[] }>(branchPath(gameId, branch, '/transactions'), {
       method: 'POST',
       json: body,
+      signal,
     }).then(({ rev, inverseCommands }) => ({
       ok: true as const,
       rev,
@@ -259,7 +261,7 @@ export async function postTransaction(
       return {
         ok: false,
         kind: 'asset-unavailable',
-        message: 'This asset could not be added. Choose another or report it.',
+        message: 'This asset could not be added. Choose another or report it, then retry your changes.',
       };
     }
     if (

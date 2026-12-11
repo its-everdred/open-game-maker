@@ -191,8 +191,10 @@ function createSession(
     snapshot,
     ephemeral: previewOnly,
     api: {
-      postTransaction: (body) =>
-        previewOnly ? Promise.resolve({ ok: true as const, rev: ++previewRev }) : postTransaction(gameId, branch, body),
+      postTransaction: (body, signal) =>
+        previewOnly
+          ? Promise.resolve({ ok: true as const, rev: ++previewRev })
+          : postTransaction(gameId, branch, body, signal),
       getSnapshot: (signal) => getDesignSnapshot(gameId, branch, signal),
       resetInstances: previewOnly ? undefined : (body) => resetInstanceCount(gameId, branch, body),
     },

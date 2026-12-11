@@ -209,6 +209,25 @@ describe('editor session', () => {
     expect(store.getState().doc.entities[entityId]?.props['enemy.speed']).toBe(5);
   });
 
+  it('restores the preview if a stale stroke cannot be replayed', async () => {
+    const savedDoc = { ...doc(), entities: {} };
+    const { store, postTransaction, applyDesign } = setup(
+      [{ ok: false, kind: 'asset-unavailable', message: 'Could not save this asset. Please try again.' }],
+      { ...snapshot(5), doc: savedDoc },
+    );
+    const choice = createIntent(
+      doc(),
+      [{ op: 'set', control: 'floor.music', targets: 'global', value: { id: 't1:music/track@1.0' } }],
+      'Change music',
+    );
+    const staleStroke = intent(choice.doc, 5);
+    await store.getState().submit(choice);
+    applyDesign.mockClear();
+    await store.getState().commitStroke([staleStroke], 'Move skeleton');
+    expect(postTransaction).toHaveBeenCalledOnce();
+    expect(applyDesign).toHaveBeenCalledWith(savedDoc, [], 5);
+  });
+
   it('does not retry an asset swap when its first response was lost', async () => {
     vi.useFakeTimers();
     const { store, postTransaction } = setup([
@@ -228,6 +247,39 @@ describe('editor session', () => {
     expect(store.getState().error).toContain('Reload');
   });
 
+  it('fences queued edits when a proxy times out during an asset swap', async () => {
+    const { store, postTransaction } = setup([
+      { ok: false, kind: 'failure', status: 504, message: 'api 504' },
+      { ok: true, rev: 5 },
+    ]);
+    const choice = createIntent(
+      doc(),
+      [{ op: 'set', control: 'floor.music', targets: 'global', value: { id: 't1:music/track@1.0' } }],
+      'Change music',
+    );
+    const first = store.getState().submit(choice);
+    const second = store.getState().submit(intent(choice.doc, 5));
+    await Promise.all([first, second]);
+    expect(postTransaction).toHaveBeenCalledOnce();
+    expect(store.getState()).toMatchObject({ readOnly: true, saved: 'not-saved' });
+    expect(store.getState().error).toContain('Reload');
+  });
+
+  it('times out a stalled asset save without assuming the server rejected it', async () => {
+    vi.useFakeTimers();
+    const { store, postTransaction } = setup([]);
+    postTransaction.mockImplementationOnce(() => new Promise(() => {}));
+    const choice = createIntent(
+      doc(),
+      [{ op: 'set', control: 'floor.music', targets: 'global', value: { id: 't1:music/track@1.0' } }],
+      'Change music',
+    );
+    const saved = store.getState().submit(choice);
+    await vi.advanceTimersByTimeAsync(121_000);
+    expect(store.getState()).toMatchObject({ readOnly: true, saved: 'not-saved' });
+    await saved;
+  });
+
   it('stops waiting when the snapshot refresh after an asset lock failure hangs', async () => {
     vi.useFakeTimers();
     const { store, getSnapshot } = setup([
@@ -238,6 +290,29 @@ describe('editor session', () => {
     await vi.advanceTimersByTimeAsync(11_000);
     expect(store.getState()).toMatchObject({ readOnly: true, saved: 'not-saved' });
     await saved;
+  });
+
+  it('keeps the lease-loss state if the lease is lost during asset recovery', async () => {
+    const { store, getSnapshot } = setup([
+      { ok: false, kind: 'asset-unavailable', message: 'Could not save this asset. Please try again.' },
+    ]);
+    let finish!: (value: DesignSnapshot) => void;
+    getSnapshot.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const saved = store.getState().submit(intent());
+    await vi.waitFor(() => expect(getSnapshot).toHaveBeenCalledOnce());
+    await store.getState().loseLease('another editor');
+    finish(snapshot());
+    await saved;
+    expect(store.getState()).toMatchObject({
+      readOnly: true,
+      saved: 'read-only',
+      error: 'Editing moved to another editor',
+    });
   });
 
   it('appends an inverse transaction for undo and preserves redo', async () => {

@@ -21,6 +21,7 @@ const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 export type EditorIntent = {
   label: string;
+  beforeDoc?: DesignDoc;
   baseValues?: TransactionMeta['baseValues'];
   inverseCommands?: EditorCommand[];
   strictBefore?: DesignDoc;
@@ -75,6 +76,7 @@ export function createIntent(
   validateIntentPatches(draft.patches, draft.inverse);
   return {
     label,
+    beforeDoc: doc,
     baseValues: meta.baseValues,
     inverseCommands,
     commands: [...commands],
@@ -101,7 +103,7 @@ export function createEntityIntent(doc: DesignDoc, entity: Entity, label: string
   const patches: Patch[] = [{ op: 'add', path: ['entities', entity.id], value: entity }];
   const inverse: Patch[] = [{ op: 'remove', path: ['entities', entity.id] }];
   validateIntentPatches(patches, inverse);
-  return { label, commands: [command], patches, inverse, doc: apply(doc, patches) };
+  return { label, beforeDoc: doc, commands: [command], patches, inverse, doc: apply(doc, patches) };
 }
 
 /** A copied scenery entity needs a new scene item ID, derived from its new entity ID. */
@@ -151,7 +153,7 @@ export function updateEntityPoseIntent(doc: DesignDoc, entityId: string, pose: P
   const inverse: Patch[] =
     previous === undefined ? [{ op: 'remove', path }] : [{ op: 'replace', path, value: previous }];
   validateIntentPatches(patches, inverse);
-  return { label, commands: [command], patches, inverse, doc: apply(doc, patches) };
+  return { label, beforeDoc: doc, commands: [command], patches, inverse, doc: apply(doc, patches) };
 }
 
 export function updateSceneryTransformIntent(
@@ -176,7 +178,7 @@ export function updateSceneryTransformIntent(
   const patches = [...intent.patches, patch];
   const inverses = [inverse, ...intent.inverse];
   validateIntentPatches(patches, inverses);
-  return { label, commands, patches, inverse: inverses, doc: apply(doc, patches) };
+  return { label, beforeDoc: doc, commands, patches, inverse: inverses, doc: apply(doc, patches) };
 }
 
 export function coalesceIntents(intents: readonly EditorIntent[], label: string): EditorIntent {
@@ -202,6 +204,7 @@ export function coalesceIntents(intents: readonly EditorIntent[], label: string)
   validateIntentPatches(patches, inverse);
   return {
     label,
+    beforeDoc: intents[0]?.beforeDoc,
     baseValues: intents.some((intent) => intent.baseValues !== undefined)
       ? Object.assign({}, ...intents.map((intent) => intent.baseValues ?? {}))
       : undefined,
