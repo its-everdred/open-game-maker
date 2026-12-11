@@ -39,6 +39,9 @@ EOF
 chmod +x "$exec_dir/og-publish.sh"
 printf '{"slug":"a","sha":"%s","started":1,"ended":2,"exit":0,"build_id":"b1"}\n{"slug":"b","sha":"%s","started":1,"ended":2,"exit":0,"build_id":"b2"}\n' "$c1" "$c1" >"$ledger"
 export OGM_EXECUTOR="$exec_dir" OGM_RECONCILE_INBOX="$tmp/inbox"
+# Each pass also runs merge-untested.py (tested in merge-untested.sh): a gh stand-in with no merged PRs keeps it quiet.
+mkdir -p "$tmp/bin" && printf '#!/usr/bin/env bash\necho "[]"\n' >"$tmp/bin/gh" && chmod +x "$tmp/bin/gh"
+export PATH="$tmp/bin:$PATH"
 run() { rm -f "$tmp/published"; python3 "$script" "$@"; }
 
 out=$(run)

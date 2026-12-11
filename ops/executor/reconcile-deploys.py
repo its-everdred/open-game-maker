@@ -10,6 +10,9 @@ RECONCILE_MAX_FAILS times at this main is left alone and reported once as RECONC
 Prints one line per action: `RECONCILE publish <slug> <from>-><to>`, `RECONCILE skip <slug> <why>` or
 `RECONCILE-STUCK <slug> ...`. Exit 0 unless the reconciler itself could not read main.
 
+Each pass first runs merge-untested.py (core #2240: flag a main merge with no local-CI pass, MERGE-UNTESTED lines),
+whose failure never stops the reconcile.
+
 Env: OGM_OPEN_GAMES (checkout), OGM_PUBLISH_LEDGER, OGM_EXECUTOR (dir with og-publish.sh and its locks),
 OGM_AFFECTED_GAMES (selector .ts), OGM_RECONCILE_INBOX (file for RECONCILE-STUCK lines), RECONCILE_GRACE_S
 (leave a merge this young to the merge script's own publish; default 600), RECONCILE_MAX_FAILS (default 3).
@@ -77,6 +80,11 @@ def affected(base, head):
 
 def main():
     dry = '--dry-run' in sys.argv[1:]
+    try:
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'merge-untested.py'),
+                        *(['--dry-run'] if dry else [])], timeout=600)
+    except subprocess.TimeoutExpired:
+        print('MERGE-UNTESTED-ERROR check timed out', file=sys.stderr)
     fetch = git('-c', 'credential.helper=!gh auth git-credential', 'fetch', '-q', '--no-write-fetch-head',
                 'https://github.com/its-everdred/open-games', f'+main:{MAIN_REF}')
     if fetch.returncode:
