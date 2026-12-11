@@ -1,3 +1,5 @@
+import { Icon } from '../../components/Icon';
+import { GlassButton, GlassOrb } from '../../components/glass';
 import { applicableOverrideKeys, useEditorBaseline } from '../../features/editor/useEditorBaseline';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -91,6 +93,13 @@ import { PlatformHud } from './PlatformHud';
 import { roomFacts } from './room-facts';
 import { recordPlay } from './recordPlay';
 import { saveOptions } from './startup-save';
+import {
+  captureSnapshot,
+  deliverSnapshotLink,
+  markSnapshotOpen,
+  snapshotName,
+  snapshotRestoreOptions,
+} from './play-snapshot';
 import { usePlayTelemetry } from './play-telemetry';
 import { useReadyBuild } from './use-ready-build';
 import { UpdateIndicator } from './UpdateIndicator';
@@ -139,6 +148,8 @@ export function GameScreen({
   const { open: menuOpen, globalOpen, setOpen: setMenuOpen, setMoreHost, setCloseLocked } = useGameMenu();
   const branch = searchParams.get('v')?.trim() || 'main';
   const roomId = searchParams.get('room')?.trim() || undefined;
+  /* The play check walks screens from the title, so its reloads must not restore what it just played. */
+  const freshStart = searchParams.has('test') && searchParams.has('fresh');
   const scenario = searchParams.get('scenario');
   const seed = searchParams.get('seed');
   const generatedReplaySeed = useRef<number | undefined>(undefined);
@@ -148,6 +159,10 @@ export function GameScreen({
   const replaySeed = requestedReplaySeed ?? generatedReplaySeed.current;
   /* A link to one build (a review's "Play this build") names it here; the frame plays it instead of the branch head. */
   const requestedBuild = searchParams.get('build')?.trim() || undefined;
+  /* A named snapshot (#2330) boots with its payload and a scenario run's isolation: no player save in or out. */
+  const snapshotId = searchParams.get('snapshot')?.trim() || undefined;
+  /** The snapshot this frame fetched for its startup restore; ready without it is not a landed snapshot. */
+  const [snapshotLoaded, setSnapshotLoaded] = useState<string>();
   const isGameRoute = useMatch('/g/:gameId') !== null;
   const wantsEdit = searchParams.get('mode') === 'edit';
   const gamesOrigin = import.meta.env.VITE_GAMES_ORIGIN ?? 'http://127.0.0.1:10000';
@@ -244,6 +259,7 @@ export function GameScreen({
   // Games open with the branch id in `v`; job admission only takes the canonical name of the main branch.
   const jobBranch = branches.data?.find(({ id }) => id === branch)?.name === 'main' ? 'main' : branch;
   const containerRef = useRef<HTMLDivElement>(null);
+  const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null);
   const frameRef = useRef<GameFrameController | undefined>(undefined);
   useEffect(
     () => registerReportCapture(gameId, () => frameRef.current?.captureReport?.() ?? Promise.resolve(undefined)),
@@ -251,7 +267,7 @@ export function GameScreen({
   );
   const awayHold = useRef(false);
   const requestEarlyRoomPause = useRef<() => void>(() => {});
-  useEarlyAwayHold(mode === 'play' && !isSlice, roomId === undefined ? gameId : '', awayHold, () => {
+  useEarlyAwayHold(mode === 'play' && !isSlice, roomId === undefined && !snapshotId ? gameId : '', awayHold, () => {
     setMenuOpen(true);
     if (roomId !== undefined) {
       requestEarlyRoomPause.current();
@@ -664,6 +680,39 @@ export function GameScreen({
     },
   });
   useEffect(() => setRoomPeer(room.snapshot?.role === 'peer'), [room.snapshot?.role]);
+  const roomSessionRef = useRef(room.session);
+  roomSessionRef.current = room.session;
+  /* Leaving a room for the title remounts only once the URL has dropped the room, so the new game is a solo one. */
+  const reloadWhenSolo = useRef(false);
+  useEffect(() => {
+    if (!reloadWhenSolo.current || roomId !== undefined) return;
+    reloadWhenSolo.current = false;
+    setFrameAttempt((attempt) => attempt + 1);
+  }, [roomId]);
+  /* Back with no handler in the game: leave any room cleanly, then reload the game at its title. */
+  const returnToRoot = useCallback(async () => {
+    if (roomIdRef.current !== undefined) {
+      try {
+        await roomSessionRef.current?.leave();
+      } catch {
+        pushToast('Could not close room cleanly');
+      }
+      clearRoomGrant();
+      reloadWhenSolo.current = true;
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.delete('room');
+          return next;
+        },
+        { replace: true },
+      );
+      return;
+    }
+    setFrameAttempt((attempt) => attempt + 1);
+  }, [setSearchParams]);
+  const returnToRootRef = useRef(returnToRoot);
+  returnToRootRef.current = returnToRoot;
   const wasMatchPaused = useRef(false);
   useEffect(() => {
     const paused = room.snapshot?.matchPause !== undefined;
@@ -720,7 +769,19 @@ export function GameScreen({
       }
     }
     setFrameState(initialFrameState);
-    const restoreOnStart = mode === 'play' && !isSlice && roomId === undefined && !framePreview && !skipRestore.current;
+    const restoreOnStart =
+      mode === 'play' &&
+      !isSlice &&
+      snapshotId === undefined &&
+      roomId === undefined &&
+      !framePreview &&
+      !skipRestore.current &&
+      !freshStart;
+    /* Restart from the pause menu plays the build from its start, not the snapshot again. */
+    const openSnapshot =
+      mode === 'play' && !isSlice && roomId === undefined && !framePreview && !skipRestore.current
+        ? snapshotId
+        : undefined;
     const away = restoreOnStart ? readAway(gameId, snapshot.buildId) : undefined;
     if (away) {
       awayHold.current = true;
@@ -737,6 +798,8 @@ export function GameScreen({
           ? mountSceneryPreview(container, previewSource!, snapshot.doc, setFrameState)
           : mountGameFrame({
               hostBack: true,
+              /* The play HUD shows the run-start sheet; the editor has no HUD to answer it. */
+              runOptions: mode === 'play',
               container,
               gamesOrigin,
               gameId,
@@ -756,13 +819,21 @@ export function GameScreen({
                   }),
               ...(restoreOnStart
                 ? saveOptions(gameId, roomIdRef, menuOpenRef, away, awayHold, reportRestoreError)
-                : {}),
+                : openSnapshot !== undefined
+                  ? snapshotRestoreOptions(
+                      gameId,
+                      openSnapshot,
+                      () => !menuOpenRef.current && document.visibilityState !== 'hidden',
+                      () => setSnapshotLoaded(openSnapshot),
+                    )
+                  : {}),
               design: framePreview ? previewDesign.data! : snapshot,
               build,
               onState: setFrameState,
               onSaveWrite: () => setLastSaveAt(new Date().toISOString()),
               onFault: reportFault,
               onPauseRequest: () => setMenuOpen(true),
+              onRootRequest: () => void returnToRootRef.current(),
               onRoomMessage: room.handleGameMessage,
               onLoadDone: (measurement) => reportGameLoad(measurement, 'ok'),
               onLoadStalled: (measurement) => reportGameLoad(measurement, 'fail'),
@@ -794,10 +865,12 @@ export function GameScreen({
     build,
     needsGrant,
     frameAttempt,
+    freshStart,
     gameId,
     gamesOrigin,
     scenario,
     seed,
+    snapshotId,
     reportGameLoad,
     room.handleGameMessage,
     previewSource,
@@ -957,11 +1030,16 @@ export function GameScreen({
   const setMode = useCallback(
     (nextMode: 'play' | 'edit') => {
       if (mode === nextMode) return;
+      /* A room starts in its editing phase and the room layer follows the phase, but only an account that can open
+         edit mode (as `mode` below decides) may follow it there. `?mode=edit` is a creator page: a player who hosted
+         or joined a room was sent to the games list by the router; a creator hosting a game it cannot edit swapped
+         `mode=edit` and `mode=play` with the access effect thousands of times (open-games #1528, 2026-12-10). */
+      if (nextMode === 'edit' && !(canCreate && (canEdit || roomPeer))) return;
       const next = new URLSearchParams(searchParams);
       next.set('mode', nextMode);
       setSearchParams(next, { replace: true });
     },
-    [mode, searchParams, setSearchParams],
+    [canCreate, canEdit, mode, roomPeer, searchParams, setSearchParams],
   );
   const requestMode = useCallback(
     (nextMode: 'play' | 'edit') => {
@@ -986,14 +1064,27 @@ export function GameScreen({
     }
   }, [navigate, room.session]);
   const ownsGame = Boolean(canCreate && session && game.data && game.data.ownerId === session.user?.id);
+  const signedIn = session?.user?.id !== undefined;
+  /** Keeps this moment of play as a named snapshot (#2330) and returns its link; rejects when it cannot. */
+  const keepMoment = useCallback(
+    async (name: string): Promise<string> => {
+      const frame = frameRef.current;
+      if (!frame?.captureSave || runningBuildId === undefined || runningBuildId === NO_BUILD_ID)
+        throw new Error('snapshot_unavailable');
+      return captureSnapshot({ gameId, buildId: runningBuildId, name, capture: () => frame.captureSave!() });
+    },
+    [gameId, runningBuildId],
+  );
   const fileBug = useCallback<FileBug>(
     async (text, log, attempt, captures, replay) => {
       const owner = ownsGame && room.snapshot?.role !== 'peer' && jobBranch === 'main';
       if (!owner) setBugContext({ gameId, buildHash: runningBuildId });
+      /* The report and the fix request carry a link that reopens the game at the moment the bug describes. */
+      const moment = signedIn ? await keepMoment(`Bug: ${text}`).catch(() => undefined) : undefined;
       const result = await fileBugRequest(
         { admit: admitJob, report: sendReport },
         { gameId, branchId: jobBranch, owner },
-        { text, log, attempt, captures, replay },
+        { text, log: moment ? `Snapshot: ${moment}\n${log}` : log, attempt, captures, replay },
       );
       if (result.jobId) {
         void queryClient.invalidateQueries({ queryKey: gameJobsQueryKey(gameId) });
@@ -1001,7 +1092,7 @@ export function GameScreen({
       }
       return result;
     },
-    [gameId, jobBranch, ownsGame, queryClient, room.snapshot?.role, runningBuildId],
+    [gameId, jobBranch, keepMoment, ownsGame, queryClient, room.snapshot?.role, runningBuildId, signedIn],
   );
   const readBugLog = useCallback(
     () => bugLog({ gameId, buildId: runningBuildId, mode, frame: frameState }),
@@ -1018,6 +1109,7 @@ export function GameScreen({
     const images = await Promise.all(requests.map(([offsetMs]) => frame.captureStill(offsetMs)));
     return requests.flatMap((request, index) => (images[index] ? [{ label: request[1], ...images[index]! }] : []));
   }, []);
+  const captureLook = useCallback(async () => (await frameRef.current?.captureStill(0))?.image, []);
   const captureBugReplay = useCallback(
     async (): Promise<BugReplay | undefined> => frameRef.current?.captureReplay?.(),
     [],
@@ -1121,6 +1213,26 @@ export function GameScreen({
       releasePreference.mutate,
     ],
   );
+  /* Keep this moment: a link that reopens the game here, on this build, without touching anyone's save (#2330). */
+  const snapshotAction = useMemo(
+    () =>
+      signedIn && roomId === undefined
+        ? [
+            {
+              id: 'snapshot',
+              label: 'Share this moment',
+              icon: 'link',
+              disabled: frameState.bridgeState !== 'ready',
+              onSelect: (): void => {
+                void keepMoment(snapshotName(game.data?.title)).then(deliverSnapshotLink, () =>
+                  pushToast('Could not keep this moment'),
+                );
+              },
+            },
+          ]
+        : [],
+    [frameState.bridgeState, game.data?.title, keepMoment, roomId, signedIn],
+  );
   const playMenuControls = useMemo(
     () =>
       mode === 'play' || frameState.manifest?.capabilities.includes('scenery')
@@ -1142,12 +1254,13 @@ export function GameScreen({
                 : []),
               {
                 id: 'games',
-                label: 'Games',
-                icon: 'games',
+                label: mode === 'play' ? 'Leave game' : 'Games',
+                icon: mode === 'play' ? 'signOut' : 'games',
                 onPausePanel: true,
                 onSelect: (): void => void leaveRoom(),
               },
               ...preferenceAction,
+              ...snapshotAction,
               ...(mode === 'play' && canEdit
                 ? [
                     {
@@ -1198,6 +1311,7 @@ export function GameScreen({
               },
               { id: 'games', label: 'Games', icon: 'games', onSelect: (): void => void leaveRoom() },
               ...preferenceAction,
+              ...snapshotAction,
               ...(canCreate
                 ? [
                     {
@@ -1238,6 +1352,7 @@ export function GameScreen({
       readBugLog,
       room.snapshot?.role,
       preferenceAction,
+      snapshotAction,
     ],
   );
   useGameMenuControls(holdingList ? undefined : playMenuControls);
@@ -1247,12 +1362,23 @@ export function GameScreen({
     frameRef.current !== undefined &&
     frameState.manifest !== undefined &&
     activeSnapshot !== undefined;
+  /* The game confirmed the snapshot's payload: the review Play gate reads this from the app window. */
+  const snapshotRestored =
+    snapshotId !== undefined &&
+    snapshotLoaded === snapshotId &&
+    mode === 'play' &&
+    frameState.bridgeState === 'ready' &&
+    !frameState.startupSaveError;
+  useEffect(() => {
+    if (snapshotRestored) markSnapshotOpen(snapshotId, 'restored');
+  }, [snapshotId, snapshotRestored]);
   const { onSavePersisted: onAwaySavePersisted, resetAway } = useAwayPause({
-    frame: mode === 'play' && !isSlice ? frameController : undefined,
-    gameId: isSlice ? '' : gameId,
-    buildId: isSlice ? undefined : runningBuildId,
+    /* A slice and a snapshot run keep no away save: reopening either starts from its link again. */
+    frame: mode === 'play' && !isSlice && !snapshotId ? frameController : undefined,
+    gameId: isSlice || snapshotId ? '' : gameId,
+    buildId: isSlice || snapshotId ? undefined : runningBuildId,
     solo: roomId === undefined,
-    captureSaves: hudShown && !isSlice,
+    captureSaves: hudShown && !isSlice && !snapshotId,
     menuOpen,
     requestRoomPause: () => requestRoomPause(true),
     openMenu: () => {
@@ -1316,6 +1442,11 @@ export function GameScreen({
     failed: playFailed,
     designLoadFailed,
   });
+  /* A disconnected room cannot resume a held match; a menu opened over a running one still closes. */
+  const roomHeld =
+    roomId !== undefined &&
+    room.snapshot?.status !== 'connected' &&
+    (room.snapshot?.matchPause !== undefined || awayHold.current);
   const gameStage = (
     <div className="game-stage-area" data-edit-frame={mode === 'edit' ? '' : undefined}>
       {mode === 'edit' && frameState.editorPanels?.map?.visible !== false && (
@@ -1333,16 +1464,15 @@ export function GameScreen({
       {mode === 'edit' && !mapOpen && (
         <Hd2dPanel report={frameState.hd2d} apply={frameController?.applyHd2d} onSave={saveLighting} />
       )}
-      <div className="game-stage">
+      <div className="game-stage" ref={setStageElement}>
         {mode === 'edit' && frameController?.seekReplay ? (
-          <button
-            type="button"
+          <GlassButton
             className="replay-viewer-toggle"
             onClick={() => setReplayViewerOpen((open) => !open)}
             aria-expanded={replayViewerOpen}
           >
             Replay
-          </button>
+          </GlassButton>
         ) : null}
         {mode === 'edit' && replayViewerOpen && frameController?.seekReplay ? (
           <ReplayViewer frame={frameController} onClose={() => setReplayViewerOpen(false)} />
@@ -1352,15 +1482,14 @@ export function GameScreen({
         frameState.back?.enabled &&
         !menuOpen &&
         room.snapshot?.matchPause === undefined ? (
-          <button
-            type="button"
-            className="ogm-glass-orb ogm-tone-glass ogm-size-md studio-back-button studio-menu-button"
+          <GlassOrb
+            className="studio-back-button studio-menu-button"
             data-game-play="true"
             aria-label={frameState.back.label ?? 'Back'}
             onClick={() => frameRef.current?.back?.()}
           >
-            <span aria-hidden="true">←</span>
-          </button>
+            <Icon name="arrowLeft" />
+          </GlassOrb>
         ) : null}
         <div className="game-frame" ref={containerRef} />
         {mode === 'edit' && !mapOpen && !frameState.manifest?.palette?.items.length && <AssetLibrary gameId={gameId} />}
@@ -1380,7 +1509,7 @@ export function GameScreen({
         frameState.bridgeState !== 'error' ? (
           <LoadingLayer
             key={`${linkedSnapshot?.buildId ?? activePreview?.accessId ?? activeSnapshot?.buildId ?? 'pending'}-${frameAttempt}`}
-            game={game.data ?? listedGame ?? { familyId: '', title: '' }}
+            game={game.data ?? listedGame ?? { title: '' }}
             gameId={gameId}
             buildId={linkedSnapshot?.buildId ?? activePreview?.buildId ?? activeSnapshot?.buildId}
             metadataReady={!!(game.data ?? listedGame) || game.isError}
@@ -1441,22 +1570,25 @@ export function GameScreen({
             build={build}
             frame={frameRef.current}
             gameId={gameId}
+            gameTitle={game.data?.title}
             actions={frameState.manifest.inputs.actions}
             controlBindings={frameState.manifest.controlBindings}
             controlReservedKeys={frameState.manifest.controlReservedKeys}
             gameOptions={frameState.manifest.gameOptions}
+            runOptions={frameState.runOptions}
+            onRunOptionsClose={(play) => frameRef.current?.closeRunOptions?.(play)}
             open={menuOpen || room.snapshot?.matchPause !== undefined}
             paused={
               roomId === undefined
                 ? menuOpen
                 : room.snapshot?.matchPause !== undefined || (menuOpen && awayHold.current)
             }
-            resumeDisabled={roomId !== undefined && room.snapshot?.status !== 'connected'}
+            resumeDisabled={roomHeld}
             pauseName={room.snapshot?.matchPause?.name}
             resumeAt={room.snapshot?.matchPause?.resumeAt}
             serverOffsetMs={room.snapshot?.serverOffsetMs}
             saveContext={{ branch, buildId: runningBuildId ?? activeSnapshot.buildId }}
-            saves={!isSlice && frameState.manifest.saves}
+            saves={!isSlice && !snapshotId && frameState.manifest.saves}
             saveWritesDisabled={frameState.startupSaveError}
             manualLoadDisabled={frameState.startupRecoveryUnavailable}
             setCloseLocked={setCloseLocked}
@@ -1506,7 +1638,7 @@ export function GameScreen({
             captureBugReplay={captureBugReplay}
             bugLog={readBugLog}
             onResume={() => {
-              if (roomId !== undefined && room.snapshot?.status !== 'connected') return;
+              if (roomHeld) return;
               setCloseLocked(false);
               if (roomId !== undefined && (room.snapshot?.matchPause || awayHold.current))
                 room.session?.send({ t: 'match.resume.request' });
@@ -1577,6 +1709,8 @@ export function GameScreen({
           if (editorPlaying) frameRef.current?.setMode('play');
         }}
         panelState={frameState.editorPanels}
+        captureLook={captureLook}
+        compareRoot={stageElement}
         onPanelRevert={(changes) => {
           const state = sessionStore.getState();
           const commands = changes.flatMap(({ resets }) => resets);
@@ -1630,7 +1764,6 @@ export function GameScreen({
         onTool={(tool) => {
           setEditorPlaying(false);
           sessionStore.getState().setTool(tool);
-          document.querySelector<HTMLDetailsElement>('.edit-workspace-editor')?.removeAttribute('open');
         }}
         onUndo={() => void sessionStore.getState().undo()}
         onRedo={() => void sessionStore.getState().redo()}
@@ -1723,9 +1856,8 @@ export function GameScreen({
       {/* The map maker edits the scene document, not the running build: a game that failed to load waits behind it. */}
       {playFailed ? (
         <div className="screen-error" role="alert">
-          <button
-            className="tap-primary"
-            type="button"
+          <GlassButton
+            tone="go"
             onClick={() => {
               if (game.isError) void game.refetch();
               if (me.isError) void me.refetch();
@@ -1738,7 +1870,7 @@ export function GameScreen({
             }}
           >
             Try again
-          </button>
+          </GlassButton>
         </div>
       ) : null}
       {canEdit && pendingBuild ? (

@@ -156,7 +156,7 @@ export async function installNewRoutes(page: Page): Promise<NewRouteState> {
         route,
         {
           error: 'allowance_exceeded',
-          remainingMicroUsd: 1_200_000,
+          remainingUnits: 1.2,
           resetsAt: '2026-11-02T07:00:00.000Z',
           offers: ['queue'],
         },
@@ -168,7 +168,8 @@ export async function installNewRoutes(page: Page): Promise<NewRouteState> {
       {
         jobId: 'j_new',
         state: 'queued',
-        reservation: { amountMicroUsd: 3_000_000, sizeClass: 'medium', confidence: 'low' },
+        reservation: { sizeClass: 'medium', confidence: 'low' },
+        reservationUnits: 3,
         slot: 'new_game',
         position: 1,
       },
@@ -178,7 +179,8 @@ export async function installNewRoutes(page: Page): Promise<NewRouteState> {
   await page.route('**/api/v1/jobs?gameId=*', (route) => json(route, { jobs: [] }));
   await page.route('**/api/v1/budget/status', (route) =>
     json(route, {
-      remainingMicroUsd: 1_200_000,
+      units: 1.2,
+      label: 'coins',
       remainingPercent: 40,
       unitLabel: 'coins',
       resetsAt: '2026-11-02T07:00:00.000Z',

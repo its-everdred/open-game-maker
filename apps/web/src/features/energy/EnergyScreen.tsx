@@ -1,85 +1,141 @@
-import type { EnergyPreference } from '@ogm/contracts/browser';
-import { useNavigate } from 'react-router';
+import type { EnergyPreference, EnergyView } from '@ogm/contracts/browser';
 import { Icon } from '../../components/Icon';
-import { GlassOrb } from '../../components/glass';
-import kit from '../../routes/glass-kit.module.css';
+import { GlassPane, GlassProgress, GlassRow, GlassSegmented } from '../../components/glass';
 
 import { FreshSignIn, needsFreshSignIn } from '../../routes/admin/AdminError';
-import { displayEnergyLevel, interimJobLeftPercent, useEnergy, useSetPreference } from './api';
-import { EnergyWindows, LEVEL_LABELS } from './EnergyWindows';
-import { ResourceSummary } from './ResourceSummary';
-import { resourceReadings } from './resource-readings';
+import { SettingsPage } from '../../routes/settings/SettingsPage';
+import { useEnergy, useSetPreference } from './api';
+import { formatResetTime } from './reset-time';
+import {
+  isEstimatedRemaining,
+  remainingPercent,
+  resourceReadings,
+  tightestReading,
+  type Resource,
+} from './resource-readings';
 import './energy.css';
 
 const PREFERENCES: { value: EnergyPreference; label: string }[] = [
-  { value: 'save', label: 'Save resources' },
+  { value: 'save', label: 'Save' },
   { value: 'balanced', label: 'Balanced' },
-  { value: 'best', label: 'Best Quality' },
+  { value: 'best', label: 'Best' },
 ];
 
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+/** What is left to build with: the two balances, this week's jobs, the paid services and how hard to spend. */
 export function EnergyScreen() {
-  const navigate = useNavigate();
   const energy = useEnergy();
   const setPreference = useSetPreference();
-
   const view = energy.data;
 
   return (
-    <div className={`${kit.g} settings-screen settings-glass resources-screen`}>
-      <div className={kit.glows} aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <i />
-      </div>
-      <header className="settings-glass-header">
-        <GlassOrb size="sm" aria-label="Back" onClick={() => navigate('/settings')}>
-          <Icon name="caretLeft" />
-        </GlassOrb>
-        <h1>Resources</h1>
-      </header>
-      <section className="energy-screen settings-glass-content">
-        {energy.isPending ? (
-          <p>Loading…</p>
-        ) : energy.isError ? (
-          needsFreshSignIn(energy.error) ? (
-            <FreshSignIn />
-          ) : (
-            <p role="alert">Unavailable</p>
-          )
-        ) : view ? (
-          <>
-            <h2 className="resource-status">Minerals and Gas: {LEVEL_LABELS[displayEnergyLevel(view)]}</h2>
-            <div className="resource-summaries">
-              <ResourceSummary
-                resource="minerals"
-                sources={resourceReadings(view.sources ?? [], 'minerals')}
-                jobAllowance={interimJobLeftPercent(view)}
-              />
-              <ResourceSummary
-                resource="gas"
-                sources={resourceReadings(view.sources ?? [], 'gas')}
-                jobAllowance={interimJobLeftPercent(view)}
-              />
+    <SettingsPage title="Resources" back="/settings">
+      {energy.isPending ? (
+        <p>Loading…</p>
+      ) : energy.isError ? (
+        needsFreshSignIn(energy.error) ? (
+          <FreshSignIn />
+        ) : (
+          <p role="alert">Unavailable</p>
+        )
+      ) : view ? (
+        <>
+          <div className="settings-column">
+            <div className="resource-tiles">
+              <Balance resource="minerals" view={view} />
+              <Balance resource="gas" view={view} />
             </div>
-            <EnergyWindows view={view} services />
-            <fieldset aria-label="Resource preference" disabled={setPreference.isPending}>
-              {PREFERENCES.map(({ value, label }) => (
-                <label key={value}>
-                  <input
-                    type="radio"
-                    name="energy-preference"
-                    value={value}
-                    checked={view.preference === value}
-                    onChange={() => setPreference.mutate(value)}
-                  />
-                  {label}
-                </label>
-              ))}
-            </fieldset>
-          </>
-        ) : null}
-      </section>
-    </div>
+            {view.weeklyJobs && (
+              <div className="settings-group">
+                <Jobs label="New games" icon="plus" jobs={view.weeklyJobs} kind="newGames" />
+                <Jobs label="Edits" icon="edit" jobs={view.weeklyJobs} kind="edits" />
+              </div>
+            )}
+          </div>
+          <div className="settings-column">
+            <div className="settings-group">
+              {view.services.map(({ service, usedPercent }) => {
+                const name = service === 'voice' ? 'Voice' : 'Images';
+                const left = usedPercent === null ? null : Math.round(100 - usedPercent);
+                return (
+                  <GlassRow className="settings-row" key={service}>
+                    <span className={`settings-icon resource-icon-${service}`}>
+                      <Icon name={service === 'voice' ? 'mic' : 'layers'} />
+                    </span>
+                    <span className="settings-grow">
+                      {name}
+                      {left !== null && <GlassProgress label={`${name} remaining`} value={left} />}
+                    </span>
+                    <span className="resource-amount">{left === null ? 'Unknown' : `${left}%`}</span>
+                  </GlassRow>
+                );
+              })}
+            </div>
+            <GlassRow className="settings-row resource-quality">
+              Build quality
+              <GlassSegmented
+                label="Build quality"
+                value={view.preference}
+                disabled={setPreference.isPending}
+                options={PREFERENCES}
+                onValueChange={(value) => setPreference.mutate(value as EnergyPreference)}
+              />
+            </GlassRow>
+          </div>
+        </>
+      ) : null}
+    </SettingsPage>
+  );
+}
+
+function Balance({ resource, view }: { resource: Resource; view: EnergyView }) {
+  const name = resource === 'minerals' ? 'Minerals' : 'Gas';
+  const readings = resourceReadings(view.sources ?? [], resource);
+  const left = remainingPercent(readings);
+  // The reset belongs to the reading that sets the figure.
+  const resets = tightestReading(readings);
+  const detail = [
+    resets?.resetsAt ? `resets ${formatResetTime(resets.resetsAt)}` : '',
+    isEstimatedRemaining(readings, left) ? 'estimate' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <GlassPane role="region" className="resource-tile" aria-label={name}>
+      <span className="resource-tile-name">
+        <img src={`/resources/${resource}.svg`} width="28" height="28" alt="" />
+        {name}
+      </span>
+      <strong>{left === null ? 'Unknown' : `${left}%`}</strong>
+      {left !== null && <GlassProgress label={`${name} remaining`} value={left} tone={resource} />}
+      {detail && <small>{detail}</small>}
+    </GlassPane>
+  );
+}
+
+function Jobs({
+  label,
+  icon,
+  jobs,
+  kind,
+}: {
+  label: string;
+  icon: string;
+  jobs: NonNullable<EnergyView['weeklyJobs']>;
+  kind: 'newGames' | 'edits';
+}) {
+  const { limit, remaining } = jobs[kind];
+  return (
+    <GlassRow className="settings-row">
+      <span className={`settings-icon resource-icon-${kind}`}>
+        <Icon name={icon} />
+      </span>
+      <span className="settings-grow">
+        {label}
+        {limit !== null && <small>resets {day(jobs.resetsAt)}</small>}
+      </span>
+      <span className="resource-amount">{limit === null ? 'Unlimited' : `${remaining} / ${limit}`}</span>
+    </GlassRow>
   );
 }

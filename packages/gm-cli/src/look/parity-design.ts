@@ -103,10 +103,10 @@ export function freezeAnimations(ms: number): void {
 }
 
 /** Artboard annotations are unique, visible CSS-pixel boxes. Parts inside the host layer are the host's, not the game's. */
-export function designParts(skipHost = false): Record<string, Rect> {
+export function designParts(): Record<string, Rect> {
   const parts: Record<string, Rect> = Object.create(null) as Record<string, Rect>;
   for (const element of document.querySelectorAll('[data-part]')) {
-    if (skipHost && element.closest('[data-host]')) continue;
+    if (element.closest('[data-host]')) continue;
     const name = element.getAttribute('data-part')?.trim();
     if (!name || Object.hasOwn(parts, name)) throw new Error(`empty or duplicate data-part: ${name ?? ''}`);
     const box = element.getBoundingClientRect();
@@ -117,8 +117,7 @@ export function designParts(skipHost = false): Record<string, Rect> {
 
 /**
  * Render the artboard at a fixed CSS-pixel viewport with WebKit. `game` is the same still with the artboard's drawing of
- * the OGM host layer (`data-host` elements and everything inside them) hidden, unless `hideHost` is false because the
- * host is the screen itself. The page runs on a paused clock at `clock.time`, advanced by `clock.ms` as the live game's
+ * the OGM host layer (`data-host` elements and everything inside them) hidden. The page runs on a paused clock at `clock.time`, advanced by `clock.ms` as the live game's
  * is after its first frame, with its animations frozen at that time.
  */
 export async function captureDesign(
@@ -126,7 +125,6 @@ export async function captureDesign(
   url: string,
   width: number,
   height: number,
-  hideHost = true,
   clock = { time: Date.now(), ms: 0 },
 ): Promise<{
   image: Buffer;
@@ -197,10 +195,10 @@ export async function captureDesign(
     });
     if (clock.ms > 0) await page.clock.runFor(clock.ms);
     await page.evaluate(freezeAnimations, clock.ms);
-    const parts = await page.evaluate(designParts, hideHost);
+    const parts = await page.evaluate(designParts);
     const image = await page.screenshot();
     let game = image;
-    if (hideHost && (await page.locator('[data-host]').count())) {
+    if (await page.locator('[data-host]').count()) {
       /* A child that sets its own visibility would otherwise show through a hidden host wrapper. */
       await page.addStyleTag({ content: '[data-host], [data-host] * { visibility: hidden !important }' });
       game = await page.screenshot();

@@ -65,32 +65,6 @@
   background: var(--energy-color, var(--orange-b));
 }
 
-.energy-screen {
-  display: grid;
-  gap: 24px;
-  padding-top: 24px;
-}
-
-.energy-screen fieldset {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.energy-screen label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 700;
-}
-
-.energy-screen input {
-  accent-color: var(--orange-b);
-}
-
 .energy-limits {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
@@ -100,18 +74,6 @@
 .energy-limits label {
   display: grid;
   gap: 4px;
-}
-
-.energy-screen table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.energy-screen th,
-.energy-screen td {
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--rule);
-  text-align: left;
 }
 
 /* Admin dashboard. */
@@ -156,10 +118,6 @@
 .energy-history .admin-toggle-row {
   display: flex;
   gap: 8px;
-}
-
-.energy-history button[aria-pressed='true'] {
-  outline: 2px solid currentColor;
 }
 
 .energy-spark {
@@ -208,52 +166,50 @@
   }
 }
 
-.resource-summaries {
+/* The Resources page. */
+.resource-tiles {
   display: grid;
-  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
-.resource-summary {
-  display: grid;
-  gap: 12px;
-  padding: 18px;
+.resource-tile {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
 }
-.resource-summary-heading {
+.resource-tile-name {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
+  font: var(--ogm-component-row-title-font);
 }
-.resource-summary-heading h3 {
-  flex: 1;
-  margin: 0;
-  font: var(--ogm-component-sheet-title-font);
+.resource-tile > strong {
+  font: var(--ogm-component-screen-title-font);
 }
-.resource-summary-heading strong {
-  font: var(--ogm-component-resource-hero-font);
-}
-.resource-summary-source {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
+.resource-tile > small {
+  color: var(--ogm-ink-muted);
   font: var(--ogm-component-row-detail-font);
 }
-.resource-summary-minerals {
-  background: color-mix(in srgb, var(--ogm-resource-minerals-2) 12%, var(--ogm-glass-fill));
-}
-.resource-summary-gas {
-  background: color-mix(in srgb, var(--ogm-resource-gas-2) 12%, var(--ogm-glass-fill));
-}
-.resources-screen .energy-screen {
-  padding-top: 0;
-}
-.resource-status {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.resource-summary-heading h3 small {
-  font: var(--ogm-component-meter-detail-font);
+.resource-amount {
+  flex: none;
   color: var(--ogm-ink-muted);
+  font: var(--ogm-component-resource-font);
+}
+.resource-icon-newGames {
+  color: var(--ogm-role-create);
+}
+.resource-icon-edits {
+  color: var(--ogm-role-needs-you);
+}
+.resource-icon-voice {
+  color: var(--ogm-role-agents);
+}
+.resource-icon-images {
+  color: var(--ogm-role-focus);
+}
+.settings-row.resource-quality {
+  flex-direction: column;
+  align-items: stretch;
 }

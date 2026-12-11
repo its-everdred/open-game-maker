@@ -98,7 +98,6 @@ export function world(kind: JobKind = 'feature') {
       id: ids.job,
       gameId: ids.game,
       branchId: 'main',
-      familyId: ids.family,
       creatorId: ids.user,
       kind,
       complexity: 1,

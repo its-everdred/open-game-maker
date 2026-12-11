@@ -37,20 +37,37 @@ defmodule OgmVoice.Transport do
 
   defp upgrade_conversation(conn, opts) do
     claims = claims(conn, opts, "converse")
-    api = if claims, do: api(opts[:instance], claims), else: %{}
-    state = PackageTransport.socket_state(Keyword.put(opts, :api, api), not is_nil(claims))
 
-    WebSockAdapter.upgrade(conn, PackageTransport.Socket, state,
-      max_frame_size: PackageTransport.max_frame_bytes(),
-      max_fragmented_message_size: PackageTransport.max_frame_bytes()
-    )
+    if claims && admit(opts) == {:error, :draining} do
+      draining(conn)
+    else
+      api = if claims, do: api(opts[:instance], claims), else: %{}
+      state = PackageTransport.socket_state(Keyword.put(opts, :api, api), not is_nil(claims))
+
+      WebSockAdapter.upgrade(conn, PackageTransport.Socket, state,
+        max_frame_size: PackageTransport.max_frame_bytes(),
+        max_fragmented_message_size: PackageTransport.max_frame_bytes()
+      )
+    end
   end
+
+  # An authorized socket is counted while it lives; a draining host refuses it before the upgrade so
+  # the browser sees a failed connect, not a call that a restart would cut (#2285).
+  defp admit(opts) do
+    case Keyword.get(opts, :sessions) do
+      nil -> :ok
+      sessions -> OgmVoice.Sessions.admit(sessions, self())
+    end
+  end
+
+  defp draining(conn), do: Plug.Conn.send_resp(conn, 503, "draining")
 
   defp upgrade_dictation(conn, opts) do
     with %{nonce: nonce, subject: subject, target: target} <- claims(conn, opts, "dictate"),
          ^subject <- Target.creator(target),
          dictation when is_list(dictation) <- Keyword.get(opts, :dictation),
-         transcriber when is_atom(transcriber) <- Keyword.get(dictation, :transcriber) do
+         transcriber when is_atom(transcriber) <- Keyword.get(dictation, :transcriber),
+         :ok <- admit(opts) do
       state = %{
         nonce: nonce,
         leases: Keyword.get(dictation, :leases, OgmVoice.DictationLeases),
@@ -63,6 +80,9 @@ defmodule OgmVoice.Transport do
         max_fragmented_message_size: PackageTransport.max_frame_bytes()
       )
     else
+      {:error, :draining} ->
+        draining(conn)
+
       _unauthorized ->
         Logger.warning("dictation socket admission rejected")
         upgrade_unauthorized(conn, opts)

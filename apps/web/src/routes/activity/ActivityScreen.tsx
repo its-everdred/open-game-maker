@@ -1,53 +1,29 @@
 import { useState } from 'react';
-import { useQueries, useQuery, type Query } from '@tanstack/react-query';
+import { useQueries, useQueryClient, type Query } from '@tanstack/react-query';
 import { api } from '../../lib/api/client';
-import { pollWithAccess } from '../../lib/api/poll-access';
 import { blobUrl } from '../../lib/blob-url';
-import type { Job } from '@ogm/contracts';
+import type { MemberJob } from '@ogm/contracts';
 import type { TicketDetailView } from '../../features/worker-builds/TicketDetail';
 import type { Round } from '../review/RoundReviews';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { Icon } from '../../components/Icon';
-import {
-  GlassActivityRow,
-  GlassButton,
-  GlassOrb,
-  GlassPane,
-  GlassProgress,
-  GlassRow,
-  GlassSegmented,
-  GlassStatus,
-} from '../../components/glass';
-import { useMyJobs, isTerminal } from '../../features/build-chat/jobs';
+import { GlassButton, GlassMenuItem, GlassOrb, GlassSegmented, GlassStatus } from '../../components/glass';
+import { isTerminal } from '../../features/build-chat/jobs';
 import { openConversation } from '../../features/build-chat/conversation';
 import { TicketConversation, type ConversationTarget } from '../../features/worker-builds/TicketConversation';
-import { useAdminReviewGames } from '../../features/worker-builds/useAdminReviewGames';
+import { parseTicketLink, ticketLinkTarget } from '../../features/worker-builds/ticket-link';
 import { usePastTickets } from '../../features/worker-builds/usePastTickets';
 import { useWorkers } from '../../features/worker-builds/useWorkers';
-import { useSession } from '../../lib/api/session';
-import { useAdminMe } from '../admin/api';
 import { RoundMedia } from '../review/RoundMedia';
+import { SettingsPage } from '../settings/SettingsPage';
+import { countLine, jobBucket, useActivityGames, useActivityJobs, workerBucket, type Bucket } from './useActivityGames';
 import './activity.css';
 
 export function ActivityScreen() {
-  const { data: session } = useSession();
-  const principal = useAdminMe(Boolean(session));
-  const creatorId =
-    principal.attested && principal.data?.capability === 'creator' && principal.data.platformRole !== 'qa'
-      ? session?.user.id
-      : undefined;
-  const admin = principal.data?.platformRole === 'admin' || principal.data?.platformRole === 'maintainer';
-  const allGames = useAdminReviewGames(creatorId, Boolean(creatorId && admin));
-  const jobs = useMyJobs(Boolean(creatorId));
-  const games = creatorId
-    ? admin
-      ? (allGames.data?.games ?? (jobs.isError ? [] : jobs.games.filter((game) => game.ownerId === creatorId)))
-      : jobs.isError
-        ? []
-        : jobs.games.filter((game) => game.ownerId === creatorId)
-    : [];
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const { session, creatorId, admin, allGames, jobs, games } = useActivityGames();
+  const queryClient = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const requestedGame = params.get('game');
   const [scope, setScope] = useState(requestedGame ?? 'all');
   const scopeReady = !jobs.isLoading && !(admin && allGames.isLoading);
@@ -71,46 +47,11 @@ export function ActivityScreen() {
       refetchInterval: workers.activity.length > 0 ? 60_000 : 300_000,
     })),
   });
-  const adminJobs = useQuery({
-    queryKey: ['activity-jobs', creatorId, scopedGames.map((game) => game.id)],
-    enabled: Boolean(creatorId && allGames.data),
-    queryFn: async () => ({
-      jobs: (
-        await Promise.all(
-          scopedGames.map((game) => {
-            const path = `/jobs?gameId=${encodeURIComponent(game.id)}`;
-            return pollWithAccess(session?.session?.id, path, () => api<{ jobs: Job[] }>(path));
-          }),
-        )
-      ).flatMap((page) => page.jobs),
-    }),
-    refetchInterval: 15_000,
-    retry: false,
-  });
-  const [conversation, setConversation] = useState<{
-    owner: string;
-    target: Extract<ConversationTarget, { gameId: string }>;
-  }>();
-  const scopedJobs = creatorId
-    ? (allGames.data ? (adminJobs.isError ? [] : (adminJobs.data?.jobs ?? [])) : jobs.jobs).filter((job) =>
-        scopedGames.some((game) => game.id === job.gameId),
-      )
-    : [];
+  const { adminJobs, list: activityJobs } = useActivityJobs(scopedGames, { session, creatorId, allGames, jobs });
+  const [picked, setConversation] = useState<{ owner: string; target: ConversationTarget }>();
+  const scopedJobs = creatorId ? activityJobs.filter((job) => scopedGames.some((game) => game.id === job.gameId)) : [];
   const jobRows = scopedJobs.filter((job) => !isTerminal(job.state));
   const closedJobs = scopedJobs.filter((job) => isTerminal(job.state));
-  const queuedJob = (job: Job) =>
-    ['queued', 'admitted', 'filed'].includes(job.state) ||
-    job.stage === 'parked' ||
-    job.stage === 'paused' ||
-    job.stage === 'out_of_budget';
-  const jobsForSection = (title: string) => jobRows.filter((job) => title === (queuedJob(job) ? 'Next' : 'Working'));
-  const completed = past.tickets.filter((ticket) => ticket.outcome === 'Completed');
-  const total = workers.activity.length + completed.length;
-  const done = completed.length;
-  const percent =
-    total && workers.activity.every(({ worker }) => worker.percent !== null)
-      ? Math.round((done * 100 + workers.activity.reduce((sum, item) => sum + (item.worker.percent ?? 0), 0)) / total)
-      : null;
   const tickets = [
     ...workers.activity.map(({ gameId, worker }) => ({ gameId, ticket: worker.ticket })),
     ...past.tickets.map(({ gameId, ticket }) => ({ gameId, ticket })),
@@ -131,27 +72,99 @@ export function ActivityScreen() {
       retry: false,
     })),
   });
-  const sections = [
-    { title: 'Needs you', items: workers.activity.filter(({ worker }) => worker.state === 'human-review') },
-    {
-      title: 'Working',
-      items: workers.activity.filter(
-        ({ worker }) => worker.state !== 'human-review' && worker.state !== 'todo' && worker.state !== 'parked',
-      ),
-    },
-    {
-      title: 'Next',
-      items: workers.activity.filter(({ worker }) => worker.state === 'todo' || worker.state === 'parked'),
-    },
+  // A link names a ticket (#2275); its title comes from the lists once they load.
+  const link = parseTicketLink(params.get('ticket'), location.hash);
+  const linkedTitle =
+    link &&
+    [...workers.activity.map(({ gameId, worker }) => ({ gameId, ...worker })), ...past.tickets].find(
+      (item) => item.gameId === link.source && item.ticket === link.ticket,
+    )?.title;
+  const conversation =
+    picked ??
+    (link && creatorId
+      ? { owner: creatorId, target: ticketLinkTarget(link, linkedTitle ?? `#${link.ticket}`) }
+      : undefined);
+  const closeConversation = () => {
+    setConversation(undefined);
+    if (link)
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.delete('ticket');
+          return next;
+        },
+        { replace: true },
+      );
+  };
+  const live = [
+    ...workers.activity.map(({ gameId, worker }) => ({
+      gameId,
+      key: `${gameId}:${worker.ticket}`,
+      title: worker.title,
+      bucket: workerBucket(worker),
+      status: workerStatus(worker.state),
+      open: () =>
+        setConversation({ owner: creatorId!, target: { gameId, ticket: worker.ticket, title: worker.title } }),
+    })),
+    ...jobRows.map((job) => ({
+      gameId: job.gameId,
+      key: job.id,
+      title: job.plan.title,
+      bucket: jobBucket(job),
+      status: jobStatus(job),
+      open: () => openConversation(job.id),
+    })),
+  ].sort((a, b) => BUCKET_ORDER.indexOf(a.bucket) - BUCKET_ORDER.indexOf(b.bucket));
+  const artifactsFor = (gameId: string) => [
+    ...detailQueries.flatMap((query, index) =>
+      visibleTickets[index]!.gameId !== gameId || query.isError
+        ? []
+        : (query.data?.media ?? [])
+            .filter((item) => item.kind !== 'audio')
+            .map((item) => (
+              <figure key={`${visibleTickets[index]!.ticket}:${item.id}`}>
+                {item.kind === 'image' ? (
+                  <img src={blobUrl(item.blobId)} alt={item.caption ?? 'Ticket artifact'} loading="lazy" />
+                ) : (
+                  <video src={blobUrl(item.blobId)} controls playsInline preload="metadata" />
+                )}
+                <figcaption>{item.caption ?? `#${visibleTickets[index]!.ticket}`}</figcaption>
+              </figure>
+            )),
+    ),
+    ...artifacts.flatMap((query, requestIndex) =>
+      roundRequests[requestIndex]!.gameId !== gameId || query.isError
+        ? []
+        : (query.data?.rounds ?? []).flatMap((round) =>
+            round.media
+              .filter((item) => item.kind !== 'audio' && item.role !== 'target')
+              .map((item, index) => (
+                <figure key={`${round.id}:${index}`}>
+                  <RoundMedia media={[item]} />
+                  <figcaption>#{round.ticket}</figcaption>
+                </figure>
+              )),
+          ),
+    ),
   ];
+  const loading = jobs.isLoading || workers.loading || past.loading || (admin && allGames.isLoading);
+  const failedGames = scopedGames.filter((game) => workers.failed?.includes(game.id));
+  const otherError =
+    past.error ||
+    artifacts.some((query) => query.isError) ||
+    detailQueries.some((query) => query.isError) ||
+    adminJobs.isError ||
+    jobs.isError ||
+    allGames.isError;
+  const retry = () => void queryClient.refetchQueries({ type: 'active' });
+  const closedCount = past.tickets.length + closedJobs.length;
+  const moreArtifacts =
+    visibleTickets.length < tickets.length ||
+    artifacts.some(
+      (query, index) => roundRequests[index]?.page === artifactPages - 1 && (query.data?.rounds.length ?? 0) === 20,
+    );
   return (
-    <div className="activity-screen">
-      <header className="activity-header">
-        <GlassOrb size="sm" aria-label="Back" onClick={() => navigate('/all')}>
-          <Icon name="caretLeft" />
-        </GlassOrb>
-        <h1>Activity</h1>
-      </header>
+    <SettingsPage title="Activity" back="/settings">
       {creatorId && (
         <div className="activity-content">
           {requestedGame && games.some((game) => game.id === requestedGame) && (
@@ -165,252 +178,144 @@ export function ActivityScreen() {
               ]}
             />
           )}
-          {(jobs.isLoading || workers.loading || past.loading || (admin && allGames.isLoading)) && (
-            <p role="status">Loading activity…</p>
+          {loading && <p role="status">Loading activity…</p>}
+          {failedGames.map((game) => (
+            <ActivityError key={game.id} text={`${game.title} didn’t load`} onRetry={retry} />
+          ))}
+          {otherError && <ActivityError text="Some activity is unavailable" onRetry={retry} />}
+          {/* An error already explains an empty page; only a clean, empty answer means nothing is running. */}
+          {!loading && !otherError && failedGames.length === 0 && live.length === 0 && (
+            <p className="activity-card activity-idle">
+              <Icon name="check" /> Nothing running
+            </p>
           )}
-          {!(jobs.isLoading || workers.loading || past.loading || (admin && allGames.isLoading)) &&
-            workers.activity.length === 0 &&
-            past.tickets.length === 0 &&
-            scopedJobs.length === 0 && <p>No activity yet.</p>}
-          <GlassPane className="activity-summary">
-            <div>
-              <strong>Activity</strong>
-              <span>{percent === null ? '—' : `${percent}%`}</span>
-            </div>
-            {percent !== null && <GlassProgress label="Activity progress" value={percent} />}
-            <small>
-              {done} done · {sections[1]!.items.length + jobsForSection('Working').length} working
-            </small>
-          </GlassPane>
-          {(workers.error ||
-            past.error ||
-            artifacts.some((query) => query.isError) ||
-            detailQueries.some((query) => query.isError) ||
-            adminJobs.isError ||
-            jobs.isError ||
-            allGames.isError) && <p role="alert">Some activity is unavailable.</p>}
-          {sections.map(
-            (section) =>
-              (section.items.length > 0 || jobsForSection(section.title).length > 0) && (
-                <section key={section.title}>
-                  <h2>
-                    {section.title} <span>{section.items.length + jobsForSection(section.title).length}</span>
-                  </h2>
-                  {section.items.map(({ gameId, worker }) => (
-                    <button
-                      className="activity-row-button"
-                      type="button"
-                      key={`${gameId}:${worker.ticket}`}
-                      onClick={() =>
-                        setConversation({
-                          owner: creatorId,
-                          target: { gameId, ticket: worker.ticket, title: worker.title },
-                        })
-                      }
-                    >
-                      {worker.percent === null ? (
-                        <GlassRow>
-                          <span>{worker.title}</span>
-                          <GlassStatus
-                            tone={section.title === 'Needs you' ? 'you' : section.title === 'Next' ? 'wait' : 'work'}
-                          >
-                            {worker.state === 'parked'
-                              ? 'Parked'
-                              : worker.state === 'error'
-                                ? 'Stopped'
-                                : worker.state === 'ci-wait'
-                                  ? 'Waiting for checks'
-                                  : section.title === 'Needs you'
-                                    ? 'Waiting on you'
-                                    : section.title === 'Next'
-                                      ? 'Queued'
-                                      : 'Working'}
-                          </GlassStatus>
-                          <span>{worker.last ?? ''}</span>
-                        </GlassRow>
-                      ) : (
-                        <GlassActivityRow
-                          title={worker.title}
-                          detail={worker.last ?? ''}
-                          progress={worker.percent}
-                          state={section.title === 'Needs you' ? 'you' : section.title === 'Next' ? 'wait' : 'work'}
-                          status={
-                            worker.state === 'parked'
-                              ? 'Parked'
-                              : worker.state === 'error'
-                                ? 'Stopped'
-                                : worker.state === 'ci-wait'
-                                  ? 'Waiting for checks'
-                                  : section.title === 'Needs you'
-                                    ? 'Waiting on you'
-                                    : section.title === 'Next'
-                                      ? 'Queued'
-                                      : 'Working'
-                          }
-                        />
-                      )}
-                    </button>
+          {scopedGames.map((game) => {
+            const rows = live.filter((row) => row.gameId === game.id);
+            if (rows.length === 0) return null;
+            const cover = jobs.games.find((entry) => entry.id === game.id)?.coverUrl;
+            const media = artifactsFor(game.id);
+            return (
+              <section className="activity-card" key={game.id} aria-label={game.title}>
+                <header>
+                  {cover && <img src={cover} alt="" />}
+                  <span>
+                    <h2>{game.title}</h2>
+                    <small>{countLine(rows.map((row) => row.bucket))}</small>
+                  </span>
+                </header>
+                <div className="activity-rows">
+                  {rows.map((row) => (
+                    <GlassMenuItem className="activity-row" key={row.key} onClick={row.open}>
+                      <span>{row.title}</span>
+                      <GlassStatus tone={row.bucket === 'next' ? 'wait' : row.bucket}>{row.status}</GlassStatus>
+                    </GlassMenuItem>
                   ))}
-                  {jobsForSection(section.title).map((job) => (
-                    <button
-                      className="activity-row-button"
-                      type="button"
-                      key={job.id}
-                      onClick={() => openConversation(job.id)}
-                    >
-                      {job.progressPercent == null ? (
-                        <GlassRow>
-                          <span>{job.plan.title}</span>
-                          <GlassStatus tone={queuedJob(job) ? 'wait' : 'work'}>
-                            {job.stage === 'paused' || job.stage === 'out_of_budget'
-                              ? 'Paused'
-                              : job.stage === 'parked'
-                                ? 'Parked'
-                                : queuedJob(job)
-                                  ? 'Queued'
-                                  : 'Working'}
-                          </GlassStatus>
-                          <span>{job.stageText ?? ''}</span>
-                        </GlassRow>
-                      ) : (
-                        <GlassActivityRow
-                          title={job.plan.title}
-                          detail={job.stageText ?? ''}
-                          progress={job.progressPercent}
-                          state={queuedJob(job) ? 'wait' : 'work'}
-                          status={
-                            job.stage === 'paused' || job.stage === 'out_of_budget'
-                              ? 'Paused'
-                              : job.stage === 'parked'
-                                ? 'Parked'
-                                : queuedJob(job)
-                                  ? 'Queued'
-                                  : 'Working'
-                          }
-                        />
-                      )}
-                    </button>
-                  ))}
-                </section>
-              ),
+                </div>
+                {media.length > 0 && (
+                  <div className="activity-artifacts" data-parity-live="true">
+                    {media}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+          {live.length > 0 && moreArtifacts && (
+            <GlassButton onClick={() => setArtifactPages((pages) => pages + 1)}>More artifacts</GlassButton>
           )}
-          {(past.tickets.length > 0 || closedJobs.length > 0) && (
-            <section>
-              <h2>
-                Closed <span>{past.tickets.length + closedJobs.length}</span>
-              </h2>
-              {closedJobs.map((job) => (
-                <button
-                  className="activity-row-button"
-                  type="button"
-                  key={job.id}
-                  onClick={() => openConversation(job.id)}
-                >
-                  <GlassRow>
+          {closedCount > 0 && (
+            <details className="activity-card">
+              <summary>Completed · {closedCount}</summary>
+              <div className="activity-rows">
+                {closedJobs.map((job) => (
+                  <GlassMenuItem className="activity-row" key={job.id} onClick={() => openConversation(job.id)}>
                     <span>{job.plan.title}</span>
                     <GlassStatus tone={job.state === 'done' ? 'done' : 'wait'}>
                       {job.state === 'done' ? 'Done' : job.state === 'cancelled' ? 'Cancelled' : 'Failed'}
                     </GlassStatus>
-                  </GlassRow>
-                </button>
-              ))}
-              {past.tickets.map((ticket) => (
-                <div className="activity-closed-row" key={`${ticket.gameId}:${ticket.ticket}`}>
-                  <button
-                    className="activity-row-button"
-                    type="button"
-                    onClick={() =>
-                      setConversation({
-                        owner: creatorId,
-                        target: { gameId: ticket.gameId, ticket: ticket.ticket, title: ticket.title },
-                      })
-                    }
-                  >
-                    {ticket.outcome === 'Completed' ? (
-                      <GlassActivityRow title={ticket.title} detail="" progress={100} state="done" status="Done" />
-                    ) : (
-                      <GlassRow>
-                        <span>{ticket.title}</span>
-                        <GlassStatus tone="wait">{ticket.outcome}</GlassStatus>
-                      </GlassRow>
-                    )}
-                  </button>
-                  {ticket.outcome === 'Completed' &&
-                    jobs.games.some((game) => game.id === ticket.gameId && game.live) && (
-                      <Link
-                        className="ogm-glass-button ogm-tone-go ogm-size-sm"
-                        to={`/g/${encodeURIComponent(ticket.gameId)}`}
-                        aria-label={`Play ${ticket.title}`}
-                      >
-                        Play
-                      </Link>
-                    )}
-                </div>
-              ))}
-            </section>
-          )}
-          <section data-parity-live="true">
-            <h2>Artifacts</h2>
-            <div className="activity-artifacts">
-              {detailQueries.flatMap((query, index) =>
-                (query.isError ? [] : (query.data?.media ?? []))
-                  .filter((item) => item.kind !== 'audio')
-                  .map((item) => (
-                    <figure key={`${visibleTickets[index]!.gameId}:${visibleTickets[index]!.ticket}:${item.id}`}>
-                      {item.kind === 'image' ? (
-                        <img src={blobUrl(item.blobId)} alt={item.caption ?? 'Ticket artifact'} loading="lazy" />
-                      ) : (
-                        <video
-                          src={blobUrl(item.blobId)}
-                          controls
-                          playsInline
-                          preload="metadata"
-                          aria-label={item.caption ?? undefined}
-                        />
+                  </GlassMenuItem>
+                ))}
+                {past.tickets.map((ticket) => (
+                  <div className="activity-closed-row" key={`${ticket.gameId}:${ticket.ticket}`}>
+                    <GlassMenuItem
+                      className="activity-row"
+                      onClick={() =>
+                        setConversation({
+                          owner: creatorId,
+                          target: { gameId: ticket.gameId, ticket: ticket.ticket, title: ticket.title },
+                        })
+                      }
+                    >
+                      <span>{ticket.title}</span>
+                      <GlassStatus tone={ticket.outcome === 'Completed' ? 'done' : 'wait'}>
+                        {ticket.outcome === 'Completed' ? 'Done' : ticket.outcome}
+                      </GlassStatus>
+                    </GlassMenuItem>
+                    {ticket.outcome === 'Completed' &&
+                      jobs.games.some((game) => game.id === ticket.gameId && game.live) && (
+                        <Link
+                          className="ogm-glass-button ogm-tone-go ogm-size-sm"
+                          to={`/g/${encodeURIComponent(ticket.gameId)}`}
+                          aria-label={`Play ${ticket.title}`}
+                        >
+                          Play
+                        </Link>
                       )}
-                      <figcaption>
-                        #{visibleTickets[index]!.ticket} ·{' '}
-                        {item.capturedAt ? new Date(item.capturedAt).toLocaleString() : 'Capture time unavailable'}
-                      </figcaption>
-                    </figure>
-                  )),
-              )}
-              {artifacts.flatMap((query, gameIndex) =>
-                (query.isError ? [] : (query.data?.rounds ?? [])).flatMap((round) =>
-                  round.media
-                    .filter((item) => item.kind !== 'audio' && item.role !== 'target')
-                    .map((item, index) => (
-                      <figure key={`${roundRequests[gameIndex]!.gameId}:${round.id}:${index}`}>
-                        <RoundMedia media={[item]} />
-                        <figcaption>
-                          #{round.ticket} ·{' '}
-                          {item.meta?.created_at
-                            ? new Date(item.meta.created_at).toLocaleString()
-                            : 'Capture time unavailable'}
-                        </figcaption>
-                      </figure>
-                    )),
-                ),
-              )}
-            </div>
-            {(visibleTickets.length < tickets.length ||
-              artifacts.some(
-                (query, index) =>
-                  roundRequests[index]?.page === artifactPages - 1 && (query.data?.rounds.length ?? 0) === 20,
-              )) && <GlassButton onClick={() => setArtifactPages((pages) => pages + 1)}>More artifacts</GlassButton>}
-          </section>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
           {conversation &&
             conversation.owner === creatorId &&
-            scopedGames.some((game) => game.id === conversation.target.gameId) && (
+            ('source' in conversation.target ||
+              scopedGames.some(
+                (game) => 'gameId' in conversation.target && game.id === conversation.target.gameId,
+              )) && (
               <TicketConversation
-                key={`${conversation.target.gameId}:${conversation.target.ticket}`}
+                key={`${'source' in conversation.target ? `core:${conversation.target.daemon ?? 'core'}` : conversation.target.gameId}:${conversation.target.ticket}`}
                 ticket={conversation.target}
                 creatorId={creatorId}
-                onClose={() => setConversation(undefined)}
+                onClose={closeConversation}
               />
             )}
         </div>
       )}
+    </SettingsPage>
+  );
+}
+
+const BUCKET_ORDER: Bucket[] = ['you', 'work', 'next'];
+
+const workerStatus = (state: string | undefined) =>
+  state === 'human-review'
+    ? 'Needs you'
+    : state === 'parked'
+      ? 'Parked'
+      : state === 'error'
+        ? 'Stopped'
+        : state === 'ci-wait'
+          ? 'Waiting for checks'
+          : state === 'todo'
+            ? 'Queued'
+            : 'Working';
+
+const jobStatus = (job: MemberJob) =>
+  job.stage === 'paused' || job.stage === 'out_of_budget'
+    ? 'Paused'
+    : job.stage === 'parked'
+      ? 'Parked'
+      : jobBucket(job) === 'next'
+        ? 'Queued'
+        : 'Working';
+
+function ActivityError({ text, onRetry }: { text: string; onRetry(): void }) {
+  return (
+    <div className="activity-card activity-error" role="alert">
+      <Icon name="bug" />
+      <span>{text}</span>
+      <GlassOrb size="sm" aria-label="Retry" onClick={onRetry}>
+        <Icon name="replay" />
+      </GlassOrb>
     </div>
   );
 }

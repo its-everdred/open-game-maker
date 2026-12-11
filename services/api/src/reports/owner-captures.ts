@@ -65,7 +65,6 @@ export async function prepareOwnerCaptures(deps: AppDeps, gameId: string, ownerI
     if (
       !samePlan ||
       currentGame?.ownerId !== ownerId ||
-      currentGame.familyId !== game.familyId ||
       !current ||
       current.reporterId !== ownerId ||
       current.gameId !== gameId ||

@@ -168,6 +168,51 @@ describe('boot', () => {
     runtime.dispose();
   });
 
+  it.each([
+    [false, 0],
+    [true, 1],
+  ])('samples a save thumbnail during play only for manual save slots (%s)', async (manualSaveSlots, caches) => {
+    const create = vi.spyOn(thumbnail, 'createSaveThumbnailCache');
+    const { module } = createCounterGame();
+    module.manifest = { ...module.manifest, saves: true, manualSaveSlots };
+    const pending = boot(module, { hostOrigin: 'https://app.test', headless: true });
+    await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+    bridge.onMessage!(hello());
+    const runtime = await pending;
+    expect(create).toHaveBeenCalledTimes(caches);
+    runtime.dispose();
+  });
+
+  it('serializes the running game for a named snapshot', async () => {
+    const { runtime } = await start();
+    const request = message('save.capture', {});
+    bridge.onMessage!(request);
+    expect(bridge.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        t: 'save.captured',
+        replyTo: request.id,
+        payload: { save: runtime.instance.serialize() },
+      }),
+    );
+    runtime.dispose();
+  });
+
+  it('refuses a snapshot while the game says it cannot save', async () => {
+    const { runtime } = await start();
+    runtime.instance.canSaveNow = () => false;
+    const request = message('save.capture', {});
+    bridge.onMessage!(request);
+    expect(bridge.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        t: 'error',
+        replyTo: request.id,
+        payload: expect.objectContaining({ code: 'save_unavailable' }),
+      }),
+    );
+    expect(bridge.send).not.toHaveBeenCalledWith(expect.objectContaining({ t: 'save.captured' }));
+    runtime.dispose();
+  });
+
   it('answers a screenshot request even when no canvas is available', async () => {
     const { runtime } = await start({ helloBuild: 'published' });
     const request = message('report.capture', {});
@@ -178,6 +223,22 @@ describe('boot', () => {
         replyTo: request.id,
         payload: { screenshot: undefined },
       }),
+    );
+    runtime.dispose();
+  });
+
+  it('answers a report from the stored report frame when the game has no save thumbnails', async () => {
+    const bitmap = { width: 320, height: 180, close: vi.fn() } as unknown as ImageBitmap;
+    const snapshot = vi.spyOn(thumbnail, 'snapshotReportFrame').mockResolvedValue(bitmap);
+    const fromFrame = vi.spyOn(thumbnail, 'thumbnailFromFrame').mockReturnValue('data:image/webp;base64,YWJj');
+    const { runtime } = await start({ helloBuild: 'published' });
+    (runtime as RuntimeImpl<unknown, unknown>).render();
+    await vi.waitFor(() => expect(snapshot).toHaveBeenCalledOnce());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    bridge.onMessage!(message('report.capture', {}));
+    expect(fromFrame).toHaveBeenCalledWith(bitmap);
+    expect(bridge.send).toHaveBeenCalledWith(
+      expect.objectContaining({ t: 'report.captured', payload: { screenshot: 'data:image/webp;base64,YWJj' } }),
     );
     runtime.dispose();
   });

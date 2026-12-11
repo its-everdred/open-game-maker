@@ -6,8 +6,9 @@ description: Load when gm.lock.json names the smallscaleint set and the game use
 # SmallScaleInt set route
 
 Confirm `gm.lock.json` has `set: "smallscaleint"`. Inspect chosen cards with `gm assets info`, search with
-`gm assets search --set smallscaleint`, and compare candidates with `gm assets sheet`. Fetch one implementation
-pattern at a time with `gm docs pattern <topic>`.
+`gm assets search <kind> --set smallscaleint` (tiles carry kinds and looks: `references/packs-and-looks.md`), and
+compare candidates with `gm assets sheet`. Fetch one implementation pattern at a time with `gm docs pattern <topic>`.
+Pack doc (measured style, gotchas, learnings; read first, add to it): Open-Games `docs/packs/smallscaleint.md`.
 
 ## Adapter exports
 

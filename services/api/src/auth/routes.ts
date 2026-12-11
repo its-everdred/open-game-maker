@@ -86,6 +86,6 @@ export default new Hono<ApiBindings>()
   .post('/ws-token', (c) => {
     const user = requirePrincipal(c, ['user']);
     c.header('cache-control', 'no-store');
-    return c.json(signWsToken({ sub: user.userId, familyId: user.familyId }, context(c).env.OGM_WS_TOKEN_SECRET));
+    return c.json(signWsToken({ sub: user.userId }, context(c).env.OGM_WS_TOKEN_SECRET));
   })
   .on(['GET', 'POST'], '/*', (c) => context(c).auth.handler(c.req.raw));

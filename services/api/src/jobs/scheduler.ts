@@ -15,7 +15,7 @@ export type SchedulerDeps = {
   log?: (line: Record<string, unknown>) => void;
 };
 
-type Started = { jobId: string; gameId: string; familyId: string; creatorId: string };
+type Started = { jobId: string; gameId: string; creatorId: string };
 
 function hasPlannerBase(plan: string): boolean {
   try {
@@ -46,7 +46,7 @@ export function tick(deps: SchedulerDeps, now = (deps.now ?? (() => new Date()))
         .orderBy(asc(schema.jobs.createdAt), sql`rowid`)
         .all();
       const accepted: Started[] = [];
-      const settingsByFamily = new Map<string, ReturnType<typeof getBudgetSettings>>();
+      const settings = getBudgetSettings(deps.db, deps.defaults);
 
       for (const row of queued) {
         const parentMatch = /^planner:(j_[A-Za-z0-9-]+):[A-Za-z0-9_-]{1,60}$/.exec(row.idempotencyKey ?? '');
@@ -65,14 +65,11 @@ export function tick(deps: SchedulerDeps, now = (deps.now ?? (() => new Date()))
           )
             continue;
         }
-        const settings = settingsByFamily.get(row.familyId) ?? getBudgetSettings(deps.db, row.familyId, deps.defaults);
-        settingsByFamily.set(row.familyId, settings);
         const held = deps.db
           .select({ id: schema.jobs.id })
           .from(schema.jobs)
           .where(
             and(
-              eq(schema.jobs.familyId, row.familyId),
               eq(schema.jobs.slot, row.slot),
               inArray(schema.jobs.state, SLOT_STATES),
               isNull(schema.jobs.releasedAt),
@@ -91,7 +88,7 @@ export function tick(deps: SchedulerDeps, now = (deps.now ?? (() => new Date()))
           .where(and(eq(schema.jobs.id, row.id), eq(schema.jobs.state, 'queued')))
           .run();
         if (changed.changes === 1) {
-          accepted.push({ jobId: row.id, gameId: row.gameId, familyId: row.familyId, creatorId: row.creatorId });
+          accepted.push({ jobId: row.id, gameId: row.gameId, creatorId: row.creatorId });
         }
       }
       return accepted;
@@ -102,13 +99,11 @@ export function tick(deps: SchedulerDeps, now = (deps.now ?? (() => new Date()))
     deps.events.emit('job.changed', {
       jobId: job.jobId,
       gameId: job.gameId,
-      familyId: job.familyId,
       state: 'admitted',
     });
     deps.events.emit('job.started', {
       jobId: job.jobId,
       gameId: job.gameId,
-      familyId: job.familyId,
       userIds: [job.creatorId],
     });
   }

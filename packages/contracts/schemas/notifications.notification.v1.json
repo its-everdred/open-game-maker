@@ -20,7 +20,8 @@
         "review.reminder",
         "review.ready",
         "executor.notify",
-        "asset.update"
+        "asset.update",
+        "energy.reminder"
       ]
     },
     "title": {

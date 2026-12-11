@@ -78,6 +78,10 @@ describe('UpdateIndicator', () => {
       await Promise.resolve();
     });
     expect(screen.getByRole('button', { name: 'Update available' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Update available' })).toHaveClass(
+      'ogm-glass-button',
+      'update-indicator',
+    );
   });
 
   it('hides when the optional published route is unavailable', async () => {

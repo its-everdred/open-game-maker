@@ -40,9 +40,8 @@ format: `vendor/sprite-forge/generate2dsprite/references/animation-planning.md` 
 | hurt | 2-4 | 3-5 | impact pose, recoil, recover |
 | death | 6-10 | 4-8, last held | fall, settle, hold (oneshot-and-hold) |
 
-Ranges are defaults to tune, with sources in [timing.md](references/timing.md). A pack's own sheet wins: SmallScaleInt
-ships 15 frames per direction for every action, so set the action's `fps` on its card or in the game, never resample
-the sheet.
+Ranges are defaults to tune, with sources in [timing.md](references/timing.md). A pack's own sheet wins: when it ships a
+fixed frame count per action, set the action's `fps` on its card or in the game, never resample the sheet.
 
 ## Sync frames to frame data
 
@@ -78,16 +77,16 @@ full list with its checks: [pixel-standards.md](references/pixel-standards.md).
 
 ## Layers, sheets and export
 
-- **Gear layers** (hero base bodies plus swappable armour and weapons): every layer shares the body's cell size, pivot,
-  frame count, direction order and timing, so the game stacks them frame for frame (one SmallScaleInt
-  `createSpriteActor` per layer in a fixed draw order; the adapter has no layered-sprite helper yet). A held weapon changes sides with the facing: check every direction row, not only S.
+- **Gear layers** (base bodies plus swappable armour and weapons): every layer shares the body's cell size, pivot,
+  frame count, direction order and timing, so the game stacks them frame for frame (one `createSpriteActor` per layer
+  in a fixed draw order; the adapters have no layered-sprite helper yet). A held weapon changes sides with the facing: check every direction row, not only S.
 - **Pivot at the feet** for grounded actors; it never drifts between frames (`sheet_qc.py frames` reports drift).
 - **Grid sheets** (rows of equal cells): no trim, padding or extrude, or the engine slices wrong. **Packed atlases**:
   1 px padding plus 1 px extrude with nearest filtering, no mipmaps.
 - Export with `generate2dsprite/scripts/export_engine.py` (Aseprite JSON with per-frame durations and the anchor);
   a whole package checks with `video2dsprite/scripts/validate_animation.py`.
 
-The SmallScaleInt and LimeZu `createSpriteActor` adapters share `SpriteActor` from `@gm/sdk/phaser`. `sync` selects
+The pixel pack adapters' `createSpriteActor` (smallscaleint, limezu-modern) share `SpriteActor` from `@gm/sdk/phaser`. `sync` selects
 position, action and facing; `update(ticks)` advances fixed-step frames. Pass one positive `durationsTicks` value per
 frame in the adapter's action or role map to override its FPS-derived timing. Call `freeze(ms)` for hit-stop and
 `advanceFreeze(deltaMs)` once per rendered frame so the pause expires in wall-clock time. One-shot actions stay on the

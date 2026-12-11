@@ -9,8 +9,8 @@ import { TerrainMap } from '@gm/pack-smallscaleint';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SKILL = join(HERE, 'SKILL.md');
-const DESIGN = join(HERE, '../gm-new-game-design/SKILL.md');
-const SPEC = join(HERE, '../gm-new-game-design/references/spec-template.md');
+const DESIGN = join(HERE, '../gm-new-game/SKILL.md');
+const SPEC = join(HERE, '../gm-new-game/references/spec-template.md');
 const ROLES = join(HERE, '../gm-core/references/roles.md');
 const DECISIONS = join(HERE, '../../docs/spec/game-maker-2000-v0.5-decisions.md');
 const NEW_ROUTE = join(HERE, '../../apps/web/src/routes/new');
@@ -38,7 +38,7 @@ describe('agent-only map building', () => {
     expect(text).not.toContain('gm decide');
     // Settings came out as props with no readable shape until a checked layout came first (2026-11-24 camp).
     expect(text).toContain('gm-level-design');
-    expect(text).toContain('check_layout.py');
+    expect(text).toContain('gm maps check');
     expect(text).toContain('gm verify scene');
     expect(checkSkill(SKILL, { commands, sdkExports: { TerrainMap } })).toEqual({ commands: [], sdk: [] });
   }, 300_000);

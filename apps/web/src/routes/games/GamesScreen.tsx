@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { registerTestApi } from '../../app/testHook';
+import { GlassButton, GlassOrb } from '../../components/glass';
 import { useAdminMe } from '../admin/api';
 import { useSession } from '../../lib/api/session';
 import { ApiError } from '../../lib/api/client';
@@ -18,8 +19,6 @@ import {
   type TileRects,
 } from './flip';
 import { GameDetail, gameAccent } from './GameDetail';
-import { GameAccess } from './GameAccess';
-import { GameSettings } from './GameSettings';
 import { startTrailer, stopOtherTrailers, stopTrailers } from './trailerVideo';
 import { mergeShowcase } from './showcase';
 import { Tile } from './Tile';
@@ -51,8 +50,6 @@ export function GamesScreen({
   editSnapshot?: { games: GameSummary[]; jobs: JobView[] };
   onCancelEdit?: () => void;
 } = {}) {
-  const [accessGame, setAccessGame] = useState<GameSummary | null>(null);
-  const [settingsGame, setSettingsGame] = useState<GameSummary | null>(null);
   const landscape = useSyncExternalStore(subscribeLandscape, landscapeSnapshot, () => false);
   const navigate = useNavigate();
   const location = useLocation();
@@ -139,10 +136,6 @@ export function GamesScreen({
     !libraryDenied &&
     !creatorRevoked,
   );
-  useEffect(() => {
-    setSettingsGame(null);
-    setAccessGame(null);
-  }, [userId, sessionId, canManage]);
   const jobsQuery = useActiveJobs();
   const editorDowngraded = editLoading && (creatorRevoked || (me.attested && me.data?.capability !== 'creator'));
   const realGames =
@@ -392,7 +385,7 @@ export function GamesScreen({
 
   return (
     <div
-      className={`games-screen glass-controls${fitsThumbnailRow ? ' games-single-row' : ''}${selected ? ' is-open' : ''}${canManage && settingsGame ? ' settings-open' : ''}`}
+      className={`games-screen glass-controls${fitsThumbnailRow ? ' games-single-row' : ''}${selected ? ' is-open' : ''}`}
     >
       {gamesQuery.isError && games.length === 0 ? (
         <RetryLine onRetry={() => void gamesQuery.refetch()} />
@@ -426,6 +419,7 @@ export function GamesScreen({
                     key={game.id}
                     game={game}
                     selected={game.id === selected?.id}
+                    openId={selected?.id}
                     eager={index < FIRST_SCREEN}
                     accent={game.id === selected?.id ? gameAccent(game) : undefined}
                     tile={
@@ -459,7 +453,7 @@ export function GamesScreen({
                           onPlay={() => open(selectedIndex ?? -1, 'play')}
                           onEdit={canCreate && selected.canEdit ? () => open(selectedIndex ?? -1, 'edit') : undefined}
                           editLoading={editLoading}
-                          onSettings={canManage ? () => setSettingsGame(selected) : undefined}
+                          canManage={canManage}
                           onClose={close}
                         />
                       ) : null
@@ -472,30 +466,14 @@ export function GamesScreen({
         </>
       )}
 
-      {canManage && settingsGame && (
-        <GameSettings
-          game={settingsGame}
-          job={activeJobs.get(settingsGame.id)}
-          onVersions={() => navigate(`/g/${encodeURIComponent(settingsGame.id)}/versions`)}
-          onActivity={() => navigate(`/g/${encodeURIComponent(settingsGame.id)}`, { state: { openActivity: true } })}
-          onAccess={() => {
-            setSettingsGame(null);
-            setAccessGame(settingsGame);
-          }}
-          onClose={() => setSettingsGame(null)}
-        />
-      )}
-      {canManage && accessGame && (
-        <GameAccess gameId={accessGame.id} ownerId={accessGame.ownerId} onClose={() => setAccessGame(null)} />
-      )}
       {!selected && canCreate && !editLoading && !libraryDenied && !denied && (
-        <button type="button" className="tap-primary games-new" aria-label="New game" onClick={() => navigate('/new')}>
+        <GlassOrb tone="create" size="fab" className="games-new" aria-label="New game" onClick={() => navigate('/new')}>
           <span className="plus" aria-hidden="true">
             <svg viewBox="0 0 16 16" width="14" height="14">
               <path d="M8 2.5v11M2.5 8h11" stroke="currentColor" strokeWidth="3" strokeLinecap="round" fill="none" />
             </svg>
           </span>
-        </button>
+        </GlassOrb>
       )}
     </div>
   );
@@ -564,7 +542,9 @@ function sortGames(games: GameSummary[], jobs: ReadonlyMap<string, JobView>): Ga
     if (leftPlaceholder && rightPlaceholder) return 0;
     if (leftPlaceholder) return 1;
     if (rightPlaceholder) return -1;
-    const recency = (right.lastPlayedAt ?? right.createdAt).localeCompare(left.lastPlayedAt ?? left.createdAt);
+    // Ticket 2267: the player's played games lead, last played first; games they never played follow, newest first.
+    if (Boolean(left.lastPlayedAt) !== Boolean(right.lastPlayedAt)) return left.lastPlayedAt ? -1 : 1;
+    const recency = (right.lastPlayedAt || right.createdAt).localeCompare(left.lastPlayedAt || left.createdAt);
     if (recency) return recency;
     const building = Number(jobs.has(right.id)) - Number(jobs.has(left.id));
     return building || right.createdAt.localeCompare(left.createdAt) || left.title.localeCompare(right.title);
@@ -575,9 +555,9 @@ function RetryLine({ onRetry }: { onRetry(): void }) {
   return (
     <p className="games-retry" role="alert">
       Couldn’t refresh the library.{' '}
-      <button type="button" onClick={onRetry}>
+      <GlassButton size="sm" onClick={onRetry}>
         Try again
-      </button>
+      </GlassButton>
     </p>
   );
 }

@@ -1,5 +1,5 @@
 import type { ActionFrame, ActionValue, GmTestHooks, HostApi, PlayerSettings, Viewport } from '@ogm/contracts';
-import { controlGlyph, setMenuControlLayout } from '../menu/host-frames.js';
+import { controlGlyph, currentBackScreen, onBackScreen, setMenuControlLayout } from '../menu/host-frames.js';
 import { SeededRng } from './rng.js';
 
 export type SendEnvelope = (type: string, payload: unknown, replyTo?: string) => void;
@@ -18,8 +18,10 @@ export class SdkHostApi implements HostApi {
   private hooks: GmTestHooks | undefined;
   private readonly backListeners = new Set<() => void>();
   private backEnabled = false;
+  private backLabel: string | undefined;
   private readonly inputListeners = new Map<string, Set<(value: ActionValue) => void>>();
   private readonly settingsListeners = new Set<(settings: PlayerSettings) => void>();
+  private currentSettings: PlayerSettings | undefined;
   private readonly viewportListeners = new Set<(viewport: Viewport) => void>();
   // Checkpoints delegate to the save machine so it can persist before transport.
   private saveHandler: (() => void) | undefined;
@@ -28,7 +30,30 @@ export class SdkHostApi implements HostApi {
     private readonly send: SendEnvelope,
     private readonly recordEvent: (kind: string, payload: unknown) => void,
     readonly rng: HostApi['rng'] = new SeededRng(),
-  ) {}
+  ) {
+    if (currentBackScreen()) this.sendBack();
+  }
+
+  private menuCovered = currentBackScreen() !== undefined;
+  private readonly stopBackScreen = onBackScreen(() => {
+    const covered = currentBackScreen() !== undefined;
+    if (covered === this.menuCovered) return;
+    this.menuCovered = covered;
+    /* A screen the game already enabled Back for has nothing new to tell the host. */
+    if (!this.backEnabled) this.sendBack();
+  });
+
+  private sendBack(): void {
+    const enabled = this.backEnabled || currentBackScreen() !== undefined;
+    this.send('host.back', {
+      enabled,
+      ...(this.backEnabled && this.backLabel ? { label: this.backLabel } : {}),
+    });
+  }
+
+  dispose(): void {
+    this.stopBackScreen();
+  }
 
   readonly haptics: HostApi['haptics'] = {
     pulse: (pattern) => {
@@ -64,16 +89,18 @@ export class SdkHostApi implements HostApi {
   };
 
   readonly settings: HostApi['settings'] = {
+    // The host sends settings once, right after ready; a game that subscribes later (after loading its assets) still gets them.
     onChange: (callback) => {
       this.settingsListeners.add(callback);
+      if (this.currentSettings) callback(this.currentSettings);
       return () => this.settingsListeners.delete(callback);
     },
   };
 
   readonly controls: NonNullable<HostApi['controls']> = {
-    set: ({ layout }) => {
+    set: ({ layout, badges }) => {
       setMenuControlLayout(layout);
-      this.send('host.controls', { layout });
+      this.send('host.controls', badges ? { layout, badges: shownCounts(badges) } : { layout });
     },
     glyph: controlGlyph,
   };
@@ -85,7 +112,8 @@ export class SdkHostApi implements HostApi {
   readonly back: NonNullable<HostApi['back']> = {
     set: (options) => {
       this.backEnabled = options.enabled;
-      this.send('host.back', options);
+      this.backLabel = options.label;
+      this.sendBack();
     },
     on: (callback) => {
       this.backListeners.add(callback);
@@ -94,7 +122,12 @@ export class SdkHostApi implements HostApi {
   };
 
   dispatchBack(): void {
-    if (this.backEnabled) for (const listener of [...this.backListeners]) listener();
+    if (this.backEnabled && this.backListeners.size) for (const listener of [...this.backListeners]) listener();
+    else {
+      const screen = currentBackScreen();
+      if (screen?.onBack) screen.onBack();
+      else if (screen || this.backEnabled) this.send('host.root', {});
+    }
   }
 
   readonly test: HostApi['test'] = {
@@ -109,6 +142,32 @@ export class SdkHostApi implements HostApi {
 
   requestPause(): void {
     this.send('host.pause', {});
+  }
+
+  private runOptionsAnswer: ((play: boolean) => void) | undefined;
+
+  runOptions(options: { title: string; options: readonly string[] }): Promise<boolean> {
+    const { title, options: ids } = options;
+    /* The bridge drops a request outside its schema, which would hold the run forever: answer false instead. */
+    const valid =
+      title.length >= 1 &&
+      title.length <= 80 &&
+      ids.length >= 1 &&
+      ids.length <= 8 &&
+      ids.every((id) => id.length >= 1 && id.length <= 64);
+    if (!valid || !this.capabilities.has('host.runOptions')) return Promise.resolve(false);
+    /* A second request replaces the first sheet; the first caller hears that its run did not start. */
+    this.runOptionsAnswer?.(false);
+    return new Promise((resolve) => {
+      this.runOptionsAnswer = resolve;
+      this.send('host.runOptions', { title, options: [...ids] });
+    });
+  }
+
+  closeRunOptions(play: boolean): void {
+    const answer = this.runOptionsAnswer;
+    this.runOptionsAnswer = undefined;
+    answer?.(play);
   }
 
   registeredHooks(): GmTestHooks | undefined {
@@ -141,6 +200,16 @@ export class SdkHostApi implements HostApi {
   }
 
   updateSettings(settings: PlayerSettings): void {
+    this.currentSettings = settings;
     for (const listener of this.settingsListeners) listener(settings);
   }
+}
+
+/** Whole counts from 0 to 999, the range the host draws; a count that is not a number is left off (#2395). */
+function shownCounts(badges: Readonly<Record<string, number>>): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const [action, count] of Object.entries(badges)) {
+    if (Number.isFinite(count)) counts[action] = Math.max(0, Math.min(999, Math.floor(count)));
+  }
+  return counts;
 }

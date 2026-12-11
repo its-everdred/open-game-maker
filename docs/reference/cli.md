@@ -124,7 +124,7 @@ The publish host's `api.env` supplies `OGM_APP_ORIGIN` for the owner link and `O
 `OGM_PUBLISH_BUILD_TIMEOUT_MS` in that file to change the production build deadline in milliseconds; it defaults to
 1,800,000 (30 minutes). A timed-out build reports its deadline directly and is not reported as missing `dist/` output.
 
-For a review Play link, `gm qa review-play <url> --storage-state <qa-state> --json` observes the exact URL in iPhone-size WebKit for 60 seconds. It reports crashes, repeated frame navigation, and available heap and DOM image estimates; CSS, canvas and GPU image memory are not measured. A physical iPhone remains a separate check.
+For a review Play link, `gm qa review-play <url> --storage-state <qa-state> --json` observes the exact URL in iPhone-size WebKit for 60 seconds. With `scenario=<name>` it fails when the game frame did not start that scenario, and reports `scenarioUnchecked` for a build that declares no scenarios. With `snapshot=<id>` it fails unless the app restored that named snapshot. It reports crashes, repeated frame navigation, and available heap and DOM image estimates; CSS, canvas and GPU image memory are not measured. A physical iPhone remains a separate check.
 
 For a dedicated non-owner QA creator, `gm qa review-e2e --creator-only` checks ticket details, review reads and decoded media,
 and `gm qa ticket-chat --creator-only` checks message delivery. Both verify the owner-only Command feed denies that
@@ -137,7 +137,7 @@ runbook), after `gm qa frame-check <frame url> --app <origin>...` frames that bu
 and stay visible for 5 s (`--hold`; `--load` caps the wait for each, 30 s) in WebKit. The play report marks synthetic touch drags and mouse-swipe fallbacks as unchecked. Use
 `gm qa resume-check --app <origin> --out <dir>` to measure the selected game after simulated 30-second and five-minute
 background periods on phone and tablet WebKit. A blank-page control below 20 fps reports an inconclusive host problem (exit 75). After a failed sample, a slow neutral rendered-page control also reports exit 75 unless a games or deploy request failed during resume (exit 1). The report identifies each control by viewport and background interval. It uses the QA session and real network; physical iOS suspension remains unchecked.
-Use `gm qa health-check <game id> <build id> --role <owner|player|family> --device <iphone|android> --out <dir>` to
+Use `gm qa health-check <game id> <build id> --role <owner|player|maker|admin> --device <iphone|android> --out <dir>` to
 exercise the real signed-in tile-to-pause path; canvas tap steps may use normalized `@x,y` coordinates.
 The iPhone profile uses an emulated DPR of 1 to avoid software WebKit starvation; the report's
 `emulatedDeviceScaleFactor` records the configured value. Verify native-DPR rendering on a physical iPhone separately.
@@ -161,7 +161,11 @@ without storing coordinates. A geometry count is null with fewer than two callba
 or a timed-out sample cannot establish a scheduling comparison. A failed blank or rendered control, or one below 20 fps, returns exit 75 for an
 inconclusive host check; an independently observed game failure still returns exit 1. Taps wait for animation frames
 in the game, so after a tap timeout with healthy controls the check counts the game frame's callbacks over 3 s
-(`gameFrames`); fewer than 10 also returns exit 75, and an unavailable sample leaves the failure. See the ops
+(`gameFrames`); fewer than 10 also returns exit 75, and an unavailable sample leaves the failure (`gameFrameSample` records
+`timeout` or `other`). A first-frame failure where every canvas screenshot timed out is sampled the same way: a game
+drawing 10 or more callbacks reports `inconclusive: host capture starvation` (exit 75), since there is no picture to
+call the game blank (#2260). Save writes (anything but `GET`/`HEAD`) are aborted so a check never overwrites a save, so the shell's
+"Save failed" toast in `menu.png` is expected. See the ops
 runbook for session provisioning and the hourly matrix.
 `gm qa catalogue-check [--app <origin>]` checks each catalogue tab and samples audio playback in WebKit, including items changed since the last successful audit,
 using the QA session. The post-deploy review hook queues it after catalogue changes on the configured app origin.
@@ -217,6 +221,7 @@ gm decisions render
 gm decisions next --ticket <n> [--body <file>]
 gm decisions raise <id>
 gm decisions answer <id> <option label> [--note <text>] [--reuse <path>]... [--generator <path>] [--reuse-note <text>]
+gm decisions answer <id> [<option label>] --quote <text> --source <link> [--at <time>]
 gm decisions sync
 gm work search <topic or feature> [--aiur-root <launch directory>] [--json]
 gm work pr-check --body <file> --base <ref> --pr <number> [--json]
@@ -297,11 +302,15 @@ decisions as JSON, including IDs linked from its `## Creator decisions` section 
 Raise an entry with `gm decisions raise <id>` after every option has media, then record the creator's answer with
 `gm decisions answer <id> <option label> [--note <text>]`. When the answer approves work later tickets should extend,
 add `--reuse <path>` (repeatable) with an optional `--generator <script>` and `--reuse-note <text>`; they are stored as
-the entry's `reuse` record. `gm decisions sync` reads answered review maps from the local
+the entry's `reuse` record. An answer the creator gave in a game chat, ticket conversation or voice reply is recorded
+with `--quote` (their words, verbatim) and `--source` (a link to the message), optionally `--at` for when it was said;
+it may answer an `open` entry and refuses an `answered` one. `gm decisions sync` reads answered review maps from the local
 Aiur API and records likes and notes for raised decisions in `decisions.json`.
 
 `gm check boot` serves the build and checks readiness and visible frames at phone and landscape sizes. Frames with
-more than 98% of pixels near one color fail. It writes
+more than 98% of pixels near one color fail, unless the largest canvas (covering at least a fifth of the viewport)
+passes on its own, so a dark title letterboxed on a page of the same color still counts as drawn. Each size waits
+20 s for the ready signal, stretched by the host's load per core up to 40 s. It writes
 `shots/boot/phone.png` and `shots/boot/tablet-landscape.png`; `--dist` selects a build directory and `--viewport`
 selects both sizes (the default) or one size. Published games signal
 that their first frame is ready by setting `runtime.hooks.ready = true` after loading assets and rendering. Rebuild older
@@ -410,9 +419,9 @@ checks, pixel-art QA and the SmallScaleInt crispness metric. It writes the sheet
 and review sheet under the output directory. A failing check returns exit 1; inspect the review sheet before accepting
 the animation because the metrics do not assess readability or motion quality. The output directory must not exist.
 
-`gm design parity` compares a screen's approved mock, HTML design source, and game at matching WebKit viewport sizes. Record `target`, `source`, and an optional `scenario` under the screen in `review/decisions.json`, mark the design's parts with unique `data-part` names, and expose matching game-frame CSS bounds with `reportParts` from the SDK. The live page runs on a paused clock that the command advances until the game's first frame, then by the screen's optional `settleMs` (whole milliseconds, at most 60000), so a screen designed after a countdown records how long the countdown takes; a slow renderer cannot hold the game's clock back. The design renders on the same paused clock, advanced by the same `settleMs`, and both sides freeze their CSS and Web Animations there (looping ones at `settleMs` of their own time, finite ones at their end), so sprites show the same frame. An artboard drawn at a fixed width names it in its viewport meta (`<meta name="viewport" content="width=390">`), one file per orientation; requested sizes of another width are listed under `notDesigned` in `parity.json` and are never captured or failed, and a run where no requested size matches fails. A source without a fixed width is compared at every size. Design sources must mark their drawing of the OGM host layer (menu button, back button, touch pads) with `data-host` on each element or on a wrapper around them: image scores compare the design with those elements and everything inside them hidden against the live game frame with everything the host draws outside it hidden, `data-part` names inside the host layer are not asked of the game, and the sheets show both whole. A screen the host draws outside the game frame, such as the pause menu a game opens with `host.pause`, records `"host": "pause"` instead: the command opens the build in the real app, presses Menu and reads the shell's pause-menu parts (`panel`, `resume`, `restart`, `sound`); the shell has no `change-mode`, `music` or `haptics` control on that page, so those design parts report as missing. The command writes labelled sheets and `parity.json` under `look/parity/<screen>/`; `--out` also copies them to the requested directory. A part may differ by at most 2 CSS pixels; image scores require SSIM of at least 0.99 and mean per-channel colour difference at most 3. A screen with a source fails `gm look check` without a passing report for the current clean Git head and unchanged design assets. Artboards can load workspace files and `assets-local`; external requests are blocked. Published capture checks the build's source revision using the configured app origin and signed-in QA storage, through `GET /api/v1/games/<gameId>/builds/<buildId>/provenance`, which answers anyone who can play that build, not only its owner. For a local dist, the command rebuilds from an isolated source archive using offline dependencies and requires matching build bytes; unverifiable evidence fails.
+`gm design parity` compares a screen's approved mock, HTML design source, and game at matching WebKit viewport sizes. Record `target`, `source`, and an optional `scenario` under the screen in `review/decisions.json`, mark the design's parts with unique `data-part` names, and expose matching game-frame CSS bounds with `reportParts` from the SDK. The live page runs on a paused clock that the command advances until the game's first frame, then by the screen's optional `settleMs` (whole milliseconds, at most 60000), so a screen designed after a countdown records how long the countdown takes; a slow renderer cannot hold the game's clock back. The design renders on the same paused clock, advanced by the same `settleMs`, and both sides freeze their CSS and Web Animations there (looping ones at `settleMs` of their own time, finite ones at their end), so sprites show the same frame. An artboard drawn at a fixed width names it in its viewport meta (`<meta name="viewport" content="width=390">`), one file per orientation; requested sizes of another width are listed under `notDesigned` in `parity.json`, printed as `skipped, not-designed` and are never captured or failed, and a run where no requested size matches fails. A failed comparison prints each off-design size with its failing parts (`off design: 390x844 next, board-p2`; `frame` is the whole-image score). A source without a fixed width is compared at every size. Design sources must mark their drawing of the OGM host layer (menu button, back button, touch pads) with `data-host` on each element or on a wrapper around them: image scores compare the design with those elements and everything inside them hidden against the live game frame with everything the host draws outside it hidden, `data-part` names inside the host layer are not asked of the game, and the sheets show both whole. Host-owned screens (pause, settings, save, bug report, leave) are never game screens: a `review/decisions.json` that lists one fails here, in the `gm look` commands and in `gm decisions check`. The command writes labelled sheets and `parity.json` under `look/parity/<screen>/`; `--out` also copies them to the requested directory. A part may differ by at most 2 CSS pixels; image scores require SSIM of at least 0.99 and mean per-channel colour difference at most 3. `gm look check` warns, without failing, on a screen with a source that has no passing report for the current clean Git head and unchanged design assets. Artboards can load workspace files and `assets-local`; external requests are blocked. Published capture checks the build's source revision using the configured app origin and signed-in QA storage, through `GET /api/v1/games/<gameId>/builds/<buildId>/provenance`, which answers anyone who can play that build, not only its owner. For a local dist, the command rebuilds from an isolated source archive using offline dependencies and requires matching build bytes; unverifiable evidence fails.
 
-`gm design gate <ticket>` is the dispatch half of the mock-to-prototype gates. A ticket labelled `design:approved`, or a `role:ui` or `role:design` ticket at `phase:build` or `phase:polish`, passes only with a `Design:` line and a named exported source (`games/<slug>/design/<screen>/...` or `docs/design/<feature>/...`) that exists, non-empty, in the current repository; otherwise it exits 1 with the reason. Every other ticket exits 0 as not gated. `--issue` reads `{labels, body}` from a file instead of `gh`. `gm design changed <base>` prints `<game> <screen>` for each screen with a `source` in `review/decisions.json` that the change since `<base>` touches: its decisions entry, target or design export directory changed, or a changed game file has the screen's name as a directory or file stem. Open-Games CI runs `gm design parity` for exactly those screens.
+`gm design gate <ticket>` is the dispatch half of the mock-to-prototype gates. A ticket labelled `design:approved`, or a `role:ui` or `role:design` ticket at `phase:build` or `phase:polish`, passes only with a `Design:` line and a named exported source (`games/<slug>/design/<screen>/...` or `docs/design/<feature>/...`) that exists, non-empty, in the current repository; otherwise it exits 1 with the reason. Every other ticket exits 0 as not gated. `--issue` reads `{labels, body}` from a file instead of `gh`. `gm design changed <base>` prints `<game> <screen>` for each screen with a `source` in `review/decisions.json` that the change since `<base>` touches: its decisions entry, target or design export directory changed, or a changed game file has the screen's name as a directory or file stem. Open-Games CI runs `gm design parity` for exactly those screens and reports differences without failing.
 
 `gm look score <target.png> <candidate.png>` compares images locally and prints JSON. It writes `look-score.png` (or
 `--out <path>`) with target, candidate, difference heatmap and 50% overlay, plus a provenance sidecar. The crop applied to both inputs
@@ -480,14 +489,18 @@ Checks, each with a stable id: `connected-runs` (fence and wall runs end at a po
 one depth band, characters inside solids), `facing` (shipped facings, edge pieces along their run, doors onto walkable
 cells), `traversable` (the spawn reaches every character, door and gate; paths connect two places),
 `natural-placement` (density, regular grids unless tagged `formal`, pieces over the void, void inside the frame, a
-single-file line of five or more trees unless tagged `formal`, one species for three quarters of the trees) and,
-with `--mock`, `framing`. Tiles may carry `role`, `tags` (`ruin`, `formal`, `gate`, `exit`) and `elevation`. A failing
+single-file line of five or more trees unless tagged `formal`, one species for three quarters of the trees),
+`landmarks` (a piece tagged `landmark` is inside the camera's frame, at least twice `--character-height`, and with
+`--frame` brighter than half the frame), `lighting` (with `--frame`, the brightest tagged `exit` in view outshines three
+quarters of the frame) and, with `--mock`, `framing`. `--frame` is a render of the game at the same camera, any pixel
+density of the `--view` aspect. Tiles may carry `role`, `tags` (`ruin`, `formal`, `gate`, `exit`, `landmark`) and
+`elevation`. A failing
 high finding exits 1 unless `--allow` lists its id or check as a known limitation. `--out <base>` writes `<base>.json`
 and `<base>.md`; `--overlay` writes a numbered diagnostic map.
 
 ```text
 gm verify scene <game> <scene> [--under <map.json>@dx,dy] [--view WxH] [--zoom <n>] [--center x,y]
-  [--mock <png> [--mock-character <px> --character-height <px>]] [--min-density <n>] [--allow <id>]
+  [--mock <png> [--mock-character <px>]] [--character-height <px>] [--frame <png>] [--min-density <n>] [--allow <id>]
   [--out <base>] [--overlay <png>] [--json]
 ```
 
@@ -499,6 +512,7 @@ gm skills list
 gm skills search <words…>
 gm skills show <name>
 gm skills config
+gm skills route <ask text…>
 ```
 
 `sync` installs the platform's shared `gm-*` runtime skills, the one `gm-set-<set>` skill recorded in `gm.lock.json`,
@@ -522,6 +536,12 @@ Discovery never replaces the skills a ticket's labels inline.
 `gm-set-<set>`), then every role label with its mandatory skills. Run it from the instance root and paste it into the
 instance's `.aiur/config`. The builder writes the role labels into each game daemon's config itself; it has no record
 of a game's set, so the `game:<slug>` label is not in a daemon's config.
+
+`route` reads an ask (a ticket's title and body, a creator request) against the capability table in
+`skills/gm-core/references/capabilities.json` and prints the labels to file it with on the first line, then each kind
+of work it read as, with its labels and the words that matched. A filer adds those labels so the role's skills load
+without anyone remembering them. It matches whole words only, and exits 1 when no kind matches; then pick roles from
+`roles.md` by hand. `--json` prints `{ labels, routes }`.
 
 The optional `GM_SKILLS_DIR` path selects a platform skill-pack root. Normal installed use locates the pack beside
 `gm-cli`; tests and source checkouts can use the override without network access.
@@ -620,7 +640,10 @@ the ticket should build on: sibling tickets with a creator approval (the latest 
 decision on the ticket, from an owner, member or collaborator, likes or approves something), their merged PRs and the files they touched, their review folders under
 `games/<slug>/review/` and `assets-local/review/<slug>/` with any generator scripts, answered entries in `docs/<slug>/decisions.json`
 with their picked media and `reuse` record, defaulted entries with the recommendation that stands, and approved screens in
-`review/decisions.json`. It ranks siblings by shared `role:*` and `feature:*` labels, rare words shared in titles and
+`review/decisions.json`. For a `role:ui`, `role:design` or `role:visual` ticket it also prints the game's UI library
+(**Game UI library**) from `games/<slug>/design/ui-library.json`: `gallery` (required, the browsable component page),
+`sources` (the files that implement the components) and `components` (names), paths relative to the game folder; a
+file without a `gallery` is skipped with a warning. It ranks siblings by shared `role:*` and `feature:*` labels, rare words shared in titles and
 bodies, and folders touched; tickets with only rejections and no merged work are left out. The ticket defaults to the
 workspace's own (`AIUR_HOOK_TICKET_IDENTIFIER` or `.gm/context/ticket`); it reads GitHub through `gh`.
 `--inject <dir>` writes the list as a **Build on this approved work** block at the end of `<dir>/gm-core/SKILL.md`,
@@ -723,6 +746,10 @@ Lazy groups in `assets.lock.json` are budgeted independently. Set tracked overri
 `assetBudgets.lazy.<group>` with `mobile` and/or `desktop` byte counts. Stream-only music/voice groups allow up to 32 MiB
 on mobile/low and 64 MiB on desktop; groups with preloaded assets allow 1.5 MiB and 4 MiB. `budget.json` reports measured bytes
 and the selected build budget fails when a group exceeds its limit.
+An audio entry in a `lazy:music` or `lazy:music-<name>` group builds as streamed music whatever its file is named. A
+`lazy:<group>-<name>` group with no budget of its own uses `assetBudgets.lazy.<group>`. A music card picked in the editor
+is locked into `lazy:music-slots`; the commit records 16 MiB mobile and 32 MiB desktop for that group when the game
+tracks neither `music-slots` nor `music`.
 
 A sprite card that lists several sheets — a SmallScaleInt character's action sheets, for instance — publishes every
 sheet its `meta.sprite` names, not only the primary file. Each one appears in the manifest's `files` record and in the
@@ -821,12 +848,13 @@ gm packs tag --kind audio --only drive-barbarian-chiptune --workers 4 --json
 
 ```text
 gm assets search <words...> [--family <id>] [--set <id>] [--kind <kind/subkind>] [--pov <id>] [--use <use>]
-                 [--pack <id>] [--style <id>] [--license <id>] [--rights <category>] [--ai-generated]
-                 [--directions <count>] [--exclude-ai-generated] [--allowed]
+                 [--pack <id>] [--style <id>] [--license <id>] [--tag <use-tag>] [--rights <category>]
+                 [--ai-generated] [--directions <count>] [--exclude-ai-generated] [--allowed]
+                 [--game <slug>] [--any-scope --reason <why>]
 ```
 
 Catalogue searches accept `--kind sprite`, `sheet`, `model`, `animation`, `map`, `tile`, `effect`, `music`, `sfx`,
-`voice`, `ui-kit`, or `font`. Searches use the same index and result order as the signed-in catalogue API; inside a game repo the lock's family and
+`voice`, `ui-kit`, `font`, or `tool`. Searches use the same index and result order as the signed-in catalogue API; inside a game repo the lock's family and
 sets filter those results. The default use remains `in-game`. A file-only entry represents an unclaimed pack file without an asset card and exposes its
 verified rights and preview in JSON. File-only entries need an asset card before `gm assets info`, `why`, or `use` can resolve
 them. Specialist card filters retain their existing restrictions.
@@ -834,6 +862,8 @@ Matching collection cards remain searchable; the catalogue API marks them with `
 `--kind sprite` includes sprite, tile, and sheet cards; `tile` and `sheet` select those kinds specifically.
 `--use all` includes reference-only material (a game lock still applies); specialist filters keep their usual rights rules.
 `--rights` filters effective rights as `cc0`, `credit`, `in-game`, or `no-ai` (neither style-reference nor vision-input use). `--pack`, `--style`, `--license`, and `--ai-generated` filter the shared catalogue index, inside or outside a game repo.
+`--tag use:tabletop` keeps assets from packs curation tagged for that use (`packages/asset-cards/data/pack-tags.json`),
+across every style; `gm assets facets` counts them under `tag`.
 
 `--set` restricts results to one exact curated compatibility set, such as `smallscaleint`. Inside a game repository,
 the lockfile's family and compatible sets still apply unless the existing `--any-family --reason` escape is used.
@@ -846,6 +876,24 @@ Measured audio cards are searchable before model tagging and their text rows sho
 `--exclude-ai-generated` removes every card with that typed marker.
 
 `--allowed` restricts results to the current game's allowlist, before applying the result limit.
+
+## Catalogue a tool
+
+```text
+gm tools add <https-url> --capability <a.b> [--capability …] --runtime <runtime> [--style <family>] [--pack <id>]
+             [--subkind library|shader|generator|editor|ui-kit|technique] [--title <text>] [--description <text>]
+             [--note <text>] [--demo <url>] [--npm <name>] [--call <text>] [--license <spdx>]
+             [--confirmed-by <name>] [--preview <image>] [--offline] [--no-index]
+```
+
+Writes a `tool` card (code library, shader set, generator, editor or technique) into the `ogm-tools` collection under
+`packs/ogm-tools/`, so `gm assets search` returns it beside pack assets: `gm assets search snow` reaches a tool whose
+capability is `weather.snow`, and text rows end with the tool's URL. When pack assets fill the page, a worded
+search without `--kind` names up to three matching tools on stderr as `tool: <row>` lines after the results. For a GitHub URL it reads the stars, last push,
+SPDX licence and README (the README snapshot is the card's source file); `--offline` skips that. Rights follow the
+pack rules: the licence row's ceiling counts only with `--confirmed-by`; an unconfirmed licence keeps the strict
+default (found with `--use all`), and no licence quarantines the card. `--preview` copies an image to
+`tools/<slug>/` in the library. The command then rebuilds the index like `gm packs index` unless `--no-index`.
 
 ## Choose allowed assets
 
@@ -865,6 +913,19 @@ Because those choices were explicitly approved, `--allowed` searches them even w
 style lock.
 If an interrupted update leaves a lock, first confirm no `gm assets allow` is running; remove the reported stale lock
 and retry the command to recover the pending update.
+
+```text
+gm assets scope [--game <slug>] [--json]
+gm assets scope <include|exclude|drop> <artist|style|pack|subpack> <id...> [--game <slug>]
+```
+
+A game's asset scope, `docs/<slug>/assets.scope.json` (the app's asset scope screen edits the same file), names the
+artists, style sets, packs and sub-packs it draws from. A pack is in scope when it is included by id, has an included
+sub-pack (then only that sub-pack), or matches every non-empty one of the included artists and styles; with nothing
+included every pack is. Excludes always win. A pack's artist, styles and sub-packs come from `catalog.json`
+(`artist`, falling back to the vendor; `styles` plus its style-family set; `subpacks` as `<pack>/<folder>`).
+`gm assets search` inside a game, or with `--game <slug>` from anywhere in the workspace, returns only in-scope assets;
+`--any-scope --reason "<why>"` searches outside it and logs the exception. `--allowed` searches the allowlist instead.
 
 ## Reference and vendor game assets
 
@@ -892,10 +953,11 @@ files (`*.test.*`, `*.spec.*`) are not read. `gm assets unused` lists entries wh
 any more; an id built at runtime in a template literal (`` `t3:${game}/voice/${line}` ``) counts as naming every entry
 it can match, but it never fails a build.
 
-An asset whose pack forbids redistribution (`redistribution: none`) may enter the lock only of a private family game:
-the lock's top-level `"audience": "private"` and a private repository, since its builds are served only behind login.
-`gm assets use`, `gm check assets`, `gm build assets` and the commit check refuse it in any other game, naming the
-entry; it is never vendored. `gm publish`, and the API's publish and rollback, refuse a listed game's build holding such entries; the API refuses to
+The instance is family-only, so an owned asset whose pack forbids redistribution (`redistribution: none`) may be used
+by any private game: one whose repository is private and whose lock does not say `"audience": "public"` (an absent
+`audience` means private). Its builds are served only behind login. `gm assets use`, `gm check assets`,
+`gm build assets` and the commit check refuse it in a public game, naming the entry; it is never vendored. The lock
+keeps each entry's licence and rights, so a later export or public release checks them again. `gm publish`, and the API's publish and rollback, refuse a listed game's build holding such entries; the API refuses to
 list a game (or release a coming-soon one) while its source lock or its live release holds them, naming each. The
 pack's rights record is never changed.
 

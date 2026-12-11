@@ -6,7 +6,7 @@ import { join, relative, resolve } from 'node:path';
 import { CommandError, EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
 import { printJson } from '../../context.js';
 import { workspaceRoot } from '../../outbox.js';
-import { inventoryFile } from '../../decision-inventory.js';
+import { inventoryRecords } from '../../decision-inventory.js';
 import {
   belongsTo,
   candidates,
@@ -108,11 +108,10 @@ function readJson(file: string): unknown {
   }
 }
 
-function readDecisions(file: string): Decision[] {
-  const value = readJson(file);
-  if (value === null) return [];
-  if (!Array.isArray(value)) throw new CommandError(`${file} is not an array`);
-  return value.filter((entry): entry is Decision => typeof entry?.id === 'string');
+function readDecisions(root: string, slug: string): Decision[] {
+  return inventoryRecords(root, slug)
+    .map(({ entry }) => entry as Decision)
+    .filter((entry) => typeof entry?.id === 'string');
 }
 
 function readScreens(file: string): Screen[] {
@@ -127,6 +126,54 @@ function readScreens(file: string): Screen[] {
       ...(typeof screen.phase === 'string' ? { phase: screen.phase } : {}),
       ...(typeof screen.note === 'string' ? { note: screen.note } : {}),
     }));
+}
+
+/** Roles whose tickets build UI and so get the game's UI library (core #1476). */
+const UI_ROLES = ['role:ui', 'role:design', 'role:visual'];
+
+type UiLibrary = { pointer: string; gallery: string; sources: string[]; components: string[] };
+
+const strings = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item !== '') : [];
+
+/**
+ * The game's UI component library, declared in `design/ui-library.json` (paths relative to the game folder). A
+ * missing file is no library; a malformed one is reported and skipped, so a before_run refresh never fails on it.
+ */
+function readUiLibrary(ctx: GmContext, gameRoot: string, root: string): UiLibrary | null {
+  const file = join(gameRoot, 'design', 'ui-library.json');
+  if (!existsSync(file)) return null;
+  const pointer = relative(root, file);
+  let value: { gallery?: unknown; sources?: unknown; components?: unknown } | null;
+  try {
+    value = JSON.parse(readFileSync(file, 'utf8')) as typeof value;
+  } catch {
+    value = null;
+  }
+  if (typeof value?.gallery !== 'string' || value.gallery === '') {
+    ctx.err(`gm context: skipped ${pointer}: it needs to be JSON with a "gallery" path`);
+    return null;
+  }
+  const path = (p: string) => relative(root, join(gameRoot, p));
+  return {
+    pointer,
+    gallery: path(value.gallery),
+    sources: strings(value.sources).map(path),
+    components: strings(value.components),
+  };
+}
+
+function renderUiLibrary(library: UiLibrary): string[] {
+  const lines = [
+    '## Game UI library',
+    '',
+    `This game keeps its UI components in a library (\`${library.pointer}\`). Reuse its components and tokens before building any button, panel, label, popover, sheet or HUD frame; a new reusable component goes into the library and its gallery in the same PR.`,
+    '',
+    `- Gallery: ${library.gallery}`,
+  ];
+  if (library.sources.length > 0) lines.push(`- Sources: ${library.sources.join(', ')}`);
+  if (library.components.length > 0) lines.push(`- Components: ${library.components.join(', ')}`);
+  return lines;
 }
 
 /** Script files up to three folders deep: the generators a round left behind. */
@@ -228,7 +275,7 @@ async function collect(
     target,
     candidates: ranked,
     history: read,
-    decisions: readDecisions(inventoryFile(root, slug)),
+    decisions: readDecisions(root, slug),
     screens: readScreens(join(gameRoot, 'review', 'decisions.json')),
     folders: (number) =>
       folders(
@@ -240,17 +287,22 @@ async function collect(
     limit: ctx.limit,
   });
 
+  const library = target.labels.some((label) => UI_ROLES.includes(label)) ? readUiLibrary(ctx, gameRoot, root) : null;
+  const related = renderRelated(target.number, items);
+  const ui = library ? renderUiLibrary(library) : [];
   if (skill !== null) {
-    write(renderRelated(target.number, items));
+    write([...related, ...(related.length > 0 && ui.length > 0 ? [''] : []), ...ui]);
     ctx.out(`gm context: ${items.length} related item(s) for #${ticket} written to ${relative(ctx.cwd, skill)}`);
     return EXIT.ok;
   }
   if (ctx.json) {
     for (const item of items) printJson(ctx, item);
+    if (library) printJson(ctx, { kind: 'ui-library', ...library });
     return EXIT.ok;
   }
-  const block = renderRelated(target.number, items);
-  if (block.length === 0) ctx.out(`no approved work in game:${slug} relates to #${ticket}`);
-  block.forEach((line) => ctx.out(line));
+  if (related.length === 0) ctx.out(`no approved work in game:${slug} relates to #${ticket}`);
+  related.forEach((line) => ctx.out(line));
+  if (ui.length > 0) ctx.out('');
+  ui.forEach((line) => ctx.out(line));
   return EXIT.ok;
 }

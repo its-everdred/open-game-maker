@@ -50,6 +50,20 @@ function normalize(word: string): string {
   return lowered.length > 3 && lowered.endsWith('s') ? lowered.slice(0, -1) : lowered;
 }
 
+/** A tool card's searchable facts (#1617): `gm assets search snow` must reach a tool whose capability is weather.snow. */
+export function toolWords(card: AssetCard): string[] {
+  const tool = card.tool;
+  if (!tool) return [];
+  return [
+    ...tool.capabilities,
+    ...(tool.runtime ?? []),
+    ...(tool.styles ?? []),
+    ...(tool.packs ?? []),
+    tool.integration?.npm ?? '',
+    tool.note ?? '',
+  ].filter(Boolean);
+}
+
 function tokens(text: string | undefined): string[] {
   return (text ?? '')
     .replace(/([a-zA-Z])([0-9])/g, '$1 $2')
@@ -84,6 +98,7 @@ function fieldsOf(card: ResolvedCard): [number, string[]][] {
     ...(card.sprite?.animations ?? []).map((animation) => animation.name),
     ...(card.rig?.clips ?? []).flatMap((clip) => [clip.name, clip.canonical]),
     ...(card.anim?.clips ?? []).flatMap((clip) => [clip.name, clip.canonical]),
+    ...toolWords(card),
   ];
   return [
     [3, tokens(card.title)],
@@ -257,6 +272,33 @@ export function preparedSearchRank(prepared: PreparedSearchRank, words: string[]
   };
 }
 
+/**
+ * Interleave each run of equally ranked results by pack, keeping each pack's own order. Ties used to fall back to id
+ * order, so one pack (the alphabetically first) filled the first page for every broad word: `tree --set
+ * smallscaleint` showed ten desert tiles and no rural ones (core #1665). Better-ranked results still come first.
+ */
+export function spreadTies<T>(sorted: readonly T[], same: (a: T, b: T) => boolean, pack: (item: T) => string): T[] {
+  const out: T[] = [];
+  for (let start = 0; start < sorted.length;) {
+    let end = start + 1;
+    while (end < sorted.length && same(sorted[end - 1]!, sorted[end]!)) end += 1;
+    const queues = new Map<string, T[]>();
+    for (let at = start; at < end; at += 1) {
+      const item = sorted[at]!;
+      const key = pack(item);
+      const queue = queues.get(key);
+      if (queue) queue.push(item);
+      else queues.set(key, [item]);
+    }
+    const lists = [...queues.values()];
+    for (let round = 0; out.length < end; round += 1) {
+      for (const list of lists) if (round < list.length) out.push(list[round]!);
+    }
+    start = end;
+  }
+  return out;
+}
+
 export function search(index: CardIndex, q: SearchQuery): ResolvedCard[] {
   const words = q.words ?? [];
   // The local audio tagger orders moods by model lift. Other card authors do not promise an order.
@@ -275,16 +317,23 @@ export function search(index: CardIndex, q: SearchQuery): ResolvedCard[] {
     .map((card) => ({ card, score: words.length > 0 ? score(card, words) : 0 }))
     .filter(({ score: value }) => words.length === 0 || value > 0)
     .map((row) => ({ ...row, tier: words.length > 0 ? characterTier(row.card, words, animatedRigs) : 0 }));
-  scored.sort(
-    (a, b) =>
-      b.tier - a.tier ||
-      b.score - a.score ||
-      Number(a.card.card_type === 'collection') - Number(b.card.card_type === 'collection') ||
-      STATUS_RANK[b.card.status] - STATUS_RANK[a.card.status] ||
-      moodRank(b.card) - moodRank(a.card) ||
-      a.card.id.localeCompare(b.card.id),
-  );
-  const hits = scored.map(({ card }) => card);
+  const rank = (a: (typeof scored)[number], b: (typeof scored)[number]) =>
+    b.tier - a.tier ||
+    b.score - a.score ||
+    Number(a.card.card_type === 'collection') - Number(b.card.card_type === 'collection') ||
+    STATUS_RANK[b.card.status] - STATUS_RANK[a.card.status] ||
+    moodRank(b.card) - moodRank(a.card);
+  scored.sort((a, b) => rank(a, b) || a.card.id.localeCompare(b.card.id));
+  // Only ranked (worded) searches spread; a filter-only listing keeps its id order.
+  const ordered =
+    words.length > 0
+      ? spreadTies(
+          scored,
+          (a, b) => rank(a, b) === 0,
+          ({ card }) => packOf(card.id) ?? card.id,
+        )
+      : scored;
+  const hits = ordered.map(({ card }) => card);
   return q.limit === undefined ? hits : hits.slice(0, q.limit);
 }
 
@@ -310,5 +359,6 @@ export function formatRow(card: ResolvedCard): string {
   const madeBy = card.generated ? '  [Made by Game Maker]' : '';
   const status =
     card.status === 'measured' && kindsOf(card).includes('audio') ? 'measured [low-confidence]' : card.status;
-  return `${[card.id, kind, status, card.resolved.style_family ?? '-', card.title].map(safe).join('  ')}${generation}${madeBy}`;
+  const tool = card.tool ? `  ${safe(card.tool.url)}` : '';
+  return `${[card.id, kind, status, card.resolved.style_family ?? '-', card.title].map(safe).join('  ')}${tool}${generation}${madeBy}`;
 }

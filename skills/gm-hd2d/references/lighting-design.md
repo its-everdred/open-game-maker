@@ -25,8 +25,8 @@
 - He tunes lighting himself in the map maker's HD-2D panel now. A saved document is final: write it unchanged and never
   re-tune it (SKILL.md, "The creator's lighting panel").
 
-`HD2D_FOREST_DEFAULTS` predates rounds 3–4: its shafts are one wide wash with no `count`, `cycle` or `clouds`. Start a
-new outdoor scene from the recipe below, not from the bare default.
+`HD2D_FOREST_DEFAULTS` lighting is the daylight field or forest-edge recipe below (#1805). For other scenes start
+from the matching recipe.
 
 ## Starting recipes (from Dusk Helm's tuned scenes; tune, then show before and after)
 

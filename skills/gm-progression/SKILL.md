@@ -32,7 +32,7 @@ scope still owns which mechanics exist; this skill decides when they arrive and 
 
 ## 1. Write the ladder before the systems
 
-Read the game's flow diagram (`gm-new-game-plan` `references/flow-diagram.md`: core, session and meta loops) and the
+Read the game's flow diagram (`gm-new-game` `references/flow-diagram.md`: core, session and meta loops) and the
 spec's sections 3 and 12. Add a beat table to the spec's section 12 (or the ticket's workpad for a small change):
 
 | Beat | Player feels | Mechanic event | Measured as |
@@ -67,7 +67,8 @@ controls (`gm-editor-tuning`).
 
 - **Seeded:** draw from `runtime.rng` (in a room, `gm.net.rng('shared')` so every seat gets the same hand); never
   Math.random. The same seed replays the same run, which is what `gm qa playtest --seed` relies on.
-- **Saved:** wave, offsets, assist level, currencies and unlocks live in the instance state that `serialize()` returns,
+- **Saved:** wave, offsets, assist level, currencies and unlocks live in the explicit logical state that `serialize()`
+  returns (never assume engine objects serialize themselves, spec v0.4),
   so the host's automatic saves (`saves: true` in `gm.manifest.json`; pause, hidden tab, every 30 s) keep them.
   Emit `host.events.emit('checkpoint', ...)` at safe boundaries (wave cleared, level done). Changing the save shape bumps `saveSchema` and adds `migrate`:
   [saves and unlocks](references/saves-and-unlocks.md).
@@ -81,7 +82,8 @@ controls (`gm-editor-tuning`).
   `low-health`, `late-run`), so `?scenario=<name>&seed=<n>` opens it directly (`gm-design-review`).
 - **Counted:** wrap each attempt in `createAnalytics(host).attemptStart(scope)` / `attemptEnd(scope, outcome)`; the
   same scope feeds `adaptive-assist`. Unlocks a player should celebrate go through
-  `createAchievements(host, runtime.build).award(key)`, which the host shows as its own corner toast.
+  `createAchievements(host, runtime.build).award(key)`, which the host shows as its own corner toast. The game defines
+  only the conditions; the platform owns awards, which are permanent, and a draft build shows test toasts only (spec v0.4).
 
 ## Never steal control
 

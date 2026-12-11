@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AiurComposer as ComposerElement } from '@aiur/conversation';
 import { TicketConversation } from './TicketConversation';
@@ -36,6 +36,22 @@ it('retries an unconfirmed message with its original ID after reopening', async 
   });
   const post = fetcher.mock.calls.find(([, init]) => init?.method === 'POST');
   expect(JSON.parse(String(post?.[1]?.body))).toEqual({ text: 'Hello', id: 'message-1' });
+});
+
+// The conversation sheet is the library dialog, so a glass token change reaches it (core #2423).
+it('opens as a library dialog sheet', () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () => new Response(JSON.stringify({ messages: [] }), { headers: { 'content-type': 'application/json' } }),
+    ),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <TicketConversation ticket={{ gameId: 'game', ticket: '12', title: 'Build' }} onClose={() => {}} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByRole('dialog', { name: 'Build' })).toHaveClass('ogm-glass-sheet', 'ogm-dialog');
 });
 
 const composer = async () => {
@@ -190,10 +206,15 @@ it('switches between chat and this ticket’s reviews', async () => {
     </QueryClientProvider>,
   );
   expect(await screen.findByText('Chat message', {}, { timeout: 30000 })).toBeVisible();
-  fireEvent.click(screen.getByRole('tab', { name: 'Reviews' }));
+  // The Chat and Reviews sections are the UI library's segmented control.
+  const sections = screen.getByRole('group', { name: 'Conversation' });
+  expect(sections).toHaveClass('ogm-glass-segmented');
+  expect(within(sections).getByRole('button', { name: 'Chat' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(within(sections).getByRole('button', { name: 'Reviews' }));
+  expect(within(sections).getByRole('button', { name: 'Reviews' })).toHaveAttribute('aria-pressed', 'true');
   expect(await screen.findByText('Past review', {}, { timeout: 30000 })).toBeVisible();
   expect(screen.queryByText('Chat message')).toBeNull();
-  fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+  fireEvent.click(within(sections).getByRole('button', { name: 'Chat' }));
   expect(screen.getByText('Chat message')).toBeVisible();
 });
 
@@ -225,7 +246,7 @@ it('keeps an unfinished review when switching tabs', async () => {
   );
   const note = await screen.findByLabelText('Review note', {}, { timeout: 30000 });
   fireEvent.change(note, { target: { value: 'Keep this' } });
-  fireEvent.click(screen.getByRole('tab', { name: 'Reviews' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Reviews' }));
   expect(screen.getByLabelText('Review note')).toHaveValue('Keep this');
 });
 
@@ -251,4 +272,37 @@ it('hides cached messages and reviews after access is revoked', async () => {
   await screen.findByText('Could not load this conversation.', {}, { timeout: 30000 });
   expect(screen.queryByText('Private worker message')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Reviews')).not.toBeInTheDocument();
+});
+
+it("gives the composer two-way voice with the ticket's Conversation", async () => {
+  const fetcher = vi.fn(
+    async (url: RequestInfo | URL, init?: RequestInit) =>
+      new Response(
+        JSON.stringify(
+          String(url).endsWith('/voice/token') && init?.method === 'POST'
+            ? { token: 'vct1.a.b', url: 'wss://voice.example.test/ws', expires_at: '2026-12-11T05:00:00.000Z' }
+            : { messages: [], workerUnavailable: false },
+        ),
+        { headers: { 'content-type': 'application/json' } },
+      ),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <TicketConversation
+        ticket={{ source: 'core', daemon: 'pc', ticket: '2275', title: 'Deep links' }}
+        creatorId="u-owner"
+        onClose={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/voice/token'))).toBe(true), {
+    timeout: 30000,
+  });
+  const probe = fetcher.mock.calls.find(([url]) => String(url).endsWith('/voice/token'));
+  expect(JSON.parse(String(probe?.[1]?.body))).toEqual({
+    target: { kind: 'ticket', game_id: 'core', ticket: '2275', daemon: 'pc', creator_id: 'u-owner' },
+  });
+  const element = await composer();
+  expect(element.adapters.voice).toBeDefined();
 });

@@ -4,9 +4,9 @@ import type { VoiceTarget } from '@ogm/contracts';
 import { VoiceClient, type VoiceClientOptions } from '@ogm/voice-client';
 
 import { Icon } from '../../components/Icon';
-import { probeVoice, type VoiceAvailability } from '../build-chat/voice';
+import { probeVoice, voiceReconnectToken, type VoiceAvailability } from '../build-chat/voice';
 import { beginLiveVoice } from '../voice-preferences/live';
-import { useVoicePreferences } from '../voice-preferences/useVoicePreferences';
+import { loadVoicePreferences } from '../voice-preferences/settings';
 
 // Two-way voice from inside a decision (#597). The voice target names the decision, so the agent is briefed on its
 // question, options and cards first. A clear spoken choice is answered by the agent through the same route a click
@@ -38,9 +38,6 @@ export function useDecisionVoice({
   probe = probeVoice,
   createVoiceClient = (options) => new VoiceClient(options),
 }: DecisionVoiceProps) {
-  const { talkLive } = useVoicePreferences();
-  const talkLiveRef = useRef(talkLive);
-  talkLiveRef.current = talkLive;
   const releaseLiveRef = useRef<(() => void) | undefined>(undefined);
   const [client, setClient] = useState<VoiceClient>();
   const [starting, setStarting] = useState(false);
@@ -96,26 +93,23 @@ export function useDecisionVoice({
     callbacks.current.onLive(false);
   };
 
-  useEffect(() => {
-    if (!talkLive && clientRef.current) {
-      const active = clientRef.current;
-      active.end();
-      stop(active);
-    }
-  }, [talkLive]);
-
   const start = async () => {
-    if (!talkLiveRef.current || !target || starting || clientRef.current) return;
+    if (!target || starting || clientRef.current) return;
     setStarting(true);
     setNotice('');
     try {
       const voice = await probe(target);
-      if (!mounted.current || !talkLiveRef.current) return;
+      if (!mounted.current) return;
       if (!voice.available) {
         setNotice('Voice is not available right now.');
         return;
       }
-      const created = createVoiceClient({ url: voice.url, token: voice.token, target });
+      const created = createVoiceClient({
+        url: voice.url,
+        token: voice.token,
+        target,
+        reconnectToken: () => voiceReconnectToken(target, probe),
+      });
       clientRef.current = created;
       releaseLiveRef.current = beginLiveVoice();
       const speech = speakingClock((speaking) => callbacks.current.onSpeaking(speaking));
@@ -152,11 +146,7 @@ export function useDecisionVoice({
 
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (!talkLive) {
-      autoStarted.current = true;
-      return;
-    }
-    if (!autoStart || !available || autoStarted.current) return;
+    if (!autoStart || !available || autoStarted.current || loadVoicePreferences().talkLive === false) return;
     autoStarted.current = true;
     void start();
   });
@@ -164,7 +154,7 @@ export function useDecisionVoice({
   const live = client !== undefined;
   return {
     target,
-    available: available && talkLive,
+    available,
     live,
     starting,
     notice,

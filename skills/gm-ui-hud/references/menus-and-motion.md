@@ -19,6 +19,13 @@ approved kit and the picked mock decide the look; these are defaults when nothin
   angle in equal sectors once the stick passes a magnitude threshold (start at 0.5, a tunable), keeps the last sector when the stick
   recentres, and confirms on release. Cap a wheel at 8 slots.
 
+## Host Back
+
+Open each menu with `createMenu` and it gets the host Back by itself. Pass `rootScreen: true` on the title and on a
+choice that is part of live play (an upgrade draft), and `onBack` to go one level up; without it Back reloads to the
+title. A screen drawn without `createMenu` uses `HostApi.back`. List screens no mode path passes through in the
+manifest's `screens` (`{ id, tap }`) so the play check walks them. The game menu's Leave game is the host's.
+
 ## Motion timings
 
 Pick four or five durations and reuse them; consistency reads as quality. Arrivals ease out, exits ease in and are
@@ -40,6 +47,12 @@ Nothing that answers a tap may hold input for more than about 500 ms. Run UI mot
 while the world is slowed. Under `reduceMotion`: no pulses, shakes or slides; fades of 150 ms at most, values change in
 place. (Timings: ahmed1921/mobile-game-ui-skill `references/motion-and-vfx.md`, MIT, checked 2026-12-02; Material and
 Apple motion guidance agree on the ranges.)
+
+## Placeholder to live
+
+A poster, loading image or placeholder hands over to the live view with no cut, dim or freeze: render the live view
+opaque underneath, fade only the top layer, match the framing exactly, and start audio at once (preference
+`seamless-transitions`).
 
 ## Prompts and labels
 

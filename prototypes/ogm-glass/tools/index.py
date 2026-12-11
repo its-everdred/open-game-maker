@@ -6,6 +6,7 @@ c = json.load(open(os.path.join(out, 'canvas.json')))
 pages = {p['id']: p['name'] for p in c['pages']}
 groups = [('Phone portrait', lambda b: b['w'] == 390, 0.5),
           ('Phone landscape', lambda b: b['w'] == 844, 0.4),
+          ('Tablet', lambda b: b['w'] == 1180, 0.3),
           ('Desktop', lambda b: b['w'] == 1440 and b['page'] != 'system', 0.25),
           ('System', lambda b: b['page'] == 'system', 0.25)]
 seen, body = set(), []

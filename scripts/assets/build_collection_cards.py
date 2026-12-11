@@ -31,6 +31,7 @@ import limezu_source_cards
 import tinyrpg_layout
 import ansimuz_fx
 import caseportman_sfx
+import pixel_drops
 
 REPO = Path(__file__).resolve().parents[2]
 TAGS = Path(__file__).parent / "data" / "collection_tags.jsonl"
@@ -67,6 +68,8 @@ ITEM_BUILDERS = {
         "tinyrpg-characters-02-demon-blood-monster": tinyrpg_layout.build_cards,
     },
 }
+for _pid in [*pixel_drops.PACKS, *pixel_drops.KENNEY]:  # loose 2D packs (core #1503, Kenney #2391); vendor id starts each pack id
+    ITEM_BUILDERS.setdefault(_pid.split("-", 1)[0], {})[_pid] = pixel_drops.build_cards
 
 
 def load_style_compatibility(path: Path = STYLE_FAMILIES_JSON) -> dict[str, dict]:
@@ -276,6 +279,8 @@ def card(pj: Path, tags: dict, table: dict, old: dict | None) -> dict:
     if any(k.startswith("audio/") for k in old_counts):  # build_audio_cards.py owns the audio counts
         info["counts"] = {**{k: n for k, n in info["counts"].items() if not k.startswith("audio")},
                           **{k: n for k, n in old_counts.items() if k.startswith("audio")}}
+    if (ref_height := (old or {}).get("collection_info", {}).get("ref_height")) is not None:
+        info["ref_height"] = ref_height  # measured at intake (gm-asset-intake 7b+); the pack scale of every render
     out = {"schema": "ogm.asset-card/1.0", "vocab": VOCAB, "id": f"t1:{pid}@{ver}", "card_type": "collection", "status": None,
            "title": (old or {}).get("title") if keep_old else f"{m['title']} ({vendor.capitalize()})", "license": row["id"],
            "rights": None, "describe": describe, "collection_info": info, "provenance": prov}

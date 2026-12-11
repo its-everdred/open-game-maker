@@ -23,9 +23,10 @@ import type {
   SaveData,
   TargetRef,
 } from '@ogm/contracts/browser';
-import { hostToGameSchema, SDK_PROTOCOL } from '@ogm/contracts/browser';
+import { hostToGameSchema, SDK_PROTOCOL, unknownControlKeys } from '@ogm/contracts/browser';
 
 import { ctx as appAudio, master, node, ramp, getVolume, isMuted, onChange } from '../../lib/sound/context';
+import { breadcrumb } from '../telemetry/telemetry';
 
 type FrameLike = Pick<GameFrame, 'dispose' | 'on' | 'send' | 'setMode' | 'setSettings' | 'restoreSave'> & {
   iframe?: HTMLIFrameElement;
@@ -34,6 +35,7 @@ type FrameLike = Pick<GameFrame, 'dispose' | 'on' | 'send' | 'setMode' | 'setSet
   request?: GameFrame['request'];
   captureStill?: GameFrame['captureStill'];
   captureReport?: GameFrame['captureReport'];
+  captureSave?: GameFrame['captureSave'];
   captureReplay?: GameFrame['captureReplay'];
   project?: GameFrame['project'];
   pick?: GameFrame['pick'];
@@ -62,6 +64,8 @@ export type GameFrameState = {
   /** The game's latest `host.pause.visible`; unset means visible, and a remount starts unset. */
   hostPauseVisible?: boolean;
   back?: { enabled: boolean; label?: string };
+  /** The game's open `host.runOptions` request: the run-start sheet shows until `closeRunOptions`. */
+  runOptions?: Extract<GameToHost, { t: 'host.runOptions' }>['payload'];
   /** Unset until the game reports; a game without the SDK's HD-2D never does. */
   hd2d?: Hd2dReport;
   editorPanels?: Record<string, { visible: boolean; values?: Record<string, unknown> }>;
@@ -99,6 +103,8 @@ export type GameFrameController = {
   back?(): void;
   /** Tell an external game that the player resumed from the host menu. */
   menuResume?(): void;
+  /** Answer the game's run-start sheet: Play, or backed out. */
+  closeRunOptions?(play: boolean): void;
   pause(): void;
   resume(): void;
   restoreSave(save: SaveData<unknown>): Promise<SaveData<unknown>>;
@@ -119,6 +125,8 @@ export type GameFrameController = {
   netInfo(timeoutMs?: number): Promise<unknown>;
   captureStill(offsetMs: 0 | 5_000 | 10_000): Promise<{ image: string; fallback?: boolean } | undefined>;
   captureReport?(): Promise<string | undefined>;
+  /** The running game serialized now, for a named snapshot (#2330); rejects when the build cannot answer. */
+  captureSave?(): Promise<SaveData<unknown>>;
   captureReplay?(): Promise<ReplayRecord | undefined>;
   /** Seek a saved replay in this frame. The game keeps rendering through its own assets. */
   seekReplay?(replay: ReplayRecord, tick: number): Promise<void>;
@@ -137,6 +145,10 @@ export type MountGameFrameOptions = {
   liveVersion?: string;
   /** The embedding surface renders and handles the shared Back button. */
   hostBack?: boolean;
+  /** The embedding surface shows `host.runOptions` sheets (`state().runOptions`) and answers `closeRunOptions`. */
+  runOptions?: boolean;
+  /** Back had no handler in the game: reload it at its root screen. */
+  onRootRequest?: () => void;
   draftGrant?: string;
   mode: 'play' | 'edit';
   gateEntryAudio?: boolean;
@@ -325,6 +337,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       capabilities: [
         ...(options.hostBack ? ['host.back'] : []),
         ...(options.onPauseRequest ? ['host.pause', 'host.menuResume'] : []),
+        ...(options.runOptions ? ['host.runOptions'] : []),
       ],
       ...(hostAudio
         ? {
@@ -344,6 +357,12 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       readyTimeoutMs: 30_000,
       onReady: (manifest, marks, startupHold) => {
         if (current.bridgeState === 'error') return;
+        /* A game built on a newer core than this app: it plays with today's controls; the note rides with any crash. */
+        const ignored = unknownControlKeys(manifest.inputs.controls);
+        if (ignored.length > 0) {
+          console.warn(`game manifest: ignored control keys this app does not know: ${ignored.join(', ')}`);
+          breadcrumb(`manifest ignored control keys ${ignored.join(',')}`);
+        }
         // The games host forwards the existing game-ready event for legacy builds; new SDKs also send load.frame.
         expectsFirstFrame = true;
         frame.send('design.apply', { rev: options.design.rev, doc: options.design.doc, patches: [] });
@@ -478,10 +497,18 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   const stopPauseRequest = frame.on('host.pause', () => {
     if (!disposed) options.onPauseRequest?.();
   });
+  const stopRunOptions = frame.on('host.runOptions', (request) => {
+    if (disposed) return;
+    current = { ...current, runOptions: request };
+    publish();
+  });
   const stopBack = frame.on('host.back', (back) => {
     if (disposed) return;
     current = { ...current, back };
     publish();
+  });
+  const stopRootRequest = frame.on('host.root', () => {
+    if (!disposed) options.onRootRequest?.();
   });
   const stopHd2d = frame.on('hd2d.scene', (report) => {
     if (disposed) return;
@@ -548,6 +575,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopEntryVolume = onChange(() => sendEntryLevel('ogm.entry-audio.level.v1'));
     },
     captureReport: () => frame.captureReport?.() ?? Promise.resolve(undefined),
+    captureSave: () => frame.captureSave?.() ?? Promise.reject(new Error('Snapshot capture unavailable')),
     captureReplay: () => frame.captureReplay?.() ?? Promise.resolve(undefined),
     seekReplay: async (replay, targetTick) => {
       if (!frame.request) throw new Error('game frame does not support replay');
@@ -640,6 +668,14 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       }),
     back: () => frame.send('navigation.back', {}),
     menuResume: () => frame.send('navigation.menuResume', {}),
+    closeRunOptions: (play) => {
+      if (disposed || !current.runOptions) return;
+      const next = { ...current };
+      delete next.runOptions;
+      current = next;
+      publish();
+      frame.send('run.options.closed', { play });
+    },
     onPicked: (callback) => frame.on('editor.picked', ({ targets }) => callback(targets)),
     onScreen: (callback) => frame.on('editor.screen', callback),
     pause: () => {
@@ -727,7 +763,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopPlacement();
       stopHostPause();
       stopPauseRequest();
+      stopRunOptions();
       stopBack();
+      stopRootRequest();
       stopHd2d();
       stopEditorPanels();
       for (const stop of stopRoomMessages) stop();

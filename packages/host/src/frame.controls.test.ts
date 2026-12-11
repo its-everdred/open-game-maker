@@ -414,3 +414,49 @@ it('does not treat an inherited object property as a declared control set', () =
   expect(layer.querySelector('[data-action]')).toBeNull();
   frame.dispose();
 });
+
+/* #1590: the floating aim stick's tap action has no on-screen button, but a pad player must still be able to attack. */
+it('binds a floating aim stick and its tap action on a gamepad', () => {
+  const mappings = vi.spyOn(GamepadPoller.prototype, 'setMapping');
+  const { frame, game } = phoneFrame();
+  game('ready', {
+    protocol: 1,
+    manifest: {
+      inputs: {
+        actions: { move: 'stick', aim: 'stick', attack: 'button' },
+        controls: {
+          gameplay: {
+            layout: 'two-stick',
+            stick: 'move',
+            secondStick: 'aim',
+            secondStickMode: 'floating',
+            secondStickTap: 'attack',
+            buttons: [],
+          },
+        },
+      },
+    },
+    marks: [],
+  });
+  expect(mappings).toHaveBeenLastCalledWith({ attack: 'a' }, { move: 'stick', aim: 'stick', attack: 'button' }, false);
+  mappings.mockRestore();
+  frame.dispose();
+});
+
+it('shows the counts the game sends with its controls, greying a button at 0 (#2395)', () => {
+  const { frame, game, layer } = phoneFrame();
+  game('ready', { protocol: 1, manifest, marks: [], firstFrameSignal: true });
+  game('load.frame', {});
+  game('host.controls', { layout: 'gameplay', badges: { use: 2, cast: 0 } });
+  const badge = (action: string) => layer.querySelector(`[data-action="${action}"] [data-badge]`)?.textContent;
+  expect([badge('use'), badge('cast'), badge('attack')]).toEqual(['2', '0', undefined]);
+  expect(layer.querySelector<HTMLElement>('[data-action="cast"]')!.getAttribute('aria-disabled')).toBe('true');
+  game('host.controls', { layout: 'gameplay' });
+  expect(badge('cast')).toBeUndefined();
+  /* A reload starts without the last run's counts. */
+  game('host.controls', { layout: 'gameplay', badges: { cast: 0 } });
+  game('ready', { protocol: 1, manifest, marks: [], firstFrameSignal: true });
+  expect(badge('cast')).toBeUndefined();
+  expect(layer.querySelector<HTMLElement>('[data-action="cast"]')!.style.opacity).toBe('');
+  frame.dispose();
+});

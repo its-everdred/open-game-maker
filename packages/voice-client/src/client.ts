@@ -16,7 +16,13 @@ export interface VoiceClientOptions {
   target: Record<string, unknown>;
   onLevel?: (level: number) => void;
   captureContext?: AudioContext;
+  /** A fresh token for the one reconnect after a dropped call; without it the first token is reused. */
+  reconnectToken?: () => Promise<string>;
 }
+
+/** A dropped call (a voice host restart) gets one reconnect, tried until the host is back or this window ends. */
+const RECONNECT_WINDOW_MS = 20_000;
+const RECONNECT_RETRY_MS = 2_000;
 
 export class VoiceClientError extends Error {
   constructor(
@@ -43,6 +49,7 @@ export class VoiceClient {
   private stoppedAt: number | undefined;
   private ended = false;
   private endRequested = false;
+  private reconnected = false;
   private startFailure: VoiceClientError | undefined;
   private preparedCapture: AudioContext | undefined;
 
@@ -63,6 +70,7 @@ export class VoiceClient {
   private async start(): Promise<void> {
     this.ended = false;
     this.endRequested = false;
+    this.reconnected = false;
     this.startFailure = undefined;
     this.muted = false;
     const playbackReady = this.player.unlock();
@@ -95,7 +103,7 @@ export class VoiceClient {
         if (this.startFailure) throw this.startFailure;
         return;
       }
-      await this.connect();
+      await this.connect(this.options.token);
       if (this.endRequested) {
         if (this.startFailure) throw this.startFailure;
         return;
@@ -159,10 +167,10 @@ export class VoiceClient {
     return ((this.stoppedAt ?? Date.now()) - this.startedAt) / 60_000;
   }
 
-  private connect(): Promise<void> {
+  private connect(token: string): Promise<void> {
     return new Promise((resolve, reject) => {
       const url = new URL(this.options.url);
-      url.searchParams.set('token', this.options.token);
+      url.searchParams.set('token', token);
       const socket = new WebSocket(url);
       this.socket = socket;
       let opened = false;
@@ -240,6 +248,13 @@ export class VoiceClient {
     if (this.socket !== socket) return;
 
     this.socket = undefined;
+    if (code !== 4401 && !this.ended && !this.endRequested && !this.reconnected) {
+      // The microphone keeps running and the caller keeps its transcript: only the socket and the agent are new.
+      this.reconnected = true;
+      this.player.stop();
+      void this.reconnect();
+      return;
+    }
     this.finishSession(false);
 
     if (code === 4401) {
@@ -258,6 +273,33 @@ export class VoiceClient {
         type: 'ended',
         reason: this.endRequested ? 'user_end' : 'transport_lost',
       });
+    }
+  }
+
+  private async reconnect(): Promise<void> {
+    const deadline = Date.now() + RECONNECT_WINDOW_MS;
+    for (;;) {
+      try {
+        const token = this.options.reconnectToken ? await this.options.reconnectToken() : this.options.token;
+        if (this.endRequested) return;
+        await this.connect(token);
+        if (this.endRequested) {
+          this.finishSession(true);
+          return;
+        }
+        this.send({ type: 'start', target: this.options.target });
+        return;
+      } catch {
+        if (this.endRequested) return;
+        if (Date.now() + RECONNECT_RETRY_MS > deadline) break;
+        await new Promise((resolve) => setTimeout(resolve, RECONNECT_RETRY_MS));
+        if (this.endRequested) return;
+      }
+    }
+    this.finishSession(false);
+    if (!this.ended) {
+      this.ended = true;
+      this.emit({ v: 1, type: 'ended', reason: 'transport_lost' });
     }
   }
 

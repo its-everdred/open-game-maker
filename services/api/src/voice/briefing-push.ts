@@ -11,6 +11,7 @@ import { parseCommandOptions } from '../job-commands/options.js';
 import { decisionFocus } from './decision-focus.js';
 import type { QuestionSession } from './question-session.js';
 import { voiceActor } from './access.js';
+import type { TicketVoiceTarget } from './ticket.js';
 
 export type { VoiceTarget } from '@ogm/contracts';
 
@@ -36,6 +37,8 @@ export type BriefingDeps = {
   now?: () => Date;
   questionSession?: (gameId: string) => Promise<QuestionSession>;
   instanceOwnerId?: string;
+  // A ticket's worker state and latest replies (#2275), read from its aiur.
+  ticketSession?: (target: TicketVoiceTarget) => Promise<{ state?: string; replies: string[] }>;
 };
 
 export type PushDeps = BriefingDeps & {
@@ -50,7 +53,9 @@ const SIZES = ['small', 'medium', 'large', 'huge'] as const;
 const PAUSED = 'Build paused at its reservation: ask an admin to raise it, or trim';
 
 export const targetKey = (target: VoiceTarget) =>
-  `${target.kind}:${target.kind === 'scope' ? target.session_id : target.kind === 'build' ? target.job_id : `${target.game_id}:${target.creator_id}${target.kind === 'edit' ? `:${target.session_id}` : ''}`}`;
+  target.kind === 'ticket'
+    ? `ticket:${target.game_id}${target.daemon ? `:${target.daemon}` : ''}:${target.ticket}`
+    : `${target.kind}:${target.kind === 'scope' ? target.session_id : target.kind === 'build' ? target.job_id : `${target.game_id}:${target.creator_id}${target.kind === 'edit' ? `:${target.session_id}` : ''}`}`;
 
 export const editAdmissionKey = (target: Extract<VoiceTarget, { kind: 'edit' }>) =>
   `voice-edit:${target.game_id}:${target.session_id}`;
@@ -78,14 +83,9 @@ function range(lower: number, upper: number): string {
   return lower === upper ? String(lower) : `${lower}–${upper}`;
 }
 
-function budgetText(
-  deps: BriefingDeps,
-  familyId: string,
-  userId: string,
-  now: Date,
-): { remaining: string; sizes: string } {
-  const settings = getBudgetSettings(deps.db, familyId, deps.defaults);
-  const status = budgetStatus(deps, { familyId, userId, now });
+function budgetText(deps: BriefingDeps, userId: string, now: Date): { remaining: string; sizes: string } {
+  const settings = getBudgetSettings(deps.db, deps.defaults);
+  const status = budgetStatus(deps, { userId, now });
   const units = (microUsd: number) => toUnits(microUsd, settings).units;
   const rows = Object.fromEntries(SIZES.map((size) => [size, sizeClassRow(deps.db, 'feature', size)])) as Record<
     (typeof SIZES)[number],
@@ -129,7 +129,7 @@ function budgetText(
 
 export function jobFor(db: Db, target: VoiceTarget) {
   // A question session belongs to the game, not to one build.
-  if (target.kind === 'questions') return undefined;
+  if (target.kind === 'questions' || target.kind === 'ticket') return undefined;
   if (target.kind === 'build') return db.select().from(schema.jobs).where(eq(schema.jobs.id, target.job_id)).get();
   if (target.kind === 'edit')
     return db
@@ -161,16 +161,9 @@ export function jobFor(db: Db, target: VoiceTarget) {
 export async function buildBriefing(deps: BriefingDeps, target: VoiceTarget): Promise<Briefing> {
   const now = (deps.now ?? (() => new Date()))();
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, target.game_id)).get();
-  const familyId =
-    game?.familyId ??
-    (target.kind === 'scope'
-      ? deps.db
-          .select({ familyId: schema.familyMembers.familyId })
-          .from(schema.familyMembers)
-          .where(eq(schema.familyMembers.userId, target.creator_id))
-          .get()?.familyId
-      : undefined);
-  if (!familyId) throw new Error(`unknown game ${target.game_id}`);
+  const coreTicket = target.kind === 'ticket' && target.game_id === 'core';
+  if (!game && target.kind !== 'scope' && !coreTicket) throw new Error(`unknown game ${target.game_id}`);
+  const ticket = target.kind === 'ticket' && deps.ticketSession ? await deps.ticketSession(target) : undefined;
   const job = jobFor(deps.db, target);
   const stage = job
     ? (deps.db.select().from(schema.jobProjections).where(eq(schema.jobProjections.jobId, job.id)).get()?.stageText ??
@@ -214,7 +207,7 @@ export async function buildBriefing(deps: BriefingDeps, target: VoiceTarget): Pr
   const focus = job && focused ? decisionFocus(deps.sqlite, job.id, focused) : undefined;
   let budget: { remaining: string; sizes: string } | undefined;
   try {
-    budget = budgetText(deps, familyId, target.creator_id, now);
+    budget = budgetText(deps, target.creator_id, now);
   } catch {
     // A missing budget source is not permission to guess. Progress still reaches the host, which adds a gap.
   }
@@ -223,7 +216,9 @@ export async function buildBriefing(deps: BriefingDeps, target: VoiceTarget): Pr
   const budgetSummary = budget ? `${paused ? 'Build paused at its reservation. ' : ''}${budget.remaining}` : undefined;
   const progress = session
     ? `${session.commands.length} product questions queued`
-    : (stage ?? (target.kind === 'scope' ? 'Agreeing the scope' : 'No build running.'));
+    : target.kind === 'ticket'
+      ? (ticket?.state ?? 'Ticket state unavailable')
+      : (stage ?? (target.kind === 'scope' ? 'Agreeing the scope' : 'No build running.'));
   const sections: Briefing['sections'] = [{ id: 'progress', text: progress }];
   if (budgetSummary && budget) {
     sections.unshift({ id: 'budget', text: `${budgetSummary}\n${budget.sizes}` });
@@ -234,13 +229,17 @@ export async function buildBriefing(deps: BriefingDeps, target: VoiceTarget): Pr
     summary:
       target.kind === 'build' && job
         ? (JSON.parse(job.plan) as { title: string }).title
-        : (game?.title ?? 'a new game'),
+        : target.kind === 'ticket'
+          ? `${coreTicket ? 'Core' : (game?.title ?? 'Game')} ticket #${target.ticket}`
+          : (game?.title ?? 'a new game'),
     current_task:
       target.kind === 'scope'
         ? 'Agreeing the scope'
         : target.kind === 'questions'
           ? 'Quick questions'
-          : (stage ?? 'No build running'),
+          : target.kind === 'ticket'
+            ? progress
+            : (stage ?? 'No build running'),
     next_steps: target.kind === 'scope' ? ['Confirm the plan', 'Start the build or queue it for the reset'] : [],
     ...(waitingOn ? { waiting_on: waitingOn } : {}),
     questions,
@@ -248,6 +247,7 @@ export async function buildBriefing(deps: BriefingDeps, target: VoiceTarget): Pr
     extra: [
       ...(focus ? [focus] : []),
       ...(session ? [session.focus, session.record] : []),
+      ...(ticket?.replies.length ? [{ title: 'Latest worker replies', text: ticket.replies.join('\n\n') }] : []),
       ...(budgetSummary ? [{ title: 'Budget', text: budgetSummary }] : []),
     ],
     sections,
@@ -261,9 +261,9 @@ const lastFailureLog = new Map<string, number>();
 export async function pushBriefing(deps: PushDeps, target: VoiceTarget): Promise<void> {
   const key = targetKey(target);
   try {
-    if (!voiceActor(deps.db, target)) return;
+    if (!voiceActor(deps.db, target, deps.instanceOwnerId)) return;
     const briefing = await buildBriefing(deps, target);
-    if (!voiceActor(deps.db, target)) return;
+    if (!voiceActor(deps.db, target, deps.instanceOwnerId)) return;
     const response = await (deps.fetch ?? fetch)(`${deps.url.replace(/\/$/, '')}/internal/briefing`, {
       method: 'POST',
       headers: { authorization: `Bearer ${deps.secret}`, 'content-type': 'application/json' },

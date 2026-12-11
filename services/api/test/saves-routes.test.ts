@@ -1,4 +1,3 @@
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { savesPath } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { describe, expect, it } from 'vitest';
@@ -7,7 +6,6 @@ import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helper
 
 const now = '2026-11-01T16:00:00.000Z';
 const ids = {
-  family: 'f_01ARZ3NDEKTSV4RRFFQ69G5FAV',
   game: 'g_01ARZ3NDEKTSV4RRFFQ69G5FAV',
   user: 'u_01ARZ3NDEKTSV4RRFFQ69G5FAV',
   device: 'device_01ARZ3NDEKTSV4RRFFQ69G5FAV',
@@ -21,7 +19,6 @@ const user: TestUser = {
   kind: 'user',
   userId: ids.user,
   email: 'player@example.test',
-  familyId: ids.family,
   platformRole: 'none',
   capability: 'player',
 };
@@ -30,18 +27,9 @@ async function setup() {
   const deps = makeDeps();
   installUsers(deps, [user]);
   deps.db
-    .insert(schema.families)
-    .values({ id: ids.family, name: 'Family', ownerUserId: ids.user, createdAt: now })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({ familyId: ids.family, userId: ids.user, role: 'owner', capability: 'player', joinedAt: now })
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: ids.game,
-      familyId: ids.family,
       ownerId: ids.user,
       title: 'Save routes',
       visibility: 'listed',
@@ -49,7 +37,6 @@ async function setup() {
       createdAt: now,
     })
     .run();
-  setPlayerCatalogue(deps.db, [ids.game]);
   return makeApp(deps);
 }
 

@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 
 import { Icon } from '../../components/Icon';
 import { MenuRing } from '../../components/MenuCircle';
+import { GlassOrb } from '../../components/glass/Glass';
 import { displayEnergyLevel, energyLeftPercent, interimJobLeftPercent, useEnergy } from './api';
 import { EnergyWindows, LEVEL_LABELS } from './EnergyWindows';
 import './energy.css';
@@ -13,8 +14,7 @@ export function EnergyButton({ open, onToggle }: { open: boolean; onToggle(): vo
   const level = displayEnergyLevel(energy.data);
 
   return (
-    <button
-      type="button"
+    <GlassOrb
       className="menu-circle energy-button"
       data-level={level}
       aria-label={`Minerals and Gas: ${LEVEL_LABELS[level]}${interimJobLeftPercent(energy.data) !== null ? `, interim job allowance ${left}% left` : ''}`}
@@ -24,7 +24,7 @@ export function EnergyButton({ open, onToggle }: { open: boolean; onToggle(): vo
     >
       <MenuRing percent={left ?? 0} />
       <Icon name="energy" />
-    </button>
+    </GlassOrb>
   );
 }
 

@@ -13,4 +13,4 @@ Every command takes `--json` for machine output. Exit codes: 0 ok, 1 a check fai
 
 `gm qa play-check <game> --out <dir>` writes the captured session to `<dir>/session.replay.json` and verifies it when the game declares deterministic replay support. Use `--mode <id>` to check a specific declared mode and repeat once per mode. Add `--require-replay` to fail if capture is unavailable, replay support is skipped, or no keyframe matches. Replay a captured file with `gm replay <dir>/session.replay.json --dist <game build directory>`.
 
-`gm qa review-play <url> --storage-state <qa-state> --json` checks the exact review URL in iPhone-size WebKit for 60 seconds and reports crashes and available memory estimates.
+`gm qa review-play <url> --storage-state <qa-state> --json` checks the exact review URL in iPhone-size WebKit for 60 seconds, fails a `scenario=` link that did not start its scenario or a `snapshot=` link that did not land at its moment, and reports crashes and available memory estimates.

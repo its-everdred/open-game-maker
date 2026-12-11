@@ -2,8 +2,9 @@ import { DisplayImage } from './DisplayImage';
 import type { CSSProperties } from 'react';
 import records from './showcase-data.json';
 import { Icon } from '../../components/Icon';
-import { Pill } from '../../components/Pill';
+import { GlassTag } from '../../components/glass';
 import { Cover } from './Cover';
+import { tiltHandlers } from './tilt';
 import { gameGenres, genreIcon, type GameSummary, type JobView } from './types';
 
 const colors = new Map(records.flatMap((record) => record.displayTags.map((tag) => [tag.key, tag.color] as const)));
@@ -49,9 +50,10 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
         tabIndex={tabIndex}
         onClick={onClick}
         onFocus={onFocus}
+        {...tiltHandlers}
       >
         <span className="game-cover">
-          {game.demo && <Pill className="game-demo-pill">Demo</Pill>}
+          {game.demo && <GlassTag className="game-demo-pill">Demo</GlassTag>}
           {sharedCover ? <span data-cover-slot /> : <Cover game={game} eager={eager} />}
           {unavailable && (
             <span className="game-building-chip">
@@ -115,9 +117,10 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
       tabIndex={tabIndex}
       onClick={onClick}
       onFocus={onFocus}
+      {...tiltHandlers}
     >
       <span className="game-cover">
-        {game.demo && <Pill className="game-demo-pill">Demo</Pill>}
+        {game.demo && <GlassTag className="game-demo-pill">Demo</GlassTag>}
         {sharedCover ? <span data-cover-slot /> : <Cover game={game} eager={eager} />}
         {unavailable && (
           <span className="game-building-chip">

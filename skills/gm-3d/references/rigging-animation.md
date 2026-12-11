@@ -14,8 +14,8 @@ This file covers the rig and clips any 3D game ships.
 - **Names:** stable and unique, with no `.001` suffixes. three.js `GLTFLoader` sanitises node names
   (`mixamorig:Hips` loads as `mixamorigHips`), so a bone map must use the loaded names. Print them with
   `skinnedMesh.skeleton.bones.map(b => b.name)`.
-- **Sockets:** gear and props attach to named joints. KayKit's are `handslot.r` and `handslot.l`
-  (gm-asset-variants, gm-set-kaykit). For a new rig, add a socket bone per attach point with +Y along the grip.
+- **Sockets:** gear and props attach to named joints. A kit's socket names are in its pack doc
+  (for example `handslot.r` and `handslot.l`). For a new rig, add a socket bone per attach point with +Y along the grip.
 - **Rig id:** two skeletons share clips only when their rig id matches (`gm assets info` prints it; check it before
   gm-set-kaykit's `clip-retarget` card). A similar joint list is not proof.
 

@@ -28,8 +28,11 @@ export function packCameras(card: ResolvedCard): string[] | undefined {
   return cameras?.length ? cameras : undefined;
 }
 
-/** The settings a pack suits: its pack-card `settings`, else its tagged settings. */
+/**
+ * The settings a pack suits: its pack-card `settings`, else its tagged settings.
+ * Intake writes `settings: []` when no file name matches, so an empty pack-card list falls back too (#1866).
+ */
 export function packSettings(card: ResolvedCard): string[] | undefined {
-  const settings = card.settings ?? card.resolved.settings;
+  const settings = card.settings?.length ? card.settings : card.resolved.settings;
   return settings?.length ? settings : undefined;
 }

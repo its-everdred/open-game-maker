@@ -37,7 +37,7 @@ it('delivers about ten in-engine prototype variations while the recommendation p
   expect(prototype).toContain('beside the approved mock');
   expect(prototype).toContain('web-design skills mapped to the visual lane (Impeccable)');
   expect(read('skills/gm-design-review/SKILL.md')).toContain('build the recommendation, ship it as provisional');
-  const ladder = read('skills/gm-new-game-plan/references/prototype-ladder.md');
+  const ladder = read('skills/gm-new-game/references/prototype-ladder.md');
   expect(ladder).toContain('What each `phase:prototype` round delivers is in `gm-design-prototype`');
 });
 
@@ -47,14 +47,17 @@ it('requires a published build before gameplay decisions reach review', () => {
   );
 });
 
-it('asks for about ten visual and voice samples', () => {
-  /* The mock step owns the option count; voice samples live once, in gm-voiceover (2026-12-02). */
-  expect(read('skills/gm-design-mock/SKILL.md')).toContain('Make about ten options per screen');
+it('caps mockups at three options while voice samples stay at about ten', () => {
+  /* Kevin 2026-12-09 (#2258): ten mockups wasted tokens, "3 max for mockups"; cheap picks such as voices keep about ten
+     (review-option-count). The mock step owns the count; voice samples live once, in gm-voiceover (2026-12-02). */
+  expect(read('skills/gm-design-mock/SKILL.md')).toContain('Make at most three options per screen');
+  expect(read('skills/gm-image-mock/references/art-brief.md')).toContain('At most three options per screen');
   expect(read('skills/gm-voiceover/SKILL.md')).toContain('Offer about ten voices per character choice');
 });
 
 it('includes provenance for every option in both scope-choice commands', () => {
-  const scope = read('skills/gm-scope-options/SKILL.md');
+  /* The bounded choice moved from gm-scope-options to the New Game entry skill (2026-12-08). */
+  const scope = read('skills/gm-new-game/SKILL.md');
   expect(scope).toContain('offer about ten clearly different takes');
   for (const id of 'abcdefgh')
     expect(scope.match(new RegExp(`--provenance ${id}=@provenance/${id}\\.json`, 'g'))).toHaveLength(2);

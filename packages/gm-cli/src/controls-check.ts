@@ -36,11 +36,28 @@ export function checkControls(game: string): string[] {
       errors.push(`inputs.controls.${name}: stick actions must differ`);
     if (set.layout === 'two-stick' && (!set.secondStick || actions[set.secondStick] !== 'stick'))
       errors.push(`inputs.controls.${name}: secondStick must name a stick action`);
+    for (const position of ['bottom-center', 'mid-left', 'mid-right'] as const)
+      if (set.buttons.filter((button) => button.position === position).length > 1)
+        errors.push(`inputs.controls.${name}: only one button can sit at ${position}`);
+    if (set.layout !== 'tap' && set.buttons.some((button) => button.side))
+      errors.push(`inputs.controls.${name}: button sides require tap layout`);
+    if (set.buttons.some((button) => button.side) && set.buttons.some((button) => button.position))
+      errors.push(`inputs.controls.${name}: a set with sided buttons cannot also place buttons by position`);
+    if (set.layout !== 'two-stick' && (set.secondStickMode || set.secondStickZone || set.secondStickTap))
+      errors.push(
+        `inputs.controls.${name}: secondStickMode, secondStickZone and secondStickTap require two-stick layout`,
+      );
+    if (set.secondStickTap && actions[set.secondStickTap] !== 'button')
+      errors.push(`inputs.controls.${name}: secondStickTap must name a button action`);
+    if (set.secondStickTap && set.secondStickMode !== 'floating')
+      errors.push(`inputs.controls.${name}: secondStickTap needs secondStickMode floating`);
     const seen = new Set<string>();
     for (const button of set.buttons) {
       if (actions[button.action] !== 'button')
         errors.push(`inputs.controls.${name}: ${button.action} must name a button action`);
       if (seen.has(button.action)) errors.push(`inputs.controls.${name}: duplicate button ${button.action}`);
+      if (button.dragStick && actions[button.dragStick] !== 'stick')
+        errors.push(`inputs.controls.${name}: ${button.action} dragStick must name a stick action`);
       seen.add(button.action);
     }
   }

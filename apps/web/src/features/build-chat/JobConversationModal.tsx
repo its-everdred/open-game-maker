@@ -1,16 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
-import type { Job } from '@ogm/contracts';
+import type { MemberJob } from '@ogm/contracts';
 import { api } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
 import { useAdminMe } from '../../routes/admin/api';
 import { useAdminReviewGames } from '../worker-builds/useAdminReviewGames';
-import { Dialog } from '../../components/Dialog';
+import { GlassDialog, GlassOrb } from '../../components/glass';
 import { AiurConversation, jobScope, type AiurCommandAnswer } from '../aiur/embed';
 import { Chat } from './Chat';
 import { answerJobCommand } from './commands';
 import { useConversation } from './conversation';
 import { useMyJobs } from './jobs';
 import './conversation-modal.css';
+import { Icon } from '../../components/Icon';
 
 // A job's conversation over the current screen (M2, A2b). When aiur ships the embeddable conversation the element
 // replaces the markup below it; until then the build chat's own stream and composer render inside the same dialog.
@@ -30,7 +31,7 @@ export function JobConversationModal() {
   const other = useQuery({
     queryKey: ['conversation-job', session?.user?.id, session?.session?.id, jobId],
     enabled: Boolean(session?.user?.id && jobId && !own && mayReadOther),
-    queryFn: () => api<Job>(`/jobs/${encodeURIComponent(jobId!)}`),
+    queryFn: () => api<MemberJob>(`/jobs/${encodeURIComponent(jobId!)}`),
     retry: false,
   });
   const job =
@@ -50,15 +51,15 @@ export function JobConversationModal() {
   };
 
   return (
-    <Dialog
-      title={job.plan.title}
-      className="job-conversation-dialog"
+    <GlassDialog
       backdropClassName="job-conversation-backdrop"
+      title={job.plan.title}
+      className="conversation-dialog"
       onClose={close}
     >
-      <button type="button" className="job-conversation-close" aria-label="Close" onClick={close}>
-        <span aria-hidden="true">×</span>
-      </button>
+      <GlassOrb className="conversation-dialog-close" size="sm" aria-label="Close" onClick={close}>
+        <Icon name="close" />
+      </GlassOrb>
       <AiurConversation
         scope={jobScope(job.gameId, job.id, job.aiurIssueNumber === null ? null : String(job.aiurIssueNumber))}
         title={job.plan.title}
@@ -66,6 +67,6 @@ export function JobConversationModal() {
       >
         <Chat key={job.id} jobId={job.id} job={job} onBack={close} heading={false} useAiurComposer />
       </AiurConversation>
-    </Dialog>
+    </GlassDialog>
   );
 }

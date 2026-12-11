@@ -5,7 +5,14 @@ import { GameFault } from './telemetry.js';
 import { REPORT_CAPTURE_MAX_CHARS } from './reports.js';
 export { REPORT_CAPTURE_MAX_CHARS, REPORT_CAPTURE_MAX_DIMENSION } from './reports.js';
 import { gameManifestSchema, poseSchema, targetRefSchema } from './game.js';
-import { actionFrameSchema, controlsLayoutSchema, insetsSchema, MAX_PLAYERS } from './input.js';
+import {
+  actionFrameSchema,
+  controlsLayoutSchema,
+  hostControlSetSchema,
+  hostTouchIconSchema,
+  insetsSchema,
+  MAX_PLAYERS,
+} from './input.js';
 import {
   authorityModeSchema,
   netEventPayloadSchema,
@@ -129,6 +136,8 @@ export const hostToGameSchema = z
       }),
     ),
     envelope('mode.set', z.looseObject({ mode: playMode })),
+    /** The run-start sheet closed: `play` when the player pressed Play, false when they backed out. */
+    envelope('run.options.closed', z.looseObject({ play: z.boolean() })),
     /** Host-validated effective design; the host checks the sender's role before forwarding. */
     envelope(
       'design.apply',
@@ -186,6 +195,8 @@ export const hostToGameSchema = z
       }),
     ),
     envelope('save.restore', save),
+    /** Serialize now for a named snapshot (#2330); the game answers `save.captured`, or an `error` when it cannot. */
+    envelope('save.capture', empty),
     envelope('report.capture', empty),
     envelope(
       'net.players',
@@ -298,7 +309,13 @@ const sharedMedia = (extensions: string) => z.string().regex(new RegExp(`^/a/[0-
 const buildLoading = gameManifestSchema.shape.loading.unwrap().shape;
 const readyManifestSchema = gameManifestSchema.extend({
   // Published builds embed their original manifest and cannot be rewritten. New manifests still reject this field.
-  inputs: gameManifestSchema.shape.inputs.extend({ touch: z.literal('self').optional() }),
+  inputs: gameManifestSchema.shape.inputs.extend({
+    touch: z.literal('self').optional(),
+    // A game built on a newer core may declare control keys this web app predates; it plays without them (#2352).
+    controls: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/u), hostControlSetSchema).optional(),
+    // Likewise an icon this app predates draws the neutral `action` icon (#2395).
+    icons: z.record(z.string().min(1).max(32), hostTouchIconSchema).optional(),
+  }),
   logo: gameManifestSchema.shape.logo.unwrap().or(sharedMedia('png|webp|svg')).optional(),
   loading: z
     .looseObject({
@@ -401,14 +418,38 @@ export const gameToHostSchema = z
     envelope('host.pause.visible', z.looseObject({ visible: z.boolean() })),
     /** Ask the host to open its pause menu. */
     envelope('host.pause', z.looseObject({})),
+    /**
+     * A run is starting: the host shows these `gameOptions` (manifest ids) on a sheet titled `title` and answers with
+     * `run.options.closed`. Hosts that show it advertise the `host.runOptions` capability.
+     */
+    envelope(
+      'host.runOptions',
+      z.looseObject({
+        title: z.string().min(1).max(80),
+        options: z.array(z.string().min(1).max(64)).min(1).max(8),
+      }),
+    ),
     /** Which host touch controls the current screen shows; `gameplay` until the game says otherwise. */
-    envelope('host.controls', z.looseObject({ layout: controlsLayoutSchema })),
+    envelope(
+      'host.controls',
+      z.looseObject({
+        layout: controlsLayoutSchema,
+        /**
+         * A count on each named on-screen button's action (not a stick's tap action); at 0 the button greys and the host
+         * ignores its touch presses (#2395).
+         */
+        badges: z.record(z.string().min(1).max(32), z.number().int().min(0).max(999)).optional(),
+      }),
+    ),
     envelope('host.back', z.looseObject({ enabled: z.boolean(), label: z.string().min(1).max(80).optional() })),
+    /** Back was pressed and nothing in the game handles it: the host reloads the game at its root screen. */
+    envelope('host.root', z.looseObject({})),
     /** Host hotkeys while the iframe has focus. */
     envelope('input.rawKey', z.looseObject({ code: z.string().max(32), down: z.boolean() })),
     /** The host fills identity and slot. */
     envelope('save.write', save),
     envelope('save.restored', z.looseObject({ save: save.optional() })),
+    envelope('save.captured', z.looseObject({ save })),
     envelope('report.captured', z.looseObject({ screenshot: save.shape.thumbnail })),
     envelope(
       'capture.frame',
@@ -466,6 +507,9 @@ export const gameToHostSchema = z
   ])
   .meta({ id: 'GameToHost' });
 export type GameToHost = z.infer<typeof gameToHostSchema>;
+
+/** The game's opening `hello`; the host reads only its protocol before the game is `ready`. */
+export const gameHelloSchema = envelope('hello', z.looseObject({ protocol: z.number().int().min(1) }));
 
 /** Any bridge message, either direction; the JSON Schema keeps each direction under `$defs`. */
 export const bridgeMessageSchema = z.union([hostToGameSchema, gameToHostSchema]);

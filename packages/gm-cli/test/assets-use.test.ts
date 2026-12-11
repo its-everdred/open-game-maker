@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { loadIndex } from '@ogm/asset-cards';
+import { creditForCard, libraryLockEntry } from '@ogm/asset-cards/lock-entry';
 import type { AssetsLock } from '@ogm/contracts';
 
-import { creditForCard } from '../src/license-metadata.js';
 import { MAP, ORC, SHEET, SHEET_META, SYNTY, WALL, preparedLibrary, useOrc } from './assets-fixture.js';
 import { gm, tempDir } from './helpers.js';
 
@@ -60,6 +60,16 @@ describe('gm assets use', () => {
     ]);
     expect(lock.assets[0]).not.toHaveProperty('files');
     expect(readFileSync(join(cwd, 'CREDITS.md'), 'utf8')).toContain('CC0 assets from: kenney-mini-dungeon');
+  });
+
+  // #2341: the API locks a picker swap with the shared builder; it must write what this command writes.
+  it('writes the same library entry the shared lock-entry builder builds', async () => {
+    const cwd = tempDir();
+    const root = preparedLibrary();
+    expect((await useOrc(cwd, root)).code).toBe(0);
+    const lock = JSON.parse(readFileSync(join(cwd, 'assets.lock.json'), 'utf8')) as AssetsLock;
+    const shared = await libraryLockEntry(root, await loadIndex(root), ORC, lock.assets[0]!.added);
+    expect(shared).toEqual({ entry: lock.assets[0] });
   });
 
   it('falls back to explicit card metadata when pack.json is absent', async () => {
@@ -217,7 +227,7 @@ describe('gm assets use', () => {
       env: { OGM_ASSETS_ROOT: preparedLibrary() },
     });
     expect(result.code).toBe(2);
-    expect(result.err.join('\n')).toContain(`${MAP}  no-redistribution`);
+    expect(result.err.join('\n')).toContain(`${MAP}  needs-in-game`);
     expect(result.err.join('\n')).toContain('Try: gm assets why');
     expect(() => readFileSync(join(cwd, 'assets.lock.json'))).toThrow();
   });

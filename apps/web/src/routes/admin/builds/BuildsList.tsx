@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { formatUnits } from '../../../features/build-chat/units';
 import { useAdminBuilds, useAdminSettings } from '../api';
 import { Rollups } from './Rollups';
+import { GlassSelect } from '../../../components/glass/GlassForms';
 
 export function BuildsList() {
   const data = useAdminBuilds();
@@ -23,25 +24,25 @@ export function BuildsList() {
       <div className="admin-filters">
         <label>
           Game
-          <select value={gameId} onChange={(event) => setGameId(event.target.value)}>
+          <GlassSelect value={gameId} onChange={(event) => setGameId(event.target.value)}>
             <option value="">All games</option>
             {data.data.games.map((game) => (
               <option key={game.id} value={game.id}>
                 {game.title}
               </option>
             ))}
-          </select>
+          </GlassSelect>
         </label>
         <label>
-          Member
-          <select value={memberId} onChange={(event) => setMemberId(event.target.value)}>
-            <option value="">All members</option>
-            {data.data.members.map((member) => (
-              <option key={member.userId} value={member.userId}>
-                {member.email}
+          Account
+          <GlassSelect value={memberId} onChange={(event) => setMemberId(event.target.value)}>
+            <option value="">All accounts</option>
+            {data.data.accounts.map((account) => (
+              <option key={account.userId} value={account.userId}>
+                {account.email}
               </option>
             ))}
-          </select>
+          </GlassSelect>
         </label>
       </div>
       <div className="admin-table-wrap">
@@ -76,7 +77,7 @@ export function BuildsList() {
           </tbody>
         </table>
       </div>
-      <Rollups games={data.data.games} members={data.data.members} />
+      <Rollups games={data.data.games} members={data.data.accounts} />
     </section>
   );
 }

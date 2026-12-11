@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { sceneryToDesign } from '../scenery/design.js';
 import { paintedSceneryControls } from '../scenery/painted-controls.js';
@@ -43,10 +44,10 @@ export function sceneryArtifact(gameRoot: string, lockFile: string): string | un
 /**
  * Files a game keeps in `design/` that are not design docs. The creator feedback ledger (#567) and the decision record
  * (#595) are game data — the creator's rejections and the questions already put to them — so the build must not fold
- * them into the published design doc. The visual scope is verification evidence, not a design doc. The build folds
- * every other `*.json` there.
+ * them into the published design doc. The visual scope is verification evidence, not a design doc. The UI library
+ * pointer (core #1476) is read by `gm context`, not by the game. The build folds every other `*.json` there.
  */
-export const DESIGN_DIR_NON_DOCS = ['feedback.json', 'decisions.json', 'look-scope.json'];
+export const DESIGN_DIR_NON_DOCS = ['feedback.json', 'decisions.json', 'look-scope.json', 'ui-library.json'];
 
 export function regenerateCredits(
   lockFile: string,
@@ -125,6 +126,28 @@ export function foldDesignFiles(designDir: string): DesignDoc {
   return folded as DesignDoc;
 }
 
+/**
+ * A packed core release names its core commit in its version: `0.0.0-core.<sha12>`, or `<x>-<pre>.core.<sha12>` when the
+ * package version is already a prerelease (packages/core-release/src/version.ts).
+ */
+export const CORE_VERSION = /[-.]core\.([0-9a-f]{12})$/;
+
+/** This package's own version: the core release a game installed, or the workspace's `0.0.0`. */
+export function ownSdkVersion(): string {
+  const file = fileURLToPath(new URL('../../package.json', import.meta.url));
+  return (JSON.parse(readFileSync(file, 'utf8')) as { version: string }).version;
+}
+
+/**
+ * The `sdk` a build records. A game that declares no SDK (or `*`) gets the core release it was built with, so a live
+ * build names its core; an explicit value is the game's own. A workspace build, which is no core release, keeps `*`.
+ */
+export function resolvedSdk(declared: unknown, installed: string): string {
+  const open = declared === undefined || declared === '*';
+  if (!open) return declared as string;
+  return CORE_VERSION.test(installed) ? installed : '*';
+}
+
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 /** Stable entity IDs keep editor transactions attached to the same scenery after a rebuild. */
@@ -146,6 +169,8 @@ export function gmBuildArtifacts(options: {
   designDir: string;
   assetsLockFile?: string;
   creditsFile?: string;
+  /** The installed `@gm/sdk` version; defaults to this package's own. */
+  sdkVersion?: string;
 }) {
   const gameRoot = dirname(resolve(options.designDir));
   return {
@@ -154,7 +179,10 @@ export function gmBuildArtifacts(options: {
     enforce: 'post' as const,
     generateBundle(this: EmitContext, _output?: unknown, bundle: Record<string, BundleFile> = {}) {
       assertNoGameMenu(options.manifest, bundle);
-      const manifest = gameManifestSchema.parse(options.manifest);
+      const manifest = gameManifestSchema.parse({
+        ...options.manifest,
+        sdk: resolvedSdk(options.manifest.sdk, options.sdkVersion ?? ownSdkVersion()),
+      });
       let design = foldDesignFiles(options.designDir);
       const lockFile = options.assetsLockFile ?? join(gameRoot, 'assets.lock.json');
       const scenery = sceneryArtifact(gameRoot, lockFile);

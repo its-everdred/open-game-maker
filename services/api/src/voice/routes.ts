@@ -15,7 +15,7 @@ import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
@@ -29,6 +29,7 @@ import { answerVoiceCommand } from './command-answer.js';
 import { deliverInstruction } from './instruct.js';
 import { mintVoiceToken, VOICE_DICTATION_TOKEN_SCOPE } from './token.js';
 import { appendVoiceTranscript } from './transcript.js';
+import { ticketChannel } from './ticket.js';
 import { gameDrafts } from '../new-game/drafts.js';
 import { voiceActor } from './access.js';
 import { requireCommandOwner } from '../commands/owner.js';
@@ -72,15 +73,40 @@ function internalSecret(given: string | undefined, expected: string | undefined)
   return timingSafeEqual(actualHash, expectedHash);
 }
 
+/** The New Game talk step's dictation target before a draft exists; the web app sends the same ids. */
+const NEW_GAME_DICTATION_ID = 'new-draft';
+
+function isNewGameDictation(target: VoiceTokenRequest['target']): boolean {
+  return (
+    target.kind === 'scope' && target.game_id === NEW_GAME_DICTATION_ID && target.session_id === NEW_GAME_DICTATION_ID
+  );
+}
+
 async function authorizedTarget(c: Context<ApiBindings>, coreDictation = false) {
   const principal = requirePrincipal(c, ['user']);
   const { target } = await parseBody(c, VoiceTokenRequest);
   if (target.kind === 'questions') requireCommandOwner(c);
   const { db } = c.get('deps');
   if (target.creator_id !== principal.userId) throw new HttpError(403, 'not_target_creator');
+  // A ticket's Conversation (#2275): a core ticket is the instance owner's, a game's needs the right to edit the game;
+  // either way the ticket must be one its Conversation can reach.
+  if (target.kind === 'ticket') {
+    if (target.game_id === 'core') requireCommandOwner(c);
+    else authorizedGameById(c, 'game.edit', target.game_id);
+    await ticketChannel(c.get('deps'), target).catch((error: unknown) => {
+      throw error instanceof HttpError ? error : new HttpError(404, 'ticket_not_found');
+    });
+    return { principal, target };
+  }
   // Core reviews have no game. This reserved edit target is accepted only for dictation and only for the instance owner.
   if (coreDictation && target.kind === 'edit' && target.game_id === 'core' && !target.job_id) {
     requireCommandOwner(c);
+    return { principal, target };
+  }
+  // New Game's talk step dictates before its draft exists (the draft waits on aiur), so the mic works from the first
+  // moment (#2284). This reserved target is dictation-only and needs only the right to start a game.
+  if (coreDictation && isNewGameDictation(target)) {
+    requireAuthorization(authorize(actorFromPrincipal(principal), 'game.create', {}));
     return { principal, target };
   }
   if (target.kind === 'scope') {
@@ -88,7 +114,6 @@ async function authorizedTarget(c: Context<ApiBindings>, coreDictation = false) 
     if (draft && draft.id === target.game_id) {
       requireAuthorization(
         authorize(actorFromPrincipal(principal), 'game.edit', {
-          familyId: draft.familyId,
           ownerId: draft.creatorId,
         }),
       );
@@ -150,7 +175,7 @@ routes.post('/api/v1/voice/dictation-token', async (c) => {
     principal.userId,
     target,
     VOICE_DICTATION_TOKEN_SCOPE,
-    target.game_id !== 'core',
+    target.game_id !== 'core' && !isNewGameDictation(target),
   );
   const url = new URL(body.url);
   url.searchParams.set('mode', 'dictate');
@@ -177,7 +202,8 @@ routes.post('/internal/voice/instruct', async (c) => {
     throw new HttpError(401, 'unauthorized');
   }
   const request = await parseBody(c, InstructRequest);
-  if (!voiceActor(deps.db, request.target)) throw new HttpError(403, 'voice_access_revoked');
+  if (!voiceActor(deps.db, request.target, deps.config.instanceOwnerId))
+    throw new HttpError(403, 'voice_access_revoked');
   const response = await deliverInstruction(deps, request);
   return response.status === 'failed' ? c.json(response, 500) : c.json(response);
 });
@@ -188,7 +214,8 @@ routes.post('/internal/voice/transcript', async (c) => {
     throw new HttpError(401, 'unauthorized');
   }
   const request = await parseBody(c, VoiceTranscriptRequest);
-  if (!voiceActor(deps.db, request.target)) throw new HttpError(403, 'voice_access_revoked');
+  if (!voiceActor(deps.db, request.target, deps.config.instanceOwnerId))
+    throw new HttpError(403, 'voice_access_revoked');
   const response = await appendVoiceTranscript(deps, request);
   if (response === null) throw new HttpError(404, 'voice_target_not_found');
   return c.json(response);
@@ -200,7 +227,8 @@ routes.post('/internal/voice/command-answer', async (c) => {
     throw new HttpError(401, 'unauthorized');
   }
   const request = await parseBody(c, VoiceCommandAnswerRequest);
-  if (!voiceActor(deps.db, request.target)) throw new HttpError(403, 'voice_access_revoked');
+  if (!voiceActor(deps.db, request.target, deps.config.instanceOwnerId))
+    throw new HttpError(403, 'voice_access_revoked');
   const response = await answerVoiceCommand(deps, request);
   if (response.status === 'stale') return c.json(response, 409);
   if (response.status === 'failed') return c.json(response, 500);

@@ -24,7 +24,7 @@ import { createApp } from '../../src/app/app.js';
 import { buildRoutes } from '../../src/builds/routes.js';
 import { mintPreviewToken } from '../../src/builds/preview-token.js';
 import { hookPreviewToken } from '../../src/internal/bundle.js';
-import { asUser } from '../helpers.js';
+import { asUser, seedAccounts } from '../helpers.js';
 import { validPreview } from '../../src/artifacts/grants.js';
 import { builtFiles, ids, REPO, SECRET, SHA, world } from '../builds/fixtures.js';
 
@@ -41,7 +41,6 @@ function setup(authorizedLive = false) {
       return {
         kind: 'user',
         userId: ids.user,
-        familyId: ids.family,
         displayName: 'Owner',
         platformRole: 'none',
         capability: 'creator',
@@ -981,6 +980,10 @@ describe('preview builds', () => {
       execFileSync(process.execPath, [hook, 'create'], hookOptions);
       const token = (JSON.parse(readFileSync(join(workspace, '.gm/context/preview.json'), 'utf8')) as { token: string })
         .token;
+      // The planner's creator is a signed-up maker (core#2272: no family membership to check).
+      seedAccounts(deps, [
+        { kind: 'user', userId: ids.user, platformRole: 'none', capability: 'creator', email: 'owner@example.test' },
+      ]);
       const dir = join(workspace, '.gm/preview');
       mkdirSync(dir);
       deps.db
@@ -989,7 +992,6 @@ describe('preview builds', () => {
           id: 'j_planner',
           gameId: ids.game,
           branchId: 'main',
-          familyId: ids.family,
           creatorId: ids.user,
           kind: 'new_game',
           aiurRepo: REPO,
@@ -1160,7 +1162,6 @@ describe('preview builds', () => {
         .insert(schema.games)
         .values({
           id: 'g_shared_other',
-          familyId: ids.family,
           ownerId: ids.user,
           title: 'Other',
           slug: 'shared-other',
@@ -1283,7 +1284,6 @@ describe('preview builds', () => {
         .insert(schema.games)
         .values({
           id: 'g_other',
-          familyId: ids.family,
           ownerId: ids.user,
           title: 'Other',
           slug: 'other-game',

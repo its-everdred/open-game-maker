@@ -4,7 +4,7 @@ import type { JobPlan, Reservation } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
 
-import { budgetDefaults } from '../admin/family.js';
+import { budgetDefaults } from '../budget/accounts.js';
 import type { AppDeps } from '../app/types.js';
 import { type PublishOutcome, publishStaged, stageArtifact } from '../builds/publish.js';
 import { BadArchive } from '../builds/untar.js';
@@ -26,7 +26,7 @@ export type PublishResult =
 // the build lands in the same release history as a merged agent build.
 //
 // The row is written `filed` with `releasedAt` set: the publisher needs a job that has not finished, while the
-// instance must not count an operator action against a family's job slot or its daemon's concurrency. A publish that
+// instance must not count an operator action against a creator's job slot or its daemon's concurrency. A publish that
 // throws before the publisher settles the row is settled here instead, so a refused archive leaves nothing behind.
 export function createPublishJob(deps: AppDeps, game: GameRow, gitSha: string, jobId?: string): string {
   const at = new Date().toISOString();
@@ -51,7 +51,6 @@ export function createPublishJob(deps: AppDeps, game: GameRow, gitSha: string, j
       id,
       gameId: game.id,
       branchId: 'main',
-      familyId: game.familyId,
       creatorId: PUBLISH_ACTOR,
       kind: 'feature',
       complexity: 1,

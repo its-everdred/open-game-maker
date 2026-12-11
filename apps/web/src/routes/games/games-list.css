@@ -15,7 +15,7 @@
 /* The top controls sit in their own strip, off the game art. */
 .games-screen::before {
   position: fixed;
-  z-index: 3;
+  z-index: 5;
   top: 0;
   right: 0;
   left: 0;
@@ -169,6 +169,13 @@
   display: none;
 }
 
+/* In the list, a game replaced by another collapses to its card: its old panel must not cover the card's art. */
+@media (orientation: portrait) {
+  .games-screen.is-open .game-cell-exiting {
+    display: none;
+  }
+}
+
 .games-screen .games-spotlight-media {
   position: relative;
   flex: none;
@@ -186,23 +193,6 @@
   display: none;
 }
 
-.games-screen .games-close,
-.games-screen .games-settings {
-  display: grid;
-  padding: 0;
-  place-items: center;
-  border: 1px solid var(--orb-edge);
-  border-radius: 50%;
-  background: var(--gloss), var(--orb-fill);
-  color: var(--ink);
-  box-shadow:
-    inset 0 1px 0 var(--orb-highlight),
-    0 8px 22px var(--shadow-color);
-  cursor: pointer;
-  -webkit-backdrop-filter: blur(14px) saturate(1.35);
-  backdrop-filter: blur(14px) saturate(1.35);
-}
-
 .games-screen .games-close {
   position: absolute;
   z-index: 6;
@@ -213,14 +203,8 @@
 }
 
 .games-screen .games-close .icon {
-  display: grid;
   width: 18px;
   height: 18px;
-}
-
-.games-screen .games-close .icon svg {
-  width: 100%;
-  height: 100%;
 }
 
 .games-screen .games-spotlight-copy {
@@ -348,29 +332,9 @@
 
 .games-screen .games-play,
 .games-screen .games-edit {
-  --c: var(--green-b);
   min-width: 0;
   min-height: var(--h);
   padding: 0 10px;
-  border: 1px solid var(--orb-edge-bright);
-  border-radius: 999px;
-  background: var(--gloss), var(--c);
-  color: var(--dark);
-  font: 600 20px/1 var(--display);
-  box-shadow:
-    inset 0 1px 0 var(--games-button-highlight),
-    0 12px 30px -10px var(--c);
-  cursor: pointer;
-}
-
-.games-screen .games-edit {
-  --c: var(--yellow-b);
-}
-
-.games-screen .games-play:disabled {
-  cursor: not-allowed;
-  filter: saturate(0.4);
-  opacity: 0.45;
 }
 
 .games-screen .games-settings {
@@ -449,6 +413,11 @@
     left: calc(max(var(--pad), var(--safe-l)) + var(--rail));
   }
 
+  /* The outgoing panel fades out above the next one. */
+  .games-screen.is-open .game-cell-exiting {
+    z-index: 5;
+  }
+
   .games-screen.is-open .games-spotlight {
     height: 100%;
     overflow: hidden;
@@ -509,11 +478,6 @@
     --h: 56px;
   }
 
-  .games-screen .games-play,
-  .games-screen .games-edit {
-    font-size: 22px;
-  }
-
   .games-screen .games-close {
     top: 14px;
     right: 14px;
@@ -555,12 +519,19 @@
     flex: none;
     justify-content: safe center;
     width: var(--column);
-    padding: var(--bar) 16px calc(14px + var(--safe-b)) calc(16px + var(--safe-l));
+    /* A margin, not padding: scrolled content must stop below the GM logo instead of sliding under it. */
+    margin-top: var(--bar);
+    padding: 0 16px calc(14px + var(--safe-b)) calc(16px + var(--safe-l));
   }
 
   .games-screen.is-open .games-close {
     right: auto;
     left: calc(var(--column) + 10px);
+  }
+
+  /* Two tiles do not fit the thin column. */
+  .games-screen .mf-tiles {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .games-screen .games-spotlight h1 {
@@ -583,10 +554,5 @@
   .games-screen .games-spotlight-actions {
     --h: 46px;
     gap: 8px;
-  }
-
-  .games-screen .games-play,
-  .games-screen .games-edit {
-    font-size: 18px;
   }
 }

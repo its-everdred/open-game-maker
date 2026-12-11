@@ -1,6 +1,7 @@
 import { AiurHttpError, type AiurClient, type TicketUsage } from '@ogm/aiur-client';
 import { schema } from '@ogm/db';
 import { describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
 
 import {
   reconcileJob,
@@ -42,14 +43,9 @@ function usage(total = '0.734512', coverage = 'complete', session = total): Tick
 function setup(input: { usage?: () => Promise<TicketUsage>; applyUsage?: ApplyUsage } = {}) {
   const base = makeDeps();
   base.db
-    .insert(schema.families)
-    .values({ id: 'f_1', name: 'Family', ownerUserId: 'u_1', createdAt: NOW.toISOString() })
-    .run();
-  base.db
     .insert(schema.games)
     .values({
       id: 'g_1',
-      familyId: 'f_1',
       ownerId: 'u_1',
       title: 'Game',
       // The game's slug keys its daemon.
@@ -67,7 +63,6 @@ function setup(input: { usage?: () => Promise<TicketUsage>; applyUsage?: ApplyUs
       id: 'j_1',
       gameId: 'g_1',
       branchId: 'main',
-      familyId: 'f_1',
       creatorId: 'u_1',
       kind: 'feature',
       complexity: 2,
@@ -133,6 +128,22 @@ describe('aiur usage reconciliation', () => {
     });
   });
 
+  it('charges the job creator with usage labelled as an aiur estimate (core#1414)', async () => {
+    const { base, deps } = setup({ usage: async () => usage('0.734512', 'partial') });
+
+    await reconcileJob(deps, 'j_1');
+
+    expect(base.db.select().from(schema.budgetLedger).where(eq(schema.budgetLedger.kind, 'usage')).all()).toEqual([
+      expect.objectContaining({
+        userId: 'u_1',
+        jobId: 'j_1',
+        amountMicroUsd: 734_512,
+        aiurRunId: 'r_8f3c',
+        note: 'estimate: aiur api_equivalent, coverage partial',
+      }),
+    ]);
+  });
+
   it('never lowers the stored job total', async () => {
     let current = usage();
     const { base, deps } = setup({ usage: async () => current });
@@ -193,7 +204,7 @@ describe('aiur usage reconciliation', () => {
     expect(base.db.select().from(schema.jobs).get()).toMatchObject({ usageMicroUsd: 0, releasedAt: null });
 
     usageAvailable = true;
-    base.events.emit('job.changed', { jobId: 'j_1', gameId: 'g_1', familyId: 'f_1', state: 'done' });
+    base.events.emit('job.changed', { jobId: 'j_1', gameId: 'g_1', state: 'done' });
     await reconciler.idle();
     reconciler.stop();
 

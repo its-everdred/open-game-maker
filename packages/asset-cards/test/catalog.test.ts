@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildCatalog, buildIndex, searchCatalog, searchCatalogPage } from '../src/index.js';
+import { CATALOG_KINDS, buildCatalog, buildIndex, searchCatalog, searchCatalogPage } from '../src/index.js';
 import { FIXTURE } from './helpers.js';
 
 describe('asset catalogue projection', () => {
@@ -243,6 +243,37 @@ describe('asset catalogue projection', () => {
     expect(spriteIds).toEqual(expect.arrayContaining([tile.id, sheet.id]));
     expect(searchCatalog(catalogue, { kind: 'tile' }).map((asset) => asset.id)).toContain(tile.id);
     expect(searchCatalog(catalogue, { kind: 'tile' }).map((asset) => asset.id)).not.toContain(sheet.id);
+  });
+
+  it('narrows by several kinds, styles and types at once so a browser can multi-select', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const original = cards.cards.find((card) => card.id.includes('character-orc'))!;
+    const typed = (name: string, subkind: string) => ({
+      ...original,
+      id: `t1:kenney-mini-dungeon/${name}@2.0`,
+      subkind,
+    });
+    const hero = typed('hero', 'character/humanoid');
+    const road = typed('road', 'road');
+    const crate = typed('crate', 'prop');
+    cards.cards.push(hero, road, crate);
+    const catalogue = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+    const ids = (query: Parameters<typeof searchCatalog>[1]) =>
+      searchCatalog(catalogue, query).map((asset) => asset.id);
+    // Characters + Roads shows both and nothing else.
+    expect(ids({ types: ['character', 'road'] })).toEqual(expect.arrayContaining([hero.id, road.id]));
+    expect(ids({ types: ['character', 'road'] })).not.toContain(crate.id);
+    const page = searchCatalogPage(catalogue, { kinds: ['model'] }, 50);
+    expect(page.facets.type).toMatchObject({ character: expect.any(Number), road: 1, prop: expect.any(Number) });
+    // A music filter never offers the model types.
+    expect(Object.keys(searchCatalogPage(catalogue, { kinds: ['music'] }, 50).facets.type ?? {})).not.toContain('road');
+    const models = ids({ kind: 'model' });
+    const other = CATALOG_KINDS.find((kind) => kind !== 'model' && ids({ kind }).length)!;
+    expect(models.length && other).toBeTruthy();
+    expect(new Set(ids({ kinds: ['model', other] }))).toEqual(new Set([...models, ...ids({ kind: other })]));
+    const style = catalogue.assets.find((asset) => asset.id === crate.id)!.style!;
+    expect(ids({ styles: [style, 'no-such-style'] })).toContain(crate.id);
+    expect(ids({ styles: ['no-such-style'] })).toEqual([]);
   });
 });
 

@@ -11,7 +11,6 @@ import { schema } from '@ogm/db';
 import { createChatJobDirectory } from '../src/build-chat/job-directory.js';
 import { completeBuildCache } from '../src/builds/cache-plan.js';
 import { ensureMainBranch } from '../src/design/store.js';
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { createApp as createGamesHost } from '../../games-host/src/server.js';
 
 import { makeApp, makeDeps } from './helpers.js';
@@ -134,15 +133,12 @@ export async function startBrowserSystem(appOrigin: string, editorBuildDirectory
         deps!.config.roomGrantSecret = grantSecret;
         deps!.config.publicOrigin = url;
       },
-      addPeerToFamily() {
-        const peer = deps!.sqlite.prepare('SELECT id FROM user WHERE email = ?').get('peer@example.test') as
-          { id: string } | undefined;
-        if (!peer) throw new Error('sign in the peer first');
+      givePeerPlayAccess(gameId: string) {
         deps!.sqlite
           .prepare(
-            "INSERT INTO family_members (family_id, user_id, role, capability, joined_at) SELECT id, ?, 'member', 'player', created_at FROM families",
+            "INSERT INTO game_access (game_id, email, access, updated_by, updated_at) VALUES (?, 'peer@example.test', 'play', 'system-test', '2026-12-09T00:00:00.000Z')",
           )
-          .run(peer.id);
+          .run(gameId);
       },
       configureVoice(url: string) {
         deps!.config.voiceTokenSecret = 'local-test-voice-secret-0123456789';
@@ -245,7 +241,7 @@ export async function startBrowserSystem(appOrigin: string, editorBuildDirectory
             commands_json: string;
           }[]
         ).map(({ label, commands_json }) => ({ label, commands: JSON.parse(commands_json) as unknown })),
-      publishForFamily() {
+      publishListed() {
         const game = deps!.sqlite.prepare('SELECT owner_id FROM games LIMIT 1').get() as
           { owner_id: string } | undefined;
         if (!game) throw new Error('seed a game before publishing');
@@ -259,13 +255,8 @@ export async function startBrowserSystem(appOrigin: string, editorBuildDirectory
             'INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES (?, ?, ?, 1, 0, 0)',
           )
           .run(owner, 'Game owner', 'owner@example.test');
-        deps!.sqlite.prepare('UPDATE families SET owner_user_id = ?').run(owner);
-        deps!.sqlite.prepare("UPDATE family_members SET role = 'member', capability = 'player'").run();
-        deps!.sqlite
-          .prepare(
-            "INSERT INTO family_members (family_id, user_id, role, capability, joined_at) SELECT id, ?, 'owner', 'creator', created_at FROM families",
-          )
-          .run(owner);
+        // The signed-in account becomes a player on the allow list, the only account type there is (core#2272).
+        deps!.sqlite.prepare("UPDATE allowed_users SET role = 'player' WHERE email = 'player@example.test'").run();
         deps!.sqlite.prepare("UPDATE games SET owner_id = ?, visibility = 'listed'").run(owner);
         publishBuild(owner);
       },
@@ -280,22 +271,12 @@ export async function startBrowserSystem(appOrigin: string, editorBuildDirectory
           { id: string } | undefined;
         if (!user) throw new Error('sign in before seeding chat');
         const at = '2026-11-01T00:00:00.000Z';
-        const familyId = 'f_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e02';
         const gameId = 'g_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e01';
         const jobId = 'j_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f';
-        deps!.db
-          .insert(schema.families)
-          .values({ id: familyId, name: 'Test family', ownerUserId: user.id, createdAt: at })
-          .run();
-        deps!.db
-          .insert(schema.familyMembers)
-          .values({ familyId, userId: user.id, role: 'owner', capability: 'creator', joinedAt: at })
-          .run();
         deps!.db
           .insert(schema.games)
           .values({
             id: gameId,
-            familyId,
             ownerId: user.id,
             title: 'Test game',
             slug: 'test-game',
@@ -304,7 +285,6 @@ export async function startBrowserSystem(appOrigin: string, editorBuildDirectory
             createdAt: at,
           })
           .run();
-        setPlayerCatalogue(deps!.db, [gameId]);
         deps!.db
           .insert(schema.gameDaemons)
           .values({
@@ -324,7 +304,6 @@ export async function startBrowserSystem(appOrigin: string, editorBuildDirectory
           .values({
             id: jobId,
             gameId,
-            familyId,
             creatorId: user.id,
             branchId: 'main',
             kind: 'feature',

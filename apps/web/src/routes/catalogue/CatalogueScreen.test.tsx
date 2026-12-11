@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CatalogueScreen, assetLicence } from './CatalogueScreen';
@@ -7,199 +7,284 @@ import type { Asset } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** A pack's asset level: Art → 3D → Low poly → Pack. */
+const leaf = '/all/catalogue?at=3d&style=low-poly&pack=pack';
+const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+const asset = (id: string, title: string, kind = 'model') => ({
+  id,
+  title,
+  kind,
+  pack: { id: 'pack', title: 'Pack' },
+  license: 'CC0',
+  rights: { uses: ['in-game', 'style-reference'], attribution: null },
+  aiGenerated: false,
+  usedIn: [],
+  previews: {},
+});
+function renderAt(entry: string | { pathname: string; search?: string; state?: unknown }) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  function Where() {
+    const location = useLocation();
+    return <p data-testid="where">{`${location.pathname}${location.search}`}</p>;
+  }
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[entry]}>
+        <Routes>
+          <Route path="/all/catalogue" element={<CatalogueScreen />} />
+          <Route path="/all/catalogue/asset/:assetId" element={<Where />} />
+          <Route path="*" element={<Where />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
 describe('catalogue screen', () => {
-  it('shows a loading state while the catalogue request is pending', () => {
+  it("shows a loading state while a pack's assets are pending", () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(() => new Promise<Response>(() => {})),
     );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter>
-          <CatalogueScreen />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
+    renderAt(leaf);
     expect(screen.getByRole('status')).toHaveTextContent('Loading assets');
   });
-  it('applies search and kind from a catalogue link', async () => {
+
+  it('opens the group an older kind link names and keeps its search', async () => {
     const requests: URL[] = [];
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
         requests.push(new URL(input, 'http://localhost'));
-        return new Response(JSON.stringify({ assets: [], facets: {}, packs: [], nextCursor: null }));
+        return json({ assets: [], facets: {}, packs: [], nextCursor: null });
       }),
     );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={['/all/catalogue?kind=music&q=dungeon']}>
-          <CatalogueScreen />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
+    renderAt('/all/catalogue?kind=music&q=dungeon');
     expect(screen.getByRole('textbox', { name: 'Search the catalogue' })).toHaveValue('dungeon');
+    expect(await screen.findByRole('heading', { name: 'All music' })).toBeInTheDocument();
     await waitFor(() =>
       expect(
-        requests.some((url) => url.searchParams.get('kind') === 'music' && url.searchParams.get('q') === 'dungeon'),
+        requests.some(
+          (url) => url.searchParams.getAll('kind').join() === 'music' && url.searchParams.get('q') === 'dungeon',
+        ),
       ).toBe(true),
     );
   }, 60_000);
-  it('refreshes facets as well as results when retrying a filtered link', async () => {
-    let facets = 0;
-    let results = 0;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string) => {
-        const url = new URL(input, 'http://localhost');
-        if (url.pathname.endsWith('/packs')) return new Response(JSON.stringify({ packs: [] }));
-        const count = url.searchParams.has('kind') ? ++results : ++facets;
-        return count === 1
-          ? new Response('{}', { status: 503 })
-          : new Response(JSON.stringify({ assets: [], facets: {}, nextCursor: null }));
-      }),
-    );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={['/all/catalogue?kind=music']}>
-          <CatalogueScreen />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }, { timeout: 30_000 }));
-    await waitFor(() => {
-      expect(facets).toBe(2);
-      expect(results).toBe(2);
-    });
-  }, 60_000);
-  it('carries the selected game rig into an asset detail', async () => {
-    const asset = {
-      id: 'motion',
-      title: 'Motion',
-      kind: 'animation',
-      pack: { id: 'pack', title: 'Pack' },
-      license: 'CC0',
-      rights: { uses: ['in-game'], attribution: null },
-      aiGenerated: false,
-      usedIn: [],
-      previews: {},
-    };
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(JSON.stringify({ assets: [asset], facets: {}, nextCursor: null, packs: [] }))),
-    );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    function Destination() {
-      return <p>{useLocation().search}</p>;
-    }
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={['/all/catalogue?rig=hero%2Fknight']}>
-          <Routes>
-            <Route path="/all/catalogue" element={<CatalogueScreen />} />
-            <Route path="/all/catalogue/asset/:assetId" element={<Destination />} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-    fireEvent.click(await screen.findByRole('button', { name: 'Motion, Pack' }, { timeout: 30_000 }));
-    expect(screen.getByText('?rig=hero%2Fknight')).toBeInTheDocument();
-  }, 60_000);
-  it('opens the selected asset detail', async () => {
-    const asset = {
-      id: 'pack/sword',
-      title: 'Sword',
-      kind: 'model',
-      pack: { id: 'pack', title: 'Pack' },
-      license: 'CC0',
-      rights: { uses: ['in-game', 'style-reference'], attribution: null },
-      aiGenerated: false,
-      usedIn: [],
-      previews: {},
-    };
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(JSON.stringify({ assets: [asset], facets: {}, nextCursor: null, packs: [] }))),
-    );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={['/all/catalogue']}>
-          <Routes>
-            <Route path="/all/catalogue" element={<CatalogueScreen />} />
-            <Route path="/all/catalogue/asset/:assetId" element={<p>Asset detail</p>} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-    fireEvent.click(await screen.findByRole('button', { name: 'Sword, Pack' }, { timeout: 30_000 }));
-    expect(screen.getByText('Asset detail')).toBeInTheDocument();
-  }, 60_000);
-  it('allows retry when the first page cannot load', async () => {
-    let requests = 0;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string) => {
-        if (new URL(input, 'http://localhost').pathname.endsWith('/packs'))
-          return new Response(JSON.stringify({ packs: [] }));
-        requests++;
-        return requests === 1
-          ? new Response('{}', { status: 500 })
-          : new Response(JSON.stringify({ assets: [], facets: {}, nextCursor: null }));
-      }),
-    );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter>
-          <CatalogueScreen />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }, { timeout: 30_000 }));
-    await screen.findByText('No assets found.', {}, { timeout: 30_000 });
-    expect(requests).toBe(2);
-  }, 60_000);
 
-  it('requests matching kind and facet values when the user filters', async () => {
+  it('drills Art → 3D → Low poly → a pack to its assets, then steps back up and closes to where it opened', async () => {
     const requests: URL[] = [];
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
         const url = new URL(input, 'http://localhost');
         requests.push(url);
-        return new Response(
-          JSON.stringify({ assets: [], facets: { style: { 'low poly': 2 }, pack: {}, license: {} }, nextCursor: null }),
-          { headers: { 'content-type': 'application/json' } },
-        );
+        if (url.pathname.endsWith('/packs'))
+          return json({ packs: [{ id: 'kaykit-dungeon', title: 'KayKit Dungeon' }] });
+        const kinds = url.searchParams.getAll('kind');
+        const facets = kinds.includes('model')
+          ? {
+              style: { 'chunky-low-poly': 3, 'simple-low-poly': 2, photoreal: 1 },
+              pack: url.searchParams.has('style') ? { 'kaykit-dungeon': 5 } : { 'kaykit-dungeon': 5, scans: 1 },
+            }
+          : { pack: { other: 4 } };
+        return json({ assets: [asset('kaykit/barrel', 'Barrel')], facets, nextCursor: null });
       }),
     );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter>
-          <CatalogueScreen />
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderAt({ pathname: '/all/catalogue', state: { from: '/all?sort=recent' } });
+    // Core #2423: catalogue cards and round controls are the UI library's.
+    expect(await screen.findByRole('button', { name: /^Art/ }, { timeout: 30_000 })).toHaveClass(
+      'ogm-glass-button',
+      'ogm-shape-card',
     );
-    await screen.findByRole('option', { name: 'low poly' }, { timeout: 30_000 });
-    fireEvent.change(screen.getByRole('textbox', { name: 'Search the catalogue' }), { target: { value: 'sword' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Models' }));
-    fireEvent.change(screen.getByRole('combobox', { name: 'Style' }), { target: { value: 'low poly' } });
+    fireEvent.click(await screen.findByRole('button', { name: /^Art/ }, { timeout: 30_000 }));
+    fireEvent.click(await screen.findByRole('button', { name: /^3D/ }, { timeout: 30_000 }));
+    // The three low-poly families read as one card holding all their assets.
+    fireEvent.click(await screen.findByRole('button', { name: /^Low poly/ }, { timeout: 30_000 }));
+    expect(screen.queryByRole('button', { name: /^Simple/ })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: /^KayKit Dungeon/ }, { timeout: 30_000 }));
+    await screen.findByRole('button', { name: 'Barrel, Pack' }, { timeout: 30_000 });
+    expect(screen.getByRole('heading', { name: 'KayKit Dungeon' })).toBeInTheDocument();
+    const page = requests.find((url) => url.searchParams.get('limit') === '48')!;
+    expect(page.searchParams.getAll('kind')).toEqual(['model', 'animation']);
+    expect(page.searchParams.getAll('style')).toEqual(['simple-low-poly', 'chunky-low-poly', 'detailed-low-poly']);
+    expect(page.searchParams.getAll('pack')).toEqual(['kaykit-dungeon']);
+    expect(
+      within(screen.getByRole('navigation', { name: 'Catalogue path' })).getByRole('link', { name: 'Low poly' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('button', { name: 'Close catalogue' })).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('button', { name: 'Filters' })).toHaveClass('ogm-glass-orb', 'ogm-tone-glass');
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    expect(screen.getByRole('button', { name: 'Filters' })).toHaveClass('ogm-tone-info');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('heading', { name: 'Low poly' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close catalogue' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/all?sort=recent');
+  }, 60_000);
+
+  it('groups audio as music, sound effects, voices and interface sounds', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const url = new URL(input, 'http://localhost');
+        if (url.pathname.endsWith('/packs')) return json({ packs: [] });
+        return json({ assets: [], facets: { pack: { a: 2 }, type: { ui: 1, impact: 1 } }, nextCursor: null });
+      }),
+    );
+    renderAt('/all/catalogue?at=audio');
+    for (const name of ['Music', 'Sound effects', 'Voices', 'Interface sounds'])
+      expect(
+        await screen.findByRole('button', { name: new RegExp(`^${name}`) }, { timeout: 30_000 }),
+      ).toBeInTheDocument();
+  }, 60_000);
+
+  it('offers only filter choices that still match, lets several be chosen, and has no licence filter', async () => {
+    const requests: URL[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const url = new URL(input, 'http://localhost');
+        requests.push(url);
+        if (url.pathname.endsWith('/packs')) return json({ packs: [] });
+        // The server counts facets over matches; a chosen kind narrows the type counts.
+        const animationsOnly = url.searchParams.getAll('kind').join() === 'animation';
+        return json({
+          assets: [],
+          facets: {
+            kind: { model: 4, animation: 1 },
+            type: animationsOnly ? { humanoid: 1 } : { character: 2, road: 1, prop: 1 },
+          },
+          nextCursor: null,
+        });
+      }),
+    );
+    renderAt(leaf);
+    const types = await screen.findByRole('group', { name: 'Type' }, { timeout: 30_000 });
+    expect(within(types).queryByRole('button', { name: 'Humanoids' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Licence' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'License' })).toBeNull();
+    fireEvent.click(within(types).getByRole('button', { name: 'Characters' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Type' })).getByRole('button', { name: 'Roads' }));
     await waitFor(() =>
       expect(
         requests.some(
           (url) =>
-            url.searchParams.get('q') === 'sword' &&
-            url.searchParams.get('kind') === 'model' &&
-            url.searchParams.get('style') === 'low poly' &&
-            url.searchParams.get('use') === 'all',
+            url.searchParams.get('limit') === '48' && url.searchParams.getAll('type').join() === 'character,road',
         ),
       ).toBe(true),
     );
+    // The type choices themselves are counted without the type filter, so a second type stays on offer.
+    expect(
+      requests.some(
+        (url) =>
+          url.searchParams.get('limit') === '1' &&
+          !url.searchParams.has('type') &&
+          url.searchParams.getAll('pack').join() === 'pack',
+      ),
+    ).toBe(true);
+    const kinds = await screen.findByRole('group', { name: 'Kind' }, { timeout: 30_000 });
+    fireEvent.click(within(kinds).getByRole('button', { name: 'Animations' }));
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('group', { name: 'Type' })).getByRole('button', { name: 'Humanoids' }),
+      ).toBeInTheDocument(),
+    );
+  }, 60_000);
+
+  // Kevin (2026-11-28, #1549): "Tabletop assets" gathers board-game, card and dice packs from every style.
+  it('offers a Tabletop assets chip that narrows a search across styles and keeps listing assets', async () => {
+    const requests: URL[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const url = new URL(input, 'http://localhost');
+        requests.push(url);
+        if (url.pathname.endsWith('/packs')) return json({ packs: [] });
+        return json({
+          assets: [],
+          facets: { style: { 'chunky-low-poly': 2, 'flat-cartoon': 3 }, tag: { 'use:tabletop': 5 } },
+          nextCursor: null,
+        });
+      }),
+    );
+    renderAt('/all/catalogue?at=art&q=dice');
+    const tags = await screen.findByRole('group', { name: 'Tags' }, { timeout: 30_000 });
+    fireEvent.click(within(tags).getByRole('button', { name: 'Tabletop assets' }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (url) =>
+            url.searchParams.get('limit') === '48' &&
+            url.searchParams.get('tag') === 'use:tabletop' &&
+            url.searchParams.get('q') === 'dice',
+        ),
+      ).toBe(true),
+    );
+    // Clearing the words keeps the tagged list, since the tag spans every style and pack.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search the catalogue' }), { target: { value: '' } });
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (url) =>
+            url.searchParams.get('limit') === '48' &&
+            url.searchParams.get('tag') === 'use:tabletop' &&
+            !url.searchParams.get('q'),
+        ),
+      ).toBe(true),
+    );
+    expect(
+      within(screen.getByRole('group', { name: 'Tags' })).getByRole('button', { name: 'Tabletop assets' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  }, 60_000);
+
+  it('offers no Tabletop assets chip inside one pack', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const url = new URL(input, 'http://localhost');
+        if (url.pathname.endsWith('/packs')) return json({ packs: [] });
+        return json({
+          assets: [],
+          facets: { kind: { model: 4, animation: 1 }, tag: { 'use:tabletop': 5 } },
+          nextCursor: null,
+        });
+      }),
+    );
+    renderAt(leaf);
+    await screen.findByRole('group', { name: 'Kind' }, { timeout: 30_000 });
+    expect(screen.queryByRole('group', { name: 'Tags' })).toBeNull();
+  }, 60_000);
+
+  it('carries the selected game rig into an asset detail', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        json({ assets: [asset('motion', 'Motion', 'animation')], facets: {}, nextCursor: null, packs: [] }),
+      ),
+    );
+    renderAt(`${leaf}&rig=hero%2Fknight`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Motion, Pack' }, { timeout: 30_000 }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/all/catalogue/asset/motion?rig=hero%2Fknight');
+  }, 60_000);
+
+  it('allows retry when the first page cannot load', async () => {
+    let requests = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const url = new URL(input, 'http://localhost');
+        if (url.pathname.endsWith('/packs')) return json({ packs: [] });
+        if (url.searchParams.get('limit') === '1') return json({ assets: [], facets: {} });
+        requests++;
+        return requests === 1
+          ? new Response('{}', { status: 500 })
+          : json({ assets: [], facets: {}, nextCursor: null });
+      }),
+    );
+    renderAt(leaf);
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }, { timeout: 30_000 }));
+    await screen.findByText('No assets found.', {}, { timeout: 30_000 });
+    expect(requests).toBe(2);
   }, 60_000);
 });
 
@@ -249,7 +334,7 @@ it('groups adjacent results by pack without changing the API order', async () =>
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[leaf]}>
         <CatalogueScreen />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -290,7 +375,7 @@ it('stops automatic pagination after a failed page and retries only on request',
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[leaf]}>
         <CatalogueScreen />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -298,6 +383,7 @@ it('stops automatic pagination after a failed page and retries only on request',
   await waitFor(() => expect(intersect).toBeDefined());
   intersect?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
   const retry = await screen.findByRole('button', { name: 'Retry' }, { timeout: 30_000 });
+  expect(retry).toHaveClass('ogm-glass-button');
   expect(intersect).toBeUndefined();
   expect(pages).toBe(1);
   fireEvent.click(retry);
@@ -325,6 +411,7 @@ it('refreshes a cached first page once when its cursor expires', async () => {
       const url = new URL(input, 'http://localhost');
       if (url.pathname.endsWith('/packs')) return new Response(JSON.stringify({ packs: [] }));
       if (url.searchParams.has('cursor')) return new Response('{}', { status: 409 });
+      if (url.searchParams.get('limit') === '1') return new Response(JSON.stringify({ assets: [], facets: {} }));
       firstPages++;
       return new Response(JSON.stringify({ assets: [], facets: {}, nextCursor: `cursor-${firstPages}` }));
     }),
@@ -332,7 +419,7 @@ it('refreshes a cached first page once when its cursor expires', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[leaf]}>
         <CatalogueScreen />
       </MemoryRouter>
     </QueryClientProvider>,

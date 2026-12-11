@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { PACK_USE_TAGS } from '@ogm/contracts/browser';
 import {
   CatalogueChip,
   CatalogueIcon,
@@ -36,7 +37,14 @@ const kinds = [
   ['ui-kit', 'UI'],
 ] as const;
 
-export type AdjustView = { kind: string; styleOnly: boolean; worldOnly: boolean; vibeOnly: boolean };
+export type AdjustView = {
+  kind: string;
+  styleOnly: boolean;
+  worldOnly: boolean;
+  vibeOnly: boolean;
+  /** Use tags the creator turned on; unset follows the genre's suggested tags. */
+  tags?: string[];
+};
 export const initialAdjustView = (): AdjustView => ({
   kind: 'sprite',
   styleOnly: true,
@@ -58,6 +66,7 @@ export function AdjustStep({
   vibes = [],
   view: controlledView,
   onViewChange,
+  suggestedTags = [],
 }: {
   styles: StyleChoice[];
   selectedStyleId?: string;
@@ -72,11 +81,18 @@ export function AdjustStep({
   vibes?: string[];
   view?: AdjustView;
   onViewChange?(view: AdjustView): void;
+  /** Use tags the picked genres suggest (`suggestedTagsFor`): their filter starts on. */
+  suggestedTags?: readonly string[];
 }) {
   const [localView, setLocalView] = useState(initialAdjustView);
   const view = controlledView ?? localView;
   const updateView = (patch: Partial<AdjustView>) => (onViewChange ?? setLocalView)({ ...view, ...patch });
   const { kind, styleOnly, worldOnly, vibeOnly } = view;
+  // Only tags some offered pack carries get a chip; a tag filter keeps packs that carry it, in any style.
+  const offeredTags = PACK_USE_TAGS.filter(({ id }) =>
+    styles.some((style) => style.packs.some((pack) => pack.tags?.includes(id))),
+  );
+  const activeTags = (view.tags ?? [...suggestedTags]).filter((tag) => offeredTags.some(({ id }) => id === tag));
   const activeWorlds = worldOnly ? worlds : [];
   const activeVibes = vibeOnly ? vibes : [];
   const matches = useQuery({
@@ -107,7 +123,12 @@ export function AdjustStep({
     selectedStyle && styleOnly ? styles.filter((style) => style.familyId === selectedStyle.familyId) : styles;
   const matchedPacks = new Set(matches.data ?? []);
   const visibleStyles = baseStyles
-    .map((style) => ({ ...style, packs: style.packs.filter((pack) => matchedPacks.has(pack.id)) }))
+    .map((style) => ({
+      ...style,
+      packs: style.packs.filter(
+        (pack) => matchedPacks.has(pack.id) && activeTags.every((tag) => pack.tags?.includes(tag)),
+      ),
+    }))
     .filter((style) => style.packs.length > 0);
   const currentSet = visibleStyles.find((style) => style.id === setId);
   const count = countAdjustChoices(selection);
@@ -115,7 +136,7 @@ export function AdjustStep({
     onChange(toggleAdjustChoice(selection, level, id, choice));
   return (
     <section className="adjust-step" aria-label="Adjust assets">
-      {(selectedStyle || worlds.length > 0 || vibes.length > 0) && (
+      {(selectedStyle || worlds.length > 0 || vibes.length > 0 || offeredTags.length > 0) && (
         <div className="adjust-filters">
           {selectedStyle && (
             <CatalogueChip
@@ -153,6 +174,20 @@ export function AdjustStep({
               {vibes.join(', ')}
             </CatalogueChip>
           )}
+          {offeredTags.map(({ id, label }) => (
+            <CatalogueChip
+              key={id}
+              selected={activeTags.includes(id)}
+              onClick={() => {
+                updateView({
+                  tags: activeTags.includes(id) ? activeTags.filter((tag) => tag !== id) : [...activeTags, id],
+                });
+                onLocationChange({});
+              }}
+            >
+              {label}
+            </CatalogueChip>
+          ))}
         </div>
       )}
       <div className="adjust-kinds" role="group" aria-label="Asset type">

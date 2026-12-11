@@ -31,13 +31,9 @@ const PLAN = {
 };
 
 function seed(db: Db, kind: 'new_game' | 'feature' = 'new_game') {
-  db.insert(schema.families)
-    .values({ id: 'f_1', name: 'Family', ownerUserId: 'u_1', createdAt: NOW.toISOString() })
-    .run();
   db.insert(schema.games)
     .values({
       id: 'g_1',
-      familyId: 'f_1',
       ownerId: 'u_1',
       title: 'Lantern Bay',
       slug: 'lantern-bay',
@@ -54,7 +50,6 @@ function seed(db: Db, kind: 'new_game' | 'feature' = 'new_game') {
       id: 'j_1',
       gameId: 'g_1',
       branchId: 'main',
-      familyId: 'f_1',
       creatorId: 'u_1',
       kind,
       complexity: kind === 'new_game' ? 3 : 2,
@@ -74,7 +69,6 @@ function seed(db: Db, kind: 'new_game' | 'feature' = 'new_game') {
       id: 'j_scope',
       gameId: 'g_1',
       branchId: 'main',
-      familyId: 'f_1',
       creatorId: 'u_1',
       kind: 'scope',
       complexity: 1,
@@ -184,7 +178,7 @@ function harness(kind: 'new_game' | 'feature' = 'new_game', plannerShipped = tru
     fleet,
     issues,
     aiurForGame: async () => aiur,
-    shippedSkills: ['gm-core', 'gm-verify', 'gm-design-loop', ...(plannerShipped ? ['gm-new-game-plan'] : [])],
+    shippedSkills: ['gm-core', 'gm-verify', 'gm-design-loop', ...(plannerShipped ? ['gm-new-game'] : [])],
     coreRepo: 'example/core',
     failJob,
     now: () => NOW,
@@ -271,7 +265,6 @@ describe('New Game parent issue', () => {
       .insert(schema.gameDrafts)
       .values({
         id: 'd_88000000-0000-4000-8000-000000000042',
-        familyId: 'f_1',
         creatorId: 'u_1',
         choices: JSON.stringify(CHOICES),
 

@@ -67,7 +67,7 @@ stinger's length (mix-levels.md).
 
 ## Offering music to the creator
 
-At planning stage 1 the game gets music style options (`gm-new-game-plan`). Each option is a 20–30 s excerpt cut
+At planning stage 1 the game gets music style options (`gm-new-game` planning). Each option is a 20–30 s excerpt cut
 from the track's strongest section (use a card `cut-30` when present, else ffmpeg `-ss <s> -t 25` with 0.5 s fades),
 sent with `gm decide --audio <id>=<file>`, about ten options per pick (preference `review-option-count`, which
 supersedes older 3–4 counts). Ship your recommendation while the pick is open.

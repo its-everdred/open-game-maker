@@ -17,6 +17,10 @@ type CreateRelayRoom = {
 
 type RevokeRelayRoom = { jti?: string; userId?: string };
 
+/* The relay answers a lookup of a room it no longer has only after about 2 s (its remote room call timeout), so a
+   2 s budget turned that 404 into an abort (core #2370). The app's proxy allows 26 s. */
+export const ROOMS_REQUEST_TIMEOUT_MS = 10_000;
+
 async function request(
   deps: AppDeps,
   path: string,
@@ -31,7 +35,7 @@ async function request(
         'content-type': 'application/json',
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(2_000),
+      signal: AbortSignal.timeout(ROOMS_REQUEST_TIMEOUT_MS),
     });
   } catch {
     throw new HttpError(503, 'rooms_unavailable');
@@ -52,6 +56,7 @@ export async function createRelayRoom(
   return { roomId: result.roomId };
 }
 
+/** The relay's options for a live room, or null when the relay no longer has it (disposed, or lost in a restart). */
 export async function relayRoomOptions(
   deps: AppDeps,
   roomId: string,
@@ -63,19 +68,20 @@ export async function relayRoomOptions(
   spectators: string;
   pauseOnDisconnect: boolean;
   rulesetHash: string;
-}> {
+} | null> {
   let response: Response;
   try {
     response = await fetchImpl(
       `${deps.config.roomsInternalUrl.replace(/\/$/, '')}/internal/rooms/${encodeURIComponent(roomId)}/options`,
       {
         headers: { authorization: `Bearer ${deps.config.roomsInternalSecret}` },
-        signal: AbortSignal.timeout(2_000),
+        signal: AbortSignal.timeout(ROOMS_REQUEST_TIMEOUT_MS),
       },
     );
   } catch {
     throw new HttpError(503, 'rooms_unavailable');
   }
+  if (response.status === 404) return null;
   if (!response.ok) throw new HttpError(503, 'rooms_unavailable');
   const value = (await response.json().catch(() => null)) as {
     protocol?: unknown;

@@ -5,15 +5,15 @@ description: Load for any game HUD, menu, title/won/lost screen, prompt, toast o
 
 # Game Maker UI and HUD
 
-For design and implementation of screens or reusable UI, follow `gm-design-prototype` (Claude Design, exported source)
-and `gm-design-implement` (building from that source). OGM's own app chrome is `gm-glass`, not this skill.
+Design and build screens or reusable UI through `gm-design-loop` (mock → prototype → implement). OGM's own app chrome
+is `gm-glass`, not this skill.
 
 ## Two HUDs
 
-The host owns the platform HUD: pause, saves, settings (sound and music volume, controls, text size, reduced motion), achievement toasts, and leaving the game. Never draw, restyle, cover, or duplicate it. The game owns only what the game knows:
+The host owns the platform HUD: pause, saves, settings (sound and music volume, controls, text size, reduced motion), achievement toasts, bug report, and leaving the game; a game can never remove any of them (spec v0.4). Never draw, restyle, cover, or duplicate it. The game owns only what the game knows:
 score, health, timer, objective, inventory, prompts, and its title, won, and lost screens. Pause is the host's: the SDK
-stops the clock and calls `GameInstance.pause`, then `GameInstance.resume`; the game draws no pause menu of its own. Never hide, remove, or move functional menu, pause, or back controls as a visual fix without the creator's explicit request or a decision card (preference `preserve-functional-controls`).
-On-screen controller buttons are the host's too (preference `controller-layer`): declare them through gm-input, never draw them.
+stops the clock and calls `GameInstance.pause`, then `GameInstance.resume`; the game draws no pause menu of its own. Functional controls stay put (preference `preserve-functional-controls`).
+On-screen controller buttons are the host's too (preference `controller-layer`): declare them through gm-input, never draw them. A game's own UI uses its game UI kit; the host layer drawn over games (`packages/host`: menu orb, pause, controls) uses the OGM UI library (`docs/design/ui-library.md`), and CI's UI library gate covers it.
 
 ## One model per player
 
@@ -33,8 +33,8 @@ anchor elements to corners and edges, never to absolute pixels of one device; se
 so a longer string or a bigger `textScale` grows inward. Re-layout on every viewport change, including rotation.
 
 Budget the HUD to at most 25% of the screen and keep the centre clear for play. Play view has no host bar (core #688):
-the host draws a glass Menu orb (50 px, 12 px inside the top safe inset) that opens pause, and a Back arrow only while
-the game enables `HostApi.back`. The host's Back and Menu occupy the top-left and top-right; leave those corners clear:
+the host draws a glass Menu orb (50 px, 12 px inside the top safe inset) that opens pause, and Back top left on every
+screen but the title and live play (preference `back-on-every-screen`; wiring in [menus](references/menus-and-motion.md#host-back)). The host's Back and Menu occupy the top-left and top-right; leave those corners clear:
 a 140 × 80 CSS px zone top-right always (the review tracker can push the orb 60 px left), and 80 × 80 top-left. On touch screens the host's overlay
 fills the lower-left and lower-right corners. Put score top-centre and prompts bottom-centre. Hide what does not matter
 in the current state.
@@ -55,8 +55,8 @@ while aiming) or transient (fades on its own: damage, pickups, banners). Default
 persistent element needs a reason in the ticket. Never freeze input or cut to a close-up for a pickup or upgrade: show it
 at the spot and in a small corner banner. Directional damage arcs at the screen edge instead of a full-screen flash,
 low-health treatment, banner timing and queueing, damage numbers and their caps are in
-[feedback HUD](references/feedback-hud.md). Menus, screen flow and UI motion timings are in
-[menus and motion](references/menus-and-motion.md).
+[feedback HUD](references/feedback-hud.md), with in-game hints. Menus, screen flow, UI motion and placeholder-to-live
+transitions are in [menus and motion](references/menus-and-motion.md).
 
 ## Readable by default
 
@@ -78,12 +78,11 @@ The numeric floors (text, targets, contrast, captions, flashing, colour) are in 
 ## State inventory
 
 List the game's screens before building them: title, play, paused, won, and lost. Paused is the host's dialog over a
-frozen game; the others are the game's, and each needs a clear way forward (start, retry, next) reachable by every
-declared input. Build menus with `createMenu` (gm-input's Menus).
+frozen game; the others are the game's, and each needs a clear way forward (start, retry, next) reachable by every declared input. Build menus with `createMenu` (gm-input's Menus).
 
 ## Verify
 
-- For a screen with an approved design source, mark its artboard elements with unique `data-part` names. Register `reportParts` from `@gm/sdk` while the screen is mounted; return each matching part's current `{x, y, w, h}` in game-frame CSS pixels, projecting Three.js objects into that frame. Dispose the registration on unmount. A pause menu the game opens with `host.pause` is the host's, not the game's: record `"host": "pause"` on that screen in `review/decisions.json` instead of reporting parts. The artboard must mark its copy of the host layer (menu button, back button, touch pads) with `data-host`, on each element or a wrapper, and name its fixed width in its viewport meta (`width=390`) so other sizes report as not-designed; record `settleMs` on a screen designed after a countdown or deal. Run `gm design parity` for the screen and fix every failing part and image score before review.
+- For a screen with an approved design source, mark its artboard elements with unique `data-part` names. Register `reportParts` from `@gm/sdk` while the screen is mounted; return each matching part's current `{x, y, w, h}` in game-frame CSS pixels, projecting Three.js objects into that frame. Dispose the registration on unmount. Never list a host-owned screen (pause, settings, save, bug report, leave) in `review/decisions.json`: the look commands refuse it. The artboard must mark its copy of the host layer (menu button, back button, touch pads) with `data-host`, on each element or a wrapper, and name its fixed width in its viewport meta (`width=390`) so other sizes report as not-designed; record `settleMs` on a screen designed after a countdown or deal. Run `gm design parity` for the screen and fix every failing part and image score before review.
 - Title: `gm run --viewport both --frames 0,2,5`. Its stills come from a fresh run; inputs do not reach them.
 - Play, won, and lost: write one input script that reaches each, then `gm test --inputs won.json --ticks 900`
   replays it and saves `hud.png` on the phone viewport at that tick. Choose ticks past the script's last step.

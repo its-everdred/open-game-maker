@@ -47,7 +47,7 @@ with no readable shape (the first camp, 2026-11-24); every setting ticket starts
 Inspiration supplies topology, not content or art. Resize, mirror, reorder, combine, or omit rooms and routes as the
 game needs, and add what the source lacks (a loop, a shortcut, a landmark, a rest space). Write the result as
 `design/layouts/<scene>.layout.json` with every transformation listed, then follow `gm-level-design` to check it with
-`check_layout.py`, block it out, dress it and verify it. If the derived graph still matches the source room for room,
+`gm maps check`, block it out, dress it and verify it. If the derived graph still matches the source room for room,
 it is traced, not adapted: change it until the game's own needs show.
 
 ## Render with the chosen visual set
@@ -57,8 +57,7 @@ features, and grid. If the exact set has no row, use the selected style family's
 the inspiration source's art and do not ask the creator to pick a different tileset. Escalate an unreachable required
 set to the Executor as an asset blocker.
 
-Use the set adapter for tiles, props, collision, terrain, and dimensions (for SmallScaleInt, `TerrainMap` ground and
-the assemblers; see `gm-set-smallscaleint`). A layout from a tabletop dungeon may become a 3D dungeon, a platform route,
+Use the set adapter for tiles, props, collision, terrain, and dimensions (its set skill and pack doc). Dress the layout from the whole set, not the approved kit alone: search each category by kind across the set's packs before placing (`gm-assets`, "Search the whole set for variety") and record the palette in the workpad. A layout from a tabletop dungeon may become a 3D dungeon, a platform route,
 or a top-down room graph; only its abstract spatial relationships carry over. Ground, dressing, boundaries and stones
 follow the [natural environments](https://github.com/its-everdred/open-game-maker/blob/main/preferences/natural-environments.json)
 preference as written out in `gm-level-design` (references/dressing.md).
@@ -72,7 +71,7 @@ inspiration file.
 
 Before handoff:
 
-- `check_layout.py` passes: spawn-to-goal reachability, every required room and landmark, no soft-lock, every key
+- `gm maps check` passes: spawn-to-goal reachability, every required room and landmark, no soft-lock, every key
   before its lock, and any promised loop, secret, lock, or alternate route.
 - `gm verify scene <game> <scene>` has no unexplained finding.
 - Run the game's `gm build`, `gm test`, and `gm run` gates and inspect the generated first map through gm-verify.
@@ -80,4 +79,4 @@ Before handoff:
 - The workpad lists the searches, the shortlist, the choice and why (the hourly pass audits it).
 
 ## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm build`, `gm maps index`, `gm maps info`, `gm maps search`, `gm run`, `gm test`, `gm verify scene`.
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm build`, `gm maps check`, `gm maps index`, `gm maps info`, `gm maps search`, `gm run`, `gm test`, `gm verify scene`.

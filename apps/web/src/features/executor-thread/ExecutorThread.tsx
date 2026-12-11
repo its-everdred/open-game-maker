@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 import type { ChatAttachment, CreatorCommand } from '@ogm/contracts/browser';
 
-import { Dialog } from '../../components/Dialog';
+import { GlassDialog, GlassOrb, GlassPictureChoice } from '../../components/glass';
 import { AiurComposer } from '../build-chat/AiurComposer';
 import { useExecutorReplyReader } from './useExecutorReplyReader';
 import {
@@ -21,6 +21,7 @@ import '../build-chat/chat.css';
 import '../build-chat/command-card.css';
 import '../build-chat/conversation-modal.css';
 import './executor-thread.css';
+import { Icon } from '../../components/Icon';
 
 // Ask and Answer: the creator's thread with the Executor, over whatever screen they are on. Sends carry where
 // they were; replies show their pictures, clips and sounds inline; open review Commands sit in the thread and open the
@@ -87,15 +88,15 @@ export function ExecutorThread({
   };
 
   return (
-    <Dialog
-      title={title}
-      className="job-conversation-dialog executor-thread"
+    <GlassDialog
       backdropClassName="job-conversation-backdrop"
+      title={title}
+      className="conversation-dialog executor-thread"
       onClose={closeThread}
     >
-      <button type="button" className="job-conversation-close" aria-label="Close" onClick={closeThread}>
-        <span aria-hidden="true">×</span>
-      </button>
+      <GlassOrb className="conversation-dialog-close" size="sm" aria-label="Close" onClick={closeThread}>
+        <Icon name="close" />
+      </GlassOrb>
       <section className="build-chat-chat" aria-label="Executor">
         <div
           ref={listRef}
@@ -115,9 +116,9 @@ export function ExecutorThread({
             <CommandCard key={command.decision_id} command={command} onOpen={() => onOpenCommand(command)} />
           ))}
         </div>
-        <AiurComposer jobId="executor-thread" postText={post} uploadAttachment={upload} />
+        <AiurComposer readAloud jobId="executor-thread" postText={post} uploadAttachment={upload} />
       </section>
-    </Dialog>
+    </GlassDialog>
   );
 }
 
@@ -184,24 +185,20 @@ function CommandCard({ command, onOpen }: { command: CreatorCommand; onOpen(): v
       <strong id={titleId}>{command.summary ?? command.title}</strong>
       <div className="build-chat-options">
         {command.options.map((option) => (
-          <button
+          <GlassPictureChoice
             key={option.id}
-            type="button"
-            className="build-chat-option"
-            aria-label={option.label}
+            label={option.label}
             onClick={onOpen}
-          >
-            {option.media && option.media.kind !== 'audio' ? (
-              <span className="command-option-media">
-                {option.media.kind === 'video' ? (
+            media={
+              option.media && option.media.kind !== 'audio' ? (
+                option.media.kind === 'video' ? (
                   <video muted playsInline preload="metadata" poster={option.media.poster} src={option.media.url} />
                 ) : (
                   <img alt="" src={option.media.url} />
-                )}
-              </span>
-            ) : null}
-            <span className="command-option-label">{option.label}</span>
-          </button>
+                )
+              ) : undefined
+            }
+          />
         ))}
       </div>
     </article>

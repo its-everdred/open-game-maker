@@ -18,7 +18,6 @@ const CREATOR = {
   userId: 'u_catalog_v6_creator',
   email: 'catalog-v6@example.test',
   displayName: 'Catalog V6 Creator',
-  familyId: null,
   platformRole: 'none' as const,
   capability: 'creator' as const,
 };

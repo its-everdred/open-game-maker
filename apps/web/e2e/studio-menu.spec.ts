@@ -19,7 +19,6 @@ const runningJob = {
   id: 'j_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   gameId,
   branchId: 'main',
-  familyId: 'family-1',
   creatorId: 'u1',
   kind: 'feature',
   complexity: 2,
@@ -34,12 +33,11 @@ const runningJob = {
     scope: { included: ['gate'], excluded: [] },
     tickets: [],
   },
-  reservation: { amountMicroUsd: 1_000_000, sizeClass: 'small', confidence: 'high' },
-  hardCapMicroUsd: 1_000_000,
-  usageMicroUsd: 420_000,
+  reservation: { sizeClass: 'small', confidence: 'high' },
+  reservationUnits: 1,
+  usageUnits: 0.42,
   aiurRepo: 'its-everdred/open-games',
   aiurIssueNumber: 211,
-  aiurSpendCapMicroUsd: null,
   idempotencyKey: null,
   createdAt: '2026-11-03T18:00:00.000Z',
   updatedAt: new Date().toISOString(),
@@ -102,7 +100,6 @@ test('shows review ages and restores a dismissed card', async ({ page }, testInf
       games: [
         {
           id: gameId,
-          familyId: 'family-1',
           ownerId: 'u1',
           title: 'Moon Vault',
           coverUrl: '/qa-media/still.png',
@@ -142,8 +139,8 @@ test('shows review ages and restores a dismissed card', async ({ page }, testInf
   });
   await page.goto('/all');
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('button', { name: 'Reviews, 2 open' }).click();
-  const list = page.getByRole('dialog', { name: 'Reviews' });
+  await page.getByRole('button', { name: 'Tasks, 2 open' }).click();
+  const list = page.getByRole('dialog', { name: 'Tasks' });
   await expect(list).toContainText('3h');
   await expect(list).toContainText('2d');
   await expect(list).not.toContainText('#41');
@@ -353,17 +350,13 @@ test('reviews a queue with swipe, undo, notes and an option pick', async ({ page
   await expect.poll(() => choiceAnswer).toMatchObject({ option_id: 'b', review: { notes: 'Keep blue' } });
 });
 
-test('keeps sound available after the library menu closes', async ({ page }) => {
+// Ticket 2155: game selection carries no standalone sound button, only the menu.
+test('shows no sound button on game selection', async ({ page }) => {
   await installAuthRoutes(page, { signedIn: true });
   await installGamesMenuApi(page);
   await page.goto('/all?test');
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  const sound = page.getByRole('button', { name: /^(Mute|Unmute)$/ });
-  await expect(sound).toBeVisible();
-  // Kevin, 2026-12-01: "make menu accessible from game select": the games list also has its own menu button.
-  await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
-  await page.getByRole('button', { name: 'Close menu' }).click();
-  await sound.click();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Mute|Unmute)$/ })).toHaveCount(0);
 });
 
 test('updates the worker tracker without a reload', async ({ page }, testInfo) => {
@@ -470,8 +463,8 @@ test('counts the open decisions and walks through each one from the menu', async
   await capturePhone(page, testInfo, 'decisions-badge');
 
   await trigger.click();
-  await page.getByRole('button', { name: 'Reviews, 3 open' }).click();
-  const topics = page.getByRole('dialog', { name: 'Reviews' });
+  await page.getByRole('button', { name: 'Tasks, 3 open' }).click();
+  const topics = page.getByRole('dialog', { name: 'Tasks' });
   await expect(topics).toContainText('Which colours should the blobs be?');
   await expect(topics).toContainText('How should a jump feel?');
   await expect(topics).toContainText('How long should a level be?');
@@ -506,7 +499,7 @@ test('rings Energy in the menu and opens its windows, then its settings', async 
   await installGamesMenuApi(page);
   await page.goto('/all');
 
-  await page.locator('.studio-library-volume button').click({ button: 'right' });
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: /^Minerals .*Gas/ }).click();
   const detail = page.getByRole('link', { name: 'Minerals and Gas settings' });
   await expect(detail).toContainText('20% left');
@@ -514,8 +507,8 @@ test('rings Energy in the menu and opens its windows, then its settings', async 
 
   await detail.click();
   await expect(page).toHaveURL(/\/settings\/energy$/);
-  await expect(page.getByRole('heading', { name: 'Minerals and Gas: Limited' })).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'Balanced' })).toBeChecked();
+  await expect(page.getByRole('heading', { name: 'Resources' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Balanced' })).toHaveAttribute('aria-pressed', 'true');
   await capturePhone(page, testInfo, 'settings-energy');
 });
 
@@ -539,7 +532,7 @@ for (const [orientation, viewport] of [
 
     await trigger.click();
     const menu = page.getByRole('dialog', { name: 'Menu' });
-    await expect(menu.getByRole('button', { name: 'Reviews, 2 open' })).toBeVisible();
+    await expect(menu.getByRole('button', { name: 'Tasks, 2 open' })).toBeVisible();
     await expect(menu.getByRole('button', { name: 'Activity', exact: true })).toBeVisible();
     await capturePhone(page, testInfo, `${orientation}-open`);
 
@@ -549,17 +542,19 @@ for (const [orientation, viewport] of [
   });
 }
 
-// Game actions live behind the editor menu's More row (#1326); play mode keeps only the game's own extras.
-test('opens game actions from the editor menu', async ({ page }) => {
+// Ticket 2155: the editor menu opens each game tool in place; branch work lives with Versions.
+test('opens game tools from the editor menu', async ({ page }) => {
   await installAuthRoutes(page, { signedIn: true });
   await installGameApi(page);
   await page.goto('/g/game?mode=edit');
   await page.getByRole('button', { name: 'Menu' }).click();
-  await expect(page.getByRole('link', { name: 'Versions' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Publish' })).toBeVisible();
-  await page.getByRole('button', { name: 'Activity', exact: true }).click();
-  await page.getByRole('button', { name: 'More', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Rollback' })).toBeVisible();
+  const menu = page.getByRole('dialog', { name: 'Menu' });
+  await menu.getByRole('button', { name: /^Versions/ }).click();
+  await menu.getByRole('button', { name: /^Other versions/ }).click();
+  await expect(menu.getByRole('link', { name: 'Manage versions' })).toBeVisible();
+  await expect(page).toHaveURL(/mode=edit/);
+  await menu.getByRole('button', { name: 'Back' }).click();
+  await expect(menu.getByRole('button', { name: /^Activity/ })).toBeVisible();
 });
 
 test('keeps the phone menu row clear of style media', async ({ page, isMobile }, testInfo) => {
@@ -611,7 +606,6 @@ async function installGamesMenuApi(page: Page, decisions: ReturnType<typeof blob
         games: [
           {
             id: gameId,
-            familyId: 'family-1',
             ownerId: 'u1',
             title: 'Moon Vault',
             repo: null,

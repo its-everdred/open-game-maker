@@ -42,21 +42,6 @@
   background: var(--aqua-b);
 }
 
-.games-new,
-.games-retry button {
-  border: 1.5px solid transparent;
-  color: var(--dark);
-  font-family: var(--display);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.games-new {
-  background: var(--action-primary);
-  color: var(--action-primary-text);
-  box-shadow: var(--pop-sm);
-}
-
 .game-trailer-layer {
   position: absolute;
   inset: 0;
@@ -146,6 +131,10 @@
   animation: game-cell-fade-out 300ms var(--games-ease) both;
 }
 
+.game-cell-exiting[data-waiting] {
+  animation-play-state: paused;
+}
+
 @keyframes game-cell-fade-out {
   to {
     opacity: 0;
@@ -166,11 +155,48 @@
   color: var(--games-hi);
   text-align: left;
   cursor: pointer;
+  touch-action: pan-y pinch-zoom;
   transition:
     opacity 0.3s var(--games-ease),
     filter 0.3s var(--games-ease),
     box-shadow 0.5s var(--games-ease),
     transform 0.5s var(--games-ease);
+}
+
+/* Ticket 2161: the card leans toward the touch (tilt.ts) and lifts on a deeper shadow. */
+.game-tile.is-tilting {
+  transform: perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+  transition:
+    opacity 0.3s var(--games-ease),
+    filter 0.3s var(--games-ease),
+    box-shadow 0.5s var(--games-ease),
+    transform 0.12s ease-out;
+}
+
+.games-screen .game-tile.is-tilting {
+  box-shadow:
+    0 0 0 0.5px var(--control-outline),
+    0 24px 64px -8px var(--shadow-color);
+}
+
+/* Ticket 2282: instead of a zoom, the logo floats toward the pointer over the still cover and eases back on release. */
+.game-tile .game-logo {
+  transition: translate 0.5s var(--games-ease);
+}
+
+.game-tile.is-tilting .game-logo {
+  translate: var(--logo-x) var(--logo-y);
+  transition: translate 0.12s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-tile.is-tilting {
+    transform: none;
+  }
+
+  .game-tile.is-tilting .game-logo {
+    translate: none;
+  }
 }
 
 .game-display-picture {
@@ -359,24 +385,13 @@
   z-index: 20;
   right: max(16px, calc(var(--safe-r) + 16px));
   bottom: max(24px, calc(var(--safe-b) + 16px));
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  min-width: 0;
-  padding: 0;
-  align-items: center;
-  background: var(--yellow-b);
-  border-radius: 999px;
-  font-size: 18px;
-  box-shadow: none;
   transition: transform 0.5s var(--games-ease);
 }
 
 .games-new .plus {
   display: grid;
   width: 16px;
-  height: 1em;
+  height: 18px;
   flex: none;
   place-items: center;
   color: inherit;
@@ -401,13 +416,8 @@
   text-align: center;
 }
 
-.games-retry button {
-  min-height: 44px;
-  padding-inline: 16px;
+.games-retry .ogm-glass-button {
   margin-left: 8px;
-  border-radius: 999px;
-  background: var(--paper-2);
-  color: var(--games-hi);
 }
 .games-ai-switch {
   display: flex;
@@ -576,9 +586,4 @@
   z-index: 4;
   right: 12px;
   bottom: 12px;
-}
-@media (max-width: 600px), (orientation: landscape) and (max-height: 540px) {
-  .games-screen.settings-open .games-close {
-    visibility: hidden;
-  }
 }

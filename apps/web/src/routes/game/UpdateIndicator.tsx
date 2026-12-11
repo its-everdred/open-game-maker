@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { GlassButton } from '../../components/glass';
 import type { PublishedCapability } from '../../features/editor/api';
 import { getOptionalPublished } from '../../features/editor/api';
 
@@ -72,8 +73,8 @@ export function UpdateIndicator({
   }, [onError, poll, apply]);
 
   return updateBuildId !== undefined && updateBuildId !== currentBuildId ? (
-    <button className="update-indicator tap-secondary" type="button" onClick={onUpdate}>
+    <GlassButton tone="go" className="update-indicator" onClick={onUpdate}>
       Update available
-    </button>
+    </GlassButton>
   ) : null;
 }

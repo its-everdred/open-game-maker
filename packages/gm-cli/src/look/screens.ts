@@ -8,14 +8,14 @@ import { join, resolve } from 'node:path';
  */
 export const DECISIONS = join('review', 'decisions.json');
 export const SCREEN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** Screens the OGM host draws for every game (gm-ui-hud): no game decides how they look. */
+const HOST_SCREENS = new Set(['pause', 'paused', 'settings', 'save', 'saves', 'bug-report', 'leave']);
 
 export type Screen = {
   name: string;
   target?: string;
   source?: string;
   scenario?: string;
-  /** The host draws this screen outside the game frame; `pause` is the shell's pause menu. */
-  host?: 'pause';
   /** Game time `gm design parity` runs after the first frame before its still, e.g. to finish a countdown. */
   settleMs?: number;
   pending?: boolean;
@@ -59,6 +59,10 @@ export function reviewScreens(game: string): Screen[] {
   const retired = retiredTargets(game);
   const screens = Object.entries(parsed.screens ?? {}).map(([name, entry]) => {
     if (!SCREEN.test(name)) throw new Error(`${DECISIONS}: screen "${name}" must be lowercase letters, digits and -`);
+    if (HOST_SCREENS.has(name) || entry.host !== undefined)
+      throw new Error(
+        `${DECISIONS}: screen "${name}" is host-owned, never a game look target; remove it (gm-ui-hud; host menu design: core #2155)`,
+      );
     if (entry.phase !== undefined && !['mock', 'prototype', 'build', 'polish'].includes(String(entry.phase)))
       throw new Error(`${DECISIONS}: screen "${name}" has an invalid approval phase`);
     let provisional: Screen['provisional'];
@@ -77,8 +81,6 @@ export function reviewScreens(game: string): Screen[] {
         );
       provisional = { owner: (value as { owner: string }).owner, until: (value as { until: string }).until };
     }
-    if (entry.host !== undefined && entry.host !== 'pause')
-      throw new Error(`${DECISIONS}: screen "${name}" has an invalid host screen`);
     if (
       entry.settleMs !== undefined &&
       (!Number.isInteger(entry.settleMs) || (entry.settleMs as number) < 0 || (entry.settleMs as number) > 60_000)
@@ -97,7 +99,6 @@ export function reviewScreens(game: string): Screen[] {
       ...(target ? { target } : {}),
       ...(typeof entry.source === 'string' ? { source: entry.source } : {}),
       ...(typeof entry.scenario === 'string' ? { scenario: entry.scenario } : {}),
-      ...(entry.host === 'pause' ? { host: 'pause' as const } : {}),
       ...(typeof entry.settleMs === 'number' ? { settleMs: entry.settleMs } : {}),
       ...(entry.target === null ? { pending: true } : {}),
       ...(entry.phase ? { phase: entry.phase as Screen['phase'] } : {}),

@@ -224,10 +224,10 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
 
   // Item 1: like one, dislike another with a reason, note the liked one and the whole card.
   await card.getByRole('button', { name: 'View option B' }).click();
-  await rate(card, 'B: Mono', '👍');
+  await rate(card, 'B: Mono', 'Like');
   await card.getByLabel('Note for B (optional)').fill('Mono, one size bigger');
   await card.getByRole('button', { name: 'View option A' }).click();
-  await rate(card, 'A: Serif', '👎');
+  await rate(card, 'A: Serif', 'Dislike');
   await card.getByLabel('Note for A (optional)').fill('Serif blurs at 12 px');
   await card.getByLabel('Note (optional)').first().fill('Keep the HUD quiet');
   // Every tappable control on the card is big enough for a thumb.
@@ -359,7 +359,7 @@ test('answered cards collapse to the title and the saved answer, and reopen to c
   const api = await install(page);
   const dialog = await openReviewDeck(page, 20_000, 'Which HUD font reads best on a phone?');
   const card = dialog.getByRole('region', { name: 'HUD font' });
-  await rate(card, 'A: Serif', '👍');
+  await rate(card, 'A: Serif', 'Like');
   await card.getByLabel('Note (optional)').first().fill('Serif after all');
   await card.getByRole('button', { name: 'Send' }).click();
   await returnToReview(page, 'HUD font');
@@ -488,8 +488,8 @@ async function reopen(page: Page, title: string) {
   await openReviewItem(page, title);
 }
 
-async function rate(card: Locator, option: string, vote: '👍' | '👎') {
-  await card.getByLabel(`Rate ${option}`).getByRole('button', { name: vote }).click();
+async function rate(card: Locator, option: string, vote: 'Like' | 'Dislike') {
+  await card.getByLabel(`Rate ${option}`).getByRole('button', { name: vote, exact: true }).click();
 }
 
 // The APIs the Needs Review deck reads and answers through. An answered Command leaves its list and, for a game, lands
@@ -567,7 +567,6 @@ async function install(page: Page): Promise<Api> {
     if (path === `/api/v1/games/${gameId}`)
       return json(route, {
         id: gameId,
-        familyId: 'family-1',
         ownerId: 'u1',
         title: 'Moon Vault',
         visibility: 'private',
@@ -585,7 +584,6 @@ async function install(page: Page): Promise<Api> {
         games: [
           {
             id: gameId,
-            familyId: 'family-1',
             ownerId: 'u1',
             title: 'Moon Vault',
             repo: null,

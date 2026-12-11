@@ -8,6 +8,7 @@ description: Load when gm.lock.json names the limezu-modern set and the game use
 Confirm `gm.lock.json` has `set: "limezu-modern"`. Use `gm assets search --set limezu-modern`, inspect sheet and
 tile facts with `gm assets info`, compare candidates with `gm assets sheet`, and fetch one focused pattern with
 `gm docs pattern <topic>`.
+Pack doc (measured style, gotchas, learnings; read first, add to it): Open-Games `docs/packs/limezu-modern.md`.
 
 ## Adapter exports
 
@@ -18,6 +19,7 @@ tile facts with `gm assets info`, compare candidates with `gm assets sheet`, and
 | `createSpriteActor4`, `facing4` | four-direction sheet binding over plain state |
 | `composeLayers`, `farmerLayers` | creator-piece composition using verified order |
 | `palette` | card-derived editor prefabs |
+| `scatterProps` | natural dressing as Tiled objects: seeded clusters, denser at boundaries, off avoided cells |
 
 Keep source crops and cell sizes from card metadata; do not infer them at runtime. Preserve the sheet's direction
 order and use a stable previous facing while velocity is zero. Autotile masks describe adjacency only: gameplay

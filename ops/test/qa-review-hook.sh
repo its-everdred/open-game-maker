@@ -63,6 +63,8 @@ while (($#)); do
   [[ $1 == --attention ]] && ((rc == 1)) && printf 'qa-game-play failed: blobs build_1: bridge error; trace hello\n' >> "$2"
   shift
 done
+[[ -n ${OGM_TEST_PLAY_INCONCLUSIVE:-} ]] && printf 'blobs build_1: inconclusive-host: phone: renderer starved\n'
+[[ -n ${OGM_TEST_PLAY_OTHER_HOST:-} ]] && printf 'castle build_2: check/host problem: scoped build access unavailable; not a game failure, played again later\n'
 printf 'exit=%s qa-game-play\n' "$rc"
 exit "$rc"
 PLAY
@@ -254,6 +256,17 @@ assert_grep 'exit=75 qa-game-play' "$scratch/out"
 assert_grep 'qa-game-play incomplete after publishing blobs: check/host problem, not a game failure (exit 75)' "$attention"
 grep -q 'failed' "$attention" && fail 'a host problem was reported as a game failure'
 rm -f "$attention" "$scratch/host-once"
+# A build the play check counted as inconclusive-host gets its one line from that check (#2150), none from the hook.
+set +e
+OGM_TEST_RC=0 OGM_TEST_RC_PLAY=75 OGM_TEST_PLAY_INCONCLUSIVE=1 "$hook" --game-publish blobs build_1 --repo "$stack" --attention "$attention" > "$scratch/out"
+set -e
+[[ ! -e $attention ]] || fail 'the hook repeated the attention line for an inconclusive build'
+# Another game's plain host problem in the same run still gets the hook's line.
+set +e
+OGM_TEST_RC=0 OGM_TEST_RC_PLAY=75 OGM_TEST_PLAY_INCONCLUSIVE=1 OGM_TEST_PLAY_OTHER_HOST=1 "$hook" --game-publish blobs build_1 --repo "$stack" --attention "$attention" > "$scratch/out"
+set -e
+assert_grep 'qa-game-play incomplete after publishing blobs' "$attention"
+rm -f "$attention"
 : > "$scratch/calls"
 
 # The 2026-11-22 causes lived in the bridge contract (#1252), the shell's frame (#1267) and publishing (#1266): each
@@ -369,9 +382,11 @@ short=$(git -C "$stack" rev-parse --short=12 "$to")
 : > "$scratch/calls"
 OGM_TEST_RC=0 "$hook" "$from" "$to" --repo "$stack" --attention "$attention" > "$scratch/out"
 assert_eq "session
-qa voice-e2e --sha $short --out $stack/assets-local/review/app/voice-e2e/$short" "$(cat "$scratch/calls")" 'voice deploy runs the voice E2E'
+qa voice-e2e --sha $short --out $stack/assets-local/review/app/voice-e2e/$short
+qa voice-e2e --browser webkit --sha $short --out $stack/assets-local/review/app/voice-e2e-webkit/$short" "$(cat "$scratch/calls")" 'voice deploy runs the voice E2E in Chromium and in WebKit (iPhone)'
 assert_eq 'exit=0 qa-voice-e2e
-exit=0 qa-paid-apis' "$(cat "$scratch/out")" 'passes the voice result line on'
+exit=0 qa-voice-webkit-e2e
+exit=0 qa-paid-apis' "$(cat "$scratch/out")" 'passes both voice result lines on'
 
 # Every voice path CI watches triggers it too: the hook and the voice host job read the same list.
 while read -r path; do
@@ -401,12 +416,15 @@ set -e
 assert_eq 1 "$rc" 'a failing voice E2E exits 1'
 assert_eq "session
 qa review-e2e --creator-only --sha $short --out $stack/assets-local/review/app/qa-e2e/$short
-qa voice-e2e --sha $short --out $stack/assets-local/review/app/voice-e2e/$short" "$(cat "$scratch/calls")" 'both runs, one session'
+qa voice-e2e --sha $short --out $stack/assets-local/review/app/voice-e2e/$short
+qa voice-e2e --browser webkit --sha $short --out $stack/assets-local/review/app/voice-e2e-webkit/$short" "$(cat "$scratch/calls")" 'all runs, one session'
 assert_eq "exit=0 qa-review-creator-e2e
 exit=1 qa-voice-e2e
-exit=0 qa-paid-apis" "$(cat "$scratch/out")" 'both result lines'
-assert_eq 1 "$(wc -l < "$attention")" 'only the failing run wakes the Executor'
+exit=1 qa-voice-webkit-e2e
+exit=0 qa-paid-apis" "$(cat "$scratch/out")" 'every result line'
+assert_eq 2 "$(wc -l < "$attention")" 'only the failing runs wake the Executor'
 assert_grep "qa-voice-e2e failed on $short (exit 1): $OGM_QA_ROOT/voice-e2e/$short.log" "$attention"
+assert_grep "qa-voice-webkit-e2e failed on $short (exit 1): $OGM_QA_ROOT/voice-webkit-e2e/$short.log" "$attention"
 
 # A run that hangs is cut off, fails, and wakes the Executor rather than holding the next deploy's check.
 printf '#!/usr/bin/env bash\nsleep 30\n' > "$scratch/hang"

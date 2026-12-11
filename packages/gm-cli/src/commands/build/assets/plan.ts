@@ -1,8 +1,9 @@
 import { extname, dirname } from 'node:path';
 
+import { collectionParts } from '@ogm/asset-cards/lock-entry';
 import type { AssetsLock, CacheEntryKind, Tier } from '@ogm/contracts';
 
-import { collectionParts, entrySource, resolveEntry, type Locations } from '../../../resolve.js';
+import { entrySource, resolveEntry, type Locations } from '../../../resolve.js';
 import { inspectGltf } from './gltf.js';
 import { slugFromId } from './files.js';
 import type { BuildFailure, BuildItem, BuildJob } from './types.js';
@@ -44,6 +45,8 @@ function cacheKind(kind: BuildJob['kind'], item: BuildItem): CacheEntryKind {
       : 'texture';
   }
   if (/(?:^|[/_-])(?:voice|dialogue)(?:$|[/_.-])/.test(hint)) return 'voice';
+  /* A lock entry in a `music` lazy group is music whatever its file is named: an editor-picked card (#2341) streams. */
+  if (/^lazy:music(?:$|-)/.test(item.entry.phase ?? '')) return 'music';
   if (/(?:^|[/_-])(?:music|loop|loops|soundtrack)(?:$|[/_.-])/.test(hint)) return 'music';
   return 'sfx';
 }

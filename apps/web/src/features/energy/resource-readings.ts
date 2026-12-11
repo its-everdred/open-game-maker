@@ -6,11 +6,16 @@ export function resourceReadings(sources: EnergySource[], resource: Resource): E
   return sources.filter(({ id }) => (resource === 'gas' ? id === 'fal' : /^(claude|codex):/.test(id)));
 }
 
+export function tightestReading(sources: EnergySource[]): EnergySource | null {
+  return sources.reduce<EnergySource | null>((best, source) => {
+    if (source.usedPercent === null || source.stale || source.basis === 'unknown') return best;
+    return best === null || best.usedPercent === null || source.usedPercent > best.usedPercent ? source : best;
+  }, null);
+}
+
 export function remainingPercent(sources: EnergySource[]): number | null {
-  const values = sources.flatMap(({ usedPercent, stale, basis }) =>
-    usedPercent === null || stale || basis === 'unknown' ? [] : [usedPercent],
-  );
-  return values.length ? Math.round(100 - Math.max(...values)) : null;
+  const used = tightestReading(sources)?.usedPercent;
+  return used === undefined || used === null ? null : Math.round(100 - used);
 }
 
 export function isEstimatedRemaining(sources: EnergySource[], remaining: number | null): boolean {

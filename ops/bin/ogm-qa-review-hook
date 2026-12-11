@@ -105,6 +105,11 @@ elif [[ -f $attention_config ]]; then
 fi
 
 # Exit 75 from the play check is the host (the API restarting or overloaded), never the game: wait, then play again.
+# Every host problem in a play log was a play the host could not run; ogm-qa-game-play raised their lines (#2150).
+only_inconclusive() {
+  grep -q ': inconclusive-host' "$1" && ! grep 'not a game failure' "$1" | grep -vq ': inconclusive-host'
+}
+
 host_retry_wait() {
   sleep "${OGM_QA_HOST_RETRY_SEC:-300}"
 }
@@ -200,8 +205,10 @@ if ((${#game_publish[@]})); then
   ((play_rc == 0)) || worst=1
   # Exit 1 is a game that failed and wrote its own line; 75 a host problem that outlasted the later play (incomplete,
   # never a game failure, but no pass either); anything else (bad usage, a crash) wrote none.
+  # A build the host could not run is counted by ogm-qa-game-play, which raises its one line per build (#2150).
   if ((play_rc == 75)) && [[ -n $attention ]]; then
-    printf '%s qa-game-play incomplete after publishing %s: check/host problem, not a game failure (exit 75): %s\n' "$(date -u +%FT%TZ)" "$slug" "$play_log" >> "$attention"
+    only_inconclusive "$play_log" ||
+      printf '%s qa-game-play incomplete after publishing %s: check/host problem, not a game failure (exit 75): %s\n' "$(date -u +%FT%TZ)" "$slug" "$play_log" >> "$attention"
   elif ((play_rc != 0 && play_rc != 1)) && [[ -n $attention ]]; then
     printf '%s qa-game-play failed after publishing %s (exit %s): %s\n' "$(date -u +%FT%TZ)" "$slug" "$play_rc" "$play_log" >> "$attention"
   fi
@@ -225,7 +232,8 @@ ticket_chat='^apps/web/src/features/(worker-builds/|build-chat/(AiurComposer|att
 ticket_chat+='|^services/api/src/(worker-progress|qa|build-chat|commands)/|^packages/aiur-client/'
 grep -qE "$ticket_chat" <<< "$changed" && runs+=(ticket-chat)
 mapfile -t voice_paths < "$(dirname -- "${BASH_SOURCE[0]}")/../voice-paths"
-git -C "$repo" diff --quiet "$have" "$want" -- "${voice_paths[@]}" 2> /dev/null || runs+=(voice)
+# WebKit too: the Chromium run passed while two-way voice failed on Kevin's iPhone (core #2284).
+git -C "$repo" diff --quiet "$have" "$want" -- "${voice_paths[@]}" 2> /dev/null || runs+=(voice voice-webkit)
 new_game='^(templates/game-[^/]+/|packages/game-repo-template/|services/api/src/games/|services/commit/)'
 if ((daily)) || grep -qE "$new_game" <<< "$changed"; then runs+=(new-game); fi
 games_cache='^(services/games-host/|services/api/src/(games|builds)/|apps/web/src/routes/games/)'
@@ -258,6 +266,7 @@ for kind in "${runs[@]}"; do
   [[ $kind == phone-performance ]] && name=qa-phone-performance
   stills=qa-e2e
   [[ $kind == voice ]] && stills=voice-e2e
+  [[ $kind == voice-webkit ]] && stills=voice-e2e-webkit
   [[ $kind == new-game ]] && stills=new-game-e2e
   logs=$qa_root/$kind-e2e
   [[ $kind == games-cache ]] && logs=$qa_root/games-cache
@@ -291,6 +300,8 @@ for kind in "${runs[@]}"; do
       (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa ticket-chat --creator-only) >> "$log" 2>&1
     elif [[ $kind == review ]]; then
       (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa review-e2e --creator-only --sha "$sha" --out "$repo/assets-local/review/app/$stills/$sha") >> "$log" 2>&1
+    elif [[ $kind == voice-webkit ]]; then
+      (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa voice-e2e --browser webkit --sha "$sha" --out "$repo/assets-local/review/app/$stills/$sha") >> "$log" 2>&1
     elif [[ $kind == games-cache ]]; then
       (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa games-cache --game blobs --json) >> "$log" 2>&1
     else
@@ -305,7 +316,7 @@ for kind in "${runs[@]}"; do
   fi
   if [[ $kind == game-play ]] && ((rc == 75 && session_rc == 0)); then
     worst=1
-    [[ -n $attention ]] && printf '%s qa-game-play incomplete on %s: check/host problem, not a game failure (exit 75): %s\n' "$(date -u +%FT%TZ)" "$sha" "$log" >> "$attention"
+    [[ -n $attention ]] && ! only_inconclusive "$log" && printf '%s qa-game-play incomplete on %s: check/host problem, not a game failure (exit 75): %s\n' "$(date -u +%FT%TZ)" "$sha" "$log" >> "$attention"
   elif ((rc != 0)); then
     worst=1
     # A game that failed to play wrote its own line, with its trace and stills (exit 1); anything else did not.

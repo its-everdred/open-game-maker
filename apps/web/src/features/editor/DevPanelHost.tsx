@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ControlDecl, DesignDoc, EditorCommand, GameManifest } from '@ogm/contracts/browser';
+import { Icon } from '../../components/Icon';
+import { GlassButton, GlassOrb, GlassPane } from '../../components/glass';
 import { DevPanel } from './DevPanel';
 import { DevPanelIcon } from './DevPanelIcon';
 import { DevPanelControls } from './DevPanelControls';
+import { SplitCompare } from './SplitCompare';
 import { usePanelNavigation } from './panel-navigation';
 import { controlContext, type ControlContext } from './Inspector';
 import type { InstanceCountChange } from './instanceCount';
@@ -35,7 +38,16 @@ type Props = {
   onRevert(changes: readonly PanelChange[]): void;
   onSave(changes: readonly PanelChange[]): void;
   panelState?: Readonly<Record<string, { visible: boolean; values?: Record<string, unknown> }>>;
+  /** A still of the running game, for the saved side of the before/after split. */
+  captureLook?(): Promise<string | undefined>;
+  /** The element the running game fills; the split covers it. */
+  compareRoot?: HTMLElement | null;
 };
+/**
+ * The game's report frames are sampled at most every 5 s, so a still is taken only after the panel has had no
+ * unsaved changes for longer than that; otherwise it could still show the values just reverted.
+ */
+export const SAVED_LOOK_SETTLE_MS = 6_000;
 const labels: Record<Panel['id'], string> = {
   map: 'Map',
   arena: 'Arena',
@@ -64,6 +76,8 @@ export function DevPanelHost({
   onRevert,
   onSave,
   panelState = {},
+  captureLook,
+  compareRoot,
 }: Props) {
   const navigation = usePanelNavigation();
   const available = order.flatMap((id) => {
@@ -149,6 +163,37 @@ export function DevPanelHost({
     }
   }
   const changed = changes.filter((change) => isPanelChange(change, overrideKeys));
+  const unsaved = changed.length > 0;
+  const unsavedRef = useRef(unsaved);
+  unsavedRef.current = unsaved;
+  const [savedLook, setSavedLook] = useState<string>();
+  const [split, setSplit] = useState(false);
+  const panelId = panel?.id;
+  const wasUnsaved = useRef(unsaved);
+  useEffect(() => {
+    // After a save or revert the old still no longer shows the saved values; take a new one before offering Split.
+    if (wasUnsaved.current && !unsaved) setSavedLook(undefined);
+    wasUnsaved.current = unsaved;
+  }, [unsaved]);
+  useEffect(() => {
+    if (!panelId || unsaved || !captureLook) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      captureLook().then(
+        (image) => {
+          if (current && image && !unsavedRef.current) setSavedLook(image);
+        },
+        () => undefined,
+      );
+    }, SAVED_LOOK_SETTLE_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [captureLook, panelId, unsaved]);
+  useEffect(() => {
+    if (!unsaved || !panelId) setSplit(false);
+  }, [panelId, unsaved]);
   const selectedChanged = active.filter((change) => isPanelChange(change, overrideKeys));
   const actionGroups = new Map<string, NonNullable<Panel['actions']>>();
   const seenActions = new Set<string>();
@@ -161,9 +206,8 @@ export function DevPanelHost({
   if (available.length === 0) return null;
   return (
     <div className="dev-panel-host">
-      <nav className="dev-panel-picks" aria-label="Editor panels">
-        <button
-          type="button"
+      <GlassPane strong role="navigation" className="dev-panel-picks" aria-label="Editor panels">
+        <GlassOrb
           aria-label={railOpen ? 'Minimize editor panels' : 'Show editor panels'}
           aria-expanded={railOpen}
           onClick={() => {
@@ -175,15 +219,14 @@ export function DevPanelHost({
             }
           }}
         >
-          <span aria-hidden="true">{railOpen ? '‹' : '›'}</span>
-        </button>
+          <Icon name={railOpen ? 'caretLeft' : 'caretRight'} />
+        </GlassOrb>
         {railOpen &&
           available.map((item) => (
-            <button
+            <GlassOrb
               key={item.id}
-              type="button"
               aria-label={labels[item.id]}
-              aria-pressed={item.id === panel?.id}
+              pressed={item.id === panel?.id}
               onClick={() => {
                 navigation.closeChat();
                 if (item.id === 'map') {
@@ -196,11 +239,10 @@ export function DevPanelHost({
               }}
             >
               <DevPanelIcon id={item.id} />
-            </button>
+            </GlassOrb>
           ))}
         {railOpen && (
-          <button
-            type="button"
+          <GlassOrb
             aria-label="Chat"
             onClick={() => {
               setSelected(undefined);
@@ -219,9 +261,9 @@ export function DevPanelHost({
             >
               <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-5 4v-4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
             </svg>
-          </button>
+          </GlassOrb>
         )}
-      </nav>
+      </GlassPane>
       {panel ? (
         <DevPanel
           key={panel.id}
@@ -232,6 +274,7 @@ export function DevPanelHost({
           error={error}
           onRevert={() => onRevert(changed)}
           onSave={() => onSave(changed)}
+          compare={savedLook && compareRoot ? { on: split, onChange: setSplit } : undefined}
         >
           <fieldset className="dev-panel-fields" disabled={readOnly || saving}>
             <DevPanelControls
@@ -246,19 +289,22 @@ export function DevPanelHost({
             <section className="dev-control-group" aria-label={group} key={group}>
               <h3>{group}</h3>
               {actions.map((action) => (
-                <button
+                <GlassButton
+                  size="sm"
                   className="dev-panel-action"
-                  type="button"
                   key={action.id}
                   disabled={readOnly}
                   onClick={() => onAction(action.id)}
                 >
                   {action.label}
-                </button>
+                </GlassButton>
               ))}
             </section>
           ))}
         </DevPanel>
+      ) : null}
+      {panel && split && unsaved && savedLook && compareRoot ? (
+        <SplitCompare before={savedLook} root={compareRoot} />
       ) : null}
     </div>
   );

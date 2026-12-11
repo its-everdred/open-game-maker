@@ -9,14 +9,9 @@ import { makeDeps } from './helpers.js';
 function setup() {
   const deps = makeDeps();
   deps.db
-    .insert(schema.families)
-    .values({ id: 'f_1', name: 'Family', ownerUserId: 'u_1', createdAt: '2026-11-01T00:00:00.000Z' })
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: 'g_1',
-      familyId: 'f_1',
       ownerId: 'u_1',
       title: 'Game',
       // The game's slug keys its daemon.
@@ -59,7 +54,6 @@ function insertJob(
       id,
       gameId,
       branchId: 'main',
-      familyId: 'f_1',
       creatorId: 'u_1',
       kind: 'feature',
       complexity: 1,
@@ -158,12 +152,8 @@ describe('job projection directory', () => {
     insertJob(deps, 'j_first', 1, 'queued');
     insertJob(deps, 'j_second', 2, 'queued');
     deps.db
-      .insert(schema.families)
-      .values({ id: 'f_2', name: 'Another Family', ownerUserId: 'u_2', createdAt: '2026-11-01T00:00:00.000Z' })
-      .run();
-    deps.db
       .update(schema.jobs)
-      .set({ familyId: 'f_2', slot: 'new_game', createdAt: '2026-11-01T00:01:00.000Z' })
+      .set({ slot: 'new_game', createdAt: '2026-11-01T00:01:00.000Z' })
       .where(eq(schema.jobs.id, 'j_second'))
       .run();
 
@@ -195,7 +185,6 @@ describe('job projection directory', () => {
       .insert(schema.games)
       .values({
         id: 'g_2',
-        familyId: 'f_1',
         ownerId: 'u_1',
         title: 'Dusk Helm',
         slug: 'dusk-helm',

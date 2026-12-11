@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
 import type { ScreenRoute } from '../../app/screen';
-import { api, ApiError } from '../../lib/api/client';
+import { GlassPane } from '../../components/glass/Glass';
+import { api } from '../../lib/api/client';
 import '../signin/signin.css';
 
 const pending = new Map<string, Promise<void>>();
@@ -41,13 +42,9 @@ export function WelcomeScreen() {
         if (!active) return;
         navigate('/', { replace: true });
       })
-      .catch((reason: unknown) => {
+      .catch(() => {
         if (!active) return;
-        setError(
-          reason instanceof ApiError && reason.status === 409
-            ? 'This account already belongs to a family.'
-            : 'This invitation could not be accepted. Ask for a new invite.',
-        );
+        setError('This invitation could not be accepted. Ask for a new invite.');
       });
     return () => {
       active = false;
@@ -56,10 +53,10 @@ export function WelcomeScreen() {
 
   return (
     <main className="auth-screen">
-      <section className="auth-card">
+      <GlassPane strong className="auth-card">
         <h1>Welcome</h1>
         {error ? <p role="alert">{error}</p> : <p role="status">Joining…</p>}
-      </section>
+      </GlassPane>
     </main>
   );
 }

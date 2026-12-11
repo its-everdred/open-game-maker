@@ -197,11 +197,11 @@ export function createIntake(deps: IntakeDeps) {
     const todo = `${fleetResult.labelPrefix ?? gameSlug}:todo`;
 
     if (found.job.kind === 'new_game') {
-      if (!deps.shippedSkills.includes('gm-new-game-plan')) {
+      if (!deps.shippedSkills.includes('gm-new-game')) {
         await notify({
           code: 'preflight_failed',
           jobId,
-          reasons: ['deployed skill pack does not contain gm-new-game-plan'],
+          reasons: ['deployed skill pack does not contain gm-new-game'],
         });
         return { deferred: 'aiur' };
       }
@@ -403,7 +403,6 @@ export function createIntake(deps: IntakeDeps) {
             deps.onJobChanged?.({
               jobId,
               gameId: found.job.gameId,
-              familyId: found.job.familyId,
               state: 'paused_budget',
             });
             return { deferred: 'aiur' };
@@ -575,7 +574,6 @@ export function createIntake(deps: IntakeDeps) {
     deps.onJobChanged?.({
       jobId,
       gameId: found.job.gameId,
-      familyId: found.job.familyId,
       state: 'filed',
     });
     return { filed: true, issues: issueNumbers };
@@ -733,7 +731,7 @@ export function createIntake(deps: IntakeDeps) {
       if (current?.state !== 'filed' || current.aiurIssueNumber !== planner.issueNumber)
         return { skipped: `state:${current?.state ?? 'missing'}` };
     }
-    deps.onJobChanged?.({ jobId: job.id, gameId: job.gameId, familyId: job.familyId, state: 'filed' });
+    deps.onJobChanged?.({ jobId: job.id, gameId: job.gameId, state: 'filed' });
     try {
       if (planner.todoAt === null) {
         const labels = await deps.issues.labels(repo, planner.issueNumber);

@@ -48,6 +48,43 @@ BLOBS = {
     '7a4471c850fe621d6db33ced3900e688': ('cat-m-village.jpg', False, 'Leartes Medieval Russian Village store preview (NoAI)', 480, 270),
     # Fonts step (core #1527)
     '3073236bd1cded2f97f9cd40b82df8ca': ('font-bg-kingdom.jpg', False, 'Hivemind Medieval Kingdom castle render, PC Unity HDRP (store pack, NoAI)', 1280, 720),
+    # Approved and pending prototypes as stills (2026-12-08 library sync); they show pack art, so they stay local
+    '2e53c5d671120f8b9e29b1de928ab512': ('ds-mf-01.png', False, 'menu family prototype still (core #2155)', 780, 1688),
+    '686e600fb969349e2e72544147345276': ('ds-mf-02.png', False, 'menu family prototype still (core #2155)', 1688, 780),
+    '00ca4dd3d584748a3dec1c9ec98d3276': ('ds-mf-03.png', False, 'menu family prototype still (core #2155)', 780, 1688),
+    '5ffaa1553a6d17b01293854c40f1db2b': ('ds-mf-04.png', False, 'menu family prototype still (core #2155)', 780, 1688),
+    '4f25e225d5537f0cb5790047fac6b5dc': ('ds-mf-05.png', False, 'menu family prototype still (core #2155)', 1688, 780),
+    '1c5c7718bc25695bf56996a6beb4330d': ('ds-mf-06.png', False, 'menu family prototype still (core #2155)', 780, 1688),
+    '0f94f2cf75253bcaf5fca335727984b1': ('ds-st-01.png', False, 'settings prototype still (core #2041)', 780, 1688),
+    '6fad0c161a4b22e53d5138e9cc9d87f5': ('ds-st-02.png', False, 'settings prototype still (core #2041)', 1688, 780),
+    'ba8e2ab40888e71576b44bc65c41d5ca': ('ds-st-03.png', False, 'settings prototype still (core #2041)', 780, 1688),
+    '400c6f0061d1654a855d8840b8a20faa': ('ds-st-04.png', False, 'settings prototype still (core #2041)', 1688, 780),
+    'ba55407e3f24fbadec15f3730dc85109': ('ds-st-05.png', False, 'settings prototype still (core #2041)', 780, 1688),
+    'b72e7de80f0257f79c65968e2ad05c02': ('ds-st-06.png', False, 'settings prototype still (core #2041)', 780, 1688),
+    '7e7268a3962f003aa9117f4f71b2d914': ('ds-st-07.png', False, 'settings prototype still (core #2041)', 780, 1688),
+    'd4e7a498807747e5bfd3519fd6955306': ('ds-st-08.png', False, 'settings prototype still (core #2041)', 780, 1688),
+    '618a306b5c935172a87f4bc65ac526ed': ('ds-st-09.png', False, 'settings prototype still (core #2041)', 1688, 780),
+    '4612efeedd1ec4f4ef15bf234b55c942': ('ds-st-10.png', False, 'settings prototype still (core #2041)', 780, 1688),
+    'b156c0760da994bb5fb1061127e1f422': ('ds-ct-01.png', False, 'catalogue prototype still (core #2157)', 780, 1688),
+    'd1d017f16868631866941ce8ae61c633': ('ds-ct-02.png', False, 'catalogue prototype still (core #2157)', 780, 1688),
+    '5e3391b4e131090a165286fafa42548a': ('ds-ct-03.png', False, 'catalogue prototype still (core #2157)', 780, 1688),
+    '65dc8767d0887589bf4752bd2cdaa6e6': ('ds-ct-04.png', False, 'catalogue prototype still (core #2157)', 780, 1688),
+    '14abae6b239fb758cf2a378678e4f25c': ('ds-ct-05.png', False, 'catalogue prototype still (core #2157)', 1688, 780),
+    '200201f68bcd43cad3a9f241006ab2d9': ('ds-ct-06.png', False, 'catalogue prototype still (core #2157)', 780, 1688),
+    '5f0152f04bfe0a700f9f0015658fd515': ('ds-ct-07.png', False, 'catalogue prototype still (core #2157)', 1688, 780),
+    '745da305bcdf1ca594404a2177d94139': ('ds-ct-08.png', False, 'catalogue prototype still (core #2157)', 780, 1688),
+    '3c74b48ff6b3b9e75ae9d50b01d4ff89': ('ds-us-01.png', False, 'usage prototype still (core #2158)', 780, 1688),
+    '08c8663ef54f9da750d1339623ffbf80': ('ds-us-02.png', False, 'usage prototype still (core #2158)', 780, 1688),
+    'a8fe9bd3f5386915ca034c622f1419d2': ('ds-us-03.png', False, 'usage prototype still (core #2158)', 780, 1688),
+    '866684e4a6f9e3090e2689d784bfb339': ('ds-us-04.png', False, 'usage prototype still (core #2158)', 1688, 780),
+    '640e94d16166b93196f3123d74d8a7c0': ('ds-us-05.png', False, 'usage prototype still (core #2158)', 780, 1688),
+    '1c3bdda9c7c7f2703219b7cacb852a4b': ('ds-us-06.png', False, 'usage prototype still (core #2158)', 780, 1688),
+    '4d43fd8e4b7c50a726748c6517c4f500': ('ds-us-07.png', False, 'usage prototype still (core #2158)', 1688, 780),
+    '5ac3947e31745d09b424363a2c3e8ca6': ('ds-wf-01.png', False, 'workflow-in-chat prototype still (core #2159)', 780, 1688),
+    '7de6c88fa33e79f6a5fa7019b4dc5a7f': ('ds-wf-02.png', False, 'workflow-in-chat prototype still (core #2159)', 780, 1688),
+    'a2c7d4b8a11e6e3894dadb0af768ec40': ('ds-wf-03.png', False, 'workflow-in-chat prototype still (core #2159)', 780, 1688),
+    '9c1bb015c67eafacca46ee2f7371c83c': ('ds-wf-04.png', False, 'workflow-in-chat prototype still (core #2159)', 780, 1688),
+    '1f57cab2fd03299e7dd216531c86b54a': ('ds-wf-05.png', False, 'workflow-in-chat prototype still (core #2159)', 1688, 780),
 }
 # Fixes applied on top of the canvas. glass.css gained a global .pick (editor picks, 42x42) on 2026-11-27,
 # which squashes the square A/B choice tiles these three chats approved on 2026-11-26; restore height:auto and block display.
@@ -62,8 +99,13 @@ os.makedirs(os.path.join(out, 'img'), exist_ok=True)
 os.makedirs(localimg, exist_ok=True)
 for bid, (name, commit, *_rest) in BLOBS.items():
     shutil.copyfile(os.path.join(blobdir, name), os.path.join(out, 'img', name) if commit else os.path.join(localimg, name))
-for css in ('glass.css', 'catalogue.css'):
+for css in sorted(f for f in os.listdir(src) if f.endswith('.css')):
     shutil.copyfile(os.path.join(src, css), os.path.join(out, css))
+# images carried from exports that have no blob id are project files under local/ (tools/to_canvas.py); pack art,
+# so they go to the gitignored image folder like the blobs that are not committed
+LOCAL_FILES = sorted(os.listdir(os.path.join(src, 'local'))) if os.path.isdir(os.path.join(src, 'local')) else []
+for f in LOCAL_FILES:
+    shutil.copyfile(os.path.join(src, 'local', f), os.path.join(localimg, f))
 shutil.copyfile(os.path.join(src, 'canvas.json'), os.path.join(out, 'canvas.json'))
 
 manifest = []
@@ -92,11 +134,17 @@ for board in canvas['boards']:
         return LOCAL_REL + f
 
     html = blob_re.sub(sub, html)
-    assert '_blob' not in html and 'x-dc' not in html and 'support.js' not in html, board
+
+    def sub_local(m):
+        used_pack.add(m.group(1))
+        return LOCAL_REL + m.group(1)
+
+    html = re.sub(r'(?<=["(])local/([\w.-]+)', sub_local, html)
+    assert '_blob' not in html and '"local/' not in html and 'x-dc' not in html and 'support.js' not in html, board
     if used_pack:
         html = html.replace('</body>', '<script src="fallback.js"></script>\n</body>', 1)
     for f in sorted(used_pack):
-        src_ = next(v for v in BLOBS.values() if v[0] == f)
+        src_ = next((v for v in BLOBS.values() if v[0] == f), (f, False, 'game art carried from an export (local/ project file)', None, None))
         manifest.append({'artboard': name + '.html', 'path': 'assets-local/review/design-ogm-glass/img/' + f,
                          'source': src_[2], 'width': src_[3], 'height': src_[4]})
     open(os.path.join(out, name + '.html'), 'w').write(html)

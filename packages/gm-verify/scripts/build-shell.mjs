@@ -25,11 +25,7 @@ copyFileSync(join(root, 'shell', 'host-shell.html'), join(out, 'host-shell.html'
 const appOut = join(root, 'dist', 'app-capture');
 mkdirSync(appOut, { recursive: true });
 await build({
-  entryPoints: [
-    join(root, 'app-capture', 'runner.ts'),
-    join(root, 'app-capture', 'playtest.ts'),
-    join(root, 'app-capture', 'host-pause.ts'),
-  ],
+  entryPoints: [join(root, 'app-capture', 'runner.ts'), join(root, 'app-capture', 'playtest.ts')],
   bundle: true,
   platform: 'node',
   format: 'esm',

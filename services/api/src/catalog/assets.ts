@@ -11,7 +11,7 @@ import {
   type CatalogQuery,
   type CatalogRightsFilter,
 } from '@ogm/asset-cards';
-import { useSchema } from '@ogm/contracts';
+import { PACK_USE_TAGS, useSchema } from '@ogm/contracts';
 import { Hono } from 'hono';
 
 import { requirePrincipal } from '../app/principal.js';
@@ -40,8 +40,16 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
     })
     .get('/assets', async (c) => {
       requirePrincipal(c, ['user']);
-      const kind = c.req.query('kind');
-      if (kind && !CATALOG_KINDS.includes(kind as CatalogKind)) return c.json({ error: 'invalid_kind' }, 400);
+      const kinds = c.req.queries('kind') ?? [];
+      if (kinds.some((kind) => !CATALOG_KINDS.includes(kind as CatalogKind)))
+        return c.json({ error: 'invalid_kind' }, 400);
+      const [packs, styles, types, genres] = (['pack', 'style', 'type', 'genre'] as const).map(
+        (key) => c.req.queries(key) ?? [],
+      );
+      if ([kinds, packs, styles, types, genres].some((values) => values.length > 50))
+        return c.json({ error: 'invalid_filter' }, 400);
+      if (genres.some((genre) => !/^[a-z0-9][a-z0-9-]{0,39}$/.test(genre)))
+        return c.json({ error: 'invalid_genre' }, 400);
       const limitText = c.req.query('limit') ?? '10';
       const limit = Number(limitText);
       if (!/^\d+$/.test(limitText) || !Number.isInteger(limit) || limit < 1 || limit > 100)
@@ -49,6 +57,9 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
       const use = c.req.query('use');
       if (use !== undefined && use !== 'all' && !useSchema.safeParse(use).success)
         return c.json({ error: 'invalid_use' }, 400);
+      const tag = c.req.query('tag');
+      if (tag !== undefined && !PACK_USE_TAGS.some(({ id }) => id === tag))
+        return c.json({ error: 'invalid_tag' }, 400);
       const rights = c.req.query('rights');
       if (rights && !CATALOG_RIGHTS.includes(rights as CatalogRightsFilter))
         return c.json({ error: 'invalid_rights' }, 400);
@@ -58,12 +69,15 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
       if (!source) return c.json({ error: 'catalog_unavailable' }, 503);
       const query: CatalogQuery = {
         words,
-        kind: kind as CatalogKind | undefined,
-        pack: c.req.query('pack'),
-        style: c.req.query('style'),
+        kinds: kinds.length ? (kinds as CatalogKind[]) : undefined,
+        packs: packs.length ? packs : undefined,
+        styles: styles.length ? styles : undefined,
+        types: types.length ? types : undefined,
+        genres: genres.length ? genres : undefined,
         license: c.req.query('license'),
         rightsFilter: rights as CatalogRightsFilter | undefined,
         use: use === 'all' ? undefined : (use ?? 'in-game'),
+        tag,
       };
       const ai = c.req.query('aiGenerated');
       if (ai !== undefined && ai !== 'true' && ai !== 'false') return c.json({ error: 'invalid_ai_generated' }, 400);

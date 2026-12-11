@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   AnimationPreview,
   AudioPreview,
@@ -19,6 +19,7 @@ import {
   type Asset,
 } from '../catalogue/api';
 import { gameRigSource } from './game-rig';
+import { FlagForGame } from './FlagForGame';
 
 const audioKinds = new Set(['music', 'sfx', 'voice']);
 const emptyFilters = { q: '', kind: '', style: '', pack: '', license: '', rights: '' };
@@ -37,7 +38,9 @@ export function CatalogueDetailScreen({
   const [search] = useSearchParams();
   const rigId = search.get('rig') ?? '';
   const navigate = useNavigate();
+  const location = useLocation();
   const [compareAsset, setCompareAsset] = useState<string>();
+  const [flagging, setFlagging] = useState<string>();
   const comparing = compareAsset === assetId;
   const [audioChoice, setAudioChoice] = useState<{
     assetId: string;
@@ -136,7 +139,23 @@ export function CatalogueDetailScreen({
       ),
   );
   let player = image ? <img src={image} alt={item.title} /> : <p>Preview unavailable</p>;
-  if (kind === 'animation' && source && clips.length)
+  // Only rendered video packs carry a portrait clip; most collection clips are OGG audio samples, not video.
+  const phoneClip = item.cardType === 'collection' ? catalogueMediaUrl(item.previews.phone) : undefined;
+  const collectionClip = phoneClip ? catalogueMediaUrl(item.previews.clip) : undefined;
+  if (phoneClip && collectionClip)
+    player = (
+      <video
+        controls
+        playsInline
+        preload="metadata"
+        poster={catalogueMediaUrl(item.previews.thumb) ?? image}
+        aria-label={`${item.title} preview`}
+      >
+        <source src={phoneClip} media="(orientation: portrait)" type="video/mp4" />
+        <source src={collectionClip} type="video/mp4" />
+      </video>
+    );
+  else if (kind === 'animation' && source && clips.length)
     player = (
       <AnimationPreview
         key={item.id}
@@ -228,9 +247,24 @@ export function CatalogueDetailScreen({
       }
       subtitle={kind === 'map' || comparing || audioKinds.has(kind) ? undefined : item.pack.title}
       overlay={kind === 'map'}
-      onBack={onBack ?? (() => navigate(`/all/catalogue${rigId ? `?rig=${encodeURIComponent(rigId)}` : ''}`))}
+      onFlag={() => setFlagging(assetId)}
+      onBack={
+        onBack ??
+        (() =>
+          // Opened from a catalogue level: return to that level rather than the catalogue's top.
+          (location.state as { catalogue?: boolean } | null)?.catalogue
+            ? navigate(-1)
+            : navigate(`/all/catalogue${rigId ? `?rig=${encodeURIComponent(rigId)}` : ''}`))
+      }
     >
       {player}
+      {flagging === assetId && (
+        <FlagForGame
+          asset={{ id: item.id, title: item.title, pack: item.pack.title }}
+          image={previewUrl(item)}
+          onClose={() => setFlagging(undefined)}
+        />
+      )}
     </CatalogueDetail>
   );
 }

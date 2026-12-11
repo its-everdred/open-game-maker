@@ -242,6 +242,87 @@ describe('post-upload checks', () => {
   });
 });
 
+// A payload that fails its post-upload load check must not stay live (core #1659): the deploy that was serving
+// before the upload is published again.
+describe('restore the previous deploy after a red load check', () => {
+  const previous = 'a'.repeat(24);
+
+  async function fakeNetlify(getSite: string): Promise<{ bin: string; calls: string }> {
+    const root = await dir();
+    const bin = join(root, 'bin');
+    const calls = join(root, 'calls');
+    await mkdir(bin);
+    await writeFile(
+      join(bin, 'netlify'),
+      `#!/bin/bash\nprintf '%s\\n' "$*" >> "${calls}"\n[[ "$2" == getSite ]] && printf '%s' '${getSite}'\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    return { bin, calls };
+  }
+
+  it('reads the id of the deploy the site is serving, and refuses anything that is not one', async () => {
+    const good = await fakeNetlify(JSON.stringify({ published_deploy: { id: previous } }));
+    const read = bash('netlify_published_deploy site-1', { PATH: `${good.bin}:${PATH}` });
+    expect(read.status).toBe(0);
+    expect(read.stdout).toBe(previous);
+    expect(await readFile(good.calls, 'utf8')).toBe('api getSite --data {"site_id":"site-1"}\n');
+
+    for (const body of ['not json', JSON.stringify({ published_deploy: { id: 'x","deploy_id":"y' } }), '{}']) {
+      const bad = await fakeNetlify(body);
+      expect(bash('netlify_published_deploy site-1', { PATH: `${bad.bin}:${PATH}` }).status).not.toBe(0);
+    }
+  }, 30_000);
+
+  it('publishes the saved deploy again, and never sends a malformed id', async () => {
+    const netlify = await fakeNetlify('{}');
+    const env = { PATH: `${netlify.bin}:${PATH}` };
+    expect(bash(`netlify_restore_deploy site-1 ${previous}`, env).status).toBe(0);
+    expect(bash('netlify_restore_deploy site-1 "x\\"y"', env).status).not.toBe(0);
+    expect(await readFile(netlify.calls, 'utf8')).toBe(
+      `api restoreSiteDeploy --data {"site_id":"site-1","deploy_id":"${previous}"}\n`,
+    );
+  });
+
+  function loadCheckSection(): string {
+    const script = readFileSync(deploy, 'utf8');
+    const start = script.indexOf('if timed load-check load_check; then', script.indexOf('netlify deploy --prod'));
+    const end = script.indexOf('\n# Every app domain must frame', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    return script.slice(start, end);
+  }
+
+  function runSection(load: number, restore: number, prev: string) {
+    return bash(
+      `timed(){ return ${load}; }; netlify_restore_deploy(){ printf 'restore:%s:%s\\n' "$1" "$2"; return ${restore}; }; record_check(){ printf 'record:%s:%s\\n' "$1" "$2"; }; report_attention(){ printf 'attention:%s\\n' "$1"; }; SITE_ID=site-1; PREVIOUS_DEPLOY='${prev}'; ${loadCheckSection()}`,
+    );
+  }
+
+  it('restores the previous deploy only when the load check fails', () => {
+    const red = runSection(1, 0, previous);
+    expect(red.status).toBe(0);
+    expect(red.stdout).toContain(`restore:site-1:${previous}`);
+    expect(red.stdout).toContain('record:web-restore:passed');
+    expect(red.stdout).toContain(`restored the previous deploy ${previous}`);
+
+    const green = runSection(0, 0, previous);
+    expect(green.stdout).not.toContain('restore:');
+    expect(green.stdout).toContain('record:load-check:passed');
+  });
+
+  it('says so when there is nothing to restore or the restore fails', () => {
+    for (const [restore, prev] of [
+      [0, ''],
+      [1, previous],
+    ] as const) {
+      const run = runSection(1, restore, prev);
+      expect(run.status).toBe(0);
+      expect(run.stdout).toContain('record:web-restore:failed');
+      expect(run.stdout).toContain('could not be restored');
+    }
+  });
+});
+
 describe('deploy source integrity', () => {
   it('accepts only the pinned clean commit and rejects source edits or a new head', async () => {
     const root = await dir();

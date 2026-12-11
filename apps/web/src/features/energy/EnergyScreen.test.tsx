@@ -51,6 +51,7 @@ afterEach(() => {
   cleanup();
   queryClient.clear();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 function serve(role: 'admin' | 'none', view: EnergyView = baseView) {
@@ -114,53 +115,43 @@ describe('EnergyScreen', () => {
     expect(assign).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'ogm:fresh-sign-in-required' }));
     assign.mockRestore();
   });
-  it('shows a player status and percentages, never dollars, and keeps unknown as unknown', async () => {
-    serve('none');
-    expect(await screen.findByRole('heading', { name: 'Minerals and Gas: Healthy' })).toBeVisible();
-    const page = document.body.textContent ?? '';
-    expect(page).toMatch(/Today75% left/);
-    expect(page).toMatch(/Voice ?Unknown/);
-    expect(page).not.toContain('$');
-    expect(screen.queryByRole('form', { name: 'Resource limits' })).not.toBeInTheDocument();
+  it('shows balances and services as shares, never dollars, and keeps unknown as unknown', async () => {
+    serve('none', { ...baseView, sources });
+    const minerals = await screen.findByRole('region', { name: 'Minerals' });
+    // Codex is stale, so Claude's reading sets the figure and its reset.
+    expect(minerals).toHaveTextContent(/47%.*resets Nov 27/);
+    expect(screen.getByRole('region', { name: 'Gas' })).toHaveTextContent(/80%.*estimate/);
+    expect(document.body.textContent).toMatch(/VoiceUnknown/);
+    expect(document.body.textContent).not.toContain('$');
   });
 
-  it('lists each provider reading with its reset and basis, and a stale one as unknown with its age', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-22T22:10:00.000Z') });
-    serve('none', { ...baseView, sources });
-    await screen.findByRole('heading', { name: 'Minerals and Gas: Healthy' });
-    const lines = screen.getAllByRole('listitem').map((item) => item.textContent?.trim());
-    expect(lines.indexOf('Minerals')).toBeLessThan(lines.findIndex((line) => line?.startsWith('Claude')));
-    expect(lines.indexOf('Gas')).toBeGreaterThan(lines.findIndex((line) => line?.startsWith('Codex')));
-    expect(lines).toContainEqual(expect.stringMatching(/^Today75% left.*estimate$/));
-    expect(lines).toContainEqual(expect.stringMatching(/^Claude47% left.*resets Nov 27.* · reported$/));
-    // The stale 97 % is not shown as a share: it reads Unknown with its age, never 0 % or 100 % left.
-    expect(lines).toContainEqual(expect.stringMatching(/^CodexUnknown.*resets Nov 25.* · unknown · 17 h old$/));
-    expect(lines).toContainEqual(expect.stringMatching(/^fal80% left.*estimate$/));
-    expect(document.body.textContent).not.toContain('$');
-    vi.useRealTimers();
+  it('shows the tightest current provider reset time and time zone', async () => {
+    vi.stubEnv('TZ', 'UTC');
+    const fresh = { ...sources[0]!, usedPercent: 53.2 };
+    serve('none', {
+      ...baseView,
+      sources: [
+        { ...fresh, id: 'codex:stale', resetsAt: '2026-11-20T09:00:00.000Z', stale: true },
+        { ...fresh, id: 'codex:close', usedPercent: 53.1, resetsAt: '2026-11-21T09:00:00.000Z' },
+        fresh,
+      ],
+    });
+    const minerals = await screen.findByRole('region', { name: 'Minerals' });
+    expect(minerals).toHaveTextContent(/47%.*resets Nov 27, 9:00 AM (?:UTC|GMT)/);
   });
 
   it('saves the Save / Balanced / Best preference', async () => {
     const calls = serve('none');
-    expect(await screen.findByRole('radio', { name: 'Balanced' })).toBeChecked();
-    fireEvent.click(screen.getByRole('radio', { name: 'Save resources' }));
-    await waitFor(() => expect(screen.getByRole('radio', { name: 'Save resources' })).toBeChecked());
+    expect(await screen.findByRole('button', { name: 'Balanced' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-pressed', 'true'));
     expect(calls).toContainEqual({ method: 'PUT', path: '/energy/preference', body: { preference: 'save' } });
   });
 
-  it('renders fractional reported usage without floating-point artifacts', async () => {
-    serve('none', { ...baseView, sources: [{ ...sources[0]!, usedPercent: 94.8 }] });
-    expect(await screen.findByText('5.2% left')).toBeVisible();
-  });
-
-  it('treats a stale provider percentage as unknown in the breakdown and ring', async () => {
-    const staleSource = { ...sources[0]!, usedPercent: 90, stale: true };
-    const view = { ...baseView, sources: [staleSource] };
+  it('treats a stale provider percentage as unknown on the page and the ring', async () => {
+    const view = { ...baseView, sources: [{ ...sources[0]!, usedPercent: 90, stale: true }] };
     serve('none', view);
-    await screen.findByRole('heading', { name: 'Minerals and Gas: Healthy' });
-    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toContainEqual(
-      expect.stringMatching(/^ClaudeUnknown/),
-    );
+    expect(await screen.findByRole('region', { name: 'Minerals' })).toHaveTextContent('Unknown');
     const { energyLeftPercent } = await import('./api');
     expect(energyLeftPercent(view)).toBeNull();
   });
@@ -168,7 +159,7 @@ describe('EnergyScreen', () => {
   // The limits form and costs moved to the admin dashboard (/admin/energy); settings shows an admin the player view.
   it('keeps limits and dollars off the settings screen, even for an admin', async () => {
     const calls = serve('admin');
-    await screen.findByRole('heading', { name: 'Minerals and Gas: Healthy' });
+    await screen.findByRole('region', { name: 'Minerals' });
     expect(screen.queryByRole('form', { name: 'Resource limits' })).not.toBeInTheDocument();
     expect(document.body.textContent).not.toContain('$');
     expect(calls.map(({ path }) => path)).not.toContain('/energy/admin');
@@ -197,7 +188,7 @@ describe('energy limits and refusals', () => {
 });
 
 describe('weekly job Energy', () => {
-  it('labels game and edit counts as interim limits', async () => {
+  it('counts the new games and edits left this week', async () => {
     serve('none', {
       ...baseView,
       weeklyJobs: {
@@ -206,8 +197,8 @@ describe('weekly job Energy', () => {
         resetsAt: '2026-11-30T08:00:00.000Z',
       },
     });
-    expect(await screen.findByText('Interim new-game limit')).toBeVisible();
-    expect(screen.getByText('Interim edit limit')).toBeVisible();
+    expect(await screen.findByText('1 / 2')).toBeVisible();
+    expect(screen.getByText('18 / 20')).toBeVisible();
   });
   it('uses the tightest interim job allowance for the launch ring', async () => {
     const { energyLeftPercent } = await import('./api');

@@ -1,8 +1,22 @@
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, renameSync, statSync, unlinkSync } from 'node:fs';
+import {
+  accessSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
 import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
 
 import { ATLAS_COLLECTION_ID, cardById } from './atlas.js';
 import { INDEX_PATH } from './index-constants.js';
@@ -13,10 +27,15 @@ import type { CatalogKind } from './catalog-kind.js';
 import type { PreparedSearchRank } from './search.js';
 import type { CardIndex, ResolvedCard } from './types.js';
 import { USED_IN_PATH } from './used-in.js';
+import { tagsOfPack } from './pack-tags.js';
 
-/** The persisted search projection: rebuilt by `gm packs index` or the first search after an input changes. */
+/** The persisted search projection: rebuilt by `gm packs index`, or in the background once a search finds it stale. */
 export const CATALOG_SNAPSHOT_PATH = join('index', 'catalog-search.sqlite');
-const SNAPSHOT_VERSION = '5';
+/** Held by the detached rebuild a search starts, so concurrent searches never rebuild the snapshot twice. */
+const REBUILD_LOCK = '.catalog-search.lock';
+/** The last detached rebuild's error, removed when one succeeds. */
+const REFRESH_LOG = join('index', '.catalog-search-refresh.log');
+const SNAPSHOT_VERSION = '6'; // 6: lean rows carry audio genres (core #1693)
 const TOPS = ['packs', 'inspiration', 'sets'];
 
 type Dep = [path: string, mtimeMs: number, size: number];
@@ -34,7 +53,7 @@ export type CatalogHit = { asset: CatalogAsset; card?: ResolvedCard };
 const LEAN_REDUCED = ['tags', 'previews', 'usedIn', 'clips', 'pack'];
 /** Only what filtering and ranking read; media, clips and the card load for the final page alone. */
 function leanOf(asset: CatalogAsset): CatalogAsset {
-  const { id, title, kind, cardType, kinds, pack, license, rights, aiGenerated, style } = asset;
+  const { id, title, kind, cardType, kinds, pack, license, rights, aiGenerated, style, genres } = asset;
   return {
     id,
     title,
@@ -46,6 +65,7 @@ function leanOf(asset: CatalogAsset): CatalogAsset {
     rights,
     aiGenerated,
     style,
+    ...(genres ? { genres } : {}),
     tags: [],
     previews: {},
     usedIn: [],
@@ -105,8 +125,10 @@ function dependencies(root: string, catalogue: CatalogIndex): string[] {
  */
 export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, index: CardIndex, built: number): string {
   // The card index is derived and rewritten by this same build; card files themselves are checked against `built`.
+  // `built` is whole milliseconds (Date.now()) while mtimes carry fractions, so an input written in the same millisecond
+  // the build started in, just before it, would read as newer; compare at the clock's resolution instead (#2378).
   const deps = dependencies(root, catalogue).map((path) => stamp(root, path));
-  const changed = deps.find(([path, mtimeMs]) => path !== INDEX_PATH && mtimeMs > built);
+  const changed = deps.find(([path, mtimeMs]) => path !== INDEX_PATH && Math.floor(mtimeMs) > built);
   if (changed) throw new Error(`${changed[0]} changed while the catalogue snapshot was being built`);
   const directory = join(root, 'index');
   mkdirSync(directory, { recursive: true });
@@ -193,13 +215,13 @@ export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, inde
 }
 
 /**
- * The open snapshot when every recorded input is unchanged and the card index still holds. With the index's sidecar
- * that is its directory stamps (`verify`: the caller must still check the cards it returns, as stamps miss in-place
- * edits); without one, every card file is listed and checked.
+ * The open snapshot, `fresh` when every recorded input is unchanged and the card index still holds. With the index's
+ * sidecar that is its directory stamps (`verify`: the caller must still check the cards it returns, as stamps miss
+ * in-place edits); without one, every card file is listed and checked. Undefined when missing, damaged or older.
  */
-async function openFresh(
+async function openSnapshot(
   root: string,
-): Promise<{ db: DatabaseSync; meta: Record<string, string>; verify: boolean } | undefined> {
+): Promise<{ db: DatabaseSync; meta: Record<string, string>; fresh: boolean; verify: boolean } | undefined> {
   const path = join(root, CATALOG_SNAPSHOT_PATH);
   if (!existsSync(path)) return undefined;
   let db: DatabaseSync | undefined;
@@ -211,19 +233,17 @@ async function openFresh(
         r.value,
       ]),
     );
-    const built = Number(meta.built);
-    const inputsUnchanged =
-      meta.version === SNAPSHOT_VERSION &&
-      (JSON.parse(meta.deps!) as Dep[]).every((dep) => {
+    if (meta.version === SNAPSHOT_VERSION) {
+      const built = Number(meta.built);
+      const inputsUnchanged = (JSON.parse(meta.deps!) as Dep[]).every((dep) => {
         const now = stamp(root, dep[0]);
         return now[1] === dep[1] && now[2] === dep[2];
       });
-    if (inputsUnchanged) {
       // Listing and stat'ing every card file took about a minute on the 244k-card library (#1896).
-      const stamped = await indexStampsCurrent(root);
-      if (stamped) return { db, meta, verify: true };
-      if (stamped === undefined && unchangedCards(root, JSON.parse(meta.inputs!) as string[], built))
-        return { db, meta, verify: false };
+      const stamped = inputsUnchanged ? await indexStampsCurrent(root) : false;
+      if (stamped) return { db, meta, fresh: true, verify: true };
+      const fresh = stamped === undefined && unchangedCards(root, JSON.parse(meta.inputs!) as string[], built);
+      return { db, meta, fresh, verify: false };
     }
   } catch {
     /* A damaged or foreign file is rebuilt like a stale one. */
@@ -263,6 +283,7 @@ function searchSnapshot(
   meta: Record<string, string>,
   query: CatalogQuery,
   limit: number,
+  matches?: Record<string, number>,
 ): CatalogHit[] {
   const tokens = [...new Set(searchTokens(query.words ?? ''))];
   if (query.words?.trim() && !tokens.length) return [];
@@ -282,7 +303,11 @@ function searchSnapshot(
     soundSets: [],
     errors: [],
   };
-  const packs = JSON.parse(meta.packs!) as CatalogIndex['packs'];
+  // Use tags come from the curated file, not the snapshot, so a snapshot from before a tag edit still filters right.
+  const packs = (JSON.parse(meta.packs!) as CatalogIndex['packs']).map((pack) => ({
+    ...pack,
+    tags: tagsOfPack(pack.id),
+  }));
   const catalogue = (assets: CatalogAsset[]): CatalogIndex => ({
     assets,
     packs,
@@ -320,7 +345,9 @@ function searchSnapshot(
   }
   const fullAsset = db.prepare('SELECT rest FROM assets WHERE position = ?');
   const fullCard = db.prepare('SELECT data FROM cards WHERE id = ?');
-  return searchCatalogPage(catalogue(assets), query, limit, undefined, false).assets.map((hit) => {
+  const page = searchCatalogPage(catalogue(assets), query, limit, undefined, false);
+  if (matches) Object.assign(matches, page.matches);
+  return page.assets.map((hit) => {
     const position = positions.get(hit);
     let asset = hit;
     if (position !== undefined) {
@@ -336,28 +363,129 @@ function searchSnapshot(
   });
 }
 
-/**
- * Ordinary catalogue search for one-shot callers (the CLI). Reads the persisted snapshot; when it is missing or
- * stale, rebuilds it once and saves it, or searches the fresh in-memory projection when the library is read-only.
- */
-export async function searchCatalogue(root: string, query: CatalogQuery, limit: number): Promise<CatalogHit[]> {
-  const open = await openFresh(root);
-  if (open) {
-    try {
-      const hits = searchSnapshot(root, open.db, open.meta, query, limit);
-      const cards = hits.flatMap((hit) => (hit.card ? [hit.card] : []));
-      if (!open.verify || (await cardsUnchanged(root, cards))) return hits;
-    } catch {
-      /* A damaged snapshot is rebuilt like a stale one. */
-    } finally {
-      open.db.close();
-    }
-  }
+/** The card index and catalogue as they are now, and when reading them started. */
+async function loadInputs(root: string): Promise<{ index: CardIndex; catalogue: CatalogIndex; started: number }> {
   const started = Date.now();
   // Loaded only to rebuild: a fresh snapshot's search must not pay for the card loaders' imports (#1896).
   const [{ loadIndex }, { loadCatalog }] = await Promise.all([import('./build.js'), import('./catalog-load.js')]);
   const index = await loadIndex(root);
-  const catalogue = await loadCatalog(root, index);
+  return { index, catalogue: await loadCatalog(root, index), started };
+}
+
+/**
+ * The detached rebuild's work (`catalog-refresh.js`): skip it when a rebuild that started after `requested` (when the
+ * search found the snapshot stale) already saved a fresh one, otherwise rebuild. A failure is kept in REFRESH_LOG so
+ * stale searches can report it; success removes the log.
+ */
+export async function refreshCatalogSnapshot(root: string, requested: number): Promise<void> {
+  const log = join(root, REFRESH_LOG);
+  try {
+    const open = await openSnapshot(root);
+    open?.db.close();
+    // Directory stamps miss in-place card edits, so `fresh` alone cannot prove the requested change is in it.
+    if (open?.fresh && Number(open.meta.built) >= requested) return;
+    const { index, catalogue, started } = await loadInputs(root);
+    writeCatalogSnapshot(root, catalogue, index, started);
+    rmSync(log, { force: true });
+  } catch (error) {
+    writeFileSync(log, `${error instanceof Error ? error.message : String(error)}\n`);
+    throw error;
+  }
+}
+
+/**
+ * Run the rebuild in a detached process, so it finishes and saves the snapshot even when the search that started it
+ * is killed by its caller's timeout (#2448). The lock keeps it to one rebuild at a time: `wait` queues behind a
+ * running one and resolves when this one exits; otherwise it is skipped while another runs and resolves at once.
+ * Resolves false when no rebuild could start (a read-only library).
+ */
+function refreshDetached(root: string, wait: boolean): Promise<boolean> {
+  try {
+    accessSync(join(root, 'index'), constants.W_OK);
+  } catch {
+    return Promise.resolve(false);
+  }
+  const node = [
+    process.execPath,
+    fileURLToPath(new URL('../dist/catalog-refresh.js', import.meta.url)),
+    root,
+    // A missing snapshot is satisfied by any fresh one, so a queued rebuild reuses the one it waited behind.
+    String(wait ? 0 : Date.now()),
+  ];
+  return new Promise((resolve) => {
+    const start = (command: string, args: string[], fallback?: () => void) => {
+      const child = spawn(command, args, { detached: true, stdio: 'ignore' });
+      child.on('error', () => (fallback ? fallback() : resolve(false)));
+      if (wait) child.on('exit', () => resolve(true));
+      // A waiting search keeps the child referenced, or Node would exit with the search unsettled.
+      else child.on('spawn', () => resolve(true)).unref();
+    };
+    const lock = join(root, 'index', REBUILD_LOCK);
+    // Without flock (not on every host) the rebuild still runs, just unserialised.
+    start('flock', [...(wait ? ['-w', '3600'] : ['-n']), lock, ...node], () => start(node[0]!, node.slice(1)));
+  });
+}
+
+/** The first line of the last background rebuild's error, when it failed after the snapshot was built. */
+function refreshFailure(root: string, built: number): string | undefined {
+  try {
+    const log = join(root, REFRESH_LOG);
+    if (statSync(log).mtimeMs <= built) return undefined;
+    return readFileSync(log, 'utf8').split('\n')[0];
+  } catch {
+    return undefined;
+  }
+}
+
+/** Search an open snapshot; undefined when it is damaged. A stale one answers with a warning and starts a rebuild. */
+async function searchOpen(
+  root: string,
+  open: NonNullable<Awaited<ReturnType<typeof openSnapshot>>>,
+  query: CatalogQuery,
+  limit: number,
+  matches?: Record<string, number>,
+): Promise<CatalogHit[] | undefined> {
+  try {
+    if (matches) for (const key of Object.keys(matches)) delete matches[key];
+    const hits = searchSnapshot(root, open.db, open.meta, query, limit, matches);
+    const cards = hits.flatMap((hit) => (hit.card ? [hit.card] : []));
+    if (!open.fresh || (open.verify && !(await cardsUnchanged(root, cards)))) {
+      const built = Number(open.meta.built);
+      const failure = refreshFailure(root, built);
+      const refreshing = await refreshDetached(root, false);
+      process.emitWarning(
+        `catalogue search snapshot built ${new Date(built).toISOString()} is stale; these results may miss recent ` +
+          `library changes${refreshing ? ' while it is rebuilt in the background' : ' (the library is read-only)'}` +
+          (failure ? `; the last background rebuild failed: ${failure}` : ''),
+        { code: 'OGM_CATALOG_SNAPSHOT_STALE' },
+      );
+    }
+    return hits;
+  } catch {
+    return undefined; /* A damaged snapshot is rebuilt like a missing one. */
+  } finally {
+    open.db.close();
+  }
+}
+
+/**
+ * Ordinary catalogue search for one-shot callers (the CLI). Reads the persisted snapshot. A stale one still answers,
+ * with a warning, while one detached rebuild refreshes it. A missing, damaged or older one waits for a detached
+ * rebuild (shared with concurrent searches) and reads its result; a read-only library is searched in memory.
+ */
+export async function searchCatalogue(
+  root: string,
+  query: CatalogQuery,
+  limit: number,
+  matches?: Record<string, number>,
+): Promise<CatalogHit[]> {
+  for (const rebuild of [false, true]) {
+    if (rebuild && !(await refreshDetached(root, true))) break;
+    const open = await openSnapshot(root);
+    const hits = open && (await searchOpen(root, open, query, limit, matches));
+    if (hits) return hits;
+  }
+  const { index, catalogue, started } = await loadInputs(root);
   try {
     writeCatalogSnapshot(root, catalogue, index, started);
   } catch (error) {
@@ -367,7 +495,13 @@ export async function searchCatalogue(root: string, query: CatalogQuery, limit: 
     );
   }
   const byId = new Map(index.cards.map((card) => [card.id, card]));
-  return searchCatalogPage(catalogue, query, limit, undefined, false).assets.map((asset) => ({
+  const page = searchCatalogPage(catalogue, query, limit, undefined, false);
+  if (matches) {
+    // A discarded snapshot result may have filled it already.
+    for (const key of Object.keys(matches)) delete matches[key];
+    Object.assign(matches, page.matches);
+  }
+  return page.assets.map((asset) => ({
     asset,
     card: byId.get(asset.id) ?? cardById(root, index, asset.id),
   }));

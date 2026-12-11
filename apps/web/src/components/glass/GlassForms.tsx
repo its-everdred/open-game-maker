@@ -1,4 +1,10 @@
-import type { CSSProperties, InputHTMLAttributes, ReactNode } from 'react';
+import type {
+  CSSProperties,
+  InputHTMLAttributes,
+  ReactNode,
+  SelectHTMLAttributes,
+  TextareaHTMLAttributes,
+} from 'react';
 import './glass.css';
 
 type Segment = { value: string; label: ReactNode; ariaLabel?: string; disabled?: boolean };
@@ -68,6 +74,49 @@ export function GlassField({ id, label, children }: { id: string; label: ReactNo
   return (
     <div className="ogm-glass-field">
       <label htmlFor={id}>{label}</label>
+      {children}
+    </div>
+  );
+}
+
+export function GlassSelect({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <span className={['ogm-glass-select', className].filter(Boolean).join(' ')}>
+      <select {...props}>{children}</select>
+    </span>
+  );
+}
+
+type CheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { label: ReactNode };
+export function GlassCheckbox({ label, className, ...props }: CheckboxProps) {
+  return (
+    <label className={['ogm-glass-checkbox', className].filter(Boolean).join(' ')}>
+      <input {...props} type="checkbox" />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+type NoteFieldProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'children' | 'aria-label'> & {
+  label: string;
+  /** Show the label above the text; otherwise it is the textarea's accessible name only. */
+  labelVisible?: boolean;
+  /** Controls beside the text inside the same box, such as a Re-review checkbox or a dictate button. */
+  children?: ReactNode;
+};
+/** A note textarea and its companion controls in one rounded glass box. */
+export function GlassNoteField({ label, labelVisible = false, children, className, ...props }: NoteFieldProps) {
+  const input = <textarea {...props} className="ogm-note-input" aria-label={labelVisible ? undefined : label} />;
+  return (
+    <div className={['ogm-glass-note-field', className].filter(Boolean).join(' ')}>
+      {labelVisible ? (
+        <label className="ogm-note-text">
+          <span className="ogm-note-label">{label}</span>
+          {input}
+        </label>
+      ) : (
+        input
+      )}
       {children}
     </div>
   );

@@ -1,0 +1,211 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { GameManifest } from '@ogm/contracts/game';
+import { TOUCH_ICON_SVG } from '@ogm/contracts/touch-icons';
+
+import { TouchOverlay } from './overlay.js';
+
+/*
+ * Kevin, 2026-12-10 (open-games #1730): "replace single potion button with a heart and a flame button at the mid
+ * left and mid right of the hud". The host draws them (#2395): icons, edge positions, and a count that greys at 0.
+ */
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
+function pointer(type: string, pointerId = 1): Event {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.assign(event, { pointerId, clientX: 0, clientY: 0 });
+  return event;
+}
+
+type ControlSet = NonNullable<GameManifest['inputs']['controls']>[string];
+
+/** Goblin Cellar's shape: a move stick, a floating aim stick, Block at the bottom centre, heart and flame mid. */
+function cellar(set: Partial<ControlSet> = {}) {
+  const layer = document.createElement('div');
+  document.body.append(layer);
+  const onFrame = vi.fn();
+  const overlay = new TouchOverlay({
+    layer,
+    inputs: {
+      actions: { move: 'stick', aim: 'stick', block: 'button', healthPotion: 'button', firePotion: 'button' },
+      controls: {
+        gameplay: {
+          layout: 'two-stick',
+          stick: 'move',
+          secondStick: 'aim',
+          secondStickMode: 'floating',
+          buttons: [
+            { action: 'block', icon: 'block', label: 'Block', behavior: 'hold', position: 'bottom-center' },
+            { action: 'healthPotion', icon: 'heart', label: 'Health potion', behavior: 'tap', position: 'mid-left' },
+            { action: 'firePotion', icon: 'flame', label: 'Fire potion', behavior: 'tap', position: 'mid-right' },
+          ],
+          ...set,
+        },
+      },
+    },
+    touch: 'two-stick',
+    playerIndex: 0,
+    onFrame,
+    coarsePointer: () => true,
+  });
+  const button = (action: string) => layer.querySelector<HTMLElement>(`[data-action="${action}"]`)!;
+  const last = () => onFrame.mock.lastCall?.[0].actions as Record<string, unknown> | undefined;
+  return { layer, overlay, onFrame, button, last };
+}
+
+describe('heart and flame buttons at mid-left and mid-right', () => {
+  it('draws the heart and flame line icons', () => {
+    const { overlay, button } = cellar();
+    const heart = button('healthPotion').querySelector<HTMLElement>('[data-icon]')!;
+    const flame = button('firePotion').querySelector<HTMLElement>('[data-icon]')!;
+    expect([heart.dataset.icon, flame.dataset.icon]).toEqual(['heart', 'flame']);
+    const drawn = (svg: string) => Object.assign(document.createElement('span'), { innerHTML: svg }).innerHTML;
+    expect(heart.innerHTML).toBe(drawn(TOUCH_ICON_SVG.heart));
+    expect(flame.innerHTML).toBe(drawn(TOUCH_ICON_SVG.flame));
+    for (const svg of [TOUCH_ICON_SVG.heart, TOUCH_ICON_SVG.flame]) {
+      expect(svg).toContain('stroke-width="16" stroke-linecap="round" stroke-linejoin="round"');
+    }
+    expect(button('healthPotion').textContent).toBe('');
+    overlay.dispose();
+  });
+
+  it.each([
+    ['right', 'left', 'right'],
+    ['left', 'right', 'left'],
+  ] as const)('stands them at the edges for a %s hand (heart %s, flame %s)', (hand, heartSide, flameSide) => {
+    const { overlay, button } = cellar();
+    overlay.setTouchSide(hand);
+    for (const [action, side] of [
+      ['healthPotion', heartSide],
+      ['firePotion', flameSide],
+    ] as const) {
+      const control = button(action);
+      expect(control.dataset.ogmMid).toBe(side);
+      expect(control.dataset.side).toBe(side);
+      expect(control.style[side]).toBe('24px');
+      expect(control.style[side === 'left' ? 'right' : 'left']).toBe('auto');
+      expect([control.style.width, control.style.height]).toEqual(['56px', '56px']);
+      /* The stylesheet sets the height and the safe-area shift; no inline bottom, cluster or corner rules. */
+      expect(control.style.bottom).toBe('');
+      expect(control.style.transform).toBe('');
+      expect(control.dataset.ogmSafeSide).toBeUndefined();
+      expect(control.dataset.ogmCompactButton).toBeUndefined();
+      /* Clear above the floating zones (half the screen by default) on both edges alike. */
+      expect(control.style.getPropertyValue('--ogm-mid-floor')).toBe('50%');
+    }
+    /* Block stays at the bottom centre. */
+    expect(button('block').style.left).toBe('50%');
+    overlay.dispose();
+  });
+
+  it('keeps clear of the tallest floating zone and centres when no stick floats', () => {
+    const tall = cellar({ secondStickZone: { width: 0.4, height: 0.7 } });
+    expect(tall.button('healthPotion').style.getPropertyValue('--ogm-mid-floor')).toBe('70%');
+    expect(tall.button('firePotion').style.getPropertyValue('--ogm-mid-floor')).toBe('70%');
+    tall.overlay.dispose();
+    const fixed = cellar({ stickMode: 'fixed', secondStickMode: 'fixed' });
+    expect(fixed.button('firePotion').style.getPropertyValue('--ogm-mid-floor')).toBe('0%');
+    fixed.overlay.dispose();
+  });
+
+  it('closes the cluster up behind a mid button, so the next button takes the primary slot', () => {
+    const layer = document.createElement('div');
+    const overlay = new TouchOverlay({
+      layer,
+      inputs: {
+        actions: { move: 'stick', heal: 'button', attack: 'button', jump: 'button' },
+        controls: {
+          gameplay: {
+            layout: 'stick',
+            stick: 'move',
+            buttons: [
+              { action: 'heal', icon: 'heart', label: 'Heal', behavior: 'tap', position: 'mid-left' },
+              { action: 'attack', icon: 'attack', label: 'Attack', behavior: 'tap' },
+              { action: 'jump', icon: 'jump', label: 'Jump', behavior: 'tap' },
+            ],
+          },
+        },
+      },
+      touch: 'stick',
+      playerIndex: 0,
+      onFrame: vi.fn(),
+      coarsePointer: () => true,
+    });
+    const attack = layer.querySelector<HTMLElement>('[data-action="attack"]')!;
+    const jump = layer.querySelector<HTMLElement>('[data-action="jump"]')!;
+    expect([attack.style.width, attack.style.right, attack.style.bottom]).toEqual(['64px', '24px', '24px']);
+    expect([jump.style.width, jump.style.right]).toEqual(['44px', '110px']);
+    overlay.dispose();
+  });
+
+  it('places mid buttons inside the safe insets, above the zone floor and below the top edge', () => {
+    const { overlay } = cellar();
+    const css = document.getElementById('ogm-touch-landscape-style')!.textContent!;
+    expect(css).toContain(
+      '[data-ogm-mid] {\n  bottom: min(max(calc(50% - 28px), calc(var(--ogm-mid-floor) + 12px)), calc(100% - 80px - env(safe-area-inset-top, 0px)));',
+    );
+    expect(css).toContain('[data-ogm-mid="left"] { transform: translateX(env(safe-area-inset-left, 0px)); }');
+    expect(css).toContain(
+      '[data-ogm-mid="right"] { transform: translateX(calc(-1 * env(safe-area-inset-right, 0px))); }',
+    );
+    overlay.dispose();
+  });
+});
+
+describe('count badges', () => {
+  it('shows each count, greys a button at 0 and ignores its presses', () => {
+    const { overlay, button, last } = cellar();
+    overlay.setBadges({ healthPotion: 2, firePotion: 0 });
+    const heart = button('healthPotion');
+    const flame = button('firePotion');
+    expect(heart.querySelector('[data-badge]')!.textContent).toBe('2');
+    expect(flame.querySelector('[data-badge]')!.textContent).toBe('0');
+    expect(heart.getAttribute('aria-label')).toBe('Health potion, 2');
+    expect([heart.style.opacity, heart.getAttribute('aria-disabled')]).toEqual(['', null]);
+    expect([flame.style.opacity, flame.getAttribute('aria-disabled')]).toEqual(['0.4', 'true']);
+    expect(button('block').querySelector('[data-badge]')).toBeNull();
+
+    const down = pointer('pointerdown', 3);
+    flame.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    expect(last()?.firePotion).toBeUndefined();
+    heart.dispatchEvent(pointer('pointerdown', 4));
+    expect(last()).toMatchObject({ healthPotion: true });
+    expect(last()?.firePotion).toBeUndefined();
+    heart.dispatchEvent(pointer('pointerup', 4));
+
+    overlay.setBadges({ healthPotion: 2, firePotion: 1 });
+    expect([flame.style.opacity, flame.getAttribute('aria-disabled')]).toEqual(['', null]);
+    flame.dispatchEvent(pointer('pointerdown', 5));
+    expect(last()).toMatchObject({ firePotion: true });
+    overlay.dispose();
+  });
+
+  it('lets go of a press when its button greys under the thumb', () => {
+    const { overlay, button, last } = cellar();
+    overlay.setBadges({ healthPotion: 1 });
+    button('healthPotion').dispatchEvent(pointer('pointerdown', 2));
+    expect(last()).toMatchObject({ healthPotion: true });
+    overlay.setBadges({ healthPotion: 0 });
+    expect(last()).toMatchObject({ healthPotion: false });
+    overlay.dispose();
+  });
+
+  it('keeps counts across a re-render and drops them when the next call leaves them out', () => {
+    const { overlay, button } = cellar();
+    overlay.setBadges({ firePotion: 0 });
+    overlay.setTouchSide('left');
+    expect(button('firePotion').style.opacity).toBe('0.4');
+    expect(button('firePotion').querySelector('[data-badge]')!.textContent).toBe('0');
+    overlay.setBadges({ firePotion: 120 });
+    expect(button('firePotion').querySelector('[data-badge]')!.textContent).toBe('99+');
+    overlay.setBadges();
+    expect(button('firePotion').querySelector('[data-badge]')).toBeNull();
+    expect(button('firePotion').style.opacity).toBe('');
+    expect(button('firePotion').getAttribute('aria-label')).toBe('Fire potion');
+    overlay.dispose();
+  });
+});

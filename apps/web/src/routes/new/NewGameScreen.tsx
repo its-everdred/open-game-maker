@@ -5,8 +5,8 @@ import type { AgreedScope, ScopeChoices } from '@ogm/contracts';
 import { GENRE_SUGGESTED_TAGS, suggestedTagsFor } from '@ogm/contracts/browser';
 
 import { registerTestApi } from '../../app/testHook';
+import { GlassButton } from '../../components/glass';
 import { ScopeChat } from '../../features/scope-chat';
-import { AudioStyleStep } from './AudioStyleStep';
 import { CatalogueDetailScreen } from '../catalogue-detail/CatalogueDetailScreen';
 import { AdjustStep, initialAdjustView } from './AdjustStep';
 import { AdjustSummary } from './AdjustSummary';
@@ -14,7 +14,8 @@ import { emptyAdjustSelection, countAdjustChoices } from './adjust-selection';
 import { loadAdjustInventory } from './adjust-inventory';
 import { emptyAdjustSaveState, saveAdjustSelection } from './adjust-save';
 import { FontsStep } from './FontsStep';
-import { adjustStyleChoices, styleChoices, useAudioStyles, useCatalog, type CatalogPack } from './catalog';
+import { adjustStyleChoices, styleChoices, useCatalog, type CatalogPack } from './catalog';
+import { SoundStep } from './SoundStep';
 import { OptionTile } from './OptionTile';
 import { OtherTile } from './OtherTile';
 import { StyleStep } from './StyleStep';
@@ -53,6 +54,7 @@ const PROTOTYPE_STEPS: StepKey[] = [
   'adjust',
   'summary',
   'fonts',
+  'sound',
   'talk',
 ];
 
@@ -69,6 +71,8 @@ export function NewGameScreen() {
   const [camera, setCamera] = useState<string>();
   const [fonts, setFonts] = useState<NonNullable<ScopeChoices['fonts']>>({});
   const [adjust, setAdjust] = useState(emptyAdjustSelection);
+  /* Sounds liked or disliked on the Sound step: its button reads Next only for those, not for Adjust's picks. */
+  const [soundIds, setSoundIds] = useState<readonly string[]>([]);
   const [adjustLocation, setAdjustLocation] = useState<{ setId?: string; packId?: string }>({});
   const [adjustView, setAdjustView] = useState(initialAdjustView);
   const [previewId, setPreviewId] = useState<string>();
@@ -79,12 +83,10 @@ export function NewGameScreen() {
   const [limitFeedback, setLimitFeedback] = useState(0);
   const ensureGame = useCreateGame();
   const catalog = useCatalog();
-  const audio = useAudioStyles();
   const families = useMemo(() => styleChoices(catalog.data ?? []), [catalog.data]);
   const adjustStyles = useMemo(() => adjustStyleChoices(catalog.data ?? []), [catalog.data]);
-  const audioFamilies = audio.data ?? [];
   const step = validStep(search.get('step'));
-  const stepIndex = step === 'sound' ? 2 : PROTOTYPE_STEPS.indexOf(step);
+  const stepIndex = PROTOTYPE_STEPS.indexOf(step);
   const selectedFamily = families.find(({ id }) => id === choices.family?.picks[0]);
   const availableSettings = selectedFamily?.packs.some((pack) => pack.settings?.length)
     ? selectedFamily.packs.flatMap((pack) => pack.settings ?? [])
@@ -222,17 +224,11 @@ export function NewGameScreen() {
       return;
     }
     if (stepIndex === 0) navigate('/all');
-    else go(step === 'sound' ? 'family' : PROTOTYPE_STEPS[stepIndex - 1]!);
+    else go(PROTOTYPE_STEPS[stepIndex - 1]!);
   };
 
-  // A Sound step with no carded audio offers no tiles; skip past it rather than show an empty screen.
-  useEffect(() => {
-    if (step !== 'sound' || audio.isLoading || audioFamilies.length > 0) return;
-    go('world');
-  }, [audio.isLoading, audioFamilies.length, go, step]);
-
   const current =
-    step === 'talk' || step === 'fonts' || step === 'adjust' || step === 'summary'
+    step === 'talk' || step === 'fonts' || step === 'sound' || step === 'adjust' || step === 'summary'
       ? undefined
       : stepDefinition(step, families, availableSettings, worldImage);
   const selected = current ? (choices[current.key] ?? { picks: [] }) : undefined;
@@ -242,20 +238,22 @@ export function NewGameScreen() {
     <section className="new-game-screen">
       <header className="new-game-head">
         <div className="new-head-back">
-          <button className="new-back tap-secondary" type="button" onClick={back} disabled={finishing}>
+          <GlassButton className="new-back" size="sm" onClick={back} disabled={finishing}>
             Back
-          </button>
+          </GlassButton>
         </div>
         <h1>
           {step === 'talk'
             ? 'Talk it through'
             : step === 'fonts'
               ? 'Fonts'
-              : step === 'summary'
-                ? 'Start with'
-                : step === 'adjust'
-                  ? 'Adjust'
-                  : current?.title}
+              : step === 'sound'
+                ? 'Sound'
+                : step === 'summary'
+                  ? 'Start with'
+                  : step === 'adjust'
+                    ? 'Adjust'
+                    : current?.title}
         </h1>
         <div className="new-dots" role="img" aria-label={`Step ${stepIndex + 1} of ${PROTOTYPE_STEPS.length}`}>
           {PROTOTYPE_STEPS.map((key, index) => (
@@ -290,10 +288,7 @@ export function NewGameScreen() {
             <p>Loading assets…</p>
           ) : catalog.isError ? (
             <p className="new-retry" role="alert">
-              Asset choices are unavailable.{' '}
-              <button type="button" onClick={() => void catalog.refetch()}>
-                Retry
-              </button>
+              Asset choices are unavailable. <GlassButton onClick={() => void catalog.refetch()}>Retry</GlassButton>
             </p>
           ) : (
             <AdjustStep
@@ -307,6 +302,7 @@ export function NewGameScreen() {
               onLocationChange={setAdjustLocation}
               view={adjustView}
               onViewChange={setAdjustView}
+              suggestedTags={suggestedTags}
               worlds={[...choiceLabels('world', choices.world), ...(choices.world?.other ? [choices.world.other] : [])]}
               vibes={[...choiceLabels('vibe', choices.vibe), ...(choices.vibe?.other ? [choices.vibe.other] : [])]}
             />
@@ -321,6 +317,17 @@ export function NewGameScreen() {
               go('adjust');
             }}
             onReady={setSummaryReady}
+          />
+        ) : step === 'sound' ? (
+          <SoundStep
+            selection={adjust}
+            onChange={(next) => {
+              const changed = [...new Set([...Object.keys(next.asset), ...Object.keys(adjust.asset)])].filter(
+                (id) => next.asset[id] !== adjust.asset[id],
+              );
+              setSoundIds((ids) => [...new Set([...ids, ...changed])]);
+              setAdjust(next);
+            }}
           />
         ) : step === 'fonts' ? (
           <FontsStep
@@ -342,24 +349,9 @@ export function NewGameScreen() {
           <>
             <p className="new-ask">{current?.ask}</p>
             {current?.hint ? <p className="new-hint">{current.hint}</p> : null}
-            {step === 'sound' ? (
-              <AudioStyleStep
-                families={audioFamilies}
-                selected={selected?.picks ?? []}
-                other={selected?.other}
-                full={count >= (current?.max ?? 1)}
-                onFull={rejectLimit}
-                onOtherChange={(other) =>
-                  setChoice('sound', { picks: selected?.picks ?? [], ...(other ? { other } : {}) })
-                }
-                onSelect={(id) => setChoice('sound', { picks: [id] })}
-              />
-            ) : step === 'family' && catalog.isError ? (
+            {step === 'family' && catalog.isError ? (
               <p className="new-retry" role="alert">
-                Style choices are unavailable.{' '}
-                <button type="button" onClick={() => void catalog.refetch()}>
-                  Retry
-                </button>
+                Style choices are unavailable. <GlassButton onClick={() => void catalog.refetch()}>Retry</GlassButton>
               </p>
             ) : step === 'family' ? (
               <StyleStep
@@ -425,19 +417,21 @@ export function NewGameScreen() {
 
       {step !== 'talk' && !previewId ? (
         <footer className="new-game-foot">
-          <button
-            className="new-next tap-primary"
-            type="button"
+          <GlassButton
+            className="new-next"
+            tone="go"
+            size="lg"
             disabled={step === 'summary' && !summaryReady}
-            onClick={() => go(step === 'sound' ? 'world' : (PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk'))}
+            onClick={() => go(PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk')}
           >
             {count ||
             ((step === 'adjust' || step === 'summary') &&
               (countAdjustChoices(adjust).want || countAdjustChoices(adjust).avoid)) ||
+            (step === 'sound' && soundIds.some((id) => adjust.asset[id])) ||
             (step === 'fonts' && (fonts.title || fonts.gameText))
               ? 'Next'
               : 'Skip'}
-          </button>
+          </GlassButton>
         </footer>
       ) : null}
     </section>
@@ -463,7 +457,7 @@ function validStep(value: string | null): StepKey {
 }
 
 function stepDefinition(
-  step: Exclude<StepKey, 'adjust' | 'summary' | 'fonts' | 'talk'>,
+  step: Exclude<StepKey, 'adjust' | 'summary' | 'fonts' | 'sound' | 'talk'>,
   families: { id: string; label: string }[],
   availableSettings: string[] | undefined,
   worldImage: (settings: string[]) => string | null,
@@ -477,9 +471,6 @@ function stepDefinition(
       max: 1,
       options: families,
     };
-  }
-  if (step === 'sound') {
-    return { key: 'sound', title: 'Sound', ask: 'How should it sound?', hint: 'Pick one', max: 1, options: [] };
   }
   if (step === 'world') {
     return {
@@ -524,26 +515,17 @@ function TalkStep({
   });
   return (
     <>
-      <p className="new-ask">Tell the builder about your game</p>
-      <p className="new-hint">Talk or type. Press Finish whenever you have said enough.</p>
-      <div className="new-summary">
-        {rows.length > 0 ? (
-          rows.map((row) => (
-            <span className="new-summary-row" key={row.key}>
-              <b>{row.key === 'family' ? 'Style' : row.key === 'sound' ? 'Sound' : row.key}</b>
-              {row.labels.map((label) => (
-                <span className="new-chip" key={label}>
-                  {label}
-                </span>
-              ))}
-            </span>
-          ))
-        ) : (
-          <span className="new-summary-row muted">
-            No picks yet. That is fine: just tell the builder about your game.
-          </span>
-        )}
-      </div>
+      {rows.length > 0 ? (
+        <div className="new-summary talk-picks" aria-label="Your picks">
+          {rows.flatMap((row) =>
+            row.labels.map((label) => (
+              <span className="new-chip" key={`${row.key}-${label}`}>
+                {label}
+              </span>
+            )),
+          )}
+        </div>
+      ) : null}
       <ScopeChat
         gameId="new-draft"
         choices={scopeChoicesFrom(choices, camera, Object.keys(fonts).length ? fonts : undefined)}

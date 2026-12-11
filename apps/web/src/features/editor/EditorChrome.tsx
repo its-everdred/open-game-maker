@@ -10,10 +10,12 @@ import {
   type PlacementResult,
 } from '@ogm/contracts/browser';
 
+import { GlassButton } from '../../components/glass';
 import type { EditorSessionState } from './session';
 import { DevPanelHost, type PanelChange } from './DevPanelHost';
 import { HintStrip } from './HintStrip';
-import { Inspector } from './Inspector';
+import { Inspector, type ControlContext } from './Inspector';
+import { EditorAssetPicker } from './EditorAssetPicker';
 import type { InstanceCountChange } from './instanceCount';
 import { Palette } from './Palette';
 import { Rail } from './Rail';
@@ -37,6 +39,8 @@ type EditorChromeProps = {
   onPanelRevert?(changes: readonly PanelChange[]): void;
   onPanelSave?(changes: readonly PanelChange[]): void;
   panelState?: Readonly<Record<string, { visible: boolean; values?: Record<string, unknown> }>>;
+  captureLook?(): Promise<string | undefined>;
+  compareRoot?: HTMLElement | null;
   onCommand(command: EditorCommand): void;
   onTool(tool: string): void;
   onUndo(): void;
@@ -65,6 +69,8 @@ export function EditorChrome({
   onPanelRevert,
   onPanelSave,
   panelState,
+  captureLook,
+  compareRoot,
   onTool,
   onUndo,
   onRedo,
@@ -84,6 +90,7 @@ export function EditorChrome({
   const [pickedPrefab, setPickedPrefab] = useState<string>();
   const [snap, setSnap] = useState<SnapPrefs>(() => loadSnapPrefs(gameId, manifest.grid?.size ?? 1));
   const [toolsTarget, setToolsTarget] = useState<HTMLElement | null>(null);
+  const [assetSlot, setAssetSlot] = useState<ControlContext>();
   const allControls = useMemo(() => manifestControls(manifest), [manifest]);
   const controls = useMemo(
     () =>
@@ -150,6 +157,7 @@ export function EditorChrome({
       selectedIds={session.selection}
       controls={controls}
       onCommand={onCommand}
+      onPickAsset={session.readOnly ? undefined : setAssetSlot}
       onDelete={onDelete}
       onDuplicate={onDuplicate}
       onInstanceCount={onInstanceCount}
@@ -161,6 +169,26 @@ export function EditorChrome({
   );
   return (
     <div className="editor-chrome">
+      {assetSlot
+        ? createPortal(
+            <div className="editor-asset-picker">
+              <EditorAssetPicker
+                gameId={gameId}
+                context={assetSlot}
+                onAdd={() => window.location.assign(`/g/${encodeURIComponent(gameId)}/assets?add=1`)}
+                onUndo={() => {
+                  onUndo();
+                  setAssetSlot(undefined);
+                }}
+                onSwap={(value) => {
+                  onCommand({ op: 'set', control: assetSlot.control.id, targets: assetSlot.targets, value });
+                  setAssetSlot(undefined);
+                }}
+              />
+            </div>,
+            document.body,
+          )
+        : null}
       {manifest.editorPanels && defaults && onPanelAction && onPanelRevert && onPanelSave
         ? createPortal(
             <DevPanelHost
@@ -186,6 +214,8 @@ export function EditorChrome({
               onAction={onPanelAction}
               onRevert={onPanelRevert}
               onSave={onPanelSave}
+              captureLook={captureLook}
+              compareRoot={compareRoot}
             />,
             document.body,
           )
@@ -248,16 +278,16 @@ export function EditorChrome({
               ['cave', 'Cave'],
             ] as const
           ).map(([preset, label]) => (
-            <button
+            <GlassButton
               key={preset}
-              type="button"
+              size="sm"
               disabled={session.readOnly && !onRequestLight}
               onClick={() =>
                 onRequestLight ? onRequestLight(preset) : void session.submit(sceneryLightIntent(session.doc, preset))
               }
             >
               {label}
-            </button>
+            </GlassButton>
           ))}
         </div>
       ) : null}

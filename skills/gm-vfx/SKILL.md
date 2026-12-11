@@ -20,6 +20,9 @@ are gm-performance; this skill is what the effect is and how it looks.
 | three.js world puffs, sparks, flashes, dirt, rings, cracks, scorch decals | `Fx3d` in `@gm/sdk/fx` (one InstancedMesh per kind) | plan particles and `reserve(n)` impact sets before `build()` |
 | A burst Phaser's own emitter does well (bullet casings, coins) | Phaser 4 `ParticleEmitter`, one per effect, reused | cap with `maxAliveParticles`, never `maxParticles` ([below](#caps)) |
 
+Search tools too: `gm assets search <effect words> --kind tool --use all` finds catalogued libraries and techniques
+(weather, dissolve, palette-preserving light) to use or port before you write one.
+
 Nothing fits? Clone the closest pixelfx effect or Effekseer starter into a variant (gm-asset-variants: clone, never
 edit originals) before you author from scratch. A new 2D effect sheet from Sprite Forge follows gm-asset-variants'
 generation rules. Never build an effect from a paid pack's textures.

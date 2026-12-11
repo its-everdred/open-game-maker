@@ -6,7 +6,7 @@ import type { JobKind, JobState, Principal } from '@ogm/contracts';
 import type { ApiBindings } from './types.js';
 
 export type Resolver = (c: Context<ApiBindings>) => Promise<Principal | null>;
-export type GameInfo = { familyId: string; ownerId: string; visibility: string };
+export type GameInfo = { ownerId: string; visibility: string };
 export type GameResolver = (gameId: string) => Promise<GameInfo | null>;
 // The job filed as issue `identifier` in game repo `repo`, with what its after_create bundle needs (OGM-036).
 export type TicketJob = {
@@ -57,7 +57,6 @@ export type MailSender = {
 export type ChatJob = {
   jobId: string;
   gameId: string;
-  familyId: string;
   ownerId: string;
   kind: JobKind;
   state: JobState;

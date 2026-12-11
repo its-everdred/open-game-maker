@@ -1,6 +1,7 @@
 import type { EnergyLevel, EnergySource, EnergyView } from '@ogm/contracts/browser';
 
 import { WINDOW_LABELS } from './api';
+import { formatResetTime } from './reset-time';
 
 export const LEVEL_LABELS: Record<EnergyLevel, string> = {
   healthy: 'Healthy',
@@ -8,8 +9,6 @@ export const LEVEL_LABELS: Record<EnergyLevel, string> = {
   critical: 'Critical',
   unknown: 'Unknown',
 };
-
-const SERVICE_LABELS = { voice: 'Voice', images: 'Images' } as const;
 
 function Meter({
   label,
@@ -51,14 +50,7 @@ function age(observedAt: string, now: number): string {
 export function sourceNote(source: EnergySource, now = Date.now()): string {
   const parts: string[] = [];
   if (source.resetsAt) {
-    const reset = new Date(source.resetsAt).toLocaleString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    });
-    parts.push(`resets ${reset}`);
+    parts.push(`resets ${formatResetTime(source.resetsAt)}`);
   }
   parts.push(source.basis);
   if (source.stale && source.observedAt) parts.push(age(source.observedAt, now));
@@ -69,9 +61,8 @@ function currentUsage(source: EnergySource): number | null {
   return source.stale || source.basis === 'unknown' ? null : source.usedPercent;
 }
 
-// Daily, weekly and monthly windows, then one line per provider reading; per-service lines only where `services` is
-// asked for (the settings breakdown).
-export function EnergyWindows({ view, services = false }: { view: EnergyView; services?: boolean }) {
+// Daily, weekly and monthly windows, then one line per provider reading.
+export function EnergyWindows({ view }: { view: EnergyView }) {
   const sources = view.sources ?? [];
   const coding = sources.filter((source) => /^(claude|codex):/.test(source.id));
   const gas = sources.filter((source) => source.id === 'fal');
@@ -125,11 +116,6 @@ export function EnergyWindows({ view, services = false }: { view: EnergyView; se
       {view.windows.map(({ window, usedPercent }) => (
         <Meter key={window} label={WINDOW_LABELS[window]} usedPercent={usedPercent} note="estimate" />
       ))}
-      {services
-        ? view.services.map(({ service, usedPercent }) => (
-            <Meter key={service} label={SERVICE_LABELS[service]} usedPercent={usedPercent} />
-          ))
-        : null}
       {/* An API from before #1217 sends no sources. */}
       {other.length ? <li>Other provider limits</li> : null}
       {other.map((source) => (

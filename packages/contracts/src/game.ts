@@ -38,6 +38,7 @@ export type Widget =
   | { kind: 'color'; palette?: string[] }
   | { kind: 'count'; min: number; max: number; semantics: 'param' | 'instances'; prefab?: string }
   | { kind: 'text'; maxLength: number }
+  | { kind: 'asset'; assetKind: 'animation' | 'music' | 'sfx'; rigId?: string }
   | { kind: 'place'; prefab: string }
   | { kind: 'path' }
   | { kind: 'tilemap'; tileset: string }
@@ -68,6 +69,11 @@ export const widgetSchema: z.ZodType<Widget> = z.lazy(() =>
       prefab: z.string().min(1).max(200).optional(),
     }),
     z.looseObject({ kind: z.literal('text'), maxLength: z.number().int().positive() }),
+    z.looseObject({
+      kind: z.literal('asset'),
+      assetKind: z.enum(['animation', 'music', 'sfx']),
+      rigId: z.string().min(1).max(200).optional(),
+    }),
     z.looseObject({ kind: z.literal('place'), prefab: z.string().min(1) }),
     z.looseObject({ kind: z.literal('path') }),
     z.looseObject({ kind: z.literal('tilemap'), tileset: z.string().min(1) }),
@@ -295,6 +301,29 @@ export const gameManifestSchema = z.looseObject({
     .max(12)
     .refine((modes) => new Set(modes.map((mode) => mode.id)).size === modes.length, 'Mode IDs must be unique')
     .optional(),
+  /**
+   * Screens other than the title and live play that no mode path passes through (an online lobby, settings, results),
+   * each with the game text tapped from the title to reach it. The Back check walks them.
+   */
+  screens: z
+    .array(
+      z.looseObject({
+        id: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
+        tap: z
+          .string()
+          .min(1)
+          .max(200)
+          .refine((tap) => tap.split('>').every((text) => text.trim() !== ''), 'Tap path has an empty step'),
+        /** The path ends on the title or main menu (past a splash screen): no Back is expected there. */
+        root: z.boolean().optional(),
+      }),
+    )
+    .max(8)
+    .refine(
+      (screens) => new Set(screens.map((screen) => screen.id)).size === screens.length,
+      'Screen IDs must be unique',
+    )
+    .optional(),
   /** The scenarios the build declares (`GameModule.scenarios`); the SDK fills them in its `ready` handshake. */
   scenarios: z.array(scenarioNameSchema).max(64).optional(),
   saves: z.boolean(),
@@ -486,11 +515,24 @@ export interface HostApi {
   setHostPauseVisible?(visible: boolean): void;
   /** Open the host-owned pause menu. The player resumes through that menu. */
   requestPause?(): void;
-  /** Declare the host Back button and register its action. It is hidden until enabled. */
+  /**
+   * Show the host's run-start sheet with these manifest `gameOptions` before a run begins. Resolves true when the
+   * player pressed Play (the chosen values reach `settings.onChange` first), false when they backed out or the host
+   * has no sheet (`capabilities.has('host.runOptions')` is false).
+   */
+  runOptions?(options: { title: string; options: readonly string[] }): Promise<boolean>;
+  /**
+   * The host Back button. An open `createMenu` menu shows it without being asked, unless it is the `rootScreen`;
+   * enable it for any other screen. Back runs these handlers while enabled, else the menu's `onBack`, else the game
+   * reloads at its root screen.
+   */
   back?: { set(options: { enabled: boolean; label?: string }): void; on(callback: () => void): () => void };
-  /** Choose the host touch controls for the current screen; `gameplay` until set, and again after a reload. */
+  /**
+   * Choose the host touch controls for the current screen; `gameplay` until set, and again after a reload. `badges`
+   * shows a count on each named button action until the next call; at 0 the button greys and ignores presses.
+   */
   controls?: {
-    set(options: { layout: ControlsLayout }): void;
+    set(options: { layout: ControlsLayout; badges?: Readonly<Record<string, number>> }): void;
     /** The icon the host shows for an action, for in-game prompts: draw it instead of a key or button letter. */
     glyph(action: string): { icon: TouchIcon; svg: string };
   };
@@ -498,6 +540,29 @@ export interface HostApi {
   editor?: {
     setPanels(panels: readonly { id: string; visible: boolean; values?: Record<string, unknown> }[]): void;
   };
+}
+
+/**
+ * The screens that must show Back: every step a mode's tap path passes through before play, and each declared screen.
+ */
+export function backScreens(manifest: {
+  modes?: readonly { id?: string; tap?: string }[];
+  screens?: readonly { id: string; tap: string; root?: boolean }[];
+}): { id: string; tap: string[] }[] {
+  const steps = (tap: string) => tap.split('>').map((text) => text.trim());
+  const screens = new Map<string, { id: string; tap: string[] }>();
+  for (const screen of manifest.screens ?? [])
+    screens.set(steps(screen.tap).join('>'), { id: screen.id, tap: steps(screen.tap) });
+  for (const mode of manifest.modes ?? []) {
+    const path = mode.tap ? steps(mode.tap) : [];
+    for (let length = 1; length < path.length; length += 1) {
+      const tap = path.slice(0, length);
+      const key = tap.join('>');
+      if (!screens.has(key)) screens.set(key, { id: key, tap });
+    }
+  }
+  for (const screen of manifest.screens ?? []) if (screen.root) screens.delete(steps(screen.tap).join('>'));
+  return [...screens.values()];
 }
 
 export const gameSchemas = {

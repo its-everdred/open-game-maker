@@ -16,7 +16,7 @@ export const command: GmCommand = {
   name: 'qa playtest',
   summary: 'play every mode of a built game with a seeded bot at four touch sizes; fail on broken state or screen',
   usage:
-    '<game dir> [--all-modes | --mode <id> | --scenario <name>] [--probe feel] [--url <hosted build>] [--seconds 15] [--seed 1] [--out <dir>]',
+    '<game dir> [--all-modes | --mode <id> | --scenario <name>] [--probe feel] [--review-clip] [--url <hosted build>] [--seconds 15] [--seed 1] [--out <dir>]',
   example: 'qa playtest games/blobs --all-modes',
   flags: {
     'all-modes': { type: 'boolean', default: false, help: 'play every mode in gm.manifest.json (default: the first)' },
@@ -25,6 +25,11 @@ export const command: GmCommand = {
     probe: {
       type: 'string',
       help: "feel: sample the game's probes() each frame; report hit-stop frames, input latency and pacing",
+    },
+    'review-clip': {
+      type: 'boolean',
+      default: false,
+      help: 'record a review clip only: the first size, no baseline bot, play capped at --seconds of wall-clock time',
     },
     seconds: { type: 'number', default: 15, help: 'seconds of play per mode and size' },
     seed: { type: 'number', default: 1, help: 'bot seed; the same seed replays the same inputs' },
@@ -100,7 +105,8 @@ export const command: GmCommand = {
               modes: plan.modes,
               seconds,
               seed,
-              compareBaseline: true,
+              compareBaseline: flags['review-clip'] !== true,
+              ...(flags['review-clip'] === true ? { reviewClip: true } : {}),
               keys: plan.keys,
               board: plan.board,
               software,

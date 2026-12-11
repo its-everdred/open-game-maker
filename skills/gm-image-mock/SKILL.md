@@ -5,30 +5,24 @@ description: Load whenever you make an image mock (a scene, setting, mood or art
 
 # Image mocks
 
-For game screens (HUD, menu, select, results and title layouts), generated pictures are inspiration only. The Executor
-creates the target as a Claude Design code artboard exported to `games/<slug>/design/<screen>/`, using real pack assets
-and named `data-part` elements. Never put a screen image into `decisions.json` as a target without that code artboard; an existing screen image
-becomes the artboard's starting point through `gm design spec <image> --out <dir>`.
-Image generation remains appropriate for scenes, art direction and moods.
-
 A creator judges a look fastest from a picture. An image mock is a generated frame built from the game's real pack
-assets. Screen layouts require a separate code artboard as specified above. What the mock step delivers and how the
+assets, for scenes, art direction and moods; a game screen's target is a code artboard (`gm-design-loop`, first
+section). What the mock step delivers and how the
 round is posted: `gm-design-mock` and `gm-design-review`. This skill is how each image is made.
 
 ## Rules that never bend
 
-- **Only the broker generates.** Run `python3 <this skill>/scripts/request-mock.py`; never a built-in image tool
-  (`image_gen`, `imagegen`): it skips the reference and rights checks and is off for Codex workers. Images are free
-  through the signed-in Codex CLI. No fal and no provider key: never add or ask for one.
+- **Only the broker generates** (see "Generation" below for every generator).
 - **Real pack references on every image** (creator, 2026-11-21: "the agent did not upload any pack assets so the images
   don't look anything like the actual in game assets"): 2+ `--ref` files under `assets-local/packs/` or
   `assets-local/sets/`, or, for a logo-derived screen, the game logo. The broker also refuses a pack whose rights lack
   `style-reference` (some vendor licences ban AI reference use). Contract and gotchas: `references/broker.md`.
 - **The game's style and camera** (creator, 2026-11-21: "mocks should match the graphics style and isometric angle so
-  they can be useful for copying in prototype phase with real engine assets"): the camera the game really uses
-  (isometric for Dusk Helm), characters are the pack's high-res class sprites, never small or invented ones.
-  Logo-derived screens (title, loading, end, thumbnail) follow the logo's own viewpoint and motifs with the logo
-  attached (Dusk Helm: its first-person door and rocks, never an isometric background behind it).
+  they can be useful for copying in prototype phase with real engine assets"): exactly the camera the player sees in
+  the game (never off-camera or wide shots); characters are the pack's high-res sprites, never small or invented ones.
+  Logo-derived screens (title, loading, end, thumbnail) continue the logo's own style, viewpoint and motifs with the
+  logo attached, with no dark vignette behind the logo; show the composite early. A game's own camera and logo facts
+  live in its `docs/<slug>/` decisions, not here.
 - **Every image is an aspect set** (creator, 2026-11-20: "make all images work for all device sizes and aspect ratios
   include phones"): phone portrait first, then phone landscape, tablet and desktop. Never desktop alone, never crop
   through the subject, stretch or letterbox. Sizes, safe areas and the two fill methods: `references/aspect-sets.md`.
@@ -36,9 +30,24 @@ round is posted: `gm-design-mock` and `gm-design-review`. This skill is how each
 - **Every image is marked AI-generated in its metadata and carries its record** (creator, 2026-11-21; never as a
   visible badge on app screens, preference `ai-asset-markers`, 2026-12-01): commit the broker's
   `<out>/<id>.json` beside the PNG (kind, model, cost, refs, prompt, time); the review page prints it under the image.
+  Each image mock also returns `<id>-nb3.png`, Nano Banana 3 on the same prompt and refs (Kevin 2026-12-08 bake-off, daily cap): show both on the review card, labelled by model.
   A round that recreates or varies an existing asset shows the original beside every candidate.
-- **Never move functional controls** (menu, pause, back) to make a mock look cleaner
-  ([preserve-functional-controls](https://github.com/its-everdred/open-game-maker/blob/main/preferences/preserve-functional-controls.json)).
+- Functional controls stay where they are (preference `preserve-functional-controls`).
+
+## Generation
+
+The one generation rule every skill links to (gm-asset-variants, gm-3d, gm-sprite-forge, the Sprite Forge tools).
+- **Authorised, no ask** (Kevin, 2026-11-10): any installed generation skill may run without asking; mark every output
+  AI-generated in its metadata. Installing a new generation tool still needs the creator's yes.
+- **Images only through the broker** (`scripts/request-mock.py`), never a built-in image tool (`image_gen`,
+  `imagegen`): it skips the reference and rights checks and is off for Codex workers (2026-11-21). Images are free
+  through the signed-in Codex CLI. Mockups, logos and look options are generated painted images, never hand-coded SVG
+  or code-drawn art (Kevin, 2026-11-13).
+- **No keys, no spend, no fal for workers.** Never add or ask for a provider key (it counts as consent to spend). A
+  paid or fal step (image-to-3D, TRELLIS) is an Executor host step: write `Executor:` in the workpad with the staged
+  inputs; the Executor runs it from its ledger.
+- **Paid packs leave the host only as broker references** whose rights include `style-reference`; no other cloud
+  processing of pack files.
 
 ## Two lanes, set by the ticket label
 
@@ -58,7 +67,7 @@ round is posted: `gm-design-mock` and `gm-design-review`. This skill is how each
 2. **Write the art brief once per round** (`references/art-brief.md`): the ten axes (shape, silhouette, value, colour
    roles, edge, material, light, detail, camera, motion) in observable words, plus the moment the frame shows
    (`references/moments.md`). Never "beautiful", "epic", "satisfying", "AAA" or a living artist's name.
-3. **Pick the references.** `gm assets search <words> --allowed --use style-reference --pov <camera>` for the scene's
+3. **Pick the references.** `gm assets search <words> --game <slug> --allowed --use style-reference --pov <camera>` for the scene's
    tiles, buildings, props and characters; look at `gm assets sheet <id...> --out lineup.png` before choosing. Attach
    3-6 refs that together cover ground, structure, character and palette (the broker sends at most 8).
 4. **Write the prompt card** (`references/art-brief.md`, "Prompt card"): a fixed baseline block shared by every option
@@ -68,7 +77,7 @@ round is posted: `gm-design-mock` and `gm-design-review`. This skill is how each
 
    ```sh
    python3 <this skill>/scripts/request-mock.py --prompt-file brief/a.txt --out review/mocks/<round> \
-     --name a-phone-portrait --aspect 9:16 --ref assets-local/packs/<pack>/<tile>.png --ref assets-local/sets/<set>/<render>.png
+     --name a-phone-portrait --aspect 9:16 --game <slug> --ref assets-local/packs/<pack>/<tile>.png --ref assets-local/sets/<set>/<render>.png
    ```
 
    One image per option per view; regenerate only the ones that came out wrong. Edits change one thing: pass the

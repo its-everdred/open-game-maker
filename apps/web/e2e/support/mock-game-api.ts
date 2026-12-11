@@ -46,7 +46,6 @@ export async function installGameApi(
     if (path === '/games/game' && request.method() === 'GET') {
       return json(route, {
         id: 'game',
-        familyId: 'family',
         ownerId: 'u1',
         title,
         canEdit: true,

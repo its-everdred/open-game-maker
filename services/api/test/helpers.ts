@@ -30,16 +30,16 @@ export function installUsers(deps: AppDeps, users: readonly TestUser[]): void {
       kind: 'user',
       userId: user.userId,
       displayName: user.displayName,
-      familyId: user.familyId,
       platformRole: user.platformRole,
       capability: user.capability,
     };
-    const membership = deps.db
-      .select({ familyId: schema.familyMembers.familyId, capability: schema.familyMembers.capability })
-      .from(schema.familyMembers)
-      .where(eq(schema.familyMembers.userId, user.userId))
+    // Like the session principal, a listed account's type comes from the allow list (core#2272), so a test demotes by role.
+    const account = deps.db
+      .select({ role: schema.allowedUsers.role })
+      .from(schema.allowedUsers)
+      .where(eq(schema.allowedUsers.email, user.email.toLowerCase()))
       .get();
-    return membership ? { ...principal, ...membership } : principal;
+    return account?.role === 'player' ? { ...principal, capability: 'player' } : principal;
   });
   deps.registry.userDirectory = {
     emailForUser: async (userId) => byId.get(userId)?.email ?? null,
@@ -108,4 +108,43 @@ export async function makeApp(deps = makeDeps()) {
   const app = createApp(deps);
   const { mounted } = await scanRoutes(app, { deps });
   return { app, deps, mounted };
+}
+
+// Demote an account to a player on the allow list, the only account type there is (core#2272).
+export function demoteToPlayer(deps: AppDeps, email: string): void {
+  const address = email.toLowerCase();
+  deps.db
+    .insert(schema.allowedUsers)
+    .values({ email: address, role: 'player', addedBy: 'test', addedAt: '2026-01-01T00:00:00.000Z' })
+    .onConflictDoUpdate({ target: schema.allowedUsers.email, set: { role: 'player' } })
+    .run();
+}
+
+// Sign-up and allow-list rows for test users whose account type the API reads from the database (core#2272): admin
+// for a platform admin, player for a player, maker otherwise.
+export function seedAccounts(deps: AppDeps, users: readonly TestUser[]): void {
+  for (const user of users) {
+    deps.db
+      .insert(schema.user)
+      .values({
+        id: user.userId,
+        email: user.email,
+        name: user.displayName ?? user.userId,
+        emailVerified: true,
+        createdAt: new Date(0),
+        updatedAt: new Date(0),
+      })
+      .onConflictDoNothing()
+      .run();
+    deps.db
+      .insert(schema.allowedUsers)
+      .values({
+        email: user.email.toLowerCase(),
+        role: user.platformRole === 'admin' ? 'admin' : user.capability === 'player' ? 'player' : 'maker',
+        addedBy: 'test',
+        addedAt: '2026-01-01T00:00:00.000Z',
+      })
+      .onConflictDoNothing()
+      .run();
+  }
 }

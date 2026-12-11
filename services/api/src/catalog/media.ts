@@ -38,7 +38,7 @@ const MIME: Record<string, string> = {
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
 };
-const PREVIEWS = new Set(['thumb', 'sheet', 'waveform', 'clip', 'specimen', 'diorama', 'loop']);
+const PREVIEWS = new Set(['thumb', 'sheet', 'waveform', 'clip', 'phone', 'specimen', 'diorama', 'loop']);
 
 /** Some older cards omit one vendor wrapper directory. Accept only a unique suffix match. */
 async function safeSourceFile(root: string, path: string | undefined): Promise<MediaFile | undefined> {

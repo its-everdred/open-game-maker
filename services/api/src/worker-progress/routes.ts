@@ -299,8 +299,9 @@ routes.get('/games/:gameId/tickets/completed', async (c) => {
 // The ticket a creator may chat with, and the key its sent messages and uploads are stored under. A real game's ticket
 // must be one of its own; the QA game's (#1417) must be a running ticket its QA aiur boundary serves.
 async function chatTicket(c: Context<ApiBindings>, game: GameRow) {
-  const deps = c.get('deps');
-  const ticket = c.req.param('ticket') ?? '';
+  return gameTicketChat(c.get('deps'), game, c.req.param('ticket') ?? '');
+}
+export async function gameTicketChat(deps: AppDeps, game: GameRow, ticket: string) {
   if (isQaGame(deps.db, game.id)) {
     if (!qaWorkers(deps).some((worker) => worker.ticket === ticket)) throw new HttpError(404, 'ticket_not_found');
     return { ticket, key: `ticket:${game.id}:qa:${ticket}`, repo: null };

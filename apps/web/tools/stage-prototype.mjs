@@ -11,6 +11,7 @@ const PRIVATE_TRACKS = new Set([
   ...['distance', 'quasar', 'weightlessness', 'cosmic-space', 'painful', 'avalanche'].map(
     (name) => `art/music/editor-${name}.mp3`,
   ),
+  ...['drop', 'pickup', 'delete', 'setting', 'confirm', 'undo'].map((name) => `art/sfx/editor-${name}.mp3`),
 ]);
 
 function publicPath(path) {

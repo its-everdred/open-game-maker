@@ -26,6 +26,17 @@ defmodule OgmVoice.Target do
              session != "",
       do: {:ok, "edit:" <> game <> ":" <> creator <> ":" <> session}
 
+  # A ticket's Conversation (#2275): `game_id` is the game, or "core" with an optional "pc" daemon.
+  def key(%{"kind" => "ticket", "game_id" => game, "ticket" => ticket, "creator_id" => creator} = target)
+      when is_binary(game) and game != "" and is_binary(ticket) and ticket != "" and is_binary(creator) and
+             creator != "" do
+    case Map.get(target, "daemon") do
+      nil -> {:ok, "ticket:" <> game <> ":" <> ticket}
+      "pc" -> {:ok, "ticket:" <> game <> ":pc:" <> ticket}
+      _daemon -> :error
+    end
+  end
+
   def key(_target), do: :error
 
   @spec creator(term()) :: String.t() | nil

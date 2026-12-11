@@ -10,27 +10,21 @@ const owner: TestUser = {
   userId: 'owner',
   displayName: 'Owner',
   email: 'owner@example.test',
-  familyId: 'family',
   platformRole: 'none',
   capability: 'creator',
 };
 const editor: TestUser = { ...owner, userId: 'editor', displayName: 'Editor', email: 'editor@example.test' };
 const player: TestUser = { ...editor, userId: 'player', email: 'player@example.test', capability: 'player' };
-const outsider: TestUser = { ...editor, userId: 'outsider', email: 'outsider@example.test', familyId: 'other' };
+const outsider: TestUser = { ...editor, userId: 'outsider', email: 'outsider@example.test' };
 
 async function setup() {
   const deps = makeDeps();
   installUsers(deps, [owner, editor, player, outsider]);
   const now = new Date();
   deps.db
-    .insert(schema.families)
-    .values({ id: 'family', name: 'Family', ownerUserId: owner.userId, createdAt: now.toISOString() })
-    .run();
-  deps.db
     .insert(schema.games)
     .values({
       id: 'game',
-      familyId: 'family',
       ownerId: owner.userId,
       title: 'Game',
       visibility: 'private',
@@ -101,33 +95,10 @@ describe('game access', () => {
     expect((await patch()).status).not.toBe(200);
   });
 
-  it('updates an existing player membership when promoted to editor', async () => {
-    const { deps } = await setup();
-    deps.db
-      .insert(schema.familyMembers)
-      .values({
-        familyId: owner.familyId,
-        userId: player.userId,
-        role: 'member',
-        capability: 'player',
-        joinedAt: new Date().toISOString(),
-      })
-      .run();
-    expect(setAllowedRole(deps.db, player.email, 'maker', owner.userId)).toBe(true);
-    expect(
-      deps.db
-        .select()
-        .from(schema.familyMembers)
-        .all()
-        .find((member) => member.userId === player.userId)?.capability,
-    ).toBe('creator');
-  });
-
   it('keeps pending invitations hidden on games created before or after the invite', async () => {
     const { deps } = await setup();
     addAllowedUser(deps.db, { email: 'new@example.test', role: 'maker', addedBy: owner.userId });
     const later = createGameRow(deps.db, {
-      familyId: owner.familyId,
       ownerId: owner.userId,
       title: 'Later',
       repoVisibility: 'private',
@@ -180,7 +151,7 @@ describe('game access', () => {
 
   it('rejects changes by nonowners and edit access for players', async () => {
     const { app } = await setup();
-    expect((await put(app, editor.userId, editor.email, 'edit')).status).toBe(403);
+    expect((await put(app, editor.userId, editor.email, 'edit')).status).toBe(404);
     expect((await put(app, owner.userId, player.email, 'edit')).status).toBe(400);
     expect((await put(app, owner.userId, owner.email, 'hide')).status).toBe(409);
   });
@@ -188,7 +159,7 @@ describe('game access', () => {
   it('applies play and hide to a private game even after a grant changes', async () => {
     const { app } = await setup();
     const read = () => app.request('/api/v1/games/game', { headers: asUser(editor.userId) });
-    expect((await read()).status).toBe(403);
+    expect((await read()).status).toBe(404);
     expect((await put(app, owner.userId, editor.email, 'play')).status).toBe(200);
     expect((await read()).status).toBe(200);
     expect((await put(app, owner.userId, editor.email, 'hide')).status).toBe(200);
@@ -201,7 +172,6 @@ describe('game access', () => {
       get: async () => ({
         jobId: 'job',
         gameId: 'game',
-        familyId: 'family',
         ownerId: owner.userId,
         kind: 'feature',
         state: 'running',
@@ -210,7 +180,7 @@ describe('game access', () => {
       active: async () => [],
     };
     const read = (userId: string) => app.request('/api/v1/jobs/job/chat/messages', { headers: asUser(userId) });
-    expect((await read(editor.userId)).status).toBe(403);
+    expect((await read(editor.userId)).status).toBe(404);
     expect((await put(app, owner.userId, editor.email, 'edit')).status).toBe(200);
     expect((await read(editor.userId)).status).toBe(200);
     const listing = await app.request('/api/v1/games', { headers: asUser(editor.userId) });
@@ -236,13 +206,13 @@ describe('game access', () => {
     });
   });
 
-  it('allows an editor in another family only after an explicit grant', async () => {
+  it('allows another maker to edit only after an explicit grant', async () => {
     const { app } = await setup();
     const previews = () => app.request('/api/v1/games/game/editor/previews', { headers: asUser(outsider.userId) });
     expect((await previews()).status).toBe(404);
     expect((await put(app, owner.userId, outsider.email, 'edit')).status).toBe(200);
     expect((await previews()).status).toBe(200);
     expect((await put(app, owner.userId, outsider.email, 'hide')).status).toBe(200);
-    expect((await previews()).status).toBe(404);
+    expect((await previews()).status).toBe(403);
   });
 });

@@ -92,8 +92,9 @@ describe('Hd2dPanel', () => {
     const apply = vi.fn();
     render(<Hd2dPanel report={{ doc: scene(), weather: 'clear' }} apply={apply} />);
     fireEvent.click(screen.getByRole('button', { name: 'Lighting' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Weather' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Weather' }));
     const preview = screen.getByRole('group', { name: 'Preview' });
+    for (const chip of preview.querySelectorAll('button')) expect(chip).toHaveClass('ogm-glass-button');
     fireEvent.click(preview.querySelector('button:nth-of-type(4)')!);
     nextFrame();
     expect(apply.mock.lastCall![1]).toBe('rain');
@@ -110,7 +111,16 @@ describe('Hd2dPanel', () => {
     const apply = vi.fn();
     render(<Hd2dPanel report={{ doc: scene() }} apply={apply} />);
     fireEvent.click(screen.getByRole('button', { name: 'Lighting' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Clouds' }));
+    expect(screen.getByRole('button', { name: 'Lighting' })).toHaveClass('ogm-glass-orb', 'ogm-toggle');
+    expect(screen.getByRole('region', { name: 'Lighting' })).toHaveClass('ogm-glass-pane');
+    expect(screen.getByRole('group', { name: 'Lighting controls' })).toHaveClass('ogm-glass-segmented');
+    expect(screen.getByRole('button', { name: 'Reset lighting' })).toHaveClass('ogm-glass-orb');
+    fireEvent.click(screen.getByRole('button', { name: 'Clouds' }));
+    expect(screen.getByRole('button', { name: 'Clouds' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('switch', { name: 'Cloud shadows' })).toHaveClass('ogm-glass-switch');
+    fireEvent.click(screen.getByText('Cloud shadows'));
+    expect(screen.getByRole('switch', { name: 'Cloud shadows' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByRole('switch', { name: 'Cloud shadows' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Cloud shadows' }));
     nextFrame();
     expect(apply.mock.lastCall![0].lighting.clouds).toMatchObject({ coverage: 0.45 });

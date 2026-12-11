@@ -76,7 +76,7 @@ async function cachePlanHost(game: string): Promise<{ url: string; close(): Prom
 
 async function playFixture(
   via: 'dist' | 'url' | 'cache-plan',
-  extra: { script?: string; probe?: 'feel'; baseline?: boolean; hostConfirm?: boolean } = {},
+  extra: { script?: string; probe?: 'feel'; baseline?: boolean; hostConfirm?: boolean; reviewClip?: boolean } = {},
 ) {
   expect(existsSync(runner)).toBe(true);
   const root = mkdtempSync(join(tmpdir(), 'gm-playtest-test-'));
@@ -137,6 +137,7 @@ async function playFixture(
       board: true,
       fast: true,
       ...(extra.probe ? { probe: extra.probe } : {}),
+      ...(extra.reviewClip ? { reviewClip: true } : {}),
     };
     await exec(process.execPath, [runner, out, JSON.stringify(plan)], { timeout: 200_000 });
     const runs = JSON.parse(readFileSync(join(out, 'playtest.json'), 'utf8')) as PlaytestRun[];
@@ -218,4 +219,19 @@ it('--probe feel reports hit-stop windows and input latency from the game probes
   expect(good.feel?.inputLatencyMs.length).toBeGreaterThan(0);
   expect(good.feel?.medianInputLatencyMs).toBeLessThan(500);
   expect(good.pacing?.missing).toEqual(['deaths', 'attempt', 'rewards']);
+}, 220_000);
+
+/* A game whose main thread stalls a second on every key, as Goblin Cellar's renderer did under host load (core #2363). */
+const stalled = `
+let progress = 0;
+addEventListener('keydown', () => { progress += 1; const start = performance.now(); while (performance.now() - start < 1200) {} });
+window.__gm = { ...(window.__gm ?? {}), probes: () => ({ progress }) };
+`;
+
+/* Publish's review clip needs 1 s of real play, not 4 moves that each wait out a stalled renderer. */
+it('caps review-clip play at its wall-clock seconds when every input stalls the game', async () => {
+  const bounded = await playFixture('dist', { script: stalled, reviewClip: true });
+  expect(bounded.runs[0]?.metrics?.progress).toBe(1);
+  const full = await playFixture('dist', { script: stalled });
+  expect(full.runs[0]?.metrics?.progress).toBe(4);
 }, 220_000);

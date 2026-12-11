@@ -50,6 +50,15 @@ export function installFrameTrace(): void {
   });
 }
 
+/** Start every load as a fresh visit: the shell's pagehide marks the warm reload as away and reopens it paused. */
+export function clearAwayRecord(gameId: string): void {
+  try {
+    sessionStorage.removeItem(`ogm.away.${gameId}`);
+  } catch {
+    /* storage is optional */
+  }
+}
+
 async function configure(page: Page, app: string, gameId: string): Promise<void> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Network.enable');
@@ -79,6 +88,17 @@ async function configure(page: Page, app: string, gameId: string): Promise<void>
     ).catch(() => {});
   });
   await configureIsolatedTargets(cdp, page, patterns);
+}
+
+/** Time from the game frame's navigation to the host receiving its first playable frame. */
+export async function gameShareMs(page: Page): Promise<number> {
+  const frame = await (await page.locator('.game-frame iframe').elementHandle())?.contentFrame();
+  if (!frame) throw new Error('game iframe missing');
+  const navigatedAt = await frame.evaluate(() => performance.timeOrigin);
+  const frameAt = await page.evaluate(
+    () => performance.timeOrigin + (window as unknown as { __qaFrameAt: number }).__qaFrameAt,
+  );
+  return frameAt - navigatedAt;
 }
 
 async function frameIntervals(page: Page, game: boolean): Promise<number> {
@@ -127,6 +147,7 @@ async function runSurface(
   try {
     await context.addCookies([{ ...cookie, url: app }]);
     await context.addInitScript(installFrameTrace);
+    await context.addInitScript(clearAwayRecord, gameId);
     page = await context.newPage();
     step = 'configure browser';
     await configure(page, app, gameId);
@@ -148,7 +169,8 @@ async function runSurface(
       } else {
         await page.locator(`[data-game-id="${gameId}"] button`).first().waitFor({ state: 'visible', timeout: 120_000 });
       }
-      times.push(performance.now() - start);
+      // The load budgets are the game's own share: the shell's time before the game frame navigates is not the game's.
+      times.push(game ? await gameShareMs(page) : performance.now() - start);
       record(i === 0 ? 'coldMs' : 'warmMs', times[i]!);
     }
     if (game) {
@@ -203,7 +225,8 @@ export async function measurePhonePerformance(
       args: [
         ...(env.GM_VERIFY_SOFTWARE_GL === '1'
           ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
-          : ['--use-angle=gl-egl', '--enable-gpu', '--ignore-gpu-blocklist']),
+          : // ANGLE's GL-EGL backend silently falls back to SwiftShader on the host; Vulkan reaches its GPU.
+            ['--use-angle=vulkan', '--enable-features=Vulkan', '--enable-gpu', '--ignore-gpu-blocklist']),
         '--disable-features=LocalNetworkAccessChecks',
         '--site-per-process',
         ...MUTE_AUDIO_ARGS,

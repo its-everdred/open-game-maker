@@ -1,6 +1,7 @@
 import type { CommandReview, GameCommand } from '@ogm/contracts';
 import { useEffect, useRef, useState } from 'react';
 
+import { GlassNoteField, GlassPictureChoice } from '../../components/glass';
 import { ReReviewCheckbox } from '../worker-builds/ReReviewCheckbox';
 import { mediaKindOf, withoutLinks } from './review';
 
@@ -42,24 +43,21 @@ export function CommandOptions({
   return (
     <div className="build-chat-options" ref={optionsRef}>
       {command.options.some((option) => option.id === 'needs_work') && (
-        <div className="review-note-field">
-          <label>
-            Note (optional)
-            <textarea
-              value={note}
-              disabled={disabled}
-              onChange={(event) => setNote(event.target.value)}
-              maxLength={2000}
-            />
-          </label>
+        <GlassNoteField
+          label="Note (optional)"
+          labelVisible
+          value={note}
+          disabled={disabled}
+          onChange={(event) => setNote(event.target.value)}
+          maxLength={2000}
+        >
           <ReReviewCheckbox checked={reReview} disabled={disabled} onChange={setReReview} />
-        </div>
+        </GlassNoteField>
       )}
       {command.options.map((option) => (
         <div className="command-option-group" key={option.id}>
-          <button
-            aria-label={withoutLinks(option.label)}
-            className="build-chat-option"
+          <GlassPictureChoice
+            label={withoutLinks(option.label)}
             disabled={disabled}
             onClick={() => {
               if (
@@ -74,28 +72,25 @@ export function CommandOptions({
                 });
               else onAnswer(option.id);
             }}
-            type="button"
-          >
-            {option.media && mediaKindOf(option.media) !== 'audio' && (
-              <span className="command-option-media" aria-hidden="true">
-                {mediaKindOf(option.media) === 'image' ? (
-                  <img alt="" src={option.media.url} />
-                ) : (
-                  <video
-                    data-review-loop
-                    loop
-                    muted
-                    playsInline
-                    poster={option.media.poster}
-                    preload="metadata"
-                    src={option.media.url}
-                  />
-                )}
-              </span>
-            )}
-            <span className="command-option-label">{withoutLinks(option.label)}</span>
-            {option.id === command.recommend && <span className="command-recommended">Builder&apos;s pick</span>}
-          </button>
+            media={
+              option.media &&
+              mediaKindOf(option.media) !== 'audio' &&
+              (mediaKindOf(option.media) === 'image' ? (
+                <img alt="" src={option.media.url} />
+              ) : (
+                <video
+                  data-review-loop
+                  loop
+                  muted
+                  playsInline
+                  poster={option.media.poster}
+                  preload="metadata"
+                  src={option.media.url}
+                />
+              ))
+            }
+            detail={option.id === command.recommend ? <>Builder&apos;s pick</> : undefined}
+          />
           {option.media && mediaKindOf(option.media) === 'audio' && (
             <audio controls preload="metadata" src={option.media.url} aria-label={withoutLinks(option.label)} />
           )}

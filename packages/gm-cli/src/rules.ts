@@ -36,16 +36,6 @@ function refusal(id: string, rule: RefusalRule, detail: string): Refusal {
   return { code: 'rights', rule, id, detail };
 }
 
-export function rightsForCard(card: ResolvedCard, collections: Record<string, ResolvedCard>): LockRights {
-  const declared = card.rights ?? (card.collection === undefined ? undefined : collections[card.collection]?.rights);
-  return {
-    uses: [...card.resolved.rights.uses],
-    audience: card.resolved.rights.audience,
-    redistribution: card.resolved.rights.redistribution,
-    attribution: declared?.attribution ?? null,
-  };
-}
-
 function sameRights(left: LockRights, right: LockRights): boolean {
   return (
     [...left.uses].sort().join('\0') === [...right.uses].sort().join('\0') &&
@@ -56,11 +46,12 @@ function sameRights(left: LockRights, right: LockRights): boolean {
 }
 
 /**
- * A family or invite-only game (lock audience private) in a private repository may build assets whose pack forbids
- * redistribution: its builds are served only behind login. The pack's own rights record stays as it is.
+ * The instance is family-only, so a game is private unless its lock says `audience: public` or its repository is
+ * public. A private game may build owned assets whose pack forbids redistribution (preference
+ * owned-assets-private-use): nothing is handed out. The pack's own rights record stays as it is.
  */
 export function privateGame(audience: 'private' | 'public' | undefined, visibility: 'public' | 'private' | undefined) {
-  return audience === 'private' && visibility !== 'public';
+  return audience !== 'public' && visibility !== 'public';
 }
 
 export function refusalsForUse(
@@ -145,9 +136,7 @@ export function refusalsForCheck(
     );
   }
   if (entry.rights.redistribution === 'none' && !privateGame(options.audience, options.visibility)) {
-    result.push(
-      refusal(entry.id, 'no-redistribution', 'lock rights prohibit redistribution outside a private family game'),
-    );
+    result.push(refusal(entry.id, 'no-redistribution', 'lock rights prohibit redistribution outside a private game'));
   }
   if (options.publish && options.visibility === 'public' && entry.rights.audience === 'private') {
     result.push(refusal(entry.id, 'private-in-public', 'private-audience asset cannot enter a public repository'));

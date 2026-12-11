@@ -70,7 +70,6 @@ it('serves only indexed media to signed-in users with byte ranges', async () => 
       userId: 'u_media',
       email: 'media@example.test',
       displayName: 'Media',
-      familyId: null,
       platformRole: 'none',
       capability: 'creator',
     },
@@ -137,7 +136,6 @@ it('serves a recovered card only when its original rights are valid', async () =
       userId: 'u_media',
       email: 'media@example.test',
       displayName: 'Media',
-      familyId: null,
       platformRole: 'none',
       capability: 'creator',
     },
@@ -178,7 +176,6 @@ it('lists and serves an owned recovered font only to a signed-in user', async ()
       userId: 'u_media',
       email: 'media@example.test',
       displayName: 'Media',
-      familyId: null,
       platformRole: 'none',
       capability: 'creator',
     },
@@ -231,7 +228,6 @@ it('denies original image bytes for a reference-only uncarded asset', async () =
       userId: 'u_media',
       email: 'media@example.test',
       displayName: 'Media',
-      familyId: null,
       platformRole: 'none',
       capability: 'creator',
     },
@@ -283,7 +279,6 @@ it('does not serve a hard-linked source as a reference-only card preview', async
       userId: 'u_media',
       email: 'media@example.test',
       displayName: 'Media',
-      familyId: null,
       platformRole: 'none',
       capability: 'creator',
     },
@@ -332,7 +327,6 @@ it('serves a private thumbnail for an atlas result without materializing files',
       userId: 'u_media',
       email: 'media@example.test',
       displayName: 'Media',
-      familyId: null,
       platformRole: 'none',
       capability: 'creator',
     },
@@ -389,7 +383,6 @@ it('serves only same-pack thumbnail references for recovered animation clips', a
       userId: 'u_media',
       email: 'media@example.test',
       displayName: 'Media',
-      familyId: null,
       platformRole: 'none',
       capability: 'creator',
     },
@@ -451,7 +444,6 @@ it('serves a separate reference-only clip preview only while its source can be c
       userId: 'u_media',
       email: 'media@example.test',
       displayName: 'Media',
-      familyId: null,
       platformRole: 'none',
       capability: 'creator',
     },
@@ -491,7 +483,6 @@ it('serves a clip thumbnail from a valid indexed card without exposing its libra
       userId: 'u_media',
       email: 'media@example.test',
       displayName: 'Media',
-      familyId: null,
       platformRole: 'none',
       capability: 'creator',
     },
@@ -505,4 +496,40 @@ it('serves a clip thumbnail from a valid indexed card without exposing its libra
   const response = await app.request(asset.clips[0]!.thumb!, { headers: asUser('u_media') });
   expect(response.status).toBe(200);
   expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([7, 8, 9]);
+});
+
+// Rendered pack cards carry a portrait clip for phones (core #1519); the media route must serve that slot too.
+it('serves a card portrait clip to signed-in users only', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-media-'));
+  roots.push(root);
+  cpSync(fixture, root, { recursive: true });
+  writeFileSync(
+    join(root, 'catalog.json'),
+    JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon', vendor: 'Kenney', title: 'Mini Dungeon' }] }),
+  );
+  const index = await buildIndex(root);
+  const card = index.cards.find((item) => item.id === 't1:kenney-mini-dungeon/character-orc@2.0')!;
+  card.previews = { ...card.previews, phone: 'review/pack-renders/orc/orc-phone.mp4' };
+  mkdirSync(join(root, 'review/pack-renders/orc'), { recursive: true });
+  writeFileSync(join(root, 'review/pack-renders/orc/orc-phone.mp4'), Buffer.from([5, 6]));
+  await writeIndex(root, index);
+  const deps = makeDeps();
+  installUsers(deps, [
+    {
+      kind: 'user',
+      userId: 'u_phone',
+      email: 'phone@example.test',
+      displayName: 'Phone',
+      platformRole: 'none',
+      capability: 'creator',
+    },
+  ]);
+  const app = createApp(deps);
+  app.route(prefix, catalogRoutes({ assetsRoot: root }));
+  const url = catalogMedia(card).phone!;
+  expect(url).toBe(`/api/catalog/assets/${encodeURIComponent(card.id)}/media/phone`);
+  expect((await app.request(url)).status).toBe(401);
+  const response = await app.request(url, { headers: asUser('u_phone') });
+  expect(response.status).toBe(200);
+  expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([5, 6]);
 });

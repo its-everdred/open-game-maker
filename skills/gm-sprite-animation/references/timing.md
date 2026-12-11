@@ -10,7 +10,7 @@ Time is 60 Hz game ticks (1 tick = 16.7 ms), the unit of `gm-combat`'s frame dat
 5, 5, 4, 5 ticks and stutters. Common holds: 4 ticks = 15 fps, 5 = 12 fps, 6 = 10 fps, 8 = 7.5 fps
 (`generate2dsprite/references/animation-planning.md`).
 
-The SmallScaleInt `SpriteActor` plays each action at one `fps` from its card (no per-frame durations): a hold there
+A pack adapter's `SpriteActor` plays each action at one `fps` from its card (no per-frame durations): a hold there
 is a runtime freeze (hit-stop) or a later start frame, not a sheet edit.
 
 ## Cycles
@@ -20,7 +20,7 @@ is a runtime freeze (hit-stop) or a later start frame, not a sheet edit.
 | walk | 8 | 120 ms | Slynyrd Pixelblog 60, "Side View Run 'N Gun" (2026): walk and idle 120 ms, run, shoot, land and dust 60 ms |
 | top-down walk / run | 4 / 8 | walk slower | Slynyrd Pixelblog 22: the walk reuses run frames minus full stride, at a slower playback |
 | run | 8 | 60-83 ms | Slynyrd Pixelblog 60; `generate2dsprite` platformer preset (5 ticks) |
-| SmallScaleInt actions | 15 per direction | from the card's `fps` | `gm-sprite-forge/references/smallscaleint-style.md` |
+| a pack's own actions | the pack's count per direction | from the card's `fps` | the pack doc (Open-Games `docs/packs/<pack>.md`) |
 
 A walk always has one foot down; a run has a flight frame. Frames `i` and `i + n/2` lead with opposite legs (name legs
 NEAR and FAR, not left and right). A loop never plays backwards (no ping-pong walks) and its last frame flows into the

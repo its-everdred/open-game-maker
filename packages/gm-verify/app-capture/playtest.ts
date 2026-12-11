@@ -46,6 +46,11 @@ type Plan = {
   fast?: boolean;
   /** Run a fixed seed-1 reference bot beside each selected-seed candidate run. */
   compareBaseline?: boolean;
+  /**
+   * Publish's review clip: the first size only, and bot play bounded by wall-clock `seconds`. Under host load every
+   * tap waits seconds for the game's renderer, so 15 s of moves took 8+ minutes a run (core #2363).
+   */
+  reviewClip?: boolean;
 };
 
 const MOVE_MS = 250;
@@ -194,6 +199,7 @@ async function playOne(
       const inputsMs: number[] = [];
       if (plan.probe === 'feel') await frame.evaluate(startFeelSampler);
       const moves = botMoves(plan.keys, seed, Math.max(1, Math.round((plan.seconds * 1000) / MOVE_MS)));
+      const playUntil = Date.now() + plan.seconds * 1000;
       for (const [index, move] of moves.entries()) {
         if (plan.probe === 'feel') inputsMs.push(await frame.evaluate(() => performance.now()));
         if (move.kind === 'key') await page.keyboard.press(move.key, { delay: 40 });
@@ -202,13 +208,15 @@ async function playOne(
           await page.touchscreen.tap(box.x + move.x * box.width, box.y + move.y * box.height);
         }
         await page.waitForTimeout(MOVE_MS);
-        if (index % 4 === 3 || index === moves.length - 1) {
+        const last = index === moves.length - 1 || (plan.reviewClip === true && Date.now() >= playUntil);
+        if (index % 4 === 3 || last) {
           const found = await sample(frame);
           addOnce(run.failures, found.failures);
           addOnce(run.unchecked, found.unchecked);
           const currentMetrics = await gameProgressMetrics(frame);
           if (currentMetrics) run.metrics = currentMetrics;
         }
+        if (last) break;
       }
       if (bot === 'candidate' && plan.compareBaseline && !run.metrics)
         run.unchecked.push('baseline: game exposes no numeric score or progress probes');
@@ -274,7 +282,7 @@ async function playOne(
 
 try {
   mkdirSync(out, { recursive: true });
-  const sizes = plan.fast ? PLAYTEST_SIZES.slice(0, 1) : PLAYTEST_SIZES;
+  const sizes = plan.fast || plan.reviewClip ? PLAYTEST_SIZES.slice(0, 1) : PLAYTEST_SIZES;
   for (const mode of plan.modes) {
     mkdirSync(resolve(out, mode.id), { recursive: true });
     for (const [index, [width, height]] of sizes.entries()) {

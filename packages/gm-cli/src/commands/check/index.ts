@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import type { GateResult, RunL0Options } from '@ogm/gm-verify';
 
@@ -11,13 +11,13 @@ import { gameDir, workspaceRoot } from '../../outbox.js';
 import { checkLoading } from '../../loading-check.js';
 import { checkDescription } from '../../description-check.js';
 import { checkControls } from '../../controls-check.js';
-import { checkPixelScale } from '../../pixel-scale-check.js';
+import { checkPixelScale, fractionalSetScale } from '../../pixel-scale-check.js';
 import { findControlsGame } from '../../controls-manifest.js';
 import { checkImageSlots } from '../../image-slots-check.js';
 import { checkPlayArea } from '../../play-area-check.js';
 import { findPlayAreaGame } from '../../play-area-config.js';
 import { checkPrReview } from '../../pr-review-check.js';
-import { entriesForTicket, inventoryFile, readInventory } from '../../decision-inventory.js';
+import { entriesForTicket, inventoryFile, readInventory, withSharedEntries } from '../../decision-inventory.js';
 import { reviewScreens } from '../../look/screens.js';
 import { recipeSchema } from '../../sprite-forge.js';
 import {
@@ -39,7 +39,9 @@ import {
 
 function ticketLabels(body: string): Set<string> {
   return new Set(
-    [...body.matchAll(/(?:^|\s)(lane:[a-z-]+|phase:[a-z-]+)(?=\s|$)/gim)].map((match) => match[1]!.toLowerCase()),
+    [...body.matchAll(/(?:^|\s)(lane:[a-z-]+|phase:[a-z-]+|design:[a-z0-9-]+)(?=\s|$)/gim)].map((match) =>
+      match[1]!.toLowerCase(),
+    ),
   );
 }
 
@@ -57,7 +59,7 @@ function mockRecord(path: string, cwd: string): MockRecord | null {
   }
 }
 
-function mockReferenceProblems(changed: string[], cwd: string): string[] {
+function mockReferenceProblems(changed: string[], cwd: string, designs: string[] = []): string[] {
   const records = changed.flatMap((path) => {
     const record = mockRecord(path, cwd);
     return record ? [{ path, record }] : [];
@@ -82,6 +84,11 @@ function mockReferenceProblems(changed: string[], cwd: string): string[] {
       problems.push(
         `${path} needs at least two assets-local/packs or assets-local/sets refs (or the game logo for a title/loading/end/thumbnail mock)`,
       );
+    for (const design of designs)
+      if (!refs.some((ref) => ref.split('/').includes(design)))
+        problems.push(
+          `${path} needs a design:${design} reference (an artboard or component still under a ${design}/ folder), or skip the mock and prototype from the approved components (core #1485)`,
+        );
 
     if (typeof record.out !== 'string' || typeof record.file !== 'string') {
       problems.push(`${path} does not identify its generated image`);
@@ -114,7 +121,8 @@ function ticketGate(cwd: string, body: string, base: string, lane?: string, phas
   if (effectiveLabels.has('lane:creative') && effectiveLabels.has('phase:mock')) {
     const source = changed.filter((path) => /^(?:games\/[^/]+\/src|src)\//.test(path));
     if (source.length) problems.push(`phase:mock may not change game source: ${source.join(', ')}`);
-    problems.push(...mockReferenceProblems(changed, cwd));
+    const designs = [...effectiveLabels].filter((label) => label.startsWith('design:')).map((label) => label.slice(7));
+    problems.push(...mockReferenceProblems(changed, cwd, designs));
   }
   if (effectiveLabels.has('lane:creative') && effectiveLabels.has('phase:prototype')) {
     const source = changed.filter((path) => /^(?:games\/[^/]+\/src|src)\//.test(path));
@@ -152,7 +160,7 @@ function ticketGate(cwd: string, body: string, base: string, lane?: string, phas
     let hasTicketDecision = false;
     if (ticketNumber) {
       try {
-        const inventory = readInventory(inventoryFile(root, slug));
+        const inventory = withSharedEntries(root, slug, readInventory(inventoryFile(root, slug)));
         hasTicketDecision = entriesForTicket(inventory, ticketNumber).some(
           (decision) =>
             decision.status === 'answered' &&
@@ -168,7 +176,7 @@ function ticketGate(cwd: string, body: string, base: string, lane?: string, phas
     const recorded = hasApprovedScreen || hasTicketDecision;
     if (!recorded)
       problems.push(
-        `lane:creative ${effectiveLabels.has('phase:build') ? 'phase:build needs an approved prototype' : 'phase:prototype needs an approved mock'} recorded in review/decisions.json or the decision inventory`,
+        `lane:creative ${effectiveLabels.has('phase:build') ? 'phase:build needs an approved prototype' : 'phase:prototype needs an approved mock'} recorded in games/${slug}/review/decisions.json or ${relative(root, inventoryFile(root, slug))}`,
       );
   }
   if (effectiveLabels.has('lane:clone')) {
@@ -324,6 +332,8 @@ export const command: GmCommand = {
       // The static gate also works outside a game repository.
     }
     const playAreaGame = findPlayAreaGame(ctx.cwd, game);
+    const pixelScaleWarnings = fractionalSetScale(game);
+    if (!ctx.json) pixelScaleWarnings.forEach((warning) => ctx.err(`warning: ${warning}`));
     if (preferenceProblems.length === 0)
       preferenceWarnings = checkInstalledPreferenceSections(preferenceEntries, ctx.cwd, Boolean(playAreaGame));
     if (!ctx.json)
@@ -397,6 +407,7 @@ export const command: GmCommand = {
         playArea !== undefined ||
         controlErrors.length > 0 ||
         pixelScaleErrors.length > 0 ||
+        pixelScaleWarnings.length > 0 ||
         descriptionErrors.length > 0 ||
         typeof flags.body === 'string' ||
         preferenceProblems.length > 0 ||
@@ -409,6 +420,7 @@ export const command: GmCommand = {
           look: lookReport,
           controlErrors,
           pixelScaleErrors,
+          pixelScaleWarnings,
           loadingErrors,
           preferenceProblems,
           preferenceWarnings,

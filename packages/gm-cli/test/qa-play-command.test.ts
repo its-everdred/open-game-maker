@@ -62,13 +62,19 @@ describe('qa play-check published build', () => {
         blobRoot: null,
         env: { OGM_ENV_DIR: env },
       };
-      expect(await command.run(ctx, ['game', 'build'], { out: 'out', timeout: 170, stall: 0 })).toBe(1);
+      /* A capture slot the host never gave is the host's problem, not the game's (#2150). */
+      expect(await command.run(ctx, ['game', 'build'], { out: 'out', timeout: 170, stall: 0 })).toBe(75);
       const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
-      expect(manifestAttempts).toBe(3);
-      expect(report.viewports.map((entry: { viewport: string }) => entry.viewport)).toEqual([
-        'phone',
-        'phone-landscape',
-      ]);
+      expect(report.verdict).toBe('inconclusive-host');
+      expect(report.checks[0]).toMatchObject({
+        verdict: 'inconclusive-host',
+        device: { profile: 'phone', width: 390, height: 844 },
+        host: { reason: expect.stringContaining('capture slot') },
+      });
+      /* The 404 is retried once; the landscape fetch never happens (below). */
+      expect(manifestAttempts).toBe(2);
+      /* The other orientation would meet the same host: it is not played until the host can run it. */
+      expect(report.viewports.map((entry: { viewport: string }) => entry.viewport)).toEqual(['phone']);
       expect(report.viewports[0].failures).toEqual([expect.stringContaining('capture slot: no free capture slot')]);
       expect(acquireSlot).toHaveBeenCalledWith(expect.objectContaining({ waitMs: 90_000 }));
     } finally {
@@ -204,6 +210,10 @@ describe('qa play-check published build', () => {
     { declared: true, failLandscape: false, requireReplay: false, tapTimeout: true, starved: true },
     { declared: true, failLandscape: false, requireReplay: false, tapTimeout: true, starvesDuringTap: true },
     { declared: true, failLandscape: false, requireReplay: false, tapTimeout: true, starved: true, pageError: true },
+    // #2180: the build plays, but its game menu cannot be left.
+    { declared: true, failLandscape: false, requireReplay: false, noLeaveGame: true },
+    // #2180: a declared screen that forgot Back.
+    { declared: true, failLandscape: false, requireReplay: false, brokenScreen: true },
   ])(
     'checks direct play after capture ($declared, landscape failure $failLandscape, replay required $requireReplay)',
     async ({
@@ -217,6 +227,8 @@ describe('qa play-check published build', () => {
       firstPageError,
       tapTimeout,
       starvesDuringTap,
+      noLeaveGame,
+      brokenScreen,
     }) => {
       const root = tempDir();
       try {
@@ -235,6 +247,7 @@ describe('qa play-check published build', () => {
                 JSON.stringify({
                   playArea: { tap: tapTimeout ? 'Play' : '', ...(declared ? { directToPlay: true } : {}) },
                   controlBindings: { KeyD: 'move.right' },
+                  ...(brokenScreen ? { screens: [{ id: 'lobby', tap: 'Online VS' }] } : {}),
                 }),
                 { status: 200 },
               ),
@@ -272,6 +285,7 @@ describe('qa play-check published build', () => {
           .toBuffer();
         let contextCount = 0;
         let budgetProbes = 0;
+        const goto = vi.fn();
         const newContext = vi.fn(async () => {
           contextCount += 1;
           if (failLandscape && contextCount === 2) throw new Error('landscape unavailable');
@@ -281,7 +295,9 @@ describe('qa play-check published build', () => {
             on: vi.fn((_event: string, handler: (error: Error) => void) => {
               if (pageError || (firstPageError && contextCount === 1)) handler(new Error('broken game'));
             }),
-            goto: vi.fn(),
+            goto,
+            waitForFunction: vi.fn(),
+            isClosed: () => false,
             waitForTimeout: vi.fn(),
             evaluate: vi.fn(async (evaluate: () => unknown) => {
               if (evaluate.name === 'waitForFrameBudget')
@@ -304,12 +320,26 @@ describe('qa play-check published build', () => {
                       ],
                     };
             }),
-            getByRole: () => ({ isVisible: async () => false }),
+            /* Try again is never shown; Leave game is found by name (#2213) unless the menu lacks it. */
+            getByRole: (_role: string, options?: { name?: string }) => {
+              const leave = options?.name === 'Leave game' && !noLeaveGame;
+              const found = {
+                isVisible: async () => leave,
+                waitFor: async () => {
+                  if (!leave) throw new Error('not visible');
+                },
+                or: () => found,
+                filter: () => found,
+                first: () => found,
+              };
+              return found;
+            },
             frameLocator: vi.fn(() => ({
               getByText: () => ({
                 filter: () => ({
                   first: () => ({
                     tap: async () => {
+                      if (brokenScreen) return;
                       throw Object.assign(
                         new Error('locator.tap: Timeout exceeded.\n  - element was detached from the DOM, retrying'),
                         { name: 'TimeoutError' },
@@ -322,7 +352,15 @@ describe('qa play-check published build', () => {
             locator: (selector: string) =>
               selector === '.game-frame'
                 ? { boundingBox: async () => ({ x: 0, y: 0, width: 100, height: 100 }) }
-                : { first: () => ({ boundingBox: async () => null }) },
+                : {
+                    first: () => ({
+                      boundingBox: async () => null,
+                      isVisible: async () => false,
+                      waitFor: async () => {
+                        throw new Error('not visible');
+                      },
+                    }),
+                  },
             screenshot: async () => (++shots === 6 ? moved : before),
             keyboard: { down: vi.fn(), up: vi.fn() },
             mouse: { move: vi.fn(), down: vi.fn(), up: vi.fn() },
@@ -368,7 +406,7 @@ describe('qa play-check published build', () => {
             ? 1
             : starved || starvesDuringTap || closeStuck
               ? 75
-              : failLandscape || requireReplay || memoryExceeded
+              : failLandscape || requireReplay || memoryExceeded || noLeaveGame || brokenScreen
                 ? 1
                 : 0,
         );
@@ -407,6 +445,11 @@ describe('qa play-check published build', () => {
             expect.stringContaining('phone: game/shell problem: could not tap "Play"'),
             expect.stringContaining('phone-landscape: game/shell problem: could not tap "Play"'),
           ]);
+        else if (noLeaveGame)
+          expect(report.failures).toEqual([
+            'phone: game/shell problem: the game menu has no Leave game (game game, build build)',
+            'phone-landscape: game/shell problem: the game menu has no Leave game (game game, build build)',
+          ]);
         else if (firstPageError)
           expect(report.failures).toEqual([
             expect.stringContaining('phone: game/shell problem: pageerror: broken game'),
@@ -440,8 +483,17 @@ describe('qa play-check published build', () => {
           expect(report.failures).toEqual([
             expect.stringContaining('phone-landscape: the check stopped: check/host problem: landscape unavailable'),
           ]);
-        else expect(report.failures).toEqual([]);
-        expect(report.unchecked).toHaveLength(declared ? 0 : 2);
+        else if (brokenScreen) {
+          expect(report.failures).toEqual([
+            'phone: game/shell problem: screen "lobby" has no Back (game game, build build)',
+          ]);
+          /* The walk reopens the title without restoring what the check just played. */
+          expect(goto).toHaveBeenCalledWith(expect.stringContaining('&fresh=1'), expect.anything());
+        } else expect(report.failures).toEqual([]);
+        /* A build declaring no screen says its Back went unchecked rather than passing in silence. */
+        const noScreens = 'phone: no screen between the title and play is declared, so Back was not checked';
+        if (!declared) expect(report.unchecked).toContain(noScreens);
+        expect(report.unchecked.filter((line: string) => line !== noScreens)).toHaveLength(declared ? 0 : 2);
         expect(
           report.viewports.every(
             (v: { observation: { tapPathDeclared: boolean } }) => v.observation.tapPathDeclared === declared,

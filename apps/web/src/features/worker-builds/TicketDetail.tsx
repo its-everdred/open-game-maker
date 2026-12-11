@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { Dialog } from '../../components/Dialog';
 import { Icon } from '../../components/Icon';
 import { api } from '../../lib/api/client';
 import { blobUrl } from '../../lib/blob-url';
 import { TicketScenes } from './TicketScenes';
 import '../build-chat/conversation-modal.css';
+import './review-sheet.css';
+import { GlassDialog, GlassOrb, GlassTag } from '../../components/glass';
 
 // One ticket of a game, running or closed, as the API's ticket detail describes it (#873, aiur-team/aiur#8043).
 export type TicketDetailView = {
@@ -84,29 +85,29 @@ export function TicketDetail({
   });
   const data = detail.data;
   return (
-    <Dialog
+    <GlassDialog
       title={data?.title ?? title}
-      className="job-conversation-dialog ticket-detail-dialog"
+      className="conversation-dialog ticket-detail-dialog"
       backdropClassName="job-conversation-backdrop"
       onClose={onClose}
     >
-      <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
-        ×
-      </button>
+      <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" onClick={onClose}>
+        <Icon name="close" />
+      </GlassOrb>
       <div className="ticket-detail-body">
         {detail.isLoading && <p>Loading…</p>}
         {detail.isError && <p role="alert">Could not load this ticket.</p>}
         {data && (
           <>
             <p className="ticket-detail-chips">
-              <span>{STATUS[data.status] ?? words(data.status)}</span>
-              {data.phase && <span>{words(data.phase)}</span>}
+              <GlassTag>{STATUS[data.status] ?? words(data.status)}</GlassTag>
+              {data.phase && <GlassTag>{words(data.phase)}</GlassTag>}
               {data.pr && (
                 <a href={data.pr.url} target="_blank" rel="noreferrer">
                   #{data.pr.number} {words(data.pr.state)}
                 </a>
               )}
-              {data.pr?.ci && <span>{CI[data.pr.ci] ?? words(data.pr.ci)}</span>}
+              {data.pr?.ci && <GlassTag>{CI[data.pr.ci] ?? words(data.pr.ci)}</GlassTag>}
               {data.issueUrl && (
                 <a href={data.issueUrl} target="_blank" rel="noreferrer" aria-label="Ticket">
                   <Icon name="link" />
@@ -116,9 +117,9 @@ export function TicketDetail({
                 <Icon name="play" />
               </Link>
               {onConversation && (
-                <button type="button" aria-label="Conversation" onClick={onConversation}>
+                <GlassOrb size="sm" aria-label="Conversation" onClick={onConversation}>
                   <Icon name="decisions" />
-                </button>
+                </GlassOrb>
               )}
             </p>
             <TicketScenes gameId={gameId} ticket={ticket} />
@@ -170,6 +171,6 @@ export function TicketDetail({
           </>
         )}
       </div>
-    </Dialog>
+    </GlassDialog>
   );
 }

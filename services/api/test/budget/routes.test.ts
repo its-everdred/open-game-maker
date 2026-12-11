@@ -16,7 +16,6 @@ describe('GET /api/v1/budget/status', () => {
     const response = await status(app, ids.creator);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      remainingMicroUsd: 2_000_000,
       dailyLimitActive: false,
       weeklyJobs: { newGames: 2, edits: 19, resetsAt: '2026-11-02T08:00:00.000Z' },
       remainingPercent: 40,
@@ -58,7 +57,7 @@ describe('POST /api/v1/budget/estimate', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       sizeClass: 'large',
-      rangeMicroUsd: [4_000_000, 9_000_000],
+      rangeUnits: [40, 90],
       confidence: 'low',
       fits: true,
     });
@@ -89,10 +88,7 @@ describe('queue_change', () => {
   // A medium change (p80 4000000) does not fit the 2000000 left today but fits tomorrow's allowance.
   it('queues an at_reset job that then shows in status', async () => {
     const deps = worked();
-    deps.db
-      .insert(schema.allowances)
-      .values({ familyId: ids.family, userId: ids.creator, dailyMicroUsd: 5_000_000 })
-      .run();
+    deps.db.insert(schema.allowances).values({ userId: ids.creator, dailyMicroUsd: 5_000_000 }).run();
     const { app } = await makeApp(deps);
     const before = (await (await status(app, ids.creator)).json()) as { queued: string[]; freeSlots: object };
     expect(before.queued).toEqual([]);

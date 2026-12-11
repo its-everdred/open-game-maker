@@ -2,17 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 
-import type { BudgetStatus, ScopeChoices } from '@ogm/contracts';
+import type { MemberBudgetStatus, ScopeChoices } from '@ogm/contracts';
 
+import { GlassButton, GlassPane } from '../../components/glass';
 import { api } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
 import { answerJobCommand } from '../build-chat/commands';
 import { AiurComposer } from '../build-chat/AiurComposer';
-import { formatUnits } from '../build-chat/units';
+import { formatUnitCount } from '../build-chat/units';
 import { AiurConversation, draftJobScope, jobScope, type AiurCommandAnswer } from '../aiur/embed';
 import { admitNewGame, type AdmissionResult, type SupportedOffer } from './admit';
-import { Captions } from './Captions';
 import { energyRefusalText } from '../energy/api';
+import { LimitReachedSheet } from '../energy/LimitReached';
 import { Offers } from './Offers';
 import { useScopeSession } from './useScopeSession';
 
@@ -37,22 +38,23 @@ export function ScopeChat({
   const navigate = useNavigate();
   const { data: session } = useSession();
   const scopeSession = useScopeSession(gameId, choices);
-  const conversationSection = useRef<HTMLElement>(null);
   const [refusal, setRefusal] = useState<Extract<AdmissionResult, { kind: 'refused' }>>();
   const [attempt, setAttempt] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const log = useRef<HTMLDivElement>(null);
   const [admissionError, setAdmissionError] = useState('');
   const [waitingForAdmin, setWaitingForAdmin] = useState(false);
   const budget = useQuery({
     queryKey: ['new-game', 'budget', gameId],
-    queryFn: () => api<BudgetStatus>('/budget/status'),
+    queryFn: () => api<MemberBudgetStatus>('/budget/status'),
     enabled: waitingForAdmin,
     refetchInterval: waitingForAdmin ? 30_000 : false,
   });
+  // The session can arrive without its user; reading it unguarded took the whole screen down.
   const voiceTarget = useMemo(
     () =>
-      scopeSession.sessionId && session?.user.id
+      scopeSession.sessionId && session?.user?.id
         ? {
             kind: 'scope' as const,
             game_id: gameId === 'new-draft' ? scopeSession.sessionId : gameId,
@@ -60,16 +62,32 @@ export function ScopeChat({
             creator_id: session.user.id,
           }
         : undefined,
-    [gameId, scopeSession.sessionId, session?.user.id],
+    [gameId, scopeSession.sessionId, session?.user?.id],
   );
+  // Dictation needs no builder, so on New Game the mic works before the draft opens (#2284). The API accepts this
+  // reserved target for dictation only.
+  const dictationTarget = useMemo(
+    () =>
+      gameId === 'new-draft' && session?.user?.id
+        ? {
+            kind: 'scope' as const,
+            game_id: 'new-draft',
+            session_id: 'new-draft',
+            creator_id: session.user.id,
+          }
+        : undefined,
+    [gameId, session?.user?.id],
+  );
+
+  // Like any chat, the newest line stays in view.
+  const lastTurn = scopeSession.turns.at(-1)?.id;
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [lastTurn, scopeSession.status]);
 
   useEffect(() => {
     if (scopeSession.sessionId) onSession?.(scopeSession.sessionId);
   }, [onSession, scopeSession.sessionId]);
-
-  useEffect(() => {
-    conversationSection.current?.querySelector('aiur-composer')?.setAttribute('placeholder', 'Message the builder');
-  }, [scopeSession.jobId]);
 
   const admit = async (start: 'now' | 'at_reset') => {
     if (submittingRef.current || !scopeSession.sessionId || !scopeSession.scope) return;
@@ -106,14 +124,25 @@ export function ScopeChat({
     setWaitingForAdmin(true);
   };
 
-  if (
+  const answer = (detail: AiurCommandAnswer) => {
+    void answerJobCommand(detail.job_id, detail.command_id, detail.option_id, detail.review);
+  };
+  const failed =
     scopeSession.status === 'unavailable' ||
     scopeSession.status === 'error' ||
-    scopeSession.status === 'reauthenticate'
-  ) {
-    return (
-      <div className="talk-host">
-        <section className="vs two" aria-label="Scope conversation">
+    scopeSession.status === 'reauthenticate';
+  // One chat: the transcript, then the input bar. The bar is there from the first moment; what is typed before the
+  // builder joins waits and goes out once it has (2026-12-10, Kevin: "i never even see an input").
+  const conversation = (
+    <>
+      <div className="talk-log" ref={log} role="log" aria-live="polite">
+        {scopeSession.turns.map(({ id, text, who }) => (
+          <p className={`build-chat-row text ${who === 'you' ? 'creator' : 'agent'}`} key={id}>
+            {text}
+          </p>
+        ))}
+        {scopeSession.status === 'connecting' ? <p className="talk-status">Connecting…</p> : null}
+        {failed ? (
           <p className="scope-error" role="alert">
             {scopeSession.status === 'reauthenticate' ? (
               <a
@@ -122,42 +151,34 @@ export function ScopeChat({
                 Sign in again
               </a>
             ) : (
-              scopeSession.error
+              <>
+                {scopeSession.error}{' '}
+                <GlassButton size="sm" onClick={scopeSession.tryAgain}>
+                  Try again
+                </GlassButton>
+              </>
             )}
           </p>
-          <footer className="scope-controls">
-            <span className="grow" />
-            <button className="scope-finish tap-primary" type="button" disabled>
-              Finish
-            </button>
-          </footer>
-        </section>
+        ) : null}
       </div>
-    );
-  }
-
-  const answer = (detail: AiurCommandAnswer) => {
-    void answerJobCommand(detail.job_id, detail.command_id, detail.option_id, detail.review);
-  };
-  const conversation = (
-    <>
-      <Captions turns={scopeSession.turns} status={scopeSession.status} />
-      {scopeSession.jobId ? (
-        <AiurComposer
-          jobId={scopeSession.jobId}
-          voiceTarget={voiceTarget}
-          postText={(_jobId, text, attachments) => scopeSession.send(text, attachments)}
-          onOptimistic={scopeSession.addMessage}
-        />
-      ) : null}
+      <AiurComposer
+        jobId={scopeSession.jobId ?? 'draft:pending'}
+        voiceTarget={scopeSession.jobId ? voiceTarget : undefined}
+        voicePending={!failed && !scopeSession.jobId}
+        dictationTarget={dictationTarget}
+        placeholder="Message the builder"
+        attachmentsEnabled={Boolean(scopeSession.jobId)}
+        postText={(_jobId, text, attachments) => scopeSession.send(text, attachments)}
+        onOptimistic={scopeSession.jobId ? scopeSession.addMessage : undefined}
+      />
     </>
   );
 
   return (
     <div className="talk-host">
-      <section ref={conversationSection} className="vs two" aria-label="Scope conversation">
+      <section className="talk-chat" aria-label="Scope conversation">
         {scopeSession.jobId ? (
-          // New Game creation uses the same conversation component as the job modal; aiur replaces the captions and
+          // New Game creation uses the same conversation component as the job modal; aiur replaces the transcript and
           // composer once its element is installed, and the admission controls stay Open Game Maker's.
           <AiurConversation
             scope={
@@ -173,10 +194,19 @@ export function ScopeChat({
         ) : (
           conversation
         )}
-        {refusal && !waitingForAdmin ? (
+        {refusal?.error === 'energy_limit_reached' ? (
+          // The agreed scope stays in this draft, so the sheet shows it saved (#2255).
+          <LimitReachedSheet
+            resetsAt={refusal.resetsAt}
+            request={scopeSession.scope?.title}
+            onEditByHand={
+              gameId === 'new-draft' ? undefined : () => void navigate(`/g/${encodeURIComponent(gameId)}?mode=edit`)
+            }
+            onClose={() => setRefusal(undefined)}
+          />
+        ) : refusal && !waitingForAdmin ? (
           <Offers
             offers={refusal.offers}
-            energyLimit={refusal.error === 'energy_limit_reached'}
             message={energyRefusalText(refusal.window, refusal.resetsAt, refusal.reason)}
             disabled={submitting}
             onChoose={(offer) => void choose(offer)}
@@ -197,14 +227,14 @@ export function ScopeChat({
         ) : null}
         <footer className="scope-controls">
           <span className="grow" />
-          <button
-            className="scope-finish tap-primary"
-            type="button"
+          <GlassButton
+            className="scope-finish"
+            tone="go"
             disabled={!scopeSession.scope || submitting || Boolean(refusal) || waitingForAdmin}
             onClick={() => void admit('now')}
           >
             {submitting ? 'Starting…' : 'Finish'}
-          </button>
+          </GlassButton>
         </footer>
       </section>
     </div>
@@ -218,10 +248,10 @@ export function AllowanceStatus({
   slot = 'new_game',
   onTry,
 }: {
-  budget?: BudgetStatus;
+  budget?: MemberBudgetStatus;
   fallback?: Extract<AdmissionResult, { kind: 'refused' }>;
   disabled: boolean;
-  slot?: keyof BudgetStatus['freeSlots'];
+  slot?: keyof MemberBudgetStatus['freeSlots'];
   onTry(): void;
 }) {
   // An Energy block is the instance's, not the member allowance: keep its reason and reset, and let the player retry
@@ -230,21 +260,19 @@ export function AllowanceStatus({
   const reset = energy ? energy.resetsAt : (budget?.resetsAt ?? fallback?.resetsAt);
   const canTry =
     energy !== undefined ||
-    (budget !== undefined &&
-      (budget.freeSlots[slot] > 0 ||
-        budget.remainingMicroUsd > (fallback?.remainingMicroUsd ?? budget.remainingMicroUsd)));
+    (budget !== undefined && (budget.freeSlots[slot] > 0 || budget.units > (fallback?.remainingUnits ?? budget.units)));
   const status = energy
     ? energyRefusalText(energy.window, energy.resetsAt, energy.reason)
     : budget
-      ? `${formatUnits(budget.remainingMicroUsd, budget.unitLabel)} remain`
+      ? `${formatUnitCount(budget.units, budget.unitLabel)} remain`
       : 'Checking your allowance…';
   return (
-    <section className="scope-allowance" aria-label="Allowance status">
+    <GlassPane className="scope-allowance" role="region" aria-label="Allowance status">
       <b>{status}</b>
       {reset ? <span>Resets {new Date(reset).toLocaleString()}</span> : null}
-      <button className="tap-secondary" disabled={disabled || !canTry} type="button" onClick={onTry}>
+      <GlassButton size="sm" disabled={disabled || !canTry} onClick={onTry}>
         Try again
-      </button>
-    </section>
+      </GlassButton>
+    </GlassPane>
   );
 }

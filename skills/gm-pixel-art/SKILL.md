@@ -6,15 +6,16 @@ description: Load for pixel-art craft in any game or mock - a pixel scene, setti
 # Pixel art
 
 The craft that makes a pixel frame read as one lit, layered, living picture, on top of what the game's packs already
-are. Packs come first and their conventions win over every rule here: SmallScaleInt is the house isometric style
-([gm-set-smallscaleint](../gm-set-smallscaleint/SKILL.md), measured in
-[smallscaleint-style.md](../gm-sprite-forge/references/smallscaleint-style.md)). This skill covers the laws, the plan,
+are. Packs come first and their conventions win over every rule here: the game's set skill (`gm-set-<set>`) and its
+pack docs (Open-Games `docs/packs/<pack>.md`) say what its packs measure. This skill covers the laws, the plan,
 and the checks. Other skills own the tools:
 
 - sprite rules and frame timing: [pixel-standards.md](../gm-sprite-animation/references/pixel-standards.md) and
   [gm-sprite-animation](../gm-sprite-animation/SKILL.md);
 - the crisp 3D-to-pixel finish C (hard shade bands, material lines, local rim): `pixel_finish_c.py` in
-  [gm-sprite-forge](../gm-sprite-forge/SKILL.md);
+  [gm-sprite-forge](../gm-sprite-forge/SKILL.md). Use the newest reviewed finish iteration, not a fixed variant: far
+  fewer black lines, never over faces, faces not grey, a fully automatic mask at any angle, judged like for like
+  (preference `pixel-finish`, Kevin 2026-11-25);
 - HD-2D light, depth blur and particles on Phaser 4 or three.js: [gm-hd2d](../gm-hd2d/SKILL.md);
 - effects: [gm-vfx](../gm-vfx/SKILL.md).
 
@@ -34,8 +35,8 @@ build or mock reads wrong (run the checks, name the law it breaks); when briefin
    generated or code-drawn art ([gm-sprite-animation](../gm-sprite-animation/SKILL.md), Pick the source). Measure
    the pack's grid, cell size, colours, outline and alpha, and copy those. A pack's own repeats, outlines or palette
    beat the defaults below. *Why:* one game is one style. *Broken:* a sprite from another game: wrong pixel size,
-   black outline next to SSI's darkened local rim, soft edges next to binary alpha.
-3. **Light is lit once.** Pack sprites already carry their light (SSI: from up-screen, 84–97°). Never paint more
+   black outline next to a pack's darkened local rim, soft edges next to binary alpha.
+3. **Light is lit once.** Pack sprites already carry their light (measure its direction; the pack doc records it). Never paint more
    shade or glow on them. Art we make starts as unlit mid-tone albedo, and the light comes from one place: the
    render's key (finish C bands the lit/albedo ratio) or the scene's HD-2D lights. Look at the light-only view
    every round. *Why:* painted shade gets lit a second time and ignores every lamp. *Broken:* pillow shading, a
@@ -86,7 +87,7 @@ The details and worked tables are in [plan-and-spec.md](references/plan-and-spec
    each form from where its light sits, each material by its repeating unit, the key and every local light, and
    what moves. `SOURCE` is the pack asset, a variant, a clone render, generated art or code. Describe each row by
    its properties ("a far ridge, relief, matte, takes haze, still"), never by its name alone.
-3. **Choose the frame.** The pack decides it when it can (SSI: 64 px or HD cells, a 128×64 tile diamond). Otherwise
+3. **Choose the frame.** The pack decides it when it can (its cell sizes and tile, from the pack doc). Otherwise
    the short side must be at least the pixel floor divided by the thing's share of the frame. Then take the smallest
    size that shows at a whole-number scale on a phone.
 4. **Write the spec** in the ticket workpad. Every line takes numbers:

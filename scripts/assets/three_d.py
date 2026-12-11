@@ -131,6 +131,21 @@ def binding_current(target: Path, fingerprint: str) -> bool:
     return target.is_file() and marker.is_file() and marker.read_text(encoding="utf-8") == fingerprint
 
 
+def model_key(path: Path, pack_id: str) -> str:
+    """Ignore engine export folders without changing established KayKit card IDs."""
+    if pack_id.startswith("kaykit-"):
+        return kaykit.canonical_key(path)
+    engines = {"unity", "unreal", "godot", "ue"}
+    formats = {"fbx", "glb", "gltf", "obj", "blend", "blender"}
+    parts = []
+    for part in path.parts[:-1]:
+        words = [word for word in kaykit.slug(part).split("-") if word]
+        if (len(words) > 1 and words[0] in formats) or set(words) <= engines:
+            continue
+        parts.append(part)
+    return kaykit.canonical_key(Path(*parts, path.name))
+
+
 def plan_pack(manifest: dict, extracted: Path, glb_dir: str = GLB_DIR) -> list[SourcePlan]:
     """Group a pack's extracted tree by canonical key and pick the file that represents each key.
 
@@ -148,7 +163,7 @@ def plan_pack(manifest: dict, extracted: Path, glb_dir: str = GLB_DIR) -> list[S
             continue
         relative = path.relative_to(extracted)
         key_path = Path(*relative.parts[1:]) if relative.parts[0] == UNITY_GLB_DIR.name else relative
-        candidates.setdefault(kaykit.canonical_key(key_path), []).append(path)
+        candidates.setdefault(model_key(key_path, pack_id), []).append(path)
     plans: list[SourcePlan] = []
     for key, paths in sorted(candidates.items()):
         paths.sort(key=lambda item: item.as_posix().lower())
@@ -166,6 +181,14 @@ def plan_pack(manifest: dict, extracted: Path, glb_dir: str = GLB_DIR) -> list[S
                                             managed.relative_to(extracted)))
                 continue
         models = [path for path in paths if path.suffix.lower() in MODEL_EXTS]
+        # Old conversions under glb/ can have the former engine-folder key. Prefer
+        # a vendor model when that generated file's original source is present.
+        vendor_models = [path for path in models if path.relative_to(extracted).parts[0] != glb_dir]
+        if vendor_models and not pack_id.startswith("kaykit-"):
+            source_keys = {kaykit.canonical_key(path.relative_to(extracted)) for path in paths
+                           if path.suffix.lower() in SOURCE_EXTS}
+            models = [path for path in models if path in vendor_models or
+                      kaykit.canonical_key(path.relative_to(extracted)) not in source_keys]
         # glTF is canonical when a pack ships both: it carries external resources the card records.
         canonical_models = [path for path in models if path.suffix.lower() == ".gltf"] or models
         chosen = _single(canonical_models) if canonical_models else None

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { creditsDocumentSchema, type GameManifest } from '@ogm/contracts';
 
-import { foldDesignFiles, gmBuildArtifacts, regenerateCredits, sceneryArtifact } from './index.js';
+import { foldDesignFiles, gmBuildArtifacts, ownSdkVersion, regenerateCredits, sceneryArtifact } from './index.js';
 
 const entity = (id: string) => ({ id, prefab: 'spawn', level: 'main', origin: 'build', props: {} });
 const A = 'spawn_01K8ZTEMP00000000000000001';
@@ -51,6 +51,14 @@ describe('foldDesignFiles', () => {
     const dir = designDir({
       'a.json': { schemaVersion: 1, globals: { width: 10 }, entities: { [A]: entity(A) } },
       'look-scope.json': { source: 'commit', screens: { play: { sheet: 'evidence' } } },
+    });
+    expect(foldDesignFiles(dir)).toEqual({ schemaVersion: 1, globals: { width: 10 }, entities: { [A]: entity(A) } });
+  });
+
+  it('leaves the UI library pointer out of the design doc, so declaring a library never breaks the build', () => {
+    const dir = designDir({
+      'a.json': { schemaVersion: 1, globals: { width: 10 }, entities: { [A]: entity(A) } },
+      'ui-library.json': { gallery: 'design/ui/States.dc.html', sources: ['src/ui.css'], components: ['chip'] },
     });
     expect(foldDesignFiles(dir)).toEqual({ schemaVersion: 1, globals: { width: 10 }, entities: { [A]: entity(A) } });
   });
@@ -332,5 +340,51 @@ describe('scenery build integration', () => {
     const empty = JSON.parse(files['design/design.json']!);
     expect(empty.globals['scenery.settings'].lighting).toBe('warm-forest');
     expect(empty.entities).toEqual({});
+  });
+});
+
+/* A live build names the core it was built with, so rollback and the running-equals-main check need not guess. */
+describe('manifest sdk', () => {
+  function built(sdk: string | undefined, sdkVersion: string): unknown {
+    const root = mkdtempSync(join(tmpdir(), 'gm-sdk-build-'));
+    const design = join(root, 'design');
+    mkdirSync(design);
+    writeFileSync(join(design, 'level.json'), JSON.stringify({ schemaVersion: 1, globals: {}, entities: {} }));
+    writeFileSync(
+      join(root, 'assets.lock.json'),
+      JSON.stringify({ version: 1, family: 'pixel-art', pov: 'side', assets: [] }),
+    );
+    const fixture = JSON.parse(
+      readFileSync(join(process.cwd(), '../contracts/fixtures/game.v1.json'), 'utf8'),
+    ) as GameManifest;
+    const manifest = { ...fixture, sdk } as GameManifest;
+    if (sdk === undefined) delete (manifest as { sdk?: string }).sdk;
+    const files: Record<string, string> = {};
+    try {
+      gmBuildArtifacts({ manifest, designDir: design, sdkVersion }).generateBundle.call({
+        emitFile(file) {
+          files[file.fileName] = file.source;
+          return file.fileName;
+        },
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+    return JSON.parse(files['manifest.json']!).sdk;
+  }
+
+  it('records the installed core release when the game declares "*" or nothing', () => {
+    expect(built('*', '0.0.0-core.ae5d36c8bf50')).toBe('0.0.0-core.ae5d36c8bf50');
+    expect(built(undefined, '0.0.0-core.ae5d36c8bf50')).toBe('0.0.0-core.ae5d36c8bf50');
+    expect(built('*', '1.2.3-beta.1.core.ae5d36c8bf50')).toBe('1.2.3-beta.1.core.ae5d36c8bf50');
+  });
+
+  it('keeps an explicit value and leaves a workspace build at "*"', () => {
+    expect(built('^1.0.0', '0.0.0-core.ae5d36c8bf50')).toBe('^1.0.0');
+    expect(built('*', '0.0.0')).toBe('*');
+  });
+
+  it('reads its own package version by default', () => {
+    expect(ownSdkVersion()).toBe(JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')).version);
   });
 });

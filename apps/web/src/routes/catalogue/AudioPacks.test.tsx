@@ -67,8 +67,12 @@ it('opens a deep-linked sfx pack expanded and plays a sound', async () => {
   );
   const head = await screen.findByRole('button', { name: /Impact Sounds/, expanded: true }, { timeout: 30_000 });
   expect(head).toHaveAttribute('aria-expanded', 'true');
-  expect(screen.getByRole('button', { name: 'SFX' })).toHaveAttribute('aria-pressed', 'true');
+  // Core #2423: the pack is a glass pane, its head a library row and each play control a glass orb.
+  expect(head).toHaveClass('ogm-glass-menu-item');
+  expect(head.parentElement).toHaveClass('ogm-glass-pane');
+  expect(screen.getByRole('heading', { name: 'All sound effects' })).toBeInTheDocument();
   const playButton = await screen.findByRole('button', { name: 'Play Thud' });
+  expect(playButton).toHaveClass('ogm-glass-orb');
   expect(screen.getByText('0:01')).toBeInTheDocument();
   expect(screen.getByText('wood')).toBeInTheDocument();
   expect(screen.queryAllByRole('button', { name: /Play Impact Sounds/ })).toHaveLength(0);
@@ -76,7 +80,7 @@ it('opens a deep-linked sfx pack expanded and plays a sound', async () => {
   expect(play).toHaveBeenCalledOnce();
   expect(await screen.findByRole('button', { name: 'Pause Thud' })).toBeInTheDocument();
   fireEvent.click(head);
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^\?kind=sfx$/));
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^\?at=sfx&sub=all$/));
 }, 60_000);
 
 it('formats durations', () => {

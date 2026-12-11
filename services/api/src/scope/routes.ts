@@ -8,7 +8,7 @@ import { schema } from '@ogm/db';
 import { authorize } from '@ogm/policy';
 import { eq } from 'drizzle-orm';
 
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import { readBoundedBody } from '../app/read-body.js';
@@ -18,6 +18,7 @@ import { createRateLimiter } from '../auth/rate-limit.js';
 import { MediaError, putCreatorImage } from '../build-chat/media.js';
 import { getChatRuntime } from '../build-chat/routes.js';
 import { insertChatRow } from '../build-chat/store.js';
+import { budgetAudience, refusalView } from '../budget/audience.js';
 import { AdmissionRefused, admit } from '../jobs/admission.js';
 import { findJobRow } from '../jobs/repo.js';
 import { markJobTerminal } from '../jobs/terminal.js';
@@ -60,7 +61,6 @@ function requireOwner(deps: AppDeps, session: ScopeSession, principal: UserPrinc
   if (!game) throw new HttpError(404, 'game_not_found');
   requireAuthorization(
     authorize(actorFromPrincipal(principal), 'job.create', {
-      familyId: game.familyId,
       ownerId: game.ownerId,
     }),
   );
@@ -116,7 +116,7 @@ const routes = new Hono<ApiBindings>()
             tickets: [
               {
                 key: 'scope',
-                skills: ['gm-scope-options', 'gm-new-game-design'],
+                skills: ['gm-scope-options', 'gm-new-game'],
                 dependsOn: [],
                 acceptanceCriteria: [
                   `.gm/scope/${sessionId}.json written with gm scope done and committed in this pull request`,
@@ -146,7 +146,7 @@ const routes = new Hono<ApiBindings>()
       if (error instanceof AdmissionRefused) return { refusal: error.body } as const;
       throw error;
     });
-    if ('refusal' in result) return c.json(result.refusal, 402);
+    if ('refusal' in result) return c.json(refusalView(budgetAudience(c), result.refusal), 402);
     return c.json({ sessionId: result.session.id, jobId: result.session.job_id }, result.created ? 201 : 200);
   })
   .get('/:gameId/scope/sessions/:id', (c) => {

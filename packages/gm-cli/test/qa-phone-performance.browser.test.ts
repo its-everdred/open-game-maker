@@ -67,6 +67,41 @@ it('measures a cold and warm shell and game through a real browser bridge', asyn
   await new Promise<void>((resolve, reject) => server!.close((error) => (error ? reject(error) : resolve())));
 }, 120_000);
 
+it('leaves the time before the game frame navigates out of the game load', async () => {
+  const shellDelayMs = 5_000;
+  server = createServer((req, res) => {
+    res.setHeader('content-type', 'text/html');
+    res.end(
+      req.url === '/all'
+        ? '<div data-game-id="blobs"><button>Blobs</button></div>'
+        : req.url === '/g/blobs'
+          ? `<div class="game-frame"></div><script>
+          const channel = new MessageChannel(); channel.port1.onmessage = () => {};
+          setTimeout(() => {
+            const frame = document.createElement('iframe');
+            frame.onload = () => channel.port2.postMessage({t:'load.frame'});
+            frame.src = '/frame';
+            document.querySelector('.game-frame').append(frame);
+          }, ${shellDelayMs});
+        </script>`
+          : `<button id="step">Play</button><script>
+          const names = ['Endless', 'Blobs', 'Play', 'Play', 'Playing']; let n = 0;
+          document.querySelector('#step').onclick = (event) => { event.target.textContent = names[n++]; };
+        </script>`,
+    );
+  });
+  await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('missing fixture address');
+  const measured = await measurePhonePerformance(`http://127.0.0.1:${address.port}`, 'blobs', {
+    name: 'qa',
+    value: 'fixture',
+  });
+  expect(measured.blobs?.coldMs).toBeLessThan(shellDelayMs);
+  expect(measured.blobs?.warmMs).toBeLessThan(shellDelayMs);
+  await new Promise<void>((resolve, reject) => server!.close((error) => (error ? reject(error) : resolve())));
+}, 120_000);
+
 it('records the failed game journey and a screenshot in the report', async () => {
   server = createServer((req, res) => {
     res.setHeader('content-type', 'text/html');
@@ -102,4 +137,36 @@ it('records the failed game journey and a screenshot in the report', async () =>
   expect(report.measurements.blobs?.error?.message).toContain('Timeout');
   expect(report.measurements.blobs?.error?.message).not.toContain('fixture-secret');
   expect(existsSync(join(out, 'blobs-failure.png'))).toBe(true);
+}, 120_000);
+
+it('reaches gameplay on the warm load although the shell paused the reload as away', async () => {
+  // The shell records a reload as an away visit and reopens the game under its pause shade.
+  server = createServer((req, res) => {
+    res.setHeader('content-type', 'text/html');
+    res.end(
+      req.url === '/all'
+        ? '<div data-game-id="blobs"><button>Blobs</button></div>'
+        : req.url === '/g/blobs'
+          ? `<div class="game-frame"><iframe src="/frame"></iframe></div><script>
+          addEventListener('pagehide', () => sessionStorage.setItem('ogm.away.blobs', '{"buildId":""}'));
+          if (sessionStorage.getItem('ogm.away.blobs') !== null) document.body.insertAdjacentHTML('beforeend',
+            '<div class="platform-pause-shade" style="position:fixed;inset:0;z-index:9"></div>');
+          const channel = new MessageChannel(); channel.port1.onmessage = () => {};
+          document.querySelector('iframe').onload = () => channel.port2.postMessage({t:'load.frame'});
+        </script>`
+          : `<button id="step">Play</button><script>
+          const names = ['Endless', 'Blobs', 'Play', 'Play', 'Playing']; let n = 0;
+          document.querySelector('#step').onclick = (event) => { event.target.textContent = names[n++]; };
+        </script>`,
+    );
+  });
+  await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('missing fixture address');
+  const measured = await measurePhonePerformance(`http://127.0.0.1:${address.port}`, 'blobs', {
+    name: 'qa',
+    value: 'fixture',
+  });
+  expect(measured.blobs?.error).toBeUndefined();
+  expect(measured.blobs?.frameP95Ms).toBeGreaterThan(0);
 }, 120_000);

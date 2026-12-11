@@ -1,4 +1,13 @@
 :root {
+  /* UI library catalogue backdrops (/admin/ui, core #2422): Kevin's iOS references show glass over a colourful wallpaper,
+     a flat dark and a flat light grey. */
+  --ui-specimen-colour:
+    radial-gradient(circle at 18% 22%, #e0447a 0, transparent 34%),
+    radial-gradient(circle at 78% 30%, #2f8f5b 0, transparent 38%),
+    radial-gradient(circle at 55% 85%, #3a6fd8 0, transparent 40%),
+    radial-gradient(circle at 90% 90%, #e2a43b 0, transparent 30%), #1d1a24;
+  --ui-specimen-dark: #1c1c1e;
+  --ui-specimen-light: #d9d9de;
   /* Reviews list artboard colours. */
   --reviews-art-1: rgba(255, 255, 255, 0.38);
   --reviews-art-2: rgba(55, 51, 64, 0.5);
@@ -97,6 +106,16 @@
   --catalogue-marker-fill: rgba(15, 14, 22, 0.78);
   --catalogue-marker-border: rgba(242, 234, 214, 0.7);
   --catalogue-marker-empty: rgba(15, 14, 22, 0.4);
+  --catalogue-flag-scrim: rgba(15, 14, 22, 0.5);
+  --catalogue-flag-border-dark: rgba(0, 0, 0, 0.42);
+  --catalogue-flag-shadow: rgba(0, 0, 0, 0.3);
+  --catalogue-flag-handle: rgba(242, 234, 214, 0.35);
+  --catalogue-flag-pack: rgba(242, 234, 214, 0.65);
+  --catalogue-flag-tile: #000;
+  --catalogue-flag-shade: linear-gradient(to top, rgba(11, 10, 7, 0.92), rgba(11, 10, 7, 0.35) 38%, transparent 62%);
+  --catalogue-flag-name-shadow: rgba(0, 0, 0, 0.6);
+  --catalogue-flag-composer: rgba(15, 14, 22, 0.55);
+  --catalogue-flag-attach: rgba(242, 234, 214, 0.08);
 
   color-scheme: dark;
   --surface-page: #0f0e16;
@@ -275,7 +294,7 @@
   --orb-fill: rgb(55 51 64 / 0.5);
   --games-card-shadow: 0 10px 24px -6px rgb(0 0 0 / 0.5);
   --games-unit-shadow: 0 18px 44px rgb(0 0 0 / 0.4);
-  --games-bar-fade: linear-gradient(to bottom, rgb(15 14 22 / 0.92) 60%, rgb(15 14 22 / 0));
+  --games-bar-fade: linear-gradient(to bottom, rgb(15 14 22) 88%, rgb(15 14 22 / 0));
   --games-tag-fill: rgb(57 54 67 / 0.45);
   --games-button-highlight: rgb(255 255 255 / 0.6);
   --games-row-fill: rgb(57 54 67 / 0.5);
@@ -301,6 +320,7 @@
 
 /* Resolve the slider fill on the input where its current value is defined. */
 .ogm-animation-controls .ogm-glass-slider,
+.ogm-animation-preview.compact .ogm-glass-slider,
 .ogm-model-controls .ogm-glass-slider {
   --catalogue-slider-track: linear-gradient(
     to right,
@@ -365,8 +385,7 @@ select {
 }
 
 button.tap-primary:not(.new-option):not(.palette-item):not(.game-tile):not(.new-style-set),
-button.editor-play-button,
-.showcase-play-control button {
+button.editor-play-button {
   background-image: var(--button-sheen);
 }
 
@@ -447,4 +466,11 @@ button.editor-play-button,
   --control-ink: #111;
   --control-track: rgb(0 0 0 / 0.2);
   --control-blue: #0878dd;
+}
+
+/* The menu family's slider fill (ticket 2155); `--v` is the slider's own value. GlassSlider draws its own fill. */
+.mf input[type='range']:not(.ogm-glass-slider)::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--action-primary) var(--v, 50%), var(--m-track) var(--v, 50%));
 }

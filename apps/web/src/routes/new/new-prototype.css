@@ -44,13 +44,6 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 30px;
-  padding: 6px 12px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--action-secondary);
-  backdrop-filter: var(--glass);
-  font: 600 15px var(--display);
 }
 
 .new-back::before {
@@ -127,13 +120,6 @@
 
 .new-next {
   min-width: 128px;
-  padding-inline: 40px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--action-primary);
-  color: var(--action-primary-text);
-  font: 700 20px var(--display);
-  box-shadow: var(--pop-sm);
 }
 
 .new-summary {
@@ -142,18 +128,6 @@
   margin-block: 0 16px;
   padding: 12px 16px;
   border-radius: 14px;
-}
-
-.new-summary-row {
-  font-size: 14px;
-}
-
-.new-summary-row > b {
-  margin-right: 6px;
-  color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
 }
 
 @media (max-width: 600px) {

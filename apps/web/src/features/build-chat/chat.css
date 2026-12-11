@@ -24,6 +24,10 @@
   color: var(--night);
 }
 
+.build-chat-tabs {
+  align-self: flex-start;
+}
+
 .build-chat-messages {
   min-height: 180px;
   max-height: min(58svh, 620px);
@@ -110,37 +114,13 @@
   gap: 8px;
 }
 
-.build-chat-option {
-  overflow: hidden;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
-  display: grid;
-}
-
-.build-chat-option img {
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  object-fit: cover;
-}
-
-.build-chat-option span,
-.build-chat-option small {
-  padding: 5px 7px;
-}
-
 .build-chat-composer {
   padding-top: 10px;
   border-top: 1px solid var(--rule);
 }
 
 .build-chat-composer textarea {
-  width: 100%;
   resize: none;
-  padding: 10px 12px;
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-  background: var(--night-2);
-  color: var(--ink);
 }
 
 .build-chat-composer-actions {
@@ -150,10 +130,6 @@
 
 .build-chat-send {
   margin-left: auto;
-  padding-inline: 18px;
-  border-color: transparent !important;
-  background: var(--action-primary) !important;
-  color: var(--action-primary-text) !important;
 }
 
 .build-chat-dictate .icon,
@@ -188,18 +164,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.build-chat-attachments button {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: var(--muted);
 }
 
 .build-chat-attachments .icon {
@@ -258,8 +222,6 @@
 
 .build-chat-attachments li.build-chat-paste > button {
   flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
   margin: 4px;
 }
 
@@ -302,21 +264,11 @@
   flex-wrap: wrap;
 }
 
-.build-chat-chat .scope-offers button {
-  padding-inline: 16px;
-  border: 1px solid var(--rule);
-  border-radius: 14px;
-  background: var(--surface-raised);
-  color: var(--ink);
-}
-
 .build-chat-chat .scope-allowance {
   display: flex;
   justify-content: space-between;
   gap: 12px;
   padding: 12px 16px;
-  border: 1px solid var(--rule);
-  border-radius: 14px;
 }
 
 .build-chat-row .build-chat-attachments {

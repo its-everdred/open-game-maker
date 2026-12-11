@@ -20,3 +20,17 @@ it('passes the exact scenario and storage state to the WebKit checker and report
   expect(release).toHaveBeenCalledOnce();
   expect(JSON.parse(out.mock.calls[0]![0])).toMatchObject({ verdict: 'fail', reason: 'WebKit tab crash' });
 });
+
+it('prints the unchecked scenario note with a pass', async () => {
+  const out = vi.fn();
+  checkReviewPlay.mockResolvedValue({
+    verdict: 'pass',
+    scenarioUnchecked: 'scenario unchecked: the build declares no scenarios',
+  });
+  const ctx = { json: false, out, fields: null, config: {} } as unknown as GmContext;
+  expect(await command.run(ctx, ['https://app.example.test/play/old?scenario=one'], {})).toBe(0);
+  expect(out.mock.calls.map(([line]) => line)).toEqual([
+    'pass: iPhone WebKit survived 60 seconds',
+    'scenario unchecked: the build declares no scenarios',
+  ]);
+});

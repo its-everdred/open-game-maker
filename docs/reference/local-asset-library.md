@@ -2,8 +2,10 @@
 
 Purchased and downloaded asset packs live in `assets-local/` at the repo root. Git ignores the folder, because some packs are personal licenses and none of the raw files may be committed. `gm packs import` writes this layout, and the originals here are the off-Railway backup that B11 asks for.
 
-Signed-in clients can browse `GET /api/catalog/assets`, filter with `q`, `kind`, `pack`, `style`, `license`, `use`, and
-`aiGenerated`, and follow `nextCursor` with the `cursor` parameter. Results default to the `in-game` use; pass `use=all`
+Signed-in clients can browse `GET /api/catalog/assets`, filter with `q`, `kind`, `pack`, `style`, `type`, `license`,
+`use`, and `aiGenerated`, and follow `nextCursor` with the `cursor` parameter. Repeat `kind`, `pack`, `style` or `type`
+to match any of the values; `style=none` selects assets with no style family, and `type` is the card's narrower type
+(`character`, `prop`, `building`; `ui` or `loop` for sounds). Facet counts cover every match of the query. Results default to the `in-game` use; pass `use=all`
 to include reference-only material. `GET /api/catalog/assets/<encoded-id>` and `GET /api/catalog/packs/<id>` return
 details, while `GET /api/catalog/packs` lists packs and their counts. Media URLs in an asset response require a signed-in
 session; audio and model sources support byte ranges. The catalogue reads the local index and pack metadata, and does not
@@ -48,7 +50,7 @@ assets-local/
   index/cards.index.json               # gm's card index (gm packs index rebuilds it; a stale one is refreshed per changed pack)
   index/cards.ids.sqlite               # sidecar: card offsets and per-pack stamps for gm assets use/register and search
   index/maps.index.json                # gm maps index: rights-gated map and tileset metadata
-  index/catalog-search.sqlite          # gm assets search / gm work search snapshot (gm packs index, or the first search after a change)
+  index/catalog-search.sqlite          # gm assets search / gm work search snapshot (gm packs index; a stale one answers with a warning while one background rebuild refreshes it)
   inbox/                               # Drive watch-folder intake (scripts/drive-sync/)
     queue.jsonl                        # one line per downloaded drop, appended by the listener
     quarantine/<time>-<slug>-<id8>/
@@ -81,7 +83,7 @@ returns no source file or preview path; rendering comes from the game's chosen v
 
 `gm packs blocklist` hashes every file of each collection whose resolved `redistribution` is `none`: `packs/<id>/<version>/{originals,extracted}` (or all of `inspiration/<id>/`), every preview its cards reference, `derived/<id>/`, and the lines of its `collection_info.hash_manifest` (re-prefixed `manifest/<id>/`). It writes one sorted `sha256  bytes  path` line per file to `$OGM_BLOCKLIST_FILE`, else `private/blocklist/redistribution-none.txt`, with paths relative to `assets-local/`. The commit service refuses any file whose sha256 is listed. Re-runs only hash files whose size or mtime changed (`private/blocklist/cache.json`); `--no-cache` rehashes everything. Rights come from a fresh read of the cards, and an unreadable collection card makes the command exit 1.
 
-`gm packs index --import-previews` copies `previews/`, `private/previews/` and `private/hash-manifests/` into the blob store at `$OGM_BLOB_ROOT` (content-addressed, idempotent) and records `previews.blob` and `visibility` (`private` for `private/` keys) on the index entries. Card files and originals are never written or moved.
+`gm packs index --import-previews` copies `previews/`, `private/previews/` and `private/hash-manifests/` into the blob store at `$OGM_BLOB_ROOT` (content-addressed, idempotent) and records `previews.blob` and `visibility` (`private` for `private/` keys) on the index entries. A public collection's own preview outside those folders (usually `packs/<id>/icon.png`) is copied too, so the New Game tiles can show it; private and paid collections' are not. Card files and originals are never written or moved.
 
 Existing packs can be inspected for discovery metadata with `python3 -I scripts/assets/backfill_pack_discovery.py --root assets-local --all`. Add `--apply` on the host to write collection cards and recover Unity scenes and prefabs into new `discovery-sources/` directories; originals and existing extracted files are not changed. An existing extracted Unity source is reused only when its GUID and content match. Recovered sources use a deterministic path and content check, allowing a retry after source publication even if a package has no sidecar. Use `--only <pack-id>` for one pack. The command refuses unconfirmed collections and refuses to overwrite an existing recovery directory when additional sources remain to be recovered. For tier-2 packs it fills pack metadata but leaves scene recovery for per-file rights review. An apply exits nonzero when it reports missing classifications, scene previews, or archives it cannot scan; it does not guess a style or camera when the evidence is missing. Supply `--classifications <json>` to provide reviewed values as an object keyed by pack id, with `style_family` and/or a `cameras` array. Use `--metadata-only` to apply classifications later without recovering the sources again. It never generates scene previews. Rebuild the card index with `gm packs index` after applying changes.
 

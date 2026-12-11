@@ -1,4 +1,3 @@
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { eq } from 'drizzle-orm';
 import { schema } from '@ogm/db';
 import { expect, it } from 'vitest';
@@ -27,7 +26,6 @@ it.each([
         ? {
             kind: 'user',
             userId: ids.user,
-            familyId: ids.family,
             displayName: 'Owner',
             platformRole: 'none',
             capability: 'creator',
@@ -54,7 +52,7 @@ it.each([
   },
 );
 
-it('returns a revocable private release URL to a catalogued player', async () => {
+it('returns a revocable private release URL to an invited player', async () => {
   const { deps, source, runtime } = setup();
   const buildId = insertBuild(deps, source);
   deps.db.update(schema.branches).set({ latestBuildId: buildId }).where(eq(schema.branches.id, ids.main)).run();
@@ -63,7 +61,6 @@ it('returns a revocable private release URL to a catalogued player', async () =>
     .insert(schema.invitations)
     .values({
       id: 'invite_private',
-      familyId: ids.family,
       kind: 'play',
       email: 'player@example.test',
       tokenHash: 'hash',
@@ -82,14 +79,12 @@ it('returns a revocable private release URL to a catalogued player', async () =>
       ? {
           kind: 'user',
           userId: player,
-          familyId: 'f_other',
           displayName: 'Player',
           platformRole: 'none',
           capability: 'player',
         }
       : null,
   );
-  setPlayerCatalogue(deps.db, [ids.game]);
   await publish(deps, runtime, { gameId: ids.game, buildId, actor: ids.user });
   const app = createApp(deps);
   app.route('/', releaseRoutes);
@@ -98,7 +93,8 @@ it('returns a revocable private release URL to a catalogued player', async () =>
   const { buildUrl } = (await response.json()) as { buildUrl: string };
   const grant = new URL(buildUrl).pathname.split('/')[4]!;
   expect(await validGrant(deps, grant, ids.game, buildId)).toBe(true);
-  setPlayerCatalogue(deps.db, []);
+  // Dropping the player's invitation grant revokes the URL.
+  deps.db.delete(schema.gameGrants).where(eq(schema.gameGrants.userId, player)).run();
   expect(await validGrant(deps, grant, ids.game, buildId)).toBe(false);
 });
 
@@ -112,10 +108,6 @@ it('issues a private release URL tied to a real authenticated session', async ()
   const { session } = await signIn(app, outbox, 'kevin@example.com');
   const user = deps.db.select().from(schema.user).where(eq(schema.user.email, 'kevin@example.com')).get()!;
   deps.db.update(schema.games).set({ ownerId: user.id }).where(eq(schema.games.id, ids.game)).run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values({ familyId: ids.family, userId: user.id, role: 'member', capability: 'creator', joinedAt: now })
-    .run();
   await publish(deps, runtime, { gameId: ids.game, buildId, actor: user.id });
   const response = await app.request(`/api/v1/games/${ids.game}/published`, { headers: { cookie: session } });
   expect(response.status).toBe(200);

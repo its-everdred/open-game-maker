@@ -5,6 +5,7 @@ import { currentLiveVersion } from './previews/live.js';
 import { reviewPlayGate } from './review-rounds/play-gate.js';
 import { previewTicketVerifier } from './previews/ticket.js';
 import { settlePreviewDismissal } from './previews/store.js';
+import type { Server } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,6 +19,7 @@ import { migrate, openDb } from '@ogm/db';
 import { skillPack } from '@ogm/game-repo-template';
 
 import { createApp } from './app/app.js';
+import { shutdown } from './app/shutdown.js';
 import { API_HOST, loadApiEnv } from './app/env.js';
 import { createAppEvents } from './app/events.js';
 import { createRegistry } from './app/registry.js';
@@ -56,6 +58,7 @@ import { createReadyReviewNotifier, startReadyReviewNotifier } from './review-ro
 import { createFirstPlayableNotifier } from './builds/first-playable-notifications.js';
 import { reviewClientForGame } from './review-rounds/daemon.js';
 import { getNotifyRuntime } from './notify/routes.js';
+import { queueEnergyReminders } from './energy/reminders.js';
 import { createExecutorNotifier } from './executor-thread/notify.js';
 import { createReviewIssues } from './review-rounds/issues.js';
 import { createWaitTickets } from './decision-waits/tickets.js';
@@ -67,6 +70,7 @@ import { createTicketConversationReader } from './worker-progress/conversation.j
 import { startBriefingPush } from './voice/briefing-push.js';
 import { startAppCheckQueue } from './builds/app-check-queue.js';
 import { questionSession } from './voice/question-session.js';
+import { ticketSession } from './voice/ticket.js';
 import { createQaAiurClient, withQaAiur } from './qa/aiur.js';
 import { startQaReportDelivery } from './reports/qa-outbox.js';
 
@@ -330,6 +334,7 @@ const stopBriefingPush =
         defaults: budgetDefaults,
         ...(deps.config.instanceOwnerId ? { instanceOwnerId: deps.config.instanceOwnerId } : {}),
         questionSession: (gameId) => questionSession(deps, gameId),
+        ticketSession: (target) => ticketSession(deps, target),
         url: env.OGM_VOICE_HOST_INTERNAL_URL,
         secret: env.OGM_VOICE_INTERNAL_SECRET,
         log,
@@ -400,6 +405,18 @@ const firstPlayableNotifications = startReadyReviewNotifier(
   Math.max(30_000, env.OGM_COMMAND_POLL_MS),
   log,
 );
+// Remind me on the Limit reached sheet (#2255).
+const energyReminderTimer = setInterval(() => {
+  try {
+    for (const notification of queueEnergyReminders(db, sqlite, new Date()))
+      void getNotifyRuntime(deps)
+        .deliverStored(notification)
+        .catch((error: unknown) => log({ event: 'energy_reminder_delivery_error', error: (error as Error).name }));
+  } catch (error) {
+    log({ event: 'energy_reminder_error', error: (error as Error).name });
+  }
+}, 60_000);
+energyReminderTimer.unref();
 const executorNotify = createExecutorNotifier(deps, {
   deliver: (notification) => getNotifyRuntime(deps).deliverStored(notification),
 });
@@ -430,29 +447,37 @@ const publicServer = serve({
 server.once('listening', () => log({ event: 'listening', host: API_HOST, port: env.OGM_API_PORT }));
 publicServer.once('listening', () => log({ event: 'public_listening', host: API_HOST }));
 process.once('SIGTERM', () => {
-  clearInterval(resourceMailTimer);
-  intake.stop();
-  stopDraftCleanup();
-  stopAnalyticsRetention();
-  stopScheduler();
-  stopPlannerTerminals();
-  stopEstimateRefinement();
-  stopBuildSweep();
-  qaReportDelivery.stop();
-  const appCheckQueueDone = stopAppCheckQueue();
-  decisionWaits.stop();
-  clearInterval(reviewDeliveryTimer);
-  reviewNotifications.stop();
-  firstPlayableNotifications.stop();
-  stopBriefingPush();
-  usageReconciler.stop();
-  void Promise.all([
-    feed.stop(),
-    usageReconciler.idle(),
-    reviewNotifications.idle(),
-    qaReportDelivery.idle(),
-    firstPlayableNotifications.idle(),
-    appCheckQueueDone,
-    resourceMailPending,
-  ]).finally(() => publicServer.close(() => server.close(() => sqlite.close())));
+  void shutdown({
+    stop: () => {
+      clearInterval(resourceMailTimer);
+      intake.stop();
+      stopDraftCleanup();
+      stopAnalyticsRetention();
+      stopScheduler();
+      stopPlannerTerminals();
+      stopEstimateRefinement();
+      stopBuildSweep();
+      qaReportDelivery.stop();
+      decisionWaits.stop();
+      clearInterval(reviewDeliveryTimer);
+      clearInterval(energyReminderTimer);
+      reviewNotifications.stop();
+      firstPlayableNotifications.stop();
+      stopBriefingPush();
+      usageReconciler.stop();
+    },
+    drains: () => ({
+      feed: feed.stop(),
+      usageReconciler: usageReconciler.idle(),
+      reviewNotifications: reviewNotifications.idle(),
+      qaReportDelivery: qaReportDelivery.idle(),
+      firstPlayableNotifications: firstPlayableNotifications.idle(),
+      appCheckQueue: stopAppCheckQueue(),
+      resourceMail: resourceMailPending,
+    }),
+    servers: [publicServer as Server, server as Server],
+    close: () => sqlite.close(),
+    log,
+    exit: (code) => process.exit(code),
+  });
 });

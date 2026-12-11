@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { InstructResponse } from '../src/voice.js';
+import { BriefingPush, InstructResponse, VoiceTarget } from '../src/voice.js';
 
 describe('voice instruction receipt', () => {
   it.each(['delivered', 'queued_at_reset', 'needs_choice', 'failed'] as const)('accepts the %s status', (status) => {
@@ -13,5 +13,22 @@ describe('voice instruction receipt', () => {
   it('rejects a receipt without a known status', () => {
     expect(InstructResponse.safeParse({ delivery_id: 'voice-receipt' }).success).toBe(false);
     expect(InstructResponse.safeParse({ delivery_id: 'voice-receipt', status: 'maybe' }).success).toBe(false);
+  });
+});
+
+describe('ticket voice target', () => {
+  it("names a game's or core's ticket Conversation", () => {
+    expect(
+      VoiceTarget.parse({ kind: 'ticket', game_id: 'core', ticket: '2275', daemon: 'pc', creator_id: 'u' }),
+    ).toEqual({ kind: 'ticket', game_id: 'core', ticket: '2275', daemon: 'pc', creator_id: 'u' });
+    expect(
+      BriefingPush.safeParse({ target_key: 'ticket:core:2275', observed_at: '2026-12-11T00:00:00.000Z' }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a ticket that is not a number', () => {
+    expect(VoiceTarget.safeParse({ kind: 'ticket', game_id: 'core', ticket: '#7', creator_id: 'u' }).success).toBe(
+      false,
+    );
   });
 });

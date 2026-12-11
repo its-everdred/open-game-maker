@@ -180,14 +180,6 @@ export function setAllowedRole(db: Db, email: string, role: Exclude<AllowedRole,
       .where(and(eq(schema.allowedUsers.email, address), ne(schema.allowedUsers.role, role)))
       .run();
     if (!result.changes) return;
-    const capability = role === 'player' ? 'player' : 'creator';
-    for (const user of tx
-      .select({ id: schema.user.id })
-      .from(schema.user)
-      .where(sql`lower(${schema.user.email}) = ${address}`)
-      .all()) {
-      tx.update(schema.familyMembers).set({ capability }).where(eq(schema.familyMembers.userId, user.id)).run();
-    }
     if (role === 'player') {
       const edits = tx
         .select({ gameId: schema.gameAccess.gameId })
@@ -230,12 +222,12 @@ export function removeAllowedUser(db: Db, email: string): boolean {
   return db.transaction((tx) => {
     const deleted = tx.delete(schema.allowedUsers).where(eq(schema.allowedUsers.email, address)).run();
     if (deleted.changes === 0) return false;
+    // An open invitation would let the address sign in again and, once accepted, put it back on the list.
     tx.update(schema.invitations)
       .set({ revokedAt: new Date().toISOString() })
       .where(
         and(
           eq(schema.invitations.email, address),
-          eq(schema.invitations.kind, 'member'),
           isNull(schema.invitations.acceptedAt),
           isNull(schema.invitations.revokedAt),
         ),

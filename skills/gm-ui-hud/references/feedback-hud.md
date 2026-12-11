@@ -73,6 +73,12 @@ A combo counter is contextual: it appears at 2+ hits, grows a step at each tier 
 150 ms), and fades 1–2 s after the combo ends. Tier changes are where gm-audio's rising pickup pitch and extra music
 layers hook in; the HUD fires the same tier event and does not play sound itself.
 
+## In-game hints
+
+Hints are short, optional and actionable, invited by a lightweight indicator; never forced lessons or approval gates.
+They work only within the game's existing mechanics; a suggestion to change rules or tuning is editor coaching, never
+a player hint (spec v0.4).
+
 ## Check
 
 In `gm look shell --mp4` clips and `gm run` frame stills, step through a hit, a pickup and low health frame by frame:

@@ -1,8 +1,9 @@
 import { useCallback, useEffect } from 'react';
 
-import type { Job } from '@ogm/contracts';
+import type { MemberJob } from '@ogm/contracts';
 
 import { registerTestApi } from '../../app/testHook';
+import { GlassButton, GlassPane } from '../../components/glass';
 import { AiurConversation, jobScope } from '../aiur/embed';
 import { Bar } from './Bar';
 import { Chat } from './Chat';
@@ -16,7 +17,7 @@ import './chat.css';
 
 const testState: {
   dockState: string;
-  jobs: Job[];
+  jobs: MemberJob[];
   messagesByJob: Record<string, StreamedChatMessage[]>;
 } = { dockState: 'collapsed', jobs: [], messagesByJob: {} };
 let testApiRegistered = false;
@@ -59,7 +60,7 @@ export function BuildChatDock() {
 
   if (dock.view === 'collapsed') return null;
 
-  const openJob = (job: Job) => dock.openChat(job.id, jobs);
+  const openJob = (job: MemberJob) => dock.openChat(job.id, jobs);
   const chatJobId = dock.openJobId ?? selected?.id;
   const chat = (
     <Chat
@@ -75,7 +76,7 @@ export function BuildChatDock() {
   );
   return (
     <aside className="build-chat-dock" data-state={dock.view}>
-      <div className="build-chat-panel">
+      <GlassPane className="build-chat-panel" strong>
         {dock.view === 'chat' && (selected || draft) ? (
           <div className="build-chat-chat-layout">
             <div className="build-chat-landscape-list">
@@ -100,15 +101,15 @@ export function BuildChatDock() {
           <>
             <header className="build-chat-panel-head">
               <h3>Builds</h3>
-              <button className="build-chat-close tap-secondary" type="button" onClick={() => dock.close(jobs)}>
+              <GlassButton className="build-chat-close" size="sm" onClick={() => dock.close(jobs)}>
                 Close
-              </button>
+              </GlassButton>
             </header>
             <Bar jobs={jobs} expanded={dock.view === 'expanded'} onToggle={() => dock.toggleList(jobs)} />
             {dock.view === 'expanded' ? <JobList jobs={jobs} unitLabel={unitLabel} onOpen={openJob} /> : null}
           </>
         )}
-      </div>
+      </GlassPane>
     </aside>
   );
 }

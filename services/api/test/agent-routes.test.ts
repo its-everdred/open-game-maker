@@ -54,7 +54,6 @@ describe('agent route session boundary', () => {
       return {
         kind: 'user',
         userId: 'u',
-        familyId: 'f',
         capability: kind === 'player' ? 'player' : 'creator',
         platformRole: kind === 'qa' ? 'qa' : 'admin',
       };
@@ -116,7 +115,6 @@ describe('agent route session boundary', () => {
       {
         kind: 'user',
         userId: 'player',
-        familyId: 'f',
         capability: 'player',
         platformRole: 'none',
         email: 'player@example.test',

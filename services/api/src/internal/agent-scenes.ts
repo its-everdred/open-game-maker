@@ -7,7 +7,7 @@ import { schema } from '@ogm/db';
 import { InvalidSceneError, SceneBaseUnavailableError } from '@ogm/design-log';
 
 import type { ApiBindings } from '../app/types.js';
-import { findGameForFamily } from '../games/games.js';
+import { findGame } from '../games/games.js';
 import { sharedScene } from '../scenes/routes.js';
 import { seedRefusal, seedScene, writeScene } from '../scenes/store.js';
 import type { HookIdentityResolver } from './bundle.js';
@@ -38,7 +38,7 @@ export function agentSceneRoutes(opts: { identityForSecret: HookIdentityResolver
       return { error: c.json({ error: { code: 'not_found' } }, 404) };
     }
     const row = deps.db
-      .select({ gameId: schema.jobs.gameId, familyId: schema.games.familyId, slug: schema.games.slug })
+      .select({ gameId: schema.jobs.gameId, slug: schema.games.slug })
       .from(schema.jobs)
       .innerJoin(schema.games, eq(schema.games.id, schema.jobs.gameId))
       .where(eq(schema.jobs.id, job.jobId))
@@ -46,7 +46,7 @@ export function agentSceneRoutes(opts: { identityForSecret: HookIdentityResolver
     if (!row || row.gameId !== job.gameId || row.slug !== identity.slug) {
       return { error: c.json({ error: { code: 'not_found' } }, 404) };
     }
-    const game = findGameForFamily(deps.db, row.gameId, row.familyId);
+    const game = findGame(deps.db, row.gameId);
     return { game, scene: scene.data, author: `agent:${ticket}` as const };
   }
 

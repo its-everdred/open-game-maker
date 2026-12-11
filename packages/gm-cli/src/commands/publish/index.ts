@@ -16,7 +16,7 @@ import {
   renameSync,
   rmSync,
 } from 'node:fs';
-import { homedir } from 'node:os';
+import { availableParallelism, homedir, loadavg } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,16 +26,30 @@ import { checkPublishDist } from '../../dist-validation.js';
 import { CommandError, EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
 import { printJson } from '../../context.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
-import { inventoryCandidates } from '../../decision-inventory.js';
+import { inventoryCandidates, mergeInventory } from '../../decision-inventory.js';
 import { scanReferences, unlisted } from '../../references.js';
 import { saveMain, scanMain } from '../../used-in.js';
 import { mergePrototypeReviews, parsePrototypeReview } from '../../prototype-review.js';
 import { isTestPath } from '../../pr-review-check.js';
 import { publishSandboxEnv, writePublishSandbox } from '../../publish-sandbox.js';
 import { publishBuildHash } from '../../publish-build-hash.js';
-import { legacyBlobGrants, readPublishLock, stagePublishAssets, stagingError } from '../../publish-assets.js';
+import {
+  legacyBlobGrants,
+  readPublishInventory,
+  readPublishLock,
+  stagePublishAssets,
+  stagingError,
+} from '../../publish-assets.js';
 import { safePublishTestScript } from '../../publish-test-script.js';
 import { publishSparsePaths } from '../../publish-worktree.js';
+import { coreOf } from '../../publish-core.js';
+import {
+  failedTestFiles,
+  hostSaturated,
+  namesTestFiles,
+  onlyTimeouts,
+  retryTestArgs,
+} from '../../publish-test-retry.js';
 
 /*
  * The operator's publish for a game registered against a repository whose own tickets are not Game Maker jobs: no
@@ -52,6 +66,10 @@ const ENV = {
   OGM_ASSETS_ROOT: { kind: 'path', required: false },
   OGM_BLOB_ROOT: { kind: 'path', required: false },
   OGM_PUBLISH_BUILD_TIMEOUT_MS: { kind: 'int', default: '1800000' },
+  // 1-minute load, as % of the cores, at which a test timeout counts as the host's, not the game's (og#1641).
+  OGM_PUBLISH_SATURATED_LOAD_PCT: { kind: 'int', default: '200' },
+  // Test and hook timeout of that one rerun (core #2276).
+  OGM_PUBLISH_RETRY_TEST_TIMEOUT_MS: { kind: 'int', default: '300000' },
 } as const;
 
 const OUTPUT_BYTES = 64 * 1024 * 1024;
@@ -64,7 +82,7 @@ type Facts = {
   slug: string;
   repoPath: string;
   repoVisibility: 'public' | 'private';
-  /** Listed in the public catalogue; a private family game is not. */
+  /** Listed in the public catalogue; a private game is not. */
   listed: boolean;
   checkout: string;
   repo: { owner: string; name: string };
@@ -249,11 +267,9 @@ export const command: GmCommand = {
     const slug = args[0] ?? slugFromCwd(ctx.cwd);
     const home = ctx.home ?? homedir();
     const env = hostEnv(ctx, home);
-    if (env.OGM_PUBLISH_BUILD_TIMEOUT_MS < 1)
-      throw new UsageError(
-        'OGM_PUBLISH_BUILD_TIMEOUT_MS must be positive',
-        'set a positive millisecond value in api.env',
-      );
+    for (const name of ['OGM_PUBLISH_BUILD_TIMEOUT_MS', 'OGM_PUBLISH_RETRY_TEST_TIMEOUT_MS'] as const)
+      if (env[name] < 1)
+        throw new UsageError(`${name} must be positive`, 'set a positive millisecond value in api.env');
     if (!env.OGM_INTERNAL_TOKEN) {
       throw new UsageError('no internal token', 'set OGM_INTERNAL_TOKEN in ~/.config/ogm/env/api.env');
     }
@@ -454,10 +470,10 @@ export const command: GmCommand = {
           .replace(/\/\/[^/@]*@/, '//') || realpathSync(checkout);
       const usedIn =
         assetsRoot && typeof flags.sha !== 'string' ? await scanMain(work, commit, repoSource, ctx.err) : null;
-      const inventoryPath = inventoryCandidates(facts.slug).find(
+      const inventoryPaths = inventoryCandidates(facts.slug).filter(
         (path) => git(['cat-file', '-e', `${commit}:${path}`]).ok,
       );
-      if (!inventoryPath)
+      if (!inventoryPaths.length)
         say(`review gate: no decision inventory for ${facts.slug}; prototype review is not configured`);
       // The game's own build script is its production build; a script that already names a base or a mode keeps it.
       // The base stays relative because the games host serves every build under /g/<gameId>/<buildId>/.
@@ -494,7 +510,8 @@ export const command: GmCommand = {
       try {
         const lock = await readPublishLock(game);
         listed = lock?.assets.map((entry) => entry.id) ?? [];
-        restricted = (lock?.assets ?? [])
+        /* Host media and loading art ship too, from their own manifests. */
+        restricted = ((await readPublishInventory(game))?.assets ?? [])
           .filter((entry) => entry.rights.redistribution === 'none')
           .map((entry) => entry.id);
       } catch (error) {
@@ -566,12 +583,14 @@ export const command: GmCommand = {
         ctx.err(`asset cache not reused: ${error instanceof Error ? error.message : String(error)}`);
       }
 
+      /* At host load 70-100 the offline install outran a fixed 300 s (og#1641, 04:22Z): it gets the build's budget. */
+      const buildTimeout = env.OGM_PUBLISH_BUILD_TIMEOUT_MS;
       const install = exec(
         'pnpm',
         ['install', '--frozen-lockfile', '--offline'],
         work,
         buildEnv,
-        undefined,
+        buildTimeout,
         'gameinstall',
       );
       if (!install.ok) {
@@ -579,7 +598,6 @@ export const command: GmCommand = {
         throw new CommandError(`pnpm install failed in the worktree:\n${install.failure}`);
       }
       checks.push({ name: 'dependency install', result: 'passed' });
-      const buildTimeout = env.OGM_PUBLISH_BUILD_TIMEOUT_MS;
       const build = exec(
         'pnpm',
         ['run', 'build', ...(extra.length ? ['--', ...extra] : [])],
@@ -621,6 +639,9 @@ export const command: GmCommand = {
       }
 
       checks.push({ name: 'production snapshot', result: 'passed' });
+      /* The SDK plugin records the core release the build used (0.0.0-core.<sha12>) as the manifest's sdk. */
+      const coreSha = coreOf(join(productionSnapshot, 'manifest.json'));
+      const core = coreSha ? `, core ${coreSha}` : '';
 
       // The SDK strips its test hooks from published builds. A gm test script needs a test-mode build,
       // while the immutable production snapshot remains outside the game sandbox.
@@ -653,7 +674,45 @@ export const command: GmCommand = {
         testArtifactSha256 = createHash('sha256').update(readFileSync(testArchive)).digest('hex');
         testBuildHash = publishBuildHash(dist);
       }
-      const test = exec('pnpm', ['run', 'test'], game, buildEnv, buildTimeout, 'gametest');
+      let test = exec('pnpm', ['run', 'test'], game, buildEnv, buildTimeout, 'gametest');
+      /* Timeouts on a saturated host: run the timed-out files once more on one worker with a longer timeout (og#1641, #2276). */
+      const load = () => loadavg()[0] ?? 0;
+      const saturated = () => hostSaturated(load(), availableParallelism(), env.OGM_PUBLISH_SATURATED_LOAD_PCT);
+      if (!test.ok && !test.timedOut && onlyTimeouts(`${test.out}\n${test.err}`) && saturated()) {
+        const first = test.failure;
+        const files =
+          needsTestBuild || !namesTestFiles(pkg.scripts.test)
+            ? null
+            : failedTestFiles(`${test.out}\n${test.err}`, game);
+        /* A `gm test` script takes no vitest flags: it reruns on one worker only. */
+        const retryArgs = needsTestBuild
+          ? []
+          : retryTestArgs(pkg.scripts.test, files, env.OGM_PUBLISH_RETRY_TEST_TIMEOUT_MS);
+        ctx.err(
+          `the game's tests timed out at host load ${load().toFixed(0)} on ${availableParallelism()} cores; ` +
+            `running ${files ? files.join(' ') : 'them'} again on one worker` +
+            (retryArgs.length
+              ? ` with a ${Math.ceil(env.OGM_PUBLISH_RETRY_TEST_TIMEOUT_MS / 1000)} s default test timeout`
+              : ''),
+        );
+        test = exec(
+          'pnpm',
+          /* No `--`: pnpm 10 passes it on to the script, and `vitest run -- <files>` then runs every file. */
+          ['run', 'test', ...retryArgs],
+          game,
+          { ...buildEnv, VITEST_MAX_WORKERS: '1' },
+          buildTimeout,
+          'gametest',
+        );
+        /* The longer timeout can run the rerun into the build budget: on a saturated host that is still the host's. */
+        if (!test.ok && (test.timedOut || onlyTimeouts(`${test.out}\n${test.err}`)) && saturated()) {
+          await failCheck('pnpm run test');
+          throw new CommandError(
+            `inconclusive-host: the game's tests timed out twice at host load ${load().toFixed(0)} on ` +
+              `${availableParallelism()} cores; not a game failure, publish again when the host is quieter:\n${first}\n--- on one worker:\n${test.failure}`,
+          );
+        }
+      }
       if (!test.ok) await failCheck('pnpm run test');
       if (test.timedOut)
         throw new CommandError(
@@ -810,12 +869,16 @@ export const command: GmCommand = {
               buildId,
               jobId: answer.jobId,
               publishResult: outcome,
+              ...(coreSha ? { core: coreSha } : {}),
               play,
             });
-          else ctx.out(`built ${facts.repoPath || '.'} at ${commit}: build ${buildId}; automatic release ${outcome}`);
+          else
+            ctx.out(
+              `built ${facts.repoPath || '.'} at ${commit}: build ${buildId}${core}; automatic release ${outcome}`,
+            );
           return EXIT.ok;
         }
-        let reviewState: 'posted' | 'existing' | 'failed' | 'skipped' = 'skipped';
+        let reviewState: 'posted' | 'existing' | 'waiting' | 'failed' | 'skipped' = 'skipped';
         let reviewRoundId: string | undefined;
         let publishAttention = '';
         let noReviewRecorded = false;
@@ -942,12 +1005,14 @@ export const command: GmCommand = {
             const prs = missingReviewPrs.length ? missingReviewPrs.join(', ') : 'one or more merged PRs';
             publishAttention ||= `${prs} lack a ## Prototype review section; a fallback review is needed.`;
           }
-          const inventory =
-            base && inventoryPath ? git(['show', `${commit}:${inventoryPath}`]) : { ok: false, out: '' };
+          const inventories = base ? inventoryPaths.map((path) => git(['show', `${commit}:${path}`])) : [];
           let decisionIds: string[] = [];
-          if (inventory.ok) {
+          if (inventories.length && inventories.every((inventory) => inventory.ok)) {
             try {
-              const entries = JSON.parse(inventory.out) as { id: string; status: string }[];
+              const [own, shared] = inventories.map(
+                (inventory) => JSON.parse(inventory.out) as { id: string; status: string }[],
+              );
+              const entries = mergeInventory(own!, shared ?? []);
               const statuses = new Map(entries.map((entry) => [entry.id, entry.status]));
               const candidates = review.decisionIds
                 .filter((id) => /^[a-z0-9][a-z0-9_-]{0,63}$/u.test(id))
@@ -1008,14 +1073,26 @@ export const command: GmCommand = {
                       'playtest',
                       game,
                       '--all-modes',
+                      '--review-clip',
+                      '--timeout',
+                      '570',
                       '--url',
                       url,
                       '--out',
                       captureDir,
                     ];
               const capture = exec(qaExecutable, qaArgs, work, {}, 600_000);
-              if (!capture.ok)
-                publishAttention ||= `Prototype playtest capture failed for ${facts.slug}; fallback media will be used.`;
+              if (!capture.ok) {
+                /* Say why (core #2363): a bare "capture failed" hid a 600 s timeout on 14 Goblin Cellar publishes. */
+                const cause = capture.timedOut ? 'timed out after 600 s' : capture.failure.split('\n').pop()!;
+                const lines = `${capture.out}\n${capture.err}`
+                  .split('\n')
+                  .filter((line) => line.trim() && !/ExperimentalWarning|--trace-warnings/u.test(line));
+                ctx.err(`prototype playtest capture: ${cause}\n${lines.slice(-12).join('\n')}`);
+                /* Exit 1 with results means the bot found defects; the clip still serves the review. */
+                if (!existsSync(join(captureDir, 'playtest.json')))
+                  publishAttention ||= `Prototype playtest capture failed for ${facts.slug} (${cause}${lines.length ? `: ${lines.at(-1)!.slice(0, 200)}` : ''}); fallback media will be used.`;
+              }
               let clipPath: string | null = null;
               if (existsSync(join(captureDir, 'playtest.json'))) {
                 try {
@@ -1051,8 +1128,10 @@ export const command: GmCommand = {
                   if (hash) media.push({ kind: 'still', ref: hash });
                 }
               }
-            } catch {
-              publishAttention ||= `Prototype playtest capture failed for ${facts.slug}; fallback media will be used.`;
+            } catch (error) {
+              const reason = error instanceof Error ? error.message : String(error);
+              ctx.err(`prototype playtest capture failed: ${reason}`);
+              publishAttention ||= `Prototype playtest capture failed for ${facts.slug} (${reason.slice(0, 200)}); fallback media will be used.`;
             }
           } else publishAttention ||= 'The games origin is unavailable; published prototype capture was skipped.';
           if (media.length === 1 && ctx.env?.OGM_QA_GM !== 'true')
@@ -1099,10 +1178,16 @@ export const command: GmCommand = {
               .join(' ');
           } else {
             try {
-              const result = JSON.parse(posted.body) as { id?: string; state?: string };
-              if (typeof result.id !== 'string' || !result.id.trim()) throw new Error('missing round id');
-              reviewState = result.state === 'existing' ? 'existing' : 'posted';
-              reviewRoundId = result.id;
+              const result = JSON.parse(posted.body) as { id?: string; state?: string; reason?: string };
+              if (result.state === 'waiting') {
+                /* The API holds the round until a phone play of this build passes; the hook below plays it. */
+                reviewState = 'waiting';
+                ctx.err(`prototype review waits: ${result.reason ?? 'no passing phone gameplay check yet'}`);
+              } else {
+                if (typeof result.id !== 'string' || !result.id.trim()) throw new Error('missing round id');
+                reviewState = result.state === 'existing' ? 'existing' : 'posted';
+                reviewRoundId = result.id;
+              }
             } catch {
               reviewState = 'failed';
               publishAttention = [
@@ -1142,6 +1227,7 @@ export const command: GmCommand = {
             buildId,
             jobId: answer.jobId,
             ...(answer.publishResult === 'skipped' ? { publishResult: 'skipped' } : {}),
+            ...(coreSha ? { core: coreSha } : {}),
             play,
             prototypeReview: {
               state: reviewState,
@@ -1151,8 +1237,8 @@ export const command: GmCommand = {
         } else {
           ctx.out(
             answer.publishResult === 'skipped'
-              ? `built ${facts.repoPath || '.'} at ${commit}: build ${buildId}; automatic release skipped`
-              : `published ${facts.repoPath || '.'} at ${commit}: build ${buildId}`,
+              ? `built ${facts.repoPath || '.'} at ${commit}: build ${buildId}${core}; automatic release skipped`
+              : `published ${facts.repoPath || '.'} at ${commit}: build ${buildId}${core}`,
           );
           ctx.out(`play ${play}`);
         }

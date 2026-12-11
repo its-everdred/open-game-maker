@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { captureSaveThumbnail, createSaveThumbnailCache } from './thumbnail.js';
+import { captureSaveThumbnail, createSaveThumbnailCache, snapshotReportFrame } from './thumbnail.js';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -47,6 +47,27 @@ describe('save thumbnail', () => {
     expect(outputDraw.mock.calls[0]?.[0]).toBe(source);
     expect(outputDraw.mock.calls[2]?.[0]).toBe(overlay);
     expect(outputDraw).toHaveBeenCalledTimes(3);
+  });
+
+  it('reads the page once per report snapshot, since that walk stalls phone frames', async () => {
+    const canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 100));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+      fillRect: vi.fn(),
+      getImageData: () => ({ data: new Uint8ClampedArray([1, 0, 0, 255]) }),
+    } as unknown as CanvasRenderingContext2D);
+    const nativeStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) =>
+      pseudo ? ({ content: 'none' } as CSSStyleDeclaration) : nativeStyle(element),
+    );
+    vi.stubGlobal('createImageBitmap', async () => ({ close: vi.fn() }));
+    const walk = vi.spyOn(document, 'querySelectorAll');
+    expect(await snapshotReportFrame()).toBeDefined();
+    expect(walk.mock.calls.filter(([selector]) => selector === 'canvas')).toHaveLength(1);
+    vi.unstubAllGlobals();
+    canvas.remove();
   });
 
   it('samples after frame callbacks, throttles capture, and stops on disposal', async () => {

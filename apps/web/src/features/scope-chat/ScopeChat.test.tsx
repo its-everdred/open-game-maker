@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 
-import type { AgreedScope, AllowanceExceeded } from '@ogm/contracts';
+import type { AgreedScope, MemberAllowanceExceeded } from '@ogm/contracts';
 
 const mocks = vi.hoisted(() => ({
   admit: vi.fn(),
@@ -25,7 +25,8 @@ vi.mock('../../lib/api/session', () => ({ useSession: mocks.session }));
 
 import { AIUR_CONVERSATION_TAG } from '../aiur/embed';
 import type { AiurComposer as AiurComposerElement } from '@aiur/conversation';
-import { ScopeChat } from './ScopeChat';
+import { AllowanceStatus, ScopeChat } from './ScopeChat';
+import { Dictation } from '@ogm/voice-client';
 
 const scope: AgreedScope = {
   session_id: 's_1',
@@ -47,9 +48,9 @@ const scope: AgreedScope = {
   ideas: [],
 };
 
-const refusal: AllowanceExceeded = {
+const refusal: MemberAllowanceExceeded = {
   error: 'allowance_exceeded',
-  remainingMicroUsd: 1_200_000,
+  remainingUnits: 1.2,
   resetsAt: '2026-11-02T07:00:00.000Z',
   offers: ['queue', 'ask_admin'],
 };
@@ -71,11 +72,14 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('ScopeChat offers', () => {
   it('offers a sign-in link when the scope session needs fresh proof', () => {
-    mocks.scopeSession.mockReturnValue({ status: 'reauthenticate', error: '' });
+    mocks.scopeSession.mockReturnValue({ status: 'reauthenticate', error: '', turns: [] });
     render(
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter>
@@ -135,6 +139,7 @@ describe('ScopeChat offers', () => {
     );
 
     const finish = screen.getByRole('button', { name: 'Finish' });
+    expect(finish).toHaveClass('ogm-glass-button', 'ogm-tone-go');
     act(() => {
       fireEvent.click(finish);
       fireEvent.click(finish);
@@ -229,7 +234,7 @@ describe('ScopeChat offers', () => {
   it('polls allowance status before enabling an admin retry', async () => {
     mocks.admit.mockResolvedValue({ kind: 'refused', ...refusal });
     mocks.api.mockResolvedValue({
-      remainingMicroUsd: 4_000_000,
+      units: 4,
       remainingPercent: 80,
       unitLabel: 'credits',
       resetsAt: refusal.resetsAt,
@@ -300,19 +305,110 @@ describe('ScopeChat offers', () => {
     expect(send).toHaveBeenCalledWith('Add a moonlit market', undefined);
     getElement.mockRestore();
   });
+
+  // Kevin never saw an input while the builder was connecting (2026-12-10). The bar is there from the first moment.
+  it('shows the message bar before the builder has joined', async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    mocks.scopeSession.mockReturnValue({
+      sessionId: undefined,
+      jobId: undefined,
+      scope: undefined,
+      turns: [],
+      status: 'connecting',
+      error: '',
+      send,
+      addMessage: vi.fn(),
+    });
+
+    const { container } = renderChat();
+    const composer = container.querySelector('.talk-chat aiur-composer') as AiurComposerElement;
+    expect(composer).not.toBeNull();
+    await waitFor(() => expect(composer.onSend).toBeTypeOf('function'));
+    composer.value = 'A bakery on floating islands';
+    await composer.send();
+    expect(send).toHaveBeenCalledWith('A bakery on floating islands', undefined);
+  });
+
+  // Kevin on his iPhone (2026-12-10): "remove the mute button, it just says connecting and there is no mic button".
+  // The draft waits on aiur; dictation does not, so the mic is there and dictates before the builder joins.
+  it('shows the mic and no read-aloud toggle on New Game before the builder has joined', async () => {
+    vi.spyOn(Dictation, 'isSupported').mockReturnValue(true);
+    mocks.session.mockReturnValue({ data: { user: { id: 'u_1' } } });
+    mocks.scopeSession.mockReturnValue({
+      sessionId: undefined,
+      jobId: undefined,
+      scope: undefined,
+      turns: [],
+      status: 'connecting',
+      error: '',
+      send: vi.fn(),
+      addMessage: vi.fn(),
+    });
+
+    const { container } = renderChat('new-draft');
+    const composer = container.querySelector('.talk-chat aiur-composer') as AiurComposerElement;
+    await waitFor(() =>
+      expect(composer.shadowRoot?.querySelector<HTMLButtonElement>('[part="mic"]')?.hidden).toBe(false),
+    );
+    expect(screen.queryByRole('button', { name: /read replies aloud/i })).toBeNull();
+    // Switching to two-way voice before the builder joins says so instead of hiding the switch.
+    const voice = composer.adapters.voice;
+    expect(voice).toBeDefined();
+    await expect(voice!.start({ onEnd: () => {}, initialText: '' })).rejects.toMatchObject({ code: 'starting' });
+  });
+
+  it('renders New Game while the session has no user yet', () => {
+    mocks.session.mockReturnValue({ data: {} });
+    mocks.scopeSession.mockReturnValue({
+      sessionId: undefined,
+      jobId: undefined,
+      scope: undefined,
+      turns: [],
+      status: 'connecting',
+      error: '',
+      send: vi.fn(),
+      addMessage: vi.fn(),
+    });
+
+    const { container } = renderChat('new-draft');
+    expect(container.querySelector('.talk-chat aiur-composer')).not.toBeNull();
+  });
+
+  // A failure must never take the conversation away (Kevin 2026-12-09: "The builder lost the conversation").
+  it('keeps the conversation on screen beside the error and its retry', () => {
+    const tryAgain = vi.fn();
+    mocks.scopeSession.mockReturnValue({
+      sessionId: 's_1',
+      jobId: undefined,
+      scope: undefined,
+      turns: [{ id: 'm_1', who: 'you', text: 'keep it small' }],
+      status: 'error',
+      error: 'The builder lost the conversation. Try again.',
+      send: vi.fn(),
+      addMessage: vi.fn(),
+      tryAgain,
+    });
+
+    const { container } = renderChat();
+    expect(screen.getByText('keep it small')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent('The builder lost the conversation.');
+    expect(container.querySelector('.talk-chat aiur-composer')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(tryAgain).toHaveBeenCalledOnce();
+  });
 });
 
-function renderChat() {
+function renderChat(gameId = 'g_1') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(chat(queryClient));
+  return render(chat(queryClient, gameId));
 }
 
-function chat(queryClient: QueryClient) {
+function chat(queryClient: QueryClient, gameId = 'g_1') {
   return (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <ScopeChat
-          gameId="g_1"
+          gameId={gameId}
           choices={{
             genre: 'Adventure',
             vibe: 'Cozy',
@@ -326,3 +422,15 @@ function chat(queryClient: QueryClient) {
     </QueryClientProvider>
   );
 }
+
+describe('AllowanceStatus library surfaces (core 2423)', () => {
+  it('draws the allowance as a glass pane with a glass Try again button', () => {
+    const onTry = vi.fn();
+    render(<AllowanceStatus disabled={false} onTry={onTry} />);
+    const region = screen.getByRole('region', { name: 'Allowance status' });
+    expect(region).toHaveClass('ogm-glass-pane', 'scope-allowance');
+    const tryAgain = screen.getByRole('button', { name: 'Try again' });
+    expect(tryAgain).toHaveClass('ogm-glass-button');
+    expect(tryAgain).toBeDisabled();
+  });
+});

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { StyleFamily } from '@ogm/asset-cards';
 
 import { gm, tempDir } from './helpers.js';
-import { MANIFEST_LINES, SOURCE_CARD, rightsLibrary } from './library-rights.js';
+import { MANIFEST_LINES, SOURCE_CARD, put, rightsLibrary } from './library-rights.js';
 
 const familyState = vi.hoisted(() => ({ enabled: false, written: [] as StyleFamily[] }));
 
@@ -97,6 +97,33 @@ describe('gm packs index', () => {
     const second = await gm(['packs', 'index', '--import-previews', '--json'], { env });
     expect(JSON.parse(second.out[0]!)).toMatchObject({ put: 0, skipped: 3 });
     expect(blobs(blobRoot)).toHaveLength(3);
+  });
+
+  it("imports a public collection's own pack-folder thumb, never a private pack's", async () => {
+    // Live collection thumbs sit at packs/<id>/icon.png, outside previews/; without them every New Game World tile
+    // falls back to its icon (#1867). A paid/private pack's thumb must never enter the store.
+    const root = rightsLibrary();
+    put(root, 'packs/kenney-mini-dungeon/icon.png', 'kenney icon bytes');
+    const synty = join(root, 'packs/synty-polygon-goblin-war-camp/collection.card.json');
+    const card = JSON.parse(readFileSync(synty, 'utf8'));
+    card.previews = { thumb: 'packs/synty-polygon-goblin-war-camp/icon.png' };
+    writeFileSync(synty, JSON.stringify(card));
+    put(root, 'packs/synty-polygon-goblin-war-camp/icon.png', 'synty icon bytes');
+    const blobRoot = tempDir('gm-blobs-');
+    const env = { OGM_ASSETS_ROOT: root, OGM_BLOB_ROOT: blobRoot };
+
+    const first = await gm(['packs', 'index', '--import-previews', '--json'], { env });
+    expect(first.code, first.err.join('\n')).toBe(0);
+    expect(JSON.parse(first.out[0]!)).toMatchObject({ put: 4, skipped: 0 });
+    expect(entry(root, 't1:kenney-mini-dungeon@2.0')).toMatchObject({
+      previews: { blob: { thumb: sha('kenney icon bytes') } },
+      visibility: 'library',
+    });
+    expect(entry(root, 't1:synty-polygon-goblin-war-camp@v3').previews?.blob).toBeUndefined();
+    expect(blobs(blobRoot)).not.toContain(sha('synty icon bytes').slice('sha256:'.length));
+
+    const second = await gm(['packs', 'index', '--import-previews', '--json'], { env });
+    expect(JSON.parse(second.out[0]!)).toMatchObject({ put: 0, skipped: 4 });
   });
 
   it('exits 2 naming OGM_BLOB_ROOT when --import-previews has no blob root', async () => {

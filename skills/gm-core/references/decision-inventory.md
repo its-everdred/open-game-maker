@@ -8,9 +8,12 @@ defect, and so is a playable build the creator was never shown.
 ## The inventory
 
 One per game: `games/<slug>/docs/decisions.json` (an array) and its `decisions.md`, rendered from it in the same
-commit. Every reader (the `gm decisions` commands, `gm context`, `gm check` and `gm publish` review filtering) resolves
-it by one rule: the game-local file first, then the instance root's `docs/<slug>/decisions.json`. A games PR may only
-touch `games/<slug>/**`, so a games PR writes the game-local file; the root file is read only when the game has none. The `.md` is
+commit. The instance root's `docs/<slug>/decisions.json` is part of the same inventory. Every gate and search (`gm design
+parity`, `gm check`, `gm decide`, `gm context`, `gm work search`, `gm plan check`, the PR review check and `gm publish`
+review filtering) reads both by one rule: every game-local entry counts, then each root entry whose `id` the game-local
+file lacks. Never copy an entry across to satisfy a gate. The `gm decisions` commands read and write one file, the
+game-local one if it exists, else the root one. A games PR may only touch `games/<slug>/**`, so a games PR writes the
+game-local file. The `.md` is
 grouped by area, one row per decision, including its rationale, sources and answer date.
 Never edit the `.md` by hand. `gm decisions render` warns with the ID of each invalid entry and renders the valid
 entries; fix the warnings before relying on the page as a complete inventory.
@@ -29,6 +32,7 @@ entries; fix the warnings before relying on the page as a complete inventory.
 | `phase` | The approval rung represented by a `review/decisions.json` screen target or answered ticket decision: `mock`, `prototype`, `build`, or `polish`. Creative prototype PRs require `mock` or later; build PRs require `prototype` or later. |
 | `status` | `open` (not yet asked) → `asked` (a Command is raised) → `answered` (the creator picked) or `defaulted` (the recommendation stands after silence; a later answer still wins). |
 | `answer`, `answered_at` | The picked label plus any note; ISO time or a historical date. `null` until then. |
+| `answer_source` | For a chat, ticket or voice answer: the link to the creator's message; `answer` holds his words. |
 | `reuse` | Optional, once a round is approved: `{paths, generator?, notes?}`, the files and folders it left to build on, the script that made them, and how to extend them. `gm context` points later tickets at them. |
 | `parity_exception` | Optional, only on an `answered` entry whose `answer` holds the creator's own words: `{screen, parts?, regions?, quote}`. `gm design parity` blanks those `data-part` boxes, or `{size: "390x844", x, y, w, h}` regions, on both sides before scoring and prints the id and quote; part positions still must match. `quote` must appear in `answer`, so an agent cannot excuse a gap on its own say. Example: Blobs versus-play keeps the game's blobs and faces in `board-p1`, `board-p2` and `next`. |
 
@@ -62,10 +66,23 @@ target paths relative to the game root in the top-level `retired_targets` array,
 `{"screens":{"play":{"target":null}},"retired_targets":["design/old-play.png"]}`. Retired paths cannot be
 used as screen targets or passed to `gm look sheet --target`.
 
+## Host-owned screens
+
+A game never decides these: no inventory entry, Command, mock or `review/decisions.json` screen for them. The OGM host
+draws them for every game (`gm-ui-hud`; host menu design: core #2155).
+
+- pause
+- settings
+- save
+- bug report
+- leave
+
+The look commands and `gm decisions check` refuse a `review/decisions.json` that lists one.
+
 ## Who writes it
 
 1. **Planning.** For a new game the Executor writes the inventory from the form, the conversation and every ticket's
-   spec before queueing tickets (`gm-new-game-plan`). For a feature on an existing game, whoever scopes it adds the
+   spec before queueing tickets (`gm-new-game`, `references/planning.md`). For a feature on an existing game, whoever scopes it adds the
    feature's decisions first (`gm-scope-options`). Each ticket body lists its ids under `## Creator decisions`.
 2. **Building.** At the start of a ticket, raise each of its `open` decisions (`gm decisions raise <id>`) as a
    non-blocking Command with media on every option, set it `asked`, build the recommendation, and continue. A decision
@@ -74,6 +91,15 @@ used as screen targets or passed to `gm look sheet --target`.
 3. **Answers.** The worker that receives the answer writes `answered`, `answer` and `answered_at` in its next PR, and
    `reuse` when the answer approves work later tickets should extend (`--reuse`, `--generator`, `--reuse-note`). The
    Executor writes `defaulted` when it applies a provisional default.
+4. **Chat answers.** When the creator settles a decision in a game chat, a ticket conversation or a voice reply
+   (#2151, 2026-12-07: an answer left in the transcript was asked again), record it at once:
+   `gm decisions answer <id> [<option>] --quote "<his words>" --source <link to the message> [--at <time said>]`. It
+   writes `answer` (his words, verbatim), `answer_source` and `answered_at`, from `open`, `asked` or `defaulted`; an
+   `answered` entry is refused. Quote only what the creator wrote or said, never a paraphrase or an inferred pick. A
+   chat answer with no inventory entry yet gets its entry added first (as in planning, with `sources` naming the
+   message), then the command above; run `gm decisions check` after the edit.
+5. **Repeated requests.** A creator request for something already ticketed (`gm work search <topic>`) is added as a
+   comment on that ticket, quoting the request with its source; never file a second ticket.
 
 ## Answered is final
 

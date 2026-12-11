@@ -2,8 +2,8 @@
 """OGM post-deploy game play check (#1272): play every published game's latest tested build in the production app shell.
 
 ogm-qa-game-boot only proves a game's files return 200; on 2026-11-22 every game still showed "Try again" for a day
-(#1252, #1266, #1267). For each released game with a tested build, private family games included (the QA account is a family member
-with play invites; 2026-11-28 the check skipped Blobs and Dusk Helm), QA games excluded, this runs `gm qa play-check`: the
+(#1252, #1266, #1267). For each released game with a tested build, private games included (the QA account has
+play invites; 2026-11-28 the check skipped Blobs and Dusk Helm), QA games excluded, this runs `gm qa play-check`: the
 production shell at 390x844 and 844x390 with the QA session, the bridge handshake and first frame, the game's first tap path, and
 one input that must change the frame. One game at a time; each orientation has a load-adjusted wall-time budget capped at 340 s. A game that
 fails is played once more and fails only if both plays fail: a loaded host can miss one boot, a broken game misses both.
@@ -26,8 +26,15 @@ Stills and play-check.json land in <repo>/assets-local/review/app/play-check/<bu
 64 bad usage; 70 the check itself crashed (no per-game line); 75 a host problem, never a game failure: the API's /healthz
 did not answer within OGM_QA_HEALTH_WAIT_SEC (default 600 s, auto-update's restart window) or scoped build access stayed
 down after its retries (#1777). No attention line; the review hook plays it again later.
+
+A play whose report says `inconclusive-host` (the host could not run it: a starved renderer, a capture slot it never got)
+is played once more when the load allows: the 1-minute load per CPU falls to OGM_QA_LOAD_MAX (default 1.0) within
+OGM_QA_LOAD_WAIT_SEC (default 600 s). It never counts as a pass or a failure. Inconclusive plays of one build are counted
+in <OGM_QA_ROOT>/play-inconclusive.json; the second one writes a single `qa-game-play inconclusive-host` attention line
+for that build, and no more after it (#2150).
 """
 
+import fcntl
 import json
 import os
 import re
@@ -157,6 +164,57 @@ def play(gm, repo, game_id, build_id, out):
     if code != 0 and not report.get('failures'):
         report['failures'] = [f'check/host problem: gm qa play-check exited {code}: {stderr.strip()[-300:]}']
     return report, code
+
+
+def inconclusive(report):
+    return report.get('verdict') == 'inconclusive-host'
+
+
+def load_allows():
+    """Wait for the host's load to fall far enough to play again; False when it stays high."""
+    limit = float(os.environ.get('OGM_QA_LOAD_MAX', '1.0'))
+    deadline = time.monotonic() + float(os.environ.get('OGM_QA_LOAD_WAIT_SEC', '600'))
+    while True:
+        if os.getloadavg()[0] / (os.cpu_count() or 1) <= limit:
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(15)
+
+
+def note_inconclusive(slug, build_id, report, out, attention):
+    """Count one inconclusive play of a build; the second one raises the build's only attention line."""
+    root = os.environ.get('OGM_QA_ROOT') or os.path.expanduser('~/.local/state/ogm/qa')
+    path = os.path.join(root, 'play-inconclusive.json')
+    os.makedirs(root, exist_ok=True)
+    # A publish play and a deploy play can overlap: count under a lock so neither loses the other's run.
+    with open(path + '.lock', 'w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        count_inconclusive(path, slug, build_id, report, out, attention)
+
+
+def count_inconclusive(path, slug, build_id, report, out, attention):
+    try:
+        with open(path) as handle:
+            ledger = json.load(handle)
+    except (FileNotFoundError, json.JSONDecodeError):
+        ledger = {}
+    entry = ledger.get(build_id) or {'runs': 0, 'raised': False}
+    entry['runs'] += 1
+    raise_now = entry['runs'] >= 2 and not entry['raised']
+    if raise_now and attention:
+        reason = '; '.join(clean(item) for item in report.get('failures') or []) or 'host could not run the play'
+        stamp = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        with open(attention, 'a') as handle:
+            handle.write(
+                f"{stamp} qa-game-play inconclusive-host {slug} {build_id}: {entry['runs']} plays the host could not run, "
+                f'not a game failure; last: {reason}; host load {os.getloadavg()[0]:.0f}; stills {out}\n'
+            )
+        entry['raised'] = True
+    ledger[build_id] = entry
+    with open(path + '.tmp', 'w') as handle:
+        json.dump(ledger, handle)
+    os.replace(path + '.tmp', path)
 
 
 def app_origins(env_dir):
@@ -331,6 +389,16 @@ def main(argv):
         out = os.path.join(repo, 'assets-local', 'review', 'app', 'play-check', build_id)
         report, code = play(gm, repo, game_id, build_id, out)
         failures = report.get('failures') or []
+        if code == HOST_PROBLEM and inconclusive(report):
+            note_inconclusive(slug, build_id, report, out, attention)
+            if load_allows():
+                print(f"{slug} {build_id}: inconclusive-host ({clean('; '.join(failures))}), playing again")
+                report, code = play(gm, repo, game_id, build_id, out)
+                failures = report.get('failures') or []
+                if code == HOST_PROBLEM and inconclusive(report):
+                    note_inconclusive(slug, build_id, report, out, attention)
+            else:
+                print(f'{slug} {build_id}: inconclusive-host and the host load stayed high; not played again now')
         if failures and code != HOST_PROBLEM:
             # A loaded host can miss one boot (a handshake timer, a slow tap); a broken game fails both plays.
             print(f"{slug} {build_id}: first play failed ({clean('; '.join(failures))}), playing again")
@@ -338,7 +406,8 @@ def main(argv):
             failures = report.get('failures') or []
         if code == HOST_PROBLEM:
             host = HOST_PROBLEM
-            print(f"{slug} {build_id}: {'; '.join(clean(item) for item in failures)}; not a game failure, played again later")
+            label = 'inconclusive-host: ' if inconclusive(report) else ''
+            print(f"{slug} {build_id}: {label}{'; '.join(clean(item) for item in failures)}; not a game failure, played again later")
             continue
         if not failures:
             unchecked = report.get('unchecked') or []

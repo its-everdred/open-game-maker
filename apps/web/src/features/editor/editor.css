@@ -107,22 +107,6 @@
   border-radius: 999px;
 }
 
-.editor-rail button,
-.palette-tabs button,
-.editor-tools button {
-  border: 0;
-  border-radius: 999px;
-  background: var(--paper-2);
-  color: var(--ink);
-}
-
-.editor-rail button[aria-pressed='true'],
-.palette-tabs button[aria-selected='true'],
-.editor-tools button[aria-pressed='true'] {
-  background: var(--yellow-b);
-  color: var(--dark);
-}
-
 .editor-palette {
   position: absolute;
   left: max(64px, calc(var(--safe-l) + 64px));
@@ -138,7 +122,6 @@
 .palette-items,
 .editor-tools,
 .entity-actions,
-.choice-segment,
 .count-control {
   display: flex;
   align-items: center;
@@ -147,6 +130,15 @@
 
 .palette-tabs {
   overflow-x: auto;
+}
+
+.palette-tabs > .ogm-glass-segmented {
+  flex: none;
+}
+
+.palette-tabs > .ogm-glass-segmented > button {
+  flex: none;
+  padding: 0 14px;
 }
 
 .palette-items {
@@ -221,30 +213,6 @@
 
 .toggle-control {
   justify-self: end;
-  width: 72px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--paper-3);
-}
-
-.toggle-control[aria-pressed='true'] {
-  background: var(--green-b);
-}
-
-.choice-segment {
-  flex-wrap: wrap;
-}
-
-.choice-segment button {
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--paper-2);
-  color: var(--ink);
-}
-
-.choice-segment button[aria-pressed='true'] {
-  background: var(--yellow-b);
-  color: var(--dark);
 }
 
 .count-control output {
@@ -305,5 +273,26 @@
 
   .editor-rail {
     display: none;
+  }
+}
+/* The sheet's top edge sits at 360 of 844 on the artboards, so the selected entity stays visible above it. */
+.editor-asset-picker {
+  position: fixed;
+  z-index: 20;
+  inset: 42.65dvh 0 0;
+  pointer-events: auto;
+}
+@media (max-height: 540px) {
+  .editor-asset-picker {
+    top: 0;
+  }
+}
+/* Wide screens have no artboard either: a centred 560 px sheet, like the limit-reached sheet. */
+@media (min-width: 700px) {
+  .editor-asset-picker {
+    left: 50%;
+    right: auto;
+    width: 560px;
+    translate: -50% 0;
   }
 }

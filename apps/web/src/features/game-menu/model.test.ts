@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { EnergyView, Job } from '@ogm/contracts/browser';
+import type { EnergyView, MemberJob } from '@ogm/contracts/browser';
 
 import type { WorkerBuild } from '../worker-builds/BuildTracker';
 import type { ReviewCommand } from '../worker-builds/review-command';
@@ -13,7 +13,7 @@ function worker(ticket: string, extra: Partial<WorkerBuild> = {}): WorkerBuild {
   return { ticket: `g1:${ticket}`, title: `Ticket ${ticket}`, percent: null, etaSeconds: null, ...extra };
 }
 
-function job(id: string, extra: Partial<Job> = {}): Job {
+function job(id: string, extra: Partial<MemberJob> = {}): MemberJob {
   return {
     id,
     gameId: 'g1',
@@ -22,7 +22,7 @@ function job(id: string, extra: Partial<Job> = {}): Job {
     updatedAt: '2026-11-24T11:59:00Z',
     plan: { title: `Job ${id}` },
     ...extra,
-  } as Job;
+  } as MemberJob;
 }
 
 describe('edit menu work rows (#1326)', () => {
@@ -63,7 +63,7 @@ describe('edit menu work rows (#1326)', () => {
     expect(rows).toEqual([]);
   });
 
-  it("opens the owning job's chat and shows its stage when aiur has no line", () => {
+  it("opens the owning job's chat and waits while the job asks something", () => {
     const rows = workRows(
       'g1',
       [worker('41', { percent: 55 })],
@@ -71,26 +71,7 @@ describe('edit menu work rows (#1326)', () => {
       new Set(),
       NOW,
     );
-    expect(rows).toEqual([
-      expect.objectContaining({ ticket: '41', jobId: 'j41', last: 'Placing trees', state: 'wait', percent: 55 }),
-    ]);
-  });
-
-  it("prefers aiur's own line over the job stage", () => {
-    const [row] = workRows(
-      'g1',
-      [worker('41', { last: 'Rendering stills' })],
-      [job('j41', { aiurIssueNumber: 41, stageText: 'Building' })],
-      new Set(),
-      NOW,
-    );
-    expect(row!.last).toBe('Rendering stills');
-  });
-
-  it('names a fresh job by its stage before the worker writes a line', () => {
-    // A just-admitted edit job has a stage but no stageText; the row must not go blank while it queues.
-    const [row] = workRows('g1', [], [job('j9', { stage: 'queued_ogm', stageText: undefined })], new Set(), NOW);
-    expect(row!.last).toBe('Waiting for a free slot');
+    expect(rows).toEqual([expect.objectContaining({ ticket: '41', jobId: 'j41', state: 'wait', percent: 55 })]);
   });
 
   it('shows a job no worker lists yet, and a finished one only for a few minutes', () => {

@@ -1,10 +1,17 @@
 import type { ReactNode } from 'react';
 
 const paths: Record<string, ReactNode> = {
-  sprite: (
+  sprite: <path d="M9 3h6v2h2v6h-2v2h2v4h-2v4h-2v-4h-2v4H9v-4H7v-4h2v-2H7V5h2zM10 7v2M14 7v2" />,
+  tile: (
     <>
-      <rect x="4" y="4" width="16" height="16" rx="2" />
-      <path d="M9 9h2v2H9zM13 13h2v2h-2z" />
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
+    </>
+  ),
+  sheet: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M12 3v18M3 12h18" />
     </>
   ),
   model: (
@@ -15,8 +22,8 @@ const paths: Record<string, ReactNode> = {
   ),
   animation: (
     <>
-      <circle cx="14" cy="4.5" r="2" />
-      <path d="M8 21l3-6 3 2v5M6 12l3-4h5l3 4 3 1M11 15l-1-7" />
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M7 5v14M17 5v14M10.5 9.5l4 2.5-4 2.5z" />
     </>
   ),
   map: (
@@ -25,7 +32,7 @@ const paths: Record<string, ReactNode> = {
       <path d="M9 4v14M15 6v14" />
     </>
   ),
-  effect: <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6" />,
+  effect: <path d="M12 2l2 5.5 5.5-2-2.5 5 5 2.5-5.5 1.5 1.5 5.5-5-3-3 5-1-5.5-5.5 1 3.5-4.5L2 9l5.5-.5L7 3z" />,
   music: (
     <>
       <path d="M9 18V5l11-2v13" />
@@ -82,15 +89,74 @@ const paths: Record<string, ReactNode> = {
     </>
   ),
   back: <path d="M15 5l-7 7 7 7" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  filter: <path d="M4 5h16l-6 7.5V19l-4-2v-4.5z" />,
+  art: (
+    <>
+      <path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.2-1-1.6-1-2.6 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z" />
+      <circle cx="7.5" cy="11" r="1" />
+      <circle cx="10" cy="7" r="1" />
+      <circle cx="15" cy="7.5" r="1" />
+    </>
+  ),
+  audio: (
+    <>
+      <path d="M4 15v-3a8 8 0 0 1 16 0v3" />
+      <rect x="3" y="14" width="4" height="7" rx="1.5" />
+      <rect x="17" y="14" width="4" height="7" rx="1.5" />
+    </>
+  ),
+  'ui-sound': (
+    <>
+      <rect x="3" y="7" width="11" height="10" rx="3" />
+      <path d="M17.5 9.5a3.5 3.5 0 0 1 0 5M20 7a7 7 0 0 1 0 10" />
+    </>
+  ),
+  font: <path d="M4 20l6-16h1l6 16M7 14h7M19 13v7M17 15.5a2.5 2.5 0 0 1 4 0" />,
+  pack: <path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   plus: <path d="M12 5v14M5 12h14" />,
   check: <path d="M5 12.5l4.5 4.5L19 7" />,
   layers: <path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5" />,
+  chevronDown: <path d="M6 9l6 6 6-6" />,
+  sort: <path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" />,
+  play: <path d="M6.5 5v14l11-7z" fill="currentColor" stroke="none" />,
+  pause: <path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z" fill="currentColor" stroke="none" />,
+  like: (
+    <>
+      <path d="M7 11v9H4v-9z" />
+      <path d="M7 11l4-8c1.4 0 2.5 1.1 2.5 2.5V9h5.2a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 17.3 20H7" />
+    </>
+  ),
+  dislike: (
+    <>
+      <path d="M17 13V4h3v9z" />
+      <path d="M17 13l-4 8c-1.4 0-2.5-1.1-2.5-2.5V15H5.3a2 2 0 0 1-2-2.4l1.4-7A2 2 0 0 1 6.7 4H17" />
+    </>
+  ),
+};
+export const catalogueIconNames = Object.keys(paths);
+
+/* Drawings whose bounds miss the middle of the 24 grid; the viewBox moves to meet them. */
+const centre: Record<string, [number, number]> = {
+  music: [-0.5, 0],
+  sfx: [1, 0],
+  voice: [0, 0.5],
+  Credit: [0, 0.5],
+  'In-game': [0, 0.5],
+  NoAI: [0, -0.5],
+  search: [0.5, 0.5],
+  back: [-0.5, 0],
+  audio: [0, 0.5],
+  'ui-sound': [0.5, 0],
+  font: [0.5, 0],
+  layers: [0, -1.5],
 };
 export function CatalogueIcon({ name, size = 18 }: { name: string; size?: number }) {
+  const [x, y] = centre[name] ?? [0, 0];
   return (
     <svg
-      viewBox="0 0 24 24"
+      viewBox={`${x} ${y} 24 24`}
       width={size}
       height={size}
       fill="none"

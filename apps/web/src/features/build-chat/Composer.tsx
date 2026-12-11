@@ -13,9 +13,10 @@ import {
 import type { VoiceTarget } from '@ogm/contracts';
 
 import { Icon } from '../../components/Icon';
+import { GlassButton, GlassOrb, GlassTextarea } from '../../components/glass';
 import { ApiError } from '../../lib/api/client';
 import { beginLiveVoice } from '../voice-preferences/live';
-import { useVoicePreferences } from '../voice-preferences/useVoicePreferences';
+import { ReadAloudToggle } from '../voice-preferences/ReadAloudToggle';
 import {
   addPastedText,
   addAttachments,
@@ -30,6 +31,7 @@ import type { StreamedChatMessage } from './stream';
 import {
   connectDictation as defaultConnectDictation,
   probeVoice as defaultProbeVoice,
+  voiceReconnectToken,
   type VoiceAvailability,
 } from './voice';
 
@@ -73,7 +75,6 @@ export function Composer({
   onPosted?: (message: StreamedChatMessage) => void;
   onFailed?: (messageId: string) => void;
 }) {
-  const { talkLive } = useVoicePreferences();
   const releaseLiveRef = useRef<(() => void) | undefined>(undefined);
   const targetKey = voiceTarget ? voiceTargetKey(voiceTarget) : undefined;
   const dictation = useMemo<DictationPort | undefined>(
@@ -198,21 +199,18 @@ export function Composer({
     }
   };
 
-  useEffect(() => {
-    if (!talkLive) {
-      voiceClientRef.current?.end();
-      releaseLiveRef.current?.();
-      releaseLiveRef.current = undefined;
-    }
-  }, [talkLive]);
-
   const startVoice = async () => {
-    if (!talkLive || !voice.available || !voiceTarget || voiceStartingRef.current) return;
+    if (!voice.available || !voiceTarget || voiceStartingRef.current) return;
     voiceStartingRef.current = true;
     setVoiceStarting(true);
     setNotice('Voice chat uses ElevenLabs conversational-AI credits.');
     setCaptions({ you: [], builder: [] });
-    const client = createVoiceClient({ url: voice.url, token: voice.token, target: voiceTarget });
+    const client = createVoiceClient({
+      url: voice.url,
+      token: voice.token,
+      target: voiceTarget,
+      reconnectToken: () => voiceReconnectToken(voiceTarget, probeVoice),
+    });
     voiceClientRef.current = client;
     const releaseLive = beginLiveVoice();
     releaseLiveRef.current = releaseLive;
@@ -248,9 +246,9 @@ export function Composer({
       <section className="build-chat-voice" aria-label="Voice chat">
         <VoiceSide label="You" lines={captions.you.map(({ text: line }) => line)} />
         <VoiceSide label="Builder" lines={captions.builder.map(({ text: line }) => line)} />
-        <button
-          className="build-chat-type tap-secondary"
-          type="button"
+        <GlassButton
+          className="build-chat-type"
+          size="sm"
           onClick={() => {
             voiceClient.end();
             if (voiceClientRef.current === voiceClient) voiceClientRef.current = undefined;
@@ -258,7 +256,7 @@ export function Composer({
           }}
         >
           Type instead
-        </button>
+        </GlassButton>
       </section>
     );
   }
@@ -291,7 +289,7 @@ export function Composer({
           ))}
         </ul>
       ) : null}
-      <textarea
+      <GlassTextarea
         id={`build-chat-text-${jobId}`}
         rows={2}
         value={text}
@@ -316,14 +314,9 @@ export function Composer({
         }}
       />
       <div className="build-chat-composer-actions">
-        <button
-          className="build-chat-attach tap-secondary"
-          type="button"
-          aria-label="Attach files"
-          onClick={() => fileInput.current?.click()}
-        >
+        <GlassOrb className="build-chat-attach" aria-label="Attach files" onClick={() => fileInput.current?.click()}>
           <Icon name="paperclip" />
-        </button>
+        </GlassOrb>
         <input
           ref={fileInput}
           type="file"
@@ -337,9 +330,8 @@ export function Composer({
           }}
         />
         {dictation ? (
-          <button
-            className="build-chat-dictate tap-secondary"
-            type="button"
+          <GlassOrb
+            className="build-chat-dictate"
             aria-label="Hold to talk"
             onPointerDown={(event) => {
               event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -355,21 +347,17 @@ export function Composer({
             }}
           >
             <Icon name="mic" />
-          </button>
+          </GlassOrb>
         ) : null}
-        {voice.available && talkLive ? (
-          <button
-            className="build-chat-voice-button tap-secondary"
-            type="button"
-            disabled={voiceStarting}
-            onClick={() => void startVoice()}
-          >
+        <ReadAloudToggle />
+        {voice.available ? (
+          <GlassButton className="build-chat-voice-button" disabled={voiceStarting} onClick={() => void startVoice()}>
             Start voice chat
-          </button>
+          </GlassButton>
         ) : null}
-        <button
-          className="build-chat-send tap-primary"
-          type="button"
+        <GlassButton
+          className="build-chat-send"
+          tone="go"
           disabled={
             submitting ||
             (startJob
@@ -379,7 +367,7 @@ export function Composer({
           onClick={() => void submit()}
         >
           Send
-        </button>
+        </GlassButton>
       </div>
     </div>
   );
@@ -388,6 +376,8 @@ export function Composer({
 function voiceTargetKey(target: VoiceTarget): string {
   if (target.kind === 'questions') return `questions:${target.game_id}:${target.creator_id}`;
   if (target.kind === 'edit') return `edit:${target.game_id}:${target.session_id}:${target.creator_id}`;
+  if (target.kind === 'ticket')
+    return `ticket:${target.game_id}:${target.daemon ?? ''}:${target.ticket}:${target.creator_id}`;
   return target.kind === 'scope'
     ? `scope:${target.game_id}:${target.session_id}:${target.creator_id}`
     : `build:${target.game_id}:${target.job_id}:${target.ticket}:${target.creator_id}`;
@@ -414,9 +404,9 @@ function PendingAttachmentChip({
           <pre>{preview}</pre>
         </details>
       )}
-      <button type="button" aria-label={`Remove ${label}`} onClick={onRemove}>
+      <GlassOrb size="sm" aria-label={`Remove ${label}`} onClick={onRemove}>
         <Icon name="close" />
-      </button>
+      </GlassOrb>
     </li>
   );
 }

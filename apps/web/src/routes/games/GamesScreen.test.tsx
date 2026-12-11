@@ -73,7 +73,6 @@ const games = [
     canEdit: true,
     title: 'Midnight Crumbs',
     ownerId: 'u_1',
-    familyId: 'f_1',
     repo: null,
     coverUrl: null,
     publishedReleaseId: null,
@@ -87,7 +86,6 @@ const games = [
     canEdit: true,
     title: 'Goblin Cellar',
     ownerId: 'u_1',
-    familyId: 'f_1',
     repo: { owner: 'its-everdred', name: 'goblin-cellar', url: 'https://example.test/goblin-cellar' },
     coverUrl: 'https://example.test/goblin.png',
     publishedReleaseId: 'r_7',
@@ -100,7 +98,6 @@ const games = [
     canEdit: true,
     title: 'Sky Delivery',
     ownerId: 'u_1',
-    familyId: 'f_1',
     repo: null,
     coverUrl: null,
     publishedReleaseId: null,
@@ -275,7 +272,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('sorts real games by last played or created time', async () => {
+it('lists played games newest first, then never-played games by created time', async () => {
   gamesResponse = [
     {
       ...games[0]!,
@@ -297,7 +294,8 @@ it('sorts real games by last played or created time', async () => {
   renderGames();
   await waitFor(() => {
     const ids = [...document.querySelectorAll('[data-game-id]')].map((node) => node.getAttribute('data-game-id'));
-    expect(ids).toEqual(['g_4', 'g_2', 'g_3', 'g_5']);
+    // A newer game the player never opened must not jump above the games they just played (ticket 2267).
+    expect(ids).toEqual(['g_2', 'g_3', 'g_4', 'g_5']);
   });
 });
 
@@ -679,6 +677,11 @@ describe('GamesScreen', () => {
 
     await screen.findByRole('button', { name: 'New game' });
     expect(screen.getByRole('button', { name: 'New game' }).textContent).toBe('');
+    expect(screen.getByRole('button', { name: 'New game' })).toHaveClass(
+      'ogm-glass-orb',
+      'ogm-tone-create',
+      'ogm-size-fab',
+    );
     const plus = container.querySelector('.games-new .plus');
     expect(plus).not.toHaveTextContent('+');
     expect(plus?.querySelector('svg')).toHaveAttribute('viewBox', '0 0 16 16');
@@ -942,7 +945,7 @@ describe('GamesScreen', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderGames('/all?spotlight=g_1', client);
     fireEvent.click(await screen.findByRole('button', { name: 'Midnight Crumbs settings' }));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Access/ })).toBeInTheDocument();
     session.attested = false;
     session.meError = true;
     session.meErrorValue = new Error('offline');
@@ -952,16 +955,16 @@ describe('GamesScreen', () => {
         gamesResponse.map((game) => ({ ...game, tagline: 'updated' })),
       ),
     );
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Access/ })).toBeNull());
     expect(screen.queryByRole('button', { name: 'Midnight Crumbs settings' })).toBeNull();
   }, 30_000);
 
-  it('closes management dialogs after a confirmed downgrade to player', async () => {
+  it('closes the cog tools after a confirmed downgrade to player', async () => {
     gamesResponse = games.map((game) => ({ ...game, canManageAccess: true, canManageRelease: true }));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderGames('/all?spotlight=g_1', client);
     fireEvent.click(await screen.findByRole('button', { name: 'Midnight Crumbs settings' }));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Access/ })).toBeInTheDocument();
     session.capability = 'player';
     act(() =>
       client.setQueryData(
@@ -969,7 +972,7 @@ describe('GamesScreen', () => {
         gamesResponse.map((game) => ({ ...game, tagline: 'changed' })),
       ),
     );
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Access/ })).toBeNull());
     expect(screen.queryByRole('button', { name: 'Midnight Crumbs settings' })).toBeNull();
   }, 30_000);
 
@@ -1042,6 +1045,7 @@ describe('GamesScreen', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t refresh the library');
     expect(container.querySelectorAll('[data-game-id]')).toHaveLength(3);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Try again' })).toHaveClass('ogm-glass-button');
   });
 
   it('loads the library without an error banner when only the jobs poll fails', async () => {

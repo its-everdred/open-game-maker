@@ -9,7 +9,6 @@ describe('Command access', () => {
     deps.registry.principalResolvers.push(async (c) => ({
       kind: 'user',
       userId: c.req.header('x-test-user') ?? '',
-      familyId: 'f',
       platformRole: 'admin',
       capability: 'creator',
     }));
@@ -29,7 +28,6 @@ describe('Command access', () => {
       {
         kind: 'user',
         userId: 'player',
-        familyId: 'f',
         platformRole: 'none',
         capability: 'player',
         email: 'player@example.test',
@@ -37,7 +35,6 @@ describe('Command access', () => {
       {
         kind: 'user',
         userId: 'creator',
-        familyId: 'f',
         platformRole: 'none',
         capability: 'creator',
         email: 'creator@example.test',

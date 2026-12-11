@@ -172,3 +172,37 @@ export function checkPixelScale(game: string): string[] {
   }
   return errors;
 }
+
+/** Advisory (#2337): fractional `setScale` on sprites in a `family: pixel-art` game resamples its pixels. */
+export function fractionalSetScale(game: string): string[] {
+  const pixelArt = ['gm.lock.json', 'assets.lock.json'].some((name) => {
+    try {
+      return (JSON.parse(readFileSync(join(game, name), 'utf8')) as { family?: unknown }).family === 'pixel-art';
+    } catch {
+      return false;
+    }
+  });
+  if (!pixelArt || !existsSync(join(game, 'src'))) return [];
+  const hits: string[] = [];
+  const scan = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!entry.name.startsWith('.') && entry.name !== 'node_modules') scan(path);
+      } else if (/\.[jt]sx?$/u.test(entry.name)) {
+        readFileSync(path, 'utf8')
+          .split('\n')
+          .forEach((line, index) => {
+            for (const call of line.matchAll(/\bsetScale\(\s*([-\d.]+)(?:\s*,\s*([-\d.]+))?\s*\)/gu))
+              if (call.slice(1).some((value) => value !== undefined && !Number.isInteger(Number(value))))
+                hits.push(`${relative(game, path)}:${index + 1} ${call[0]}`);
+          });
+      }
+    }
+  };
+  scan(join(game, 'src'));
+  if (!hits.length) return [];
+  return [
+    `${hits.length} fractional setScale call(s) on sprites in a pixel-art game (${hits.slice(0, 3).join('; ')}${hits.length > 3 ? '; ...' : ''}); render sprites at the game's hero_px instead (gm-sprite-forge pixel-scale contract)`,
+  ];
+}

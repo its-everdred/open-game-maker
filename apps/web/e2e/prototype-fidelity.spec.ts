@@ -23,7 +23,6 @@ const prototypeGames = [
     id: 'goblin-cellar',
     title: 'Goblin Cellar',
     ownerId: 'u_1',
-    familyId: 'f_1',
     repo: null,
     coverUrl: null,
     publishedReleaseId: 'r_1',
@@ -36,7 +35,6 @@ const prototypeGames = [
     id: 'skyward-squadron',
     title: 'Skyward Squadron',
     ownerId: 'u_1',
-    familyId: 'f_1',
     repo: null,
     coverUrl: null,
     publishedReleaseId: 'r_2',
@@ -49,7 +47,6 @@ const prototypeGames = [
     id: 'mossy-leap',
     title: 'Mossy Leap',
     ownerId: 'u_1',
-    familyId: 'f_1',
     repo: null,
     coverUrl: null,
     publishedReleaseId: 'r_3',
@@ -68,7 +65,6 @@ const scenarios = [
   { name: 'title', threshold: prototypeThresholds.title, prepare: prepareTitle },
   { name: 'games', threshold: prototypeThresholds.games, prepare: prepareGames },
   { name: 'creation-option', threshold: prototypeThresholds['creation-option'], prepare: prepareCreationOption },
-  { name: 'creation-talk', threshold: prototypeThresholds['creation-talk'], prepare: prepareCreationTalk },
   { name: 'editor', threshold: prototypeThresholds.editor, prepare: prepareEditor },
 ] as const;
 
@@ -330,27 +326,6 @@ async function prepareCreationOption(app: Page, reference: Page): Promise<Masks>
     expect(referenceChoice).toHaveAttribute('aria-pressed', 'true'),
   ]);
   return { app: [], reference: [] };
-}
-
-async function prepareCreationTalk(app: Page, reference: Page): Promise<Masks> {
-  await Promise.all([neutralizeAppAssets(app), neutralizeReferenceAssets(reference)]);
-  await installAuthRoutes(app, { signedIn: true });
-  await installNewRoutes(app);
-  await Promise.all([
-    app.goto('/new?test&step=talk', { waitUntil: 'domcontentloaded' }),
-    reference.goto(`${referenceOrigin}/studio/index.html#new`, { waitUntil: 'domcontentloaded' }),
-  ]);
-  for (let step = 0; step < 5; step += 1) await reference.locator('#wz-next').click();
-  await Promise.all([
-    expect(app.getByRole('heading', { name: 'Talk it through' })).toBeVisible(),
-    expect(reference.locator('#wz-title')).toHaveText('Talk it through'),
-    expect(app.locator('.talk-host .vs')).toBeVisible(),
-    expect(reference.locator('.talk-host .vs')).toBeVisible(),
-  ]);
-  return {
-    app: [app.locator('.scope-seis, .scope-orb')],
-    reference: [reference.locator('.seis, .orb')],
-  };
 }
 
 async function prepareEditor(app: Page, reference: Page): Promise<Masks> {

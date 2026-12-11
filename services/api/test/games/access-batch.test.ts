@@ -1,8 +1,7 @@
 import { schema } from '@ogm/db';
 import { expect, it } from 'vitest';
 import { gameAccesses, playGrants } from '../../src/games/access-batch.js';
-import { createGameRow, getGameAccess, hasGameAccess } from '../../src/games/games.js';
-import { setPlayerCatalogue } from '../../src/games/player-catalogue.js';
+import { createGameRow, getGameAccess, hasGameGrant } from '../../src/games/games.js';
 import { ids, now, setup } from '../release-fixtures.js';
 
 it('batches the same access decisions as individual reads and observes later changes', () => {
@@ -19,7 +18,6 @@ it('batches the same access decisions as individual reads and observes later cha
     })
     .run();
   const other = createGameRow(deps.db, {
-    familyId: ids.family,
     ownerId: ids.user,
     title: 'Second',
     repoVisibility: 'private',
@@ -32,17 +30,10 @@ it('batches the same access decisions as individual reads and observes later cha
     ])
     .run();
   deps.db.insert(schema.gameEarlyAccess).values({ gameId: other.id, userId: ids.user }).run();
-  setPlayerCatalogue(deps.db, [ids.game]);
   const access = gameAccesses(deps.db, ids.user);
   for (const gameId of [ids.game, other.id]) {
     expect(access.get(gameId)).toBe(getGameAccess(deps.db, gameId, ids.user));
-    expect(playGrants(deps.db, ids.user, 'creator').has(gameId)).toBe(
-      hasGameAccess(deps.db, gameId, ids.user, 'creator'),
-    );
-    expect(playGrants(deps.db, ids.user, 'player').has(gameId)).toBe(
-      hasGameAccess(deps.db, gameId, ids.user, 'player'),
-    );
+    expect(playGrants(deps.db, ids.user).has(gameId)).toBe(hasGameGrant(deps.db, gameId, ids.user));
   }
-  setPlayerCatalogue(deps.db, [other.id]);
-  expect(playGrants(deps.db, ids.user, 'player')).toEqual(new Set([other.id]));
+  expect(playGrants(deps.db, ids.user)).toEqual(new Set([other.id]));
 });

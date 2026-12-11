@@ -67,7 +67,9 @@ test('opens a build conversation through the voice check path', async ({ page, b
   await installAuthRoutes(page, { signedIn: true });
   await installApi(page);
   await openChat(page, baseURL!, 'Forest backdrop');
-  await expect(page.getByRole('dialog', { name: 'Forest backdrop' }).locator('.job-conversation-close')).toBeVisible();
+  await expect(
+    page.getByRole('dialog', { name: 'Forest backdrop' }).locator('.conversation-dialog-close'),
+  ).toBeVisible();
   await expect(page.locator('.ticket-detail-dialog')).toHaveCount(0);
 });
 
@@ -127,7 +129,7 @@ async function installApi(page: Page) {
     if (path === '/api/v1/me') return json(route, { user: { id: 'u1' }, platformRole: 'none', capability: 'creator' });
     if (path === '/api/v1/games')
       return json(route, {
-        games: [{ id: gameId, familyId: 'f_1', ownerId: 'u1', title: 'Blobs', repo: null, createdAt: '2026-11-01' }],
+        games: [{ id: gameId, ownerId: 'u1', title: 'Blobs', repo: null, createdAt: '2026-11-01' }],
       });
     if (path === `/api/v1/games/${gameId}/workers`)
       return json(route, { workers: [{ ticket: '12', title: 'Forest backdrop', percent: 40, etaSeconds: null }] });

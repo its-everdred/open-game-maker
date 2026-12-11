@@ -110,6 +110,44 @@ describe('game frame adapter', () => {
     controller.dispose();
   });
 
+  it('plays a game whose controls declare keys this app predates, and notes them (core #2352)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const states: { bridgeState?: string }[] = [];
+    let frameOptions: GameFrameOptions | undefined;
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 1, doc: {} as DesignDoc },
+      create: (options) => {
+        frameOptions = options;
+        return {
+          bridge: { dropped: 0 },
+          on: vi.fn(() => vi.fn()),
+          setMode: vi.fn(),
+          setSettings: vi.fn(),
+          send: vi.fn(),
+          dispose: vi.fn(),
+        };
+      },
+      onState: (state) => states.push(state),
+    });
+    const controls = {
+      gameplay: {
+        layout: 'stick',
+        stick: 'move',
+        buttons: [{ action: 'block', icon: 'block', label: 'Block', behavior: 'hold', grip: 'north' }],
+      },
+    };
+    frameOptions!.onReady!({ ...manifest, inputs: { actions: {}, controls } } as unknown as GameManifest, [], false);
+    expect(states.at(-1)?.bridgeState).toBe('ready');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('gameplay.buttons[0].grip'));
+    warn.mockRestore();
+    controller.dispose();
+  });
+
   it('overrides only game music while editing and restores complete settings', () => {
     const frame = {
       bridge: { dropped: 0 },
@@ -725,6 +763,51 @@ describe('game frame adapter', () => {
     expect(roomMessages).toHaveBeenCalledWith(
       expect.objectContaining({ t: 'net.pause.ack', payload: { epoch: 'epoch', tick: 6 } }),
     );
+  });
+
+  /* The game holds its run until the sheet answers: only a surface that shows the sheet may advertise it. */
+  it('shows a run-start request in state and answers it once', () => {
+    const listeners = new Map<string, (payload: never) => void>();
+    const created: GameFrameOptions[] = [];
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn((type: string, callback: (payload: never) => void) => {
+        listeners.set(type, callback);
+        return vi.fn();
+      }),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const mount = (runOptions: boolean) =>
+      mountGameFrame({
+        container: document.createElement('div'),
+        gamesOrigin: 'http://127.0.0.1:10001',
+        gameId: 'game',
+        buildId: 'build',
+        mode: 'play',
+        design: { rev: 0, doc: {} as DesignDoc },
+        runOptions,
+        onPauseRequest: vi.fn(),
+        create: (options) => {
+          created.push(options);
+          return frame;
+        },
+      });
+    mount(false).dispose();
+    expect(created[0]?.capabilities).not.toContain('host.runOptions');
+    const controller = mount(true);
+    expect(created[1]?.capabilities).toContain('host.runOptions');
+
+    listeners.get('host.runOptions')?.({ title: 'Endless', options: ['run-style'] } as never);
+    expect(controller.state().runOptions).toEqual({ title: 'Endless', options: ['run-style'] });
+    controller.closeRunOptions?.(true);
+    controller.closeRunOptions?.(false);
+    expect(controller.state().runOptions).toBeUndefined();
+    expect(frame.send.mock.calls.filter(([type]) => type === 'run.options.closed')).toEqual([
+      ['run.options.closed', { play: true }],
+    ]);
   });
 
   it('surfaces the host readiness timeout as a retryable error state', () => {

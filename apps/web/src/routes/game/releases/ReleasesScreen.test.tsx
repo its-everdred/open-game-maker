@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { rawControls } from '../../../test/library-controls';
 
-import type { Build } from '@ogm/contracts/browser';
+import type { Build, Release } from '@ogm/contracts/browser';
 
 import type { VersionBranch } from '../versions/rules';
-import { ReleasesScreen } from './ReleasesScreen';
+import { ReleasesScreen, releaseStates } from './ReleasesScreen';
 
 const main: VersionBranch = {
   id: 'branch_main',
@@ -76,7 +77,6 @@ describe('ReleasesScreen', () => {
       resolveGame(
         json({
           id: 'game',
-          familyId: 'family',
           ownerId: 'user',
           title: 'Goblin Cellar',
           visibility: 'private',
@@ -106,7 +106,69 @@ describe('ReleasesScreen', () => {
     expect(screen.getByText(/Build build_main/)).toBeVisible();
     expect(screen.getByText(/390x844/)).toBeVisible();
   });
+
+  // Kevin 2026-11-26: the last 1-2 published versions stay playable; older ones are kept as history only.
+  it('keeps the live release and the one before it playable, older ones history only', async () => {
+    stubReleaseApi([main], [tested], {
+      releases: [release(1, 'build_1'), release(2, 'build_2'), release(3, 'build_3')],
+    });
+    renderScreen('/g/game/releases?v=branch_main');
+
+    const live = await screen.findByRole('article', { name: '1.3.0 release' });
+    expect(live).toHaveTextContent('Live');
+    expect(screen.getByRole('article', { name: '1.2.0 release' })).toHaveTextContent('Kept');
+    expect(screen.getByRole('button', { name: 'Roll back to 1.2.0' })).toBeEnabled();
+    const old = screen.getByRole('article', { name: '1.1.0 release' });
+    expect(old).toHaveTextContent('History only');
+    expect(screen.queryByRole('button', { name: 'Play 1.1.0' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Roll back to 1.1.0' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play 1.2.0' }));
+    expect(await screen.findByText('Game ?build=build_2')).toBeVisible();
+  });
+
+  it('lets a read-only viewer play kept releases but not roll back', async () => {
+    stubReleaseApi([main], [tested], { releases: [release(1, 'build_1'), release(2, 'build_2')] });
+    renderScreen('/g/game/releases?v=branch_main', true);
+
+    expect(await screen.findByRole('button', { name: 'Play 1.1.0' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Roll back to 1.1.0' })).toBeDisabled();
+  });
 });
+
+describe('releaseStates', () => {
+  it('counts kept builds, not releases, so a rollback does not push the previous build into history', () => {
+    // Newest first: v4 rolled back to v2's build, so v2 is the live build and v3 is the one before it.
+    const history = [
+      release(4, 'build_2', 'rollback'),
+      release(3, 'build_3'),
+      release(2, 'build_2'),
+      release(1, 'build_1'),
+    ];
+    expect([...releaseStates(history).values()]).toEqual(['Live', 'Kept', 'Kept', 'History only']);
+  });
+});
+
+function GameProbe() {
+  const { search } = useLocation();
+  return <p>Game {search}</p>;
+}
+
+function release(seq: number, buildId: string, kind: Release['kind'] = 'publish'): Release {
+  return {
+    id: `rel_${seq}`,
+    gameId: 'game',
+    seq,
+    version: `1.${seq}.0`,
+    buildId,
+    snapshotId: `snap_${seq}`,
+    gitTag: `v1.${seq}.0`,
+    kind,
+    changelog: { summary: `Release ${seq}`, items: [] },
+    publishedBy: 'user',
+    publishedAt: `2026-11-0${seq}T00:00:00.000Z`,
+  };
+}
 
 function renderScreen(entry: string, readOnly = false) {
   return render(
@@ -116,7 +178,7 @@ function renderScreen(entry: string, readOnly = false) {
           <Route element={<Outlet context={{ readOnly }} />}>
             <Route path="/g/:gameId/releases" element={<ReleasesScreen />} />
           </Route>
-          <Route path="/g/:gameId" element={<p>Game</p>} />
+          <Route path="/g/:gameId" element={<GameProbe />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -126,7 +188,7 @@ function renderScreen(entry: string, readOnly = false) {
 function stubReleaseApi(
   branches: VersionBranch[],
   builds: Build[],
-  options: { gameResponse?: Promise<Response>; releaseStatus?: number } = {},
+  options: { gameResponse?: Promise<Response>; releaseStatus?: number; releases?: Release[] } = {},
 ) {
   vi.stubGlobal(
     'fetch',
@@ -154,7 +216,9 @@ function stubReleaseApi(
         );
       if (path.endsWith('/releases')) {
         const status = options.releaseStatus ?? 200;
-        return Promise.resolve(status === 200 ? json({ releases: [] }) : json({ error: 'unavailable' }, status));
+        return Promise.resolve(
+          status === 200 ? json({ releases: options.releases ?? [] }) : json({ error: 'unavailable' }, status),
+        );
       }
       if (path.endsWith('/games/game')) {
         return (
@@ -162,7 +226,6 @@ function stubReleaseApi(
           Promise.resolve(
             json({
               id: 'game',
-              familyId: 'family',
               ownerId: 'user',
               title: 'Goblin Cellar',
               visibility: 'private',
@@ -179,3 +242,32 @@ function stubReleaseApi(
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
+
+// Core #2423: release cards, their state labels and actions come from the UI library.
+it('builds the release history from the UI library', async () => {
+  stubReleaseApi([main], [tested], { releases: [release(1, 'build_1'), release(2, 'build_2')] });
+  renderScreen('/g/game/releases?v=branch_main');
+
+  const live = await screen.findByRole('article', { name: '1.2.0 release' });
+  expect(live).toHaveClass('ogm-glass-pane');
+  expect(within(live).getByText('Live')).toHaveClass('ogm-glass-tag');
+  expect(within(screen.getByRole('region', { name: 'Published release' })).getByText('Published')).toHaveClass(
+    'ogm-glass-status',
+  );
+  expect(screen.getByRole('button', { name: 'Roll back to 1.1.0' })).toHaveClass('ogm-glass-button');
+  expect(rawControls()).toEqual([]);
+}, 15_000);
+
+// Core #1453 round 2 (Kevin 2026-12-10: "this does not at all match our existing UI library, glass panes, back
+// buttons"): Releases sits on the glass page with the library's back orb, which returns to the selected version.
+it('puts Releases on the glass page with the back orb', async () => {
+  stubReleaseApi([main], [tested], { releases: [release(1, 'build_1')] });
+  const { container } = renderScreen('/g/game/releases?v=branch_main');
+
+  await screen.findByRole('article', { name: '1.1.0 release' });
+  expect(container.querySelector('.settings-glass')).not.toBeNull();
+  const back = screen.getByRole('button', { name: 'Back' });
+  expect(back).toHaveClass('ogm-glass-orb');
+  fireEvent.click(back);
+  expect(await screen.findByText('Game ?v=branch_main')).toBeVisible();
+}, 15_000);

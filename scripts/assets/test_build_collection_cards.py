@@ -57,7 +57,7 @@ class Library(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        add_pack(self.root, KENNEY, "kenney", "CC0-1.0", {"Tiles/a.png": b"p", "License.txt": b"cc0"})
+        add_pack(self.root, KENNEY, "kenney", "CC0-1.0", {"Tiles/a.png": png(16, 16), "License.txt": b"cc0"})
         add_pack(self.root, SYNTY, "synty", "synty-personal", {"Anim/run.fbx": b"f"}, ver="v1")
         add_pack(self.root, "limezu-test-pack", "limezu", "LimeZu-commercial", {"a.png": b"p"}, ver="2026-10-30")
         add_pack(self.root, "smallscaleint-2d-character-knight", "smallscaleint", "smallscaleint-itch", {
@@ -82,6 +82,24 @@ class Library(unittest.TestCase):
             self.assertEqual(rights['audience'], 'private')
             self.assertEqual(rights['redistribution'], 'none')
             self.assertEqual(rights['processing'], 'local-only')
+
+    def test_creative_commons_packs_rebuild_and_keep_matching_confirmed_rights(self):
+        # The Black Friday CC packs were refused here (#2280); a Kevin-confirmed card equal to the row survives a rebuild.
+        for licence in ('CC-BY-4.0', 'CC-BY-ND-4.0', 'CC-BY-SA-4.0'):
+            pid = 'acme-' + licence.lower().replace('.', '-')
+            pack = add_pack(self.root, pid, 'acme', licence, {'sample.png': png(1, 1)})
+            self.assertEqual(bcc.run(self.root, only=pid)['failures'], {})
+            card = card_of(self.root, pid)
+            licence_basis = card['rights']['basis'][0]
+            licence_basis['confirmed_by'] = 'kevin'
+            card['rights'] = {**{k: licence_basis[k] for k in ('uses', 'audience', 'redistribution', 'attribution')},
+                              'processing': card['rights']['processing'], 'basis': [licence_basis]}
+            (pack / 'collection.card.json').write_text(json.dumps(card))
+            self.assertEqual(bcc.run(self.root, only=pid)['failures'], {})
+            self.assertEqual(card_of(self.root, pid)['rights'], card['rights'])
+        nd = card_of(self.root, 'acme-cc-by-nd-4-0')['rights']['uses']
+        self.assertNotIn('derive-layout', nd)
+        self.assertNotIn('style-reference', nd)
 
     def test_fresh_tiny_swords_enemy_card_keeps_standing_private_rights(self):
         pid = 'pixelfrog-tiny-swords-enemy'
@@ -605,6 +623,16 @@ class Library(unittest.TestCase):
         bcc.run(self.root)
         counts = card_of(self.root, KENNEY)["collection_info"]["counts"]
         self.assertEqual((counts["audio"], counts["audio/music/stinger"], counts["sprite"]), (3, 3, 1))
+
+    def test_measured_ref_height_survives_a_rebuild(self):
+        """The pack's ref_height is measured at intake and sets every render's pixel scale (#2337)."""
+        bcc.run(self.root)
+        cc = self.root / "packs" / KENNEY / "collection.card.json"
+        c = json.loads(cc.read_text())
+        c["collection_info"]["ref_height"] = 0.78
+        cc.write_text(json.dumps(c))
+        bcc.run(self.root)
+        self.assertEqual(card_of(self.root, KENNEY)["collection_info"]["ref_height"], 0.78)
 
     def test_unknown_licence_fails_loudly_and_writes_nothing(self):
         """An unmapped licence must not silently get someone else's ceiling."""

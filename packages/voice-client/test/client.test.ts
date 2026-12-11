@@ -358,6 +358,73 @@ describe('VoiceClient', () => {
     expect(ended).toEqual(['user_end']);
   });
 
+  // #2285: a voice host restart drops the socket; the call comes back once instead of ending.
+  it('reconnects a dropped call once with the same target and keeps the microphone', async () => {
+    const { client, socket } = await startedClient();
+    const ended: string[] = [];
+    client.on('ended', (frame) => ended.push(frame.reason));
+
+    socket.closeWith(1006);
+    await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+    const second = FakeWebSocket.instances[1]!;
+    expect(String(second.url)).toBe('ws://127.0.0.1:4567/voice?room=one&token=a+token');
+    second.open();
+    await vi.waitFor(() => expect(second.sent).toHaveLength(1));
+    expect(JSON.parse(second.sent[0]!)).toEqual({ v: 1, type: 'start', target: { id: 'ticket-42' } });
+    expect(audio.captureStop).not.toHaveBeenCalled();
+    expect(ended).toEqual([]);
+    audio.onChunk?.('AA==');
+    expect(JSON.parse(second.sent.at(-1)!)).toMatchObject({ type: 'audio' });
+
+    second.closeWith(1006);
+    expect(ended).toEqual(['transport_lost']);
+    expect(audio.captureStop).toHaveBeenCalledOnce();
+    expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+
+  it('reconnects with a fresh token and gives up when the host stays away', async () => {
+    vi.useFakeTimers();
+    const reconnectToken = vi.fn(async () => 'fresh token');
+    const client = new VoiceClient({ url: 'ws://127.0.0.1/voice', token: 'first', target: {}, reconnectToken });
+    const started = client.startFromGesture();
+    await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    FakeWebSocket.instances[0]!.open();
+    await started;
+    const ended: string[] = [];
+    client.on('ended', (frame) => ended.push(frame.reason));
+
+    FakeWebSocket.instances[0]!.closeWith(1001);
+    for (let attempt = 1; attempt <= 10; attempt += 1) {
+      await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(attempt + 1));
+      FakeWebSocket.instances[attempt]!.closeWith(1006);
+      await vi.advanceTimersByTimeAsync(2_000);
+    }
+
+    expect(ended).toEqual(['transport_lost']);
+    expect(FakeWebSocket.instances.length).toBeLessThanOrEqual(11);
+    expect(String(FakeWebSocket.instances[1]!.url)).toContain('token=fresh+token');
+    expect(audio.captureStop).toHaveBeenCalledOnce();
+  });
+
+  it('does not reconnect a call the host refused', async () => {
+    const { client, socket } = await startedClient();
+    const ended: string[] = [];
+    client.on('ended', (frame) => ended.push(frame.reason));
+    socket.closeWith(4401);
+    expect(ended).toEqual(['transport_lost']);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it('does not reconnect a call the host ended', async () => {
+    const { client, socket } = await startedClient();
+    const ended: string[] = [];
+    client.on('ended', (frame) => ended.push(frame.reason));
+    socket.message({ v: 1, type: 'ended', reason: 'provider_closed' });
+    socket.closeWith(1000);
+    expect(ended).toEqual(['provider_closed']);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
   it('ends and closes the session when the page is hidden', async () => {
     const { socket } = await startedClient();
 

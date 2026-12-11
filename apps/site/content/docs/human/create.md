@@ -8,7 +8,7 @@ pair: assets
 ---
 ## Say what you want
 
-Start a new game and describe it out loud or in writing. The agents ask a few questions, then agree the scope with you.
+Start a new game and describe it out loud or in writing. Talk through your idea, choose a style and sound, and agree the scope with your agents.
 
 ## Pick a style
 
@@ -17,3 +17,7 @@ Choose a style family: pixel, low poly, isometric and more. One style per game k
 ## Bring your own assets
 
 Use art and sound made by people: from asset stores, artists you know, or your own work. Each asset keeps its licence, so private assets never ship and credits stay attached.
+
+## Make changes
+
+In the editor, available panels let you tune your game while it plays. For supported scenes, the map maker lets you place and move pieces, undo changes and save.

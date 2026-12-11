@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LoadingLayer, closestLoadingVariant } from './LoadingLayer';
 
-const game = { familyId: 'f_goblins', title: 'Goblin Cellar' };
+const game = { title: 'Goblin Cellar' };
 const art = (name: string) => `/api/v1/artifacts/media/d/game/build/media/${name}.png`;
 const PORTRAIT_PHONE = '(max-width: 600px) and (orientation: portrait)';
 const PORTRAIT_TABLET = '(orientation: portrait)';
@@ -47,6 +47,24 @@ describe('LoadingLayer', () => {
       `${art('landscape')}?loadingPreview=1`,
     );
   });
+  it('covers the screen edge to edge when the logo is separate and both orientations have art', () => {
+    // Kevin 2026-12-09 (open-games #1608): a phone whose shape differs from the art showed it squished between blurred bars.
+    const both = { portrait: art('portrait'), landscape: art('landscape') };
+    const separate = render(<LoadingLayer game={{ ...game, logoUrl: '/logo.png', loadingUrls: both }} />);
+    expect(separate.container.querySelector('.game-loading-layer')).toHaveClass('is-cover');
+    expect(separate.container.querySelector('.game-loading-art-fill')).toBeNull();
+    cleanup();
+    // A title painted into the art must stay whole, and landscape-only art would lose most of itself on a phone.
+    for (const shown of [
+      { ...game, logoInArt: true, loadingUrls: both },
+      { ...game, logoUrl: '/logo.png', loadingUrls: { landscape: art('landscape') } },
+    ]) {
+      const view = render(<LoadingLayer game={shown} />);
+      expect(view.container.querySelector('.game-loading-layer')).not.toHaveClass('is-cover');
+      expect(view.container.querySelector('.game-loading-art-fill')).not.toBeNull();
+      cleanup();
+    }
+  });
   it('holds a neutral screen until metadata and cold artwork are ready', () => {
     const view = render(<LoadingLayer game={game} metadataReady={false} />);
     expect(view.container.querySelector('.game-loading-layer')).toHaveClass('is-neutral');
@@ -69,6 +87,12 @@ describe('LoadingLayer', () => {
     expect(view.container.querySelector('[role="progressbar"][aria-label="Loading"]')).toHaveAttribute(
       'aria-valuenow',
       '0',
+    );
+
+    /* Core #2423: the library progress bar. */
+    expect(view.container.querySelector('[role="progressbar"][aria-label="Loading"]')).toHaveClass(
+      'ogm-glass-progress',
+      'game-loading-progress',
     );
 
     view.rerender(<LoadingLayer game={game} load={{ phase: 'ready', loaded: 50, total: 100, done: false }} />);

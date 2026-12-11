@@ -586,3 +586,27 @@ describe('StyleStep', () => {
     expect(next.closest('.new-style-track')).toHaveAttribute('data-ready', 'false');
   });
 });
+
+describe('StyleStep library controls (core 2423)', () => {
+  it('draws the family tiles as glass options and the set grid back control as an orb', () => {
+    renderStep();
+    for (const label of ['Chunky low poly', 'Pixel art', 'Flat cartoon', 'Isometric', 'Sketch']) {
+      expect(screen.getByRole('button', { name: label })).toHaveClass('ogm-glass-option', 'ogm-option-catalogue');
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Pixel art' }));
+    expect(screen.getByRole('button', { name: 'Back to styles' })).toHaveClass('ogm-glass-orb');
+  });
+
+  it('draws the style arrows as orbs, scene steps as pills and Select as the one filled button', () => {
+    renderStep();
+    fireEvent.click(screen.getByRole('button', { name: 'Isometric' }));
+    for (const label of ['Previous style', 'Next style']) {
+      expect(screen.getByRole('button', { name: label })).toHaveClass('ogm-glass-orb');
+    }
+    // Scene steps stay a different control from the style arrows: pills, not circles.
+    for (const label of ['Previous scene', 'Next scene']) {
+      expect(screen.getByRole('button', { name: label })).toHaveClass('ogm-glass-button', 'ogm-size-sm');
+    }
+    expect(screen.getByRole('button', { name: 'Select SmallScaleInt' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+  });
+});

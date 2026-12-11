@@ -478,6 +478,48 @@
             },
             "t": {
               "type": "string",
+              "const": "run.options.closed"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "play": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "play"
+              ],
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
               "const": "design.apply"
             },
             "payload": {
@@ -1246,6 +1288,41 @@
                 "saveSchemaVersion",
                 "data"
               ],
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
+              "const": "save.capture"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {},
               "additionalProperties": {}
             },
             "replyTo": {
@@ -3738,6 +3815,65 @@
                                 "minLength": 1,
                                 "maxLength": 32
                               },
+                              "stickMode": {
+                                "type": "string",
+                                "enum": [
+                                  "floating",
+                                  "fixed"
+                                ]
+                              },
+                              "stickZone": {
+                                "type": "object",
+                                "properties": {
+                                  "width": {
+                                    "type": "number",
+                                    "minimum": 0.2,
+                                    "maximum": 0.5
+                                  },
+                                  "height": {
+                                    "type": "number",
+                                    "minimum": 0.2,
+                                    "maximum": 1
+                                  }
+                                },
+                                "required": [
+                                  "width",
+                                  "height"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "secondStickMode": {
+                                "type": "string",
+                                "enum": [
+                                  "floating",
+                                  "fixed"
+                                ]
+                              },
+                              "secondStickZone": {
+                                "type": "object",
+                                "properties": {
+                                  "width": {
+                                    "type": "number",
+                                    "minimum": 0.2,
+                                    "maximum": 0.5
+                                  },
+                                  "height": {
+                                    "type": "number",
+                                    "minimum": 0.2,
+                                    "maximum": 1
+                                  }
+                                },
+                                "required": [
+                                  "width",
+                                  "height"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "secondStickTap": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 32
+                              },
                               "buttons": {
                                 "maxItems": 5,
                                 "type": "array",
@@ -3751,31 +3887,8 @@
                                     },
                                     "icon": {
                                       "type": "string",
-                                      "enum": [
-                                        "attack",
-                                        "talk",
-                                        "run",
-                                        "heavy-attack",
-                                        "block",
-                                        "roll",
-                                        "use",
-                                        "cast",
-                                        "potion",
-                                        "map",
-                                        "inventory",
-                                        "jump",
-                                        "confirm",
-                                        "back",
-                                        "rotate-cw",
-                                        "rotate-ccw",
-                                        "down",
-                                        "hard-drop",
-                                        "left",
-                                        "right",
-                                        "swap",
-                                        "pause",
-                                        "action"
-                                      ]
+                                      "minLength": 1,
+                                      "maxLength": 32
                                     },
                                     "label": {
                                       "type": "string",
@@ -3788,6 +3901,23 @@
                                         "tap",
                                         "hold"
                                       ]
+                                    },
+                                    "side": {
+                                      "type": "string",
+                                      "enum": [
+                                        "left",
+                                        "right"
+                                      ]
+                                    },
+                                    "position": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 32
+                                    },
+                                    "dragStick": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 32
                                     }
                                   },
                                   "required": [
@@ -3796,7 +3926,7 @@
                                     "label",
                                     "behavior"
                                   ],
-                                  "additionalProperties": false
+                                  "additionalProperties": {}
                                 }
                               }
                             },
@@ -3804,7 +3934,7 @@
                               "layout",
                               "buttons"
                             ],
-                            "additionalProperties": false
+                            "additionalProperties": {}
                           }
                         },
                         "icons": {
@@ -3816,31 +3946,8 @@
                           },
                           "additionalProperties": {
                             "type": "string",
-                            "enum": [
-                              "attack",
-                              "talk",
-                              "run",
-                              "heavy-attack",
-                              "block",
-                              "roll",
-                              "use",
-                              "cast",
-                              "potion",
-                              "map",
-                              "inventory",
-                              "jump",
-                              "confirm",
-                              "back",
-                              "rotate-cw",
-                              "rotate-ccw",
-                              "down",
-                              "hard-drop",
-                              "left",
-                              "right",
-                              "swap",
-                              "pause",
-                              "action"
-                            ]
+                            "minLength": 1,
+                            "maxLength": 32
                           }
                         },
                         "touchGroups": {
@@ -4265,6 +4372,32 @@
                         "required": [
                           "id",
                           "label",
+                          "tap"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    },
+                    "screens": {
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                          },
+                          "tap": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "root": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
                           "tap"
                         ],
                         "additionalProperties": {}
@@ -5279,6 +5412,61 @@
             },
             "t": {
               "type": "string",
+              "const": "host.runOptions"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "options": {
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                }
+              },
+              "required": [
+                "title",
+                "options"
+              ],
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
               "const": "host.controls"
             },
             "payload": {
@@ -5287,6 +5475,19 @@
                 "layout": {
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+                },
+                "badges": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32
+                  },
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 999
+                  }
                 }
               },
               "required": [
@@ -5339,6 +5540,41 @@
               "required": [
                 "enabled"
               ],
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
+              "const": "host.root"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {},
               "additionalProperties": {}
             },
             "replyTo": {
@@ -5494,6 +5730,66 @@
                   "additionalProperties": {}
                 }
               },
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
+              "const": "save.captured"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "save": {
+                  "type": "object",
+                  "properties": {
+                    "saveSchemaVersion": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "data": {},
+                    "thumbnail": {
+                      "type": "string",
+                      "maxLength": 32768,
+                      "pattern": "^data:image\\/webp;base64,[A-Za-z0-9+/]+={0,2}$"
+                    }
+                  },
+                  "required": [
+                    "saveSchemaVersion",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                }
+              },
+              "required": [
+                "save"
+              ],
               "additionalProperties": {}
             },
             "replyTo": {

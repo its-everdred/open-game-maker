@@ -150,3 +150,24 @@ it('treats a changed decisions entry as touching only that screen', { timeout: 6
   });
   expect(await changed(root, next)).toEqual(['blobs versus-play']);
 });
+
+it('ignores deleted review media named after a screen but not a deleted target', { timeout: 60_000 }, async () => {
+  /* #2350: moving review media out of a game (open-games #1658) ran versus-play parity, which main fails the same way,
+     so a PR that changes no rendered pixel could not merge. */
+  const { root, commit } = repo({
+    ...designed,
+    'games/blobs/review/149/versus-play/old-still.png': 'png',
+    'games/blobs/design/flow/versus-play.png': 'png',
+  });
+  const head = () => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  const remove = (...paths: string[]) => {
+    execFileSync('git', ['rm', '-q', ...paths], { cwd: root });
+    commit({});
+  };
+  let before = head();
+  remove('games/blobs/review/149/versus-play/old-still.png', 'games/blobs/design/flow/versus-play.png');
+  expect(await changed(root, before)).toEqual([]);
+  before = head();
+  remove('games/blobs/review/1410/01-idle.png');
+  expect(await changed(root, before)).toEqual(['blobs versus-play']);
+});

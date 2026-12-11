@@ -40,6 +40,11 @@ function nowFor(deps: UsageReconcilerDeps): Date {
   return (deps.now ?? (() => new Date()))();
 }
 
+// aiur's per-ticket usage prices tokens at API rates; it is not what the provider billed (core#1414).
+function usageNote(coverageStatus: string): string {
+  return `estimate: aiur api_equivalent, coverage ${coverageStatus}`;
+}
+
 function money(value: string | undefined): number {
   return safeMicro(usdToMicro(value ?? '0'));
 }
@@ -83,7 +88,7 @@ export async function reconcileJob(
 
   const { usageMicroUsd, coverage, pessimisticMicroUsd } = deps.sqlite.transaction(() => {
     const observedAt = nowFor(deps);
-    const settings = getBudgetSettings(deps.db, job.familyId, deps.defaults);
+    const settings = getBudgetSettings(deps.db, deps.defaults);
     const previousSamples = new Map(
       deps.db
         .select({ runId: schema.usageSamples.runId, apiEquivalentMicro: schema.usageSamples.apiEquivalentMicro })
@@ -105,6 +110,7 @@ export async function reconcileJob(
           runId: session.run_id,
           at: observedAt,
           zone: settings.resetZone,
+          note: usageNote(session.api_equivalent.coverage.status),
         });
       }
       deps.db
@@ -181,7 +187,7 @@ export function releaseTerminal(
   if (!row) return false;
   if (stage === 'out_of_budget' && (row.state !== 'paused_budget' || isCapRaiseInProgress(jobId))) return false;
   const at = nowFor(deps);
-  const settings = getBudgetSettings(deps.db, row.familyId, deps.defaults);
+  const settings = getBudgetSettings(deps.db, deps.defaults);
   return deps.sqlite
     .transaction(() => {
       const claimed = deps.db

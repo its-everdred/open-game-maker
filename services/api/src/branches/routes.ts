@@ -1,8 +1,6 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
-import { schema } from '@ogm/db';
 
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
@@ -40,8 +38,8 @@ import {
   listBranches,
   renameBranch,
 } from './service.js';
+import { forkGitShaFor } from './fork-sha.js';
 import { createVersionCounts } from './version-counts.js';
-import { resolveSceneryCommit } from '../scenery/source.js';
 
 export const prefix = '/api/v1';
 
@@ -103,27 +101,7 @@ const routes = new Hono<ApiBindings>()
     try {
       const deps = c.get('deps');
       const parent = getBranch(deps.sqlite, game.id, body.fromBranchId ?? 'main');
-      const daemon = game.slug
-        ? deps.db.select().from(schema.gameDaemons).where(eq(schema.gameDaemons.slug, game.slug)).get()
-        : undefined;
-      let forkGitSha: string | undefined;
-      if (game.githubPath != null && !daemon) throw new HttpError(503, 'branch_source_unavailable');
-      if (daemon && game.githubPath != null) {
-        const ref = parent.name === 'main' ? 'HEAD' : parent.gitRef;
-        try {
-          forkGitSha = await resolveSceneryCommit(daemon.checkoutPath, game.githubPath, ref);
-        } catch (error) {
-          const fallback = parent.forkPoint?.gitSha;
-          const stderr = (error as { stderr?: Buffer | string }).stderr;
-          if (!fallback || !stderr || !String(stderr).includes('Needed a single revision'))
-            throw new HttpError(503, 'branch_source_unavailable');
-          try {
-            forkGitSha = await resolveSceneryCommit(daemon.checkoutPath, game.githubPath, fallback);
-          } catch {
-            throw new HttpError(503, 'branch_source_unavailable');
-          }
-        }
-      }
+      const forkGitSha = await forkGitShaFor(deps, game, parent);
       return c.json(
         createBranch(c.get('deps').sqlite, {
           gameId: game.id,

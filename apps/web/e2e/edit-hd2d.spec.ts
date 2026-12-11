@@ -70,7 +70,7 @@ test('the lighting panel edits the running scene through the game frame', async 
     .poll(() => lastApply(game))
     .toMatchObject({ doc: { lighting: { shafts: { intensity: 0.3, count: 2 } } } });
 
-  await page.getByRole('tab', { name: 'Weather' }).click();
+  await page.getByRole('button', { name: 'Weather', exact: true }).click();
   await page.getByRole('group', { name: 'Preview' }).getByRole('button', { name: 'Rain' }).click();
   await expect.poll(() => lastApply(game)).toMatchObject({ weather: 'rain' });
   await page.getByRole('group', { name: 'Shafts in' }).getByRole('button', { name: 'Rain' }).click();
@@ -78,7 +78,7 @@ test('the lighting panel edits the running scene through the game frame', async 
     .poll(async () => (await lastApply(game))?.doc.lighting.shafts?.when?.weather)
     .toEqual(['clear', 'partly-cloudy', 'rain']);
   /* The game's echo of each edit never pulls the controls back. */
-  await page.getByRole('tab', { name: 'Sun shafts' }).click();
+  await page.getByRole('button', { name: 'Sun shafts', exact: true }).click();
   await expect(page.getByRole('slider', { name: 'Brightness' })).toHaveValue('0.3');
 });
 
@@ -133,7 +133,7 @@ for (const viewport of [
       }
     }
     for (const tab of ['Sun shafts', 'Light']) {
-      await page.getByRole('tab', { name: tab }).click();
+      await page.getByRole('button', { name: tab, exact: true }).click();
       await testInfo.attach(`lighting-${tab.replace(' ', '-').toLowerCase()}-${viewport.width}x${viewport.height}`, {
         body: await page.screenshot(),
         contentType: 'image/png',

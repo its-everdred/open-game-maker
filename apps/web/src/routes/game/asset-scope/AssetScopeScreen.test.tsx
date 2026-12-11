@@ -1,0 +1,109 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, expect, it, vi } from 'vitest';
+
+import { rawControls } from '../../../test/library-controls';
+import { AssetScopeScreen } from './AssetScopeScreen';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const empty = { artists: [], styles: [], packs: [], subpacks: [] };
+
+it('shows artists, styles, packs and sub-packs and saves a changed scope', async () => {
+  const view = {
+    scope: { version: 1, include: empty, exclude: empty },
+    artists: [
+      { id: 'kaykit', label: 'KayKit', packs: 1, assets: 10 },
+      { id: 'kenney', label: 'Kenney', packs: 2, assets: 30 },
+    ],
+    styles: [
+      { id: 'kenney-lowpoly-3d', label: 'Kenney low poly', packs: 1, assets: 20 },
+      { id: 'kenney-tiny', label: 'Kenney Tiny', packs: 1, assets: 10 },
+    ],
+    packs: [
+      {
+        id: 'kenney-castle-kit',
+        title: 'Castle Kit',
+        artist: 'kenney',
+        styles: ['kenney-lowpoly-3d'],
+        subpacks: [{ id: 'kenney-castle-kit/walls', label: 'walls', assets: 4 }],
+        assets: 20,
+        previews: { thumb: '/api/catalog/assets/kit/media/thumb' },
+      },
+      {
+        id: 'kenney-tiny-dungeon',
+        title: 'Tiny Dungeon',
+        artist: 'kenney',
+        styles: ['kenney-tiny'],
+        subpacks: [],
+        assets: 10,
+        previews: null,
+      },
+      {
+        id: 'kaykit-dungeon-pack',
+        title: 'Dungeon Pack',
+        artist: 'kaykit',
+        styles: ['kaykit'],
+        subpacks: [],
+        assets: 10,
+        previews: null,
+      },
+    ],
+  };
+  const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith('/assets/scope') && init?.method === 'PUT') return Response.json({ ok: true });
+    if (url.endsWith('/assets/scope')) return Response.json(view);
+    if (url.endsWith('/games/game')) return Response.json({ id: 'game', title: 'Sample' });
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/g/game/assets/scope']}>
+        <Routes>
+          <Route path="/g/:gameId/assets/scope" element={<AssetScopeScreen />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const kenney = await screen.findByRole('button', { name: 'Kenney, 2 packs' });
+  expect(screen.getByRole('button', { name: 'Save asset scope' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Castle Kit, 20 assets, in scope' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'walls, 4 assets' })).toBeInTheDocument();
+  expect(document.querySelector('.scope-pack img')).toHaveAttribute('src', '/api/catalog/assets/kit/media/thumb');
+  // Core #2423: header orbs, pack cards and pack rows come from the UI library.
+  expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-orb');
+  expect(screen.getByRole('button', { name: 'Save asset scope' })).toHaveClass('ogm-glass-orb', 'ogm-tone-go');
+  const castle = screen.getByRole('button', { name: 'Castle Kit, 20 assets, in scope' });
+  expect(castle).toHaveClass('ogm-glass-menu-item');
+  expect(castle.closest('.scope-pack')).toHaveClass('ogm-glass-pane', 'is-in');
+  expect(rawControls()).toEqual([]);
+
+  fireEvent.click(kenney);
+  expect(screen.getByRole('button', { name: 'Kenney, 2 packs, included' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Dungeon Pack, 10 assets' })).toBeInTheDocument();
+  const tiny = screen.getByRole('button', { name: 'Kenney Tiny, 1 pack' });
+  fireEvent.click(tiny);
+  fireEvent.click(tiny);
+  expect(screen.getByRole('button', { name: 'Kenney Tiny, 1 pack, excluded' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Tiny Dungeon, 10 assets' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Save asset scope' }));
+  await waitFor(() =>
+    expect(fetcher).toHaveBeenCalledWith(
+      '/api/v1/games/game/assets/scope',
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({
+          scope: {
+            version: 1,
+            include: { ...empty, artists: ['kenney'] },
+            exclude: { ...empty, styles: ['kenney-tiny'] },
+          },
+        }),
+      }),
+    ),
+  );
+});

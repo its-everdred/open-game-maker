@@ -13,19 +13,18 @@ import { makeApiEnv } from './env-fixture.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
 
 const now = '2026-11-01T00:00:00.000Z';
-const familyId = 'f-family';
 const secret = 'ogm-test-secret-0123456789abcdef0123';
 const wsUrl = 'wss://voice.example.test/ws/voice';
 const member = (userId: string, capability: 'creator' | 'player' = 'creator'): TestUser => ({
   kind: 'user',
   userId,
   email: `${userId}@example.com`,
-  familyId,
   platformRole: 'none',
   capability,
 });
 const creator = member('u-creator');
 const sibling = member('u-sibling');
+const player = member('u-player', 'player');
 
 function decode(token: string) {
   const [prefix, payload, mac] = token.split('.');
@@ -43,31 +42,13 @@ async function setup(
   const deps = makeDeps();
   Object.assign(deps.config, config);
   deps.config.instanceOwnerId = creator.userId;
-  installUsers(deps, [creator, sibling]);
-  deps.db
-    .insert(schema.families)
-    .values({ id: familyId, name: 'Household', ownerUserId: creator.userId, createdAt: now })
-    .run();
-  deps.db
-    .insert(schema.familyMembers)
-    .values(
-      [creator, sibling].map(({ userId }) => ({
-        familyId,
-        userId,
-        role: 'member',
-        capability: 'creator',
-        joinedAt: now,
-      })),
-    )
-    .run();
+  installUsers(deps, [creator, sibling, player]);
   const game = createGameRow(deps.db, {
-    familyId,
     ownerId: creator.userId,
     title: 'Castle',
     repoVisibility: 'private',
   });
   const other = createGameRow(deps.db, {
-    familyId,
     ownerId: creator.userId,
     title: 'Moat',
     repoVisibility: 'private',
@@ -96,7 +77,6 @@ async function setup(
     })
     .run();
   const draft = gameDrafts.create(deps.db, {
-    familyId,
     creatorId: creator.userId,
     choices: {
       genre: 'platformer',
@@ -109,7 +89,7 @@ async function setup(
   });
   deps.db
     .insert(schema.draftBudget)
-    .values({ draftId: draft.id, familyId, userId: creator.userId, capMicroUsd: 1_000_000, startedAt: now })
+    .values({ draftId: draft.id, userId: creator.userId, capMicroUsd: 1_000_000, startedAt: now })
     .run();
   gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', 144);
   const { app } = await makeApp(deps);
@@ -129,7 +109,6 @@ function insertJob(deps: ReturnType<typeof makeDeps>, id: string, gameId: string
       id,
       gameId,
       branchId: 'main',
-      familyId,
       creatorId: creator.userId,
       kind: 'feature',
       complexity: 1,
@@ -204,7 +183,7 @@ describe('POST /api/v1/voice/token', () => {
       session_id: '29000000-0000-4000-8000-000000000001',
     };
     expect((await request(creator, target)).status).toBe(200);
-    expect((await request(sibling, { ...target, creator_id: sibling.userId })).status).toBe(403);
+    expect((await request(sibling, { ...target, creator_id: sibling.userId })).status).toBe(404);
     expect((await request(creator, { ...target, job_id: 'j-other' })).status).toBe(403);
     expect((await request(creator, { ...target, job_id: 'j-1' })).status).toBe(200);
   });
@@ -230,7 +209,7 @@ describe('POST /api/v1/voice/token', () => {
   it("refuses a family member who may not edit the game (403), so the voice host never sees another creator's target", async () => {
     const { request, gameId } = await setup();
     const response = await request(sibling, buildTarget(gameId, sibling.userId));
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(404);
   });
 
   it('refuses a target naming someone else as creator, since the host binds the session to the token subject', async () => {
@@ -318,6 +297,32 @@ describe('POST /api/v1/voice/dictation-token', () => {
     expect((await request(creator, target)).status).toBeGreaterThanOrEqual(400);
     expect(
       (await request(sibling, { ...target, creator_id: sibling.userId }, '/api/v1/voice/dictation-token')).status,
+    ).toBe(403);
+  });
+  it('lets a creator dictate on New Game before the draft exists, but never opens a conversation on that target', async () => {
+    // The draft waits on aiur; Kevin's mic must not (#2284: "it just says connecting and there is no mic button").
+    const { request, gameId } = await setup();
+    const target = { kind: 'scope', game_id: 'new-draft', session_id: 'new-draft', creator_id: creator.userId };
+    // A real conversation's briefing target must survive New Game dictation.
+    expect((await request(creator, buildTarget(gameId))).status).toBe(200);
+
+    const allowed = await request(creator, target, '/api/v1/voice/dictation-token');
+    expect(allowed.status).toBe(200);
+    expect(decode(((await allowed.json()) as { token: string }).token).claims).toMatchObject({
+      scope: 'dictate',
+      target,
+    });
+    expect(activeTargetFor(creator.userId)).toEqual(buildTarget(gameId));
+    expect((await request(creator, target)).status).toBe(404);
+    expect((await request(creator, { ...target, session_id: 'd_other' }, '/api/v1/voice/dictation-token')).status).toBe(
+      404,
+    );
+    expect(
+      (await request(sibling, { ...target, creator_id: creator.userId }, '/api/v1/voice/dictation-token')).status,
+    ).toBe(403);
+    // Only someone who may start a game gets the pre-draft mic.
+    expect(
+      (await request(player, { ...target, creator_id: player.userId }, '/api/v1/voice/dictation-token')).status,
     ).toBe(403);
   });
   it('mints a target-bound dictation token for a temporary draft scope session', async () => {

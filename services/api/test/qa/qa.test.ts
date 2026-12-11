@@ -128,7 +128,7 @@ describe('QA creator account (#859)', () => {
     expect(response.status).toBe(401);
   });
 
-  it('signs in a dedicated maker who owns one private game in a family of its own', async () => {
+  it('signs in a dedicated maker who owns one private game', async () => {
     const { app, deps, internal } = await qaApp();
     const { response, body } = await session(internal);
     expect(response.status).toBe(200);
@@ -136,7 +136,7 @@ describe('QA creator account (#859)', () => {
 
     const me = await app.request('/api/v1/me', { headers: { cookie: `${body.cookie.name}=${body.cookie.value}` } });
     expect(me.status).toBe(200);
-    const who = (await me.json()) as { user: { email: string }; family: { id: string; name: string } };
+    const who = (await me.json()) as { user: { email: string } };
     expect(who.user.email).toBe(QA_EMAIL);
 
     const game = deps.db.select().from(schema.games).all();
@@ -144,12 +144,9 @@ describe('QA creator account (#859)', () => {
       expect.objectContaining({
         id: body.gameId,
         ownerId: body.userId,
-        familyId: who.family.id,
         visibility: 'private',
       }),
     ]);
-    const members = deps.db.select().from(schema.familyMembers).all();
-    expect(members).toEqual([expect.objectContaining({ familyId: who.family.id, userId: body.userId })]);
 
     // Running it again keeps the account and its game and mints a fresh session.
     const again = await session(internal);
@@ -197,14 +194,13 @@ describe('QA account setup that fails midway', () => {
     expect((await session(internal)).response.status).toBe(200);
   });
 
-  it('removes a user and family it already made', async () => {
+  it('removes a user it already made', async () => {
     const { deps, internal } = await qaApp();
     deps.sqlite.exec(
       "CREATE TRIGGER qa_game_fails BEFORE INSERT ON games BEGIN SELECT RAISE(ABORT, 'game store down'); END",
     );
     expect((await session(internal)).response.status).toBe(500);
     expect(qaRows(deps)).toEqual({ allowed: 0, users: 0 });
-    expect(deps.db.select().from(schema.families).all()).toEqual([]);
     deps.sqlite.exec('DROP TRIGGER qa_game_fails');
     expect((await session(internal)).response.status).toBe(200);
   });

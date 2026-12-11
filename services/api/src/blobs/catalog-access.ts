@@ -1,26 +1,46 @@
-import type { CardIndex } from '@ogm/asset-cards';
+import { stat } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { INDEX_PATH } from '@ogm/asset-cards';
 import { loadEnv } from '@ogm/config';
 import type { BlobHash } from '@ogm/blob-store';
 
-import { sharedCardIndex } from '../catalog/card-index-cache.js';
+import { indexStamp } from '../catalog/card-index-cache.js';
+import { readPublicCatalogThumbs } from '../catalog/style-collections.js';
 
 const env = loadEnv('api', { OGM_ASSETS_ROOT: { kind: 'path', required: false } });
-const publicThumbs = new WeakMap<CardIndex, ReadonlySet<string>>();
 
-/** Unknown hashes are denied; every lookup checks card-index freshness. */
+// One small set per index file. It comes from the index's collections section alone, so a rewritten ~600 MB index
+// is answered again within seconds instead of after a full parse (#2327).
+let cached: { root: string; stamp: string; thumbs: Promise<ReadonlySet<string>> } | undefined;
+
+const stampOf = async (root: string) =>
+  indexStamp(
+    await stat(join(root, INDEX_PATH)).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return undefined;
+      throw error;
+    }),
+  );
+
+/** Unknown hashes are denied; every lookup checks that the card index file is the one the set was read from. */
 export async function isPublicCatalogThumbnail(hash: BlobHash, root = env.OGM_ASSETS_ROOT): Promise<boolean> {
   if (!root) return false;
-  const index = await sharedCardIndex(root);
-  let hashes = publicThumbs.get(index);
-  if (!hashes) {
-    const next = new Set<string>();
-    for (const card of Object.values(index.collections)) {
-      const imported = card as typeof card & { previews?: { blob?: { thumb?: string } }; visibility?: string };
-      const thumb = imported.previews?.blob?.thumb;
-      if (thumb && imported.visibility !== 'private' && card.resolved.rights.audience === 'public') next.add(thumb);
-    }
-    hashes = next;
-    publicThumbs.set(index, hashes);
+  const stamp = await stampOf(root);
+  let current = cached;
+  if (current?.root !== root || current.stamp !== stamp) {
+    const entry: NonNullable<typeof cached> = {
+      root,
+      stamp,
+      thumbs: readPublicCatalogThumbs(root).then(async (thumbs) => {
+        // The index was replaced while it was read: answer from this read, but read the new file next time.
+        if (cached === entry && (await stampOf(root)) !== stamp) cached = undefined;
+        return new Set(thumbs);
+      }),
+    };
+    cached = current = entry;
+    entry.thumbs.catch(() => {
+      if (cached === entry) cached = undefined;
+    });
   }
-  return hashes.has(hash);
+  return (await current.thumbs).has(hash);
 }

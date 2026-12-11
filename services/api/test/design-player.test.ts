@@ -3,7 +3,6 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { getDesignRuntime } from '../src/design/routes.js';
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { asUser, installUsers, makeApp } from './helpers.js';
 import { designDoc, ids, insertBuild, publish, setup } from './release-fixtures.js';
 
@@ -18,13 +17,12 @@ describe('Player design access', () => {
     insertBuild(deps, source, { id: ids.build2 });
     source.set(ids.game, ids.build2, { ...designDoc(), globals: { 'world.gravity': 77 } });
     deps.db.update(schema.branches).set({ latestBuildId: ids.build2 }).where(eq(schema.branches.id, ids.main)).run();
-    setPlayerCatalogue(deps.db, [ids.game]);
+    deps.db.insert(schema.gameEarlyAccess).values({ gameId: ids.game, userId: 'player' }).run();
     installUsers(deps, [
       {
         kind: 'user',
         userId: 'player',
         email: 'player@example.test',
-        familyId: ids.family,
         platformRole: 'none',
         capability: 'player',
       },
@@ -32,7 +30,6 @@ describe('Player design access', () => {
         kind: 'user',
         userId: 'player-admin',
         email: 'admin-player@example.test',
-        familyId: ids.family,
         platformRole: 'admin',
         capability: 'player',
       },
@@ -80,13 +77,12 @@ describe('Player design access', () => {
         JSON.stringify([{ op: 'replace', path: ['globals', 'world.gravity'], value: 77 }]),
         '2026-11-01T20:30:00.000Z',
       );
-    setPlayerCatalogue(deps.db, [ids.game]);
+    deps.db.insert(schema.gameEarlyAccess).values({ gameId: ids.game, userId: 'player' }).run();
     installUsers(deps, [
       {
         kind: 'user',
         userId: 'player',
         email: 'player@example.test',
-        familyId: ids.family,
         platformRole: 'none',
         capability: 'player',
       },

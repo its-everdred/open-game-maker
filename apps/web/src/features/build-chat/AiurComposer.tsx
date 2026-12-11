@@ -13,10 +13,10 @@ import { defineComposer, type AiurComposer as ComposerElement, type ComposerErro
 import { attachmentType, isLargeTextPaste, uploadChatAttachment, type UploadAttachment } from './attachments';
 import type { Composer } from './Composer';
 import { codedError, describeComposerError, reportComposerError } from './composer-errors';
-import { connectDictation, probeVoice, voiceProbeFailure, type VoiceAvailability } from './voice';
+import { connectDictation, probeVoice, voiceProbeFailure, voiceReconnectToken, type VoiceAvailability } from './voice';
 import type { StreamedChatMessage } from './stream';
 import { beginLiveVoice } from '../voice-preferences/live';
-import { useVoicePreferences } from '../voice-preferences/useVoicePreferences';
+import { ReadAloudToggle } from '../voice-preferences/ReadAloudToggle';
 
 type Props = Pick<ComponentProps<typeof Composer>, 'jobId' | 'voiceTarget' | 'postText' | 'startJob' | 'onPosted'> & {
   reading?: 'inline' | 'stacked';
@@ -25,11 +25,15 @@ type Props = Pick<ComponentProps<typeof Composer>, 'jobId' | 'voiceTarget' | 'po
   onOptimistic?: (message: StreamedChatMessage) => void;
   onFailed?: (messageId: string) => void;
   uploadAttachment?: UploadAttachment;
+  /** Conversations whose replies can be read aloud show that action here. */
+  readAloud?: boolean;
   draftRef?: RefObject<ComposerElement | null>;
   draftOnly?: boolean;
   placeholder?: string;
   initialDraft?: string;
   attachmentsEnabled?: boolean;
+  /** The voice conversation's target is on its way: the switch to voice shows now and says so until it lands. */
+  voicePending?: boolean;
 };
 
 interface VoiceTranscript {
@@ -39,7 +43,7 @@ interface VoiceTranscript {
 
 type OrderedCaption = CaptionLine & { speaker: 'you' | 'agent' };
 const VOICE_TAG =
-  /\[(?:gentle|warm|curious|whispers?|whispering|laughs?|laughing|chuckles?|sighs?|sighing|excited|sad|angry|sarcastic|surprised|softly|happy|happily|crying|mischievously|shouts?|shouting|clears throat|annoyed|appalled|thoughtful|short pause|long pause|exhales|inhales|gasps?|nervous|exhales sharply|inhales deeply|frustrated|calm|pauses?|hesitates?|stammers?|resigned tone|cheerfully|flatly|deadpan|playfully)\]/gi;
+  /\[(?:(?:warm|curious|excited|sad|angry|sarcastic|surprised|soft|mischievous|annoyed|appalled|thoughtful|nervous|frustrated|calm|flat|playful|cheerful|bright|apologetic|amused|delighted|serious|sincere|hopeful|proud|relieved|impressed|intrigued|interested|enthusiastic|energetic|confident|kind|dramatic|emphatic|eager|patient|quiet|loud|sympathetic|empathetic|tender|joyful|gleeful|wistful|amazed|smug|teasing|determined|hesitant|exasperated|skeptical|pleased|focused|resigned)(?:ally|ly)?(?: tone)?|gentle|gently|happy|happily|friendly|encouraging|reassuring|upbeat|deadpan|satisfied|whispers?|whispering|laughs?(?: softly)?|laughing|chuckles?|chuckling|giggles?|giggling|sighs?|sighing|crying|shouts?|shouting|clears throat|short pause|long pause|pauses?|exhales(?: sharply)?|inhales(?: deeply)?|gasps?|hesitates?|stammers?|smiles?|smiling|grins?|grinning|snorts?)\]/gi;
 
 /** Host adapters for the pinned upstream composer; no provider credentials enter the component. */
 export function AiurComposer({
@@ -54,13 +58,14 @@ export function AiurComposer({
   onFailed,
   uploadAttachment = uploadChatAttachment,
   reading = 'inline',
+  readAloud = false,
   draftRef,
   draftOnly = false,
   placeholder = 'Message',
   initialDraft = '',
   attachmentsEnabled = true,
+  voicePending = false,
 }: Props) {
-  const { talkLive } = useVoicePreferences();
   const ref = useRef<ComposerElement>(null);
   const voiceRef = useRef<VoiceClient | undefined>(undefined);
   const releaseLiveRef = useRef<(() => void) | undefined>(undefined);
@@ -74,6 +79,7 @@ export function AiurComposer({
   const admissionInFlight = useRef(false);
   const lastAdmittedJob = useRef<string | undefined>(undefined);
   const lastVoiceSession = useRef<string | undefined>(undefined);
+  const initialDraftApplied = useRef(false);
   const callbacks = useRef({
     postText,
     startJob,
@@ -86,17 +92,12 @@ export function AiurComposer({
   callbacks.current = { postText, startJob, onPosted, onOptimistic, onFailed, uploadAttachment, wasAdmissionReused };
   const [error, setError] = useState('');
   const [voiceLive, setVoiceLive] = useState(false);
+  /* A call that dropped and could not reconnect keeps its transcript on screen until the next call (#2285). */
+  const [voiceDropped, setVoiceDropped] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState<VoiceTranscript>({
     captions: { you: [], builder: [] },
     order: [],
   });
-  useEffect(() => {
-    if (!talkLive) {
-      voiceRef.current?.end();
-      releaseLiveRef.current?.();
-      releaseLiveRef.current = undefined;
-    }
-  }, [talkLive]);
   useEffect(
     () => () => {
       voiceRef.current?.end();
@@ -140,6 +141,9 @@ export function AiurComposer({
     if (!element) return;
     if (draftRef) draftRef.current = element;
     if (draftOnly) element.value = initialDraft;
+    // A saved request (Limit reached, #2255) fills the box once; later re-runs keep whatever the creator typed.
+    else if (initialDraft && !initialDraftApplied.current) element.value = initialDraft;
+    initialDraftApplied.current = true;
     const style = document.createElement('style');
     style.textContent =
       reading === 'inline'
@@ -391,10 +395,11 @@ export function AiurComposer({
             },
           }
         : {}),
-      ...(voiceTarget && talkLive
+      ...(voiceTarget || voicePending
         ? {
             voice: {
               start: async ({ onEnd, initialText }) => {
+                if (!voiceTarget) throw codedError('starting', 'The builder is still joining');
                 if (dictationFailed)
                   throw codedError('incomplete_transcript', 'Review the dictation before continuing');
                 if (!element.isConnected) throw codedError('cancelled', 'The conversation was closed');
@@ -415,6 +420,7 @@ export function AiurComposer({
                   url: available.url,
                   token: available.token,
                   target: voiceTarget,
+                  reconnectToken: () => voiceReconnectToken(voiceTarget),
                   onLevel: (level) => drawComposerWave(element, microphoneMuted.current ? 0 : level),
                   captureContext: preparedCapture.current,
                 });
@@ -422,6 +428,7 @@ export function AiurComposer({
                 window.clearTimeout(preparedTimer.current);
                 microphoneMuted.current = false;
                 setVoiceTranscript({ captions: { you: [], builder: [] }, order: [] });
+                setVoiceDropped(false);
                 let openingPending = initialText;
                 const restoreOpening = () => {
                   if (openingPending && element.isConnected) {
@@ -433,7 +440,8 @@ export function AiurComposer({
                 const releaseLive = beginLiveVoice();
                 releaseLiveRef.current = releaseLive;
                 voiceRef.current = voice;
-                voice.on('ended', () => {
+                voice.on('ended', (frame) => {
+                  setVoiceDropped(frame.reason === 'transport_lost');
                   releaseLive();
                   if (releaseLiveRef.current === releaseLive) releaseLiveRef.current = undefined;
                   restoreOpening();
@@ -586,7 +594,17 @@ export function AiurComposer({
       style.remove();
       if (draftRef) draftRef.current = null;
     };
-  }, [jobId, voiceTarget, dictationTarget, reading, talkLive, draftRef, draftOnly, initialDraft, attachmentsEnabled]);
+  }, [
+    jobId,
+    voiceTarget,
+    voicePending,
+    dictationTarget,
+    reading,
+    draftRef,
+    draftOnly,
+    initialDraft,
+    attachmentsEnabled,
+  ]);
   const captionsById = new Map<string, OrderedCaption>([
     ...voiceTranscript.captions.you.map((line) => [line.id, { ...line, speaker: 'you' }] as const),
     ...voiceTranscript.captions.builder.map((line) => [line.id, { ...line, speaker: 'agent' }] as const),
@@ -598,7 +616,7 @@ export function AiurComposer({
   return (
     <>
       <div className="build-chat-composer-stack">
-        {voiceLive && (
+        {(voiceLive || voiceDropped) && (
           <section
             className="build-chat-messages build-chat-voice"
             aria-label="Live voice conversation"
@@ -622,6 +640,7 @@ export function AiurComposer({
           </section>
         )}
         {createElement('aiur-composer', { ref, placeholder })}
+        {readAloud && <ReadAloudToggle />}
         {error && <p role="alert">{error}</p>}
       </div>
     </>

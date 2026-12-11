@@ -5,6 +5,8 @@ import { useMutation } from '@tanstack/react-query';
 import { adminKeys, adminRequest, invalidateAdmin, useAdminBuilds } from './api';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { AdminGame } from './types';
+import { GlassButton, GlassInput } from '../../components/glass/Glass';
+import { GlassSelect } from '../../components/glass/GlassForms';
 
 type Action = { kind: 'delist' | 'flag' | 'release' | 'coming_soon' | 'grant'; game: AdminGame };
 
@@ -74,11 +76,11 @@ export function Oversight() {
   if (data.isError) return <AdminError errors={[data.error]} />;
   const latest = new Map<string, (typeof data.data.builds)[number]>();
   for (const build of data.data.builds) if (!latest.has(build.game.id)) latest.set(build.game.id, build);
-  const owners = new Map(data.data.members.map((member) => [member.userId, member.email]));
+  const owners = new Map(data.data.accounts.map((account) => [account.userId, account.email]));
 
   return (
     <section>
-      <p className="admin-kicker">Family</p>
+      <p className="admin-kicker">Instance</p>
       <h2>Game oversight</h2>
       <div className="admin-table-wrap">
         <table className="admin-table">
@@ -102,42 +104,35 @@ export function Oversight() {
                 <td data-label="Last build">{latest.get(game.id)?.job.state ?? 'No builds'}</td>
                 <td data-label="Actions">
                   <div className="admin-row-actions">
-                    <button
-                      className="admin-secondary tap-secondary"
-                      type="button"
+                    <GlassButton
+                      size="sm"
                       onClick={() =>
                         openAction({ kind: game.releaseState === 'coming_soon' ? 'release' : 'coming_soon', game })
                       }
                     >
                       {game.releaseState === 'coming_soon' ? 'Release' : 'Coming Soon'}
-                    </button>
+                    </GlassButton>
                     {game.releaseState === 'coming_soon' && (
-                      <button
-                        className="admin-secondary tap-secondary"
-                        type="button"
-                        onClick={() => openAction({ kind: 'grant', game })}
-                      >
+                      <GlassButton size="sm" onClick={() => openAction({ kind: 'grant', game })}>
                         Grant access
-                      </button>
+                      </GlassButton>
                     )}
                     {!game.delistedAt ? (
-                      <button
-                        className="admin-secondary tap-primary"
-                        type="button"
+                      <GlassButton
+                        size="lg"
                         disabled={delist.isPending || flag.isPending}
                         onClick={() => openAction({ kind: 'delist', game })}
                       >
                         Delist
-                      </button>
+                      </GlassButton>
                     ) : null}
-                    <button
-                      className="admin-secondary tap-secondary"
+                    <GlassButton
+                      size="sm"
                       disabled={delist.isPending || flag.isPending}
-                      type="button"
                       onClick={() => openAction({ kind: 'flag', game })}
                     >
                       Flag abuse
-                    </button>
+                    </GlassButton>
                   </div>
                 </td>
               </tr>
@@ -167,17 +162,17 @@ export function Oversight() {
           {action.kind === 'grant' && (
             <label>
               Tester email
-              <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+              <GlassInput type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
             </label>
           )}
           {action.kind === 'flag' ? (
             <label>
               Reason
-              <select value={reason} onChange={(event) => setReason(event.target.value as typeof reason)}>
+              <GlassSelect value={reason} onChange={(event) => setReason(event.target.value as typeof reason)}>
                 <option value="spam">Spam</option>
                 <option value="harmful">Harmful</option>
                 <option value="other">Other</option>
-              </select>
+              </GlassSelect>
             </label>
           ) : null}
         </ConfirmDialog>

@@ -163,11 +163,16 @@ describe('ReviewDeck', () => {
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
     ).toEqual(['Undo the last swipe', 'Dislike', 'Like']);
+    for (const name of ['Undo the last swipe', 'Dislike', 'Like'])
+      expect(within(deck).getByRole('button', { name })).toHaveClass('ogm-glass-orb');
   });
 
   // The deck answers the Command itself once every card has a vote, with the whole map, and marks it sent.
   it('keeps the checked re-review choice in the draft and sends it', async () => {
     renderDeck();
+    expect(screen.getByRole('textbox', { name: 'Note (optional)' }).closest('.ogm-glass-note-field')).toContainElement(
+      screen.getByRole('checkbox', { name: 'Re-review' }),
+    );
     fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
     await waitFor(() => expect(draftSaves().at(-1)?.body).toMatchObject({ deck: { reReview: true } }));
     vote('Like');
@@ -203,6 +208,14 @@ describe('ReviewDeck', () => {
     vote('Like');
     fireEvent.click(screen.getByRole('button', { name: 'Dislike' }));
     const reason = await screen.findByRole('textbox', { name: 'Reason for disliking Voice three' });
+    expect(reason).toHaveClass('ogm-glass-input');
+    expect(screen.getByRole('dialog', { name: 'Why did you dislike “Voice three”?' })).toHaveClass(
+      'ogm-glass-sheet',
+      'review-deck-reason-sheet',
+    );
+    expect(reason.closest('.ogm-glass-scrim')).toHaveClass('review-deck-reason-backdrop');
+    expect(screen.getByRole('button', { name: 'Skip' })).toHaveClass('ogm-glass-button');
+    expect(screen.getByRole('button', { name: 'Add the reason' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
     expect(answers()).toEqual([]);
     fireEvent.change(reason, { target: { value: 'too robotic' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add the reason' }));
@@ -462,6 +475,9 @@ describe('ReviewDeck', () => {
 
     const viewer = screen.getByRole('dialog', { name: 'Mock one' });
     expect(viewer).toBeVisible();
+    expect(viewer).toHaveClass('ogm-glass-sheet', 'review-deck-media-sheet');
+    expect(viewer.closest('.ogm-glass-scrim')).toHaveClass('review-deck-fullscreen-backdrop');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-button');
     expect(viewer.querySelector('img')).toHaveAttribute('src', 'https://media.example.test/m1.png');
     expect(screen.getByText('1 of 3')).toBeVisible();
 

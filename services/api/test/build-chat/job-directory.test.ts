@@ -22,7 +22,6 @@ function insertJob(deps: ReturnType<typeof makeDeps>, id: string, state: 'queued
       id,
       gameId: 'g_1',
       branchId: 'main',
-      familyId: 'f_1',
       creatorId: 'u_1',
       kind: 'feature',
       complexity: 1,
@@ -48,12 +47,10 @@ function insertJob(deps: ReturnType<typeof makeDeps>, id: string, state: 'queued
 describe('build chat job directory', () => {
   it('maps job ownership and lists only active jobs with daemon tickets', async () => {
     const deps = makeDeps();
-    deps.db.insert(schema.families).values({ id: 'f_1', name: 'Family', ownerUserId: 'u_1', createdAt: NOW }).run();
     deps.db
       .insert(schema.games)
       .values({
         id: 'g_1',
-        familyId: 'f_1',
         ownerId: 'u_1',
         title: 'Game',
         // The game's slug keys its daemon.
@@ -83,7 +80,6 @@ describe('build chat job directory', () => {
     expect(await directory.get('j_running')).toEqual({
       jobId: 'j_running',
       gameId: 'g_1',
-      familyId: 'f_1',
       ownerId: 'u_1',
       kind: 'feature',
       state: 'running',
@@ -98,12 +94,10 @@ describe('build chat job directory', () => {
   // `blobs`, so the chat must address that daemon, or they never reach Dusk Helm's edit chat.
   it('addresses a game’s chat to the registered daemon its repository shares', async () => {
     const deps = makeDeps();
-    deps.db.insert(schema.families).values({ id: 'f_1', name: 'Family', ownerUserId: 'u_1', createdAt: NOW }).run();
     deps.db
       .insert(schema.games)
       .values({
         id: 'g_1',
-        familyId: 'f_1',
         ownerId: 'u_1',
         title: 'Dusk Helm',
         slug: 'dusk-helm',
@@ -136,9 +130,7 @@ describe('build chat job directory', () => {
 
   it('resolves draft scope chats through the shared daemon without a game row', async () => {
     const deps = makeDeps();
-    deps.db.insert(schema.families).values({ id: 'f_1', name: 'Family', ownerUserId: 'u_1', createdAt: NOW }).run();
     const draft = gameDrafts.create(deps.db, {
-      familyId: 'f_1',
       creatorId: 'u_1',
       choices: {
         genre: 'platformer',
@@ -242,7 +234,7 @@ describe('build chat job directory', () => {
     const assistant = createDraftScopeAssistant({ db: deps.db, repo: 'owner/instance', issues, clientForSlug });
     await assistant.create({ draftId: draft.id, choices: JSON.parse(draft.choices), hardCapMicroUsd: 1_000_000 });
     expect(clientForSlug).toHaveBeenCalledWith('instance-daemon');
-    expect(enqueueTodo).toHaveBeenCalledWith(['143']);
+    expect(enqueueTodo).toHaveBeenCalledWith(['143'], expect.any(AbortSignal));
     expect(await assistant.usageAvailable!({ repo: 'owner/instance', ticket: '143' })).toBe(true);
     expect(usage).not.toHaveBeenCalled();
     state.mockResolvedValue({ running: [{ issue_identifier: '143' }] });
@@ -284,7 +276,6 @@ describe('build chat job directory', () => {
     expect(await directory.get(`draft:${draft.id}`)).toEqual({
       jobId: `draft:${draft.id}`,
       gameId: draft.id,
-      familyId: 'f_1',
       ownerId: 'u_1',
       kind: 'scope',
       state: 'running',

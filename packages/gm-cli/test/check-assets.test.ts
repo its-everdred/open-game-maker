@@ -11,7 +11,11 @@ import { ORC, SYNTY, WALL, preparedLibrary, useOrc } from './assets-fixture.js';
 
 const ORC_FILE = 'packs/kenney-mini-dungeon/2.0/extracted/Models/GLB format/character-orc.glb';
 
-function writeBlobLock(cwd: string, bytes: string, game: { audience?: 'private'; redistribution?: 'none' } = {}): void {
+function writeBlobLock(
+  cwd: string,
+  bytes: string,
+  game: { audience?: 'private' | 'public'; redistribution?: 'none' } = {},
+): void {
   writeFileSync(
     join(cwd, 'assets.lock.json'),
     `${JSON.stringify({
@@ -109,11 +113,11 @@ describe('gm check assets', () => {
     expect(await gm(['check', 'assets'], { cwd: family, env: { OGM_BLOB_ROOT: blobs } })).toMatchObject({ code: 0 });
 
     const open = tempDir();
-    writeBlobLock(open, 'door-bytes', { redistribution: 'none' });
+    writeBlobLock(open, 'door-bytes', { audience: 'public', redistribution: 'none' });
     const refused = await gm(['check', 'assets'], { cwd: open, env: { OGM_BLOB_ROOT: blobs } });
     expect(refused.code).toBe(1);
     expect(refused.err.join('\n')).toContain(
-      "t3:coin-hop/model/door: redistribution none is allowed only in a private game's lock",
+      "t3:coin-hop/model/door: redistribution none cannot enter a public game's lock",
     );
     const publicRepo = await gm(['check', 'assets', '--repo-visibility', 'public'], {
       cwd: family,

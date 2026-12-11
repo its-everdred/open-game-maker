@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 
-import type { SaveSlot } from '@ogm/contracts/browser';
+import type { GameManifest, SaveSlot } from '@ogm/contracts/browser';
 
 import type { GameFrameController } from '../../features/editor/frame';
 import { PlatformHud } from './PlatformHud';
@@ -40,9 +40,9 @@ function frameHarness() {
 
 const saveContext = { branch: 'main', buildId: 'build_01BX5ZZKBKACTAV9WEVGEMMVRZ' };
 
-/** Saves and credits live in Settings, not on the pause panel itself. */
+/** Saves and credits live in More, not on the pause panel itself. */
 async function openSettingsSection(name: string) {
-  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  fireEvent.click(screen.getByRole('button', { name: 'More' }));
   fireEvent.click(await screen.findByText(name));
 }
 
@@ -76,6 +76,80 @@ describe('PlatformHud', () => {
     view.unmount();
     expect(test.frame.resume).toHaveBeenCalledOnce();
   });
+  /* A run starts with the options the game asked for; Play must answer only after the picked values reach the game. */
+  it('shows the run-start sheet, sends picks before Play, and answers Play', async () => {
+    localStorage.clear();
+    const test = frameHarness();
+    const close = vi.fn();
+    const options: NonNullable<GameManifest['gameOptions']> = [
+      { id: 'hints', label: 'Hints', kind: 'toggle', default: true },
+      {
+        id: 'run-style',
+        label: 'Pieces',
+        kind: 'choice',
+        default: 'tetromino',
+        choices: [
+          { value: 'tetromino', label: 'Blocks' },
+          { value: 'colour-pair', label: 'Blobs' },
+        ],
+      },
+      { id: 'starting-level', label: 'Starting level', kind: 'number', default: 1, min: 1, max: 10, step: 1 },
+    ];
+    render(
+      <MemoryRouter>
+        <PlatformHud
+          build="draft"
+          frame={test.frame}
+          gameId="game"
+          paused={false}
+          saveContext={saveContext}
+          saves={false}
+          gameOptions={options}
+          runOptions={{ title: 'Endless', options: ['starting-level', 'run-style', 'missing'] }}
+          onRunOptionsClose={close}
+          onResume={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    const sheet = screen.getByRole('dialog', { name: 'Endless' });
+    expect(sheet).toBeVisible();
+    expect(screen.queryByLabelText('Hints')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Lower starting level' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Blobs' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Higher starting level' }));
+    await waitFor(() =>
+      expect(test.frame.setSettings).toHaveBeenLastCalledWith(
+        expect.objectContaining({ gameOptions: { hints: true, 'run-style': 'colour-pair', 'starting-level': 2 } }),
+      ),
+    );
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    expect(close).toHaveBeenCalledWith(true);
+    expect(JSON.parse(localStorage.getItem('ogm.game-options.game') ?? '{}')).toMatchObject({ 'starting-level': 2 });
+    localStorage.clear();
+  });
+  it('answers a run-start request naming no declared option so the game falls back', () => {
+    const test = frameHarness();
+    const close = vi.fn();
+    render(
+      <MemoryRouter>
+        <PlatformHud
+          build="draft"
+          frame={test.frame}
+          gameId="game"
+          paused={false}
+          saveContext={saveContext}
+          saves={false}
+          gameOptions={[]}
+          runOptions={{ title: 'Endless', options: ['missing'] }}
+          onRunOptionsClose={close}
+          onResume={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(close).toHaveBeenCalledWith(false);
+  });
   it('shows settings during live room play and persists game switches', async () => {
     localStorage.clear();
     const test = frameHarness();
@@ -97,7 +171,7 @@ describe('PlatformHud', () => {
     );
     expect(test.frame.pause).not.toHaveBeenCalled();
     expect(test.frame.setSettings).toHaveBeenCalledWith(expect.objectContaining({ gameOptions: { hints: true } }));
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     fireEvent.click(screen.getByText('Game options'));
     fireEvent.click(screen.getByLabelText('Hints'));
     await waitFor(() =>
@@ -143,7 +217,7 @@ describe('PlatformHud', () => {
         />
       </MemoryRouter>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     fireEvent.click(screen.getByText('Controls'));
     fireEvent.click(screen.getByRole('button', { name: 'jump: Space' }));
     fireEvent.keyDown(screen.getByRole('button', { name: 'jump: press a key' }), { code: 'KeyJ' });
@@ -278,7 +352,7 @@ describe('PlatformHud', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave game' }));
 
     expect(onLeave).toHaveBeenCalledOnce();
   });
@@ -299,7 +373,7 @@ describe('PlatformHud', () => {
       />,
     );
     await waitFor(() => expect(list).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
 
     expect(screen.queryByText('Saves')).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Save slots' })).not.toBeInTheDocument();
@@ -321,7 +395,7 @@ describe('PlatformHud', () => {
       />,
     );
     await waitFor(() => expect(list).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.queryByText('Saves')).not.toBeInTheDocument();
   });
 
@@ -630,7 +704,7 @@ describe('PlatformHud', () => {
         onResume={onResume}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(test.frame.onSaveWrite).not.toHaveBeenCalled();
     await act(async () => finishList({ available: true, value: { slots } }));
     fireEvent.click(await screen.findByText('Saves'));

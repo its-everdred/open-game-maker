@@ -65,13 +65,23 @@ vi.mock('../../features/worker-builds/usePastTickets', () => ({
   }),
 }));
 vi.mock('../../features/worker-builds/TicketConversation', () => ({
-  TicketConversation: ({ ticket }: { ticket: { gameId: string; ticket: string } }) => (
-    <div role="dialog">
-      {ticket.gameId}:{ticket.ticket}
+  TicketConversation: ({
+    ticket,
+    onClose,
+  }: {
+    ticket: { gameId?: string; source?: string; daemon?: string; ticket: string; title: string };
+    onClose(): void;
+  }) => (
+    <div role="dialog" aria-label={ticket.title}>
+      {ticket.gameId ?? `${ticket.source}${ticket.daemon ? `:${ticket.daemon}` : ''}`}:{ticket.ticket}
+      <button type="button" onClick={onClose}>
+        Close
+      </button>
     </div>
   ),
 }));
 vi.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({ refetchQueries: vi.fn() }),
   useQueries: ({ queries }: { queries: Array<{ queryKey: string[] }> }) => {
     if (queries.some((query) => query.queryKey[0] === 'activity-ticket-detail')) state.detailCount = queries.length;
     return queries.map((query) =>
@@ -139,6 +149,8 @@ describe('Activity', () => {
         <ActivityScreen />
       </MemoryRouter>,
     );
+    // Core #2423: Activity rows are the library's pressable row.
+    expect(screen.getByRole('button', { name: /Finished conversation/ })).toHaveClass('ogm-glass-menu-item');
     fireEvent.click(screen.getByRole('button', { name: /Finished conversation/ }));
     expect(openConversation).toHaveBeenCalledWith(admin ? 'other-closed' : 'own-closed');
     state.closedJob = false;
@@ -152,9 +164,47 @@ describe('Activity', () => {
         <ActivityScreen />
       </MemoryRouter>,
     );
+    expect(screen.getByRole('button', { name: /own ticket/i })).toHaveClass('ogm-glass-menu-item');
     fireEvent.click(screen.getByRole('button', { name: /own ticket/i }));
     expect(screen.getByRole('dialog')).toHaveTextContent('own:12');
   }, 30_000);
+  // #2275: a review card links straight to a ticket's Conversation.
+  it.each([
+    ['/all/activity?ticket=own%2312', 'own:12', 'own ticket'],
+    ['/all/activity?ticket=own#12', 'own:12', 'own ticket'],
+    ['/all/activity?ticket=core%232275', 'core:2275', '#2275'],
+    ['/all/activity?ticket=core:pc%237', 'core:pc:7', '#7'],
+  ])('opens the Conversation a link names: %s', (url, identity, title) => {
+    state.capability = 'creator';
+    state.admin = false;
+    render(
+      <MemoryRouter initialEntries={[url]}>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('dialog', { name: title })).toHaveTextContent(identity);
+  });
+  it('closes a linked Conversation for good', () => {
+    state.capability = 'creator';
+    state.admin = false;
+    render(
+      <MemoryRouter initialEntries={['/all/activity?ticket=own%2312']}>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+  it('ignores a link to a game the creator cannot see', () => {
+    state.capability = 'creator';
+    state.admin = false;
+    render(
+      <MemoryRouter initialEntries={['/all/activity?ticket=other%2312']}>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
   it('shows the administrator the cross-game feed', () => {
     state.capability = 'creator';
     state.admin = true;
@@ -177,10 +227,9 @@ describe('Activity', () => {
     expect(screen.getByText('own ticket')).toBeInTheDocument();
     state.reviewGames = true;
   });
-  it('shows worker media and does not count cancelled tickets as done', () => {
+  it('keeps a cancelled ticket in history without calling it done', () => {
     state.capability = 'creator';
     state.admin = false;
-    state.workerMedia = true;
     state.cancelled = true;
     state.workCount = 0;
     render(
@@ -188,13 +237,38 @@ describe('Activity', () => {
         <ActivityScreen />
       </MemoryRouter>,
     );
-    expect(screen.getAllByRole('img')[0]).toHaveAttribute('src', `/blobs/sha256/${'a'.repeat(64)}`);
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
-    expect(screen.queryByText('No activity yet.')).not.toBeInTheDocument();
-    expect(screen.getByText(/0 done/)).toBeInTheDocument();
-    state.workerMedia = false;
+    expect(screen.queryByText('Done')).not.toBeInTheDocument();
     state.cancelled = false;
     state.workCount = 1;
+  });
+  // Zero workers is said once: not also "no activity", "0 done" and "unavailable".
+  it('says nothing is running in one line when there is no work', () => {
+    state.capability = 'creator';
+    state.admin = false;
+    state.workCount = 0;
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Nothing running')).toBeInTheDocument();
+    expect(screen.queryByText(/0 done|no activity|unavailable/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    state.workCount = 1;
+  });
+  it('puts a game’s captures inside its card', () => {
+    state.capability = 'creator';
+    state.admin = false;
+    state.workerMedia = true;
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    const card = screen.getByRole('region', { name: 'Own' });
+    expect(card.querySelector('figure img')).toHaveAttribute('src', `/blobs/sha256/${'a'.repeat(64)}`);
+    state.workerMedia = false;
   });
   it('opens another creator’s on-demand conversation for an administrator', () => {
     state.capability = 'creator';

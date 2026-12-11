@@ -9,6 +9,19 @@ to deliver the wrapped game's START input after the player resumes from the OGM 
 and does not fire for startup or app switching. Map START to `host.requestPause?.()` on those hosts. On older hosts
 without `host.menuResume`, pass START directly to the wrapped game.
 
+When `host.capabilities.has('host.runOptions')`, call `await host.runOptions?.({ title, options })` as a run starts
+(`options` are manifest `gameOptions` ids). The host shows those options on a sheet with Play; the promise resolves true
+on Play, after the chosen values reach `host.settings.onChange`, and false when the player backs out. Hold the run until
+it resolves. Without the capability it resolves false at once: show the game's own options screen instead.
+
+## Editor asset slots
+
+Games may declare a control with `widget: { kind: 'asset', assetKind: 'animation' | 'music' | 'sfx' }`.
+Animation values are `{ id, clip }`; music and SFX values are `{ id }`. The game must declare the same shape in its
+design schema and apply it when the design changes and when play starts. Selected assets must be available to the game
+build: adding a card to the allowlist does not include its media. An animation slot may declare `rigId` to filter cards
+by their target rig.
+
 ## UI sprite measurements
 
 In draft builds, canvas and WebGL UI renderers can report visible sprites to the shell's distortion gate with
@@ -307,7 +320,7 @@ quality down to off. The `gm-vfx` skill covers authoring effects by script and t
 
 ### Host Back button
 
-Games declare the shared Back control with `host.back?.set({ enabled: true, label: 'Back' })` and register its action with `host.back?.on(() => ...)`. Disable it when the current screen cannot go back; call the returned unsubscribe function when the handler is no longer needed. The host draws the control, so games should not draw a duplicate. `host.capabilities.has('host.back')` identifies embedding surfaces that support this contract. Deploy the supporting host before deploying a game that relies on it; an older host cannot display or invoke Back.
+Every screen but the title and live play shows the host Back. An open `createMenu` menu gets it by itself; pass `rootScreen: true` on the title and on a choice that is part of live play (an upgrade draft), where Back would end the run. For a screen drawn without `createMenu`, call `host.back?.set({ enabled: true, label: 'Back' })` and register its action with `host.back?.on(() => ...)`. Back runs those handlers while enabled, else the menu's `onBack`, else the host reloads the game at its title, leaving any room first. Declare screens no mode's tap path passes through in the manifest's `screens` (`{ id, tap }`) so `gm qa play-check` and conformance C12 walk them. Mark `root: true` on a path that ends on the title (past a splash screen).
 
 ### Editor developer panels
 

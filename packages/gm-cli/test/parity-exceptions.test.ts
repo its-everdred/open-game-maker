@@ -44,6 +44,13 @@ for (let row = board.y; row < board.y + board.h; row++)
   live.pixels.fill(200, (row * 20 + board.x) * 3, (row * 20 + board.x + board.w) * 3);
 const parts = { 'board-p1': board, 'board-p2': { x: 12, y: 10, w: 6, h: 8 }, next: hud };
 
+/** The game-local inventory beside the root one, as Blobs has on open-games main. */
+function gameInventory(root: string, entries: unknown[]): string {
+  mkdirSync(join(root, 'games', 'blobs', 'docs'), { recursive: true });
+  writeFileSync(join(root, 'games', 'blobs', 'docs', 'decisions.json'), JSON.stringify(entries));
+  return root;
+}
+
 function score(root: string) {
   const { exceptions, errors } = parityExceptions(root, 'blobs', 'versus-play');
   const masked = exceptionRects(exceptions, 20, 20, parts, parts);
@@ -58,6 +65,21 @@ describe('parity exceptions', () => {
     const { errors, frame } = score(inventory([decision()]));
     expect(errors).toEqual([]);
     expect(frame.pass).toBe(true);
+  });
+
+  it('applies an exception recorded only in the root file when the game has its own inventory (#2194)', () => {
+    const other = decision({ id: 'look-title', parity_exception: undefined });
+    const { errors, frame } = score(gameInventory(inventory([decision()]), [other]));
+    expect(errors).toEqual([]);
+    expect(frame.pass).toBe(true);
+    /* The game-local entry wins its id, so a stale root copy cannot except what the game has since withdrawn. */
+    const withdrawn = gameInventory(inventory([decision()]), [decision({ parity_exception: undefined })]);
+    expect(score(withdrawn).frame.pass).toBe(false);
+  });
+
+  it('names the file that records a refused exception', () => {
+    const root = gameInventory(inventory([decision({ answer: 'Approve' })]), []);
+    expect(score(root).errors[0]).toContain('refused in docs/blobs/decisions.json');
   });
 
   it('leaves the other approved screens of the game scored in full', () => {

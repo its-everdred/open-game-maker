@@ -3,7 +3,6 @@
   .game-tile:focus-visible {
     z-index: 5;
     outline: none;
-    transform: scale(1.035);
   }
 
   .games-grid [role='gridcell']:has(> .game-cell-exiting) .game-tile {
@@ -19,13 +18,6 @@
     box-shadow:
       0 0 0 2px var(--focus-ring),
       0 24px 64px -8px var(--shadow-color);
-  }
-
-  .game-tile:hover .game-cover-image,
-  .game-tile:hover .game-cover-placeholder,
-  .game-tile:focus-visible .game-cover-image,
-  .game-tile:focus-visible .game-cover-placeholder {
-    transform: scale(1.08);
   }
 
   .game-tile:hover .game-tile-meta,

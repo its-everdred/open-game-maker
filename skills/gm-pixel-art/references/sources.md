@@ -41,11 +41,11 @@ SOFTWARE.
 
 | pixelcore | dropped because |
 |---|---|
-| law 2, "no sprite sheets, no pre-drawn bitmaps; procedural only" | OGM games are built from asset packs first. SmallScaleInt sprite sheets are the house isometric style, so pack art is the target and the rule would forbid it. What carries over: we never paste art whose light disagrees with the scene, and references are measured, never used as textures |
+| law 2, "no sprite sheets, no pre-drawn bitmaps; procedural only" | OGM games are built from asset packs first, so a game's pack sprite sheets are the target and the rule would forbid them. What carries over: we never paste art whose light disagrees with the scene, and references are measured, never used as textures |
 | the WebGL2 engine and its API (planes, bakes, light env, kits, rigs, UI kit, input) | OGM games run on Phaser 4 or three.js with `@gm/sdk`; HD-2D light is gm-hd2d. Only the craft behind the API is kept |
 | the Node scripts (round, shot, record, look, rigid, refkit, harness) | not vendored and never run here. Their checks are kept as bands judged with OGM tools or by eye, and the checklist says which |
-| one global palette snap of ≤ 256 colours for the whole frame | SSI tilesets are not quantised. The palette rules apply to art we make and to effects over pack art |
-| no outlines on world art | packs decide outlines (SSI: a darkened local rim, never a black line) |
+| one global palette snap of ≤ 256 colours for the whole frame | pack tilesets are often not quantised (one isometric set has tens of thousands of colours). The palette rules apply to art we make and to effects over pack art |
+| no outlines on world art | packs decide outlines (some use a darkened local rim, never a black line) |
 | the gallery and style anchors, sound, image generation through fal | OGM mocks go through gm-image-mock's broker with pack refs; audio is gm-audio |
 
 ## Already in OGM (linked, not copied)

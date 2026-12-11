@@ -270,31 +270,32 @@ test('keeps spotlight actions and close control touch sized on a phone', async (
   const plus = create.locator('.plus');
   const icon = plus.locator('svg');
   await expect(icon).toHaveAttribute('viewBox', '0 0 16 16');
-  const [buttonStyle, plusStyle] = await Promise.all([
-    create.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return {
+  // Core #2423: the round yellow + is the UI library's create orb, so it is drawn exactly as a bare one.
+  const [buttonStyle, libraryStyle, plusStyle] = await Promise.all([
+    create.evaluate(paint),
+    page.evaluate(() => {
+      const orb = document.createElement('button');
+      orb.className = 'ogm-glass-orb ogm-tone-create ogm-size-fab';
+      document.body.append(orb);
+      const style = getComputedStyle(orb);
+      const painted = {
         backgroundColor: style.backgroundColor,
         backgroundImage: style.backgroundImage,
         borderColor: style.borderTopColor,
         boxShadow: style.boxShadow,
         color: style.color,
-        gap: style.columnGap,
       };
+      orb.remove();
+      return painted;
     }),
     plus.evaluate((element) => {
       const style = getComputedStyle(element);
       return { backgroundColor: style.backgroundColor, color: style.color };
     }),
   ]);
-  expect(buttonStyle).toEqual({
-    backgroundColor: 'rgb(255, 191, 50)',
-    backgroundImage: 'linear-gradient(rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0) 55%)',
-    borderColor: 'rgba(0, 0, 0, 0)',
-    boxShadow: 'none',
-    color: 'rgb(29, 27, 22)',
-    gap: 'normal',
-  });
+  expect(buttonStyle).toEqual(libraryStyle);
+  expect(buttonStyle.backgroundColor).toBe('rgb(255, 191, 50)');
+  expect(buttonStyle.color).toBe('rgb(29, 27, 22)');
   expect(plusStyle).toEqual({ backgroundColor: 'rgba(0, 0, 0, 0)', color: buttonStyle.color });
 
   await expect(create.getByText('New game', { exact: true })).toHaveCount(0);
@@ -306,7 +307,6 @@ test('orders the library after playing two games', async ({ page }) => {
   const games = ['g_a', 'g_b'].map((id) => ({
     id,
     title: id,
-    familyId: 'family',
     ownerId: 'user',
     repo: null,
     createdAt: '2026-01-01T00:00:00.000Z',
@@ -406,9 +406,7 @@ test('keeps tile badges inside their card and clear of the controls and title', 
   }
 });
 
-test('shows only the settings close while the sheet is open and restores the game close', async ({
-  page,
-}, testInfo) => {
+test('opens the cog tools in place and keeps the game close', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'the overlapping controls are a phone layout');
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/games.json', import.meta.url), 'utf8')) as {
     games: Array<Record<string, unknown>>;
@@ -421,10 +419,7 @@ test('shows only the settings close while the sheet is open and restores the gam
   const closeGame = page.getByRole('button', { name: 'Close game', includeHidden: true });
   await expect(closeGame).toBeVisible();
   await page.getByRole('button', { name: 'Midnight Crumbs settings' }).click();
-  await expect(closeGame).toBeHidden();
-  const closeSheet = page.getByRole('dialog').getByRole('button', { name: 'Close' });
-  await expect(closeSheet).toBeVisible();
-  await closeSheet.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(closeGame).toBeVisible();
   await closeGame.focus();
   await expect(closeGame).toBeFocused();
@@ -446,12 +441,24 @@ for (const viewport of [
     await page.goto('/all?test&spotlight=g_1', { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: 'Midnight Crumbs settings' }).click();
     await page
-      .getByRole('dialog')
+      .locator('.mf-tool, .mf')
       .getByRole('button', { name: /Access/ })
+      .first()
       .click();
     const logo = (await page.locator('.studio-logo').boundingBox())!;
     const heading = (await page.getByRole('heading', { name: 'Access', exact: true }).boundingBox())!;
     expect(heading.y).toBeGreaterThanOrEqual(logo.y + logo.height);
-    await expect(page.getByRole('dialog', { name: 'Access' }).getByRole('button', { name: 'Back' })).toBeVisible();
+    await expect(page.locator('.mf-tool').getByRole('button', { name: 'Back' })).toBeVisible();
   });
+}
+
+function paint(element: Element) {
+  const style = getComputedStyle(element);
+  return {
+    backgroundColor: style.backgroundColor,
+    backgroundImage: style.backgroundImage,
+    borderColor: style.borderTopColor,
+    boxShadow: style.boxShadow,
+    color: style.color,
+  };
 }

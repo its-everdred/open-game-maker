@@ -1,6 +1,6 @@
 ---
 name: gm-level-design
-description: Load for any setting, map, level, dungeon, town, camp or arena ticket (role:setting), and when a scene reads as sparse, confusing, flat or repetitive. Turns a layout into a playable space (critical path, cycles, gating, landmarks, sightlines, encounter spaces, pacing), dresses it naturally, and checks it with check_layout.py and gm verify scene.
+description: Load for any setting, map, level, dungeon, town, camp or arena ticket (role:setting), and when a scene reads as sparse, confusing, flat or repetitive. Turns a layout into a playable space (critical path, cycles, gating, landmarks, sightlines, encounter spaces, pacing), dresses it naturally, and checks it with gm maps check and gm verify scene.
 ---
 
 # Level design: from layout to a space that plays and reads
@@ -17,6 +17,8 @@ the vendored `level-design` skill (`skills/vendor/gamedev/level-design`); the ho
 - The set skill named by `gm.lock.json` (`gm-set-<set>`) and its adapter: grid, layers, assemblers, autotiler.
 - The game's hero metrics: speed, reach, attack range, camera view in cells at phone size. Every size below is in
   those units. Measure them from the game, not from memory.
+- No production terrain-transition sheets until the creator has approved the tileset layout, and a mock is never
+  presented as a working engine scene (Kevin, 2026-11-22).
 
 ## 1. Plan the layout (no art yet)
 
@@ -33,7 +35,7 @@ techniques with their numbers: [references/layout.md](references/layout.md). Dec
 Then run the checker until it has no errors:
 
 ```sh
-python3 -I .claude/skills/gm-level-design/scripts/check_layout.py design/layouts/<scene>.layout.json
+gm maps check design/layouts/<scene>.layout.json
 ```
 
 It fails a soft-lock (a reachable state that can no longer reach the goal), an unreachable goal or required room, a key
@@ -52,20 +54,24 @@ path: can you see where to go from every room entrance? Fix the layout before dr
 Follow [references/dressing.md](references/dressing.md): terrain through the set's autotiler, then decals, scatter,
 props, trees, overlays; natural clusters from noise plus spacing; wooded boundaries in bands; a dressed off-map; paths
 with lush edges; one story vignette per area. Assets come from packs first (`gm-assets`), variants by cloning
-(`gm-asset-variants`). Keep dressing off the critical path's collision: what looks walkable is walkable.
+(`gm-asset-variants`); weather, seasons and procedural layouts: search tools first (`gm assets search snow --kind tool
+--use all`, `procgen`). Keep dressing off the critical path's collision: what looks walkable is walkable.
 
 ## 4. Light for play
 
 Light the way forward brightest and leave dead ends and off-map darker; put light on landmarks and on interactables.
+Tag exit tiles `exit` and each landmark piece `landmark` so `gm verify scene --frame` can check both are lit.
 With HD-2D, follow `gm-hd2d` and its [lighting design](../gm-hd2d/references/lighting-design.md). Keep the creator's
 saved lighting exactly as he set it.
 
 ## 5. Verify
 
 - `gm verify scene <game> <scene> --view 390x844 --min-density <n> --overlay findings.png --out scene-report`
-  (connected runs, closed buildings, overlap, facing, routes, placement, density). Zero unexplained findings.
+  (connected runs, closed buildings, overlap, facing, routes, placement, density). Add `--frame <still>` (a 390x844
+  aspect render at the same camera) and `--character-height <px>` to check lit exits and landmark size and light.
+  Zero unexplained findings.
 - `gm build`, `gm test`, then `gm run --frames 0,2,5` stills at phone and desktop size through `gm-verify`; for an
-  approved mock, `gm-scene-clone` and `gm look sheet` beside the target.
+  approved mock, `gm-design-implement/references/scene-clone.md` and `gm look sheet` beside the target.
 - Walk `gm-verify/setting-checklist.md` with pass/fail/unchecked evidence; unchecked is not a pass.
 - Readability squint test: at 25% scale the route, the landmark and the walkable/blocked split still read.
 
@@ -75,7 +81,7 @@ one still, and the workpad record below.
 ## Workpad record (the hourly pass audits it)
 
 - The `gm maps search` queries run, the shortlist, the chosen source and why (`gm-map-inspiration`).
-- The layout file path, every transformation from the source, and the `check_layout.py` result.
+- The layout file path, every transformation from the source, and the `gm maps check` result.
 - The `gm verify scene` result and the setting checklist with evidence.
 - What is provisional (an unverified facing, a missing asset kind) and the ticket that tracks it.
 
@@ -87,4 +93,4 @@ one still, and the workpad record below.
 - Never hand-place structural pieces or hand-pick terrain edge tiles; a missing kind is an adapter gap to raise.
 
 ## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm build`, `gm context`, `gm look sheet`, `gm maps search`, `gm run`, `gm scene pull`, `gm scene push`, `gm test`, `gm verify scene`; scripts: `scripts/check_layout.py`.
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm build`, `gm context`, `gm look sheet`, `gm maps check`, `gm maps search`, `gm run`, `gm scene pull`, `gm scene push`, `gm test`, `gm verify scene`.

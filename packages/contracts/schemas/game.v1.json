@@ -212,6 +212,65 @@
                 "minLength": 1,
                 "maxLength": 32
               },
+              "stickMode": {
+                "type": "string",
+                "enum": [
+                  "floating",
+                  "fixed"
+                ]
+              },
+              "stickZone": {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "number",
+                    "minimum": 0.2,
+                    "maximum": 0.5
+                  },
+                  "height": {
+                    "type": "number",
+                    "minimum": 0.2,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false
+              },
+              "secondStickMode": {
+                "type": "string",
+                "enum": [
+                  "floating",
+                  "fixed"
+                ]
+              },
+              "secondStickZone": {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "number",
+                    "minimum": 0.2,
+                    "maximum": 0.5
+                  },
+                  "height": {
+                    "type": "number",
+                    "minimum": 0.2,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false
+              },
+              "secondStickTap": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
               "buttons": {
                 "maxItems": 5,
                 "type": "array",
@@ -235,6 +294,8 @@
                         "use",
                         "cast",
                         "potion",
+                        "heart",
+                        "flame",
                         "map",
                         "inventory",
                         "jump",
@@ -262,6 +323,26 @@
                         "tap",
                         "hold"
                       ]
+                    },
+                    "side": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "right"
+                      ]
+                    },
+                    "position": {
+                      "type": "string",
+                      "enum": [
+                        "bottom-center",
+                        "mid-left",
+                        "mid-right"
+                      ]
+                    },
+                    "dragStick": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
                     }
                   },
                   "required": [
@@ -300,6 +381,8 @@
               "use",
               "cast",
               "potion",
+              "heart",
+              "flame",
               "map",
               "inventory",
               "jump",
@@ -739,6 +822,32 @@
         "required": [
           "id",
           "label",
+          "tap"
+        ],
+        "additionalProperties": {}
+      }
+    },
+    "screens": {
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "tap": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "root": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
           "tap"
         ],
         "additionalProperties": {}

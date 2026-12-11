@@ -58,7 +58,7 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     name: 'OGM_RESET_ZONE_DEFAULT',
     unit: 'api',
     kind: 'string',
-    doc: 'default IANA time zone for family budget resets',
+    doc: 'default IANA time zone for account budget resets',
   },
   {
     name: 'OGM_INTAKE_DIR',
@@ -109,6 +109,18 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     unit: 'web',
     kind: 'string',
     doc: 'other app domains (space-separated); deploy.sh 301s each to OGM_PUBLIC_APP_ORIGIN',
+  },
+  {
+    name: 'OGM_WEB_PREVIEW_PORT',
+    unit: 'web',
+    kind: 'int',
+    doc: 'local port of the internal app preview (optional; ops/bin/ogm-web-preview, mounted on 8444)',
+  },
+  {
+    name: 'OGM_WEB_PREVIEW_ORIGIN',
+    unit: 'web',
+    kind: 'url',
+    doc: 'https://<tailnet-host>:8444, the internal app preview (optional)',
   },
   {
     name: 'OGM_INSTANCE_ALL_ASSETS',
@@ -296,6 +308,12 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     kind: 'string',
     doc: 'QA accounts whose mail stays in the admin inbox, for ops/bin/ogm-qa-signin (optional)',
   },
+  {
+    name: 'OGM_PREVIEW_ORIGINS',
+    unit: 'api',
+    kind: 'string',
+    doc: 'internal app preview origins (space-separated) that may sign in (optional)',
+  },
   { name: 'OGM_ASSETS_ROOT', unit: 'shared', kind: 'path', doc: 'assets-local library root for gm and intake' },
   { name: 'OGM_STATE_DIR', unit: 'intake', kind: 'path', doc: '~/.local/state/ogm (intake status root)' },
   { name: 'GM_SKILLS_DIR', unit: 'gm', kind: 'path', doc: 'platform skill-pack root used by gm skills sync' },
@@ -311,6 +329,18 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     unit: 'gm',
     kind: 'int',
     doc: 'maximum gm publish build duration in milliseconds (default 1800000)',
+  },
+  {
+    name: 'OGM_PUBLISH_SATURATED_LOAD_PCT',
+    unit: 'gm',
+    kind: 'int',
+    doc: 'gm publish: 1-min load as % of cores at which game test timeouts are the host (default 200)',
+  },
+  {
+    name: 'OGM_PUBLISH_RETRY_TEST_TIMEOUT_MS',
+    unit: 'gm',
+    kind: 'int',
+    doc: 'gm publish: test and hook timeout of the rerun after host-load timeouts, in ms (default 300000)',
   },
   {
     name: 'OGM_API_INTERNAL_URL',

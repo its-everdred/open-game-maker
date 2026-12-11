@@ -100,7 +100,8 @@ const routes = new Hono<ApiBindings>()
       .from(schema.invitations)
       .where(eq(schema.invitations.tokenHash, hashOf(token)))
       .get();
-    if (invitation?.kind === 'member') {
+    // A play invitation's mail link opens /join too: accepting it grants play on the game.
+    if (invitation?.kind === 'play') {
       if (expectedPin) throw new HttpError(400, 'invalid_room_pin');
       return c.json(await acceptInvitation(deps, token, principal.userId));
     }

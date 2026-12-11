@@ -74,7 +74,7 @@ which request ids exist.
 ## Automatic planning
 
 Intake creates one planner ticket linked to the parent, records it durably, sets its spend cap, and queues it on the
-game's daemon. Its worker uses `gm-new-game-plan` and the configured first-playable ticket limit. The workspace relay
+game's daemon. Its worker uses `gm-new-game` (`references/planning.md`) and the configured first-playable ticket limit. The workspace relay
 grants only the recorded, active planner ticket access to that request's private context. The planner submits each
 child through the same relay: normal admission reserves its budget, enforces the per-game ticket limit atomically,
 and files the child with its own spend cap. The child gets its todo label behind a dependency on the parent; when an
@@ -84,7 +84,7 @@ Git refs in the game repository. The API retains a checkpoint ref so a delayed c
 branch is removed.
 
 A registered daemon uses its own trusted workspace hooks. Before using it for New Game planning, install the current
-`gm-new-game-plan` skill and its scripts in every worker workspace, call
+`gm-new-game` skill and its scripts in every worker workspace, call
 `node <ogm-core>/scripts/preview/repository-hook.ts create` from `after_create` after cloning and from `before_run`,
 and call the same script with `remove` from `before_remove`. The create hook verifies the issue, binds the grant to
 that workspace, and prepares a planner child's checkpoint and current answers before it runs; the remove hook revokes

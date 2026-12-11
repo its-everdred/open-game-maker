@@ -38,12 +38,9 @@ describe('operator game registration', () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
-  it('selects the family or repository owner', async () => {
+  it('selects the instance or repository owner, and only an account that can edit', async () => {
     {
       const { app, deps } = await seededApp();
-      deps.db.delete(schema.games).where(eq(schema.games.familyId, Y.family)).run();
-      deps.db.delete(schema.familyMembers).where(eq(schema.familyMembers.familyId, Y.family)).run();
-      deps.db.delete(schema.families).where(eq(schema.families.id, Y.family)).run();
       const send = (payload: unknown) =>
         app.request('/internal/operator/games', {
           method: 'POST',
@@ -55,14 +52,27 @@ describe('operator game registration', () => {
         (await send({ ...body, ownerId: X.creator.userId, slug: 'other', repo: { ...body.repo, path: 'games/other' } }))
           .status,
       ).toBe(201);
-      const response = await send({
-        ...body,
-        ownerId: undefined,
-        slug: 'third',
-        repo: { ...body.repo, path: 'games/third' },
-      });
+      const third = { ...body, ownerId: undefined, slug: 'third', repo: { ...body.repo, path: 'games/third' } };
+      // Two owners in the repository and no instance owner: registration never guesses (core#2272: no family owner).
+      expect((await send(third)).status).toBe(409);
+      deps.config.instanceOwnerId = X.owner.userId;
+      const response = await send(third);
       expect(response.status).toBe(201);
       expect(await response.json()).toMatchObject({ ownerId: X.owner.userId });
+      // A player account cannot own a game it could not edit.
+      const fourth = {
+        ...body,
+        ownerId: X.player.userId,
+        slug: 'fourth',
+        repo: { ...body.repo, path: 'games/fourth' },
+      };
+      expect((await send(fourth)).status).toBe(409);
+      // Re-registering without an owner never moves a game to the instance owner.
+      const other = { ...body, ownerId: undefined, slug: 'other', repo: { ...body.repo, path: 'games/other' } };
+      expect((await send(other)).status).toBe(200);
+      expect(deps.db.select().from(schema.games).where(eq(schema.games.slug, 'other')).get()?.ownerId).toBe(
+        X.creator.userId,
+      );
     }
     {
       const { app } = await seededApp();
@@ -99,7 +109,6 @@ describe('operator game registration', () => {
       });
     expect((await send(body)).status).toBe(201);
     const draft = gameDrafts.create(deps.db, {
-      familyId: X.family,
       creatorId: X.owner.userId,
       choices: {
         genre: 'platformer',
@@ -177,14 +186,7 @@ it('registers a fixture through gm and finds it with publish dry-run', async () 
   const { vi } = await import('vitest');
   const { run } = await import('../../../../packages/gm-cli/src/cli.js');
   const { app, deps } = await seededApp();
-  deps.db.delete(schema.games).where(eq(schema.games.familyId, Y.family)).run();
-  deps.db.delete(schema.familyMembers).where(eq(schema.familyMembers.familyId, Y.family)).run();
-  deps.db.delete(schema.families).where(eq(schema.families.id, Y.family)).run();
-  deps.db
-    .update(schema.familyMembers)
-    .set({ role: 'owner' })
-    .where(eq(schema.familyMembers.userId, X.admin.userId))
-    .run();
+  deps.config.instanceOwnerId = X.owner.userId;
   const home = mkdtempSync(join(tmpdir(), 'operator-register-'));
   try {
     const checkout = join(home, 'games', 'games');

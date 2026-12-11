@@ -19,7 +19,10 @@ export type Asset = {
   kind: string | null;
   cardType?: 'collection';
   tags?: string[];
-  pack: { id: string; title: string };
+  /** Music genres (`describe.genre`), on audio assets. */
+  genres?: string[];
+  pack: { id: string; title: string; vendor?: string };
+  type?: string;
   license: string;
   rights: { uses: string[]; attribution: string | null };
   aiGenerated: boolean;
@@ -31,6 +34,7 @@ export type Asset = {
     sheet?: string;
     source?: string;
     clip?: string;
+    phone?: string;
     loop?: string;
   };
   clips?: { name: string; duration_s: number; thumb?: string; canonical?: string }[];
@@ -47,10 +51,16 @@ export type Asset = {
 export type Facets = Record<string, Record<string, number>>;
 export type Page = { assets: Asset[]; facets: Facets; nextCursor: string | null };
 export type Filters = { q: string; kind: string; style: string; pack: string; license: string; rights: string };
+/** Kind, style, pack and type take several values: an asset matches any one of them. `tag` takes one use tag. */
+/** `use` narrows to one rights use (the default `all` lists every asset); the other keys are filters. */
+export type Query = Partial<Record<keyof Filters | 'type' | 'tag' | 'genre' | 'use', string | string[]>>;
 
-export function cataloguePage(filters: Filters, cursor?: string | null, signal?: AbortSignal): Promise<Page> {
-  const params = new URLSearchParams({ use: 'all', limit: '48' });
-  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+export function cataloguePage(filters: Query, cursor?: string | null, signal?: AbortSignal, limit = 48): Promise<Page> {
+  const params = new URLSearchParams({ use: 'all', limit: String(limit) });
+  for (const [key, value] of Object.entries(filters))
+    for (const item of Array.isArray(value) ? value : [value])
+      if (item && key === 'use') params.set(key, item);
+      else if (item) params.append(key, item);
   if (cursor) params.set('cursor', cursor);
   return catalogRequest<Page>(`/assets?${params}`, signal);
 }
@@ -58,6 +68,7 @@ export function cataloguePage(filters: Filters, cursor?: string | null, signal?:
 export type CataloguePack = {
   id: string;
   title: string;
+  vendor?: string;
   license?: string;
   rights?: { uses: string[]; attribution: string | null } | null;
 };

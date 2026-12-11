@@ -2,11 +2,14 @@ import { publishedPlayLink } from '@ogm/contracts';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { answeredError, areaTopic, inventoryPath, readInventory, writeInventory } from '../../decision-inventory.js';
 import { command as decide } from '../decide/index.js';
+import { MAX_MOCKUP_OPTIONS } from '../command/request.js';
 import { postChat } from '../chat/post.js';
 import { extname, relative, resolve } from 'node:path';
 import { alreadyAsked, readDecisions } from '../../ledger/decisions.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
 import { settledAnswers } from '../../settled-answers.js';
+
+const AUDIO = /^(\.mp3|\.wav|\.ogg|\.oga|\.m4a)$/i;
 
 function optionId(label: string, index: number): string {
   const id = label
@@ -86,7 +89,17 @@ export const command: GmCommand = {
         `decision ${entry.id} option "${missing.label}" needs media${missing.media_needed ? `: ${missing.media_needed}` : ''}`,
         'attach media to every option before raising the decision',
       );
-    if (choiceKind === 'media' && entry.options.length < 8)
+    // A mock image pick offers at most three options (preference mockup-options-max-3, #2258).
+    const mockup =
+      entry.phase === 'mock' &&
+      choiceKind === 'media' &&
+      entry.options.some((option) => !AUDIO.test(extname(option.media!)));
+    if (mockup && entry.options.length > MAX_MOCKUP_OPTIONS)
+      throw new UsageError(
+        `decision ${entry.id} is a mockup pick and offers at most ${MAX_MOCKUP_OPTIONS} options`,
+        'keep the three strongest options (preference mockup-options-max-3)',
+      );
+    if (choiceKind === 'media' && !mockup && entry.options.length < 8)
       throw new UsageError(
         `decision ${entry.id} needs at least eight media options before it can be raised`,
         'offer about ten distinct options with media',
@@ -96,7 +109,7 @@ export const command: GmCommand = {
     const previewPaths = new Map<number, string>();
     for (const [index, option] of entry.options.entries()) {
       const media = option.media!;
-      if (/^(\.mp3|\.wav|\.ogg|\.oga|\.m4a)$/i.test(extname(media))) {
+      if (AUDIO.test(extname(media))) {
         audioPaths.set(index, media);
         continue;
       }
@@ -141,6 +154,7 @@ export const command: GmCommand = {
       decision: entry.id,
       'choice-kind': choiceKind,
       'play-link': playLink,
+      ...(entry.phase ? { phase: entry.phase } : {}),
       question: entry.question,
       option: entry.options.map((option, index) => `${ids[index]}=${option.label}`),
       playable: entry.options.flatMap((option, index) => (option.playable ? [`${ids[index]}=${option.playable}`] : [])),

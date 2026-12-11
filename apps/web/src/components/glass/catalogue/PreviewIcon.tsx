@@ -1,7 +1,11 @@
 import type { ReactNode } from 'react';
 
 /** Icons copied from the approved catalogue artboards. */
-export function PreviewIcon({ name }: { name: 'zoom-in' | 'zoom-out' | 'loop' | 'turn' | 'play' | 'pause' | 'swap' }) {
+export function PreviewIcon({
+  name,
+}: {
+  name: 'zoom-in' | 'zoom-out' | 'loop' | 'turn' | 'play' | 'pause' | 'swap' | 'add' | 'undo' | 'check' | 'compare';
+}) {
   let path: ReactNode;
   switch (name) {
     case 'zoom-in':
@@ -22,8 +26,25 @@ export function PreviewIcon({ name }: { name: 'zoom-in' | 'zoom-out' | 'loop' | 
     case 'swap':
       path = <path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />;
       break;
+    case 'compare':
+      path = (
+        <>
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="M12 3v18" />
+        </>
+      );
+      break;
+    case 'add':
+      path = <path d="M12 5v14M5 12h14" />;
+      break;
+    case 'undo':
+      path = <path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3" />;
+      break;
+    case 'check':
+      path = <path d="M5 12.5l4.5 4.5L19 7" />;
+      break;
     case 'play':
-      path = <path d="M8 5v14l11-7z" fill="currentColor" stroke="none" />;
+      path = <path d="M6.5 5v14l11-7z" fill="currentColor" stroke="none" />;
       break;
     case 'pause':
       path = <path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z" fill="currentColor" stroke="none" />;
@@ -31,7 +52,7 @@ export function PreviewIcon({ name }: { name: 'zoom-in' | 'zoom-out' | 'loop' | 
   }
   return (
     <svg
-      viewBox="0 0 24 24"
+      viewBox={name.startsWith('zoom') ? '0.5 0.5 24 24' : '0 0 24 24'}
       width="20"
       height="20"
       fill="none"

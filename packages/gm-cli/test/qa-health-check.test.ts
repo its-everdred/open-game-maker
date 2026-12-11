@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { command } from '../src/commands/qa/health-check.js';
 import type { GmContext } from '../src/command.js';
 import {
+  apiRestartedDuring,
+  API_RESTART_WAITS_MS,
+  capturesStarved,
   expectedHealthHttpError,
   drainHealthResponseReadings,
   healthCaptureFrame,
@@ -70,7 +75,7 @@ describe('health check diagnostics', () => {
     expect(intervals[2048]?.startedAtMs).toBe(2052);
     expect(intervals.at(-1)?.startedAtMs).toBe(4099);
   });
-  it('recognizes only verified family access-state denials for read-only agent routes', () => {
+  it('recognizes only verified maker and admin fresh-sign-in denials for read-only agent routes', () => {
     const app = 'https://app.example.test';
     const check = (
       role: string,
@@ -80,7 +85,8 @@ describe('health check diagnostics', () => {
       actual: string | undefined,
       error: string,
     ) => expectedHealthHttpError(role, method, `${app}${path}`, app, status, 'g1', false, actual, error);
-    expect(check('family', 'GET', '/api/v1/me/commands', 403, 'family', 'forbidden')).toBe(false);
+    // Maker and admin health sessions have no agent proof, so agent routes answer fresh_sign_in_required.
+    expect(check('maker', 'GET', '/api/v1/me/commands', 403, 'maker', 'forbidden')).toBe(false);
     for (const path of [
       '/api/v1/jobs',
       '/api/v1/energy',
@@ -88,12 +94,16 @@ describe('health check diagnostics', () => {
       '/api/v1/me/executor/thread',
       '/api/v1/games/g1/commands',
     ]) {
-      expect(check('family', 'GET', path, 401, 'family', 'fresh_sign_in_required')).toBe(true);
-      expect(check('family', 'GET', path, 401, 'family', 'unauthenticated')).toBe(false);
-      expect(check('family', 'GET', path, 401, undefined, 'fresh_sign_in_required')).toBe(false);
-      expect(check('family', 'POST', path, 401, 'family', 'fresh_sign_in_required')).toBe(false);
+      for (const role of ['maker', 'admin']) {
+        expect(check(role, 'GET', path, 401, role, 'fresh_sign_in_required')).toBe(true);
+        expect(check(role, 'GET', path, 401, role, 'unauthenticated')).toBe(false);
+        expect(check(role, 'GET', path, 401, undefined, 'fresh_sign_in_required')).toBe(false);
+        expect(check(role, 'POST', path, 401, role, 'fresh_sign_in_required')).toBe(false);
+      }
+      expect(check('maker', 'GET', path, 401, 'admin', 'fresh_sign_in_required')).toBe(false);
+      expect(check('player', 'GET', path, 401, 'player', 'fresh_sign_in_required')).toBe(false);
     }
-    expect(check('family', 'GET', '/api/v1/games/g2/commands', 401, 'family', 'fresh_sign_in_required')).toBe(false);
+    expect(check('maker', 'GET', '/api/v1/games/g2/commands', 401, 'maker', 'fresh_sign_in_required')).toBe(false);
     expect(check('player', 'GET', '/api/v1/me/commands', 403, 'player', 'forbidden')).toBe(false);
   });
   it('classifies capture failures without retaining sensitive exception text', async () => {
@@ -110,6 +120,17 @@ describe('health check diagnostics', () => {
         throw new Error('private grant or URL');
       }),
     ).toEqual({ error: 'other' });
+  });
+  it('calls captures starved only when a first-frame failure had no finished canvas capture', () => {
+    /* Blobs on Android drew 76 game frames in 3 s while all 11 canvas captures timed out; the P0 had no picture (#2260). */
+    const firstFrame = ['game did not reach a ready first frame'];
+    const timeout = { startedAtMs: 0, endedAtMs: 5_000, error: 'timeout' as const };
+    expect(capturesStarved(firstFrame, [timeout, timeout])).toBe(true);
+    // One finished capture means the check saw the canvas: a blank picture stays a game failure.
+    expect(capturesStarved(firstFrame, [timeout, { ...timeout, error: null }])).toBe(false);
+    expect(capturesStarved(firstFrame, [timeout, { ...timeout, error: 'other' }])).toBe(false);
+    expect(capturesStarved(firstFrame, [])).toBe(false);
+    expect(capturesStarved(['locator.tap: Timeout 30000ms exceeded.'], [timeout])).toBe(false);
   });
   it('distinguishes a blocked menu from browser closure and the overall deadline', () => {
     const timeout = Object.assign(new Error('locator.tap: Timeout 5000ms exceeded.'), { name: 'TimeoutError' });
@@ -141,7 +162,7 @@ describe('health check diagnostics', () => {
     expect(healthFrameReady([{ dir: 'in', t: 'load.done' }], 12, 4, false)).toBe(false);
     expect(healthFrameReady([{ dir: 'in', t: 'ready' }], 12, 4, false)).toBe(false);
   });
-  it('only tolerates the owner-only jobs feed for player and family sessions', () => {
+  it('only tolerates the owner-only jobs feed for player sessions', () => {
     const app = 'https://app.example.test';
     expect(expectedHealthHttpError('owner', 'POST', `${app}/api/v1/games/g1/play`, app, 403, 'g1', false, 'qa')).toBe(
       true,
@@ -156,17 +177,15 @@ describe('health check diagnostics', () => {
     expect(expectedHealthHttpError('player', 'GET', `${app}/api/v1/jobs?state=active`, app, 403, 'g1', false)).toBe(
       true,
     );
-    expect(expectedHealthHttpError('family', 'GET', `${app}/api/v1/jobs`, app, 403, 'g1', false)).toBe(true);
+    expect(expectedHealthHttpError('maker', 'GET', `${app}/api/v1/jobs`, app, 403, 'g1', false)).toBe(false);
     expect(expectedHealthHttpError('player', 'GET', `${app}/api/v1/games/g1/commands`, app, 403, 'g1', false)).toBe(
       true,
     );
     expect(expectedHealthHttpError('player', 'GET', `${app}/api/v1/games/g2/commands`, app, 403, 'g1', false)).toBe(
       false,
     );
-    expect(expectedHealthHttpError('family', 'GET', `${app}/api/v1/me/core-commands`, app, 403, 'g1', false)).toBe(
-      true,
-    );
-    expect(expectedHealthHttpError('family', 'GET', `${app}/api/v1/me/executor/thread`, app, 403, 'g1', false)).toBe(
+    expect(expectedHealthHttpError('maker', 'GET', `${app}/api/v1/me/core-commands`, app, 403, 'g1', false)).toBe(true);
+    expect(expectedHealthHttpError('admin', 'GET', `${app}/api/v1/me/executor/thread`, app, 403, 'g1', false)).toBe(
       true,
     );
     expect(expectedHealthHttpError('player', 'GET', `${app}/api/v1/games/g1/published`, app, 404, 'g1', false)).toBe(
@@ -200,24 +219,62 @@ describe('health check diagnostics', () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+  // The internal app preview (#1660) is checked with the same session as prod, so the origin must come from the flag.
+  it('opens the app origin given by --app instead of the one in api.env', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'health-app-'));
+    const out: string[] = [];
+    try {
+      writeFileSync(join(root, 'api.env'), 'OGM_GAMES_ORIGIN=https://games.example.test:10000\n');
+      const ctx = {
+        cwd: root,
+        env: { OGM_ENV_DIR: root },
+        json: true,
+        fields: ['verdict', 'failures'],
+        out: (value: string) => out.push(value),
+      } as GmContext;
+      const flags = { role: 'owner', device: 'iphone', out: 'out' };
+      await command.run(ctx, ['g1', 'b1'], flags);
+      await command.run(ctx, ['g1', 'b1'], { ...flags, app: 'https://preview.example.test:8444' });
+      expect(out.map((line) => JSON.parse(line).failures)).toEqual([
+        ['app or games origin is missing'],
+        ['missing owner session'],
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   it('redacts grants even in relative paths from untrusted console messages', () => {
     expect(redactHealthText('failure /d/game/build/bearer-token/file')).toBe('failure /d/game/build/<redacted>/file');
   });
-  it('requires each session to actually have the requested relationship to the game', () => {
-    const game = { ownerId: 'owner', familyId: 'family' };
-    const owner = { user: { id: 'owner' }, capability: 'creator', family: { id: 'family' } };
-    const player = { user: { id: 'player' }, capability: 'player', family: { id: 'family' } };
+  // Each leg must really be the account type it reports (core#2272: player, maker, admin; no families).
+  it('requires each session to actually be the requested account type', () => {
+    const game = { ownerId: 'owner' };
+    const owner = { user: { id: 'owner' }, capability: 'creator', platformRole: 'none' };
+    const player = { user: { id: 'player' }, capability: 'player', platformRole: 'none' };
+    const maker = { user: { id: 'maker' }, capability: 'creator', platformRole: 'none' };
+    const admin = { user: { id: 'admin' }, capability: 'creator', platformRole: 'admin' };
+    const qa = { user: { id: 'qa' }, capability: 'creator', platformRole: 'qa' };
     expect(healthRoleMatches('owner', owner, game)).toBe(true);
-    expect(healthRoleMatches('owner', { user: { id: 'qa' }, platformRole: 'qa' }, game)).toBe(true);
+    expect(healthRoleMatches('owner', qa, game)).toBe(true);
     expect(healthRoleMatches('owner', { user: { id: 'qa' }, platformRole: 'none' }, game)).toBe(false);
     expect(healthRoleMatches('owner', { platformRole: 'qa' }, game)).toBe(false);
-    expect(healthRoleMatches('player', { ...player, platformRole: 'qa' }, game)).toBe(false);
-    expect(healthRoleMatches('family', { ...player, platformRole: 'qa' }, game)).toBe(false);
     expect(healthRoleMatches('player', player, game)).toBe(true);
-    expect(healthRoleMatches('family', player, game)).toBe(true);
+    expect(healthRoleMatches('maker', maker, game)).toBe(true);
+    expect(healthRoleMatches('admin', admin, game)).toBe(true);
+    for (const role of ['player', 'maker', 'admin']) {
+      expect(healthRoleMatches(role, qa, game)).toBe(false);
+      // The owner of the game would see it whatever its type, so it proves nothing about the type's access.
+      expect(healthRoleMatches(role, { ...owner, capability: role === 'player' ? 'player' : 'creator' }, game)).toBe(
+        false,
+      );
+    }
+    expect(healthRoleMatches('player', maker, game)).toBe(false);
+    expect(healthRoleMatches('maker', player, game)).toBe(false);
+    expect(healthRoleMatches('maker', admin, game)).toBe(false);
+    expect(healthRoleMatches('admin', maker, game)).toBe(false);
+    expect(healthRoleMatches('maker', { ...maker, platformRole: 'maintainer' }, game)).toBe(false);
     expect(healthRoleMatches('owner', player, game)).toBe(false);
-    expect(healthRoleMatches('family', owner, game)).toBe(false);
-    expect(healthRoleMatches('player', owner, game)).toBe(false);
+    expect(healthRoleMatches('family', player, game)).toBe(false);
     expect(healthRoleMatches('owner', {}, game)).toBe(false);
   });
   it('reports missing and forbidden game assets without leaking grants or query strings', () => {
@@ -244,5 +301,79 @@ describe('health check diagnostics', () => {
     expect(healthRequestFailure('net::ERR_X https://games.example/d/g/b/grant')).toBe('other');
     expect(healthRequestFailure('Blocked https://games.example/d/g/b/grant')).toBe('other');
     expect(healthRequestFailure(undefined)).toBe('unknown');
+  });
+});
+
+// A deploy restart drops prod for seconds (#2377): a check that failed across one must not page as a game failure.
+describe('API restart window', () => {
+  async function withHealthz(uptimeSec: () => number | undefined, run: (port: string) => Promise<void>) {
+    const server = createServer((_req, res) => {
+      const uptime = uptimeSec();
+      if (uptime === undefined) {
+        res.statusCode = 502;
+        return res.end('{}');
+      }
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ ok: true, service: 'api', version: 'test', uptimeSec: uptime }));
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    try {
+      await run(String((server.address() as AddressInfo).port));
+    } finally {
+      await new Promise<void>((done) => server.close(() => done()));
+    }
+  }
+  const now = () => 1_000_000_000;
+  const noWait = async () => undefined;
+
+  it('reports an API that started during the check, or just before it began', async () => {
+    await withHealthz(
+      () => 20,
+      async (port) => {
+        expect(await apiRestartedDuring(port, now() - 60_000, noWait, now)).toBe(now() - 20_000);
+        expect(await apiRestartedDuring(port, now() - 10_000, noWait, now)).toBe(now() - 20_000);
+      },
+    );
+  });
+  it('does not excuse a failure when the API has been up since well before the check', async () => {
+    await withHealthz(
+      () => 3_600,
+      async (port) => {
+        expect(await apiRestartedDuring(port, now() - 60_000, noWait, now)).toBeUndefined();
+      },
+    );
+    await withHealthz(
+      () => 50,
+      async (port) => {
+        expect(await apiRestartedDuring(port, now() - 10_000, noWait, now)).toBeUndefined();
+      },
+    );
+  });
+  it('waits out an API that is still restarting when the check ends', async () => {
+    let up = false;
+    const waits: number[] = [];
+    await withHealthz(
+      () => (up ? 1 : undefined),
+      async (port) => {
+        const sleep = async (ms: number) => {
+          waits.push(ms);
+          if (waits.length === 2) up = true;
+        };
+        expect(await apiRestartedDuring(port, now() - 30_000, sleep, now)).toBe(now() - 1_000);
+      },
+    );
+    expect(waits).toEqual(API_RESTART_WAITS_MS.slice(0, 2));
+  });
+  it('treats an API that never answers as an outage, not a restart', async () => {
+    const waits: number[] = [];
+    await withHealthz(
+      () => undefined,
+      async (port) => {
+        const sleep = async (ms: number) => void waits.push(ms);
+        expect(await apiRestartedDuring(port, now() - 30_000, sleep, now)).toBeUndefined();
+      },
+    );
+    expect(waits).toEqual(API_RESTART_WAITS_MS);
+    expect(await apiRestartedDuring(undefined, now(), noWait, now)).toBeUndefined();
   });
 });

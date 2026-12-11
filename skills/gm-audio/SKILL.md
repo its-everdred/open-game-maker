@@ -25,24 +25,24 @@ cannot see. Add each new verdict there as a label; never re-ask a slot his game 
 
 - Search by kind and situation: `gm assets search --kind audio/music --mood tense --genre chiptune`, effects with
   words (`gm assets search impact wood --kind audio`). Prefer a row whose `search_notes` already says what you need.
-- Read the card with `gm assets info <id>` before you use it: rights (a private-audience or no-redistribution card
-  cannot ship), `tempo_bpm`, `meter`, `key`, `loop_points`, `loopable`, `peak_dbfs` and `cuts` (a `stinger` or `loop`
+- Read the card with `gm assets info <id>` before you use it: rights (an owned private-audience or no-redistribution card ships in a
+  private game, [owned assets](https://github.com/its-everdred/open-game-maker/blob/main/preferences/owned-assets-private-use.json); never raise a licence card for it), `tempo_bpm`, `meter`, `key`, `loop_points`, `loopable`, `peak_dbfs` and `cuts` (a `stinger` or `loop`
   cut of the same piece). Then `gm assets use <id>`; `gm assets unused` finds leftovers.
 - Generated cues: ZzFX for small UI, pickup, movement and impact sounds (section 4); `song.json` for music as data.
   Voices and announcer lines: `gm-voiceover`. Music the library lacks: ask the Executor (Pixabay intake is a host
   step), never download in a ticket.
 
 Call `GmAudio.preload(ids)` for assets needed before play begins. Plan the cue list before coding: one row per game event
-with its layers, bus, level, variation and cooldown, written to the game's audio design data (Blobs:
-`games/blobs/src/data/audio-design.ts` in open-games), so levels tune without touching code.
+with its layers, bus, level, variation and cooldown, written to the game's audio design data (for example `src/data/audio-design.ts`), so levels tune without touching code.
 
 ## 2. One graph, four buses
 
 Create one audio instance with `sdk.audio.createAudio({ rng })` from `@gm/sdk/audio`, in one file (an audio
 director the rest of the game calls with events). Pass a presentation RNG seeded from the game seed, never the
 simulation's stream: cue variation must not move gameplay state, and a test must show the same checksums with audio
-muted and on (Blobs `tests/audio/boundary.test.ts`). Never construct another AudioContext, use engine audio managers,
-or route around the SDK. Route every cue through the `BusName` set `music|sfx|amb|voice`; defaults and the level
+muted and on (an audio boundary test). Never construct another AudioContext, use engine audio managers,
+or route around the SDK. Keep music, SFX, narration, AI conversation and recorded player voice separate in design, data
+and privacy (spec v0.4). Route every cue through the `BusName` set `music|sfx|amb|voice`; defaults and the level
 table are in [mix-levels.md](references/mix-levels.md). Apply host mute and volume with `GmAudio.applySettings()`.
 
 The SDK's capture listeners call `GmAudio.unlock()` from the first `pointerup` or `touchend`, set the `audioSession`
@@ -66,6 +66,8 @@ caused them on the frame it happened (the contact frame of a hit, not the end of
   variation on voice or on a pitch-ladder note.
 - **Limit voices:** at most 3–4 live instances of one cue and a 40–60 ms retrigger cooldown per cue id; at most ~24
   sounds at once. Stacked copies of one sample phase and get louder, which reads as a bug.
+- **Policy per game:** "music quieter than SFX" and "no jump scares" are choices in the game's audio direction, not
+  blanket rules for every genre (spec v0.4).
 - **Mobile first:** phone speakers reproduce little below 200–300 Hz. A low layer must carry harmonics in 150–700 Hz
   or it vanishes on the device Kevin plays on (section 4).
 
@@ -108,6 +110,8 @@ Details and code in [music.md](references/music.md).
   `{"assetBudgets":{"lazy":{"music":{"mobile":8388608,"desktop":16777216}}}}` (bytes). Stream-only groups may use up to
   32 MiB on mobile/low and 64 MiB on desktop; groups with preloaded assets stay capped at 1.5 MiB and 4 MiB. The build
   report shows the measured bytes and rejects values above those ceilings. Set `loadingMusic` in `gm.manifest.json`.
+  A music card the creator picks in the editor is locked into `lazy:music-slots` (budgeted by `music-slots`, else
+  `music`); play it by id when the manifest has it, and never preload it at boot.
 - MP3 loops can click at the seam on Safari (encoder padding); the SDK tapers loop edges over 5 ms. Prefer the card's
   `loop_points` (`loop: [start, end]`) or a track whose card says `loopable: true`, and listen to the seam.
 - When the host requests iOS audio fallback, enable `GmAudio.relay(true)`: samples and loops leave through the
@@ -126,9 +130,7 @@ Full steps in [verify-and-review.md](references/verify-and-review.md).
 4. Make the review clip with game audio: `gm trailer <game> --script <15–30 s script> --out <dir>` writes
    `trailer-landscape.mp4` (`--portrait`: `trailer-portrait.mp4`, 9:16, for phone review); measure it (ffmpeg
    `ebur128`): the mix sits at -18 LUFS ±2 integrated with true peak at or below -1 dBTP. Pick options go to the creator with `gm decide --audio <id>=<file>`, about ten per pick (preference
-   `review-option-count`). Card titles name the game, slot and what the pick replaces (`gm-design-review`). Until
-   packs expand to single songs and sounds in the catalogue (core #1783), every music round also links the catalogue
-   search for browsing more: `<app-host>/catalogue?kind=music&q=<mood>`, and `kind=sfx` for effects.
+   `review-option-count`). Card titles name the game, slot and what the pick replaces (`gm-design-review`).
 5. Meters and automation do not prove audible output. Always list iPhone Safari and sound as `unchecked` unless an
    operator actually listened on that hardware (`gm-verify` owns the report format).
 

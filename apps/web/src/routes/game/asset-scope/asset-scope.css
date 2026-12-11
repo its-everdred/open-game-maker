@@ -1,0 +1,74 @@
+.scope-body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--allowlist-offset) + 76px);
+  bottom: 0;
+  overflow: auto;
+  padding: 0 14px calc(var(--safe-b) + 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.scope-body h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font: 600 18px/1.1 var(--display);
+}
+.scope-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.scope-chips .catalogue-chip {
+  flex: none;
+}
+.scope-chips .catalogue-chip.is-excluded {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.scope-count {
+  font: 700 12px/1 var(--body);
+  color: var(--muted);
+}
+.scope-body .catalogue-search {
+  margin-bottom: 10px;
+}
+.scope-packs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+.scope-pack {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  opacity: 0.62;
+}
+.scope-pack.is-in {
+  opacity: 1;
+}
+.scope-pack-row img,
+.scope-pack-row > svg:first-child {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+.scope-pack-row[aria-pressed='true'] > svg:last-child {
+  color: var(--blue-b);
+}
+.scope-pack-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -21,7 +21,6 @@ const CREATOR = {
   userId: 'u_catalog_creator',
   email: 'catalog@example.test',
   displayName: 'Catalog Creator',
-  familyId: null,
   platformRole: 'none' as const,
   capability: 'creator' as const,
 };
@@ -375,7 +374,7 @@ describe('GET /api/catalog/style-families', () => {
     });
     const app = createApp(deps);
     app.route(prefix, catalogRoutes({ assetsRoot: root }));
-    installUsers(deps, [{ ...CREATOR, familyId: '' }]);
+    installUsers(deps, [{ ...CREATOR }]);
     app.route(
       '/blobs',
       blobRoutes((hash) => isPublicCatalogThumbnail(hash, root)),

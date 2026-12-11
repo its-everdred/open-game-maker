@@ -183,4 +183,17 @@ describe('tagOf and packLabel', () => {
     expect(packLabel('Fantasy tileset - 2D Isometric V1.1 (Smallscaleint)')).toBe('Fantasy');
     expect(packLabel('Modern Farm (Limezu)')).toBe('Modern Farm');
   });
+
+  it('carries the environments and settings a piece shares across packs as tags, without "neutral"', () => {
+    const { library } = build([
+      rural('fence-a1', 'Fence A1', {
+        describe: { environments: ['farm'] },
+        resolved: { environments: ['farm', 'neutral'], settings: ['modern'] },
+      }),
+      rural('wall-b2', 'Wall B2'),
+    ]);
+
+    expect(library.items.find((item) => item.label === 'Fence A1')?.tags).toEqual(['farm', 'modern']);
+    expect(library.items.find((item) => item.label === 'Wall B2')).not.toHaveProperty('tags');
+  });
 });

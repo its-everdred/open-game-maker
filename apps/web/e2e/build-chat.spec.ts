@@ -13,7 +13,6 @@ const job = {
   id: jobId,
   gameId: 'g_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   branchId: 'main',
-  familyId: 'f_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f',
   creatorId: 'u1',
   kind: 'feature',
   complexity: 3,
@@ -28,12 +27,11 @@ const job = {
     scope: { included: ['door'], excluded: [] },
     tickets: [{ key: 'OGM-TEST', skills: [], dependsOn: [], acceptanceCriteria: ['The door opens.'] }],
   },
-  reservation: { amountMicroUsd: 4_000_000, sizeClass: 'medium', confidence: 'low' },
-  hardCapMicroUsd: 4_000_000,
-  usageMicroUsd: 1_500_000,
+  reservation: { sizeClass: 'medium', confidence: 'low' },
+  reservationUnits: 4,
+  usageUnits: 1.5,
   aiurRepo: null,
   aiurIssueNumber: 57,
-  aiurSpendCapMicroUsd: null,
   idempotencyKey: null,
   createdAt: '2026-11-01T09:00:00Z',
   updatedAt: '2026-11-01T09:01:00Z',
@@ -87,11 +85,13 @@ test('phone build dock opens the streamed chat and posts text once', async ({ pa
   expect(studioControls).not.toBeNull();
   expect(titleBox!.x + titleBox!.width).toBeLessThan(studioControls!.x);
   await expect(page.locator('.studio-logo')).toBeHidden();
-  const selectedTab = page.getByRole('tab', { name: 'Chat' });
-  await expect(selectedTab).toHaveAttribute('aria-selected', 'true');
-  await expect(selectedTab).toHaveCSS('background-color', 'rgb(116, 200, 237)');
+  const tabs = page.getByRole('group', { name: 'Conversation' });
+  await expect(tabs).toHaveClass(/ogm-glass-segmented/);
+  const selectedTab = tabs.getByRole('button', { name: 'Chat' });
+  await expect(selectedTab).toHaveAttribute('aria-pressed', 'true');
+  await expect(selectedTab).toHaveCSS('background-color', 'rgb(242, 234, 214)');
   await expect(selectedTab).toHaveCSS('border-width', '0px');
-  await expect(page.locator('.conversation-tabs')).toHaveCSS('border-radius', '999px');
+  await expect(tabs).toHaveCSS('border-radius', '999px');
 
   const panel = page.locator('.build-chat-panel');
   await expect(panel).toBeVisible();
@@ -306,10 +306,8 @@ test('asking for a change with no build running starts an edit job and streams i
   await expect.poll(() => jobResponses).toBeGreaterThan(0);
   // Waiting for the empty jobs response lets the live game frame start moving the menu controls; this test targets
   // refresh rather than their registration timing.
-  // Open the editor through the global menu before asking for a change.
+  // Open the editor from the play menu before asking for a change.
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('button', { name: 'Activity', exact: true }).click();
-  await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Ask for a change' }).first().click();
@@ -330,12 +328,18 @@ test('asking for a change with no build running starts an edit job and streams i
   await page.clock.resume();
   await expect(page.getByRole('heading', { name: 'Make the door glow' })).toBeVisible();
   await page.getByRole('button', { name: 'Menu' }).click();
-  // The editor's menu lists the job with its stage (#1326).
+  // The editor's Activity tool lists the job (#1326).
+  await page
+    .getByRole('dialog', { name: 'Menu' })
+    .getByRole('button', { name: /^Activity/ })
+    .click();
+  // An admitted job waits in Build order until it starts (ticket 2041).
+  await page
+    .getByRole('dialog', { name: 'Menu' })
+    .getByRole('button', { name: /^Build order/ })
+    .click();
   await expect(
-    page
-      .getByRole('dialog', { name: 'Menu' })
-      .getByRole('region', { name: 'Work' })
-      .getByText('Waiting for a free slot'),
+    page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: /Make the door glow/ }),
   ).toBeVisible({ timeout: 2_000 });
 });
 
@@ -435,7 +439,6 @@ async function installBuildRoutes(page: Page, options: { brokenPicker?: boolean;
             {
               id: job.gameId,
               title: { broken: true },
-              familyId: job.familyId,
               ownerId: job.creatorId,
               repo: null,
               createdAt: job.createdAt,

@@ -3,10 +3,9 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 
 import { StoredIssueWriter } from '../src/reports/issue-writer.js';
-import { asUser } from './helpers.js';
+import { asUser, demoteToPlayer } from './helpers.js';
 import { crash, ids, reportsApp } from './reports-helpers.js';
 import { allowJobCreate } from '../src/jobs/rate-limit.js';
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 
 type Created = { reportId: string; signature: string; route: string; jobId?: string; pendingBudget?: true };
 
@@ -47,18 +46,8 @@ describe('POST /api/v1/reports', () => {
     const admin = await read(ids.admin);
     expect(admin.status).toBe(200);
     expect(await admin.json()).toMatchObject({ captures });
-    const otherFamily = 'f_70000000-0000-4000-8000-000000000099';
-    deps.db
-      .insert(schema.families)
-      .values({ id: otherFamily, name: 'Other', ownerUserId: ids.outsider, createdAt: new Date().toISOString() })
-      .run();
-    deps.db
-      .update(schema.games)
-      .set({ visibility: 'private', familyId: otherFamily })
-      .where(eq(schema.games.id, ids.game))
-      .run();
+    deps.db.update(schema.games).set({ visibility: 'private' }).where(eq(schema.games.id, ids.game)).run();
     deps.db.delete(schema.gameEarlyAccess).where(eq(schema.gameEarlyAccess.gameId, ids.game)).run();
-    setPlayerCatalogue(deps.db, [ids.otherGame]);
     expect((await read(ids.player)).status).not.toBe(200);
   });
 
@@ -119,11 +108,7 @@ describe('POST /api/v1/reports', () => {
 
   it('does not admit a repair when the game owner has been demoted to player', async () => {
     const { deps, post } = await reportsApp();
-    deps.db
-      .update(schema.familyMembers)
-      .set({ capability: 'player' })
-      .where(eq(schema.familyMembers.userId, ids.owner))
-      .run();
+    demoteToPlayer(deps, 'o@example.test');
     const response = await post(crash(), ids.owner);
     expect(response.status).toBe(201);
     expect(deps.db.select().from(schema.jobs).all()).toHaveLength(0);
@@ -383,7 +368,7 @@ describe('POST /api/v1/reports', () => {
   it('refuses players who cannot play the game', async () => {
     const { deps, post } = await reportsApp();
     const response = await post(crash(ids.privateGame), ids.player);
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(404);
     expect(deps.db.select().from(schema.reports).all()).toHaveLength(0);
   });
 

@@ -50,6 +50,11 @@ function gameIdOf(op: CommitOp): string {
   return op.gameId;
 }
 
+function describeFailure(error: unknown): string {
+  const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  return text.length > 500 ? `${text.slice(0, 500)}…` : text;
+}
+
 async function repoNameFor(op: CommitOp, context: OperationContext): Promise<string> {
   if (op.kind === 'file_issue' && op.gameId === undefined) {
     return `${context.platformIssueRepo.owner}/${context.platformIssueRepo.name}`;
@@ -244,6 +249,7 @@ export function createCommitApp(dependencies: ServerDependencies): Hono {
         result: failure === undefined ? (result?.ok === true ? 'allowed' : 'refused') : 'error',
         ...(result?.ok === true ? { sha: result.sha } : {}),
         ...(result?.ok === false ? { verdict: result.verdict } : {}),
+        ...(failure === undefined ? {} : { error: describeFailure(failure) }),
         actor: 'api',
       };
       await dependencies.audit.append(entry);

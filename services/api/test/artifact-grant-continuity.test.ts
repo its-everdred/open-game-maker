@@ -5,7 +5,6 @@ import { createApp } from '../src/app/app.js';
 import routes from '../src/artifacts/routes.js';
 import { issueGrant, validGrant } from '../src/artifacts/grants.js';
 import { issueSessionGrant, readOperatorGrant } from '../src/artifacts/session-grants.js';
-import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { INTERNAL_TOKEN } from './helpers.js';
 import { hash, ids, insertBuild, setup } from './release-fixtures.js';
 
@@ -14,14 +13,14 @@ const player = 'u_00000000-0000-4000-8000-000000000088';
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 
 function playerApp(deps: ReturnType<typeof setup>['deps']) {
-  setPlayerCatalogue(deps.db, [ids.game]);
+  // The game is private; the player opens it through an early-access grant.
+  deps.db.insert(schema.gameEarlyAccess).values({ gameId: ids.game, userId: player }).run();
   deps.registry.principalResolvers = [
     async (c) =>
       c.req.header('cookie') === 'session=player' || c.req.header('authorization') === 'Bearer player-token'
         ? {
             kind: 'user',
             userId: player,
-            familyId: ids.family,
             displayName: 'Player',
             platformRole: 'none',
             capability: 'player',

@@ -36,6 +36,7 @@ from smallscaleint_layouts import (  # noqa: E402
     slug,
 )
 from smallscaleint_unity import extract_unitypackage  # noqa: E402
+from smallscaleint_subjects import describe_tile  # noqa: E402
 
 TOOL = "smallscaleint-layout@0.1"
 NOW = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -251,16 +252,19 @@ def facing_cards(collection: dict, ext: Path, consumed: set[Path]) -> tuple[list
         if match:
             groups[(path.parent, match.group(1))][match.group(2).upper()] = path
     cards, used = [], set()
+    pack_id = collection["id"].split(":", 1)[1].split("@", 1)[0]
     for (parent, stem), facings in sorted(groups.items(), key=lambda item: item[0][1].lower()):
         if len(facings) < 2:
             continue
         paths = [facings[direction] for direction in DIRECTIONS if direction in facings]
         used.update(paths)
         rel_parent = slug(parent.relative_to(ext).as_posix())
-        cards.append(measured_card(collection, ext, f"tiles/{rel_parent}/{slug(stem)}", stem, "tile", paths,
-                                   {"facings": {d: facings[d].relative_to(ext).as_posix() for d in DIRECTIONS if d in facings},
-                                    "directions": [d for d in DIRECTIONS if d in facings],
-                                    "tile": {"layer": "decor", "autotile": "none"}}))
+        card = measured_card(collection, ext, f"tiles/{rel_parent}/{slug(stem)}", stem, "tile", paths,
+                             {"facings": {d: facings[d].relative_to(ext).as_posix() for d in DIRECTIONS if d in facings},
+                              "directions": [d for d in DIRECTIONS if d in facings],
+                              "tile": {"layer": "decor", "autotile": "none"}})
+        describe_tile(card, pack_id, NOW)
+        cards.append(card)
     return cards, used
 
 

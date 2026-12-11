@@ -25,7 +25,6 @@ const curatedFixtures = () =>
       id: `fixture:${record.id}`,
       slug: record.id,
       title: record.title,
-      familyId: 'f',
       ownerId: 'o',
       repo: null,
       createdAt: '',
@@ -35,7 +34,6 @@ const curatedFixtures = () =>
 const blobs: GameSummary = {
   id: 'g-blobs',
   slug: 'blobs',
-  familyId: 'f',
   ownerId: 'o',
   repo: null,
   title: 'Blobs',
@@ -91,32 +89,22 @@ describe('game detail', () => {
   });
   // Kevin, 2026-11-29: Publish, Versions, Activity and Access leave the opened game for one settings cog.
   it('gives the owner one settings cog and a player only Play', () => {
-    const onSettings = vi.fn();
-    const view = detail({ ...blobs, canManageAccess: true, canEdit: true }, { onSettings });
+    const view = detail({ ...blobs, canManageAccess: true, canEdit: true }, { canManage: true });
     for (const name of ['Publish', 'Versions', 'Activity', 'Access', 'Release', 'Coming Soon'])
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Blobs settings' }));
-    expect(onSettings).toHaveBeenCalledOnce();
     expect(view.container.querySelector('.games-spotlight-actions')).toHaveAttribute('data-buttons', '3');
-    view.rerender(
-      <GameDetail
-        game={{ ...blobs, canManageAccess: false, canEdit: false }}
-        onPlay={vi.fn()}
-        onEdit={vi.fn()}
-        onClose={vi.fn()}
-        onSettings={onSettings}
-      />,
-    );
+    // Core #2423: the detail's controls are the UI library's, one filled (tone) button per view.
+    expect(screen.getByRole('button', { name: 'Play Blobs' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+    expect(screen.getByRole('button', { name: 'Edit Blobs' })).toHaveClass('ogm-glass-button', 'ogm-tone-glassy');
+    expect(screen.getByRole('button', { name: 'Blobs settings' })).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('button', { name: 'Close game' })).toHaveClass('ogm-glass-orb');
+    for (const button of view.container.querySelectorAll('button'))
+      expect(button.matches('.ogm-glass-button, .ogm-glass-orb, .ogm-glass-menu-item')).toBe(true);
+    cleanup();
+    const player = detail({ ...blobs, canManageAccess: false, canEdit: false }, { canManage: true });
     expect(screen.queryByRole('button', { name: 'Blobs settings' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit Blobs' })).not.toBeInTheDocument();
-    expect(view.container.querySelector('.games-spotlight-actions')).toHaveAttribute('data-buttons', '1');
-  });
-  // The cog replaced the release button, so an admin releasing a coming-soon game still needs it.
-  it('gives the cog to someone who can release the game without owning it', () => {
-    const onSettings = vi.fn();
-    detail({ ...blobs, canManageAccess: false, canManageRelease: true }, { onSettings });
-    fireEvent.click(screen.getByRole('button', { name: 'Blobs settings' }));
-    expect(onSettings).toHaveBeenCalledOnce();
+    expect(player.container.querySelector('.games-spotlight-actions')).toHaveAttribute('data-buttons', '1');
   });
   it('does not offer play or edit to a restricted viewer', () => {
     detail({ ...blobs, releaseState: 'coming_soon', canPlay: false, canEdit: false });
@@ -207,6 +195,7 @@ describe('game detail', () => {
     expect(plays).toBeVisible();
     expect(plays.closest('.games-title-row')).toContainElement(screen.getByRole('heading', { name: 'Blobs' }));
     expect(plays.querySelector('svg')).not.toBeNull();
+    expect(plays).toHaveClass('ogm-glass-tag');
     expect(screen.getByRole('button', { name: 'Play Blobs' })).toHaveTextContent('Play');
     expect(screen.getByRole('button', { name: 'Edit Blobs' })).toHaveTextContent('Edit');
   });

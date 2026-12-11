@@ -22,7 +22,8 @@ let triggerSave = false;
 let saveWrites = 0;
 let qaSession = false;
 let playerSession = false;
-let familyDenial: 'expected' | 'unauthenticated' | undefined;
+let makerSession = false;
+let agentDenial: 'expected' | 'unauthenticated' | undefined;
 let gameDenial: string | undefined;
 let delayedFrame = false;
 let omitFrame = false;
@@ -33,6 +34,7 @@ let stuckLoading = false;
 let checkIphoneDpr = false;
 let missingTapTarget = false;
 let starvedGame = false;
+let apiUptimeSec = 3_600;
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'health-browser-'));
   server = createServer((req, res) => {
@@ -43,23 +45,23 @@ beforeAll(async () => {
     }
     res.setHeader('access-control-allow-origin', '*');
     res.setHeader('content-type', 'application/json');
+    if (path === '/healthz') return res.end(JSON.stringify({ ok: true, service: 'api', uptimeSec: apiUptimeSec }));
     if (path === '/api/v1/me')
       return res.end(
         JSON.stringify({
-          user: { id: qaSession ? 'qa' : playerSession ? 'player' : 'owner' },
+          user: { id: qaSession ? 'qa' : playerSession ? 'player' : makerSession ? 'maker' : 'owner' },
           capability: playerSession ? 'player' : 'creator',
           platformRole: qaSession ? 'qa' : 'none',
-          family: { id: 'f' },
         }),
       );
     if (path === '/api/v1/games/g1/play' && req.method === 'POST') {
       res.statusCode = 403;
       return res.end('{}');
     }
-    if (familyDenial && path === '/api/v1/jobs') {
+    if (agentDenial && ['/api/v1/jobs', '/api/v1/games/g1/commands'].includes(path)) {
       res.statusCode = 401;
       return res.end(
-        JSON.stringify({ error: familyDenial === 'expected' ? 'fresh_sign_in_required' : 'unauthenticated' }),
+        JSON.stringify({ error: agentDenial === 'expected' ? 'fresh_sign_in_required' : 'unauthenticated' }),
       );
     }
     if (
@@ -76,10 +78,10 @@ beforeAll(async () => {
     }
     if (path === '/api/v1/games/g1') {
       if (gameDenial) {
-        res.statusCode = 403;
+        res.statusCode = gameDenial === 'game_not_found' ? 404 : 403;
         return res.end(JSON.stringify({ error: gameDenial }));
       }
-      return res.end(JSON.stringify({ ownerId: 'owner', familyId: 'f' }));
+      return res.end(JSON.stringify({ ownerId: 'owner' }));
     }
     if (path === '/g/g1/b1/manifest.json')
       return res.end(
@@ -99,7 +101,7 @@ beforeAll(async () => {
       );
     return res.end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div data-game-id="g1"><button id="tile">Game</button></div><script>
       ${checkIphoneDpr ? "if (devicePixelRatio !== 1) console.error('unexpected iphone dpr');" : ''}
-      ${playerSession ? "fetch('/api/v1/jobs'); fetch('/api/v1/games/g1/commands'); fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread'); fetch('/api/v1/games/g1/published');" : ''}
+      ${playerSession || makerSession ? "fetch('/api/v1/jobs'); fetch('/api/v1/games/g1/commands'); fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread'); fetch('/api/v1/games/g1/published');" : ''}
       ${qaSession ? "fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread');" : ''}
       document.querySelector('#tile').onclick = () => {
         document.body.insertAdjacentHTML('beforeend', '<div class="games-spotlight"><button class="games-play">Play game</button></div>');
@@ -139,7 +141,7 @@ beforeAll(async () => {
     { mode: 0o600 },
   );
   writeFileSync(
-    join(root, 'env', 'qa-health-family.env'),
+    join(root, 'env', 'qa-health-maker.env'),
     'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n',
     { mode: 0o600 },
   );
@@ -226,9 +228,14 @@ describe('real tile-to-pause check', () => {
       },
       game: { state: 'timeout' },
     });
-    expect(await check('android', 'capture-timeout', 'b2')).toBe(1);
+    /* No capture finished while the game frame kept drawing: the host starved the capture, not the game (#2260). */
+    expect(await check('android', 'capture-timeout', 'b2')).toBe(75);
     const report = JSON.parse(readFileSync(join(root, 'capture-timeout', 'health-check.json'), 'utf8'));
     expect(report.failures, JSON.stringify(report.failures)).toContain('game did not reach a ready first frame');
+    expect(report.gameFrames).toBeGreaterThanOrEqual(10);
+    expect(report.failures).toContain(
+      `inconclusive: host capture starvation (${report.captureIntervals.length} canvas captures timed out)`,
+    );
     expect(report.frameReadiness.spreads).toEqual([null]);
     expect(report.observedBuildMatches).toBe(false);
     expect(report.observedBuild).toBeUndefined();
@@ -363,10 +370,11 @@ describe('real tile-to-pause check', () => {
     }
   }, 120_000);
   it.each([
-    ['game_grant_required', true],
+    ['game_not_found', true],
+    ['coming_soon', true],
     ['game_hidden', false],
   ])(
-    'reports the explicit %s denial without guessing from 403',
+    'reports the explicit %s denial without guessing from the status',
     async (denial, missingQaInvite) => {
       playerSession = true;
       gameDenial = denial as string;
@@ -383,27 +391,27 @@ describe('real tile-to-pause check', () => {
     },
     120_000,
   );
-  it('classifies exact family denial bodies without hiding other 401s', async () => {
-    playerSession = true;
+  // A maker health session has no agent proof, so agent routes answer fresh_sign_in_required (core#2272).
+  it('classifies exact maker denial bodies without hiding other 401s', async () => {
+    makerSession = true;
     try {
-      familyDenial = 'expected';
-      expect(await check('android', 'family-expected-denials', 'b1', false, 'family')).toBe(0);
-      const expected = JSON.parse(readFileSync(join(root, 'family-expected-denials', 'health-check.json'), 'utf8'));
+      agentDenial = 'expected';
+      expect(await check('android', 'maker-expected-denials', 'b1', false, 'maker')).toBe(0);
+      const expected = JSON.parse(readFileSync(join(root, 'maker-expected-denials', 'health-check.json'), 'utf8'));
       expect(expected.httpErrors).toContain(`HTTP 401 ${origin}/api/v1/jobs`);
-      familyDenial = 'unauthenticated';
-      expect(await check('android', 'family-unexpected-denial', 'b1', false, 'family')).toBe(1);
-      const unexpected = JSON.parse(readFileSync(join(root, 'family-unexpected-denial', 'health-check.json'), 'utf8'));
+      expect(expected.actualRole).toBe('maker');
+      agentDenial = 'unauthenticated';
+      expect(await check('android', 'maker-unexpected-denial', 'b1', false, 'maker')).toBe(1);
+      const unexpected = JSON.parse(readFileSync(join(root, 'maker-unexpected-denial', 'health-check.json'), 'utf8'));
       expect(unexpected.failures).toContain(`HTTP 401 ${origin}/api/v1/jobs`);
     } finally {
-      playerSession = false;
-      familyDenial = undefined;
+      makerSession = false;
+      agentDenial = undefined;
     }
   }, 240_000);
   it.each([
     ['player', 'iphone'],
     ['player', 'android'],
-    ['family', 'iphone'],
-    ['family', 'android'],
   ])(
     'records an expected %s jobs 403 on %s without failing a playable game',
     async (role, device) => {
@@ -474,6 +482,27 @@ describe('real tile-to-pause check', () => {
     expect(report.network.length).toBeGreaterThan(0);
     expect(readFileSync(join(root, 'broken', 'end.png')).length).toBeGreaterThan(0);
   }, 120_000);
+  // A deploy restart drops prod for seconds (#2377): a failure across one is the host's, not the game's.
+  it('reports a failure across an API restart as inconclusive-host, and one without a restart as a failure', async () => {
+    const apiEnv = join(root, 'env', 'api.env');
+    const before = readFileSync(apiEnv, 'utf8');
+    writeFileSync(apiEnv, `${before}OGM_API_PORT=${new URL(origin).port}\n`);
+    broken = true;
+    try {
+      expect(await check('iphone', 'restart-old')).toBe(1);
+      apiUptimeSec = 3;
+      const output: string[] = [];
+      expect(await check('iphone', 'restart', 'b1', false, 'owner', output)).toBe(75);
+      const report = JSON.parse(readFileSync(join(root, 'restart', 'health-check.json'), 'utf8'));
+      expect(report.failures[0]).toMatch(/^inconclusive-host: API restarted during the check \(up since \S+Z\)$/u);
+      expect(report.failures).toContain('the shell shows Try again');
+      expect(JSON.parse(output[0]!).verdict).toBe('inconclusive-host');
+    } finally {
+      broken = false;
+      apiUptimeSec = 3_600;
+      writeFileSync(apiEnv, before);
+    }
+  }, 240_000);
   it('fails missing game assets and redacts relative grant paths in its evidence', async () => {
     broken = false;
     missingAsset = true;

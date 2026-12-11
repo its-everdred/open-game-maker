@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type TouchEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { CreatorCommand, QuestionSession } from '@ogm/contracts/browser';
+import { GlassButton, GlassMenuItem, GlassOrb, GlassStatus, GlassToast } from '../../components/glass';
 import { Icon } from '../../components/Icon';
 import { GlowBackdrop } from '../commands-inbox/GlowBackdrop';
 import { ReviewInbox } from '../worker-builds/ReviewInbox';
@@ -97,6 +98,11 @@ export function NeedsYou({
   gameTitles,
   gameCovers = new Map(),
   creatorId,
+  executor,
+  initialOpen = false,
+  initialCard,
+  onOpenChange,
+  onCardLinked,
 }: {
   workers: WorkerBuild[];
   reviews: readonly WorkerReview[];
@@ -111,10 +117,22 @@ export function NeedsYou({
   gameTitles: ReadonlyMap<string, string | undefined>;
   gameCovers?: ReadonlyMap<string, string | null | undefined>;
   creatorId?: string;
+  /** The instance owner's Executor chat, folded to one bar under the list (core #2197); absent for everyone else. */
+  executor?: { last?: string; onOpen(): void };
   onDecision(command: CreatorCommand): void;
   onQuestions(session: QuestionSession): void;
+  /** A link opened the list (#2275): it starts open, and `initialCard` (a card key or its last part) opens once loaded. */
+  initialOpen?: boolean;
+  initialCard?: string;
+  onOpenChange?(open: boolean): void;
+  /** The linked card was opened, or is not in the list. */
+  onCardLinked?(): void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(initialOpen);
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    onOpenChange?.(next);
+  };
   const [selected, setSelected] = useState<ReviewCard>();
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now);
@@ -199,6 +217,49 @@ export function NeedsYou({
       );
     }
   };
+  const openCard = (card: ReviewCard, opener?: HTMLButtonElement) => {
+    const reviewCommand = 'command' in card ? card.command : undefined;
+    const direct =
+      reviewCommand && !('source' in reviewCommand)
+        ? directCommands.find(
+            (command) => command.game_id === reviewCommand.game_id && command.decision_id === reviewCommand.decision_id,
+          )
+        : undefined;
+    const eligible =
+      direct ??
+      (reviewCommand &&
+      !('source' in reviewCommand) &&
+      reviewCommand.text_only &&
+      !readOnlyReviewGames.includes(reviewCommand.game_id)
+        ? reviewCommand
+        : undefined);
+    const hasMedia = eligible?.options.some(
+      (option) => option.media || option.playable || option.audio || option.audioClips?.length,
+    );
+    if (eligible && !hasMedia) onDecision(eligible);
+    else {
+      selectedOpener.current = opener ?? null;
+      setSelected(card);
+    }
+  };
+  // A link followed while the list is already mounted opens it too.
+  useEffect(() => {
+    if (initialOpen) setOpenState(true);
+  }, [initialOpen]);
+  const cardLinked = useRef(false);
+  useEffect(() => {
+    cardLinked.current = false;
+  }, [initialCard]);
+  useEffect(() => {
+    if (!open || !initialCard || incomplete || cardLinked.current) return;
+    cardLinked.current = true;
+    const named = (key: string) => key === initialCard || key.endsWith(`:${initialCard}`);
+    const card = cards.find((item) => named(item.key));
+    const decision = card ? undefined : visibleDecisions.find((item) => named(`${item.game_id}:${item.decision_id}`));
+    onCardLinked?.();
+    if (card) openCard(card);
+    else if (decision) onDecision(decision);
+  });
   const inboxSwipe = (key: string, dismiss: () => void) => ({
     onTouchStart: (event: TouchEvent) => {
       const touch = event.touches[0];
@@ -231,21 +292,20 @@ export function NeedsYou({
     },
   });
   return (
-    <section className="game-menu-sec studio-needs-you" aria-label="Reviews">
-      <button
+    <section className="game-menu-sec studio-needs-you" aria-label="Tasks">
+      <GlassMenuItem
         ref={entry}
-        type="button"
         className="studio-reviews-entry"
-        aria-label={`Reviews, ${count} open`}
+        aria-label={`Tasks, ${count} open`}
         onClick={() => setOpen(true)}
       >
         <span className="studio-reviews-entry-icon">
           <Icon name="reviews" />
         </span>
-        <strong>Reviews</strong>
-        <span>{count}</span>
+        <strong>Tasks</strong>
+        <GlassStatus tone="you">{count}</GlassStatus>
         <Icon name="caretRight" />
-      </button>
+      </GlassMenuItem>
       {open &&
         createPortal(
           <div
@@ -253,7 +313,8 @@ export function NeedsYou({
             className="studio-reviews-page"
             role="dialog"
             aria-modal="true"
-            aria-label="Reviews"
+            aria-label="Tasks"
+            data-executor={executor ? '' : undefined}
             data-studio-menu-boundary
             data-gm-overlay-allowed
             onKeyDown={(event) => {
@@ -282,9 +343,8 @@ export function NeedsYou({
           >
             <GlowBackdrop />
             <header>
-              <button
+              <GlassOrb
                 ref={back}
-                type="button"
                 aria-label="Back to menu"
                 disabled={busy}
                 onClick={() => {
@@ -306,11 +366,11 @@ export function NeedsYou({
                 >
                   <path d="M15 5l-7 7 7 7" />
                 </svg>
-              </button>
-              <h2>Reviews</h2>
+              </GlassOrb>
+              <h2>Tasks</h2>
               <span>{count}</span>
             </header>
-            {error ? <p role="alert">Could not load all reviews.</p> : incomplete ? <p>Loading reviews…</p> : null}
+            {error ? <p role="alert">Could not load all tasks.</p> : incomplete ? <p>Loading tasks…</p> : null}
             {[...groups].map(([id, items]) => (
               <section
                 key={id}
@@ -396,33 +456,7 @@ export function NeedsYou({
                       disabled={busy}
                       aria-label={reviewCardLabel(card, now)}
                       data-selected={selected?.key === card.key || undefined}
-                      onClick={(event) => {
-                        const reviewCommand = 'command' in card ? card.command : undefined;
-                        const direct =
-                          reviewCommand && !('source' in reviewCommand)
-                            ? directCommands.find(
-                                (command) =>
-                                  command.game_id === reviewCommand.game_id &&
-                                  command.decision_id === reviewCommand.decision_id,
-                              )
-                            : undefined;
-                        const eligible =
-                          direct ??
-                          (reviewCommand &&
-                          !('source' in reviewCommand) &&
-                          reviewCommand.text_only &&
-                          !readOnlyReviewGames.includes(reviewCommand.game_id)
-                            ? reviewCommand
-                            : undefined);
-                        const hasMedia = eligible?.options.some(
-                          (option) => option.media || option.playable || option.audio || option.audioClips?.length,
-                        );
-                        if (eligible && !hasMedia) onDecision(eligible);
-                        else {
-                          selectedOpener.current = event.currentTarget;
-                          setSelected(card);
-                        }
-                      }}
+                      onClick={(event) => openCard(card, event.currentTarget)}
                     >
                       <ReviewThumbnail card={card} cover={gameCovers.get(id)} />
                       <span className="game-menu-rev-text">
@@ -434,8 +468,7 @@ export function NeedsYou({
                       </span>
                     </button>
                     {'review' in card && !readOnlyReviewGames.includes(card.review.gameId) && (
-                      <button
-                        type="button"
+                      <GlassOrb
                         className="studio-review-dismiss"
                         style={swipe?.key === card.key ? { transform: `translateX(${swipe.offset}px)` } : undefined}
                         disabled={busy || dismissal.pending || Boolean(dismissal.toast)}
@@ -458,13 +491,12 @@ export function NeedsYou({
                         >
                           <path d="M6 6l12 12M18 6 6 18" />
                         </svg>
-                      </button>
+                      </GlassOrb>
                     )}
                     {'command' in card &&
                       !card.command.decision_id.startsWith('report:') &&
                       (!('game_id' in card.command) || !readOnlyReviewGames.includes(card.command.game_id)) && (
-                        <button
-                          type="button"
+                        <GlassOrb
                           className="studio-review-dismiss"
                           disabled={busy || dismissal.pending || Boolean(dismissal.toast)}
                           aria-label={`Dismiss: ${card.title}`}
@@ -474,7 +506,7 @@ export function NeedsYou({
                           }}
                         >
                           <DismissIcon />
-                        </button>
+                        </GlassOrb>
                       )}
                   </div>
                 ))}
@@ -520,8 +552,7 @@ export function NeedsYou({
                       </span>
                     </button>
                     {!command.decision_id.startsWith('report:') && !readOnlyReviewGames.includes(command.game_id) && (
-                      <button
-                        type="button"
+                      <GlassOrb
                         className="studio-review-dismiss"
                         disabled={busy || dismissal.pending || Boolean(dismissal.toast)}
                         aria-label={`Dismiss: ${firstQuestion(command.question, 'Review this question')}`}
@@ -535,7 +566,7 @@ export function NeedsYou({
                         }}
                       >
                         <DismissIcon />
-                      </button>
+                      </GlassOrb>
                     )}
                   </div>
                 ))}
@@ -586,8 +617,7 @@ export function NeedsYou({
                       </span>
                     </button>
                     {session.snapshot && !readOnlyReviewGames.includes(session.game_id) && (
-                      <button
-                        type="button"
+                      <GlassOrb
                         className="studio-review-dismiss"
                         disabled={busy || dismissal.pending || Boolean(dismissal.toast)}
                         aria-label="Dismiss: Quick voice chat"
@@ -607,7 +637,7 @@ export function NeedsYou({
                         }}
                       >
                         <DismissIcon />
-                      </button>
+                      </GlassOrb>
                     )}
                   </div>
                 ))}
@@ -620,8 +650,25 @@ export function NeedsYou({
                   : 'Could not dismiss review. Please try again.'}
               </p>
             )}
+            {executor && !selected ? (
+              <button
+                type="button"
+                className="ogm-glass-pane ogm-strong studio-tasks-executor"
+                aria-label="Open the Executor chat"
+                onClick={executor.onOpen}
+              >
+                <span className="studio-tasks-executor-orb">
+                  <Icon name="chat" />
+                </span>
+                <span className="studio-tasks-executor-text">
+                  <strong>Executor</strong>
+                  {executor.last ? <span>{executor.last}</span> : null}
+                </span>
+                <Icon name="caretUp" />
+              </button>
+            ) : null}
             {dismissal.toast && (
-              <div className="studio-review-toast" role="status">
+              <GlassToast className="studio-review-toast">
                 <span className="studio-review-toast-thumb">
                   {dismissal.toast.image ? (
                     dismissal.toast.clip ? (
@@ -634,20 +681,20 @@ export function NeedsYou({
                   )}
                 </span>
                 <span>Dismissed</span>
-                <button
+                <GlassButton
                   ref={undoButton}
-                  type="button"
+                  size="sm"
                   onClick={() => {
                     back.current?.focus();
                     dismissal.undo();
                   }}
                 >
                   Undo
-                </button>
+                </GlassButton>
                 <span className="studio-review-toast-progress" aria-hidden="true">
                   <span style={{ animationDuration: `${dismissal.toast.remaining}ms` }} />
                 </span>
-              </div>
+              </GlassToast>
             )}
             {selected && (
               <ReviewInbox

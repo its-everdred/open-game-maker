@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
-import type { BudgetStatus, Job } from '@ogm/contracts';
+import type { MemberBudgetStatus, MemberJob } from '@ogm/contracts';
 
 import { queryClient } from '../../app/query';
 import { api, ApiError } from '../../lib/api/client';
@@ -10,9 +10,16 @@ import { pollWithAccess } from '../../lib/api/poll-access';
 import { useAdminMe } from '../../routes/admin/api';
 import { subscribeNotification } from '../../lib/notify';
 
-type GameSummary = { id: string; ownerId: string; title?: string; slug?: string | null; live?: boolean };
-type JobsData = { jobs: Job[]; games: GameSummary[] };
-const EMPTY_JOBS: Job[] = [];
+type GameSummary = {
+  id: string;
+  ownerId: string;
+  title?: string;
+  slug?: string | null;
+  live?: boolean;
+  coverUrl?: string | null;
+};
+type JobsData = { jobs: MemberJob[]; games: GameSummary[] };
+const EMPTY_JOBS: MemberJob[] = [];
 const EMPTY_GAMES: GameSummary[] = [];
 
 export const myJobsQueryKey = ['build-chat', 'jobs'] as const;
@@ -54,7 +61,7 @@ export function useBudgetUnitLabel(): string {
     queryKey: ['build-chat', 'budget-unit'],
     queryFn: async () => {
       try {
-        return (await api<BudgetStatus>('/budget/status')).unitLabel;
+        return (await api<MemberBudgetStatus>('/budget/status')).unitLabel;
       } catch (error) {
         if (error instanceof ApiError && error.status === 404) return 'coins';
         throw error;
@@ -81,7 +88,7 @@ export async function setJobPaused(jobId: string, paused: boolean): Promise<void
 }
 
 export function refreshJobsForNotification(
-  kind: 'build.done' | 'job.started' | 'intake.report' | 'review.reminder' | 'review.ready',
+  kind: 'build.done' | 'job.started' | 'intake.report' | 'review.reminder' | 'review.ready' | 'energy.reminder',
 ): void {
   if (kind === 'build.done' || kind === 'job.started') {
     void queryClient.invalidateQueries({ queryKey: myJobsQueryKey });
@@ -114,6 +121,6 @@ export async function fetchMyJobs(creatorId: string, sessionId?: string): Promis
   };
 }
 
-export function isTerminal(state: Job['state']): boolean {
+export function isTerminal(state: MemberJob['state']): boolean {
   return state === 'done' || state === 'failed' || state === 'cancelled';
 }

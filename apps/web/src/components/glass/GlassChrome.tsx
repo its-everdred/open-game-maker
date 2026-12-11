@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ComponentPropsWithRef, HTMLAttributes, ReactNode } from 'react';
 import { GlassPane, GlassProgress, GlassRow, GlassStatus } from './Glass';
 import { glassActivation } from './activation';
 
@@ -8,12 +8,7 @@ export function GlassTag({ className, ...props }: HTMLAttributes<HTMLSpanElement
   return <span {...props} className={classes('ogm-glass-tag', className)} />;
 }
 
-export function GlassMenuItem({
-  className,
-  type = 'button',
-  onClick,
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement>) {
+export function GlassMenuItem({ className, type = 'button', onClick, ...props }: ComponentPropsWithRef<'button'>) {
   return (
     <button
       {...props}
@@ -25,8 +20,9 @@ export function GlassMenuItem({
 }
 
 type ResourceChipProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
-  minerals: number;
-  gas: number;
+  /** Percent remaining; null when the reading is unknown (shown as a dash, never as zero). */
+  minerals: number | null;
+  gas: number | null;
   mineralIcon: ReactNode;
   gasIcon: ReactNode;
 };
@@ -40,22 +36,30 @@ export function GlassResourceChip({
   onClick,
   ...props
 }: ResourceChipProps) {
-  const min = Math.max(0, Math.min(100, Number.isFinite(minerals) ? minerals : 0));
-  const remainingGas = Math.max(0, Math.min(100, Number.isFinite(gas) ? gas : 0));
-  const low = Math.min(min, remainingGas);
+  const percent = (value: number | null) =>
+    value === null ? null : Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
+  const min = percent(minerals);
+  const remainingGas = percent(gas);
+  const known = [min, remainingGas].filter((value) => value !== null);
+  const low = known.length ? Math.min(...known) : null;
+  const spoken = (value: number | null) => (value === null ? 'unknown' : `${value}%`);
   return (
     <button
       {...props}
       type={type}
       onClick={glassActivation(props['aria-disabled'], onClick)}
-      aria-label={props['aria-label'] ?? `Minerals ${min}%, Gas ${remainingGas}%`}
-      className={classes('ogm-glass-resources', low === 0 ? 'ogm-out' : low <= 10 ? 'ogm-low' : undefined, className)}
+      aria-label={props['aria-label'] ?? `Minerals ${spoken(min)}, Gas ${spoken(remainingGas)}`}
+      className={classes(
+        'ogm-glass-resources',
+        low === null ? undefined : low === 0 ? 'ogm-out' : low <= 10 ? 'ogm-low' : undefined,
+        className,
+      )}
     >
       <span aria-hidden="true">{mineralIcon}</span>
-      <span>{min}</span>
+      <span>{min ?? '–'}</span>
       <span className="ogm-resource-separator" aria-hidden="true" />
       <span aria-hidden="true">{gasIcon}</span>
-      <span>{remainingGas}</span>
+      <span>{remainingGas ?? '–'}</span>
     </button>
   );
 }
@@ -112,9 +116,20 @@ export function GlassActivityRow({ title, detail, progress, state, status, child
   );
 }
 
-type MessageProps = HTMLAttributes<HTMLDivElement> & { tone: 'agent' | 'self' | 'system' };
-export function GlassChatMessage({ tone, className, ...props }: MessageProps) {
-  return <div {...props} className={classes('ogm-glass-message', `ogm-message-${tone}`, className)} />;
+/** `failed`: a message that did not send keeps its text, outlined in danger instead of filled. */
+type MessageProps = HTMLAttributes<HTMLDivElement> & { tone: 'agent' | 'self' | 'system'; failed?: boolean };
+export function GlassChatMessage({ tone, failed, className, ...props }: MessageProps) {
+  return (
+    <div
+      {...props}
+      className={classes(
+        'ogm-glass-message',
+        `ogm-message-${tone}`,
+        failed ? 'ogm-message-failed' : undefined,
+        className,
+      )}
+    />
+  );
 }
 
 /** Wraps the existing Aiur composer; it does not implement another composer. */

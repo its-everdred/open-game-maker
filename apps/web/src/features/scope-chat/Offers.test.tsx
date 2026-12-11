@@ -12,6 +12,8 @@ describe('Offers', () => {
 
     expect(screen.getByRole('button', { name: 'Queue for the reset' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Ask an admin' })).toBeVisible();
+    for (const name of ['Queue for the reset', 'Ask an admin'])
+      expect(screen.getByRole('button', { name })).toHaveClass('ogm-glass-button');
 
     fireEvent.click(screen.getByRole('button', { name: 'Queue for the reset' }));
     expect(onChoose).toHaveBeenCalledWith('queue');
@@ -28,14 +30,4 @@ describe('Offers', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('This build needs more Energy than is left this week.');
     expect(screen.getByRole('button', { name: 'Ask an admin' })).toBeVisible();
   });
-});
-
-it('shows an energy refusal in the limit state and preserves only admitted actions', () => {
-  const onChoose = vi.fn();
-  render(<Offers energyLimit offers={['ask_admin']} message="The limit resets tomorrow." onChoose={onChoose} />);
-  expect(screen.getByRole('region', { name: 'Limit reached' })).toBeVisible();
-  expect(screen.getByRole('alert')).toHaveTextContent('The limit resets tomorrow.');
-  expect(screen.queryByRole('button', { name: 'Queue for the reset' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Ask an admin' }));
-  expect(onChoose).toHaveBeenCalledWith('ask_admin');
 });

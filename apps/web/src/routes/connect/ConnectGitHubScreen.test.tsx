@@ -154,6 +154,17 @@ describe('ConnectGitHubScreen', () => {
     expect(screen.getByRole('button', { name: 'Private' })).toHaveTextContent(/^Private$/);
   });
 
+  it('builds the card, tiles and actions from the UI library (core #2423)', async () => {
+    auth.getGitHubStatus.mockResolvedValue({ connected: true, login: 'octocat' });
+    const { container } = renderConnect();
+
+    await screen.findByText('@octocat');
+    expect(container.querySelector('.connect-card')).toHaveClass('ogm-glass-pane');
+    expect(screen.getByRole('button', { name: 'Public' })).toHaveClass('ogm-glass-option');
+    expect(screen.getByRole('button', { name: 'Private' })).toHaveClass('ogm-glass-option');
+    expect(screen.getByRole('button', { name: 'Continue' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+  });
+
   it('continues to next after GitHub is connected', async () => {
     auth.getGitHubStatus.mockResolvedValue({ connected: true, login: 'octocat' });
     renderConnect('/connect/github?next=%2Fall');

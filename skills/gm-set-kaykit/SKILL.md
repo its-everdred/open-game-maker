@@ -8,6 +8,7 @@ description: Load when gm.lock.json names the kaykit set and the game uses its s
 Confirm `gm.lock.json` has `set: "kaykit"`. Use `gm assets search --set kaykit`, inspect rig and kit facts with
 `gm assets info`, compare candidates with `gm assets sheet`, and fetch focused guidance with
 `gm docs pattern <topic>`.
+Pack doc (measured style, gotchas, learnings; read first, add to it): Open-Games `docs/packs/kaykit.md`.
 
 Characters are the KayKit rigged models (`createRiggedCharacter`), never capsule or box figures. If no KayKit card loads,
 stop and raise it (gm-core, "A pack you cannot reach is a blocker").
@@ -21,6 +22,7 @@ stop and raise it (gm-core, "A pack you cannot reach is a blocker").
 | `createKitPlacer` | `snap` to the card's `grid_m` in 90° steps, footprint, collider suggestion |
 | `kitPiece` | one card's mesh from a packed kit file |
 | `parseKitMap` / `writeKitMap` | the Tiled JSON subset kits are authored in |
+| `scatterKit` | natural dressing: seeded clusters, denser at boundaries, off avoided cells, facings varied |
 | `kitPalette` | card-derived editor prefabs |
 
 Use one scale convention for the whole game. Confirm rig ids before clip reuse; a similar joint list is not proof.

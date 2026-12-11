@@ -71,6 +71,11 @@
       "path": "ce-design-iterator",
       "modified": true,
       "partial": true
+    },
+    "its-everdred/skills": {
+      "sha": "03373dd465b7729483ff54cac8ddfde0b6ec28ba",
+      "license": "MIT",
+      "path": "everdred"
     }
   }
 }

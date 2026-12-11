@@ -1,6 +1,6 @@
 import { ICONS } from '../../icons';
 import type { Showcase } from './showcase';
-import type { Branch, Job, JobKind, JobState, SlotId, ViewportId } from '@ogm/contracts';
+import type { Branch, MemberJob, JobKind, JobState, SlotId, ViewportId } from '@ogm/contracts';
 
 export type { Branch };
 
@@ -16,7 +16,6 @@ export type GameSummary = {
   showcase?: Showcase;
   id: string;
   creationStatus?: 'creating' | 'failed' | 'ready';
-  familyId: string;
   ownerId: string;
   title: string;
   creatorName?: string;
@@ -53,7 +52,7 @@ export type GameSummary = {
   choices?: { genre?: string[]; vibe?: string[] };
 };
 
-export type JobView = Pick<Job, 'id' | 'gameId'> & {
+export type JobView = Pick<MemberJob, 'id' | 'gameId'> & {
   kind: JobKind;
   state: JobState;
   friendlyState?: string;

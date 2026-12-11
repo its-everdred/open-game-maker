@@ -6,7 +6,6 @@ import type { GameSummary } from './types';
 
 const game: GameSummary = {
   id: 'game',
-  familyId: 'family',
   ownerId: 'owner',
   title: 'Game',
   repo: null,

@@ -130,6 +130,8 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await activate(page, 'Next');
   await expect(page.getByRole('heading', { name: 'Fonts' })).toBeVisible();
   await activate(page, 'Skip');
+  await expect(page.getByRole('heading', { name: 'Sound' })).toBeVisible();
+  await activate(page, 'Skip');
 
   await expect(page.getByText('“Moonlit”')).toBeVisible();
   await expect(page.getByText('Three small islands will make a good first version.')).toBeVisible();
@@ -184,7 +186,7 @@ test('style detail fits its media and navigation into phone and desktop viewport
       await page.goto('/new?test&step=family', { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => window.__ogmHost?.get('new') !== undefined);
       if (index === 0) {
-        const familyIcons = page.locator('[data-style-family] .new-option-icon svg');
+        const familyIcons = page.locator('[data-style-family] .ogm-option-icon svg');
         await expect(familyIcons).toHaveCount(5);
         expect(
           await familyIcons.evaluateAll((icons) => icons.every((icon) => icon.getBoundingClientRect().width > 0)),
@@ -437,9 +439,6 @@ test('form step titles and questions are centered on the screen', async ({ page 
   test.skip(testInfo.project.name !== 'desktop', 'the test sets each viewport');
   await installAuthRoutes(page, { signedIn: true, github: 'kim' });
   await installNewRoutes(page);
-  await page.route('**/api/catalog/audio-styles', (route) =>
-    route.fulfill({ json: { families: [{ id: 'chiptune', label: 'Chiptune', styles: [] }] } }),
-  );
   for (const step of [
     'genre',
     'vibe',
@@ -474,7 +473,9 @@ test('form step titles and questions are centered on the screen', async ({ page 
       expect(Math.abs(titleBox!.x + titleBox!.width / 2 - viewport.width / 2), step).toBeLessThanOrEqual(1);
       expect(textLeft, step).toBeGreaterThanOrEqual(backBox!.x + backBox!.width);
       const question = page.locator('.new-ask:visible');
-      if (['genre', 'vibe', 'family', 'sound', 'view', 'world', 'players', 'talk'].includes(step)) {
+      // The talk step asks nothing above its chat (Kevin 2026-12-10: one chat screen, no helper text);
+      // the Sound step's artboard (NgSoundA) has no question line either (core #1693).
+      if (['genre', 'vibe', 'family', 'view', 'world', 'players'].includes(step)) {
         await expect(question).toHaveCount(1);
         const box = await question.boundingBox();
         expect(Math.abs(box!.x + box!.width / 2 - viewport.width / 2), step).toBeLessThanOrEqual(1);

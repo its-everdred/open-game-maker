@@ -8,6 +8,8 @@ import { clipMedia } from './catalog-clip-media.js';
 import { sourceMedia } from './catalog-source-media.js';
 import { randomUUID } from 'node:crypto';
 
+import { assetScopeMatcher, scopeHasWholePack, type AssetScopePack, type ResolvedAssetScope } from '@ogm/contracts';
+
 import {
   CatalogCursorExpired,
   catalogCursorScope,
@@ -18,7 +20,8 @@ import { catalogRank, compareCatalogRank, type CatalogRank } from './catalog-ran
 import { atlasRow, compareIds } from './catalog-ids.js';
 import type { RecoveredMedia } from './catalog-recover.js';
 import { packOf, setFor } from './families.js';
-import { kindsOf, prepareSearchRank, statusAllowed, type PreparedSearchRank } from './search.js';
+import { loadPackTags, tagsOfPack } from './pack-tags.js';
+import { kindsOf, prepareSearchRank, spreadTies, statusAllowed, toolWords, type PreparedSearchRank } from './search.js';
 import type { CardIndex, ResolvedCard, Rights } from './types.js';
 import type { UsedInEntry } from './used-in.js';
 
@@ -32,6 +35,10 @@ export type CatalogPackInput = {
   version?: string;
   category?: string | null;
   asset_cards?: number;
+  /** Scope tags from the pack card (#2382); `artist` falls back to the vendor. */
+  artist?: string;
+  styles?: string[];
+  subpacks?: string[];
 };
 export type CatalogPack = {
   id: string;
@@ -42,7 +49,9 @@ export type CatalogPack = {
   license: string;
   rights: (Omit<Rights, 'uses'> & { uses: string[]; attribution: string | null }) | null;
   aiGenerated: boolean;
-};
+  /** Cross-style use tags curation gave the pack (`data/pack-tags.json`), e.g. `use:tabletop`. */
+  tags: string[];
+} & Omit<AssetScopePack, 'id'>;
 export type CatalogAsset = {
   id: string;
   title: string;
@@ -54,7 +63,11 @@ export type CatalogAsset = {
   rights: Omit<Rights, 'uses'> & { uses: string[]; attribution: string | null };
   aiGenerated: boolean;
   style: string | null;
+  /** The card's narrower type (character, prop, building; ui, loop for audio), when it has one. */
+  type?: string;
   tags: string[];
+  /** Music genres from the card's `describe.genre` (audio cards only). */
+  genres?: string[];
   previews: CatalogMedia;
   usedIn: UsedInEntry[];
   clips: { name: string; duration_s: number; loop?: boolean; thumb?: string; canonical?: string }[];
@@ -97,6 +110,23 @@ export function safeStoreUrl(value: string | null | undefined): string | null {
   }
 }
 
+const scopeSlug = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, '-')
+    .replace(/^-+|-+$/gu, '');
+
+/** A pack's artist, styles and sub-packs for game asset scopes (#2382): card tags first, then vendor and style set. */
+export function scopeTags(input: Pick<CatalogPackInput, 'id' | 'vendor' | 'artist' | 'styles' | 'subpacks'>) {
+  const artist = scopeSlug(input.artist ?? input.vendor ?? '');
+  const set = setFor(input.id)?.id;
+  return {
+    artist: artist || null,
+    styles: [...new Set([...(set ? [set] : []), ...(input.styles ?? []).map(scopeSlug).filter(Boolean)])].sort(),
+    subpacks: [...new Set(input.subpacks ?? [])].filter((id) => id.startsWith(`${input.id}/`)).sort(),
+  } satisfies Omit<AssetScopePack, 'id'>;
+}
+
 /** Project the authoritative card index and pack catalogue without copying source assets. */
 function* buildCatalogSteps(
   index: CardIndex,
@@ -114,6 +144,8 @@ function* buildCatalogSteps(
       license: input.license ?? 'NOASSERTION',
       rights: null,
       aiGenerated: false,
+      tags: tagsOfPack(input.id),
+      ...scopeTags(input),
     });
   // Map inspiration collections live beside packs and are indexed by `gm maps`.
   for (const card of Object.values(index.collections)) {
@@ -129,6 +161,8 @@ function* buildCatalogSteps(
       license: card.resolved.license,
       rights: null,
       aiGenerated: false,
+      tags: tagsOfPack(id),
+      ...scopeTags({ id, vendor: card.collection_info?.vendor }),
     });
   }
   // Sprite Forge output lives in its own `*-generated` packs, which the vendor catalogue never lists.
@@ -146,6 +180,8 @@ function* buildCatalogSteps(
       license: card.resolved.license,
       rights: null,
       aiGenerated: false,
+      tags: tagsOfPack(id),
+      ...scopeTags({ id }),
     });
   }
   const assets: CatalogAsset[] = [];
@@ -355,13 +391,16 @@ export function toCatalogAsset(
     rights: { ...card.resolved.rights, attribution: (card.rights ?? collection?.rights)?.attribution ?? null },
     aiGenerated: card.generation?.method === 'ai',
     style: card.resolved.style_family ?? null,
+    ...(catalogType(card.kind, card.subkind) ? { type: catalogType(card.kind, card.subkind) } : {}),
     tags: [
       ...new Set([
         ...(card.describe?.objects ?? []),
         ...(card.describe?.keywords ?? []),
         ...(card.describe?.moods ?? []),
+        ...(card.tool?.capabilities ?? []),
       ]),
     ],
+    ...(card.kind === 'audio' && card.describe?.genre?.length ? { genres: [...new Set(card.describe.genre)] } : {}),
     previews,
     usedIn: [],
     ...(card.font ? { font: card.font } : {}),
@@ -408,6 +447,7 @@ export function toCatalogAsset(
       ...(card.sprite?.animations ?? []).map((animation) => animation.name),
       ...(card.rig?.clips ?? []).flatMap((clip) => [clip.name, clip.canonical]),
       ...(card.anim?.clips ?? []).flatMap((clip) => [clip.name, clip.canonical]),
+      ...toolWords(card),
     ].join(' '),
   );
   const kinds = kindsOf(card);
@@ -429,14 +469,25 @@ export type CatalogQuery = {
   kind?: CatalogKind;
   pack?: string;
   style?: string;
+  /** Any-of lists: an asset matches when it matches one value; they replace `kind`, `pack` and `style` when set. */
+  kinds?: CatalogKind[];
+  packs?: string[];
+  styles?: string[];
+  types?: string[];
+  /** Any-of music genres (`describe.genre`). */
+  genres?: string[];
   license?: string;
   rightsFilter?: CatalogRightsFilter;
   use?: string;
+  /** A cross-style use tag (`use:tabletop`): only assets whose pack curation gave that tag. */
+  tag?: string;
   aiGenerated?: boolean;
   /** A game lock: its style family (plus `any`) and, when set, its compatibility sets or locked packs. */
   gameFamily?: string;
   gameSets?: string[];
   gamePacks?: string[];
+  /** A game's resolved asset scope (`docs/<slug>/assets.scope.json`, #2382). */
+  scope?: ResolvedAssetScope;
 };
 
 const generatedSets = new WeakMap<CatalogAsset, string>();
@@ -484,6 +535,21 @@ export function searchTokens(text: string): string[] {
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
     .map((word) => (word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word));
+}
+
+/** The narrower type a card's subkind names: its first part, or for audio the part after music/ or sfx/. */
+function catalogType(kind: string | undefined, subkind: string | undefined): string | undefined {
+  if (!subkind) return;
+  const [top, ...rest] = subkind.toLowerCase().split('/');
+  if (kind === 'audio') return top === 'music' || top === 'sfx' ? rest[0] || undefined : undefined;
+  return top || undefined;
+}
+
+/** The style value that selects and counts assets with no style family. */
+const NO_STYLE = 'none';
+
+function anyOf<T>(one: T | undefined, many: readonly T[] | undefined): readonly T[] | undefined {
+  return many?.length ? many : one ? [one] : undefined;
 }
 
 function kindMatches(wanted: CatalogKind, actual: CatalogKind | null): boolean {
@@ -564,6 +630,11 @@ export async function sortCatalogAssets(index: CatalogIndex): Promise<void> {
   index.assets = await cooperativeSort(index.assets, (a, b) => a.id.localeCompare(b.id));
 }
 
+/** The packs curation gave a use tag; read from the pack id, since lean snapshot rows carry no asset tags. */
+function packsTagged(tag: string): Set<string> {
+  return new Set((loadPackTags() as Record<string, string[] | undefined>)[tag] ?? []);
+}
+
 /** Identical deterministic ordering for every caller of the catalogue. */
 export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePostings = true): CatalogAsset[] {
   const words = searchTokens(query.words ?? '');
@@ -582,20 +653,31 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
     query.allowedIds === undefined && query.allowedPacks === undefined ? undefined : new Set(query.allowedIds ?? []);
   const allowedPacks = new Set(query.allowedPacks ?? []);
   const excludedIds = new Set(query.excludedIds ?? []);
+  const kinds = anyOf(query.kind, query.kinds);
+  const packs = anyOf(query.pack, query.packs);
+  const styles = anyOf(query.style, query.styles);
+  const types = query.types?.length ? query.types : undefined;
+  const genres = query.genres?.length ? query.genres : undefined;
+  const tagged = query.tag === undefined ? undefined : packsTagged(query.tag);
+  const inScope = query.scope ? assetScopeMatcher(query.scope) : undefined;
   const matches = (asset: CatalogAsset, tokensVerified = false) => {
     if (excludedIds.has(asset.id)) return false;
+    if (inScope && !inScope(asset.id)) return false;
     if (allowedIds && !allowedIds.has(asset.id) && !allowedPacks.has(asset.pack.id)) return false;
     if (searchableStatus.get(asset) === false) return false;
-    if (query.kind && !kindMatches(query.kind, asset.kind) && !hasKind(collectionKinds.get(asset), query.kind))
+    if (kinds && !kinds.some((kind) => kindMatches(kind, asset.kind) || hasKind(collectionKinds.get(asset), kind)))
       return false;
-    if (query.kind && asset.cardType === 'collection') {
-      if (!hasKind(collectionAllowedKinds.get(asset), query.kind)) return false;
+    if (kinds && asset.cardType === 'collection') {
+      if (!kinds.some((kind) => hasKind(collectionAllowedKinds.get(asset), kind))) return false;
     }
-    if (query.pack && asset.pack.id !== query.pack) return false;
-    if (query.style && asset.style !== query.style) return false;
+    if (packs && !packs.includes(asset.pack.id)) return false;
+    if (styles && !styles.includes(asset.style ?? NO_STYLE)) return false;
+    if (types && (asset.cardType === 'collection' || !types.includes(asset.type as string))) return false;
+    if (genres && !asset.genres?.some((genre) => genres.includes(genre))) return false;
     if (query.license && asset.license !== query.license) return false;
     if (!matchesCatalogRights(asset, query.rightsFilter)) return false;
     if (query.use && !asset.rights.uses.some((use) => use === query.use)) return false;
+    if (tagged && !tagged.has(asset.pack.id)) return false;
     if (query.aiGenerated !== undefined && asset.aiGenerated !== query.aiGenerated) return false;
     if (!inGameLock(query, asset.pack.id, asset.style, generatedSets.get(asset))) return false;
     return tokensVerified || words.length === 0 || words.every((word) => textOf(asset).includes(` ${word} `));
@@ -639,6 +721,13 @@ export function searchCatalogPage(
     ranks.set(asset, catalogRank(asset, rankDocuments.get(asset), words, normalized, searchTokens));
   }
   ordinary.sort((a, b) => compareCatalogRank(ranks.get(a)!, ranks.get(b)!) || compareIds(a.id, b.id));
+  if (normalized.length > 0) {
+    // Equal ranks alternate between packs, so a broad word's first page shows every pack that has it (#1665).
+    // Browsing without words keeps its pack-grouped order.
+    const same = (a: CatalogAsset, b: CatalogAsset) => compareCatalogRank(ranks.get(a)!, ranks.get(b)!) === 0;
+    const spread = spreadTies(ordinary, same, (asset) => asset.pack.id);
+    for (let at = 0; at < spread.length; at += 1) ordinary[at] = spread[at]!;
+  }
   const scope = catalogCursorScope(query, index.generation);
   const position = cursor ? decodeCatalogCursor(cursor) : { ordinary: 0, atlas: -1, scope };
   if (!position) throw new RangeError('invalid catalogue cursor');
@@ -648,10 +737,14 @@ export function searchCatalogPage(
     kind: Object.fromEntries(CATALOG_KINDS.map((value) => [value, 0])),
     pack: Object.create(null) as Record<string, number>,
     style: Object.create(null) as Record<string, number>,
+    type: Object.create(null) as Record<string, number>,
+    genre: Object.create(null) as Record<string, number>,
     license: Object.create(null) as Record<string, number>,
     use: Object.create(null) as Record<string, number>,
+    tag: Object.create(null) as Record<string, number>,
     aiGenerated: Object.create(null) as Record<string, number>,
   };
+  const packTags = new Map<string, string[]>();
   const count = (asset: CatalogAsset, amount: number) => {
     if (asset.cardType === 'collection') return;
     const add = (name: string, value: string) => {
@@ -660,27 +753,40 @@ export function searchCatalogPage(
     };
     if (asset.kind) add('kind', asset.kind);
     add('pack', asset.pack.id);
-    if (asset.style) add('style', asset.style);
+    add('style', asset.style ?? NO_STYLE);
+    if (asset.type) add('type', asset.type);
+    for (const genre of asset.genres ?? []) add('genre', genre);
     add('license', asset.license);
     add('aiGenerated', String(asset.aiGenerated));
     for (const use of asset.rights.uses) add('use', use);
+    let tags = packTags.get(asset.pack.id);
+    if (!tags) packTags.set(asset.pack.id, (tags = tagsOfPack(asset.pack.id)));
+    for (const tag of tags) add('tag', tag);
   };
   if (includeFacets) for (const asset of ordinary) count(asset, 1);
   const pack = index.packs.find((item) => item.id === ATLAS_PACK);
   const collection = index.atlas?.cards.collections[ATLAS_COLLECTION_ID];
   const atlas: CatalogAsset[] = [];
+  let atlasTotal = 0;
+  const kinds = anyOf(query.kind, query.kinds);
+  const packs = anyOf(query.pack, query.packs);
+  const styles = anyOf(query.style, query.styles);
   if (
     index.atlas &&
     (!query.words?.trim() || normalized.length > 0) &&
     pack &&
     collection &&
-    (!query.kind || query.kind === 'sprite') &&
-    (!query.pack || query.pack === pack.id)
+    (!kinds || kinds.includes('sprite')) &&
+    (!packs || packs.includes(pack.id)) &&
+    (!query.scope || scopeHasWholePack(query.scope, pack.id)) &&
+    !query.types?.length &&
+    !query.genres?.length &&
+    (query.tag === undefined || (tagsOfPack(pack.id) as string[]).includes(query.tag))
   ) {
     const packInfo = { id: pack.id, vendor: pack.vendor, title: pack.title, storeUrl: pack.storeUrl };
     const exemplar = toCatalogAsset(collection, 'sprite', packInfo, collection);
     if (
-      (!query.style || exemplar.style === query.style) &&
+      (!styles || styles.includes(exemplar.style ?? NO_STYLE)) &&
       (!query.license || exemplar.license === query.license) &&
       matchesCatalogRights(exemplar, query.rightsFilter) &&
       inGameLock(query, pack.id, exemplar.style) &&
@@ -706,6 +812,7 @@ export function searchCatalogPage(
         query.excludedIds?.map(atlasRow).filter((row): row is number => row !== undefined),
       );
       if (includeFacets) count(exemplar, result.total);
+      atlasTotal = result.total;
       for (const card of result.cards) {
         const asset = toCatalogAsset(card, 'sprite', packInfo, collection);
         asset.usedIn = index.usedIn?.get(asset.id) ?? [];
@@ -731,5 +838,9 @@ export function searchCatalogPage(
     }
   }
   const hasMore = next.ordinary < ordinary.length || atlasPosition < atlas.length;
-  return { assets, facets, nextCursor: hasMore ? encodeCatalogCursor(next, scope) : null };
+  // Every match per pack, so a caller can say what the page left out (#1665).
+  const matches: Record<string, number> = Object.create(null) as Record<string, number>;
+  for (const asset of ordinary) matches[asset.pack.id] = (matches[asset.pack.id] ?? 0) + 1;
+  if (atlasTotal > 0 && pack) matches[pack.id] = (matches[pack.id] ?? 0) + atlasTotal;
+  return { assets, facets, nextCursor: hasMore ? encodeCatalogCursor(next, scope) : null, matches };
 }

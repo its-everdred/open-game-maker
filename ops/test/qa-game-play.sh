@@ -53,6 +53,10 @@ fi
 printf '%s\n' "$*" >> "$OGM_TEST_CALLS"
 game=$3 out=$6
 [[ $game == "${OGM_TEST_SILENT:-}" ]] && exit 3
+if [[ $game == "${OGM_TEST_STARVED:-}" ]]; then
+  printf '{"verdict": "inconclusive-host", "failures": ["phone: inconclusive: renderer starved (software compositing)"]}\n' > "$out/play-check.json"
+  exit 75
+fi
 if [[ $game == "${OGM_TEST_HOST:-}" ]]; then
   printf '{"failures": ["phone: qa play-check: check/host problem: scoped build access unavailable after 4 tries"]}\n' > "$out/play-check.json"
   exit 75
@@ -92,7 +96,7 @@ assert_eq "qa play-check g_bad build_bad --out $stack/assets-local/review/app/pl
 qa play-check g_bad build_bad --out $stack/assets-local/review/app/play-check/build_bad
 qa play-check g_fam build_fam --out $stack/assets-local/review/app/play-check/build_fam
 qa play-check g_ok build_new --out $stack/assets-local/review/app/play-check/build_new" "$(cat "$scratch/calls")" \
-  'each published game, private family games included, is played at its latest tested build, a failing one twice; QA games are skipped'
+  'each published game, private games included, is played at its latest tested build, a failing one twice; QA games are skipped'
 assert_grep 'ok build_new: ok' "$scratch/out"
 assert_grep 'fam build_fam: ok' "$scratch/out"
 assert_grep 'new: no tested build, not played' "$scratch/out"
@@ -156,6 +160,34 @@ assert_eq 1 "$(wc -l < "$scratch/calls")" 'a host problem is not played twice at
 assert_grep 'ok build_new: phone: qa play-check: check/host problem: scoped build access unavailable after 4 tries; not a game failure' "$scratch/out"
 assert_grep 'exit=75 qa-game-play' "$scratch/out"
 [[ ! -s $attention ]] || fail 'a host problem woke the Executor as a game failure'
+
+# A play the host could not run (#2150) is played again when the load allows, never counts as a pass or a failure,
+# and repeated inconclusive plays of one build raise exactly one attention line for it.
+export OGM_QA_ROOT=$scratch/qa-state
+: > "$scratch/calls"
+: > "$attention"
+set +e
+OGM_TEST_STARVED=g_ok OGM_QA_LOAD_MAX=1000 "$check" --db "$db" --repo "$stack" --game ok --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 75 "$rc" 'an inconclusive play is a host problem, not a pass or a game failure'
+assert_eq 2 "$(wc -l < "$scratch/calls")" 'an inconclusive play is played again when the load allows'
+assert_grep 'ok build_new: inconclusive-host (phone: inconclusive: renderer starved (software compositing)), playing again' "$scratch/out"
+assert_grep 'ok build_new: inconclusive-host: phone: inconclusive: renderer starved' "$scratch/out"
+assert_eq 1 "$(wc -l < "$attention")" 'two inconclusive plays of one build raise one attention line'
+assert_grep 'qa-game-play inconclusive-host ok build_new: 2 plays the host could not run, not a game failure' "$attention"
+if grep -q 'qa-game-play failed' "$attention"; then fail 'an inconclusive play was reported as a game failure'; fi
+: > "$scratch/calls"
+set +e
+OGM_TEST_STARVED=g_ok OGM_QA_LOAD_MAX=0 OGM_QA_LOAD_WAIT_SEC=0 "$check" --db "$db" --repo "$stack" --game ok --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 75 "$rc" 'a later inconclusive play is still a host problem'
+assert_eq 1 "$(wc -l < "$scratch/calls")" 'a loaded host is not played again at once'
+assert_grep 'ok build_new: inconclusive-host and the host load stayed high; not played again now' "$scratch/out"
+assert_eq 1 "$(wc -l < "$attention")" 'more inconclusive plays of the same build add no attention line'
+unset OGM_QA_ROOT
+: > "$attention"
 
 # A check that starts while the stack restarts waits for the API's /healthz (#1777): it plays once /healthz answers,
 # and a /healthz that never answers is a host problem that plays nothing.

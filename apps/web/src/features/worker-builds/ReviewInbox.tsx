@@ -7,7 +7,7 @@ import {
   type ReviewCommand,
   type ReviewTarget,
 } from './review-command';
-import { Dialog } from '../../components/Dialog';
+import { GlassButton, GlassDialog, GlassOrb } from '../../components/glass';
 import { CommandReviewCard } from './CommandReviewCard';
 import { TicketConversation, type ConversationTarget } from './TicketConversation';
 import { AnsweredReviewCard } from './AnsweredReviewCard';
@@ -26,7 +26,9 @@ import '../build-chat/conversation-modal.css';
 import '../commands-inbox/review-deck.css';
 import '../commands-inbox/review-glass.css';
 import './review-inbox.css';
+import './review-sheet.css';
 import '../commands-inbox/decision-deck.css';
+import { Icon } from '../../components/Icon';
 
 export function ReviewInbox({
   reviews,
@@ -192,9 +194,9 @@ export function ReviewInbox({
     <div className="worker-review-queue">
       <p aria-live="polite">{queue.length} left</p>
       {(queue.length > 1 || (activeKey && !queue.some((entry) => entry.key === activeKey))) && (
-        <button type="button" className="worker-review-next" disabled={busy} onClick={next}>
+        <GlassButton disabled={busy} onClick={next}>
           Next
-        </button>
+        </GlassButton>
       )}
     </div>
   );
@@ -298,13 +300,13 @@ export function ReviewInbox({
       <ReviewDialog
         embedded={embedded}
         title="Needs Review"
-        className="job-conversation-dialog build-review-dialog"
+        className="build-review-dialog"
         backdropClassName="job-conversation-backdrop"
         onClose={onClose}
       >
-        <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
-          ×
-        </button>
+        <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" onClick={onClose}>
+          <Icon name="close" />
+        </GlassOrb>
         {queueControls}
         <p>{target.title}</p>
         {missingStatus(targetPath(target))}
@@ -316,13 +318,13 @@ export function ReviewInbox({
       <ReviewDialog
         embedded={embedded}
         title="Needs Review"
-        className="job-conversation-dialog build-review-dialog"
+        className="build-review-dialog"
         backdropClassName="job-conversation-backdrop"
         onClose={onClose}
       >
-        <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
-          ×
-        </button>
+        <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" onClick={onClose}>
+          <Icon name="close" />
+        </GlassOrb>
         {queueControls}
         {newCommandKeys.has(commandKey(command)) ? (
           <p className="review-round-new" role="status">
@@ -344,15 +346,15 @@ export function ReviewInbox({
       <ReviewDialog
         embedded={embedded}
         title="Needs Review"
-        className="job-conversation-dialog decision-deck build-review-dialog"
+        className="decision-deck build-review-dialog"
         backdropClassName="job-conversation-backdrop"
         onClose={() => {
           if (!busy) onClose();
         }}
       >
-        <button type="button" className="job-conversation-close" aria-label="Close" disabled={busy} onClick={onClose}>
-          ×
-        </button>
+        <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" disabled={busy} onClick={onClose}>
+          <Icon name="close" />
+        </GlassOrb>
         <div className="decision-deck-body">
           {queueControls}
           {collapsedAnswers}
@@ -394,13 +396,13 @@ export function ReviewInbox({
       <ReviewDialog
         embedded={embedded}
         title="Needs Review"
-        className="job-conversation-dialog build-review-dialog"
+        className="build-review-dialog"
         backdropClassName="job-conversation-backdrop"
         onClose={onClose}
       >
-        <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
-          ×
-        </button>
+        <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" onClick={onClose}>
+          <Icon name="close" />
+        </GlassOrb>
         {queueControls}
         {collapsedAnswers}
         {newCommandKeys.has(commandKey(command)) ? (
@@ -417,13 +419,13 @@ export function ReviewInbox({
       <ReviewDialog
         embedded={embedded}
         title="Needs Review"
-        className="job-conversation-dialog decision-deck build-review-dialog"
+        className="decision-deck build-review-dialog"
         backdropClassName="job-conversation-backdrop"
         onClose={onClose}
       >
-        <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
-          ×
-        </button>
+        <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" onClick={onClose}>
+          <Icon name="close" />
+        </GlassOrb>
         {error ? <p role="alert">Could not load all reviews.</p> : null}
         {collapsedAnswers}
         {savedCommand ? (
@@ -466,15 +468,15 @@ export function ReviewInbox({
     <ReviewDialog
       embedded={embedded}
       title="Needs Review"
-      className="job-conversation-dialog decision-deck build-review-dialog"
+      className="decision-deck build-review-dialog"
       backdropClassName="job-conversation-backdrop"
       onClose={() => {
         if (!sending) onClose();
       }}
     >
-      <button type="button" className="job-conversation-close" aria-label="Close" disabled={sending} onClick={onClose}>
-        ×
-      </button>
+      <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" disabled={sending} onClick={onClose}>
+        <Icon name="close" />
+      </GlassOrb>
       <div className="decision-deck-body">
         {queueControls}
         {collapsedAnswers}
@@ -556,7 +558,7 @@ function sentSummary(command: ReviewCommand, review: SentReview | undefined): st
     .join(' · ');
 }
 
-function ReviewDialog({ embedded, ...props }: ComponentProps<typeof Dialog> & { embedded: boolean }) {
+function ReviewDialog({ embedded, ...props }: ComponentProps<typeof GlassDialog> & { embedded: boolean }) {
   const detail = useRef<HTMLElement>(null);
   const wideViewport = () => window.innerWidth >= 900 && window.innerWidth > window.innerHeight;
   const [wide, setWide] = useState(wideViewport);
@@ -570,14 +572,14 @@ function ReviewDialog({ embedded, ...props }: ComponentProps<typeof Dialog> & { 
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
   }, [embedded]);
-  if (!embedded) return <Dialog {...props} />;
+  if (!embedded) return <GlassDialog {...props} className={`conversation-dialog ${props.className ?? ''}`} />;
   return (
     <section
       ref={detail}
       role="dialog"
       aria-modal={!wide}
       aria-label={typeof props.title === 'string' ? props.title : 'Review'}
-      className={`studio-review-detail ${props.className}`}
+      className={`studio-review-detail job-conversation-dialog ${props.className ?? ''}`}
       tabIndex={-1}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {

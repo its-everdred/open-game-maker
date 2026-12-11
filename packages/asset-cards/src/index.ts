@@ -4,6 +4,7 @@ export { catalogMedia, type CatalogMedia, type CatalogMediaRole } from './catalo
 export { loadCatalog } from './catalog-load.js';
 export { CATALOG_SNAPSHOT_PATH, searchCatalogue, writeCatalogSnapshot, type CatalogHit } from './catalog-snapshot.js';
 export {
+  NO_USAGE,
   USED_IN_PATH,
   readUsedIn,
   usedInByAsset,
@@ -16,6 +17,7 @@ export {
   buildCatalog,
   searchCatalog,
   searchCatalogPage,
+  scopeTags,
   toCatalogAsset,
   type CatalogAsset,
   type CatalogIndex,
@@ -36,11 +38,12 @@ export {
   loadIndex,
   writeIndex,
 } from './build.js';
-export { formatRow, info, kindsOf, passes, search, statusAllowed } from './search.js';
+export { formatRow, info, kindsOf, passes, search, spreadTies, statusAllowed } from './search.js';
 export { CatalogCursorExpired, decodeCatalogCursor } from './catalog-cursor.js';
 export { facets } from './facets.js';
 export { fontFamilies, type FontFace, type FontFamily } from './fonts.js';
-export { SHEET_MAX, labelOf, writeSheet } from './sheet.js';
+export { COLLECTION_MAX, SHEET_MAX, labelOf, writeCollectionSheets, writeSheet } from './sheet.js';
+export type { CollectionGroup } from './sheet.js';
 export {
   COVERAGE_KEYS,
   FAMILIES_PATH,
@@ -117,3 +120,4 @@ export { isGamePack, packCameras, packSettings } from './pack-scene.js';
 export { cooperativeSort } from './cooperative-sort.js';
 export { loadIdIndex } from './id-index.js';
 export { readIndexJson } from './index-json.js';
+export { carryPreviewBlobs, readPreviewBlobs } from './preview-blobs.js';

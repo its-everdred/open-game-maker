@@ -7,6 +7,21 @@ queue=${OGM_QA_ROOT:-$HOME/.local/state/ogm/qa}/game-health-requests
 mkdir -p "$queue"
 shopt -s nullglob
 requests=("$queue"/tick.*)
+# Health sessions last seven days. A failed renewal alerts once and still runs the matrix.
+if ((${#requests[@]})); then
+  root=${queue%/*}
+  if "${OGM_QA_HEALTH_SESSIONS:-$repo/ops/bin/ogm-qa-health-sessions}" --renew; then
+    rm -f -- "$root/health-renewal-failed"
+  elif [[ ! -e $root/health-renewal-failed ]]; then
+    attention=${OGM_QA_ATTENTION:-}
+    if [[ -z $attention && -f $root/attention-path ]]; then IFS= read -r attention < "$root/attention-path" || :; fi
+    if [[ -n $attention ]] && printf '%s Game health: session renewal failed\n' "$(date -u +%FT%TZ)" >> "$attention"; then
+      : > "$root/health-renewal-failed"
+    else
+      echo 'Game health: session renewal failed' >&2
+    fi
+  fi
+fi
 while ((${#requests[@]})); do
   mapfile -t request < "${requests[0]}"
   args=(--repo "$repo")
