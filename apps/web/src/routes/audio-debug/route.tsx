@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import type { ScreenRoute } from '../../app/screen';
+import { GlassButton } from '../../components/glass';
 import { ctx, sfxBus, unlock } from '../../lib/sound/context';
 
 /*
@@ -96,16 +97,16 @@ export function AudioDebug() {
     >
       <section>
         <strong>1 app</strong>
-        <button
-          type="button"
-          style={{ width: '100%', height: 56, fontSize: 17 }}
+        <GlassButton
+          size="lg"
+          block
           onClick={() => {
             beep();
             setAppState(ctx.state);
           }}
         >
           Tap (app)
-        </button>
+        </GlassButton>
         <div>
           ctx={appState} session={session} relayed={relayed} ua=
           {navigator.userAgent.replace(/^.*?\(/u, '(').slice(0, 90)}

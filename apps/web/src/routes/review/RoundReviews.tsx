@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 
 import { queryClient } from '../../app/query';
 import { api } from '../../lib/api/client';
+import { GlassButton, GlassTextarea } from '../../components/glass';
 import { ReReviewCheckbox } from '../../features/worker-builds/ReReviewCheckbox';
 import { SwipeVerdict } from '../../features/worker-builds/SwipeVerdict';
 import { RoundMedia } from './RoundMedia';
@@ -204,7 +205,7 @@ export function RoundCard({
           <div className="review-note-field">
             <label>
               Note (optional)
-              <textarea
+              <GlassTextarea
                 disabled={answer.isPending || answer.isSuccess || needsPreview}
                 value={note}
                 maxLength={3900}
@@ -218,20 +219,18 @@ export function RoundCard({
             />
           </div>
           <div className="review-deck-actions">
-            <button
-              type="button"
+            <GlassButton
               disabled={answer.isPending || answer.isSuccess || needsPreview}
               onClick={() => answer.mutate({ verdict: 'approved', note, reReview })}
             >
               Looks right
-            </button>
-            <button
-              type="button"
+            </GlassButton>
+            <GlassButton
               disabled={answer.isPending || answer.isSuccess || needsPreview}
               onClick={() => answer.mutate({ verdict: 'needs_work', note, reReview })}
             >
               Needs work
-            </button>
+            </GlassButton>
           </div>
         </>
       )}

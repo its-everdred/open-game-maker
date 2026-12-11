@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router';
 
+import { GlassButton, GlassOrb, GlassTag } from '../../../components/glass';
+import { Icon } from '../../../components/Icon';
 import { archiveVersion, useBuilds, useVersionBranches } from './api';
 import { NewVersionDialog, versionError } from './NewVersionDialog';
 import { PublishSection } from './PublishSection';
@@ -53,23 +55,24 @@ export function VersionsScreen() {
   return (
     <section className="versioning-screen" aria-labelledby="versions-title">
       <header className="versioning-head">
-        <button
-          className="back tap-primary"
-          type="button"
+        <GlassOrb
+          className="back"
+          aria-label="Back"
           onClick={() => navigate(current ? `${gamePath}?v=${encodeURIComponent(current.id)}` : gamePath)}
         >
-          Back
-        </button>
+          <Icon name="caretLeft" />
+        </GlassOrb>
         <h1 id="versions-title">Versions</h1>
-        <span>{activeCount} of 5</span>
-        <button
-          className="tap-primary version-new"
-          type="button"
+        <GlassTag>{activeCount} of 5</GlassTag>
+        <GlassButton
+          tone="go"
+          size="lg"
+          className="version-new"
           disabled={readOnly || !canCreateVersion(rows) || current?.status !== 'active'}
           onClick={() => setCreating(true)}
         >
           New version from here
-        </button>
+        </GlassButton>
       </header>
 
       <div className="versioning-body">
@@ -78,9 +81,9 @@ export function VersionsScreen() {
         {branches.isError || builds.isError ? (
           <p className="versioning-state" role="alert">
             Versions unavailable.{' '}
-            <button type="button" onClick={() => void Promise.all([branches.refetch(), builds.refetch()])}>
+            <GlassButton size="sm" onClick={() => void Promise.all([branches.refetch(), builds.refetch()])}>
               Try again
-            </button>
+            </GlassButton>
           </p>
         ) : null}
         {!branches.isPending && !branches.isError && rows.length === 0 ? (
@@ -133,17 +136,12 @@ export function VersionsScreen() {
         >
           <p>The version stays in history.</p>
           <div className="versioning-dialog-actions">
-            <button
-              className="tap-secondary"
-              type="button"
-              disabled={archiveBusy}
-              onClick={() => setArchiving(undefined)}
-            >
+            <GlassButton disabled={archiveBusy} onClick={() => setArchiving(undefined)}>
               Cancel
-            </button>
-            <button className="tap-primary" type="button" disabled={archiveBusy} onClick={() => void confirmArchive()}>
+            </GlassButton>
+            <GlassButton tone="go" size="lg" disabled={archiveBusy} onClick={() => void confirmArchive()}>
               {archiveBusy ? 'Archiving…' : 'Archive version'}
-            </button>
+            </GlassButton>
           </div>
         </VersioningDialog>
       ) : null}

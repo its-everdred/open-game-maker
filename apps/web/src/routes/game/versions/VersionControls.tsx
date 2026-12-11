@@ -1,5 +1,7 @@
 import { useNavigate } from 'react-router';
 
+import { GlassOrb } from '../../../components/glass';
+import { Icon } from '../../../components/Icon';
 import type { GameExtraProps } from '../extras';
 
 export function VersionControls({ gameId, branchId, mode, onNavigate, canEdit, canViewVersions }: GameExtraProps) {
@@ -9,28 +11,24 @@ export function VersionControls({ gameId, branchId, mode, onNavigate, canEdit, c
 
   return (
     <div className="version-controls" role="group" aria-label="Versions and releases">
-      <button
-        className="tap-secondary"
-        type="button"
+      <GlassOrb
         aria-label="Versions"
         onClick={() => {
           onNavigate?.();
           void navigate(`/g/${encodeURIComponent(gameId)}/versions${query}`);
         }}
       >
-        <span aria-hidden="true">⑂</span>
-      </button>
-      <button
-        className="tap-secondary"
-        type="button"
+        <Icon name="versions" />
+      </GlassOrb>
+      <GlassOrb
         aria-label="Releases"
         onClick={() => {
           onNavigate?.();
           void navigate(`/g/${encodeURIComponent(gameId)}/releases${query}`);
         }}
       >
-        <span aria-hidden="true">★</span>
-      </button>
+        <Icon name="publish" />
+      </GlassOrb>
     </div>
   );
 }

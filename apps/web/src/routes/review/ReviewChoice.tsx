@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import type { GameCommand } from '@ogm/contracts/browser';
 
+import { GlassButton, GlassTextarea } from '../../components/glass';
 import { ReReviewCheckbox } from '../../features/worker-builds/ReReviewCheckbox';
 import { answerCommand } from '../../features/commands-inbox/commands';
 import { markSent } from '../../features/commands-inbox/drafts';
@@ -47,8 +48,9 @@ export function ReviewChoice({ gameId, command }: { gameId: string; command: Gam
             <legend>
               {letterOf(command.options, option.id)}: {withoutLinks(option.label)}
             </legend>
-            <button
-              type="button"
+            <GlassButton
+              size="sm"
+              tone={votes[option.id] === 'like' ? 'go' : 'glass'}
               aria-pressed={votes[option.id] === 'like'}
               disabled={answer.isPending}
               onClick={() =>
@@ -61,9 +63,10 @@ export function ReviewChoice({ gameId, command }: { gameId: string; command: Gam
               }
             >
               Like
-            </button>
-            <button
-              type="button"
+            </GlassButton>
+            <GlassButton
+              size="sm"
+              tone={votes[option.id] === 'dislike' ? 'danger' : 'glass'}
               aria-pressed={votes[option.id] === 'dislike'}
               disabled={answer.isPending}
               onClick={() =>
@@ -76,11 +79,11 @@ export function ReviewChoice({ gameId, command }: { gameId: string; command: Gam
               }
             >
               Dislike
-            </button>
+            </GlassButton>
             {votes[option.id] !== undefined ? (
               <label>
                 Note for {letterOf(command.options, option.id)} (optional)
-                <textarea
+                <GlassTextarea
                   value={reasons[option.id] ?? ''}
                   disabled={answer.isPending}
                   maxLength={1000}
@@ -93,7 +96,7 @@ export function ReviewChoice({ gameId, command }: { gameId: string; command: Gam
         <div className="review-note-field">
           <label>
             Note (optional)
-            <textarea
+            <GlassTextarea
               value={note}
               disabled={answer.isPending}
               maxLength={2000}
@@ -102,8 +105,7 @@ export function ReviewChoice({ gameId, command }: { gameId: string; command: Gam
           </label>
           <ReReviewCheckbox checked={reReview} disabled={answer.isPending} onChange={setReReview} />
         </div>
-        <button
-          type="button"
+        <GlassButton
           disabled={answer.isPending}
           onClick={() => {
             const likes = command.options.filter(({ id }) => votes[id] === 'like').map(({ id }) => id);
@@ -124,7 +126,7 @@ export function ReviewChoice({ gameId, command }: { gameId: string; command: Gam
           }}
         >
           {likes.length || dislikes.length ? 'Send review' : 'None'}
-        </button>
+        </GlassButton>
         {answer.isError ? <p role="alert">The review did not send. Refresh and try again.</p> : null}
       </div>
     );
@@ -134,7 +136,7 @@ export function ReviewChoice({ gameId, command }: { gameId: string; command: Gam
       <div className="review-note-field">
         <label>
           Note (optional)
-          <textarea
+          <GlassTextarea
             value={note}
             disabled={answer.isPending}
             maxLength={2000}
@@ -145,15 +147,14 @@ export function ReviewChoice({ gameId, command }: { gameId: string; command: Gam
       </div>
       <div className="review-choice-options" aria-label="Choose an option">
         {command.options.map((option) => (
-          <button
+          <GlassButton
             key={option.id}
-            type="button"
             disabled={answer.isPending}
             aria-label={`Choose ${letterOf(command.options, option.id)}: ${withoutLinks(option.label)}`}
             onClick={() => answer.mutate({ optionId: option.id })}
           >
             {letterOf(command.options, option.id)}
-          </button>
+          </GlassButton>
         ))}
       </div>
       {answer.isError ? <p role="alert">The review did not send. Refresh and try again.</p> : null}

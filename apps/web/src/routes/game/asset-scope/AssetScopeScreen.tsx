@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router';
 import { normalizeAssetScope, resolveAssetScope, type AssetScope } from '@ogm/contracts/browser';
 
-import { CatalogueChip, CatalogueIcon, CatalogueSearch } from '../../../components/glass';
+import { CatalogueChip, CatalogueIcon, CatalogueSearch, GlassMenuItem, GlassOrb } from '../../../components/glass';
 import { getGame } from '../../../features/editor/api';
 import { api } from '../../../lib/api/client';
 import { useSession } from '../../../lib/api/session';
@@ -124,19 +124,18 @@ export function AssetScopeScreen() {
         <i />
       </div>
       <header className="allowlist-head">
-        <button type="button" className="gb round" aria-label="Back" onClick={() => navigate(back)}>
+        <GlassOrb aria-label="Back" onClick={() => navigate(back)}>
           <CatalogueIcon size={20} name="back" />
-        </button>
+        </GlassOrb>
         <h1>{game.data?.title ?? ''}</h1>
-        <button
-          type="button"
-          className="gb round acc"
+        <GlassOrb
+          tone="info"
           aria-label="Save asset scope"
           disabled={!dirty || save.isPending}
           onClick={() => save.mutate()}
         >
           <CatalogueIcon size={20} name="check" />
-        </button>
+        </GlassOrb>
       </header>
       {scope && view.data && (
         <div className="scope-body">
@@ -181,8 +180,7 @@ export function AssetScopeScreen() {
                 );
                 return (
                   <li key={pack.id} className={`gf scope-pack${inScope.has(pack.id) ? ' is-in' : ''}`}>
-                    <button
-                      type="button"
+                    <GlassMenuItem
                       className="scope-pack-row"
                       aria-pressed={state === 'in'}
                       aria-label={`${pack.title}, ${pack.assets} assets${inScope.has(pack.id) ? ', in scope' : ''}${state ? `, ${stateWords[state]}` : ''}`}
@@ -192,7 +190,7 @@ export function AssetScopeScreen() {
                       <span className="scope-pack-title">{pack.title}</span>
                       <span className="scope-count">{pack.assets}</span>
                       {state && <CatalogueIcon size={18} name={state === 'in' ? 'check' : 'close'} />}
-                    </button>
+                    </GlassMenuItem>
                     {pack.subpacks.length > 0 && (
                       <div className="scope-chips">
                         {pack.subpacks.map((subpack) => (

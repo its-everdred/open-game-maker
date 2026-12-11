@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { Dialog } from '../../../components/Dialog';
+import { GlassDialog } from '../../../components/glass';
 
 export function VersioningDialog({
   title,
@@ -16,20 +16,21 @@ export function VersioningDialog({
   onClose(): void;
 }) {
   return (
-    <Dialog
+    <GlassDialog
       title={title}
-      className="versioning-dialog"
-      backdropClassName="versioning-dialog-backdrop"
+      scrimClassName="versioning-dialog-backdrop"
       onClose={() => {
         if (!busy) onClose();
       }}
     >
-      {children}
-      {error ? (
-        <p className="versioning-dialog-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </Dialog>
+      <div className="versioning-dialog-body">
+        {children}
+        {error ? (
+          <p className="versioning-dialog-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </GlassDialog>
   );
 }

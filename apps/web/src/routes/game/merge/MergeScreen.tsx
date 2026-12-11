@@ -5,6 +5,8 @@ import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { acquireLease, getDesignSnapshot, listJobs, releaseLease } from '../../../features/editor/api';
 import { useDock } from '../../../features/build-chat/dock';
 import { ApiError } from '../../../lib/api/client';
+import { GlassButton, GlassOrb, GlassPane, GlassTag } from '../../../components/glass';
+import { Icon } from '../../../components/Icon';
 import { VersioningDialog } from '../versions/VersioningDialog';
 import {
   abandonMerge,
@@ -198,75 +200,68 @@ export function MergeScreen() {
   return (
     <section className="versioning-screen merge-screen" aria-labelledby="merge-title">
       <header className="versioning-head">
-        <button
-          className="back tap-primary"
-          type="button"
+        <GlassOrb
+          className="back"
+          aria-label="Back"
           onClick={() => navigate(`${gamePath}/versions?v=${encodeURIComponent(plan.targetBranchId)}`)}
         >
-          Back
-        </button>
+          <Icon name="caretLeft" />
+        </GlassOrb>
         <h1 id="merge-title">Merge versions</h1>
-        <span>{plan.status}</span>
+        <GlassTag>{plan.status}</GlassTag>
       </header>
       <div className="versioning-body merge-body">
         <section className="merge-summary" aria-label="Merge summary">
-          <p>{plan.auto.length} automatic changes</p>
-          <p>{plan.conflicts.length} conflicts</p>
-          <p>{codeJobId === undefined ? `Code ${plan.code}` : 'Code needs work'}</p>
+          <GlassTag>{plan.auto.length} automatic changes</GlassTag>
+          <GlassTag>{plan.conflicts.length} conflicts</GlassTag>
+          <GlassTag>{codeJobId === undefined ? `Code ${plan.code}` : 'Code needs work'}</GlassTag>
         </section>
 
         {codeJobId !== undefined ? (
-          <section className="merge-code-conflict" role="alert">
+          <GlassPane className="merge-code-conflict" role="alert">
             <p>The code build needs attention before this merge can land.</p>
             {jobs.isError ? (
               <p>
                 Conflict build unavailable.{' '}
-                <button type="button" onClick={() => void jobs.refetch()}>
+                <GlassButton size="sm" onClick={() => void jobs.refetch()}>
                   Try again
-                </button>
+                </GlassButton>
               </p>
             ) : null}
-            <button
-              className="tap-primary"
-              type="button"
+            <GlassButton
+              tone="go"
+              size="lg"
               disabled={codeJob === undefined}
               onClick={() => useDock.getState().openChat(codeJobId, jobs.data?.jobs ?? [])}
             >
               Open conflict build
-            </button>
-          </section>
+            </GlassButton>
+          </GlassPane>
         ) : null}
 
         {plan.conflicts.length > 0 && (mine.isError || theirs.isError) ? (
           <p className="versioning-state" role="alert">
             Comparison unavailable.{' '}
-            <button type="button" onClick={() => void Promise.all([mine.refetch(), theirs.refetch()])}>
+            <GlassButton size="sm" onClick={() => void Promise.all([mine.refetch(), theirs.refetch()])}>
               Try again
-            </button>
+            </GlassButton>
           </p>
         ) : conflict && mine.data && theirs.data ? (
           <>
             <div className="merge-conflict-progress">
-              <span>
+              <GlassTag>
                 Conflict {activeConflict + 1} of {plan.conflicts.length}
-              </span>
+              </GlassTag>
               <div>
-                <button
-                  className="tap-secondary"
-                  type="button"
-                  disabled={activeConflict === 0}
-                  onClick={() => setActiveConflict((index) => index - 1)}
-                >
+                <GlassButton disabled={activeConflict === 0} onClick={() => setActiveConflict((index) => index - 1)}>
                   Previous conflict
-                </button>
-                <button
-                  className="tap-secondary"
-                  type="button"
+                </GlassButton>
+                <GlassButton
                   disabled={activeConflict >= plan.conflicts.length - 1}
                   onClick={() => setActiveConflict((index) => index + 1)}
                 >
                   Next conflict
-                </button>
+                </GlassButton>
               </div>
             </div>
             <ConflictCard
@@ -286,14 +281,14 @@ export function MergeScreen() {
         )}
 
         {preview ? (
-          <section className="merge-preview-result" aria-label="Merge preview">
+          <GlassPane role="region" className="merge-preview-result" aria-label="Merge preview">
             <h2>Preview ready</h2>
             <FramePreview
               label="Preview"
               gameId={gameId}
               snapshot={{ buildId: preview.previewBuildId, rev: preview.rev, doc: preview.doc }}
             />
-          </section>
+          </GlassPane>
         ) : null}
 
         {actionError ? (
@@ -301,42 +296,35 @@ export function MergeScreen() {
             {actionError}
           </p>
         ) : null}
-        <div className="merge-actions">
-          <button
-            className="tap-primary"
-            type="button"
+        <GlassPane strong className="merge-actions">
+          <GlassButton
+            tone="go"
+            size="lg"
             disabled={choicesLocked || plan.conflicts.length === 0 || pendingResolutions > 0}
             onClick={() => void keepAllMine()}
           >
             Keep all of mine
-          </button>
-          <button className="tap-primary" type="button" disabled={!previewEnabled} onClick={() => void buildPreview()}>
+          </GlassButton>
+          <GlassButton tone="go" size="lg" disabled={!previewEnabled} onClick={() => void buildPreview()}>
             {previewBusy ? 'Building preview…' : 'Preview'}
-          </button>
-          <button className="tap-primary" type="button" disabled={!landEnabled} onClick={() => void land()}>
+          </GlassButton>
+          <GlassButton tone="go" size="lg" disabled={!landEnabled} onClick={() => void land()}>
             {landBusy ? 'Landing…' : 'Land'}
-          </button>
-          <button className="tap-secondary" type="button" onClick={() => setConfirmAbandon(true)}>
-            Abandon
-          </button>
-        </div>
+          </GlassButton>
+          <GlassButton onClick={() => setConfirmAbandon(true)}>Abandon</GlassButton>
+        </GlassPane>
       </div>
 
       {confirmAbandon ? (
         <VersioningDialog title="Abandon merge?" busy={abandonBusy} onClose={() => setConfirmAbandon(false)}>
           <p>Your versions stay unchanged.</p>
           <div className="versioning-dialog-actions">
-            <button
-              className="tap-secondary"
-              type="button"
-              disabled={abandonBusy}
-              onClick={() => setConfirmAbandon(false)}
-            >
+            <GlassButton disabled={abandonBusy} onClick={() => setConfirmAbandon(false)}>
               Cancel
-            </button>
-            <button className="tap-primary" type="button" disabled={abandonBusy} onClick={() => void abandon()}>
+            </GlassButton>
+            <GlassButton tone="go" size="lg" disabled={abandonBusy} onClick={() => void abandon()}>
               {abandonBusy ? 'Abandoning…' : 'Abandon merge'}
-            </button>
+            </GlassButton>
           </div>
         </VersioningDialog>
       ) : null}
@@ -351,7 +339,12 @@ function MergeState({ label, error, onRetry }: { label?: string; error?: string;
         {label ? <p className="versioning-state">{label}</p> : null}
         {error ? (
           <p className="versioning-state" role="alert">
-            {error} {onRetry ? <button onClick={onRetry}>Try again</button> : null}
+            {error}{' '}
+            {onRetry ? (
+              <GlassButton size="sm" onClick={onRetry}>
+                Try again
+              </GlassButton>
+            ) : null}
           </p>
         ) : null}
       </div>

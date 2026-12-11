@@ -45,12 +45,6 @@
   padding-top: 6px;
 }
 
-.review-matrix-cell .review-matrix-actions button {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-}
-
 .review-matrix-dialog-media {
   display: grid;
   place-items: center;
@@ -68,11 +62,6 @@
 
 .review-matrix-dialog-media figure {
   margin: 0;
-}
-
-.review-matrix-actions button[aria-pressed='true'] {
-  outline: 2px solid var(--green-b);
-  outline-offset: 2px;
 }
 
 .review-matrix-dialog .review-matrix-dialog-media {

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Dialog } from '../../components/Dialog';
 import { Icon } from '../../components/Icon';
+import { GlassOrb } from '../../components/glass';
 import { api } from '../../lib/api/client';
 import { blobUrl } from '../../lib/blob-url';
 import { TicketScenes } from './TicketScenes';
@@ -90,9 +91,9 @@ export function TicketDetail({
       backdropClassName="job-conversation-backdrop"
       onClose={onClose}
     >
-      <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
+      <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" onClick={onClose}>
         <Icon name="close" />
-      </button>
+      </GlassOrb>
       <div className="ticket-detail-body">
         {detail.isLoading && <p>Loading…</p>}
         {detail.isError && <p role="alert">Could not load this ticket.</p>}
@@ -116,9 +117,9 @@ export function TicketDetail({
                 <Icon name="play" />
               </Link>
               {onConversation && (
-                <button type="button" aria-label="Conversation" onClick={onConversation}>
+                <GlassOrb size="sm" aria-label="Conversation" onClick={onConversation}>
                   <Icon name="decisions" />
-                </button>
+                </GlassOrb>
               )}
             </p>
             <TicketScenes gameId={gameId} ticket={ticket} />

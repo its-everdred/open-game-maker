@@ -19,6 +19,7 @@ import { reopenDraft, useIsSent, useServerDrafts } from '../../features/commands
 import { GlowBackdrop } from '../../features/commands-inbox/GlowBackdrop';
 import { ReviewDeck } from '../../features/commands-inbox/ReviewDeck';
 import { ReviewRows } from '../../features/commands-inbox/ReviewRows';
+import { GlassButton, GlassOrb } from '../../components/glass';
 import { Icon } from '../../components/Icon';
 import { useMyJobs } from '../../features/build-chat/jobs';
 import { reviewTitle } from './title';
@@ -81,9 +82,9 @@ function ReviewFrame({ head, children }: { head: ReactNode; children?: ReactNode
 
 function CloseButton({ onClose }: { onClose(): void }) {
   return (
-    <button className="review-screen-close tap-secondary" onClick={onClose} type="button" aria-label="Close">
+    <GlassOrb className="review-screen-close" onClick={onClose} aria-label="Close">
       <Icon name="close" />
-    </button>
+    </GlassOrb>
   );
 }
 
@@ -129,17 +130,20 @@ function ReviewList({ gameId, slug, title }: { gameId: string; slug: string; tit
   );
 }
 
+/* Previous and next are links, so they wear GlassOrb's classes (the library's circle button) rather than the component. */
+const STEP_ORB = 'ogm-glass-orb ogm-tone-glass ogm-size-md';
+
 // Previous and next walk the game's questions without closing the deck; each keeps its own draft.
 function StepLink({ to, label, icon }: { to: string | undefined; label: string; icon: 'caretLeft' | 'caretRight' }) {
   if (to === undefined) {
     return (
-      <span aria-hidden="true" className="review-screen-step review-screen-step-off tap-secondary">
+      <span aria-hidden="true" className={`${STEP_ORB} review-screen-step review-screen-step-off`}>
         <Icon name={icon} />
       </span>
     );
   }
   return (
-    <Link aria-label={label} className="review-screen-step tap-secondary" replace to={to}>
+    <Link aria-label={label} className={`${STEP_ORB} review-screen-step`} replace to={to}>
       <Icon name={icon} />
     </Link>
   );
@@ -261,18 +265,16 @@ function ReviewScreen({
           {nav?.prev}
           {/* A Command with no job answers through its game's own aiur, which cannot take a changed answer. */}
           {answered.job_id === null ? null : (
-            <button
-              className="review-screen-change tap-secondary"
+            <GlassButton
               onClick={() => {
                 // A correction starts from a fresh deck rather than the votes already sent.
                 reopenDraft(answered);
                 setSaved(false);
                 setCorrecting((count) => count + 1);
               }}
-              type="button"
             >
               Change
-            </button>
+            </GlassButton>
           )}
           {nav?.next}
         </div>

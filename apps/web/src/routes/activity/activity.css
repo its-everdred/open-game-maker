@@ -49,21 +49,12 @@
   flex-direction: column;
   gap: 4px;
 }
+/* GlassMenuItem; the activity list keeps its denser row height. */
 .activity-row {
-  display: flex;
-  width: 100%;
   min-width: 0;
   min-height: 44px;
-  align-items: center;
   gap: 10px;
   padding: 4px 6px 4px 10px;
-  border: 0;
-  border-radius: var(--ogm-radius-sm);
-  background: var(--ogm-ground-night);
-  color: inherit;
-  font: var(--ogm-component-menu-font);
-  text-align: left;
-  cursor: pointer;
 }
 .activity-row > span:first-child {
   min-width: 0;

@@ -64,7 +64,7 @@ it('keeps a checked re-review with a liked option', async () => {
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
-  fireEvent.click(screen.getByRole('button', { name: '👍' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Like' }));
   fireEvent.click(sendButton());
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith(
@@ -83,7 +83,7 @@ it('sends a pick through the creator answer route and shows it was saved', async
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole('button', { name: 'View option B' }));
-  fireEvent.click(screen.getByRole('button', { name: '👍' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Like' }));
   fireEvent.click(sendButton());
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
@@ -104,7 +104,7 @@ it('records the displayed option as disliked for a change request', async () => 
   );
   fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'More contrast' } });
   fireEvent.click(screen.getByRole('button', { name: 'View option B' }));
-  fireEvent.click(screen.getByRole('button', { name: '👎' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Dislike' }));
   fireEvent.change(screen.getByLabelText('Note for B (optional)'), { target: { value: 'Too dark' } });
   fireEvent.click(sendButton());
   await waitFor(() =>
@@ -132,10 +132,10 @@ it('likes multiple options and includes per-option like notes', async () => {
       <CommandReviewCard command={command} onAnswered={() => {}} />
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole('button', { name: '👍' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Like' }));
   fireEvent.change(screen.getByLabelText('Note for A (optional)'), { target: { value: 'Keep blue' } });
   fireEvent.click(screen.getByRole('button', { name: 'View option B' }));
-  fireEvent.click(screen.getByRole('button', { name: '👍' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Like' }));
   fireEvent.click(sendButton());
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
@@ -168,7 +168,7 @@ it('keeps the displayed option fixed while its answer is sending', async () => {
       <CommandReviewCard command={command} onAnswered={() => {}} />
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole('button', { name: '👍' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Like' }));
   fireEvent.click(sendButton());
   expect(screen.getByRole('button', { name: 'View option B' })).toBeDisabled();
   expect(screen.getByLabelText('Note (optional)')).toBeDisabled();
@@ -219,7 +219,7 @@ it('answers a core review with the multi-vote payload', async () => {
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
-  fireEvent.click(screen.getByRole('button', { name: '👎' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Dislike' }));
   fireEvent.change(screen.getByLabelText('Note for A (optional)'), { target: { value: 'Too loud' } });
   fireEvent.click(sendButton());
   await waitFor(() =>
@@ -295,7 +295,7 @@ it('keeps the chosen option and note available when sending fails', async () => 
   );
   fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'Keep blue' } });
   fireEvent.click(screen.getByRole('button', { name: 'View option B' }));
-  fireEvent.click(screen.getByRole('button', { name: '👎' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Dislike' }));
   fireEvent.change(screen.getByLabelText('Note for B (optional)'), { target: { value: 'Too dark' } });
   fireEvent.click(sendButton());
   expect(await screen.findByRole('alert')).toHaveTextContent('That answer did not send');
@@ -496,7 +496,7 @@ it('answers and follows a PC-daemon Command on the PC daemon', async () => {
       <CommandReviewCard command={{ ...core, source: 'core', daemon: 'pc' }} onAnswered={() => {}} />
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole('button', { name: '👍' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Like' }));
   fireEvent.click(sendButton());
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/core/commands/d/answer?daemon=pc', {
@@ -608,7 +608,7 @@ it('shows the phase strip with the current rung and approves it with the card’
   const strip = screen.getByRole('list', { name: 'Phase' });
   expect([...strip.querySelectorAll('li')].map((item) => item.textContent)).toEqual(['Mock', 'Prototype', 'Build']);
   expect(strip.querySelector('[aria-current="step"]')).toHaveTextContent('Mock');
-  fireEvent.click(screen.getByRole('button', { name: '👍' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Like' }));
   fireEvent.click(screen.getByRole('button', { name: 'Approve → Prototype' }));
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
@@ -684,7 +684,7 @@ it('sends the checked re-review flag with change notes', async () => {
   expect(checkbox).not.toBeChecked();
   fireEvent.click(checkbox);
   fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'Make it blue' } });
-  fireEvent.click(screen.getByRole('button', { name: '👎' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Dislike' }));
   fireEvent.click(sendButton());
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith(

@@ -543,7 +543,7 @@ it('lists core Commands alongside game reviews', () => {
       <ReviewInbox commands={[core]} reviews={[]} onClose={close} />
     </QueryClientProvider>,
   );
-  expect(screen.getByRole('button', { name: '👍' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Like' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   expect(close).toHaveBeenCalledOnce();
 });
@@ -579,7 +579,7 @@ it('refreshes the version and options of the open command', () => {
       />
     </QueryClientProvider>,
   );
-  expect(screen.getByRole('button', { name: '👍' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Like' })).toBeVisible();
   expect(screen.getByLabelText('Note (optional)')).toHaveValue('Keep my note');
 });
 
@@ -688,9 +688,9 @@ it('keeps a command open while an answer is sending', async () => {
       <ReviewInbox commands={[command]} reviews={[]} onClose={close} />
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole('button', { name: '👍' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Like' }));
   fireEvent.click(screen.getByText('Send', { selector: 'button' }));
-  expect(screen.getByRole('button', { name: '👍' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Like' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
   fireEvent.keyDown(screen.getByRole('dialog', { name: 'Needs Review' }), { key: 'Escape' });
   expect(close).not.toHaveBeenCalled();

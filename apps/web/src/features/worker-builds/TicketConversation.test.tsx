@@ -190,10 +190,10 @@ it('switches between chat and this ticket’s reviews', async () => {
     </QueryClientProvider>,
   );
   expect(await screen.findByText('Chat message', {}, { timeout: 30000 })).toBeVisible();
-  fireEvent.click(screen.getByRole('tab', { name: 'Reviews' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Reviews' }));
   expect(await screen.findByText('Past review', {}, { timeout: 30000 })).toBeVisible();
   expect(screen.queryByText('Chat message')).toBeNull();
-  fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
   expect(screen.getByText('Chat message')).toBeVisible();
 });
 
@@ -225,7 +225,7 @@ it('keeps an unfinished review when switching tabs', async () => {
   );
   const note = await screen.findByLabelText('Review note', {}, { timeout: 30000 });
   fireEvent.change(note, { target: { value: 'Keep this' } });
-  fireEvent.click(screen.getByRole('tab', { name: 'Reviews' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Reviews' }));
   expect(screen.getByLabelText('Review note')).toHaveValue('Keep this');
 });
 

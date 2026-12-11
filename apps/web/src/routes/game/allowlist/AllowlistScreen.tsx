@@ -2,7 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 
-import { AssetTile, CatalogueChip, CatalogueIcon, CatalogueSearch, UsedInBadge } from '../../../components/glass';
+import {
+  AssetTile,
+  CatalogueChip,
+  CatalogueIcon,
+  CatalogueSearch,
+  GlassButton,
+  GlassOrb,
+  GlassSelect,
+  UsedInBadge,
+} from '../../../components/glass';
 import { useGameMenu } from '../../../app/GameMenu';
 import { getGame } from '../../../features/editor/api';
 import { api, ApiError } from '../../../lib/api/client';
@@ -231,66 +240,54 @@ export function AllowlistScreen() {
         <i />
       </div>
       <header className="allowlist-head">
-        <button
-          type="button"
-          className="gb round"
+        <GlassOrb
           aria-label={adding ? 'Close' : 'Back'}
           disabled={adding && save.isPending}
           onClick={() => navigate(adding ? `${gamePath}/assets` : gamePath)}
         >
           <CatalogueIcon size={20} name="back" />
-        </button>
+        </GlassOrb>
         <h1>{adding ? `Add to ${title}` : title}</h1>
         {!adding && (
-          <button
-            type="button"
-            className="gb round"
-            aria-label="Asset scope"
-            onClick={() => navigate(`${gamePath}/assets/scope`)}
-          >
+          <GlassOrb aria-label="Asset scope" onClick={() => navigate(`${gamePath}/assets/scope`)}>
             <CatalogueIcon size={20} name="layers" />
-          </button>
+          </GlassOrb>
         )}
         {!adding && (
-          <button type="button" className="gb round" aria-label="Menu" onClick={() => setOpen(true)}>
+          <GlassOrb aria-label="Menu" onClick={() => setOpen(true)}>
             <CatalogueIcon size={20} name="menu" />
-          </button>
+          </GlassOrb>
         )}
       </header>
       {adding ? (
         <div className="allowlist-filters">
           <CatalogueSearch value={query} onChange={setQuery} />
           <div className="allowlist-chips">
-            <button
-              type="button"
-              className={`gb${styleOnly && gameStyle ? ' on' : ''}`}
+            <GlassButton
+              size="sm"
+              tone={styleOnly && gameStyle ? 'info' : 'glass'}
               aria-pressed={styleOnly && !!gameStyle}
               disabled={!gameStyle}
               onClick={() => setStyleOnly(!styleOnly)}
             >
               <CatalogueIcon size={16} name="check" />
               {title} style
-            </button>
-            <select className="gb" aria-label="Type" value={kind} onChange={(event) => setKind(event.target.value)}>
+            </GlassButton>
+            <GlassSelect aria-label="Type" value={kind} onChange={(event) => setKind(event.target.value)}>
               {kinds.map(([id, label]) => (
                 <option key={id} value={id}>
                   {label}
                 </option>
               ))}
-            </select>
-            <select
-              className="gb"
-              aria-label="Licence"
-              value={license}
-              onChange={(event) => setLicense(event.target.value)}
-            >
+            </GlassSelect>
+            <GlassSelect aria-label="Licence" value={license} onChange={(event) => setLicense(event.target.value)}>
               <option value="">Licence</option>
               {Object.keys(search.data?.pages[0]?.facets.license ?? {}).map((item) => (
                 <option key={item} value={item}>
                   {item}
                 </option>
               ))}
-            </select>
+            </GlassSelect>
           </div>
         </div>
       ) : (
@@ -365,9 +362,10 @@ export function AllowlistScreen() {
         </section>
       )}
       {adding ? (
-        <button
-          type="button"
-          className="gb acc allowlist-add-selected"
+        <GlassButton
+          tone="info"
+          size="lg"
+          className="allowlist-add-selected"
           aria-label={`Add ${selected.length} to ${title}`}
           disabled={!selected.length || save.isPending}
           onClick={() =>
@@ -383,16 +381,17 @@ export function AllowlistScreen() {
         >
           <CatalogueIcon size={22} name="plus" />
           {selected.length}
-        </button>
+        </GlassButton>
       ) : (
-        <button
-          type="button"
-          className="gb lg acc allowlist-add"
+        <GlassOrb
+          tone="info"
+          size="lg"
+          className="allowlist-add"
           aria-label="Add from the catalogue"
           onClick={() => navigate(`${gamePath}/assets?add=1`)}
         >
           <CatalogueIcon size={26} name="plus" />
-        </button>
+        </GlassOrb>
       )}
       {(list.isError || game.isError || search.isError || atlas.isError || save.isError) && (
         <p role="alert">Couldn’t load assets. Try again.</p>

@@ -9,7 +9,8 @@ import { queryClient } from '../../app/query';
 import { creatorCommandsQueryKey, gameCommandsQueryKey } from '../commands-inbox/commands';
 import { letterOf, mediaKindOf, withoutLinks } from '../commands-inbox/review';
 import { PlayableCard } from '../commands-inbox/playable';
-import { Dialog } from '../../components/Dialog';
+import { GlassButton, GlassDialog, GlassOrb, GlassSegmented, GlassTextarea } from '../../components/glass';
+import { Icon } from '../../components/Icon';
 import { ReReviewCheckbox } from './ReReviewCheckbox';
 import { MediaMeta } from './MediaMeta';
 import { ReviewMatrix } from './ReviewMatrix';
@@ -296,7 +297,7 @@ export function CommandReviewCard({
         <div className="review-note-field">
           <label>
             Note (optional)
-            <textarea
+            <GlassTextarea
               value={note}
               disabled={sending || saved || readOnly}
               maxLength={2000}
@@ -329,20 +330,18 @@ export function CommandReviewCard({
         />
       ) : (
         <>
-          <div className="worker-review-option-pages" aria-label="Review options">
-            {command.options.map((option, index) => (
-              <button
-                type="button"
-                className="worker-review-page tap-secondary"
-                key={option.id}
-                aria-label={`View option ${String.fromCharCode(65 + index)}`}
-                aria-pressed={selected?.id === option.id}
-                disabled={sending || saved}
-                onClick={() => setSelectedOption(option.id)}
-              >
-                {String.fromCharCode(65 + index)}
-              </button>
-            ))}
+          <div className="worker-review-option-pages">
+            <GlassSegmented
+              label="Review options"
+              value={selected?.id ?? ''}
+              disabled={sending || saved}
+              options={command.options.map((option, index) => ({
+                value: option.id,
+                label: String.fromCharCode(65 + index),
+                ariaLabel: `View option ${String.fromCharCode(65 + index)}`,
+              }))}
+              onValueChange={setSelectedOption}
+            />
           </div>
           <div
             className="worker-review-options"
@@ -412,8 +411,9 @@ export function CommandReviewCard({
                         className="worker-review-votes"
                         aria-label={`Rate ${letterOf(command.options, option.id)}: ${withoutLinks(option.label)}`}
                       >
-                        <button
-                          type="button"
+                        <GlassOrb
+                          aria-label="Like"
+                          tone={votes[option.id] === 'like' ? 'go' : 'glass'}
                           aria-pressed={votes[option.id] === 'like'}
                           disabled={sending || saved}
                           onClick={() =>
@@ -425,10 +425,11 @@ export function CommandReviewCard({
                             })
                           }
                         >
-                          👍
-                        </button>
-                        <button
-                          type="button"
+                          <Icon name="thumbsUp" />
+                        </GlassOrb>
+                        <GlassOrb
+                          aria-label="Dislike"
+                          tone={votes[option.id] === 'dislike' ? 'danger' : 'glass'}
                           aria-pressed={votes[option.id] === 'dislike'}
                           disabled={sending || saved}
                           onClick={() =>
@@ -440,13 +441,13 @@ export function CommandReviewCard({
                             })
                           }
                         >
-                          👎
-                        </button>
+                          <Icon name="thumbsDown" />
+                        </GlassOrb>
                       </div>
                       {votes[option.id] || reasons[option.id] ? (
                         <label className="worker-review-option-note">
                           Note for {letterOf(command.options, option.id)} (optional)
-                          <textarea
+                          <GlassTextarea
                             value={reasons[option.id] ?? ''}
                             disabled={sending || saved}
                             maxLength={1000}
@@ -456,8 +457,8 @@ export function CommandReviewCard({
                           />
                         </label>
                       ) : null}
-                      <button
-                        type="button"
+                      <GlassButton
+                        tone="go"
                         disabled={sending || saved}
                         onClick={() => {
                           setError(undefined);
@@ -469,7 +470,7 @@ export function CommandReviewCard({
                         }}
                       >
                         Pick {letterOf(command.options, option.id)}: {withoutLinks(option.label)}
-                      </button>
+                      </GlassButton>
                     </>
                   )}
                 </div>
@@ -479,25 +480,15 @@ export function CommandReviewCard({
       )}
       {!readOnly && (
         <div className="worker-review-submit">
-          <button
-            className="worker-review-change"
-            disabled={sending || saved || !canSend}
-            type="button"
-            onClick={() => sendReview()}
-          >
+          <GlassButton disabled={sending || saved || !canSend} onClick={() => sendReview()}>
             Send
-          </button>
-          <button
-            className="worker-review-change"
-            disabled={sending || saved}
-            type="button"
-            onClick={() => sendReview(true)}
-          >
+          </GlassButton>
+          <GlassButton disabled={sending || saved} onClick={() => sendReview(true)}>
             None of these
-          </button>
+          </GlassButton>
           {advance && (
-            <button
-              className="worker-review-change worker-review-advance"
+            <GlassButton
+              tone="go"
               disabled={
                 sending ||
                 saved ||
@@ -506,11 +497,10 @@ export function CommandReviewCard({
                 dislikes.length > 0 ||
                 likes.some((id) => reasons[id]?.trim())
               }
-              type="button"
               onClick={() => sendReview(false, advance)}
             >
               Approve → {RUNG_LABEL[advance]}
-            </button>
+            </GlassButton>
           )}
         </div>
       )}
@@ -524,62 +514,63 @@ export function CommandReviewCard({
       {advanceFailed && <p role="alert">Answer saved. The phase advance is pending and will retry automatically.</p>}
       {!readOnly && picking && picking.version === command.version && (
         <div onKeyDown={(event) => event.stopPropagation()}>
-          <Dialog
+          <GlassDialog
             title={picking.label}
-            className="review-deck-reason"
-            backdropClassName="review-deck-reason-backdrop worker-review-sheet-backdrop"
+            scrimClassName="worker-review-sheet-backdrop"
             onClose={() => {
               if (!sending) setPicking(undefined);
             }}
           >
-            <div className="review-note-field">
-              <AiurComposer
-                jobId={command.ticket ?? command.decision_id}
-                dictationTarget={dictationTarget}
-                draftRef={draftRef}
-                draftOnly
-                placeholder="Note (optional)"
-                initialDraft={note}
-                postText={async (_job, text) => {
-                  if (text.length > 2000) throw new Error('Note is too long');
-                  await send(
-                    picking.id,
-                    { likes: [picking.id], dislikes: [], notes: text.trim(), reReview },
-                    undefined,
-                    true,
-                  );
-                }}
-              />
-              <ReReviewCheckbox checked={reReview} disabled={sending} onChange={setReReview} />
+            <div className="worker-dialog-body">
+              <div className="review-note-field">
+                <AiurComposer
+                  jobId={command.ticket ?? command.decision_id}
+                  dictationTarget={dictationTarget}
+                  draftRef={draftRef}
+                  draftOnly
+                  placeholder="Note (optional)"
+                  initialDraft={note}
+                  postText={async (_job, text) => {
+                    if (text.length > 2000) throw new Error('Note is too long');
+                    await send(
+                      picking.id,
+                      { likes: [picking.id], dislikes: [], notes: text.trim(), reReview },
+                      undefined,
+                      true,
+                    );
+                  }}
+                />
+                <ReReviewCheckbox checked={reReview} disabled={sending} onChange={setReReview} />
+              </div>
+              {error && <p role="alert">{error}</p>}
+              <div className="worker-dialog-actions">
+                <GlassButton
+                  tone="go"
+                  disabled={sending}
+                  onClick={() => {
+                    if (picking.version !== command.version) return;
+                    const draft = draftRef.current;
+                    const input = draft?.shadowRoot?.querySelector('textarea');
+                    if (input?.readOnly && !draft?.hasAttribute('data-recording')) return;
+                    if (draft && (draft.value.trim() || draft.hasAttribute('data-recording'))) {
+                      void draft.send();
+                    } else {
+                      void send(picking.id, {
+                        likes: [picking.id],
+                        dislikes: [],
+                        reReview,
+                      });
+                    }
+                  }}
+                >
+                  Send choice
+                </GlassButton>
+                <GlassButton disabled={sending} onClick={() => setPicking(undefined)}>
+                  Cancel
+                </GlassButton>
+              </div>
             </div>
-            {error && <p role="alert">{error}</p>}
-            <div className="review-deck-reason-actions">
-              <button
-                type="button"
-                disabled={sending}
-                onClick={() => {
-                  if (picking.version !== command.version) return;
-                  const draft = draftRef.current;
-                  const input = draft?.shadowRoot?.querySelector('textarea');
-                  if (input?.readOnly && !draft?.hasAttribute('data-recording')) return;
-                  if (draft && (draft.value.trim() || draft.hasAttribute('data-recording'))) {
-                    void draft.send();
-                  } else {
-                    void send(picking.id, {
-                      likes: [picking.id],
-                      dislikes: [],
-                      reReview,
-                    });
-                  }
-                }}
-              >
-                Send choice
-              </button>
-              <button type="button" disabled={sending} onClick={() => setPicking(undefined)}>
-                Cancel
-              </button>
-            </div>
-          </Dialog>
+          </GlassDialog>
         </div>
       )}
       {zoom && (
@@ -588,19 +579,18 @@ export function CommandReviewCard({
             if (event.key === 'Escape') event.stopPropagation();
           }}
         >
-          <Dialog
+          <GlassDialog
             title="Review image"
-            className="review-deck-fullscreen"
-            backdropClassName="review-deck-fullscreen-backdrop worker-review-sheet-backdrop"
+            scrimClassName="worker-review-sheet-backdrop"
             onClose={() => setZoom(undefined)}
           >
-            <div className="review-deck-fullscreen-media">
-              <img src={zoom.url} alt={zoom.label} />
+            <div className="worker-dialog-body worker-zoom-body">
+              <div className="review-deck-fullscreen-media">
+                <img src={zoom.url} alt={zoom.label} />
+              </div>
+              <GlassButton onClick={() => setZoom(undefined)}>Close</GlassButton>
             </div>
-            <button type="button" onClick={() => setZoom(undefined)}>
-              Close
-            </button>
-          </Dialog>
+          </GlassDialog>
         </div>
       )}
     </section>

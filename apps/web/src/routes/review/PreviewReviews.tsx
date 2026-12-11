@@ -7,6 +7,7 @@ import type { DesignDoc } from '@ogm/contracts/browser';
 import { queryClient } from '../../app/query';
 import { mountGameFrame } from '../../features/editor/frame';
 import { api } from '../../lib/api/client';
+import { GlassButton, GlassTextarea } from '../../components/glass';
 import { ReReviewCheckbox } from '../../features/worker-builds/ReReviewCheckbox';
 import { SwipeVerdict } from '../../features/worker-builds/SwipeVerdict';
 import { RoundMedia } from './RoundMedia';
@@ -197,7 +198,7 @@ export function PreviewCard({
           <div className="review-note-field">
             <label>
               Note (optional)
-              <textarea
+              <GlassTextarea
                 value={actualNote}
                 readOnly={pending !== null}
                 disabled={answer.isPending || answer.isSuccess}
@@ -212,20 +213,18 @@ export function PreviewCard({
             />
           </div>
           <div className="review-deck-actions">
-            <button
-              type="button"
+            <GlassButton
               disabled={answer.isPending || answer.isSuccess || (pending !== null && pending[1] !== 'looks right')}
               onClick={() => answer.mutate({ verdict: 'looks right', answerNote: actualNote, reReview })}
             >
               Looks right
-            </button>
-            <button
-              type="button"
+            </GlassButton>
+            <GlassButton
               disabled={answer.isPending || answer.isSuccess || (pending !== null && pending[1] !== 'needs work')}
               onClick={() => answer.mutate({ verdict: 'needs work', answerNote: actualNote, reReview })}
             >
               Needs work
-            </button>
+            </GlassButton>
           </div>
         </>
       )}

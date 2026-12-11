@@ -55,31 +55,12 @@
   white-space: nowrap;
 }
 
+/* The X is GlassOrb; previous and next wear its classes (they are links). At either end the arrow stays put, dimmed. */
 .review-screen-close,
 .review-screen-step {
-  display: grid;
   flex: none;
-  place-items: center;
-  width: var(--tap-secondary);
-  height: var(--tap-secondary);
-  border: 1px solid var(--rule);
-  border-radius: 50%;
-  padding: 0;
-  background: var(--paper-2);
-  color: var(--ink);
-  cursor: pointer;
 }
 
-.review-screen-close .icon,
-.review-screen-close .icon svg,
-.review-screen-step .icon,
-.review-screen-step .icon svg {
-  display: block;
-  width: 20px;
-  height: 20px;
-}
-
-/* Previous and next use the same round buttons as the X; at either end the arrow stays put, dimmed. */
 .review-screen-step {
   text-decoration: none;
 }
@@ -159,17 +140,6 @@
   color: var(--night-2);
 }
 
-.review-screen-change {
-  min-height: var(--tap-secondary);
-  padding: 0 20px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--paper-2);
-  color: var(--ink);
-  font: 700 15px/1 var(--display);
-  cursor: pointer;
-}
-
 .review-screen-steps {
   display: flex;
   justify-content: center;
@@ -240,7 +210,8 @@
   font: 600 16px var(--display);
 }
 
-.review-screen-body > .review-deck textarea {
+/* The commands-inbox deck's own controls; the review screen's are the library's (GlassTextarea, GlassButton). */
+.review-screen-body > .review-deck textarea:not(.ogm-glass-input) {
   min-height: 64px;
   padding: 12px;
   border: 1.5px solid var(--rule);
@@ -251,7 +222,7 @@
   resize: vertical;
 }
 
-.review-screen-body > .review-deck .review-deck-actions button {
+.review-screen-body > .review-deck .review-deck-actions button:not(.ogm-glass-button) {
   min-height: 48px;
   border: 3px solid var(--ink);
   border-radius: 999px;
@@ -261,7 +232,7 @@
   cursor: pointer;
 }
 
-.review-screen-body > .review-deck .review-deck-actions button + button {
+.review-screen-body > .review-deck .review-deck-actions button:not(.ogm-glass-button) + button {
   background: var(--review-button-alternate);
 }
 
@@ -277,31 +248,10 @@
   font: 600 14px var(--display);
 }
 
-.review-choice textarea {
-  min-height: 48px;
-  padding: 10px;
-  border: 1.5px solid var(--rule);
-  border-radius: 16px;
-  background: var(--review-input);
-  color: var(--ink);
-  font: inherit;
-}
-
 .review-choice-options {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.review-choice-options button {
-  min-width: 48px;
-  min-height: 48px;
-  border: 2px solid var(--ink);
-  border-radius: 999px;
-  background: var(--review-button);
-  color: var(--review-button-text);
-  font: 600 17px var(--display);
-  cursor: pointer;
 }
 
 .app-chrome:has(.review-screen) .studio-menu-control {

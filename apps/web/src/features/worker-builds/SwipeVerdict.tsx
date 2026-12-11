@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { Dialog } from '../../components/Dialog';
+import { GlassButton, GlassDialog, GlassOrb, GlassTextarea } from '../../components/glass';
 import { ReReviewCheckbox } from './ReReviewCheckbox';
 import { Icon } from '../../components/Icon';
 
@@ -139,33 +139,27 @@ export function SwipeVerdict({
         </div>
       </div>
       <div className="review-deck-actions">
-        <button
-          type="button"
-          className="review-deck-undo tap-secondary"
-          aria-label="Undo"
-          disabled={!pending || sending}
-          onClick={() => setPending(undefined)}
-        >
+        <GlassOrb aria-label="Undo" disabled={!pending || sending} onClick={() => setPending(undefined)}>
           <Icon name="rollback" />
-        </button>
-        <button
-          type="button"
-          className="review-deck-thumb tap-secondary"
+        </GlassOrb>
+        <GlassOrb
+          size="lg"
+          className="worker-verdict-thumb"
           aria-label="Needs changes"
           disabled={disabled || Boolean(pending) || sending}
           onClick={() => vote('needs_work')}
         >
           <Icon name="thumbsDown" />
-        </button>
-        <button
-          type="button"
-          className="review-deck-thumb tap-secondary"
+        </GlassOrb>
+        <GlassOrb
+          size="lg"
+          className="worker-verdict-thumb"
           aria-label="Looks good"
           disabled={disabled || Boolean(pending) || sending}
           onClick={() => vote('approved')}
         >
           <Icon name="thumbsUp" />
-        </button>
+        </GlassOrb>
       </div>
       {pending && !sending && (
         <div role="status" className="review-deck-progress">
@@ -178,34 +172,33 @@ export function SwipeVerdict({
             if (event.key === 'Escape') event.stopPropagation();
           }}
         >
-          <Dialog
+          <GlassDialog
             title="Needs changes"
-            className="review-deck-reason"
-            backdropClassName="review-deck-reason-backdrop worker-review-sheet-backdrop"
+            scrimClassName="worker-review-sheet-backdrop"
             onClose={() => setNotesOpen(false)}
           >
-            <div className="review-note-field">
-              <label>
-                Note (optional)
-                <textarea value={note} maxLength={3900} onChange={(event) => setNote(event.target.value)} />
-              </label>
-              <ReReviewCheckbox checked={reReview} onChange={setReReview} />
+            <div className="worker-dialog-body">
+              <div className="review-note-field">
+                <label>
+                  Note (optional)
+                  <GlassTextarea value={note} maxLength={3900} onChange={(event) => setNote(event.target.value)} />
+                </label>
+                <ReReviewCheckbox checked={reReview} onChange={setReReview} />
+              </div>
+              <div className="worker-dialog-actions">
+                <GlassButton
+                  tone="go"
+                  onClick={() => {
+                    setNotesOpen(false);
+                    setPending({ verdict: 'needs_work', note, reReview });
+                  }}
+                >
+                  Send changes
+                </GlassButton>
+                <GlassButton onClick={() => setNotesOpen(false)}>Cancel</GlassButton>
+              </div>
             </div>
-            <div className="review-deck-reason-actions">
-              <button
-                type="button"
-                onClick={() => {
-                  setNotesOpen(false);
-                  setPending({ verdict: 'needs_work', note, reReview });
-                }}
-              >
-                Send changes
-              </button>
-              <button type="button" onClick={() => setNotesOpen(false)}>
-                Cancel
-              </button>
-            </div>
-          </Dialog>
+          </GlassDialog>
         </div>
       )}
       {zoom && (
@@ -214,19 +207,18 @@ export function SwipeVerdict({
             if (event.key === 'Escape') event.stopPropagation();
           }}
         >
-          <Dialog
+          <GlassDialog
             title="Review image"
-            className="review-deck-fullscreen"
-            backdropClassName="review-deck-fullscreen-backdrop worker-review-sheet-backdrop"
+            scrimClassName="worker-review-sheet-backdrop"
             onClose={() => setZoom(undefined)}
           >
-            <div className="review-deck-fullscreen-media">
-              <img src={zoom.src} alt={zoom.alt} />
+            <div className="worker-dialog-body worker-zoom-body">
+              <div className="review-deck-fullscreen-media">
+                <img src={zoom.src} alt={zoom.alt} />
+              </div>
+              <GlassButton onClick={() => setZoom(undefined)}>Close</GlassButton>
             </div>
-            <button type="button" onClick={() => setZoom(undefined)}>
-              Close
-            </button>
-          </Dialog>
+          </GlassDialog>
         </div>
       )}
     </>

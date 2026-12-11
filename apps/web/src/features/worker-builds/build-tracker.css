@@ -22,15 +22,6 @@
 .worker-tracker-row {
   scroll-margin-top: 56px;
 }
-.worker-tracker-close {
-  width: 40px;
-  height: 40px;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font-size: 24px;
-  cursor: pointer;
-}
 .worker-tracker-panel h2 {
   margin: 0;
   font: 700 17px var(--display);
@@ -99,17 +90,18 @@
   margin-bottom: 5px;
   font: 600 14px var(--display);
 }
-.worker-tracker-list li > button,
 .worker-tracker-list li > a {
   display: block;
   width: 100%;
   padding: 4px 0;
-  border: 0;
-  background: transparent;
   color: var(--ink);
   font: 700 14px var(--display);
   text-align: left;
   text-decoration: none;
+}
+/* Rows are GlassMenuItem and actions GlassButton; the list only spaces them. */
+.worker-tracker-list li > .ogm-glass-row {
+  margin-bottom: 5px;
 }
 .build-review-dialog .review-deck-playable {
   aspect-ratio: 16 / 9;
@@ -173,9 +165,32 @@
     transition: none;
   }
 }
-.review-deck-reason-backdrop.worker-review-sheet-backdrop,
-.review-deck-fullscreen-backdrop.worker-review-sheet-backdrop {
-  z-index: 90;
+/* Sheets opened from a review: GlassDialog, laid out here. The close orb sits where the old X sat. */
+.worker-dialog-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+}
+.worker-dialog-body {
+  display: grid;
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+.worker-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.worker-zoom-body {
+  justify-items: center;
+}
+.worker-zoom-body img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
 }
 .review-deck-fullscreen-media {
   touch-action: pinch-zoom;
@@ -206,17 +221,12 @@
   width: 100%;
 }
 .worker-tracker-list li > .worker-tracker-row {
-  display: flex;
   justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  margin-bottom: 5px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font: 600 14px var(--display);
-  text-align: left;
+}
+/* The tracker is a compact list inside the menu: its rows keep their old height. */
+.worker-tracker-list li > .ogm-glass-row {
+  min-height: 40px;
+  padding: 6px 12px;
 }
 .ticket-detail-body {
   min-height: 0;

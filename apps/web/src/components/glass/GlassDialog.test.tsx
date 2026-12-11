@@ -45,3 +45,13 @@ it('keeps focus inside when controls appear after an initially empty dialog', ()
   fireEvent.keyDown(dialog, { key: 'Tab' });
   expect(screen.getByRole('button', { name: 'First' })).toHaveFocus();
 }, 30_000);
+
+it('adds a marker class to the scrim without replacing the library scrim', () => {
+  render(
+    <GlassDialog title="Marked" scrimClassName="versioning-dialog-backdrop" onClose={() => undefined}>
+      <button>Done</button>
+    </GlassDialog>,
+  );
+  const scrim = screen.getByRole('dialog', { name: 'Marked' }).parentElement!;
+  expect(scrim).toHaveClass('ogm-glass-scrim', 'versioning-dialog-backdrop');
+}, 30_000);
