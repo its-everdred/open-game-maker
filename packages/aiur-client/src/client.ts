@@ -263,7 +263,7 @@ export function createAiurClient(
       return parseContract(AgentConversationSchema, body);
     },
     async configuredModelRoutes(signal) {
-      const { body } = await fetchResponse('GET', '/api/v1/models', { signal });
+      const { body } = await fetchResponse('GET', '/api/v1/models', { signal: signal ?? AbortSignal.timeout(15_000) });
       return parseContract(ConfiguredModelRoutesSchema, body);
     },
     async buildOrderFeatures(signal) {

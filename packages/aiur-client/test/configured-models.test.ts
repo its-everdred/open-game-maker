@@ -50,4 +50,16 @@ describe('configured model routes', () => {
       .mockResolvedValue(Response.json({ ...snapshot, routes: [{ position: 1 }] }));
     await expect(createAiurClient(daemon, fetchImpl).configuredModelRoutes()).rejects.toBeInstanceOf(AiurContractError);
   });
+
+  it('bounds a request when the caller does not provide a signal', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(Response.json(snapshot));
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    try {
+      await createAiurClient(daemon, fetchImpl).configuredModelRoutes();
+      expect(timeout).toHaveBeenCalledWith(15_000);
+      expect(fetchImpl.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
 });
