@@ -21,6 +21,11 @@ it('lists library components a UI PR adds and files that style outside the libra
     used: ['GlassButton', 'GlassOrb', 'GlassPane'],
     outside: ['apps/web/src/routes/shop/shop.css'],
   });
+  expect(
+    uiLibraryUse(
+      '+++ b/apps/web/src/a.css\n+.a { border-radius: 12px; }\n+++ b/apps/web/src/b.tsx\n+style={{ borderRadius: 4 }}',
+    ).outside,
+  ).toEqual([]);
   expect(uiLibraryUse('+++ b/apps/web/src/a.tsx\n+<button className="x">')).toEqual({
     used: [],
     outside: ['apps/web/src/a.tsx'],

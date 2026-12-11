@@ -6,9 +6,9 @@
 const SURFACE = /^(?:apps\/web\/src|apps\/site\/src|packages\/host\/src)\/.*\.(?:css|tsx?)$/;
 const LIBRARY = /^apps\/web\/src\/(?:components\/glass\/|(?:glass-)?tokens\.css$)|\.(?:test|spec)\.|\/test\//;
 const CSS_STYLE =
-  /(?:^|[\s{;])(?:-webkit-)?(?:backdrop-filter|box-shadow|border(?:-[a-z]+)?)\s*:(?!\s*(?:none|0)\s*(?:[;}]|$))|#[\da-f]{3,8}\b|(?:rgb|hsl)a?\(|gradient\(|(?:^|[\s,>+~])(?:button|input|select|textarea|dialog|progress)(?![\w-])[^;]*\{/i;
+  /(?:^|[\s{;])(?:-webkit-)?(?:backdrop-filter|box-shadow|border(?:-(?:top|right|bottom|left|color|image|width|style))?)\s*:(?!\s*(?:none|0)\s*(?:[;}]|$))|#[\da-f]{3,8}\b|(?:rgb|hsl)a?\(|gradient\(|(?:^|[\s,>+~])(?:button|input|select|textarea|dialog|progress)(?![\w-])[^;]*\{/i;
 const TS_STYLE =
-  /<(?:button|input|select|textarea|dialog|progress)\b|role=["'](?:dialog|progressbar|tab)["']|\b(?:boxShadow|backdropFilter|border\w*)\s*:|#[\da-f]{6}\b|(?:rgb|hsl)a?\(/i;
+  /<(?:button|input|select|textarea|dialog|progress)\b|role=["'](?:dialog|progressbar|tab)["']|\b(?:boxShadow|backdropFilter|border(?:Top|Right|Bottom|Left|Color|Image|Width|Style)?)\s*:|#[\da-f]{6}\b|(?:rgb|hsl)a?\(/i;
 
 export interface UiLibraryUse {
   used: string[];

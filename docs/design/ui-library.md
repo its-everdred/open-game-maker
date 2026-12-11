@@ -47,7 +47,8 @@ outside the library and the token files, in `apps/web/src`, `apps/site/src` or t
 `input`, `select`, `textarea`, `dialog` or `progress` element. Existing violations are counted per file and rule in
 `apps/web/tools/ui-gate-baseline.json`. A file may not go above its count, and the baseline may only shrink: after
 moving a screen onto the library, run `node apps/web/tools/ui-gate.mjs --update` and commit the lower counts; the gate
-refuses counts above `origin/main`'s.
+refuses per-rule totals above `origin/main`'s. Moving or renaming
+a file with counted violations also needs `--update`.
 
 ## Where the old markup is
 

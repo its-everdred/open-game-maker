@@ -251,9 +251,17 @@ export function collectReviewTickets(source: Source, run: Run, mediaFromText: (t
       ? uiLibraryUse(
           prs
             .filter((pr) => pr.number && trusted(pr.author) && reference.test(pr.body))
-            .map((pr) =>
-              run(source.gh ?? 'gh', ['pr', 'diff', String(pr.number), '--repo', source.repository], source.checkout),
-            )
+            .map((pr) => {
+              try {
+                return run(
+                  source.gh ?? 'gh',
+                  ['pr', 'diff', String(pr.number), '--repo', source.repository],
+                  source.checkout,
+                );
+              } catch {
+                return ''; /* the card still publishes, without the summary for this PR */
+              }
+            })
             .join('\n'),
         )
       : undefined;

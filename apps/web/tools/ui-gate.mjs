@@ -25,7 +25,8 @@ const ALLOWED = [/^apps\/web\/src\/components\/glass\//, /^apps\/web\/src\/(?:gl
 
 const GLASS_RECIPE =
   /(?:^|[\s{;'"`])(?:-webkit-)?(?:backdrop-filter|box-shadow|border(?:-(?:top|right|bottom|left|color|image|width|style))?|backdropFilter|boxShadow|border(?:Top|Right|Bottom|Left|Color|Image|Width|Style)?)\s*:\s*(?!\s*(?:none|0|unset|inherit|initial)\s*(?:[;,}'"`]|$))/;
-const COLOUR = /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})\b(?!-)|\b(?:rgb|hsl)a?\(|(?:conic|linear|radial)-gradient\(/i;
+const COLOUR =
+  /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})\b(?!-)|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\(|\bcolor\(\s*(?:srgb|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz)|(?:conic|linear|radial)-gradient\(/i;
 const ELEMENT = /(?:^|[\s,>+~(])(?:button|input|select|textarea|dialog|progress)(?![\w-])/;
 
 /** The rules one source line breaks. Line-based on purpose: the baseline counts per file, so a miss is cheap. */
@@ -87,6 +88,37 @@ export function grown(next, allowed) {
   );
 }
 
+/** Per-rule totals over all files, so moving or renaming a file keeps its budget. */
+export function totals(table) {
+  const sum = {};
+  for (const rules of Object.values(table))
+    for (const [rule, count] of Object.entries(rules)) sum[rule] = (sum[rule] ?? 0) + count;
+  return { 'all files': sum };
+}
+
+/** Fail closed on a hand-edited baseline: a non-numeric count would make every comparison false. */
+export function assertTable(table, name) {
+  const plain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const ok =
+    plain(table) &&
+    Object.values(table).every(
+      (rules) => plain(rules) && Object.values(rules).every((count) => Number.isInteger(count) && count >= 0),
+    );
+  if (!ok) throw new Error(`${name} must map file -> rule -> non-negative integer count`);
+  return table;
+}
+
+/**
+ * New violations and baseline raises. A check compares each file with the checked-in baseline, and the baseline's
+ * per-rule totals with origin/main's. --update (which rewrites the baseline) only needs the totals to hold.
+ */
+export function decide({ current, baseline, main, update }) {
+  return {
+    added: update ? [] : grown(current, baseline),
+    raised: main ? grown(totals(update ? current : baseline), totals(main)) : [],
+  };
+}
+
 function sorted(table) {
   return Object.fromEntries(
     Object.keys(table)
@@ -116,21 +148,21 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const update = process.argv.includes('--update');
   const found = scanSources();
   const current = counts(found);
-  const baseline = JSON.parse(readFileSync(join(repo, BASELINE), 'utf8'));
+  const baseline = assertTable(JSON.parse(readFileSync(join(repo, BASELINE), 'utf8')), BASELINE);
   const main = mainBaseline();
+  if (main) assertTable(main, `origin/main:${BASELINE}`);
   const fix =
     'Use a component from apps/web/src/components/glass (catalogue: /admin/ui, rules: docs/design/ui-library.md).\n' +
     'If the library lacks it, add it to the library with a catalogue entry in the same PR; never style it on the screen.';
-  /* --update may lower the baseline but never above origin/main's; without --update the checked-in file must not
-     rise above origin/main's either, so the baseline can only shrink. */
-  const added = grown(current, update ? (main ?? current) : baseline);
-  const raised = update || !main ? [] : grown(baseline, main);
+  const { added, raised } = decide({ current, baseline, main, update });
   if (added.length || raised.length) {
     console.error('UI library gate: new UI styling outside the library.');
     for (const { file, rule, count, allowed } of added)
       console.error(`  ${file}: ${rule} ${count} (allowed ${allowed}) at lines ${found[file][rule].join(', ')}`);
     for (const { file, rule, count, allowed } of raised)
-      console.error(`  ${BASELINE} raises ${file} ${rule} to ${count} (origin/main ${allowed}); it may only shrink`);
+      console.error(
+        `  ${update ? 'this change' : BASELINE} raises ${rule} in ${file} to ${count} (origin/main ${allowed})`,
+      );
     console.error(fix);
     process.exit(1);
   }

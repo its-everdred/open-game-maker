@@ -4,7 +4,16 @@ import { dirname, join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { BASELINE, counts, grown, lineRules, scanSources, stripComments } from '../tools/ui-gate.mjs';
+import {
+  assertTable,
+  BASELINE,
+  counts,
+  decide,
+  grown,
+  lineRules,
+  scanSources,
+  stripComments,
+} from '../tools/ui-gate.mjs';
 
 describe('UI library gate', () => {
   it('names each kind of styling outside the library', () => {
@@ -18,6 +27,8 @@ describe('UI library gate', () => {
     expect(lineRules('a.css', '.screen button:hover {')).toEqual(['element-styling']);
     expect(lineRules('a.css', '  border: 1px solid var(--rim);')).toEqual(['glass-recipe']);
     expect(lineRules('a.css', '  background: linear-gradient(red, blue);')).toEqual(['colour-literal']);
+    expect(lineRules('a.css', '  color: oklch(70% 0.1 200);')).toEqual(['colour-literal']);
+    expect(lineRules('a.ts', "context.fillStyle = color('--map-empty');")).toEqual([]);
     expect(lineRules('a.css', '  border: none;')).toEqual([]);
     expect(lineRules('a.css', '  border-radius: 12px;')).toEqual([]);
     expect(lineRules('a.css', '  display: grid; gap: var(--gap);')).toEqual([]);
@@ -54,6 +65,28 @@ describe('UI library gate', () => {
       { file: 'apps/web/src/screen.tsx', rule: 'raw-button', count: 2, allowed: 1 },
     ]);
     expect(grown(current, current)).toEqual([]);
+  });
+
+  it('lets the baseline only shrink against origin/main and lets a file move', () => {
+    const main = { 'a.tsx': { 'raw-button': 2 } };
+    expect(decide({ current: main, baseline: main, main, update: false })).toEqual({ added: [], raised: [] });
+    const raisedBaseline = { 'a.tsx': { 'raw-button': 3 } };
+    expect(decide({ current: raisedBaseline, baseline: raisedBaseline, main, update: false }).raised).toEqual([
+      { file: 'all files', rule: 'raw-button', count: 3, allowed: 2 },
+    ]);
+    const renamed = { 'b.tsx': { 'raw-button': 2 } };
+    expect(decide({ current: renamed, baseline: main, main, update: false }).added).toHaveLength(1);
+    expect(decide({ current: renamed, baseline: main, main, update: true })).toEqual({ added: [], raised: [] });
+    expect(decide({ current: renamed, baseline: renamed, main, update: false })).toEqual({ added: [], raised: [] });
+    expect(decide({ current: raisedBaseline, baseline: main, main, update: true }).raised).toHaveLength(1);
+    expect(decide({ current: main, baseline: main, main: null, update: false }).raised).toEqual([]);
+  });
+
+  it('rejects a malformed baseline instead of passing everything', () => {
+    expect(() => assertTable({ 'a.tsx': { 'raw-button': 'many' } }, 'b')).toThrow(/non-negative integer/);
+    expect(() => assertTable({ 'a.tsx': { 'raw-button': -1 } }, 'b')).toThrow();
+    expect(() => assertTable([], 'b')).toThrow();
+    expect(assertTable({ 'a.tsx': { 'raw-button': 1 } }, 'b')).toEqual({ 'a.tsx': { 'raw-button': 1 } });
   });
 
   it('passes on the repository with the checked-in baseline', () => {
