@@ -23,9 +23,12 @@ class MemoryOutbox {
   async enqueue(entry: OutboxEntry) {
     this.entries.set(entry.key, structuredClone(entry));
   }
-  async replacePending(key: string, entry: OutboxEntry) {
+  async queue(entry: OutboxEntry) {
+    const prior = (await this.pending()).filter((candidate) => candidate.slotId === entry.slotId).at(-1);
+    if (prior && prior.writerId === entry.writerId && prior.headers['if-match'] === entry.headers['if-match'])
+      entry.predecessorKey = prior.key;
     await this.enqueue(entry);
-    await this.remove(key);
+    return { prior: prior !== undefined };
   }
   async pending() {
     return [...this.entries.values()].sort((a, b) => a.createdAt - b.createdAt).map((entry) => structuredClone(entry));

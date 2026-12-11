@@ -83,7 +83,7 @@ export class SaveClient<S> {
   private readonly heads = new Map<SaveSlotId, number>();
   private readonly conflictHeads = new Map<SaveSlotId, number>();
   private readonly restoredKeys = new Map<SaveSlotId, string>();
-  private readonly lineageKeys = new Set<string>();
+  private readonly lineageKeys = new Map<SaveSlotId, Set<string>>();
   private readonly writerId = crypto.randomUUID();
   private readonly fetcher: typeof globalThis.fetch;
   private readonly onlineTarget: EventTarget;
@@ -165,12 +165,24 @@ export class SaveClient<S> {
   adoptRevision(slotId: SaveSlotId, revision: number): void {
     if (!Number.isSafeInteger(revision) || revision <= 0) throw new Error('invalid save revision');
     this.heads.set(slotId, revision);
+    this.restoredKeys.delete(slotId);
+    this.lineageKeys.delete(slotId);
   }
 
   /** An unversioned recovery must conflict with any existing cloud head. */
   protectUnversioned(slotId: SaveSlotId): void {
     this.heads.set(slotId, 0);
     this.restoredKeys.delete(slotId);
+    this.lineageKeys.delete(slotId);
+  }
+
+  private lineage(slotId: SaveSlotId): Set<string> {
+    let keys = this.lineageKeys.get(slotId);
+    if (!keys) {
+      keys = new Set();
+      this.lineageKeys.set(slotId, keys);
+    }
+    return keys;
   }
 
   async start(): Promise<void> {
@@ -307,39 +319,20 @@ export class SaveClient<S> {
       nextAttemptAt: 0,
       createdAt: this.createdAt(),
     };
-    const prior = (await this.options.outbox.pending(this.scope()))
-      .filter(
-        (candidate) =>
-          candidate.userId === entry.userId &&
-          candidate.gameId === entry.gameId &&
-          candidate.slotId === slotId &&
-          candidate.headers['x-save-branch'] === this.options.branchId,
-      )
-      .at(-1);
-    if (prior && entry.createdAt <= prior.createdAt) {
-      entry.createdAt = prior.createdAt + 1;
-      this.lastCreatedAt = Math.max(this.lastCreatedAt, entry.createdAt);
-    }
-    const sameChain =
-      prior &&
-      (prior.writerId === this.writerId || this.restoredKeys.get(slotId) === prior.key) &&
-      prior.headers['if-match'] === entry.headers['if-match'];
-    if (sameChain) entry.predecessorKey = prior.key;
-    const replace =
-      sameChain &&
-      prior.predecessorKey &&
-      prior.attempts === 0 &&
-      !this.sending.has(prior.key) &&
-      prior.headers['x-save-reason'] !== 'migration' &&
-      entry.headers['x-save-reason'] !== 'migration' &&
-      ['x-save-schema', 'x-save-build', 'x-save-format'].every((key) => prior.headers[key] === entry.headers[key]) &&
-      (await this.options.outbox.successors(prior.key)).length === 0;
-    if (replace) {
-      entry.predecessorKey = prior.predecessorKey;
-      await this.options.outbox.replacePending(prior.key, entry);
-      this.lineageKeys.delete(prior.key);
-    } else await this.options.outbox.enqueue(entry);
-    this.lineageKeys.add(entry.key);
+    const lineage = this.lineage(slotId);
+    const queued = await this.options.outbox.queue(
+      entry,
+      this.scope(),
+      this.restoredKeys.get(slotId),
+      lineage,
+      this.sending,
+      options.advanceOwnHead === true || options.ifMatch === undefined,
+    );
+    this.lastCreatedAt = Math.max(this.lastCreatedAt, entry.createdAt);
+    if (queued.acknowledgedRevision !== undefined && this.heads.get(slotId) === knownHead)
+      this.heads.set(slotId, queued.acknowledgedRevision);
+    if (queued.replacedKey) lineage.delete(queued.replacedKey);
+    lineage.add(entry.key);
     this.restoredKeys.set(slotId, entry.key);
     const state = this.state(slotId);
     let blocked: PutResult | undefined;
@@ -347,7 +340,7 @@ export class SaveClient<S> {
     else if (state === 'read_only') blocked = { state: 'read_only', heldBy: null };
     else if (state === 'quota' || state === 'invalid') blocked = { state };
     if (!blocked) this.transition(slotId, 'saved_local');
-    return { entry, prior: prior !== undefined, ...(blocked ? { blocked } : {}) };
+    return { entry, prior: queued.prior, ...(blocked ? { blocked } : {}) };
   }
 
   private requestDrain(): void {
@@ -429,11 +422,11 @@ export class SaveClient<S> {
         const result = payload as { revision: number };
         await this.enqueueExclusive(async () => {
           await this.options.outbox.acknowledge(entry, result.revision);
-          if (this.lineageKeys.has(entry.key)) {
+          if (this.lineage(entry.slotId).has(entry.key)) {
             this.heads.set(entry.slotId, result.revision);
           }
           this.transition(entry.slotId, 'saved_cloud');
-          this.lineageKeys.delete(entry.key);
+          this.lineage(entry.slotId).delete(entry.key);
         });
         return { state: 'saved_cloud', revision: result.revision };
       }
@@ -633,14 +626,18 @@ export class SaveClient<S> {
     }
     if (expected && !sameSave(save, expected)) throw new Error('local save changed during restore');
     if (conflicts.length) this.transition(slotId, 'conflict');
-    if (adopt && pending.some((entry) => entry.key === latest.key)) {
-      this.restoredKeys.set(slotId, latest.key);
-      let entry = pending.find((candidate) => candidate.key === latest.key);
-      const seen = new Set<string>();
-      while (entry && !seen.has(entry.key)) {
-        seen.add(entry.key);
-        this.lineageKeys.add(entry.key);
-        entry = pending.find((candidate) => candidate.key === entry?.predecessorKey);
+    if (adopt) {
+      this.restoredKeys.delete(slotId);
+      this.lineageKeys.delete(slotId);
+      if (pending.some((entry) => entry.key === latest.key)) {
+        this.restoredKeys.set(slotId, latest.key);
+        let entry = pending.find((candidate) => candidate.key === latest.key);
+        const seen = new Set<string>();
+        while (entry && !seen.has(entry.key)) {
+          seen.add(entry.key);
+          this.lineage(slotId).add(entry.key);
+          entry = pending.find((candidate) => candidate.key === entry?.predecessorKey);
+        }
       }
     }
     const headRevision = Number(latest.headers['if-match']);
@@ -674,6 +671,8 @@ export class SaveClient<S> {
       createdAt: this.createdAt(),
     });
     this.heads.set(slotId, revision);
+    this.restoredKeys.delete(slotId);
+    this.lineageKeys.delete(slotId);
   }
 
   /** Enumerate preserved conflict files only within this account, game, and branch. */

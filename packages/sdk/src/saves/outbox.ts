@@ -31,6 +31,8 @@ export type LocalSaveCopy = {
   body: Uint8Array;
   createdAt: number;
   kind?: 'cache';
+  /** Pending snapshot that produced this acknowledged cloud revision. */
+  sourceKey?: string;
 };
 
 export type LegacySaveRecord = Omit<OutboxEntry, 'userId'> | Omit<LocalSaveCopy, 'userId' | 'headers'>;
@@ -103,12 +105,60 @@ export class Outbox {
     await this.database.put('pending', entry);
   }
 
-  /** Swap only after the replacement has been stored, in one transaction. */
-  async replacePending(key: string, entry: OutboxEntry): Promise<void> {
-    const transaction = this.database.transaction('pending', 'readwrite');
-    await transaction.store.put(entry);
-    await transaction.store.delete(key);
+  /** Queue a snapshot atomically with any acknowledgement from another client. */
+  async queue(
+    entry: OutboxEntry,
+    scope: OutboxScope,
+    restoredKey: string | undefined,
+    lineage: ReadonlySet<string>,
+    sending: ReadonlySet<string>,
+    advanceHead: boolean,
+  ): Promise<{ prior: boolean; replacedKey?: string; acknowledgedRevision?: number }> {
+    const transaction = this.database.transaction(['pending', 'copies'], 'readwrite');
+    const pending = transaction.objectStore('pending');
+    const cached = await transaction.objectStore('copies').get(cachedSaveKey(scope, entry.slotId));
+    const revision = Number(cached?.headers['if-match']);
+    const baseline = Number(entry.headers['if-match']);
+    let acknowledgedRevision: number | undefined;
+    if (
+      advanceHead &&
+      cached?.sourceKey &&
+      lineage.has(cached.sourceKey) &&
+      Number.isSafeInteger(revision) &&
+      revision > baseline
+    ) {
+      entry.headers['if-match'] = String(revision);
+      if (entry.headers['x-save-reason'] === 'migration') entry.headers['x-save-migrated-from'] = String(revision);
+      acknowledgedRevision = revision;
+    }
+    const prior = (await pending.index('scope').getAll([scope.userId, scope.gameId, scope.branchId]))
+      .filter((candidate) => candidate.slotId === entry.slotId)
+      .sort((left, right) => left.createdAt - right.createdAt)
+      .at(-1);
+    if (prior && entry.createdAt <= prior.createdAt) entry.createdAt = prior.createdAt + 1;
+    const sameChain =
+      prior &&
+      (prior.writerId === entry.writerId || restoredKey === prior.key) &&
+      prior.headers['if-match'] === entry.headers['if-match'];
+    if (sameChain) entry.predecessorKey = prior.key;
+    const replace =
+      sameChain &&
+      prior.predecessorKey &&
+      prior.attempts === 0 &&
+      !sending.has(prior.key) &&
+      prior.headers['x-save-reason'] !== 'migration' &&
+      entry.headers['x-save-reason'] !== 'migration' &&
+      ['x-save-schema', 'x-save-build', 'x-save-format'].every((key) => prior.headers[key] === entry.headers[key]) &&
+      (await pending.index('predecessor').count(prior.key)) === 0;
+    if (replace) entry.predecessorKey = prior.predecessorKey;
+    await pending.put(entry);
+    if (replace) await pending.delete(prior.key);
     await transaction.done;
+    return {
+      prior: prior !== undefined,
+      ...(replace ? { replacedKey: prior.key } : {}),
+      ...(acknowledgedRevision === undefined ? {} : { acknowledgedRevision }),
+    };
   }
 
   async pending(scope?: OutboxScope): Promise<OutboxEntry[]> {
@@ -162,6 +212,7 @@ export class Outbox {
             ...entry,
             key,
             kind: 'cache',
+            sourceKey: entry.key,
             label: '',
             headers: { ...entry.headers, 'if-match': String(revision) },
           });
@@ -184,8 +235,10 @@ export class Outbox {
   async cacheSnapshot(copy: LocalSaveCopy): Promise<void> {
     const transaction = this.database.transaction('copies', 'readwrite');
     const previous = await transaction.store.get(copy.key);
-    if (!previous || Number(previous.headers['if-match']) <= Number(copy.headers['if-match']))
-      await transaction.store.put(copy);
+    if (!previous || Number(previous.headers['if-match']) <= Number(copy.headers['if-match'])) {
+      const sameRevision = previous && previous.headers['if-match'] === copy.headers['if-match'];
+      await transaction.store.put(sameRevision ? { ...copy, sourceKey: previous.sourceKey } : copy);
+    }
     await transaction.done;
   }
 

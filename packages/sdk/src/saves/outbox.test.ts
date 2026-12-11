@@ -126,6 +126,36 @@ describe('save outbox', () => {
     expect(await outbox.localCopies()).toEqual([]);
     outbox.close();
   });
+  it('retains a coalesced snapshot if storing its replacement throws synchronously', async () => {
+    const outbox = await Outbox.open(databaseName());
+    const scope = { userId: 'u1', gameId: 'g1', branchId: 'main' };
+    const base = {
+      ...scope,
+      writerId: 'writer',
+      slotId: 'auto' as const,
+      body: new Uint8Array([1]),
+      attempts: 0,
+      nextAttemptAt: 0,
+      headers: { 'if-match': '0', 'x-save-reason': 'checkpoint', 'x-save-schema': '1', 'x-save-build': 'build' },
+    };
+    await outbox.enqueue({ ...base, key: 'first', createdAt: 1 });
+    await outbox.enqueue({ ...base, key: 'second', predecessorKey: 'first', createdAt: 2 });
+    const original = IDBObjectStore.prototype.put;
+    const failure = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      value,
+      key,
+    ) {
+      if (value.key === 'replacement') throw new Error('simulated storage failure');
+      return original.call(this, value, key);
+    });
+    await expect(
+      outbox.queue({ ...base, key: 'replacement', createdAt: 3 }, scope, undefined, new Set(), new Set(), true),
+    ).rejects.toThrow('simulated storage failure');
+    failure.mockRestore();
+    expect((await outbox.pending(scope)).map((entry) => entry.key)).toEqual(['first', 'second']);
+    outbox.close();
+  });
   it('rebases a queued migration source to the acknowledged offline predecessor', async () => {
     const outbox = await Outbox.open(databaseName());
     const base = {

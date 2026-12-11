@@ -86,6 +86,123 @@ it('continues the explicitly restored offline chain after a reload creates a new
   await Outbox.deleteDatabase(name);
 });
 
+it.each(['before the next save', 'while the next save is queued'])(
+  'continues a confirmed local snapshot replayed by another tab %s',
+  async (timing) => {
+    const name = `save-cross-tab-ack-${crypto.randomUUID()}`;
+    const outbox = await Outbox.open(name);
+    let online = false;
+    let head = 0;
+    const expected: number[] = [];
+    const fetch = vi.fn(async (_path: RequestInfo | URL, init?: RequestInit) => {
+      if (!online) throw new TypeError('offline');
+      const revision = Number((init?.headers as Record<string, string>)['if-match']);
+      expected.push(revision);
+      if (revision !== head) return Response.json({ headRevision: head }, { status: 409 });
+      return Response.json({ revision: ++head });
+    });
+    const options = {
+      baseUrl: '/api/v1',
+      userId: 'u_one',
+      gameId: 'g_one',
+      deviceId: 'device_one',
+      branchId: 'b_one',
+      buildId: 'build_one',
+      fetch: fetch as typeof globalThis.fetch,
+      onlineTarget: new EventTarget(),
+      encode: async (value: unknown) => new Uint8Array(gzipSync(JSON.stringify(value))),
+    };
+    const producer = new SaveClient({ ...options, tabId: 'old', outbox });
+    const first = { saveSchemaVersion: 1, data: { n: 1 } };
+    await producer.put('auto', { ...first, reason: 'checkpoint' });
+    const readerOutbox = new Proxy(outbox, {
+      get(target, property) {
+        if (property === 'queue' && timing === 'while the next save is queued')
+          return async (...args: Parameters<Outbox['queue']>) => {
+            await producer.drain(true);
+            return target.queue(...args);
+          };
+        const value = Reflect.get(target, property, target) as unknown;
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    const reader = new SaveClient({ ...options, tabId: 'new', outbox: readerOutbox });
+    await reader.confirmLocal('auto', first);
+    online = true;
+    if (timing === 'before the next save') {
+      await producer.drain(true);
+      const cached = (await outbox.localCopies()).find((copy) => copy.kind === 'cache')!;
+      await outbox.cacheSnapshot({ ...cached, sourceKey: undefined });
+    }
+    expect(
+      await reader.put(
+        'auto',
+        { saveSchemaVersion: 1, data: { n: 2 }, reason: 'checkpoint' },
+        { ifMatch: 0, advanceOwnHead: true },
+      ),
+    ).toEqual({ state: 'saved_cloud', revision: 2 });
+    expect(expected).toEqual([0, 1]);
+    expect(await reader.conflictCopies('auto')).toEqual([]);
+    producer.dispose();
+    reader.dispose();
+    await Outbox.deleteDatabase(name);
+  },
+);
+
+it('does not use the acknowledged lineage of a different local snapshot after restoring again', async () => {
+  const name = `save-switch-lineage-${crypto.randomUUID()}`;
+  const outbox = await Outbox.open(name);
+  let online = false;
+  let head = 0;
+  const expected: number[] = [];
+  const fetch = vi.fn(async (_path: RequestInfo | URL, init?: RequestInit) => {
+    if (!online) throw new TypeError('offline');
+    const revision = Number((init?.headers as Record<string, string>)['if-match']);
+    expected.push(revision);
+    if (revision !== head) return Response.json({ headRevision: head }, { status: 409 });
+    return Response.json({ revision: ++head });
+  });
+  const options = {
+    baseUrl: '/api/v1',
+    userId: 'u_one',
+    gameId: 'g_one',
+    deviceId: 'device_one',
+    branchId: 'b_one',
+    buildId: 'build_one',
+    outbox,
+    fetch: fetch as typeof globalThis.fetch,
+    onlineTarget: new EventTarget(),
+    encode: async (value: unknown) => new Uint8Array(gzipSync(JSON.stringify(value))),
+  };
+  const first = new SaveClient({ ...options, tabId: 'first' });
+  const reader = new SaveClient({ ...options, tabId: 'reader' });
+  const other = new SaveClient({ ...options, tabId: 'other' });
+  const one = { saveSchemaVersion: 1, data: { player: 'one' } };
+  const two = { saveSchemaVersion: 1, data: { player: 'two' } };
+  await first.put('auto', { ...one, reason: 'checkpoint' });
+  await reader.confirmLocal('auto', one);
+  online = true;
+  await first.drain(true);
+  online = false;
+  await other.put('auto', { ...two, reason: 'checkpoint' });
+  await reader.confirmLocal('auto', two);
+  online = true;
+  await other.drain(true);
+  expect(
+    await reader.put(
+      'auto',
+      { saveSchemaVersion: 1, data: { player: 'two-continued' }, reason: 'checkpoint' },
+      { ifMatch: 0, advanceOwnHead: true },
+    ),
+  ).toEqual({ state: 'conflict', headRevision: 1 });
+  expect(expected).toEqual([0, 0, 0]);
+  expect(head).toBe(1);
+  first.dispose();
+  reader.dispose();
+  other.dispose();
+  await Outbox.deleteDatabase(name);
+});
+
 it('retains an acknowledged cloud save for a later offline launch', async () => {
   const name = `save-cloud-cache-${crypto.randomUUID()}`;
   const common = {
