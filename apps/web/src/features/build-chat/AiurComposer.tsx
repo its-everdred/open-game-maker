@@ -197,7 +197,7 @@ export function AiurComposer({
       '--aiur-composer-button-bg': 'var(--paper-2)',
       '--aiur-composer-accent': 'var(--blue-b)',
       '--aiur-composer-on-accent': 'var(--ink)',
-      '--aiur-composer-focus': 'var(--blue-b)',
+      '--aiur-composer-focus': 'var(--ogm-role-working-ink)',
       '--aiur-composer-radius': '28px',
       '--aiur-composer-font': 'Nunito, system-ui, sans-serif',
       '--aiur-composer-shadow': 'var(--pop)',

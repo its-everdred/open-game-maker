@@ -42,7 +42,7 @@ for (const viewport of viewports) {
 test('light theme keeps a visible keyboard focus on composer controls', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'One browser covers keyboard focus');
   await page.addInitScript(() => localStorage.setItem('ogm.theme', 'light'));
-  await openEditPage(page);
+  await openEditPage(page, false);
   await page.getByRole('button', { name: 'Chat' }).click();
   const composer = page.locator('.edit-workspace-chat aiur-composer');
   await expect(composer).toBeVisible();
@@ -61,7 +61,7 @@ test('light theme keeps a visible keyboard focus on composer controls', async ({
   expect(colours.focus).toBe(colours.ink);
 });
 
-async function openEditPage(page: Page): Promise<void> {
+async function openEditPage(page: Page, disableAnimation = true): Promise<void> {
   await page.route('https://fonts.googleapis.com/**', (route) =>
     route.fulfill({ contentType: 'text/css; charset=utf-8', body: '' }),
   );
@@ -82,9 +82,11 @@ async function openEditPage(page: Page): Promise<void> {
   await page.route('**/api/v1/budget/status', (route) => route.fulfill({ json: { unitLabel: 'coins' } }));
   await page.goto('/g/game?mode=edit&test', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.edit-workspace')).toBeVisible();
-  await page.addStyleTag({
-    content: '*, *::before, *::after { animation: none !important; transition: none !important; }',
-  });
+  if (disableAnimation) {
+    await page.addStyleTag({
+      content: '*, *::before, *::after { animation: none !important; transition: none !important; }',
+    });
+  }
 }
 
 /* Mic, two-way voice and attach show only when this browser's voice and upload probes pass; colour doesn't depend on that. */
