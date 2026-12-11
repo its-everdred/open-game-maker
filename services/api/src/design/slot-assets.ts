@@ -1,6 +1,6 @@
 import { libraryLockEntry } from '@ogm/asset-cards/lock-entry';
 import { loadIdIndex } from '@ogm/asset-cards/lookup';
-import type { ControlDecl, EditorCommand } from '@ogm/contracts';
+import { SLOT_MUSIC_PHASE, type ControlDecl, type EditorCommand } from '@ogm/contracts';
 import type { LockEntry } from '@ogm/contracts/assets';
 
 import type { LogLine } from '../app/types.js';
@@ -45,8 +45,11 @@ export function createSlotAssetLocker(options: {
       const entries: LockEntry[] = [];
       for (const id of wanted) {
         const built = await libraryLockEntry(options.assetsRoot, index, id, today());
-        if ('entry' in built) entries.push(built.entry);
-        else options.log({ event: 'design.slot_asset_refused', gameId, id, rule: built.refusal.rule });
+        if ('entry' in built) {
+          const card = index.cards.find((candidate) => candidate.id === id);
+          const music = card?.kind === 'audio' && /^music(?:\/|$)/u.test(card.subkind ?? '');
+          entries.push(music ? { ...built.entry, phase: SLOT_MUSIC_PHASE } : built.entry);
+        } else options.log({ event: 'design.slot_asset_refused', gameId, id, rule: built.refusal.rule });
       }
       if (entries.length === 0) return;
       const result = await options.commit().execute({ kind: 'lock_slot_assets', gameId, entries });
