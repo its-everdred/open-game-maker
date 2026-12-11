@@ -193,7 +193,7 @@ function createSession(
     api: {
       postTransaction: (body) =>
         previewOnly ? Promise.resolve({ ok: true as const, rev: ++previewRev }) : postTransaction(gameId, branch, body),
-      getSnapshot: () => getDesignSnapshot(gameId, branch),
+      getSnapshot: (signal) => getDesignSnapshot(gameId, branch, signal),
       resetInstances: previewOnly ? undefined : (body) => resetInstanceCount(gameId, branch, body),
     },
     applyDesign: (doc, patches, rev) => frameRef.current?.applyDesign(rev, doc, patches),

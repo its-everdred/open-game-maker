@@ -6,8 +6,8 @@ import type { LockEntry } from '@ogm/contracts/assets';
 import type { LogLine } from '../app/types.js';
 import type { CommitClient } from '../releases/commit-client.js';
 
-/** Returns true only when every selected catalogue asset is locked; never throws. */
-export type SlotAssetLocker = (gameId: string, ids: readonly string[]) => Promise<boolean>;
+/** Reports whether every selected catalogue asset was locked; never throws. */
+export type SlotAssetLocker = (gameId: string, ids: readonly string[]) => Promise<'locked' | 'refused' | 'unavailable'>;
 
 /** Catalogue ids the commands set into `asset` controls. A `t3:` id is the game's own file, already in its lock. */
 export function slotAssetIds(controls: readonly ControlDecl[], commands: readonly EditorCommand[]): string[] {
@@ -34,11 +34,11 @@ export function createSlotAssetLocker(options: {
   const today = options.today ?? (() => new Date().toISOString().slice(0, 10));
   return async (gameId, ids) => {
     const wanted = [...new Set(ids)];
-    if (wanted.length === 0) return true;
+    if (wanted.length === 0) return 'locked';
     try {
       if (options.assetsRoot === undefined) {
         options.log({ event: 'design.slot_assets_unlocked', gameId, ids: wanted, reason: 'no_asset_library' });
-        return false;
+        return 'unavailable';
       }
       const index = await loadIdIndex(options.assetsRoot, wanted);
       const entries: LockEntry[] = [];
@@ -50,16 +50,18 @@ export function createSlotAssetLocker(options: {
           entries.push(music ? { ...built.entry, phase: SLOT_MUSIC_PHASE } : built.entry);
         } else {
           options.log({ event: 'design.slot_asset_refused', gameId, id, rule: built.refusal.rule });
-          return false;
+          return 'refused';
         }
       }
       const result = await options.commit().execute({ kind: 'lock_slot_assets', gameId, entries });
       if (!result.ok) {
         options.log({ event: 'design.slot_assets_refused', gameId, reasons: result.verdict.reasons });
-        return false;
+        return result.verdict.reasons.some((reason) => reason.detail.startsWith('gate error:'))
+          ? 'unavailable'
+          : 'refused';
       }
       options.log({ event: 'design.slot_assets_locked', gameId, ids: entries.map(({ id }) => id), sha: result.sha });
-      return true;
+      return 'locked';
     } catch (error) {
       options.log({
         event: 'design.slot_assets_unlocked',
@@ -67,7 +69,7 @@ export function createSlotAssetLocker(options: {
         ids: wanted,
         reason: error instanceof Error ? error.name : 'unknown',
       });
-      return false;
+      return 'unavailable';
     }
   };
 }

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DesignDocSchema, type DesignDoc, type Transaction } from '@ogm/contracts/browser';
 import { canonical, reduce } from '@ogm/design-log/browser';
 
+import { dismissToast, notifyState } from '../../lib/notify/slice';
 import type { DesignSnapshot, TransactionBody, TransactionPostResult } from './api';
 import { createEditorSession } from './session';
 import { createIntent } from './transactions';
@@ -57,6 +58,7 @@ function setup(results: TransactionPostResult[], authoritative = snapshot()) {
 
 afterEach(() => {
   vi.useRealTimers();
+  for (const toast of notifyState().toasts) dismissToast(toast.id);
 });
 
 describe('editor session', () => {
@@ -144,6 +146,7 @@ describe('editor session', () => {
     expect(getSnapshot).toHaveBeenCalledOnce();
     expect(store.getState()).toMatchObject({ headRev: 5, saved: 'saved', error: message, doc: doc(2) });
     expect(applyDesign).toHaveBeenLastCalledWith(doc(2), [], 5);
+    expect(notifyState().toasts.map((toast) => toast.text)).toContain(message);
   });
 
   it('prevents more edits when the saved design cannot be reloaded after an asset lock failure', async () => {
@@ -186,6 +189,55 @@ describe('editor session', () => {
     await Promise.all([first, second]);
     expect(postTransaction).toHaveBeenCalledOnce();
     expect(store.getState()).toMatchObject({ saved: 'saved', doc: doc(), error: expect.stringContaining('Could not') });
+  });
+
+  it('rebases a stroke started before asset recovery and completed after it', async () => {
+    const { store, postTransaction } = setup([
+      { ok: false, kind: 'asset-unavailable', message: 'Could not save this asset. Please try again.' },
+      { ok: true, rev: 5 },
+    ]);
+    const choice = createIntent(
+      doc(),
+      [{ op: 'set', control: 'floor.music', targets: 'global', value: { id: 't1:music/track@1.0' } }],
+      'Change music',
+    );
+    const staleStroke = intent(choice.doc, 5);
+    await store.getState().submit(choice);
+    await store.getState().commitStroke([staleStroke], 'Move skeleton');
+    expect(postTransaction).toHaveBeenCalledTimes(2);
+    expect(store.getState().doc.globals).toEqual({});
+    expect(store.getState().doc.entities[entityId]?.props['enemy.speed']).toBe(5);
+  });
+
+  it('does not retry an asset swap when its first response was lost', async () => {
+    vi.useFakeTimers();
+    const { store, postTransaction } = setup([
+      { ok: false, kind: 'retryable', message: 'offline' },
+      { ok: false, kind: 'asset-unavailable', message: 'Could not save this asset. Please try again.' },
+    ]);
+    const choice = createIntent(
+      doc(),
+      [{ op: 'set', control: 'floor.music', targets: 'global', value: { id: 't1:music/track@1.0' } }],
+      'Change music',
+    );
+    const saved = store.getState().submit(choice);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await saved;
+    expect(postTransaction).toHaveBeenCalledOnce();
+    expect(store.getState()).toMatchObject({ readOnly: true, saved: 'not-saved' });
+    expect(store.getState().error).toContain('Reload');
+  });
+
+  it('stops waiting when the snapshot refresh after an asset lock failure hangs', async () => {
+    vi.useFakeTimers();
+    const { store, getSnapshot } = setup([
+      { ok: false, kind: 'asset-unavailable', message: 'Could not save this asset. Please try again.' },
+    ]);
+    getSnapshot.mockImplementationOnce(() => new Promise(() => {}));
+    const saved = store.getState().submit(intent());
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(store.getState()).toMatchObject({ readOnly: true, saved: 'not-saved' });
+    await saved;
   });
 
   it('appends an inverse transaction for undo and preserves redo', async () => {

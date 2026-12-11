@@ -79,8 +79,15 @@ describe('editor API classifications', () => {
   });
   it('represents an unbuilt snapshot with the reserved empty build id', async () => {
     const doc = { schemaVersion: 1, globals: {}, entities: {} };
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(200, { rev: 0, buildId: null, doc })));
-    await expect(getDesignSnapshot(gameId, 'main')).resolves.toEqual({ rev: 0, buildId: NO_BUILD_ID, doc });
+    const fetch = vi.fn().mockResolvedValue(response(200, { rev: 0, buildId: null, doc }));
+    vi.stubGlobal('fetch', fetch);
+    const controller = new AbortController();
+    await expect(getDesignSnapshot(gameId, 'main', controller.signal)).resolves.toEqual({
+      rev: 0,
+      buildId: NO_BUILD_ID,
+      doc,
+    });
+    expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ signal: controller.signal }));
   });
   it('posts one load activity through the analytics ingest client', async () => {
     const fetch = vi.fn().mockResolvedValue(response(202, { accepted: 1, rejected: [] }));
@@ -130,6 +137,15 @@ describe('editor API classifications', () => {
       ok: false,
       kind: 'asset-unavailable',
       message: 'Could not save this asset. Please try your changes again.',
+    });
+  });
+
+  it('suggests another asset when the selected asset cannot be shipped', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(422, { error: 'slot_asset_refused' })));
+    await expect(postTransaction(gameId, 'main', body())).resolves.toEqual({
+      ok: false,
+      kind: 'asset-unavailable',
+      message: 'This asset could not be added. Choose another or report it.',
     });
   });
 

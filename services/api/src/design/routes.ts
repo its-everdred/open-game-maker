@@ -447,7 +447,9 @@ const routes = new Hono<ApiBindings>()
             token: body.leaseToken,
           });
         }
-        if (!(await runtime.lockSlotAssets(gameId, slotIds))) throw new HttpError(503, 'slot_asset_unavailable');
+        const locked = await runtime.lockSlotAssets(gameId, slotIds);
+        if (locked === 'refused') throw new HttpError(422, 'slot_asset_refused');
+        if (locked !== 'locked') throw new HttpError(503, 'slot_asset_unavailable');
       }
       const transaction = appendTransaction(deps.sqlite, {
         gameId,

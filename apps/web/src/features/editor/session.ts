@@ -2,6 +2,8 @@ import type { DesignDoc, EditorCommand, Patch, Transaction } from '@ogm/contract
 import { apply, canonical } from '@ogm/design-log/browser';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { ApiError } from '../../lib/api/client';
+import { withDeadline } from '../../lib/api/deadline';
+import { pushToast } from '../../lib/notify/slice';
 import { previewInstanceReset } from './preview-instance-reset';
 import { intentSfx, type EditorSfx } from './sfx';
 
@@ -42,7 +44,7 @@ export type EditorSessionState = {
 
 type SessionApi = {
   postTransaction(body: TransactionBody): Promise<TransactionPostResult>;
-  getSnapshot(): Promise<DesignSnapshot>;
+  getSnapshot(signal?: AbortSignal): Promise<DesignSnapshot>;
   resetInstances?(
     input: InstanceResetRequest,
   ): Promise<{ transaction: Transaction; doc: DesignDoc; inverseCommands: EditorCommand[] }>;
@@ -90,7 +92,19 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
     },
     commitStroke: (intents, label) => {
       cueIntent({ commands: intents.flatMap((intent) => intent.commands) });
-      return enqueue(() => persist(coalesceIntents(intents, label), { kind: 'normal' }));
+      return enqueue(async () => {
+        if (get().readOnly) return;
+        let stroke: EditorIntent;
+        try {
+          stroke = replayIntent(coalesceIntents(intents, label), get().doc);
+        } catch {
+          const message = 'Could not apply this change. Please try again.';
+          set({ error: message });
+          pushToast(message);
+          return;
+        }
+        await persist(stroke, { kind: 'normal' });
+      });
     },
     resetInstances: (input) =>
       enqueue(async () => {
@@ -349,7 +363,9 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         history = [];
         redoHistory = [];
         try {
-          const snapshot = await options.api.getSnapshot();
+          const snapshot = await withDeadline(new AbortController().signal, (signal) =>
+            options.api.getSnapshot(signal),
+          );
           if (snapshot.rev < store.getState().headRev) throw new Error('stale snapshot');
           store.setState({
             doc: snapshot.doc,
@@ -372,6 +388,18 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         }
         // Later intents were created against the rejected optimistic design; they must be retried from the snapshot.
         queueGeneration += 1;
+        pushToast(store.getState().error ?? result.message);
+        return;
+      }
+      if (result.kind === 'retryable' && selectsCatalogueAsset(intent.commands)) {
+        // A disconnected POST may still finish server-side. Do not race it with a second lock request.
+        pending = undefined;
+        history = [];
+        redoHistory = [];
+        queueGeneration += 1;
+        const message = 'Could not confirm this asset was saved. Reload and try again.';
+        store.setState({ saved: 'not-saved', readOnly: true, canUndo: false, canRedo: false, error: message });
+        pushToast(message);
         return;
       }
       if (result.kind === 'retryable' && transportRetries < (options.maxTransportRetries ?? 2)) {
@@ -473,6 +501,14 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
   }
 
   return store;
+}
+
+function selectsCatalogueAsset(commands: readonly EditorCommand[]): boolean {
+  return commands.some((command) => {
+    if (command.op !== 'set' || typeof command.value !== 'object' || command.value === null) return false;
+    const id = (command.value as { id?: unknown }).id;
+    return typeof id === 'string' && /^t[12]:/u.test(id);
+  });
 }
 
 function inverseIntent(intent: EditorIntent, doc: DesignDoc): EditorIntent {

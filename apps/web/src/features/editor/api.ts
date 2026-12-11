@@ -110,9 +110,10 @@ export function postAnalyticsEvent(event: ActivityEvent): Promise<IngestResponse
   return api('/analytics/events', { method: 'POST', json: { events: [event] } });
 }
 
-export async function getDesignSnapshot(gameId: string, branch: string): Promise<DesignSnapshot> {
+export async function getDesignSnapshot(gameId: string, branch: string, signal?: AbortSignal): Promise<DesignSnapshot> {
   const snapshot = await api<{ rev: number; buildId: string | null; doc: DesignDoc }>(
     branchPath(gameId, branch, '/design'),
+    signal ? { signal } : undefined,
   );
   return { ...snapshot, buildId: snapshot.buildId ?? NO_BUILD_ID };
 }
@@ -249,6 +250,17 @@ export async function postTransaction(
     }
     if (error instanceof ApiError && error.status === 423) {
       return { ok: false, kind: 'lease-lost', holder: stringField(error.body, 'holder', 'other-session') };
+    }
+    if (
+      error instanceof ApiError &&
+      error.status === 422 &&
+      stringField(error.body, 'error', '') === 'slot_asset_refused'
+    ) {
+      return {
+        ok: false,
+        kind: 'asset-unavailable',
+        message: 'This asset could not be added. Choose another or report it.',
+      };
     }
     if (
       error instanceof ApiError &&

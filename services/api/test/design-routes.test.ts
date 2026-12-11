@@ -172,7 +172,7 @@ describe('design log routes', () => {
   // #2341: a picker swap ships only once the catalogue asset is in the game's lock.
   it('asks to lock a catalogue asset a transaction sets into an asset slot', async () => {
     const { app, deps } = await setup();
-    const lockSlotAssets = vi.fn(async () => true);
+    const lockSlotAssets = vi.fn(async () => 'locked' as const);
     getDesignRuntime(deps).lockSlotAssets = lockSlotAssets;
     const lease = await acquire(app, 'browser-one');
     const track = 't1:kenney-music-loops/loops/night-patrol@1.1';
@@ -202,7 +202,7 @@ describe('design log routes', () => {
 
   it('does not save or broadcast a catalogue swap until its asset has been locked', async () => {
     const { app, deps } = await setup();
-    const lockSlotAssets = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const lockSlotAssets = vi.fn().mockResolvedValueOnce('unavailable').mockResolvedValueOnce('locked');
     getDesignRuntime(deps).lockSlotAssets = lockSlotAssets;
     const publish = vi.spyOn(getDesignRuntime(deps).stream, 'publish');
     const lease = await acquire(app, 'browser-one');
@@ -242,8 +242,8 @@ describe('design log routes', () => {
   it('rechecks the lease if another editor takes over while the asset is locking', async () => {
     const { app, deps } = await setup();
     let started!: () => void;
-    let finish!: (value: boolean) => void;
-    const locking = new Promise<boolean>((resolve) => {
+    let finish!: (value: 'locked') => void;
+    const locking = new Promise<'locked'>((resolve) => {
       finish = resolve;
     });
     const entered = new Promise<void>((resolve) => {
@@ -265,12 +265,30 @@ describe('design log routes', () => {
     });
     await entered;
     expect((await acquire(app, 'browser-two')).response.status).toBe(200);
-    finish(true);
+    finish('locked');
     expect((await pending).status).toBe(423);
     expect(publish).not.toHaveBeenCalled();
     const listed = await app.request(`${branchUrl}/transactions?after=0&format=json`, {
       headers: asUser(ids.creator),
     });
+    expect(await listed.json()).toEqual([]);
+  });
+
+  it('rejects a catalogue asset that cannot be shipped and leaves the revision unchanged', async () => {
+    const { app, deps } = await setup();
+    getDesignRuntime(deps).lockSlotAssets = vi.fn(async () => 'refused' as const);
+    const lease = await acquire(app, 'browser-one');
+    const response = await app.request(`${branchUrl}/transactions`, {
+      method: 'POST',
+      headers: jsonHeaders(),
+      body: JSON.stringify({
+        ...transaction(0, lease.body.token, 'browser-one', 2),
+        commands: [{ op: 'set', control: 'floor.music', targets: 'global', value: { id: 't1:music/track@1.0' } }],
+      }),
+    });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ error: 'slot_asset_refused' });
+    const listed = await app.request(`${branchUrl}/transactions?after=0&format=json`, { headers: asUser(ids.creator) });
     expect(await listed.json()).toEqual([]);
   });
 
