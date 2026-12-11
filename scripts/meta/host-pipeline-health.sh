@@ -82,8 +82,8 @@ mountpoint -q /mnt/data || echo "SSD-UNMOUNTED /mnt/data is not mounted: assets-
 # Prod game health checks (hourly + post-deploy) must be installed and running (never installed 11-30 → 12-02; #1764/#1773 slipped by).
 systemctl --user is-active -q ogm-qa-game-health.timer || echo "QA-HEALTH-OFF ogm-qa-game-health.timer not active: prod play checks are not running"
 n=$(ls ~/.local/state/ogm/qa/game-health-requests/tick.* 2>/dev/null | wc -l); [ "$n" -gt 5 ] && echo "QA-HEALTH-BACKLOG $n game-health requests queued (drain not running?)"
-# 13b. Assets sitting unprocessed (core #1774; Kevin 12-02: "always do asset pre processing the moment we download new assets"): one line, gaps older than 24 h, from the deployed audit.
-[ -f /home/orangekid/ogm-stack/scripts/assets/audit.py ] && a=$(timeout 300 python3 -I /home/orangekid/ogm-stack/scripts/assets/audit.py --library "$ROOT/assets-local" --alerts 24 2>&1 | sed 's/^ASSET-GAP //; s/, e\.g\..*//' | paste -sd ";" -) && [ -n "$a" ] && echo "ASSET-GAP over 24 h (scripts/assets/audit.py lists them; intake ticket per drop): $a"
+# 13b. Assets sitting unprocessed, plus each game asset scope that matches no pack or has gaps (core #1774, #2382; Kevin 12-02: "always do asset pre processing the moment we download new assets"): one line, gaps older than 24 h, from the deployed audit.
+[ -f /home/orangekid/ogm-stack/scripts/assets/audit.py ] && a=$(timeout 300 python3 -I /home/orangekid/ogm-stack/scripts/assets/audit.py --library "$ROOT/assets-local" $(grep -q -- --games /home/orangekid/ogm-stack/scripts/assets/audit.py && echo --games /home/orangekid/games/open-games) --alerts 24 2>&1 | sed 's/^ASSET-GAP //; s/, e\.g\..*//' | paste -sd ";" -) && [ -n "$a" ] && echo "ASSET-GAP over 24 h (scripts/assets/audit.py lists them; intake ticket per drop): $a"
 # 17. Live before_run hooks inject the "Build on this approved work" block (core #2224: no live hook ran it for weeks).
 bash "$ROOT/scripts/meta/hooks-context-check.sh"
 # 18. Running code vs main (core #1591: fixes sat merged while the stack, a game or the core pin ran old code; a person found each). Silent when current.
