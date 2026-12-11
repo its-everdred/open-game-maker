@@ -7,20 +7,83 @@ import sharp from 'sharp';
 const hash = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 type Thumbnail = { digest: string; bytes: Buffer; persisted: boolean };
 export type ThumbnailSource = string | Buffer | { identity: string; load(): Promise<Buffer> };
-const pending = new Map<string, Promise<Thumbnail>>();
+type Job = { promise: Promise<Thumbnail>; controller: AbortController; subscribers: number; settled: boolean };
+const pending = new Map<string, Job>();
 let active = 0;
-const waiting: (() => void)[] = [];
+const waiting: { grant(): void }[] = [];
 
-async function withSlot<T>(work: () => Promise<T>): Promise<T> {
+async function withSlot<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+  signal.throwIfAborted();
   if (active < 2) active++;
-  else await new Promise<void>((resolve) => waiting.push(resolve));
+  else
+    await new Promise<void>((resolve, reject) => {
+      const onAbort = () => {
+        const position = waiting.indexOf(waiter);
+        if (position >= 0) waiting.splice(position, 1);
+        signal.removeEventListener('abort', onAbort);
+        reject(signal.reason);
+      };
+      const waiter = {
+        grant() {
+          signal.removeEventListener('abort', onAbort);
+          resolve();
+        },
+      };
+      waiting.push(waiter);
+      signal.addEventListener('abort', onAbort, { once: true });
+      if (signal.aborted) onAbort();
+    });
   try {
+    signal.throwIfAborted();
     return await work();
   } finally {
     const next = waiting.shift();
-    if (next) next();
+    if (next) next.grant();
     else active--;
   }
+}
+
+/** One canceled viewer must not cancel the same thumbnail for another viewer. */
+function subscribe(key: string, job: Job, signal?: AbortSignal): Promise<Thumbnail> {
+  if (signal?.aborted) {
+    if (job.subscribers === 0 && !job.settled) {
+      if (pending.get(key) === job) pending.delete(key);
+      job.controller.abort();
+    }
+    return Promise.reject(signal.reason);
+  }
+  job.subscribers++;
+  return new Promise((resolve, reject) => {
+    let listening = true;
+    const finish = () => {
+      if (!listening) return;
+      listening = false;
+      signal?.removeEventListener('abort', onAbort);
+      job.subscribers--;
+      if (job.subscribers === 0 && !job.settled) {
+        if (pending.get(key) === job) pending.delete(key);
+        job.controller.abort();
+      }
+    };
+    const onAbort = () => {
+      finish();
+      reject(signal?.reason);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) onAbort();
+    job.promise.then(
+      (value) => {
+        if (!listening) return;
+        finish();
+        resolve(value);
+      },
+      (error: unknown) => {
+        if (!listening) return;
+        finish();
+        reject(error);
+      },
+    );
+  });
 }
 
 /** Refuse symlinked cache directories: derivatives contain private paid-pack previews. */
@@ -74,9 +137,11 @@ export async function optimizedThumbnail(
   options: {
     pixel?: boolean;
     beforeGenerate?: () => Promise<boolean>;
+    signal?: AbortSignal;
   } = {},
 ): Promise<Thumbnail> {
-  const { pixel = false, beforeGenerate } = options;
+  const { pixel = false, beforeGenerate, signal } = options;
+  signal?.throwIfAborted();
   const identity = Buffer.isBuffer(source)
     ? hash(source)
     : typeof source === 'string'
@@ -87,16 +152,21 @@ export async function optimizedThumbnail(
   const key = hash(`webp-256-v4\0${pixel}\0${identity}`);
   const directory = await cacheDirectory(root).catch(() => undefined);
   const existing = directory ? await cached(directory, key) : undefined;
+  signal?.throwIfAborted();
   if (existing) return existing;
   const pendingKey = `${directory ?? root}\0${key}`;
   const previous = pending.get(pendingKey);
-  if (previous) return previous;
-  const task = (async () => {
+  if (previous) return subscribe(pendingKey, previous, signal);
+  const controller = new AbortController();
+  const job: Job = { promise: undefined!, controller, subscribers: 0, settled: false };
+  job.promise = (async () => {
     if (beforeGenerate && !(await beforeGenerate())) throw new Error('private thumbnail protection unavailable');
-    return withSlot(async () => {
+    return withSlot(controller.signal, async () => {
       const again = directory ? await cached(directory, key) : undefined;
+      controller.signal.throwIfAborted();
       if (again) return again;
       const input = typeof source === 'object' && !Buffer.isBuffer(source) ? await source.load() : source;
+      controller.signal.throwIfAborted();
       const pipeline = sharp(input, { animated: true, limitInputPixels: 100_000_000 })
         .rotate()
         .resize(256, 256, { fit: 'inside', withoutEnlargement: true, kernel: pixel ? 'nearest' : 'lanczos3' })
@@ -105,6 +175,7 @@ export async function optimizedThumbnail(
         `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:ogm="urn:ogm:catalogue" ogm:restriction="${PRIVATE_CATALOGUE_TILE_MARKER}"/></rdf:RDF></x:xmpmeta>`,
       );
       const bytes = await pipeline.toBuffer();
+      controller.signal.throwIfAborted();
       if (!bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER)) throw new Error('private thumbnail marker missing');
       const digest = hash(bytes);
       let persisted = false;
@@ -122,12 +193,13 @@ export async function optimizedThumbnail(
       return { digest, bytes, persisted };
     });
   })();
-  pending.set(pendingKey, task);
-  try {
-    return await task;
-  } finally {
-    pending.delete(pendingKey);
-  }
+  pending.set(pendingKey, job);
+  const finish = () => {
+    job.settled = true;
+    if (pending.get(pendingKey) === job) pending.delete(pendingKey);
+  };
+  void job.promise.then(finish, finish);
+  return subscribe(pendingKey, job, signal);
 }
 
 /** Include pointers and older derivatives when reporting the host's cache footprint. */

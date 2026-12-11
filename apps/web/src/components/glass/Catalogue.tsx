@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { CatalogueIcon } from './CatalogueIcon';
 import './catalogue.css';
 
@@ -36,6 +36,17 @@ export function UsedInBadge({ count, unit = 'game' }: { count: number; unit?: 'g
   );
 }
 
+function TileImage({ src }: { src: string }) {
+  const ref = useRef<HTMLImageElement>(null);
+  useLayoutEffect(() => {
+    const image = ref.current;
+    if (!image) return;
+    if (image.getAttribute('src') !== src) image.setAttribute('src', src);
+    return () => image.removeAttribute('src');
+  }, [src]);
+  return <img ref={ref} src={src} alt="" loading="lazy" />;
+}
+
 export function AssetTile({
   title,
   pack,
@@ -69,7 +80,7 @@ export function AssetTile({
     >
       <span className="catalogue-image">
         {image ? (
-          <img src={image} alt="" loading="lazy" />
+          <TileImage key={image} src={image} />
         ) : (
           kind && (
             <span className="catalogue-image-fallback">

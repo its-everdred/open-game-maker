@@ -50,9 +50,12 @@ async function tileResponse(
   ifNoneMatch: string | undefined,
   pixel: boolean,
   supports: () => Promise<boolean>,
+  signal: AbortSignal,
 ): Promise<Response> {
-  const tile = await optimizedThumbnail(root, source, { pixel, beforeGenerate: supports });
+  const tile = await optimizedThumbnail(root, source, { pixel, beforeGenerate: supports, signal });
+  signal.throwIfAborted();
   if (!(await supports())) throw new Error('private thumbnail protection unavailable');
+  signal.throwIfAborted();
   const requested = /^tile-([a-f0-9]{64})$/.exec(role)?.[1];
   if (requested && requested !== tile.digest) return new Response(null, { status: 404 });
   const location = new URL(url);
@@ -227,7 +230,9 @@ export function catalogMediaRoutes(
         c.req.header('if-none-match'),
         c.req.query('pixel') === '1',
         capability ?? (() => supportsPrivateTiles(commitInternalUrl, commitServiceToken)),
+        c.req.raw.signal,
       ).catch(() => {
+        if (c.req.raw.signal.aborted) return new Response(null, { status: 499 });
         if (role !== 'tile') return c.json({ error: 'not_found' }, 404);
         const location = new URL(c.req.url);
         location.pathname = location.pathname.replace(/\/tile(?:-[a-f0-9]{64})?$/, `/${source.role}`);

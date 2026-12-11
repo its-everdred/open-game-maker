@@ -1,8 +1,27 @@
 import { render, screen } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { AssetTile, CatalogueChip, LicenceBadge } from './Catalogue';
 
 describe('catalogue components', () => {
+  it('releases an old image request on replacement and unmount, including StrictMode replay', () => {
+    const tile = (image: string) => (
+      <StrictMode>
+        <AssetTile title="Knight" pack="KayKit" image={image} licence="CC0" />
+      </StrictMode>
+    );
+    const { container, rerender, unmount } = render(tile('/first.png'));
+    const first = container.querySelector('img')!;
+    expect(first).toHaveAttribute('src', '/first.png');
+    expect(first).toHaveAttribute('loading', 'lazy');
+    rerender(tile('/second.png'));
+    const second = container.querySelector('img')!;
+    expect(first).not.toHaveAttribute('src');
+    expect(second).toHaveAttribute('src', '/second.png');
+    unmount();
+    expect(second).not.toHaveAttribute('src');
+  });
+
   it('names a tile and exposes its licence', () => {
     render(<AssetTile title="Knight" pack="KayKit" image="/knight.png" licence="CC0" usedInCount={2} />);
     expect(screen.getByRole('button', { name: 'Knight, KayKit' })).toBeVisible();

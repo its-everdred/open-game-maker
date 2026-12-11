@@ -293,6 +293,40 @@ it('falls back if marker protection disappears while the thumbnail is being gene
   }
 }, 30_000);
 
+it('stops a canceled tile request while the commit capability check is in flight', async () => {
+  const f = await fixture();
+  let start!: () => void;
+  let finish!: (supported: boolean) => void;
+  const started = new Promise<void>((resolve) => (start = resolve));
+  const pending = new Promise<boolean>((resolve) => (finish = resolve));
+  const controller = new AbortController();
+  try {
+    f.setCapabilityCheck(() => {
+      start();
+      return pending;
+    });
+    const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`;
+    const request = f.app.request(url, { headers: f.headers, signal: controller.signal });
+    await started;
+    controller.abort();
+    let completed = false;
+    void request.then(
+      () => {
+        completed = true;
+      },
+      () => {
+        completed = true;
+      },
+    );
+    await vi.waitFor(() => expect(completed).toBe(true), { timeout: 1_000 });
+    expect((await request).status).toBe(499);
+  } finally {
+    finish(false);
+    controller.abort();
+    rmSync(f.root, { recursive: true, force: true });
+  }
+}, 30_000);
+
 it('preserves a pixel-art palette when producing a tile', async () => {
   const f = await fixture();
   try {
