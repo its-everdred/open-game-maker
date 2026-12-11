@@ -13,6 +13,7 @@ import {
 import { GlassButton } from '../../components/glass';
 import type { EditorSessionState } from './session';
 import { DevPanelHost, type PanelChange } from './DevPanelHost';
+import type { ArenaControls } from './arena';
 import { HintStrip } from './HintStrip';
 import { Inspector, type ControlContext } from './Inspector';
 import { EditorAssetPicker } from './EditorAssetPicker';
@@ -36,6 +37,7 @@ type EditorChromeProps = {
   overrideKeys?: string[];
   baselineError?: string;
   onPanelAction?(id: string): void;
+  arena?: ArenaControls;
   onPanelRevert?(changes: readonly PanelChange[]): void;
   onPanelSave?(changes: readonly PanelChange[]): void;
   panelState?: Readonly<Record<string, { visible: boolean; values?: Record<string, unknown> }>>;
@@ -66,6 +68,7 @@ export function EditorChrome({
   overrideKeys,
   baselineError,
   onPanelAction,
+  arena,
   onPanelRevert,
   onPanelSave,
   panelState,
@@ -212,6 +215,7 @@ export function EditorChrome({
               onCommand={onCommand}
               onInstanceCount={onInstanceCount}
               onAction={onPanelAction}
+              arena={arena}
               onRevert={onPanelRevert}
               onSave={onPanelSave}
               captureLook={captureLook}

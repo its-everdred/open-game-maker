@@ -3,6 +3,7 @@ import type { ControlDecl, DesignDoc, EditorCommand, GameManifest } from '@ogm/c
 import { Icon } from '../../components/Icon';
 import { GlassButton, GlassOrb, GlassPane } from '../../components/glass';
 import { DevPanel } from './DevPanel';
+import { ArenaPanel, type ArenaControls } from './arena';
 import { DevPanelIcon } from './DevPanelIcon';
 import { DevPanelControls } from './DevPanelControls';
 import { SplitCompare } from './SplitCompare';
@@ -35,6 +36,7 @@ type Props = {
   onCommand(command: EditorCommand): void;
   onInstanceCount?(change: InstanceCountChange): Promise<PlacementResult>;
   onAction(id: string): void;
+  arena?: ArenaControls;
   onRevert(changes: readonly PanelChange[]): void;
   onSave(changes: readonly PanelChange[]): void;
   panelState?: Readonly<Record<string, { visible: boolean; values?: Record<string, unknown> }>>;
@@ -73,6 +75,7 @@ export function DevPanelHost({
   onCommand,
   onInstanceCount,
   onAction,
+  arena,
   onRevert,
   onSave,
   panelState = {},
@@ -80,6 +83,9 @@ export function DevPanelHost({
   compareRoot,
 }: Props) {
   const navigation = usePanelNavigation();
+  const arenaRef = useRef(arena);
+  arenaRef.current = arena;
+  useEffect(() => () => arenaRef.current?.close(), []);
   const available = order.flatMap((id) => {
     const panel = panels.find((candidate) => candidate.id === id);
     return panel && panelState[panel.id]?.visible !== false ? [panel] : [];
@@ -87,8 +93,12 @@ export function DevPanelHost({
   const [selected, setSelected] = useState<Panel['id']>();
   const [railOpen, setRailOpen] = useState(true);
   useEffect(() => {
-    if (selected && !available.some((candidate) => candidate.id === selected)) setSelected(undefined);
-  }, [available, selected]);
+    if (selected && !available.some((candidate) => candidate.id === selected)) {
+      if (selected === 'arena') arena?.close();
+      setSelected(undefined);
+    }
+    if (readOnly) arena?.close();
+  }, [available, selected, readOnly, arena]);
   const panel = available.find((candidate) => candidate.id === selected);
   const selectedEntity = selectedIds.map((id) => doc.entities[id]).find((entity) => entity !== undefined);
   const lastEntity = useRef(selectedEntity);
@@ -213,6 +223,7 @@ export function DevPanelHost({
           onClick={() => {
             setRailOpen(!railOpen);
             if (railOpen) {
+              arena?.close();
               setSelected(undefined);
               navigation.closeMap();
               navigation.closeChat();
@@ -228,6 +239,7 @@ export function DevPanelHost({
               aria-label={labels[item.id]}
               pressed={item.id === panel?.id}
               onClick={() => {
+                if (item.id !== 'arena' || selected === 'arena') arena?.close();
                 navigation.closeChat();
                 if (item.id === 'map') {
                   setSelected(undefined);
@@ -245,6 +257,7 @@ export function DevPanelHost({
           <GlassOrb
             aria-label="Chat"
             onClick={() => {
+              arena?.close();
               setSelected(undefined);
               navigation.closeMap();
               navigation.chat();
@@ -285,6 +298,9 @@ export function DevPanelHost({
               onInstanceCount={onInstanceCount}
             />
           </fieldset>
+          {panel.id === 'arena' && panel.arena && arena ? (
+            <ArenaPanel enemies={panel.arena.enemies} arena={arena} disabled={readOnly} />
+          ) : null}
           {[...actionGroups].map(([group, actions]) => (
             <section className="dev-control-group" aria-label={group} key={group}>
               <h3>{group}</h3>

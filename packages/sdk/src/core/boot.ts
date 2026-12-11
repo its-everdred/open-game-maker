@@ -101,6 +101,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   let reportCapturesPending = 0;
   let reportViewHold: (() => () => void) | undefined;
   let reportInputHeld = false;
+  let arenaInputHeld = false;
   let reportScreenshot: (() => string | undefined) | undefined;
   let eventCursor = 0;
   let lifecyclePaused = false;
@@ -417,7 +418,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
                 },
                 () => {
                   reportInputHeld = false;
-                  active.setLocalInputHeld(false);
+                  active.setLocalInputHeld(arenaInputHeld);
                 },
               );
             const capture = reportCache?.atOffset(envelope.payload.offsetMs);
@@ -523,6 +524,41 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           }
           return;
         }
+        case 'editor.arena': {
+          const declaration = module.manifest.editorPanels?.find((panel) => panel.id === 'arena')?.arena;
+          const { phase, layout } = envelope.payload;
+          const declared = new Set(declaration?.enemies.map((enemy) => enemy.id));
+          if (
+            !declaration ||
+            !active.instance.editorArena ||
+            layout.some((item) => !declared.has(item.enemy)) ||
+            (phase !== 'reset' && phase !== 'close' && active.mode !== 'edit')
+          ) {
+            send('error', { code: 'unsupported', message: 'arena is unavailable' }, envelope.id);
+            return;
+          }
+          try {
+            if (!arenaInputHeld && (phase === 'edit' || phase === 'reset')) {
+              active.setLocalInputHeld(true);
+              const actions = Object.fromEntries(
+                Object.entries(module.manifest.inputs.actions).map(([name, kind]) => [
+                  name,
+                  kind === 'button' ? false : kind === 'axis' ? 0 : { x: 0, y: 0 },
+                ]),
+              );
+              host.dispatchInput([
+                { playerIndex: active.localPlayerIndex, tick: active.clock.tick, source: 'keyboard', actions },
+              ]);
+            }
+            active.instance.editorArena(structuredClone({ phase, layout }));
+            arenaInputHeld = phase === 'edit' || phase === 'reset';
+            active.setLocalInputHeld(arenaInputHeld || reportInputHeld);
+          } catch (error) {
+            active.setLocalInputHeld(arenaInputHeld || reportInputHeld);
+            send('error', { code: 'editor_action_failed', message: String(error) }, envelope.id);
+          }
+          return;
+        }
         case 'editor.select':
           if (active.instance.setSelection) active.instance.setSelection(envelope.payload.ids);
           else send('error', { code: 'unsupported', message: 'selection is not supported' }, envelope.id);
@@ -577,7 +613,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           return;
         case 'input.frame':
           if (
-            reportInputHeld &&
+            (reportInputHeld || arenaInputHeld) &&
             envelope.payload.playerIndex === active.localPlayerIndex &&
             envelope.payload.source !== 'network'
           ) {

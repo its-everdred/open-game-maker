@@ -584,3 +584,39 @@ describe('before/after split', () => {
     expect(capture).not.toHaveBeenCalled();
   });
 });
+
+it('closes the active arena when the game hides it or editing becomes read-only', () => {
+  const close = vi.fn();
+  const arena = {
+    selected: 'slime',
+    layout: [],
+    playing: false,
+    pending: 0,
+    select: vi.fn(),
+    remove: vi.fn(),
+    play: vi.fn(),
+    reset: vi.fn(),
+    close,
+    place: vi.fn(),
+  };
+  const props = {
+    panels: [{ id: 'arena' as const, controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }],
+    controls: [],
+    doc: { schemaVersion: 1, globals: {}, entities: {} },
+    shipped: { schemaVersion: 1, globals: {}, entities: {} },
+    selectedIds: [],
+    readOnly: false,
+    onCommand: vi.fn(),
+    onAction: vi.fn(),
+    onRevert: vi.fn(),
+    onSave: vi.fn(),
+    arena,
+  };
+  const view = render(<DevPanelHost {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
+  view.rerender(<DevPanelHost {...props} panelState={{ arena: { visible: false } }} />);
+  expect(close).toHaveBeenCalled();
+  close.mockClear();
+  view.rerender(<DevPanelHost {...props} readOnly />);
+  expect(close).toHaveBeenCalled();
+});

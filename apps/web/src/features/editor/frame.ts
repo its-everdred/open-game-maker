@@ -10,6 +10,7 @@ import {
   type ReplayRunnerResult,
 } from '@gm/host';
 import type {
+  ArenaUpdate,
   DesignDoc,
   Envelope,
   GameFault,
@@ -83,10 +84,12 @@ export type GameFrameController = {
   state(): GameFrameState;
   releaseEntryAudio?(): void;
   setMode(mode: 'play' | 'edit'): void;
+  focusGame?(): void;
   setSettings(settings: PlayerSettings): void;
   setEditorMusicMuted?(muted: boolean, defaults: PlayerSettings): void;
   applyDesign(rev: number, doc: DesignDoc, patches: readonly Patch[]): void;
   editorAction?(id: string): void;
+  editorArena?(update: ArenaUpdate): void;
   pick(x: number, y: number): void;
   pickAt(x: number, y: number): Promise<TargetRef[]>;
   project(x: number, y: number, prefab?: string): Promise<[number, number, number] | null>;
@@ -631,6 +634,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       }
       frame.setMode(mode);
     },
+    focusGame: () => frame.iframe?.focus(),
     setSettings: (settings) => {
       currentSettings = settings;
       sendSettings();
@@ -645,6 +649,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     },
     editorAction: (id) => {
       frame.send('editor.action', { id });
+    },
+    editorArena: (update) => {
+      frame.send('editor.arena', update);
     },
     pick: (x, y) => {
       frame.send('editor.pick', { x, y });

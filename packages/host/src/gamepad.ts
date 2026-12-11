@@ -106,6 +106,9 @@ export class GamepadPoller {
   }
 
   setMode(mode: 'play' | 'edit'): void {
+    if (mode === this.mode) return;
+    // Release held gameplay actions and require physical release before the next play session.
+    if (this.mode === 'play') this.setMapping(this.mapping, this.actions, true);
     this.mode = mode;
   }
 
