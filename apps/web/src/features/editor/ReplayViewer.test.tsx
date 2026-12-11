@@ -27,7 +27,10 @@ describe('ReplayViewer', () => {
     render(<ReplayViewer frame={frame} onClose={vi.fn()} />);
 
     fireEvent.change(screen.getByLabelText('Open replay'), { target: { files: [replayFile()] } });
-    await screen.findByRole('slider', { name: 'Replay position' });
+    expect(await screen.findByRole('slider', { name: 'Replay position' })).toHaveClass('ogm-glass-slider');
+    expect(screen.getByRole('region', { name: 'Replay viewer' })).toHaveClass('ogm-glass-pane');
+    expect(screen.getByRole('button', { name: 'Close replay viewer' })).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('button', { name: 'score · 10' })).toHaveClass('ogm-glass-button');
     fireEvent.click(screen.getByRole('button', { name: 'score · 10' }));
     await waitFor(() =>
       expect(seekReplay).toHaveBeenCalledWith(expect.objectContaining({ meta: expect.any(Object) }), 10),

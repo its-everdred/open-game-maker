@@ -22,7 +22,6 @@ import '../../src/features/build-chat/chat.css';
 import '../../src/features/commands-inbox/commands-inbox.css';
 import '../../src/features/commands-inbox/review-deck.css';
 import '../../src/features/commands-inbox/review-glass.css';
-import '../../src/features/editor/map/map-editor.css';
 import '../../src/features/worker-builds/review-inbox.css';
 import '../../src/routes/catalogue/catalogue-screen.css';
 import '../../src/routes/game/allowlist/allowlist.css';
@@ -86,7 +85,6 @@ const circles: [string, string][] = [
   ['review-deck-undo', 'build-review-dialog'],
   ['build-chat-attach', ''],
   ['commands-inbox-open', ''],
-  ['map-save', 'map-editor'],
 ];
 
 /* Icon-only buttons whose drawing is its own SVG component. */

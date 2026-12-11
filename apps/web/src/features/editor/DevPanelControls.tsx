@@ -1,5 +1,8 @@
 import type { EditorCommand } from '@ogm/contracts/browser';
 
+import { Icon } from '../../components/Icon';
+import { GlassOrb } from '../../components/glass';
+
 import { ControlWidget, type ControlContext } from './Inspector';
 import type { InstanceCountChange } from './instanceCount';
 import type { PlacementResult } from '@ogm/contracts/browser';
@@ -53,14 +56,9 @@ export function DevPanelControls({ contexts, changedIds, onReset, onCommand, onI
               </output>
             ) : null}
             {changed ? (
-              <button
-                type="button"
-                className="dev-control-reset"
-                aria-label={`Reset ${control.label}`}
-                onClick={() => onReset(control.id)}
-              >
-                ↶
-              </button>
+              <GlassOrb size="sm" aria-label={`Reset ${control.label}`} onClick={() => onReset(control.id)}>
+                <Icon name="undo" />
+              </GlassOrb>
             ) : null}
           </div>
         );

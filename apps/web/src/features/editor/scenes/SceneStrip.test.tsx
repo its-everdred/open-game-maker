@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, useLocation } from 'react-router';
 
@@ -161,6 +161,9 @@ describe('SceneStrip', () => {
     await renderStrip('/g/dusk-helm?mode=edit&scenes=fixture');
     const toggle = screen.getByRole('button', { name: 'Scenes' });
     const strip = screen.getByRole('group', { name: 'Scenes' });
+    expect(toggle).toHaveClass('ogm-glass-orb', 'ogm-toggle');
+    expect(strip).toHaveClass('ogm-glass-pane');
+    expect(within(strip).getByRole('button', { name: 'New scene' })).toHaveClass('ogm-glass-orb');
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
     expect(strip).toHaveClass('is-hidden');
     expect(strip).toHaveAttribute('inert');

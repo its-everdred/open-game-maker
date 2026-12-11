@@ -296,6 +296,7 @@ const artwork: Record<string, string> = {
   person: line('<circle cx="128" cy="72" r="36"/><path d="M56 216v-32a72 72 0 0 1 144 0v32"/>'),
   agent: line('<rect x="40" y="88" width="176" height="120" rx="28"/><path d="M128 88V40M96 148h.01M160 148h.01" />'),
   plus: line('<path d="M128 48v160M48 128h160"/>'),
+  minus: line('<path d="M48 128h160"/>'),
   map: line('<path d="M96 48 32 72v136l64-24 64 24 64-24V48l-64 24Z"/><path d="M96 48v136M160 72v136"/>'),
   /* The map maker's lighting tool (#1211): sun, clouds, rain, light, focus and particles. */
   sun: line(
