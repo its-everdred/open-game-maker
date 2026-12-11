@@ -51,3 +51,5 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Visual update tile | VisualUpdates artboard, `.vu` | Not built (#1663). A still with its capture time pill (camera icon, 24 h time), how long ago on the newest, and its lane at the right; newest first, then a two-column grid. |
 | Review in chat | ChatReviews artboard, `.rv` | Not built (#1663). The open round inside the ticket chat: orange round pill and the question, A/B choice cards, a note well with dictate and the orange Send button. The chat's own bubbles and steps stay blue. |
 | Tasks scope switch | TasksScopeChat, TasksScopeGame, TasksScopeAll artboards, `.seg.scope` | Not built (#1663). Segmented switch under the Tasks header: This chat, the game's name, All games. A game groups cards by part of the game; all games groups by section and names the game in each card's meta line. |
+
+| Audio asset tile | Catalogue audio results | `AudioAssetTile` wraps `AssetTile` with a token-coloured file waveform and a separate play/pause orb; its filled portion follows playback. Missing or unsupported audio is a flat line. |
