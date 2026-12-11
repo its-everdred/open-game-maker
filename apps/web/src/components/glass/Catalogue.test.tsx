@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { AssetTile, CatalogueChip, LicenceBadge } from './Catalogue';
 
 describe('catalogue components', () => {
@@ -33,4 +33,42 @@ describe('catalogue components', () => {
     expect(screen.getByLabelText('Used in 2 places')).toBeVisible();
     expect(screen.getByLabelText('Already allowed')).toBeVisible();
   }, 30_000);
+});
+
+it('renders each audio waveform, playback progress and a separate play control', async () => {
+  const { AudioAssetTile } = await import('./Catalogue');
+  const play = vi.fn();
+  const { container, rerender } = render(
+    <AudioAssetTile
+      title="Rain"
+      pack="Nature"
+      kind="sfx"
+      licence="In-game"
+      peaks={[0.1, 0.9]}
+      progress={0.4}
+      onPlay={play}
+    />,
+  );
+  const wave = container.querySelector('.catalogue-waveform')!;
+  expect(wave.querySelectorAll('path')).toHaveLength(2);
+  expect(wave.querySelector('rect')).toHaveAttribute('width', '40');
+  expect(screen.getByLabelText('Allowed in games')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Play Rain' }));
+  expect(play).toHaveBeenCalledOnce();
+  rerender(
+    <AudioAssetTile
+      title="Rain"
+      pack="Nature"
+      kind="sfx"
+      licence="In-game"
+      peaks={[]}
+      playing
+      progress={0.75}
+      onPlay={play}
+    />,
+  );
+  expect(wave.querySelector('rect')).toHaveAttribute('width', '75');
+  expect(screen.getByRole('button', { name: 'Pause Rain' })).toBeVisible();
+  expect(wave.querySelector('.catalogue-waveform-base')).toHaveAttribute('d', 'M0 25H100');
+  expect(container.querySelector('.catalogue-image-fallback')).toBeNull();
 });
