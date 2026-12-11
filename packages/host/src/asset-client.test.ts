@@ -145,3 +145,19 @@ it('starts four small assets concurrently under the default limits', async () =>
     await Promise.all(requests);
   }
 });
+
+it('enforces a caller-supplied streaming size limit without retrying larger', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('123456')),
+  );
+  const channel = new MessageChannel();
+  const stop = serveAssetPort(channel.port1 as unknown as MessagePort, 'game', 'build');
+  const client = createAssetClient(channel.port2 as unknown as MessagePort);
+  try {
+    await expect(client.read('module.js', 4)).rejects.toThrow('Asset unavailable');
+  } finally {
+    client.close();
+    stop();
+  }
+});

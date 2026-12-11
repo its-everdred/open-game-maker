@@ -1,0 +1,149 @@
+import { createServer, type Server } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { chromium, webkit } from '@playwright/test';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const bundle = async (contents: string) =>
+  (
+    await build({
+      stdin: { contents, resolveDir: root, loader: 'js' },
+      bundle: true,
+      write: false,
+      format: 'iife',
+      platform: 'browser',
+    })
+  ).outputFiles[0]!.text;
+const parentScript = await bundle(`
+  import { serveAssetPort } from './src/asset-broker.ts';
+  const frame = document.querySelector('iframe');
+  frame.addEventListener('load', () => {
+    const channel = new MessageChannel();
+    serveAssetPort(channel.port1, 'game', 'build');
+    frame.contentWindow.postMessage({type:'assets'}, '*', [channel.port2]);
+  }, {once:true});
+  window.addEventListener('message', event => {
+    if (event.source === frame.contentWindow && event.origin === 'null') window.fixtureResult = event.data;
+  });
+  frame.src = window.fixtureFrame;
+`);
+const frameScript = await bundle(`
+  import { createAssetClient } from './src/asset-client.ts';
+  import { createModuleHooks } from './src/module-source.ts';
+  window.addEventListener('message', event => {
+    if (event.source !== window.parent || event.data?.type !== 'assets' || event.ports.length !== 1) return;
+    const client = createAssetClient(event.ports[0]);
+    const root = new URL('./', location.href).href;
+    window.esmsInitOptions = { shimMode: true, noLoadEventRetriggers: true, ...createModuleHooks(root, client) };
+    const script = document.createElement('script');
+    script.src = '/shim.js';
+    script.onload = async () => {
+      try {
+        window.importShim.addImportMap({ imports: { alias: new URL('dep.js', root).href } });
+        const module = await window.importShim(new URL('entry.js', root).href);
+        parent.postMessage({type:'ready', value:module.value}, '*');
+        window.addEventListener('message', async event => {
+          if (event.source !== window.parent || event.data?.type !== 'later') return;
+          try { await module.later(); parent.postMessage({type:'unexpected-access'}, '*'); }
+          catch { parent.postMessage({type:'revoked'}, '*'); }
+        });
+      } catch (error) { parent.postMessage({type:'error', message:String(error)}, '*'); }
+    };
+    script.onerror = () => parent.postMessage({type:'error', message:'shim load failed'}, '*');
+    document.head.append(script);
+  }, {once:true});
+`);
+const shim = await readFile(new URL('../node_modules/es-module-shims/dist/es-module-shims.js', import.meta.url));
+const modules: Record<string, string> = {
+  'entry.js': `import { value as dependency } from 'alias'; export const value = dependency + 1; export const later = () => import('./later.js?rev=1');`,
+  'dep.js': 'export const value = 41;',
+  'later.js': 'export default 99;',
+};
+const paths: string[] = [];
+let gamesOrigin = '';
+const app = createServer((request, response) => {
+  const path = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
+  if (path === '/parent.js') return response.writeHead(200, { 'content-type': 'text/javascript' }).end(parentScript);
+  if (path.startsWith('/api/v1/artifacts/bytes/game/build/')) {
+    paths.push(path);
+    if (!request.headers.cookie?.includes('session=ok') || request.headers['x-ogm-artifact-request'] !== '1')
+      return response.writeHead(404).end();
+    const name = path.slice('/api/v1/artifacts/bytes/game/build/'.length);
+    return modules[name]
+      ? response.writeHead(200, { 'content-type': 'application/octet-stream' }).end(modules[name])
+      : response.writeHead(404).end();
+  }
+  response.writeHead(200, { 'content-type': 'text/html', 'set-cookie': 'session=ok; Path=/; SameSite=Lax' });
+  response.end(
+    `<!doctype html><iframe sandbox="allow-scripts"></iframe><script>window.fixtureFrame=${JSON.stringify(`${gamesOrigin}/r/game/build/index.html`)}</script><script src="/parent.js"></script>`,
+  );
+});
+const games = createServer((request, response) => {
+  const path = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
+  response.setHeader('access-control-allow-origin', '*');
+  if (path === '/frame.js') return response.writeHead(200, { 'content-type': 'text/javascript' }).end(frameScript);
+  if (path === '/shim.js') return response.writeHead(200, { 'content-type': 'text/javascript' }).end(shim);
+  response.writeHead(200, {
+    'content-type': 'text/html',
+    'content-security-policy': `default-src 'none'; script-src ${gamesOrigin} blob: 'unsafe-inline' 'wasm-unsafe-eval'; connect-src ${gamesOrigin} blob:;`,
+  });
+  response.end('<!doctype html><script src="/frame.js"></script>');
+});
+
+async function listen(server: Server): Promise<number> {
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return (server.address() as { port: number }).port;
+}
+
+try {
+  const gamePort = await listen(games);
+  gamesOrigin = `http://127.0.0.1:${gamePort}`;
+  const appPort = await listen(app);
+  const engines = process.argv.includes('--chromium')
+    ? [chromium]
+    : process.argv.includes('--webkit')
+      ? [webkit]
+      : [chromium, webkit];
+  for (const engine of engines) {
+    const browser = await engine.launch({
+      headless: true,
+      ...(engine === chromium
+        ? { args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist', '--disable-gpu'] }
+        : {}),
+    });
+    try {
+      const page = await browser.newPage();
+      await page.goto(`http://127.0.0.1:${appPort}/`);
+      await page.waitForFunction(
+        () => (window as unknown as { fixtureResult?: { type: string } }).fixtureResult?.type,
+        null,
+        { timeout: 20_000 },
+      );
+      const ready = await page.evaluate(() => (window as unknown as { fixtureResult: unknown }).fixtureResult);
+      if (JSON.stringify(ready) !== JSON.stringify({ type: 'ready', value: 42 }))
+        throw new Error(`${engine.name()}: ${JSON.stringify(ready)}`);
+      await page.context().clearCookies();
+      await page.evaluate(() => {
+        (window as unknown as { fixtureResult?: unknown }).fixtureResult = undefined;
+        document.querySelector('iframe')!.contentWindow!.postMessage({ type: 'later' }, '*');
+      });
+      await page.waitForFunction(
+        () => (window as unknown as { fixtureResult?: { type: string } }).fixtureResult?.type,
+        null,
+        { timeout: 20_000 },
+      );
+      const revoked = await page.evaluate(() => (window as unknown as { fixtureResult: unknown }).fixtureResult);
+      if (JSON.stringify(revoked) !== JSON.stringify({ type: 'revoked' }))
+        throw new Error(`${engine.name()}: ${JSON.stringify(revoked)}`);
+      console.log(`${engine.name()}: opaque module import and session revocation passed`);
+    } finally {
+      await browser.close();
+    }
+  }
+  if (paths.some((path) => path.includes('session=') || path.includes('grant')))
+    throw new Error('Credential in asset URL');
+} finally {
+  app.close();
+  games.close();
+}

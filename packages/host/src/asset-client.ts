@@ -5,6 +5,7 @@ type Pending = {
   reject: (error: Error) => void;
   timer?: ReturnType<typeof setTimeout>;
   limit: number;
+  maximum: number;
 };
 const MAX_IN_FLIGHT = 200;
 const MAX_REQUESTS = 4096;
@@ -14,7 +15,10 @@ const SMALL_ASSET_LIMIT = 32 * 1024 * 1024;
 const LARGE_ASSET_LIMIT = 128 * 1024 * 1024;
 
 /** Read bytes over the port given to one opaque game frame. */
-export function createAssetClient(port: MessagePort): { read(path: string): Promise<ArrayBuffer>; close(): void } {
+export function createAssetClient(port: MessagePort): {
+  read(path: string, maximumBytes?: number): Promise<ArrayBuffer>;
+  close(): void;
+} {
   const pending = new Map<string, Pending>();
   const queue: Pending[] = [];
   let sequence = 0;
@@ -72,8 +76,8 @@ export function createAssetClient(port: MessagePort): { read(path: string): Prom
     }
     pending.delete(data.id);
     clearTimeout(request.timer);
-    if (data.status === 413 && request.limit < LARGE_ASSET_LIMIT) {
-      request.limit = LARGE_ASSET_LIMIT;
+    if (data.status === 413 && request.limit < request.maximum) {
+      request.limit = request.maximum;
       queue.unshift(request);
       watch();
       pump();
@@ -98,12 +102,21 @@ export function createAssetClient(port: MessagePort): { read(path: string): Prom
   };
   port.start();
   return {
-    read(path) {
+    read(path, maximumBytes = LARGE_ASSET_LIMIT) {
       if (closed) return Promise.reject(new Error('Asset channel closed'));
+      if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 1 || maximumBytes > LARGE_ASSET_LIMIT)
+        return Promise.reject(new Error('Invalid asset size limit'));
       if (pending.size + queue.length >= MAX_REQUESTS) return Promise.reject(new Error('Too many asset requests'));
       const id = String(sequence++);
       return new Promise<ArrayBuffer>((resolve, reject) => {
-        queue.push({ id, path, resolve, reject, limit: SMALL_ASSET_LIMIT });
+        queue.push({
+          id,
+          path,
+          resolve,
+          reject,
+          limit: Math.min(SMALL_ASSET_LIMIT, maximumBytes),
+          maximum: maximumBytes,
+        });
         pump();
       });
     },
