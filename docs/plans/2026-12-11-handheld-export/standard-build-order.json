@@ -262,7 +262,7 @@
       "id": "PGS-04",
       "title": "Viewport controlsInset",
       "lane": "host",
-      "phase": "mvp",
+      "phase": "later",
       "complexity": 2,
       "risk": "low",
       "repo": "open-game-maker",
@@ -287,7 +287,8 @@
       "gates": [
         "arch:T5"
       ],
-      "tracker": null
+      "tracker": null,
+      "phase_before_d19": "mvp"
     },
     {
       "id": "PGS-06",
@@ -325,7 +326,7 @@
       "id": "PGS-07",
       "title": "host.textEntry: pad-driven letter grid",
       "lane": "host",
-      "phase": "mvp",
+      "phase": "later",
       "complexity": 2,
       "risk": "low",
       "repo": "open-game-maker",
@@ -352,7 +353,8 @@
         "PGS-03"
       ],
       "gates": [],
-      "tracker": null
+      "tracker": null,
+      "phase_before_d19": "mvp"
     },
     {
       "id": "PGS-08",
@@ -521,7 +523,7 @@
       "id": "PGS-13",
       "title": "Skills carry the standard",
       "lane": "skills",
-      "phase": "mvp",
+      "phase": "later",
       "complexity": 2,
       "risk": "low",
       "repo": "open-game-maker",
@@ -556,13 +558,14 @@
       "gates": [
         "arch:H3"
       ],
-      "tracker": null
+      "tracker": null,
+      "phase_before_d19": "mvp"
     },
     {
       "id": "PGS-14",
       "title": "portable-2d template (mini-ready reference game)",
       "lane": "template",
-      "phase": "mvp",
+      "phase": "later",
       "complexity": 3,
       "risk": "low",
       "repo": "open-game-maker",
@@ -591,13 +594,14 @@
       "gates": [
         "arch:H3"
       ],
-      "tracker": null
+      "tracker": null,
+      "phase_before_d19": "mvp"
     },
     {
       "id": "PGS-20",
       "title": "House of Loki: ROM passthrough export",
       "lane": "game",
-      "phase": "mvp",
+      "phase": "later",
       "complexity": 2,
       "risk": "low",
       "repo": "open-games",
@@ -622,7 +626,8 @@
       "serializes_with": [],
       "suggested_after": [],
       "gates": [],
-      "tracker": null
+      "tracker": null,
+      "phase_before_d19": "mvp"
     },
     {
       "id": "PGS-21",
@@ -636,13 +641,13 @@
       "scope": [
         "games/blobs: remove own Gamepad poller and raw touch/pointer listeners (src/ui/controls.ts:462,349; src/ui/touch.ts:45-48; src/input/gamepad.ts)",
         "Room code → host.textEntry (src/ui/lobby.ts:214); hide online without multiplayer",
-        "Profile tables → @gm/sdk/scores (src/features/profile.ts:16-45) with one-time migration",
+        "Scores: consume HX-55 (Blobs profile tables -> @gm/sdk/scores moved into the handheld MVP, decision D25)",
         "portable block per standard-gaps/blobs.md"
       ],
       "acceptance": [
         "gm check portable --profile deck and handheld-android pass",
         "gm verify profile deck and handheld-android pass all journey steps",
-        "Existing scores visible after migration"
+        "Uses the HX-55 scores boards unchanged"
       ],
       "test_plan": [
         "Game vitest; the two profile journeys; existing phone-touch and laptop-keys journeys still pass"
@@ -764,7 +769,7 @@
       "id": "PGS-25",
       "title": "Spike → port: RestoreBound on the mini subset",
       "lane": "game",
-      "phase": "mvp-stretch",
+      "phase": "later",
       "complexity": 4,
       "risk": "high",
       "repo": "open-games",
@@ -793,13 +798,14 @@
       "gates": [
         "arch-runtime-review"
       ],
-      "tracker": null
+      "tracker": null,
+      "phase_before_d19": "mvp-stretch"
     },
     {
       "id": "PGS-30",
       "title": "Capstone: portable standard acceptance",
       "lane": "capstone",
-      "phase": "mvp",
+      "phase": "later",
       "complexity": 2,
       "risk": "low",
       "repo": "open-game-maker",
@@ -830,7 +836,9 @@
       "serializes_with": [],
       "suggested_after": [],
       "gates": [],
-      "tracker": null
+      "tracker": null,
+      "phase_before_d19": "mvp"
     }
-  ]
+  ],
+  "mvp_note": "Since decision D19 (architecture decisions.md, 2026-12-11: \"blobs on flip is my MVP\") the handheld MVP subject is Blobs VS Blocks. PGS-04, PGS-07, PGS-13, PGS-14, PGS-20, PGS-25 and PGS-30 moved to later; phase_before_d19 keeps the old value."
 }

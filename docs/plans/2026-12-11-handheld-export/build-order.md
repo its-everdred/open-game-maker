@@ -5,25 +5,27 @@ Tickets are not filed: the NUC Executor files and queues them after Kevin reads 
 
 ## Summary
 
-- Tickets: 45 (33 MVP, 12 later), in 10 epics.
+- Tickets: 54 (39 MVP, 15 later), in 11 epics.
 - MVP critical path: **7 tickets** (23 complexity points): HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40.
 - Heaviest MVP chain by complexity: HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40.
-- Widest MVP wave: 8 tickets. With 4 agents, waves 1–3 are capacity-bound; later waves are dependency-bound.
+- Widest MVP wave: 9 tickets. With 4 agents, waves 1–3 are capacity-bound; later waves are dependency-bound.
 - **Combined with the portable standard (PGS-*)**, the MVP critical path is **8 tickets**: PGS-01 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40. Combined MVP waves are listed below.
-- Gates: `kevin-hardware` (HX-14, HX-40 need Kevin's Mini Flip), `deck-hardware` (HX-49). Agents verify everything else with the harness (E7).
-- Mechanical checks: pass (no cycles, no missing deps, every ticket reaches its capstone, no MVP ticket depends on a later one).
+- Lanes tied at 8 tickets into the capstone (any slip on one of them moves the MVP date): PGS-01 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40; PGS-01 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-39 → HX-40; PGS-01 → HX-01 → HX-03 → HX-04 → HX-05 → HX-54 → HX-56 → HX-40.
+- MVP subject (D19): **Kevin plays Blobs VS Blocks on his Miyoo Mini Flip** (solo Endless and Versus-CPU; online later). Design: `blobs-flip.md`.
+- Gates: `kevin-review` (HX-56: Kevin approves Flip stills from the harness before hardware), `kevin-hardware` (HX-14, HX-40 need Kevin's Mini Flip), `deck-hardware` (HX-49). Agents verify everything else with the harness (E7).
+- Mechanical checks: pass (no cycles, no missing deps, every ticket reaches its capstone, no MVP ticket depends on or gates on a later one, HX or PGS).
 
 ## Waves (MVP)
 
 | Wave | Tickets |
 |---|---|
 | 1 | **HX-01** Handheld export contracts (library, Player, export request), HX-02 Positional host button names, HX-08 ogmrt core: QuickJS-ng, framebuffer, tick loop, replay, dump, HX-18 Export rights gate (exportBlockers) |
-| 2 | HX-03 Device input profiles, HX-09 ogm2d: native Canvas2D-subset renderer, HX-10 Audio: SDK audio facade on device (MP3 via minimp3), HX-19 Mini packager: PGS-12 bundle → .ogmpak, **HX-23** Device pairing: claim token + device principal, HX-35 Fake handheld API, HX-37 ARM CI lane under qemu |
-| 3 | HX-04 Profile-aware binding, stick fallback, Start/Select, HX-06 On-screen controls setting: Auto / Show / Hide, HX-12 Miyoo presenter, evdev input and App/OGM package, HX-20 Export API: build export zips from published builds, **HX-27** Scores and device-record contracts + DB, HX-36 Handheld pad journeys: profile-driven fake pads, HX-38 Perf gate on work units |
-| 4 | HX-05 One confirm/back source, HX-14 Device bring-up on Kevin's Mini Flip, HX-21 SD-card layout builder and validator, HX-22 Export UX in the OGM app, HX-24 Library and update API, HX-25 Player updater: Wi-Fi sync and self-update, HX-28 Browser high scores end to end, **HX-29** @gm/device-sync library |
-| 5 | **HX-11** Native host shim (host.js): HostApi inside the Player, HX-26 'Update SD card' from the browser, HX-30 Ingest and Wi-Fi sync endpoints |
-| 6 | **HX-13** Player library screen and settings, HX-31 SD import UX (drop the OGM folder), HX-39 Cross-layer parity check |
-| 7 | **HX-40** MVP acceptance: Mini Flip end to end |
+| 2 | HX-03 Device input profiles, HX-09 ogm2d: native Canvas2D-subset renderer, HX-10 Audio: SDK audio facade on device (MP3 via minimp3), HX-19 Mini packager: PGS-12 bundle → .ogmpak, **HX-23** Device pairing: claim token + device principal, HX-35 Fake handheld API, HX-37 ARM CI lane under qemu, HX-51 Blobs mini art bake from the existing render and HUD, HX-57 Runtime for Blobs: native structuredClone + CPU worker on core 2 |
+| 3 | HX-04 Profile-aware binding, stick fallback, Start/Select, HX-12 Miyoo presenter, evdev input and App/OGM package, HX-20 Export API: build export zips from published builds, **HX-27** Scores and device-record contracts + DB, HX-36 Handheld pad journeys: profile-driven fake pads, HX-38 Perf gate on work units, HX-50 Blobs mini entry: simulation host, flow and menus on the mini subset, HX-53 Blobs mini audio tier: music, SFX and voice within budget |
+| 4 | HX-05 One confirm/back source, HX-14 Device bring-up on Kevin's Mini Flip, HX-21 SD-card layout builder and validator, HX-22 Export UX in the OGM app, HX-24 Library and update API, HX-25 Player updater: Wi-Fi sync and self-update, HX-28 Browser high scores end to end, **HX-29** @gm/device-sync library, HX-52 Blobs mini renderer: boards, pieces and anime HUD on the Canvas2D subset |
+| 5 | **HX-11** Native host shim (host.js): HostApi inside the Player, HX-30 Ingest and Wi-Fi sync endpoints, HX-54 Blobs input actions on the Flip, HX-55 Blobs scores through @gm/sdk/scores (moved from PGS-21), HX-58 Blobs perf and memory budget on the Flip |
+| 6 | **HX-13** Player library screen and settings, HX-39 Cross-layer parity check, HX-56 Review card: Kevin approves Flip stills from the harness |
+| 7 | **HX-40** MVP acceptance: Kevin plays Blobs VS Blocks on his Mini Flip |
 
 Bold = on the MVP critical path (HX graph alone).
 
@@ -34,12 +36,12 @@ PGS gates on `arch:*` ids are mapped to HX tickets with `companion_gate_map`; HX
 | Wave | Tickets |
 |---|---|
 | 1 | HX-02, HX-08, HX-18, **PGS-01** |
-| 2 | **HX-01**, HX-10, HX-37, PGS-02, PGS-06, PGS-07, PGS-08, PGS-10 |
-| 3 | HX-03, HX-09, **HX-23**, HX-35, HX-38, PGS-11, PGS-12 |
-| 4 | HX-04, HX-06, HX-12, HX-19, **HX-27**, HX-36, PGS-20 |
-| 5 | HX-05, HX-14, HX-20, HX-21, HX-25, HX-28, **HX-29**, PGS-03, PGS-04, PGS-09 |
-| 6 | **HX-11**, HX-22, HX-24, HX-30, PGS-13, PGS-14, PGS-25 |
-| 7 | **HX-13**, HX-26, HX-31, HX-39, PGS-30 |
+| 2 | **HX-01**, HX-10, HX-37, HX-57, PGS-02, PGS-06, PGS-08, PGS-10 |
+| 3 | HX-03, HX-09, **HX-23**, HX-35, HX-38, HX-51, HX-53, PGS-11, PGS-12 |
+| 4 | HX-04, HX-12, HX-19, **HX-27**, HX-36, HX-50 |
+| 5 | HX-05, HX-14, HX-20, HX-21, HX-25, HX-28, **HX-29**, HX-52, PGS-03, PGS-09 |
+| 6 | **HX-11**, HX-22, HX-24, HX-30, HX-54, HX-55, HX-58 |
+| 7 | **HX-13**, HX-39, HX-56 |
 | 8 | **HX-40** |
 
 ## Waves (later phase)
@@ -48,10 +50,10 @@ PGS gates on `arch:*` ids are mapped to HX tickets with `companion_gate_map`; HX
 |---|---|
 | 1 | HX-43 Offline cache for pinned games |
 | 2 | HX-47 Offline web zip for Android handhelds |
-| 3 | HX-45 libretro core build + RetroArch smoke |
+| 3 | HX-06 On-screen controls setting: Auto / Show / Hide, HX-45 libretro core build + RetroArch smoke |
 | 4 | HX-41 Deck input fixes: pad de-dup, resume rescan, touch modality, HX-46 Profiles + export for Anbernic/TrimUI (knulli, muOS) |
-| 5 | HX-07 Device-aware prompt glyphs (position badge), HX-42 Steam Deck installer (.desktop + script) |
-| 6 | HX-32 Saves 'Copy from device' in the Saves HUD, HX-33 QR score claim, HX-34 Owner review of flagged scores, HX-44 Steam Input community layout |
+| 5 | HX-07 Device-aware prompt glyphs (position badge), HX-26 'Update SD card' from the browser, HX-42 Steam Deck installer (.desktop + script) |
+| 6 | HX-31 SD import UX (drop the OGM folder), HX-32 Saves 'Copy from device' in the Saves HUD, HX-33 QR score claim, HX-34 Owner review of flagged scores, HX-44 Steam Input community layout |
 | 8 | HX-49 Later-phase acceptance: Deck and wider handhelds |
 
 ## Epics
@@ -74,7 +76,7 @@ Host stays the single controller layer: positional buttons, device profiles, Aut
 | HX-03 | Device input profiles | MVP | 3 | 2 | HX-01, HX-02 |
 | HX-04 | Profile-aware binding, stick fallback, Start/Select | MVP | 3 | 3 | HX-03 |
 | HX-05 | One confirm/back source | MVP | 2 | 4 | HX-04 |
-| HX-06 | On-screen controls setting: Auto / Show / Hide | MVP | 3 | 3 | HX-03 |
+| HX-06 | On-screen controls setting: Auto / Show / Hide | later | 3 | 3 | HX-03 |
 | HX-07 | Device-aware prompt glyphs (position badge) | later | 2 | 5 | HX-05 |
 
 ### E2 OGM Player runtime
@@ -90,10 +92,11 @@ C + QuickJS-ng player with its own framebuffer; Miyoo presenter first, libretro 
 | HX-12 | Miyoo presenter, evdev input and App/OGM package | MVP | 3 | 3 | HX-08, HX-03 |
 | HX-13 | Player library screen and settings | MVP | 3 | 6 | HX-11, HX-09 |
 | HX-14 | Device bring-up on Kevin's Mini Flip | MVP | 2 | 4 | HX-12 |
+| HX-57 | Runtime for Blobs: native structuredClone + CPU worker on core 2 | MVP | 3 | 2 | HX-08 |
 
 ### E3 Game side (owned by the portable game standard)
 
-No HX tickets: the mini API subset, portable-2d template, skills and House of Loki ROM export are PGS-10, PGS-14, PGS-13 and PGS-20 in standard-build-order.json. HX tickets gate on them.
+No HX tickets: the mini API subset, portable-2d template, skills and House of Loki ROM export are PGS-10, PGS-14, PGS-13 and PGS-20 in standard-build-order.json. HX tickets gate on them. Since D19 the MVP subject is Blobs (E10); the template, House of Loki ROM and RestoreBound are later.
 
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
@@ -119,7 +122,7 @@ Pair once, then the Player updates itself and its games over Wi-Fi; SD write fro
 | HX-23 | Device pairing: claim token + device principal | MVP | 3 | 2 | HX-01 |
 | HX-24 | Library and update API | MVP | 2 | 4 | HX-23, HX-20 |
 | HX-25 | Player updater: Wi-Fi sync and self-update | MVP | 3 | 4 | HX-12, HX-35, HX-01 |
-| HX-26 | 'Update SD card' from the browser | MVP | 2 | 5 | HX-22, HX-21 |
+| HX-26 | 'Update SD card' from the browser | later | 2 | 5 | HX-22, HX-21 |
 
 ### E6 Scores and saves sync
 
@@ -131,7 +134,7 @@ Local signed score/save records, re-import over Wi-Fi or SD drop, merge rules.
 | HX-28 | Browser high scores end to end | MVP | 3 | 4 | HX-27 |
 | HX-29 | @gm/device-sync library | MVP | 3 | 4 | HX-27 |
 | HX-30 | Ingest and Wi-Fi sync endpoints | MVP | 3 | 5 | HX-27, HX-23, HX-29 |
-| HX-31 | SD import UX (drop the OGM folder) | MVP | 2 | 6 | HX-30 |
+| HX-31 | SD import UX (drop the OGM folder) | later | 2 | 6 | HX-30 |
 | HX-32 | Saves 'Copy from device' in the Saves HUD | later | 2 | 6 | HX-30 |
 | HX-33 | QR score claim | later | 2 | 6 | HX-30 |
 | HX-34 | Owner review of flagged scores | later | 2 | 6 | HX-30 |
@@ -146,8 +149,9 @@ Browser twin, native x86, ARM under qemu, perf gate, fake API, parity check.
 | HX-36 | Handheld pad journeys: profile-driven fake pads | MVP | 2 | 3 | HX-03 |
 | HX-37 | ARM CI lane under qemu | MVP | 2 | 2 | HX-08 |
 | HX-38 | Perf gate on work units | MVP | 2 | 3 | HX-37 |
-| HX-39 | Cross-layer parity check | MVP | 2 | 6 | HX-36, HX-37, HX-11 |
-| HX-40 | MVP acceptance: Mini Flip end to end | MVP | 5 | 7 | HX-05, HX-06, HX-09, HX-10, HX-13, HX-14, HX-22, HX-24, HX-25, HX-26, HX-28, HX-31, HX-38, HX-39 |
+| HX-39 | Cross-layer parity check | MVP | 2 | 6 | HX-11, HX-36, HX-37, HX-52 |
+| HX-40 | MVP acceptance: Kevin plays Blobs VS Blocks on his Mini Flip | MVP | 5 | 7 | HX-05, HX-09, HX-10, HX-13, HX-14, HX-20, HX-21, HX-22, HX-23, HX-24, HX-25, HX-28, HX-30, HX-38, HX-39, HX-53, HX-54, HX-55, HX-56, HX-58 |
+| HX-58 | Blobs perf and memory budget on the Flip | MVP | 2 | 5 | HX-14, HX-38, HX-52, HX-57 |
 
 ### E8 Steam Deck shell (later)
 
@@ -169,7 +173,21 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 | HX-45 | libretro core build + RetroArch smoke | later | 3 | 3 | HX-08, HX-37 |
 | HX-46 | Profiles + export for Anbernic/TrimUI (knulli, muOS) | later | 3 | 4 | HX-45, HX-20 |
 | HX-47 | Offline web zip for Android handhelds | later | 3 | 2 | HX-18, HX-43 |
-| HX-49 | Later-phase acceptance: Deck and wider handhelds | later | 4 | 8 | HX-07, HX-32, HX-33, HX-34, HX-42, HX-43, HX-44, HX-46, HX-47, HX-40 |
+| HX-49 | Later-phase acceptance: Deck and wider handhelds | later | 4 | 8 | HX-06, HX-07, HX-26, HX-31, HX-32, HX-33, HX-34, HX-40, HX-42, HX-43, HX-44, HX-46, HX-47 |
+
+### E10 Blobs VS Blocks on the Flip (MVP subject)
+
+Kevin's MVP ("blobs on flip is my MVP", 2026-12-11): a mini entry, renderer, baked art, audio tier, input map and scores for Blobs over its unchanged rules and CPU, and a review card before hardware. Design: blobs-flip.md.
+
+| Ticket | Title | MVP | Cx | Wave | Depends on |
+|---|---|---|---|---|---|
+| HX-50 | Blobs mini entry: simulation host, flow and menus on the mini subset | MVP | 4 | 3 | HX-01, HX-57 |
+| HX-51 | Blobs mini art bake from the existing render and HUD | MVP | 4 | 2 | HX-18 |
+| HX-52 | Blobs mini renderer: boards, pieces and anime HUD on the Canvas2D subset | MVP | 5 | 4 | HX-50, HX-51, HX-09 |
+| HX-53 | Blobs mini audio tier: music, SFX and voice within budget | MVP | 2 | 3 | HX-18, HX-10 |
+| HX-54 | Blobs input actions on the Flip | MVP | 2 | 5 | HX-03, HX-04, HX-05, HX-50 |
+| HX-55 | Blobs scores through @gm/sdk/scores (moved from PGS-21) | MVP | 2 | 5 | HX-28, HX-50 |
+| HX-56 | Review card: Kevin approves Flip stills from the harness | MVP | 2 | 6 | HX-52, HX-53, HX-54, HX-12 |
 
 ## Research-note ticket ids
 
@@ -342,7 +360,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 ### HX-06 — On-screen controls setting: Auto / Show / Hide
 
-*Epic E1 · MVP · complexity 3 · wave 3 · kind impl*
+*Epic E1 · later (D25: web/phone on-screen controls; the Flip has no touchscreen, so Blobs on the Flip does not need it) · complexity 3 · wave 3 · kind impl*
 
 **Goal.** Add PlayerSettings.onScreenControls with smart defaults: Auto hides once a pad or keys are used or the profile is physical, shows on touch-only, shows again when the last pad disconnects (and pauses).
 
@@ -467,9 +485,9 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 ### HX-11 — Native host shim (host.js): HostApi inside the Player
 
-*Epic E2 · MVP · complexity 3 · wave 5 · kind impl* · gates: pgs:PGS-06, pgs:PGS-07
+*Epic E2 · MVP · complexity 3 · wave 5 · kind impl* · gates: pgs:PGS-06
 
-**Goal.** host.js built from @gm/host pure modules implements HostApi for the Player: profile binding into ActionFrames, settings, lifecycle (Menu = pause, lid close = lifecycle.suspend flush), local saves in the PGS-06 envelope, scores via @gm/device-sync, host.textEntry grid (PGS-07), no multiplayer capability.
+**Goal.** host.js built from @gm/host pure modules implements HostApi for the Player: profile binding into ActionFrames, settings, lifecycle (Menu = pause, lid close = lifecycle.suspend flush), local saves in the PGS-06 envelope, scores via @gm/device-sync, no multiplayer capability. Exposes a native structuredClone global (HX-57) and the CPU worker channel. host.textEntry (PGS-07) is later.
 
 **Scope (owner files).**
 
@@ -479,7 +497,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Acceptance.**
 
-- [ ] The portable-2d template (PGS-14) runs unchanged in the browser shell and in ogmrt
+- [ ] The runtime fixture game and the Blobs mini entry (HX-50) run unchanged in the browser shim and in ogmrt
 - [ ] hello.capabilities excludes multiplayer
 - [ ] Score submit appends a signed line to OGM/data/<gameId>/scores.jsonl
 - [ ] lifecycle.suspend flushes the save within 250 ms (standard §7 step 4)
@@ -551,12 +569,14 @@ The research notes number their recommended tickets locally. They map to HX tick
 - [ ] Every button reaches the right HostButton
 - [ ] msPerWorkUnit calibrated into perf budgets
 - [ ] go/no-go on 320x240@2x 30 fps
+- [ ] Runs the Blobs rules+CPU spike bundle (research/blobs-flip-spike.md) on the Flip and records rules ms/tick and search ms per CPU level 1-5; replaces the spike's 10-20x estimate
+- [ ] go/no-go for Blobs: rules + CPU levels 1-3 on the worker core, and the 752x560 blit rate for the Blobs layout
 
 **Test plan.** bring-up app prints a report file to SD; worker transcribes it
 
 **Depends on.** HX-12
 
-**Research.** `docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#recommendation`
+**Research.** `docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#recommendation`; `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
 ### HX-18 — Export rights gate (exportBlockers)
 
@@ -574,6 +594,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 - [ ] NOASSERTION or missing rights blocks and names asset + pack
 - [ ] Personal mode allowed only when every pack row allows it
 - [ ] Table tests over packages/asset-cards/data/licenses.json
+- [ ] Personal exports allow `private` + `in-build` packs whose licence has been read (Q1 recommended answer, D23); `none` never ships in any mode; the Blobs lock yields exactly the six combo-flames SFX and the three goblin sprites as blockers
 
 **Test plan.** vitest
 
@@ -744,7 +765,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 ### HX-26 — 'Update SD card' from the browser
 
-*Epic E5 · MVP · complexity 2 · wave 5 · kind impl*
+*Epic E5 · later (D25: Wi-Fi "Update all" (HX-25) plus the zip install (HX-20/22) cover Kevin's Flip; Chromium SD write is a convenience) · complexity 2 · wave 5 · kind impl*
 
 **Goal.** In Chromium, Export sheet offers 'Write to SD card': showDirectoryPicker on the card root, diff against OGM/ manifest, write only changed files, and pull OGM/data for score import in the same step.
 
@@ -863,7 +884,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 ### HX-31 — SD import UX (drop the OGM folder)
 
-*Epic E6 · MVP · complexity 2 · wave 6 · kind impl*
+*Epic E6 · later (D25: Wi-Fi sync (HX-30) carries the score; promote back to MVP if HX-14 finds Wi-Fi unusable from launch.sh) · complexity 2 · wave 6 · kind impl*
 
 **Goal.** Drop the card's OGM folder or a .ogmsync file into the app: preview counts, never upload device.key, link an unknown device, 'Nothing new' on repeat.
 
@@ -989,6 +1010,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 - [ ] A journey with profile miyoo-mini-flip exposes only pad-min buttons
 - [ ] Init script does not run inside the game iframe
 - [ ] Deck profile reports a 28de id
+- [ ] Blobs mini profile journeys: title -> Endless -> game over -> score, and Versus-CPU level 1 -> round end, driven by the Miyoo profile fake pad
 
 **Test plan.** Playwright on the template game at 640x480 and 752x560
 
@@ -1035,6 +1057,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 - [ ] Doubling per-frame work fails
 - [ ] No-op change passes 3 runs
 - [ ] msPerWorkUnit field ready for HX-14 calibration
+- [ ] budgets.json carries the three Blobs replays (blobs-flip.md section 6) once HX-58 lands
 
 **Test plan.** fixture runs
 
@@ -1057,18 +1080,19 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 - [ ] Report per layer: frame hash, state fingerprint, work units
 - [ ] Nondeterministic fixture fails with first divergent tick
+- [ ] Blobs Endless and Versus-CPU replays give the same state fingerprint in the browser shim, x86 ogmrt and qemu-arm ogmrt
 
 **Test plan.** template game + Date.now fixture
 
-**Depends on.** HX-36, HX-37, HX-11
+**Depends on.** HX-11, HX-36, HX-37, HX-52
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#recommended-tickets`
 
-### HX-40 — MVP acceptance: Mini Flip end to end
+### HX-40 — MVP acceptance: Kevin plays Blobs VS Blocks on his Mini Flip
 
-*Epic E7 · MVP · complexity 5 · wave 7 · kind capstone* · gates: kevin-hardware, pgs:PGS-14, pgs:PGS-20
+*Epic E7 · MVP · complexity 5 · wave 7 · kind capstone* · gates: kevin-hardware, kevin-review
 
-**Goal.** Capstone: the portable-2d reference game (PGS-14) and House of Loki (PGS-20, ROM) are exported from the app, laid out on a simulated SD card, played via replay at parity across layers, updated over the fake and staging API, and their scores synced back and shown on the game's OGM tile (household only, decision S5); Kevin's device run passes the checklist.
+**Goal.** Capstone: Blobs VS Blocks is exported from the OGM app as a personal export, installed from the zip on a simulated card and on Kevin's Flip, played in solo Endless and Versus-CPU on the Flip's buttons, updated by one "Update all" press over Wi-Fi, and its score synced back and shown on the Blobs tile in OGM (household only, S5). Online play, other games and other devices are later.
 
 **Scope (owner files).**
 
@@ -1076,14 +1100,18 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Acceptance.**
 
-- [ ] Export → SD layout → Player → reference game → score → sync → score shows on the OGM game tile, all in one scripted run
-- [ ] Update a new pilot build: Player picks it up on next Wi-Fi check without user steps beyond 'Update all'
-- [ ] Kevin's Flip: install from zip in under 5 minutes following the guide; game plays at target fps
-- [ ] Size and memory within budgets
+- [ ] Scripted container run: export -> SD layout -> Player -> Blobs Endless replay -> score -> Wi-Fi sync (fake and staging API) -> score on the Blobs tile
+- [ ] A new Blobs build is published; at the next Player launch on Wi-Fi the library shows "1 update" and one press installs it, previous build kept for rollback
+- [ ] Kevin's Flip: install from the zip in under 5 minutes following the guide; Blobs boots to the title in under 5 s
+- [ ] Kevin plays solo Endless (Blocks and Blobs) and Versus-CPU (level 1-3) on the Flip's buttons at >= 30 fps with no hitch at piece spawn
+- [ ] Kevin's Endless score appears on the Blobs tile in OGM after Wi-Fi sync
+- [ ] Size and memory within the HX-58 gates; HX-56 stills approved before the device run
 
 **Test plan.** scripted e2e in container; Kevin device checklist
 
-**Depends on.** HX-05, HX-06, HX-09, HX-10, HX-13, HX-14, HX-22, HX-24, HX-25, HX-26, HX-28, HX-31, HX-38, HX-39
+**Depends on.** HX-05, HX-09, HX-10, HX-13, HX-14, HX-20, HX-21, HX-22, HX-23, HX-24, HX-25, HX-28, HX-30, HX-38, HX-39, HX-53, HX-54, HX-55, HX-56, HX-58
+
+**Research.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`; `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
 ### HX-41 — Deck input fixes: pad de-dup, resume rescan, touch modality
 
@@ -1253,7 +1281,241 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Test plan.** device checklists
 
-**Depends on.** HX-07, HX-32, HX-33, HX-34, HX-42, HX-43, HX-44, HX-46, HX-47, HX-40
+**Depends on.** HX-06, HX-07, HX-26, HX-31, HX-32, HX-33, HX-34, HX-40, HX-42, HX-43, HX-44, HX-46, HX-47
+
+### HX-50 — Blobs mini entry: simulation host, flow and menus on the mini subset
+
+*Epic E10 · MVP · complexity 4 · wave 3 · kind impl* · gates: pgs:PGS-10, pgs:PGS-11, pgs:PGS-06, pgs:PGS-02
+
+**Goal.** A second Blobs entry (`src/main.mini.ts`) over the unchanged rules, solo and CPU: SDK fixed step, title -> mode (Endless, Versus-CPU) -> run style -> CPU level 1-3 -> fighter -> match -> results, menus on the PGS-11 canvas backend, CPU controller hosted in the HX-57 worker, local saves and lid suspend via PGS-06. Online modes absent (no multiplayer capability).
+
+**Scope (owner files).**
+
+- `games/blobs/src/main.mini.ts (new)`
+- games/blobs/src/mini/flow.ts, src/mini/cpu-worker.ts (new)
+- `games/blobs/gm.manifest.json (portable block: targets web+mini, entries.mini, requires [canvas2d-subset], offlineModes [solo, cpu])`
+- `games/blobs/design/game/level.json (mini CPU spec: levels 1-3 offered on mini; data only)`
+
+**Acceptance.**
+
+- [ ] `gm check portable --profile mini` passes for Blobs
+- [ ] Endless (Blocks, Blobs, Alternating) and Versus-CPU (levels 1-3) play to a result in the PGS-10 shim realm with placeholder rects
+- [ ] No import from three, DOM or src/render/** in the mini graph (esbuild metafile check)
+- [ ] Same seed and inputs give the web build's digest (digestMatch) for a 2-minute Versus-CPU replay
+
+**Test plan.** game vitest; esbuild metafile import check; shim-realm replay
+
+**Depends on.** HX-01, HX-57
+
+**Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
+
+**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+
+### HX-51 — Blobs mini art bake from the existing render and HUD
+
+*Epic E10 · MVP · complexity 4 · wave 2 · kind impl* · gates: pgs:PGS-08
+
+**Goal.** One re-runnable script bakes every Blobs mini sprite by capturing the web build's own render (goo layer, block factory, faces, anime HUD Canvas2D path, fighter strips, menu art) at the exact Flip draw size for the 752x560 and 640x480 layouts; never new art. Registered with provenance.
+
+**Scope (owner files).**
+
+- `games/blobs/tools/mini-bake.mjs (new; generalises scripts/piece-choice-render.ts, uses tools/menu-stills.mjs and the anime HUD ?nogl&capture path)`
+- `games/blobs/assets.lock.json (mini tier entries, derivedFrom)`
+
+**Acceptance.**
+
+- [ ] Every sprite in blobs-flip.md section 3.1 exists for both layouts, atlases <= 512 px, mini tier lossless PNG
+- [ ] Each baked file records derivedFrom source ids; derived rights = most restrictive source; no `none` source used
+- [ ] gm-reference-qa: each baked cell vs the same phone-size capture downscaled passes (no crop, colour or face defects)
+- [ ] Re-running the bake on an unchanged tree is byte-identical
+
+**Test plan.** node tools/mini-bake.mjs --check; gm-reference-qa report; contact sheet attached to the PR
+
+**Depends on.** HX-18
+
+**Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`; `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+
+**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+
+### HX-52 — Blobs mini renderer: boards, pieces and anime HUD on the Canvas2D subset
+
+*Epic E10 · MVP · complexity 5 · wave 4 · kind impl* · gates: pgs:PGS-10
+
+**Goal.** Draw Blobs on the mini subset at native 752x560 (and the 640x480 layout): both board styles, active and ghost pieces, connections and faces, clear pops, NEXT/HOLD, pressure queue, chain counter, combo bars, clash and blast, fighters, shake and hit flash, menus and results; dirty-rect redraw; 30 fps floor with a 60 Hz sim.
+
+**Scope (owner files).**
+
+- `games/blobs/src/mini/render/*.ts (new)`
+- `games/blobs/src/mini/layout.ts (new; 752x560 and 640x480 presets from blobs-flip.md section 2)`
+
+**Acceptance.**
+
+- [ ] Uses only PGS-10 subset calls (the shim throws otherwise) and only HX-51 baked assets
+- [ ] Shim-realm and ogmrt x86 frames identical (pixel diff 0) for the five review scenarios
+- [ ] Smallest glyph >= 16 device px (standard section 1.4); prompts are controller icons
+- [ ] Draw work per frame within the HX-58 budget on the Versus-CPU replay
+
+**Test plan.** shim goldens; ogmrt --dump goldens; gm verify profile mini (PGS-09)
+
+**Depends on.** HX-50, HX-51, HX-09
+
+**Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
+
+**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+
+### HX-53 — Blobs mini audio tier: music, SFX and voice within budget
+
+*Epic E10 · MVP · complexity 2 · wave 3 · kind impl* · gates: pgs:PGS-08
+
+**Goal.** Encode the Flip selection (1 menu + 2 match tracks streamed; the Endless and Versus SFX cues; the six fighters' match voice lines) at mono 22.05 kHz ~64 kbps, remap the six `none` combo-flames cues to public SFX already in the lock, and play them through the SDK audio facade on ogmrt.
+
+**Scope (owner files).**
+
+- `games/blobs/src/mini/audio.ts (new)`
+- `games/blobs/src/audio/cues.ts (mini cue map only)`
+- `games/blobs/assets.lock.json (mini tier audio)`
+
+**Acceptance.**
+
+- [ ] Decoded SFX + voice slot <= 4 MB; music streams
+- [ ] No `none` asset in the mini tier; music present on personal exports, absent with a logged blocker on shareable ones
+- [ ] Every cue the Endless and Versus-CPU replays trigger has a sound (ogmrt --audio-dump)
+
+**Test plan.** ogmrt --audio-dump on the two replays; budget-report.json
+
+**Depends on.** HX-18, HX-10
+
+**Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
+
+**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+
+### HX-54 — Blobs input actions on the Flip
+
+*Epic E10 · MVP · complexity 2 · wave 5 · kind impl* · gates: pgs:PGS-03
+
+**Goal.** Declare Blobs' portable.pad for the Miyoo profile per blobs-flip.md section 4 (A rotate/confirm, B rotate back/back, X hold, Y swap, d-pad move/soft/hard drop, L1/R1 alternate rotations; Start = host pause, Select = host back, Menu = host menu), with icon prompts.
+
+**Scope (owner files).**
+
+- `games/blobs/gm.manifest.json (portable.pad)`
+- `games/blobs/src/mini/prompts.ts (new)`
+
+**Acceptance.**
+
+- [ ] HX-36 Miyoo fake-pad journeys pass for Endless and Versus-CPU
+- [ ] No game code reads keys or the Gamepad API in the mini graph
+- [ ] Start always opens the host pause; menus confirm on A (east)
+- [ ] Every action reachable; no two actions on one button in the same context
+
+**Test plan.** HX-36 journeys; gm check portable --profile mini
+
+**Depends on.** HX-03, HX-04, HX-05, HX-50
+
+**Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
+
+**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+
+### HX-55 — Blobs scores through @gm/sdk/scores (moved from PGS-21)
+
+*Epic E10 · MVP · complexity 2 · wave 5 · kind impl*
+
+**Goal.** Move Blobs' profile high-score tables (src/features/profile.ts) to @gm/sdk/scores boards declared in portable.scores, with a one-time migration on the web, so the same submit path writes scores.jsonl on the Flip and shows on the Blobs tile in OGM.
+
+**Scope (owner files).**
+
+- `games/blobs/src/features/profile.ts`
+- `games/blobs/src/features/score.ts (submit on result)`
+- `games/blobs/gm.manifest.json (portable.scores)`
+
+**Acceptance.**
+
+- [ ] Endless result submits to `endless/<runStyle>`; Versus-CPU win submits to `versus-cpu/wins-L<n>`
+- [ ] Existing web entries visible after migration
+- [ ] In ogmrt the submit appends a signed line (HX-11) and the fake API sync (HX-35) shows it as the tile best
+
+**Test plan.** game vitest; ogmrt + fake API run
+
+**Depends on.** HX-28, HX-50
+
+**Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
+
+**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+
+### HX-56 — Review card: Kevin approves Flip stills from the harness
+
+*Epic E10 · MVP · complexity 2 · wave 6 · kind gate* · gates: kevin-review
+
+**Goal.** Render the real Flip build in ogmrt at 752x560 from scripted replays (title, mode/CPU select, Endless Blobs mid-chain, Endless Blocks 4-line clear, Versus-CPU clash, results with score), pair each with the same moment from the phone build, add a 10 s Versus GIF and the HX-51 contact sheet, and post one review round with gm review post; Kevin approves before any hardware run.
+
+**Scope (owner files).**
+
+- `games/blobs/review/mini-flip/ (stills manifest; media in the review mirror)`
+
+**Acceptance.**
+
+- [ ] Card posted with one question per screen (gm-design-review)
+- [ ] Kevin approves, or needs-changes go back to HX-51/HX-52 and a new round is posted
+
+**Test plan.** ogmrt --dump for each scenario; gm review post dry run
+
+**Depends on.** HX-52, HX-53, HX-54, HX-12
+
+**Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
+
+**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+
+### HX-57 — Runtime for Blobs: native structuredClone + CPU worker on core 2
+
+*Epic E2 · MVP · complexity 3 · wave 2 · kind impl*
+
+**Goal.** Give ogmrt what Blobs' unchanged rules and CPU need: a native structuredClone global (QuickJS-ng 6ec2310 has none; Blobs calls it at 12 rules call sites plus 2 in local saves) and a second QuickJS runtime on a pthread (core 2) that hosts a game-supplied worker module, with a latest-value mailbox both ways.
+
+**Scope (owner files).**
+
+- `packages/handheld-runtime/src/core/clone.c (structured clone of plain objects, arrays, Map, Set, typed arrays, Date; DataCloneError on functions)`
+- `packages/handheld-runtime/src/core/worker.c (second JSRuntime on a pthread; postMessage/onmessage with a latest-value mailbox; synchronous mode for replays and parity)`
+- `packages/handheld-runtime/js/host/worker.ts (HostApi.worker for games; the browser shim uses a Web Worker with the same contract)`
+
+**Acceptance.**
+
+- [ ] The spike bundle (research/blobs-flip-spike.md) runs with no polyfill and gives the same digests as V8
+- [ ] structuredClone matches the browser on a fixture set (cycles, Map, Set, typed arrays) and throws DataCloneError on functions
+- [ ] A 300 ms busy worker never delays a main-thread tick on x86 (tick jitter < 1 ms)
+- [ ] `--worker-sync` makes the worker run inline so replays are bit-identical
+
+**Test plan.** ctest; spike bundle digest check; qemu-arm run after HX-37
+
+**Depends on.** HX-08
+
+**Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
+
+**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+
+### HX-58 — Blobs perf and memory budget on the Flip
+
+*Epic E7 · MVP · complexity 2 · wave 5 · kind impl*
+
+**Goal.** Add the three Blobs replays to the work-unit gate with budgets derived from HX-14's msPerWorkUnit; measure peak memory (main + worker heaps, atlases, audio) in the 128 MB armv7 container; turn blobs-flip.md section 5 and 6 estimates into gates.
+
+**Scope (owner files).**
+
+- `packages/handheld-runtime/perf/budgets.json (Blobs rows)`
+- `games/blobs/qa/mini-perf.md (evidence)`
+
+**Acceptance.**
+
+- [ ] Rules + render work per frame <= the 30 fps budget at the calibrated rate
+- [ ] CPU levels 1-3 search finishes on the worker within the piece's fall time at level-1 gravity
+- [ ] Peak memory <= 48 MB in the 128 MB container
+- [ ] .ogmpak <= 24 MB
+
+**Test plan.** scripts/perf-gate.mjs; docker armv7 -m 128m run
+
+**Depends on.** HX-14, HX-38, HX-52, HX-57
+
+**Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`; `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
+
+**Deep dive.** `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
 
 ## Discovery policy
 

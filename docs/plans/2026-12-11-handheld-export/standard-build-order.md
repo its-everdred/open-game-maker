@@ -2,6 +2,9 @@
 
 **Epic `epic:portable-game-standard`. Prepared 2026-12-11. Draft, not filed.** It turns the [portable game standard](portable-game-standard.md) into worker-ready tickets. The machine-readable graph is [standard-build-order.json](standard-build-order.json). Nothing is filed in the tracker until Kevin approves; no GitHub issues were opened.
 
+
+> **Update 2026-12-11 (decision D19 in [decisions.md](decisions.md)):** Kevin said "blobs on flip is my MVP". The handheld MVP subject is now Blobs VS Blocks, so PGS-04, PGS-07, PGS-13, PGS-14, PGS-20, PGS-25 and PGS-30 are **later**; the MVP PGS set is PGS-01, 02, 03, 06, 08, 09, 10, 11, 12. Blobs' scores slice of PGS-21 moved to HX-55. The original phase is kept as `phase_before_d19` in the JSON.
+
 ## Waves and critical path
 
 | Wave | Tickets |
@@ -31,7 +34,7 @@ Two further gates are architecture decisions:
 
 PGS-10 can be built against standard §4.7 before its review.
 
-**MVP (Miyoo) set:** PGS-01 to PGS-04, PGS-06 to PGS-14, PGS-20 and PGS-30, with PGS-25 as a stretch. PGS-21 to
+**MVP (Miyoo) set:** ~~PGS-01 to PGS-04, PGS-06 to PGS-14, PGS-20 and PGS-30, with PGS-25 as a stretch~~ — since D19: PGS-01 to 03, 06, 08 to 12 (see the update note at the top). PGS-21 to
 PGS-24 are later (Deck and Android handhelds) but already feed the capstone, so the standard is proven on every
 existing game.
 
@@ -61,23 +64,23 @@ finding goes back to the owning ticket. A nice-to-have goes to the deferred list
 | PGS-01 | Portable contracts: profiles, manifest block, bridge messages | foundation | mvp | 3 | open-game-maker | — | — |
 | PGS-02 | gm check portable --profile | tooling | mvp | 3 | open-game-maker | PGS-01 | — |
 | PGS-03 | Host pad deltas: >6 buttons and manifest portable.pad | host | mvp | 2 | open-game-maker | PGS-01 | — |
-| PGS-04 | Viewport controlsInset | host | mvp | 2 | open-game-maker | PGS-01 | — |
+| PGS-04 | Viewport controlsInset | host | later | 2 | open-game-maker | PGS-01 | — |
 | PGS-06 | Local-only saves, save envelope and suspend flush | sdk | mvp | 3 | open-game-maker | PGS-01 | — |
-| PGS-07 | host.textEntry: pad-driven letter grid | host | mvp | 2 | open-game-maker | PGS-01 | — |
+| PGS-07 | host.textEntry: pad-driven letter grid | host | later | 2 | open-game-maker | PGS-01 | — |
 | PGS-08 | mini asset tier and per-profile budgets | assets | mvp | 3 | open-game-maker | PGS-01 | — |
 | PGS-09 | gm verify profile: Playwright profile harness | verification | mvp | 3 | open-game-maker | PGS-01 | — |
 | PGS-10 | Mini API subset spec and browser shim realm | runtime-contract | mvp | 4 | open-game-maker | PGS-01 | — |
 | PGS-11 | Canvas backend for @gm/sdk/menu | sdk | mvp | 3 | open-game-maker | PGS-10 | — |
 | PGS-12 | gm export --profile: bundle contract | export | mvp | 3 | open-game-maker | PGS-01, PGS-08 | — |
-| PGS-13 | Skills carry the standard | skills | mvp | 2 | open-game-maker | PGS-02, PGS-03, PGS-04, PGS-06, PGS-07, PGS-08, PGS-09 | — |
-| PGS-14 | portable-2d template (mini-ready reference game) | template | mvp | 3 | open-game-maker | PGS-06, PGS-08, PGS-09, PGS-11 | — |
-| PGS-20 | House of Loki: ROM passthrough export | game | mvp | 2 | open-games | PGS-06, PGS-12 | — |
+| PGS-13 | Skills carry the standard | skills | later | 2 | open-game-maker | PGS-02, PGS-03, PGS-04, PGS-06, PGS-07, PGS-08, PGS-09 | — |
+| PGS-14 | portable-2d template (mini-ready reference game) | template | later | 3 | open-game-maker | PGS-06, PGS-08, PGS-09, PGS-11 | — |
+| PGS-20 | House of Loki: ROM passthrough export | game | later | 2 | open-games | PGS-06, PGS-12 | — |
 | PGS-21 | Blobs: deck and Android-handheld conformance | game | later | 2 | open-games | PGS-03, PGS-06, PGS-07, PGS-09 | — |
 | PGS-22 | Goblin Cellar: pad map, scores, real low tier | game | later | 3 | open-games | PGS-03, PGS-06, PGS-07, PGS-09 | — |
 | PGS-23 | Dusk Helm: 7-button pad, controlsInset, streamed music | game | later | 3 | open-games | PGS-03, PGS-04, PGS-06, PGS-08, PGS-09 | — |
 | PGS-24 | RestoreBound: pad start gate, textEntry names, SDK saves | game | later | 2 | open-games | PGS-06, PGS-07, PGS-09 | PGS-25 |
-| PGS-25 | Spike → port: RestoreBound on the mini subset | game | mvp-stretch | 4 | open-games | PGS-09, PGS-10, PGS-11 | PGS-24 |
-| PGS-30 | Capstone: portable standard acceptance | capstone | mvp | 2 | open-game-maker | PGS-12, PGS-13, PGS-14, PGS-20, PGS-21, PGS-22, PGS-23, PGS-24, PGS-25 | — |
+| PGS-25 | Spike → port: RestoreBound on the mini subset | game | later | 4 | open-games | PGS-09, PGS-10, PGS-11 | PGS-24 |
+| PGS-30 | Capstone: portable standard acceptance | capstone | later | 2 | open-game-maker | PGS-12, PGS-13, PGS-14, PGS-20, PGS-21, PGS-22, PGS-23, PGS-24, PGS-25 | — |
 
 ### PGS-01 Portable contracts: profiles, manifest block, bridge messages
 
@@ -134,7 +137,7 @@ finding goes back to the owning ticket. A nice-to-have goes to the deferred list
 
 ### PGS-04 Viewport controlsInset
 
-- **Lane / phase / complexity / risk:** host / mvp / 2 / low; repo `open-game-maker`
+- **Lane / phase / complexity / risk:** host / later / 2 / low; repo `open-game-maker`
 - **Goal:** Games lay out around the visible on-screen controls instead of reserving fixed bands; the Auto/Show/Hide setting itself is architecture T5.
 - **Scope:**
   - packages/contracts Viewport.controlsInset (declared in PGS-01); packages/host/src/viewport.ts + overlay.ts emit it whenever T5's visibility changes
@@ -167,7 +170,7 @@ finding goes back to the owning ticket. A nice-to-have goes to the deferred list
 
 ### PGS-07 host.textEntry: pad-driven letter grid
 
-- **Lane / phase / complexity / risk:** host / mvp / 2 / low; repo `open-game-maker`
+- **Lane / phase / complexity / risk:** host / later / 2 / low; repo `open-game-maker`
 - **Goal:** Initials, names and codes are entered with a pad on every profile, so no game needs an <input>.
 - **Scope:**
   - packages/host/src/text-entry.ts (new) + bridge handling; SDK `host.textEntry?.open()` typing in packages/sdk/src/game.ts HostApi
@@ -268,7 +271,7 @@ finding goes back to the owning ticket. A nice-to-have goes to the deferred list
 
 ### PGS-13 Skills carry the standard
 
-- **Lane / phase / complexity / risk:** skills / mvp / 2 / low; repo `open-game-maker`
+- **Lane / phase / complexity / risk:** skills / later / 2 / low; repo `open-game-maker`
 - **Goal:** In-app agents (which read skills, not docs) build to the standard by default.
 - **Scope:**
   - skills/gm-input: positional pad, portable.pad, Start reserved, textEntry, controlsInset
@@ -287,7 +290,7 @@ finding goes back to the owning ticket. A nice-to-have goes to the deferred list
 
 ### PGS-14 portable-2d template (mini-ready reference game)
 
-- **Lane / phase / complexity / risk:** template / mvp / 3 / low; repo `open-game-maker`
+- **Lane / phase / complexity / risk:** template / later / 3 / low; repo `open-game-maker`
 - **Goal:** Future games get every profile for free by starting from a template that already meets the standard.
 - **Scope:**
   - packages/game-repo-template: `portable-2d` template: renderer-free src/sim/, src/main.ts (web) and src/main.mini.ts (mini subset), canvas menu, scores table, local saves, portable block targeting all five profiles, profile journeys
@@ -301,7 +304,7 @@ finding goes back to the owning ticket. A nice-to-have goes to the deferred list
 
 ### PGS-20 House of Loki: ROM passthrough export
 
-- **Lane / phase / complexity / risk:** game / mvp / 2 / low; repo `open-games`
+- **Lane / phase / complexity / risk:** game / later / 2 / low; repo `open-games`
 - **Goal:** The first real Mini export: the GBA ROM and its save, no new runtime.
 - **Scope:**
   - games/house-of-loki/gm.manifest.json: portable { kind: rom, rom: { system: gba, file: HouseOfLoki.gba, sram: srm }, targets all }
@@ -322,7 +325,7 @@ finding goes back to the owning ticket. A nice-to-have goes to the deferred list
 - **Scope:**
   - games/blobs: remove own Gamepad poller and raw touch/pointer listeners (src/ui/controls.ts:462,349; src/ui/touch.ts:45-48; src/input/gamepad.ts)
   - Room code → host.textEntry (src/ui/lobby.ts:214); hide online without multiplayer
-  - Profile tables → @gm/sdk/scores (src/features/profile.ts:16-45) with one-time migration
+  - Scores: consume HX-55 (moved into the handheld MVP, D25) (src/features/profile.ts:16-45) with one-time migration
   - portable block per standard-gaps/blobs.md
 - **Acceptance:**
   - [ ] gm check portable --profile deck and handheld-android pass
@@ -379,7 +382,7 @@ finding goes back to the owning ticket. A nice-to-have goes to the deferred list
 
 ### PGS-25 Spike → port: RestoreBound on the mini subset
 
-- **Lane / phase / complexity / risk:** game / mvp-stretch / 4 / high; repo `open-games`
+- **Lane / phase / complexity / risk:** game / later / 4 / high; repo `open-games`
 - **Goal:** Decide go/no-go on running an existing web game on the Mini, using the game best shaped for it.
 - **Scope:**
   - games/restorebound/src/main.mini.ts: Kaboom-shaped facade over the mini subset at 1× 320×240; sprites.js rasterised at build; bitmap font; oscillator audio through SDK audio
@@ -394,7 +397,7 @@ finding goes back to the owning ticket. A nice-to-have goes to the deferred list
 
 ### PGS-30 Capstone: portable standard acceptance
 
-- **Lane / phase / complexity / risk:** capstone / mvp / 2 / low; repo `open-game-maker`
+- **Lane / phase / complexity / risk:** capstone / later / 2 / low; repo `open-game-maker`
 - **Goal:** The standard is live: tooling, SDK, skills and the template work together, and the gap table reflects measured results.
 - **Scope:**
   - Run gm check portable and gm verify profile for every game's declared targets

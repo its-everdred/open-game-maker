@@ -60,6 +60,13 @@ for t in comp["tickets"]:
 for i, ds in C.items():
     for d in ds:
         if d not in C: errors.append(f"combined: {i} -> missing {d}")
+# D26: an MVP ticket may not gate on, or depend on, a later companion ticket
+comp_phase = {t["id"]: str(t.get("phase", "")) for t in comp["tickets"]}
+is_mvp = lambda i: T[i]["mvp"] if i in T else comp_phase.get(i, "").startswith("mvp")
+for i, ds in C.items():
+    if is_mvp(i):
+        for d in ds:
+            if d in C and not is_mvp(d): errors.append(f"combined: MVP {i} depends on later {d}")
 cw, cs = {}, {}
 def cdepth(i):
     if cs.get(i) == 1: errors.append(f"combined cycle at {i}"); return 0
@@ -73,11 +80,13 @@ def cbest(i):
     prev = max((cbest(d) for d in C[i]), key=lambda p: p[0], default=(0, []))
     memo[i] = (prev[0] + 1, prev[1] + [i]); return memo[i]
 comb = cbest(caps["mvp"])
+# Tied lanes: every direct dependency of the capstone whose longest chain equals the critical one
+cotied = [cbest(d)[1] + [caps["mvp"]] for d in sorted(C[caps["mvp"]]) if cbest(d)[0] + 1 == comb[0]]
 cwaves = collections.defaultdict(list)
 comp_mvp = {t["id"] for t in comp["tickets"] if str(t.get("phase", t.get("mvp", ""))).startswith("mvp")}
 for i, w in cw.items():
     if (i in T and T[i]["mvp"]) or i in comp_mvp: cwaves[w].append(i)
-pack["combined"] = {"mvp_critical_path": {"length": comb[0], "path": comb[1]},
+pack["combined"] = {"mvp_critical_path": {"length": comb[0], "path": comb[1]}, "mvp_tied_lanes": cotied,
                     "mvp_waves": {str(w): sorted(v) for w, v in sorted(cwaves.items())}}
 waves = collections.defaultdict(list)
 for i, w in wave.items(): waves[w].append(i)
@@ -103,8 +112,10 @@ L = ["# Handheld export: build order", "",
      f"- Heaviest MVP chain by complexity: " + " → ".join(by_cx[1]) + ".",
      f"- Widest MVP wave: {pack['validation']['widest_mvp_wave']} tickets. With 4 agents, waves 1–3 are capacity-bound; later waves are dependency-bound.",
      f"- **Combined with the portable standard (PGS-*)**, the MVP critical path is **{comb[0]} tickets**: " + " → ".join(comb[1]) + ". Combined MVP waves are listed below.",
-     f"- Gates: `kevin-hardware` (HX-14, HX-40 need Kevin's Mini Flip), `deck-hardware` (HX-49). Agents verify everything else with the harness (E7).",
-     f"- Mechanical checks: {'pass' if not errors else 'FAIL: ' + '; '.join(errors)} (no cycles, no missing deps, every ticket reaches its capstone, no MVP ticket depends on a later one).", "",
+     f"- Lanes tied at {comb[0]} tickets into the capstone (any slip on one of them moves the MVP date): " + "; ".join(" → ".join(x) for x in cotied) + ".",
+     f"- MVP subject (D19): **Kevin plays Blobs VS Blocks on his Miyoo Mini Flip** (solo Endless and Versus-CPU; online later). Design: `blobs-flip.md`.",
+     f"- Gates: `kevin-review` (HX-56: Kevin approves Flip stills from the harness before hardware), `kevin-hardware` (HX-14, HX-40 need Kevin's Mini Flip), `deck-hardware` (HX-49). Agents verify everything else with the harness (E7).",
+     f"- Mechanical checks: {'pass' if not errors else 'FAIL: ' + '; '.join(errors)} (no cycles, no missing deps, every ticket reaches its capstone, no MVP ticket depends on or gates on a later one, HX or PGS).", "",
      "## Waves (MVP)", "", "| Wave | Tickets |", "|---|---|"]
 for w, ids in pack["mvp_waves"].items():
     L.append(f"| {w} | " + ", ".join(("**%s**" % i if i in crit_set else i) + " " + T[i]["title"] for i in ids) + " |")
@@ -125,7 +136,7 @@ L += ["## Research-note ticket ids", "", "The research notes number their recomm
 L += ["## Ticket contracts", ""]
 for t in pack["tickets"]:
     L += [f"### {t['id']} — {t['title']}", "",
-          f"*Epic {t['epic']} · {'MVP' if t['mvp'] else 'later'} · complexity {t['complexity']} · wave {t['wave']} · kind {t['kind']}*" + (f" · gates: {', '.join(t['gates'])}" if t['gates'] else ""), "",
+          f"*Epic {t['epic']} · {'MVP' if t['mvp'] else 'later'}" + (f" ({t['later_reason']})" if t.get('later_reason') else "") + f" · complexity {t['complexity']} · wave {t['wave']} · kind {t['kind']}*" + (f" · gates: {', '.join(t['gates'])}" if t['gates'] else ""), "",
           f"**Goal.** {t['goal']}", "", "**Scope (owner files).**", ""] + [f"- `{s}`" if not ' ' in s.split(' (')[0] else f"- {s}" for s in t["scope"]] + \
          ["", "**Acceptance.**", ""] + [f"- [ ] {a}" for a in t["acceptance"]] + \
          ["", "**Test plan.** " + "; ".join(t["test_plan"]), "",

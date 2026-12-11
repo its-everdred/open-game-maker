@@ -442,6 +442,12 @@ shim lane stays the fast default.
 
 ## 8. MVP (Miyoo) versus later
 
+> **Update 2026-12-11 (architecture decision D19):** Kevin said "blobs on flip is my MVP". The handheld MVP is now
+> Blobs VS Blocks on the Mini Flip through a mini-subset entry over its unchanged rules and CPU
+> ([blobs-flip.md](blobs-flip.md)). In the table below, the `portable-2d` template, House of Loki on the Mini and the
+> RestoreBound port move to later, and "Blobs on the Mini" moves to MVP. The original rows are kept as written for
+> the record; [standard-build-order.md](standard-build-order.md) carries the new phases.
+
 | Piece | MVP (Mini) | Later |
 |---|---|---|
 | Profiles, manifest block, `gm check portable` | ✓ | — |
