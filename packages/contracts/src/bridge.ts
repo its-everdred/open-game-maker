@@ -308,29 +308,11 @@ export type HostToGame = z.infer<typeof hostToGameSchema>;
 const sharedMedia = (extensions: string) => z.string().regex(new RegExp(`^/a/[0-9a-f]{64}\\.(${extensions})$`, 'u'));
 const buildLoading = gameManifestSchema.shape.loading.unwrap().shape;
 // A newer game may declare requirements this host predates. The game checked them in its own frame.
-const hostRuntime = z
-  .looseObject({
-    family: z.string().min(1).max(64),
-    features: z.array(z.string().min(1).max(64)).max(32).optional(),
-    threads: z.boolean().optional(),
-    webgl: z.boolean().optional(),
-    webgl2: z.boolean().optional(),
-  })
-  .transform((runtime) => wasmRuntimeSchema.safeParse(runtime).data);
-hostRuntime._zod.toJSONSchema = () => ({
-  type: 'object',
-  properties: {
-    family: { type: 'string', minLength: 1, maxLength: 64 },
-    features: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 64 }, maxItems: 32 },
-    threads: { type: 'boolean' },
-    webgl: { type: 'boolean' },
-    webgl2: { type: 'boolean' },
-  },
-  required: ['family'],
-  additionalProperties: true,
-});
+const hostRuntime = z.unknown().transform((runtime) => wasmRuntimeSchema.safeParse(runtime).data);
+// Before wasmRuntime was defined, loose manifests accepted any value on the wire.
+hostRuntime._zod.toJSONSchema = () => ({});
 const readyManifestSchema = gameManifestSchema.extend({
-  runtime: hostRuntime.optional(),
+  wasmRuntime: hostRuntime.optional(),
   // Published builds embed their original manifest and cannot be rewritten. New manifests still reject this field.
   inputs: gameManifestSchema.shape.inputs.extend({
     touch: z.literal('self').optional(),

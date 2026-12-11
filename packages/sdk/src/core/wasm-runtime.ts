@@ -1,6 +1,6 @@
 import type { GameManifest } from '@ogm/contracts/game';
 
-type Requirements = NonNullable<GameManifest['runtime']>;
+type Requirements = NonNullable<GameManifest['wasmRuntime']>;
 type Scope = {
   WebAssembly?: { validate(bytes: Uint8Array<ArrayBuffer>): boolean };
   crossOriginIsolated?: boolean;

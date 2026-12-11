@@ -154,7 +154,7 @@ export const editorPanelSchema = z.looseObject({
 
 export const gameManifestSchema = z.looseObject({
   /** Omit for games that do not declare WebAssembly requirements. */
-  runtime: wasmRuntimeSchema.optional(),
+  wasmRuntime: wasmRuntimeSchema.optional(),
   /** Optional game-declared developer panels; unsupported panels stay hidden. */
   editorPanels: z.array(editorPanelSchema).max(6).optional(),
   id: z.string().min(1).max(64),

@@ -57,10 +57,10 @@ await stageMgbaRuntime({
 
 ## WebAssembly requirements
 
-Other SDK games can declare `runtime` in their manifest, for example:
+Other SDK games can declare `wasmRuntime` in their manifest, for example:
 
 ```json
-{ "family": "emscripten", "features": ["simd", "bulk-memory"], "threads": false, "webgl2": true }
+{ "wasmRuntime": { "family": "emscripten", "features": ["simd", "bulk-memory"], "threads": false, "webgl2": true } }
 ```
 
 `family` is `wasm`, `emscripten` or `teavm`. The SDK checks the declared features before mounting the game, in the

@@ -3580,38 +3580,7 @@
                 "manifest": {
                   "type": "object",
                   "properties": {
-                    "runtime": {
-                      "type": "object",
-                      "properties": {
-                        "family": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 64
-                        },
-                        "features": {
-                          "type": "array",
-                          "items": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 64
-                          },
-                          "maxItems": 32
-                        },
-                        "threads": {
-                          "type": "boolean"
-                        },
-                        "webgl": {
-                          "type": "boolean"
-                        },
-                        "webgl2": {
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "family"
-                      ],
-                      "additionalProperties": true
-                    },
+                    "wasmRuntime": {},
                     "editorPanels": {
                       "maxItems": 6,
                       "type": "array",

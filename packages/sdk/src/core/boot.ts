@@ -181,12 +181,15 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     throw new Error('published build cannot enable test mode');
   }
 
-  if (module.manifest.runtime) {
-    const missing = missingWasmRequirement(module.manifest.runtime);
+  if (module.manifest.wasmRuntime) {
+    const missing = missingWasmRequirement(module.manifest.wasmRuntime);
     if (missing) {
       const message = `Required browser feature is unavailable: ${missing}`;
-      send('error', { code: 'runtime-unsupported', message });
-      bridge.close();
+      try {
+        send('error', { code: 'runtime-unsupported', message });
+      } finally {
+        bridge.close();
+      }
       throw new Error(message);
     }
   }
