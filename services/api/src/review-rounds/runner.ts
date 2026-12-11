@@ -400,9 +400,9 @@ export function createReviewSync(deps: {
             try {
               currentCheckouts.add(await reviewCheckout(daemon.checkoutPath, round.ticket, daemon.repo));
             } catch (error) {
-              // A verified live workspace is sufficient when the fleet has no ticket checkout. Do not hide
-              // inaccessible or invalid existing checkouts: they may contain other owners of this ticket.
-              if (!checkout || !(error instanceof Error) || error.message !== 'review_checkout_missing') throw error;
+              // A verified live workspace or saved track can be used when the fleet has no ticket checkout.
+              // Do not hide inaccessible or invalid existing checkouts: they may contain other ticket owners.
+              if (!(error instanceof Error) || error.message !== 'review_checkout_missing') throw error;
             }
           }
           const currentTracks = (
