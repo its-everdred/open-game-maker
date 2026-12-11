@@ -64,8 +64,8 @@ describe('ready manifest from a game built on a newer core', () => {
     const message = readyWith({ icon: 'lantern' });
     expect(inputs(message).controls.gameplay.buttons[0].icon).toBe('action');
     expect(bridgeJson(message)).toBe(true);
-    const manifest = { ...message.payload.manifest };
-    manifest.inputs = { ...manifest.inputs, icons: { block: 'lantern', use: 'heart' } };
+    const { manifest: built } = message.payload;
+    const manifest = { ...built, inputs: { ...built.inputs, icons: { block: 'lantern', use: 'heart' } } };
     const declared = { ...message, payload: { ...message.payload, manifest } };
     expect(inputs(declared).icons).toEqual({ block: 'action', use: 'heart' });
     expect(bridgeJson(declared)).toBe(true);
