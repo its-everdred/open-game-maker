@@ -460,11 +460,15 @@ export function AiurComposer({
                     throw new VoiceClientError(failure.code, failure.message);
                   }
                 };
+                let executorReady = false;
                 const voice = new VoiceClient({
                   url: available.url,
                   token: executor ? sessionToken : available.token,
                   target,
-                  reconnectToken: () => voiceReconnectToken(target),
+                  reconnectToken: () => {
+                    executorReady = false;
+                    return voiceReconnectToken(target);
+                  },
                   playAgentAudio: !executor,
                   shouldSendAudio: executor ? () => !globalThis.speechSynthesis?.speaking : undefined,
                   onLevel: (level) => drawComposerWave(element, microphoneMuted.current ? 0 : level),
@@ -478,7 +482,6 @@ export function AiurComposer({
                 let openingPending = initialText;
                 let openingAttempted = false;
                 let socketStarted = false;
-                let executorReady = false;
                 const restoreOpening = () => {
                   if (openingPending && element.isConnected) {
                     element.value = [openingPending, element.value.trim()].filter(Boolean).join(' ');
@@ -553,8 +556,8 @@ export function AiurComposer({
                   const capabilities = (frame as unknown as { capabilities?: { text?: boolean } }).capabilities;
                   if (!capabilities?.text) return;
                   executorReady = true;
-                  offState();
-                  if (openingPending && voiceRef.current === voice) {
+                  if (!executor) offState();
+                  if (openingPending && !openingAttempted && voiceRef.current === voice) {
                     voice.sendText(openingPending);
                     if (executor) openingAttempted = true;
                     else openingPending = '';

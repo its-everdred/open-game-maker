@@ -108,7 +108,10 @@ export class VoiceClient {
         return;
       }
       const token = await this.token();
-      if (this.endRequested) return;
+      if (this.endRequested) {
+        if (this.startFailure) throw this.startFailure;
+        return;
+      }
       await this.connect(token);
       if (this.endRequested) {
         if (this.startFailure) throw this.startFailure;

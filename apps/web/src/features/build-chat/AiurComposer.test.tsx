@@ -60,6 +60,7 @@ vi.mock('@ogm/voice-client', async (importOriginal) => {
 });
 vi.mock('./voice', () => ({
   connectDictation: vi.fn(),
+  voiceReconnectToken: vi.fn().mockResolvedValue('renewed token'),
   voiceProbeFailure: (error: unknown) => ({ available: false, code: String(error) }),
   probeVoice: vi.fn().mockResolvedValue({ available: true, url: 'wss://example.test', token: 'token' }),
 }));
@@ -420,6 +421,7 @@ it('keeps a new user caption after an intervening agent reply', async () => {
 
 it('starts Executor voice with a stable session target and captions the thread reply', async () => {
   const { probeVoice } = await import('./voice');
+  fake.sendText.mockClear();
   const point = {
     context: {
       screen: '/all',
@@ -453,12 +455,15 @@ it('starts Executor voice with a stable session target and captions the thread r
   expect(probeVoice).toHaveBeenLastCalledWith(options.target, { executor_point: point });
   expect(fake.listeners.has('voice:agent_text')).toBe(false);
   const receipt = { type: 'delivery', draft_id: 'turn-1', status: 'queued', request_id: 4, input: 'text' };
+  const listening = { state: 'listening', capabilities: { text: true } };
+  act(() => fake.listeners.get('voice:state')!(listening));
+  await options.reconnectToken!();
   act(() => {
-    fake.listeners.get('voice:state')!({ state: 'listening', capabilities: { text: true } });
+    fake.listeners.get('voice:state')!(listening);
     fake.listeners.get('voice:delivery')!(receipt);
     reply('pos_7', 'Adjusted the button.');
   });
-  expect(fake.sendText).toHaveBeenLastCalledWith('Adjust the button.');
+  expect(fake.sendText).toHaveBeenCalledExactlyOnceWith('Adjust the button.');
   expect(delivered).toHaveBeenCalledExactlyOnceWith(receipt);
   expect(container.querySelector('[aria-label="agent"]')).toHaveTextContent('Adjusted the button.');
   act(() => fake.listeners.get('voice:ended')!({ reason: 'user_end' }));
@@ -525,6 +530,25 @@ it('reports an Executor socket startup rejection and keeps words that were never
   expect(fake.end).toHaveBeenCalledOnce();
   expect(close).toHaveBeenCalledOnce();
   expect(composer.value).toBe('Adjust the button.');
+  expect(await findByRole('alert')).toHaveTextContent('Voice could not start. (voice: internal)');
+});
+
+it('ends Executor voice when a replacement socket rejects the session', async () => {
+  fake.end.mockClear();
+  const { container, findByRole } = render(
+    <AiurComposer jobId="executor-thread" voiceTarget={executorTarget} postText={vi.fn()} />,
+  );
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.voice).toBeDefined());
+  await act(async () => {
+    await composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: '' });
+  });
+  act(() => fake.listeners.get('voice:state')!({ state: 'listening', capabilities: { text: true } }));
+
+  await expect(fake.voiceOptions!.reconnectToken!()).resolves.toBe('renewed token');
+  act(() => fake.listeners.get('voice:error')!({ code: 'internal', message: 'Internal transport error.' }));
+
+  expect(fake.end).toHaveBeenCalledOnce();
   expect(await findByRole('alert')).toHaveTextContent('Voice could not start. (voice: internal)');
 });
 

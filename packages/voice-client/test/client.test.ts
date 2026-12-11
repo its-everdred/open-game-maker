@@ -183,6 +183,21 @@ describe('VoiceClient', () => {
     expect(audio.captureStop).toHaveBeenCalledOnce();
   });
 
+  it('rejects startup if the microphone disconnects while minting the session token', async () => {
+    let resolveToken: (token: string) => void = () => {};
+    const token = vi.fn(() => new Promise<string>((resolve) => (resolveToken = resolve)));
+    const client = new VoiceClient({ url: 'ws://127.0.0.1/voice', token, target: { kind: 'executor' } });
+    const started = client.startFromGesture();
+    await vi.waitFor(() => expect(token).toHaveBeenCalledOnce());
+
+    audio.onFailure!();
+    resolveToken('session token');
+
+    await expect(started).rejects.toMatchObject({ code: 'mic_lost' });
+    expect(FakeWebSocket.instances).toHaveLength(0);
+    expect(audio.captureStop).toHaveBeenCalledOnce();
+  });
+
   it('rejects startup if the microphone disconnects while the socket is connecting', async () => {
     const client = new VoiceClient({ url: 'ws://127.0.0.1/voice', token: 't', target: {} });
     const started = client.startFromGesture();
