@@ -11,3 +11,12 @@ it('lets a game pick the touch controls a screen needs, with bounded names for d
     expect(gameToHostSchema.safeParse(message(payload)).success).toBe(false);
   }
 });
+
+it('carries a count for named buttons, which the host greys at zero (#2395)', () => {
+  expect(
+    gameToHostSchema.safeParse(message({ layout: 'gameplay', badges: { healthPotion: 2, firePotion: 0 } })).success,
+  ).toBe(true);
+  for (const badges of [{ healthPotion: -1 }, { healthPotion: 1.5 }, { healthPotion: '2' }, { '': 1 }]) {
+    expect(gameToHostSchema.safeParse(message({ layout: 'gameplay', badges })).success).toBe(false);
+  }
+});

@@ -83,6 +83,41 @@ it('checks a bottom-center button and the stick its drag steers', () => {
   );
 });
 
+it('allows one heart and one flame at the mid edges, never two at one edge (#2395)', () => {
+  const button = (action: string, icon: string, position: string) => ({
+    action,
+    icon,
+    label: action,
+    behavior: 'tap',
+    position,
+  });
+  const withButtons = (buttons: object[]) =>
+    game({
+      ...inputs,
+      actions: { ...inputs.actions, use: 'button' },
+      controls: { gameplay: { ...inputs.controls.gameplay, buttons } },
+    });
+  expect(
+    checkControls(withButtons([button('attack', 'heart', 'mid-left'), button('use', 'flame', 'mid-right')])),
+  ).toEqual([]);
+  expect(
+    checkControls(withButtons([button('attack', 'heart', 'mid-left'), button('use', 'flame', 'mid-left')])).join(' '),
+  ).toMatch(/only one button can sit at mid-left/u);
+  const tap = (buttons: object[]) =>
+    game({ actions: { attack: 'button', use: 'button' }, controls: { gameplay: { layout: 'tap', buttons } } });
+  expect(
+    checkControls(tap([button('attack', 'attack', 'mid-left'), { ...button('use', 'flame', 'mid-right') }])),
+  ).toEqual([]);
+  expect(
+    checkControls(
+      tap([
+        { ...button('attack', 'attack', 'mid-left') },
+        { action: 'use', icon: 'use', label: 'Use', behavior: 'tap', side: 'right' },
+      ]),
+    ).join(' '),
+  ).toMatch(/sided buttons cannot also place buttons by position/u);
+});
+
 it('flags recognizable game-owned on-screen controller markup', () => {
   expect(
     checkControls(game(inputs, '<div class="virtual-joystick"><button class="touch-button">A</button></div>')).join(
