@@ -1,4 +1,5 @@
 import { Icon } from '../../components/Icon';
+import { GlassButton, GlassOrb } from '../../components/glass';
 import { applicableOverrideKeys, useEditorBaseline } from '../../features/editor/useEditorBaseline';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -1465,14 +1466,13 @@ export function GameScreen({
       )}
       <div className="game-stage" ref={setStageElement}>
         {mode === 'edit' && frameController?.seekReplay ? (
-          <button
-            type="button"
+          <GlassButton
             className="replay-viewer-toggle"
             onClick={() => setReplayViewerOpen((open) => !open)}
             aria-expanded={replayViewerOpen}
           >
             Replay
-          </button>
+          </GlassButton>
         ) : null}
         {mode === 'edit' && replayViewerOpen && frameController?.seekReplay ? (
           <ReplayViewer frame={frameController} onClose={() => setReplayViewerOpen(false)} />
@@ -1482,15 +1482,14 @@ export function GameScreen({
         frameState.back?.enabled &&
         !menuOpen &&
         room.snapshot?.matchPause === undefined ? (
-          <button
-            type="button"
-            className="ogm-glass-orb ogm-tone-glass ogm-size-md studio-back-button studio-menu-button"
+          <GlassOrb
+            className="studio-back-button studio-menu-button"
             data-game-play="true"
             aria-label={frameState.back.label ?? 'Back'}
             onClick={() => frameRef.current?.back?.()}
           >
             <Icon name="arrowLeft" />
-          </button>
+          </GlassOrb>
         ) : null}
         <div className="game-frame" ref={containerRef} />
         {mode === 'edit' && !mapOpen && !frameState.manifest?.palette?.items.length && <AssetLibrary gameId={gameId} />}
@@ -1857,9 +1856,8 @@ export function GameScreen({
       {/* The map maker edits the scene document, not the running build: a game that failed to load waits behind it. */}
       {playFailed ? (
         <div className="screen-error" role="alert">
-          <button
-            className="tap-primary"
-            type="button"
+          <GlassButton
+            tone="go"
             onClick={() => {
               if (game.isError) void game.refetch();
               if (me.isError) void me.refetch();
@@ -1872,7 +1870,7 @@ export function GameScreen({
             }}
           >
             Try again
-          </button>
+          </GlassButton>
         </div>
       ) : null}
       {canEdit && pendingBuild ? (

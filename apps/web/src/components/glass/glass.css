@@ -93,6 +93,10 @@
   font: var(--ogm-component-button-font-lg);
   padding: 0 32px;
 }
+.ogm-glass-button.ogm-shape-card {
+  border-radius: var(--ogm-radius-lg);
+  text-align: start;
+}
 .ogm-glass-button.ogm-block {
   display: flex;
   width: 100%;
@@ -131,7 +135,7 @@
   border-color: var(--ogm-component-action-edge);
   box-shadow: var(--ogm-component-action-shadow);
 }
-.ogm-glass-orb:is(.ogm-tone-go, .ogm-tone-create, .ogm-tone-danger, .ogm-tone-live) {
+.ogm-glass-orb:is(.ogm-tone-go, .ogm-tone-create, .ogm-tone-info, .ogm-tone-danger, .ogm-tone-live) {
   color: var(--ogm-ink-dark);
   background: var(--ogm-glass-gloss), var(--ogm-action-color);
 }
@@ -217,6 +221,12 @@
 .ogm-glass-orb.ogm-size-lg {
   width: var(--ogm-orb-lg);
   height: var(--ogm-orb-lg);
+}
+/* A glass toggle (the pressed prop) that is on is the active control: solid, like the active segment (core 2423). */
+.ogm-glass-button.ogm-toggle.ogm-tone-glass[aria-pressed='true'],
+.ogm-glass-orb.ogm-toggle.ogm-tone-glass[aria-pressed='true'] {
+  color: var(--ogm-ink-dark);
+  background: var(--ogm-glass-gloss), var(--ogm-ink-ink);
 }
 .ogm-glass-badge {
   position: absolute;

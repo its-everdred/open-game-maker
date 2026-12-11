@@ -85,6 +85,7 @@ Roles: role:gameplay, role:qa
 | Skeleton | Skeleton: Blobs | game:blobs, role:gameplay | None |
 | Logo | Logo: Blobs | game:blobs, role:visual | Skeleton: Blobs |
 | Flow diagram | Flow: Blobs | game:blobs, role:game-design | Skeleton: Blobs |
+| UI library | UI library: Blobs | game:blobs, role:ui | Flow: Blobs |
 
 ## Game media
 

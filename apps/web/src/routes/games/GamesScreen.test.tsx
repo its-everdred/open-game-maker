@@ -677,6 +677,11 @@ describe('GamesScreen', () => {
 
     await screen.findByRole('button', { name: 'New game' });
     expect(screen.getByRole('button', { name: 'New game' }).textContent).toBe('');
+    expect(screen.getByRole('button', { name: 'New game' })).toHaveClass(
+      'ogm-glass-orb',
+      'ogm-tone-create',
+      'ogm-size-fab',
+    );
     const plus = container.querySelector('.games-new .plus');
     expect(plus).not.toHaveTextContent('+');
     expect(plus?.querySelector('svg')).toHaveAttribute('viewBox', '0 0 16 16');
@@ -1040,6 +1045,7 @@ describe('GamesScreen', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t refresh the library');
     expect(container.querySelectorAll('[data-game-id]')).toHaveLength(3);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Try again' })).toHaveClass('ogm-glass-button');
   });
 
   it('loads the library without an error banner when only the jobs poll fails', async () => {

@@ -478,6 +478,7 @@ describe('GameScreen', () => {
     renderGame('/g/game?mode=play&build=draft&slice=1');
     await waitFor(() => expect(editorApi.getBuildDesign).toHaveBeenCalledWith('game', 'published'));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible());
+    expect(screen.getByRole('button', { name: 'Try again' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
     expect(host.mountGameFrame).not.toHaveBeenCalled();
   });
 
@@ -1744,6 +1745,7 @@ it('shows the host Back action only while the game enables it', async () => {
       back: { enabled: true, label: 'Choose mode' },
     }),
   );
+  expect(screen.getByRole('button', { name: 'Choose mode' })).toHaveClass('ogm-glass-orb', 'studio-back-button');
   fireEvent.click(screen.getByRole('button', { name: 'Choose mode' }));
   expect(host.controller.back).toHaveBeenCalledOnce();
   act(() =>

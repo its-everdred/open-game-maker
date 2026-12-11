@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MergePlan } from '@ogm/contracts/browser';
 
 import { useDock } from '../../../features/build-chat/dock';
+import { rawControls } from '../../../test/library-controls';
 
 const editor = vi.hoisted(() => ({
   acquireLease: vi.fn(),
@@ -251,3 +252,21 @@ function stubMergeApi(landStatus = 200, abandonResponse?: Promise<Response>) {
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
+
+// Core #2423: the merge screen, its action bar and the abandon dialog come from the UI library.
+it('builds the merge screen and its abandon dialog from the UI library', async () => {
+  stubMergeApi();
+  renderMerge();
+
+  expect(await screen.findByText(/Mine false Theirs true/)).toBeVisible();
+  const land = screen.getByRole('button', { name: 'Land' });
+  expect(land).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+  expect(land.parentElement).toHaveClass('ogm-glass-pane', 'merge-actions');
+  expect(screen.getByText('Conflict 1 of 1')).toHaveClass('ogm-glass-tag');
+  expect(screen.getByText('resolving')).toHaveClass('ogm-glass-tag');
+  expect(rawControls()).toEqual([]);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Abandon' }));
+  expect(screen.getByRole('dialog', { name: 'Abandon merge?' })).toHaveClass('ogm-dialog');
+  expect(rawControls()).toEqual([]);
+});

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { rawControls } from '../../../test/library-controls';
 import { AssetScopeScreen } from './AssetScopeScreen';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -73,6 +74,13 @@ it('shows artists, styles, packs and sub-packs and saves a changed scope', async
   expect(screen.getByRole('button', { name: 'Castle Kit, 20 assets, in scope' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'walls, 4 assets' })).toBeInTheDocument();
   expect(document.querySelector('.scope-pack img')).toHaveAttribute('src', '/api/catalog/assets/kit/media/thumb');
+  // Core #2423: header orbs, pack cards and pack rows come from the UI library.
+  expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-orb');
+  expect(screen.getByRole('button', { name: 'Save asset scope' })).toHaveClass('ogm-glass-orb', 'ogm-tone-go');
+  const castle = screen.getByRole('button', { name: 'Castle Kit, 20 assets, in scope' });
+  expect(castle).toHaveClass('ogm-glass-menu-item');
+  expect(castle.closest('.scope-pack')).toHaveClass('ogm-glass-pane', 'is-in');
+  expect(rawControls()).toEqual([]);
 
   fireEvent.click(kenney);
   expect(screen.getByRole('button', { name: 'Kenney, 2 packs, included' })).toHaveAttribute('aria-pressed', 'true');

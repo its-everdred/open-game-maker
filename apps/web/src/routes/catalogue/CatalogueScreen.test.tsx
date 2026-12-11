@@ -91,6 +91,11 @@ describe('catalogue screen', () => {
       }),
     );
     renderAt({ pathname: '/all/catalogue', state: { from: '/all?sort=recent' } });
+    // Core #2423: catalogue cards and round controls are the UI library's.
+    expect(await screen.findByRole('button', { name: /^Art/ }, { timeout: 30_000 })).toHaveClass(
+      'ogm-glass-button',
+      'ogm-shape-card',
+    );
     fireEvent.click(await screen.findByRole('button', { name: /^Art/ }, { timeout: 30_000 }));
     fireEvent.click(await screen.findByRole('button', { name: /^3D/ }, { timeout: 30_000 }));
     // The three low-poly families read as one card holding all their assets.
@@ -106,6 +111,11 @@ describe('catalogue screen', () => {
     expect(
       within(screen.getByRole('navigation', { name: 'Catalogue path' })).getByRole('link', { name: 'Low poly' }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('button', { name: 'Close catalogue' })).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('button', { name: 'Filters' })).toHaveClass('ogm-glass-orb', 'ogm-tone-glass');
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    expect(screen.getByRole('button', { name: 'Filters' })).toHaveClass('ogm-tone-info');
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByRole('heading', { name: 'Low poly' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close catalogue' }));
@@ -373,6 +383,7 @@ it('stops automatic pagination after a failed page and retries only on request',
   await waitFor(() => expect(intersect).toBeDefined());
   intersect?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
   const retry = await screen.findByRole('button', { name: 'Retry' }, { timeout: 30_000 });
+  expect(retry).toHaveClass('ogm-glass-button');
   expect(intersect).toBeUndefined();
   expect(pages).toBe(1);
   fireEvent.click(retry);

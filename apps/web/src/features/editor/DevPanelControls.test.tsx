@@ -28,6 +28,9 @@ it('groups declared controls and resets a changed value to the shipped default',
   expect(screen.getByRole('region', { name: 'Combat' })).toBeVisible();
   fireEvent.change(screen.getByRole('slider', { name: 'Speed' }), { target: { value: '6' } });
   expect(command).toHaveBeenCalledWith({ op: 'set', control: 'hero.speed', targets: 'global', value: 6 });
+  expect(screen.getByRole('slider', { name: 'Speed' })).toHaveClass('ogm-glass-slider');
+  expect(screen.getByRole('button', { name: 'Reset Speed' })).toHaveClass('ogm-glass-orb');
+  expect(screen.getByRole('button', { name: 'Reset Speed' })).toHaveTextContent('');
   fireEvent.click(screen.getByRole('button', { name: 'Reset Speed' }));
   expect(reset).toHaveBeenCalledWith('hero.speed');
 });

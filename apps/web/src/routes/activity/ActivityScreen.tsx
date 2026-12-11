@@ -7,7 +7,7 @@ import type { TicketDetailView } from '../../features/worker-builds/TicketDetail
 import type { Round } from '../review/RoundReviews';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { Icon } from '../../components/Icon';
-import { GlassButton, GlassOrb, GlassSegmented, GlassStatus } from '../../components/glass';
+import { GlassButton, GlassMenuItem, GlassOrb, GlassSegmented, GlassStatus } from '../../components/glass';
 import { isTerminal } from '../../features/build-chat/jobs';
 import { openConversation } from '../../features/build-chat/conversation';
 import { TicketConversation, type ConversationTarget } from '../../features/worker-builds/TicketConversation';
@@ -205,10 +205,10 @@ export function ActivityScreen() {
                 </header>
                 <div className="activity-rows">
                   {rows.map((row) => (
-                    <button type="button" className="activity-row" key={row.key} onClick={row.open}>
+                    <GlassMenuItem className="activity-row" key={row.key} onClick={row.open}>
                       <span>{row.title}</span>
                       <GlassStatus tone={row.bucket === 'next' ? 'wait' : row.bucket}>{row.status}</GlassStatus>
-                    </button>
+                    </GlassMenuItem>
                   ))}
                 </div>
                 {media.length > 0 && (
@@ -227,17 +227,16 @@ export function ActivityScreen() {
               <summary>Completed · {closedCount}</summary>
               <div className="activity-rows">
                 {closedJobs.map((job) => (
-                  <button type="button" className="activity-row" key={job.id} onClick={() => openConversation(job.id)}>
+                  <GlassMenuItem className="activity-row" key={job.id} onClick={() => openConversation(job.id)}>
                     <span>{job.plan.title}</span>
                     <GlassStatus tone={job.state === 'done' ? 'done' : 'wait'}>
                       {job.state === 'done' ? 'Done' : job.state === 'cancelled' ? 'Cancelled' : 'Failed'}
                     </GlassStatus>
-                  </button>
+                  </GlassMenuItem>
                 ))}
                 {past.tickets.map((ticket) => (
                   <div className="activity-closed-row" key={`${ticket.gameId}:${ticket.ticket}`}>
-                    <button
-                      type="button"
+                    <GlassMenuItem
                       className="activity-row"
                       onClick={() =>
                         setConversation({
@@ -250,7 +249,7 @@ export function ActivityScreen() {
                       <GlassStatus tone={ticket.outcome === 'Completed' ? 'done' : 'wait'}>
                         {ticket.outcome === 'Completed' ? 'Done' : ticket.outcome}
                       </GlassStatus>
-                    </button>
+                    </GlassMenuItem>
                     {ticket.outcome === 'Completed' &&
                       jobs.games.some((game) => game.id === ticket.gameId && game.live) && (
                         <Link

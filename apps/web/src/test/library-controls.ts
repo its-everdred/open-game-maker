@@ -2,6 +2,7 @@
 const LIBRARY = [
   '.ogm-glass-button',
   '.ogm-glass-orb',
+  '.ogm-glass-row',
   '.ogm-glass-menu-item',
   '.ogm-glass-segmented > button',
   '.ogm-glass-switch',
@@ -14,6 +15,10 @@ const LIBRARY = [
   '.ogm-glass-select > select',
   '.ogm-glass-slider',
   '.ogm-glass-progress',
+  '.catalogue-chip',
+  '.catalogue-tile',
+  '.catalogue-search input',
+  '.catalogue-search button',
 ].join(', ');
 
 /** The buttons, fields and progress bars under `root` that are not library components, less the `allowed` ones. */

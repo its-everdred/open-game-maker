@@ -93,6 +93,13 @@ describe('game detail', () => {
     for (const name of ['Publish', 'Versions', 'Activity', 'Access', 'Release', 'Coming Soon'])
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     expect(view.container.querySelector('.games-spotlight-actions')).toHaveAttribute('data-buttons', '3');
+    // Core #2423: the detail's controls are the UI library's, one filled (tone) button per view.
+    expect(screen.getByRole('button', { name: 'Play Blobs' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+    expect(screen.getByRole('button', { name: 'Edit Blobs' })).toHaveClass('ogm-glass-button', 'ogm-tone-glassy');
+    expect(screen.getByRole('button', { name: 'Blobs settings' })).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('button', { name: 'Close game' })).toHaveClass('ogm-glass-orb');
+    for (const button of view.container.querySelectorAll('button'))
+      expect(button.matches('.ogm-glass-button, .ogm-glass-orb, .ogm-glass-menu-item')).toBe(true);
     cleanup();
     const player = detail({ ...blobs, canManageAccess: false, canEdit: false }, { canManage: true });
     expect(screen.queryByRole('button', { name: 'Blobs settings' })).not.toBeInTheDocument();
@@ -188,6 +195,7 @@ describe('game detail', () => {
     expect(plays).toBeVisible();
     expect(plays.closest('.games-title-row')).toContainElement(screen.getByRole('heading', { name: 'Blobs' }));
     expect(plays.querySelector('svg')).not.toBeNull();
+    expect(plays).toHaveClass('ogm-glass-tag');
     expect(screen.getByRole('button', { name: 'Play Blobs' })).toHaveTextContent('Play');
     expect(screen.getByRole('button', { name: 'Edit Blobs' })).toHaveTextContent('Edit');
   });

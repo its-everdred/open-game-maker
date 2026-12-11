@@ -3,7 +3,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router';
 import { normalizeAssetScope, resolveAssetScope, type AssetScope } from '@ogm/contracts/browser';
 
-import { CatalogueChip, CatalogueIcon, CatalogueSearch } from '../../../components/glass';
+import {
+  CatalogueChip,
+  CatalogueIcon,
+  CatalogueSearch,
+  GlassMenuItem,
+  GlassOrb,
+  GlassPane,
+} from '../../../components/glass';
 import { getGame } from '../../../features/editor/api';
 import { api } from '../../../lib/api/client';
 import { useSession } from '../../../lib/api/session';
@@ -124,19 +131,18 @@ export function AssetScopeScreen() {
         <i />
       </div>
       <header className="allowlist-head">
-        <button type="button" className="gb round" aria-label="Back" onClick={() => navigate(back)}>
+        <GlassOrb aria-label="Back" onClick={() => navigate(back)}>
           <CatalogueIcon size={20} name="back" />
-        </button>
+        </GlassOrb>
         <h1>{game.data?.title ?? ''}</h1>
-        <button
-          type="button"
-          className="gb round acc"
+        <GlassOrb
+          tone="go"
           aria-label="Save asset scope"
           disabled={!dirty || save.isPending}
           onClick={() => save.mutate()}
         >
           <CatalogueIcon size={20} name="check" />
-        </button>
+        </GlassOrb>
       </header>
       {scope && view.data && (
         <div className="scope-body">
@@ -180,33 +186,34 @@ export function AssetScopeScreen() {
                   pack.previews?.thumb ?? pack.previews?.specimen ?? pack.previews?.diorama ?? pack.previews?.sheet,
                 );
                 return (
-                  <li key={pack.id} className={`gf scope-pack${inScope.has(pack.id) ? ' is-in' : ''}`}>
-                    <button
-                      type="button"
-                      className="scope-pack-row"
-                      aria-pressed={state === 'in'}
-                      aria-label={`${pack.title}, ${pack.assets} assets${inScope.has(pack.id) ? ', in scope' : ''}${state ? `, ${stateWords[state]}` : ''}`}
-                      onClick={() => toggle('packs', pack.id)}
-                    >
-                      {image ? <img src={image} alt="" loading="lazy" /> : <CatalogueIcon size={28} name="pack" />}
-                      <span className="scope-pack-title">{pack.title}</span>
-                      <span className="scope-count">{pack.assets}</span>
-                      {state && <CatalogueIcon size={18} name={state === 'in' ? 'check' : 'close'} />}
-                    </button>
-                    {pack.subpacks.length > 0 && (
-                      <div className="scope-chips">
-                        {pack.subpacks.map((subpack) => (
-                          <ScopeChip
-                            key={subpack.id}
-                            label={subpack.label}
-                            count={subpack.assets}
-                            unit="asset"
-                            state={stateOf(scope, 'subpacks', subpack.id)}
-                            onClick={() => toggle('subpacks', subpack.id)}
-                          />
-                        ))}
-                      </div>
-                    )}
+                  <li key={pack.id}>
+                    <GlassPane className={`scope-pack${inScope.has(pack.id) ? ' is-in' : ''}`}>
+                      <GlassMenuItem
+                        className="scope-pack-row"
+                        aria-pressed={state === 'in'}
+                        aria-label={`${pack.title}, ${pack.assets} assets${inScope.has(pack.id) ? ', in scope' : ''}${state ? `, ${stateWords[state]}` : ''}`}
+                        onClick={() => toggle('packs', pack.id)}
+                      >
+                        {image ? <img src={image} alt="" loading="lazy" /> : <CatalogueIcon size={28} name="pack" />}
+                        <span className="scope-pack-title">{pack.title}</span>
+                        <span className="scope-count">{pack.assets}</span>
+                        {state && <CatalogueIcon size={18} name={state === 'in' ? 'check' : 'close'} />}
+                      </GlassMenuItem>
+                      {pack.subpacks.length > 0 && (
+                        <div className="scope-chips">
+                          {pack.subpacks.map((subpack) => (
+                            <ScopeChip
+                              key={subpack.id}
+                              label={subpack.label}
+                              count={subpack.assets}
+                              unit="asset"
+                              state={stateOf(scope, 'subpacks', subpack.id)}
+                              onClick={() => toggle('subpacks', subpack.id)}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </GlassPane>
                   </li>
                 );
               })}

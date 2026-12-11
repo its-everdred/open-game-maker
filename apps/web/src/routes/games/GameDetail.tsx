@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { CommandsInbox } from '../../features/commands-inbox/CommandsInbox';
 import { openConversation } from '../../features/build-chat/conversation';
 import { Icon } from '../../components/Icon';
-import { Pill } from '../../components/Pill';
+import { GlassButton, GlassOrb, GlassTag } from '../../components/glass';
 import { Cover } from './Cover';
 import { DisplayImage } from './DisplayImage';
 import { Ambient } from './Ambient';
@@ -157,17 +157,17 @@ export function GameDetail({
           {game.releaseState === 'coming_soon' && <span className="game-new-badge">Coming soon</span>}
         </span>
       </div>
-      <button ref={close} type="button" className="games-close mf" aria-label="Close game" onClick={onClose}>
+      <GlassOrb ref={close} className="games-close" aria-label="Close game" onClick={onClose}>
         <Icon name="close" />
-      </button>
+      </GlassOrb>
       <div className="games-spotlight-copy">
         <div className="games-title-row">
           <h1>{game.title}</h1>
           {stats.plays && (
-            <Pill className="games-plays-pill">
+            <GlassTag className="games-plays-pill">
               <Icon name="play" />
               {stats.plays} plays
-            </Pill>
+            </GlassTag>
           )}
         </div>
         {game.creatorName && <p className="games-detail-meta">{game.creatorName}</p>}
@@ -184,18 +184,21 @@ export function GameDetail({
           </ul>
         )}
         <div className="games-spotlight-actions" data-buttons={1 + Number(edit) + Number(settings)}>
-          <button
-            type="button"
+          <GlassButton
+            tone="go"
+            size="lg"
             className="games-play"
             aria-label={`Play ${game.title}`}
             onClick={onPlay}
             disabled={editLoading || game.canPlay === false}
           >
             Play
-          </button>
+          </GlassButton>
           {edit && (
-            <button
-              type="button"
+            <GlassButton
+              tone="glassy"
+              accent="create"
+              size="lg"
               className="games-edit"
               aria-label={`Edit ${game.title}`}
               onClick={onEdit}
@@ -203,20 +206,19 @@ export function GameDetail({
               aria-busy={editLoading}
             >
               Edit
-            </button>
+            </GlassButton>
           )}
           {settings && (
-            <button
+            <GlassOrb
               ref={cog}
-              type="button"
-              className="games-settings mf"
+              className="games-settings"
               aria-label={`${game.title} settings`}
               aria-expanded={cogOpen}
               onClick={() => setCogOpen((open) => !open)}
               disabled={editLoading}
             >
               <CogGlyph />
-            </button>
+            </GlassOrb>
           )}
         </div>
         {settings && cogOpen ? (

@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { GameMenuProvider } from '../../../app/GameMenu';
+import { rawControls } from '../../../test/library-controls';
 import { AllowlistScreen } from './AllowlistScreen';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -155,9 +156,22 @@ it('lists the assets a game already uses, and they stay addable to its allowlist
     </QueryClientProvider>,
   );
   expect(await screen.findByRole('button', { name: 'Used, Pack' }, { timeout: 30_000 })).toBeVisible();
+  // Core #2423: the header, detail panel and add button come from the UI library.
+  for (const name of ['Back', 'Asset scope', 'Menu', 'Add from the catalogue']) {
+    expect(screen.getByRole('button', { name })).toHaveClass('ogm-glass-orb');
+  }
+  const detail = screen.getByRole('region', { name: 'Used is used in' });
+  expect(detail).toHaveClass('ogm-glass-pane');
+  expect(detail.querySelector('.ogm-glass-row')).toHaveTextContent('src/a.ts');
+  expect(rawControls()).toEqual([]);
   fireEvent.click(screen.getByRole('button', { name: 'Add from the catalogue' }));
   expect(await screen.findByRole('button', { name: 'Add 0 to Sample' })).toBeDisabled();
   expect(await screen.findByRole('button', { name: 'Used, Pack' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Add 0 to Sample' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+  expect(screen.getByRole('combobox', { name: 'Type' }).parentElement).toHaveClass('ogm-glass-select');
+  expect(screen.getByRole('combobox', { name: 'Licence' }).parentElement).toHaveClass('ogm-glass-select');
+  expect(screen.getByRole('button', { name: 'Sample style' })).toHaveClass('catalogue-chip');
+  expect(rawControls()).toEqual([]);
 });
 
 it('shows admitted atlas sprites and omits exclusions', async () => {

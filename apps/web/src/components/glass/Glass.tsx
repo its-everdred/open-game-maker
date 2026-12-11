@@ -21,6 +21,10 @@ type ButtonProps = ComponentPropsWithRef<'button'> & {
   block?: boolean;
   embedded?: boolean;
   accent?: 'go' | 'create' | 'warn' | 'info' | 'danger' | 'live';
+  /** card: a pressable card (radius lg, content laid out by the screen) instead of a pill. */
+  shape?: 'pill' | 'card';
+  /** An on/off toggle: sets aria-pressed, and the on state is solid. */
+  pressed?: boolean;
 };
 export function GlassButton({
   tone = 'glass',
@@ -28,6 +32,8 @@ export function GlassButton({
   block,
   embedded,
   accent,
+  shape = 'pill',
+  pressed,
   className,
   type = 'button',
   onClick,
@@ -36,6 +42,7 @@ export function GlassButton({
   return (
     <button
       {...props}
+      {...(pressed === undefined ? {} : { 'aria-pressed': pressed })}
       type={type}
       onClick={glassActivation(props['aria-disabled'], onClick)}
       className={classes(
@@ -44,7 +51,9 @@ export function GlassButton({
         `ogm-size-${size}`,
         block && 'ogm-block',
         embedded && 'ogm-embedded',
+        shape === 'card' && 'ogm-shape-card',
         tone === 'glassy' && accent && `ogm-accent-${accent}`,
+        pressed !== undefined && 'ogm-toggle',
         className,
       )}
     />
@@ -54,14 +63,17 @@ export function GlassButton({
 type OrbProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'> & {
   'aria-label': string;
   ref?: Ref<HTMLButtonElement>;
-  tone?: 'glass' | 'go' | 'create' | 'danger' | 'live';
+  tone?: 'glass' | 'go' | 'create' | 'info' | 'danger' | 'live';
   size?: Size | 'fab';
   badge?: ReactNode;
+  /** An on/off toggle: sets aria-pressed, and the on state is solid. */
+  pressed?: boolean;
 };
 export function GlassOrb({
   tone = 'glass',
   size = 'md',
   badge,
+  pressed,
   className,
   type = 'button',
   children,
@@ -72,9 +84,16 @@ export function GlassOrb({
   return (
     <button
       {...props}
+      {...(pressed === undefined ? {} : { 'aria-pressed': pressed })}
       type={type}
       onClick={glassActivation(props['aria-disabled'], onClick)}
-      className={classes('ogm-glass-orb', `ogm-tone-${tone}`, `ogm-size-${size}`, className)}
+      className={classes(
+        'ogm-glass-orb',
+        `ogm-tone-${tone}`,
+        `ogm-size-${size}`,
+        pressed !== undefined && 'ogm-toggle',
+        className,
+      )}
     >
       {children}
       {badge != null && (

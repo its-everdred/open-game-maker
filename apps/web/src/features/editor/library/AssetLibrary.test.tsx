@@ -198,6 +198,11 @@ describe('asset library', { timeout: 15_000 }, () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fences' }));
     const browseBy = screen.getByRole('group', { name: 'Browse by' });
     expect(within(browseBy).getByRole('button', { name: 'Type' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('region', { name: 'Library' })).toHaveClass('ogm-glass-pane');
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveClass('ogm-glass-input');
+    for (const chip of within(screen.getByRole('group', { name: 'Kinds' })).getAllByRole('button')) {
+      expect(chip).toHaveClass('ogm-glass-button', 'ogm-toggle');
+    }
 
     fireEvent.click(within(browseBy).getByRole('button', { name: 'Set' }));
     expect(screen.queryByRole('group', { name: 'Kinds' })).toBeNull();

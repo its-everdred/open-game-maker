@@ -89,6 +89,12 @@ describe('LoadingLayer', () => {
       '0',
     );
 
+    /* Core #2423: the library progress bar. */
+    expect(view.container.querySelector('[role="progressbar"][aria-label="Loading"]')).toHaveClass(
+      'ogm-glass-progress',
+      'game-loading-progress',
+    );
+
     view.rerender(<LoadingLayer game={game} load={{ phase: 'ready', loaded: 50, total: 100, done: false }} />);
     expect(view.container.querySelector('[role="progressbar"][aria-label="Loading"]')).toHaveAttribute(
       'aria-valuenow',
