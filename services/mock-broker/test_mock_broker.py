@@ -5,6 +5,7 @@ ban AI reference use (Leartes/Cosmos, Fab NoAI, Hivemind) out of image generatio
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -220,6 +221,124 @@ class RequeueOrphans(unittest.TestCase):
         self.assertFalse(orphan.exists())
         self.assertTrue(answered.exists())
         self.assertTrue(stale.exists())
+
+
+class ExecutorScopeCutover(unittest.TestCase):
+    """The Executor process retains its configuration but takes the core scope path."""
+
+    def setUp(self):
+        self.scratch = Path(tempfile.mkdtemp(prefix='scope-cutover-', dir=ROOT))
+        self.addCleanup(shutil.rmtree, self.scratch, ignore_errors=True)
+        self.repo = Path(__file__).resolve().parents[2]
+        self.stager = self.repo / 'ops/patches/stage-mock-broker-scope.py'
+        self.probe = self.repo / 'ops/patches/probe-mock-broker-scope.py'
+        self.original = self.scratch / 'mock-broker.py'
+        source = Path(mb.__file__).read_text()
+        scoped = 'err = scope_refused(ws, req, refs) or kit_refs_missing(refs)'
+        self.assertEqual(source.count(scoped), 1)
+        self.original.write_text(source.replace(scoped, 'err = kit_refs_missing(refs)'))
+        self.staged = self.scratch / 'staged.py'
+        self.marker = self.scratch / 'generator-called'
+        fake_codex = write(self.scratch / 'fake-codex', '#!/bin/sh\nprintf called > "$TEST_GENERATOR_MARKER"\nexit 1\n')
+        fake_codex.chmod(0o755)
+        self.env = dict(os.environ, MOCK_LIBRARY=str(LIB), MOCK_WORKSPACES=str(self.scratch / 'no-matches' / '*'),
+                        MOCK_EXTRA_WORKSPACES=str(WS), MOCK_STATE_DIR=str(self.scratch / 'state'),
+                        MOCK_LOG=str(self.scratch / 'state' / 'original.log'), MOCK_CODEX_BIN=str(fake_codex),
+                        MOCK_BAKEOFF='0', TEST_GENERATOR_MARKER=str(self.marker))
+
+    def stage(self, source=None, output=None, core=None):
+        return subprocess.run([sys.executable, '-I', str(self.stager), '--broker', str(source or self.original),
+                               '--core', str(core or self.repo), '--output', str(output or self.staged)],
+                              text=True, capture_output=True, timeout=10)
+
+    def run_broker(self, path):
+        return subprocess.run([sys.executable, '-I', str(path), '--once'], env=self.env, text=True,
+                              capture_output=True, timeout=10)
+
+    def submit(self, broker, rid, **extra):
+        request = {'id': rid, 'prompt': 'test', 'out': 'out', 'refs': [ref('kenney-dungeon'), ref('ok-card')],
+                   'game': 'cellar', **extra}
+        write(WS / '.gm-mock/requests' / (rid + '.json'), request)
+        process = self.run_broker(broker)
+        self.assertEqual(process.returncode, 0, process.stderr)
+        return json.loads((WS / '.gm-mock/done' / (rid + '.json')).read_text())
+
+    def test_staged_executor_enforces_scope_and_preserves_existing_queue_and_log(self):
+        before = self.original.read_bytes()
+        result = self.stage()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.original.read_bytes(), before)
+        done = self.submit(self.staged, 'cutover-refusal')
+        self.assertFalse(done['ok'])
+        self.assertIn('pack ok-card is outside cellar', done['error'])
+        self.assertFalse(self.marker.exists())
+        self.assertIn('cutover-refusal', Path(self.env['MOCK_LOG']).read_text())
+
+    def test_intentional_scope_override_keeps_original_generation_path(self):
+        result = self.stage()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        done = self.submit(self.staged, 'cutover-override', any_scope='palette study')
+        self.assertFalse(done['ok'])  # The fake CLI, not a paid provider, returns an error.
+        self.assertIn('codex image failed', done['error'])
+        self.assertTrue(self.marker.exists())
+        self.assertIn('scope-skip', Path(self.env['MOCK_LOG']).read_text())
+
+    def test_unknown_broker_and_existing_output_are_never_overwritten(self):
+        original = self.original.read_text()
+        self.original.write_text(self.original.read_text().replace('err = kit_refs_missing(refs)', 'err = None'))
+        result = self.stage()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.staged.exists())
+        self.original.write_text(original)
+        self.staged.write_text('keep')
+        result = self.stage(output=self.staged)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.staged.read_text(), 'keep')
+
+    def run_probe(self, broker):
+        command = [sys.executable, '-I', str(self.probe), '--workspace', str(WS), '--library', str(LIB),
+                   '--game', 'cellar', '--ref', str(LIB / 'packs/kenney-dungeon/tiles/a.png'),
+                   '--ref', str(LIB / 'packs/ok-card/tiles/a.png'), '--timeout', '5']
+        probe = subprocess.Popen(command, env=self.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline and not list((WS / '.gm-mock/requests').glob('scope-probe-*.json')):
+                if probe.poll() is not None:
+                    break
+                time.sleep(0.05)
+            process = self.run_broker(broker)
+            self.assertEqual(process.returncode, 0, process.stderr)
+            stdout, stderr = probe.communicate(timeout=7)
+            return probe.returncode, stdout, stderr
+        finally:
+            if probe.poll() is None:
+                probe.kill()
+                probe.wait()
+
+    def test_probe_distinguishes_live_scoped_and_old_brokers_without_generation(self):
+        result = self.stage()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        status, stdout, stderr = self.run_probe(self.staged)
+        self.assertEqual(status, 0, stderr)
+        self.assertIn('live broker refused', stdout)
+        status, _stdout, stderr = self.run_probe(self.original)
+        self.assertNotEqual(status, 0)
+        self.assertIn('output outside the workspace', stderr)
+        self.assertFalse(self.marker.exists())
+
+    def test_probe_never_generates_when_scope_cannot_be_read(self):
+        result = self.stage()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # The scope was valid during preflight but can change before the broker reads it.
+        # The dedicated probe guard still refuses before generate().
+        request = {'id': 'cutover-probe-guard', 'prompt': 'test', 'out': 'out',
+                   'refs': [ref('kenney-dungeon'), ref('ok-card')], 'game': 'missing', '_scope_probe_2475': True}
+        write(WS / '.gm-mock/requests/cutover-probe-guard.json', request)
+        process = self.run_broker(self.staged)
+        self.assertEqual(process.returncode, 0, process.stderr)
+        done = json.loads((WS / '.gm-mock/done/cutover-probe-guard.json').read_text())
+        self.assertEqual(done['error'], 'scope probe was not refused')
+        self.assertFalse(self.marker.exists())
 
 
 if __name__ == '__main__':

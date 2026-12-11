@@ -205,6 +205,11 @@ that is, and no mail is sent to it.
 See [ingress.md](ingress.md): `ops/bin/ogm-ingress.sh` mounts 8443 and 10000 on Tailscale, after Kevin's operator hand
 step.
 
+## Mock broker on the Executor host
+
+If the Executor still starts its own `mock-broker.py`, follow the [scope patch and refusal check](../../ops/patches/ogm-mock-broker-scope.md).
+Keep that broker as the only active instance until the host switches to the `ogm-mock-broker` unit.
+
 ## Run the voice host
 
 The live stack runs its services as detached processes started by the Executor's auto-update, not as the systemd
