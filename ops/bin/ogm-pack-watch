@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Weekly pack watch (core #2384): starts a fresh headless agent on part A of the gm-pack-watch skill, Codex first and
 # Claude (isolated: project settings only, no MCP, no session file) when Codex fails. The run succeeds only when the
-# agent exits 0 and wrote the dated report ending `status: complete`; otherwise one attention line goes to HS_ATTENTION (else OGM_QA_ATTENTION)
-# and the unit fails. The agent works in the state dir (an untracked file in the live checkout blocks its deploys).
+# agent exits 0 and wrote the dated report ending `status: complete`; otherwise one attention line goes to
+# HS_ATTENTION (else OGM_QA_ATTENTION) and the unit fails. The agent works in the state dir (an untracked file in the live checkout blocks its deploys).
 # Started by ogm-pack-watch.timer; by hand: `systemctl --user start ogm-pack-watch`.
 set -uo pipefail
 repo=${OGM_REPO:-$(git -C "$(dirname -- "$(readlink -f -- "$0")")" rev-parse --show-toplevel)} || exit 1
