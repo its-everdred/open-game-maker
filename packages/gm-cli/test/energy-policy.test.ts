@@ -94,6 +94,9 @@ describe('Energy conservation guidance', () => {
       expect(guidance).toContain('X-OGM-Workspace');
       expect(guidance).toMatch(/missing preference.*ask.*approval/i);
       expect(guidance).toMatch(/serialize.*fal.*ledger/i);
+      expect(guidance).toMatch(/API.*fal.*same.*ledger/i);
+      expect(guidance).toMatch(/lock.*entire fal3d run/i);
+      expect(guidance).toMatch(/hold marker.*reconcil/i);
       expect(guidance).toMatch(/capacity.*unavailable.*wait/i);
       expect(guidance).toMatch(/wait for explicit approval before the paid call/i);
       expect(guidance).toMatch(/`gm decide`.*player-facing scope/i);
