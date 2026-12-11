@@ -13,7 +13,8 @@ and `docs/design/ogm-glass/screens.md`). Its fixture signs in a synthetic creato
 and chooses Adventure and RPG as in the artboard. It removes only the initial title-screen poster and its preloads from
 the served app shell; those are gone by the time this route is visible and need host-local title-town assets. The app's
 JavaScript, CSS and route are otherwise the built app. Unexpected API calls, failed resources, external requests and
-missing parts are errors. The original prototype stays unchanged.
+missing parts are errors. Inline image data, including CSS backgrounds, is rejected because it cannot be verified by
+the resource capture. The original prototype stays unchanged.
 
 The Fredoka and Nunito font files are from the Google Fonts repository at commit
 `97b86ff6f36da243cc5de16185f9e82eebec2970`; each font's SIL Open Font License is alongside it. During capture the

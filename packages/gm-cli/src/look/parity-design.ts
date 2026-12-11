@@ -119,11 +119,39 @@ export function designParts(): Record<string, Rect> {
 
 /** Annotate existing elements for an exported design or app that cannot be edited for parity. */
 export function annotateParts(selectors: Record<string, string>): void {
+  const used = new Set<Element>();
   for (const [name, selector] of Object.entries(selectors)) {
     const matches = document.querySelectorAll(selector);
     if (matches.length !== 1) throw new Error(`part ${name} matched ${matches.length} elements`);
+    if (used.has(matches[0]!)) throw new Error(`part ${name} matched an already mapped element`);
+    used.add(matches[0]!);
     matches[0]!.setAttribute('data-part', name);
   }
+}
+
+/** Inline CSS images have no response to verify, so reject them until a decoder is available. */
+export function inlineCssImages(): string[] {
+  const properties = [
+    'background-image',
+    'mask-image',
+    '-webkit-mask-image',
+    'border-image-source',
+    'list-style-image',
+    'content',
+    'cursor',
+  ];
+  for (const element of document.querySelectorAll('*')) {
+    const box = element.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0 || box.bottom <= 0 || box.top >= innerHeight) continue;
+    for (const pseudo of [null, '::before', '::after']) {
+      const style = getComputedStyle(element, pseudo);
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      if (pseudo && (style.content === 'none' || style.content === 'normal')) continue;
+      if (properties.some((property) => /data:image\//i.test(style.getPropertyValue(property))))
+        return ['inline CSS image cannot be verified'];
+    }
+  }
+  return [];
 }
 
 /** Font loading can fail even when every request returned HTTP 200. */
@@ -145,8 +173,15 @@ export async function failedImages(): Promise<string[]> {
   for (const image of document.images) {
     const box = image.getBoundingClientRect();
     if (box.width <= 0 || box.height <= 0 || box.bottom <= 0 || box.top >= innerHeight) continue;
+    if (/^data:image\//i.test(image.currentSrc || image.src)) errors.push('inline image cannot be verified');
     if (!image.complete) await image.decode().catch(() => {});
     if (!image.complete || image.naturalWidth === 0) errors.push('visible image failed to decode');
+  }
+  for (const image of document.querySelectorAll('svg image')) {
+    const box = image.getBoundingClientRect();
+    const source = image.getAttribute('href') ?? image.getAttribute('xlink:href') ?? '';
+    if (box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < innerHeight && /^data:image\//i.test(source))
+      errors.push('inline image cannot be verified');
   }
   return errors;
 }
@@ -315,6 +350,8 @@ export async function captureDesign(
     if (options.strictResources)
       for (const error of await page.evaluate(unsupportedFonts, [...missingFonts])) errors.add(error);
     if (options.strictResources) for (const error of await page.evaluate(failedImages)) errors.add(`design ${error}`);
+    if (options.strictResources)
+      for (const error of await page.evaluate(inlineCssImages)) errors.add(`design ${error}`);
     if (clock.ms > 0) await page.clock.runFor(clock.ms);
     await page.evaluate(freezeAnimations, clock.ms);
     if (options.parts) await page.evaluate(annotateParts, options.parts);

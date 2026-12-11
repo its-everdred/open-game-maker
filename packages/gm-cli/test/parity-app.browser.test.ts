@@ -8,7 +8,9 @@ import { expect, it } from 'vitest';
 import { launch } from '@ogm/gm-verify';
 import { buildFingerprint } from '../src/look/parity-build.js';
 import { APP_BUILD_RECEIPT } from '../src/look/parity-app-build.js';
+import { trackAppRequests } from '../src/look/parity-app-live.js';
 import { captureDesign, serveDesign } from '../src/look/parity-design.js';
+import { cleanHead } from '../src/look/run-provenance.js';
 import { gm, tempDir } from './helpers.js';
 
 const style = '<style>body{margin:0;background:#eee}header{height:40px}button{width:70px;height:30px}</style>';
@@ -365,24 +367,131 @@ it('keeps game design capture responsive to a malformed escaped resource URL', a
   }
 });
 
-it('captures the registered app route and approved source with no fixture errors', async () => {
-  const root = fileURLToPath(new URL('../../..', import.meta.url));
-  const out = mkdtempSync(join(tmpdir(), 'gm-real-app-parity-'));
+it('does not let a successful request hide a different or later cancelled API request', async () => {
+  const browser = await launch(true, true);
   try {
-    const built = await gm(['design', 'app-build'], { cwd: root });
-    expect(built.code, built.err.join('\n')).toBe(0);
-    const result = await gm(['design', 'parity', '--app', '--screen', 'new-game', '--out', out], { cwd: root });
-    const report = JSON.parse(readFileSync(join(out, 'parity.json'), 'utf8'));
-    expect(result.code).toBe(report.pass ? 0 : 1);
-    expect(report).toMatchObject({
-      app: true,
-      screen: 'new-game',
-      route: '/new',
-      buildVerified: true,
-      errors: [],
-      frames: [{ width: 390, height: 844 }],
-    });
+    for (const mode of ['different-query', 'later-cancellation', 'successful-retry'] as const) {
+      const page = await browser.newPage();
+      const errors = new Set<string>();
+      const finish = trackAppRequests(page, errors);
+      let calls = 0;
+      await page.route('**/api/v1/games?*', async (route) => {
+        calls += 1;
+        const abort =
+          mode === 'different-query'
+            ? route.request().url().includes('one')
+            : mode === 'later-cancellation'
+              ? calls === 2
+              : calls === 1;
+        if (abort) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          await route.abort('aborted');
+        } else await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, body: '{}' });
+      });
+      await page.setContent('<p>fixture</p>');
+      await page.evaluate(async (selected) => {
+        const one = 'http://127.0.0.1:9/api/v1/games?one';
+        const two = selected === 'different-query' ? 'http://127.0.0.1:9/api/v1/games?two' : one;
+        await fetch(one).catch(() => {});
+        await fetch(two).catch(() => {});
+      }, mode);
+      finish();
+      expect([...errors]).toEqual(mode === 'successful-retry' ? [] : ['app request failed: /api/v1/games']);
+      await page.close();
+    }
   } finally {
-    rmSync(out, { recursive: true, force: true });
+    await browser.close();
   }
-}, 300_000);
+});
+
+it('rejects duplicate part selectors rather than dropping a declared comparison', async () => {
+  const root = setup();
+  try {
+    const path = join(root, 'apps/web/design-parity/screens.json');
+    const inventory = JSON.parse(readFileSync(path, 'utf8'));
+    inventory.screens['new-game'].parts.choices = { design: '.new-game-head', live: '.new-game-head' };
+    writeFileSync(path, JSON.stringify(inventory));
+    commit(root);
+    recordBuild(root);
+    const { report } = await run(root);
+    expect(report.pass).toBe(false);
+    expect(report.errors.join('\n')).toContain('part choices matched an already mapped element');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('rejects matching inline CSS backgrounds that cannot be verified', async () => {
+  const badStyle = style.replace('background:#eee', 'background:#eee url(data:image/png;base64,AAAA)');
+  const root = setup('', badStyle);
+  try {
+    writeFileSync(join(root, 'design.html'), `${badStyle}${controls}`);
+    commit(root);
+    recordBuild(root);
+    const { report } = await run(root);
+    expect(report.pass).toBe(false);
+    expect(report.errors.join('\n')).toContain('design inline CSS image cannot be verified');
+    expect(report.errors.join('\n')).toContain('app inline CSS image cannot be verified');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('rejects matching inline images even when their corrupted pixels have valid dimensions', async () => {
+  const png = await sharp({ create: { width: 12, height: 12, channels: 3, background: '#ff0000' } })
+    .png()
+    .toBuffer();
+  const position = png.indexOf(Buffer.from('IDAT')) + 6;
+  png[position] = png[position]! ^ 0xff;
+  const data = `<img src="data:image/png;base64,${png.toString('base64')}" style="width:12px;height:12px">`;
+  const root = setup(data, style, data);
+  try {
+    const { report } = await run(root);
+    expect(report.pass).toBe(false);
+    expect(report.errors.join('\n')).toContain('design inline image cannot be verified');
+    expect(report.errors.join('\n')).toContain('app inline image cannot be verified');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('rejects inline images embedded in visible SVG artwork', async () => {
+  const data =
+    '<svg width="20" height="20"><image href="data:image/png;base64,AAAA" width="20" height="20"></image></svg>';
+  const root = setup(data, style, data);
+  try {
+    const { report } = await run(root);
+    expect(report.pass).toBe(false);
+    expect(report.errors.join('\n')).toContain('design inline image cannot be verified');
+    expect(report.errors.join('\n')).toContain('app inline image cannot be verified');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+const realRoot = fileURLToPath(new URL('../../..', import.meta.url));
+it.skipIf(!cleanHead(realRoot))(
+  'captures the registered app route and approved source with no fixture errors (requires a clean checkout)',
+  async () => {
+    const root = realRoot;
+    const out = mkdtempSync(join(tmpdir(), 'gm-real-app-parity-'));
+    try {
+      const built = await gm(['design', 'app-build'], { cwd: root });
+      expect(built.code, built.err.join('\n')).toBe(0);
+      const result = await gm(['design', 'parity', '--app', '--screen', 'new-game', '--out', out], { cwd: root });
+      const report = JSON.parse(readFileSync(join(out, 'parity.json'), 'utf8'));
+      expect(result.code).toBe(report.pass ? 0 : 1);
+      expect(report).toMatchObject({
+        app: true,
+        screen: 'new-game',
+        route: '/new',
+        buildVerified: true,
+        errors: [],
+        frames: [{ width: 390, height: 844 }],
+      });
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  },
+  300_000,
+);

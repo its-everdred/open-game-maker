@@ -44,7 +44,7 @@ function rejectEscapingLinks(root: string, directory = root): void {
 }
 
 /** pnpm prints its errors on stdout, so keep the tail of both streams, after a spawn or timeout code. */
-function commandOutput(error: unknown): string {
+export function commandOutput(error: unknown): string {
   const { code, stdout, stderr } = error as { code?: unknown; stdout?: string; stderr?: string };
   const text = [typeof code === 'string' ? code : '', stderr, stdout]
     .map((stream) => stream?.trim() ?? '')
@@ -110,6 +110,7 @@ function start(
         reject(
           Object.assign(new Error(`${command} failed`), {
             code: failure ?? (signal ? `killed by ${signal}` : undefined),
+            exitCode: code,
             ...streams,
           }),
         );

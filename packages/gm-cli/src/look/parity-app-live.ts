@@ -11,12 +11,14 @@ import {
   failedImages,
   failedFonts,
   freezeAnimations,
+  inlineCssImages,
   unsupportedFonts,
   unsupportedGoogleFonts,
 } from './parity-design.js';
 import type { Rect } from './score.js';
 
 type Browser = Awaited<ReturnType<typeof import('@ogm/gm-verify').launchWebkit>>;
+type Page = Awaited<ReturnType<Browser['newPage']>>;
 export const FONT_STYLESHEET = '/apps/web/design-parity/fonts/fonts.css';
 const TYPES: Record<string, string> = {
   '.html': 'text/html',
@@ -31,6 +33,24 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
 };
+
+/** A cancelled GET is harmless only when that exact request later completes successfully. */
+export function trackAppRequests(page: Page, errors: Set<string>): () => void {
+  const cancelled = new Map<string, string>();
+  const key = (method: string, url: string) => `${method} ${url}`;
+  page.on('requestfailed', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/') && request.method() === 'GET' && request.failure()?.errorText.includes('ERR_ABORTED'))
+      cancelled.set(key(request.method(), request.url()), path);
+    else errors.add(`app request failed: ${path}`);
+  });
+  page.on('response', (response) => {
+    if (response.ok()) cancelled.delete(key(response.request().method(), response.request().url()));
+  });
+  return () => {
+    for (const path of cancelled.values()) errors.add(`app request failed: ${path}`);
+  };
+}
 
 /** Serve the actual built app and only its registered SPA route, plus the local parity fonts. */
 export async function serveApp(
@@ -161,21 +181,9 @@ export async function captureApp(
     });
     const page = await context.newPage();
     const pending: Promise<void>[] = [];
-    const cancelledApi = new Set<string>();
-    const completedApi = new Set<string>();
+    const finishRequests = trackAppRequests(page, errors);
     page.on('pageerror', (error) => errors.add(`app error: ${error.message}`));
-    page.on('requestfailed', (request) => {
-      const path = new URL(request.url()).pathname;
-      if (
-        path.startsWith('/api/') &&
-        request.method() === 'GET' &&
-        request.failure()?.errorText.includes('ERR_ABORTED')
-      )
-        cancelledApi.add(path);
-      else errors.add(`app request failed: ${path}`);
-    });
     page.on('response', (response) => {
-      if (response.ok()) completedApi.add(new URL(response.url()).pathname);
       if (response.status() >= 400)
         errors.add(`app resource returned HTTP ${response.status()}: ${new URL(response.url()).pathname}`);
       if (response.ok() && response.request().resourceType() === 'image') {
@@ -224,14 +232,16 @@ export async function captureApp(
       for (const error of await page.evaluate(failedFonts, requiredFonts)) errors.add(`app ${error}`);
       for (const error of await page.evaluate(unsupportedFonts, [...missingFonts])) errors.add(`app ${error}`);
       for (const error of await page.evaluate(failedImages)) errors.add(`app ${error}`);
+      for (const error of await page.evaluate(inlineCssImages)) errors.add(`app ${error}`);
       await page.evaluate(freezeAnimations, 0);
       await page.evaluate(annotateParts, parts);
       const measured = await page.evaluate(designParts);
       const image = await page.screenshot();
       await Promise.all(pending);
-      for (const path of cancelledApi) if (!completedApi.has(path)) errors.add(`app request failed: ${path}`);
+      finishRequests();
       return { image, parts: measured, errors: [...errors] };
     } catch (error) {
+      finishRequests();
       throw new Error(
         `${error instanceof Error ? error.message : String(error)}${errors.size ? `; ${[...errors].join('; ')}` : ''}`,
         { cause: error },

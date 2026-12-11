@@ -90,3 +90,32 @@ it('times out and stops a hung app build without leaving a valid receipt', async
     rmSync(root, { recursive: true, force: true });
   }
 }, 20_000);
+
+it('reports a bounded diagnostic and exit status when the app build fails', async () => {
+  const root = tempDir('gm-app-build-failure-');
+  try {
+    mkdirSync(join(root, 'apps/web'), { recursive: true });
+    writeFileSync(join(root, '.gitignore'), 'dist/\n');
+    writeFileSync(join(root, 'package.json'), '{"private":true}');
+    writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages:\n  - apps/*\n');
+    writeFileSync(
+      join(root, 'apps/web/package.json'),
+      JSON.stringify({ name: '@ogm/web', scripts: { build: 'node build.mjs' } }),
+    );
+    writeFileSync(join(root, 'apps/web/build.mjs'), "console.error('fixture compiler diagnostic'); process.exit(7);");
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], {
+        cwd: root,
+        stdio: 'ignore',
+      });
+    git('init');
+    git('add', '.');
+    git('commit', '-m', 'fixture');
+    const result = await gm(['design', 'app-build'], { cwd: root });
+    expect(result.code).toBe(1);
+    expect(result.err.join('\n')).toContain('app build failed (exit 7)');
+    expect(result.err.join('\n')).toContain('fixture compiler diagnostic');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 30_000);

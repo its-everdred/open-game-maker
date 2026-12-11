@@ -3,7 +3,7 @@ import { lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path';
 import { CommandError, type GmContext } from '../command.js';
 import { rejectSymlinkDirectories } from '../commands/capture/shell.js';
-import { buildFingerprint, runParityBuildCommand } from './parity-build.js';
+import { buildFingerprint, commandOutput, runParityBuildCommand } from './parity-build.js';
 import { cleanHead } from './run-provenance.js';
 
 export const APP_BUILD_RECEIPT = '.gm-app-parity.json';
@@ -35,10 +35,13 @@ export async function buildAppForParity(ctx: GmContext, root: string, timeoutMs 
   try {
     await runParityBuildCommand('pnpm', ['--filter', '@ogm/web', 'build'], root, timeoutMs, controller.signal);
   } catch (error) {
-    const reason = (error as { code?: unknown }).code;
-    throw new CommandError(
-      reason === 'ETIMEDOUT' ? 'app build timed out' : `app build failed (${String(reason ?? 'unknown error')})`,
-    );
+    const { code, exitCode } = error as { code?: unknown; exitCode?: unknown };
+    const detail = commandOutput(error);
+    const title =
+      code === 'ETIMEDOUT'
+        ? 'app build timed out'
+        : `app build failed${typeof exitCode === 'number' ? ` (exit ${exitCode})` : ''}`;
+    throw new CommandError(`${title}${detail ? `: ${detail}` : ''}`);
   } finally {
     process.removeListener('SIGINT', stop);
     process.removeListener('SIGTERM', stop);
