@@ -103,6 +103,15 @@ describe('supported games catalog', () => {
     },
   );
 
+  it.each(['1.0.0+release-core.aaaaaaaaaaaa', '1.0.0-foo-core.aaaaaaaaaaaa'])(
+    'rejects a version without a core-release prerelease identifier: %s',
+    (value) => {
+      const invalid = catalog();
+      invalid.games[0]!.releases[0]!.shims[0]!.version = value;
+      expect(SupportedGamesCatalog.safeParse(invalid).success).toBe(false);
+    },
+  );
+
   it('rejects conflicting pins for two entries of one shim package', () => {
     const invalid = catalog();
     invalid.games[0]!.releases[0]!.shims.push({
@@ -112,6 +121,20 @@ describe('supported games catalog', () => {
       coreRevision: 'b'.repeat(40),
     });
     expect(SupportedGamesCatalog.safeParse(invalid).success).toBe(false);
+  });
+
+  it('requires all shim packages in a release to use the same core pin', () => {
+    const invalid = catalog();
+    invalid.games[0]!.releases[0]!.shims.push({
+      package: '@gm/other',
+      entry: '@gm/other/shim',
+      version: '0.0.0-core.bbbbbbbbbbbb',
+      coreRevision: 'b'.repeat(40),
+    });
+    expect(SupportedGamesCatalog.safeParse(invalid).success).toBe(false);
+    invalid.games[0]!.releases[0]!.shims[1]!.coreRevision = commit;
+    invalid.games[0]!.releases[0]!.shims[1]!.version = '0.0.0-core.aaaaaaaaaaaa';
+    expect(SupportedGamesCatalog.safeParse(invalid).success).toBe(true);
   });
 
   it('rejects missing support details and ambiguous game or release identifiers', () => {

@@ -38,12 +38,12 @@ const Shim = z
         relativePath.safeParse(shim.entry.slice(shim.package.length + 1)).success),
     'entry is outside package',
   )
-  .refine(
-    (shim) =>
-      shim.version.endsWith(`-core.${shim.coreRevision.slice(0, 12)}`) ||
-      shim.version.endsWith(`.core.${shim.coreRevision.slice(0, 12)}`),
-    'shim version does not match core revision',
-  );
+  .refine((shim) => {
+    const prereleaseStart = shim.version.indexOf('-');
+    if (prereleaseStart < 0 || shim.version.includes('+')) return false;
+    const identifiers = shim.version.slice(prereleaseStart + 1).split('.');
+    return identifiers.at(-2) === 'core' && identifiers.at(-1) === shim.coreRevision.slice(0, 12);
+  }, 'shim version does not match core revision');
 
 const SupportedRelease = z
   .object({
@@ -64,6 +64,10 @@ const SupportedRelease = z
     verification: z.object({ date: z.iso.date(), evidence: httpsUrl }).strict(),
   })
   .strict()
+  .refine((release) => new Set(release.shims.map((shim) => shim.coreRevision)).size === 1, {
+    message: 'all shim packages must use the same core revision',
+    path: ['shims'],
+  })
   .refine(
     (release) => {
       const pins = new Map<string, { version: string; coreRevision: string }>();
