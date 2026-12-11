@@ -888,7 +888,8 @@ gm tools add <https-url> --capability <a.b> [--capability …] --runtime <runtim
 
 Writes a `tool` card (code library, shader set, generator, editor or technique) into the `ogm-tools` collection under
 `packs/ogm-tools/`, so `gm assets search` returns it beside pack assets: `gm assets search snow` reaches a tool whose
-capability is `weather.snow`, and text rows end with the tool's URL. When pack assets fill the page, a worded
+capability is `weather.snow`. Text rows include the tool's URL when recorded and a `preview=` path, when available, relative to the
+asset-library root (the sheet if present, otherwise the thumbnail). When pack assets fill the page, a worded
 search without `--kind` names up to three matching tools on stderr as `tool: <row>` lines after the results. For a GitHub URL it reads the stars, last push,
 SPDX licence and README (the README snapshot is the card's source file); `--offline` skips that. Rights follow the
 pack rules: the licence row's ceiling counts only with `--confirmed-by`; an unconfirmed licence keeps the strict
