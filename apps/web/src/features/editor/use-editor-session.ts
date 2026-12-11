@@ -57,7 +57,7 @@ export function useEditorSession({
         if (!active) return;
         const initial = intent ? { ...requestOnlySnapshot, doc: intent.doc } : requestOnlySnapshot;
         if (source) frameRef.current?.applyDesign(initial.rev, initial.doc, []);
-        const editor = createSession(gameId, branch, 'preview', 0, initial, frameRef, previewOnly);
+        const editor = createSession(gameId, branch, 'preview', 0, initial, frameRef, previewOnly, () => active);
         if (!previewOnly) editor.setState({ readOnly: true });
         setSessionStore(editor);
       })().catch(() => {
@@ -140,7 +140,7 @@ export function useEditorSession({
         }
         if (!active) return;
         frameRef.current?.applyDesign(initial.rev, initial.doc, []);
-        editor = createSession(gameId, branch, sessionId, result.lease.token, initial, frameRef);
+        editor = createSession(gameId, branch, sessionId, result.lease.token, initial, frameRef, false, () => active);
         setSessionStore(editor);
         setEditStartup(undefined);
         stream = connectTransactionStream({
@@ -183,6 +183,7 @@ function createSession(
   snapshot: DesignSnapshot,
   frameRef: RefObject<GameFrameController | undefined>,
   previewOnly = false,
+  isActive?: () => boolean,
 ) {
   let previewRev = snapshot.rev;
   return createEditorSession({
@@ -190,6 +191,7 @@ function createSession(
     leaseToken,
     snapshot,
     ephemeral: previewOnly,
+    isActive,
     api: {
       postTransaction: (body, signal) =>
         previewOnly

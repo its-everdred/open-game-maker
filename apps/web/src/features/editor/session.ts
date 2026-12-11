@@ -55,6 +55,7 @@ export type EditorSessionOptions = {
   leaseToken: number;
   snapshot: DesignSnapshot;
   ephemeral?: boolean;
+  isActive?(): boolean;
   api: SessionApi;
   applyDesign?(doc: DesignDoc, patches: readonly Patch[], rev: number): void;
   retryDelayMs?: number;
@@ -245,14 +246,14 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
 
   function enqueue(work: () => Promise<void>): Promise<void> {
     const generation = queueGeneration;
-    const run = () => (generation === queueGeneration ? work() : Promise.resolve());
+    const run = () => (generation === queueGeneration && isActive() ? work() : Promise.resolve());
     const next = writeQueue.then(run, run);
     writeQueue = next.catch(() => undefined);
     return next;
   }
 
   async function persist(initialIntent: EditorIntent, mode: HistoryMode): Promise<void> {
-    if (store.getState().readOnly) return;
+    if (!isActive() || store.getState().readOnly) return;
     let intent = initialIntent;
     let baseRev = store.getState().headRev;
     let conflictRetried = false;
@@ -271,6 +272,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
       const result = selectsCatalogueAsset(intent.commands)
         ? await postAssetTransaction(options.api, body)
         : await options.api.postTransaction(body);
+      if (!isActive()) return;
       if (result.ok) {
         pending = undefined;
         if (result.inverseCommands !== undefined) intent = { ...intent, inverseCommands: result.inverseCommands };
@@ -370,6 +372,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
           const snapshot = await withDeadline(new AbortController().signal, (signal) =>
             options.api.getSnapshot(signal),
           );
+          if (!isActive()) return;
           if (!store.getState().readOnly) {
             if (snapshot.rev < store.getState().headRev) throw new Error('stale snapshot');
             store.setState({
@@ -384,6 +387,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
             options.applyDesign?.(snapshot.doc, [], snapshot.rev);
           }
         } catch {
+          if (!isActive()) return;
           if (!store.getState().readOnly) {
             store.setState({
               saved: 'not-saved',
@@ -484,11 +488,15 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
   }
 
   async function becomeReadOnly(holder?: string): Promise<void> {
+    if (!isActive()) return;
     history = [];
     redoHistory = [];
     pending = undefined;
+    const message = holder ? `Editing moved to ${holder}` : 'The edit lease was lost';
+    store.setState({ saved: 'read-only', readOnly: true, canUndo: false, canRedo: false, error: message });
     try {
       const snapshot = await options.api.getSnapshot();
+      if (!isActive()) return;
       store.setState({
         doc: snapshot.doc,
         headRev: snapshot.rev,
@@ -497,18 +505,23 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         readOnly: true,
         canUndo: false,
         canRedo: false,
-        error: holder ? `Editing moved to ${holder}` : 'The edit lease was lost',
+        error: message,
       });
       options.applyDesign?.(snapshot.doc, [], snapshot.rev);
     } catch {
+      if (!isActive()) return;
       store.setState({
         saved: 'read-only',
         readOnly: true,
         canUndo: false,
         canRedo: false,
-        error: 'The edit lease was lost',
+        error: message,
       });
     }
+  }
+
+  function isActive(): boolean {
+    return options.isActive?.() !== false;
   }
 
   return store;

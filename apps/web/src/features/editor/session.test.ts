@@ -315,6 +315,69 @@ describe('editor session', () => {
     });
   });
 
+  it('fences editing as soon as lease loss starts, even if its refresh is still pending', async () => {
+    const { store, getSnapshot } = setup([
+      { ok: false, kind: 'asset-unavailable', message: 'Could not save this asset. Please try again.' },
+    ]);
+    let finishRecovery!: (value: DesignSnapshot) => void;
+    let finishLease!: (value: DesignSnapshot) => void;
+    getSnapshot.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRecovery = resolve;
+        }),
+    );
+    getSnapshot.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishLease = resolve;
+        }),
+    );
+    const saved = store.getState().submit(intent());
+    await vi.waitFor(() => expect(getSnapshot).toHaveBeenCalledOnce());
+    const lost = store.getState().loseLease('another editor');
+    await vi.waitFor(() => expect(getSnapshot).toHaveBeenCalledTimes(2));
+    finishRecovery(snapshot());
+    await saved;
+    expect(store.getState()).toMatchObject({
+      readOnly: true,
+      saved: 'read-only',
+      error: 'Editing moved to another editor',
+    });
+    finishLease(snapshot());
+    await lost;
+  });
+
+  it('does not update the preview or notify after its editor session has ended', async () => {
+    let active = true;
+    let finish!: (value: DesignSnapshot) => void;
+    const getSnapshot = vi.fn(
+      () =>
+        new Promise<DesignSnapshot>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const applyDesign = vi.fn();
+    const store = createEditorSession({
+      sessionId: 'session-a',
+      leaseToken: 8,
+      snapshot: snapshot(),
+      isActive: () => active,
+      api: {
+        postTransaction: async () => ({ ok: false, kind: 'asset-unavailable', message: 'Could not save this asset.' }),
+        getSnapshot,
+      },
+      applyDesign,
+    });
+    const saved = store.getState().submit(intent());
+    await vi.waitFor(() => expect(getSnapshot).toHaveBeenCalledOnce());
+    active = false;
+    finish(snapshot());
+    await saved;
+    expect(applyDesign).toHaveBeenCalledOnce();
+    expect(notifyState().toasts).toEqual([]);
+  });
+
   it('appends an inverse transaction for undo and preserves redo', async () => {
     const { store, postTransaction } = setup([
       { ok: true, rev: 5 },
