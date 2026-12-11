@@ -4,8 +4,8 @@
  *   node .claude/skills/gm-new-game/scripts/check-ladder.ts games/<name>/design/ladder.md
  *
  * Prints one problem per line and exits 1 when the plan has no filled-in features, is missing a stage, has the stages
- * out of order, changes a stage's Review or Roles line, or has a stage whose rows are not exactly the plan's features,
- * each with a ticket. Exits 0 and prints nothing when the plan is complete.
+ * out of order, changes a stage's Review or Roles line, has a stage whose rows are not exactly the plan's features,
+ * each with a ticket, or lacks a standard ticket (flow diagram, UI library) or a media ticket. Exits 0 and prints nothing when the plan is complete.
  */
 import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -68,7 +68,7 @@ function rows(section: Section): Row[] {
 
 const isPlaceholder = (cell: string): boolean => /^`?<[^>]*>`?$/.test(cell);
 
-const knownRoles = new Set(['visual', '3d', 'gameplay', 'audio', 'qa', 'multiplayer', 'game-design', 'assets']);
+const knownRoles = new Set(['visual', '3d', 'gameplay', 'audio', 'qa', 'multiplayer', 'game-design', 'assets', 'ui']);
 
 /** Problems with a ladder plan; empty when it holds the five stages in order, each complete. */
 export function checkLadder(markdown: string): string[] {
@@ -134,6 +134,10 @@ export function checkLadder(markdown: string): string[] {
   if (flow.length !== 1 || !flow[0]?.Ticket || isPlaceholder(flow[0].Ticket) ||
       !validLabels(flow[0].Roles, ['role:game-design']) || !flow[0]['Blocked by'] || isPlaceholder(flow[0]['Blocked by']))
     problems.push('Standard tickets: flow diagram needs one ticket, role:game-design and blockers');
+  const ui = standard ? rows(standard).filter((row) => row.Asset === 'UI library') : [];
+  if (ui.length !== 1 || !ui[0]?.Ticket || isPlaceholder(ui[0].Ticket) ||
+      !validLabels(ui[0].Roles, ['role:ui']) || !ui[0]['Blocked by'] || isPlaceholder(ui[0]['Blocked by']))
+    problems.push('Standard tickets: UI library needs one ticket, role:ui and blockers');
 
   const tickets = new Map<string, string>();
   const stageSections = all.filter((section) => /^[1-5]\. /.test(section.heading));

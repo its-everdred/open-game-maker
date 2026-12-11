@@ -41,6 +41,19 @@ describe('game flow diagram step', () => {
   });
 });
 
+/* #1476, Kevin 2026-11-27: "help ensure that Open Game Maker retains a single and concise look, and that new agents
+   don't start recreating the wheel from scratch. I want to implement the same concept with games and their UIs." */
+describe('UI library ticket', () => {
+  it('makes every plan file one role:ui ticket for the UI elements that ends in a component library', () => {
+    const plan = read('./references/planning.md');
+    expect(plan).toContain('## Always a UI library ticket');
+    expect(plan).toContain('one UI ticket (`role:ui`, blocked on the flow diagram)');
+    expect(plan).toContain('a few very different options');
+    expect(plan).toContain('`games/<slug>/design/ui-library.json`');
+    expect(read('./references/build-order-template.md')).toContain('| UI library |');
+  });
+});
+
 /* #660, Kevin 2026-11-08: one five-stage ladder for every game, each stage closed by a creator review, replacing the
    separate gameplay rungs and visuals, characters and audio tracks. */
 describe('five-stage prototype ladder', () => {

@@ -76,6 +76,7 @@ Roles: role:gameplay, role:qa
 | Asset | Ticket | Roles | Blocked by |
 |---|---|---|---|
 | Flow diagram | <flow ticket> | game:<slug>, role:game-design | <skeleton ticket> |
+| UI library | <UI library ticket; one role:ui ticket for the game's UI elements, see planning.md> | game:<slug>, role:ui | <flow ticket> |
 
 ## Game media
 
@@ -92,6 +93,7 @@ Record these as GitHub native blocked-by edges, not just prose. Refresh the affe
 ```text
 skeleton
 ├─ flow diagram
+│  └─ UI library (mock → prototype → implement; ends in the component library)
 ├─ <feature>: one ticket (mock → prototype → build → polish)
 ├─ logo + graphics/look → thumbnail
 ├─ graphics/look → loading image
