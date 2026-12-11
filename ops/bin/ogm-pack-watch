@@ -2,7 +2,8 @@
 # Weekly pack watch (core #2384): starts a fresh headless agent on part A of the gm-pack-watch skill, Codex first and
 # Claude (isolated: project settings only, no MCP, no session file) when Codex fails. The run succeeds only when the
 # agent exits 0 and wrote the dated report ending `status: complete`. A pass whose report ends `status: incomplete`
-# gets a continuation pass by the same agent (up to OGM_PACK_WATCH_PASSES); otherwise one attention line goes to
+# gets a continuation pass by the same agent while each pass changes the report and the time budget lasts (Codex does
+# a few minutes of the sweep per pass, 2026-12-11); otherwise one attention line goes to
 # HS_ATTENTION (else OGM_QA_ATTENTION) and the unit fails. The agent works in the state dir (an untracked file in the
 # live checkout blocks its deploys).
 # Started by ogm-pack-watch.timer; by hand: `systemctl --user start ogm-pack-watch`.
@@ -16,12 +17,13 @@ umask 077
 mkdir -p "$dir" || exit 1
 log=$dir/$day.log
 started=$(date +%s)
-limit=${OGM_PACK_WATCH_TIMEOUT:-40m}
-passes=${OGM_PACK_WATCH_PASSES:-3}
+limit=${OGM_PACK_WATCH_TIMEOUT:-2400}  # seconds per pass
+passes=${OGM_PACK_WATCH_PASSES:-25}
+deadline=$((started + ${OGM_PACK_WATCH_BUDGET:-9000}))  # 2.5 h for all passes, inside the unit's 3 h limit
 
 prompt="Run part A (the weekly run) of the gm-pack-watch skill for $day. Read $repo/.claude/skills/gm-pack-watch/SKILL.md \
 first and follow it exactly. Run its scripts by absolute path from $repo (the library is $repo/assets-local); keep \
-every file you make (findings.json, previews, notes) in $dir and never write inside $repo. You have about 40 minutes: \
+every file you make (findings.json, previews, notes) in $dir and never write inside $repo. Keep going until it is done: \
 finish every source in the skill (every owned artist's storefront, every candidate update checked file by file) before \
 writing the report to $report. Its last line must be exactly \`status: complete\` when every source was checked, \
 else \`status: incomplete\` (with what is left listed above it). End with a one-line summary."
@@ -32,13 +34,13 @@ scripts by absolute path from $repo, files only in $dir), then rewrite $report. 
 \`status: complete\` when every source was checked, else \`status: incomplete\` with what is left above it."
 
 codex_run() {
-  CODEX_HOME=${OGM_PACK_WATCH_CODEX_HOME:-$HOME/.aiur/accounts/codex/gamebuilder} timeout "$limit" \
+  CODEX_HOME=${OGM_PACK_WATCH_CODEX_HOME:-$HOME/.aiur/accounts/codex/gamebuilder} timeout "$pass_limit" \
     "${OGM_PACK_WATCH_CODEX:-codex}" exec \
     --skip-git-repo-check -C "$dir" -s workspace-write \
     -c sandbox_workspace_write.network_access=true "$prompt"
 }
 claude_run() {
-  (cd "$dir" && timeout "$limit" "${OGM_PACK_WATCH_CLAUDE:-claude}" -p --setting-sources project --strict-mcp-config \
+  (cd "$dir" && timeout "$pass_limit" "${OGM_PACK_WATCH_CLAUDE:-claude}" -p --setting-sources project --strict-mcp-config \
     --no-session-persistence --allowedTools 'Bash,Read,Write,Edit,WebFetch' "$prompt")
 }
 
@@ -46,6 +48,9 @@ for agent in codex claude; do
   prompt=$first_prompt
   for ((pass = 1; pass <= passes; pass++)); do
     pass_started=$(date +%s)
+    pass_limit=$((deadline - pass_started < limit ? deadline - pass_started : limit))
+    ((pass_limit > 0)) || break
+    before=$(sha256sum "$report" 2>/dev/null)
     printf '%s start %s pass %s\n' "$(date -u +%FT%TZ)" "$agent" "$pass" >> "$log"
     "${agent}_run" < /dev/null >> "$log" 2>&1
     rc=$?
@@ -59,6 +64,8 @@ for agent in codex claude; do
       exit 0
     fi
     message="pack-watch $day incomplete ($agent, $pass passes): sources left unchecked, see $report"
+    # A pass that left the report as it was made no progress: another one would only repeat it.
+    [[ $(sha256sum "$report") != "$before" ]] || break
     prompt=$next_prompt
   done
   # An agent that wrote a report owns the run; the other agent starts only when the first left no report at all.

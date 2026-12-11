@@ -17,6 +17,8 @@ printf '%s %s\n' "$name" "\$*" >> "$scratch/calls"
 case \${${name^^}_DOES:-fail} in
   report) printf 'report\nstatus: complete\n' > "\$OGM_PACK_WATCH_DIR/$day.md" ;;
   partial) printf 'report\nstatus: incomplete\n' > "\$OGM_PACK_WATCH_DIR/$day.md" ;;
+  # Each pass adds a line but never finishes (progress without end).
+  grind) { printf 'progress %s\n' "\$RANDOM"; printf 'status: incomplete\n'; } >> "\$OGM_PACK_WATCH_DIR/$day.md" ;;
   idle) exit 0 ;;
   # Incomplete on the first call, complete on the continuation (which must name the incomplete report).
   resume) if [[ -e "\$OGM_PACK_WATCH_DIR/$day.md" ]] && [[ \$* == *'ends \`status: incomplete\`'* ]]; then
@@ -68,9 +70,15 @@ assert_grep 'exit=124 codex' "$scratch/hung/$day.log"
 # A report the agent marks incomplete is not a finished run, whatever the agent's exit code (Codex exited 0 on one,
 # 2026-12-11): attention names the report and the unit fails, so the next run is not assumed to start from a full sweep.
 if run partial CODEX_DOES=partial; then fail 'an incomplete report must fail the run'; fi
-assert_grep "pack-watch $day incomplete (codex, 3 passes)" "$scratch/partial.attention"
 assert_grep "$scratch/partial/$day.md" "$scratch/partial.attention"
-assert_eq "$(printf 'codex\ncodex\ncodex')" "$(cut -d' ' -f1 "$scratch/calls")" 'an always-incomplete agent stops after OGM_PACK_WATCH_PASSES (3), and Claude does not redo its work'
+assert_eq codex "$(cut -d' ' -f1 "$scratch/calls" | sort -u)" 'Claude does not redo the sweep of an agent that wrote a report'
+assert_eq 2 "$(wc -l < "$scratch/calls")" 'a pass that leaves the report unchanged ends the run (no progress)'
+assert_grep "pack-watch $day incomplete (codex, 2 passes)" "$scratch/partial.attention"
+
+# An agent that keeps making progress gets passes up to OGM_PACK_WATCH_PASSES, then the run fails loud.
+if run grind CODEX_DOES=grind OGM_PACK_WATCH_PASSES=4; then fail 'a never-finished sweep must fail'; fi
+assert_eq 4 "$(wc -l < "$scratch/calls")" 'passes continue while the report changes, up to the cap'
+assert_grep "pack-watch $day incomplete (codex, 4 passes)" "$scratch/grind.attention"
 
 # Codex stops early on a partial sweep (run 1 on the NUC, 2026-12-11): a continuation pass finishes it from the report.
 run resumed CODEX_DOES=resume || fail 'a continuation pass that completes the report passes the run'
