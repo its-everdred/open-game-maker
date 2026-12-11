@@ -6,7 +6,13 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
 const dist = fileURLToPath(new URL('../dist', import.meta.url));
-const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const types: Record<string, string> = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.mp4': 'video/mp4',
+  '.webp': 'image/webp',
+};
 let server: Server;
 let origin: string;
 
@@ -63,4 +69,32 @@ test('unrelated campaign parameters do not activate preview controls', async ({ 
   await expect(page.locator('#set-h')).toBeVisible();
   await expect(page.locator('#set-v')).toBeHidden();
   await expect(page.locator('html')).not.toHaveClass(/still/);
+});
+
+test('two phone captures play and the blob crosses the pipe', async ({ page }) => {
+  const failures: string[] = [];
+  page.on('response', (response) => {
+    if (response.url().includes('/captures/blobs-versus-') && response.status() >= 400) failures.push(response.url());
+  });
+  await page.goto(origin, { waitUntil: 'networkidle' });
+  await page.locator('#duo').scrollIntoViewIfNeeded();
+  await expect
+    .poll(
+      async () =>
+        page.locator('#duo video').evaluateAll(
+          (videos) =>
+            videos.length === 2 &&
+            videos.every((video) => {
+              const v = video as HTMLVideoElement;
+              return !v.paused && v.currentTime > 0 && v.readyState >= 2;
+            }),
+        ),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  expect(failures).toEqual([]);
+  await page.goto(`${origin}/?still&t=3.2`, { waitUntil: 'networkidle' });
+  const circle = page.locator('#goo circle').first();
+  expect(Number(await circle.getAttribute('r'))).toBeGreaterThan(0);
+  expect(Number(await circle.getAttribute('cy'))).toBeCloseTo(110, 0);
 });

@@ -246,10 +246,10 @@ const gooAt = (t: number) => {
   const first = DUO.steps[0]!,
     last = DUO.steps[DUO.steps.length - 1]!;
   const grown = DUO.steps.filter((s) => t >= s).length;
-  let r = grown ? 20 + 6 * grown : 0,
+  let r = grown ? 21 + 7 * grown : 0,
     along = 0;
   if (t > last) along = Math.min(1, (t - last) / (DUO.land - last));
-  if (t > DUO.land) r *= Math.max(0, 1 - (t - DUO.land) / 0.25);
+  if (t > DUO.land - 0.25) r *= Math.max(0, (DUO.land - t) / 0.25);
   if (t < first) r = 0;
   const at = (f: number) => pipe.getPointAtLength(run * Math.min(1, Math.max(0, f)));
   const head = ease(along);
