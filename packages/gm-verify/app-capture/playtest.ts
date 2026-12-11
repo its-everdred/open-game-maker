@@ -30,7 +30,7 @@ import { inspectPlaytest } from './playtest-dom';
 import { captureStill, ScreenshotTimeout } from './still';
 
 type Plan = {
-  game: { dist: string } | { url: string; credentialFile?: string };
+  game: { dist: string } | { url: string; credentialFile?: string; gamesOrigin?: string };
   modes: { id: string; taps: string[] }[];
   seconds: number;
   seed: number;

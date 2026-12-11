@@ -124,7 +124,7 @@ export function hostFrameUrl(shellUrl: string, gamesUrl: string, tier: Tier, tit
 
 /** A game build file on the games origin: `/g/<gameId>/<buildId>/<file>`. The app's own `/g/<gameId>` page has no file. */
 export const GAME_FILE = /^\/g\/[^/]+\/[^/]+\/(.*)$/;
-const AUTHENTICATED_FRAME = /^\/frame-bootstrap\/[^/]+\/[^/]+\/index\.html$/u;
+export const AUTHENTICATED_FRAME = /^\/frame-bootstrap\/[^/]+\/[^/]+\/index\.html$/u;
 
 /**
  * Serves the games origin from the local build: `/g/<gameId>/<buildId>/<file>` is `<file>`, and once that origin is

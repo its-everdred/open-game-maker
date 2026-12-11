@@ -29,7 +29,7 @@ import {
   type StateSample,
   tapErrorTail,
 } from '../../qa-play-check.js';
-import { loadFactor } from '../../qa-play-fetch.js';
+import { loadFactor, type BuildJsonResult } from '../../qa-play-fetch.js';
 import { niceCapture } from '../run/index.js';
 import { readEnvFile } from '../publish/index.js';
 import { ACCESS_RETRY_MS, AccessUnavailableError, operatorArtifactRead } from '../../qa-artifact-access.js';
@@ -220,8 +220,7 @@ async function runViewport(
     ctx.err('qa play-check: operator artifact access is not configured');
     return EXIT.host;
   }
-  const fetched: { value?: unknown; error?: string }[] = [];
-  for (const file of ['manifest.json', 'design/design.json']) {
+  const readBuildJson = async (file: string): Promise<BuildJsonResult> => {
     try {
       const response = await operatorArtifactRead({
         apiPort: api.OGM_API_PORT,
@@ -231,24 +230,27 @@ async function runViewport(
         file,
         retryNotFound: true,
       });
+      if (!response.ok) return { error: `${file}: HTTP ${response.status}`, failure: 'host' };
       try {
-        fetched.push({ value: await response.json() });
-      } catch {
-        fetched.push({ error: `${file}: invalid JSON` });
+        return { value: await response.json() };
+      } catch (error) {
+        return {
+          error: `${file}: ${error instanceof SyntaxError ? 'invalid JSON' : 'could not read response'}`,
+          failure: error instanceof SyntaxError ? 'artifact' : 'host',
+        };
       }
     } catch (error) {
-      if (!(error instanceof AccessUnavailableError)) {
-        ctx.err(
-          `qa play-check: scoped build access refused (${error instanceof Error ? error.message : String(error)})`,
-        );
-        return EXIT.host;
-      }
-      ctx.err(
-        `qa play-check: check/host problem: scoped build access unavailable after ${ACCESS_RETRY_MS.length + 1} tries (${error instanceof Error ? error.message : String(error)})`,
-      );
-      return EXIT.host;
+      const message = error instanceof Error ? error.message : 'operator artifact access unavailable';
+      const diagnostic =
+        error instanceof AccessUnavailableError
+          ? `check/host problem: scoped build access unavailable after ${ACCESS_RETRY_MS.length + 1} tries (${message})`
+          : `scoped build access refused (${message})`;
+      ctx.err(`qa play-check: ${diagnostic}`);
+      return { error: `${file}: ${diagnostic}`, failure: 'host' };
     }
-  }
+  };
+  // Read both files so a malformed artifact still wins over a simultaneous host failure.
+  const fetched = await Promise.all(['manifest.json', 'design/design.json'].map(readBuildJson));
   const [manifestResult, docResult] = fetched;
   const manifest = manifestResult?.value as PlayManifest | undefined;
   const doc = docResult?.value;

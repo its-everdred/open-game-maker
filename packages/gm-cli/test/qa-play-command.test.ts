@@ -82,9 +82,15 @@ describe('qa play-check published build', () => {
       const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
       expect(json.verdict).toBe('inconclusive-host');
       expect(report.verdict).toBe('inconclusive-host');
-      expect(report.failures).toEqual([expect.stringContaining(`phone: qa play-check: ${diagnostic}`)]);
+      expect(report.failures).toEqual([
+        expect.stringContaining(
+          stage === 'refused scoped access'
+            ? 'phone: check/host problem: published build fetch unavailable:'
+            : `phone: qa play-check: ${diagnostic}`,
+        ),
+      ]);
       expect(report.viewports.map((view: { viewport: string }) => view.viewport)).toEqual(['phone']);
-      expect(fetcher).toHaveBeenCalledTimes(stage === 'refused scoped access' ? 1 : 0);
+      expect(fetcher).toHaveBeenCalledTimes(stage === 'refused scoped access' ? 2 : 0);
       expect(launch).not.toHaveBeenCalled();
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -100,6 +106,7 @@ describe('qa play-check published build', () => {
     { manifest: '404', design: 'ok', verdict: 'inconclusive-host', code: 75 },
     { manifest: '503', design: '404', verdict: 'inconclusive-host', code: 75 },
     { manifest: '503', design: 'null', verdict: 'fail', code: 1 },
+    { manifest: '503', design: 'invalid', verdict: 'fail', code: 1 },
   ])('reports manifest $manifest and design $design as $verdict', async ({ manifest, design, verdict, code }) => {
     const root = tempDir();
     try {
@@ -107,19 +114,18 @@ describe('qa play-check published build', () => {
       mkdirSync(env);
       writeFileSync(
         join(env, 'api.env'),
-        'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\n',
+        'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\nOGM_API_PORT=4300\nOGM_INTERNAL_TOKEN=private-credential\n',
       );
       writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=value\n');
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async (url: URL) => {
-          const result = url.pathname.endsWith('manifest.json') ? manifest : design;
-          if (result === 'network') throw new TypeError('fetch failed');
-          if (['503', '429', '401', '403', '404'].includes(result))
-            return new Response(null, { status: Number(result) });
-          return new Response(result === 'invalid' ? '{' : result === 'null' ? 'null' : '{}', { status: 200 });
-        }),
-      );
+      const fetcher = vi.fn(async (input: string, options: RequestInit) => {
+        void options;
+        const url = new URL(input);
+        const result = url.pathname.endsWith('manifest.json') ? manifest : design;
+        if (result === 'network') throw new TypeError('fetch failed');
+        if (['503', '429', '401', '403', '404'].includes(result)) return new Response(null, { status: Number(result) });
+        return new Response(result === 'invalid' ? '{' : result === 'null' ? 'null' : '{}', { status: 200 });
+      });
+      vi.stubGlobal('fetch', fetcher);
       launch.mockReset();
       const ctx = {
         cwd: root,
@@ -143,6 +149,14 @@ describe('qa play-check published build', () => {
       expect(report.verdict).toBe(verdict);
       expect(report.checks[0][verdict === 'fail' ? 'game' : 'host'].reason).toContain('published build fetch');
       expect(launch).not.toHaveBeenCalled();
+      expect(fetcher).toHaveBeenCalled();
+      for (const [input, options] of fetcher.mock.calls) {
+        const url = new URL(input);
+        expect(url.origin).toBe('http://127.0.0.1:4300');
+        expect(url.pathname).toContain('/internal/operator/games/game/builds/build/files/');
+        expect((options.headers as Headers).get('x-ogm-internal')).toBe('private-credential');
+        expect(input).not.toContain('private-credential');
+      }
       if (verdict === 'fail') {
         // The same path distinguishes a broken artifact from a 404 that could be a denied grant.
         vi.stubGlobal(
