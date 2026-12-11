@@ -4,6 +4,7 @@ import type { SceneDoc } from '@ogm/contracts/browser';
 import { parseCell, tileLayersFrontToBack, type Cell, type TileRef } from './edit';
 import type { MapPack, Point, SceneDrawPiece, Sprites } from './pack';
 import { spriteBounds, spritePixelAt } from './sprite-geometry';
+import type { SceneModelPreview } from '../scenery-thumbnail-renderer';
 
 /** Map pixel → screen pixel: `screen = map * scale + offset`. */
 type View = { scale: number; x: number; y: number };
@@ -12,7 +13,7 @@ export type MapPointer = { point: Point; cell?: Cell; pick?: TileRef };
 export type PressResult = 'drag' | 'pan';
 
 const images = new Map<string, HTMLImageElement>();
-const modelImages = new Map<string, string>();
+const modelImages = new Map<string, SceneModelPreview>();
 const modelRequests = new Set<string>();
 const alphas = new Map<string, { width: number; height: number; data: Uint8ClampedArray } | null>();
 
@@ -67,16 +68,17 @@ function solidTop(url: string, img: HTMLImageElement): number {
   return alpha.height;
 }
 
-function urlOf(
+function previewOf(
   sprites: Sprites,
-  piece: Pick<SceneDrawPiece, 'asset' | 'facing'>,
+  piece: Pick<SceneDrawPiece, 'asset' | 'facing' | 'rotation'>,
   reload?: () => void,
-): string | undefined {
+): { image: string; anchorX?: number; anchorY?: number; scale?: number } | undefined {
   const asset = sprites[piece.asset];
   const facings = asset?.facings;
   const drawn = facings?.[piece.facing] ?? (facings ? Object.values(facings)[0] : undefined);
-  if (drawn || !asset?.model) return drawn;
-  const rotation = ({ E: 0, N: 90, W: 180, S: 270 } as Record<string, number>)[piece.facing] ?? 0;
+  if (drawn) return { image: drawn };
+  if (!asset?.model) return undefined;
+  const rotation = piece.rotation ?? ({ E: 0, N: 90, W: 180, S: 270 } as Record<string, number>)[piece.facing] ?? 0;
   const key = `${asset.model}#${rotation}`;
   if (reload && !modelImages.has(key) && !modelRequests.has(key)) {
     if (modelRequests.size >= 200) {
@@ -86,14 +88,32 @@ function urlOf(
     }
     modelRequests.add(key);
     void import('../scenery-thumbnail-renderer')
-      .then(({ renderSceneryThumbnail }) => renderSceneryThumbnail(asset.model!, rotation))
-      .then((url) => {
-        modelImages.set(key, url);
+      .then(({ renderSceneModel }) => renderSceneModel(asset.model!, rotation))
+      .then((preview) => {
+        modelImages.set(key, preview);
         reload();
       })
       .catch(() => undefined);
   }
   return modelImages.get(key);
+}
+
+function imageBounds(
+  piece: Pick<SceneDrawPiece, 'center' | 'anchorY' | 'scale'>,
+  img: HTMLImageElement,
+  preview: { anchorX?: number; anchorY?: number; scale?: number },
+) {
+  const scale = (piece.scale ?? 1) * (preview.scale ?? 1);
+  const x = piece.center.x + (img.naturalWidth / 2 - (preview.anchorX ?? img.naturalWidth / 2)) * scale;
+  return {
+    scale,
+    bounds: spriteBounds(
+      { x, y: piece.center.y },
+      preview.anchorY ?? piece.anchorY,
+      { width: img.naturalWidth, height: img.naturalHeight },
+      scale,
+    ),
+  };
 }
 
 /** A cell's outline, from the pack's own cell centres at its corners (a diamond on an iso grid). */
@@ -132,7 +152,7 @@ export function MapCanvas({
   sprites: Sprites;
   selected?: TileRef;
   /** A piece drawn half-clear where it would land (painting, or a drag in progress). */
-  ghost?: { asset: string; facing: string; cell: Cell };
+  ghost?: { asset: string; facing: string; rotation?: number; cell: Cell };
   hover?: Cell;
   /** Screen space the editor's own bars cover, kept clear when the map is fitted. */
   inset: { top: number; bottom: number };
@@ -195,18 +215,14 @@ export function MapCanvas({
     const style = getComputedStyle(element);
     const color = (name: string) => style.getPropertyValue(name).trim();
     const drawPiece = (
-      piece: Pick<SceneDrawPiece, 'asset' | 'facing' | 'center' | 'anchorY' | 'x' | 'y'> & { scale?: number },
+      piece: Pick<SceneDrawPiece, 'asset' | 'facing' | 'rotation' | 'center' | 'anchorY' | 'x' | 'y'> & {
+        scale?: number;
+      },
     ) => {
-      const url = urlOf(sprites, piece, reload);
-      const img = url ? image(url, reload) : undefined;
-      if (img) {
-        const scale = piece.scale ?? 1;
-        const bounds = spriteBounds(
-          piece.center,
-          piece.anchorY,
-          { width: img.naturalWidth, height: img.naturalHeight },
-          scale,
-        );
+      const preview = previewOf(sprites, piece, reload);
+      const img = preview ? image(preview.image, reload) : undefined;
+      if (img && preview) {
+        const { bounds } = imageBounds(piece, img, preview);
         context.drawImage(img, bounds.x, bounds.y, bounds.width, bounds.height);
       } else {
         cellShape(context, pack, doc, piece);
@@ -273,18 +289,12 @@ export function MapCanvas({
   function pick(point: Point, cell: Cell | undefined): { pick?: TileRef } {
     for (const piece of [...pieces].reverse()) {
       if (piece.floor) continue;
-      const url = urlOf(sprites, piece);
-      const img = url ? images.get(url) : undefined;
-      if (!url || !img?.naturalWidth) continue;
-      const scale = piece.scale ?? 1;
-      const bounds = spriteBounds(
-        piece.center,
-        piece.anchorY,
-        { width: img.naturalWidth, height: img.naturalHeight },
-        scale,
-      );
+      const preview = previewOf(sprites, piece);
+      const img = preview ? images.get(preview.image) : undefined;
+      if (!preview || !img?.naturalWidth) continue;
+      const { scale, bounds } = imageBounds(piece, img, preview);
       const { x, y } = spritePixelAt(point, bounds, scale);
-      if (solidAt(url, img, x, y))
+      if (solidAt(preview.image, img, x, y))
         return {
           pick: {
             layer: piece.layer,
@@ -296,7 +306,11 @@ export function MapCanvas({
     if (!cell) return {};
     const key = `${cell.x},${cell.y}`;
     // Missing or still-loading models remain selectable by their footprint.
-    const object = [...pieces].reverse().find((piece) => piece.unit.startsWith('object:') && piece.cell === key);
+    const object = [...pieces]
+      .reverse()
+      .find(
+        (piece) => piece.unit.startsWith('object:') && Math.round(piece.x) === cell.x && Math.round(piece.y) === cell.y,
+      );
     if (object) return { pick: { layer: object.layer, cell: object.cell, objectId: object.unit.slice(7) } };
     for (const layer of tileLayersFrontToBack(doc)) {
       if (doc.layers[layer]?.visible !== false && doc.layers[layer]?.tiles?.[key])
@@ -327,12 +341,14 @@ export function MapCanvas({
               (selected.objectId ? `object:${selected.objectId}` : `tile:${selected.layer}:${selected.cell}`),
           );
           const center = piece?.center ?? pack.cellCenter(doc, parseCell(selected.cell));
-          const url = piece ? urlOf(sprites, piece) : undefined;
-          const img = url ? images.get(url) : undefined;
+          const preview = piece ? previewOf(sprites, piece) : undefined;
+          const img = preview ? images.get(preview.image) : undefined;
           /* Just above the piece's visible top, or the cell's diamond when its picture has not loaded. */
           const top =
-            url && img?.naturalWidth
-              ? center.y + (solidTop(url, img) - (piece?.anchorY ?? 0)) * (piece?.scale ?? 1) - 8
+            preview && img?.naturalWidth && piece
+              ? imageBounds(piece, img, preview).bounds.y +
+                solidTop(preview.image, img) * imageBounds(piece, img, preview).scale -
+                8
               : center.y - 40;
           return { x: center.x * view.scale + view.x, y: top * view.scale + view.y };
         })()

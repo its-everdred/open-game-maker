@@ -274,6 +274,7 @@ function MapEditorReady({
             ? (pack.draw(doc).find((item) => item.unit === `object:${selected.objectId}`)?.facing ?? 'E')
             : (selectedTile.facing ?? 'E'),
           cell: dragTo,
+          ...(selected?.objectId ? { rotation: doc.objects[selected.objectId]?.rotation ?? 0 } : {}),
         }
       : tool === 'paint' && armed && hover && !stroke.current
         ? { asset: armed, facing: adapter.facings(armed)[0] ?? 'E', cell: hover }

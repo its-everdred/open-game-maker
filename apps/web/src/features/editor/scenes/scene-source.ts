@@ -56,11 +56,10 @@ export function scenarioCards(scenarios: readonly string[], scenes: readonly Sce
 }
 
 /**
- * Whether + can make a scene. Not yet: the editor can't write a scene document, and the game can't load one, so a new
- * chip would vanish on reload while the game kept showing the last scenario.
+ * The model editor creates a persisted blank scene; sprite packs still need their own creation rules.
  */
-export function canCreateScene(): boolean {
-  return false;
+export function canCreateScene(dimension?: string): boolean {
+  return dimension === '3d';
 }
 
 /** A new, empty scene owned by the creator. */

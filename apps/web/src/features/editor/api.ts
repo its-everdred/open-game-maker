@@ -162,6 +162,11 @@ export function getEditorScene(gameId: string, scene: string): Promise<EditorSce
   return api(`/games/${segment(gameId)}/editor/scenes/${segment(scene)}`);
 }
 
+/** Start a blank model scene; the server owns its game identity and first revision. */
+export function createEditorScene(gameId: string, scene: string): Promise<{ rev: number; doc: SceneDoc }> {
+  return api(`/games/${segment(gameId)}/editor/scenes/${segment(scene)}`, { method: 'POST' });
+}
+
 /** Save the creator's edits as a revision on the shared scene; the head comes back with their units locked. */
 export function saveEditorScene(
   gameId: string,

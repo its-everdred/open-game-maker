@@ -81,9 +81,10 @@ round-trip a sample scene through one).
 facings and placement kind (cell, edge, free), snapping, brushes and an autotile hook. The document only names the
 adapter; #1208 implements SmallScaleInt's.
 
-For model scenes, `packAdapter: "models-3d"` uses an objects layer and the game's locked GLB catalogue. The map maker
-previews the models from four directions and stores positions and rotation on scene objects. Games remain responsible
-for loading and validating models and applying scene content to their generators.
+For model scenes, `packAdapter: "models-3d"` uses an objects layer and the game's locked GLB catalogue. In a 3D
+game, the existing New scene control creates a blank scene at revision 1. The map maker previews models at a shared
+world scale and preserves their rotation on scene objects. Games remain responsible for loading and validating models
+and applying scene content to their generators.
 
 The optional `host.scenes` API lists scene IDs with their saved head revisions and reads a specific listed revision.
 A missing, changed, oversized or unavailable head rejects; games may retry the listing or use their own fallback.

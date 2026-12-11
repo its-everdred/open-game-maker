@@ -6,7 +6,7 @@ import {
   SCENE_IMAGE_ANCHOR_Y,
   smallScaleIntSceneAdapter,
   SMALLSCALEINT_SCENE_ADAPTER,
-  type SceneDrawPiece,
+  type SceneDrawPiece as SpriteDrawPiece,
 } from '@gm/pack-smallscaleint/scene';
 import { SCENE_MODEL_PACK_ADAPTER, type SceneDoc, type ScenePackAdapter } from '@ogm/contracts/browser';
 import { modelPack } from './model-pack';
@@ -15,6 +15,7 @@ import type { Cell } from './edit';
 
 export type Point = { x: number; y: number };
 export type Sprites = Record<string, { facings: Record<string, string>; model?: string }>;
+export type SceneDrawPiece = SpriteDrawPiece & { rotation?: number };
 
 /**
  * What the map maker needs from a scene's pack (#1209): its placement rules and how to draw and pick its pieces. The
@@ -82,5 +83,3 @@ export function assetLabels(assets: readonly string[]): Map<string, string> {
     }),
   );
 }
-
-export type { SceneDrawPiece };

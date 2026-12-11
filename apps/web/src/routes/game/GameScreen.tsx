@@ -1452,6 +1452,7 @@ export function GameScreen({
       {mode === 'edit' && frameState.editorPanels?.map?.visible !== false && (
         <SceneStrip
           gameId={gameId}
+          dimension={frameState.manifest?.dimension}
           build={runningBuildId}
           scenarios={frameState.manifest?.scenarios}
           panelOpen={frameState.manifest?.editorPanels?.some((panel) => panel.id === 'map') ? panelMapOpen : undefined}

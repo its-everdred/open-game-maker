@@ -1,8 +1,20 @@
-import { AmbientLight, Box3, DirectionalLight, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
+import {
+  AmbientLight,
+  Box3,
+  DirectionalLight,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Scene,
+  Texture,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { modelFrame } from './map/model-projection';
 
 const cache = new Map<string, Promise<string>>();
+const sceneCache = new Map<string, Promise<SceneModelPreview>>();
 let queue = Promise.resolve();
 let thumbnailRenderer: WebGLRenderer | undefined;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -12,7 +24,7 @@ export function renderSceneryThumbnail(url: string, rotation = 0): Promise<strin
   const key = `${url}#${rotation}`;
   const existing = cache.get(key);
   if (existing) return existing;
-  const result = queue.then(() => render(url, rotation));
+  const result = queue.then(() => render(url, rotation, false)).then((preview) => preview.image);
   queue = result.then(
     () => undefined,
     () => undefined,
@@ -25,7 +37,27 @@ export function renderSceneryThumbnail(url: string, rotation = 0): Promise<strin
   return result;
 }
 
-async function render(url: string, rotation: number): Promise<string> {
+export type SceneModelPreview = { image: string; anchorX: number; anchorY: number; scale: number };
+
+/** Render with a shared world scale and preserve the model's origin for the map canvas. */
+export function renderSceneModel(url: string, rotation: number): Promise<SceneModelPreview> {
+  const key = `${url}#${rotation}`;
+  const existing = sceneCache.get(key);
+  if (existing) return existing;
+  const result = queue.then(() => render(url, rotation, true));
+  queue = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  sceneCache.set(key, result);
+  if (sceneCache.size > 200) sceneCache.delete(sceneCache.keys().next().value!);
+  void result.catch(() => {
+    if (sceneCache.get(key) === result) sceneCache.delete(key);
+  });
+  return result;
+}
+
+async function render(url: string, rotation: number, worldScale: boolean): Promise<SceneModelPreview> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const gltf = await loader.loadAsync(url);
   const model = gltf.scene;
@@ -42,15 +74,32 @@ async function render(url: string, rotation: number): Promise<string> {
     const light = new DirectionalLight(0xffffff, 2);
     light.position.set(3, 6, 4);
     scene.add(light);
-    const camera = new PerspectiveCamera(35, 1, radius / 100, radius * 100);
-    camera.position.copy(center).add(new Vector3(1, 0.8, 1).normalize().multiplyScalar(radius * 2.8));
+    const frame = worldScale ? modelFrame(bounds) : undefined;
+    const camera = frame
+      ? new OrthographicCamera(
+          -frame.viewWidth / 2,
+          frame.viewWidth / 2,
+          frame.viewHeight / 2,
+          -frame.viewHeight / 2,
+          radius / 100,
+          radius * 100,
+        )
+      : new PerspectiveCamera(35, 1, radius / 100, radius * 100);
+    camera.position
+      .copy(center)
+      .add(new Vector3(1, worldScale ? Math.sqrt(2 / 3) : 0.8, 1).normalize().multiplyScalar(radius * 2.8));
     camera.lookAt(center);
     if (idleTimer !== undefined) clearTimeout(idleTimer);
     idleTimer = undefined;
     renderer = thumbnailRenderer ??= new WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-    renderer.setSize(128, 128, false);
+    renderer.setSize(frame?.width ?? 128, frame?.height ?? 128, false);
     renderer.render(scene, camera);
-    return renderer.domElement.toDataURL('image/png');
+    return {
+      image: renderer.domElement.toDataURL('image/png'),
+      anchorX: frame?.anchorX ?? 64,
+      anchorY: frame?.anchorY ?? 64,
+      scale: frame?.scale ?? 1,
+    };
   } catch (error) {
     if (renderer) {
       renderer.dispose();

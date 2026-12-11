@@ -2,7 +2,13 @@ import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-import { SceneDocSchema, SceneIdSchema, type AssetsLock, type SceneDoc } from '@ogm/contracts';
+import {
+  SCENE_MODEL_PACK_ADAPTER,
+  SceneDocSchema,
+  SceneIdSchema,
+  type AssetsLock,
+  type SceneDoc,
+} from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { InvalidSceneError, SceneBaseUnavailableError } from '@ogm/design-log';
 
@@ -11,11 +17,12 @@ import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { authorizedGame } from '../games/authorize.js';
 import type { GameRow } from '../games/games.js';
-import { readGameLock, readSceneFiles } from '../scenery/source.js';
+import { listSceneDocs, readGameLock, readSceneFiles } from '../scenery/source.js';
 import {
   creatorAuthor,
   listSceneHeads,
   readScene,
+  SceneAlreadyExistsError,
   seedRefusal,
   seedScene,
   writeScene,
@@ -100,13 +107,26 @@ const SaveSchema = z.strictObject({
 });
 
 export default new Hono<ApiBindings>()
-  .get('/games/:gameId/scenes', (c) => {
+  .get('/games/:gameId/scenes', async (c) => {
     // Runtime reads use the caller's existing editor access; the embedded game receives no edit authority.
     const game = authorizedGame(c, 'game.edit');
     c.header('Cache-Control', 'private, no-store');
-    return c.json({ scenes: listSceneHeads(c.get('deps').db, game.id) });
+    const stored = listSceneHeads(c.get('deps').db, game.id);
+    const target = checkoutOf(c, game);
+    let files: Awaited<ReturnType<typeof listSceneDocs>> = [];
+    if (target) {
+      try {
+        files = await listSceneDocs(target.checkout, target.path, game.slug ?? undefined);
+      } catch {
+        throw new HttpError(503, 'scene_source_unavailable');
+      }
+    }
+    const known = new Set(stored.map(({ scene }) => scene));
+    const scenes = [...stored, ...files.filter(({ id }) => !known.has(id)).map(({ id, rev }) => ({ scene: id, rev }))];
+    scenes.sort((a, b) => a.scene.localeCompare(b.scene));
+    return c.json({ scenes });
   })
-  .get('/games/:gameId/scenes/:scene', (c) => {
+  .get('/games/:gameId/scenes/:scene', async (c) => {
     const game = authorizedGame(c, 'game.edit');
     const scene = SceneIdSchema.safeParse(c.req.param('scene'));
     const rawRev = c.req.query('rev');
@@ -114,11 +134,46 @@ export default new Hono<ApiBindings>()
       throw new HttpError(400, 'invalid_request');
     const rev = Number(rawRev);
     if (!Number.isSafeInteger(rev)) throw new HttpError(400, 'invalid_request');
-    const head = readScene(c.get('deps').db, game.id, scene.data)?.head;
+    const head = (await sharedScene(c, game, scene.data))?.head;
     if (!head) throw new HttpError(404, 'scene_not_found');
     if (head.rev !== rev) throw new HttpError(409, 'scene_revision_changed');
     c.header('Cache-Control', 'private, no-store');
     return c.json({ head });
+  })
+  .post('/games/:gameId/editor/scenes/:scene', async (c) => {
+    const game = authorizedGame(c, 'game.edit');
+    const principal = requirePrincipal(c, ['user']);
+    const scene = SceneIdSchema.safeParse(c.req.param('scene'));
+    if (!scene.success || !game.slug) throw new HttpError(400, 'invalid_request');
+    if (await sharedScene(c, game, scene.data)) throw new HttpError(409, 'scene_conflict');
+    const doc: SceneDoc = {
+      schemaVersion: 1,
+      game: game.slug,
+      scene: scene.data,
+      packAdapter: SCENE_MODEL_PACK_ADAPTER,
+      bounds: { width: 16, height: 16 },
+      layers: { objects: { kind: 'objects', order: 0 } },
+      objects: {},
+      hd2d: {},
+    };
+    let result;
+    try {
+      result = writeScene(c.get('deps').db, game.id, {
+        doc,
+        baseRev: 0,
+        author: creatorAuthor(principal.displayName),
+        source: 'editor',
+        label: 'New scene',
+        now: new Date(),
+        createOnly: true,
+      });
+    } catch (error) {
+      if (error instanceof SceneAlreadyExistsError) throw new HttpError(409, 'scene_conflict');
+      throw error;
+    }
+    if (!result.ok || !result.revision) throw new HttpError(409, 'scene_conflict');
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(result.head, 201);
   })
   .get('/games/:gameId/editor/scenes/:scene', async (c) => {
     const game = authorizedGame(c, 'game.edit');

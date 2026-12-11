@@ -12,15 +12,34 @@ describe('3D map pack', () => {
       bounds: { width: 4, height: 4 },
       layers: { objects: { kind: 'objects', order: 1 }, hidden: { kind: 'objects', order: 2, visible: false } },
       objects: {
-        wall: { asset: 'wall', layer: 'objects', pose: { x: 1, y: 2 }, rotation: 90 },
+        wall: { asset: 'wall', layer: 'objects', pose: { x: 1, y: 2 }, rotation: 45 },
         chest: { asset: 'chest', layer: 'hidden', pose: { x: 2, y: 2 } },
       },
       hd2d: {},
     };
     const pack = packFor(doc, { wall: { facings: {}, model: '/wall.glb' } })!;
     const [piece] = pack.draw(doc);
-    expect(piece).toMatchObject({ unit: 'object:wall', asset: 'wall', facing: 'N', cell: '1,2' });
+    expect(piece).toMatchObject({ unit: 'object:wall', asset: 'wall', rotation: 45, cell: '1,2' });
     expect(pack.cellAt(doc, piece!.center)).toEqual({ x: 1, y: 2 });
     expect(pack.adapter.snap({ x: 1.2, y: 1.7 }, 'cell')).toEqual({ x: 1, y: 2 });
+  });
+  it('fits and picks objects outside the origin when bounds are absent', () => {
+    const doc: SceneDoc = {
+      schemaVersion: 1,
+      game: 'game',
+      scene: 'room',
+      packAdapter: SCENE_MODEL_PACK_ADAPTER,
+      layers: { objects: { kind: 'objects', order: 0 } },
+      objects: { wall: { asset: 'wall', layer: 'objects', pose: { x: -5, y: 28 } } },
+      hd2d: {},
+    };
+    const pack = packFor(doc, {})!;
+    const [piece] = pack.draw(doc);
+    expect(pack.cellAt(doc, piece!.center)).toEqual({ x: -5, y: 28 });
+    const box = pack.extent(doc);
+    expect(piece!.center.x).toBeGreaterThan(box.left);
+    expect(piece!.center.y).toBeGreaterThan(box.top);
+    expect(piece!.center.x).toBeLessThan(box.left + box.width);
+    expect(piece!.center.y).toBeLessThan(box.top + box.height);
   });
 });

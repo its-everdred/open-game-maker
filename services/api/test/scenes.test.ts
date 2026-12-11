@@ -172,6 +172,33 @@ const json = (body: unknown, headers: Record<string, string> = {}) => ({
 });
 
 describe('shared scene store', () => {
+  it('lists and reads a repository scene before the editor has opened it', async () => {
+    const { root } = checkout();
+    const deps = setup(root);
+    const { app } = await makeApp(deps);
+    const path = `/api/v1/games/${ids.game}/scenes`;
+    const headers = asUser(ids.creator);
+    expect(await (await app.request(path, { headers })).json()).toEqual({
+      scenes: [{ scene: 'goblin-cave', rev: 1 }],
+    });
+    expect(await (await app.request(`${path}/goblin-cave?rev=1`, { headers })).json()).toEqual({
+      head: { rev: 1, doc: cave() },
+    });
+  });
+  it('creates a blank model scene for the editor without replacing an existing scene', async () => {
+    const { root } = checkout();
+    const { app } = await makeApp(setup(root));
+    const path = `/api/v1/games/${ids.game}/editor/scenes/new-room`;
+    const options = { method: 'POST', headers: asUser(ids.creator) };
+    const response = await app.request(path, options);
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({
+      rev: 1,
+      doc: { game: 'dusk-helm', scene: 'new-room', packAdapter: 'models-3d', layers: { objects: { kind: 'objects' } } },
+    });
+    expect((await app.request(path, options)).status).toBe(409);
+    expect((await app.request(path, { method: 'POST', headers: asUser(ids.other) })).ok).toBe(false);
+  });
   it('offers only locked GLB models through the authenticated asset route', () => {
     const lock = {
       assets: [

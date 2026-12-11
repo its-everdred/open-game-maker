@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, useLocation } from 'react-router';
 
 const getEditorScenes = vi.hoisted(() => vi.fn());
-vi.mock('../api', () => ({ getEditorScenes }));
+const createEditorScene = vi.hoisted(() => vi.fn());
+vi.mock('../api', () => ({ getEditorScenes, createEditorScene }));
 
 import { canCreateScene, loadScenes, newScene, sceneEditorPath } from './scene-source';
 import { SceneStrip } from './SceneStrip';
@@ -11,6 +12,7 @@ import { SceneStrip } from './SceneStrip';
 afterEach(cleanup);
 beforeEach(() => {
   getEditorScenes.mockReset();
+  createEditorScene.mockReset();
   getEditorScenes.mockRejectedValue(new Error('scenery_source_unavailable'));
 });
 
@@ -87,6 +89,25 @@ describe('scene source', () => {
 });
 
 describe('SceneStrip', () => {
+  it('creates and opens a persisted scene for a 3D game', async () => {
+    getEditorScenes.mockResolvedValue({ scenes: [] });
+    createEditorScene.mockResolvedValue({ rev: 1 });
+    render(
+      <MemoryRouter initialEntries={['/g/game?mode=edit']}>
+        <SceneStrip gameId="game" dimension="3d" panelOpen />
+        <Probe />
+      </MemoryRouter>,
+    );
+    const button = await screen.findByRole('button', { name: 'New scene' });
+    await act(async () => {});
+    expect(button).toBeEnabled();
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(createEditorScene).toHaveBeenCalledWith('game', 'scene-1');
+    expect(new URLSearchParams(search).get('scene')).toBe('scene-1');
+    expect(screen.getByRole('button', { name: 'Scene 1, changed by you, revision 1' })).toBeInTheDocument();
+  });
   it('stays out of the edit page when the game has no scenes to list', async () => {
     await renderStrip('/g/dusk-helm?mode=edit');
     expect(screen.queryByRole('group', { name: 'Scenes' })).not.toBeInTheDocument();
