@@ -58,6 +58,20 @@ def setUpModule():
     write(LIB / 'review' / 'blobs' / 'blobs-logo.png', PNG)
     write(LIB / 'inspiration' / 'map.png', PNG)
     write(WS / 'notes.txt', 'x')
+    # Asset scope (core #2382): one game takes in only the kenney artist's packs.
+    pack('kenney-dungeon', card_uses=['style-reference'])
+    pack('kenney-town', card_uses=['style-reference'])
+    write(LIB / 'catalog.json', {'packs': [
+        {'id': 'kenney-dungeon', 'artist': 'kenney', 'styles': ['kenney-lowpoly-3d'], 'subpacks': []},
+        {'id': 'kenney-town', 'artist': 'kenney', 'styles': ['kenney-lowpoly-3d'], 'subpacks': []},
+        {'id': 'ok-card', 'artist': 'someone', 'styles': [], 'subpacks': []},
+        {'id': 'ok-pack-json', 'artist': 'someone', 'styles': [], 'subpacks': []}]})
+    write(WS / 'docs' / 'cellar' / 'assets.scope.json', {'version': 1,
+          'include': {'artists': ['kenney'], 'styles': [], 'packs': [], 'subpacks': []},
+          'exclude': {'artists': [], 'styles': [], 'packs': [], 'subpacks': []}})
+    write(WS / 'docs' / 'nomatch' / 'assets.scope.json', {'version': 1,
+          'include': {'artists': ['nobody'], 'styles': [], 'packs': [], 'subpacks': []},
+          'exclude': {'artists': [], 'styles': [], 'packs': [], 'subpacks': []}})
 
 
 def tearDownModule():
@@ -131,9 +145,9 @@ class HandleRequest(unittest.TestCase):
     def tearDown(self):
         mb.generate, mb.bakeoff = self.orig
 
-    def run_request(self, rid, refs):
+    def run_request(self, rid, refs, **extra):
         f = write(WS / '.gm-mock' / 'requests' / (rid + '.json'),
-                  {'id': rid, 'prompt': 'a screen', 'out': 'out', 'refs': refs, 'aspect': '9:16'})
+                  {'id': rid, 'prompt': 'a screen', 'out': 'out', 'refs': refs, 'aspect': '9:16', **extra})
         os.rename(f, str(f) + '.taken')
         mb.handle(os.path.realpath(WS), str(f))
         return json.loads((WS / '.gm-mock' / 'done' / (rid + '.json')).read_text())
@@ -155,6 +169,39 @@ class HandleRequest(unittest.TestCase):
         self.assertTrue(done['ok'], done)
         self.assertEqual(len(self.calls), 1)
         self.assertEqual((WS / 'out' / 'good.png').read_bytes(), PNG)
+
+
+class AssetScope(unittest.TestCase):
+    """A game's asset scope is enforced, not a verbal directive (Kevin 2026-12-10, core #2382): a mock for a game
+    may only attach packs its docs/<slug>/assets.scope.json takes in, so mocks match what the game can be built from."""
+
+    setUp, tearDown, run_request = HandleRequest.setUp, HandleRequest.tearDown, HandleRequest.run_request
+
+    def test_pack_outside_the_game_scope_never_reaches_generation(self):
+        done = self.run_request('out-of-scope', [ref('kenney-dungeon'), ref('ok-card')], game='cellar')
+        self.assertFalse(done['ok'])
+        self.assertIn('pack ok-card is outside cellar', done['error'])
+        self.assertEqual(self.calls, [])
+
+    def test_packs_inside_the_game_scope_generate(self):
+        done = self.run_request('in-scope', [ref('kenney-dungeon'), ref('kenney-town')], game='cellar')
+        self.assertTrue(done['ok'], done)
+
+    def test_sets_and_review_files_are_not_scoped(self):
+        done = self.run_request('set-ref', [ref('kenney-dungeon'), 'assets-local/sets/forest/showcase.png'], game='cellar')
+        self.assertTrue(done['ok'], done)
+
+    def test_any_scope_with_a_reason_leaves_the_scope(self):
+        done = self.run_request('leave', [ref('kenney-dungeon'), ref('ok-card')], game='cellar', any_scope='palette study')
+        self.assertTrue(done['ok'], done)
+
+    def test_no_game_or_no_scope_file_keeps_the_old_rules(self):
+        self.assertTrue(self.run_request('no-game', [ref('ok-card'), ref('ok-pack-json')])['ok'])
+        self.assertTrue(self.run_request('no-file', [ref('ok-card'), ref('ok-pack-json')], game='blobs')['ok'])
+
+    def test_a_scope_that_takes_in_nothing_does_not_block_every_mock(self):
+        # An untagged catalog empties every scope (2026-12-11); the audit alerts, mocks keep working.
+        self.assertTrue(self.run_request('empty', [ref('ok-card'), ref('ok-pack-json')], game='nomatch')['ok'])
 
 
 class RequeueOrphans(unittest.TestCase):
