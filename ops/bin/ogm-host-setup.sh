@@ -116,7 +116,13 @@ for source in "${unit_sources[@]}"; do
 done
 
 "$systemctl" --user daemon-reload
-# A running API still holds its ports, so a new or changed socket can only bind once it stops.
+# A running API still holds its ports, so a new, changed or inactive (an earlier run failed) socket can only bind once
+# the API stops.
+if [[ -n $api_port && -n $public_api_port ]]; then
+  for socket in "${api_sockets[@]}"; do
+    "$systemctl" --user is-active --quiet "$socket" || sockets_changed=1
+  done
+fi
 [[ $sockets_changed -eq 0 ]] || "$systemctl" --user stop ogm-api.service "${api_sockets[@]}"
 "$systemctl" --user enable --now "${units[@]}"
 "$systemctl" --user list-units 'ogm-*' --no-pager

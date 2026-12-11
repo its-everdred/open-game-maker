@@ -19,6 +19,7 @@ cat > "$fake_bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >> "$OGM_SYSTEMCTL_LOG"
+[[ $* != "--user is-active --quiet ${OGM_FAKE_INACTIVE:-}" ]]
 EOF
 cat > "$fake_bin/sudo" <<'EOF'
 #!/usr/bin/env bash
@@ -46,6 +47,10 @@ unit_dir=$config_home/systemd/user
 [[ -x $repo/ops/bin/ogm-run ]] || fail "ogm-run should be executable"
 unit_count=$(find "$unit_dir" -maxdepth 1 -type f | wc -l)
 assert_eq "42" "$unit_count" "installer should render all forty-two unit files"
+
+# No API ports in api.env yet: no sockets, and the API keeps binding its ports itself (#2377).
+[[ ! -e $unit_dir/ogm-api.socket && ! -e $unit_dir/ogm-api-public.socket ]] || fail 'sockets need the API ports'
+assert_grep 'Skipped ogm-api.socket' "$scratch/first.out"
 
 if grep -R -Fq -- '@REPO@' "$unit_dir"; then
   fail "rendered unit files still contain @REPO@"
@@ -257,6 +262,17 @@ assert_grep '--user enable --now ogm-api.socket ogm-api-public.socket ogm-api og
 socket_setup > "$scratch/socket-again.out"
 assert_not_grep '--user stop' "$socket_log"
 assert_grep '--user enable --now ogm-api.socket ogm-api-public.socket ogm-api ' "$socket_log"
+: > "$socket_log"
+# A socket left inactive (an earlier run failed to bind it) stops the API again so the socket can bind.
+: > "$socket_log"
+OGM_FAKE_INACTIVE=ogm-api.socket socket_setup > "$scratch/socket-inactive.out"
+assert_grep '--user stop ogm-api.service ogm-api.socket ogm-api-public.socket' "$socket_log"
+: > "$socket_log"
+# A changed port re-renders the socket and stops the API once more.
+printf 'OGM_API_PORT=8790\nOGM_PUBLIC_API_PORT="8788"\n' > "$home/.config/ogm/env/api.env"
+socket_setup > "$scratch/socket-port.out"
+assert_grep 'ListenStream=127.0.0.1:8790' "$unit_dir/ogm-api.socket"
+assert_grep '--user stop ogm-api.service ogm-api.socket ogm-api-public.socket' "$socket_log"
 : > "$socket_log"
 socket_setup --stop
 assert_grep '--user disable --now ogm-api-public.socket ogm-api.socket ogm-api ogm-review-watchdog ' "$socket_log"

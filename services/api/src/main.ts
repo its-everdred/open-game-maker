@@ -6,6 +6,7 @@ import { reviewPlayGate } from './review-rounds/play-gate.js';
 import { previewTicketVerifier } from './previews/ticket.js';
 import { settlePreviewDismissal } from './previews/store.js';
 import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -454,8 +455,17 @@ const publicServer = createAdaptorServer({
 // 'listening' fires on a later tick, so these handlers registered after listen() still run.
 const socket = listenOn(server as Server, 'internal', env.OGM_API_PORT, API_HOST);
 const publicSocket = listenOn(publicServer as Server, 'public', env.OGM_PUBLIC_API_PORT, API_HOST);
-server.once('listening', () => log({ event: 'listening', host: API_HOST, port: env.OGM_API_PORT, socket }));
-publicServer.once('listening', () => log({ event: 'public_listening', host: API_HOST, socket: publicSocket }));
+// Log the bound port: a systemd socket keeps its rendered port until ogm-host-setup.sh runs again.
+const logListening = (s: Server, event: string, socket: string, configured: number) => () => {
+  const port = (s.address() as AddressInfo | null)?.port;
+  log({ event, host: API_HOST, port, socket });
+  if (port !== configured) log({ event: 'socket_port_mismatch', listener: event, port, configured });
+};
+server.once('listening', logListening(server as Server, 'listening', socket, env.OGM_API_PORT));
+publicServer.once(
+  'listening',
+  logListening(publicServer as Server, 'public_listening', publicSocket, env.OGM_PUBLIC_API_PORT),
+);
 process.once('SIGTERM', () => {
   void shutdown({
     stop: () => {
