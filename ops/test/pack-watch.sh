@@ -18,6 +18,10 @@ case \${${name^^}_DOES:-fail} in
   report) printf 'report\nstatus: complete\n' > "\$OGM_PACK_WATCH_DIR/$day.md" ;;
   partial) printf 'report\nstatus: incomplete\n' > "\$OGM_PACK_WATCH_DIR/$day.md" ;;
   idle) exit 0 ;;
+  # Incomplete on the first call, complete on the continuation (which must name the incomplete report).
+  resume) if [[ -e "\$OGM_PACK_WATCH_DIR/$day.md" ]] && [[ \$* == *'ends \`status: incomplete\`'* ]]; then
+      printf 'report\nstatus: complete\n' > "\$OGM_PACK_WATCH_DIR/$day.md"
+    else printf 'report\nstatus: incomplete\n' > "\$OGM_PACK_WATCH_DIR/$day.md"; fi ;;
   *) exit 3 ;;
 esac
 SH
@@ -35,14 +39,14 @@ run() {
 
 # Codex finishes the run: Claude is never started and nothing is raised.
 run ok CODEX_DOES=report || fail 'a run with a report succeeds'
-assert_grep "exit=0 pack-watch $day (codex)" "$scratch/ok.out"
+assert_grep "exit=0 pack-watch $day (codex, pass 1)" "$scratch/ok.out"
 assert_eq 1 "$(wc -l < "$scratch/calls")" 'Claude is not started after a good Codex run'
 assert_grep 'gm-pack-watch/SKILL.md' "$scratch/calls"
 [[ ! -e $scratch/ok.attention ]] || fail 'a good run raises no attention'
 
 # Codex exits 0 without a report (a silent no-op): Claude reruns it, isolated from the user's plugins and MCP.
 run fallback CODEX_DOES=idle CLAUDE_DOES=report || fail 'Claude finishes the run when Codex leaves no report'
-assert_grep "exit=0 pack-watch $day (claude)" "$scratch/fallback.out"
+assert_grep "exit=0 pack-watch $day (claude, pass 1)" "$scratch/fallback.out"
 assert_grep 'claude -p --setting-sources project --strict-mcp-config --no-session-persistence' "$scratch/calls"
 
 # Neither agent produces a report: the unit fails and the Executor's inbox gets one line naming the log.
@@ -64,6 +68,12 @@ assert_grep 'exit=124 codex' "$scratch/hung/$day.log"
 # A report the agent marks incomplete is not a finished run, whatever the agent's exit code (Codex exited 0 on one,
 # 2026-12-11): attention names the report and the unit fails, so the next run is not assumed to start from a full sweep.
 if run partial CODEX_DOES=partial; then fail 'an incomplete report must fail the run'; fi
-assert_grep "pack-watch $day incomplete (codex)" "$scratch/partial.attention"
+assert_grep "pack-watch $day incomplete (codex, 3 passes)" "$scratch/partial.attention"
 assert_grep "$scratch/partial/$day.md" "$scratch/partial.attention"
+assert_eq "$(printf 'codex\ncodex\ncodex')" "$(cut -d' ' -f1 "$scratch/calls")" 'an always-incomplete agent stops after OGM_PACK_WATCH_PASSES (3), and Claude does not redo its work'
+
+# Codex stops early on a partial sweep (run 1 on the NUC, 2026-12-11): a continuation pass finishes it from the report.
+run resumed CODEX_DOES=resume || fail 'a continuation pass that completes the report passes the run'
+assert_grep "exit=0 pack-watch $day (codex, pass 2)" "$scratch/resumed.out"
+[[ ! -e $scratch/resumed.attention ]] || fail 'a run finished by a continuation raises no attention'
 echo 'pack-watch: ok'
