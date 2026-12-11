@@ -135,13 +135,13 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     bridge.send(envelope);
   };
 
-  let sceneHost: SdkHostApi | undefined;
+  const sceneHost: { current?: SdkHostApi } = {};
   const handleIncoming = (raw: Envelope<string, unknown>) => {
     const parsed = hostToGameSchema.safeParse(raw);
     if (!parsed.success) return;
     const envelope = parsed.data;
-    if (envelope.t === 'scenes.result' && sceneHost) {
-      sceneHost.receiveScenes(envelope.payload);
+    if (envelope.t === 'scenes.result' && sceneHost.current) {
+      sceneHost.current.receiveScenes(envelope.payload);
       return;
     }
     if (envelope.t === 'hello' && !helloSettled) {
@@ -191,7 +191,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
       : () => undefined;
   const rng = runtimeRng();
   const host = new SdkHostApi(send, (kind, payload) => events.push(++eventCursor, kind, payload), rng);
-  sceneHost = host;
+  sceneHost.current = host;
   const designState: { current?: D } = {};
   try {
     host.setCapabilities(hello.payload.capabilities);
