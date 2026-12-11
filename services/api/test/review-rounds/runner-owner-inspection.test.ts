@@ -9,14 +9,26 @@ import { makeDeps } from '../helpers.js';
 
 const fixtures = vi.hoisted(() => ({
   tracks: [{ id: 'art', category: 'art', phases: [{ id: 'concept', ticket: '42', template: 'art' }] }],
+  liveWorkspace: null as string | null,
+  rejectFleetRoot: false,
 }));
-vi.mock('../../src/previews/live-workspace.js', () => ({ grantedLiveWorkspace: async () => null }));
+vi.mock('../../src/previews/live-workspace.js', () => ({ grantedLiveWorkspace: async () => fixtures.liveWorkspace }));
 vi.mock('../../src/review-rounds/tracks.js', () => ({
-  reviewCheckout: async (root: string) => root,
-  listTracks: async () => fixtures.tracks,
+  reviewCheckout: async (root: string, ticket: string, repo: string) => `${root}/workspaces/${repo}/${ticket}`,
+  listTracks: async (root: string) => {
+    if (root === fixtures.liveWorkspace) return fixtures.tracks.slice(0, 1);
+    if (root === '/fixture' && fixtures.rejectFleetRoot) throw new Error('fleet root is not a checkout');
+    return fixtures.tracks;
+  },
 }));
 
-it('seeds newly shared owners before killing a snapshot-only live review', async () => {
+it.each([
+  ['missing', null],
+  ['stale', '/live-workspace'],
+])('seeds newly shared owners before killing a live review with a %s workspace', async (_label, workspace) => {
+  fixtures.tracks.splice(1);
+  fixtures.liveWorkspace = workspace;
+  fixtures.rejectFleetRoot = false;
   const deps = makeDeps();
   seedDesignGame(deps);
   deps.db
@@ -72,7 +84,11 @@ it('seeds newly shared owners before killing a snapshot-only live review', async
     .run();
   answerRound(deps.db, GAME, 'r', { verdict: 'kill', notes: null, source: 'command', at: '2026-01-01T01:00:00Z' });
   now = 10_000;
+  fixtures.rejectFleetRoot = true;
   await sync();
   expect(issues.cancel).not.toHaveBeenCalled();
+  expect(deps.db.select().from(schema.reviewPhaseOwners).all()).toEqual(
+    expect.arrayContaining([expect.objectContaining({ gameId: GAME, track: 'sound', ticket: '42' })]),
+  );
   expect(log).toHaveBeenCalledWith(expect.objectContaining({ event: 'review_round_sync_error', roundId: 'r' }));
 });
