@@ -37,6 +37,9 @@ export const command: GmCommand = {
   },
   async run(ctx, args, flags) {
     if (args.length > 0) throw new UsageError(`unexpected argument ${args[0]}`, 'gm help qa voice-e2e');
+    const target = (flags.target as string | undefined) ?? 'build';
+    if (target !== 'build' && target !== 'executor')
+      throw new UsageError('--target must be build or executor', 'gm help qa voice-e2e');
     const envDir = ctx.env?.OGM_ENV_DIR || join(ctx.home ?? homedir(), '.config', 'ogm', 'env');
     const api = readEnvFile(join(envDir, 'api.env'));
     const qa = readEnvFile(join(envDir, 'qa.env'));
@@ -48,27 +51,25 @@ export const command: GmCommand = {
       ctx.out(`exit=${code} qa-voice-e2e`);
       return code;
     };
+    const sessionHint =
+      target === 'executor' ? 'sign in as the owner of the isolated QA instance' : 'run ops/bin/ogm-qa-session';
     const missing = [
       !origin && 'OGM_APP_ORIGIN (api.env)',
       !apiUrl && 'OGM_API_PORT (api.env)',
       !api.OGM_INTERNAL_TOKEN && 'OGM_INTERNAL_TOKEN (api.env)',
-      !(qa.OGM_QA_SESSION_COOKIE_NAME && qa.OGM_QA_SESSION_COOKIE) &&
-        'the QA session (qa.env: run ops/bin/ogm-qa-session)',
+      !(qa.OGM_QA_SESSION_COOKIE_NAME && qa.OGM_QA_SESSION_COOKIE) && `the QA session (qa.env: ${sessionHint})`,
     ].filter(Boolean);
     if (missing.length) {
       ctx.err(`qa voice-e2e: missing ${missing.join(', ')} in ${envDir}`);
       return done(EXIT.failed);
     }
     if (qa.OGM_QA_SESSION_EXPIRES && Date.parse(qa.OGM_QA_SESSION_EXPIRES) <= Date.now()) {
-      ctx.err('qa voice-e2e: the QA session expired; run ops/bin/ogm-qa-session');
+      ctx.err(`qa voice-e2e: the QA session expired; ${sessionHint}`);
       return done(EXIT.failed);
     }
     const engine = (flags.browser as string | undefined) ?? 'chromium';
     if (engine !== 'chromium' && engine !== 'webkit')
       throw new UsageError('--browser must be chromium or webkit', 'gm help qa voice-e2e');
-    const target = (flags.target as string | undefined) ?? 'build';
-    if (target !== 'build' && target !== 'executor')
-      throw new UsageError('--target must be build or executor', 'gm help qa voice-e2e');
     const sha = (flags.sha as string | undefined) ?? headSha(ctx.cwd);
     const out = resolve(ctx.cwd, (flags.out as string | undefined) ?? join('assets-local/review/app/voice-e2e', sha));
     let result: Awaited<ReturnType<typeof voiceE2e>>;

@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { markSeen, useThreadStore } from '../executor-thread/thread';
 import { ChatBar } from './ChatBar';
 import { PointOverlay } from './PointOverlay';
+import * as pointCapture from './point-capture';
 
 afterEach(() => {
   cleanup();
@@ -28,8 +29,36 @@ it('enters point mode and can cancel it', () => {
   render(<ChatBar creatorId="owner" />);
   fireEvent.click(screen.getByRole('button', { name: 'Point at something' }));
   expect(screen.getByRole('button', { name: 'Comment on this' })).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel pointing' }));
-  expect(screen.getByRole('button', { name: 'Point at something' })).toBeTruthy();
+  const cancel = screen.getByRole('button', { name: 'Cancel pointing' });
+  expect(cancel).toHaveFocus();
+  fireEvent.click(cancel);
+  expect(screen.getByRole('button', { name: 'Point at something' })).toHaveFocus();
+});
+
+it('cancels the screenshot and keeps the thread closed when Escape is pressed during capture', async () => {
+  const original = Object.getOwnPropertyDescriptor(document, 'elementsFromPoint');
+  const button = document.createElement('button');
+  Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => [button] });
+  const capture = vi.spyOn(pointCapture, 'cropAround').mockImplementation(() => new Promise(() => {}));
+  try {
+    const { container } = render(<ChatBar creatorId="owner" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Point at something' }));
+    const overlay = container.querySelector('[data-gm-overlay-allowed]')!;
+    fireEvent.pointerDown(overlay, { clientX: 10, clientY: 10 });
+    fireEvent.click(screen.getByRole('button', { name: 'Comment on this' }));
+    expect(capture.mock.calls[0]?.[2].aborted).toBe(false);
+
+    await act(async () => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(capture.mock.calls[0]?.[2].aborted).toBe(true);
+    expect(useThreadStore.getState().open).toBe(false);
+    expect(screen.getByRole('button', { name: 'Point at something' })).toHaveFocus();
+  } finally {
+    capture.mockRestore();
+    if (original) Object.defineProperty(document, 'elementsFromPoint', original);
+    else Reflect.deleteProperty(document, 'elementsFromPoint');
+  }
 });
 
 it('shows the unread reply count', () => {

@@ -253,8 +253,7 @@ export function StudioMenu() {
   const buildingJobs = useMemo(() => visibleJobs.filter(isBuilding), [visibleJobs]);
   // Blocking still controls the menu state; its badge uses the approved orange for every open review.
   const blocked = canCreate && decisions.commands.some((command) => command.blocking);
-  // The instance owner's thread with the Executor. A reply only raises a count, never text over the screen; its text
-  // shows when the owner opens the thread.
+  // The menu's unread count and chat previews share the instance owner's Executor thread.
   const threadAccess = useThreadAccess(isShowcase ? undefined : actionPrincipal, session?.session?.id);
   const threadOpen = useThreadStore((state) => state.open);
   const dockView = useDock((state) => state.view);
@@ -1081,9 +1080,9 @@ export function StudioMenu() {
       dockView === 'collapsed' &&
       !open &&
       !deck &&
-      !questions ? (
-        <ChatBar key={location.pathname} creatorId={creatorId} />
-      ) : null}
+      !questions
+        ? createPortal(<ChatBar key={location.pathname} creatorId={creatorId} />, document.body)
+        : null}
       {canCreate && threadAccess && creatorId ? (
         <ExecutorThread
           creatorId={creatorId}

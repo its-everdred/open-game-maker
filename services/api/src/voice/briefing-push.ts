@@ -39,8 +39,6 @@ export type BriefingDeps = {
   instanceOwnerId?: string;
   // A ticket's worker state and latest replies (#2275), read from its aiur.
   ticketSession?: (target: TicketVoiceTarget) => Promise<{ state?: string; replies: string[] }>;
-  // The Executor's latest replies in the owner's thread (#2490).
-  executorSession?: () => Promise<{ replies: string[] }>;
 };
 
 export type PushDeps = BriefingDeps & {
@@ -164,12 +162,22 @@ export function jobFor(db: Db, target: VoiceTarget) {
 
 export async function buildBriefing(deps: BriefingDeps, target: VoiceTarget): Promise<Briefing> {
   const now = (deps.now ?? (() => new Date()))();
+  if (target.kind === 'executor') {
+    return {
+      target_key: targetKey(target),
+      observed_at: now.toISOString(),
+      summary: 'The Executor',
+      current_task: 'Transcribe the creator',
+      next_steps: [],
+      questions: [],
+      extra: [{ title: 'Voice relay', text: 'Transcribe the creator. The Executor thread sends the replies.' }],
+      sections: [],
+    };
+  }
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, target.game_id)).get();
   const coreTicket = target.kind === 'ticket' && target.game_id === 'core';
-  if (!game && target.kind !== 'scope' && target.kind !== 'executor' && !coreTicket)
-    throw new Error(`unknown game ${target.game_id}`);
+  if (!game && target.kind !== 'scope' && !coreTicket) throw new Error(`unknown game ${target.game_id}`);
   const ticket = target.kind === 'ticket' && deps.ticketSession ? await deps.ticketSession(target) : undefined;
-  const executor = target.kind === 'executor' && deps.executorSession ? await deps.executorSession() : undefined;
   const job = jobFor(deps.db, target);
   const stage = job
     ? (deps.db.select().from(schema.jobProjections).where(eq(schema.jobProjections.jobId, job.id)).get()?.stageText ??
@@ -224,9 +232,7 @@ export async function buildBriefing(deps: BriefingDeps, target: VoiceTarget): Pr
     ? `${session.commands.length} product questions queued`
     : target.kind === 'ticket'
       ? (ticket?.state ?? 'Ticket state unavailable')
-      : target.kind === 'executor'
-        ? 'Talking with the Executor'
-        : (stage ?? (target.kind === 'scope' ? 'Agreeing the scope' : 'No build running.'));
+      : (stage ?? (target.kind === 'scope' ? 'Agreeing the scope' : 'No build running.'));
   const sections: Briefing['sections'] = [{ id: 'progress', text: progress }];
   if (budgetSummary && budget) {
     sections.unshift({ id: 'budget', text: `${budgetSummary}\n${budget.sizes}` });
@@ -239,15 +245,13 @@ export async function buildBriefing(deps: BriefingDeps, target: VoiceTarget): Pr
         ? (JSON.parse(job.plan) as { title: string }).title
         : target.kind === 'ticket'
           ? `${coreTicket ? 'Core' : (game?.title ?? 'Game')} ticket #${target.ticket}`
-          : target.kind === 'executor'
-            ? 'The Executor'
-            : (game?.title ?? 'a new game'),
+          : (game?.title ?? 'a new game'),
     current_task:
       target.kind === 'scope'
         ? 'Agreeing the scope'
         : target.kind === 'questions'
           ? 'Quick questions'
-          : target.kind === 'ticket' || target.kind === 'executor'
+          : target.kind === 'ticket'
             ? progress
             : (stage ?? 'No build running'),
     next_steps: target.kind === 'scope' ? ['Confirm the plan', 'Start the build or queue it for the reset'] : [],
@@ -258,7 +262,6 @@ export async function buildBriefing(deps: BriefingDeps, target: VoiceTarget): Pr
       ...(focus ? [focus] : []),
       ...(session ? [session.focus, session.record] : []),
       ...(ticket?.replies.length ? [{ title: 'Latest worker replies', text: ticket.replies.join('\n\n') }] : []),
-      ...(executor?.replies.length ? [{ title: 'Latest Executor replies', text: executor.replies.join('\n\n') }] : []),
       ...(budgetSummary ? [{ title: 'Budget', text: budgetSummary }] : []),
     ],
     sections,

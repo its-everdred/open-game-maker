@@ -1,15 +1,30 @@
-import { expect, test, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { installAuthRoutes } from './fixtures/auth-routes';
 
 test.use({ serviceWorkers: 'block', reducedMotion: 'reduce' });
+test.setTimeout(90_000);
 
-test('opens the Executor thread, sends text and attaches a pointed library component', async ({ page }) => {
-  test.setTimeout(180_000);
+const json = (route: Route, body: unknown, status = 200) =>
+  route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+
+async function installExecutorRoutes(page: Page) {
   await installAuthRoutes(page, { signedIn: true });
   const sent: Array<Record<string, unknown>> = [];
   const journal: Array<Record<string, unknown>> = [];
-  const json = (route: Route, body: unknown, status = 200) =>
-    route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+  const append = (role: 'operator' | 'executor', text: unknown, requestId?: number) => {
+    const pos = journal.length + 1;
+    const message = {
+      id: `pos_${pos}`,
+      pos,
+      role,
+      text,
+      request_id: requestId,
+      attachments: [],
+      created_at: new Date().toISOString(),
+    };
+    journal.push(message);
+    return message;
+  };
   await page.route('**/api/v1/**', async (route) => {
     const url = new URL(route.request().url());
     const method = route.request().method();
@@ -21,22 +36,9 @@ test('opens the Executor thread, sends text and attaches a pointed library compo
     if (url.pathname === '/api/v1/me/executor/thread/messages' && method === 'POST') {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       sent.push(body);
-      const pos = journal.length + 1;
-      journal.push({ id: `pos_${pos}`, pos, role: 'executor', text: `Reply ${pos}`, attachments: [] });
-      return json(
-        route,
-        {
-          message: {
-            id: `req_${pos}`,
-            request_id: pos,
-            role: 'operator',
-            text: body.text,
-            attachments: [],
-            delivery: 'queued',
-          },
-        },
-        202,
-      );
+      const message = append('operator', body.text);
+      append('executor', `Reply ${sent.length}`);
+      return json(route, { message: { ...message, request_id: message.pos, delivery: 'delivered' } }, 202);
     }
     if (url.pathname === '/api/v1/me/executor/thread/messages') {
       const after = Number(url.searchParams.get('after') ?? 0);
@@ -47,6 +49,7 @@ test('opens the Executor thread, sends text and attaches a pointed library compo
       });
     }
     if (url.pathname === '/api/v1/me/commands') return json(route, { commands: [], sessions: [] });
+    if (url.pathname === '/api/v1/telemetry/client-events') return route.fulfill({ status: 204 });
     if (url.pathname === '/api/v1/me/core-commands') return json(route, { commands: [], targets: [] });
     if (url.pathname === '/api/v1/games') return json(route, { games: [] });
     if (url.pathname === '/api/v1/jobs') return json(route, { jobs: [] });
@@ -58,34 +61,183 @@ test('opens the Executor thread, sends text and attaches a pointed library compo
       return route.fulfill({ contentType: 'text/event-stream', body: 'retry: 60000\n\n' });
     return json(route, { error: 'not_mocked' }, 404);
   });
+  return { sent, append };
+}
+
+test('opens the Executor thread, sends text and attaches a pointed library component', async ({
+  page,
+  hasTouch,
+}, testInfo) => {
+  await page.setViewportSize(hasTouch ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+  const { sent } = await installExecutorRoutes(page);
+  const point = page.getByRole('button', { name: 'Point at something' });
 
   await page.goto('/all');
-  await expect(page.getByRole('button', { name: 'Point at something' })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Open the Executor chat' }).first().click();
+  await expect(point).toBeVisible();
+  await page.getByRole('button', { name: 'New game', exact: true }).click({ trial: true });
+  await testInfo.attach('pinned bar', { body: await page.screenshot(), contentType: 'image/png' });
+  await page.locator('.executor-chat-bar').getByRole('button', { name: 'Open the Executor chat' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Executor' });
   await dialog.getByRole('textbox').fill('Hello Executor');
   await dialog.getByRole('button', { name: 'Send' }).click();
   await expect(dialog.getByText('Reply 1')).toBeVisible();
+  await expect(point).toHaveCount(0);
+  await testInfo.attach('expanded thread', { body: await page.screenshot(), contentType: 'image/png' });
   await dialog.getByRole('button', { name: 'Close' }).click();
 
   await page.goto('/admin/ui', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('button', { name: 'Point at something' })).toBeVisible({ timeout: 30_000 });
-  const target = page.locator('main .ogm-glass-button').filter({ visible: true }).first();
-  await target.scrollIntoViewIfNeeded();
+  await expect(point).toBeVisible();
+  const target = page.getByTestId('specimen-glass-button').getByRole('button', { name: 'Off', exact: true });
+  await target.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   const box = await target.boundingBox();
-  expect(box).not.toBeNull();
-  await page.getByRole('button', { name: 'Point at something' }).click();
-  await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  if (!box) throw new Error('Catalogue example is outside the viewport');
+  await point.click();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  if (hasTouch) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  await testInfo.attach('pointed library component', { body: await page.screenshot(), contentType: 'image/png' });
   await page.getByRole('button', { name: 'Comment on this' }).click();
-  await expect(dialog.getByText('GlassButton')).toBeVisible();
+  await expect(dialog.getByText('GlassButton', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(dialog.locator('.executor-thread-pointed img')).toBeVisible();
+  await testInfo.attach('crop chip', { body: await page.screenshot(), contentType: 'image/png' });
   await dialog.getByRole('textbox').fill('Change this');
   await dialog.getByRole('button', { name: 'Send' }).click();
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1]).toMatchObject({
-    context: { element: { component: 'GlassButton' } },
+    context: { screen: '/admin/ui', element: { component: 'GlassButton' } },
     attachments: [{ upload_id: 'up_1', kind: 'screenshot', mime_type: 'image/webp' }],
   });
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Open dialog', exact: true }).click();
+  const example = page.getByRole('dialog', { name: 'Leave game?' });
+  const heading = await example.getByRole('heading').boundingBox();
+  if (!heading) throw new Error('Catalogue dialog heading is outside the viewport');
+  await point.click();
+  if (hasTouch) await page.touchscreen.tap(heading.x + heading.width / 2, heading.y + heading.height / 2);
+  else await page.mouse.click(heading.x + heading.width / 2, heading.y + heading.height / 2);
+  await expect(page.locator('.executor-point-name')).toContainText('GlassDialog');
+  await page.keyboard.press('Escape');
+  await expect(point).toBeFocused();
 
   await page.goto('/g/g_1');
-  await expect(page.getByRole('button', { name: 'Point at something' })).toHaveCount(0);
+  await expect(point).toHaveCount(0);
+});
+
+test('reserves space for the pinned chat across app screens', async ({ page, hasTouch }) => {
+  await page.setViewportSize(hasTouch ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+  await installExecutorRoutes(page);
+  for (const path of ['/games', '/all/activity', '/new', '/settings']) {
+    await page.goto(path, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('button', { name: 'Point at something' })).toBeVisible();
+    await expect(page.locator('.app-chrome > main')).toHaveCSS('padding-bottom', '80px');
+  }
+});
+
+test('dictates a message and speaks the Executor reply to a pointed live voice turn', async ({ page, hasTouch }) => {
+  await page.setViewportSize(hasTouch ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+  const { sent, append } = await installExecutorRoutes(page);
+  await page.addInitScript(() => {
+    const mic = new AudioContext();
+    navigator.mediaDevices.getUserMedia = async () => {
+      const stream = mic.createMediaStreamDestination();
+      const oscillator = mic.createOscillator();
+      oscillator.connect(stream);
+      oscillator.start();
+      await mic.resume();
+      return stream.stream;
+    };
+    const utterances: string[] = [];
+    Object.defineProperty(window, '__executorSpeech', { value: utterances });
+    speechSynthesis.speak = (utterance) => {
+      if (utterance.volume > 0) utterances.push(utterance.text);
+      queueMicrotask(() => utterance.dispatchEvent(new Event('end')));
+    };
+  });
+  const target = { kind: 'executor', game_id: 'core', creator_id: 'u1' };
+  await page.route('**/api/v1/voice/dictation-token', (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({ target });
+    return json(route, { token: 'dictate', url: 'wss://dictation.example.test/session' });
+  });
+  const tokens: Array<Record<string, unknown>> = [];
+  await page.route('**/api/v1/voice/token', (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    expect(body).toMatchObject({ target });
+    tokens.push(body);
+    return json(route, { token: 'voice', url: 'wss://voice.example.test/session' });
+  });
+  let dictationSockets = 0;
+  await page.routeWebSocket('wss://dictation.example.test/**', (socket) => {
+    const first = dictationSockets++ === 0;
+    let partial = false;
+    socket.onMessage((message) => {
+      const { type } = JSON.parse(String(message)) as { type: string };
+      if (type === 'audio' && first && !partial) {
+        partial = true;
+        socket.send(JSON.stringify({ v: 1, type: 'transcript', kind: 'partial', text: 'This message was dictated' }));
+      }
+      if (type === 'commit') {
+        socket.send(JSON.stringify({ v: 1, type: 'transcript', kind: 'final', text: 'This message was dictated' }));
+        socket.send(JSON.stringify({ v: 1, type: 'ended' }));
+      }
+    });
+  });
+  const voiceReply = 'The Executor received the selection.';
+  await page.routeWebSocket('wss://voice.example.test/**', (socket) => {
+    let spoke = false;
+    const send = (fields: Record<string, unknown>) => socket.send(JSON.stringify({ v: 1, ...fields }));
+    socket.onMessage((message) => {
+      const { type } = JSON.parse(String(message)) as { type: string };
+      if (type === 'start') send({ type: 'state', state: 'listening', capabilities: { text: true } });
+      if (type !== 'audio' || spoke) return;
+      spoke = true;
+      send({ type: 'transcript', kind: 'final', text: 'Please update this element', turn_id: 'turn-1' });
+      send({ type: 'agent_text', turn_id: 'generic', text: 'Unrelated provider reply', final: true });
+      const requestId = 24;
+      append('operator', 'Please update this element', requestId);
+      append('executor', voiceReply);
+      send({ type: 'delivery', draft_id: 'turn-1', status: 'queued', request_id: requestId, pointed: true });
+    });
+  });
+
+  await page.goto('/all');
+  await page.locator('.executor-chat-bar').getByRole('button', { name: 'Open the Executor chat' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Executor' });
+  await dialog.getByRole('button', { name: 'Dictate' }).click();
+  await expect(dialog.getByRole('textbox')).toHaveValue('This message was dictated');
+  await dialog.getByRole('button', { name: 'Stop and send' }).click();
+  await expect.poll(() => sent[0]?.text).toBe('This message was dictated');
+  await expect(dialog.getByText('Reply 1', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  const box = await page.getByRole('button', { name: 'New game', exact: true }).boundingBox();
+  if (!box) throw new Error('New game is outside the viewport');
+  await page.getByRole('button', { name: 'Point at something' }).click();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  if (hasTouch) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  await page.getByRole('button', { name: 'Comment on this' }).click();
+  await expect(dialog.getByText('GlassOrb', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await dialog.getByRole('button', { name: 'Dictate' }).click();
+  await dialog.getByRole('button', { name: 'Switch to voice conversation' }).click();
+  await expect
+    .poll(() => tokens.filter((token) => token.executor_point))
+    .toMatchObject([
+      {
+        target: { ...target, session_id: expect.any(String) },
+        executor_point: {
+          context: { screen: '/all', element: { component: 'GlassOrb', label: 'New game' } },
+          attachment: { upload_id: 'up_1', kind: 'screenshot', mime_type: 'image/webp' },
+        },
+      },
+    ]);
+  await expect(dialog.getByRole('button', { name: 'Remove', exact: true })).toHaveCount(0);
+  await expect(dialog.locator('article.build-chat-row.agent').filter({ hasText: voiceReply })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, '__executorSpeech') as string[]))
+    .toContain(voiceReply);
+  await expect(dialog.getByText('Unrelated provider reply')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'End voice conversation' }).click();
 });

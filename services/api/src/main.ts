@@ -71,7 +71,6 @@ import { startBriefingPush } from './voice/briefing-push.js';
 import { startAppCheckQueue } from './builds/app-check-queue.js';
 import { questionSession } from './voice/question-session.js';
 import { ticketSession } from './voice/ticket.js';
-import { executorSession } from './voice/executor.js';
 import { createQaAiurClient, withQaAiur } from './qa/aiur.js';
 import { startQaReportDelivery } from './reports/qa-outbox.js';
 
@@ -336,7 +335,6 @@ const stopBriefingPush =
         ...(deps.config.instanceOwnerId ? { instanceOwnerId: deps.config.instanceOwnerId } : {}),
         questionSession: (gameId) => questionSession(deps, gameId),
         ticketSession: (target) => ticketSession(deps, target),
-        executorSession: () => executorSession(deps),
         url: env.OGM_VOICE_HOST_INTERNAL_URL,
         secret: env.OGM_VOICE_INTERNAL_SECRET,
         log,

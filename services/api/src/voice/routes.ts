@@ -30,7 +30,7 @@ import { deliverInstruction } from './instruct.js';
 import { mintVoiceToken, VOICE_DICTATION_TOKEN_SCOPE } from './token.js';
 import { appendVoiceTranscript } from './transcript.js';
 import { ticketChannel } from './ticket.js';
-import { executorClient } from './executor.js';
+import { bindExecutorCall, executorClient } from './executor.js';
 import { gameDrafts } from '../new-game/drafts.js';
 import { voiceActor } from './access.js';
 import { requireCommandOwner } from '../commands/owner.js';
@@ -85,7 +85,13 @@ function isNewGameDictation(target: VoiceTokenRequest['target']): boolean {
 
 async function authorizedTarget(c: Context<ApiBindings>, coreDictation = false) {
   const principal = requirePrincipal(c, ['user']);
-  const { target } = await parseBody(c, VoiceTokenRequest);
+  const { target, executor_point, executor_resume } = await parseBody(c, VoiceTokenRequest);
+  if (
+    ((executor_point || executor_resume) && (coreDictation || target.kind !== 'executor' || !target.session_id)) ||
+    (executor_resume && executor_point)
+  ) {
+    throw new HttpError(400, 'invalid_request');
+  }
   if (target.kind === 'questions') requireCommandOwner(c);
   const { db } = c.get('deps');
   if (target.creator_id !== principal.userId) throw new HttpError(403, 'not_target_creator');
@@ -103,7 +109,7 @@ async function authorizedTarget(c: Context<ApiBindings>, coreDictation = false) 
   if (target.kind === 'executor') {
     requireCommandOwner(c);
     executorClient(c.get('deps'));
-    return { principal, target };
+    return { principal, target, executor_point, executor_resume };
   }
   // Core reviews have no game. This reserved edit target is accepted only for dictation and only for the instance owner.
   if (coreDictation && target.kind === 'edit' && target.game_id === 'core' && !target.job_id) {
@@ -169,8 +175,10 @@ function tokenResponse(
 
 // POST /api/v1/voice/token: a short-lived token for the voice host, only for a target the caller may edit.
 const routes = new Hono<ApiBindings>().post('/api/v1/voice/token', async (c) => {
-  const { principal, target } = await authorizedTarget(c);
-  const body = tokenResponse(c.get('deps'), principal.userId, target);
+  const { principal, target, executor_point, executor_resume } = await authorizedTarget(c);
+  const deps = c.get('deps');
+  const body = tokenResponse(deps, principal.userId, target);
+  if (target.kind === 'executor') bindExecutorCall(deps, target, executor_point, executor_resume);
   return c.json(body);
 });
 
@@ -211,6 +219,7 @@ routes.post('/internal/voice/instruct', async (c) => {
   const request = await parseBody(c, InstructRequest);
   if (!voiceActor(deps.db, request.target, deps.config.instanceOwnerId))
     throw new HttpError(403, 'voice_access_revoked');
+  if (request.target.kind === 'executor') throw new HttpError(409, 'voice_target_uses_transcript');
   const response = await deliverInstruction(deps, request);
   return response.status === 'failed' ? c.json(response, 500) : c.json(response);
 });

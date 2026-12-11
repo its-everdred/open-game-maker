@@ -15,12 +15,23 @@ import {
   type VoiceE2eConfig,
   type VoiceE2eResult,
   type VoiceStep,
-  type VoiceTally,
 } from './qa-voice-e2e.js';
 import { disableBackdropFilter } from './qa-play-frame-rate.js';
 
 type Browser = Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launch']>>;
 type StepName = 'executor-text' | 'executor-dictation' | 'executor-two-way';
+type SpeechProbeWindow = Window & { __ogmSpokenReplies: string[] };
+
+function observeSpokenReplies() {
+  const started: string[] = [];
+  Object.defineProperty(window, '__ogmSpokenReplies', { value: started });
+  if (typeof speechSynthesis === 'undefined') return;
+  const speak = speechSynthesis.speak.bind(speechSynthesis);
+  speechSynthesis.speak = (utterance) => {
+    if (utterance.volume > 0) utterance.addEventListener('start', () => started.push(utterance.text), { once: true });
+    speak(utterance);
+  };
+}
 
 /** Runs only against a QA-owned Executor thread. Never grants the QA account owner access. */
 export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig): Promise<VoiceE2eResult> {
@@ -43,13 +54,14 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
   const frames: string[] = [];
   const dictationSockets: string[][] = [];
   const cost = { characters: null, audioSentSeconds: 0, callSeconds: 0 };
-  const wait = config.timeoutMs ?? 30_000;
+  const wait = config.timeoutMs ?? 60_000;
   let started: number | undefined;
   try {
     if (config.browser !== 'webkit')
       await context.grantPermissions(['local-network-access'], { origin: config.origin });
     await context.addCookies([{ ...config.cookie, url: config.origin }]);
     await context.addInitScript(installFakeMic, clips);
+    await context.addInitScript(observeSpokenReplies);
     if (config.browser === 'webkit') await context.addInitScript(disableBackdropFilter);
     const page = await context.newPage();
     page.on('websocket', (socket) => {
@@ -87,59 +99,70 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
     await page.goto(`${config.origin}/all`, { waitUntil: 'load', timeout: 60_000 });
     await page.getByRole('button', { name: 'Open the Executor chat' }).first().click({ timeout: 20_000 });
     const dialog = page.getByRole('dialog', { name: 'Executor' });
+    const creatorRows = dialog.locator('article.build-chat-row.text.creator');
+    const replyRows = dialog.locator('article.build-chat-row.text.agent');
+    const awaitReply = async (priorReplyCount: number) => {
+      if (!(await until(async () => (await replyRows.count()) > priorReplyCount)))
+        throw new Error('Executor reply did not appear');
+    };
     await step('executor-text', async () => {
-      const replies = dialog.locator('.build-chat-row.agent');
-      const before = await replies.count();
-      await dialog.getByRole('textbox').fill('QA voice check: please reply OK.');
+      const before = await replyRows.count();
+      await dialog.getByRole('textbox').fill(`QA voice check ${config.stamp}. Please reply OK to confirm receipt.`);
       const response = page.waitForResponse(
         (item) => item.url().includes('/me/executor/thread/messages') && item.request().method() === 'POST',
       );
       await dialog.getByRole('button', { name: 'Send' }).click();
       if (!(await response).ok()) throw new Error('Executor text send failed');
-      if (!(await until(async () => (await replies.count()) > before)))
-        throw new Error('Executor reply did not appear');
+      await awaitReply(before);
       return 'Text sent and reply shown';
     });
     await step('executor-dictation', async () => {
       const before = dictationSockets.length;
+      const previousReplies = await replyRows.count();
       const text = await dictateOn(page, dialog, 'executor-dictation', wait, () => {
         cost.audioSentSeconds += CLIP_SECONDS.dictate;
       });
       if (!dictationAttemptHealth(dictationSockets.slice(before)))
         throw new Error('Dictation socket did not settle cleanly');
+      await dialog
+        .getByRole('textbox')
+        .fill(`QA dictation test. Please acknowledge this sample transcription: ${text}`);
       const response = page.waitForResponse(
         (item) => item.url().includes('/me/executor/thread/messages') && item.request().method() === 'POST',
       );
       await dialog.getByRole('button', { name: 'Send' }).click();
       if (!(await response).ok()) throw new Error('Dictated message send failed');
+      await awaitReply(previousReplies);
       return text;
     });
     await step('executor-two-way', async () => {
       frames.length = 0;
-      const creatorRows = dialog.locator('.build-chat-row.text.creator');
-      const replyRows = dialog.locator('.build-chat-row.text.agent');
+      await page.evaluate(() => ((window as unknown as SpeechProbeWindow).__ogmSpokenReplies.length = 0));
       const previousCreator = await creatorRows.count();
       const previousReplies = await replyRows.count();
       started = Date.now();
       await startVoiceFromDictation(dialog);
-      if (!(await until(() => hasExecutorVoiceCapability(frames))))
-        throw new Error('Voice never reached listening with text capability');
+      if (!(await until(() => tallyFrames(frames).states.includes('listening'))))
+        throw new Error('Voice never reached listening');
       await page.evaluate(() =>
         (window as unknown as { __ogmFakeMic: { play(name: string): void } }).__ogmFakeMic.play('talk'),
       );
       cost.audioSentSeconds += CLIP_SECONDS.talk;
-      const complete = await until(async () =>
-        executorRoundTrip(
-          tallyFrames(frames),
-          (await creatorRows.allTextContents()).slice(previousCreator),
-          (await replyRows.allTextContents()).slice(previousReplies),
-        ),
+      const complete = await until(
+        async () =>
+          hasExecutorDelivery(frames) &&
+          executorRoundTrip(
+            tallyFrames(frames).finalTranscripts,
+            (await creatorRows.allTextContents()).slice(previousCreator),
+            (await replyRows.allTextContents()).slice(previousReplies),
+            await page.evaluate(() => (window as unknown as SpeechProbeWindow).__ogmSpokenReplies),
+          ),
       );
-      if (!complete) throw new Error('The spoken turn and matching spoken Executor reply did not reach the thread');
+      if (!complete) throw new Error('The spoken turn or matching Executor reply did not reach the thread and speech');
       await endVoiceConversation(dialog);
       cost.callSeconds = (Date.now() - started) / 1000;
       started = undefined;
-      return 'Spoken turn and matching Executor reply reached the thread and voice';
+      return 'Spoken turn reached the thread and the browser started speaking the matching reply';
     });
   } finally {
     if (started !== undefined) cost.callSeconds = (Date.now() - started) / 1000;
@@ -149,18 +172,18 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
   return { steps, cost, stills };
 }
 
-export function hasExecutorVoiceCapability(frames: readonly string[]): boolean {
+export function hasExecutorDelivery(frames: readonly string[]): boolean {
   return frames.some((raw) => {
     try {
       const frame: unknown = JSON.parse(raw);
       if (!frame || typeof frame !== 'object') return false;
       const value = frame as Record<string, unknown>;
       return (
-        value.type === 'state' &&
-        value.state === 'listening' &&
-        typeof value.capabilities === 'object' &&
-        value.capabilities !== null &&
-        (value.capabilities as Record<string, unknown>).text === true
+        value.type === 'delivery' &&
+        (value.status === 'delivered' || value.status === 'queued') &&
+        (typeof value.request_id === 'number' ||
+          typeof value.message_pos === 'number' ||
+          (typeof value.turn_marker === 'string' && /^[a-f0-9]{16}$/u.test(value.turn_marker)))
       );
     } catch {
       return false;
@@ -169,24 +192,27 @@ export function hasExecutorVoiceCapability(frames: readonly string[]): boolean {
 }
 
 export function executorRoundTrip(
-  tally: VoiceTally,
+  transcripts: readonly string[],
   creatorTurns: readonly string[],
   replies: readonly string[],
+  spoken: readonly string[],
 ): boolean {
   const normalize = (text: string) =>
     text
       .toLocaleLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, ' ')
       .trim();
-  const transcriptReachedThread = tally.finalTranscripts.some((transcript) => {
+  const transcriptReachedThread = transcripts.some((transcript) => {
     const expected = normalize(transcript);
     return expected.length > 0 && creatorTurns.some((turn) => normalize(turn).includes(expected));
   });
-  const replyWasSpoken = replies.some((reply) => {
+  // The shared reader sends one utterance per sentence. Check the sequence rather than a single matching word.
+  const startedSpeech = normalize(spoken.join(' '));
+  const matchingSpeech = replies.some((reply) => {
     const expected = normalize(reply);
-    return expected.length > 0 && tally.agentText.some((spoken) => normalize(spoken).includes(expected));
+    return expected.length > 0 && ` ${startedSpeech} `.includes(` ${expected} `);
   });
-  return transcriptReachedThread && replyWasSpoken && tally.agentAudioFrames > 0;
+  return transcriptReachedThread && matchingSpeech;
 }
 
 export function executorVoiceStepsPassed(steps: readonly VoiceStep[]): boolean {

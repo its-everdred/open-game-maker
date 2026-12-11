@@ -2,7 +2,9 @@ import { createElement, useEffect, useRef, useState, type ComponentProps, type R
 import {
   captionsReducer,
   Dictation,
+  unlockSpeech,
   VoiceClient,
+  VoiceClientError,
   type CaptionLine,
   type Captions,
   type ServerFrame,
@@ -13,7 +15,14 @@ import { defineComposer, type AiurComposer as ComposerElement, type ComposerErro
 import { attachmentType, isLargeTextPaste, uploadChatAttachment, type UploadAttachment } from './attachments';
 import type { Composer } from './Composer';
 import { codedError, describeComposerError, reportComposerError } from './composer-errors';
-import { connectDictation, probeVoice, voiceProbeFailure, voiceReconnectToken, type VoiceAvailability } from './voice';
+import {
+  connectDictation,
+  probeVoice,
+  voiceProbeFailure,
+  voiceReconnectToken,
+  type OpenExecutorVoice,
+  type VoiceAvailability,
+} from './voice';
 import type { StreamedChatMessage } from './stream';
 import { beginLiveVoice } from '../voice-preferences/live';
 import { ReadAloudToggle } from '../voice-preferences/ReadAloudToggle';
@@ -34,6 +43,7 @@ type Props = Pick<ComponentProps<typeof Composer>, 'jobId' | 'voiceTarget' | 'po
   attachmentsEnabled?: boolean;
   /** The voice conversation's target is on its way: the switch to voice shows now and says so until it lands. */
   voicePending?: boolean;
+  openExecutorVoice?: OpenExecutorVoice;
 };
 
 interface VoiceTranscript {
@@ -65,6 +75,7 @@ export function AiurComposer({
   initialDraft = '',
   attachmentsEnabled = true,
   voicePending = false,
+  openExecutorVoice,
 }: Props) {
   const ref = useRef<ComposerElement>(null);
   const voiceRef = useRef<VoiceClient | undefined>(undefined);
@@ -88,8 +99,18 @@ export function AiurComposer({
     onFailed,
     uploadAttachment,
     wasAdmissionReused,
+    openExecutorVoice,
   });
-  callbacks.current = { postText, startJob, onPosted, onOptimistic, onFailed, uploadAttachment, wasAdmissionReused };
+  callbacks.current = {
+    postText,
+    startJob,
+    onPosted,
+    onOptimistic,
+    onFailed,
+    uploadAttachment,
+    wasAdmissionReused,
+    openExecutorVoice,
+  };
   const [error, setError] = useState('');
   const [voiceLive, setVoiceLive] = useState(false);
   /* A call that dropped and could not reconnect keeps its transcript on screen until the next call (#2285). */
@@ -233,6 +254,7 @@ export function AiurComposer({
     const prepareVoiceCapture = (event: Event) => {
       if (!twoWay || !event.composedPath().includes(twoWay) || !element.hasAttribute('data-recording')) return;
       discardPrepared();
+      if (voiceTarget?.kind === 'executor') unlockSpeech();
       try {
         preparedCapture.current = new AudioContext();
         void preparedCapture.current.resume().catch(() => {});
@@ -416,11 +438,35 @@ export function AiurComposer({
                 if (!available.available)
                   throw codedError(available.code ?? 'voice_unavailable', 'Voice is unavailable');
                 setError('');
+                const executor = voiceTarget.kind === 'executor';
+                const target = executor ? { ...voiceTarget, session_id: crypto.randomUUID() } : voiceTarget;
+                const executorSession = executor
+                  ? callbacks.current.openExecutorVoice?.(
+                      (id, text) =>
+                        setVoiceTranscript((current) =>
+                          reduceVoiceTranscript(current, { v: 1, type: 'agent_text', turn_id: id, text, final: true }),
+                        ),
+                      () => voiceRef.current?.recoverMicrophone(),
+                    )
+                  : undefined;
+                const sessionToken = async () => {
+                  try {
+                    const point = await executorSession?.point();
+                    const value = await probeVoice(target, { executor_point: point });
+                    if (!value.available) throw codedError(value.code ?? 'voice_unavailable', 'Voice is unavailable');
+                    return value.token;
+                  } catch (error) {
+                    const failure = describeComposerError({ action: 'voice', error });
+                    throw new VoiceClientError(failure.code, failure.message);
+                  }
+                };
                 const voice = new VoiceClient({
                   url: available.url,
-                  token: available.token,
-                  target: voiceTarget,
-                  reconnectToken: () => voiceReconnectToken(voiceTarget),
+                  token: executor ? sessionToken : available.token,
+                  target,
+                  reconnectToken: () => voiceReconnectToken(target),
+                  playAgentAudio: !executor,
+                  shouldSendAudio: executor ? () => !globalThis.speechSynthesis?.speaking : undefined,
                   onLevel: (level) => drawComposerWave(element, microphoneMuted.current ? 0 : level),
                   captureContext: preparedCapture.current,
                 });
@@ -442,6 +488,7 @@ export function AiurComposer({
                 voiceRef.current = voice;
                 voice.on('ended', (frame) => {
                   setVoiceDropped(frame.reason === 'transport_lost');
+                  executorSession?.close();
                   releaseLive();
                   if (releaseLiveRef.current === releaseLive) releaseLiveRef.current = undefined;
                   restoreOpening();
@@ -453,14 +500,31 @@ export function AiurComposer({
                 voice.on('transcript', (frame) =>
                   setVoiceTranscript((current) => reduceVoiceTranscript(current, frame)),
                 );
-                voice.on('agent_text', (frame) =>
-                  setVoiceTranscript((current) => reduceVoiceTranscript(current, frame)),
-                );
-                voice.on('interrupted', (frame) =>
-                  setVoiceTranscript((current) => reduceVoiceTranscript(current, frame)),
-                );
+                if (executor) {
+                  voice.on('delivery', (frame) => {
+                    if (frame.status === 'failed') {
+                      if (frame.input === 'text') restoreOpening();
+                      const error = codedError('executor_turn_failed', 'Executor voice turn was not sent.');
+                      const failure = describeComposerError({ action: 'send', error });
+                      setError(failure.text);
+                      reportComposerError('send', failure, 'executor');
+                      if (executorSession?.hasPendingPoint()) voice.end();
+                    } else {
+                      if (frame.input === 'text' && (frame.status === 'delivered' || frame.status === 'queued'))
+                        openingPending = '';
+                      executorSession?.delivered(frame);
+                    }
+                  });
+                } else {
+                  voice.on('agent_text', (frame) =>
+                    setVoiceTranscript((current) => reduceVoiceTranscript(current, frame)),
+                  );
+                  voice.on('interrupted', (frame) =>
+                    setVoiceTranscript((current) => reduceVoiceTranscript(current, frame)),
+                  );
+                }
                 voice.on('error', (frame) => {
-                  if (frame.code === 'mic_lost') setError(frame.message);
+                  if (frame.code === 'mic_lost' || frame.code === 'session_expired') setError(frame.message);
                 });
                 const offState = voice.on('state', (frame) => {
                   const capabilities = (frame as unknown as { capabilities?: { text?: boolean } }).capabilities;
@@ -468,7 +532,7 @@ export function AiurComposer({
                   offState();
                   if (openingPending && voiceRef.current === voice) {
                     voice.sendText(openingPending);
-                    openingPending = '';
+                    if (!executor) openingPending = '';
                   }
                 });
                 try {
@@ -476,6 +540,7 @@ export function AiurComposer({
                   await voice.startFromGesture();
                   if (voiceRef.current === voice) setVoiceLive(true);
                 } catch (error) {
+                  executorSession?.close();
                   releaseLive();
                   if (releaseLiveRef.current === releaseLive) releaseLiveRef.current = undefined;
                   voice.end();

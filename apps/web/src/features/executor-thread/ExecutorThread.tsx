@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import type { ChatAttachment, CreatorCommand } from '@ogm/contracts/browser';
+import { MAX_EXECUTOR_THREAD_ATTACHMENTS, type ChatAttachment, type CreatorCommand } from '@ogm/contracts/browser';
 
 import { GlassDialog, GlassOrb, GlassPane, GlassPictureChoice } from '../../components/glass';
 import { AiurComposer } from '../build-chat/AiurComposer';
+import { codedError } from '../build-chat/composer-errors';
+import type { ExecutorVoicePoint, OpenExecutorVoice } from '../build-chat/voice';
 import { useExecutorReplyReader } from './useExecutorReplyReader';
+import { startExecutorVoiceSession } from './voice-session';
 import {
   closeThread,
   clearPointed,
@@ -13,6 +16,7 @@ import {
   threadMessages,
   uploadThreadFile,
   useThreadStore,
+  type Pointed,
   type ThreadAttachment,
   type ThreadContext,
   type ThreadMedia,
@@ -45,6 +49,7 @@ export function ExecutorThread({
   const queued = useThreadStore((state) => state.queued);
   const local = useThreadStore((state) => state.local);
   const pointed = useThreadStore((state) => state.pointed);
+  const [voicePoint, setVoicePoint] = useState<Pointed>();
   const voiceTarget = useMemo(
     () => ({ kind: 'executor' as const, game_id: 'core' as const, creator_id: creatorId }),
     [creatorId],
@@ -64,7 +69,7 @@ export function ExecutorThread({
   // What each upload was, by the id the composer hands back; pasted text never uploads and goes into the message.
   const uploads = useRef(new Map<string, ThreadAttachment | { text: string; name: string }>());
   const retry = useRef<{ key: string; id: string }>(undefined);
-  const cropUpload = useRef<{ crop: Blob; uploadId: string }>(undefined);
+  const cropUpload = useRef<{ crop: Blob; attachment: Promise<ScreenshotAttachment> }>(undefined);
   const messages = threadMessages({ journal, queued, local });
   useExecutorReplyReader(creatorId, open);
 
@@ -87,7 +92,55 @@ export function ExecutorThread({
     return { id, kind: 'image', name: file.name, mime: 'image/webp', bytes: Math.max(1, file.size) } as ChatAttachment;
   };
 
+  const uploadCrop = async (crop: Blob): Promise<ScreenshotAttachment> => {
+    if (cropUpload.current?.crop === crop) return cropUpload.current.attachment;
+    const type = crop.type === 'image/png' ? 'image/png' : 'image/webp';
+    const file = new File([crop], type === 'image/png' ? 'element.png' : 'element.webp', { type });
+    const attachment = uploadThreadFile(file, type).then<ScreenshotAttachment>(({ upload_id }) => ({
+      upload_id,
+      kind: 'screenshot',
+      mime_type: type,
+    }));
+    cropUpload.current = { crop, attachment };
+    try {
+      return await attachment;
+    } catch (error) {
+      if (cropUpload.current?.attachment === attachment) cropUpload.current = undefined;
+      throw error;
+    }
+  };
+
+  const consumePoint = (point: Pointed | undefined) => {
+    if (!point) return;
+    if (cropUpload.current?.crop === point.crop) cropUpload.current = undefined;
+    if (useThreadStore.getState().pointed === point) clearPointed();
+  };
+
+  const openExecutorVoice: OpenExecutorVoice = (onReply, onSpoken) => {
+    const point = useThreadStore.getState().pointed;
+    setVoicePoint(point);
+    const unlockPoint = () => setVoicePoint((current) => (current === point ? undefined : current));
+    const session = startExecutorVoiceSession(
+      creatorId,
+      async () => {
+        if (!point) return undefined;
+        const attachment = point.crop ? await uploadCrop(point.crop) : undefined;
+        return { context: pointContext(point), ...(attachment && { attachment }) };
+      },
+      () => {
+        consumePoint(point);
+        unlockPoint();
+      },
+      unlockPoint,
+      onReply,
+      onSpoken,
+    );
+    return { ...session, hasPendingPoint: () => point !== undefined && useThreadStore.getState().pointed === point };
+  };
+
   const post = async (_thread: string, text: string, ids: string[] = []) => {
+    if (pointed && pointed === voicePoint)
+      throw codedError('point_in_voice', 'End the call before sending this comment as text.');
     const attachments: ThreadAttachment[] = [];
     const pasted: string[] = [];
     for (const id of ids) {
@@ -96,36 +149,18 @@ export function ExecutorThread({
       if ('upload_id' in item) attachments.push(item);
       else pasted.push(`${item.name}:\n${item.text}`);
     }
-    if (pointed?.crop) {
-      let uploaded = cropUpload.current;
-      if (uploaded?.crop !== pointed.crop) {
-        const file = new File([pointed.crop], 'element.webp', { type: 'image/webp' });
-        const { upload_id } = await uploadThreadFile(file, 'image/webp');
-        uploaded = { crop: pointed.crop, uploadId: upload_id };
-        cropUpload.current = uploaded;
-      }
-      attachments.push({ upload_id: uploaded.uploadId, kind: 'screenshot', mime_type: 'image/webp' });
-    }
+    const attachmentLimit = MAX_EXECUTOR_THREAD_ATTACHMENTS - (pointed?.crop ? 1 : 0);
+    if (attachments.length > attachmentLimit)
+      throw codedError('executor_attachments_full', 'Remove attachments before sending.');
+    if (pointed?.crop) attachments.push(await uploadCrop(pointed.crop));
     const body = fit([text, ...pasted].filter(Boolean).join('\n\n')) || 'See attached.';
-    const sendContext = pointed
-      ? {
-          ...context,
-          screen: pointed.route,
-          element: {
-            component: pointed.component,
-            ...(pointed.label ? { label: pointed.label } : {}),
-            viewport: pointed.viewport,
-            build: pointed.build,
-          },
-        }
-      : context;
+    const sendContext = pointed ? { ...context, ...pointContext(pointed) } : context;
     // A retry of the same message keeps its id, so a send whose reply was lost is not delivered twice.
     const key = JSON.stringify([body, attachments, sendContext]);
     if (retry.current?.key !== key) retry.current = { key, id: crypto.randomUUID() };
     await sendThreadMessage(creatorId, body, sendContext, attachments, retry.current.id);
     retry.current = undefined;
-    cropUpload.current = undefined;
-    if (pointed && useThreadStore.getState().pointed === pointed) clearPointed();
+    consumePoint(pointed);
   };
 
   return (
@@ -166,7 +201,7 @@ export function ExecutorThread({
                 {pointed.route} · {pointed.viewport}
               </small>
             </div>
-            <GlassOrb size="sm" aria-label="Remove" onClick={clearPointed}>
+            <GlassOrb size="sm" aria-label="Remove" disabled={pointed === voicePoint} onClick={clearPointed}>
               <Icon name="close" />
             </GlassOrb>
           </GlassPane>
@@ -175,12 +210,25 @@ export function ExecutorThread({
           readAloud
           jobId="executor-thread"
           voiceTarget={voiceTarget}
+          openExecutorVoice={openExecutorVoice}
           postText={post}
           uploadAttachment={upload}
         />
       </section>
     </GlassDialog>
   );
+}
+
+type ScreenshotAttachment = NonNullable<NonNullable<ExecutorVoicePoint>['attachment']>;
+
+function pointContext({
+  route,
+  component,
+  label,
+  viewport,
+  build,
+}: Pointed): NonNullable<ExecutorVoicePoint>['context'] {
+  return { screen: route, element: { component, ...(label && { label }), viewport, build } };
 }
 
 // The API takes up to MAX_THREAD_TEXT characters; a long paste is cut rather than failing the whole message.

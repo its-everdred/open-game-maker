@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { speak } from '../src/speak.js';
+import { speak, unlockSpeech } from '../src/speak.js';
 
 class FakeUtterance {
   onend: (() => void) | null = null;
   onerror: (() => void) | null = null;
   lang = '';
   rate = 1;
+  volume = 1;
 
   constructor(readonly text: string) {}
 }
@@ -50,6 +51,11 @@ describe('speak', () => {
       [2, 'Three?'],
     ]);
     expect(onEnd).toHaveBeenCalledOnce();
+  });
+
+  it('unlocks iOS speech from a gesture without playing audible words', () => {
+    unlockSpeech();
+    expect(utterances).toEqual([expect.objectContaining({ volume: 0 })]);
   });
 
   it('cancels the active sentence and does not start another', () => {

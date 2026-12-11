@@ -113,6 +113,46 @@ describe('executor thread', () => {
     expect(useThreadStore.getState().pointed).toBeUndefined();
   });
 
+  it('keeps the selected crop when the other attachments fill the thread limit', async () => {
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static createObjectURL() {
+          return 'blob:crop';
+        }
+        static revokeObjectURL() {}
+      },
+    );
+    const pointed = {
+      component: 'GlassButton',
+      route: '/all',
+      viewport: '390x844@3x',
+      build: 'abc123',
+      crop: new Blob(['image'], { type: 'image/png' }),
+    };
+    useThreadStore.setState({ owner: OWNER, pointed });
+    render(<ExecutorThread creatorId={OWNER} title="Executor" context={{}} commands={[]} onOpenCommand={vi.fn()} />);
+    const composer = document.querySelector('aiur-composer') as ComposerElement;
+    await waitFor(() => expect(composer.onSend).toBeTypeOf('function'));
+    const extraImages = Array.from({ length: 6 }, (_, index) => {
+      const file = new File(['image'], `shot-${index}.png`, { type: 'image/png' });
+      return { name: file.name, file };
+    });
+    await expect(composer.onSend!('Make this bigger', extraImages)).rejects.toMatchObject({
+      code: 'executor_attachments_full',
+    });
+    expect(useThreadStore.getState().pointed).toBe(pointed);
+    expect(calls.filter((call) => call.url.endsWith('/messages') && call.method === 'POST')).toHaveLength(0);
+
+    await composer.onSend!('Make this bigger', extraImages.slice(1));
+    expect(calls.find((call) => call.url.endsWith('/messages') && call.method === 'POST')?.body).toMatchObject({
+      attachments: [
+        ...extraImages.slice(1).map(() => expect.objectContaining({ kind: 'image' })),
+        { upload_id: 'up_1', kind: 'screenshot', mime_type: 'image/png' },
+      ],
+    });
+  });
+
   it('marks the first history load complete only after all pages arrive', async () => {
     pages = [
       { messages: Array.from({ length: 100 }, (_, index) => reply(index + 1, 'History')), next_after: 100, queued: [] },

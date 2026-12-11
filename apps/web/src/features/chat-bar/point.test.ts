@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { boundedCapture, hasScrollOffset, pointLabel, pointTarget } from './point';
+import { boundedCapture, describePoint, pointLabel, pointTarget } from './point';
 
 describe('pointing at an element', () => {
   it('names the nearest library component rather than its child', () => {
@@ -24,10 +24,32 @@ describe('pointing at an element', () => {
     ['ogm-glass-pane ogm-glass-sheet ogm-dialog', 'GlassDialog'],
     ['ogm-glass-pane ogm-glass-menu', 'GlassMenu'],
     ['ogm-glass-pane ogm-glass-toast', 'GlassToast'],
+    ['ogm-glass-choice ogm-choice-picture', 'GlassPictureChoice'],
+    ['catalogue-tile is-selected', 'AssetTile'],
+    ['ogm-glass-pane ogm-editor-picker', 'EditorPicker'],
   ])('names the specific component for %s', (classes, expected) => {
     const element = document.createElement('div');
     element.className = classes;
-    expect(pointTarget(element).component).toBe(expected);
+    const child = document.createElement('span');
+    element.append(child);
+    expect(pointTarget(child)).toEqual({ element, component: expected });
+  });
+
+  it('identifies the activity row and skips the unread count inside an orb', () => {
+    const row = document.createElement('div');
+    row.className = 'ogm-glass-row';
+    const content = document.createElement('div');
+    content.className = 'ogm-activity-content';
+    row.append(content);
+    expect(pointTarget(content)).toEqual({ element: row, component: 'GlassActivityRow' });
+
+    const orb = document.createElement('button');
+    orb.className = 'ogm-glass-orb';
+    const badge = document.createElement('span');
+    badge.className = 'ogm-glass-badge';
+    badge.setAttribute('aria-hidden', 'true');
+    orb.append(badge);
+    expect(pointTarget(badge)).toEqual({ element: orb, component: 'GlassOrb' });
   });
 
   it('removes brackets and line breaks from labels carried in the note', () => {
@@ -36,23 +58,28 @@ describe('pointing at an element', () => {
     expect(pointLabel(element)).toBe('New game');
   });
 
-  it('continues without a crop if capture never finishes', async () => {
-    vi.useFakeTimers();
+  it('includes the route without its query or hash', async () => {
+    const original = location.href;
+    history.replaceState(null, '', '/admin/ui?filter=example#buttons');
+    const element = document.createElement('button');
     try {
-      const result = boundedCapture(new Promise<Blob | undefined>(() => {}));
-      await vi.advanceTimersByTimeAsync(10_000);
-      await expect(result).resolves.toBeUndefined();
+      const result = await describePoint(element, 'GlassButton', null, AbortSignal.abort());
+      expect(result.route).toBe('/admin/ui');
     } finally {
-      vi.useRealTimers();
+      history.replaceState(null, '', original);
     }
   });
 
-  it('recognizes a selected element inside a scrolled container', () => {
-    const container = document.createElement('div');
-    const selected = document.createElement('button');
-    container.append(selected);
-    expect(hasScrollOffset(selected)).toBe(false);
-    container.scrollTop = 30;
-    expect(hasScrollOffset(selected)).toBe(true);
+  it('continues without a crop if capture never finishes', async () => {
+    vi.useFakeTimers();
+    try {
+      const capture = vi.fn<(signal: AbortSignal) => Promise<Blob | undefined>>(() => new Promise(() => {}));
+      const result = boundedCapture(capture);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await expect(result).resolves.toBeUndefined();
+      expect(capture.mock.calls[0]?.[0].aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -1,22 +1,28 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Icon } from '../../components/Icon';
 import { GlassOrb, GlassPane } from '../../components/glass';
 import { openThreadPointing } from '../executor-thread/thread';
 import { describePoint, pointLabel, pointTarget } from './point';
 
-export function PointOverlay({ onClose }: { onClose(): void }) {
+export function PointOverlay({ onClose }: { onClose(restoreFocus: boolean): void }) {
   const overlay = useRef<HTMLDivElement>(null);
+  const attempt = useRef<AbortController | null>(null);
   const [selected, setSelected] = useState<{ element: Element; component: string }>();
   const [locked, setLocked] = useState(false);
   const [busy, setBusy] = useState(false);
+  const cancel = useCallback(() => {
+    attempt.current?.abort();
+    onClose(true);
+  }, [onClose]);
+  useEffect(() => () => attempt.current?.abort(), []);
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') cancel();
     };
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
-  }, [onClose]);
+  }, [cancel]);
   const select = (x: number, y: number) => {
     const target = document.elementsFromPoint(x, y).find((element) => !overlay.current?.contains(element));
     if (target && target !== document.body && target !== document.documentElement) setSelected(pointTarget(target));
@@ -51,7 +57,7 @@ export function PointOverlay({ onClose }: { onClose(): void }) {
         </div>
       ) : null}
       <GlassPane strong className="executor-chat-bar">
-        <GlassOrb aria-label="Cancel pointing" onClick={onClose}>
+        <GlassOrb aria-label="Cancel pointing" onClick={cancel} autoFocus>
           <Icon name="close" />
         </GlassOrb>
         <div className="executor-point-name">
@@ -63,14 +69,20 @@ export function PointOverlay({ onClose }: { onClose(): void }) {
           aria-label="Comment on this"
           disabled={!selected || busy}
           onClick={() => {
-            if (!selected) return;
+            if (!selected || attempt.current) return;
+            const controller = new AbortController();
+            attempt.current = controller;
             setBusy(true);
-            void describePoint(selected.element, selected.component, overlay.current)
+            void describePoint(selected.element, selected.component, overlay.current, controller.signal)
               .then((pointed) => {
-                onClose();
+                if (controller.signal.aborted) return;
+                onClose(false);
                 openThreadPointing(pointed);
               })
-              .finally(() => setBusy(false));
+              .finally(() => {
+                attempt.current = null;
+                if (!controller.signal.aborted) setBusy(false);
+              });
           }}
         >
           <Icon name="check" />

@@ -1,6 +1,7 @@
 import { act, render, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { AiurComposer as ComposerElement } from '@aiur/conversation';
+import type { VoiceClientOptions } from '@ogm/voice-client';
 import { AiurComposer } from './AiurComposer';
 
 const fake = vi.hoisted(() => ({
@@ -13,6 +14,7 @@ const fake = vi.hoisted(() => ({
   voiceMuted: vi.fn(),
   voiceLevel: undefined as ((level: number) => void) | undefined,
   captureContext: undefined as AudioContext | undefined,
+  voiceOptions: undefined as VoiceClientOptions | undefined,
   defaultUpload: vi.fn(),
 }));
 vi.mock('./attachments', async (importOriginal) => ({
@@ -37,9 +39,13 @@ vi.mock('@ogm/voice-client', async (importOriginal) => {
       cancel() {}
     },
     VoiceClient: class {
-      constructor(options: { onLevel?: (level: number) => void; captureContext?: AudioContext }) {
+      constructor(options: VoiceClientOptions) {
+        for (const name of fake.listeners.keys()) {
+          if (name.startsWith('voice:')) fake.listeners.delete(name);
+        }
         fake.voiceLevel = options.onLevel;
         fake.captureContext = options.captureContext;
+        fake.voiceOptions = options;
       }
       on(name: string, callback: (value: unknown) => void) {
         fake.listeners.set(`voice:${name}`, callback);
@@ -410,6 +416,80 @@ it('keeps a new user caption after an intervening agent reply', async () => {
       Array.from(container.querySelectorAll('.build-chat-voice .build-chat-row')).map((line) => line.textContent),
     ).toEqual(['Hello', 'New words']),
   );
+});
+
+it('starts Executor voice with a stable session target and captions the thread reply', async () => {
+  const { probeVoice } = await import('./voice');
+  const point = {
+    context: {
+      screen: '/all',
+      element: { component: 'GlassButton', viewport: '390x844@3x', build: 'example' },
+    },
+    attachment: { upload_id: 'up_1', kind: 'screenshot' as const, mime_type: 'image/png' as const },
+  };
+  const delivered = vi.fn();
+  const close = vi.fn();
+  let reply: (id: string, text: string) => void = () => {};
+  const { container } = render(
+    <AiurComposer
+      jobId="executor-thread"
+      voiceTarget={executorTarget}
+      postText={vi.fn()}
+      openExecutorVoice={(onReply) => {
+        reply = onReply;
+        return { point: async () => point, hasPendingPoint: () => false, delivered, close };
+      }}
+    />,
+  );
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.voice).toBeDefined());
+  await act(async () => {
+    await composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: 'Adjust the button.' });
+  });
+  const options = fake.voiceOptions!;
+  expect(options.target).toEqual({ ...executorTarget, session_id: expect.stringMatching(/^[a-f0-9-]{36}$/) });
+  expect(options.playAgentAudio).toBe(false);
+  expect(typeof options.token === 'function' && (await options.token())).toBe('token');
+  expect(probeVoice).toHaveBeenLastCalledWith(options.target, { executor_point: point });
+  expect(fake.listeners.has('voice:agent_text')).toBe(false);
+  const receipt = { type: 'delivery', draft_id: 'turn-1', status: 'queued', request_id: 4, input: 'text' };
+  act(() => {
+    fake.listeners.get('voice:state')!({ state: 'listening', capabilities: { text: true } });
+    fake.listeners.get('voice:delivery')!(receipt);
+    reply('pos_7', 'Adjusted the button.');
+  });
+  expect(fake.sendText).toHaveBeenLastCalledWith('Adjust the button.');
+  expect(delivered).toHaveBeenCalledExactlyOnceWith(receipt);
+  expect(container.querySelector('[aria-label="agent"]')).toHaveTextContent('Adjusted the button.');
+  act(() => fake.listeners.get('voice:ended')!({ reason: 'user_end' }));
+  expect(close).toHaveBeenCalledOnce();
+  expect(composer.value).toBe('');
+});
+
+it('ends a failed pointed Executor call and restores the unacknowledged opening words', async () => {
+  fake.end.mockClear();
+  const { container, findByRole } = render(
+    <AiurComposer
+      jobId="executor-thread"
+      voiceTarget={executorTarget}
+      postText={vi.fn()}
+      openExecutorVoice={() => ({
+        point: async () => undefined,
+        hasPendingPoint: () => true,
+        delivered: vi.fn(),
+        close: vi.fn(),
+      })}
+    />,
+  );
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.voice).toBeDefined());
+  await act(async () => {
+    await composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: 'Adjust the button.' });
+  });
+  act(() => fake.listeners.get('voice:delivery')!({ type: 'delivery', status: 'failed', input: 'text' }));
+  expect(fake.end).toHaveBeenCalledOnce();
+  expect(composer.value).toBe('Adjust the button.');
+  expect(await findByRole('alert')).toHaveTextContent('Message not sent. (send: executor_turn_failed)');
 });
 
 it('shows a microphone-disconnected error during conversation', async () => {

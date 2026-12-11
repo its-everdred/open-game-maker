@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest';
-import { executorRoundTrip, executorVoiceStepsPassed, hasExecutorVoiceCapability } from '../src/qa-executor-voice.js';
+import { executorRoundTrip, executorVoiceStepsPassed, hasExecutorDelivery } from '../src/qa-executor-voice.js';
 
-it('requires the Executor voice handshake to advertise text capability while listening', () => {
-  expect(hasExecutorVoiceCapability(['bad json', JSON.stringify({ type: 'state', state: 'listening' })])).toBe(false);
+it('requires the voice receipt to identify the Executor journal turn', () => {
+  expect(hasExecutorDelivery(['bad json', JSON.stringify({ type: 'delivery', status: 'delivered' })])).toBe(false);
+  expect(hasExecutorDelivery([JSON.stringify({ type: 'delivery', status: 'queued', request_id: 15 })])).toBe(true);
   expect(
-    hasExecutorVoiceCapability([JSON.stringify({ type: 'state', state: 'listening', capabilities: { text: true } })]),
+    hasExecutorDelivery([JSON.stringify({ type: 'delivery', status: 'queued', turn_marker: 'abc0123456789def' })]),
   ).toBe(true);
 });
 
@@ -21,16 +22,12 @@ it('requires all three Executor checks in order', () => {
 });
 
 it('requires the spoken turn and the actual Executor reply in both thread and voice', () => {
-  const tally = {
-    states: ['listening'],
-    finalTranscripts: ['Hello there'],
-    agentText: ['Build is ready.'],
-    agentAudioFrames: 1,
-    agentAudioBytes: 10,
-    errors: [],
-  };
-  expect(executorRoundTrip(tally, ['Hello there'], ['Build is ready.'])).toBe(true);
-  expect(executorRoundTrip(tally, [], ['Build is ready.'])).toBe(false);
-  expect(executorRoundTrip(tally, ['Hello there'], ['A different reply'])).toBe(false);
-  expect(executorRoundTrip({ ...tally, agentAudioFrames: 0 }, ['Hello there'], ['Build is ready.'])).toBe(false);
+  const final = ['Hello there'];
+  const creator = ['Hello there'];
+  const replies = ['Build is ready. Play it now.'];
+  const spoken = ['Build is ready.', 'Play it now.'];
+  expect(executorRoundTrip(final, creator, replies, spoken)).toBe(true);
+  expect(executorRoundTrip(final, [], replies, spoken)).toBe(false);
+  expect(executorRoundTrip(final, creator, ['A different reply'], spoken)).toBe(false);
+  expect(executorRoundTrip(final, creator, replies, ['Build is ready.'])).toBe(false);
 });

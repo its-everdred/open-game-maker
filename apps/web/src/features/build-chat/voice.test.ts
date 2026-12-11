@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { connectDictation, probeVoice, type BuildVoiceTarget } from './voice';
+import { connectDictation, probeVoice, voiceReconnectToken, type BuildVoiceTarget } from './voice';
 
 const target: BuildVoiceTarget = {
   kind: 'build',
@@ -65,4 +65,22 @@ describe('connectDictation', () => {
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ target }) }),
     );
   });
+});
+
+it('resumes only the original Executor session and reports an expired binding', async () => {
+  const target = {
+    kind: 'executor' as const,
+    game_id: 'core' as const,
+    creator_id: 'u_1',
+    session_id: 'c2fcd83f-f5fc-42b7-96bd-f272609716a6',
+  };
+  const fetch = vi
+    .fn()
+    .mockResolvedValue(new Response(JSON.stringify({ error: 'executor_voice_session_expired' }), { status: 409 }));
+  vi.stubGlobal('fetch', fetch);
+  await expect(voiceReconnectToken(target)).rejects.toMatchObject({ code: 'session_expired' });
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(
+    '/api/v1/voice/token',
+    expect.objectContaining({ method: 'POST', body: JSON.stringify({ target, executor_resume: true }) }),
+  );
 });
