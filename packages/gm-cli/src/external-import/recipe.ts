@@ -13,7 +13,12 @@ const relativePath = z
   .refine((value) => {
     const parts = value.split('/');
     return (
-      /^[A-Za-z0-9_./-]+$/.test(value) &&
+      !value.includes('\\') &&
+      !Array.from(value).some((character) => {
+        const code = character.codePointAt(0)!;
+        return code < 32 || code === 127;
+      }) &&
+      !/^[A-Za-z]:/.test(value) &&
       parts.every((part) => part !== '' && part !== '.' && part !== '..' && part !== '.git')
     );
   }, 'must be a safe relative path');

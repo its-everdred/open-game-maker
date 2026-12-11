@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
-import { readImportStatus } from '../../external-import/import.js';
+import { inspectImportStatus } from '../../external-import/import.js';
 
 export const command: GmCommand = {
   name: 'games import-status',
@@ -12,11 +12,11 @@ export const command: GmCommand = {
   async run(ctx, args, flags) {
     if (args.length || typeof flags.checkout !== 'string')
       throw new UsageError('checkout is required', 'gm help games import-status');
-    const result = readImportStatus(resolve(ctx.cwd, flags.checkout));
+    const result = inspectImportStatus(resolve(ctx.cwd, flags.checkout), ctx.env ?? {});
     if (ctx.json) printJson(ctx, result);
     else
       ctx.out(
-        `${result.status}: ${result.fork.repository} (upstream ${result.upstream.revision}, fork ${result.fork.head})`,
+        `${result.status} (${result.freshness}): ${result.fork.repository} (upstream ${result.upstream.revision}, fork ${result.fork.head})`,
       );
     return EXIT.ok;
   },

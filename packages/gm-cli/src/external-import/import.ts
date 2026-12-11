@@ -4,29 +4,41 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   renameSync,
   rmdirSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 
 import { CommandError, UsageError } from '../command.js';
 import { artifactDigest } from './artifact.js';
+import { runRecipeStep } from './process.js';
+import { createImportSandbox, type SandboxOptions } from './sandbox.js';
 import { parseRecipe, recipeSchema } from './recipe.js';
 
 type Environment = Record<string, string | undefined>;
 type Fork = { fullName: string; parent: string; fork: boolean };
 type ForkOptions = {
   env?: Environment;
+  name?: string;
   createFork?: (repository: string, owner: string) => Promise<Fork>;
   cloneFork?: (repository: string, checkout: string) => Promise<void>;
+  fetchFork?: (repository: string, checkout: string) => Promise<void>;
+  fetchUpstream?: (repository: string, checkout: string) => Promise<void>;
 };
+type BuildOptions = Partial<SandboxOptions> & { stepTimeoutMs?: number };
 
+const artifactSchema = z.strictObject({
+  path: z.string(),
+  algorithm: z.literal('sha256-tree-v1'),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+});
 const statusSchema = recipeSchema.extend({
-  status: z.enum(['forked', 'building', 'built', 'failed']),
+  status: z.enum(['verifying', 'forked', 'building', 'built', 'failed']),
   fork: z.strictObject({
     repository: z.string().regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9_][A-Za-z0-9._-]*$/),
     head: z.string().regex(/^[a-f0-9]{40}$/),
@@ -36,11 +48,11 @@ const statusSchema = recipeSchema.extend({
     .string()
     .regex(/^[a-f0-9]{40}$/)
     .optional(),
-  artifact: z
+  artifact: artifactSchema.optional(),
+  lastSuccessfulBuild: z
     .strictObject({
-      path: z.string(),
-      algorithm: z.literal('sha256-tree-v1'),
-      sha256: z.string().regex(/^[a-f0-9]{64}$/),
+      sourceRevision: z.string().regex(/^[a-f0-9]{40}$/),
+      artifact: artifactSchema,
     })
     .optional(),
   failure: z.string().optional(),
@@ -56,24 +68,35 @@ function childEnvironment(env: Environment): Environment {
   return child;
 }
 
-function git(checkout: string, args: string[], env: Environment): string {
-  return execFileSync('git', ['-C', checkout, '-c', 'core.hooksPath=/dev/null', ...args], {
+function git(checkout: string, args: string[], env: Environment, trim = true): string {
+  const output = execFileSync('git', ['-C', checkout, '-c', 'core.hooksPath=/dev/null', ...args], {
     env: childEnvironment(env),
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
     maxBuffer: 10 * 1024 * 1024,
-  }).trim();
+    timeout: 5 * 60_000,
+  });
+  return trim ? output.trim() : output;
 }
 
-function originMatches(checkout: string, repository: string, env: Environment): boolean {
-  const origin = git(checkout, ['remote', 'get-url', 'origin'], env)
-    .replace(/\.git$/, '')
-    .toLowerCase();
-  return origin === `https://github.com/${repository}`.toLowerCase();
+function remoteMatches(checkout: string, remote: string, repository: string, env: Environment): boolean {
+  const origin = git(checkout, ['remote', 'get-url', remote], env).replace(/\.git$/i, '');
+  const parsed = /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([^/]+)\/([^/]+)$/i.exec(
+    origin,
+  );
+  return parsed !== null && `${parsed[1]}/${parsed[2]}`.toLowerCase() === repository.toLowerCase();
 }
 
 function statusPath(checkout: string): string {
   return join(checkout, '.git', 'ogm-import.json');
+}
+
+function canonicalCheckout(path: string): string {
+  try {
+    return realpathSync(resolve(path));
+  } catch {
+    throw new CommandError('cannot read a valid import record in this checkout');
+  }
 }
 
 function writeStatus(checkout: string, status: ImportStatus): void {
@@ -89,34 +112,81 @@ function writeStatus(checkout: string, status: ImportStatus): void {
 
 export function readImportStatus(checkout: string): ImportStatus {
   try {
-    return statusSchema.parse(JSON.parse(readFileSync(statusPath(checkout), 'utf8')));
+    const status = statusSchema.parse(JSON.parse(readFileSync(statusPath(checkout), 'utf8')));
+    if (status.status === 'built') {
+      if (
+        !status.sourceRevision ||
+        status.sourceRevision !== status.fork.head ||
+        status.artifact?.path !== status.build.artifact
+      )
+        throw new Error('inconsistent built record');
+    } else if (status.sourceRevision || status.artifact) {
+      throw new Error('inconsistent incomplete record');
+    }
+    return status;
   } catch {
     throw new CommandError('cannot read a valid import record in this checkout');
   }
 }
 
-async function githubFork(repository: string, owner: string, revision: string, env: Environment): Promise<Fork> {
+function sourceChanged(checkout: string, artifact: string, env: Environment): boolean {
+  if (git(checkout, ['status', '--porcelain', '--untracked-files=no'], env)) return true;
+  return git(checkout, ['ls-files', '--others', '--exclude-standard', '-z'], env, false)
+    .split('\0')
+    .filter(Boolean)
+    .some((path) => path !== artifact && !path.startsWith(`${artifact}/`));
+}
+
+export function inspectImportStatus(
+  checkoutInput: string,
+  env: Environment,
+): ImportStatus & { freshness: 'current' | 'stale' | 'not-applicable' } {
+  const checkout = canonicalCheckout(checkoutInput);
+  const status = readImportStatus(checkout);
+  if (status.status !== 'built' || !status.artifact) return { ...status, freshness: 'not-applicable' };
+  try {
+    const current =
+      remoteMatches(checkout, 'origin', status.fork.repository, env) &&
+      git(checkout, ['rev-parse', 'HEAD'], env) === status.sourceRevision &&
+      !sourceChanged(checkout, status.build.artifact, env) &&
+      artifactDigest(checkout, status.build.artifact) === status.artifact.sha256;
+    return { ...status, freshness: current ? 'current' : 'stale' };
+  } catch {
+    return { ...status, freshness: 'stale' };
+  }
+}
+
+async function githubFork(
+  repository: string,
+  owner: string,
+  name: string,
+  revision: string,
+  env: Environment,
+): Promise<Fork> {
   const run = (args: string[]) =>
-    spawnSync('gh', args, {
+    spawnSync('gh', [args[0]!, '--hostname', 'github.com', ...args.slice(1)], {
       env: { ...env, GH_PROMPT_DISABLED: '1' },
       encoding: 'utf8',
       timeout: 30_000,
     });
-  const endpoint = `repos/${owner}/${repository.split('/')[1]}`;
+  const endpoint = `repos/${owner}/${name}`;
   let response = run(['api', endpoint]);
-  if (response.status !== 0) {
+  if (response.error || response.status !== 0) {
     if (!(response.stderr ?? '').includes('HTTP 404'))
       throw new CommandError('cannot inspect the destination repository; check GitHub access and retry');
     const user = run(['api', 'user', '--jq', '.login']);
-    if (user.status !== 0) throw new CommandError('cannot identify the authenticated GitHub account');
+    if (user.error || user.status !== 0) throw new CommandError('cannot identify the authenticated GitHub account');
     const args = ['api', '-X', 'POST', `repos/${repository}/forks`];
     if (user.stdout.trim().toLowerCase() !== owner.toLowerCase()) args.push('-f', `organization=${owner}`);
-    if (run(args).status !== 0) throw new CommandError('GitHub fork request failed; check GitHub access and retry');
+    if (name.toLowerCase() !== repository.split('/')[1]!.toLowerCase()) args.push('-f', `name=${name}`);
+    const created = run(args);
+    if (created.error || created.status !== 0)
+      throw new CommandError('GitHub fork request failed; check GitHub access and retry');
     response = run(['api', endpoint]);
   }
   let value: { full_name?: unknown; parent?: { full_name?: unknown }; fork?: unknown };
   try {
-    if (response.status !== 0) throw new Error('fork is not visible yet');
+    if (response.error || response.status !== 0) throw new Error('fork is not visible yet');
     value = JSON.parse(response.stdout) as typeof value;
   } catch {
     throw new CommandError('cannot verify the GitHub fork; retry after GitHub finishes creating it');
@@ -130,7 +200,7 @@ async function githubFork(repository: string, owner: string, revision: string, e
   const fork = { fullName: value.full_name, parent: value.parent.full_name, fork: value.fork };
   if (
     !fork.fork ||
-    fork.fullName.toLowerCase() !== `${owner}/${repository.split('/')[1]}`.toLowerCase() ||
+    fork.fullName.toLowerCase() !== `${owner}/${name}`.toLowerCase() ||
     fork.parent.toLowerCase() !== repository.toLowerCase()
   )
     throw new CommandError('fork does not match the requested upstream and owner');
@@ -138,7 +208,7 @@ async function githubFork(repository: string, owner: string, revision: string, e
   for (const delay of [0, 1000, 2000, 4000, 8000]) {
     if (delay) await new Promise((done) => setTimeout(done, delay));
     const ready = run(['api', `${endpoint}/commits/${revision}`]);
-    if (ready.status === 0) return fork;
+    if (!ready.error && ready.status === 0) return fork;
     if (!/HTTP (404|409|422)/.test(ready.stderr ?? ''))
       throw new CommandError('cannot verify the pinned fork revision; check GitHub access and retry');
   }
@@ -156,13 +226,35 @@ export async function forkImport(
   const recipe = parseRecipe(recipeInput);
   if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(owner))
     throw new UsageError('invalid fork owner', 'pass a GitHub user or organization name');
-  const checkout = resolve(checkoutInput);
-  if (existsSync(checkout)) throw new CommandError('checkout already exists');
+  const name = options.name ?? recipe.upstream.repository.split('/')[1]!;
+  if (!/^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/.test(name))
+    throw new UsageError('invalid fork name', 'pass a GitHub repository name');
+  const requestedCheckout = resolve(checkoutInput);
   let parent: string;
   try {
-    parent = realpathSync(dirname(checkout));
+    parent = realpathSync(dirname(requestedCheckout));
   } catch {
     throw new CommandError('checkout parent directory does not exist');
+  }
+  const checkout = join(parent, basename(requestedCheckout));
+  let pending: ImportStatus | undefined;
+  if (existsSync(checkout)) {
+    try {
+      const candidate = readImportStatus(checkout);
+      const savedRecipe = {
+        version: candidate.version,
+        upstream: candidate.upstream,
+        engine: candidate.engine,
+        adapter: candidate.adapter,
+        licenses: candidate.licenses,
+        capabilities: candidate.capabilities,
+        build: candidate.build,
+      };
+      if (candidate.status !== 'verifying' || JSON.stringify(savedRecipe) !== JSON.stringify(recipe)) throw new Error();
+      pending = candidate;
+    } catch {
+      throw new CommandError('checkout already exists');
+    }
   }
   const env = options.env ?? {};
   try {
@@ -171,9 +263,25 @@ export async function forkImport(
   } catch (error) {
     if (error instanceof CommandError) throw error;
   }
-  const expected = `${owner}/${recipe.upstream.repository.split('/')[1]}`;
+  const expected = `${owner}/${name}`;
+  if (pending) {
+    try {
+      if (
+        pending.fork.repository.toLowerCase() !== expected.toLowerCase() ||
+        !remoteMatches(checkout, 'origin', expected, env)
+      )
+        throw new Error('fork mismatch');
+      const onlyGit = readdirSync(checkout).every((entry) => entry === '.git');
+      const alreadyCheckedOut =
+        git(checkout, ['rev-parse', 'HEAD'], env) === recipe.upstream.revision &&
+        !git(checkout, ['status', '--porcelain', '--untracked-files=all'], env);
+      if (!onlyGit && !alreadyCheckedOut) throw new Error('partial checkout contains changes');
+    } catch {
+      throw new CommandError('partial checkout changed; inspect it before retrying');
+    }
+  }
   const fork = await (
-    options.createFork ?? ((repository, target) => githubFork(repository, target, recipe.upstream.revision, env))
+    options.createFork ?? ((repository, target) => githubFork(repository, target, name, recipe.upstream.revision, env))
   )(recipe.upstream.repository, owner);
   if (
     !fork.fork ||
@@ -200,18 +308,91 @@ export async function forkImport(
           timeout: 5 * 60_000,
         },
       );
-      if (result.status !== 0)
+      if (result.error || result.status !== 0)
         throw new CommandError('fork clone failed; check access and retry with a new checkout path');
     });
-  await clone(fork.fullName, checkout);
+  if (!pending) await clone(fork.fullName, checkout);
+  let verificationStage = 'fork origin';
   try {
-    if (!originMatches(checkout, fork.fullName, env)) throw new Error('origin mismatch');
-    const head = git(checkout, ['rev-parse', 'refs/remotes/origin/HEAD'], env);
+    if (!remoteMatches(checkout, 'origin', fork.fullName, env)) throw new Error('origin mismatch');
+    const head = pending?.fork.initialHead ?? git(checkout, ['rev-parse', 'refs/remotes/origin/HEAD'], env);
+    if (!pending)
+      writeStatus(checkout, {
+        ...recipe,
+        status: 'verifying',
+        fork: { repository: fork.fullName, head, initialHead: head },
+      });
+    verificationStage = 'fork fetch';
+    const fetchFork =
+      options.fetchFork ??
+      (async (repository: string, destination: string) => {
+        if (!remoteMatches(destination, 'origin', repository, env)) throw new Error('fork remote mismatch');
+        git(
+          destination,
+          [
+            'fetch',
+            '--prune',
+            '--no-tags',
+            'origin',
+            '+refs/heads/*:refs/remotes/origin/*',
+            '+refs/tags/*:refs/ogm-fork-tags/*',
+          ],
+          env,
+        );
+      });
+    await fetchFork(fork.fullName, checkout);
+    const fetchUpstream =
+      options.fetchUpstream ??
+      (async (repository: string, destination: string) => {
+        const remotes = git(destination, ['remote'], env).split('\n');
+        if (!remotes.includes('upstream'))
+          git(destination, ['remote', 'add', 'upstream', `https://github.com/${repository}.git`], env);
+        if (!remoteMatches(destination, 'upstream', repository, env)) throw new Error('upstream remote mismatch');
+        git(
+          destination,
+          [
+            'fetch',
+            '--prune',
+            '--no-tags',
+            'upstream',
+            '+refs/heads/*:refs/remotes/upstream/*',
+            '+refs/tags/*:refs/ogm-upstream-tags/*',
+          ],
+          env,
+        );
+      });
+    verificationStage = 'upstream fetch';
+    await fetchUpstream(recipe.upstream.repository, checkout);
+    verificationStage = 'upstream revision';
     git(checkout, ['cat-file', '-e', `${recipe.upstream.revision}^{commit}`], env);
-    const branches = git(checkout, ['branch', '-r', '--contains', recipe.upstream.revision], env);
-    const tags = git(checkout, ['tag', '--contains', recipe.upstream.revision], env);
-    if (!branches && !tags) throw new Error('revision is not on an advertised fork ref');
-    git(checkout, ['checkout', '--detach', recipe.upstream.revision], env);
+    const upstreamRefs = git(
+      checkout,
+      [
+        'for-each-ref',
+        '--format=%(refname)',
+        '--contains',
+        recipe.upstream.revision,
+        'refs/remotes/upstream/',
+        'refs/ogm-upstream-tags/',
+      ],
+      env,
+    );
+    const forkRefs = git(
+      checkout,
+      [
+        'for-each-ref',
+        '--format=%(refname)',
+        '--contains',
+        recipe.upstream.revision,
+        'refs/remotes/origin/',
+        'refs/ogm-fork-tags/',
+      ],
+      env,
+    );
+    if (!upstreamRefs || !forkRefs) throw new Error('revision is not on an advertised upstream and fork ref');
+    verificationStage = 'checkout';
+    if (!pending || readdirSync(checkout).every((entry) => entry === '.git'))
+      git(checkout, ['checkout', '--detach', recipe.upstream.revision], env);
     const status: ImportStatus = {
       ...recipe,
       status: 'forked',
@@ -220,30 +401,40 @@ export async function forkImport(
     writeStatus(checkout, status);
     return status;
   } catch {
-    throw new CommandError(
-      'fork checkout could not verify the upstream revision and origin; inspect the checkout before retrying',
-    );
+    const failure = `${verificationStage} verification failed`;
+    try {
+      const status = readImportStatus(checkout);
+      if (status.status === 'verifying') writeStatus(checkout, { ...status, failure });
+    } catch {
+      // A failure before the pending record exists leaves the checkout for the operator to inspect.
+    }
+    throw new CommandError(`${failure}; inspect the checkout before retrying`);
   }
 }
 
-function verifyEvidence(checkout: string, path: string, expected: string, env: Environment, label: string): void {
+function verifyEvidence(checkout: string, path: string, expected: string, env: Environment, label: string): Buffer {
   try {
-    const tree = git(checkout, ['ls-tree', 'HEAD', '--', path], env);
-    if (!/^100(644|755) blob [a-f0-9]{40}\t/.test(tree) || tree.split('\t')[1] !== path)
-      throw new Error('not a regular tracked file');
+    const tree = git(checkout, ['ls-tree', '-z', 'HEAD', '--', `:(literal)${path}`], env, false);
+    const entry = /^100(644|755) blob [a-f0-9]{40}\t([^\0]*)\0$/u.exec(tree);
+    if (!entry || entry[2] !== path) throw new Error('not a regular tracked file');
     const content = execFileSync('git', ['-C', checkout, '-c', 'core.hooksPath=/dev/null', 'show', `HEAD:${path}`], {
       env: childEnvironment(env),
       stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 10 * 1024 * 1024,
     });
     if (createHash('sha256').update(content).digest('hex') !== expected) throw new Error('digest mismatch');
+    return content;
   } catch {
     throw new CommandError(`${label} does not match its pinned tracked file: ${path}`);
   }
 }
 
-export async function buildImport(checkoutInput: string, env: Environment): Promise<ImportStatus> {
-  const checkout = resolve(checkoutInput);
+export async function buildImport(
+  checkoutInput: string,
+  env: Environment,
+  options: BuildOptions = {},
+): Promise<ImportStatus> {
+  const checkout = canonicalCheckout(checkoutInput);
   readImportStatus(checkout);
   const lock = join(checkout, '.git', 'ogm-import.lock');
   try {
@@ -253,41 +444,84 @@ export async function buildImport(checkoutInput: string, env: Environment): Prom
   }
   try {
     const previous = readImportStatus(checkout);
+    if (previous.status === 'verifying')
+      throw new CommandError('fork provenance is not verified; resume the import first');
     const building: ImportStatus = { ...previous, status: 'building' };
+    if (previous.status === 'built' && previous.sourceRevision && previous.artifact) {
+      building.lastSuccessfulBuild = { sourceRevision: previous.sourceRevision, artifact: previous.artifact };
+    }
     delete building.artifact;
     delete building.failure;
     delete building.sourceRevision;
     writeStatus(checkout, building);
     try {
-      if (!originMatches(checkout, previous.fork.repository, env))
+      if (!remoteMatches(checkout, 'origin', previous.fork.repository, env))
         throw new CommandError('checkout origin no longer matches the recorded fork');
       const sourceRevision = git(checkout, ['rev-parse', 'HEAD'], env);
       git(checkout, ['merge-base', '--is-ancestor', previous.upstream.revision, sourceRevision], env);
       if (git(checkout, ['status', '--porcelain', '--untracked-files=all'], env))
         throw new CommandError('checkout has uncommitted or untracked files');
-      verifyEvidence(
+      const adapterEvidence = verifyEvidence(
         checkout,
         previous.adapter.evidence.path,
         previous.adapter.evidence.sha256,
         env,
         'adapter evidence',
       );
+      try {
+        const recorded = JSON.parse(adapterEvidence.toString('utf8')) as Record<string, unknown>;
+        if (
+          recorded.name !== previous.adapter.name ||
+          recorded.version !== previous.adapter.version ||
+          recorded.revision !== previous.adapter.revision
+        )
+          throw new Error('adapter provenance differs');
+      } catch {
+        throw new CommandError('adapter evidence does not match the pinned adapter name, version and revision');
+      }
       for (const license of previous.licenses)
         verifyEvidence(checkout, license.path, license.sha256, env, 'license evidence');
       if (existsSync(join(checkout, previous.build.artifact)))
         throw new CommandError('artifact path already exists; remove the old output before building');
-      for (const step of [...previous.build.install, ...previous.build.build]) {
-        const result = spawnSync(step.command, step.args, {
-          cwd: checkout,
-          env: childEnvironment(env),
-          stdio: 'ignore',
-          timeout: 30 * 60_000,
-        });
-        if (result.status !== 0) throw new CommandError(`recipe step failed: ${step.command}`);
+      if (!options.sandboxBinary) throw new CommandError('an installed native sandbox binary is required');
+      const sandbox = createImportSandbox(checkout, env, {
+        sandboxBinary: options.sandboxBinary,
+        toolchains: options.toolchains,
+        corepackCache: options.corepackCache,
+        pnpmStore: options.pnpmStore,
+        npmCache: options.npmCache,
+        protectedRoots: options.protectedRoots,
+      });
+      try {
+        for (const phase of ['install', 'build'] as const) {
+          for (const [index, step] of previous.build[phase].entries()) {
+            await runRecipeStep(
+              sandbox.binary,
+              [
+                'sandbox',
+                '-P',
+                'gamebuilder',
+                '--sandbox-state-disable-network',
+                '-C',
+                checkout,
+                '--',
+                step.command,
+                ...step.args,
+              ],
+              checkout,
+              sandbox.env,
+              options.stepTimeoutMs ?? 30 * 60_000,
+              phase,
+              index,
+            );
+          }
+        }
+      } finally {
+        sandbox.cleanup();
       }
       if (
         git(checkout, ['rev-parse', 'HEAD'], env) !== sourceRevision ||
-        git(checkout, ['status', '--porcelain', '--untracked-files=all'], env)
+        sourceChanged(checkout, previous.build.artifact, env)
       )
         throw new CommandError('recipe changed the source revision or left uncommitted files');
       const sha256 = artifactDigest(checkout, previous.build.artifact);

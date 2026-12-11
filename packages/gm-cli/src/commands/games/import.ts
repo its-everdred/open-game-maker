@@ -8,10 +8,11 @@ import { forkImport } from '../../external-import/import.js';
 export const command: GmCommand = {
   name: 'games import',
   summary: 'fork an external game at a reviewed upstream pin',
-  usage: '--recipe <file> --owner <github-owner> --checkout <new-path>',
+  usage: '--recipe <file> --owner <github-owner> --checkout <new-path> [--name <fork-name>]',
   flags: {
     recipe: { type: 'string', help: 'operator-reviewed local JSON import recipe' },
     owner: { type: 'string', help: 'GitHub account or organization that will own the fork' },
+    name: { type: 'string', help: 'fork repository name (default the upstream name)' },
     checkout: { type: 'string', help: 'new standalone checkout outside any existing repository' },
   },
   async run(ctx, args, flags) {
@@ -30,6 +31,7 @@ export const command: GmCommand = {
     }
     const result = await forkImport(input, flags.owner, resolve(ctx.cwd, flags.checkout), {
       env: ctx.env,
+      name: typeof flags.name === 'string' ? flags.name : undefined,
     });
     if (ctx.json) printJson(ctx, result);
     else

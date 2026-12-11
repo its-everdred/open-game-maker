@@ -34,7 +34,7 @@ set in `gm.lock.json` and pins the exact `@gm/pack-<set>` version.
 ## Import an external game
 
 `gm games import --recipe <file> --owner <github-owner> --checkout <new-path>` forks a pinned external repository.
-`gm games import-build --checkout <path>` runs the reviewed install/build recipe, and `gm games import-status
+`gm games import-build --checkout <path> --sandbox <native-codex-binary>` runs the reviewed install/build recipe, and `gm games import-status
 --checkout <path> --json` reports provenance and status. See [the import recipe reference](external-game-import.md)
 for the schema, isolation and rights requirements, and registration steps.
 
