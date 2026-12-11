@@ -342,6 +342,12 @@ describe('API restart window', () => {
         expect(await apiRestartedDuring(port, now() - 60_000, noWait, now)).toBeUndefined();
       },
     );
+    await withHealthz(
+      () => 50,
+      async (port) => {
+        expect(await apiRestartedDuring(port, now() - 10_000, noWait, now)).toBeUndefined();
+      },
+    );
   });
   it('waits out an API that is still restarting when the check ends', async () => {
     let up = false;

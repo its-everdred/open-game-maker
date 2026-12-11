@@ -181,7 +181,7 @@ export function healthAssetFailure(raw: string, gamesOrigin: string, status: num
 
 /** A new API process can take this long from its start to its first answer, so a check begun this soon after still
  * fell in the restart's gap. */
-export const API_RESTART_LEAD_MS = 60_000;
+export const API_RESTART_LEAD_MS = 30_000;
 /** Waits for an API that is mid-restart when the check ends; one that never answers is an outage, not a restart. */
 export const API_RESTART_WAITS_MS = [2_000, 5_000, 15_000];
 
