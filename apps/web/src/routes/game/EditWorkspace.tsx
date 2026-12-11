@@ -11,6 +11,7 @@ import { FocusZone } from '../../lib/input';
 import { EDITOR_FOCUS_ZONES } from '../../features/editor/focus';
 import type { StreamedChatMessage } from '../../features/build-chat/stream';
 import { Icon } from '../../components/Icon';
+import { GlassOrb } from '../../components/glass';
 import { PanelNavigationContext } from '../../features/editor/panel-navigation';
 import { EditConversation } from './EditConversation';
 import './edit-workspace.css';
@@ -135,18 +136,18 @@ export function EditWorkspace({
           </div>
         )}
         {editing && !panelChat && (
-          <button
+          <GlassOrb
             ref={bubbleRef}
+            tone="go"
             className="edit-workspace-chat-bubble"
-            type="button"
             aria-label={unread ? 'Chat, new reply' : 'Chat'}
             aria-expanded={open}
             aria-controls="edit-chat"
+            badge={unread ? '' : undefined}
             onClick={() => setOpen((was) => !was)}
           >
             <Icon name={open ? 'close' : 'chat'} />
-            {unread && <span className="edit-workspace-chat-badge" />}
-          </button>
+          </GlassOrb>
         )}
         {editing && editor != null && (
           <details className="edit-workspace-editor">
@@ -210,11 +211,11 @@ export function EditPlayBar({ disabled, onPlay, saved }: { disabled: boolean; on
   return (
     <>
       <FocusZone id={EDITOR_FOCUS_ZONES.bar} className="editor-play-zone">
-        <button className="editor-play-button" type="button" aria-label="Play" disabled={disabled} onClick={onPlay}>
+        <GlassOrb tone="go" className="editor-play-button" aria-label="Play" disabled={disabled} onClick={onPlay}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M7 3v18l14-9z" />
           </svg>
-        </button>
+        </GlassOrb>
       </FocusZone>
       <output className="sr" aria-live="polite">
         {saved}

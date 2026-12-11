@@ -4,6 +4,7 @@ import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react
 
 import type { Release } from '@ogm/contracts/browser';
 
+import { GlassButton, GlassPane, GlassStatus, GlassTag } from '../../../components/glass';
 import { getGame } from '../../../features/editor/api';
 import { useBuilds, useVersionBranches } from '../versions/api';
 import { publishableBuild } from '../versions/rules';
@@ -59,19 +60,17 @@ export function ReleasesScreen() {
   return (
     <section className="versioning-screen release-screen" aria-labelledby="releases-title">
       <header className="versioning-head">
-        <button className="back tap-primary" type="button" onClick={returnToGame}>
-          Back
-        </button>
+        <GlassButton onClick={returnToGame}>Back</GlassButton>
         <h1 id="releases-title">Releases</h1>
         {current?.name === 'main' ? (
-          <button
-            className="tap-primary release-publish"
-            type="button"
+          <GlassButton
+            tone="go"
+            className="release-publish"
             disabled={readOnly || eligibleBuild === undefined || game.data === undefined}
             onClick={() => setPublishingBuildId(eligibleBuild?.id)}
           >
             Publish
-          </button>
+          </GlassButton>
         ) : null}
       </header>
 
@@ -82,36 +81,36 @@ export function ReleasesScreen() {
         {branches.isError || builds.isError || releases.isError || game.isError ? (
           <p className="versioning-state" role="alert">
             Releases unavailable.{' '}
-            <button
-              type="button"
+            <GlassButton
+              size="sm"
               onClick={() =>
                 void Promise.all([branches.refetch(), builds.refetch(), releases.refetch(), game.refetch()])
               }
             >
               Try again
-            </button>
+            </GlassButton>
           </p>
         ) : null}
         {!releases.isPending && !releases.isError && history.length === 0 ? (
           <p className="versioning-state">Nothing published yet.</p>
         ) : null}
         {published ? (
-          <section className="published-release" aria-label="Published release">
-            <span>Published</span>
+          <GlassPane role="region" className="published-release" aria-label="Published release">
+            <GlassStatus tone="done">Published</GlassStatus>
             <h2>{published.version}</h2>
             <p>{published.changelog.summary}</p>
-          </section>
+          </GlassPane>
         ) : null}
         {history.length > 0 ? (
           <div className="release-history" aria-label="Release history">
             {history.map((release) => (
-              <article key={release.id} aria-label={`${release.version} release`}>
+              <GlassPane role="article" key={release.id} aria-label={`${release.version} release`}>
                 <header>
                   <div>
                     <h2>{release.version}</h2>
                     <p>{new Date(release.publishedAt).toLocaleDateString()}</p>
                   </div>
-                  <span>{states.get(release.id)}</span>
+                  <GlassTag>{states.get(release.id)}</GlassTag>
                 </header>
                 <p>{release.changelog.summary}</p>
                 {release.changelog.items.length > 0 ? (
@@ -123,26 +122,17 @@ export function ReleasesScreen() {
                 ) : null}
                 {states.get(release.id) !== 'History only' ? (
                   <div className="release-actions">
-                    <button
-                      className="tap-primary"
-                      type="button"
-                      onClick={() => navigate(`${gamePath}?build=${encodeURIComponent(release.buildId)}`)}
-                    >
+                    <GlassButton onClick={() => navigate(`${gamePath}?build=${encodeURIComponent(release.buildId)}`)}>
                       Play {release.version}
-                    </button>
+                    </GlassButton>
                     {release.id !== published?.id ? (
-                      <button
-                        className="tap-secondary"
-                        type="button"
-                        disabled={readOnly}
-                        onClick={() => setRollback(release)}
-                      >
+                      <GlassButton disabled={readOnly} onClick={() => setRollback(release)}>
                         Roll back to {release.version}
-                      </button>
+                      </GlassButton>
                     ) : null}
                   </div>
                 ) : null}
-              </article>
+              </GlassPane>
             ))}
           </div>
         ) : null}

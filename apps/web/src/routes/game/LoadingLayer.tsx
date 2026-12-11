@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { VIEWPORTS, type ViewportId } from '@ogm/contracts/browser';
 
+import { GlassProgress } from '../../components/glass';
 import type { GameFrameState } from '../../features/editor/frame';
 import { Cover } from '../games/Cover';
 import { DisplayImage as ResponsiveImage } from '../games/DisplayImage';
@@ -108,16 +109,7 @@ export function LoadingLayer({
             />
           </div>
         ) : null}
-        <div
-          className="game-loading-progress"
-          role="progressbar"
-          aria-label="Loading"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-        >
-          <span style={{ width: `${percent}%` }} />
-        </div>
+        <GlassProgress className="game-loading-progress" label="Loading" value={percent} />
       </div>
     </div>
   );

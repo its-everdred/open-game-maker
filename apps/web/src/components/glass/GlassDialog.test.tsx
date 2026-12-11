@@ -45,3 +45,9 @@ it('keeps focus inside when controls appear after an initially empty dialog', ()
   fireEvent.keyDown(dialog, { key: 'Tab' });
   expect(screen.getByRole('button', { name: 'First' })).toHaveFocus();
 }, 30_000);
+
+it('adds a hook class to the scrim without dropping the glass scrim', () => {
+  render(<GlassDialog title="Hooked" onClose={() => undefined} backdropClassName="screen-dialog-backdrop" />);
+  const scrim = screen.getByRole('dialog', { name: 'Hooked' }).parentElement;
+  expect(scrim).toHaveClass('ogm-glass-scrim', 'screen-dialog-backdrop');
+}, 30_000);
