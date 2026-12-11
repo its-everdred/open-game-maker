@@ -74,4 +74,25 @@ describe('glass rim token', () => {
       /\.glass-controls:not\(\[data-theme='light'\]\) \{\s*--control-rim: var\(--ogm-component-rim\)/,
     );
   });
+
+  /* Core #2478: Command picture choices and review note boxes draw their edge from the shared glass edge token. */
+  it('reaches the picture choice and the note field', () => {
+    const css = readFileSync(join(__dirname, '../../../components/glass/glass.css'), 'utf8');
+    const edge = /\{[^}]*background: var\(--ogm-glass-edge\)/.source;
+    expect(css).toMatch(new RegExp(`\\.ogm-choice-picture::before[^{]*${edge}`));
+    expect(css).toMatch(new RegExp(`\\.ogm-glass-note-field::before[^{]*${edge}`));
+  });
+
+  it('is not overridden by screen styles for Command options or review notes', () => {
+    const screens = [
+      'features/build-chat/chat.css',
+      'features/build-chat/command-card.css',
+      'features/worker-builds/re-review-checkbox.css',
+      'routes/review/review-screen.css',
+    ].map((file) => readFileSync(join(__dirname, '../../..', file), 'utf8'));
+    for (const css of screens) {
+      expect(css).not.toMatch(/\.build-chat-option\b(?!s)|\.command-option-(media|label)|\.command-recommended/);
+      expect(css).not.toMatch(/\.review-note-field|\.review-deck textarea/);
+    }
+  });
 });

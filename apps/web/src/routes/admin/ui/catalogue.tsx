@@ -17,9 +17,11 @@ import {
   GlassInput,
   GlassMenu,
   GlassMenuItem,
+  GlassNoteField,
   GlassOption,
   GlassOrb,
   GlassPane,
+  GlassPictureChoice,
   GlassProgress,
   GlassResourceChip,
   GlassResourceMeter,
@@ -133,6 +135,34 @@ function ChoiceDemo() {
         </GlassChoice>
       ))}
     </div>
+  );
+}
+
+function PictureChoiceDemo() {
+  const [picked, setPicked] = useState('dusk');
+  return (
+    <div className="ui-demo-row">
+      {['dusk', 'dawn'].map((id) => (
+        <GlassPictureChoice
+          key={id}
+          label={id === 'dusk' ? 'Cooler dusk' : 'Warm dawn'}
+          media={<img src="/proto/art/goblin-fight.webp" alt="" />}
+          detail={id === 'dawn' ? "Builder's pick" : undefined}
+          selected={picked === id}
+          onClick={() => setPicked(id)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function NoteFieldDemo() {
+  const [note, setNote] = useState('');
+  const [again, setAgain] = useState(false);
+  return (
+    <GlassNoteField label="Note (optional)" labelVisible value={note} onChange={(event) => setNote(event.target.value)}>
+      <GlassCheckbox label="Re-review" checked={again} onChange={(event) => setAgain(event.target.checked)} />
+    </GlassNoteField>
   );
 }
 
@@ -255,6 +285,16 @@ export const COLLECTIONS: Collection[] = [
         exports: ['GlassChoice'],
         material: 'glass',
         demo: () => <ChoiceDemo />,
+      },
+      {
+        id: 'glass-picture-choice',
+        name: 'GlassPictureChoice',
+        status: 'use',
+        rule: 'A pick among options shown as a picture over its label (Command options); pressed when answered.',
+        importLine: lib('GlassPictureChoice'),
+        exports: ['GlassPictureChoice'],
+        material: 'glass',
+        demo: () => <PictureChoiceDemo />,
       },
       {
         id: 'legacy-glass-control',
@@ -412,6 +452,16 @@ export const COLLECTIONS: Collection[] = [
         exports: ['GlassTextarea'],
         material: 'glass',
         demo: () => <GlassTextarea aria-label="Notes" rows={3} placeholder="Notes" />,
+      },
+      {
+        id: 'glass-note-field',
+        name: 'GlassNoteField',
+        status: 'use',
+        rule: 'A review note with its Re-review checkbox or dictate button in one rounded box.',
+        importLine: lib('GlassNoteField'),
+        exports: ['GlassNoteField'],
+        material: 'glass',
+        demo: () => <NoteFieldDemo />,
       },
       {
         id: 'glass-select',

@@ -223,6 +223,7 @@ describe('executor thread', () => {
         onOpenCommand={onOpenCommand}
       />,
     );
+    expect(screen.getByRole('button', { name: 'B' })).toHaveClass('ogm-choice-picture');
     fireEvent.click(screen.getByRole('button', { name: 'B' }));
     expect(onOpenCommand).toHaveBeenCalledWith(command);
   });

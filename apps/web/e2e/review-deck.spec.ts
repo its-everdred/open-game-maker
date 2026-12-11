@@ -422,7 +422,7 @@ test('opens questions from the rows, keeps each draft and answers one by swipe',
 test('ticks Re-review inside the note field and sends it with the answer', async ({ page }, testInfo) => {
   testInfo.setTimeout(120_000);
   await openDeck(page, longCommand().review_number!);
-  const box = page.locator('.review-note-field').getByRole('checkbox', { name: 'Re-review' });
+  const box = page.locator('.ogm-glass-note-field').getByRole('checkbox', { name: 'Re-review' });
   await expect(box).not.toBeChecked();
   await capture(page, testInfo, 're-review-unticked');
   await page.getByLabel('Note (optional)').fill('Make the second voice warmer');

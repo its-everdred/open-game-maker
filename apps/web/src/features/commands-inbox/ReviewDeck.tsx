@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 
 import type { GameCommand } from '@ogm/contracts';
 
-import { GlassButton, GlassDialog, GlassOrb, GlassTextarea } from '../../components/glass';
+import { GlassButton, GlassDialog, GlassNoteField, GlassOrb, GlassTextarea } from '../../components/glass';
 import { Icon } from '../../components/Icon';
 import { answerCommand } from './commands';
 import { markSent, saveDraft, useDeckDraft, useServerDrafts } from './drafts';
@@ -155,22 +155,21 @@ export function ReviewDeck({
             />
           )}
         </div>
-        <div className="review-note-field">
-          <textarea
-            aria-label="Note (optional)"
-            disabled={state.sending || leaving !== null}
-            placeholder="Add a note"
-            value={state.note}
-            maxLength={1000}
-            onChange={(event) => dispatch({ type: 'set-note', text: event.target.value })}
-          />
+        <GlassNoteField
+          label="Note (optional)"
+          disabled={state.sending || leaving !== null}
+          placeholder="Add a note"
+          value={state.note}
+          maxLength={1000}
+          onChange={(event) => dispatch({ type: 'set-note', text: event.target.value })}
+        >
           <ReReviewCheckbox
             checked={state.reReview}
             disabled={state.sending || leaving !== null}
             onChange={(checked) => dispatch({ type: 'set-re-review', checked })}
           />
           {voice}
-        </div>
+        </GlassNoteField>
         <div className="review-deck-side">
           <div className="review-deck-actions">
             <GlassOrb

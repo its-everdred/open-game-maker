@@ -13,33 +13,3 @@
   flex: 1;
   min-width: 0;
 }
-
-/* The commands inbox's own note field (CommandOptions, ReviewDeck) still wraps a raw textarea; it moves to the
-   library with that area (core ticket 2423). */
-.review-note-field {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.review-note-field > label:first-child {
-  flex: 1;
-  min-width: 0;
-}
-.review-note-field textarea {
-  width: 100%;
-}
-
-.review-note-field {
-  padding: 8px;
-  border: 1px solid var(--rule);
-  border-radius: 20px;
-  background: var(--review-input, var(--night));
-}
-.review-deck .review-note-field textarea {
-  border: 0;
-  background: transparent;
-}
-.review-note-field > textarea {
-  flex: 1;
-  min-width: 0;
-}
