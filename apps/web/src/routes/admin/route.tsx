@@ -8,6 +8,7 @@ import { Oversight } from './Oversight';
 import { Users } from './Users';
 import { BuildDetail } from './builds/BuildDetail';
 import { BuildsList } from './builds/BuildsList';
+import { UiLibrary } from './ui/UiLibrary';
 
 export const route: ScreenRoute = {
   path: '/admin',
@@ -23,5 +24,6 @@ export const route: ScreenRoute = {
     { path: 'builds', element: <BuildsList /> },
     { path: 'builds/:jobId', element: <BuildDetail /> },
     { path: 'intake', element: <Intake /> },
+    { path: 'ui', element: <UiLibrary /> },
   ],
 };

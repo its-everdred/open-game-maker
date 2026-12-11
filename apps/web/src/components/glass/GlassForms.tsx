@@ -1,4 +1,4 @@
-import type { CSSProperties, InputHTMLAttributes, ReactNode } from 'react';
+import type { CSSProperties, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
 import './glass.css';
 
 type Segment = { value: string; label: ReactNode; ariaLabel?: string; disabled?: boolean };
@@ -70,5 +70,23 @@ export function GlassField({ id, label, children }: { id: string; label: ReactNo
       <label htmlFor={id}>{label}</label>
       {children}
     </div>
+  );
+}
+
+export function GlassSelect({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <span className={['ogm-glass-select', className].filter(Boolean).join(' ')}>
+      <select {...props}>{children}</select>
+    </span>
+  );
+}
+
+type CheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { label: ReactNode };
+export function GlassCheckbox({ label, className, ...props }: CheckboxProps) {
+  return (
+    <label className={['ogm-glass-checkbox', className].filter(Boolean).join(' ')}>
+      <input {...props} type="checkbox" />
+      <span>{label}</span>
+    </label>
   );
 }

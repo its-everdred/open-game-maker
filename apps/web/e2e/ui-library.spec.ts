@@ -1,0 +1,38 @@
+import { expect, test, type Page, type Route } from '@playwright/test';
+
+import { installAuthRoutes } from './fixtures/auth-routes';
+
+/* The UI library catalogue (core #2422) is Kevin's and the agents' place to find shared components: admin only. */
+test.use({ serviceWorkers: 'block' });
+
+async function installMe(page: Page, platformRole: 'admin' | 'none') {
+  await page.route('**/api/v1/**', (route: Route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/v1/me') {
+      return route.fulfill({
+        json: { user: { id: 'u1', email: 'kim@example.com' }, platformRole, capability: 'creator' },
+      });
+    }
+    return route.fulfill({ status: 404, json: { code: 'NOT_MOCKED', path } });
+  });
+}
+
+test('opens a collection from its deep link for an admin', async ({ page }) => {
+  await installAuthRoutes(page, { signedIn: true });
+  await installMe(page, 'admin');
+
+  await page.goto('/admin/ui#forms');
+
+  await expect(page.getByRole('heading', { name: 'UI library' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Forms' })).toBeInViewport();
+  await expect(page.getByTestId('specimen-glass-button').getByRole('button', { name: 'Edit' })).toBeVisible();
+});
+
+test('keeps the catalogue behind admin access', async ({ page }) => {
+  await installAuthRoutes(page, { signedIn: true });
+  await installMe(page, 'none');
+
+  await page.goto('/admin/ui');
+
+  await expect(page).toHaveURL(/\/all$/);
+});

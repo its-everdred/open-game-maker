@@ -975,3 +975,128 @@ textarea.ogm-glass-input {
   outline: var(--ogm-component-focus-width) solid var(--ogm-role-focus);
   outline-offset: var(--ogm-component-focus-offset);
 }
+
+/*
+ * One glass rim for every glass control and panel (core #2422, against Kevin's iOS glass references): a thin ring that
+ * is brightest at the top and bottom and shades softly at the sides. It replaces the per-side border colours, which
+ * met in a hard diagonal at the corners. Change the look in tokens.json (`component.rim`), never per screen.
+ */
+.ogm-glass-button:not(.ogm-embedded, .ogm-tone-ghost),
+.ogm-glass-orb,
+.ogm-glass-select {
+  border-color: transparent;
+}
+.ogm-glass-button:not(.ogm-embedded, .ogm-tone-ghost)::after,
+.ogm-glass-orb::after,
+.ogm-glass-select::after {
+  position: absolute;
+  inset: calc(-1 * var(--ogm-component-rim-width));
+  content: '';
+  padding: var(--ogm-component-rim-width);
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--ogm-component-rim);
+  -webkit-mask:
+    var(--ogm-component-mask-gradient) content-box,
+    var(--ogm-component-mask-gradient);
+  -webkit-mask-composite: xor;
+  mask:
+    var(--ogm-component-mask-gradient) content-box exclude,
+    var(--ogm-component-mask-gradient);
+}
+.ogm-glass-pane::before {
+  background: var(--ogm-component-rim);
+}
+.glass-controls:not([data-theme='light']) {
+  --control-rim: var(--ogm-component-rim);
+}
+
+/* Content is flat, chrome is glass: a message bubble is a solid fill with no gloss, rim or blur. */
+.ogm-message-self {
+  background: var(--ogm-role-chat);
+}
+
+.ogm-glass-select {
+  position: relative;
+  display: inline-flex;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: var(--ogm-radius-md);
+  background: var(--ogm-component-field-fill);
+  box-shadow: var(--ogm-component-shadow-soft);
+}
+.ogm-glass-select > select {
+  flex: 1;
+  height: var(--ogm-pill-md);
+  padding: 0 40px 0 16px;
+  border: 0;
+  border-radius: inherit;
+  color: var(--ogm-ink-ink);
+  background: transparent;
+  font: var(--ogm-component-field-font);
+  appearance: none;
+}
+.ogm-glass-select > select:focus-visible {
+  outline: var(--ogm-component-focus-width) solid var(--ogm-role-focus);
+  outline-offset: var(--ogm-component-focus-offset);
+}
+.ogm-glass-select > select option {
+  color: var(--ogm-ink-ink);
+  background: var(--ogm-ground-night-2);
+}
+.ogm-glass-select::before {
+  position: absolute;
+  top: 50%;
+  right: 18px;
+  width: 8px;
+  height: 8px;
+  content: '';
+  pointer-events: none;
+  border-right: 2px solid var(--ogm-ink-ink-2);
+  border-bottom: 2px solid var(--ogm-ink-ink-2);
+  transform: translateY(-70%) rotate(45deg);
+}
+
+.ogm-glass-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--ogm-ink-ink);
+  font: var(--ogm-component-field-font);
+  cursor: pointer;
+}
+.ogm-glass-checkbox > input {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border: 1px solid var(--ogm-component-border-light-tb);
+  border-radius: 7px;
+  background: var(--ogm-component-field-fill);
+  appearance: none;
+  cursor: pointer;
+}
+.ogm-glass-checkbox > input:checked {
+  border-color: transparent;
+  background: var(--ogm-role-chat);
+}
+.ogm-glass-checkbox > input:checked::after {
+  width: 6px;
+  height: 11px;
+  content: '';
+  border-right: 2px solid var(--ogm-ink-dark);
+  border-bottom: 2px solid var(--ogm-ink-dark);
+  transform: translateY(-1px) rotate(45deg);
+}
+.ogm-glass-checkbox > input:focus-visible {
+  outline: var(--ogm-component-focus-width) solid var(--ogm-role-focus);
+  outline-offset: var(--ogm-component-focus-offset);
+}
+.ogm-glass-checkbox > input:disabled,
+.ogm-glass-select > select:disabled {
+  opacity: var(--ogm-component-disabled-opacity);
+  cursor: default;
+}
