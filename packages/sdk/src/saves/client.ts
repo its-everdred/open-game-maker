@@ -81,7 +81,10 @@ function sameSave(left: SaveData<unknown>, right: SaveData<unknown>): boolean {
 export class SaveClient<S> {
   private readonly states = new Map<SaveSlotId, SaveState>();
   private readonly heads = new Map<SaveSlotId, number>();
+  private readonly conflictHeads = new Map<SaveSlotId, number>();
   private readonly restoredKeys = new Map<SaveSlotId, string>();
+  private readonly lineageKeys = new Set<string>();
+  private readonly writerId = crypto.randomUUID();
   private readonly fetcher: typeof globalThis.fetch;
   private readonly onlineTarget: EventTarget;
   private readonly encode: (value: unknown) => Promise<Uint8Array>;
@@ -224,7 +227,20 @@ export class SaveClient<S> {
       }
       return this.exclusive(async () => {
         const pending = await this.options.outbox.getPending(entry.key);
-        if (!pending) return { state: 'saved_cloud', revision: this.heads.get(slotId) ?? 0 };
+        if (!pending) {
+          const cached = (await this.options.outbox.localCopies(this.scope())).find(
+            (copy) =>
+              copy.kind === 'cache' &&
+              copy.slotId === slotId &&
+              copy.headers['idempotency-key'] === entry.headers['idempotency-key'],
+          );
+          const revision = Number(cached?.headers['if-match']);
+          if (Number.isSafeInteger(revision) && revision > 0) {
+            this.heads.set(slotId, revision);
+            return { state: 'saved_cloud', revision };
+          }
+          return { state: 'saved_local' };
+        }
         return this.sendEntry(pending);
       });
     });
@@ -281,6 +297,7 @@ export class SaveClient<S> {
       userId: this.options.userId,
       branchId: this.options.branchId,
       tabId: this.options.tabId,
+      writerId: this.writerId,
       gameId: this.options.gameId,
       slotId,
       headers,
@@ -305,7 +322,7 @@ export class SaveClient<S> {
     }
     const sameChain =
       prior &&
-      (prior.tabId === entry.tabId || this.restoredKeys.get(slotId) === prior.key) &&
+      (prior.writerId === this.writerId || this.restoredKeys.get(slotId) === prior.key) &&
       prior.headers['if-match'] === entry.headers['if-match'];
     if (sameChain) entry.predecessorKey = prior.key;
     const replace =
@@ -320,11 +337,13 @@ export class SaveClient<S> {
     if (replace) {
       entry.predecessorKey = prior.predecessorKey;
       await this.options.outbox.replacePending(prior.key, entry);
+      this.lineageKeys.delete(prior.key);
     } else await this.options.outbox.enqueue(entry);
+    this.lineageKeys.add(entry.key);
     this.restoredKeys.set(slotId, entry.key);
     const state = this.state(slotId);
     let blocked: PutResult | undefined;
-    if (state === 'conflict') blocked = { state: 'conflict', headRevision: this.heads.get(slotId) ?? 0 };
+    if (state === 'conflict') blocked = { state: 'conflict', headRevision: this.conflictHeads.get(slotId) ?? 0 };
     else if (state === 'read_only') blocked = { state: 'read_only', heldBy: null };
     else if (state === 'quota' || state === 'invalid') blocked = { state };
     if (!blocked) this.transition(slotId, 'saved_local');
@@ -410,8 +429,11 @@ export class SaveClient<S> {
         const result = payload as { revision: number };
         await this.enqueueExclusive(async () => {
           await this.options.outbox.acknowledge(entry, result.revision);
-          this.heads.set(entry.slotId, result.revision);
+          if (this.lineageKeys.has(entry.key)) {
+            this.heads.set(entry.slotId, result.revision);
+          }
           this.transition(entry.slotId, 'saved_cloud');
+          this.lineageKeys.delete(entry.key);
         });
         return { state: 'saved_cloud', revision: result.revision };
       }
@@ -429,7 +451,7 @@ export class SaveClient<S> {
             body: entry.body,
             createdAt: entry.createdAt,
           });
-          this.heads.set(entry.slotId, result.headRevision);
+          this.conflictHeads.set(entry.slotId, result.headRevision);
           this.transition(entry.slotId, 'conflict');
         });
         return { state: 'conflict', headRevision: result.headRevision };
@@ -611,7 +633,16 @@ export class SaveClient<S> {
     }
     if (expected && !sameSave(save, expected)) throw new Error('local save changed during restore');
     if (conflicts.length) this.transition(slotId, 'conflict');
-    if (adopt && pending.some((entry) => entry.key === latest.key)) this.restoredKeys.set(slotId, latest.key);
+    if (adopt && pending.some((entry) => entry.key === latest.key)) {
+      this.restoredKeys.set(slotId, latest.key);
+      let entry = pending.find((candidate) => candidate.key === latest.key);
+      const seen = new Set<string>();
+      while (entry && !seen.has(entry.key)) {
+        seen.add(entry.key);
+        this.lineageKeys.add(entry.key);
+        entry = pending.find((candidate) => candidate.key === entry?.predecessorKey);
+      }
+    }
     const headRevision = Number(latest.headers['if-match']);
     if (!Number.isSafeInteger(headRevision) || headRevision < 0) throw new Error('invalid local save revision');
     if (adopt && this.heads.get(slotId) === previousHead) this.heads.set(slotId, headRevision);

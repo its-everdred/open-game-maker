@@ -8,6 +8,7 @@ export type OutboxEntry = {
   userId: string;
   branchId?: string;
   tabId?: string;
+  writerId?: string;
   predecessorKey?: string;
   gameId: string;
   slotId: SaveSlotId;

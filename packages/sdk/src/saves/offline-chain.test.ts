@@ -269,6 +269,136 @@ it('does not adopt a local snapshot just because it was inspected', async () => 
   await Outbox.deleteDatabase(name);
 });
 
+it('does not adopt another tab’s acknowledged snapshot while replaying the shared outbox', async () => {
+  const name = `save-other-tab-${crypto.randomUUID()}`;
+  const outbox = await Outbox.open(name);
+  let online = false;
+  let head = 1;
+  const expected: number[] = [];
+  const fetch = vi.fn(async (_path: RequestInfo | URL, init?: RequestInit) => {
+    if (!online) throw new TypeError('offline');
+    const revision = Number((init?.headers as Record<string, string>)['if-match']);
+    expected.push(revision);
+    if (revision !== head) return Response.json({ headRevision: head }, { status: 409 });
+    return Response.json({ revision: ++head });
+  });
+  const options = {
+    baseUrl: '/api/v1',
+    userId: 'u_one',
+    gameId: 'g_one',
+    deviceId: 'device_one',
+    branchId: 'b_one',
+    buildId: 'build_one',
+    outbox,
+    fetch: fetch as typeof globalThis.fetch,
+    onlineTarget: new EventTarget(),
+    encode: async (value: unknown) => new Uint8Array(gzipSync(JSON.stringify(value))),
+  };
+  const first = new SaveClient({ ...options, tabId: 'tab_a' });
+  const other = new SaveClient({ ...options, tabId: 'tab_b' });
+  first.adoptRevision('auto', 1);
+  other.adoptRevision('auto', 1);
+  await other.put('auto', { saveSchemaVersion: 1, data: { player: 'b' }, reason: 'checkpoint' });
+  online = true;
+  await first.drain(true);
+  expect(
+    (
+      await first.put(
+        'auto',
+        { saveSchemaVersion: 1, data: { player: 'a' }, reason: 'checkpoint' },
+        { ifMatch: 2, advanceOwnHead: true },
+      )
+    ).state,
+  ).toBe('conflict');
+  expect(expected).toEqual([1, 1]);
+  first.dispose();
+  other.dispose();
+  await Outbox.deleteDatabase(name);
+});
+
+it('does not coalesce an unconfirmed save from another instance in the same tab', async () => {
+  const name = `save-same-tab-race-${crypto.randomUUID()}`;
+  const outbox = await Outbox.open(name);
+  const base = {
+    userId: 'u_one',
+    gameId: 'g_one',
+    branchId: 'b_one',
+    tabId: 'tab_one',
+    slotId: 'auto' as const,
+    headers: {
+      'x-save-user': 'u_one',
+      'x-save-branch': 'b_one',
+      'if-match': '0',
+      'x-save-reason': 'checkpoint',
+      'x-save-schema': '1',
+      'x-save-build': 'build_one',
+    },
+    attempts: 0,
+    nextAttemptAt: 0,
+  };
+  const encode = (value: unknown) => new Uint8Array(gzipSync(JSON.stringify(value)));
+  await outbox.enqueue({ ...base, key: 'a', createdAt: 1, body: encode({ saveSchemaVersion: 1, data: { n: 1 } }) });
+  let release!: () => void;
+  let seen!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const found = new Promise<void>((resolve) => {
+    seen = resolve;
+  });
+  const proxy = new Proxy(outbox, {
+    get(target, property) {
+      if (property === 'pending')
+        return async (...args: Parameters<Outbox['pending']>) => {
+          const result = await target.pending(...args);
+          seen();
+          return result;
+        };
+      if (property === 'localCopies')
+        return async (...args: Parameters<Outbox['localCopies']>) => {
+          const result = await target.localCopies(...args);
+          await wait;
+          return result;
+        };
+      const value = Reflect.get(target, property, target) as unknown;
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  const client = new SaveClient({
+    baseUrl: '/api/v1',
+    userId: 'u_one',
+    gameId: 'g_one',
+    deviceId: 'device_one',
+    tabId: 'tab_one',
+    branchId: 'b_one',
+    buildId: 'build_one',
+    outbox: proxy,
+    fetch: (() => new Promise(() => undefined)) as typeof globalThis.fetch,
+    onlineTarget: new EventTarget(),
+    requestTimeoutMs: 50,
+    encode: async (value) => encode(value),
+  });
+  const confirmation = client.confirmLocal('auto', { saveSchemaVersion: 1, data: { n: 1 } });
+  await found;
+  await outbox.enqueue({
+    ...base,
+    key: 'b',
+    predecessorKey: 'a',
+    createdAt: 2,
+    body: encode({ saveSchemaVersion: 1, data: { n: 2 } }),
+  });
+  release();
+  await confirmation;
+  await client.put(
+    'auto',
+    { saveSchemaVersion: 1, data: { n: 3 }, reason: 'checkpoint' },
+    { durableOnly: true, advanceOwnHead: true },
+  );
+  expect((await outbox.pending()).map((entry) => entry.key)).toContain('b');
+  client.dispose();
+  await Outbox.deleteDatabase(name);
+});
+
 it('uses the restored head as a migration source even before the slot list arrives', async () => {
   const name = `save-migration-source-${crypto.randomUUID()}`;
   const outbox = await Outbox.open(name);
