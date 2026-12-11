@@ -188,6 +188,7 @@
     rgba(255, 255, 255, 0.3)
   );
   --ogm-component-option-catalogue-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  --ogm-component-option-catalogue-selected-ink: var(--ogm-component-white);
   --ogm-component-option-catalogue-font: 700 calc(14px * var(--ogm-text-scale, 1))/1 var(--ogm-font-body);
   --ogm-component-option-catalogue-radius: 20px;
   --ogm-component-option-catalogue-blur: blur(16px) saturate(1.3);
@@ -311,6 +312,7 @@
   --ogm-component-option-fill: rgba(255, 255, 255, 0.4);
   --ogm-component-option-selected-base: rgba(255, 255, 255, 0.55);
   --ogm-component-option-catalogue-fill: rgba(255, 255, 255, 0.6);
+  --ogm-component-option-catalogue-selected-ink: var(--ogm-ink-ink);
   --ogm-component-option-catalogue-edge: linear-gradient(
     to bottom,
     rgba(255, 255, 255, 0.95),

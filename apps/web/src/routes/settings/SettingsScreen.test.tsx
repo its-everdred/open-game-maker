@@ -14,6 +14,7 @@ vi.mock('../admin/api', () => ({ useAdminMe: () => admin }));
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  delete document.documentElement.dataset.ogmTheme;
   admin.data = null;
   admin.attested = false;
 });
@@ -70,6 +71,13 @@ it('shows the UI library only for an attested admin', () => {
     </MemoryRouter>,
   );
   expect(screen.getByRole('link', { name: 'UI library' })).toHaveAttribute('href', '/admin/ui');
+});
+
+it('switches and persists the app theme from settings', () => {
+  open();
+  fireEvent.click(screen.getByRole('switch', { name: 'Light mode' }));
+  expect(document.documentElement.dataset.ogmTheme).toBe('light');
+  expect(localStorage.getItem('ogm.theme')).toBe('light');
 });
 
 it('builds its rows and Sign out from the UI library (core #2423)', () => {

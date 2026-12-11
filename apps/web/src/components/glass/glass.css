@@ -894,7 +894,7 @@ textarea.ogm-glass-input {
   background: var(--ogm-component-option-catalogue-edge);
 }
 .ogm-glass-option.ogm-option-catalogue[aria-pressed='true'] {
-  color: var(--ogm-component-white);
+  color: var(--ogm-component-option-catalogue-selected-ink);
   background: var(--ogm-component-option-catalogue-selected-fill);
   box-shadow: var(--ogm-component-option-catalogue-selected-shadow);
 }

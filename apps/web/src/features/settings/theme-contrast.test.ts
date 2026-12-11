@@ -75,6 +75,18 @@ it.each(['dark', 'light'])('%s text and focus contrast over the theme surfaces',
   const inkDark = colour(tokens.color.ink.dark.$value);
   for (const role of roles)
     expect(contrast(inkDark, colour(tokens.color.role[role].$value))).toBeGreaterThanOrEqual(4.5);
+  if (mode === 'light') {
+    expect(overrides['component-option-catalogue-selected-ink']).toBe('var(--ogm-ink-ink)');
+    const fill = get('component-option-catalogue-fill', tokens.component['option-catalogue-fill']);
+    for (const role of roles) {
+      const accent = colour(tokens.color.role[role].$value);
+      const alpha = 0.26 + 0.74 * fill[3];
+      const selected = [0, 1, 2]
+        .map((i) => (0.26 * accent[i]! + 0.74 * fill[3] * fill[i]!) / alpha)
+        .concat(alpha) as Colour;
+      for (const bg of grounds) expect(contrast(texts[0]!, over(selected, bg))).toBeGreaterThanOrEqual(4.5);
+    }
+  }
   for (const bg of grounds) {
     expect(contrast(focus, bg)).toBeGreaterThanOrEqual(3);
     for (const surface of [bg, ...fills.map((fill) => over(fill, bg))]) {

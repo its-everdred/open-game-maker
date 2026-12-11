@@ -112,19 +112,35 @@ function SegmentedDemo({ label }: { label: string }) {
 
 function OptionDemo() {
   const [picked, setPicked] = useState('rpg');
+  const [font, setFont] = useState('Modern');
   return (
-    <Row>
-      {(['rpg', 'puzzle', 'racing'] as const).map((name) => (
-        <GlassOption
-          key={name}
-          label={name === 'rpg' ? 'RPG' : name[0]!.toUpperCase() + name.slice(1)}
-          icon={<Icon name={`ng-${name}`} />}
-          selected={picked === name}
-          accent="create"
-          onClick={() => setPicked(name)}
-        />
-      ))}
-    </Row>
+    <>
+      <Row>
+        {(['rpg', 'puzzle', 'racing'] as const).map((name) => (
+          <GlassOption
+            key={name}
+            label={name === 'rpg' ? 'RPG' : name[0]!.toUpperCase() + name.slice(1)}
+            icon={<Icon name={`ng-${name}`} />}
+            selected={picked === name}
+            accent="create"
+            onClick={() => setPicked(name)}
+          />
+        ))}
+      </Row>
+      <Row>
+        {['Modern', 'Classic'].map((name) => (
+          <GlassOption
+            key={name}
+            label={name}
+            icon={<Icon name="ng-rpg" />}
+            selected={font === name}
+            accent="create"
+            material="catalogue"
+            onClick={() => setFont(name)}
+          />
+        ))}
+      </Row>
+    </>
   );
 }
 
