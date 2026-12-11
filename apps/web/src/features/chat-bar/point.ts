@@ -74,6 +74,23 @@ export function webBuild(): string {
 }
 
 const PAD = 24;
+const CAPTURE_TIMEOUT_MS = 10_000;
+let captureInFlight = false;
+
+// A stalled image conversion must not keep the owner from commenting without a crop.
+export async function boundedCapture(capture: Promise<Blob | undefined>): Promise<Blob | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      capture,
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(resolve, CAPTURE_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 // A crop of the screen around the element. Best effort: a page that cannot be drawn (a cross-origin frame, a tainted
 // canvas) still sends the component, route, viewport and build.
@@ -110,7 +127,15 @@ export async function cropAround(element: Element, skip: Element | null): Promis
 
 export async function describePoint(element: Element, component: string, skip: Element | null): Promise<Pointed> {
   const label = pointLabel(element);
-  const crop = await cropAround(element, skip);
+  let crop: Blob | undefined;
+  if (!captureInFlight) {
+    captureInFlight = true;
+    const capture = cropAround(element, skip);
+    void capture.finally(() => {
+      captureInFlight = false;
+    });
+    crop = await boundedCapture(capture);
+  }
   return {
     component,
     ...(label ? { label } : {}),

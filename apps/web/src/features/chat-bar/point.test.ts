@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { pointLabel, pointTarget } from './point';
+import { describe, expect, it, vi } from 'vitest';
+import { boundedCapture, pointLabel, pointTarget } from './point';
 
 describe('pointing at an element', () => {
   it('names the nearest library component rather than its child', () => {
@@ -34,5 +34,16 @@ describe('pointing at an element', () => {
     const element = document.createElement('div');
     element.setAttribute('aria-label', '[New]\n game');
     expect(pointLabel(element)).toBe('New game');
+  });
+
+  it('continues without a crop if capture never finishes', async () => {
+    vi.useFakeTimers();
+    try {
+      const result = boundedCapture(new Promise<Blob | undefined>(() => {}));
+      await vi.advanceTimersByTimeAsync(10_000);
+      await expect(result).resolves.toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
