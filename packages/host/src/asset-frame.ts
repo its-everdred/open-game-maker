@@ -8,15 +8,6 @@ function createProof(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function checkProof(proof: string): void {
-  if (!/^[0-9a-f]{32}$/u.test(proof)) throw new TypeError('invalid frame proof');
-}
-
-function checkOrigin(origin: string): void {
-  const url = new URL(origin);
-  if (!['http:', 'https:'].includes(url.protocol) || url.origin !== origin) throw new TypeError('invalid app origin');
-}
-
 /**
  * Bind a fresh, unattached iframe, append it, await `ready`, then arm immediately
  * before its bootstrap POST navigation. Put `proof` in the POST body, never a URL.
@@ -33,6 +24,7 @@ export function bindAssetFrame(
     onProgress?: () => void;
     previewTicket?: string;
     liveTicket?: string;
+    frameBinding?: boolean;
   } = {},
 ): { proof: string; ready: Promise<boolean>; connected: Promise<boolean>; arm(): void; dispose(): void } {
   if (!/^[A-Za-z0-9_-]+$/u.test(gameId) || !/^[A-Za-z0-9_-]+$/u.test(buildId)) throw new TypeError('invalid build');
@@ -86,6 +78,7 @@ export function bindAssetFrame(
             ...(options.onProgress ? { onProgress: options.onProgress } : {}),
             ...(options.previewTicket ? { previewTicket: options.previewTicket } : {}),
             ...(options.liveTicket ? { liveTicket: options.liveTicket } : {}),
+            ...(options.frameBinding ? { frameBinding: true } : {}),
           };
           stopBroker = Object.keys(limits).length
             ? (options.startBroker ?? serveAssetPort)(current.port1, gameId, buildId, limits)
@@ -116,66 +109,4 @@ export function bindAssetFrame(
     },
     dispose,
   };
-}
-
-/** Accept a channel only from the trusted parent and acknowledge it once. */
-export function acceptAssetFrameChannel(
-  proof: string,
-  appOrigin: string,
-  options: {
-    localWindow?: Window;
-    isTrusted?: (event: MessageEvent) => boolean;
-    timeoutMs?: number;
-  } = {},
-): { port: Promise<MessagePort>; dispose(): void } {
-  checkProof(proof);
-  checkOrigin(appOrigin);
-  const target = options.localWindow ?? window;
-  if (target.parent === target) throw new TypeError('frame must have a parent');
-  let accepted: MessagePort | undefined;
-  let settled = false;
-  let disposed = false;
-  let rejectPending: (error: Error) => void = () => undefined;
-  const cleanup = () => {
-    target.removeEventListener('message', onMessage);
-    clearTimeout(timer);
-  };
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    cleanup();
-    accepted?.close();
-    if (!settled) {
-      settled = true;
-      rejectPending(new Error('asset frame channel closed'));
-    }
-  };
-  let resolvePort: (port: MessagePort) => void = () => undefined;
-  const port = new Promise<MessagePort>((resolve, reject) => {
-    resolvePort = resolve;
-    rejectPending = reject;
-  });
-  const onMessage = (event: MessageEvent) => {
-    if (
-      settled ||
-      !(options.isTrusted ?? ((message) => message.isTrusted))(event) ||
-      event.source !== target.parent ||
-      event.origin !== appOrigin ||
-      event.data?.type !== INIT ||
-      event.ports.length !== 1
-    )
-      return;
-    accepted = event.ports[0];
-    cleanup();
-    try {
-      accepted.postMessage({ type: READY, proof });
-      settled = true;
-      resolvePort(accepted);
-    } catch {
-      dispose();
-    }
-  };
-  target.addEventListener('message', onMessage);
-  const timer = setTimeout(dispose, options.timeoutMs ?? HANDSHAKE_TIMEOUT_MS);
-  return { port, dispose };
 }

@@ -6,6 +6,7 @@ import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
 import { buildUrl, outDir, outFlag, readJourneyFlag, urlFlag, withBrowser } from '../../qa.js';
+import { hostedBuild } from '../../qa-hosted.js';
 
 const LINKS = ['clean', 'bad'] as const;
 /** The local run is gm-verify's multi-client scenario; it seats four unless `--clients` says otherwise. */
@@ -120,11 +121,13 @@ export const command: GmCommand = {
     if (storageStates && (storageStates.length !== clients || storageStates.some((path) => !path)))
       throw new UsageError('provide one storage state per client', 'gm help qa room');
     const resolvedStates = storageStates?.map((path) => resolve(ctx.cwd, path));
+    const app = resolvedStates ? hostedBuild(ctx, url, true) : hostedBuild(ctx, url);
     const result = await withBrowser(ctx, (browser) =>
-      qaRoom(browser, url, journey, {
+      qaRoom(browser, app?.url ?? url, journey, {
         outDir: dir,
         clients,
         ...(resolvedStates ? { storageStates: resolvedStates } : {}),
+        ...(app?.cookie && !resolvedStates ? { cookie: app.cookie } : {}),
       }),
     );
     const shown = `${relative(ctx.cwd, dir) || '.'}/${journey.name}`;

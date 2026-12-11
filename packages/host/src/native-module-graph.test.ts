@@ -48,6 +48,41 @@ it('rewrites a cyclic graph to canonical import-map keys without duplicating mod
   expect(revoke.mock.calls).toEqual([['blob:1'], ['blob:2']]);
 });
 
+it('fetches independent dependencies concurrently within the broker limit', async () => {
+  const OriginalUrl = URL;
+  let nextBlob = 0;
+  vi.stubGlobal(
+    'URL',
+    class extends OriginalUrl {
+      static createObjectURL() {
+        return `blob:${++nextBlob}`;
+      }
+      static revokeObjectURL() {}
+    },
+  );
+  let inFlight = 0;
+  let peak = 0;
+  const hooks = {
+    resolve: (id: string, parent: string) => resolve(id, parent),
+    async source(url: string) {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      await new Promise((done) => setTimeout(done, 5));
+      inFlight--;
+      return {
+        type: 'js',
+        source: url.endsWith('/a.js')
+          ? Array.from({ length: 6 }, (_, i) => `import './${i}.js';`).join('\n')
+          : 'export {};',
+      };
+    },
+  };
+  const graph = await prepareNativeModuleGraph(`${root}a.js`, hooks, resolve);
+  expect(Object.keys(graph.imports)).toHaveLength(7);
+  expect(peak).toBe(4);
+  graph.dispose();
+});
+
 it.each(["import('./later.js')", 'console.log(import.meta.url)'])(
   'fails closed before creating blobs for unsupported syntax: %s',
   async (source) => {

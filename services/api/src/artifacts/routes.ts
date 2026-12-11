@@ -6,6 +6,7 @@ import { publishedBuilds } from './published.js';
 import { mediaProxy } from './media-proxy.js';
 import { authorizedGrant } from './authorized-grant.js';
 import { artifactBytes, liveBytes, previewBytes } from './artifact-bytes.js';
+import { createFrameBinding, renewFrameBinding } from './frame-bindings.js';
 
 export const prefix = '/api/v1/artifacts';
 
@@ -35,10 +36,20 @@ async function allows(deps: AppDeps, body: unknown): Promise<{ allowed: boolean;
 }
 
 export default new Hono<ApiBindings>()
+  .post('/frame-bindings', createFrameBinding)
+  .post('/frame-bindings/renew', renewFrameBinding)
   .on(['GET', 'HEAD'], '/media/*', mediaProxy)
   .on(['GET', 'HEAD'], '/bytes/*', artifactBytes)
   .on(['GET', 'HEAD'], '/preview-bytes/*', previewBytes)
   .on(['GET', 'HEAD'], '/live-bytes/*', liveBytes)
+  .post('/access', async (c) => {
+    const principal = c.get('principal');
+    const body = (await c.req.json().catch(() => null)) as { gameId?: unknown; buildId?: unknown } | null;
+    if (principal.kind !== 'user' || typeof body?.gameId !== 'string' || typeof body.buildId !== 'string')
+      return c.notFound();
+    const allowed = await authorizedGrant(c.get('deps'), principal, body.gameId, body.buildId, c.req.raw.headers);
+    return allowed ? c.json({ allowed: true }, 200, { 'Cache-Control': 'no-store' }) : c.notFound();
+  })
   .post('/authorize', async (c) => {
     const body = await c.req.json().catch(() => null);
     if (body && typeof body === 'object' && typeof body.gameId === 'string' && typeof body.preview === 'string') {
@@ -49,21 +60,4 @@ export default new Hono<ApiBindings>()
     }
     const result = await allows(c.get('deps'), body).catch(() => ({ allowed: false }));
     return c.json(result, 200, { 'Cache-Control': 'no-store' });
-  })
-  .post('/grant', async (c) => {
-    const principal = c.get('principal');
-    const body = (await c.req.json().catch(() => null)) as { gameId?: unknown; buildId?: unknown } | null;
-    if (principal.kind !== 'user' || typeof body?.gameId !== 'string' || typeof body.buildId !== 'string')
-      return c.notFound();
-    const deps = c.get('deps');
-    const token = await authorizedGrant(deps, principal, body.gameId, body.buildId, c.req.raw.headers);
-    if (!token) return c.notFound();
-    return c.json(
-      {
-        grant: token,
-        url: `${deps.config.gamesOrigin.replace(/\/$/u, '')}/d/${body.gameId}/${body.buildId}/${token}/`,
-      },
-      200,
-      { 'Cache-Control': 'no-store' },
-    );
   });

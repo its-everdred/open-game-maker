@@ -45,6 +45,7 @@ export async function driveJourney(
     viewport?: ViewportName;
     ffmpegBinary?: string;
     app?: { url: string; storageState: string };
+    hostedApp?: { url: string; cookie: { name: string; value: string; url: string } };
     readyTimeoutMs?: number;
     /** After the journey passes, reload the app page and diff serialize() (needs `app`). */
     saveRoundTrip?: boolean;
@@ -68,6 +69,7 @@ export async function driveJourney(
   let firstInputAt: number | undefined;
   let roundTrip: SaveRoundTrip | undefined;
   try {
+    if (options.hostedApp) await context.addCookies([options.hostedApp.cookie]);
     if (options.app) {
       const origin = new URL(options.app.url).origin;
       const me = await context.request.get(new URL('/api/v1/me', origin).href, { maxRedirects: 0 });
@@ -92,14 +94,15 @@ export async function driveJourney(
     watchConsole(page, collector);
     /* Not `load`: a hosted build is still loading its assets, and the journey's first expect waits for that.
        Not `commit`: an unpainted page cannot be screenshotted, and the first input step takes a frame. */
-    const opened = await gotoBuild(page, options.app?.url ?? url);
+    const shellUrl = options.app?.url ?? options.hostedApp?.url;
+    const opened = await gotoBuild(page, shellUrl ?? url);
     if (opened) steps = [{ index: 0, step: `open ${url}`, ok: false, ms: 0, error: opened }];
     else {
-      const game = options.app
-        ? await gameFrame(page, new URL(options.app.url).origin, options.readyTimeoutMs ?? 30_000)
+      const game = shellUrl
+        ? await gameFrame(page, new URL(shellUrl).origin, options.readyTimeoutMs ?? 30_000)
         : undefined;
       await game?.waitForLoadState('domcontentloaded');
-      if (game && (gameStatus === undefined || gameStatus < 200 || gameStatus >= 300))
+      if (options.app && game && (gameStatus === undefined || gameStatus < 200 || gameStatus >= 300))
         throw new Error(`local game frame failed to load (HTTP ${gameStatus ?? 'unknown'})`);
       const player = new Player(page, dir, {
         label: viewport,

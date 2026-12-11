@@ -3,6 +3,8 @@ import type { ApiBindings } from '../app/types.js';
 import { authorizedGrant } from './authorized-grant.js';
 import { authorizedPreview } from './authorized-preview.js';
 import { authorizedLive } from './authorized-live.js';
+import { validFrameBinding } from './frame-bindings.js';
+import { allowedAppOrigin } from './app-origin.js';
 import { createArtifactProof } from '@ogm/games-host/artifact-proof';
 
 // The response is always an attachment: untrusted game HTML and scripts must never execute on the app origin.
@@ -23,7 +25,7 @@ async function serveArtifactBytes(c: Context<ApiBindings>, kind: 'build' | 'prev
   const origin = c.req.header('origin');
   if (
     (fetchSite && fetchSite !== 'same-origin') ||
-    (origin && origin !== c.get('deps').config.appOrigin) ||
+    !allowedAppOrigin(c.get('deps'), origin) ||
     c.req.header('x-ogm-artifact-request') !== '1'
   )
     return c.notFound();
@@ -41,6 +43,7 @@ async function serveArtifactBytes(c: Context<ApiBindings>, kind: 'build' | 'prev
   const ticket = kind !== 'build' ? match[2]! : '';
   const buildId = match[kind !== 'build' ? 3 : 2]!;
   const rawFile = match[kind !== 'build' ? 4 : 3]!;
+  if (!validFrameBinding(c, kind, gameId, buildId, ticket)) return c.notFound();
   let file: string;
   try {
     const parts = rawFile.split('/').map(decodeURIComponent);
@@ -55,8 +58,10 @@ async function serveArtifactBytes(c: Context<ApiBindings>, kind: 'build' | 'prev
       ? await authorizedPreview(c.get('deps'), c.get('principal'), gameId, ticket, buildId)
       : kind === 'live'
         ? await authorizedLive(c.get('deps'), c.get('principal'), gameId, ticket, buildId)
-        : await authorizedGrant(c.get('deps'), c.get('principal'), gameId, buildId, c.req.raw.headers);
-  if (!allowed) return c.notFound();
+        : await authorizedGrant(c.get('deps'), c.get('principal'), gameId, buildId, c.req.raw.headers, {
+            existingFrame: true,
+          });
+  if (!allowed || !validFrameBinding(c, kind, gameId, buildId, ticket)) return c.notFound();
   const secret = c.get('deps').config.artifactProofSecret;
   if (!secret) return c.text('Asset unavailable', 503, { 'Cache-Control': 'no-store' });
   const hostPath =
@@ -106,6 +111,22 @@ async function serveArtifactBytes(c: Context<ApiBindings>, kind: 'build' | 'prev
   const assetType = response.headers.get('content-type');
   if (assetType && assetType.length <= 256 && /^[\x20-\x7e]+$/u.test(assetType))
     output.set('X-OGM-Asset-Content-Type', assetType);
+  const transformed = response.headers.get('x-ogm-transformed-integrity');
+  if (response.status === 200 || response.status === 206) {
+    const valid =
+      transformed === 'identity' ||
+      transformed === 'unverifiable' ||
+      (response.status === 200 &&
+        typeof transformed === 'string' &&
+        /^sha256-[A-Za-z0-9+/]{43}= sha384-[A-Za-z0-9+/]{64} sha512-[A-Za-z0-9+/]{86}==;sha256-[A-Za-z0-9+/]{43}=$/u.test(
+          transformed,
+        ));
+    if (!valid) {
+      await response.body?.cancel();
+      return c.text('Asset unavailable', 502, { 'Cache-Control': 'no-store' });
+    }
+    output.set('X-OGM-Transformed-Integrity', transformed!);
+  }
   for (const name of ['content-range', 'accept-ranges']) {
     const value = response.headers.get(name);
     if (value) output.set(name, value);

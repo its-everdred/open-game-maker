@@ -15,4 +15,19 @@ describe('new ticket lookup', () => {
     expect(second).toEqual(first);
     expect(fetcher).toHaveBeenCalledOnce();
   });
+
+  it('rechecks live access even when a prior open ticket result is cached', async () => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ state: 'open', title: 'Live', labels: [{ name: 'game:forest' }] })),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ state: 'closed', title: 'Live', labels: [] })));
+    const read = createTicketLookup('token', fetcher);
+    const repo = { owner: 'owner', name: 'shared' };
+    expect(await read(repo, '12')).toMatchObject({ ticket: '12' });
+    expect(await read(repo, '12')).toMatchObject({ ticket: '12' });
+    expect(await read(repo, '12', { fresh: true })).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
 });

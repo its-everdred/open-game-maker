@@ -3,6 +3,56 @@ import { prepareAssetDocument } from './asset-document.js';
 
 const root = 'https://games.example.test/r/game/build/';
 
+it('accepts resource-free inline CSS with color, calculation, transform and media functions', () => {
+  const html = `<style>/* ordinary styles */ @media (max-width: 600px) {
+    body { background: rgb(20 30 40 / 50%); width: calc(100% - 2px); transform: translateX(3px) rotate(5deg) }
+  }</style><div style="color: rgba(1, 2, 3, 0.5); width: min(20px, 100%)">safe</div>`;
+  const result = prepareAssetDocument(html, root);
+  expect(result.markup).toContain('rgb(20 30 40 / 50%)');
+  expect(result.markup).toContain('calc(100% - 2px)');
+  expect(result.markup).toContain('rgba(1, 2, 3, 0.5)');
+});
+
+it('accepts custom-property substitutions, safe environment values and non-resource attributes', () => {
+  const html = `<style>:root{--accent:rgb(4 5 6);--size:10px}
+    body{color:var(--accent, #fff);width:calc(var(--size) * 2);padding:env(safe-area-inset-top, 0px)}
+    p:after{content:attr(data-label)}</style><div style="color:var(--accent);width:attr(data-width px, 30px)"></div>`;
+  const result = prepareAssetDocument(html, root);
+  expect(result.markup).toContain('var(--accent, #fff)');
+  expect(result.markup).toContain('env(safe-area-inset-top, 0px)');
+  expect(result.markup).toContain('attr(data-label)');
+});
+
+it.each([
+  '<style>body{background:U\\52L("/secret")}</style>',
+  '<style>body{background:image-set("/secret.png" 1x)}</style>',
+  '<style>body{background:var(--secret, url(/secret))}</style>',
+  '<style>body{background:env(secret, u\\72 l("/secret"))}</style>',
+  '<style>body{background:var(--secret, image-set("/secret.png" 1x))}</style>',
+  '<style>body{background:attr(data-image url)}</style>',
+  '<style>body{background:attr(data-image \\75rl)}</style>',
+  '<style>body{background:attr(data-image type(<url>))}</style>',
+  '<style>@\\69mport "/secret.css";</style>',
+  '<style>@media screen {a{color:red}</style>',
+  '<style>body{color:rgb(1,2,3}</style>',
+  '<style>body{color:red; /* unterminated</style>',
+  '<div style="background: u\\72 l(\'/secret\')"></div>',
+])('rejects unsafe or malformed inline CSS: %s', (html) => {
+  expect(() => prepareAssetDocument(html, root)).toThrow();
+});
+
+it('bounds individual and cumulative inline CSS before parsing', () => {
+  expect(() => prepareAssetDocument(`<style>${' '.repeat(128 * 1024 + 1)}</style>`, root)).toThrow('inline CSS');
+  expect(() =>
+    prepareAssetDocument(
+      Array(5)
+        .fill(`<style>${' '.repeat(110 * 1024)}</style>`)
+        .join(''),
+      root,
+    ),
+  ).toThrow('inline CSS');
+});
+
 it('rejects a document with excessive markup before allocating a tree', () => {
   expect(() => prepareAssetDocument('<i></i>'.repeat(10_001), root)).toThrow('too many game document elements');
 });

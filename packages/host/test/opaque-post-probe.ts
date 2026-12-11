@@ -60,10 +60,33 @@ let gameOrigin = '';
 let path = '';
 let method = '';
 let proof = '';
+let boundFrame = '';
 let gamesHost: ReturnType<typeof createGamesHost>;
 const app = createServer((request, response) => {
   if (request.url === '/parent.js')
     return response.writeHead(200, { 'content-type': 'text/javascript' }).end(parentScript);
+  if (request.url === '/api/v1/artifacts/frame-bindings' && request.method === 'POST') {
+    let body = '';
+    request.on('data', (chunk: Buffer) => (body += chunk.toString()));
+    request.on('end', () => {
+      const input = JSON.parse(body) as { id?: string; game?: string; build?: string; ticket?: string; kind?: string };
+      if (
+        !request.headers.cookie?.includes('session=ok') ||
+        request.headers['x-ogm-artifact-request'] !== '1' ||
+        !/^[0-9a-f]{32}$/u.test(input.id ?? '') ||
+        input.game !== 'game' ||
+        input.build !== buildId ||
+        input.kind !== (live ? 'live' : preview ? 'preview' : 'build') ||
+        input.ticket !== (live || preview ? '123' : undefined)
+      )
+        return response.writeHead(404).end();
+      boundFrame = `${Buffer.from(JSON.stringify({ id: input.id!, expires: Date.now() + 60 * 60_000 })).toString('base64url')}.${'a'.repeat(43)}`;
+      response
+        .writeHead(200, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ binding: boundFrame, renewInMs: 3_600_000 }));
+    });
+    return;
+  }
   const requestPath = new URL(request.url ?? '/', appOrigin || 'http://127.0.0.1').pathname;
   const assetPrefix = live
     ? `/api/v1/artifacts/live-bytes/game/123/${buildId}/`
@@ -71,16 +94,28 @@ const app = createServer((request, response) => {
       ? `/api/v1/artifacts/preview-bytes/game/123/${buildId}/`
       : `/api/v1/artifacts/bytes/game/${buildId}/`;
   if (requestPath.startsWith(assetPrefix)) {
-    if (!request.headers.cookie?.includes('session=ok') || request.headers['x-ogm-artifact-request'] !== '1')
+    if (
+      !request.headers.cookie?.includes('session=ok') ||
+      request.headers['x-ogm-artifact-request'] !== '1' ||
+      !boundFrame ||
+      request.headers['x-ogm-frame-binding'] !== boundFrame
+    )
       return response.writeHead(404).end();
     const files: Record<string, string> = {
       'index.html':
-        '<!doctype html><html><head><title>Synthetic</title><link rel="modulepreload" href="./dep.js"><link rel="stylesheet" href="./style.css"></head><body><img id="art" src="./pixel.svg"><script src="./classic.js"></script><script type="module" src="./entry.js"></script></body></html>',
+        '<!doctype html><html><head><title>Synthetic</title><link rel="modulepreload" href="./dep.js"><link rel="stylesheet" href="./style.css"></head><body><img id="art" src="./pixel.svg"><script src="./classic.js"></script><script type="module" src="./entry.js"></script><script type="module">import {value} from "./dep.js"; window.inlineModule=value===42 && import.meta.url===location.href;</script><script type="module">window.tlaOrder=["first"];await new Promise(resolve=>window.resumeTla=resolve);window.tlaOrder.push("resolved");</script><script type="module">window.tlaOrder.push("second");window.resumeTla();</script></body></html>',
       'classic.js':
-        "window.syntheticOrder=['classic']; window.logicalClassicSrc=document.currentScript.src; window.dynamicOrder=[]; const dataGetter=Object.getOwnPropertyDescriptor(MessageEvent.prototype,'data').get; Object.defineProperty(MessageEvent.prototype,'data',{configurable:true,get(){if(this.currentTarget instanceof MessagePort) window.portLeaked=true; return dataGetter.call(this);}}); document.addEventListener('DOMContentLoaded',()=>window.syntheticOrder.push('dom')); addEventListener('load',()=>window.syntheticOrder.push('load'));",
-      'entry.js': `import {value} from './dep.js'; window.syntheticOrder.push('module'); const data=await (await fetch('./asset.json')).json(); const image=new Image(); const loaded=new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject}); image.src='./pixel.svg'; await Promise.all([loaded,image.decode()]); const dynamicImage=image.src.endsWith('/frame-bootstrap/game/${buildId}/pixel.svg'); const dynamicScript=await new Promise((resolve,reject)=>{const script=document.createElement('script');script.onload=()=>resolve(window.dynamicScriptLoaded);script.onerror=reject;script.src=new URL('./dynamic.js',window.logicalClassicSrc).href;document.body.append(script)}); await Promise.all(['ordered-a.js','ordered-b.js'].map(name=>new Promise((resolve,reject)=>{const script=document.createElement('script');script.async=false;script.onload=resolve;script.onerror=reject;script.src=new URL(name,window.logicalClassicSrc).href;document.body.append(script)}))); const dynamicOrder=window.dynamicOrder; let direct='allowed'; try { await fetch(${JSON.stringify(`${appOrigin}/api/v1/artifacts/bytes/game/build/asset.json`)}); } catch { direct='blocked'; } const runtimeExposed=typeof window.OGMFrameRuntime!=='undefined'; const portLeaked=!!window.portLeaked; const resources=document.querySelector('#art').src.startsWith('blob:') && document.querySelector('link[rel=stylesheet]').href.startsWith('blob:'); addEventListener('load',()=>parent.postMessage({kind:'synthetic-ready',order:window.syntheticOrder,value,data,direct,runtimeExposed,portLeaked,resources,dynamicImage,dynamicScript,dynamicOrder},'*')); addEventListener('message',async event => { if(event.source!==parent || event.data?.kind!=='after-signout') return; const result=await fetch('./after.json'); parent.postMessage({kind:'synthetic-revoked',status:result.status},'*'); });`,
+        "window.syntheticOrder=['classic']; window.logicalClassicSrc=document.currentScript.src; window.dynamicOrder=[]; window.probePorts=new WeakSet(); const dataGetter=Object.getOwnPropertyDescriptor(MessageEvent.prototype,'data').get; Object.defineProperty(MessageEvent.prototype,'data',{configurable:true,get(){if(this.currentTarget instanceof MessagePort && !window.probePorts.has(this.currentTarget)) window.portLeaked=true; return dataGetter.call(this);}}); document.addEventListener('DOMContentLoaded',()=>window.syntheticOrder.push('dom')); addEventListener('load',()=>{window.syntheticOrder.push('load');window.syntheticLoadReached=true});",
+      'entry.js': `import {value} from './dep.js'; window.syntheticOrder.push('module'); const data=await (await fetch('./asset.json')).json(); const image=new Image(); const loaded=new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject}); image.src='./pixel.svg'; await Promise.all([loaded,image.decode()]); const dynamicImage=image.src.endsWith('/frame-bootstrap/game/${buildId}/pixel.svg'); const dynamicScript=await new Promise((resolve,reject)=>{const script=document.createElement('script');script.onload=()=>resolve(window.dynamicScriptLoaded);script.onerror=reject;script.src=new URL('./dynamic.js',window.logicalClassicSrc).href;document.body.append(script)}); await Promise.all(['ordered-a.js','ordered-b.js'].map(name=>new Promise((resolve,reject)=>{const script=document.createElement('script');script.async=false;script.onload=resolve;script.onerror=reject;script.src=new URL(name,window.logicalClassicSrc).href;document.body.append(script)}))); const dynamicOrder=window.dynamicOrder; const audio=new Audio('./sound.wav'); for(let i=0;i<100&&!audio.getAttribute('src')?.startsWith('blob:');i++) await new Promise(resolve=>setTimeout(resolve,10)); const dynamicMedia=audio.getAttribute('src')?.startsWith('blob:')===true; const workerResult=await new Promise((resolve,reject)=>{const worker=new Worker('./worker.js'); const channel=new MessageChannel(); window.probePorts.add(channel.port1); let data,portValue; const done=()=>{if(data&&portValue!==undefined){worker.terminate();channel.port1.close();resolve({...data,portValue,detached:buffer.byteLength===0})}}; worker.onmessage=e=>{data=e.data;done()}; worker.onerror=()=>reject(new Error('worker failed')); channel.port1.onmessage=e=>{portValue=e.data;done()}; const buffer=new Uint8Array([7,9]).buffer; worker.postMessage({bytes:buffer},[buffer,channel.port2]);}); const moduleWorkerResult=await new Promise((resolve,reject)=>{const worker=new Worker('./worker-module.js',{type:'module'}); const channel=new MessageChannel(); window.probePorts.add(channel.port1); let data,portValue; const done=()=>{if(data&&portValue!==undefined){worker.terminate();channel.port1.close();resolve({...data,portValue,detached:buffer.byteLength===0})}}; worker.onmessage=e=>{if(e.data?.kind==='handler-ready'){worker.postMessage({next:17});return;}data=e.data;done()}; worker.onerror=()=>reject(new Error('module worker failed')); channel.port1.onmessage=e=>{portValue=e.data;done()}; const buffer=new Uint8Array([11,13]).buffer; worker.postMessage({bytes:buffer},[buffer,channel.port2]);}); const moduleEventValue=await new Promise((resolve,reject)=>{const worker=new Worker('./worker-module-event.js',{type:'module'});worker.onmessage=e=>{worker.terminate();resolve(e.data)};worker.onerror=()=>reject(new Error('module listener worker failed'));worker.postMessage(23);}); const moduleImportRejected=await new Promise(resolve=>{const worker=new Worker('./worker-import.js',{type:'module'}); worker.onerror=()=>{worker.terminate();resolve(true)}; worker.onmessage=()=>{worker.terminate();resolve(false)};}); const xhrData=await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open('GET','./asset.json');xhr.responseType='json';xhr.onload=()=>resolve(xhr.response);xhr.onerror=reject;xhr.send()}); let direct='allowed'; try { await fetch(${JSON.stringify(`${appOrigin}/api/v1/artifacts/bytes/game/build/asset.json`)}); } catch { direct='blocked'; } const runtimeExposed=typeof window.OGMFrameRuntime!=='undefined'; const portLeaked=!!window.portLeaked; const resources=document.querySelector('#art').src.startsWith('blob:') && document.querySelector('link[rel=stylesheet]').href.startsWith('blob:'); for(let i=0;i<200&&(!window.syntheticLoadReached||!window.inlineModule||window.tlaOrder?.length!==3);i++) await new Promise(resolve=>setTimeout(resolve,10)); parent.postMessage({kind:'synthetic-ready',order:window.syntheticOrder,value,data,direct,runtimeExposed,portLeaked,resources,dynamicImage,dynamicScript,dynamicOrder,dynamicMedia,workerResult,moduleWorkerResult,moduleEventValue,moduleImportRejected,xhrData,inlineModule:window.inlineModule,tlaOrder:window.tlaOrder},'*'); addEventListener('message',async event => { if(event.source!==parent || event.data?.kind!=='after-signout') return; const result=await fetch('./after.json'); parent.postMessage({kind:'synthetic-revoked',status:result.status},'*'); });`,
+      'worker.js': `self.onmessage=async e=>{const bytes=new Uint8Array(e.data.bytes);e.ports[0].postMessage(bytes[1]);try{const response=await fetch('./worker-data.json');const data=await response.json();const outsideBlocked=await fetch('/frame-bootstrap/other/build/worker-denied.json').then(()=>false,()=>true);const crossSiteBlocked=await fetch('https://outside.example.test/worker-denied.json').then(()=>false,()=>true);self.postMessage({first:bytes[0],blocked:typeof importScripts==='undefined'&&typeof XMLHttpRequest==='undefined'&&typeof WebSocket==='undefined',workerScore:data.score,outsideBlocked,crossSiteBlocked});}catch(error){self.postMessage({first:bytes[0],error:String(error)});}};`,
+      'worker-data.json': '{"score":84}',
+      'worker-module.js': `export const answer=42;await Promise.resolve();let first,port,seen=[];await new Promise(resolve=>{self.onmessage=e=>{if(e.data.bytes){const bytes=new Uint8Array(e.data.bytes);first=bytes[0];port=e.ports[0];port.postMessage(bytes[1]);seen.push(first)}else{seen.push(e.data.next)}if(seen.length===2)resolve()};self.postMessage({kind:'handler-ready'});});const response=await fetch('./worker-data.json');const responseUrl=response.url;const cloneUrl=response.clone().url;const data=await response.json();const shared=await (await fetch('/a/${'a'.repeat(64)}.json')).json();const many=await Promise.all(Array.from({length:9},()=>fetch('./worker-data.json').then(r=>r.json())));self.postMessage({first,answer,workerScore:data.score,sharedScore:shared.score,concurrent:many.length,urlOk:responseUrl.endsWith('/frame-bootstrap/game/${buildId}/worker-data.json')&&cloneUrl===responseUrl,seen,blocked:typeof importScripts==='undefined'&&typeof XMLHttpRequest==='undefined'&&typeof WebSocket==='undefined'});`,
+      [`a/${'a'.repeat(64)}.json`]: '{"score":85}',
+      'worker-module-event.js': `await Promise.resolve();const discarded=()=>self.postMessage('early');self.onmessage=discarded;self.onmessage=null;self.addEventListener('message',discarded);self.removeEventListener('message',discarded);await Promise.resolve();const message=await new Promise(resolve=>EventTarget.prototype.addEventListener.call(self,'message',resolve,{once:true}));self.postMessage(message.data);`,
+      'worker-import.js': `import './dep.js';self.postMessage('unexpected');`,
       'dep.js': 'export const value=42;',
       'dynamic.js': 'window.dynamicScriptLoaded=true;',
+      'sound.wav': 'synthetic-audio',
       'ordered-a.js': "window.dynamicOrder.push('a');",
       'ordered-b.js': "window.dynamicOrder.push('b');",
       'asset.json': '{"score":43}',
@@ -98,7 +133,12 @@ const app = createServer((request, response) => {
       response
         .writeHead(200, { 'content-type': 'application/octet-stream', 'x-ogm-asset-content-type': type })
         .end(content);
-    if (requestPath.endsWith('/ordered-a.js')) setTimeout(send, 150);
+    if (
+      requestPath.endsWith('/ordered-a.js') ||
+      requestPath.endsWith('/worker.js') ||
+      requestPath.endsWith('/worker-module.js')
+    )
+      setTimeout(send, 150);
     else send();
     return;
   }
@@ -170,6 +210,33 @@ try {
         dynamicImage: true,
         dynamicScript: true,
         dynamicOrder: ['a', 'b'],
+        dynamicMedia: true,
+        workerResult: {
+          first: 7,
+          blocked: true,
+          workerScore: 84,
+          outsideBlocked: true,
+          crossSiteBlocked: true,
+          portValue: 9,
+          detached: true,
+        },
+        moduleWorkerResult: {
+          first: 11,
+          answer: 42,
+          workerScore: 84,
+          sharedScore: 85,
+          concurrent: 9,
+          urlOk: true,
+          seen: [11, 17],
+          blocked: true,
+          portValue: 13,
+          detached: true,
+        },
+        moduleEventValue: 23,
+        moduleImportRejected: true,
+        xhrData: { score: 43 },
+        inlineModule: true,
+        tlaOrder: ['first', 'second', 'resolved'],
       })
     )
       throw new Error(JSON.stringify(result));

@@ -17,10 +17,12 @@ it('serves authorized build bytes through the host and denies them immediately a
   writeFileSync(join(deps.config.gamesRoot, ids.game, buildId, 'game.js'), 'export const ok = true;');
   let signedIn = true;
   deps.registry.principalResolvers = [
-    async (c) =>
-      signedIn && c.req.header('cookie') === 'session=owner'
+    async (c) => {
+      c.set('sessionId', 'fixture-session');
+      return signedIn && c.req.header('cookie') === 'session=owner'
         ? { kind: 'user', userId: ids.user, displayName: 'Owner', platformRole: 'none', capability: 'creator' }
-        : null,
+        : null;
+    },
   ];
   const app = createApp(deps);
   app.route('/api/v1/artifacts', routes);
@@ -48,7 +50,15 @@ it('serves authorized build bytes through the host and denies them immediately a
     }),
   );
   try {
-    const headers = { cookie: 'session=owner', 'sec-fetch-site': 'same-origin', 'x-ogm-artifact-request': '1' };
+    const base = { cookie: 'session=owner', 'sec-fetch-site': 'same-origin', 'x-ogm-artifact-request': '1' };
+    const registration = await app.request('/api/v1/artifacts/frame-bindings', {
+      method: 'POST',
+      headers: base,
+      body: JSON.stringify({ id: 'a'.repeat(32), kind: 'build', game: ids.game, build: buildId }),
+    });
+    expect(registration.status).toBe(200);
+    const { binding } = (await registration.json()) as { binding: string };
+    const headers = { ...base, 'x-ogm-frame-binding': binding };
     const path = `/api/v1/artifacts/bytes/${ids.game}/${buildId}/game.js`;
     const responses = await Promise.all(Array.from({ length: 100 }, () => app.request(path, { headers })));
     expect(responses.every((response) => response.status === 200)).toBe(true);
@@ -73,11 +83,19 @@ it('rejects an actual session cookie after sign-out', async () => {
   const { session } = await signIn(app, outbox, 'kevin@example.com');
   const user = deps.db.select().from(schema.user).where(eq(schema.user.email, 'kevin@example.com')).get()!;
   deps.db.update(schema.games).set({ ownerId: user.id }).where(eq(schema.games.id, ids.game)).run();
-  const fetch = vi.fn(async () => new Response('asset'));
+  const fetch = vi.fn(async () => new Response('asset', { headers: { 'x-ogm-transformed-integrity': 'identity' } }));
   vi.stubGlobal('fetch', fetch);
   try {
     const path = `/api/v1/artifacts/bytes/${ids.game}/${buildId}/game.js`;
-    const headers = { cookie: session, 'sec-fetch-site': 'same-origin', 'x-ogm-artifact-request': '1' };
+    const base = { cookie: session, 'sec-fetch-site': 'same-origin', 'x-ogm-artifact-request': '1' };
+    const registration = await app.request('/api/v1/artifacts/frame-bindings', {
+      method: 'POST',
+      headers: base,
+      body: JSON.stringify({ id: 'b'.repeat(32), kind: 'build', game: ids.game, build: buildId }),
+    });
+    expect(registration.status).toBe(200);
+    const { binding } = (await registration.json()) as { binding: string };
+    const headers = { ...base, 'x-ogm-frame-binding': binding };
     expect((await app.request(path, { headers })).status).toBe(200);
     expect(
       (await app.request('/auth/sign-out', { method: 'POST', headers: { cookie: session, origin: APP_ORIGIN } }))
@@ -96,7 +114,10 @@ it('preserves HEAD and media ranges through the authenticated host without expos
   insertBuild(deps, source, { id: buildId });
   writeFileSync(join(deps.config.gamesRoot, ids.game, buildId, 'trailer.mp4'), 'abcde');
   deps.registry.principalResolvers = [
-    async () => ({ kind: 'user', userId: ids.user, displayName: 'Owner', platformRole: 'none', capability: 'creator' }),
+    async (c) => {
+      c.set('sessionId', 'fixture-session');
+      return { kind: 'user', userId: ids.user, displayName: 'Owner', platformRole: 'none', capability: 'creator' };
+    },
   ];
   const app = createApp(deps);
   app.route('/api/v1/artifacts', routes);
@@ -113,7 +134,15 @@ it('preserves HEAD and media ranges through the authenticated host without expos
   );
   try {
     const path = `/api/v1/artifacts/bytes/${ids.game}/${buildId}/trailer.mp4`;
-    const headers = { 'sec-fetch-site': 'same-origin', 'x-ogm-artifact-request': '1' };
+    const base = { 'sec-fetch-site': 'same-origin', 'x-ogm-artifact-request': '1' };
+    const registration = await app.request('/api/v1/artifacts/frame-bindings', {
+      method: 'POST',
+      headers: base,
+      body: JSON.stringify({ id: 'c'.repeat(32), kind: 'build', game: ids.game, build: buildId }),
+    });
+    expect(registration.status).toBe(200);
+    const { binding } = (await registration.json()) as { binding: string };
+    const headers = { ...base, 'x-ogm-frame-binding': binding };
     const head = await app.request(path, { method: 'HEAD', headers });
     expect(head.status).toBe(200);
     expect(head.headers.get('content-length')).toBe('5');

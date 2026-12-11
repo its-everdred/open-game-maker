@@ -11,17 +11,18 @@ const state = vi.hoisted(() => ({
   version: '12345678-1234-1234-1234-123456789abc',
   available: true,
   checks: 0,
+  waitForIssue: false,
+  releaseIssue: undefined as (() => void) | undefined,
 }));
 vi.mock('../src/previews/live.js', () => ({
   currentLiveVersion: async () => {
     state.checks += 1;
     return state.available ? state.version : null;
   },
-  issueLiveAccess: async () => ({
-    accessId: 'lv-11111111-1111-1111-1111-111111111111',
-    version: state.version,
-    design: {},
-  }),
+  issueLiveAccess: async () => {
+    if (state.waitForIssue) await new Promise<void>((resolve) => (state.releaseIssue = resolve));
+    return { accessId: 'lv-11111111-1111-1111-1111-111111111111', version: state.version, design: {} };
+  },
 }));
 
 it('keeps live capabilities server-side and rechecks access and generation for every byte request', async () => {
@@ -31,6 +32,7 @@ it('keeps live capabilities server-side and rechecks access and generation for e
   deps.registry.principalResolvers = [
     async (c) => {
       c.set('agentAuthenticated', true);
+      c.set('sessionId', 'live-session');
       return signedIn
         ? {
             kind: 'user',
@@ -48,7 +50,9 @@ it('keeps live capabilities server-side and rechecks access and generation for e
   const fetch = vi.fn(async (target: URL, init: RequestInit) => {
     void target;
     void init;
-    return new Response('live bytes', { headers: { 'content-type': 'text/javascript' } });
+    return new Response('live bytes', {
+      headers: { 'content-type': 'text/javascript', 'x-ogm-transformed-integrity': 'identity' },
+    });
   });
   vi.stubGlobal('fetch', fetch);
   let now = Date.now();
@@ -63,7 +67,15 @@ it('keeps live capabilities server-side and rechecks access and generation for e
     expect(body.version).toBe(state.version);
     expect(body).not.toHaveProperty('accessId');
     const path = `/api/v1/artifacts/live-bytes/${ids.game}/123/${state.version}/game.js`;
-    const headers = { 'x-ogm-artifact-request': '1', 'sec-fetch-site': 'same-origin' };
+    const base = { 'x-ogm-artifact-request': '1', 'sec-fetch-site': 'same-origin' };
+    const registration = await app.request('/api/v1/artifacts/frame-bindings', {
+      method: 'POST',
+      headers: base,
+      body: JSON.stringify({ id: 'a'.repeat(32), kind: 'live', game: ids.game, build: state.version, ticket: '123' }),
+    });
+    expect(registration.status).toBe(200);
+    const { binding } = (await registration.json()) as { binding: string };
+    const headers = { ...base, 'x-ogm-frame-binding': binding };
     const bytes = await app.request(path, { headers });
     expect(bytes.status).toBe(200);
     expect(await bytes.text()).toBe('live bytes');
@@ -72,11 +84,14 @@ it('keeps live capabilities server-side and rechecks access and generation for e
       `/hl/${ids.game}/lv-11111111-1111-1111-1111-111111111111/${state.version}/game.js`,
     );
     expect(new Headers(init!.headers).get('x-ogm-artifact-proof')).toBeTruthy();
+    const restarted = createApp({ ...deps });
+    restarted.route('/api/v1/artifacts', artifactRoutes);
+    expect((await restarted.request(path, { headers })).status).toBe(200);
     const pinnedVersion = state.version;
     state.version = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
     expect((await app.request(path, { headers })).status).toBe(200);
     state.version = pinnedVersion;
-    expect(state.checks).toBe(1);
+    expect(state.checks).toBe(2);
     expect((await app.request(path, { headers: { ...headers, 'sec-fetch-site': 'cross-site' } })).status).toBe(404);
     const game = deps.db.select().from(schema.games).where(eq(schema.games.id, ids.game)).get()!;
     deps.db.update(schema.games).set({ slug: 'different-live-scope' }).where(eq(schema.games.id, ids.game)).run();
@@ -107,11 +122,37 @@ it('keeps live capabilities server-side and rechecks access and generation for e
     ).toBe(200);
     signedIn = false;
     expect((await app.request(path, { headers })).status).toBe(404);
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
   } finally {
     state.available = true;
     state.checks = 0;
     clock.mockRestore();
     vi.unstubAllGlobals();
+  }
+});
+
+it('does not issue a live binding if the game epoch changes while resolving the workspace', async () => {
+  const { deps } = setup();
+  deps.registry.principalResolvers = [
+    async (c) => {
+      c.set('agentAuthenticated', true);
+      c.set('sessionId', 'live-session');
+      return { kind: 'user', userId: ids.user, displayName: 'Owner', platformRole: 'none', capability: 'creator' };
+    },
+  ];
+  const app = createApp(deps);
+  app.route('/api/v1', previewRoutes);
+  state.waitForIssue = true;
+  try {
+    const pending = app.request(`/api/v1/games/${ids.game}/live/123`, {
+      headers: { 'x-ogm-live-transport': '1', 'sec-fetch-site': 'same-origin' },
+    });
+    await vi.waitFor(() => expect(state.releaseIssue).toBeTypeOf('function'));
+    invalidateArtifactGrants(deps.db, 'game', ids.game);
+    state.releaseIssue!();
+    expect((await pending).status).toBe(404);
+  } finally {
+    state.waitForIssue = false;
+    state.releaseIssue = undefined;
   }
 });

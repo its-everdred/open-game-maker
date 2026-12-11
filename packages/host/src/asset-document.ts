@@ -1,4 +1,155 @@
 import { parse, serialize, type DefaultTreeAdapterTypes as Html } from 'parse5';
+import { ident, parse as parseCss, tokenize, tokenTypes, walk as walkCss } from 'css-tree';
+
+const MAX_INLINE_CSS = 128 * 1024;
+const MAX_TOTAL_INLINE_CSS = 512 * 1024;
+const MAX_INLINE_CSS_TOKENS = 32_768;
+const MAX_INLINE_CSS_DEPTH = 128;
+const SAFE_AT_RULES = new Set([
+  'media',
+  'supports',
+  'layer',
+  'container',
+  'keyframes',
+  '-webkit-keyframes',
+  'starting-style',
+]);
+const SAFE_FUNCTIONS = new Set([
+  'rgb',
+  'rgba',
+  'hsl',
+  'hsla',
+  'hwb',
+  'lab',
+  'lch',
+  'oklab',
+  'oklch',
+  'color',
+  'color-mix',
+  'light-dark',
+  'var',
+  'env',
+  'attr',
+  'calc',
+  'min',
+  'max',
+  'clamp',
+  'round',
+  'mod',
+  'rem',
+  'abs',
+  'sign',
+  'sin',
+  'cos',
+  'tan',
+  'asin',
+  'acos',
+  'atan',
+  'atan2',
+  'pow',
+  'sqrt',
+  'hypot',
+  'log',
+  'exp',
+  'linear-gradient',
+  'radial-gradient',
+  'conic-gradient',
+  'repeating-linear-gradient',
+  'repeating-radial-gradient',
+  'repeating-conic-gradient',
+  'matrix',
+  'matrix3d',
+  'translate',
+  'translatex',
+  'translatey',
+  'translatez',
+  'translate3d',
+  'scale',
+  'scalex',
+  'scaley',
+  'scalez',
+  'scale3d',
+  'rotate',
+  'rotatex',
+  'rotatey',
+  'rotatez',
+  'rotate3d',
+  'skew',
+  'skewx',
+  'skewy',
+  'perspective',
+  'cubic-bezier',
+  'steps',
+  'linear',
+  'blur',
+  'brightness',
+  'contrast',
+  'drop-shadow',
+  'grayscale',
+  'hue-rotate',
+  'invert',
+  'opacity',
+  'saturate',
+  'sepia',
+  'polygon',
+  'circle',
+  'ellipse',
+  'inset',
+  'xywh',
+  'rect',
+  'path',
+]);
+
+function checkInlineCss(value: string, stylesheet: boolean): void {
+  const stack: number[] = [];
+  let tokens = 0;
+  tokenize(value, (type, start, end) => {
+    if (++tokens > MAX_INLINE_CSS_TOKENS) throw new Error('inline CSS token limit exceeded');
+    if (type === tokenTypes.BadString || type === tokenTypes.BadUrl || type === tokenTypes.Url)
+      throw new Error('unsupported inline CSS');
+    if (type === tokenTypes.Comment && !value.slice(start, end).endsWith('*/')) throw new Error('malformed inline CSS');
+    if (type === tokenTypes.String) {
+      const token = value.slice(start, end);
+      let escapes = 0;
+      for (let i = token.length - 2; i >= 0 && token[i] === '\\'; i -= 1) escapes += 1;
+      if (token.length < 2 || token.at(-1) !== token[0] || escapes % 2 !== 0) throw new Error('malformed inline CSS');
+    }
+    if (type === tokenTypes.Function || type === tokenTypes.LeftParenthesis) stack.push(tokenTypes.RightParenthesis);
+    if (type === tokenTypes.LeftSquareBracket) stack.push(tokenTypes.RightSquareBracket);
+    if (type === tokenTypes.LeftCurlyBracket) stack.push(tokenTypes.RightCurlyBracket);
+    if (stack.length > MAX_INLINE_CSS_DEPTH) throw new Error('inline CSS nesting limit exceeded');
+    if ([tokenTypes.RightParenthesis, tokenTypes.RightSquareBracket, tokenTypes.RightCurlyBracket].includes(type)) {
+      if (stack.pop() !== type) throw new Error('malformed inline CSS');
+    }
+  });
+  if (stack.length) throw new Error('malformed inline CSS');
+  const ast = parseCss(value, {
+    context: stylesheet ? 'stylesheet' : 'declarationList',
+    parseCustomProperty: true,
+    onParseError(error) {
+      throw error;
+    },
+  });
+  walkCss(ast, (node) => {
+    if (node.type === 'Raw' || node.type === 'Url') throw new Error('unsupported inline CSS');
+    if (node.type === 'Atrule' && !SAFE_AT_RULES.has(ident.decode(node.name).toLowerCase()))
+      throw new Error('unsupported inline CSS at-rule');
+    if (node.type === 'Function') {
+      const name = ident.decode(node.name).toLowerCase();
+      if (!SAFE_FUNCTIONS.has(name)) throw new Error('unsupported inline CSS function');
+      if (
+        name === 'attr' &&
+        node.children
+          .toArray()
+          .some(
+            (child, index) =>
+              index > 0 && child.type === 'Identifier' && ident.decode(child.name).toLowerCase() === 'url',
+          )
+      )
+        throw new Error('unsupported inline CSS resource attribute');
+    }
+  });
+}
 
 export type PreparedAssetScript = {
   kind: 'classic' | 'module';
@@ -138,12 +289,17 @@ export function prepareAssetDocument(
     'maxlength',
     'autocomplete',
   ]);
-  const safeStyle = (value: string) => {
+  let inlineCssBytes = 0;
+  const safeStyle = (value: string, stylesheet: boolean) => {
+    inlineCssBytes += value.length;
+    if (value.length > MAX_INLINE_CSS || inlineCssBytes > MAX_TOTAL_INLINE_CSS)
+      throw new Error('inline CSS size limit exceeded');
     const control = [...value].some((char) => {
       const code = char.charCodeAt(0);
       return (code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 127;
     });
-    if (control || /[\\@()]|\/\*|\*\/|url/iu.test(value)) throw new Error('unsupported stylesheet resource');
+    if (control) throw new Error('unsupported inline CSS');
+    checkInlineCss(value, stylesheet);
   };
   const text = (element: Html.Element) =>
     element.childNodes.map((node) => ('value' in node ? node.value : '')).join('');
@@ -277,7 +433,7 @@ export function prepareAssetDocument(
       }
       for (const attr of node.attrs) {
         if (attr.namespace || attr.name.startsWith('on')) throw new Error('unsupported game document attribute');
-        if (attr.name === 'style') safeStyle(attr.value);
+        if (attr.name === 'style') safeStyle(attr.value, false);
         else if (node.tagName === 'meta' && ['charset', 'name', 'content'].includes(attr.name)) continue;
         else if (
           ['img', 'audio', 'video', 'source'].includes(node.tagName) &&
@@ -302,7 +458,7 @@ export function prepareAssetDocument(
         )
           throw new Error('unsupported game document attribute');
       }
-      if (node.tagName === 'style') safeStyle(text(node));
+      if (node.tagName === 'style') safeStyle(text(node), true);
       walk(node);
     }
   };

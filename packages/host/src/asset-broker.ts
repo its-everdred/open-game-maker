@@ -22,6 +22,7 @@ const HEADER_NAMES = [
   'accept-ranges',
   'retry-after',
   'x-ogm-asset-content-type',
+  'x-ogm-transformed-integrity',
 ] as const;
 
 function requestPath(path: string): string | null {
@@ -95,6 +96,7 @@ export function serveAssetPort(
     onProgress?: () => void;
     previewTicket?: string;
     liveTicket?: string;
+    frameBinding?: boolean;
   } = {},
 ): () => void {
   if (!/^[A-Za-z0-9_-]+$/u.test(gameId) || !/^[A-Za-z0-9_-]+$/u.test(buildId)) throw new TypeError('invalid build');
@@ -136,6 +138,81 @@ export function serveAssetPort(
   const activeRequests = new Map<string, { controller: AbortController; canceled: boolean; waitingAck: boolean }>();
   const acknowledgements = new Map<string, { nonce: string; resolve: () => void }>();
   const controller = new AbortController();
+  const bindingController = new AbortController();
+  controller.signal.addEventListener('abort', () => bindingController.abort(), { once: true });
+  const frameId = limits.frameBinding
+    ? Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
+    : undefined;
+  const bindingTimer = frameId ? setTimeout(() => bindingController.abort(), idleTimeoutMs) : undefined;
+  type FrameBinding = { token: string; refreshAt: number };
+  const readBinding = async (response: Response): Promise<FrameBinding | null> => {
+    if (response.status !== 200) return null;
+    const body = (await response.json()) as { binding?: unknown; renewInMs?: unknown };
+    return typeof body.binding === 'string' &&
+      /^[A-Za-z0-9_-]{1,3072}\.[A-Za-z0-9_-]{43}$/u.test(body.binding) &&
+      typeof body.renewInMs === 'number' &&
+      Number.isSafeInteger(body.renewInMs) &&
+      body.renewInMs >= 0 &&
+      body.renewInMs <= 12 * 60 * 60 * 1000
+      ? { token: body.binding, refreshAt: performance.now() + body.renewInMs }
+      : null;
+  };
+  let binding = frameId
+    ? Promise.resolve()
+        .then(() =>
+          fetch('/api/v1/artifacts/frame-bindings', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json', 'x-ogm-artifact-request': '1' },
+            body: JSON.stringify({
+              id: frameId,
+              kind: limits.liveTicket ? 'live' : limits.previewTicket ? 'preview' : 'build',
+              game: gameId,
+              build: buildId,
+              ...(limits.liveTicket || limits.previewTicket
+                ? { ticket: limits.liveTicket ?? limits.previewTicket }
+                : {}),
+            }),
+            signal: bindingController.signal,
+            redirect: 'error',
+          }),
+        )
+        .then(readBinding)
+        .catch(() => null)
+        .finally(() => clearTimeout(bindingTimer))
+    : Promise.resolve(null);
+  let renewal: Promise<FrameBinding | null> | undefined;
+  const activeBinding = async (force = false): Promise<FrameBinding | null> => {
+    const current = await binding;
+    if (!current || controller.signal.aborted) return null;
+    if (!force && current.refreshAt > performance.now()) return current;
+    if (!renewal) {
+      const renewController = new AbortController();
+      const cancel = () => renewController.abort();
+      controller.signal.addEventListener('abort', cancel, { once: true });
+      if (controller.signal.aborted) cancel();
+      const timer = setTimeout(cancel, idleTimeoutMs);
+      renewal = fetch('/api/v1/artifacts/frame-bindings/renew', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'x-ogm-artifact-request': '1', 'x-ogm-frame-binding': current.token },
+        signal: renewController.signal,
+        redirect: 'error',
+      })
+        .then(readBinding)
+        .catch(() => null)
+        .then((next) => {
+          if (next) binding = Promise.resolve(next);
+          return next;
+        })
+        .finally(() => {
+          clearTimeout(timer);
+          controller.signal.removeEventListener('abort', cancel);
+          renewal = undefined;
+        });
+    }
+    return renewal;
+  };
   let active = 0;
   let admitted = 0;
   let buffered = 0;
@@ -194,7 +271,12 @@ export function serveAssetPort(
         try {
           const headers = new Headers({ 'x-ogm-artifact-request': '1' });
           if (request.range) headers.set('range', request.range);
-          const response = await Promise.race([
+          if (frameId) {
+            const current = await Promise.race([activeBinding(), aborted]);
+            if (!current) throw new Error('frame binding unavailable');
+            headers.set('x-ogm-frame-binding', current.token);
+          }
+          let response = await Promise.race([
             fetch(prefix + request.path, {
               method: request.method,
               credentials: 'same-origin',
@@ -205,11 +287,33 @@ export function serveAssetPort(
             aborted,
           ]);
           progress();
+          if (frameId && response.status === 404) {
+            const current = await Promise.race([activeBinding(true), aborted]);
+            if (current) {
+              void response.body?.cancel().catch(() => undefined);
+              headers.set('x-ogm-frame-binding', current.token);
+              response = await Promise.race([
+                fetch(prefix + request.path, {
+                  method: request.method,
+                  credentials: 'same-origin',
+                  headers,
+                  signal: requestController.signal,
+                  redirect: 'error',
+                }),
+                aborted,
+              ]);
+            }
+          }
+          progress();
           const responseHeaders: Record<string, string> = {};
           for (const name of HEADER_NAMES) {
             const value = response.headers.get(name);
-            if (value && value.length <= 128) responseHeaders[name] = value;
+            if (name === 'x-ogm-transformed-integrity' && value !== null) {
+              responseHeaders[name] = value.length <= 320 && value ? value : 'invalid';
+            } else if (value && value.length <= 128) responseHeaders[name] = value;
           }
+          if ((response.status === 200 || response.status === 206) && !responseHeaders['x-ogm-transformed-integrity'])
+            responseHeaders['x-ogm-transformed-integrity'] = 'invalid';
           if (!response.ok || request.method === 'HEAD') {
             void response.body?.cancel().catch(() => undefined);
             if (response.ok) reportProgress();

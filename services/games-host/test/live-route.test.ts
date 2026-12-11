@@ -74,7 +74,13 @@ it('authorizes a live generation and pins its assets while the current build cha
     expect((await app.request(internal.replace('game.js', 'index.html'), { headers })).status).toBe(404);
     const internalResponse = await app.request(internal, { headers });
     expect(internalResponse.headers.get('cache-control')).toBe('no-store');
+    expect(internalResponse.headers.get('x-ogm-transformed-integrity')).toBe('identity');
     expect(await internalResponse.text()).toBe('first');
+    const internalHtml = `/hl/demo/${accessId}/${first}/index.html`;
+    const htmlResponse = await app.request(internalHtml, {
+      headers: { 'x-ogm-artifact-proof': createArtifactProof('internal-proof-secret', 'GET', internalHtml) },
+    });
+    expect(htmlResponse.headers.get('x-ogm-transformed-integrity')).toBe('unverifiable');
     expect((await app.request(internal, { headers })).status).toBe(404);
     const htmlPath = `/hl/demo/${accessId}/${first}/index.html?frameObserver=2&entryAudio=hold`;
     const html = await app.request(htmlPath, {

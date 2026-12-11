@@ -30,7 +30,7 @@ import { inspectPlaytest } from './playtest-dom';
 import { captureStill, ScreenshotTimeout } from './still';
 
 type Plan = {
-  game: { dist: string } | { url: string };
+  game: { dist: string } | { url: string; credentialFile?: string };
   modes: { id: string; taps: string[] }[];
   seconds: number;
   seed: number;
@@ -69,9 +69,10 @@ async function buildJson(name: string): Promise<unknown> {
   const file = captureFile(plan.game.dist, name);
   return file ? JSON.parse(readFileSync(file, 'utf8')) : null;
 }
-const design = (await buildJson('design/design.json')) as DesignDoc;
+const hosted = 'url' in plan.game && !!plan.game.credentialFile;
+const design = (hosted ? {} : await buildJson('design/design.json')) as DesignDoc;
 if (!design) throw new Error('game build is missing design/design.json');
-const manifest = ((await buildJson('manifest.json').catch(() => null)) ?? {}) as { title?: unknown };
+const manifest = (hosted ? {} : ((await buildJson('manifest.json').catch(() => null)) ?? {})) as { title?: unknown };
 const title = typeof manifest.title === 'string' ? manifest.title : 'Local game';
 const web = fileURLToPath(new URL('./web/', import.meta.url));
 const screenshotTimeout = plan.software ? 30_000 : 10_000;

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ApiBindings } from '../src/app/types.js';
@@ -5,6 +6,7 @@ import { authorizedGrant } from '../src/artifacts/authorized-grant.js';
 import { artifactBytes } from '../src/artifacts/artifact-bytes.js';
 
 vi.mock('../src/artifacts/authorized-grant.js', () => ({ authorizedGrant: vi.fn() }));
+vi.mock('../src/artifacts/frame-bindings.js', () => ({ validFrameBinding: () => true }));
 const app = new Hono<ApiBindings>();
 app.use('*', async (c, next) => {
   c.set('deps', {
@@ -19,9 +21,13 @@ afterEach(() => {
 });
 
 it('fetches bytes through the games host with the grant in a header', async () => {
-  const fetch = vi.fn().mockResolvedValue(new Response('code', { headers: { 'content-type': 'text/javascript' } }));
+  const fetch = vi.fn().mockResolvedValue(
+    new Response('code', {
+      headers: { 'content-type': 'text/javascript', 'x-ogm-transformed-integrity': 'identity' },
+    }),
+  );
   vi.stubGlobal('fetch', fetch);
-  vi.mocked(authorizedGrant).mockResolvedValue('a'.repeat(43));
+  vi.mocked(authorizedGrant).mockResolvedValue(true);
   const response = await app.request('/api/v1/artifacts/bytes/game/build/assets/main.js', {
     headers: { 'sec-fetch-site': 'same-origin', 'x-ogm-artifact-request': '1' },
   });
@@ -38,10 +44,16 @@ it('fetches bytes through the games host with the grant in a header', async () =
 it('forwards the upstream length only when the body is not decompressed', async () => {
   const fetch = vi
     .fn()
-    .mockResolvedValueOnce(new Response('asset', { headers: { 'content-length': '5' } }))
-    .mockResolvedValueOnce(new Response('asset', { headers: { 'content-length': '3', 'content-encoding': 'gzip' } }));
+    .mockResolvedValueOnce(
+      new Response('asset', { headers: { 'content-length': '5', 'x-ogm-transformed-integrity': 'identity' } }),
+    )
+    .mockResolvedValueOnce(
+      new Response('asset', {
+        headers: { 'content-length': '3', 'content-encoding': 'gzip', 'x-ogm-transformed-integrity': 'identity' },
+      }),
+    );
   vi.stubGlobal('fetch', fetch);
-  vi.mocked(authorizedGrant).mockResolvedValue('a'.repeat(43));
+  vi.mocked(authorizedGrant).mockResolvedValue(true);
   const headers = { 'x-ogm-artifact-request': '1' };
   const first = await app.request('/api/v1/artifacts/bytes/game/build/file.bin', { headers });
   const second = await app.request('/api/v1/artifacts/bytes/game/build/file.bin', { headers });
@@ -49,10 +61,31 @@ it('forwards the upstream length only when the body is not decompressed', async 
   expect(second.headers.get('content-length')).toBeNull();
 });
 
+it('forwards only well-formed transformed integrity metadata from the games host', async () => {
+  const hash = (algorithm: 'sha256' | 'sha384' | 'sha512', text: string) =>
+    `${algorithm}-${createHash(algorithm).update(text).digest('base64')}`;
+  const metadata = `${hash('sha256', 'original')} ${hash('sha384', 'original')} ${hash('sha512', 'original')};${hash('sha256', 'rewritten')}`;
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(new Response('rewritten', { headers: { 'x-ogm-transformed-integrity': metadata } }))
+    .mockResolvedValueOnce(new Response('rewritten', { headers: { 'x-ogm-transformed-integrity': 'malformed' } }))
+    .mockResolvedValueOnce(new Response('rewritten'));
+  vi.stubGlobal('fetch', fetch);
+  vi.mocked(authorizedGrant).mockResolvedValue(true);
+  const headers = { 'x-ogm-artifact-request': '1', 'x-ogm-transformed-integrity': 'caller-forgery' };
+  const first = await app.request('/api/v1/artifacts/bytes/game/build/file.js', { headers });
+  expect(first.headers.get('x-ogm-transformed-integrity')).toBe(metadata);
+  expect(fetch.mock.calls[0]![1].headers.has('x-ogm-transformed-integrity')).toBe(false);
+  const invalid = await app.request('/api/v1/artifacts/bytes/game/build/file.js', { headers });
+  expect(invalid.status).toBe(502);
+  const missing = await app.request('/api/v1/artifacts/bytes/game/build/file.js', { headers });
+  expect(missing.status).toBe(502);
+});
+
 it('denies cross-site callers and revoked sessions without fetching', async () => {
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);
-  vi.mocked(authorizedGrant).mockResolvedValue(null);
+  vi.mocked(authorizedGrant).mockResolvedValue(false);
   expect(
     (
       await app.request('/api/v1/artifacts/bytes/game/build/file.js', {
@@ -78,10 +111,10 @@ it('does not abort the response body after the header timeout', async () => {
       'fetch',
       vi.fn(async (_url: URL, init: RequestInit) => {
         signal = init.signal as AbortSignal;
-        return new Response('large asset');
+        return new Response('large asset', { headers: { 'x-ogm-transformed-integrity': 'identity' } });
       }),
     );
-    vi.mocked(authorizedGrant).mockResolvedValue('a'.repeat(43));
+    vi.mocked(authorizedGrant).mockResolvedValue(true);
     const response = await app.request('/api/v1/artifacts/bytes/game/build/file.bin', {
       headers: { 'sec-fetch-site': 'same-origin', 'x-ogm-artifact-request': '1' },
     });
@@ -94,9 +127,11 @@ it('does not abort the response body after the header timeout', async () => {
 });
 
 it('accepts safe encoded paths and forwards only supported boot parameters', async () => {
-  const fetch = vi.fn().mockResolvedValue(new Response('asset'));
+  const fetch = vi
+    .fn()
+    .mockResolvedValue(new Response('asset', { headers: { 'x-ogm-transformed-integrity': 'identity' } }));
   vi.stubGlobal('fetch', fetch);
-  vi.mocked(authorizedGrant).mockResolvedValue('a'.repeat(43));
+  vi.mocked(authorizedGrant).mockResolvedValue(true);
   const headers = { 'x-ogm-artifact-request': '1' };
   expect(
     (await app.request('/api/v1/artifacts/bytes/game/build/assets/caf%C3%A9%20theme.ogg', { headers })).status,

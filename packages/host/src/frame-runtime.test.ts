@@ -5,17 +5,21 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   close: vi.fn(),
   load: vi.fn(),
+  loadInline: vi.fn(),
   disposeLoader: vi.fn(),
   verify: vi.fn(),
   createClient: vi.fn(),
   createFetch: vi.fn(),
   createLoader: vi.fn(),
   hooks: vi.fn(),
+  installWorkers: vi.fn(),
+  disposeWorkers: vi.fn(),
 }));
 vi.mock('./asset-client.js', () => ({ createAssetClient: mocks.createClient }));
 vi.mock('./asset-fetch.js', () => ({ createAssetFetch: mocks.createFetch }));
 vi.mock('./native-module-loader.js', () => ({ createNativeModuleLoader: mocks.createLoader }));
 vi.mock('./module-source.js', () => ({ createModuleHooks: mocks.hooks, verifyIntegrity: mocks.verify }));
+vi.mock('./asset-worker.js', () => ({ installAssetWorkers: mocks.installWorkers }));
 
 import { startFrameRuntime } from './frame-runtime.js';
 
@@ -34,10 +38,16 @@ beforeEach(() => {
   originalLocation = window.location.href;
   mocks.createClient.mockReturnValue({ read: mocks.read, request: mocks.request, close: mocks.close });
   mocks.createFetch.mockReturnValue(vi.fn());
-  mocks.createLoader.mockReturnValue({ load: mocks.load, dispose: mocks.disposeLoader });
+  mocks.createLoader.mockReturnValue({
+    execute: mocks.load,
+    executeInline: mocks.loadInline,
+    dispose: mocks.disposeLoader,
+  });
   mocks.hooks.mockReturnValue({});
+  mocks.installWorkers.mockReturnValue({ dispose: mocks.disposeWorkers });
   mocks.verify.mockResolvedValue(undefined);
   mocks.load.mockResolvedValue({});
+  mocks.loadInline.mockResolvedValue({});
 });
 afterEach(() => {
   globalThis.fetch = originalFetch;
@@ -48,6 +58,20 @@ afterEach(() => {
 });
 
 describe('experimental frame runtime', () => {
+  it('installs the worker adapter before game scripts and disposes it with the frame', async () => {
+    vi.stubGlobal('Worker', class {});
+    mocks.read.mockResolvedValueOnce(encode('<script>window.test = true</script>'));
+    const replace = Comment.prototype.replaceWith;
+    vi.spyOn(Comment.prototype, 'replaceWith').mockImplementation(function (this: Comment, ...nodes) {
+      expect(mocks.installWorkers).toHaveBeenCalledOnce();
+      replace.apply(this, nodes);
+    });
+    const runtime = await startFrameRuntime(options);
+    expect(mocks.installWorkers).toHaveBeenCalledWith(root, mocks.createClient.mock.results[0]!.value);
+    runtime.dispose();
+    expect(mocks.disposeWorkers).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ['', 'index.html'],
     ['?frameObserver=2&entryAudio=hold&token=secret', 'index.html?frameObserver=2&entryAudio=hold'],
@@ -113,14 +137,19 @@ describe('experimental frame runtime', () => {
     expect(globalThis.fetch).toBe(originalFetch);
   });
 
-  it('rejects unsupported markup and inline modules before attaching or executing anything', async () => {
-    for (const html of ['<img src="/secret">', '<script type="module">export const n=1</script>']) {
-      mocks.read.mockResolvedValueOnce(encode(html));
-      await expect(startFrameRuntime(options)).rejects.toThrow();
-      expect(document.documentElement).not.toBeNull();
-      expect(mocks.createLoader).not.toHaveBeenCalled();
-    }
-    expect(mocks.close).toHaveBeenCalledTimes(2);
+  it('rejects unsupported markup before attaching or executing anything', async () => {
+    mocks.read.mockResolvedValueOnce(encode('<img src="/secret">'));
+    await expect(startFrameRuntime(options)).rejects.toThrow();
+    expect(document.documentElement).not.toBeNull();
+    expect(mocks.createLoader).not.toHaveBeenCalled();
+    expect(mocks.close).toHaveBeenCalledOnce();
+  });
+
+  it('loads an inline module with the original document URL', async () => {
+    mocks.read.mockResolvedValueOnce(encode('<script type="module">export const n=1</script>'));
+    const runtime = await startFrameRuntime(options);
+    expect(mocks.loadInline).toHaveBeenCalledWith('export const n=1', location.href);
+    runtime.dispose();
   });
 
   it('cleans up on verification failure and does not execute a failed script', async () => {

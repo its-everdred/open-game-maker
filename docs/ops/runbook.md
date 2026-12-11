@@ -96,8 +96,12 @@ creator PII terms. The Aiur Executor's unit needs the same `OGM_INTERNAL_TOKEN`:
 context through the API's `/internal/new-game` routes, can mint a scoped one-hour token for the worker it starts, and
 puts neither credential in the parent issue ([New Game request parent issue](../reference/new-game-request.md)).
 For authenticated asset byte requests, generate a separate `OGM_ARTIFACT_PROOF_SECRET` and set the same value in
-`api.env` and `games.env` (mode `0600`); restart both services after changing it. The byte endpoint returns 503 when
-the API secret is absent, and the games host denies requests when its secret is absent or differs.
+`api.env` and `games.env` (mode `0600`) before starting the services. The games host requires this secret and the
+compiled frame runtime at startup. The byte endpoint returns 503 when the API secret is absent, and the games host
+denies requests when the two secrets differ. Restart both services after changing it.
+When deploying the authenticated frame loader, build and update the games host first, then update the API and web
+shell together. Reload tabs opened with the previous shell; it uses the retired draft-grant endpoint. Games built
+with an older SDK can download planned assets twice until they are rebuilt with the current SDK.
 Each proof is restricted to one method and path and expires after 30 seconds. Replay tracking is local to a games-host
 process, so a captured proof could be replayed after a restart or against a second instance before it expires. Keep
 service-to-service traffic private and do not log request headers.

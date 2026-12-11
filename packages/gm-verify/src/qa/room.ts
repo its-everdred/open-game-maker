@@ -69,7 +69,13 @@ export async function qaRoom(
   browser: Browser,
   url: string,
   journey: RoomJourney,
-  options: { outDir: string; clients: number; ffmpegBinary?: string; storageStates?: readonly string[] },
+  options: {
+    outDir: string;
+    clients: number;
+    ffmpegBinary?: string;
+    storageStates?: readonly string[];
+    cookie?: { name: string; value: string; url: string };
+  },
 ): Promise<QaRoomResult> {
   if (!Number.isInteger(options.clients) || options.clients < MIN_CLIENTS || options.clients > MAX_CLIENTS)
     throw new Error(`clients must be ${MIN_CLIENTS}-${MAX_CLIENTS}`);
@@ -122,6 +128,7 @@ export async function qaRoom(
         ...(options.storageStates ? { storageState: options.storageStates[seat] } : {}),
         recordVideo: { dir: join(videoDir, String(seat)), size },
       });
+      if (options.cookie && !options.storageStates) await context.addCookies([options.cookie]);
       const page = await context.newPage();
       const collector = new ConsoleCollector();
       watchConsole(page, collector);

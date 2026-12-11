@@ -29,6 +29,7 @@ export function navigateAssetFrame(
   );
   destination.search = options.params?.toString() ?? '';
   const binding = bindAssetFrame(frame, options.gameId, options.buildId, {
+    frameBinding: true,
     ...(options.onProgress ? { onProgress: options.onProgress } : {}),
     ...(options.previewTicket ? { previewTicket: options.previewTicket } : {}),
     ...(options.liveTicket ? { liveTicket: options.liveTicket } : {}),

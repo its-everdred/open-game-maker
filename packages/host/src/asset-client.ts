@@ -40,7 +40,22 @@ const HEADER_NAMES = [
   'accept-ranges',
   'retry-after',
   'x-ogm-asset-content-type',
+  'x-ogm-transformed-integrity',
 ] as const;
+
+// Only metadata delivered by the authenticated parent port is associated with a response body.
+const transformedIntegrity = new WeakMap<ArrayBuffer, string>();
+const setTransformedIntegrity = Function.prototype.call.bind(WeakMap.prototype.set) as (
+  map: WeakMap<ArrayBuffer, string>,
+  bytes: ArrayBuffer,
+  value: string,
+) => void;
+const getTransformedIntegrity = Function.prototype.call.bind(WeakMap.prototype.get) as (
+  map: WeakMap<ArrayBuffer, string>,
+  bytes: ArrayBuffer,
+) => string | undefined;
+export const transformedIntegrityFor = (bytes: ArrayBuffer): string | undefined =>
+  getTransformedIntegrity(transformedIntegrity, bytes);
 
 export class AssetResponseError extends Error {
   constructor(
@@ -145,7 +160,9 @@ export function createAssetClient(port: MessagePort): {
     if (data.headers && typeof data.headers === 'object') {
       for (const name of HEADER_NAMES) {
         const value = Reflect.get(data.headers, name);
-        if (typeof value === 'string' && value.length <= 128) headers[name] = value;
+        if (name === 'x-ogm-transformed-integrity' && value !== undefined) {
+          headers[name] = typeof value === 'string' && value.length <= 320 && value ? value : 'invalid';
+        } else if (typeof value === 'string' && value.length <= 128) headers[name] = value;
       }
     }
     if (typeof data.retryAfter === 'string' && !headers['retry-after']) headers['retry-after'] = data.retryAfter;
@@ -155,6 +172,8 @@ export function createAssetClient(port: MessagePort): {
       Object.prototype.toString.call(data.body) === '[object ArrayBuffer]'
     ) {
       try {
+        const proof = headers['x-ogm-transformed-integrity'] ?? 'invalid';
+        setTransformedIntegrity(transformedIntegrity, data.body as ArrayBuffer, proof);
         postMessage({ ack: data.id, nonce: data.nonce });
       } catch {
         if (!request.canceled) request.reject(new Error('Asset channel closed'));

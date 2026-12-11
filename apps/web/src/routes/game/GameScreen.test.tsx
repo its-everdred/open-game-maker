@@ -59,7 +59,6 @@ const editorApi = vi.hoisted(() => ({
   postAnalyticsEvent: vi.fn(),
   putSave: vi.fn(),
   releaseLease: vi.fn(),
-  requestDraftGrant: vi.fn(),
   submitReapply: vi.fn(),
 }));
 const capability = vi.hoisted(() => ({ creator: true }));
@@ -280,7 +279,6 @@ beforeEach(() => {
   session.attested = true;
   session.meError = false;
   editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', canEdit: true });
-  editorApi.requestDraftGrant.mockResolvedValue({ grant: 'test-grant' });
   editorApi.getFallbackPalette.mockResolvedValue({ mode: 'request', palette: { categories: [], items: [] } });
   editorApi.getEditorPreviews.mockResolvedValue({ previews: [] });
   editorApi.getEditorStage.mockResolvedValue({ stage: null });
@@ -444,7 +442,6 @@ describe('GameScreen', () => {
     expect(editorApi.getOptionalPublished).toHaveBeenCalledTimes(1);
     expect(editorApi.getBuildDesign).not.toHaveBeenCalledWith('game', 'draft');
     expect(editorApi.getDesignSnapshot).not.toHaveBeenCalled();
-    expect(editorApi.requestDraftGrant).not.toHaveBeenCalled();
   });
 
   it('does not duplicate the published lookup while stale design refreshes on a revisit', async () => {
@@ -542,7 +539,7 @@ describe('GameScreen', () => {
     await waitFor(() => expect(editorApi.getDesignSnapshot).toHaveBeenCalledWith('game', 'main'));
     await waitFor(() =>
       expect(host.mountGameFrame).toHaveBeenCalledWith(
-        expect.objectContaining({ buildId: 'build', draftGrant: 'test-grant' }),
+        expect.objectContaining({ buildId: 'build', authenticatedAssets: true }),
       ),
     );
     expect(editorApi.getDesignSnapshot).not.toHaveBeenCalledWith('game', 'private-branch');
@@ -574,18 +571,10 @@ describe('GameScreen', () => {
     expect(screen.getByRole('button', { name: 'Play' })).toBeVisible();
   });
 
-  it('reconnects with a replacement draft grant after authorization changes', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    renderGame('/g/game', client);
+  it('mounts a session-authenticated frame without requesting a URL grant', async () => {
+    renderGame('/g/game');
     await waitFor(() =>
-      expect(host.mountGameFrame).toHaveBeenCalledWith(expect.objectContaining({ draftGrant: 'test-grant' })),
-    );
-    editorApi.requestDraftGrant.mockResolvedValue({ grant: 'replacement-grant' });
-    await act(async () => {
-      await client.invalidateQueries({ queryKey: ['draft-grant', 'game', 'build'] });
-    });
-    await waitFor(() =>
-      expect(host.mountGameFrame).toHaveBeenCalledWith(expect.objectContaining({ draftGrant: 'replacement-grant' })),
+      expect(host.mountGameFrame).toHaveBeenCalledWith(expect.objectContaining({ authenticatedAssets: true })),
     );
   });
   it('includes the running build id in player bug reports', async () => {
@@ -671,6 +660,9 @@ describe('GameScreen', () => {
     editorApi.createPlaySnapshot.mockResolvedValue({ id: 'snap_2', gameId: 'game', buildId: 'build' });
     try {
       renderGame();
+      await waitFor(() =>
+        expect(host.mountGameFrame).toHaveBeenLastCalledWith(expect.objectContaining({ build: 'published' })),
+      );
       await readyPlayFrame();
       fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
       fireEvent.click(screen.getAllByRole('button', { name: 'Share this moment' })[0]!);
@@ -1330,10 +1322,14 @@ describe('GameScreen', () => {
 
   it('holds a room departure that happens before the game frame mounts', async () => {
     roomOverride.enabled = true;
-    let finishGrant!: (value: { grant: string }) => void;
-    editorApi.requestDraftGrant.mockReturnValueOnce(new Promise((resolve) => (finishGrant = resolve)));
+    let finishSnapshot!: (value: {
+      rev: number;
+      buildId: string;
+      doc: { schemaVersion: 1; globals: Record<string, never>; entities: Record<string, never> };
+    }) => void;
+    editorApi.getDesignSnapshot.mockReturnValueOnce(new Promise((resolve) => (finishSnapshot = resolve)));
     renderGame('/g/game?room=room-1&test');
-    await waitFor(() => expect(editorApi.requestDraftGrant).toHaveBeenCalled());
+    await waitFor(() => expect(editorApi.getDesignSnapshot).toHaveBeenCalled());
     act(() => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
       document.dispatchEvent(new Event('visibilitychange'));
@@ -1341,7 +1337,9 @@ describe('GameScreen', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     expect(roomOverride.session.send).toHaveBeenCalledWith({ t: 'match.pause.request', away: true });
-    await act(async () => finishGrant({ grant: 'test-grant' }));
+    await act(async () =>
+      finishSnapshot({ rev: 4, buildId: 'build', doc: { schemaVersion: 1, globals: {}, entities: {} } }),
+    );
     await readyPlayFrame();
     expect(await screen.findByRole('dialog', { name: 'Paused' })).toBeVisible();
     expect(host.controller.pause).toHaveBeenCalled();
@@ -1687,7 +1685,7 @@ describe('GameScreen', () => {
     expect(await screen.findByRole('button', { name: 'Skeleton' }, { timeout: 5_000 })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Skeleton' }).querySelector('img')).toHaveAttribute(
       'src',
-      'http://127.0.0.1:10000/d/game/build/test-grant/art/skeleton.png',
+      '/api/v1/artifacts/media/d/game/build/art/skeleton.png',
     );
     expect(screen.getByRole('button', { name: 'Play' })).toBeVisible();
     // Picking a piece keeps the tray open, so a second piece needs no trip back through the editor button (#2345).

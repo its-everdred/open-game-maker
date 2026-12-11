@@ -6,6 +6,9 @@ import { createModuleHooks, verifyIntegrity } from './module-source.js';
 import { rewriteCssAssets } from './asset-css.js';
 import { installAssetImages } from './asset-image.js';
 import { installAssetScripts } from './asset-script.js';
+import { installAssetXhr } from './asset-xhr.js';
+import { installAssetMedia } from './asset-media.js';
+import { installAssetWorkers } from './asset-worker.js';
 
 const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
 const MAX_CLASSIC_BYTES = 16 * 1024 * 1024;
@@ -79,6 +82,9 @@ export async function startFrameRuntime(options: {
   let previousFetch: typeof fetch | undefined;
   let images: ReturnType<typeof installAssetImages> | undefined;
   let scripts: ReturnType<typeof installAssetScripts> | undefined;
+  let xhr: ReturnType<typeof installAssetXhr> | undefined;
+  let media: ReturnType<typeof installAssetMedia> | undefined;
+  let workers: ReturnType<typeof installAssetWorkers> | undefined;
   let closed = false;
   const dispose = () => {
     if (closed) return;
@@ -93,6 +99,9 @@ export async function startFrameRuntime(options: {
     attempt(() => loader?.dispose());
     attempt(() => images?.dispose());
     attempt(() => scripts?.dispose());
+    attempt(() => xhr?.dispose());
+    attempt(() => media?.dispose());
+    attempt(() => workers?.dispose());
     attempt(() => client.close());
     for (const cleanupStylesheet of stylesheetCleanups) attempt(cleanupStylesheet);
     for (const disposeCss of cssDisposers) attempt(disposeCss);
@@ -115,9 +124,6 @@ export async function startFrameRuntime(options: {
     if (prepared.resources.length > MAX_RESOURCES) throw new Error('too many document resources');
     if (prepared.resources.some((resource) => resource.kind === 'modulepreload' && resource.integrity !== undefined))
       throw new Error('preload integrity is not supported');
-    if (prepared.scripts.some((script) => script.kind === 'module' && script.src === undefined)) {
-      throw new Error('inline modules require document URL semantics');
-    }
     const classicScripts = prepared.scripts.filter((script) => script.kind === 'classic');
     if (classicScripts.length > MAX_CLASSIC_SCRIPTS) throw new Error('too many classic scripts');
     let classicBytes = 0;
@@ -230,8 +236,11 @@ export async function startFrameRuntime(options: {
     previousFetch = globalThis.fetch;
     runtimeFetch = createAssetFetch(root.href, options.gameId, options.buildId, client, previousFetch);
     globalThis.fetch = runtimeFetch;
+    xhr = installAssetXhr(root.href, runtimeFetch);
     images = installAssetImages(root.href, options.gameId, options.buildId, client);
+    media = installAssetMedia(root.href, options.gameId, options.buildId, client);
     scripts = installAssetScripts(root.href, client);
+    if (typeof globalThis.Worker === 'function') workers = installAssetWorkers(root.href, client);
     const stylesheetLoads = stylesheets.map(
       (link) =>
         new Promise<void>((resolve, reject) => {
@@ -308,7 +317,8 @@ export async function startFrameRuntime(options: {
     if (options.appOrigin) await waitForHostAfterClassics(options.appOrigin);
     for (const entry of prepared.scripts.filter((script) => script.kind === 'module')) {
       if (!markers.get(entry.marker)!.isConnected) throw new Error('script marker removed');
-      await loader.load(entry.src!);
+      if (entry.src === undefined) await loader.executeInline(entry.source ?? '', globalThis.location.href);
+      else await loader.execute(entry.src);
       markers.get(entry.marker)!.remove();
     }
     document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));

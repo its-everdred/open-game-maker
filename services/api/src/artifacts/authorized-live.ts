@@ -8,6 +8,7 @@ import { isReviewAdmin } from '../games/review-admin.js';
 import { latestRoundForTicket } from '../review-rounds/store.js';
 import { currentLiveVersion } from '../previews/live.js';
 import { findLiveBinding } from '../previews/live-bindings.js';
+import type { GameRow } from '../games/games.js';
 
 const checks = new WeakMap<AppDeps, Map<string, { until: number; result: Promise<boolean> }>>();
 const TRACKER_RECHECK_MS = 1_000;
@@ -42,6 +43,29 @@ function activeWorkspace(deps: AppDeps, game: typeof schema.games.$inferSelect, 
   return entry.result;
 }
 
+function permitted(
+  deps: AppDeps,
+  game: GameRow,
+  principal: Extract<Principal, { kind: 'user' }>,
+  ticket: string,
+): boolean {
+  if (canAccessDraft(deps, game, principal)) return true;
+  if (!isReviewAdmin(deps, principal)) return false;
+  const round = latestRoundForTicket(deps.db, game.id, ticket);
+  if (!round || round.verdict !== null) return false;
+  if (deps.db.select().from(schema.reviewDismissals).where(eq(schema.reviewDismissals.roundId, round.id)).get())
+    return false;
+  if (deps.db.select().from(schema.olderReviewFeedback).where(eq(schema.olderReviewFeedback.roundId, round.id)).get())
+    return false;
+  try {
+    return (JSON.parse(round.media) as { kind: string; ref: string }[]).some(
+      (item) => item.kind === 'build' && item.ref === `live-${round.id}`,
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Check both the player and the currently granted live workspace on every request. */
 export async function authorizedLive(
   deps: AppDeps,
@@ -59,25 +83,17 @@ export async function authorizedLive(
   )
     return null;
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
-  if (!game) return null;
-  const round = latestRoundForTicket(deps.db, gameId, ticket);
-  let reviewOpen: boolean;
-  try {
-    reviewOpen = !!(
-      round &&
-      round.verdict === null &&
-      (JSON.parse(round.media) as { kind: string; ref: string }[]).some(
-        (item) => item.kind === 'build' && item.ref === `live-${round.id}`,
-      )
-    );
-  } catch {
-    return null;
-  }
-  if (!canAccessDraft(deps, game, principal) && !(isReviewAdmin(deps, principal) && reviewOpen)) return null;
+  if (!game || !permitted(deps, game, principal, ticket)) return null;
   const accessId = findLiveBinding(deps, principal.userId, gameId, ticket, version, game);
   if (!accessId || !/^lv-[0-9a-f-]{36}$/u.test(accessId)) return null;
   const current = await activeWorkspace(deps, game, ticket);
   // The workspace grant must still be active, while an existing frame remains
   // pinned to the immutable generation selected at its initial authorization.
-  return current ? accessId : null;
+  const latestGame = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
+  return current &&
+    latestGame &&
+    permitted(deps, latestGame, principal, ticket) &&
+    findLiveBinding(deps, principal.userId, gameId, ticket, version, latestGame) === accessId
+    ? accessId
+    : null;
 }

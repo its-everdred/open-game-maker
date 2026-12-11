@@ -35,13 +35,18 @@ describe('qa play-check published build', () => {
       mkdirSync(env);
       writeFileSync(
         join(env, 'api.env'),
-        'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\n',
+        'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\nOGM_API_PORT=4300\nOGM_INTERNAL_TOKEN=internal\n',
       );
       writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=value\n');
       let manifestAttempts = 0;
       vi.stubGlobal(
         'fetch',
-        vi.fn(async (url: URL) => {
+        vi.fn(async (input: string, options: RequestInit) => {
+          const url = new URL(input);
+          expect(url.origin).toBe('http://127.0.0.1:4300');
+          expect(url.pathname).toContain('/internal/operator/games/game/builds/build/files/');
+          expect((options.headers as Headers).get('x-ogm-internal')).toBe('internal');
+          expect(input).not.toContain('/d/');
           if (url.pathname.endsWith('manifest.json') && manifestAttempts++ === 0)
             return new Response(null, { status: 404 });
           return new Response('{"playArea":{"tap":""}}', { status: 200 });
@@ -88,7 +93,7 @@ describe('qa play-check published build', () => {
       mkdirSync(env);
       writeFileSync(
         join(env, 'api.env'),
-        'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\n',
+        'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\nOGM_API_PORT=4300\nOGM_INTERNAL_TOKEN=internal\n',
       );
       const ctx = {
         cwd: root,
@@ -152,7 +157,7 @@ describe('qa play-check published build', () => {
       mkdirSync(env);
       writeFileSync(
         join(env, 'api.env'),
-        'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\n',
+        'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\nOGM_API_PORT=4300\nOGM_INTERNAL_TOKEN=internal\n',
       );
       writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=value\n');
       vi.stubGlobal(
@@ -236,7 +241,7 @@ describe('qa play-check published build', () => {
         mkdirSync(env);
         writeFileSync(
           join(env, 'api.env'),
-          'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\n',
+          'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\nOGM_API_PORT=4300\nOGM_INTERNAL_TOKEN=internal\n',
         );
         writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=value\n');
         vi.stubGlobal(

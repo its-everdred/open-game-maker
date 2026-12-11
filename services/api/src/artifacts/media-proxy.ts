@@ -1,13 +1,23 @@
 import type { Context } from 'hono';
 import type { ApiBindings } from '../app/types.js';
 import { authorizedGrant } from './authorized-grant.js';
+import { authorizedPreview } from './authorized-preview.js';
+import { allowedAppOrigin } from './app-origin.js';
+import { createArtifactProof } from '@ogm/games-host/artifact-proof';
 import { loadingFallback } from './loading-fallback.js';
 
 // Only media is exposed on the app origin. Game HTML and scripts must remain on the isolated games origin.
-const MEDIA_PATH =
-  /^\/d\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)\/((?:media\/[A-Za-z0-9_./-]+|a\/[a-f0-9]{64})\.(?:png|webp|avif|svg|mp3|mp4))$/u;
+const MEDIA_FILE = '(.+)';
+const MEDIA_PATH = new RegExp(`^/d/([A-Za-z0-9_-]+)/([A-Za-z0-9_-]+)/${MEDIA_FILE}$`, 'u');
+const PREVIEW_MEDIA_PATH = new RegExp(
+  `^/p/([A-Za-z0-9_-]+)/([1-9]\\d{0,15})/(preview-[0-9a-f-]{36})/${MEDIA_FILE}$`,
+  'u',
+);
 const TYPES: Record<string, string> = {
   png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
   webp: 'image/webp',
   avif: 'image/avif',
   svg: 'image/svg+xml',
@@ -17,17 +27,39 @@ const TYPES: Record<string, string> = {
 
 export async function mediaProxy(c: Context<ApiBindings>): Promise<Response> {
   const path = new URL(c.req.url).pathname.slice('/api/v1/artifacts/media'.length);
-  const match = MEDIA_PATH.exec(path);
+  const preview = PREVIEW_MEDIA_PATH.exec(path);
+  const match = preview ?? MEDIA_PATH.exec(path);
   if (!match || path.split('/').some((part) => part === '.' || part === '..')) return c.notFound();
-  const [, gameId, buildId, file] = match;
+  const site = c.req.header('sec-fetch-site');
+  if ((site && site !== 'same-origin') || !allowedAppOrigin(c.get('deps'), c.req.header('origin'))) return c.notFound();
+  const gameId = match[1]!;
+  const ticket = preview ? match[2]! : '';
+  const buildId = match[preview ? 3 : 2]!;
+  let file: string;
+  let extension: string;
+  try {
+    const segments = match[preview ? 4 : 3]!.split('/').map(decodeURIComponent);
+    if (segments.some((part) => !part || part === '.' || part === '..' || /[/\\\x00-\x1f\x7f]/u.test(part)))
+      return c.notFound();
+    if (!segments.at(-1)!.includes('.')) return c.notFound();
+    extension = segments.at(-1)!.split('.').at(-1)!.toLowerCase();
+    if (!TYPES[extension]) return c.notFound();
+    file = segments.map(encodeURIComponent).join('/');
+  } catch {
+    return c.notFound();
+  }
   const loadingPreview = c.req.query('loadingPreview') === '1';
-  if (loadingPreview && !file!.endsWith('.png')) return c.notFound();
-  const token = await authorizedGrant(c.get('deps'), c.get('principal'), gameId!, buildId!, c.req.raw.headers);
-  if (!token) return c.notFound();
+  if (loadingPreview && extension !== 'png') return c.notFound();
+  const allowed = preview
+    ? await authorizedPreview(c.get('deps'), c.get('principal'), gameId, ticket, buildId)
+    : await authorizedGrant(c.get('deps'), c.get('principal'), gameId, buildId, c.req.raw.headers);
+  if (!allowed) return c.notFound();
+  const secret = c.get('deps').config.artifactProofSecret;
+  if (!secret) return c.text('Media unavailable', 503, { 'Cache-Control': 'no-store' });
   const origin = new URL(c.get('deps').config.gamesOrigin).origin;
-  const target = new URL(`/d/${gameId}/${buildId}/${token}/${file}`, origin);
+  const target = new URL(`/${preview ? 'hp' : 'h'}/${gameId}/${buildId}/${file}`, origin);
   if (target.origin !== origin) return c.notFound();
-  const headers = new Headers();
+  const headers = new Headers({ 'x-ogm-artifact-proof': createArtifactProof(secret, c.req.method, target.pathname) });
   const range = c.req.header('range');
   if (range && !loadingPreview) headers.set('range', range);
   let response: Response;
@@ -58,7 +90,7 @@ export async function mediaProxy(c: Context<ApiBindings>): Promise<Response> {
     return c.notFound();
   }
   const output = new Headers({
-    'Content-Type': TYPES[path.split('.').at(-1)!]!,
+    'Content-Type': TYPES[extension]!,
     'Content-Security-Policy': "default-src 'none'; sandbox",
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'no-store',

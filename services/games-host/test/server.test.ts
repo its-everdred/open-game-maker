@@ -300,24 +300,29 @@ describe('games-host server', () => {
     expect(JSON.stringify(diagnostics)).not.toContain(previewCapability);
   });
 
-  it('requires scoped grants for all builds when private launch mode is enabled', async () => {
-    let allowed = true;
+  it('denies public and bearer paths in private launch mode and accepts a per-request proof', async () => {
+    const secret = 'private-host-test-secret';
     const host = createApp({
       root,
       appOrigin: 'https://app.example.test',
       version: 'test',
       workerScript,
       requireGameGrants: true,
-      authorizationReuseMs: 0 /* the reuse window is covered by its own test */,
-      authorize: async ({ grant }) => Boolean(grant && allowed),
+      artifactProofSecret: secret,
+      authorize: async () => true,
     });
     const token = 'a'.repeat(43);
     expect((await host.request('/g/demo/b1')).status).toBe(404);
     expect((await host.request('/g/demo/b1/')).status).toBe(404);
     expect((await host.request(`/a/${blobSha}.webp`)).status).toBe(404);
-    expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(200);
-    allowed = false;
     expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(404);
+    expect((await host.request(`/p/demo/${token}/index.html`)).status).toBe(404);
+    expect((await host.request(`/l/demo/${token}/version/index.html`)).status).toBe(404);
+    const path = '/h/demo/b1/game.js';
+    expect((await host.request(path)).status).toBe(404);
+    const proof = createArtifactProof(secret, 'GET', path);
+    expect((await host.request(path, { headers: { 'x-ogm-artifact-proof': proof } })).status).toBe(200);
+    expect((await host.request(path, { headers: { 'x-ogm-artifact-proof': proof } })).status).toBe(404);
   });
 
   // No game has a release until #1505 backfills them, so the gate stays off and private family games keep loading.
@@ -955,6 +960,7 @@ describe('games-host server', () => {
         OGM_GAMES_ROOT: root,
         OGM_APP_ORIGIN: 'https://makeopen.games',
         OGM_API_INTERNAL_URL: 'http://127.0.0.1:4300',
+        OGM_ARTIFACT_PROOF_SECRET: 'test-artifact-proof-secret',
       }),
     ).toThrow('OGM_GAMES_BIND must be 127.0.0.1');
   });
@@ -971,12 +977,16 @@ describe('games-host server', () => {
     const originalExitCode = process.exitCode;
     const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
-      const server = main({
-        OGM_GAMES_PORT: String(address.port),
-        OGM_GAMES_ROOT: root,
-        OGM_APP_ORIGIN: 'https://makeopen.games',
-        OGM_API_INTERNAL_URL: 'http://127.0.0.1:4300',
-      });
+      const server = main(
+        {
+          OGM_GAMES_PORT: String(address.port),
+          OGM_GAMES_ROOT: root,
+          OGM_APP_ORIGIN: 'https://makeopen.games',
+          OGM_API_INTERNAL_URL: 'http://127.0.0.1:4300',
+          OGM_ARTIFACT_PROOF_SECRET: 'test-artifact-proof-secret',
+        },
+        { readRuntime: () => 'globalThis.OGMFrameRuntime = {};' },
+      );
 
       await once(server, 'error');
 
@@ -987,6 +997,34 @@ describe('games-host server', () => {
       errorLog.mockRestore();
       blocker.close();
       await once(blocker, 'close');
+    }
+  });
+
+  it.each([
+    [
+      'missing',
+      () => {
+        throw new Error('sensitive internal path');
+      },
+    ],
+    ['empty', () => ' \n'],
+    ['oversized', () => 'x'.repeat(4 * 1024 * 1024 + 1)],
+  ])('fails startup when the frame runtime is %s', (_label, readRuntime) => {
+    const environment = {
+      OGM_GAMES_PORT: '3400',
+      OGM_GAMES_ROOT: root,
+      OGM_APP_ORIGIN: 'https://makeopen.games',
+      OGM_API_INTERNAL_URL: 'http://127.0.0.1:4300',
+      OGM_ARTIFACT_PROOF_SECRET: 'test-artifact-proof-secret',
+    };
+    expect(() => main(environment, { readRuntime })).toThrow(
+      'games-host frame runtime bundle is unavailable or invalid',
+    );
+    try {
+      main(environment, { readRuntime });
+    } catch (error) {
+      expect((error as Error).message).not.toContain('sensitive internal path');
+      expect((error as Error).message).not.toContain(environment.OGM_ARTIFACT_PROOF_SECRET);
     }
   });
 });

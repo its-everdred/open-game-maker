@@ -44,6 +44,7 @@ export async function observeFrame(
   app: string,
   frameUrl: string,
   timeoutMs = 30_000,
+  hosted?: { url: string; cookie: { name: string; value: string; url: string } },
 ): Promise<FrameObservation> {
   const observation: FrameObservation = { app, landed: null, drew: false, refusals: [] };
   const context = await browser.newContext({
@@ -58,8 +59,25 @@ export async function observeFrame(
       const text = message.text();
       if (isFrameRefusal(text)) observation.refusals.push(redact(text.replace(/\s+/gu, ' ').slice(0, 300)));
     });
-    await page.goto(app, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+    const destination = hosted ? new URL(new URL(hosted.url).pathname + new URL(hosted.url).search, app).href : app;
+    await page.goto(destination, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
     observation.landed = new URL(page.url()).origin;
+    if (hosted) {
+      // Never put a QA credential in a context until the tested alias has
+      // actually redirected to the configured app origin.
+      if (observation.landed !== new URL(hosted.url).origin) return observation;
+      await context.addCookies([hosted.cookie]);
+      await page.goto(hosted.url, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+      const element = await page.locator('iframe[title="Game"]').first().elementHandle({ timeout: timeoutMs });
+      const game = await element?.contentFrame();
+      if (!game) throw new Error('the app did not mount a game frame');
+      await game.waitForURL((url) => /^\/frame-bootstrap\/[^/]+\/[^/]+\/index\.html$/u.test(url.pathname), {
+        timeout: timeoutMs,
+      });
+      await game.waitForFunction(() => (document.body?.childElementCount ?? 0) > 0, null, { timeout: timeoutMs });
+      observation.drew = true;
+      return observation;
+    }
     await page.evaluate(
       ({ src, ms }) =>
         new Promise<void>((done) => {

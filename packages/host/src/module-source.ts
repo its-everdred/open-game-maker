@@ -1,3 +1,5 @@
+import { transformedIntegrityFor } from './asset-client.js';
+
 const MAX_MODULE_BYTES = 16 * 1024 * 1024;
 const MAX_GRAPH_BYTES = 64 * 1024 * 1024;
 const MAX_MODULES = 2048;
@@ -16,6 +18,21 @@ export async function verifyIntegrity(bytes: ArrayBuffer, integrity: string): Pr
     : matches.some((match) => match[1] === 'sha384')
       ? 'sha384'
       : 'sha256';
+  const transformed = transformedIntegrityFor(bytes);
+  if (transformed && transformed !== 'identity') {
+    const proof =
+      /^sha256-([A-Za-z0-9+/]{43}=) sha384-([A-Za-z0-9+/]{64}) sha512-([A-Za-z0-9+/]{86}==);sha256-([A-Za-z0-9+/]{43}=)$/u.exec(
+        transformed,
+      );
+    if (!proof) throw new Error('Invalid transformed integrity');
+    const original = strongest === 'sha512' ? proof[3] : strongest === 'sha384' ? proof[2] : proof[1];
+    if (!matches.some((match) => match[1] === strongest && match[2] === original))
+      throw new Error('Module integrity mismatch');
+    const actual = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    const encoded = btoa(Array.from(actual, (byte) => String.fromCharCode(byte)).join(''));
+    if (encoded !== proof[4]) throw new Error('Module integrity mismatch');
+    return;
+  }
   const digest = new Uint8Array(await crypto.subtle.digest(strongest.toUpperCase().replace('SHA', 'SHA-'), bytes));
   const encoded = btoa(Array.from(digest, (byte) => String.fromCharCode(byte)).join(''));
   if (!matches.some((match) => match[1] === strongest && match[2] === encoded))

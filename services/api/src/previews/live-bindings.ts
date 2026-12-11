@@ -1,17 +1,23 @@
+import { createHash } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import { schema } from '@ogm/db';
 import type { AppDeps } from '../app/types.js';
 import { artifactEpoch } from '../artifacts/session-grants.js';
 import type { GameRow } from '../games/games.js';
 
 type Binding = { accessId: string; expiresAt: number; userEpoch: string; gameEpoch: string; scope: string };
-const stores = new WeakMap<AppDeps, Map<string, Binding>>();
-const MAX_BINDINGS = 1024;
+const PREFIX = 'live-frame-binding:';
+const MAX_BINDINGS = 4096;
 const TTL_MS = 60 * 60 * 1000;
 
 const key = (userId: string, gameId: string, ticket: string, version: string) =>
-  JSON.stringify([userId, gameId, ticket, version]);
+  PREFIX +
+  createHash('sha256')
+    .update(JSON.stringify([userId, gameId, ticket, version]))
+    .digest('hex');
 const scope = (game: GameRow) => JSON.stringify([game.slug, game.githubOwner, game.githubRepo, game.githubPath]);
 
-/** Keep internal live capabilities on the API host, never in browser responses. */
+/** Keep internal live capabilities in shared API storage, never in browser responses. */
 export function rememberLiveBinding(
   deps: AppDeps,
   userId: string,
@@ -21,18 +27,32 @@ export function rememberLiveBinding(
   accessId: string,
   game: GameRow,
 ): void {
-  let store = stores.get(deps);
-  if (!store) stores.set(deps, (store = new Map()));
+  const now = Date.now();
+  deps.sqlite
+    .prepare(
+      `DELETE FROM app_meta WHERE key LIKE ? AND (json_valid(value) = 0 OR json_extract(value, '$.expiresAt') <= ?)`,
+    )
+    .run(`${PREFIX}%`, now);
   const id = key(userId, gameId, ticket, version);
-  store.delete(id);
-  if (store.size >= MAX_BINDINGS) store.delete(store.keys().next().value!);
-  store.set(id, {
+  const existing = deps.db.select().from(schema.appMeta).where(eq(schema.appMeta.key, id)).get();
+  if (!existing) {
+    const count = deps.sqlite.prepare('SELECT COUNT(*) AS count FROM app_meta WHERE key LIKE ?').get(`${PREFIX}%`) as {
+      count: number;
+    };
+    if (count.count >= MAX_BINDINGS) throw new Error('live binding capacity exceeded');
+  }
+  const value = JSON.stringify({
     accessId,
-    expiresAt: Date.now() + TTL_MS,
+    expiresAt: now + TTL_MS,
     userEpoch: artifactEpoch(deps.db, 'user', userId),
     gameEpoch: artifactEpoch(deps.db, 'game', gameId),
     scope: scope(game),
-  });
+  } satisfies Binding);
+  deps.db
+    .insert(schema.appMeta)
+    .values({ key: id, value })
+    .onConflictDoUpdate({ target: schema.appMeta.key, set: { value } })
+    .run();
 }
 
 export function findLiveBinding(
@@ -43,18 +63,24 @@ export function findLiveBinding(
   version: string,
   game: GameRow,
 ): string | null {
-  const store = stores.get(deps);
   const id = key(userId, gameId, ticket, version);
-  const binding = store?.get(id);
-  if (!binding) return null;
+  const row = deps.db.select().from(schema.appMeta).where(eq(schema.appMeta.key, id)).get();
+  if (!row) return null;
+  let binding: Binding;
+  try {
+    binding = JSON.parse(row.value) as Binding;
+  } catch {
+    return null;
+  }
   if (
+    !binding ||
+    typeof binding.expiresAt !== 'number' ||
     binding.expiresAt <= Date.now() ||
     binding.userEpoch !== artifactEpoch(deps.db, 'user', userId) ||
     binding.gameEpoch !== artifactEpoch(deps.db, 'game', gameId) ||
-    binding.scope !== scope(game)
-  ) {
-    store!.delete(id);
+    binding.scope !== scope(game) ||
+    typeof binding.accessId !== 'string'
+  )
     return null;
-  }
   return binding.accessId;
 }

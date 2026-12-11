@@ -9,14 +9,26 @@ import { createApp } from './server.js';
 import { createAuthorizationLogger } from './auth-diagnostics.js';
 import { checkAuthorizationApi } from './authorization-check.js';
 
-export function main(environment: NodeJS.ProcessEnv = env): ServerType {
-  const config = loadGamesHostEnv(environment);
-  let frameRuntimeSource: string | undefined;
+const MAX_FRAME_RUNTIME_BYTES = 4 * 1024 * 1024;
+
+function loadFrameRuntime(read: () => string): string {
+  let source: string;
   try {
-    frameRuntimeSource = readFileSync(fileURLToPath(import.meta.resolve('@gm/host/frame-runtime-bundle')), 'utf8');
+    source = read();
   } catch {
-    // Existing routes remain available; the new bootstrap fails closed when its artifact is absent.
+    throw new Error('games-host frame runtime bundle is unavailable or invalid');
   }
+  if (!source.trim() || Buffer.byteLength(source, 'utf8') > MAX_FRAME_RUNTIME_BYTES)
+    throw new Error('games-host frame runtime bundle is unavailable or invalid');
+  return source;
+}
+
+export function main(environment: NodeJS.ProcessEnv = env, options: { readRuntime?: () => string } = {}): ServerType {
+  const config = loadGamesHostEnv(environment);
+  const frameRuntimeSource = loadFrameRuntime(
+    options.readRuntime ??
+      (() => readFileSync(fileURLToPath(import.meta.resolve('@gm/host/frame-runtime-bundle')), 'utf8')),
+  );
   const check = async (
     request: object,
   ): Promise<{ allowed: boolean; cacheable?: boolean; previewAccessId?: string }> => {
@@ -28,13 +40,13 @@ export function main(environment: NodeJS.ProcessEnv = env): ServerType {
     root: config.root,
     version: readGitVersion(),
     workerScript: config.workerScript,
-    ...(frameRuntimeSource ? { frameRuntimeSource } : {}),
+    frameRuntimeSource,
     releaseGate: config.releaseGate,
     requireGameGrants: config.requireGameGrants,
     audioOutput: config.audioOutput,
     onAuthorizationFailure: createAuthorizationLogger((line) => console.warn(line)),
     ...(config.gamesOrigin ? { gamesOrigin: config.gamesOrigin } : {}),
-    ...(config.artifactProofSecret ? { artifactProofSecret: config.artifactProofSecret } : {}),
+    artifactProofSecret: config.artifactProofSecret,
     authorize: async (request) => {
       return check(request);
     },

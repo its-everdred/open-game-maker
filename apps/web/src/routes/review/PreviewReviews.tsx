@@ -17,7 +17,6 @@ import type { Round } from './RoundReviews';
 export type Preview = {
   ticket: string;
   buildId: string;
-  accessId: string;
   createdAt: string;
   pendingMessage?: string;
   title?: string;
@@ -147,14 +146,16 @@ export function PreviewCard({
       container: container.current,
       gamesOrigin: import.meta.env.VITE_GAMES_ORIGIN ?? 'http://127.0.0.1:10000',
       gameId,
-      buildId: preview.accessId,
+      buildId: preview.buildId,
+      authenticatedAssets: true,
       preview: true,
+      previewTicket: preview.ticket,
       mode: 'play',
       design: design.data,
       onState: (state) => setFrameError(state.bridgeState === 'error'),
     });
     return () => frame.dispose();
-  }, [design.data, gameId, preview.accessId, swipeControls, gate.checked]);
+  }, [design.data, gameId, preview.buildId, preview.ticket, swipeControls, gate.checked]);
   const content = (
     <>
       <RoundMedia

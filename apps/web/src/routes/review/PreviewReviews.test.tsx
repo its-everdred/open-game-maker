@@ -25,7 +25,7 @@ it('sends checked re-review with a standalone approval without a note', async ()
   const buildId = 'preview-00000000-0000-0000-0000-000000000000';
   render(
     <QueryClientProvider client={queryClient}>
-      <PreviewCard gameId="g" preview={{ ticket: '12', buildId, accessId: 'access', createdAt: '2026-01-01' }} />
+      <PreviewCard gameId="g" preview={{ ticket: '12', buildId, createdAt: '2026-01-01' }} />
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
@@ -45,7 +45,7 @@ it('remounts the playable preview when a pending delivery changes the controls',
     return { dispose: frame.dispose };
   });
   const buildId = 'preview-00000000-0000-0000-0000-000000000000';
-  const preview = { ticket: '12', buildId, accessId: 'access', createdAt: '2026-01-01' };
+  const preview = { ticket: '12', buildId, createdAt: '2026-01-01' };
   const view = render(
     <QueryClientProvider client={queryClient}>
       <PreviewCard gameId="g" preview={preview} swipe />
@@ -77,7 +77,6 @@ it('retries a pending checked verdict without treating its flag as note text', a
         preview={{
           ticket: '12',
           buildId,
-          accessId: 'access',
           createdAt: '2026-01-01',
           pendingMessage: `Preview review of ${buildId}: needs work.\nFix it\nRe-review: required.`,
         }}
@@ -100,10 +99,7 @@ it('does not mount an unchecked preview', async () => {
   gate.checked = false;
   render(
     <QueryClientProvider client={queryClient}>
-      <PreviewCard
-        gameId="g"
-        preview={{ ticket: '12', buildId: 'preview-1', accessId: 'access', createdAt: '2026-01-01' }}
-      />
+      <PreviewCard gameId="g" preview={{ ticket: '12', buildId: 'preview-1', createdAt: '2026-01-01' }} />
     </QueryClientProvider>,
   );
   expect(await screen.findByText('Not checked on iPhone')).toBeVisible();
@@ -113,10 +109,7 @@ it('does not mount an unchecked preview', async () => {
 it('builds the note, Re-review and verdicts from the UI library', () => {
   render(
     <QueryClientProvider client={queryClient}>
-      <PreviewCard
-        gameId="g"
-        preview={{ ticket: '12', buildId: 'preview-1', accessId: 'access', createdAt: '2026-01-01' }}
-      />
+      <PreviewCard gameId="g" preview={{ ticket: '12', buildId: 'preview-1', createdAt: '2026-01-01' }} />
     </QueryClientProvider>,
   );
   expect(screen.getByLabelText('Note (optional)')).toHaveClass('ogm-glass-input');

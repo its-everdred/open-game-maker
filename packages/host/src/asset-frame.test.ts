@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { acceptAssetFrameChannel, bindAssetFrame } from './asset-frame.js';
+import { bindAssetFrame } from './asset-frame.js';
 
 class FakePort {
   onmessage: ((event: MessageEvent) => void) | null = null;
@@ -123,57 +123,5 @@ describe('frame asset channel ownership', () => {
     binding.dispose();
     expect(await binding.ready).toBe(false);
     expect(fresh.child.postMessage).not.toHaveBeenCalled();
-  });
-
-  it('ignores forged messages and accepts only one trusted parent initialization', async () => {
-    const parent = {};
-    const target = new EventTarget() as Window;
-    Object.defineProperty(target, 'parent', { value: parent });
-    const proof = 'a'.repeat(32);
-    const f = acceptAssetFrameChannel(proof, 'https://app.example', {
-      localWindow: target,
-      isTrusted: (event) => (event as MessageEvent & { trustedTestEvent?: boolean }).trustedTestEvent === true,
-    });
-    const candidate = new FakePort();
-    const emit = (overrides: Record<string, unknown> = {}) => {
-      const event = new Event('message');
-      Object.assign(event, {
-        source: parent,
-        origin: 'https://app.example',
-        data: { type: 'ogm.asset.init' },
-        ports: [candidate],
-        trustedTestEvent: true,
-        ...overrides,
-      });
-      target.dispatchEvent(event);
-    };
-    emit({ trustedTestEvent: false });
-    emit({ source: {} });
-    emit({ origin: 'https://attacker.example' });
-    emit({ ports: [] });
-    emit({ ports: [candidate, new FakePort()] });
-    expect(candidate.postMessage).not.toHaveBeenCalled();
-    emit();
-    expect(await f.port).toBe(candidate);
-    expect(candidate.postMessage).toHaveBeenCalledWith({ type: 'ogm.asset.ready', proof });
-    emit();
-    expect(candidate.postMessage).toHaveBeenCalledOnce();
-    f.dispose();
-    expect(candidate.close).toHaveBeenCalledOnce();
-  });
-
-  it('rejects a disposed or timed out child and rejects invalid origin and proof', async () => {
-    vi.useFakeTimers();
-    const target = new EventTarget() as Window;
-    Object.defineProperty(target, 'parent', { value: {} });
-    expect(() => acceptAssetFrameChannel('bad', 'https://app.example', { localWindow: target })).toThrow();
-    expect(() =>
-      acceptAssetFrameChannel('a'.repeat(32), 'https://app.example/path', { localWindow: target }),
-    ).toThrow();
-    const pending = acceptAssetFrameChannel('a'.repeat(32), 'https://app.example', { localWindow: target });
-    const rejection = expect(pending.port).rejects.toThrow('closed');
-    vi.advanceTimersByTime(10_000);
-    await rejection;
-    pending.dispose();
   });
 });

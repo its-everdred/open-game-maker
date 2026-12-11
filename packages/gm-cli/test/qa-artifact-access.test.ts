@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { command } from '../src/commands/qa/play-check.js';
-import { operatorArtifactUrl } from '../src/qa-artifact-access.js';
 import { tempDir } from './helpers.js';
 
 const { acquireSlot, launch } = vi.hoisted(() => ({ acquireSlot: vi.fn(), launch: vi.fn() }));
@@ -13,51 +12,6 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-});
-
-const input = {
-  apiPort: '4300',
-  token: 'internal',
-  game: 'game',
-  build: 'build',
-  gamesOrigin: 'https://games.example.test',
-};
-
-describe('operator artifact access', () => {
-  it('retries a down API with 2 s and 5 s backoff, then returns the scoped URL', async () => {
-    let calls = 0;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
-        if (++calls === 1) throw new TypeError('fetch failed');
-        if (calls === 2) return new Response(null, { status: 502 });
-        return Response.json({ url: 'https://games.example.test/d/game/build/scope/' });
-      }),
-    );
-    const waits: number[] = [];
-    await expect(operatorArtifactUrl(input, async (ms) => void waits.push(ms))).resolves.toBe(
-      'https://games.example.test/d/game/build/scope/',
-    );
-    expect(waits).toEqual([2_000, 5_000]);
-  });
-
-  it('gives up after its retries with the last error', async () => {
-    const fetch = vi.fn(async () => new Response(null, { status: 503 }));
-    vi.stubGlobal('fetch', fetch);
-    const waits: number[] = [];
-    await expect(operatorArtifactUrl(input, async (ms) => void waits.push(ms))).rejects.toThrow('HTTP 503');
-    expect(waits).toEqual([2_000, 5_000, 15_000]);
-    expect(fetch).toHaveBeenCalledTimes(4);
-  });
-
-  it('fails a refusal at once: a bad token does not heal by waiting', async () => {
-    const fetch = vi.fn(async () => new Response(null, { status: 401 }));
-    vi.stubGlobal('fetch', fetch);
-    const waits: number[] = [];
-    await expect(operatorArtifactUrl(input, async (ms) => void waits.push(ms))).rejects.toThrow('HTTP 401');
-    expect(waits).toEqual([]);
-    expect(fetch).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe('qa play-check scoped access', () => {

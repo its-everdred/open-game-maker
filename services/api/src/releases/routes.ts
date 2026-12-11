@@ -33,7 +33,6 @@ import {
 } from './service.js';
 import { publishPreview, rollbackPreview } from './preview.js';
 import { listCheckRecords } from '../builds/check-records.js';
-import { issueGrant } from '../artifacts/grants.js';
 
 export const prefix = '/';
 export type { ReleaseRuntime } from './service.js';
@@ -257,36 +256,27 @@ const routes = new Hono<ApiBindings>()
     return c.json({ releases: listReleases(c.get('deps'), c.req.param('gameId')) });
   })
   .get('/api/v1/games/:gameId/published', async (c) => {
-    const { principal, game } = requirePlayer(c, c.req.param('gameId'));
+    const { game } = requirePlayer(c, c.req.param('gameId'));
     try {
       const release = published(c.get('deps'), c.req.param('gameId'));
-      const etag = `"${release.id}"`;
       const scoped =
         c.get('deps').config.requireGameGrants || game.visibility !== 'listed' || game.releaseState !== 'released';
-      let buildUrl = `${runtime(c).gamesOrigin.replace(/\/$/, '')}/g/${release.gameId}/${release.buildId}/`;
-      if (scoped) {
-        if (
-          currentPublishedBuild(c.get('deps'), game.id) !== release.buildId &&
-          !(
-            c.get('deps').config.artifactReleaseGate &&
-            publishedBuilds(c.get('deps')).some(
-              (build) => build.game_id === game.id && build.build_id === release.buildId,
-            )
+      if (
+        scoped &&
+        currentPublishedBuild(c.get('deps'), game.id) !== release.buildId &&
+        !(
+          c.get('deps').config.artifactReleaseGate &&
+          publishedBuilds(c.get('deps')).some(
+            (build) => build.game_id === game.id && build.build_id === release.buildId,
           )
-        ) {
-          throw new HttpError(404, 'published_build_unavailable');
-        }
-        const grant = await issueGrant(
-          c.get('deps'),
-          game.id,
-          release.buildId,
-          principal.userId,
-          c.req.raw.headers,
-          'player',
-        );
-        buildUrl = `${runtime(c).gamesOrigin.replace(/\/$/, '')}/d/${release.gameId}/${release.buildId}/${grant}/`;
+        )
+      )
+        throw new HttpError(404, 'published_build_unavailable');
+      const buildUrl = new URL(`/g/${encodeURIComponent(release.gameId)}`, c.get('deps').config.appOrigin).href;
+      if (scoped) {
         c.header('Cache-Control', 'private, no-store');
       } else {
+        const etag = `"${release.id}"`;
         c.header('ETag', etag);
         c.header('Cache-Control', 'no-cache');
         if (c.req.header('if-none-match') === etag) return c.body(null, 304);

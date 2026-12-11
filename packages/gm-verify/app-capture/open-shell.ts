@@ -1,18 +1,22 @@
 /** Opens a local game build inside the real web app with mocked sign-in, the way a player reaches it. */
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import type { Browser, BrowserContext, Frame, Page } from 'playwright';
 import type { DesignDoc } from '@ogm/contracts/browser';
 import { gameHeaders } from '@ogm/contracts';
 import { installAuthRoutes } from '../../../apps/web/e2e/fixtures/auth-routes';
 import { buildId, installGameApi } from '../../../apps/web/e2e/support/mock-game-api';
 import { captureUrlFile } from '../../../apps/web/e2e/support/shell-capture-files';
+import { frameBootstrap } from '../../../services/games-host/src/frame-bootstrap';
+import { mimeForPath } from '../../../services/games-host/src/mime';
 import { watchCspViolations } from '../src/csp';
 
 export { buildId };
 
 export interface ShellOptions {
   /** A local build directory, or a hosted build's URL (ending in `/`) whose files are fetched as the game asks. */
-  game: { dist: string } | { url: string };
+  game: { dist: string } | { url: string; credentialFile?: string };
   /** The static server holding the bundled web app. */
   server: { url: string };
   /** The bundled web app directory the server serves. */
@@ -50,11 +54,12 @@ function isGameEntry(value: string): boolean {
   const url = new URL(value);
   const segments = url.pathname.split('/');
   return (
-    url.origin === GAMES_ORIGIN &&
-    ['g', 'd', 'p'].includes(segments[1] ?? '') &&
-    segments[2] === 'game' &&
-    segments[3] === buildId &&
-    segments.slice(segments[1] === 'd' ? 5 : 4).join('/') === 'index.html'
+    /^\/frame-bootstrap\/[^/]+\/[^/]+\/index\.html$/u.test(url.pathname) ||
+    (url.origin === GAMES_ORIGIN &&
+      ['g', 'd', 'p'].includes(segments[1] ?? '') &&
+      segments[2] === 'game' &&
+      segments[3] === buildId &&
+      segments.slice(segments[1] === 'd' ? 5 : 4).join('/') === 'index.html')
   );
 }
 
@@ -80,7 +85,11 @@ export async function openShell(browser: Browser, options: ShellOptions): Promis
   try {
     if (options.initScript) await context.addInitScript(options.initScript);
     const errors: string[] = [];
-    await watchCspViolations(context, (text) => errors.push(text), new URL(options.server.url).origin);
+    const shellOrigin =
+      'url' in options.game && options.game.credentialFile
+        ? new URL(options.game.url).origin
+        : new URL(options.server.url).origin;
+    await watchCspViolations(context, (text) => errors.push(text), shellOrigin);
     const recordingStartedAt = Date.now();
     const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(error.message));
@@ -89,12 +98,96 @@ export async function openShell(browser: Browser, options: ShellOptions): Promis
         if (message.type() === 'error' && isGameFile(message.location().url))
           errors.push(`console: ${message.text().slice(0, 200)}`);
       });
+    if ('url' in options.game && options.game.credentialFile) {
+      const cookie = JSON.parse(readFileSync(options.game.credentialFile, 'utf8')) as {
+        name: string;
+        value: string;
+        url: string;
+      };
+      const entryUrl = new URL(options.game.url);
+      if (new URL(cookie.url).origin !== entryUrl.origin) throw new Error('QA session does not match app origin');
+      await context.addCookies([cookie]);
+      if (options.scenario) entryUrl.searchParams.set('scenario', options.scenario);
+      if (options.seed !== undefined) entryUrl.searchParams.set('seed', String(options.seed));
+      await page.goto(entryUrl.href);
+      await page.locator('.game-frame iframe').waitFor({ state: 'visible', timeout: 30_000 });
+      const state = await page.waitForFunction(
+        () => {
+          const status = (window as unknown as { __ogmHost?: { game?: { bridgeState?: string } } }).__ogmHost?.game
+            ?.bridgeState;
+          return status === 'ready' || status === 'error' ? status : false;
+        },
+        null,
+        { timeout: 30_000 },
+      );
+      if ((await state.jsonValue()) !== 'ready') throw new Error('game bridge did not become ready');
+      if (options.scenario) {
+        const declared = await page.evaluate(
+          () =>
+            (window as unknown as { __ogmHost?: { game?: { scenarios?: string[] } } }).__ogmHost?.game?.scenarios ?? [],
+        );
+        if (!declared.includes(options.scenario))
+          throw new Error(
+            `scenario "${options.scenario}" is not declared by this build (declared: ${declared.join(', ') || 'none'})`,
+          );
+      }
+      return { context, page, errors, recordingStartedAt };
+    }
     await installAuthRoutes(page, { signedIn: true });
     await installGameApi(page, options.design, options.title);
+    await page.route(`**/api/v1/artifacts/bytes/game/${buildId}/**`, async (route) => {
+      const request = route.request();
+      if (request.method() !== 'GET' && request.method() !== 'HEAD') return route.fallback();
+      const suffix = new URL(request.url()).pathname.split(`/bytes/game/${buildId}/`)[1] ?? '';
+      let bytes: Buffer;
+      let type: string;
+      if ('url' in options.game) {
+        const base = new URL(options.game.url);
+        const target = new URL(suffix, base);
+        if (target.origin !== base.origin || !target.pathname.startsWith(base.pathname)) return route.abort();
+        const response = await route.fetch({ url: target.href });
+        if (!response.ok()) return route.fulfill({ status: response.status() });
+        bytes = await response.body();
+        type = response.headers()['content-type'] ?? mimeForPath(suffix);
+      } else {
+        const file = captureUrlFile(options.game.dist, suffix);
+        if (!file) {
+          errors.push(`game resource missing: ${suffix}`);
+          return route.fulfill({ status: 404 });
+        }
+        bytes = readFileSync(file);
+        type = mimeForPath(file);
+      }
+      return route.fulfill({
+        status: 200,
+        headers: {
+          'content-type': 'application/octet-stream',
+          'x-ogm-asset-content-type': type,
+          'x-ogm-transformed-integrity': 'identity',
+        },
+        body: request.method() === 'HEAD' ? '' : bytes,
+      });
+    });
     // The real web build expects this games origin; intercept it without opening a listener.
     await page.route(`${GAMES_ORIGIN}/**`, async (route) => {
       const request = new URL(route.request().url());
       const path = request.pathname;
+      if (path === `/frame-bootstrap/game/${buildId}/index.html` && route.request().method() === 'POST') {
+        const source = readFileSync(fileURLToPath(import.meta.resolve('@gm/host/frame-runtime-bundle')), 'utf8');
+        const incoming = route.request();
+        const response = await frameBootstrap(
+          new Request(request, { method: 'POST', headers: incoming.headers(), body: incoming.postData() ?? '' }),
+          new URL(options.server.url).origin,
+          'game',
+          buildId,
+          source,
+        );
+        return route.fulfill({
+          status: response.status,
+          headers: Object.fromEntries(response.headers),
+          body: Buffer.from(await response.arrayBuffer()),
+        });
+      }
       const segments = path.split('/');
       const buildPath =
         ['g', 'd', 'p'].includes(segments[1] ?? '') && segments[2] === 'game' && segments[3] === buildId;
