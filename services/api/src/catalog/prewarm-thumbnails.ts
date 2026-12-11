@@ -2,9 +2,15 @@ import type { CatalogIndex } from '@ogm/asset-cards';
 
 import { tileSource } from './media.js';
 import { optimizedThumbnail, thumbnailCacheInventory } from './thumbnail-cache.js';
+import { privateTileRegistryInventory } from './private-tile-blocklist.js';
 
 /** Precompute ordinary image previews; atlas rows are virtual and are generated when viewed. */
-export async function prewarmThumbnails(root: string, catalogue: CatalogIndex, blocklistFile?: string) {
+export async function prewarmThumbnails(
+  root: string,
+  catalogue: CatalogIndex,
+  blocklistFile?: string,
+  verify?: (digest: string) => Promise<boolean>,
+) {
   let processed = 0;
   let failed = 0;
   let skipped = 0;
@@ -19,11 +25,12 @@ export async function prewarmThumbnails(root: string, catalogue: CatalogIndex, b
         skipped++;
         continue;
       }
-      const pixel = asset.kind === 'sprite' || asset.kind === 'tile' || asset.kind === 'sheet';
+      const pixel = asset.kind !== 'model';
       const thumbnail = await optimizedThumbnail(root, source.input, {
         pixel,
         restricted: source.restricted,
         blocklistFile,
+        verify,
       });
       if (!thumbnail.persisted) {
         failed++;
@@ -47,5 +54,6 @@ export async function prewarmThumbnails(root: string, catalogue: CatalogIndex, b
     failed,
     stopped,
     cache: await thumbnailCacheInventory(root),
+    registry: await privateTileRegistryInventory(blocklistFile),
   };
 }

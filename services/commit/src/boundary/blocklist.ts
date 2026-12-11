@@ -1,4 +1,5 @@
-import { lstat, readFile, readdir, stat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, open, readFile, readdir, stat } from 'node:fs/promises';
 
 export type BlocklistLoader = { load(): Promise<ReadonlySet<string> | null> };
 
@@ -12,46 +13,118 @@ export function parseBlocklist(content: string): Set<string> {
 }
 
 export function createBlocklistLoader(path: string, warn: (message: string) => void = () => {}): BlocklistLoader {
-  let fingerprint: string | undefined;
-  let cached: ReadonlySet<string> | null = null;
+  let baseFingerprint: string | undefined;
+  let base = new Set<string>();
+  let privateHashes = new Set<string>();
+  let combined = new Set<string>();
+  let journalIdentity: string | undefined;
+  let journalSize = 0;
+  let journalMtime = 0n;
+  let queue: Promise<void> = Promise.resolve();
   let warned = false;
 
-  return {
-    async load(): Promise<ReadonlySet<string> | null> {
-      try {
-        const metadata = await stat(path, { bigint: true });
-        const markerDir = `${path}.catalogue.d`;
-        const required = await lstat(`${path}.catalogue.required`).catch((error: NodeJS.ErrnoException) => {
-          if (error.code === 'ENOENT') return undefined;
-          throw error;
-        });
-        if (required && (!required.isFile() || required.isSymbolicLink())) return null;
-        const markers = await lstat(markerDir, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
-          if (error.code === 'ENOENT') return undefined;
-          throw error;
-        });
-        if ((required && !markers) || (markers && (!markers.isDirectory() || markers.isSymbolicLink()))) return null;
-        const nextFingerprint = `${metadata.ino}:${metadata.mtimeNs}:${metadata.ctimeNs}:${metadata.size}:${markers?.ino ?? ''}:${markers?.mtimeNs ?? ''}:${markers?.ctimeNs ?? ''}:${!!required}`;
-        if (nextFingerprint === fingerprint) return cached;
-        const hashes = parseBlocklist(await readFile(path, 'utf8'));
-        if (markers) {
-          for (const entry of await readdir(markerDir, { withFileTypes: true }))
-            if (entry.isFile() && /^[a-f0-9]{64}$/.test(entry.name)) hashes.add(entry.name);
+  async function readJournal(file: string, start: number, end: number): Promise<Set<string>> {
+    const result = new Set<string>();
+    if (start === end) return result;
+    const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+    let carry = '';
+    try {
+      const buffer = Buffer.alloc(64 * 1024);
+      let position = start;
+      while (position < end) {
+        const { bytesRead } = await handle.read(buffer, 0, Math.min(buffer.length, end - position), position);
+        if (!bytesRead) throw new Error('private thumbnail journal truncated');
+        position += bytesRead;
+        const lines = `${carry}${buffer.toString('ascii', 0, bytesRead)}`.split('\n');
+        carry = lines.pop()!;
+        for (const hash of lines) {
+          if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error('invalid private thumbnail journal');
+          result.add(hash);
         }
-        cached = hashes;
-        fingerprint = nextFingerprint;
-        warned = false;
-        return cached;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-        fingerprint = undefined;
-        cached = null;
-        if (!warned) {
-          warn('boundary blocklist unavailable');
-          warned = true;
-        }
-        return null;
       }
+      if (carry) throw new Error('partial private thumbnail journal');
+      return result;
+    } finally {
+      await handle.close();
+    }
+  }
+
+  async function loadNow(): Promise<ReadonlySet<string> | null> {
+    try {
+      const metadata = await stat(path, { bigint: true });
+      const nextBase = `${metadata.ino}:${metadata.mtimeNs}:${metadata.ctimeNs}:${metadata.size}`;
+      if (nextBase !== baseFingerprint) {
+        base = parseBlocklist(await readFile(path, 'utf8'));
+        baseFingerprint = nextBase;
+        combined = new Set([...base, ...privateHashes]);
+      }
+      const markerDir = `${path}.catalogue.d`;
+      const required = await lstat(`${path}.catalogue.required`).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      });
+      if (required && (!required.isFile() || required.isSymbolicLink())) return null;
+      const markers = await lstat(markerDir, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      });
+      if (
+        (required && !markers) ||
+        (!required && markers) ||
+        (markers && (!markers.isDirectory() || markers.isSymbolicLink()))
+      )
+        return null;
+      if (required && markers) {
+        const journalPath = `${path}.catalogue.log`;
+        const journal = await lstat(journalPath, { bigint: true });
+        if (!journal.isFile() || journal.isSymbolicLink() || journal.size > BigInt(Number.MAX_SAFE_INTEGER))
+          return null;
+        const identity = `${journal.dev}:${journal.ino}`;
+        const size = Number(journal.size);
+        if (
+          journalIdentity &&
+          (journalIdentity !== identity ||
+            size < journalSize ||
+            (size === journalSize && journal.mtimeNs !== journalMtime))
+        )
+          return null;
+        const first = !journalIdentity;
+        if (first) {
+          privateHashes = new Set();
+          for (const entry of await readdir(markerDir, { withFileTypes: true }))
+            if (entry.isFile() && /^[a-f0-9]{64}$/.test(entry.name)) privateHashes.add(entry.name);
+        }
+        const additions = await readJournal(journalPath, journalSize, size);
+        for (const hash of additions) {
+          privateHashes.add(hash);
+          combined.add(hash);
+        }
+        journalIdentity = identity;
+        journalSize = size;
+        journalMtime = journal.mtimeNs;
+        if (first) combined = new Set([...base, ...privateHashes]);
+      }
+      warned = false;
+      return combined;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      baseFingerprint = undefined;
+      if (!warned) {
+        warn('boundary blocklist unavailable');
+        warned = true;
+      }
+      return null;
+    }
+  }
+
+  return {
+    load() {
+      const result = queue.then(loadNow);
+      queue = result.then(
+        () => undefined,
+        () => undefined,
+      );
+      return result;
     },
   };
 }

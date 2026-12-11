@@ -43,6 +43,7 @@ async function main(): Promise<void> {
   const verifiedCheck = verifiedBoundaryCheck(runBoundaryCheck, github);
   const app = createCommitApp({
     serviceToken: config.serviceToken,
+    blocklist,
     repos: verifiedRepositoryResolver(repoResolverForApi(config), github),
     audit: new JsonlAuditWriter(config.dataDirectory),
     qaCreateFence: new QaCreateFence(config.dataDirectory),

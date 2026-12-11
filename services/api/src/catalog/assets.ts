@@ -24,7 +24,7 @@ import { catalogueUsageCount } from './usage.js';
 /** The in-game grid needs neither detailed previews nor animation and source metadata. */
 function tileAsset(asset: CatalogAsset) {
   const image = asset.previews.thumb ?? asset.previews.specimen ?? asset.previews.diorama ?? asset.previews.sheet;
-  const pixel = asset.kind === 'sprite' || asset.kind === 'tile' || asset.kind === 'sheet';
+  const pixel = asset.kind !== 'model';
   return {
     id: asset.id,
     title: asset.title,

@@ -16,6 +16,7 @@ import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { streamMedia, type MediaFile } from './byte-range.js';
 import { optimizedThumbnail, type ThumbnailSource } from './thumbnail-cache.js';
+import { verifyPrivateTile } from './verify-private-tile.js';
 
 const MIME: Record<string, string> = {
   '.png': 'image/png',
@@ -50,25 +51,17 @@ async function tileResponse(
   pixel: boolean,
   restricted: boolean,
   blocklistFile: string | undefined,
+  verify: (digest: string) => Promise<boolean>,
 ): Promise<Response> {
-  const tile = await optimizedThumbnail(root, source, { pixel, restricted, blocklistFile });
+  const tile = await optimizedThumbnail(root, source, { pixel, restricted, blocklistFile, verify });
   const requested = /^tile-([a-f0-9]{64})$/.exec(role)?.[1];
-  if (!requested) {
-    const location = new URL(url);
-    location.pathname = location.pathname.replace(/\/tile$/, `/tile-${tile.digest}`);
-    return new Response(null, {
-      status: 302,
-      headers: {
-        Location: `${location.pathname}${location.search}`,
-        'Cache-Control': 'private, no-store',
-        Vary: 'Cookie, Authorization',
-      },
-    });
-  }
-  if (requested !== tile.digest) return new Response(null, { status: 404 });
+  if (requested && requested !== tile.digest) return new Response(null, { status: 404 });
+  const location = new URL(url);
+  if (!requested) location.pathname = location.pathname.replace(/\/tile$/, `/tile-${tile.digest}`);
   const etag = `"${tile.digest}"`;
   const headers = {
     'Cache-Control': 'private, max-age=0, must-revalidate, immutable',
+    'Content-Location': `${location.pathname}${location.search}`,
     ETag: etag,
     Vary: 'Cookie, Authorization',
   };
@@ -214,6 +207,7 @@ export function catalogMediaRoutes(
   assetsRoot: string | undefined,
   index: () => Promise<CatalogIndex | undefined>,
   blocklistFile?: string,
+  verifyTile?: (digest: string) => Promise<boolean>,
 ): Hono<ApiBindings> {
   return new Hono<ApiBindings>().get('/assets/:id/media/:role', async (c) => {
     requirePrincipal(c, ['user']);
@@ -227,6 +221,7 @@ export function catalogMediaRoutes(
     if (isTile) {
       const source = await tileSource(assetsRoot, catalogue, c.req.param('id'));
       if (!source) return c.json({ error: 'not_found' }, 404);
+      const { commitInternalUrl, commitServiceToken } = c.get('deps').config;
       return tileResponse(
         assetsRoot,
         source.input,
@@ -236,6 +231,7 @@ export function catalogMediaRoutes(
         c.req.query('pixel') === '1',
         source.restricted,
         blocklistFile,
+        verifyTile ?? ((digest) => verifyPrivateTile(commitInternalUrl, commitServiceToken, digest)),
       ).catch(() => {
         const location = new URL(c.req.url);
         location.pathname = location.pathname.replace(/\/tile(?:-[a-f0-9]{64})?$/, `/${source.role}`);

@@ -387,6 +387,7 @@ export function styleFamilyCache(assetsRoot: string | undefined, blobStore: Blob
 export function catalogRoutes(opts: {
   assetsRoot?: string;
   blocklistFile?: string;
+  verifyTile?: (digest: string) => Promise<boolean>;
   assets?: ReturnType<typeof catalogCache>;
   styleCache?: () => ReturnType<typeof styleFamilyCache> | undefined;
 }): Hono<ApiBindings> {
@@ -431,7 +432,7 @@ export function catalogRoutes(opts: {
       })
       // The Sound step's tiles and their 60 s montages (#357); the montage builder writes the files this reads.
       .route('/', audioStyleRoutes({ assetsRoot: opts.assetsRoot, prefix }))
-      .route('/', catalogMediaRoutes(opts.assetsRoot, assets, opts.blocklistFile))
+      .route('/', catalogMediaRoutes(opts.assetsRoot, assets, opts.blocklistFile, opts.verifyTile))
       .route('/', catalogAssetRoutes(assets))
   );
 }

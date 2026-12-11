@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -45,11 +45,16 @@ describe('blocklist loader', () => {
       await writeFile(`${path}.catalogue.required`, '');
       await mkdir(markers);
       const first = 'a'.repeat(64);
+      await writeFile(`${path}.catalogue.log`, `${first}\n`);
       await writeFile(join(markers, first), '');
       expect(await loader.load()).toEqual(new Set([first]));
       const second = 'b'.repeat(64);
+      await appendFile(`${path}.catalogue.log`, `${second}\n`);
       await writeFile(join(markers, second), '');
       expect(await loader.load()).toEqual(new Set([first, second]));
+      await writeFile(`${path}.catalogue.log`, '');
+      expect(await loader.load()).toBeNull();
+      expect(await createBlocklistLoader(path).load()).toEqual(new Set([first, second]));
       await rm(markers, { recursive: true });
       expect(await loader.load()).toBeNull();
     } finally {

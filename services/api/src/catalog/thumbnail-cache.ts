@@ -69,10 +69,20 @@ async function cached(directory: string, key: string): Promise<Thumbnail | undef
 export async function optimizedThumbnail(
   root: string,
   source: ThumbnailSource,
-  options: { pixel?: boolean; restricted?: boolean; blocklistFile?: string } = {},
+  options: {
+    pixel?: boolean;
+    restricted?: boolean;
+    blocklistFile?: string;
+    verify?: (digest: string) => Promise<boolean>;
+  } = {},
 ): Promise<Thumbnail> {
-  const { pixel = false, restricted = false, blocklistFile } = options;
-  if (restricted && !blocklistFile) throw new Error('private thumbnail blocklist unavailable');
+  const { pixel = false, restricted = false, blocklistFile, verify } = options;
+  if (restricted && (!blocklistFile || !verify)) throw new Error('private thumbnail blocklist unavailable');
+  const register = async (digest: string) => {
+    if (!restricted) return;
+    await blockPrivateTile(blocklistFile, digest);
+    if (!(await verify!(digest))) throw new Error('private thumbnail not protected by commit service');
+  };
   const identity = Buffer.isBuffer(source)
     ? hash(source)
     : typeof source === 'string'
@@ -84,16 +94,20 @@ export async function optimizedThumbnail(
   const directory = await cacheDirectory(root, restricted).catch(() => undefined);
   const existing = directory ? await cached(directory, key) : undefined;
   if (existing) {
-    if (restricted) await blockPrivateTile(blocklistFile, existing.digest);
+    await register(existing.digest);
     return existing;
   }
-  const pendingKey = `${directory ?? root}\0${key}\0${blocklistFile ?? ''}`;
+  const pendingKey = `${directory ?? root}\0${key}\0${restricted}\0${blocklistFile ?? ''}`;
   const previous = pending.get(pendingKey);
-  if (previous) return previous;
+  if (previous) {
+    const tile = await previous;
+    await register(tile.digest);
+    return tile;
+  }
   const task = withSlot(async () => {
     const again = directory ? await cached(directory, key) : undefined;
     if (again) {
-      if (restricted) await blockPrivateTile(blocklistFile, again.digest);
+      await register(again.digest);
       return again;
     }
     const input = typeof source === 'object' && !Buffer.isBuffer(source) ? await source.load() : source;
@@ -103,7 +117,7 @@ export async function optimizedThumbnail(
       .webp(pixel ? { lossless: true } : { quality: 78 })
       .toBuffer();
     const digest = hash(bytes);
-    if (restricted) await blockPrivateTile(blocklistFile, digest);
+    await register(digest);
     let persisted = false;
     if (directory) {
       try {

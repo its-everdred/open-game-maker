@@ -15,7 +15,7 @@ import { optimizedThumbnail } from '../src/catalog/thumbnail-cache.js';
 import { createBlocklistLoader } from '../../commit/src/boundary/blocklist.js';
 import { asUser, installUsers, makeDeps } from './helpers.js';
 
-async function fixture(withBlocklist = false) {
+async function fixture(withBlocklist = false, denyVerification = false) {
   const root = mkdtempSync(join(tmpdir(), 'catalog-tile-'));
   cpSync(fileURLToPath(new URL('../../../packages/asset-cards/test/fixtures/library', import.meta.url)), root, {
     recursive: true,
@@ -48,7 +48,11 @@ async function fixture(withBlocklist = false) {
   const app = createApp(deps);
   const blocklistFile = withBlocklist ? join(root, 'active-blocklist.txt') : undefined;
   if (blocklistFile) writeFileSync(blocklistFile, '');
-  app.route(prefix, catalogRoutes({ assetsRoot: root, assets: async () => catalogue, blocklistFile }));
+  const loader = blocklistFile ? createBlocklistLoader(blocklistFile) : undefined;
+  const verifyTile = loader
+    ? async (digest: string) => !denyVerification && (await loader.load())?.has(digest) === true
+    : undefined;
+  app.route(prefix, catalogRoutes({ assetsRoot: root, assets: async () => catalogue, blocklistFile, verifyTile }));
   return { root, card, image, makeImage, catalogue, app, blocklistFile, headers: asUser('tile') };
 }
 
@@ -91,12 +95,10 @@ it('serves a rights-checked, content-addressed WebP and invalidates it when the 
   try {
     const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`;
     expect((await f.app.request(url)).status).toBe(401);
-    const redirect = await f.app.request(url, { headers: f.headers });
-    expect(redirect.status).toBe(302);
-    expect(redirect.headers.get('cache-control')).toContain('no-store');
-    const location = redirect.headers.get('location')!;
+    const image = await f.app.request(url, { headers: f.headers });
+    expect(image.status).toBe(200);
+    const location = image.headers.get('content-location')!;
     expect(location).toMatch(/\/tile-[a-f0-9]{64}$/);
-    const image = await f.app.request(location, { headers: f.headers });
     expect(image.headers.get('content-type')).toBe('image/webp');
     expect(image.headers.get('cache-control')).toBe('private, max-age=0, must-revalidate, immutable');
     expect(image.headers.get('vary')).toContain('Cookie');
@@ -113,7 +115,7 @@ it('serves a rights-checked, content-addressed WebP and invalidates it when the 
     );
     writeFileSync(f.image, await f.makeImage('#205f8a'));
     const changed = await f.app.request(url, { headers: f.headers });
-    expect(changed.headers.get('location')).not.toBe(location);
+    expect(changed.headers.get('content-location')).not.toBe(location);
     expect((await f.app.request(location, { headers: f.headers })).status).toBe(404);
     const recovered = f.catalogue.recovered.get(f.card.id)!;
     const alias = 'packs/kenney-mini-dungeon/2.0/extracted/preview.webp';
@@ -140,9 +142,7 @@ it('keeps thumbnails available without writing through a symlinked cache directo
     mkdirSync(outside);
     symlinkSync(outside, join(f.root, 'private'), 'dir');
     const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`;
-    const redirect = await f.app.request(url, { headers: f.headers });
-    expect(redirect.status).toBe(302);
-    const image = await f.app.request(redirect.headers.get('location')!, { headers: f.headers });
+    const image = await f.app.request(url, { headers: f.headers });
     expect(image.status).toBe(200);
     expect(image.headers.get('content-type')).toBe('image/webp');
     expect(readdirSync(outside)).toEqual([]);
@@ -172,8 +172,8 @@ it('registers restricted tile hashes before making derivatives available', async
   try {
     f.catalogue.recovered.get(f.card.id)!.rights.redistribution = 'none';
     const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`;
-    const redirect = await f.app.request(url, { headers: f.headers });
-    const location = redirect.headers.get('location')!;
+    const image = await f.app.request(url, { headers: f.headers });
+    const location = image.headers.get('content-location')!;
     const digest = location.slice(location.lastIndexOf('-') + 1);
     expect(digest).toMatch(/^[a-f0-9]{64}$/);
     expect(readdirSync(`${f.blocklistFile}.catalogue.d`)).toContain(digest);
@@ -219,8 +219,7 @@ it('preserves a pixel-art palette when producing a tile', async () => {
         .toBuffer(),
     );
     const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile?pixel=1`;
-    const redirect = await f.app.request(url, { headers: f.headers });
-    const image = await f.app.request(redirect.headers.get('location')!, { headers: f.headers });
+    const image = await f.app.request(url, { headers: f.headers });
     expect(image.status).toBe(200);
     const decoded = await sharp(Buffer.from(await image.arrayBuffer()))
       .ensureAlpha()
@@ -246,8 +245,7 @@ it('keeps animated preview frames and timing in the WebP tile', async () => {
     expect((await sharp(gif, { animated: true }).metadata()).pages).toBe(2);
     writeFileSync(f.image, gif);
     const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile?pixel=1`;
-    const redirect = await f.app.request(url, { headers: f.headers });
-    const image = await f.app.request(redirect.headers.get('location')!, { headers: f.headers });
+    const image = await f.app.request(url, { headers: f.headers });
     expect(image.status).toBe(200);
     expect(await sharp(Buffer.from(await image.arrayBuffer()), { animated: true }).metadata()).toMatchObject({
       format: 'webp',
@@ -274,6 +272,70 @@ it('does not decode a virtual atlas source again after its thumbnail is cached',
     const first = await optimizedThumbnail(f.root, source, { pixel: true });
     expect(await optimizedThumbnail(f.root, source, { pixel: true })).toEqual(first);
     expect(reads).toBe(1);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+}, 30_000);
+
+it('registers restricted bytes even when an ordinary request for the same source is in flight', async () => {
+  const f = await fixture(true);
+  try {
+    const outside = join(f.root, 'outside');
+    mkdirSync(outside);
+    symlinkSync(outside, join(f.root, 'private'), 'dir');
+    const [ordinary, restricted] = await Promise.all([
+      optimizedThumbnail(f.root, f.image, { blocklistFile: f.blocklistFile }),
+      optimizedThumbnail(f.root, f.image, {
+        restricted: true,
+        blocklistFile: f.blocklistFile,
+        verify: async (digest) => (await createBlocklistLoader(f.blocklistFile!).load())?.has(digest) === true,
+      }),
+    ]);
+    expect(restricted.digest).toBe(ordinary.digest);
+    expect(readdirSync(`${f.blocklistFile}.catalogue.d`)).toContain(restricted.digest);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+}, 30_000);
+
+it('does not expose restricted derivatives when the commit service cannot confirm the hash', async () => {
+  const f = await fixture(true, true);
+  try {
+    f.catalogue.recovered.get(f.card.id)!.rights.redistribution = 'none';
+    const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`;
+    const response = await f.app.request(url, { headers: f.headers });
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe(url.replace('/tile', '/thumb'));
+    expect(readdirSync(join(f.root, 'private', 'catalogue-thumbnails', 'restricted'))).toEqual([]);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+}, 30_000);
+
+it('does not recreate a missing required registry after a restricted tile was served', async () => {
+  const f = await fixture(true);
+  try {
+    f.catalogue.recovered.get(f.card.id)!.rights.redistribution = 'none';
+    const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`;
+    expect((await f.app.request(url, { headers: f.headers })).status).toBe(200);
+    rmSync(`${f.blocklistFile}.catalogue.d`, { recursive: true });
+    const response = await f.app.request(url, { headers: f.headers });
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe(url.replace('/tile', '/thumb'));
+    expect(await createBlocklistLoader(f.blocklistFile!).load()).toBeNull();
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+}, 30_000);
+
+it('requests pixel-safe tiles for UI art as well as sprites', async () => {
+  const f = await fixture();
+  try {
+    const asset = f.catalogue.assets.find((item) => item.id === f.card.id)!;
+    asset.kind = 'ui-kit';
+    const response = await f.app.request('/api/catalog/assets?view=tile&q=orc', { headers: f.headers });
+    const page = (await response.json()) as { assets: { id: string; previews: { thumb?: string } }[] };
+    expect(page.assets.find((item) => item.id === asset.id)?.previews.thumb).toContain('?pixel=1');
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }

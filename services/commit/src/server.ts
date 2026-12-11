@@ -9,6 +9,7 @@ import type { AuditEntry, AuditWriter } from './audit.js';
 import { GitHubOAuthNotConfiguredError } from './auth/app.js';
 import type { ActiveRepository } from './boundary/api-client.js';
 import type { BoundaryCheck } from './boundary/poller.js';
+import type { BlocklistLoader } from './boundary/blocklist.js';
 import { registerBoundaryWebhook } from './boundary/webhook.js';
 import type { OperationContext, RepositoryResolver } from './ops/context.js';
 import { executeOperation } from './ops/registry.js';
@@ -20,6 +21,7 @@ type ServerDependencies = {
   operations: Omit<OperationContext, 'repos'>;
   repos: RepositoryResolver;
   audit: AuditWriter;
+  blocklist?: BlocklistLoader;
   qaCreateFence?: QaCreateFence;
   installations?: GitHubInstallations;
   remoteAddress?: (context: Context) => string | undefined;
@@ -105,6 +107,19 @@ export function createCommitApp(dependencies: ServerDependencies): Hono {
     }
     return undefined;
   };
+
+  app.get('/internal/catalogue/blocked/:digest', async (context) => {
+    const refused = refuseCaller(context);
+    if (refused !== undefined) return refused;
+    const digest = context.req.param('digest');
+    if (!/^[a-f0-9]{64}$/.test(digest)) return context.json({ error: 'invalid_digest' }, 400);
+    try {
+      const blocked = await dependencies.blocklist?.load();
+      return blocked ? context.json({ blocked: blocked.has(digest) }) : context.json({ error: 'unavailable' }, 503);
+    } catch {
+      return context.json({ error: 'unavailable' }, 503);
+    }
+  });
 
   app.post('/internal/qa/create-fence/:id', async (context) => {
     const refused = refuseCaller(context);

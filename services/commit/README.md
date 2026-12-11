@@ -107,7 +107,8 @@ install -m 600 services/commit/ops/ogm-commit.env.example ~/.config/ogm/env/ogm-
 | `OGM_BUILDER_BOT_LOGIN` | same as `api.env`; invited to the instance repository with push |
 
 Set `OGM_BLOCKLIST_FILE` explicitly to the same absolute path in `api.env` and `ogm-commit.env` for restricted
-catalogue thumbnails. The adjacent `.catalogue.d` marker directory is part of the blocklist and must be retained.
+catalogue thumbnails. The adjacent `.catalogue.d` marker directory, `.catalogue.log` journal and
+`.catalogue.required` sentinel are part of the blocklist and must be retained.
 
 ### Shared tokens
 

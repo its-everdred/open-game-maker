@@ -7,7 +7,9 @@ import { contextWith, fakeRequest } from './helpers.js';
 
 const serviceToken = 't'.repeat(32);
 
-function setup(options: { remote?: string; result?: CommitResult; failure?: Error } = {}) {
+function setup(
+  options: { remote?: string; result?: CommitResult; failure?: Error; blocked?: ReadonlySet<string> } = {},
+) {
   const { request } = fakeRequest(() => ({}));
   const complete = contextWith(request);
   const { repos, ...operations } = complete;
@@ -21,6 +23,7 @@ function setup(options: { remote?: string; result?: CommitResult; failure?: Erro
     operations,
     repos,
     audit: { append },
+    blocklist: options.blocked ? { load: async () => options.blocked! } : undefined,
     remoteAddress: () => options.remote ?? '127.0.0.1',
     execute,
     now: () => new Date('2026-11-01T00:00:00.000Z'),
@@ -46,6 +49,24 @@ function releaseRequest(authorization?: string): RequestInit {
 }
 
 describe('commit HTTP service', () => {
+  it('confirms a private thumbnail hash only to an authenticated loopback caller', async () => {
+    const digest = 'a'.repeat(64);
+    const { app } = setup({ blocked: new Set([digest]) });
+    const url = `/internal/catalogue/blocked/${digest}`;
+    expect((await app.request(url)).status).toBe(401);
+    const response = await app.request(url, { headers: { authorization: `Bearer ${serviceToken}` } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ blocked: true });
+    expect(
+      (
+        await setup({ remote: '192.168.1.5', blocked: new Set([digest]) }).app.request(url, {
+          headers: { authorization: `Bearer ${serviceToken}` },
+        })
+      ).status,
+    ).toBe(403);
+    expect((await setup().app.request(url, { headers: { authorization: `Bearer ${serviceToken}` } })).status).toBe(503);
+  });
+
   it('refuses startup with a short service token', () => {
     const { request } = fakeRequest(() => ({}));
     const complete = contextWith(request);
