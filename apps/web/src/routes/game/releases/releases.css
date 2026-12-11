@@ -47,14 +47,18 @@
   font-weight: 800;
 }
 
-@media (max-width: 600px) {
-  .release-publish {
-    width: 100%;
-  }
-}
-
 .release-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.release-actions > * {
+  flex: 1;
+}
+
+/* One column of release cards on the glass page, also where settings pages split into two. */
+.release-screen .settings-glass-content {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 720px;
 }
