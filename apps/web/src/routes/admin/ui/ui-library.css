@@ -1,4 +1,4 @@
-/* The UI library catalogue page (/admin/ui, core #2422). Page layout only; every control is a library component. */
+/* The UI library catalogue page (/admin/ui, core 2422). Page layout only; every control is a library component. */
 .ui-library {
   position: relative;
   z-index: 1;
@@ -109,7 +109,7 @@
   white-space: nowrap;
 }
 
-/* Specimen backdrops: Kevin's iOS references show glass over a colourful wallpaper and over flat grey. */
+/* Specimen backdrops (tokens.css --ui-specimen-*). */
 .ui-specimen {
   display: grid;
   gap: 14px;
@@ -121,17 +121,13 @@
   max-width: 390px;
 }
 .ui-specimen.is-colour {
-  background:
-    radial-gradient(circle at 18% 22%, #e0447a 0, transparent 34%),
-    radial-gradient(circle at 78% 30%, #2f8f5b 0, transparent 38%),
-    radial-gradient(circle at 55% 85%, #3a6fd8 0, transparent 40%),
-    radial-gradient(circle at 90% 90%, #e2a43b 0, transparent 30%), #1d1a24;
+  background: var(--ui-specimen-colour);
 }
 .ui-specimen.is-dark {
-  background: #1c1c1e;
+  background: var(--ui-specimen-dark);
 }
 .ui-specimen.is-light {
-  background: #d9d9de;
+  background: var(--ui-specimen-light);
 }
 .ui-demo-row {
   display: flex;

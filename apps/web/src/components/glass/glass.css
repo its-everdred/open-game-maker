@@ -977,7 +977,7 @@ textarea.ogm-glass-input {
 }
 
 /*
- * One glass rim for every glass control and panel (core #2422, against Kevin's iOS glass references): a thin ring that
+ * One glass rim for every glass control and panel (core 2422, against Kevin's iOS glass references): a thin ring that
  * is brightest at the top and bottom and shades softly at the sides. It replaces the per-side border colours, which
  * met in a hard diagonal at the corners. Change the look in tokens.json (`component.rim`), never per screen.
  */
