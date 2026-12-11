@@ -12,7 +12,7 @@ verifies something the worker's capture can't. State as of core main `d1c84c4a2`
 | `gm run` / `gm test` / `gm verify` stills (game alone, no shell) | worker workspace | worker | the worker's own checks | Keep (game-only checks, not review evidence). |
 | `gm publish` prototype playtest (`gm qa playtest` on a draft-access URL) | host, at publish | og-publish | the build's review media (clip, still fallback) | Keep: it records the build that was actually published. |
 | Post-deploy play check (`ops/bin/ogm-qa-review-hook` via `executor/qa-hook-once.sh`, WebKit, prod) | host, after deploy | host | `HS_ATTENTION qa-game-play failed` | Keep: real-path check (prod, Safari engine, signed-in) that no worker capture can make. |
-| Host stills (`host-steps.sh` answering `Executor: shell stills …`, via `executor/shell-local/run.sh`) | host, serial loop | host | round stills in `assets-local/review/<slug>/<n>-auto/` | **Off** since 12-09 (`HS_STILLS` unset; asks answered "host stills off"). Redundant with `gm look shell`. Remove. |
+| Host stills (`host-steps.sh` answering `Executor: shell stills …`, via `executor/shell-local/run.sh`) | host, serial loop | host | round stills in `assets-local/review/<slug>/<n>-auto/` | **Off** since 2026-12-03 (`HS_STILLS` unset; asks answered "host stills off"). Redundant with `gm look shell`. Remove. |
 | Hand stills (`executor/shell-local/run.sh` with `GAME=`/`DIST=`) | host | Executor and lanes | "look before announcing" checks, review cards in `assets-local/review/pr-looks/` | Keep until `gm look shell` covers the gaps below; then retire. |
 
 ## Who reads the evidence
@@ -21,7 +21,7 @@ verifies something the worker's capture can't. State as of core main `d1c84c4a2`
   whoever made the change. It never captures; it holds cards without a clickable Play link.
 - **In-app review rounds and worker progress** (`services/api/src/review-rounds`, `worker-progress/detail.ts`): read the
   media the worker attached to its aiur Commands and round, copied once into the blob store. No capture of their own.
-- **Bug reports** (`services/api/src/reports/owner-captures.ts`, `capture-delivery.ts`): the player's own in-game stills
+- **Bug reports** (`services/api/src/reports/owner-captures.ts`, `capture-delivery.ts`): the stills a reporter attaches
   from the play menu. Separate purpose; keep.
 - **Build review media**: the publish playtest clip above.
 
