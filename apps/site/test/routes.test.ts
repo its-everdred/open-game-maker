@@ -21,6 +21,11 @@ describe('built routes', () => {
     expect(doc.title.trim()).not.toBe('');
   });
 
+  /* glass.css @imports the other two by relative URL, so all three must sit at the site root */
+  it.each(['glass.css', 'glass-tokens.css', 'circle-button.css'])('ships the UI library stylesheet %s', (file) => {
+    expect(readFileSync(`${distDir}/${file}`, 'utf8')).toContain('--ogm-');
+  });
+
   it('links visitors to the app and self-hosting guide', () => {
     const links = [...page('index.html').querySelectorAll('a')].map((a) => a.getAttribute('href'));
     expect(links).toContain('/setup');
