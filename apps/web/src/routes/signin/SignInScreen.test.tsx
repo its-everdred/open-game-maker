@@ -278,4 +278,18 @@ describe('SignInScreen', { timeout: 10_000 }, () => {
 
     expect(await screen.findByRole('heading', { name: 'Games destination' })).toBeVisible();
   });
+
+  // #2423: the card, field and buttons are the UI library's, not screen-styled markup.
+  it('builds the sign-in card from the UI library', async () => {
+    withoutGoogle();
+    enablePasskeys();
+    const { container } = renderSignIn();
+
+    const email = await screen.findByLabelText('Email');
+    expect(email).toHaveClass('ogm-glass-input');
+    expect(screen.getByRole('button', { name: 'Send sign-in link' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+    expect(await screen.findByRole('button', { name: 'Use a passkey' })).toHaveClass('ogm-glass-button');
+    expect(container.querySelector('.auth-card')).toHaveClass('ogm-glass-pane');
+    expect(container.querySelector('.auth-primary, .auth-method, .auth-field, .auth-skip')).toBeNull();
+  });
 });

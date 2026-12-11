@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 
+import { GlassPane } from '../../../components/glass';
 import type { BuildTimeline } from '../types';
 import { adminTestState } from '../test-state';
 import { ActivityBars } from './ActivityBars';
@@ -16,7 +17,7 @@ export function Timeline({ timeline }: { timeline: BuildTimeline }) {
   }, [timeline]);
 
   return (
-    <section className="admin-timeline-section">
+    <GlassPane className="admin-timeline-section">
       <h3>Timeline</h3>
       <div className="admin-timeline-scroll">
         <svg aria-label="Build timeline" className="admin-timeline" role="img" viewBox={`0 0 ${WIDTH} 150`}>
@@ -65,6 +66,6 @@ export function Timeline({ timeline }: { timeline: BuildTimeline }) {
         </svg>
       </div>
       <ActivityBars minutesByActivity={layout.minutesByActivity} />
-    </section>
+    </GlassPane>
   );
 }

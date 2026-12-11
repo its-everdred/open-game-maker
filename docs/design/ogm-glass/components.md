@@ -6,7 +6,7 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 |---|---|---|
 | Glow backdrop | `.glows` | Four radial glows, 84 vw (330 px phone), drifting on 41/53/47/61 s. Shipped as `GlowBackdrop`; every app screen except play and the title town. |
 | Pane | `.pane`, `.pane.strong`, `.pane.tint` | Fill `glass.fill` (.55) or `fill-strong` (.88 over a live game); blur 22 saturate 1.4; masked 1 px rim `component.rim` (core #2422); radius 20 (28 for sheets). Tint mixes 14% of a role colour and ends the edge in it. |
-| Sheet | `.sheet` | Pane strong, inset 10 px, radius 28, over `.scrim`. Bottom sheets: radius 28 28 0 0 with a 44×5 grab handle. Enters with spring 600 ms. |
+| Sheet | `.sheet` | Pane strong, inset 10 px, radius 28, over `.scrim`. Bottom sheets: radius 28 28 0 0 with a 44×5 grab handle. Enters with spring 600 ms. `GlassDialog` takes `role="alertdialog"` for a confirmation and placement-only `className`/`backdropClassName` (#2423). |
 | Orb | `.orb` (+ `.sm` 40, `.lg` 60) | Round glass button, 48 px, soft gloss from the top, masked 1 px rim `component.rim` (brightest top and bottom, shaded sides; core #2422). Solid only for `.go` (green), `.new` (yellow), `.rec` (red), `.live` (purple). Icon only; `aria-label` required. Badge `.dot` is always orange. Activity choice B adds a purple progress `.ring`. Icon always centred by `components/glass/circle-button.css`: a 22 px box (`--ogm-orb-icon`) filled by the drawing, never a text glyph or a nudge (#2190). |
 | Pill button | `.btn` (+ `.go .new .warn .info .danger .ghost .glassy`, `.sm` 44, `.lg` 68, `.block`) | 52 px, Fredoka 18. Solid role colour with gloss and a coloured glow for the one main action per view; plain glass for secondary; ghost for cancel/skip. Disabled at 45% opacity, desaturated. |
 | Status pill | `.pill` (+ `.work .you .done .fail .wait .soon`) | 24 px, Nunito 800 12. Text never colour alone: always the word. |
@@ -24,7 +24,7 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Host Back | `.orb` | Orb top left over a game, ← icon, `aria-label` Back (or the game's label). On every game screen but the title and live play (core #2180); a game cannot leave a player without it on a menu. |
 | Leave game | `.orb`, PauseMenu artboards | In every game menu, sign-out icon, `aria-label` Leave game, no visible label. Goes to the games list; in an online match it leaves the room first. |
 | Top bar | `.top` | 76 px phone: GM mark left, `.res` then menu orb right. Inner screens: back orb + h1 instead of the mark. |
-| Resources chip | `.res` | 40 px glass pill: mineral icon + %, divider, gas icon + %. Border turns orange at ≤10% and red at 0. Opens Resources. |
+| Resources chip | `.res` | 40 px glass pill: mineral icon + %, divider, gas icon + %. Border turns orange at ≤10% and red at 0. An unknown reading (`null`) shows a dash, never 0 (#2423). Opens Resources. |
 | Resource meter | `.meter` | Icon, name, % right, thin gradient bar, reset or budget line. Low: orange ring; out: red ring and greyed icon. |
 | Activity banner | `.banner` | 48 px purple-tinted glass pill with a pulse dot: "N agents working · <ticket> <n>%". Under the corner, never in play view. Opens Activity. |
 | Chat | `.thread`, `.msg.a/.me/.sys`, `.step` | Content is flat (core #2422, Kevin's iOS Messages reference): agent bubbles solid grey, mine solid blue with no gloss, system centred muted. Use shape or icon to distinguish states; media uses object-fit cover. |

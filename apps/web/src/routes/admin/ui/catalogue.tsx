@@ -548,6 +548,7 @@ export const COLLECTIONS: Collection[] = [
         demo: () => (
           <div className="ui-demo-stack">
             <GlassResourceChip minerals={72} gas={8} mineralIcon={mineral} gasIcon={gas} />
+            <GlassResourceChip minerals={72} gas={null} mineralIcon={mineral} gasIcon={gas} />
             <GlassResourceMeter resource="minerals" value={72} icon={mineral} detail="Resets Monday" />
           </div>
         ),

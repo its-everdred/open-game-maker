@@ -2,25 +2,17 @@
 .limit-reached-scrim {
   top: 76px;
 }
-.limit-reached {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  left: 12px;
-  display: flex;
-  flex-direction: column;
+/* The sheet is a GlassDialog; this only places it. */
+.ogm-dialog.limit-reached {
+  inset: auto 12px 12px;
   align-items: center;
   gap: 14px;
   max-height: calc(100% - 24px);
   padding: 26px 20px 20px;
-  overflow-y: auto;
-  border-radius: var(--ogm-radius-xl);
-  color: var(--ogm-ink-ink);
   text-align: center;
 }
-.limit-reached > h2 {
-  margin: 0;
-  font: var(--ogm-component-sheet-title-font);
+.ogm-dialog.limit-reached > h2 {
+  padding: 0;
 }
 .limit-reached-art {
   order: -1;
@@ -33,19 +25,10 @@
   margin: 0;
   font: 600 calc(16px * var(--ogm-text-scale, 1)) / 1.4 var(--ogm-font-body);
 }
-.limit-reached-saved {
-  display: flex;
-  align-items: center;
+.ogm-glass-row.limit-reached-saved {
   gap: 10px;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 12px 14px;
-  border: 1px solid var(--ogm-component-row-edge);
-  border-radius: var(--ogm-radius-md);
-  background: var(--ogm-component-tag-fill);
   color: var(--ogm-ink-muted);
   font: 700 calc(14px * var(--ogm-text-scale, 1)) var(--ogm-font-body);
-  text-align: left;
 }
 .limit-reached-saved > span {
   flex: 1;
@@ -70,14 +53,15 @@
 
 /* screens.md: tablet and desktop sheets become centred 560 px panes. */
 @media (min-width: 768px) and (min-height: 541px) {
-  .limit-reached {
+  .ogm-dialog.limit-reached {
     top: 50%;
     right: auto;
     bottom: auto;
     left: 50%;
     width: 560px;
     box-sizing: border-box;
-    transform: translate(-50%, -50%);
+    /* translate, not transform: the sheet's enter animation owns transform. */
+    translate: -50% -50%;
   }
 }
 
@@ -86,7 +70,7 @@
   .limit-reached-scrim {
     top: 60px;
   }
-  .limit-reached {
+  .ogm-dialog.limit-reached {
     display: grid;
     grid-template-columns: 1fr 1fr;
     grid-template-areas:
@@ -98,7 +82,7 @@
     row-gap: 10px;
     padding: 18px 20px;
   }
-  .limit-reached > h2 {
+  .ogm-dialog.limit-reached > h2 {
     grid-area: title;
   }
   .limit-reached-art {
@@ -110,7 +94,7 @@
   .limit-reached-when {
     grid-area: when;
   }
-  .limit-reached-saved {
+  .ogm-glass-row.limit-reached-saved {
     grid-area: saved;
     align-self: end;
   }

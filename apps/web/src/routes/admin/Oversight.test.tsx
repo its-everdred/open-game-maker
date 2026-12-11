@@ -41,3 +41,31 @@ it('grants early access to a selected member', async () => {
     }),
   );
 });
+
+// #2423: row actions are GlassButtons and the confirmation is a GlassDialog with library fields.
+it('confirms in a GlassDialog built from the UI library', () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Oversight />
+    </QueryClientProvider>,
+  );
+  const grant = screen.getByRole('button', { name: 'Grant access' });
+  expect(grant).toHaveClass('ogm-glass-button');
+  fireEvent.click(grant);
+  const dialog = screen.getByRole('alertdialog', { name: 'Grant early access?' });
+  expect(dialog).toHaveClass('ogm-glass-sheet', 'admin-dialog');
+  expect(screen.getByLabelText('Tester email')).toHaveClass('ogm-glass-input');
+  expect(screen.getByRole('button', { name: 'Confirm' })).toHaveClass('ogm-glass-button', 'ogm-tone-danger');
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+});
+
+it('asks for the flag reason with a GlassSelect', () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Oversight />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Flag abuse' }));
+  expect(screen.getByLabelText('Reason').parentElement).toHaveClass('ogm-glass-select');
+});

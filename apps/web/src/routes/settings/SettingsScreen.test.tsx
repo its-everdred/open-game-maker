@@ -54,3 +54,11 @@ it('carries no sound, voice or credits settings', () => {
   expect(screen.queryByRole('switch')).toBeNull();
   expect(screen.queryByText(/music|effects|talk live|read replies|credits/i)).toBeNull();
 });
+
+// #2423: rows and Sign out are the UI library's row and menu item, not screen-styled markup.
+it('lays the settings rows out from the UI library', () => {
+  const { container } = open();
+  expect(screen.getByRole('button', { name: 'Sign out' })).toHaveClass('ogm-glass-menu-item', 'ogm-glass-row');
+  expect(textSize().closest('.text-size')).toHaveClass('ogm-glass-row');
+  for (const row of container.querySelectorAll('.settings-row')) expect(row).toHaveClass('ogm-glass-row');
+});

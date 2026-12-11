@@ -66,3 +66,11 @@ it('offers a game maker Player and Game maker, and a player no lens at all', () 
   expect(screen.getByRole('region', { name: 'Role' })).toHaveTextContent('Player');
   expect(screen.queryByRole('group', { name: 'View as' })).toBeNull();
 });
+
+// #2423: the name field is GlassInput inside a GlassRow.
+it('edits the name in the library field', () => {
+  renderAccount();
+  const name = screen.getByRole('textbox', { name: 'Name' });
+  expect(name).toHaveClass('ogm-glass-input');
+  expect(name.closest('.settings-row')).toHaveClass('ogm-glass-row');
+});

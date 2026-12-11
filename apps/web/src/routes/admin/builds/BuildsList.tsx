@@ -1,4 +1,5 @@
 import { AdminError } from '../AdminError';
+import { GlassField, GlassSelect } from '../../../components/glass';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
@@ -21,28 +22,30 @@ export function BuildsList() {
       <p className="admin-kicker">Analytics</p>
       <h2>Builds</h2>
       <div className="admin-filters">
-        <label>
-          Game
-          <select value={gameId} onChange={(event) => setGameId(event.target.value)}>
+        <GlassField id="builds-filter-game" label="Game">
+          <GlassSelect id="builds-filter-game" value={gameId} onChange={(event) => setGameId(event.target.value)}>
             <option value="">All games</option>
             {data.data.games.map((game) => (
               <option key={game.id} value={game.id}>
                 {game.title}
               </option>
             ))}
-          </select>
-        </label>
-        <label>
-          Account
-          <select value={memberId} onChange={(event) => setMemberId(event.target.value)}>
+          </GlassSelect>
+        </GlassField>
+        <GlassField id="builds-filter-account" label="Account">
+          <GlassSelect
+            id="builds-filter-account"
+            value={memberId}
+            onChange={(event) => setMemberId(event.target.value)}
+          >
             <option value="">All accounts</option>
             {data.data.accounts.map((account) => (
               <option key={account.userId} value={account.userId}>
                 {account.email}
               </option>
             ))}
-          </select>
-        </label>
+          </GlassSelect>
+        </GlassField>
       </div>
       <div className="admin-table-wrap">
         <table className="admin-table">

@@ -126,4 +126,25 @@ describe('allow-list user management', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('Role could not be changed.');
   });
+
+  // #2423: role select, budget fields and row actions are the UI library's.
+  it('builds the user rows from the UI library', () => {
+    const { container } = render(
+      <UsersTable
+        currentEmail="kevin@example.com"
+        users={users}
+        onChangeRole={vi.fn()}
+        onInvite={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('combobox', { name: 'Role for tester@example.com' }).parentElement).toHaveClass(
+      'ogm-glass-select',
+    );
+    expect(screen.getByLabelText('Weekly edits for tester@example.com')).toHaveClass('ogm-glass-input');
+    expect(screen.getByRole('button', { name: 'Remove tester@example.com' })).toHaveClass('ogm-glass-button');
+    for (const button of screen.getAllByRole('button', { name: /^(Save|Resend invite)$/ }))
+      expect(button).toHaveClass('ogm-glass-button');
+    expect(container.querySelector('.admin-secondary, .admin-primary')).toBeNull();
+  });
 });

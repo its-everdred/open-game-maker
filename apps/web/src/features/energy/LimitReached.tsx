@@ -1,7 +1,6 @@
 import { useState } from 'react';
 
-import { Dialog } from '../../components/Dialog';
-import { GlassButton } from '../../components/glass';
+import { GlassButton, GlassDialog, GlassRow } from '../../components/glass';
 import { api } from '../../lib/api/client';
 import { canAskForPush, requestPushPermission, subscribePush } from '../../lib/notify';
 import './limit-reached.css';
@@ -55,11 +54,11 @@ export function LimitReachedSheet({
     }
   };
   return (
-    <Dialog
+    <GlassDialog
       title="Out of Minerals"
       onClose={onClose}
-      className="ogm-glass-pane ogm-strong limit-reached"
-      backdropClassName="ogm-glass-scrim limit-reached-scrim"
+      className="limit-reached"
+      backdropClassName="limit-reached-scrim"
     >
       <img className="limit-reached-art" src="/resources/minerals.svg" alt="" />
       <p className="limit-reached-when">
@@ -68,7 +67,7 @@ export function LimitReachedSheet({
         Playing and editing by hand stay free.
       </p>
       {request ? (
-        <div className="limit-reached-saved">
+        <GlassRow className="limit-reached-saved">
           <svg
             viewBox="0 0 24 24"
             width="20"
@@ -83,7 +82,7 @@ export function LimitReachedSheet({
             <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-5 4v-4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
           </svg>
           <span>“{request}” is saved</span>
-        </div>
+        </GlassRow>
       ) : null}
       {remind === 'failed' ? (
         <p className="limit-reached-error" role="alert">
@@ -100,6 +99,6 @@ export function LimitReachedSheet({
           </GlassButton>
         ) : null}
       </div>
-    </Dialog>
+    </GlassDialog>
   );
 }

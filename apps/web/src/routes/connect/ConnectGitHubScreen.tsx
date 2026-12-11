@@ -11,6 +11,7 @@ import {
   setRepoVisibilityDefault,
   type RepoVisibility,
 } from '../../lib/api/auth';
+import { GlassButton, GlassPane, GlassSegmented } from '../../components/glass';
 import './connect.css';
 
 type Status = { kind: 'loading' | 'disconnected' | 'error' } | { kind: 'connected'; login?: string };
@@ -112,7 +113,7 @@ export function ConnectGitHubScreen() {
 
   return (
     <main className="auth-screen connect-screen">
-      <section className="auth-card connect-card">
+      <GlassPane strong className="auth-card connect-card">
         <h1>Connect GitHub</h1>
 
         {status.kind === 'loading' && <p role="status">Checking your connection…</p>}
@@ -121,43 +122,39 @@ export function ConnectGitHubScreen() {
             <p className="auth-error" role="alert">
               We could not check your GitHub connection.
             </p>
-            <button className="auth-method" type="button" onClick={() => void loadStatus()}>
+            <GlassButton size="lg" block onClick={() => void loadStatus()}>
               Try again
-            </button>
+            </GlassButton>
           </div>
         )}
         {status.kind === 'disconnected' && (
-          <button className="auth-primary" disabled={linking} type="button" onClick={connect}>
+          <GlassButton tone="go" size="lg" block disabled={linking} onClick={connect}>
             {linking ? 'Opening GitHub…' : 'Connect GitHub'}
-          </button>
+          </GlassButton>
         )}
         {status.kind === 'connected' && (
           <div className="connect-stack">
             <p className="github-connected">
               Connected as <strong>@{status.login ?? 'GitHub user'}</strong>
             </p>
-            <fieldset className="visibility-options">
-              <legend>Default game visibility</legend>
-              <button
-                aria-pressed={visibility === 'public'}
-                className="visibility-option"
-                type="button"
-                onClick={() => choose('public')}
-              >
-                <strong>Public</strong>
-              </button>
-              <button
-                aria-pressed={visibility === 'private'}
-                className="visibility-option"
-                type="button"
-                onClick={() => choose('private')}
-              >
-                <strong>Private</strong>
-              </button>
-            </fieldset>
-            <button className="auth-primary" type="button" onClick={() => navigate(next, { replace: true })}>
+            <div className="visibility-options">
+              {/* The segmented control carries this name for assistive technology. */}
+              <span className="visibility-caption" aria-hidden="true">
+                Default game visibility
+              </span>
+              <GlassSegmented
+                label="Default game visibility"
+                value={visibility}
+                options={[
+                  { value: 'public', label: 'Public' },
+                  { value: 'private', label: 'Private' },
+                ]}
+                onValueChange={(value) => choose(value === 'private' ? 'private' : 'public')}
+              />
+            </div>
+            <GlassButton tone="go" size="lg" block onClick={() => navigate(next, { replace: true })}>
               Continue
-            </button>
+            </GlassButton>
           </div>
         )}
         {error && (
@@ -165,7 +162,7 @@ export function ConnectGitHubScreen() {
             {error}
           </p>
         )}
-      </section>
+      </GlassPane>
     </main>
   );
 }

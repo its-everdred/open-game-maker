@@ -148,6 +148,24 @@ describe('EnergyScreen', () => {
     expect(document.body.textContent).not.toContain('$');
     expect(calls.map(({ path }) => path)).not.toContain('/energy/admin');
   });
+
+  // #2423: balance tiles are GlassPanes and every row is a GlassRow.
+  it('builds the Resources page from the UI library', async () => {
+    serve('none', {
+      ...baseView,
+      sources,
+      weeklyJobs: {
+        newGames: { limit: 2, remaining: 1 },
+        edits: { limit: 20, remaining: 18 },
+        resetsAt: '2026-11-30T08:00:00.000Z',
+      },
+    });
+    expect(await screen.findByRole('region', { name: 'Minerals' })).toHaveClass('ogm-glass-pane');
+    expect(screen.getByText('1 / 2').closest('.settings-row')).toHaveClass('ogm-glass-row');
+    const rows = document.querySelectorAll('.settings-row');
+    expect(rows.length).toBeGreaterThan(3);
+    for (const row of rows) expect(row).toHaveClass('ogm-glass-row');
+  });
 });
 
 describe('energy limits and refusals', () => {

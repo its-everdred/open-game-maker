@@ -378,29 +378,6 @@ body:has(> .studio-activity-banner) .games-screen {
   align-items: center;
 }
 
-.studio-resource-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0 12px;
-  border: 1px solid color-mix(in srgb, white 35%, transparent);
-  border-radius: 999px;
-  background: var(--button-sheen), var(--surface-raised);
-  font: 800 15px var(--body);
-}
-
-.studio-resource-chip img {
-  width: 22px;
-  height: 22px;
-}
-
-.studio-resource-chip span {
-  width: 1px;
-  height: 20px;
-  background: color-mix(in srgb, white 20%, transparent);
-}
-
 .studio-library-sheet-head > button:last-child {
   width: 44px;
   height: 44px;

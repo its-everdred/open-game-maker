@@ -84,17 +84,6 @@
   font-size: 1.4rem;
 }
 
-.admin-card,
-.admin-stat,
-.admin-rollups,
-.admin-timeline-section {
-  border: 1px solid var(--rule);
-  border-radius: var(--r);
-  background: var(--paper);
-  box-shadow: var(--pop-sm);
-  backdrop-filter: var(--glass);
-}
-
 .admin-form,
 .admin-settings-grid {
   display: grid;
@@ -105,17 +94,6 @@
   padding: 22px;
 }
 
-.admin-form label,
-.admin-settings-grid label,
-.admin-filters label,
-.admin-title-row label,
-.admin-dialog label {
-  display: grid;
-  gap: 7px;
-  color: var(--ink-2);
-  font-weight: 800;
-}
-
 .admin-switch {
   display: flex;
   align-items: center;
@@ -124,62 +102,6 @@
   padding: 22px;
   color: var(--ink-2);
   font-weight: 800;
-}
-
-.admin-content .admin-switch input {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-}
-
-.admin-content input,
-.admin-content select,
-.admin-dialog select {
-  width: 100%;
-  min-height: var(--tap-secondary);
-  padding: 10px 12px;
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-  background: var(--night-2);
-  color: var(--ink);
-}
-
-.admin-primary,
-.admin-secondary,
-.admin-danger {
-  border: 0;
-  border-radius: 14px;
-  font-weight: 900;
-  cursor: pointer;
-}
-
-.admin-primary {
-  padding: 12px 20px;
-  background: var(--action-primary);
-  color: var(--action-primary-text);
-  box-shadow: var(--pop-sm);
-}
-
-.admin-secondary {
-  padding: 9px 14px;
-  border: 1px solid var(--rule);
-  background: var(--paper-2);
-  color: var(--ink);
-}
-
-.admin-danger {
-  padding: 12px 20px;
-  background: var(--action-danger);
-  color: var(--action-danger-text);
-}
-
-.admin-primary:disabled,
-.admin-secondary:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
 }
 
 .admin-table-wrap {
@@ -221,7 +143,7 @@
   font-weight: 900;
 }
 
-.admin-table input {
+.admin-table .ogm-glass-input {
   min-width: 8rem;
 }
 
@@ -266,30 +188,18 @@
   font-size: 2rem;
 }
 
-.admin-dialog-backdrop {
-  position: fixed;
-  z-index: 100;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: var(--surface-deep);
-  backdrop-filter: blur(8px);
-}
-
-.admin-dialog {
-  width: min(100%, 32rem);
+/* ConfirmDialog is a GlassDialog; this centres it. translate, not transform: the enter animation owns transform. */
+.ogm-dialog.admin-dialog {
+  inset: 50% auto auto 50%;
+  width: min(calc(100% - 40px), 32rem);
+  max-height: calc(100% - 40px);
+  gap: 12px;
   padding: 26px;
-  border: 1px solid var(--rule);
-  border-radius: var(--r);
-  background: var(--night-2);
-  box-shadow: var(--pop);
+  translate: -50% -50%;
 }
 
-.admin-dialog h2 {
-  margin: 0;
-  font-family: var(--display);
-  font-size: 2rem;
+.ogm-dialog.admin-dialog > h2 {
+  padding: 0;
 }
 
 .admin-dialog-error {

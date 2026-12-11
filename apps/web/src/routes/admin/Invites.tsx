@@ -1,4 +1,5 @@
 import { AdminError } from './AdminError';
+import { GlassButton } from '../../components/glass';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 
@@ -49,9 +50,9 @@ export function Invites() {
                 <td data-label="State">{inviteState(invite)}</td>
                 <td data-label="Actions">
                   {inviteState(invite) === 'pending' ? (
-                    <button className="admin-secondary tap-secondary" type="button" onClick={() => openPending(invite)}>
+                    <GlassButton size="sm" onClick={() => openPending(invite)}>
                       Revoke
-                    </button>
+                    </GlassButton>
                   ) : null}
                 </td>
               </tr>

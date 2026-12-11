@@ -38,4 +38,13 @@ describe('LimitReachedSheet', () => {
     rerender(<LimitReachedSheet resetsAt="2026-12-10T17:00:00.000Z" onClose={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Edit by hand' })).not.toBeInTheDocument();
   });
+
+  // #2423: the sheet is a GlassDialog and the kept request a GlassRow.
+  it('is a GlassDialog with the saved request in a GlassRow', () => {
+    render(<LimitReachedSheet resetsAt="2026-12-10T17:00:00.000Z" request="Add a boss" onClose={vi.fn()} />);
+    const dialog = screen.getByRole('dialog', { name: 'Out of Minerals' });
+    expect(dialog).toHaveClass('ogm-glass-sheet', 'ogm-dialog', 'limit-reached');
+    expect(dialog.parentElement).toHaveClass('ogm-glass-scrim', 'limit-reached-scrim');
+    expect(screen.getByText(/is saved/).closest('.limit-reached-saved')).toHaveClass('ogm-glass-row');
+  });
 });

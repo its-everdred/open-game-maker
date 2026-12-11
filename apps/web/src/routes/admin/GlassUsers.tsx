@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
+import {
+  GlassButton,
+  GlassInput,
+  GlassMenuItem,
+  GlassOrb,
+  GlassPane,
+  GlassSegmented,
+  GlassSheet,
+} from '../../components/glass';
 import type { AdminAllowedUser, AllowListRole } from './types';
 import kit from '../glass-kit.module.css';
 import '../games/game-access.css';
@@ -77,19 +86,13 @@ export function GlassUsers({
     setSelected(null);
   };
   const segment = (role: AllowListRole, setRole: (value: AllowListRole) => void, isSelf = false) => (
-    <div className="game-access-segment glass-users-segment" role="group" aria-label="Type">
-      {roles.map((value) => (
-        <button
-          key={value}
-          type="button"
-          aria-pressed={role === value}
-          disabled={busy || isSelf}
-          onClick={() => setRole(value)}
-        >
-          {label(value)}
-        </button>
-      ))}
-    </div>
+    <GlassSegmented
+      label="Type"
+      value={role}
+      disabled={busy || isSelf}
+      options={roles.map((value) => ({ value, label: label(value) }))}
+      onValueChange={(value) => setRole(value as AllowListRole)}
+    />
   );
   return (
     <div className={`${kit.g} game-access glass-users`}>
@@ -100,12 +103,7 @@ export function GlassUsers({
         <i />
       </div>
       <div className={`${kit.top} game-access-top`}>
-        <button
-          className={`${kit.orb} ${kit.sm} game-access-back`}
-          type="button"
-          onClick={() => (inviting ? close() : navigate('/admin'))}
-          aria-label="Back"
-        >
+        <GlassOrb size="sm" onClick={() => (inviting ? close() : navigate('/admin'))} aria-label="Back">
           <svg
             viewBox="0 0 24 24"
             width="18"
@@ -119,12 +117,12 @@ export function GlassUsers({
           >
             <path d="M15 5l-7 7 7 7" />
           </svg>
-        </button>
+        </GlassOrb>
         <h1 className={kit.h1}>{inviting ? 'Invite' : 'Admin'}</h1>
         {!inviting && (
-          <button
-            type="button"
-            className={`${kit.orb} ${kit.sm} game-access-back glass-users-add`}
+          <GlassOrb
+            size="sm"
+            className="glass-users-add"
             aria-label="Invite user"
             onClick={() => {
               panelId.current += 1;
@@ -145,7 +143,7 @@ export function GlassUsers({
             >
               <path d="M12 5v14M5 12h14" />
             </svg>
-          </button>
+          </GlassOrb>
         )}
       </div>
       {inviting ? (
@@ -164,10 +162,10 @@ export function GlassUsers({
               .catch(() => {});
           }}
         >
-          <div className="game-access-card">
+          <GlassPane className="glass-users-card">
             <label className="glass-users-input">
               <MailIcon />
-              <input
+              <GlassInput
                 type="email"
                 placeholder="Email"
                 aria-label="Email"
@@ -178,27 +176,28 @@ export function GlassUsers({
               />
             </label>
             <div className="glass-users-segment-wrap">{segment(inviteRole, setInviteRole)}</div>
-          </div>
+          </GlassPane>
           {error && <p role="alert">{error}</p>}
-          <button className="glass-users-primary" type="submit" disabled={busy}>
+          <GlassButton tone="go" size="lg" block className="glass-users-primary" type="submit" disabled={busy}>
             Send invite
-          </button>
+          </GlassButton>
         </form>
       ) : (
         <div className="game-access-body">
-          <nav className={`${kit.seg} glass-users-tabs`} aria-label="Admin sections">
-            <button type="button" aria-pressed="true">
-              Users
-            </button>
-            <button type="button" onClick={() => navigate('/admin/budgets')}>
-              Resources
-            </button>
-            <button type="button" onClick={() => navigate('/admin/builds')}>
-              Work
-            </button>
-            <button type="button" onClick={() => navigate('/admin/intake')}>
-              Intake
-            </button>
+          <nav className="glass-users-tabs" aria-label="Admin sections">
+            <GlassSegmented
+              label="Admin sections"
+              value="users"
+              options={[
+                { value: 'users', label: 'Users' },
+                { value: 'budgets', label: 'Resources' },
+                { value: 'builds', label: 'Work' },
+                { value: 'intake', label: 'Intake' },
+              ]}
+              onValueChange={(value) => {
+                if (value !== 'users') navigate(`/admin/${value}`);
+              }}
+            />
           </nav>
           {[
             ['Users', active],
@@ -211,14 +210,9 @@ export function GlassUsers({
                 <div className={`${kit.cap} game-access-caption`}>
                   {heading as string} <span className={kit.cnt}>{rows.length}</span>
                 </div>
-                <div className="game-access-card">
+                <div className="glass-users-list">
                   {rows.map((user) => (
-                    <button
-                      className="game-access-row glass-users-row"
-                      type="button"
-                      key={user.email}
-                      onClick={() => openUser(user)}
-                    >
+                    <GlassMenuItem className="glass-users-row" key={user.email} onClick={() => openUser(user)}>
                       <span className="game-access-avatar">
                         {hasJoined(user) ? (
                           name(user).charAt(0).toUpperCase()
@@ -260,7 +254,7 @@ export function GlassUsers({
                           <path d="M9 5l7 7-7 7" />
                         </svg>
                       </span>
-                    </button>
+                    </GlassMenuItem>
                   ))}
                 </div>
               </section>
@@ -285,10 +279,10 @@ export function GlassUsers({
           }}
         >
           <div className="game-access-caption">Invite</div>
-          <div className="game-access-card">
+          <GlassPane className="glass-users-card">
             <label className="glass-users-input">
               <MailIcon />
-              <input
+              <GlassInput
                 type="email"
                 placeholder="Email"
                 aria-label="Email"
@@ -299,17 +293,17 @@ export function GlassUsers({
               />
             </label>
             <div className="glass-users-segment-wrap">{segment(inviteRole, setInviteRole)}</div>
-          </div>
-          <button className="glass-users-primary" type="submit" disabled={busy}>
+          </GlassPane>
+          <GlassButton tone="go" size="lg" block className="glass-users-primary" type="submit" disabled={busy}>
             Send invite
-          </button>
+          </GlassButton>
           {error && <p role="alert">{error}</p>}
         </form>
       )}
       {selected && (
         <>
-          <div className="glass-users-scrim" onClick={close} />
-          <div
+          <div className="ogm-glass-scrim glass-users-scrim" onClick={close} />
+          <GlassSheet
             ref={sheet}
             className="glass-users-sheet"
             role="dialog"
@@ -338,9 +332,10 @@ export function GlassUsers({
             <h2>{name(selected)}</h2>
             {selected.role === 'qa' ? <p>QA</p> : segment(editRole, setEditRole, selected.email === currentEmail)}
             {error && <p role="alert">{error}</p>}
-            <button
-              type="button"
-              className="glass-users-primary"
+            <GlassButton
+              tone="go"
+              size="lg"
+              block
               disabled={busy}
               onClick={() => {
                 const panel = panelId.current;
@@ -353,16 +348,17 @@ export function GlassUsers({
               }}
             >
               Done
-            </button>
+            </GlassButton>
             {!hasJoined(selected) && (
-              <button type="button" className="glass-users-remove" disabled={busy} onClick={() => onResend(selected)}>
+              <GlassButton tone="ghost" size="lg" block disabled={busy} onClick={() => onResend(selected)}>
                 Resend invite
-              </button>
+              </GlassButton>
             )}
             {selected.email !== currentEmail && (
-              <button
-                type="button"
-                className="glass-users-remove"
+              <GlassButton
+                tone="ghost"
+                size="lg"
+                block
                 disabled={busy}
                 onClick={() => {
                   onRemove(selected);
@@ -370,9 +366,9 @@ export function GlassUsers({
                 }}
               >
                 Remove user
-              </button>
+              </GlassButton>
             )}
-          </div>
+          </GlassSheet>
         </>
       )}
     </div>

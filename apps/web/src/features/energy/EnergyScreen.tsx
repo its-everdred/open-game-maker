@@ -1,6 +1,6 @@
 import type { EnergyPreference, EnergyView } from '@ogm/contracts/browser';
 import { Icon } from '../../components/Icon';
-import { GlassProgress, GlassSegmented } from '../../components/glass';
+import { GlassPane, GlassProgress, GlassRow, GlassSegmented } from '../../components/glass';
 
 import { FreshSignIn, needsFreshSignIn } from '../../routes/admin/AdminError';
 import { SettingsPage } from '../../routes/settings/SettingsPage';
@@ -52,7 +52,7 @@ export function EnergyScreen() {
                 const name = service === 'voice' ? 'Voice' : 'Images';
                 const left = usedPercent === null ? null : Math.round(100 - usedPercent);
                 return (
-                  <div className="settings-row" key={service}>
+                  <GlassRow className="settings-row" key={service}>
                     <span className={`settings-icon resource-icon-${service}`}>
                       <Icon name={service === 'voice' ? 'mic' : 'layers'} />
                     </span>
@@ -61,11 +61,11 @@ export function EnergyScreen() {
                       {left !== null && <GlassProgress label={`${name} remaining`} value={left} />}
                     </span>
                     <span className="resource-amount">{left === null ? 'Unknown' : `${left}%`}</span>
-                  </div>
+                  </GlassRow>
                 );
               })}
             </div>
-            <div className="settings-row resource-quality">
+            <GlassRow className="settings-row resource-quality">
               Build quality
               <GlassSegmented
                 label="Build quality"
@@ -74,7 +74,7 @@ export function EnergyScreen() {
                 options={PREFERENCES}
                 onValueChange={(value) => setPreference.mutate(value as EnergyPreference)}
               />
-            </div>
+            </GlassRow>
           </div>
         </>
       ) : null}
@@ -95,7 +95,7 @@ function Balance({ resource, view }: { resource: Resource; view: EnergyView }) {
     .filter(Boolean)
     .join(' · ');
   return (
-    <section className="resource-tile" aria-label={name}>
+    <GlassPane className="resource-tile" role="region" aria-label={name}>
       <span className="resource-tile-name">
         <img src={`/resources/${resource}.svg`} width="28" height="28" alt="" />
         {name}
@@ -103,7 +103,7 @@ function Balance({ resource, view }: { resource: Resource; view: EnergyView }) {
       <strong>{left === null ? 'Unknown' : `${left}%`}</strong>
       {left !== null && <GlassProgress label={`${name} remaining`} value={left} tone={resource} />}
       {detail && <small>{detail}</small>}
-    </section>
+    </GlassPane>
   );
 }
 
@@ -120,7 +120,7 @@ function Jobs({
 }) {
   const { limit, remaining } = jobs[kind];
   return (
-    <div className="settings-row">
+    <GlassRow className="settings-row">
       <span className={`settings-icon resource-icon-${kind}`}>
         <Icon name={icon} />
       </span>
@@ -129,6 +129,6 @@ function Jobs({
         {limit !== null && <small>resets {day(jobs.resetsAt)}</small>}
       </span>
       <span className="resource-amount">{limit === null ? 'Unlimited' : `${remaining} / ${limit}`}</span>
-    </div>
+    </GlassRow>
   );
 }

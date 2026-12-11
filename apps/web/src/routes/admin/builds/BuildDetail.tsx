@@ -1,5 +1,6 @@
 import { useParams } from 'react-router';
 
+import { GlassPane } from '../../../components/glass';
 import { formatUnits } from '../../../features/build-chat/units';
 import { useAdminBuilds, useAdminSettings, useBuildTimeline } from '../api';
 import { Timeline } from './Timeline';
@@ -18,22 +19,22 @@ export function BuildDetail() {
       <p className="admin-kicker">Build detail</p>
       <h2>{build?.game.title ?? jobId}</h2>
       <div className="admin-stat-grid">
-        <article className="admin-stat">
+        <GlassPane className="admin-stat">
           <span>Cost</span>
           <strong>
             {timeline.data.aiur.usageMicroUsd === null
               ? 'Unknown'
               : formatUnits(timeline.data.aiur.usageMicroUsd, settings.data.unitLabel, settings.data.microUsdPerUnit)}
           </strong>
-        </article>
-        <article className="admin-stat">
+        </GlassPane>
+        <GlassPane className="admin-stat">
           <span>Retries</span>
           <strong>{timeline.data.aiur.retries ?? 'Unknown'}</strong>
-        </article>
-        <article className="admin-stat">
+        </GlassPane>
+        <GlassPane className="admin-stat">
           <span>Repair attempts</span>
           <strong>{timeline.data.aiur.phases.filter(({ transition }) => transition === 'rework').length}</strong>
-        </article>
+        </GlassPane>
       </div>
       <Timeline timeline={timeline.data} />
     </section>

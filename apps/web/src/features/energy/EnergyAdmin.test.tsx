@@ -300,6 +300,17 @@ describe('EnergyAdmin', () => {
     serve(403);
     expect(await screen.findByText('Not allowed')).toBeVisible();
   });
+
+  // #2423: the limit and cap forms use GlassField, GlassInput and GlassButton on GlassPanes.
+  it('builds the limit and cap forms from the UI library', async () => {
+    serve();
+    for (const name of ['Resource limits', 'Resource caps']) {
+      const form = await screen.findByRole('form', { name });
+      expect(form.closest('.admin-card')).toHaveClass('ogm-glass-pane');
+      expect(within(form).getByRole('button', { name: 'Save' })).toHaveClass('ogm-glass-button');
+      for (const input of form.querySelectorAll('input')) expect(input).toHaveClass('ogm-glass-input');
+    }
+  });
 });
 
 describe('EnergyHistory', () => {
@@ -335,6 +346,13 @@ describe('EnergyHistory', () => {
     expect(screen.queryAllByRole('listitem')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: '30 d' }));
     expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Claude']);
+  });
+
+  it('picks the window with a GlassSegmented on a GlassPane', () => {
+    const container = draw([]);
+    expect(screen.getByRole('group', { name: 'History' })).toHaveClass('ogm-glass-segmented');
+    expect(container.querySelector('.energy-history')).toHaveClass('ogm-glass-pane');
+    expect(container.querySelector('.admin-secondary')).toBeNull();
   });
 });
 

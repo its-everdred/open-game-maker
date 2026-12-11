@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 
+import { GlassPane } from '../../components/glass';
 import { adminKeys, adminRequest, invalidateAdmin, useAllowedUsers } from './api';
 import { GameplaySetting } from './GameplaySetting';
 import { WeeklyBudget } from './WeeklyBudget';
@@ -23,7 +24,7 @@ export function UserBudgetSettings() {
       <h3>Weekly user budgets</h3>
       {users.isError && <p role="alert">Couldn’t load users.</p>}
       {users.data?.users.map((user) => (
-        <div className="admin-card" key={user.email}>
+        <GlassPane className="admin-card" key={user.email}>
           <p>{user.name || user.email}</p>
           <WeeklyBudget
             key={`${user.email}:${user.role}:${JSON.stringify(user.weeklyBudget)}`}
@@ -31,7 +32,7 @@ export function UserBudgetSettings() {
             busy={budget.isPending}
             onSave={(target, value) => budget.mutate({ user: target, value })}
           />
-        </div>
+        </GlassPane>
       ))}
       {budget.isError && <p role="alert">Budget could not be saved. Try again.</p>}
     </section>

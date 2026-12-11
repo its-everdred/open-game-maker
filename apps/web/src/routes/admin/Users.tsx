@@ -1,4 +1,5 @@
 import { AdminError } from './AdminError';
+import { GlassButton, GlassSelect } from '../../components/glass';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 
@@ -131,7 +132,7 @@ export function UsersTable({
                 <tr key={user.email}>
                   <td data-label="Email">{user.email}</td>
                   <td data-label="Role">
-                    <select
+                    <GlassSelect
                       aria-label={`Role for ${user.email}`}
                       disabled={self || busy || user.role === 'qa'}
                       value={user.role}
@@ -143,7 +144,7 @@ export function UsersTable({
                           {roleLabel(value)}
                         </option>
                       ))}
-                    </select>
+                    </GlassSelect>
                   </td>
                   <td data-label="Weekly budget">
                     <WeeklyBudget
@@ -156,24 +157,18 @@ export function UsersTable({
                   <td data-label="Last sign-in">{lastSignIn(user)}</td>
                   <td data-label="Actions">
                     <div className="admin-row-actions">
-                      <button
-                        className="admin-secondary tap-secondary"
-                        disabled={busy || user.role === 'qa'}
-                        type="button"
-                        onClick={() => onInvite(user)}
-                      >
+                      <GlassButton size="sm" disabled={busy || user.role === 'qa'} onClick={() => onInvite(user)}>
                         Resend invite
-                      </button>
+                      </GlassButton>
                       {self ? null : (
-                        <button
+                        <GlassButton
+                          size="sm"
                           aria-label={`Remove ${user.email}`}
-                          className="admin-secondary tap-secondary"
                           disabled={busy}
-                          type="button"
                           onClick={() => onRemove(user)}
                         >
                           Remove user
-                        </button>
+                        </GlassButton>
                       )}
                     </div>
                   </td>

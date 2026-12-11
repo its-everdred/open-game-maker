@@ -21,3 +21,11 @@ it('shows remaining known limits and leaves stale limits unknown', () => {
   fireEvent.click(chip);
   expect(onToggle).toHaveBeenCalledOnce();
 });
+
+it('is the library resource chip, with no screen-styled button left', () => {
+  const { container } = render(<ResourceChip onToggle={() => undefined} />);
+  const chip = screen.getByRole('button', { name: /^Minerals/ });
+  expect(chip).toHaveClass('ogm-glass-resources');
+  expect(chip).toHaveTextContent('62–');
+  expect(container.querySelector('.studio-resource-chip')).toBeNull();
+});

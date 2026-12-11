@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { GlassField, GlassPane, GlassSelect } from '../../../components/glass';
+
 import { useRollups } from '../api';
 import { adminActivities } from '../types';
 import { activityLabel } from './layout';
@@ -35,17 +37,21 @@ export function Rollups({
     members.map(({ userId, email }) => ({ id: userId, label: email })),
   );
   return (
-    <section className="admin-rollups">
+    <GlassPane className="admin-rollups">
       <div className="admin-title-row">
         <h3>Activity roll-ups</h3>
-        <label>
-          Window
-          <select aria-label="Roll-up window" value={days} onChange={(event) => setDays(Number(event.target.value))}>
+        <GlassField id="rollup-window" label="Window">
+          <GlassSelect
+            id="rollup-window"
+            aria-label="Roll-up window"
+            value={days}
+            onChange={(event) => setDays(Number(event.target.value))}
+          >
             <option value="7">7 days</option>
             <option value="30">30 days</option>
             <option value="90">90 days</option>
-          </select>
-        </label>
+          </GlassSelect>
+        </GlassField>
       </div>
       <div className="admin-rollup-legend">
         {adminActivities.map((activity, index) => (
@@ -62,7 +68,7 @@ export function Rollups({
         loading={memberRows.isPending}
         rows={memberRows.data ?? []}
       />
-    </section>
+    </GlassPane>
   );
 }
 

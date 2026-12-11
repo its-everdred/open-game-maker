@@ -183,4 +183,16 @@ describe('ConnectGitHubScreen', () => {
     expect(assign).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Connect GitHub' })).toBeEnabled();
   });
+
+  // #2423: two visibility choices are a GlassSegmented; the actions are GlassButtons on a GlassPane.
+  it('builds the connect card from the UI library', async () => {
+    auth.getGitHubStatus.mockResolvedValue({ connected: true, login: 'octocat' });
+    const { container } = renderConnect();
+
+    await screen.findByText('@octocat');
+    expect(screen.getByRole('group', { name: 'Default game visibility' })).toHaveClass('ogm-glass-segmented');
+    expect(screen.getByRole('button', { name: 'Continue' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+    expect(container.querySelector('.auth-card')).toHaveClass('ogm-glass-pane');
+    expect(container.querySelector('.visibility-option, .auth-primary, .auth-method')).toBeNull();
+  });
 });

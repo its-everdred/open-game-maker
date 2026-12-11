@@ -82,6 +82,14 @@ it('exposes resource amounts and activity progress to assistive technology', () 
   expect(screen.getByText('Working')).toBeVisible();
 }, 30_000);
 
+it('shows an unknown resource reading as a dash, not as empty', () => {
+  render(<GlassResourceChip minerals={62} gas={null} mineralIcon={null} gasIcon={null} />);
+  const chip = screen.getByRole('button', { name: 'Minerals 62%, Gas unknown' });
+  expect(chip).toHaveTextContent('62–');
+  expect(chip).not.toHaveClass('ogm-out');
+  expect(chip).not.toHaveClass('ogm-low');
+}, 30_000);
+
 it('does not activate or bubble aria-disabled controls', () => {
   const click = vi.fn();
   const change = vi.fn();

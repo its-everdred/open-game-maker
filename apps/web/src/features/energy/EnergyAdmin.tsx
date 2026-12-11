@@ -9,6 +9,7 @@ import type {
   EnergyResource,
 } from '@ogm/contracts/browser';
 
+import { GlassButton, GlassField, GlassInput, GlassPane } from '../../components/glass';
 import { parseUnits } from '../../routes/admin/Budgets';
 import { useEnergyAdmin, useSaveCaps, useSaveLimits, WINDOW_LABELS } from './api';
 import { EnergyHistory } from './EnergyHistory';
@@ -180,32 +181,35 @@ function Limits({ view }: { view: EnergyAdminView }) {
   );
   const limits = parseLimits(text);
   return (
-    <form
-      className="admin-card"
-      aria-label="Resource limits"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (limits) saveLimits.mutate(limits);
-      }}
-    >
-      <div className="admin-settings-grid energy-limits">
-        {LIMIT_KEYS.map((key) => (
-          <label key={key}>
-            {LIMIT_LABELS[key]} ($)
-            <input
-              inputMode="decimal"
-              value={text[key]}
-              aria-invalid={text[key].trim() !== '' && parseUnits(text[key], MICRO_PER_USD) === null}
-              onChange={(event) => setText((current) => ({ ...current, [key]: event.target.value }))}
-            />
-            <small>{view.usage[key] === null ? 'Unknown' : amount(view.usage[key] / MICRO_PER_USD, 'usd')} used</small>
-          </label>
-        ))}
-      </div>
-      <button className="admin-primary tap-primary" type="submit" disabled={!limits || saveLimits.isPending}>
-        Save
-      </button>
-    </form>
+    <GlassPane className="admin-card">
+      <form
+        aria-label="Resource limits"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (limits) saveLimits.mutate(limits);
+        }}
+      >
+        <div className="admin-settings-grid energy-limits">
+          {LIMIT_KEYS.map((key) => (
+            <GlassField key={key} id={`energy-limit-${key}`} label={`${LIMIT_LABELS[key]} ($)`}>
+              <GlassInput
+                id={`energy-limit-${key}`}
+                inputMode="decimal"
+                value={text[key]}
+                aria-invalid={text[key].trim() !== '' && parseUnits(text[key], MICRO_PER_USD) === null}
+                onChange={(event) => setText((current) => ({ ...current, [key]: event.target.value }))}
+              />
+              <small>
+                {view.usage[key] === null ? 'Unknown' : amount(view.usage[key] / MICRO_PER_USD, 'usd')} used
+              </small>
+            </GlassField>
+          ))}
+        </div>
+        <GlassButton tone="go" size="lg" type="submit" disabled={!limits || saveLimits.isPending}>
+          Save
+        </GlassButton>
+      </form>
+    </GlassPane>
   );
 }
 
@@ -230,40 +234,38 @@ function Caps({ caps }: { caps: EnergyCap[] }) {
     editable.flatMap((cap) => (parsed[cap.id] === cap.limit ? [] : [[cap.id, parsed[cap.id]]])),
   ) as EnergyCapsUpdate;
   return (
-    <form
-      className="admin-card"
-      aria-label="Resource caps"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (valid) saveCaps.mutate(changed);
-      }}
-    >
-      <div className="admin-settings-grid">
-        {caps.map((cap) =>
-          cap.editable ? (
-            <label key={cap.id}>
-              {cap.label}
-              {capUnit(cap)}
-              <input
-                inputMode="decimal"
-                value={text[cap.id] ?? ''}
-                aria-invalid={parsed[cap.id] === undefined}
-                onChange={(event) => setText((current) => ({ ...current, [cap.id]: event.target.value }))}
-              />
-            </label>
-          ) : (
-            <label key={cap.id}>
-              {cap.label}
-              {capUnit(cap)}
-              <input readOnly value={cap.limit === null ? '' : String(cap.limit)} />
-              {cap.layer ? <small>{cap.layer}</small> : null}
-            </label>
-          ),
-        )}
-      </div>
-      <button className="admin-primary tap-primary" type="submit" disabled={!valid || saveCaps.isPending}>
-        Save
-      </button>
-    </form>
+    <GlassPane className="admin-card">
+      <form
+        aria-label="Resource caps"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (valid) saveCaps.mutate(changed);
+        }}
+      >
+        <div className="admin-settings-grid">
+          {caps.map((cap) =>
+            cap.editable ? (
+              <GlassField key={cap.id} id={`energy-cap-${cap.id}`} label={`${cap.label}${capUnit(cap)}`}>
+                <GlassInput
+                  id={`energy-cap-${cap.id}`}
+                  inputMode="decimal"
+                  value={text[cap.id] ?? ''}
+                  aria-invalid={parsed[cap.id] === undefined}
+                  onChange={(event) => setText((current) => ({ ...current, [cap.id]: event.target.value }))}
+                />
+              </GlassField>
+            ) : (
+              <GlassField key={cap.id} id={`energy-cap-${cap.id}`} label={`${cap.label}${capUnit(cap)}`}>
+                <GlassInput id={`energy-cap-${cap.id}`} readOnly value={cap.limit === null ? '' : String(cap.limit)} />
+                {cap.layer ? <small>{cap.layer}</small> : null}
+              </GlassField>
+            ),
+          )}
+        </div>
+        <GlassButton tone="go" size="lg" type="submit" disabled={!valid || saveCaps.isPending}>
+          Save
+        </GlassButton>
+      </form>
+    </GlassPane>
   );
 }

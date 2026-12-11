@@ -16,8 +16,9 @@ describe('paid APIs during gameplay', () => {
     () => {
       const onChange = vi.fn();
       render(<GameplayToggle allowed={false} busy={false} onChange={onChange} />);
-      const box = screen.getByRole('checkbox', { name: 'Allow paid APIs during gameplay' });
+      const box = screen.getByRole('switch', { name: 'Allow paid APIs during gameplay' });
       expect(box).not.toBeChecked();
+      expect(box).toHaveClass('ogm-glass-switch');
       fireEvent.click(box);
       expect(onChange).toHaveBeenCalledWith(true);
     },
@@ -26,7 +27,7 @@ describe('paid APIs during gameplay', () => {
 
   it('holds still while a change is saving', () => {
     render(<GameplayToggle allowed busy onChange={vi.fn()} />);
-    const box = screen.getByRole('checkbox', { name: 'Allow paid APIs during gameplay' });
+    const box = screen.getByRole('switch', { name: 'Allow paid APIs during gameplay' });
     expect(box).toBeChecked();
     expect(box).toBeDisabled();
   });

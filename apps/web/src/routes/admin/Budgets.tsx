@@ -1,4 +1,5 @@
 import { AdminError } from './AdminError';
+import { GlassButton, GlassField, GlassInput, GlassPane, GlassSelect } from '../../components/glass';
 import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 
@@ -125,32 +126,37 @@ function BudgetContent({ settings, budget }: { settings: AdminSettings; budget: 
       <p className="admin-kicker">Instance</p>
       <h2>Budgets</h2>
       <UserBudgetSettings />
-      <div className="admin-card admin-settings-grid">
-        <label>
-          Reset zone
-          <select value={resetZone} onChange={(event) => setResetZone(event.target.value)}>
+      <GlassPane className="admin-card admin-settings-grid">
+        <GlassField id="budget-reset-zone" label="Reset zone">
+          <GlassSelect id="budget-reset-zone" value={resetZone} onChange={(event) => setResetZone(event.target.value)}>
             {zones.map((zone) => (
               <option key={zone}>{zone}</option>
             ))}
-          </select>
-        </label>
-        <label>
-          Creation slots
-          <input max="8" min="0" type="number" value={newSlots} onChange={(event) => setNewSlots(event.target.value)} />
-        </label>
-        <label>
-          Edit slots
-          <input
+          </GlassSelect>
+        </GlassField>
+        <GlassField id="budget-creation-slots" label="Creation slots">
+          <GlassInput
+            id="budget-creation-slots"
+            max="8"
+            min="0"
+            type="number"
+            value={newSlots}
+            onChange={(event) => setNewSlots(event.target.value)}
+          />
+        </GlassField>
+        <GlassField id="budget-edit-slots" label="Edit slots">
+          <GlassInput
+            id="budget-edit-slots"
             max="8"
             min="0"
             type="number"
             value={editSlots}
             onChange={(event) => setEditSlots(event.target.value)}
           />
-        </label>
-        <label>
-          Platform cap ({settings.unitLabel})
-          <input
+        </GlassField>
+        <GlassField id="budget-platform-cap" label={`Platform cap (${settings.unitLabel})`}>
+          <GlassInput
+            id="budget-platform-cap"
             inputMode="decimal"
             value={cap}
             onChange={(event) => {
@@ -158,23 +164,23 @@ function BudgetContent({ settings, budget }: { settings: AdminSettings; budget: 
               setCapDirty(true);
             }}
           />
-        </label>
+        </GlassField>
         <p>
           In use: {budget.inUse.new_game} creation · {budget.inUse.edit} edit
         </p>
         <p>Resets {new Date(budget.resetsAt).toLocaleString()}</p>
-        <button
-          className="admin-primary tap-primary"
+        <GlassButton
+          tone="go"
+          size="lg"
           disabled={!settingsValid || saveSettings.isPending}
-          type="button"
           onClick={() => {
             saveSettings.reset();
             setConfirmSettings(true);
           }}
         >
           Save settings
-        </button>
-      </div>
+        </GlassButton>
+      </GlassPane>
       <div className="admin-table-wrap">
         <table className="admin-table">
           <thead>
@@ -239,7 +245,7 @@ function BudgetMemberRow({
     <tr>
       <td data-label="Account">{member.email}</td>
       <td data-label="Daily allowance">
-        <input
+        <GlassInput
           aria-label={`Daily allowance for ${member.email}`}
           inputMode="decimal"
           value={value}
@@ -250,17 +256,16 @@ function BudgetMemberRow({
         {formatUnits(member.remainingMicroUsd, settings.unitLabel, settings.microUsdPerUnit)}
       </td>
       <td data-label="Actions">
-        <button
-          className="admin-secondary tap-secondary"
+        <GlassButton
+          size="sm"
           disabled={parsed === null || busy}
-          type="button"
           onClick={() => {
             onPrepare();
             setConfirm(true);
           }}
         >
           Save
-        </button>
+        </GlassButton>
         {confirm && parsed !== null ? (
           <ConfirmDialog
             busy={busy}

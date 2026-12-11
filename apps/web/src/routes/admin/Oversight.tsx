@@ -1,4 +1,5 @@
 import { AdminError } from './AdminError';
+import { GlassButton, GlassField, GlassInput, GlassSelect } from '../../components/glass';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 
@@ -102,42 +103,35 @@ export function Oversight() {
                 <td data-label="Last build">{latest.get(game.id)?.job.state ?? 'No builds'}</td>
                 <td data-label="Actions">
                   <div className="admin-row-actions">
-                    <button
-                      className="admin-secondary tap-secondary"
-                      type="button"
+                    <GlassButton
+                      size="sm"
                       onClick={() =>
                         openAction({ kind: game.releaseState === 'coming_soon' ? 'release' : 'coming_soon', game })
                       }
                     >
                       {game.releaseState === 'coming_soon' ? 'Release' : 'Coming Soon'}
-                    </button>
+                    </GlassButton>
                     {game.releaseState === 'coming_soon' && (
-                      <button
-                        className="admin-secondary tap-secondary"
-                        type="button"
-                        onClick={() => openAction({ kind: 'grant', game })}
-                      >
+                      <GlassButton size="sm" onClick={() => openAction({ kind: 'grant', game })}>
                         Grant access
-                      </button>
+                      </GlassButton>
                     )}
                     {!game.delistedAt ? (
-                      <button
-                        className="admin-secondary tap-primary"
-                        type="button"
+                      <GlassButton
+                        size="lg"
                         disabled={delist.isPending || flag.isPending}
                         onClick={() => openAction({ kind: 'delist', game })}
                       >
                         Delist
-                      </button>
+                      </GlassButton>
                     ) : null}
-                    <button
-                      className="admin-secondary tap-secondary"
+                    <GlassButton
+                      size="sm"
                       disabled={delist.isPending || flag.isPending}
-                      type="button"
                       onClick={() => openAction({ kind: 'flag', game })}
                     >
                       Flag abuse
-                    </button>
+                    </GlassButton>
                   </div>
                 </td>
               </tr>
@@ -165,20 +159,27 @@ export function Oversight() {
         >
           <p>{action.game.title}</p>
           {action.kind === 'grant' && (
-            <label>
-              Tester email
-              <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-            </label>
+            <GlassField id="oversight-tester-email" label="Tester email">
+              <GlassInput
+                id="oversight-tester-email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </GlassField>
           )}
           {action.kind === 'flag' ? (
-            <label>
-              Reason
-              <select value={reason} onChange={(event) => setReason(event.target.value as typeof reason)}>
+            <GlassField id="oversight-flag-reason" label="Reason">
+              <GlassSelect
+                id="oversight-flag-reason"
+                value={reason}
+                onChange={(event) => setReason(event.target.value as typeof reason)}
+              >
                 <option value="spam">Spam</option>
                 <option value="harmful">Harmful</option>
                 <option value="other">Other</option>
-              </select>
-            </label>
+              </GlassSelect>
+            </GlassField>
           ) : null}
         </ConfirmDialog>
       ) : null}

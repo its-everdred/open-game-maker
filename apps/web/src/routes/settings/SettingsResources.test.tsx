@@ -33,3 +33,9 @@ it('shows the tightest known reading and leaves an unknown one out', () => {
   expect(screen.getByText('40% minerals')).toBeVisible();
   expect(screen.queryByText(/gas/)).toBeNull();
 });
+
+// #2423: the row link carries the library row recipe.
+it('is a GlassRow link', () => {
+  row();
+  expect(screen.getByRole('link')).toHaveClass('ogm-glass-row', 'settings-row');
+});

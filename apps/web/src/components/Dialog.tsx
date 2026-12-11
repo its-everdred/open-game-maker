@@ -11,12 +11,15 @@ export function Dialog({
   title,
   className,
   backdropClassName,
+  role = 'dialog',
   onClose,
   children,
 }: {
   title: ReactNode;
   className: string;
   backdropClassName: string;
+  /** alertdialog for a confirmation that interrupts the work. */
+  role?: 'dialog' | 'alertdialog';
   onClose(): void;
   children?: ReactNode;
 }) {
@@ -73,7 +76,7 @@ export function Dialog({
         aria-labelledby={titleId}
         aria-modal="true"
         className={className}
-        role="dialog"
+        role={role}
         tabIndex={-1}
         onKeyDown={onKeyDown}
       >

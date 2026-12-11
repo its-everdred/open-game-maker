@@ -1,3 +1,4 @@
+import { GlassResourceChip } from '../../components/glass';
 import { useEnergy } from './api';
 
 /** Remaining provider limits; a missing or stale reading is shown as unknown. */
@@ -12,17 +13,13 @@ export function ResourceChip({ onToggle }: { onToggle(): void }) {
   const minerals = remaining(/^(claude|codex):/);
   const gas = remaining(/^fal$/);
   return (
-    <button
-      type="button"
-      className="studio-resource-chip"
+    <GlassResourceChip
+      minerals={minerals}
+      gas={gas}
+      mineralIcon={<img src="/resources/minerals.svg" alt="" />}
+      gasIcon={<img src="/resources/gas.svg" alt="" />}
       onClick={onToggle}
       aria-label={`Minerals ${minerals === null ? 'unknown' : `${minerals} percent remaining`}, Gas ${gas === null ? 'unknown' : `${gas} percent remaining`}`}
-    >
-      <img src="/resources/minerals.svg" alt="" />
-      {minerals ?? '–'}
-      <span aria-hidden="true" />
-      <img src="/resources/gas.svg" alt="" />
-      {gas ?? '–'}
-    </button>
+    />
   );
 }

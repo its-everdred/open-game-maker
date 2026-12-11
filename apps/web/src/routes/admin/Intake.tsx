@@ -1,4 +1,5 @@
 import { AdminError } from './AdminError';
+import { GlassPane } from '../../components/glass';
 import { useIntake } from './api';
 import type { IntakeStatus } from './types';
 
@@ -33,10 +34,10 @@ export function IntakeSummary({ data, now = Date.now() }: { data: IntakeStatus; 
       )}
       <div className="admin-stat-grid">
         {Object.entries(counts).map(([label, value]) => (
-          <article className="admin-stat" key={label}>
+          <GlassPane className="admin-stat" key={label}>
             <span>{label}</span>
             <strong>{value}</strong>
-          </article>
+          </GlassPane>
         ))}
       </div>
       <div className="admin-table-wrap">
