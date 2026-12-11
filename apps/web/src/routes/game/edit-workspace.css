@@ -153,7 +153,7 @@
 .edit-workspace-chat aiur-composer::part(send):disabled {
   opacity: 0.75;
   background: var(--blue-b);
-  color: var(--surface-deep);
+  color: var(--ogm-ink-dark);
 }
 
 .edit-workspace-chat .build-chat-messages {

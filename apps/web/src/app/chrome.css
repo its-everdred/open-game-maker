@@ -110,7 +110,7 @@ body:has(> .studio-activity-banner) .games-screen {
 /* Keep the floating control legible over bright game artwork. */
 .studio-menu-button[data-game-play='true'] {
   background: var(--glow-sheen), color-mix(in srgb, var(--night-3) 85%, transparent);
-  color: var(--cream);
+  color: var(--ogm-ink-ink);
 }
 
 .studio-back-button {
@@ -303,7 +303,7 @@ body:has(> .studio-activity-banner) .games-screen {
 }
 
 .volume-circle {
-  --ring-color: var(--cream);
+  --ring-color: var(--ogm-ink-ink);
   touch-action: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -319,7 +319,7 @@ body:has(> .studio-activity-banner) .games-screen {
   border: 1px solid var(--rule);
   border-radius: var(--r);
   background: var(--night-2);
-  color: var(--cream);
+  color: var(--ogm-ink-ink);
   pointer-events: auto;
 }
 
@@ -537,7 +537,7 @@ button.studio-menu-questions {
 }
 
 .studio-menu-job-state {
-  color: var(--cream) !important;
+  color: var(--ogm-ink-ink) !important;
   font-weight: 800;
 }
 

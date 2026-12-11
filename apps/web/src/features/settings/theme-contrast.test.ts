@@ -145,6 +145,36 @@ it('keeps live voice icons legible against the orange fill', () => {
   }
 });
 
+it('uses contrast-safe ink for selected Sound controls', () => {
+  const css = readFileSync(join(process.cwd(), 'src/routes/new/sound-step.css'), 'utf8');
+  expect(css).toContain('--sound-acc-ink: var(--ogm-ink-dark)');
+  expect(css).toContain('color: var(--ogm-component-catalogue-chip-selected-ink)');
+  expect(
+    contrast(colour(tokens.color.ink.dark.$value), colour(tokens.color.role.working.$value)),
+  ).toBeGreaterThanOrEqual(4.5);
+});
+
+it('keeps on-accent icons and labels independent of the page surface', () => {
+  for (const file of [
+    'src/routes/game/edit-workspace.css',
+    'src/routes/game/game-prototype.css',
+    'src/routes/new/new.css',
+  ]) {
+    expect(readFileSync(join(process.cwd(), file), 'utf8'), file).not.toMatch(/color:\s*var\(--surface-deep\)/);
+  }
+});
+
+it('keeps the game menu foreground readable on the light backdrop', () => {
+  const css = readFileSync(join(process.cwd(), 'src/app/chrome.css'), 'utf8');
+  expect(css).toMatch(/\.studio-menu-button\[data-game-play='true'\]\s*\{[^}]*color:\s*var\(--ogm-ink-ink\)/);
+  expect(css).toMatch(/\.studio-menu-job-state\s*\{[^}]*color:\s*var\(--ogm-ink-ink\)/);
+  const ink = colour(tokens.themes.light['ink-ink']);
+  const backdrop = colour(tokens.themes.light['ground-night-2']);
+  for (const game of [colour('#000000'), colour('#ffffff')]) {
+    expect(contrast(ink, over([backdrop[0], backdrop[1], backdrop[2], 0.85], game))).toBeGreaterThanOrEqual(3);
+  }
+});
+
 it('keeps light-theme legacy accent text readable on a paper surface', () => {
   const css = readFileSync(join(process.cwd(), 'src/tokens.css'), 'utf8');
   const light = tokens.themes.light;

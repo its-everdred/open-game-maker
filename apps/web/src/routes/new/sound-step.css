@@ -2,7 +2,7 @@
 .new-sound,
 .new-sound-sheet {
   --sound-acc: var(--ogm-role-working);
-  --sound-acc-ink: var(--ogm-ground-night);
+  --sound-acc-ink: var(--ogm-ink-dark);
 }
 .new-sound {
   min-width: 0;
@@ -58,7 +58,7 @@
 }
 :is(.new-sound, .new-sound-sheet) .ogm-glass-button.new-sound-drop[aria-pressed='true'] {
   background: color-mix(in srgb, var(--sound-acc) 26%, var(--ogm-component-button-fill));
-  color: var(--ogm-component-white);
+  color: var(--ogm-component-catalogue-chip-selected-ink);
   box-shadow:
     var(--ogm-component-shadow-soft),
     inset 0 0 0 2px var(--sound-acc);

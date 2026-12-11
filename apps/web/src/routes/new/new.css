@@ -687,7 +687,7 @@
   height: 30px;
   border-radius: 50%;
   background: var(--option-color);
-  color: var(--surface-deep);
+  color: var(--ogm-ink-dark);
 }
 .new-suggested-badge .icon,
 .new-suggested-badge svg {
