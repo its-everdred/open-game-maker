@@ -181,12 +181,20 @@ export function GlassTextarea({ className, ...props }: TextareaHTMLAttributes<HT
 type ProgressProps = Omit<HTMLAttributes<HTMLDivElement>, 'children'> & {
   value: number;
   label: string;
+  as?: 'div' | 'span';
   tone?: 'work' | 'you' | 'done' | 'minerals' | 'gas';
 };
-export function GlassProgress({ value, label, tone = 'work', className, ...props }: ProgressProps) {
+export function GlassProgress({
+  value,
+  label,
+  as: Element = 'div',
+  tone = 'work',
+  className,
+  ...props
+}: ProgressProps) {
   const percent = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
   return (
-    <div
+    <Element
       {...props}
       role="progressbar"
       aria-label={label}
@@ -196,6 +204,6 @@ export function GlassProgress({ value, label, tone = 'work', className, ...props
       className={classes('ogm-glass-progress', `ogm-progress-${tone}`, className)}
     >
       <span style={{ width: `${percent}%` }} />
-    </div>
+    </Element>
   );
 }

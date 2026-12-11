@@ -44,6 +44,7 @@ describe('the Sound step list (#1693)', () => {
   it('reads songs as minutes and short effects as seconds', () => {
     expect(soundLength(392)).toBe('6:32');
     expect(soundLength(0.7)).toBe('0.7 s');
+    expect(soundLength(1)).toBe('1.0 s');
     expect(soundLength(undefined)).toBe('');
   });
 });

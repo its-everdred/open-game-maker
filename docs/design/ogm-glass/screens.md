@@ -116,3 +116,11 @@ replaces that row of stills with real artboards on their page.
 | Workflow indicator in chat | `DsWorkflowinchat01`–`05` | pending review | [prototype](https://claude.ai/artifact/6Nzcdw1BwVajqb8tCJ311c), `workflow-2159/` | #2159 |
 
 Catalogue audio result tiles use `AudioAssetTile` with each file's cached waveform and playback progress (core #2517); the canvas artboard update is an Executor follow-up.
+
+### December 11 approved canvas picks (#2551)
+
+The Components artboard supplies the icons for the Studio menu rows and the playable build toast. The toast’s green Play orb opens the corresponding game’s play view.
+
+In New Game, Genre shows “Pick up to 3” and three selection dots above Next. At the limit, the remaining genre tiles dim and disable. Sound uses the shared album card to show artwork above its tracks, with the catalogue waveform and duration on each track.
+
+Activity’s scope picker sits beside the icon-only List, Board, and Timeline switch. List groups work by status, Board presents those groups in columns, and Timeline plots the recorded timing of the scoped work.

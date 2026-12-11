@@ -186,6 +186,31 @@ export function GlassResourceMeter({
   );
 }
 
-export function GlassToast({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <GlassPane {...props} strong role="status" className={classes('ogm-glass-toast', className)} />;
+export function GlassToast({
+  className,
+  icon,
+  action,
+  children,
+  ...props
+}: HTMLAttributes<HTMLDivElement> & { icon?: ReactNode; action?: ReactNode }) {
+  if (!action) {
+    return (
+      <GlassPane {...props} strong role="status" className={classes('ogm-glass-toast', className)}>
+        {children}
+      </GlassPane>
+    );
+  }
+  return (
+    <GlassPane {...props} strong className={classes('ogm-glass-toast ogm-toast-actionable', className)}>
+      {icon && (
+        <span className="ogm-toast-icon" aria-hidden="true">
+          {icon}
+        </span>
+      )}
+      <span className="ogm-toast-text" role="status">
+        {children}
+      </span>
+      {action}
+    </GlassPane>
+  );
 }

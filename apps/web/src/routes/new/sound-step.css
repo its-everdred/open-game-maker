@@ -6,18 +6,22 @@
 }
 .new-sound {
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
   width: min(100%, 900px);
   margin-inline: auto;
-  padding-bottom: 24px;
 }
 .new-sound-tools {
+  flex: none;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+.new-sound-sidebar {
+  display: none;
 }
 .new-sound-filters {
   display: flex;
@@ -72,11 +76,17 @@
   border-radius: 50%;
 }
 .new-sound-list {
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  padding: 2px 1px 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 .new-sound-artist {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -86,96 +96,9 @@
   padding: 6px 4px 0;
   font: 600 20px/1.15 var(--ogm-font-display);
 }
-.new-sound-pack {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.new-sound-pack-head {
-  gap: 12px;
-}
-.new-sound-cover {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
-  overflow: hidden;
-  color: color-mix(in srgb, var(--ogm-component-white) 92%, transparent);
-  background: color-mix(in srgb, var(--cover) 72%, var(--ogm-ground-night-2));
-  border: 1px solid color-mix(in srgb, var(--ogm-component-white) 14%, transparent);
-  box-shadow: var(--ogm-component-shadow-soft);
-}
-.new-sound-cover svg {
-  filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--ogm-ground-night) 35%, transparent));
-}
-.new-sound-pack-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 600 18px/1.2 var(--ogm-font-display);
-}
-.new-sound-count {
-  flex: none;
-  display: grid;
-  place-items: center;
-  min-width: 28px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ogm-ink-ink) 10%, transparent);
-  font: 800 12px/1 var(--ogm-font-body);
-  font-variant-numeric: tabular-nums;
-  color: var(--ogm-ink-muted);
-}
-.new-sound-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 52px;
-  padding: 6px 8px 6px 6px;
-  border-radius: 16px;
-}
-.new-sound-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 700 15px/1.2 var(--ogm-font-body);
-}
-.new-sound-title small {
-  display: block;
-  font-size: 12px;
-  color: var(--ogm-ink-muted);
-  font-variant-numeric: tabular-nums;
-}
-.new-sound-choices {
-  flex: none;
-  display: flex;
-  gap: 6px;
-}
-.new-sound-choices .ogm-glass-button {
-  width: 40px;
-  min-width: 40px;
-  min-height: 36px;
-  height: 36px;
-  padding: 0;
-  box-shadow: none;
-}
-.new-sound-choices .new-sound-want[aria-pressed='true'] {
-  background: var(--sound-acc);
-  color: var(--sound-acc-ink);
-}
-.new-sound-choices .new-sound-avoid[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--ogm-ink-ink) 86%, transparent);
-  color: var(--ogm-ground-night);
-}
 .new-sound-more {
-  align-self: center;
+  display: flex;
+  margin: 8px auto 2px;
 }
 .new-sound-scrim {
   position: fixed;
@@ -229,7 +152,7 @@
   flex-wrap: wrap;
   gap: 6px;
 }
-.new-sound-sheet .new-sound-genres .ogm-glass-button.new-sound-drop {
+:is(.new-sound-sidebar, .new-sound-sheet) .new-sound-genres .ogm-glass-button.new-sound-drop {
   min-height: 34px;
   height: 34px;
   padding: 0 12px;
@@ -272,5 +195,110 @@
   color: var(--sound-acc-ink);
 }
 .new-game-body:has(> .new-sound) {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  align-self: stretch;
   min-width: 0;
+  min-height: 0;
+}
+.new-game-screen[data-step='sound'] {
+  height: calc(100dvh - max(16px, var(--safe-t)) - max(16px, var(--safe-b)));
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding-bottom: 10px;
+}
+.new-game-screen[data-step='sound'] .new-game-foot {
+  margin-top: 10px;
+}
+.new-sound-next {
+  width: min(100%, 420px);
+}
+.new-sound-next .icon,
+.new-sound-next .icon svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .new-game-screen[data-step='sound'] {
+    --new-sound-sidebar-width: 232px;
+    grid-template-rows: minmax(0, 1fr);
+    padding-bottom: 0;
+  }
+  .new-game-screen[data-step='sound'] > :is(.new-game-head, .new-game-body, .new-game-foot) {
+    grid-area: 1 / 1;
+  }
+  .new-game-screen[data-step='sound'] .new-game-head {
+    z-index: 1;
+    align-self: start;
+    width: var(--new-sound-sidebar-width);
+    padding-left: 72px;
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 4px 8px;
+  }
+  .new-game-screen[data-step='sound'] .new-head-back {
+    grid-row: 1;
+    padding-left: 0;
+  }
+  .new-game-screen[data-step='sound'] .new-game-head h1 {
+    max-width: unset;
+    text-align: start;
+    transform: none;
+  }
+  .new-game-screen[data-step='sound'] .new-game-head > .new-dots {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+  .new-sound {
+    width: 100%;
+    display: grid;
+    grid-template:
+      '. search' 52px
+      'filters list' minmax(0, 1fr)
+      / var(--new-sound-sidebar-width) minmax(0, 1fr);
+    gap: 12px 14px;
+  }
+  .new-sound-tools {
+    display: contents;
+  }
+  .new-sound-tools > .catalogue-search {
+    grid-area: search;
+    margin-right: 118px;
+  }
+  .new-sound-tools > .new-sound-filters {
+    display: none;
+  }
+  .new-sound-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    grid-area: filters;
+    padding-inline: 2px;
+  }
+  .new-sound-sidebar-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .new-sound-sidebar-head > .ogm-glass-segmented {
+    flex: 1;
+    min-width: 0;
+  }
+  .new-sound-list {
+    grid-area: list;
+  }
+  .new-game-screen[data-step='sound'] .new-game-foot {
+    z-index: 1;
+    align-self: start;
+    justify-self: end;
+    margin: 4px 60px 0 0;
+  }
+  .new-game-screen[data-step='sound'] .new-sound-next {
+    width: 44px;
+    min-height: 44px;
+    padding-inline: 0;
+  }
 }

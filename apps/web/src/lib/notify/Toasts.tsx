@@ -1,6 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router';
 
-import { GlassToast } from '../../components/glass/GlassChrome';
+import { Icon } from '../../components/Icon';
+import { GlassOrb, GlassToast } from '../../components/glass';
+import { activateGlassOnEnter } from '../../components/glass/activation';
 
 import { dismissToast, useNotify, type Toast } from './slice';
 import './toasts.css';
@@ -10,7 +13,7 @@ const SHOW_MS = 6000;
 export function Toasts() {
   const toasts = useNotify((s) => s.toasts);
   return (
-    <div className="notify-stack" role="status">
+    <div className="notify-stack">
       {toasts.map((t) => (
         <ToastLine key={t.id} toast={t} />
       ))}
@@ -19,9 +22,44 @@ export function Toasts() {
 }
 
 function ToastLine({ toast }: { toast: Toast }) {
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   useEffect(() => {
+    if (hovered || focused) return;
     const timer = setTimeout(() => dismissToast(toast.id), SHOW_MS);
     return () => clearTimeout(timer);
-  }, [toast.id]);
-  return <GlassToast>{toast.text}</GlassToast>;
+  }, [toast.id, hovered, focused]);
+  const { play } = toast;
+  return play ? (
+    <GlassToast
+      className="notify-playable"
+      icon={<Icon name="toastReady" />}
+      action={<PlayToastAction play={play} toastId={toast.id} />}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+    >
+      {toast.text}
+    </GlassToast>
+  ) : (
+    <GlassToast>{toast.text}</GlassToast>
+  );
+}
+
+function PlayToastAction({ play, toastId }: { play: NonNullable<Toast['play']>; toastId: number }) {
+  const navigate = useNavigate();
+  return (
+    <GlassOrb
+      tone="go"
+      aria-label={`Play ${play.title}`}
+      onKeyDown={activateGlassOnEnter}
+      onClick={() => {
+        dismissToast(toastId);
+        void navigate(`/play/${encodeURIComponent(play.gameId)}`);
+      }}
+    >
+      <Icon name="toastPlay" />
+    </GlassOrb>
+  );
 }

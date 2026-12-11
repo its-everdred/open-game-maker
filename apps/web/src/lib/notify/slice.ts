@@ -1,9 +1,9 @@
 import { useHostStore } from '../../app/store';
 
-export type Toast = { id: number; text: string };
+export type Toast = { id: number; text: string; play?: { gameId: string; title: string } };
 export type AssetUpdate = { noticeId: string; text: string; storeUrl: string };
 export const ASSET_UPDATES_READ = 'ogm:asset-updates-read';
-export type Update = Toast & { gameId?: string; asset?: AssetUpdate };
+export type Update = Pick<Toast, 'id' | 'text'> & { gameId?: string; asset?: AssetUpdate };
 export type NotifySlice = {
   denied: boolean;
   toasts: Toast[];
@@ -31,8 +31,10 @@ let ownerEpoch = 0;
 export const notifyState = read;
 export const useNotify = <T>(pick: (s: NotifySlice) => T) => useHostStore((s) => pick(s.slices.notify as NotifySlice));
 export const setDenied = (denied: boolean) => write({ denied });
-export function pushToast(text: string): void {
-  write({ toasts: [...read().toasts, { id: nextId++, text }] });
+export function pushToast(text: string, play?: Toast['play']): void {
+  const { toasts } = read();
+  if (play && toasts.some((toast) => toast.play?.gameId === play.gameId)) return;
+  write({ toasts: [...toasts, { id: nextId++, text, ...(play && { play }) }] });
 }
 export function dismissToast(id: number): void {
   write({ toasts: read().toasts.filter((t) => t.id !== id) });
@@ -97,7 +99,7 @@ export function readUpdates(gameId?: string): void {
 export function setUpdateOwner(owner: string | undefined): void {
   if (read().updateOwner !== owner) {
     ownerEpoch++;
-    write({ updateOwner: owner, updates: [], unreadUpdates: 0 });
+    write({ updateOwner: owner, updates: [], unreadUpdates: 0, toasts: read().toasts.filter((toast) => !toast.play) });
   }
 }
 

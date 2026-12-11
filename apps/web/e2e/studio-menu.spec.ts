@@ -359,6 +359,24 @@ test('shows no sound button on game selection', async ({ page }) => {
   await expect(page.getByRole('button', { name: /^(Mute|Unmute)$/ })).toHaveCount(0);
 });
 
+test('opens the play route from a build toast with Enter', async ({ page }) => {
+  await installAuthRoutes(page, { signedIn: true });
+  await installGamesMenuApi(page);
+  await page.route('**/api/v1/games/resolve/g_forest', (route) => route.fulfill({ status: 404, json: {} }));
+  await page.route('**/api/v1/notifications/stream', (route) =>
+    route.fulfill({
+      contentType: 'text/event-stream',
+      body: 'retry: 60000\nevent: build.done\ndata: {"body":"Forest road","data":{"firstPlayableGameId":"g_forest"}}\n\n',
+    }),
+  );
+  await page.goto('/all?test');
+  const play = page.getByRole('button', { name: 'Play Forest road' });
+  await play.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/play\/g_forest$/);
+  await expect(play).toHaveCount(0);
+});
+
 test('updates the worker tracker without a reload', async ({ page }, testInfo) => {
   testInfo.setTimeout(90_000);
   await installAuthRoutes(page, { signedIn: true });

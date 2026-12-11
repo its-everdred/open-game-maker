@@ -14,12 +14,13 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Count | `.cnt` | 20 px chip after a section label. |
 | Section label | `.cap` | 11 px caps, muted, .09em. |
 | Row | `.row` | 56 px min, radius 18, glass .5. Work rows stack title + % (blue, or orange when waiting on you), 8 px bar, status pill + last step. Review rows are orange-tinted with a 60–72 px thumb and an orange Review pill. Grouped rows (`.grp`) join with 2 px gaps and outer radius 18. |
+| Studio menu row | `GlassMenuItem`, `ogm-menu-glossy` | 52 px minimum with the production rim and 20 px canvas icons. Activity shows the active-work count when present. |
 | Progress bar | `.bar` (`.thin` 6 px) | Track `rgba(15,14,22,.6)`; fill blue (working), orange (waiting), green (done), mineral or gas gradient for resources. |
 | Field | `.field`, `.input` | 52 px, radius 16, dark glass, caps label above. |
 | Switch | `.switch[role=switch]` | 52×32, gloss knob; on = green. |
 | Select | `GlassSelect` | Field-sized dark glass with the shared rim and a chevron; for more than four fixed choices (core #2422). |
 | Checkbox | `GlassCheckbox` | 24 px rounded square, ticked = chat blue with a dark tick; for items saved later (a live setting is a Switch; core #2422). |
-| Segmented | `.seg` | Pill track; selected = ink with gloss and dark text. Used for mode (Play/Edit), scope, role, text size, admin tabs. |
+| Segmented | `.seg` | Pill track; selected = ink with gloss and dark text. Used for mode (Play/Edit), scope, role, text size, admin tabs. Activity uses the glossy scope and icon-only variants. |
 | Slider | `.slider` | 8 px track, green fill, 26 px gloss knob, speaker icon. |
 | Host Back | `.orb` | Orb top left over a game, ← icon, `aria-label` Back (or the game's label). On every game screen but the title and live play (core #2180); a game cannot leave a player without it on a menu. |
 | Leave game | `.orb`, PauseMenu artboards | In every game menu, sign-out icon, `aria-label` Leave game, no visible label. Goes to the games list; in an online match it leaves the room first. |
@@ -34,11 +35,13 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Picture choice | `GlassPictureChoice` | A Command option: media (16:10) over a Fredoka 15 label and an optional orange caps line (Builder's pick); near-clear fill, 1 px `glass.edge` rim, radius 12; pressed = orange rim and glow; read-only while the builder has not asked yet (core #2478). |
 | Note field | `GlassNoteField` | A review note: textarea plus its Re-review checkbox and dictate button in one radius-20 box, field fill, 1 px `glass.edge` rim; the caps label above the text is optional (core #2478). |
 | Option tile | `.opt` | New Game tiles: 92 px, icon in the option's hue, near-clear fill; selected fills 14% of the hue, edge ends in the hue, hue glow. |
+| Selection dots | `GlassSelectionDots` | One dot per allowed selection. Filled dots indicate picks, with an accessible count. |
 | Game cover | `.cover` | Fixed aspect (16:9 spotlight and desktop, 4:3 phone grid), bottom shade, Fredoka name, badges top left (Coming soon purple, Private tag). |
 | Asset tile | `AssetTile` | Catalogue image, name, pack and licence. Its image loads lazily and releases an in-flight request when the tile or image changes. |
 | New game | `.orb.new` 64 | Round yellow + at bottom right (Kevin 2026-11-13). |
 | Touch controls | PlayView artboard | Translucent glass pads with action icons, never letters (core #1394). |
-| Toast | Components artboard | Strong pane pill: icon, one line, one action. |
+| Toast | Components artboard | Strong glass pane with a production rim. A playable build shows a green check, the game title and a green Play orb. |
+| Sound album | `SoundAlbum` and `SoundTrack` | One glossy card per album, with cover art above the nested track list. Each track uses the cached catalogue waveform, time and playback progress. |
 | Game card tilt | HomeTilt, ComponentsShipped artboards | Built in `apps/web/src/routes/games/Tile.tsx` + `tilt.ts` (#2161). The card leans toward the touch or pointer, at most 4°, `perspective(900px)`, and lifts on a deeper shadow (`0 24px 64px -8px`); it eases back on release (0.5 s). A vertical drag stays a scroll and a sideways slide never opens the game; still under Reduce Motion and on the opened card. |
 | Floating stick | PlayStick, PlayView, ComponentsShipped artboards | OGM host control layer, `packages/host/src/overlay.ts` (#1542). 100 px ring (`rgba(0,0,0,.35)`, 1 px `rgba(255,255,255,.6)` edge) with a 44 px nub; at rest it sits 24 px from the corner at 20% opacity, and a touch anywhere in its zone (by default the bottom quarter of the screen on its side: half the width, half the height) moves it under the thumb at full opacity. One thumb owns it; buttons in the zone still take their own touches. Games declare it (`stickMode`, `stickZone`); never letters. |
 | Limit reached sheet | LimitReached artboard | `apps/web/src/features/energy/LimitReached.tsx` (#2255). The one refusal sheet at zero Minerals for edit chat, ticket chat, New Game and a bug report's fix: strong pane 12 px in from the edges over the scrim (top bar left clear), greyed Minerals art, "Out of Minerals", the reset as weekday and 24-hour time, the refused request in a well marked saved, Remind me (a notice at the reset) and Edit by hand (go). Phone landscape: two columns; tablet and desktop: a centred 560 px pane. |

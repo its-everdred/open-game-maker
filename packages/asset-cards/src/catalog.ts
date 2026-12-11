@@ -44,6 +44,7 @@ export type CatalogPack = {
   id: string;
   vendor: string;
   title: string;
+  cover?: string;
   storeUrl: string | null;
   counts: Partial<Record<CatalogKind, number>>;
   license: string;
@@ -222,6 +223,7 @@ function* buildCatalogSteps(
         );
         entry.cardType = 'collection';
         entry.kinds = kinds;
+        if (entry.previews.thumb) pack.cover = entry.previews.thumb;
         delete entry.previews.source;
         collectionKinds.set(entry, new Set(kinds));
         collectionAllowedKinds.set(

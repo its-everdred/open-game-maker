@@ -28,6 +28,7 @@ import {
   GlassResourceMeter,
   GlassRow,
   GlassSegmented,
+  GlassSelectionDots,
   GlassSelect,
   GlassSheet,
   GlassSlider,
@@ -37,6 +38,8 @@ import {
   GlassTextarea,
   GlassToast,
   LicenceBadge,
+  SoundAlbum,
+  SoundTrack,
   UsedInBadge,
 } from '../../../components/glass';
 
@@ -99,6 +102,32 @@ function SegmentedDemo({ label }: { label: string }) {
         { value: 'c', label: 'Activity' },
       ]}
     />
+  );
+}
+
+function ActivityViewsDemo() {
+  const [value, setValue] = useState('list');
+  return (
+    <GlassSegmented
+      label="View"
+      appearance="icons"
+      value={value}
+      onValueChange={setValue}
+      options={[
+        { value: 'list', label: <Icon name="activityList" />, ariaLabel: 'List' },
+        { value: 'board', label: <Icon name="activityBoard" />, ariaLabel: 'Board' },
+        { value: 'timeline', label: <Icon name="activityTimeline" />, ariaLabel: 'Timeline' },
+      ]}
+    />
+  );
+}
+
+function SoundAlbumDemo() {
+  const [expanded, setExpanded] = useState(true);
+  return (
+    <SoundAlbum title="Forest ambience" count={1} expanded={expanded} onToggle={() => setExpanded((open) => !open)}>
+      <SoundTrack title="Rain through the trees" duration="1:24" peaks={[0.2, 0.6, 0.3, 0.9]} />
+    </SoundAlbum>
   );
 }
 
@@ -405,20 +434,26 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-menu',
         name: 'GlassMenu + GlassMenuItem',
         status: 'preferred',
-        rule: 'Menus of actions (game menu, studio menu). Each item is a row button.',
+        rule: 'Menus of actions. Use the glossy row treatment for the studio menu.',
         importLine: lib('GlassMenu', 'GlassMenuItem'),
         exports: ['GlassMenu', 'GlassMenuItem'],
         material: 'glass',
         demo: () => (
           <GlassMenu label="Game" className="ui-demo-menu">
-            <GlassMenuItem>
-              <Icon name="settings" /> Settings
+            <GlassMenuItem className="ogm-menu-glossy">
+              <Icon name="menuActivity" className="ogm-menu-activity-icon" /> Activity
+              <GlassTag className="ogm-menu-count" aria-hidden="true">
+                3
+              </GlassTag>
             </GlassMenuItem>
-            <GlassMenuItem>
-              <Icon name="versions" /> Versions
+            <GlassMenuItem className="ogm-menu-glossy">
+              <Icon name="menuSettings" /> Settings
             </GlassMenuItem>
-            <GlassMenuItem>
-              <Icon name="signOut" /> Leave game
+            <GlassMenuItem className="ogm-menu-glossy">
+              <Icon name="menuAdmin" /> Admin
+            </GlassMenuItem>
+            <GlassMenuItem className="ogm-menu-glossy ogm-menu-danger">
+              <Icon name="menuSignOut" /> Sign out
             </GlassMenuItem>
           </GlassMenu>
         ),
@@ -488,7 +523,12 @@ export const COLLECTIONS: Collection[] = [
         importLine: lib('GlassSegmented'),
         exports: ['GlassSegmented'],
         material: 'glass',
-        demo: () => <SegmentedDemo label="Speed" />,
+        demo: () => (
+          <div className="ui-demo-stack">
+            <SegmentedDemo label="Sections" />
+            <ActivityViewsDemo />
+          </div>
+        ),
       },
       {
         id: 'glass-switch',
@@ -549,6 +589,16 @@ export const COLLECTIONS: Collection[] = [
         ),
       },
       {
+        id: 'glass-selection-dots',
+        name: 'GlassSelectionDots',
+        status: 'use',
+        rule: 'Show how many choices are selected out of a fixed limit.',
+        importLine: lib('GlassSelectionDots'),
+        exports: ['GlassSelectionDots'],
+        material: 'glass',
+        demo: () => <GlassSelectionDots count={2} max={3} />,
+      },
+      {
         id: 'glass-status',
         name: 'GlassStatus',
         status: 'preferred',
@@ -597,11 +647,24 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-toast',
         name: 'GlassToast',
         status: 'preferred',
-        rule: 'A passing notice. Failures say what happened and the next step.',
+        rule: 'A passing notice. A playable build includes a green Play orb.',
         importLine: lib('GlassToast'),
         exports: ['GlassToast'],
         material: 'glass',
-        demo: () => <GlassToast className="ui-demo-toast">Saved</GlassToast>,
+        demo: () => (
+          <Row>
+            <GlassToast
+              icon={<Icon name="toastReady" />}
+              action={
+                <GlassOrb tone="go" aria-label="Play Forest road">
+                  <Icon name="toastPlay" />
+                </GlassOrb>
+              }
+            >
+              Forest road is ready to try
+            </GlassToast>
+          </Row>
+        ),
       },
       {
         id: 'glass-resources',
@@ -775,6 +838,16 @@ export const COLLECTIONS: Collection[] = [
         importLine: lib('CatalogueSearch', 'CatalogueIcon', 'CatalogueDetail', 'EditorPicker'),
         exports: ['CatalogueSearch', 'CatalogueIcon', 'CatalogueDetail', 'EditorPicker'],
         material: 'glass',
+      },
+      {
+        id: 'sound-album',
+        name: 'SoundAlbum + SoundTrack',
+        status: 'use',
+        rule: 'One card per album, with cover art and cached waveform previews in its track list.',
+        importLine: lib('SoundAlbum', 'SoundTrack'),
+        exports: ['SoundAlbum', 'SoundTrack'],
+        material: 'glass',
+        demo: SoundAlbumDemo,
       },
       {
         id: 'asset-previews',

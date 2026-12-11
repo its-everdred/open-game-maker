@@ -5,7 +5,9 @@ import type { AgreedScope, ScopeChoices } from '@ogm/contracts';
 import { GENRE_SUGGESTED_TAGS, suggestedTagsFor } from '@ogm/contracts/browser';
 
 import { registerTestApi } from '../../app/testHook';
-import { GlassButton } from '../../components/glass';
+import { Icon } from '../../components/Icon';
+import { GlassButton, GlassOrb, GlassSelectionDots } from '../../components/glass';
+import { activateGlassOnEnter } from '../../components/glass/activation';
 import { ScopeChat } from '../../features/scope-chat';
 import { CatalogueDetailScreen } from '../catalogue-detail/CatalogueDetailScreen';
 import { AdjustStep, initialAdjustView } from './AdjustStep';
@@ -19,6 +21,7 @@ import { SoundStep } from './SoundStep';
 import { OptionTile } from './OptionTile';
 import { OtherTile } from './OtherTile';
 import { StyleStep } from './StyleStep';
+import { GenreFooter } from './GenreFooter';
 import {
   STEP_ORDER,
   STATIC_STEPS,
@@ -233,14 +236,25 @@ export function NewGameScreen() {
       : stepDefinition(step, families, availableSettings, worldImage);
   const selected = current ? (choices[current.key] ?? { picks: [] }) : undefined;
   const count = selected ? selected.picks.length + (selected.other ? 1 : 0) : 0;
+  const genre = step === 'genre' ? STATIC_STEPS.genre : undefined;
+  const genreFull = genre !== undefined && count >= genre.max;
+  const soundPicked = step === 'sound' && soundIds.some((id) => adjust.asset[id]);
+  const canvasHeader = genre !== undefined || step === 'sound';
+  const nextStep = PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk';
 
   return (
-    <section className="new-game-screen">
-      <header className="new-game-head">
+    <section className="new-game-screen" data-step={step} onKeyDown={canvasHeader ? activateGlassOnEnter : undefined}>
+      <header className={canvasHeader ? 'new-game-head new-canvas-head' : 'new-game-head'}>
         <div className="new-head-back">
-          <GlassButton className="new-back" size="sm" onClick={back} disabled={finishing}>
-            Back
-          </GlassButton>
+          {canvasHeader ? (
+            <GlassOrb size="md" aria-label="Back" onClick={back} disabled={finishing}>
+              <Icon name="caretLeft" />
+            </GlassOrb>
+          ) : (
+            <GlassButton className="new-back" size="sm" onClick={back} disabled={finishing}>
+              Back
+            </GlassButton>
+          )}
         </div>
         <h1>
           {step === 'talk'
@@ -255,7 +269,11 @@ export function NewGameScreen() {
                     ? 'Adjust'
                     : current?.title}
         </h1>
-        <div className="new-dots" role="img" aria-label={`Step ${stepIndex + 1} of ${PROTOTYPE_STEPS.length}`}>
+        <div
+          className={canvasHeader ? 'new-dots ogm-step-dots' : 'new-dots new-dots-legacy'}
+          role="img"
+          aria-label={`Step ${stepIndex + 1} of ${PROTOTYPE_STEPS.length}`}
+        >
           {PROTOTYPE_STEPS.map((key, index) => (
             <i className={index < stepIndex ? 'done' : index === stepIndex ? 'now' : ''} key={key} />
           ))}
@@ -264,7 +282,6 @@ export function NewGameScreen() {
 
       <div
         className="new-game-body"
-        data-step={step}
         style={{ '--new-color': STEP_COLORS[step as ChoiceKey] } as CSSProperties & { '--new-color'?: string }}
       >
         {step === 'talk' ? (
@@ -347,8 +364,8 @@ export function NewGameScreen() {
           />
         ) : (
           <>
-            <p className="new-ask">{current?.ask}</p>
-            {current?.hint ? <p className="new-hint">{current.hint}</p> : null}
+            {!genre && <p className="new-ask">{current?.ask}</p>}
+            {!genre && current?.hint && <p className="new-hint">{current.hint}</p>}
             {step === 'family' && catalog.isError ? (
               <p className="new-retry" role="alert">
                 Style choices are unavailable. <GlassButton onClick={() => void catalog.refetch()}>Retry</GlassButton>
@@ -385,20 +402,27 @@ export function NewGameScreen() {
                 aria-label={current?.ask}
                 data-layout={step === 'world' ? 'tiles' : undefined}
               >
-                {current?.options.map((item) => (
-                  <OptionTile
-                    key={item.id}
-                    {...item}
-                    pressed={selected?.picks.includes(item.id) ?? false}
-                    limitFeedback={limitFeedback}
-                    onToggle={() => toggle(current.key, item.id, current.max)}
-                  />
-                ))}
+                {current?.options.map((item) => {
+                  const pressed = selected?.picks.includes(item.id) ?? false;
+                  return (
+                    <OptionTile
+                      key={item.id}
+                      {...item}
+                      pressed={pressed}
+                      glossy={Boolean(genre)}
+                      disabled={item.disabled || (genreFull && !pressed)}
+                      limitFeedback={limitFeedback}
+                      onToggle={() => toggle(current.key, item.id, current.max)}
+                    />
+                  );
+                })}
                 {current && current.key !== 'world' ? (
                   <OtherTile
                     title={current.title}
                     value={selected?.other}
                     full={count >= current.max}
+                    glossy={Boolean(genre)}
+                    disabled={genreFull && !selected?.other}
                     limitFeedback={limitFeedback}
                     onFull={rejectLimit}
                     onChange={(other) =>
@@ -408,26 +432,44 @@ export function NewGameScreen() {
                 ) : null}
               </div>
             )}
-            {current && current.max > 1 && current.key !== 'world' ? (
-              <PickCapacity count={count} max={current.max} />
-            ) : null}
+            {current?.key === 'vibe' && <GlassSelectionDots count={count} max={current.max} className="sr" />}
           </>
         )}
       </div>
 
-      {step !== 'talk' && !previewId ? (
+      {genre ? (
+        <GenreFooter
+          count={count}
+          onSkip={() => {
+            if (count) setChoice('genre', { picks: [] });
+            go(nextStep);
+          }}
+          onNext={() => go(nextStep)}
+        />
+      ) : step === 'sound' ? (
+        <footer className="new-game-foot">
+          <GlassButton
+            className="new-sound-next"
+            tone={soundPicked ? 'info' : 'glass'}
+            size="lg"
+            aria-label={soundPicked ? 'Next' : undefined}
+            onClick={() => go(nextStep)}
+          >
+            {soundPicked ? <Icon name="arrowRight" /> : 'Skip'}
+          </GlassButton>
+        </footer>
+      ) : step !== 'talk' && !previewId ? (
         <footer className="new-game-foot">
           <GlassButton
             className="new-next"
             tone="go"
             size="lg"
             disabled={step === 'summary' && !summaryReady}
-            onClick={() => go(PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk')}
+            onClick={() => go(nextStep)}
           >
             {count ||
             ((step === 'adjust' || step === 'summary') &&
               (countAdjustChoices(adjust).want || countAdjustChoices(adjust).avoid)) ||
-            (step === 'sound' && soundIds.some((id) => adjust.asset[id])) ||
             (step === 'fonts' && (fonts.title || fonts.gameText))
               ? 'Next'
               : 'Skip'}
@@ -435,16 +477,6 @@ export function NewGameScreen() {
         </footer>
       ) : null}
     </section>
-  );
-}
-
-function PickCapacity({ count, max }: { count: number; max: number }) {
-  return (
-    <div className="new-pick-capacity" role="img" aria-label={`${count} of ${max} picked`}>
-      {Array.from({ length: max }, (_, index) => (
-        <i className={index < count ? 'filled' : ''} aria-hidden="true" key={index} />
-      ))}
-    </div>
   );
 }
 

@@ -11,6 +11,7 @@ type OptionProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'a
   selected: boolean;
   accent: Accent;
   material?: 'catalogue';
+  glossy?: boolean;
   /** A marker the caller places over the tile, such as a suggestion badge. */
   badge?: ReactNode;
 };
@@ -21,6 +22,7 @@ export function GlassOption({
   selected,
   accent,
   material,
+  glossy,
   badge,
   className,
   type = 'button',
@@ -33,7 +35,13 @@ export function GlassOption({
       type={type}
       aria-pressed={selected}
       onClick={glassActivation(props['aria-disabled'], onClick)}
-      className={classes('ogm-glass-option', `ogm-tone-${accent}`, material && `ogm-option-${material}`, className)}
+      className={classes(
+        'ogm-glass-option',
+        `ogm-tone-${accent}`,
+        material && `ogm-option-${material}`,
+        glossy && 'ogm-option-glossy',
+        className,
+      )}
     >
       <span className="ogm-option-icon" aria-hidden="true">
         {icon}

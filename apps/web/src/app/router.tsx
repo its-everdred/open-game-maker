@@ -149,8 +149,8 @@ function AppChrome({ children }: { children: ReactNode }) {
       <StudioBackdrop />
       {!matchPath('/all/activity', path) && <StudioLogo />}
       <StudioMenu />
-      <main>{children}</main>
       <Toasts />
+      <main>{children}</main>
       <div id="chat-dock-slot">{canCreate && <BuildChatDock />}</div>
     </div>
   );

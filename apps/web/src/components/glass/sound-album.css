@@ -1,0 +1,132 @@
+.ogm-sound-album {
+  min-width: 0;
+  padding: 8px 6px 6px;
+  border-radius: 18px;
+  background: var(--ogm-glass-gloss), var(--ogm-component-row-fill);
+}
+.ogm-sound-album .ogm-sound-album-header {
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 2px 4px 8px 2px;
+  color: var(--ogm-ink-ink);
+  cursor: pointer;
+}
+.ogm-sound-album .ogm-sound-album-header:hover {
+  background: color-mix(in srgb, var(--ogm-ink-ink) 5%, transparent);
+}
+.ogm-sound-cover {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border: 1px solid var(--ogm-ink-rule);
+  border-radius: 14px;
+  color: var(--ogm-component-white);
+  background: color-mix(in srgb, var(--sound-cover-tint, var(--ogm-role-working)) 72%, var(--ogm-ground-night-2));
+  box-shadow: var(--ogm-component-shadow-soft);
+}
+.ogm-sound-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ogm-sound-album-title,
+.ogm-sound-album-subtitle,
+.ogm-sound-track-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ogm-sound-album-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.ogm-sound-album-title {
+  font: 700 18px/1.15 var(--ogm-font-display);
+}
+.ogm-sound-album-subtitle {
+  color: var(--ogm-ink-muted);
+  font: 600 13px/1.2 var(--ogm-font-body);
+}
+.ogm-sound-album-count {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--ogm-radius-pill);
+  background: var(--ogm-component-row-fill);
+  font: 800 12px/1 var(--ogm-font-body);
+  font-variant-numeric: tabular-nums;
+}
+.ogm-sound-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  padding: 6px 4px 6px 2px;
+  border-top: 1px solid color-mix(in srgb, var(--ogm-ink-rule) 50%, transparent);
+}
+.ogm-sound-track .ogm-sound-track-play.ogm-tone-glass {
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ogm-sound-track-play.ogm-tone-glass::after {
+  content: none;
+}
+.ogm-sound-track-info,
+.ogm-sound-track-metadata {
+  display: flex;
+  min-width: 0;
+}
+.ogm-sound-track-info {
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  font: 700 15px/1.2 var(--ogm-font-body);
+}
+.ogm-sound-track-metadata {
+  align-items: center;
+  gap: 8px;
+}
+.ogm-sound-track-metadata .catalogue-waveform {
+  position: static;
+  flex: 0 1 131px;
+  min-width: 0;
+  height: 20px;
+  width: 100%;
+  stroke-width: 1.45;
+}
+.ogm-sound-track-metadata .catalogue-waveform-base {
+  stroke: var(--ogm-ink-ink);
+  opacity: 0.42;
+}
+.ogm-sound-track:has(.ogm-sound-track-play[aria-pressed='true']) .catalogue-waveform-base {
+  stroke: var(--ogm-role-working);
+}
+.ogm-sound-track-duration {
+  flex: none;
+  color: var(--ogm-ink-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ogm-sound-track-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+.ogm-sound-track-actions > .ogm-glass-button {
+  width: 40px;
+  min-width: 40px;
+  min-height: 36px;
+  height: 36px;
+  padding: 0;
+}

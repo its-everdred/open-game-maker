@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ActivityScreen } from './ActivityScreen';
@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   closedJob: false,
   adminQuery: null as null | (() => Promise<unknown>),
   workCount: 1,
+  otherWorkerState: undefined as string | undefined,
   detailCount: 0,
   detailsError: false,
 }));
@@ -29,7 +30,15 @@ vi.mock('../admin/api', () => ({
 }));
 vi.mock('../../features/worker-builds/useAdminReviewGames', () => ({
   useAdminReviewGames: () => ({
-    data: state.admin && state.reviewGames ? { games: [{ id: 'other', title: 'Other', ownerId: 'other' }] } : null,
+    data:
+      state.admin && state.reviewGames
+        ? {
+            games: [
+              { id: 'other', title: 'Other', ownerId: 'other' },
+              { id: 'own', title: 'Own', ownerId: 'owner' },
+            ],
+          }
+        : null,
   }),
 }));
 vi.mock('../../features/build-chat/jobs', () => ({
@@ -48,7 +57,14 @@ vi.mock('../../features/worker-builds/useWorkers', () => ({
       ? games.flatMap((game) =>
           Array.from({ length: state.workCount }, (_, index) => ({
             gameId: game.id,
-            worker: { ticket: String(12 + index), title: `${game.id} ticket`, percent: 50 },
+            worker: {
+              ticket: String(12 + index),
+              title: `${game.id} ticket`,
+              state: game.id === 'other' ? state.otherWorkerState : undefined,
+              percent: 50,
+              startedAt: '2026-11-01T12:00:00Z',
+              elapsedSeconds: 3600,
+            },
           })),
         )
       : [],
@@ -60,7 +76,15 @@ vi.mock('../../features/worker-builds/usePastTickets', () => ({
     tickets: state.cancelled
       ? [{ gameId: 'own', ticket: '20', title: 'Cancelled task', outcome: 'Cancelled' }]
       : state.completed
-        ? [{ gameId: 'own', ticket: '21', title: 'Finished task', outcome: 'Completed' }]
+        ? [
+            {
+              gameId: 'own',
+              ticket: '21',
+              title: 'Finished task',
+              outcome: 'Completed',
+              closedAt: '2026-11-01T10:00:00Z',
+            },
+          ]
         : [],
   }),
 }));
@@ -127,6 +151,57 @@ vi.mock('@tanstack/react-query', () => ({
 }));
 
 describe('Activity', () => {
+  it('switches between the list, status board and timed activity for the selected game', () => {
+    state.capability = 'creator';
+    state.admin = true;
+    state.completed = true;
+    state.otherWorkerState = 'error';
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+
+    const view = within(screen.getByRole('group', { name: 'Activity view' }));
+    expect(view.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(view.getByRole('button', { name: 'Board' }));
+    const allGamesBoard = within(screen.getByRole('region', { name: 'Activity board' }));
+    expect(allGamesBoard.getByRole('button', { name: /own ticket.*Own/ })).toBeInTheDocument();
+    expect(
+      within(allGamesBoard.getByRole('region', { name: 'Next' })).getByRole('button', {
+        name: /other ticket.*Stopped.*Other/,
+      }),
+    ).toBeInTheDocument();
+    fireEvent.click(view.getByRole('button', { name: 'Timeline' }));
+    expect(screen.getByRole('button', { name: 'own ticket, Own, Working' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'other ticket, Other, Stopped' })).toBeInTheDocument();
+    fireEvent.click(view.getByRole('button', { name: 'List' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Game' }), { target: { value: 'own' } });
+    expect(screen.getByRole('button', { name: /own ticket/ })).toHaveTextContent('50%');
+    expect(screen.queryByText('other ticket')).not.toBeInTheDocument();
+
+    fireEvent.keyDown(view.getByRole('button', { name: 'Board' }), { key: 'Enter' });
+    expect(view.getByRole('button', { name: 'Board' })).toHaveAttribute('aria-pressed', 'true');
+    const board = within(screen.getByRole('region', { name: 'Activity board' }));
+    expect(within(board.getByRole('region', { name: 'Working' })).getByText('own ticket')).toBeInTheDocument();
+    expect(within(board.getByRole('region', { name: 'Completed' })).getByText('Finished task')).toBeInTheDocument();
+    expect(board.queryByText('other ticket')).not.toBeInTheDocument();
+
+    fireEvent.click(view.getByRole('button', { name: 'Timeline' }));
+    const timeline = within(screen.getByRole('region', { name: 'Activity timeline' }));
+    expect(timeline.getAllByRole('time').map((time) => time.getAttribute('datetime'))).toEqual([
+      '2026-11-01T10:00:00.000Z',
+      '2026-11-01T13:00:00.000Z',
+    ]);
+    expect(timeline.queryByText('other ticket')).not.toBeInTheDocument();
+    fireEvent.click(timeline.getByRole('button', { name: /own ticket/ }));
+    expect(screen.getByRole('dialog', { name: 'own ticket' })).toHaveTextContent('own:12');
+    expect(timeline.getByRole('link', { name: 'Play Finished task' })).toHaveAttribute('href', '/g/own');
+    state.completed = false;
+    state.admin = false;
+    state.otherWorkerState = undefined;
+  });
+
   it('loads administrator job history using each visible game', async () => {
     state.admin = true;
     state.reviewGames = true;

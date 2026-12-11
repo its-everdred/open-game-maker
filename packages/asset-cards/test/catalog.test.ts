@@ -94,6 +94,18 @@ describe('asset catalogue projection', () => {
     expect(index.packs[0]!.counts.model).toBe(10);
   });
 
+  it('projects an album cover as the collection’s rights-checked thumbnail URL', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const collection = cards.cards.find((card) => card.id.startsWith('t1:kenney-music-loops@'))!;
+    collection.previews = { thumb: 'packs/kenney-music-loops/cover.jpg' };
+    const packs = [{ id: 'kenney-music-loops' }];
+    expect(buildCatalog(cards, packs).packs[0]?.cover).toBe(
+      `/api/catalog/assets/${encodeURIComponent(collection.id)}/media/thumb`,
+    );
+    collection.resolved.rights.uses = [];
+    expect(buildCatalog(cards, packs).packs[0]?.cover).toBeUndefined();
+  });
+
   it('counts projected card assets when collection summaries omit them', async () => {
     const cards = await buildIndex(FIXTURE);
     const collection = cards.cards.find((card) => card.id.startsWith('t1:kenney-mini-dungeon@'))!;

@@ -1,0 +1,50 @@
+.ogm-selection-dots {
+  display: flex;
+  gap: 10px;
+}
+
+.ogm-selection-dots > span {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ogm-ink-ink) 40%, transparent);
+  transition:
+    background-color 200ms,
+    box-shadow 200ms;
+}
+
+.ogm-selection-dots > .filled {
+  background-color: var(--ogm-role-working);
+  box-shadow:
+    inset 0 0 0 2px var(--ogm-role-working),
+    0 0 12px color-mix(in srgb, var(--ogm-role-working) 50%, transparent);
+}
+
+.ogm-step-dots {
+  --ogm-step-dot-fill: color-mix(in srgb, var(--ogm-ink-ink) 24%, transparent);
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.ogm-step-dots > i {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--ogm-radius-pill);
+  background: var(--ogm-step-dot-fill);
+}
+
+.ogm-step-dots > .done {
+  background: color-mix(in srgb, var(--ogm-role-working) 55%, var(--ogm-step-dot-fill));
+}
+
+.ogm-step-dots > .now {
+  width: 22px;
+  background: var(--ogm-role-working);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ogm-selection-dots > span {
+    transition: none;
+  }
+}

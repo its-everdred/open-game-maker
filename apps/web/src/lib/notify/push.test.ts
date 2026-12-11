@@ -116,6 +116,28 @@ describe('useNotificationFeed', () => {
     expect(source.close).toHaveBeenCalled();
   });
 
+  it('offers Play for playable builds and keeps failed builds in the updates feed', () => {
+    const { unmount } = renderHook(() => notify.useNotificationFeed('owner'));
+    const source = FakeEventSource.instances.at(-1)!;
+    for (const data of [
+      { gameId: 'g_failed', ok: 0 },
+      { gameId: 'g_ready', ok: 1 },
+      { firstPlayableGameId: 'g_first' },
+    ]) {
+      source.dispatchEvent(
+        new MessageEvent('build.done', {
+          data: JSON.stringify({ title: 'Build result', body: 'Forest road', data }),
+        }),
+      );
+    }
+
+    expect(notify.notifyState().toasts.map(({ text, play }) => [text, play])).toEqual([
+      ['Forest road is ready to try', { gameId: 'g_ready', title: 'Forest road' }],
+      ['Forest road is ready to try', { gameId: 'g_first', title: 'Forest road' }],
+    ]);
+    unmount();
+  });
+
   it('replays an unread asset update with its evidence into the owner updates', async () => {
     respond({
       '/api/v1/notifications?unread=1&kind=asset.update&limit=100': () =>

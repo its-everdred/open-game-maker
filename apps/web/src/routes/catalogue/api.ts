@@ -70,6 +70,7 @@ export type CataloguePack = {
   id: string;
   title: string;
   vendor?: string;
+  cover?: string;
   license?: string;
   rights?: { uses: string[]; attribution: string | null } | null;
 };

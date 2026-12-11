@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 import { api, sse } from '../api/client';
-import { ASSET_UPDATES_READ, pushUpdate, setUpdateOwner } from './slice';
+import { ASSET_UPDATES_READ, pushToast, pushUpdate, setUpdateOwner } from './slice';
 
 // One SSE connection for the whole app, shared by every screen that shows the feed. EventSource reconnects by itself
 // after a dropped connection; a stream that never opens (OGM-016 not merged, signed out) gets at most five open
@@ -100,7 +100,8 @@ function open(): void {
         showReview(message, name);
         return;
       }
-      pushUpdate(updateText(message), updateGame(message));
+      const gameId = name === 'build.done' ? showPlayableBuild(message) : undefined;
+      pushUpdate(updateText(message), gameId ?? updateGame(message));
       for (const listener of listeners.keys()) listener(name, message);
     });
   }
@@ -164,6 +165,22 @@ function updateGame(event: MessageEvent<string>): string | undefined {
   try {
     const gameId = (JSON.parse(event.data) as { data?: { gameId?: unknown } }).data?.gameId;
     return typeof gameId === 'string' ? gameId : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function showPlayableBuild(event: MessageEvent<string>): string | undefined {
+  try {
+    const { body, data } = JSON.parse(event.data) as {
+      body?: unknown;
+      data?: { gameId?: unknown; ok?: unknown; firstPlayableGameId?: unknown };
+    };
+    const gameId = data?.firstPlayableGameId ?? (data?.ok === 1 ? data.gameId : undefined);
+    if (typeof gameId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(gameId)) return undefined;
+    const title = typeof body === 'string' ? body.trim() : '';
+    if (title) pushToast(`${title} is ready to try`, { gameId, title });
+    return gameId;
   } catch {
     return undefined;
   }

@@ -13,3 +13,11 @@
 .notify-stack > .ogm-glass-toast {
   max-width: calc(100vw - 32px);
 }
+
+.notify-stack:has(.notify-playable) {
+  top: calc(max(12px, var(--safe-t)) + var(--ogm-orb-md) + 8px);
+}
+
+.notify-playable {
+  pointer-events: auto;
+}

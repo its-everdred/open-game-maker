@@ -5,6 +5,7 @@ import type {
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from 'react';
+import { activateGlassOnEnter } from './activation';
 import './glass.css';
 
 type Segment = { value: string; label: ReactNode; ariaLabel?: string; disabled?: boolean };
@@ -14,15 +15,17 @@ export function GlassSegmented({
   options,
   onValueChange,
   disabled = false,
+  appearance = 'default',
 }: {
   label: string;
   value: string;
   options: readonly Segment[];
   onValueChange(value: string): void;
   disabled?: boolean;
+  appearance?: 'default' | 'glossy' | 'icons';
 }) {
   return (
-    <div className="ogm-glass-segmented" role="group" aria-label={label}>
+    <div className={`ogm-glass-segmented ogm-segment-${appearance}`} role="group" aria-label={label}>
       {options.map((option) => (
         <button
           key={option.value}
@@ -31,6 +34,7 @@ export function GlassSegmented({
           aria-label={option.ariaLabel}
           aria-pressed={option.value === value}
           onClick={() => onValueChange(option.value)}
+          onKeyDown={activateGlassOnEnter}
         >
           {option.label}
         </button>

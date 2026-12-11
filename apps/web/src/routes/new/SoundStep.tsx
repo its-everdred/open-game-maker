@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
@@ -7,12 +7,15 @@ import {
   CatalogueSearch,
   GlassButton,
   GlassCheckbox,
-  GlassMenuItem,
   GlassOrb,
   GlassSegmented,
   GlassSheet,
+  GlassTag,
+  SoundAlbum,
+  SoundTrack,
 } from '../../components/glass';
 import { audioSource, cataloguePacks, cataloguePage, type Asset } from '../catalogue/api';
+import { useAudioTilePlayer, useCatalogueWaveform, type AudioTilePlayer } from '../catalogue/use-audio-preview';
 import { toggleAdjustChoice, type AdjustChoice, type AdjustSelection } from './adjust-selection';
 import {
   defaultSoundFilters,
@@ -25,6 +28,7 @@ import {
   soundLength,
   soundQuery,
   type SoundFilters,
+  type SoundArtist,
   type SoundPack,
   type SoundSort,
   type SoundType,
@@ -43,8 +47,6 @@ const SORTS: { value: SoundSort; label: string }[] = [
 ];
 /** Packs opened at once when a search or genre narrows the list, so the matching songs show without a tap. */
 const OPEN_WHEN_FILTERED = 3;
-
-type Player = { playing: string | null; toggle(id: string, url: string): void };
 
 /**
  * The New Game Sound step (core #1693, Kevin's round-2 pick "A list"): every owned song and sound effect by artist and
@@ -89,30 +91,14 @@ export function SoundStep({
     setOpen(new Set(filtered && firstPacks ? firstPacks.split('\n') : []));
   }, [filtered, firstPacks]);
 
-  const audio = useRef<HTMLAudioElement | null>(null);
-  const [playing, setPlaying] = useState<string | null>(null);
-  useEffect(() => () => audio.current?.pause(), []);
-  const player: Player = {
-    playing,
-    toggle(id, url) {
-      audio.current ??= new Audio();
-      const element = audio.current;
-      element.onended = () => setPlaying(null);
-      if (playing === id) {
-        element.pause();
-        setPlaying(null);
-        return;
-      }
-      element.src = url;
-      element.currentTime = 0;
-      setPlaying(id);
-      element.play().catch(() => setPlaying((current) => (current === id ? null : current)));
-    },
-  };
+  const player = useAudioTilePlayer();
   const choose = (id: string, choice: AdjustChoice) => onChange(toggleAdjustChoice(selection, 'asset', id, choice));
 
   const genre = filters.genres[0];
   const artist = filters.artists[0];
+  const genres = facetValues(facets.data?.facets, genreFacet(filters.type)).map(({ value }) => value);
+  const filterArtists = soundArtists(facets.data?.facets, packs.data?.packs ?? []);
+  const openSheet = () => setSheet(true);
   return (
     <div className="new-sound">
       <div className="new-sound-tools">
@@ -125,7 +111,7 @@ export function SoundStep({
         <div className="new-sound-filters">
           <GlassSegmented
             label="Type"
-            value={filters.type === 'sfx' ? 'sfx' : 'music'}
+            value={filters.type}
             options={TYPES.slice(1)}
             onValueChange={(type) => setFilters({ ...filters, type: type as SoundType, genres: [] })}
           />
@@ -134,7 +120,7 @@ export function SoundStep({
             aria-pressed={Boolean(artist)}
             aria-haspopup="dialog"
             aria-label={`Artist: ${artist ?? 'Artist'}`}
-            onClick={() => setSheet(true)}
+            onClick={openSheet}
           >
             <span className="new-sound-drop-label">{artist ?? 'Artist'}</span>
             <CatalogueIcon name="chevronDown" size={16} />
@@ -144,7 +130,7 @@ export function SoundStep({
             aria-pressed={Boolean(genre)}
             aria-haspopup="dialog"
             aria-label={`Genre: ${genre ? genreLabel(genre) : 'Genre'}`}
-            onClick={() => setSheet(true)}
+            onClick={openSheet}
           >
             <span className="new-sound-drop-label">{genre ? genreLabel(genre) : 'Genre'}</span>
             <CatalogueIcon name="chevronDown" size={16} />
@@ -153,12 +139,26 @@ export function SoundStep({
             className="new-sound-drop new-sound-sort"
             aria-haspopup="dialog"
             aria-label={`Sort: ${SORTS.find(({ value }) => value === filters.sort)!.label}`}
-            onClick={() => setSheet(true)}
+            onClick={openSheet}
           >
             <CatalogueIcon name="sort" size={20} />
           </GlassButton>
         </div>
       </div>
+      <aside className="new-sound-sidebar" aria-label="Sound filters">
+        <div className="new-sound-sidebar-head">
+          <GlassSegmented
+            label="Type"
+            value={filters.type}
+            options={TYPES.slice(1)}
+            onValueChange={(type) => setFilters({ ...filters, type: type as SoundType, genres: [] })}
+          />
+          <GlassOrb size="sm" aria-label="Sort and filter" aria-haspopup="dialog" onClick={openSheet}>
+            <CatalogueIcon name="sort" size={20} />
+          </GlassOrb>
+        </div>
+        <SoundFacetFilters filters={filters} genres={genres} artists={filterArtists} onChange={setFilters} />
+      </aside>
       <div className="new-sound-list" aria-busy={facets.isFetching}>
         {facets.isPending || packs.isPending ? (
           <p role="status">Loading sounds…</p>
@@ -184,6 +184,7 @@ export function SoundStep({
                 <SoundPackGroup
                   key={pack.id}
                   pack={pack}
+                  subtitle={filters.genres.length === 1 && genre ? genreLabel(genre) : undefined}
                   query={query}
                   sort={filters.sort}
                   expanded={open.has(pack.id)}
@@ -206,8 +207,8 @@ export function SoundStep({
       {sheet && (
         <SoundFilterSheet
           filters={filters}
-          genres={facetValues(facets.data?.facets, genreFacet(filters.type)).map(({ value }) => value)}
-          artists={soundArtists(facets.data?.facets, packs.data?.packs ?? [])}
+          genres={genres}
+          artists={filterArtists}
           onApply={(next) => {
             setFilters(next);
             setSheet(false);
@@ -221,6 +222,7 @@ export function SoundStep({
 
 function SoundPackGroup({
   pack,
+  subtitle,
   query,
   sort,
   expanded,
@@ -230,18 +232,19 @@ function SoundPackGroup({
   onChoice,
 }: {
   pack: SoundPack;
+  subtitle?: string;
   query: ReturnType<typeof soundQuery>;
   sort: SoundSort;
   expanded: boolean;
   onToggle(): void;
-  player: Player;
+  player: AudioTilePlayer;
   choices: Readonly<Record<string, AdjustChoice>>;
   onChoice(id: string, choice: AdjustChoice): void;
 }) {
   const packQuery = { ...query, pack: pack.id };
   const tracks = useInfiniteQuery({
     queryKey: ['new-sound-tracks', packQuery],
-    queryFn: ({ pageParam, signal }) => cataloguePage(packQuery, pageParam, signal, 48),
+    queryFn: ({ pageParam, signal }) => cataloguePage(packQuery, pageParam, signal, 12),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
     enabled: expanded,
@@ -262,18 +265,15 @@ function SoundPackGroup({
         : assets;
   }, [tracks.data, sort]);
   return (
-    <section className="new-sound-pack" aria-label={pack.title}>
-      <GlassMenuItem className="new-sound-pack-head" aria-expanded={expanded} onClick={onToggle}>
-        <span
-          className="new-sound-cover"
-          aria-hidden="true"
-          style={{ '--cover': packCover(pack.id) } as CSSProperties & { '--cover': string }}
-        >
-          <CatalogueIcon name="music" size={24} />
-        </span>
-        <span className="new-sound-pack-title">{pack.title}</span>
-        <span className="new-sound-count">{pack.count}</span>
-      </GlassMenuItem>
+    <SoundAlbum
+      title={pack.title}
+      subtitle={subtitle}
+      count={pack.count}
+      cover={pack.cover}
+      coverTint={packCover(pack.id)}
+      expanded={expanded}
+      onToggle={onToggle}
+    >
       {expanded &&
         (tracks.isPending ? (
           <p role="status">Loading…</p>
@@ -303,7 +303,7 @@ function SoundPackGroup({
             )}
           </>
         ))}
-    </section>
+    </SoundAlbum>
   );
 }
 
@@ -314,48 +314,99 @@ function SoundRow({
   onChoice,
 }: {
   asset: Asset;
-  player: Player;
+  player: AudioTilePlayer;
   choice: AdjustChoice | undefined;
   onChoice(choice: AdjustChoice): void;
 }) {
   const url = audioSource(asset);
-  const playing = player.playing === asset.id;
+  const peaks = useCatalogueWaveform(asset);
   return (
-    <div className="new-sound-row">
-      <GlassOrb
-        className="new-sound-play"
-        size="sm"
-        tone={playing ? 'live' : 'glass'}
-        aria-label={`${playing ? 'Pause' : 'Play'} ${asset.title}`}
-        aria-pressed={playing}
-        disabled={!url}
-        onClick={() => url && player.toggle(asset.id, url)}
-      >
-        <CatalogueIcon name={playing ? 'pause' : 'play'} size={16} />
-      </GlassOrb>
-      <span className="new-sound-title">
-        {asset.title}
-        <small>{soundLength(asset.durationSeconds)}</small>
-      </span>
-      <div className="new-sound-choices" role="group" aria-label={asset.title}>
-        <GlassButton
-          className="new-sound-want"
-          aria-label={`Like ${asset.title}`}
-          aria-pressed={choice === 'want'}
-          onClick={() => onChoice('want')}
-        >
-          <CatalogueIcon name="like" size={18} />
-        </GlassButton>
-        <GlassButton
-          className="new-sound-avoid"
-          aria-label={`Dislike ${asset.title}`}
-          aria-pressed={choice === 'avoid'}
-          onClick={() => onChoice('avoid')}
-        >
-          <CatalogueIcon name="dislike" size={18} />
-        </GlassButton>
-      </div>
-    </div>
+    <SoundTrack
+      title={asset.title}
+      duration={soundLength(asset.durationSeconds)}
+      peaks={peaks}
+      playing={player.playing === asset.id}
+      progress={player.current === asset.id ? player.progress : 0}
+      onPlay={url ? () => player.toggle(asset.id, url) : undefined}
+      actions={
+        <>
+          <GlassButton
+            tone={choice === 'want' ? 'info' : 'glass'}
+            aria-label={`Like ${asset.title}`}
+            pressed={choice === 'want'}
+            onClick={() => onChoice('want')}
+          >
+            <CatalogueIcon name="like" size={18} />
+          </GlassButton>
+          <GlassButton
+            aria-label={`Dislike ${asset.title}`}
+            pressed={choice === 'avoid'}
+            onClick={() => onChoice('avoid')}
+          >
+            <CatalogueIcon name="dislike" size={18} />
+          </GlassButton>
+        </>
+      }
+    />
+  );
+}
+
+function SoundFacetFilters({
+  filters,
+  genres,
+  artists,
+  onChange,
+  headings,
+}: {
+  filters: SoundFilters;
+  genres: string[];
+  artists: SoundArtist[];
+  onChange(filters: SoundFilters): void;
+  headings?: boolean;
+}) {
+  const toggle = (list: string[], value: string) =>
+    list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+  return (
+    <>
+      {genres.length > 0 && (
+        <div className="new-sound-field">
+          {headings && <span>Genre</span>}
+          <div className="new-sound-genres" role="group" aria-label="Genre">
+            {genres.map((value) => (
+              <GlassButton
+                key={value}
+                className="new-sound-drop"
+                aria-pressed={filters.genres.includes(value)}
+                onClick={() => onChange({ ...filters, genres: toggle(filters.genres, value) })}
+              >
+                {genreLabel(value)}
+              </GlassButton>
+            ))}
+          </div>
+        </div>
+      )}
+      {artists.length > 0 && (
+        <div className="new-sound-field">
+          {headings && <span>Artist</span>}
+          <div className="new-sound-artists" role="group" aria-label="Artist">
+            {artists.map((item) => (
+              <GlassCheckbox
+                className="new-sound-check"
+                checked={filters.artists.includes(item.name)}
+                onChange={() => onChange({ ...filters, artists: toggle(filters.artists, item.name) })}
+                key={item.name}
+                label={
+                  <>
+                    <span className="new-sound-check-name">{item.name}</span>
+                    <GlassTag>{item.packs.reduce((count, pack) => count + pack.count, 0)}</GlassTag>
+                  </>
+                }
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -368,13 +419,11 @@ function SoundFilterSheet({
 }: {
   filters: SoundFilters;
   genres: string[];
-  artists: { name: string; packs: unknown[] }[];
+  artists: SoundArtist[];
   onApply(filters: SoundFilters): void;
   onClose(): void;
 }) {
   const [draft, setDraft] = useState(filters);
-  const toggle = (list: string[], value: string) =>
-    list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
   return createPortal(
     <>
       <div className="new-sound-scrim" aria-hidden="true" onClick={onClose} />
@@ -413,44 +462,13 @@ function SoundFilterSheet({
             onValueChange={(type) => setDraft({ ...draft, type: type as SoundType, genres: [] })}
           />
         </div>
-        {genres.length > 0 && draft.type === filters.type && (
-          <div className="new-sound-field">
-            <span>Genre</span>
-            <div className="new-sound-genres" role="group" aria-label="Genre">
-              {genres.map((value) => (
-                <GlassButton
-                  key={value}
-                  className="new-sound-drop"
-                  aria-pressed={draft.genres.includes(value)}
-                  onClick={() => setDraft({ ...draft, genres: toggle(draft.genres, value) })}
-                >
-                  {genreLabel(value)}
-                </GlassButton>
-              ))}
-            </div>
-          </div>
-        )}
-        {artists.length > 0 && (
-          <div className="new-sound-field">
-            <span>Artist</span>
-            <div className="new-sound-artists" role="group" aria-label="Artist">
-              {artists.map((item) => (
-                <GlassCheckbox
-                  className="new-sound-check"
-                  checked={draft.artists.includes(item.name)}
-                  onChange={() => setDraft({ ...draft, artists: toggle(draft.artists, item.name) })}
-                  key={item.name}
-                  label={
-                    <>
-                      <span className="new-sound-check-name">{item.name}</span>
-                      <span className="new-sound-count">{item.packs.length}</span>
-                    </>
-                  }
-                />
-              ))}
-            </div>
-          </div>
-        )}
+        <SoundFacetFilters
+          filters={draft}
+          genres={draft.type === filters.type ? genres : []}
+          artists={artists}
+          onChange={setDraft}
+          headings
+        />
         <div className="new-sound-sheet-foot">
           <GlassButton onClick={() => setDraft(defaultSoundFilters)}>Reset</GlassButton>
           <GlassButton className="new-sound-apply" aria-label="Apply" onClick={() => onApply(draft)}>

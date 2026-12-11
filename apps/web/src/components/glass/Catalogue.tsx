@@ -1,6 +1,7 @@
-import { useId, useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { GlassOrb } from './Glass';
 import { PreviewIcon } from './catalogue/PreviewIcon';
+import { Waveform } from './catalogue/Waveform';
 import { CatalogueIcon } from './CatalogueIcon';
 import './catalogue.css';
 
@@ -115,33 +116,6 @@ export function AssetTile({
       <span className="catalogue-name">{title}</span>
       <span className="catalogue-pack">{pack}</span>
     </button>
-  );
-}
-
-/** Preview a cached envelope without ever decoding the audio in the browser. */
-function Waveform({ peaks, progress }: { peaks: readonly number[]; progress: number }) {
-  const clipId = useId();
-  const bars = 50;
-  const path = Array.from({ length: bars }, (_, index) => {
-    const start = Math.floor((index * peaks.length) / bars);
-    const end = Math.max(start + 1, Math.floor(((index + 1) * peaks.length) / bars));
-    const peak = Math.max(0, ...peaks.slice(start, end).filter(Number.isFinite));
-    const height = Math.max(0.7, Math.min(1, peak) * 20);
-    const x = index * 2 + 1;
-    return `M${x} ${25 - height}V${25 + height}`;
-  }).join(' ');
-  const waveformPath = peaks.some((peak) => Number.isFinite(peak) && peak > 0) ? path : 'M0 25H100';
-  const played = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0;
-  return (
-    <svg className="catalogue-waveform" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <clipPath id={clipId}>
-          <rect width={played * 100} height="50" />
-        </clipPath>
-      </defs>
-      <path d={waveformPath} className="catalogue-waveform-base" />
-      <path d={waveformPath} clipPath={`url(#${clipId})`} />
-    </svg>
   );
 }
 
