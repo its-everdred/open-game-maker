@@ -27,7 +27,7 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Resources chip | `.res` | 40 px glass pill: mineral icon + %, divider, gas icon + %. Border turns orange at ≤10% and red at 0. Opens Resources. |
 | Resource meter | `.meter` | Icon, name, % right, thin gradient bar, reset or budget line. Low: orange ring; out: red ring and greyed icon. |
 | Activity banner | `.banner` | 48 px purple-tinted glass pill with a pulse dot: "N agents working · <ticket> <n>%". Under the corner, never in play view. Opens Activity. |
-| Chat | `.thread`, `.msg.a/.me/.sys`, `.step` | Content is flat (core #2422, Kevin's iOS Messages reference): agent bubbles solid grey, mine solid blue with no gloss, system centred muted. Use shape or icon to distinguish states; media uses object-fit cover. |
+| Chat | `.thread`, `.msg.a/.me/.sys`, `.step` | Content is flat (core #2422, Kevin's iOS Messages reference): agent bubbles solid grey, mine solid blue with no gloss, system centred muted. Use shape or icon to distinguish states; media uses object-fit cover. A message that did not send (`GlassChatMessage failed`) keeps its text, outlined in danger with no fill. |
 | Composer | `.composer` | Glass pill: attach, text, dictate and live voice. Chat controls share one blue accent; embedded buttons have no border or shadow. |
 | Live voice | VoiceLive artboard | Blurred game, blue breathing orb with waveform, my words muted above the agent's reply, three orbs: mute, end and show chat. |
 | Choice card | `.choice`, `.pick` | Full-width media with a lettered orb (A, B…); selected = orange ring and glow. Every option has media. |

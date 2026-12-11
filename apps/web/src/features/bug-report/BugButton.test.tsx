@@ -1,15 +1,28 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { BugSheet, useBugDraft } from './BugButton';
 import { sendReport } from './send';
 import { agentsStartText } from '../energy/LimitReached';
+import { rawControls } from '../game-menu/raw-controls.testing';
 
 vi.mock('./send', () => ({ sendReport: vi.fn() }));
 
 function Sheet({ close }: { close(): void }) {
   return <BugSheet draft={useBugDraft()} close={close} />;
 }
+
+// Core #2423: the sheet is a library pane with a library field, close orb and send button.
+it('builds the report sheet from the UI library', () => {
+  render(<Sheet close={vi.fn()} />);
+  const form = screen.getByRole('form', { name: 'Report a problem' });
+  expect(form.querySelector('.ogm-glass-pane')).toBeInTheDocument();
+  expect(screen.getByLabelText('What went wrong?')).toHaveClass('ogm-glass-input');
+  expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb');
+  expect(screen.getByRole('button', { name: 'Send' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+  expect(rawControls(form)).toEqual([]);
+  cleanup();
+});
 
 describe('bug report Energy refusal', () => {
   // At zero Minerals the report is kept and its fix waits for the reset: the creator sees the Limit reached sheet with

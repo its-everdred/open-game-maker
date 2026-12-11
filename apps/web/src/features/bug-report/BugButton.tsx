@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
+import { GlassButton, GlassOrb, GlassPane, GlassTextarea } from '../../components/glass';
 import { Icon } from '../../components/Icon';
 import { MenuRing } from '../../components/MenuCircle';
 import { LimitReachedSheet } from '../energy/LimitReached';
@@ -89,28 +90,30 @@ export function BugSheet({ draft, close }: { draft: BugDraft; close(): void }) {
   ) : null;
 
   return (
-    <form id="bug-sheet" className="bug-sheet" aria-label="Report a problem" onSubmit={submit}>
+    <form id="bug-sheet" aria-label="Report a problem" onSubmit={submit}>
       {limitSheet}
-      {energyReset === '' ? <p role="status">Report saved. The interim edit limit is exhausted.</p> : null}
-      <textarea
-        aria-label="What went wrong?"
-        aria-invalid={state === 'failed'}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          setEnergyReset(undefined);
-        }}
-        rows={4}
-        autoFocus
-      />
-      <div className="bug-actions">
-        <button type="button" className="bug-close" aria-label="Close" onClick={close}>
-          <Icon name="close" />
-        </button>
-        <button type="submit" className="bug-send" disabled={state === 'sending'}>
-          Send
-        </button>
-      </div>
+      <GlassPane className="bug-sheet">
+        {energyReset === '' ? <p role="status">Report saved. The interim edit limit is exhausted.</p> : null}
+        <GlassTextarea
+          aria-label="What went wrong?"
+          aria-invalid={state === 'failed'}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setEnergyReset(undefined);
+          }}
+          rows={4}
+          autoFocus
+        />
+        <div className="bug-actions">
+          <GlassOrb aria-label="Close" onClick={close}>
+            <Icon name="close" />
+          </GlassOrb>
+          <GlassButton type="submit" tone="go" disabled={state === 'sending'}>
+            Send
+          </GlassButton>
+        </div>
+      </GlassPane>
     </form>
   );
 }

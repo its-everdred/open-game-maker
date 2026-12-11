@@ -6,6 +6,7 @@ import type { SaveSlot } from '@ogm/contracts/browser';
 import { GameMenuProvider, useGameMenuControls } from '../../app/GameMenu';
 import type { GameFrameController } from '../../features/editor/frame';
 import { PlatformHud } from './PlatformHud';
+import { rawControls } from '../../features/game-menu/raw-controls.testing';
 
 const EXTRAS = { actions: [], extras: [<button key="invite" type="button" aria-label="Invite" />] };
 function Extras() {
@@ -140,8 +141,8 @@ describe('PlatformHud pause panel', () => {
   it('styles Leave as a secondary action, never like Resume', () => {
     renderPaused();
 
-    expect(screen.getByRole('button', { name: 'Resume' })).toHaveClass('is-go');
-    expect(screen.getByRole('button', { name: 'Leave game' })).not.toHaveClass('is-go');
+    expect(screen.getByRole('button', { name: 'Resume' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+    expect(screen.getByRole('button', { name: 'Leave game' })).toHaveClass('ogm-glass-button', 'ogm-tone-glass');
   });
 
   // Kevin, 2026-11-30 (#1700): the OGM pause takes a glass look, so it is the approved OGM Glass sheet, not a solid card.
@@ -154,11 +155,15 @@ describe('PlatformHud pause panel', () => {
     expect(resume).not.toHaveAttribute('data-programmatic-focus');
   });
 
-  it('draws the pause panel in the menu family glass, titled with the game', () => {
+  it('draws the pause panel as the library glass sheet, titled with the game', () => {
     renderPaused({ gameTitle: 'Goblin Cellar' });
 
-    expect(screen.getByRole('dialog', { name: 'Paused' })).toHaveClass('mf-glass');
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toHaveClass('ogm-glass-sheet');
     expect(screen.getByRole('heading', { name: 'Goblin Cellar' })).toBeVisible();
+    // Core #2423: every control in the play menu, Sound's sliders and toggles included, is a library component.
+    fireEvent.click(screen.getByRole('button', { name: 'Sound' }));
+    expect(screen.getByRole('slider', { name: 'Music' })).toHaveClass('ogm-glass-slider');
+    expect(rawControls(screen.getByRole('dialog', { name: 'Paused' }))).toEqual([]);
   });
 
   it('opens Music and Game effects in the same panel from the sound circle', () => {

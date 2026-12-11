@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router';
 
 import type { Release } from '@ogm/contracts/browser';
 
+import { GlassMenuItem, GlassSegmented, GlassStatus } from '../../../components/glass';
 import { Icon } from '../../../components/Icon';
 import { api } from '../../../lib/api/client';
 import { useSession } from '../../../lib/api/session';
@@ -63,7 +64,7 @@ export function VersionsTool({ gameId, onNavigate }: { gameId: string; onNavigat
     game.data?.releaseState === 'coming_soon' ? 'soon' : game.data?.visibility === 'listed' ? 'live' : 'private';
   const toggle = (id: string) => () => setOpen((current) => (current === id ? undefined : id));
   const link = (to: string, icon: string, title: string, sub?: string) => (
-    <Link className="mf-act" to={to} onClick={onNavigate}>
+    <Link className="ogm-glass-row ogm-glass-menu-item mf-act" to={to} onClick={onNavigate}>
       <Icon name={icon} />
       <span className="mf-grow">
         {title}
@@ -72,13 +73,13 @@ export function VersionsTool({ gameId, onNavigate }: { gameId: string; onNavigat
     </Link>
   );
   const button = (onClick: () => void, icon: string, title: string, sub: string, disabled = false) => (
-    <button type="button" className="mf-act" disabled={disabled} onClick={onClick}>
+    <GlassMenuItem className="mf-act" disabled={disabled} onClick={onClick}>
       <Icon name={icon} />
       <span className="mf-grow">
         {title}
         <small className="mf-sub">{sub}</small>
       </span>
-    </button>
+    </GlassMenuItem>
   );
 
   return (
@@ -86,25 +87,30 @@ export function VersionsTool({ gameId, onNavigate }: { gameId: string; onNavigat
       {releases.isPending || branches.isPending ? <p className="mf-note">Loading…</p> : null}
       {releases.isError || branches.isError ? <p role="alert">Versions unavailable</p> : null}
       {game.data?.canManageRelease ? (
-        <div className="mf-vis" role="group" aria-label="Who can play">
-          {VISIBILITY.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={visibility === option.value}
+        <div className="mf-vis">
+          <GlassSegmented
+            label="Who can play"
+            value={visibility}
+            disabled={setVisibility.isPending}
+            options={VISIBILITY.map((option) => ({
+              value: option.value,
+              label: (
+                <>
+                  <Icon name={option.icon} />
+                  {option.label}
+                </>
+              ),
               /* Only the owner may change who is listed; an admin may still show or hide the Soon card. */
-              disabled={setVisibility.isPending || (option.value !== 'soon' && game.data!.ownerId !== userId)}
-              onClick={() => {
-                if (visibility !== option.value) setVisibility.mutate(option.change);
-                /* A non-owner's only way back out of Soon is pressing it again. */
-                else if (option.value === 'soon' && game.data!.ownerId !== userId)
-                  setVisibility.mutate({ releaseState: 'released', preserveVisibility: true });
-              }}
-            >
-              <Icon name={option.icon} />
-              {option.label}
-            </button>
-          ))}
+              disabled: option.value !== 'soon' && game.data!.ownerId !== userId,
+            }))}
+            onValueChange={(value) => {
+              const option = VISIBILITY.find((item) => item.value === value)!;
+              if (visibility !== option.value) setVisibility.mutate(option.change);
+              /* A non-owner's only way back out of Soon is pressing it again. */
+              else if (option.value === 'soon' && game.data!.ownerId !== userId)
+                setVisibility.mutate({ releaseState: 'released', preserveVisibility: true });
+            }}
+          />
         </div>
       ) : null}
       {setVisibility.isError ? <p role="alert">Couldn’t change who can play.</p> : null}
@@ -136,7 +142,11 @@ export function VersionsTool({ gameId, onNavigate }: { gameId: string; onNavigat
             title={
               <>
                 v{release.version}
-                {index === 0 ? <span className="mf-pill is-live">Live</span> : null}
+                {index === 0 ? (
+                  <GlassStatus tone="done" className="mf-pill">
+                    Live
+                  </GlassStatus>
+                ) : null}
               </>
             }
             sub={[day(release.publishedAt), release.changelog?.summary].filter(Boolean).join(' · ')}

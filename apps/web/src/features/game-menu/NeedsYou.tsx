@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type TouchEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { CreatorCommand, QuestionSession } from '@ogm/contracts/browser';
+import { GlassButton, GlassMenuItem, GlassOrb, GlassStatus, GlassToast } from '../../components/glass';
 import { Icon } from '../../components/Icon';
 import { GlowBackdrop } from '../commands-inbox/GlowBackdrop';
 import { ReviewInbox } from '../worker-builds/ReviewInbox';
@@ -292,9 +293,8 @@ export function NeedsYou({
   });
   return (
     <section className="game-menu-sec studio-needs-you" aria-label="Tasks">
-      <button
+      <GlassMenuItem
         ref={entry}
-        type="button"
         className="studio-reviews-entry"
         aria-label={`Tasks, ${count} open`}
         onClick={() => setOpen(true)}
@@ -303,9 +303,9 @@ export function NeedsYou({
           <Icon name="reviews" />
         </span>
         <strong>Tasks</strong>
-        <span>{count}</span>
+        <GlassStatus tone="you">{count}</GlassStatus>
         <Icon name="caretRight" />
-      </button>
+      </GlassMenuItem>
       {open &&
         createPortal(
           <div
@@ -343,9 +343,8 @@ export function NeedsYou({
           >
             <GlowBackdrop />
             <header>
-              <button
+              <GlassOrb
                 ref={back}
-                type="button"
                 aria-label="Back to menu"
                 disabled={busy}
                 onClick={() => {
@@ -367,7 +366,7 @@ export function NeedsYou({
                 >
                   <path d="M15 5l-7 7 7 7" />
                 </svg>
-              </button>
+              </GlassOrb>
               <h2>Tasks</h2>
               <span>{count}</span>
             </header>
@@ -469,8 +468,7 @@ export function NeedsYou({
                       </span>
                     </button>
                     {'review' in card && !readOnlyReviewGames.includes(card.review.gameId) && (
-                      <button
-                        type="button"
+                      <GlassOrb
                         className="studio-review-dismiss"
                         style={swipe?.key === card.key ? { transform: `translateX(${swipe.offset}px)` } : undefined}
                         disabled={busy || dismissal.pending || Boolean(dismissal.toast)}
@@ -493,13 +491,12 @@ export function NeedsYou({
                         >
                           <path d="M6 6l12 12M18 6 6 18" />
                         </svg>
-                      </button>
+                      </GlassOrb>
                     )}
                     {'command' in card &&
                       !card.command.decision_id.startsWith('report:') &&
                       (!('game_id' in card.command) || !readOnlyReviewGames.includes(card.command.game_id)) && (
-                        <button
-                          type="button"
+                        <GlassOrb
                           className="studio-review-dismiss"
                           disabled={busy || dismissal.pending || Boolean(dismissal.toast)}
                           aria-label={`Dismiss: ${card.title}`}
@@ -509,7 +506,7 @@ export function NeedsYou({
                           }}
                         >
                           <DismissIcon />
-                        </button>
+                        </GlassOrb>
                       )}
                   </div>
                 ))}
@@ -555,8 +552,7 @@ export function NeedsYou({
                       </span>
                     </button>
                     {!command.decision_id.startsWith('report:') && !readOnlyReviewGames.includes(command.game_id) && (
-                      <button
-                        type="button"
+                      <GlassOrb
                         className="studio-review-dismiss"
                         disabled={busy || dismissal.pending || Boolean(dismissal.toast)}
                         aria-label={`Dismiss: ${firstQuestion(command.question, 'Review this question')}`}
@@ -570,7 +566,7 @@ export function NeedsYou({
                         }}
                       >
                         <DismissIcon />
-                      </button>
+                      </GlassOrb>
                     )}
                   </div>
                 ))}
@@ -621,8 +617,7 @@ export function NeedsYou({
                       </span>
                     </button>
                     {session.snapshot && !readOnlyReviewGames.includes(session.game_id) && (
-                      <button
-                        type="button"
+                      <GlassOrb
                         className="studio-review-dismiss"
                         disabled={busy || dismissal.pending || Boolean(dismissal.toast)}
                         aria-label="Dismiss: Quick voice chat"
@@ -642,7 +637,7 @@ export function NeedsYou({
                         }}
                       >
                         <DismissIcon />
-                      </button>
+                      </GlassOrb>
                     )}
                   </div>
                 ))}
@@ -673,7 +668,7 @@ export function NeedsYou({
               </button>
             ) : null}
             {dismissal.toast && (
-              <div className="studio-review-toast" role="status">
+              <GlassToast className="studio-review-toast">
                 <span className="studio-review-toast-thumb">
                   {dismissal.toast.image ? (
                     dismissal.toast.clip ? (
@@ -686,20 +681,20 @@ export function NeedsYou({
                   )}
                 </span>
                 <span>Dismissed</span>
-                <button
+                <GlassButton
                   ref={undoButton}
-                  type="button"
+                  size="sm"
                   onClick={() => {
                     back.current?.focus();
                     dismissal.undo();
                   }}
                 >
                   Undo
-                </button>
+                </GlassButton>
                 <span className="studio-review-toast-progress" aria-hidden="true">
                   <span style={{ animationDuration: `${dismissal.toast.remaining}ms` }} />
                 </span>
-              </div>
+              </GlassToast>
             )}
             {selected && (
               <ReviewInbox

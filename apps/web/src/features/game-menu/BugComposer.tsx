@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
 
+import { GlassButton, GlassChatMessage, GlassInput, GlassOrb, GlassTag } from '../../components/glass';
 import { Icon } from '../../components/Icon';
 import type { ReplayRecord } from '@gm/host';
 import { openConversation } from '../build-chat/conversation';
@@ -92,27 +93,27 @@ export function BugComposer({
   return (
     <>
       <div className="game-menu-head is-back">
-        <button ref={backRef} type="button" className="game-menu-circle" aria-label="Back" onClick={onBack}>
+        <GlassOrb ref={backRef} aria-label="Back" onClick={onBack}>
           <Icon name="caretLeft" />
-        </button>
+        </GlassOrb>
         <h2>File a bug</h2>
       </div>
       <div className="game-menu-thread" aria-live="polite">
         {sent ? (
-          <div className="game-menu-msg is-me" data-failed={state === 'failed' || undefined}>
+          <GlassChatMessage tone="self" failed={state === 'failed'}>
             {sent.text}
-            <span className="game-menu-chip is-small">
+            <GlassTag className="game-menu-attach">
               <Icon name="paperclip" />
               game.log
-            </span>
-          </div>
+            </GlassTag>
+          </GlassChatMessage>
         ) : null}
         {state === 'failed' && sent ? (
           <div className="game-menu-stat">
             Not sent
-            <button type="button" className="game-menu-retry" onClick={() => void send(sent.text)}>
+            <GlassButton tone="ghost" size="sm" onClick={() => void send(sent.text)}>
               Retry
-            </button>
+            </GlassButton>
           </div>
         ) : null}
         {state === 'sending' ? (
@@ -126,20 +127,19 @@ export function BugComposer({
       {state === 'sent' ? (
         <div className="game-menu-choice">
           {sent?.jobId ? (
-            <button
-              type="button"
-              className="game-menu-big"
+            <GlassButton
+              block
               onClick={() => {
                 openConversation(sent.jobId!);
                 onBack();
               }}
             >
               Keep talking to the agent
-            </button>
+            </GlassButton>
           ) : null}
-          <button type="button" className="game-menu-big is-go" onClick={onBack}>
+          <GlassButton tone="go" block onClick={onBack}>
             Close
-          </button>
+          </GlassButton>
         </div>
       ) : null}
       {state === 'compose' ? (
@@ -157,15 +157,15 @@ export function BugComposer({
           {captureIncomplete ? <p role="status">Some recent screenshots could not be captured.</p> : null}
           {capturePending ? <p role="status">Preparing recent screenshots…</p> : null}
           <div className="game-menu-chips">
-            <span className="game-menu-chip">
+            <GlassTag>
               <Icon name="paperclip" />
               <span>
-                game.log<small>{kb} KB</small>
+                game.log <small>{kb} KB</small>
               </span>
-            </span>
+            </GlassTag>
           </div>
           <form className="game-menu-comp" onSubmit={submit}>
-            <input
+            <GlassInput
               type="text"
               placeholder="Describe the issue"
               aria-label="Describe the issue"
@@ -174,14 +174,9 @@ export function BugComposer({
               autoFocus
               onChange={(event) => setDraft(event.target.value)}
             />
-            <button
-              type="submit"
-              className="game-menu-circle is-go"
-              aria-label="Send"
-              disabled={!draft.trim() || capturePending}
-            >
+            <GlassOrb type="submit" tone="go" aria-label="Send" disabled={!draft.trim() || capturePending}>
               <Icon name="send" />
-            </button>
+            </GlassOrb>
           </form>
         </>
       ) : null}
