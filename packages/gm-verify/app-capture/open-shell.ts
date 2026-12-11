@@ -89,6 +89,43 @@ export function isGameFile(url: string, appOrigin: string): boolean {
   return path.includes(`/${buildId}/`) || SHARED_FILE.test(path);
 }
 
+/** Model games-host single-byte-range behavior for locally captured files. */
+export function localAssetResponse(
+  bytes: Buffer,
+  type: string,
+  method: string,
+  range?: string,
+): {
+  status: number;
+  headers: Record<string, string>;
+  body: Buffer | string;
+} {
+  const headers: Record<string, string> = {
+    'content-type': 'application/octet-stream',
+    'x-ogm-asset-content-type': type,
+    'x-ogm-transformed-integrity': 'identity',
+    'content-length': String(bytes.length),
+  };
+  if (type === 'video/mp4') {
+    headers['accept-ranges'] = 'bytes';
+    const match = method === 'GET' && range ? /^bytes=(\d*)-(\d*)$/u.exec(range) : null;
+    if (match && (match[1] || match[2])) {
+      const suffix = !match[1];
+      const start = suffix ? Math.max(0, bytes.length - Number(match[2])) : Number(match[1]);
+      const end = suffix || !match[2] ? bytes.length - 1 : Math.min(Number(match[2]), bytes.length - 1);
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= bytes.length) {
+        headers['content-range'] = `bytes */${bytes.length}`;
+        delete headers['content-length'];
+        return { status: 416, headers, body: '' };
+      }
+      headers['content-range'] = `bytes ${start}-${end}/${bytes.length}`;
+      headers['content-length'] = String(end - start + 1);
+      return { status: 206, headers, body: bytes.subarray(start, end + 1) };
+    }
+  }
+  return { status: 200, headers, body: method === 'HEAD' ? '' : bytes };
+}
+
 /** Opens the shell at one viewport and waits for the game bridge; the caller closes `context`. */
 export async function openShell(browser: Browser, options: ShellOptions): Promise<OpenShell> {
   const { width, height } = options;
@@ -162,34 +199,42 @@ export async function openShell(browser: Browser, options: ShellOptions): Promis
       const request = route.request();
       if (request.method() !== 'GET' && request.method() !== 'HEAD') return route.fallback();
       const suffix = new URL(request.url()).pathname.split(`/bytes/game/${buildId}/`)[1] ?? '';
-      let bytes: Buffer;
-      let type: string;
+      const range = request.headers()['range'];
       if ('url' in options.game) {
         const base = new URL(options.game.url);
         const target = new URL(suffix, base);
         if (target.origin !== base.origin || !target.pathname.startsWith(base.pathname)) return route.abort();
-        const response = await route.fetch({ url: target.href });
-        if (!response.ok()) return route.fulfill({ status: response.status() });
-        bytes = await response.body();
-        type = response.headers()['content-type'] ?? mimeForPath(suffix);
-      } else {
-        const file = captureUrlFile(options.game.dist, suffix);
-        if (!file) {
-          errors.push(`game resource missing: ${suffix}`);
-          return route.fulfill({ status: 404 });
-        }
-        bytes = readFileSync(file);
-        type = mimeForPath(file);
-      }
-      return route.fulfill({
-        status: 200,
-        headers: {
+        const response = await fetch(target, {
+          method: request.method(),
+          redirect: 'error',
+          ...(range && request.method() === 'GET' ? { headers: { range } } : {}),
+        });
+        if (![200, 206, 416].includes(response.status)) return route.fulfill({ status: response.status });
+        const headers: Record<string, string> = {
           'content-type': 'application/octet-stream',
-          'x-ogm-asset-content-type': type,
+          'x-ogm-asset-content-type': response.headers.get('content-type') ?? mimeForPath(suffix),
           'x-ogm-transformed-integrity': 'identity',
-        },
-        body: request.method() === 'HEAD' ? '' : bytes,
-      });
+        };
+        for (const name of [
+          'accept-ranges',
+          'content-range',
+          ...(response.headers.has('content-encoding') ? [] : ['content-length']),
+        ]) {
+          const value = response.headers.get(name);
+          if (value) headers[name] = value;
+        }
+        return route.fulfill({
+          status: response.status,
+          headers,
+          body: request.method() === 'HEAD' ? '' : Buffer.from(await response.arrayBuffer()),
+        });
+      }
+      const file = captureUrlFile(options.game.dist, suffix);
+      if (!file) {
+        errors.push(`game resource missing: ${suffix}`);
+        return route.fulfill({ status: 404 });
+      }
+      return route.fulfill(localAssetResponse(readFileSync(file), mimeForPath(file), request.method(), range));
     });
     // The real web build expects this games origin; intercept it without opening a listener.
     await page.route(`${GAMES_ORIGIN}/**`, async (route) => {
