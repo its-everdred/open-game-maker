@@ -77,6 +77,15 @@ const PAD = 24;
 const CAPTURE_TIMEOUT_MS = 10_000;
 let captureInFlight = false;
 
+// The renderer does not preserve scroll offsets in its clone; omit a misleading image until it can.
+export function hasScrollOffset(element: Element): boolean {
+  if (window.scrollX !== 0 || window.scrollY !== 0) return true;
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    if (node.scrollLeft !== 0 || node.scrollTop !== 0) return true;
+  }
+  return false;
+}
+
 // A stalled image conversion must not keep the owner from commenting without a crop.
 export async function boundedCapture(capture: Promise<Blob | undefined>): Promise<Blob | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -95,6 +104,7 @@ export async function boundedCapture(capture: Promise<Blob | undefined>): Promis
 // A crop of the screen around the element. Best effort: a page that cannot be drawn (a cross-origin frame, a tainted
 // canvas) still sends the component, route, viewport and build.
 export async function cropAround(element: Element, skip: Element | null): Promise<Blob | undefined> {
+  if (hasScrollOffset(element)) return undefined;
   try {
     const { toCanvas } = await import('html-to-image');
     const scale = Math.min(window.devicePixelRatio || 1, 2);

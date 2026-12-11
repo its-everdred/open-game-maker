@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { boundedCapture, pointLabel, pointTarget } from './point';
+import { boundedCapture, hasScrollOffset, pointLabel, pointTarget } from './point';
 
 describe('pointing at an element', () => {
   it('names the nearest library component rather than its child', () => {
@@ -45,5 +45,14 @@ describe('pointing at an element', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('recognizes a selected element inside a scrolled container', () => {
+    const container = document.createElement('div');
+    const selected = document.createElement('button');
+    container.append(selected);
+    expect(hasScrollOffset(selected)).toBe(false);
+    container.scrollTop = 30;
+    expect(hasScrollOffset(selected)).toBe(true);
   });
 });
