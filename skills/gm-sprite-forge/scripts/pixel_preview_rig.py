@@ -2,7 +2,8 @@
 
 Usage: blender -b --factory-startup --python pixel_preview_rig.py -- <out_dir> <jobs.json> [key=value ...]
 jobs.json: {"models": [{"name", "path"}], "anim": glb or null}
-keys: dirs=S,SE  height_px=43  ref_height=0 (0 = median world height of the rigged characters in the run, else 1.8)
+keys: dirs=S,SE  height_px=43 (hero_px)  ref_height=<the pack's; required, pixel_scale.py>  fit=0 (1: ignore
+      ref_height and fit the run: its median character height, else its median model height; recorded)
       samples=32 threads=2 margin=3 ss=1 passes=0
       finish C (#1338): ss=4 renders at 4x with a 0.01 px pixel filter (no anti-aliasing; pixel_finish_c.py
       downsamples by majority vote); passes=1 also writes alb_<name>_<dir>.png (diffuse colour, the material ID
@@ -22,16 +23,16 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pixel_scale import UNIT_PX, pack_scale  # noqa: E402
 from sprite_actions import choose_action  # noqa: E402
 
 argv = sys.argv[sys.argv.index('--') + 1:]
 OUT, JOBS = argv[0], json.load(open(argv[1]))
-P = {'dirs': 'S,SE', 'height_px': 43.0, 'ref_height': 0.0, 'samples': 32, 'threads': 2, 'margin': 3,
+P = {'dirs': 'S,SE', 'height_px': 43.0, 'ref_height': 0.0, 'fit': 0, 'samples': 32, 'threads': 2, 'margin': 3,
      'ss': 1, 'passes': 0, 'sun_elev': 55.0, 'sun_az': -60.0, 'sun_energy': 4.0, 'sky': 0.35}
 for kv in argv[2:]:
     k, v = kv.split('=', 1)
     P[k] = v if k == 'dirs' else float(v)
-UNIT_PX = 128 / (2 * math.sqrt(2))
 YAW = {'E': 135, 'SE': 90, 'S': 45, 'SW': 0, 'W': -45, 'NW': -90, 'N': -135, 'NE': 180}  # as render_motion rows
 DIRS = P['dirs'].split(',')
 
@@ -246,7 +247,7 @@ def main():
             for o in new:
                 bpy.data.objects.remove(o, do_unlink=True)
     os.makedirs(OUT, exist_ok=True)
-    models, heights = [], []
+    models, heights, sizes = [], [], []
     for job in JOBS['models']:  # pass 1: what each file is, and the characters' height for the run's scale
         rec = dict(job)
         try:
@@ -260,12 +261,13 @@ def main():
         pts = world_points(objs)
         if not pts:
             rec['error'] = 'no visible mesh'
-        elif rec['character']:
-            heights.append(max(p.z for p in pts) - min(p.z for p in pts))
+        else:
+            (heights if rec['character'] else sizes).append(max(p.z for p in pts) - min(p.z for p in pts))
         models.append(rec)
         clear(keep)
-    ref = P['ref_height'] or (sorted(heights)[len(heights) // 2] if heights else 1.8)
-    scale = P['height_px'] / (ref * UNIT_PX * math.sin(math.radians(60)))
+    fitted = (heights or sizes) if P['fit'] else []
+    ref = sorted(fitted)[len(fitted) // 2] if fitted else P['ref_height']
+    scale = pack_scale(P['height_px'], ref)
     log = open(os.path.join(OUT, 'models.jsonl'), 'w')
     for rec in models:
         if 'error' in rec:
@@ -326,7 +328,7 @@ def main():
         log.write(json.dumps(rec) + '\n')
         log.flush()
         clear(keep)
-    json.dump({'blender': bpy.app.version_string, 'scale': scale, 'ref_height': ref, 'unit_px': UNIT_PX,
+    json.dump({'blender': bpy.app.version_string, 'scale': scale, 'ref_height': ref, 'fit': bool(P['fit']), 'unit_px': UNIT_PX,
                'params': P, 'minutes': round((time.time() - t0) / 60, 2)},
               open(os.path.join(OUT, 'render.json'), 'w'), indent=1)
 
