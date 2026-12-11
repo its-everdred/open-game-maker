@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { Icon } from '../../components/Icon';
 import { useEnergy } from '../../features/energy/api';
 import { remainingPercent, resourceReadings } from '../../features/energy/resource-readings';
+import { SETTINGS_RESOURCES_PATH } from './resources-location';
 
 /** The Resources row: what is left, in one line. Unknown readings are left out rather than shown as zero. */
 export function SettingsResources() {
@@ -11,7 +12,7 @@ export function SettingsResources() {
     return value === null ? [] : [`${value}% ${resource}`];
   });
   return (
-    <Link className="ogm-glass-row settings-row" to="/settings/energy">
+    <Link className="ogm-glass-row settings-row" to={SETTINGS_RESOURCES_PATH}>
       <span className="settings-icon settings-icon-resources">
         <Icon name="energy" />
       </span>

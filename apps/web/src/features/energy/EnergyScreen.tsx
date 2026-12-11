@@ -1,134 +1,131 @@
-import type { EnergyPreference, EnergyView } from '@ogm/contracts/browser';
-import { Icon } from '../../components/Icon';
-import { GlassPane, GlassProgress, GlassRow, GlassSegmented } from '../../components/glass';
-
-import { FreshSignIn, needsFreshSignIn } from '../../routes/admin/AdminError';
+import { useQuery } from '@tanstack/react-query';
+import type { ResourceAdminContexts, ResourceContexts } from '@ogm/contracts/browser';
+import { GlassWorkCard } from '../../components/glass';
+import { api, ApiError } from '../../lib/api/client';
+import { useSession } from '../../lib/api/session';
 import { SettingsPage } from '../../routes/settings/SettingsPage';
-import { useEnergy, useSetPreference } from './api';
-import { isEstimatedRemaining, remainingPercent, resourceReadings, type Resource } from './resource-readings';
+import { ResourceAdminDetails } from './ResourceAdminDetails';
+import { ResourceBalances } from './ResourceBalances';
+import { ResourceSettings, ResourcesError } from './ResourceSettings';
+import { GameUsage, GameWork, Share } from './ResourceWork';
 import './energy.css';
 
-const PREFERENCES: { value: EnergyPreference; label: string }[] = [
-  { value: 'save', label: 'Save' },
-  { value: 'balanced', label: 'Balanced' },
-  { value: 'best', label: 'Best' },
-];
+type GameContext = { kind: 'games' } | { kind: 'editor'; gameId: string };
+export type ResourcesContext = GameContext | { kind: 'admin' } | { kind: 'settings' };
 
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-
-/** What is left to build with: the two balances, this week's jobs, the paid services and how hard to spend. */
-export function EnergyScreen() {
-  const energy = useEnergy();
-  const setPreference = useSetPreference();
-  const view = energy.data;
-
+export function EnergyScreen({
+  context = { kind: 'settings' },
+  back = '/settings',
+}: {
+  context?: ResourcesContext;
+  back?: string | -1;
+}) {
   return (
-    <SettingsPage title="Resources" back="/settings">
-      {energy.isPending ? (
-        <p>Loading…</p>
-      ) : energy.isError ? (
-        needsFreshSignIn(energy.error) ? (
-          <FreshSignIn />
-        ) : (
-          <p role="alert">Unavailable</p>
-        )
-      ) : view ? (
-        <>
-          <div className="settings-column">
-            <div className="resource-tiles">
-              <Balance resource="minerals" view={view} />
-              <Balance resource="gas" view={view} />
-            </div>
-            {view.weeklyJobs && (
-              <div className="settings-group">
-                <Jobs label="New games" icon="plus" jobs={view.weeklyJobs} kind="newGames" />
-                <Jobs label="Edits" icon="edit" jobs={view.weeklyJobs} kind="edits" />
-              </div>
-            )}
-          </div>
-          <div className="settings-column">
-            <div className="settings-group">
-              {view.services.map(({ service, usedPercent }) => {
-                const name = service === 'voice' ? 'Voice' : 'Images';
-                const left = usedPercent === null ? null : Math.round(100 - usedPercent);
-                return (
-                  <GlassRow className="settings-row" key={service}>
-                    <span className={`settings-icon resource-icon-${service}`}>
-                      <Icon name={service === 'voice' ? 'mic' : 'layers'} />
-                    </span>
-                    <span className="settings-grow">
-                      {name}
-                      {left !== null && <GlassProgress label={`${name} remaining`} value={left} />}
-                    </span>
-                    <span className="resource-amount">{left === null ? 'Unknown' : `${left}%`}</span>
-                  </GlassRow>
-                );
-              })}
-            </div>
-            <GlassRow className="settings-row resource-quality">
-              Build quality
-              <GlassSegmented
-                label="Build quality"
-                value={view.preference}
-                disabled={setPreference.isPending}
-                options={PREFERENCES}
-                onValueChange={(value) => setPreference.mutate(value as EnergyPreference)}
-              />
-            </GlassRow>
-          </div>
-        </>
-      ) : null}
+    <SettingsPage title="Resources" back={back} replaceBack={context.kind !== 'settings'}>
+      {context.kind === 'admin' ? (
+        <AdminResources />
+      ) : context.kind === 'settings' ? (
+        <SettingsResources />
+      ) : (
+        <MemberResources context={context} />
+      )}
     </SettingsPage>
   );
 }
 
-function Balance({ resource, view }: { resource: Resource; view: EnergyView }) {
-  const name = resource === 'minerals' ? 'Minerals' : 'Gas';
-  const readings = resourceReadings(view.sources ?? [], resource);
-  const left = remainingPercent(readings);
-  // The reset belongs to the reading that sets the figure.
-  const resets = readings.find((source) => left !== null && Math.round(100 - (source.usedPercent ?? 0)) === left);
-  const detail = [
-    resets?.resetsAt ? `resets ${day(resets.resetsAt)}` : '',
-    isEstimatedRemaining(readings, left) ? 'estimate' : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
+function useResources<Payload>(path: string) {
+  const { data: session } = useSession();
+  const query = useQuery({
+    queryKey: ['resource-contexts', path, session?.user.id, session?.session?.id],
+    queryFn: ({ signal }) => api<Payload>(path, { signal }),
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const lostAccess = query.error instanceof ApiError && [401, 403, 404].includes(query.error.status);
+  return { ...query, data: lostAccess ? undefined : query.data };
+}
+
+function SettingsResources() {
+  const resources = useResources<ResourceContexts>('/energy/resources');
   return (
-    <GlassPane role="region" className="resource-tile" aria-label={name}>
-      <span className="resource-tile-name">
-        <img src={`/resources/${resource}.svg`} width="28" height="28" alt="" />
-        {name}
-      </span>
-      <strong>{left === null ? 'Unknown' : `${left}%`}</strong>
-      {left !== null && <GlassProgress label={`${name} remaining`} value={left} tone={resource} />}
-      {detail && <small>{detail}</small>}
-    </GlassPane>
+    <div className="resource-layout">
+      {resources.isPending ? (
+        <p>Loading…</p>
+      ) : resources.data ? (
+        <ResourceBalances meters={resources.data.meters} refreshFailed={resources.isRefetchError} />
+      ) : (
+        <ResourcesError error={resources.error} />
+      )}
+      <section className="resource-list" aria-label="Resource settings">
+        <ResourceSettings showStatus={Boolean(resources.data)} />
+      </section>
+    </div>
   );
 }
 
-function Jobs({
-  label,
-  icon,
-  jobs,
-  kind,
-}: {
-  label: string;
-  icon: string;
-  jobs: NonNullable<EnergyView['weeklyJobs']>;
-  kind: 'newGames' | 'edits';
-}) {
-  const { limit, remaining } = jobs[kind];
+function MemberResources({ context }: { context: GameContext }) {
+  const path =
+    context.kind === 'editor' ? `/energy/resources/games/${encodeURIComponent(context.gameId)}` : '/energy/resources';
+  const resources = useResources<ResourceContexts>(path);
+  if (resources.isPending) return <p>Loading…</p>;
+  if (!resources.data) return <ResourcesError error={resources.error} />;
+  const { meters, games, attribution } = resources.data;
+  const game = context.kind === 'editor' ? games[0] : undefined;
   return (
-    <GlassRow className="settings-row">
-      <span className={`settings-icon resource-icon-${kind}`}>
-        <Icon name={icon} />
-      </span>
-      <span className="settings-grow">
-        {label}
-        {limit !== null && <small>resets {day(jobs.resetsAt)}</small>}
-      </span>
-      <span className="resource-amount">{limit === null ? 'Unlimited' : `${remaining} / ${limit}`}</span>
-    </GlassRow>
+    <div className="resource-layout">
+      <ResourceBalances meters={meters} refreshFailed={resources.isRefetchError} />
+      <section className="resource-list" aria-label={game?.title ?? 'Resource details'}>
+        <h2 className="resource-context-title">{game?.title ?? (context.kind === 'games' ? 'Games' : 'Game usage')}</h2>
+        <Attribution attribution={attribution} />
+        {context.kind === 'games' ? (
+          <GameUsage games={games} period={attribution.minerals} />
+        ) : game ? (
+          <GameWork key={game.id} game={game} period={attribution.minerals} />
+        ) : (
+          <p>No resource activity for this game</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function AdminResources() {
+  const resources = useResources<ResourceAdminContexts>('/energy/resources/admin');
+  if (resources.isPending) return <p>Loading…</p>;
+  if (!resources.data) return <ResourcesError error={resources.error} />;
+  const { meters, players, assets, attribution } = resources.data;
+  const { mineralsPercent, gasPercent } = attribution.unassigned;
+  return (
+    <div className="resource-layout">
+      <ResourceBalances meters={meters} refreshFailed={resources.isRefetchError} />
+      <section className="resource-list" aria-label="Resource details">
+        <Attribution attribution={attribution} />
+        <ResourceAdminDetails
+          players={players}
+          assets={assets}
+          unassigned={
+            mineralsPercent || gasPercent ? (
+              <GlassWorkCard title="Unassigned usage" metrics={<Share {...attribution.unassigned} />} />
+            ) : null
+          }
+        />
+      </section>
+    </div>
+  );
+}
+
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+function Attribution({ attribution }: { attribution: ResourceContexts['attribution'] }) {
+  const minerals = attribution.minerals.basis === 'estimate';
+  const gas = attribution.gas.basis === 'estimate';
+  if (!minerals && !gas) return null;
+  return (
+    <small className="resource-share-note">
+      {minerals &&
+        `Estimated shares of recorded Minerals use, ${day(attribution.minerals.startsAt)}–${day(attribution.minerals.resetsAt)}.`}
+      {minerals && gas && ' '}
+      {gas && 'Estimated shares of recorded Gas use.'}
+    </small>
   );
 }

@@ -60,6 +60,7 @@ import { useAdminMe } from '../routes/admin/api';
 import { requireAdmin } from '../routes/admin/guard';
 import { useGames } from '../routes/games/useGames';
 import type { GameSummary } from '../routes/games/types';
+import { GAMES_RESOURCES_PATH, resourcesOrigin } from '../routes/settings/resources-location';
 import { useGameMenu, type GameMenuAction } from './GameMenu';
 import { VolumeCircle } from './VolumeCircle';
 import { BuildPanel, combinedPercent, missingReviewTargets } from '../features/worker-builds/BuildTracker';
@@ -776,7 +777,14 @@ export function StudioMenu() {
         >
           {libraryMenu && (
             <header className="studio-library-sheet-head">
-              {session && canCreate ? <ResourceChip onToggle={() => toggleSheet('energy')} /> : null}
+              {session && canCreate ? (
+                <ResourceChip
+                  onToggle={() => {
+                    close();
+                    void navigate(GAMES_RESOURCES_PATH, { state: resourcesOrigin(location) });
+                  }}
+                />
+              ) : null}
               <GlassOrb ref={libraryClose} size="sm" aria-label="Close menu" onClick={close}>
                 <Icon name="close" />
               </GlassOrb>
@@ -1007,6 +1015,11 @@ export function StudioMenu() {
           }}
           creatorId={reviewPrincipal}
           gamePath={gamePath}
+          resourceGameId={
+            gameId && controls?.editorGameId === gameId && new URLSearchParams(location.search).get('mode') === 'edit'
+              ? gameId
+              : undefined
+          }
           title={(gameId && gameTitles.get(gameId)) || 'Menu'}
           onBug={() => toggleSheet('bug')}
           onActivity={

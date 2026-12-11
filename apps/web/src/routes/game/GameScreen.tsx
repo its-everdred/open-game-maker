@@ -1872,6 +1872,7 @@ export function GameScreen({
             disabled={room.snapshot?.role === 'peer'}
             onPlay={() => (editorPlaying ? requestMode('play') : setEditorPlaying(true))}
             saved={savedLabel(editStartup ?? sessionView?.saved)}
+            resourcesGameId={canEdit ? gameId : undefined}
           />
         ) : null}
         <GameEditWorkspace

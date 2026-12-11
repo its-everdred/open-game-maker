@@ -21,3 +21,7 @@ Use art and sound made by people: from asset stores, artists you know, or your o
 ## Make changes
 
 In the editor, available panels let you tune your game while it plays. For supported scenes, the map maker lets you place and move pieces, undo changes and save.
+
+## Resources
+
+Open **Resources** from game select or the editor to see Minerals and Gas, when they reset, and which work used them. Admin Resources breaks usage down by player, generated asset kind, and source.

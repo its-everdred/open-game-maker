@@ -13,7 +13,7 @@ const links = [
   ['invites', 'Invites'],
   ['users', 'Users'],
   ['budgets', 'Budgets'],
-  ['energy', 'Minerals and Gas'],
+  ['energy', 'Resources'],
   ['builds', 'Builds'],
   ['intake', 'Intake'],
   ['ui', 'UI library'],
@@ -35,8 +35,8 @@ export function AdminLayout() {
   if (me.isPending) return <p className="admin-state">Loading admin…</p>;
   if (me.isError) return <AdminError errors={[me.error]} />;
   if (requireAdmin(me.data) === 'redirect') return <Navigate replace to="/all" />;
-  /* Users and the UI library catalogue lay out their own full-width page. */
-  if (['/admin/users', '/admin/ui'].includes(location.pathname.replace(/\/$/, ''))) return <Outlet />;
+  /* These sections lay out their own full-width page. */
+  if (['/admin/users', '/admin/energy', '/admin/ui'].includes(location.pathname.replace(/\/$/, ''))) return <Outlet />;
 
   return (
     <div className="admin-shell">

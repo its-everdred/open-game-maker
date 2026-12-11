@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
 import type { CreatorCommand, QuestionSession } from '@ogm/contracts/browser';
 
 import { GlassButton, GlassMenuItem, GlassOrb, GlassRow } from '../../components/glass';
 import { Icon } from '../../components/Icon';
+import {
+  editorResourcesPath,
+  resourcesOrigin,
+  SETTINGS_RESOURCES_PATH,
+} from '../../routes/settings/resources-location';
 import { useEnergy } from '../energy/api';
 import type { WorkerBuild } from '../worker-builds/BuildTracker';
 import type { ReviewCommand, ReviewTarget } from '../worker-builds/review-command';
@@ -50,6 +55,7 @@ type EditMenuProps = {
   };
   creatorId?: string;
   gamePath?: string;
+  resourceGameId?: string;
   title?: string;
   onBug?(): void;
   onActivity?(): void;
@@ -85,6 +91,7 @@ export function EditMenu({
   inbox,
   creatorId,
   gamePath,
+  resourceGameId,
   title = 'Menu',
   onBug,
   onActivity,
@@ -379,7 +386,7 @@ export function EditMenu({
                 Admin
               </Link>
             ) : null}
-            {signedIn && open ? <EnergySection onClose={onClose} /> : null}
+            {signedIn && open ? <EnergySection gameId={resourceGameId} onClose={onClose} /> : null}
             {signedIn ? (
               <GlassMenuItem disabled={signingOut} onClick={onSignOut}>
                 <Icon name="signOut" />
@@ -413,7 +420,8 @@ export function EditMenu({
 }
 
 // Resource readings use the same data as the resource screen.
-function EnergySection({ onClose }: { onClose(): void }) {
+function EnergySection({ gameId, onClose }: { gameId?: string; onClose(): void }) {
+  const location = useLocation();
   const energy = useEnergy();
   const sources = energy.data?.sources ?? [];
   const remaining = (match: (id: string) => boolean) => {
@@ -425,7 +433,13 @@ function EnergySection({ onClose }: { onClose(): void }) {
   const minerals = remaining((id) => /^(claude|codex):/.test(id));
   const gas = remaining((id) => id === 'fal');
   return (
-    <Link to="/settings/energy" className={ROW_LINK} aria-label={`Minerals ${minerals}, Gas ${gas}`} onClick={onClose}>
+    <Link
+      to={gameId ? editorResourcesPath(gameId) : SETTINGS_RESOURCES_PATH}
+      state={gameId ? resourcesOrigin(location) : undefined}
+      className={ROW_LINK}
+      aria-label={`Minerals ${minerals}, Gas ${gas}`}
+      onClick={onClose}
+    >
       <img src="/resources/minerals.svg" alt="" width="20" height="20" />
       <span>{minerals}</span>
       <img src="/resources/gas.svg" alt="" width="20" height="20" />

@@ -25,6 +25,8 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Leave game | `.orb`, PauseMenu artboards | In every game menu, sign-out icon, `aria-label` Leave game, no visible label. Goes to the games list; in an online match it leaves the room first. |
 | Top bar | `.top` | 76 px phone: GM mark left, `.res` then menu orb right. Inner screens: back orb + h1 instead of the mark. |
 | Resources chip | `.res` | 40 px glass pill: mineral icon + %, divider, gas icon + %. Border turns orange at ≤10% and red at 0. Opens Resources. |
+| Resource meter | `GlassResourceMeter` | One percentage and its reset details, with the production resource icon. Use the used presentation on Resources and the remaining presentation for limit warnings. |
+| Work card | `GlassWorkCard` | A game or task row with optional usage metrics. Its cover or work still fades into the row behind the title. A disclosure button is available when there is a drill-down. |
 | Resource meter | `.meter` | Icon, name, % right, thin gradient bar, reset or budget line. Low: orange ring; out: red ring and greyed icon. |
 | Activity banner | `.banner` | 48 px purple-tinted glass pill with a pulse dot: "N agents working · <ticket> <n>%". Under the corner, never in play view. Opens Activity. |
 | Chat | `.thread`, `.msg.a/.me/.sys`, `.step` | Content is flat (core #2422, Kevin's iOS Messages reference): agent bubbles solid grey, mine solid blue with no gloss, system centred muted. Use shape or icon to distinguish states; media uses object-fit cover. A message that did not send (`GlassChatMessage failed`) keeps its text, outlined in danger with no fill. |

@@ -175,9 +175,12 @@ describe('edit menu (#1326)', () => {
   });
 
   it('shows resource amounts by category and leaves missing gas unknown', () => {
-    renderMenu();
+    renderMenu({ resourceGameId: 'g1' });
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    expect(screen.getByRole('link', { name: 'Minerals 38%, Gas –' })).toHaveAttribute('href', '/settings/energy');
+    expect(screen.getByRole('link', { name: 'Minerals 38%, Gas –' })).toHaveAttribute(
+      'href',
+      '/settings/energy?game=g1',
+    );
   });
 
   it('removes the energy link while the menu is closed', () => {

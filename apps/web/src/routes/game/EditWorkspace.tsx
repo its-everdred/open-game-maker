@@ -7,12 +7,15 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { FocusZone } from '../../lib/input';
 import { EDITOR_FOCUS_ZONES } from '../../features/editor/focus';
 import type { StreamedChatMessage } from '../../features/build-chat/stream';
 import { Icon } from '../../components/Icon';
 import { GlassOrb } from '../../components/glass';
+import { ResourceChip } from '../../features/energy/ResourceChip';
 import { PanelNavigationContext } from '../../features/editor/panel-navigation';
+import { editorResourcesPath, resourcesOrigin } from '../settings/resources-location';
 import { EditConversation } from './EditConversation';
 import './edit-workspace.css';
 
@@ -207,10 +210,35 @@ export function GameEditWorkspace({
   );
 }
 
-export function EditPlayBar({ disabled, onPlay, saved }: { disabled: boolean; onPlay(): void; saved: string }) {
+function EditorResources({ gameId }: { gameId: string }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const open = () => void navigate(editorResourcesPath(gameId), { state: resourcesOrigin(location) });
+  return (
+    <div className="editor-resources-access">
+      <ResourceChip onToggle={open} />
+      <GlassOrb size="sm" aria-label="Resources" onClick={open}>
+        <Icon name="energy" />
+      </GlassOrb>
+    </div>
+  );
+}
+
+export function EditPlayBar({
+  disabled,
+  onPlay,
+  saved,
+  resourcesGameId,
+}: {
+  disabled: boolean;
+  onPlay(): void;
+  saved: string;
+  resourcesGameId?: string;
+}) {
   return (
     <>
       <FocusZone id={EDITOR_FOCUS_ZONES.bar} className="editor-play-zone">
+        {resourcesGameId && <EditorResources gameId={resourcesGameId} />}
         <GlassOrb tone="go" className="editor-play-button" aria-label="Play" disabled={disabled} onClick={onPlay}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M7 3v18l14-9z" />

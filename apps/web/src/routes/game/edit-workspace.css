@@ -114,6 +114,27 @@
   display: none;
 }
 
+/* Keep Resources to the left of the optional Game editor tool and the Play orb. */
+.editor-resources-access {
+  position: absolute;
+  top: 4px;
+  right: 112px;
+}
+
+.editor-resources-access > .ogm-glass-orb {
+  display: none;
+}
+
+@media (max-width: 360px) {
+  .editor-resources-access > .ogm-glass-resources {
+    display: none;
+  }
+
+  .editor-resources-access > .ogm-glass-orb {
+    display: inline-grid;
+  }
+}
+
 .edit-workspace-editor-content {
   max-height: min(70vh, 100%);
   overflow: auto;

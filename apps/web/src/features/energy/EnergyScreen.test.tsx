@@ -53,13 +53,35 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function serve(role: 'admin' | 'none', view: EnergyView = baseView) {
+function serve(role: 'admin' | 'none', view: EnergyView = baseView, resourcesStatus = 200) {
   const calls: { method: string; path: string; body?: unknown }[] = [];
   const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
     const path = url.replace('/api/v1', '');
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method: init.method ?? 'GET', path, body });
     if (path === '/me') return Response.json({ platformRole: role });
+    if (path === '/energy/resources') {
+      if (resourcesStatus !== 200) return Response.json({ error: 'unavailable' }, { status: resourcesStatus });
+      const mineral = view.sources.find(({ id, stale }) => id.startsWith('claude:') && !stale);
+      const gas = view.sources.find(({ id, stale }) => id === 'fal' && !stale);
+      return Response.json({
+        meters: {
+          minerals: {
+            usedPercent: mineral?.usedPercent ?? null,
+            basis: mineral?.basis ?? 'unknown',
+            resetsAt: mineral?.resetsAt ?? null,
+            period: mineral ? 'Weekly' : null,
+          },
+          gas: {
+            usedPercent: gas?.usedPercent ?? null,
+            basis: gas?.basis ?? 'unknown',
+            resetsAt: gas?.resetsAt ?? null,
+            period: gas ? 'No scheduled reset' : null,
+          },
+        },
+        games: [],
+      });
+    }
     if (path === '/energy/preference') return Response.json({ ...view, preference: body.preference });
     return Response.json(view);
   });
@@ -89,7 +111,7 @@ describe('EnergyScreen', () => {
     );
     expect(screen.getByText('Loading…')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Back' })).toBeVisible();
-    expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent('Unavailable');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Resources unavailable');
     expect(screen.getByRole('button', { name: 'Back' })).toBeVisible();
   });
 
@@ -97,7 +119,7 @@ describe('EnergyScreen', () => {
     const assign = vi.spyOn(window, 'dispatchEvent');
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(Response.json({ error: 'fresh_sign_in_required' }, { status: 401 })),
+      vi.fn(async () => Response.json({ error: 'fresh_sign_in_required' }, { status: 401 })),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -118,9 +140,9 @@ describe('EnergyScreen', () => {
     serve('none', { ...baseView, sources });
     const minerals = await screen.findByRole('region', { name: 'Minerals' });
     // Codex is stale, so Claude's reading sets the figure and its reset.
-    expect(minerals).toHaveTextContent(/47%.*resets Nov 27/);
-    expect(screen.getByRole('region', { name: 'Gas' })).toHaveTextContent(/80%.*estimate/);
-    expect(document.body.textContent).toMatch(/VoiceUnknown/);
+    expect(minerals).toHaveTextContent(/Weekly.*Resets Nov 27.*53%/);
+    expect(screen.getByRole('region', { name: 'Gas' })).toHaveTextContent(/estimate.*20%/);
+    expect(await screen.findByText('Voice')).toBeVisible();
     expect(document.body.textContent).not.toContain('$');
   });
 
@@ -130,6 +152,12 @@ describe('EnergyScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-pressed', 'true'));
     expect(calls).toContainEqual({ method: 'PUT', path: '/energy/preference', body: { preference: 'save' } });
+  });
+
+  it('keeps build quality available if resource readings fail', async () => {
+    serve('none', baseView, 503);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Resources unavailable');
+    expect(await screen.findByRole('button', { name: 'Balanced' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('treats a stale provider percentage as unknown on the page and the ring', async () => {
