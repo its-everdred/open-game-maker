@@ -693,7 +693,13 @@ export function StudioMenu() {
                               aria-hidden="true"
                               label={`${job.plan.title} progress`}
                               value={percent}
-                              tone={job.state === 'done' ? 'done' : 'work'}
+                              tone={
+                                (job.openRequestCount ?? 0) > 0
+                                  ? 'you'
+                                  : state === 'finished' && job.state === 'done'
+                                    ? 'done'
+                                    : 'work'
+                              }
                             />
                           </GlassMenuItem>
                           <PauseControl job={job} />

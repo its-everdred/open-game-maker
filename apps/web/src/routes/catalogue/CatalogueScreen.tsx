@@ -144,6 +144,7 @@ export function CatalogueScreen() {
         {showAssets && (
           <GlassOrb
             className="catalogue-filter-toggle"
+            tone={filtersOpen ? 'info' : 'glass'}
             aria-label="Filters"
             aria-expanded={filtersOpen}
             badge={chosenFilters > 0 ? chosenFilters : undefined}

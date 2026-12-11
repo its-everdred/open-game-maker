@@ -58,7 +58,7 @@ export function GlassButton({
 type OrbProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'> & {
   'aria-label': string;
   ref?: Ref<HTMLButtonElement>;
-  tone?: 'glass' | 'go' | 'create' | 'danger' | 'live';
+  tone?: 'glass' | 'go' | 'create' | 'info' | 'danger' | 'live';
   size?: Size | 'fab';
   badge?: ReactNode;
 };

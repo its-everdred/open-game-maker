@@ -113,7 +113,9 @@ describe('catalogue screen', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-orb');
     expect(screen.getByRole('button', { name: 'Close catalogue' })).toHaveClass('ogm-glass-orb');
-    expect(screen.getByRole('button', { name: 'Filters' })).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('button', { name: 'Filters' })).toHaveClass('ogm-glass-orb', 'ogm-tone-glass');
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    expect(screen.getByRole('button', { name: 'Filters' })).toHaveClass('ogm-tone-info');
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByRole('heading', { name: 'Low poly' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close catalogue' }));

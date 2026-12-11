@@ -223,6 +223,10 @@
   pointer-events: auto;
 }
 
+.watcher-camera .ogm-glass-segmented > button {
+  min-height: var(--tap-secondary);
+}
+
 .watcher-status {
   display: flex;
   min-width: 0;

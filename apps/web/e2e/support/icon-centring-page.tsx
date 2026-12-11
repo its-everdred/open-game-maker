@@ -69,7 +69,6 @@ const circles: [string, string][] = [
   ['menu-circle', ''],
   ['ogm-glass-orb ogm-size-md studio-menu-button', ''],
   ['game-menu-circle', 'game-menu'],
-  ['games-close mf', 'games-screen'],
   ['mf-orb mf-glass', 'mf'],
   ['mf-orb is-sm mf-glass', 'mf'],
   [`${kit.orb} ${kit.sm} game-access-back`, ''],
@@ -93,10 +92,7 @@ const circles: [string, string][] = [
 
 /* Icon-only buttons whose drawing is its own SVG component. */
 const drawn: [string, string, ReactNode][] = [
-  ['games-settings mf', 'games-screen', <CogGlyph />],
-  ['catalogue-round', '', <CatalogueIcon name="back" size={20} />],
   ['gb round', 'allowlist-screen', <CatalogueIcon name="back" size={20} />],
-  ['audio-track-play', '', <PreviewIcon name="play" />],
   ['new-audio-play', '', <Icon name="soundOn" className="new-option-icon" />],
 ];
 

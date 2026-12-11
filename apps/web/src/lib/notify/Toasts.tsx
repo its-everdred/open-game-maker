@@ -10,7 +10,8 @@ const SHOW_MS = 6000;
 export function Toasts() {
   const toasts = useNotify((s) => s.toasts);
   return (
-    <div className="notify-stack" role="status">
+    // Each GlassToast is its own status region; the stack only lays them out.
+    <div className="notify-stack">
       {toasts.map((t) => (
         <ToastLine key={t.id} toast={t} />
       ))}

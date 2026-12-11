@@ -254,6 +254,11 @@ body:has(> .studio-activity-banner) .games-screen {
   text-decoration: none;
 }
 
+.menu-circle.ogm-glass-orb {
+  width: 50px;
+  height: 50px;
+}
+
 .menu-circle:active {
   scale: 0.96;
 }
@@ -409,12 +414,12 @@ body:has(> .studio-activity-banner) .games-screen {
   text-decoration: none;
 }
 
-.studio-menu-sheet button {
+.studio-menu-sheet button:not([class*='ogm-glass']) {
   color: inherit;
   cursor: pointer;
 }
 
-.studio-menu-sheet button:focus-visible,
+.studio-menu-sheet button:not([class*='ogm-glass']):focus-visible,
 .studio-menu-sheet a:focus-visible,
 .studio-reviews-page button:focus-visible {
   outline: 3px solid var(--focus-ring);

@@ -219,6 +219,9 @@ export const COLLECTIONS: Collection[] = [
             <GlassOrb aria-label="Reviews" badge={3}>
               <Icon name="reviews" />
             </GlassOrb>
+            <GlassOrb aria-label="Filters open" tone="info">
+              <Icon name="search" />
+            </GlassOrb>
           </Row>
         ),
       },

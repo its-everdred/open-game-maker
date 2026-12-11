@@ -1441,7 +1441,11 @@ describe('StudioMenu', () => {
     expect(moon).toHaveTextContent('Paint the observatoryParked');
     for (const row of moon.querySelectorAll('.studio-menu-job')) {
       expect(row).toHaveClass('ogm-glass-menu-item');
-      expect(row.querySelector('.ogm-glass-progress')).not.toBeNull();
+      // The bar's colour follows the row: orange while it waits on the creator, blue while it works.
+      const bar = row.querySelector('.ogm-glass-progress');
+      expect(bar).toHaveClass(
+        row.getAttribute('data-action-needed') === 'true' ? 'ogm-progress-you' : 'ogm-progress-work',
+      );
     }
     const forest = screen.getByRole('group', { name: 'Forest Run builds' });
     expect(forest).toHaveTextContent('Ready to try');

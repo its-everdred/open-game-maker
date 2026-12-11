@@ -135,7 +135,7 @@
   border-color: var(--ogm-component-action-edge);
   box-shadow: var(--ogm-component-action-shadow);
 }
-.ogm-glass-orb:is(.ogm-tone-go, .ogm-tone-create, .ogm-tone-danger, .ogm-tone-live) {
+.ogm-glass-orb:is(.ogm-tone-go, .ogm-tone-create, .ogm-tone-info, .ogm-tone-danger, .ogm-tone-live) {
   color: var(--ogm-ink-dark);
   background: var(--ogm-glass-gloss), var(--ogm-action-color);
 }

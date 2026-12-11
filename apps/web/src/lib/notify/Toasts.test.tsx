@@ -16,4 +16,6 @@ it('shows each toast as a GlassToast', () => {
   const toast = screen.getByText('Could not share invite');
   expect(toast).toHaveClass('ogm-glass-toast', 'ogm-glass-pane', 'ogm-strong');
   expect(container.querySelector('p')).toBeNull();
+  // One live region per toast, not a status region nested inside another.
+  expect(screen.getAllByRole('status')).toEqual([toast]);
 });
