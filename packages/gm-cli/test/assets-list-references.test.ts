@@ -23,7 +23,7 @@ function readLockFile(cwd: string): AssetsLock {
  * needs.
  */
 describe("the game's asset list", () => {
-  const TEXTURE = 't1:kenney-prototype-textures/dark/texture-01@1.0';
+  const LOOP = 't1:kenney-music-loops/loops/infinite-descent@1.1';
   it('records the curated set an entry belongs to, and none for a pack outside every set', async () => {
     const cwd = tempDir();
     const root = preparedLibrary();
@@ -36,14 +36,14 @@ describe("the game's asset list", () => {
     const lock = readLockFile(cwd);
     expect(lock.minor).toBe(8);
     expect(lock.assets.find((entry) => entry.id === SYNTY)).toMatchObject({ set: 'synty-polygon' });
-    // Mini Dungeon joined the Kenney colormap set (core #2393); Kenney's prototype textures are in no set.
+    // Mini Dungeon joined the Kenney colormap set (core #2393); Kenney's music loops are in no set.
     expect(lock.assets.find((entry) => entry.id === ORC)).toMatchObject({ set: 'kenney-colormap' });
-    const texture = await gm(['assets', 'use', TEXTURE, '--exception', 'blockout texture'], {
+    const loop = await gm(['assets', 'use', LOOP], {
       cwd,
       env: { OGM_ASSETS_ROOT: root },
     });
-    expect(texture.code).toBe(0);
-    expect(readLockFile(cwd).assets.find((entry) => entry.id === TEXTURE)).not.toHaveProperty('set');
+    expect(loop.code).toBe(0);
+    expect(readLockFile(cwd).assets.find((entry) => entry.id === LOOP)).not.toHaveProperty('set');
   });
 
   it('fails the build naming an asset the code uses after its entry is removed', async () => {
