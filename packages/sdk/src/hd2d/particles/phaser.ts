@@ -16,7 +16,7 @@ let instances = 0;
 
 /**
  * Phaser 4 particles: two layers of pooled Images (one per family) that the core pool's views position each frame,
- * so Phaser batches them and never simulates. Leaves snap to whole pixels at whole-number scales.
+ * so Phaser batches them and never simulates. Leaf texels are sized in screen pixels by the particle driver.
  */
 export function createPhaserParticles({ scene, scale = 1 }: { scene: Phaser.Scene; scale?: number }): ParticleBackend {
   const id = (instances += 1);
@@ -59,7 +59,8 @@ export function createPhaserParticles({ scene, scale = 1 }: { scene: Phaser.Scen
     draw(family, slot, x, y, _z, rot, size, alpha, color) {
       const image = sprite(family, slot).setVisible(true).setAlpha(alpha).setTint(color).setRotation(rot);
       if (family === 0) {
-        image.setScale(Math.round((size * scale) / LEAF_SIZE));
+        // The driver already quantizes in screen space; rounding world scale again breaks zoomed cameras.
+        image.setScale((size * scale) / LEAF_SIZE);
         image.setPosition(Math.round(x * scale), Math.round(-y * scale));
       } else {
         image.setScale((size * scale) / MOTE_SIZE);
