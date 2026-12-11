@@ -193,15 +193,20 @@ def checkpointed_pc_context(source, end_offset):
             record = json.loads(line)
         except (json.JSONDecodeError, UnicodeDecodeError):
             continue
-        if not isinstance(record, dict) or record.get('type') != 'session_meta':
+        if not isinstance(record, dict):
+            continue
+        if record.get('type') != 'session_meta':
+            # Claude's first cwd-bearing record has no Codex session metadata.
+            if isinstance(record.get('cwd'), str):
+                return False
             continue
         payload = record.get('payload') or {}
         if not isinstance(payload, dict):
-            continue
+            return False
         cwd, git = payload.get('cwd'), payload.get('git') or {}
         if isinstance(cwd, str) and PC_WORKSPACE.match(cwd) and isinstance(git, dict):
-            if workspace(cwd, git.get('repository_url')):
-                return True
+            return workspace(cwd, git.get('repository_url')) is not None
+        return False
     return False
 
 

@@ -1,3 +1,4 @@
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -14,6 +15,15 @@ def record(out, value):
 
 
 class CollectorTest(unittest.TestCase):
+    def test_pc_recovery_stops_at_unrelated_session_metadata(self):
+        for record_data in ({'type': 'session_meta', 'payload': {'cwd': '/unrelated/project'}},
+                            {'type': 'user', 'cwd': '/unrelated/project'}):
+            with self.subTest(record_data=record_data):
+                first = (json.dumps(record_data) + '\n').encode()
+                source = io.BytesIO(first + b'x' * 1024 * 1024 + b'\n')
+                self.assertFalse(collector.checkpointed_pc_context(source, len(source.getvalue())))
+                self.assertEqual(source.tell(), len(first))
+
     def test_pc_workspace_uses_recorded_repo_origin(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / 'ogm-codex' / 'w' / '1627'
