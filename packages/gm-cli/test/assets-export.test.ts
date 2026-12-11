@@ -753,7 +753,7 @@ it('stages only the rights-checked files pinned by this game for publish', async
   const staged = join(tempDir('publish-assets-'), 'library');
   const { readLock } = await import('../src/lock.js');
   const { loadIndex, cardById } = await import('@ogm/asset-cards');
-  const { rightsForCard } = await import('../src/rules.js');
+  const { rightsForCard } = await import('@ogm/asset-cards/lock-entry');
   const lock = (await readLock(world.gameB))!;
   const index = await loadIndex(world.assetsRoot);
   const card = cardById(world.assetsRoot, index, LOOP)!;
@@ -838,7 +838,7 @@ it('can plan pinned files without scanning pack metadata for publish', async () 
 it('caches locked cards only while retaining global duplicate collection freshness', async () => {
   const { cardFiles, loadIndex } = await import('@ogm/asset-cards');
   const { loadPublishIndex } = await import('../src/publish-index-cache.js');
-  const { rightsForCard } = await import('../src/rules.js');
+  const { rightsForCard } = await import('@ogm/asset-cards/lock-entry');
   const world = await instance();
   for (const file of await cardFiles(world.assetsRoot)) utimesSync(file, new Date(0), new Date(0));
   const full = await loadIndex(world.assetsRoot);
@@ -934,7 +934,7 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
 it('does not reuse a cache when a nested cards directory contains a symlink', async () => {
   const { cardFiles, loadIndex } = await import('@ogm/asset-cards');
   const { loadPublishIndex } = await import('../src/publish-index-cache.js');
-  const { rightsForCard } = await import('../src/rules.js');
+  const { rightsForCard } = await import('@ogm/asset-cards/lock-entry');
   const world = await instance();
   const target = tempDir('publish-linked-cards-');
   const nested = join(world.assetsRoot, 'packs/synty-polygon-goblin-war-camp/cards/nested');

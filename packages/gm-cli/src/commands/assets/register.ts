@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstat, readFile, unlink } from 'node:fs/promises';
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
+import { creditForCard, rightsForCard } from '@ogm/asset-cards/lock-entry';
 import { loadIdIndex } from '@ogm/asset-cards/id-lookup';
 import type { AssetCredit } from '@ogm/contracts/credits';
 import type { LockEntry } from '@ogm/contracts/assets';
@@ -11,9 +12,9 @@ import { putBlob } from '../../blobs.js';
 import { EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
 import { requireAssetsRoot, resolveContainedPath } from '../../context.js';
 import { renderGameCredits } from '../../credits.js';
-import { creditForCard, derivedCredit } from '../../license-metadata.js';
+import { derivedCredit } from '../../license-metadata.js';
 import { readLock, upsertLock, writeGeneratedText, writeLock } from '../../lock.js';
-import { intersectLockRights, rightsForCard } from '../../rules.js';
+import { intersectLockRights } from '../../rules.js';
 import { MIME } from '../../packs/mime.js';
 
 export function repeated(value: unknown): string[] {

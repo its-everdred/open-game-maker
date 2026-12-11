@@ -2,7 +2,7 @@ import { buildCatalog, buildIndex, resolve, type CardIndex } from '@ogm/asset-ca
 import type { AssetCard } from '@ogm/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { rightsForCard } from '../src/rules.js';
+import { rightsForCard } from '@ogm/asset-cards/lock-entry';
 import { library } from './helpers.js';
 
 describe('catalogue rights and gm assets why', () => {
