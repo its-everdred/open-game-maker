@@ -71,8 +71,15 @@ export function lintedFiles(root) {
   ).sort();
 }
 
+/* Comments name tickets (`core #1592`), which read as hex colours; a comment styles nothing. */
+function withoutComments(text) {
+  if (/^\s*(?:\*|\/\*)/.test(text) && !text.includes('*/')) return '';
+  return text.replace(/\/\*.*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/, '$1');
+}
+
 /** Violations on one line of `file`: [{ rule, count }]. */
-export function lineViolations(file, text) {
+export function lineViolations(file, line) {
+  const text = withoutComments(line);
   const found = [];
   for (const [rule, pattern] of RULES) {
     const count = [...text.matchAll(pattern)].length;
@@ -145,7 +152,17 @@ function git(root, args) {
 export function changedLines(root, ref) {
   const base = git(root, ['merge-base', ref, 'HEAD'])?.trim();
   if (!base) throw new Error(`cannot find the merge base with ${ref}`);
-  const diff = git(root, ['diff', '-U0', '--no-color', base, '--', ...SURFACES.map((s) => s.root)]) ?? '';
+  const diff =
+    git(root, [
+      'diff',
+      '-U0',
+      '--no-color',
+      '--src-prefix=a/',
+      '--dst-prefix=b/',
+      base,
+      '--',
+      ...SURFACES.map((s) => s.root),
+    ]) ?? '';
   const lines = new Map();
   let file;
   for (const text of diff.split('\n')) {

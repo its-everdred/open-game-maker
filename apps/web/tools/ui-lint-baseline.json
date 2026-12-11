@@ -26,8 +26,7 @@
   },
   "apps/web/src/app/StudioMenu.tsx": {
     "own-modal-sheet": 1,
-    "own-progress-bar": 5,
-    "raw-colour": 3
+    "own-progress-bar": 5
   },
   "apps/web/src/app/VolumeCircle.tsx": {
     "own-progress-bar": 1
@@ -43,20 +42,12 @@
     "backdrop-filter": 2,
     "box-shadow": 1
   },
-  "apps/web/src/features/aiur/embed.tsx": {
-    "raw-colour": 2
-  },
   "apps/web/src/features/bug-report/BugButton.tsx": {
-    "own-progress-bar": 1,
-    "raw-colour": 1
+    "own-progress-bar": 1
   },
   "apps/web/src/features/build-chat/AiurComposer.tsx": {
     "backdrop-filter": 2,
-    "box-shadow": 1,
-    "raw-colour": 2
-  },
-  "apps/web/src/features/build-chat/Chat.tsx": {
-    "raw-colour": 2
+    "box-shadow": 1
   },
   "apps/web/src/features/build-chat/Composer.tsx": {
     "own-input": 1
@@ -71,22 +62,11 @@
     "own-button": 1,
     "own-input": 1
   },
-  "apps/web/src/features/commands-inbox/DecisionDeck.tsx": {
-    "raw-colour": 1
-  },
-  "apps/web/src/features/commands-inbox/QuestionSession.tsx": {
-    "raw-colour": 1
-  },
   "apps/web/src/features/commands-inbox/ReviewDeck.tsx": {
-    "own-input": 1,
-    "raw-colour": 1
+    "own-input": 1
   },
   "apps/web/src/features/commands-inbox/decision-voice.tsx": {
-    "own-button": 1,
-    "raw-colour": 2
-  },
-  "apps/web/src/features/commands-inbox/playable.tsx": {
-    "raw-colour": 1
+    "own-button": 1
   },
   "apps/web/src/features/commands-inbox/review-deck.css": {
     "box-shadow": 2
@@ -144,8 +124,7 @@
     "own-button": 5,
     "own-input": 1,
     "own-tabs": 2,
-    "own-toggle": 1,
-    "raw-colour": 1
+    "own-toggle": 1
   },
   "apps/web/src/features/editor/hd2d/hd2d-panel.css": {
     "backdrop-filter": 2,
@@ -153,8 +132,7 @@
   },
   "apps/web/src/features/editor/library/AssetLibrary.tsx": {
     "own-button": 7,
-    "own-input": 1,
-    "raw-colour": 2
+    "own-input": 1
   },
   "apps/web/src/features/editor/library/asset-library.css": {
     "backdrop-filter": 2,
@@ -162,15 +140,13 @@
   },
   "apps/web/src/features/editor/map/MapEditor.tsx": {
     "own-button": 10,
-    "own-tabs": 2,
-    "raw-colour": 1
+    "own-tabs": 2
   },
   "apps/web/src/features/editor/replay-viewer.css": {
     "box-shadow": 1
   },
   "apps/web/src/features/editor/scenes/SceneStrip.tsx": {
-    "own-button": 3,
-    "raw-colour": 3
+    "own-button": 3
   },
   "apps/web/src/features/editor/scenes/scene-strip.css": {
     "backdrop-filter": 2,
@@ -179,30 +155,19 @@
   "apps/web/src/features/energy/EnergyButton.tsx": {
     "own-progress-bar": 1
   },
-  "apps/web/src/features/energy/EnergyWindows.tsx": {
-    "raw-colour": 1
-  },
-  "apps/web/src/features/energy/LimitReached.tsx": {
-    "raw-colour": 1
-  },
   "apps/web/src/features/executor-thread/ExecutorThread.tsx": {
     "own-button": 1
-  },
-  "apps/web/src/features/game-menu/BugComposer.tsx": {
-    "raw-colour": 1
   },
   "apps/web/src/features/game-menu/NeedsYou.tsx": {
     "own-button": 4,
     "own-modal-sheet": 1,
-    "own-toast": 3,
-    "raw-colour": 2
+    "own-toast": 3
   },
   "apps/web/src/features/game-menu/family/MenuPanel.tsx": {
     "own-modal-sheet": 1
   },
   "apps/web/src/features/game-menu/family/SettingsPages.tsx": {
-    "own-button": 1,
-    "raw-colour": 2
+    "own-button": 1
   },
   "apps/web/src/features/game-menu/family/menu-family.css": {
     "backdrop-filter": 4,
@@ -230,9 +195,6 @@
   "apps/web/src/features/room/WatcherOverlay.tsx": {
     "own-button": 2
   },
-  "apps/web/src/features/scope-chat/ScopeChat.tsx": {
-    "raw-colour": 2
-  },
   "apps/web/src/features/worker-builds/BuildTracker.tsx": {
     "own-modal-sheet": 1,
     "own-progress-bar": 1
@@ -247,26 +209,17 @@
     "own-button": 1
   },
   "apps/web/src/features/worker-builds/TicketConversation.tsx": {
-    "own-modal-sheet": 1,
-    "raw-colour": 1
+    "own-modal-sheet": 1
   },
   "apps/web/src/features/worker-builds/TicketDetail.tsx": {
-    "own-modal-sheet": 1,
-    "raw-colour": 2
-  },
-  "apps/web/src/features/worker-builds/TicketScenes.tsx": {
-    "raw-colour": 1
+    "own-modal-sheet": 1
   },
   "apps/web/src/features/worker-builds/build-tracker.css": {
     "backdrop-filter": 1,
     "box-shadow": 1
   },
-  "apps/web/src/net/diagnostics/DiagnosticsOverlay.tsx": {
-    "raw-colour": 1
-  },
   "apps/web/src/routes/activity/ActivityScreen.tsx": {
-    "own-button": 3,
-    "raw-colour": 1
+    "own-button": 3
   },
   "apps/web/src/routes/admin/ConfirmDialog.tsx": {
     "own-modal-sheet": 1
@@ -287,8 +240,7 @@
   "apps/web/src/routes/admin/ui/catalogue.tsx": {
     "own-button": 1,
     "own-chip-tag": 1,
-    "own-toast": 1,
-    "raw-colour": 1
+    "own-toast": 1
   },
   "apps/web/src/routes/admin/ui/ui-library.css": {
     "backdrop-filter": 2
@@ -308,22 +260,18 @@
   "apps/web/src/routes/catalogue/catalogue-screen.css": {
     "box-shadow": 2
   },
-  "apps/web/src/routes/game-link/route.tsx": {
-    "raw-colour": 2
-  },
   "apps/web/src/routes/game/EditWorkspace.tsx": {
     "own-button": 2
   },
   "apps/web/src/routes/game/GameScreen.tsx": {
     "own-button": 3,
-    "raw-colour": 8
+    "raw-colour": 1
   },
   "apps/web/src/routes/game/LoadingLayer.tsx": {
     "own-progress-bar": 1
   },
   "apps/web/src/routes/game/PlatformHud.tsx": {
-    "own-button": 3,
-    "raw-colour": 1
+    "own-button": 3
   },
   "apps/web/src/routes/game/PlayEditBar.tsx": {
     "own-button": 4
@@ -368,8 +316,7 @@
     "own-input": 1
   },
   "apps/web/src/routes/game/releases/ReleasesScreen.tsx": {
-    "own-button": 5,
-    "raw-colour": 1
+    "own-button": 5
   },
   "apps/web/src/routes/game/releases/RollbackDialog.tsx": {
     "own-button": 2
@@ -382,8 +329,7 @@
     "own-input": 1
   },
   "apps/web/src/routes/game/versions/PublishSection.tsx": {
-    "own-button": 2,
-    "raw-colour": 1
+    "own-button": 2
   },
   "apps/web/src/routes/game/versions/VersionControls.tsx": {
     "own-button": 2
@@ -401,16 +347,9 @@
     "backdrop-filter": 1,
     "box-shadow": 5
   },
-  "apps/web/src/routes/games-redirect/route.tsx": {
-    "raw-colour": 1
-  },
-  "apps/web/src/routes/games/CogGlyph.tsx": {
-    "raw-colour": 1
-  },
   "apps/web/src/routes/games/GameDetail.tsx": {
     "own-button": 4,
-    "own-chip-tag": 1,
-    "raw-colour": 1
+    "own-chip-tag": 1
   },
   "apps/web/src/routes/games/GamesScreen.tsx": {
     "own-button": 2,
@@ -434,9 +373,6 @@
   "apps/web/src/routes/games/games.css": {
     "box-shadow": 3
   },
-  "apps/web/src/routes/games/route.tsx": {
-    "raw-colour": 1
-  },
   "apps/web/src/routes/glass-kit.module.css": {
     "backdrop-filter": 2,
     "box-shadow": 1
@@ -445,15 +381,10 @@
     "own-progress-bar": 1
   },
   "apps/web/src/routes/new/SoundStep.tsx": {
-    "own-modal-sheet": 1,
-    "raw-colour": 1
+    "own-modal-sheet": 1
   },
   "apps/web/src/routes/new/StyleStep.tsx": {
-    "own-button": 3,
-    "raw-colour": 1
-  },
-  "apps/web/src/routes/new/SuggestedBadge.tsx": {
-    "raw-colour": 1
+    "own-button": 3
   },
   "apps/web/src/routes/new/new.css": {
     "backdrop-filter": 2,
@@ -462,26 +393,11 @@
   "apps/web/src/routes/new/sound-step.css": {
     "box-shadow": 2
   },
-  "apps/web/src/routes/play/PlayScreen.tsx": {
-    "raw-colour": 1
-  },
-  "apps/web/src/routes/play/route.tsx": {
-    "raw-colour": 1
-  },
   "apps/web/src/routes/review-play-test/screen.tsx": {
     "own-button": 1
   },
-  "apps/web/src/routes/review/ReviewScreen.tsx": {
-    "raw-colour": 1
-  },
-  "apps/web/src/routes/review/RoundReviews.tsx": {
-    "raw-colour": 1
-  },
   "apps/web/src/routes/review/review-screen.css": {
     "backdrop-filter": 1
-  },
-  "apps/web/src/routes/review/route.tsx": {
-    "raw-colour": 1
   },
   "apps/web/src/routes/settings/settings.css": {
     "box-shadow": 1
@@ -499,17 +415,8 @@
     "backdrop-filter": 2,
     "box-shadow": 3
   },
-  "packages/host/src/audio-output.ts": {
-    "raw-colour": 2
-  },
-  "packages/host/src/bridge.ts": {
-    "raw-colour": 1
-  },
-  "packages/host/src/frame.ts": {
-    "raw-colour": 4
-  },
   "packages/host/src/overlay.ts": {
     "own-button": 2,
-    "raw-colour": 12
+    "raw-colour": 4
   }
 }
