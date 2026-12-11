@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ComponentPropsWithRef, HTMLAttributes, ReactNode } from 'react';
 import { GlassPane, GlassProgress, GlassRow, GlassStatus } from './Glass';
 import { glassActivation } from './activation';
 
@@ -8,12 +8,7 @@ export function GlassTag({ className, ...props }: HTMLAttributes<HTMLSpanElement
   return <span {...props} className={classes('ogm-glass-tag', className)} />;
 }
 
-export function GlassMenuItem({
-  className,
-  type = 'button',
-  onClick,
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement>) {
+export function GlassMenuItem({ className, type = 'button', onClick, ...props }: ComponentPropsWithRef<'button'>) {
   return (
     <button
       {...props}

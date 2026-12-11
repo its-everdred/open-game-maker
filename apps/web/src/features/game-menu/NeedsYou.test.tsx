@@ -85,10 +85,22 @@ it('dismisses and restores a voice session', async () => {
       onQuestions={vi.fn()}
     />,
   );
+  // Core #2423: the Tasks entry, page controls, rows and the undo toast come from the UI library.
+  expect(screen.getByRole('button', { name: /Tasks, 1 open/ })).toHaveClass(
+    'ogm-glass-menu-item',
+    'studio-reviews-entry',
+  );
   fireEvent.click(screen.getByRole('button', { name: /Tasks, 1 open/ }));
-  expect(screen.getByRole('button', { name: /Quick voice chat.*questions/ })).toHaveTextContent('1h');
+  expect(screen.getByRole('button', { name: 'Back to menu' })).toHaveClass('ogm-glass-orb');
+  const row = screen.getByRole('button', { name: /Quick voice chat.*questions/ });
+  expect(row).toHaveTextContent('1h');
+  expect(row).toHaveClass('ogm-glass-menu-item', 'game-menu-rev');
+  expect(row.closest('.studio-review-row')).toHaveClass('ogm-glass-row');
+  expect(screen.getByRole('button', { name: 'Dismiss: Quick voice chat' })).toHaveClass('ogm-glass-orb');
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss: Quick voice chat' }));
   expect(screen.queryByRole('button', { name: /Quick voice chat.*questions/ })).toBeNull();
+  expect(await screen.findByRole('button', { name: 'Undo' })).toHaveClass('ogm-glass-button');
+  expect(screen.getByRole('button', { name: 'Undo' }).closest('.studio-review-toast')).toHaveClass('ogm-glass-toast');
   fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
   expect(await screen.findByRole('button', { name: /Quick voice chat.*questions/ })).toBeVisible();
 });

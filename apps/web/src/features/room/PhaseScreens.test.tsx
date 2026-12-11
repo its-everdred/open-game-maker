@@ -52,6 +52,9 @@ it('shows autosave evidence and leaves through the supplied action', () => {
 
   expect(screen.getByRole('heading')).toHaveTextContent('Kim left');
   expect(screen.getByText(/Last autosave/)).toBeVisible();
+  // Core #2423: the card and its action come from the UI library.
+  expect(screen.getByRole('heading').closest('.room-phase-card')).toHaveClass('ogm-glass-pane');
+  expect(screen.getByRole('button', { name: 'Leave' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
   fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
   expect(onLeave).toHaveBeenCalledOnce();
 });

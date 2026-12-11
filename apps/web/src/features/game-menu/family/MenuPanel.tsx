@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 
+import { GlassOrb, GlassSheet } from '../../../components/glass';
 import { Icon } from '../../../components/Icon';
 import './menu-family.css';
 
@@ -48,10 +49,10 @@ export function MenuPanel({
   const top = rootHeight ? Math.max(10, Math.round((viewport - rootHeight) / 2)) : undefined;
 
   return (
-    <div
+    <GlassSheet
       {...props}
       ref={panel}
-      className={`mf mf-glass mf-panel${wide ? ' is-wide' : ''}${className ? ` ${className}` : ''}`}
+      className={`mf mf-panel${wide ? ' is-wide' : ''}${className ? ` ${className}` : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={label}
@@ -70,15 +71,15 @@ export function MenuPanel({
         <>
           <div className={`mf-head${onBack ? ' is-sub' : ''}`}>
             {onBack ? (
-              <button ref={backRef} type="button" className="mf-orb is-sm mf-glass" aria-label="Back" onClick={onBack}>
+              <GlassOrb ref={backRef} size="sm" className="mf-orb is-sm" aria-label="Back" onClick={onBack}>
                 <Icon name="caretLeft" />
-              </button>
+              </GlassOrb>
             ) : null}
             <h2>{title}</h2>
           </div>
           <div className="mf-body">{children}</div>
         </>
       )}
-    </div>
+    </GlassSheet>
   );
 }

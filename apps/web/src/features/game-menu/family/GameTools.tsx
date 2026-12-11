@@ -1,6 +1,7 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { GlassButton, GlassOrb, GlassRow, GlassSegmented } from '../../../components/glass';
 import { Icon } from '../../../components/Icon';
 import { api } from '../../../lib/api/client';
 import { ActivityTool } from './ActivityTool';
@@ -63,7 +64,7 @@ export function GameToolTiles({
   return (
     <div className="mf-tiles">
       {tools.map((tool) => (
-        <button key={tool} type="button" className="mf-tile mf-glass" onClick={() => onOpen(tool)}>
+        <GlassButton key={tool} className="mf-tile" onClick={() => onOpen(tool)}>
           <span className="mf-tint" style={{ '--k': TOOLS[tool].color } as React.CSSProperties}>
             <Icon name={TOOLS[tool].icon} />
           </span>
@@ -71,7 +72,7 @@ export function GameToolTiles({
             {TOOLS[tool].label}
             {detail[tool] ? <small className="mf-sub">{detail[tool]}</small> : null}
           </span>
-        </button>
+        </GlassButton>
       ))}
     </div>
   );
@@ -107,7 +108,7 @@ function AccessTool({ gameId, ownerId }: { gameId: string; ownerId: string }) {
         {people.map((user) => {
           const name = user.name || user.email;
           return (
-            <div key={user.email} className="mf-row">
+            <GlassRow key={user.email} className="mf-row">
               <span className="mf-who" aria-hidden="true">
                 {name.charAt(0).toUpperCase()}
               </span>
@@ -116,22 +117,21 @@ function AccessTool({ gameId, ownerId }: { gameId: string; ownerId: string }) {
                 {user.userId === ownerId ? <small className="mf-sub">Owner</small> : null}
               </span>
               {user.userId === ownerId ? null : (
-                <span className="mf-seg" role="group" aria-label={`${name} access`}>
-                  {ACCESS.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      aria-label={option.label}
-                      aria-pressed={user.access === option.value}
-                      disabled={pending || (option.value === 'edit' && user.role === 'player')}
-                      onClick={() => update.mutate({ email: user.email, access: option.value })}
-                    >
-                      <Icon name={option.icon} />
-                    </button>
-                  ))}
-                </span>
+                <GlassSegmented
+                  className="mf-seg"
+                  label={`${name} access`}
+                  value={user.access}
+                  disabled={pending}
+                  options={ACCESS.map((option) => ({
+                    value: option.value,
+                    ariaLabel: option.label,
+                    label: <Icon name={option.icon} />,
+                    disabled: option.value === 'edit' && user.role === 'player',
+                  }))}
+                  onValueChange={(access) => update.mutate({ email: user.email, access: access as User['access'] })}
+                />
               )}
-            </div>
+            </GlassRow>
           );
         })}
       </div>
@@ -187,14 +187,9 @@ export function CogTools({ game, onEscape }: { game: ToolGame; onEscape(): void 
       {tool ? (
         <>
           <div className="mf-tool-head">
-            <button
-              type="button"
-              className="mf-orb is-sm mf-glass"
-              aria-label="Back"
-              onClick={() => setTool(undefined)}
-            >
+            <GlassOrb size="sm" className="mf-orb is-sm" aria-label="Back" onClick={() => setTool(undefined)}>
               <Icon name="caretLeft" />
-            </button>
+            </GlassOrb>
             <h3>{toolLabel(tool)}</h3>
           </div>
           <GameTool tool={tool} game={game} />

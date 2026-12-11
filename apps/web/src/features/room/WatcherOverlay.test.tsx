@@ -50,6 +50,8 @@ describe('WatcherOverlay', () => {
     const follow = screen.getByRole('button', { name: 'Follow' });
     const free = screen.getByRole('button', { name: 'Free' });
     expect(follow).toHaveAttribute('aria-pressed', 'true');
+    // Core #2423: the camera toggle is the library's segmented control.
+    expect(screen.getByRole('group', { name: 'Camera' })).toHaveClass('ogm-glass-segmented', 'watcher-camera');
     fireEvent.click(free);
     expect(onCamera).toHaveBeenLastCalledWith('free');
     rerender(view('free'));

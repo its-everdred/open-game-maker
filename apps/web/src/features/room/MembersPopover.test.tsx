@@ -34,7 +34,9 @@ it('shows member presence and owner controls', () => {
   expect(screen.getByText('Sam')).toBeVisible();
   expect(screen.getByText(/Disconnected/)).toBeVisible();
   const kick = screen.getByRole('button', { name: 'Kick Sam' });
-  expect(kick).toHaveClass('tap-secondary');
+  expect(kick).toHaveClass('tap-secondary', 'ogm-glass-button');
+  expect(screen.getByRole('button', { name: 'End room' })).toHaveClass('ogm-glass-button');
+  expect(screen.getByRole('dialog', { name: 'Room members' })).toHaveClass('ogm-glass-pane');
   fireEvent.click(kick);
   fireEvent.click(screen.getByRole('button', { name: 'End room' }));
   expect(onKick).toHaveBeenCalledWith('watcher');

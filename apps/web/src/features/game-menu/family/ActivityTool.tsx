@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 
+import { GlassMenuItem, GlassRow } from '../../../components/glass';
 import { Icon } from '../../../components/Icon';
 import { openConversation } from '../../build-chat/conversation';
 import { isTerminal, useMyJobs } from '../../build-chat/jobs';
@@ -43,9 +44,8 @@ export function ActivityTool({ gameId, onNavigate }: { gameId: string; onNavigat
   ];
   const count = (outcome: string) => closed.filter((item) => item.outcome === outcome).length;
   const row = (item: (typeof rows)[number]) => (
-    <button
+    <GlassMenuItem
       key={item.key}
-      type="button"
       className="mf-row"
       onClick={() => {
         if (item.jobId) openConversation(item.jobId);
@@ -54,7 +54,7 @@ export function ActivityTool({ gameId, onNavigate }: { gameId: string; onNavigat
     >
       <span className="mf-grow">{item.title}</span>
       <span className={`mf-pill is-${item.state}`}>{isNext(item) ? 'Next' : STATE_LABEL[item.state]}</span>
-    </button>
+    </GlassMenuItem>
   );
   return (
     <>
@@ -62,7 +62,11 @@ export function ActivityTool({ gameId, onNavigate }: { gameId: string; onNavigat
       {error || past.error ? <p role="alert">Activity unavailable</p> : null}
       {reviews > 0 ? (
         <div className="mf-rows">
-          <Link className="mf-row" to={`/${encodeURIComponent(gameId)}/review`} onClick={onNavigate}>
+          <Link
+            className="ogm-glass-row ogm-glass-menu-item mf-row"
+            to={`/${encodeURIComponent(gameId)}/review`}
+            onClick={onNavigate}
+          >
             <Icon name="reviews" />
             <span className="mf-grow">Reviews</span>
             <span className="mf-pill is-wait">{reviews}</span>
@@ -96,14 +100,18 @@ export function ActivityTool({ gameId, onNavigate }: { gameId: string; onNavigat
               .join(' · ')}
           >
             {closed.map((item) => (
-              <div key={item.key} className="mf-row">
+              <GlassRow key={item.key} className="mf-row">
                 <span className="mf-grow">{item.title}</span>
                 <span className={`mf-pill${item.outcome === 'Done' ? ' is-done' : ''}`}>{item.outcome}</span>
-              </div>
+              </GlassRow>
             ))}
           </Fold>
         ) : null}
-        <Link className="mf-row" to={`/all/activity?game=${encodeURIComponent(gameId)}`} onClick={onNavigate}>
+        <Link
+          className="ogm-glass-row ogm-glass-menu-item mf-row"
+          to={`/all/activity?game=${encodeURIComponent(gameId)}`}
+          onClick={onNavigate}
+        >
           <span className="mf-grow">All activity</span>
           <Icon name="caretRight" />
         </Link>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
 
+import { GlassButton, GlassInput, GlassOrb } from '../../components/glass';
 import { Icon } from '../../components/Icon';
 import type { ReplayRecord } from '@gm/host';
 import { openConversation } from '../build-chat/conversation';
@@ -92,9 +93,9 @@ export function BugComposer({
   return (
     <>
       <div className="game-menu-head is-back">
-        <button ref={backRef} type="button" className="game-menu-circle" aria-label="Back" onClick={onBack}>
+        <GlassOrb ref={backRef} className="game-menu-circle" aria-label="Back" onClick={onBack}>
           <Icon name="caretLeft" />
-        </button>
+        </GlassOrb>
         <h2>File a bug</h2>
       </div>
       <div className="game-menu-thread" aria-live="polite">
@@ -110,9 +111,9 @@ export function BugComposer({
         {state === 'failed' && sent ? (
           <div className="game-menu-stat">
             Not sent
-            <button type="button" className="game-menu-retry" onClick={() => void send(sent.text)}>
+            <GlassButton size="sm" tone="danger" onClick={() => void send(sent.text)}>
               Retry
-            </button>
+            </GlassButton>
           </div>
         ) : null}
         {state === 'sending' ? (
@@ -126,20 +127,20 @@ export function BugComposer({
       {state === 'sent' ? (
         <div className="game-menu-choice">
           {sent?.jobId ? (
-            <button
-              type="button"
-              className="game-menu-big"
+            <GlassButton
+              size="lg"
+              block
               onClick={() => {
                 openConversation(sent.jobId!);
                 onBack();
               }}
             >
               Keep talking to the agent
-            </button>
+            </GlassButton>
           ) : null}
-          <button type="button" className="game-menu-big is-go" onClick={onBack}>
+          <GlassButton tone="go" size="lg" block onClick={onBack}>
             Close
-          </button>
+          </GlassButton>
         </div>
       ) : null}
       {state === 'compose' ? (
@@ -165,7 +166,7 @@ export function BugComposer({
             </span>
           </div>
           <form className="game-menu-comp" onSubmit={submit}>
-            <input
+            <GlassInput
               type="text"
               placeholder="Describe the issue"
               aria-label="Describe the issue"
@@ -174,14 +175,15 @@ export function BugComposer({
               autoFocus
               onChange={(event) => setDraft(event.target.value)}
             />
-            <button
+            <GlassOrb
               type="submit"
+              tone="go"
               className="game-menu-circle is-go"
               aria-label="Send"
               disabled={!draft.trim() || capturePending}
             >
               <Icon name="send" />
-            </button>
+            </GlassOrb>
           </form>
         </>
       ) : null}

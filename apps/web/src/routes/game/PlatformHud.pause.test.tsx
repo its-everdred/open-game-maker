@@ -157,7 +157,7 @@ describe('PlatformHud pause panel', () => {
   it('draws the pause panel in the menu family glass, titled with the game', () => {
     renderPaused({ gameTitle: 'Goblin Cellar' });
 
-    expect(screen.getByRole('dialog', { name: 'Paused' })).toHaveClass('mf-glass');
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toHaveClass('ogm-glass-sheet', 'mf-panel');
     expect(screen.getByRole('heading', { name: 'Goblin Cellar' })).toBeVisible();
   });
 

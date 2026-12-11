@@ -86,7 +86,7 @@ export function GlassOrb({
   );
 }
 
-type PaneProps = HTMLAttributes<HTMLDivElement> & {
+type PaneProps = ComponentPropsWithRef<'div'> & {
   strong?: boolean;
   tint?: 'go' | 'create' | 'warn' | 'info' | 'danger' | 'live';
 };
@@ -109,7 +109,7 @@ export function GlassSheet({
   className,
   placement = 'inset',
   ...props
-}: HTMLAttributes<HTMLDivElement> & { placement?: 'inset' | 'bottom' }) {
+}: ComponentPropsWithRef<'div'> & { placement?: 'inset' | 'bottom' }) {
   return (
     <GlassPane
       {...props}
@@ -127,7 +127,7 @@ export function GlassStatus({ tone, className, ...props }: StatusProps) {
   return <span {...props} className={classes('ogm-glass-status', `ogm-status-${tone}`, className)} />;
 }
 
-export function GlassRow({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+export function GlassRow({ className, ...props }: ComponentPropsWithRef<'div'>) {
   return <div {...props} className={classes('ogm-glass-row', className)} />;
 }
 

@@ -67,8 +67,12 @@ it('opens a deep-linked sfx pack expanded and plays a sound', async () => {
   );
   const head = await screen.findByRole('button', { name: /Impact Sounds/, expanded: true }, { timeout: 30_000 });
   expect(head).toHaveAttribute('aria-expanded', 'true');
+  // Core #2423: the pack row, its card and the play circle come from the UI library.
+  expect(head).toHaveClass('ogm-glass-menu-item', 'audio-pack-head');
+  expect(head.closest('.audio-pack')).toHaveClass('ogm-glass-pane');
   expect(screen.getByRole('heading', { name: 'All sound effects' })).toBeInTheDocument();
   const playButton = await screen.findByRole('button', { name: 'Play Thud' });
+  expect(playButton).toHaveClass('ogm-glass-orb', 'audio-track-play');
   expect(screen.getByText('0:01')).toBeInTheDocument();
   expect(screen.getByText('wood')).toBeInTheDocument();
   expect(screen.queryAllByRole('button', { name: /Play Impact Sounds/ })).toHaveLength(0);

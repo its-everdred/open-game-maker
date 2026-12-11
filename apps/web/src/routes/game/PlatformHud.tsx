@@ -28,6 +28,7 @@ import {
 } from '../../features/editor/hud/saves';
 import { loadSettings, saveSettings } from '../../features/editor/hud/settings';
 import { pushToast } from '../../lib/notify/slice';
+import { GlassButton, GlassMenuItem } from '../../components/glass';
 import { Icon } from '../../components/Icon';
 import { useOptionalGameMenu } from '../../app/GameMenu';
 import { CreditsList } from './CreditsList';
@@ -465,13 +466,13 @@ export function PlatformHud({
           {pages
             .filter((item) => item.shown)
             .map((item) => (
-              <button key={item.page} type="button" className="mf-row" onClick={() => setPage(item.page)}>
+              <GlassMenuItem key={item.page} className="mf-row" onClick={() => setPage(item.page)}>
                 <span className="mf-tint" style={{ '--k': item.color } as React.CSSProperties}>
                   <Icon name={item.icon} />
                 </span>
                 <span className="mf-grow">{item.title}</span>
                 <Icon name="caretRight" />
-              </button>
+              </GlassMenuItem>
             ))}
         </div>
         {hasExtras ? <div ref={onMoreHost} className="pause-more-host" /> : null}
@@ -511,9 +512,8 @@ export function PlatformHud({
       <>
         <div className="mf-rows" role="group" aria-label="Save slots">
           {saveSlotOptions(slots).map(({ id, slot }) => (
-            <button
+            <GlassMenuItem
               className="mf-row mf-slot"
-              type="button"
               key={id}
               disabled={loadingSave}
               aria-pressed={selectedSlot === id}
@@ -528,19 +528,20 @@ export function PlatformHud({
                   </time>
                 ) : null}
               </span>
-            </button>
+            </GlassMenuItem>
           ))}
         </div>
-        <button
-          className="mf-btn mf-glass"
-          type="button"
+        <GlassButton
+          size="lg"
+          block
+          className="mf-btn"
           disabled={
             loadingSave || manualLoadDisabled || !saveSlotLoadable(slots.find((slot) => slot.slotId === selectedSlot))
           }
           onClick={() => void load()}
         >
           {manualLoadDisabled ? 'Update game to load' : 'Load'}
-        </button>
+        </GlassButton>
       </>
     );
   else if (page === 'credits')

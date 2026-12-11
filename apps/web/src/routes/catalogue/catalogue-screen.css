@@ -62,19 +62,10 @@
   margin-right: 6px;
   opacity: 0.6;
 }
-.catalogue-round {
-  display: grid;
-  place-items: center;
+/* GlassOrbs at the header's 44px. */
+.catalogue-header > .catalogue-round {
   width: 44px;
   height: 44px;
-  padding: 0;
-  border-radius: 50%;
-  border: 1px solid;
-  border-color: var(--ogm-component-border-light-tb) var(--ogm-component-border-dark-lr);
-  background: var(--ogm-component-button-fill);
-  box-shadow: var(--ogm-component-shadow-soft);
-  color: inherit;
-  cursor: pointer;
 }
 .catalogue-body {
   position: relative;
@@ -88,6 +79,7 @@
   grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
   gap: 12px;
 }
+/* A GlassButton laid out as a tile. */
 .catalogue-card {
   display: grid;
   grid-template-rows: auto 1fr auto;
@@ -96,13 +88,7 @@
   min-height: 132px;
   padding: 16px;
   border-radius: 24px;
-  border: 1px solid;
-  border-color: var(--ogm-component-border-light-tb) var(--ogm-component-border-dark-lr);
-  background: var(--ogm-component-button-fill);
-  box-shadow: var(--ogm-component-shadow-soft);
-  color: inherit;
   text-align: left;
-  cursor: pointer;
 }
 .catalogue-card-icon {
   display: grid;
@@ -129,34 +115,12 @@
   overflow: hidden;
   padding-bottom: 0;
 }
-.catalogue-filter-toggle {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
+.catalogue-header > .catalogue-filter-toggle {
   width: 44px;
   height: 44px;
-  border-radius: 50%;
-  border: 1px solid;
-  border-color: var(--ogm-component-border-light-tb) var(--ogm-component-border-dark-lr);
-  background: var(--ogm-component-button-fill);
-  color: inherit;
-  cursor: pointer;
 }
-.catalogue-filter-toggle[aria-expanded='true'] {
-  background: color-mix(in srgb, var(--ogm-role-working) 26%, var(--ogm-component-button-fill));
-}
-.catalogue-filter-count {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
-  border-radius: 10px;
-  background: var(--ogm-role-working);
-  color: var(--ogm-component-white);
-  font: 800 12px/20px var(--ogm-font-body);
+.catalogue-header > .catalogue-filter-toggle[aria-expanded='true'] {
+  background: var(--ogm-glass-gloss), color-mix(in srgb, var(--ogm-role-working) 26%, var(--ogm-component-orb-fill));
 }
 .catalogue-filters {
   display: none;
@@ -262,7 +226,7 @@
     flex-direction: row;
     gap: 24px;
   }
-  .catalogue-filter-toggle {
+  .catalogue-header .catalogue-filter-toggle {
     display: none;
   }
   .catalogue-filters,
@@ -327,25 +291,16 @@
   flex-direction: column;
   gap: 8px;
 }
+/* A GlassPane holding its GlassMenuItem head and the tracks. */
 .audio-pack {
   border-radius: 24px;
-  background: var(--ogm-component-field-fill);
-  border: 1px solid var(--ogm-component-button-edge);
   overflow: hidden;
 }
 .audio-pack-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
   min-height: 56px;
   padding: 0 18px;
-  border: 0;
-  background: none;
-  color: inherit;
+  border-radius: 24px;
   font: 600 16px var(--ogm-font-body);
-  text-align: left;
-  cursor: pointer;
 }
 .audio-pack-title {
   flex: 1;
@@ -383,21 +338,10 @@
   padding: 6px 10px 6px 4px;
   border-top: 1px solid var(--ogm-component-button-edge);
 }
-.audio-track-play {
+.audio-track > .audio-track-play {
   grid-row: span 2;
-  display: grid;
-  place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 50%;
-  border: 1px solid var(--ogm-component-button-edge);
-  background: var(--ogm-component-button-fill);
-  color: inherit;
-  cursor: pointer;
-}
-.audio-track-play:disabled {
-  opacity: 0.4;
-  cursor: default;
 }
 .audio-track-name {
   color: inherit;

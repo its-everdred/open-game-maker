@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import { PROTOCOL_VERSION, type AuthorityMode, type RoomPin } from '@ogm/contracts/browser';
 
+import { GlassOrb } from '../../components/glass';
+import { Icon } from '../../components/Icon';
 import { api } from '../../lib/api/client';
 import { pushToast } from '../../lib/notify/slice';
 import { shareInvite } from './share';
@@ -87,9 +89,9 @@ export function InviteButton({
 
   return (
     <span className="room-invite-control">
-      <button className="room-invite tap-primary" type="button" aria-label="Invite" disabled={busy} onClick={invite}>
-        <span aria-hidden="true">↗</span>
-      </button>
+      <GlassOrb size="fab" tone="go" className="room-invite" aria-label="Invite" disabled={busy} onClick={invite}>
+        <Icon name="link" />
+      </GlassOrb>
       {confirmation ? <output aria-live="polite">{confirmation}</output> : null}
     </span>
   );

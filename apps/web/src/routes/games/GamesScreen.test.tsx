@@ -508,6 +508,13 @@ describe('GamesScreen', () => {
     expect(screen.getByRole('button', { name: 'Close game' })).toContainHTML('<svg');
     expect(screen.queryByRole('listitem', { name: 'main' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit Midnight Crumbs' })).toBeEnabled();
+    // Core #2423: the opened game's controls come from the UI library (same green Play, yellow Edit).
+    expect(screen.getByRole('button', { name: 'Close game' })).toHaveClass('ogm-glass-orb', 'games-close');
+    expect(screen.getByRole('button', { name: 'Play Midnight Crumbs' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+    expect(screen.getByRole('button', { name: 'Edit Midnight Crumbs' })).toHaveClass(
+      'ogm-glass-button',
+      'ogm-tone-create',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Play Midnight Crumbs' }));
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/g/g_1?mode=play'));
   });
@@ -677,6 +684,11 @@ describe('GamesScreen', () => {
 
     await screen.findByRole('button', { name: 'New game' });
     expect(screen.getByRole('button', { name: 'New game' }).textContent).toBe('');
+    expect(screen.getByRole('button', { name: 'New game' })).toHaveClass(
+      'ogm-glass-orb',
+      'ogm-tone-create',
+      'ogm-size-fab',
+    );
     const plus = container.querySelector('.games-new .plus');
     expect(plus).not.toHaveTextContent('+');
     expect(plus?.querySelector('svg')).toHaveAttribute('viewBox', '0 0 16 16');

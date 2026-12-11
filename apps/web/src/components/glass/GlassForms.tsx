@@ -8,15 +8,18 @@ export function GlassSegmented({
   options,
   onValueChange,
   disabled = false,
+  className,
 }: {
   label: string;
   value: string;
   options: readonly Segment[];
   onValueChange(value: string): void;
   disabled?: boolean;
+  /** Layout only (placement, width); the look stays the library's. */
+  className?: string;
 }) {
   return (
-    <div className="ogm-glass-segmented" role="group" aria-label={label}>
+    <div className={['ogm-glass-segmented', className].filter(Boolean).join(' ')} role="group" aria-label={label}>
       {options.map((option) => (
         <button
           key={option.value}

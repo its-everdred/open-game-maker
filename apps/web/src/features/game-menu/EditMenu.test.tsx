@@ -100,6 +100,21 @@ describe('edit menu (#1326)', () => {
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
   });
 
+  // Core #2423: every control in the edit menu is a UI library component.
+  it('builds its controls from the UI library', () => {
+    renderMenu({ actions: [{ id: 'play', label: 'Play', icon: 'play', onSelect: vi.fn() }] });
+    const dialog = screen.getByRole('dialog', { name: 'Menu' });
+    expect(dialog).toHaveClass('ogm-glass-sheet');
+    expect(within(dialog).getByRole('button', { name: 'Close menu' })).toHaveClass('ogm-glass-orb', 'mf-close');
+    expect(within(dialog).getByRole('button', { name: 'Play' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+    expect(within(dialog).getByRole('button', { name: 'More' })).toHaveClass('ogm-glass-orb');
+    expect(within(dialog).getByRole('button', { name: /UI kit/ })).toHaveClass('ogm-glass-menu-item', 'game-menu-rev');
+    expect(within(dialog).getByRole('button', { name: 'Activity' })).toHaveClass('ogm-glass-button', 'mf-tile');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveClass('ogm-glass-row', 'ogm-glass-menu-item');
+    for (const button of within(dialog).getAllByRole('button')) expect(button).not.toHaveClass('mf-glass');
+  });
+
   it('closes when the scrim is tapped', () => {
     const { onClose } = renderMenu();
     fireEvent.pointerDown(screen.getByRole('dialog', { name: 'Menu' }).parentElement!);

@@ -135,22 +135,9 @@
   align-items: center;
 }
 
-.room-invite,
+/* GlassOrbs (fab size); the badge's count keeps its type. */
 .room-badge {
-  width: 64px;
-  min-width: 64px;
-  height: 64px;
-  min-height: 64px;
-  border: 3px solid var(--ink);
-  border-radius: 999px;
-  background: var(--action-primary);
-  color: var(--action-primary-text);
-  box-shadow: var(--pop-sm);
   font: 800 20px var(--display);
-}
-
-.room-invite {
-  border-color: transparent;
 }
 
 .room-invite-control output {
@@ -166,22 +153,15 @@
   font: 700 12px var(--body);
 }
 
-.room-badge {
-  background: var(--yellow-b);
-}
-
-.members-popover {
+/* A GlassPane; the wrapper's selector outranks the pane's own position: relative. */
+.room-badge-wrap > .members-popover {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
   z-index: 12;
   width: min(320px, calc(100vw - 24px));
   padding: 12px;
-  border: 3px solid var(--ink);
-  border-radius: 18px;
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: var(--pop);
+  color: var(--ogm-ink-ink);
 }
 
 .members-popover ul {
@@ -245,9 +225,8 @@
   pointer-events: auto;
 }
 
-.watcher-camera button[aria-pressed='true'] {
-  background: var(--yellow-b);
-  color: var(--dark);
+.watcher-camera > button {
+  min-height: var(--tap-secondary);
 }
 
 .watcher-status {
@@ -270,28 +249,13 @@
 .room-phase-card {
   width: min(420px, 100%);
   padding: 22px;
-  border: 3px solid var(--ink);
-  border-radius: 22px;
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: var(--pop);
+  color: var(--ogm-ink-ink);
   text-align: center;
 }
 
 .room-phase-card h2 {
   margin-top: 0;
   font-family: var(--display);
-}
-
-.room-phase-card button {
-  min-width: 64px;
-  min-height: 64px;
-  border: 3px solid var(--ink);
-  border-color: transparent;
-  border-radius: 999px;
-  background: var(--action-primary);
-  color: var(--action-primary-text);
-  font-weight: 800;
 }
 
 .game-frame {

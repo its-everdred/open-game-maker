@@ -42,21 +42,6 @@
   background: var(--aqua-b);
 }
 
-.games-new,
-.games-retry button {
-  border: 1.5px solid transparent;
-  color: var(--dark);
-  font-family: var(--display);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.games-new {
-  background: var(--action-primary);
-  color: var(--action-primary-text);
-  box-shadow: var(--pop-sm);
-}
-
 .game-trailer-layer {
   position: absolute;
   inset: 0;
@@ -395,22 +380,16 @@
   color: var(--aqua-b);
 }
 
-.games-new {
+/* A GlassOrb (fab, create tone); placed here, above the orb's own position: relative. */
+.games-screen > .games-new {
   position: fixed;
+}
+
+.games-new {
   z-index: 20;
   right: max(16px, calc(var(--safe-r) + 16px));
   bottom: max(24px, calc(var(--safe-b) + 16px));
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  min-width: 0;
-  padding: 0;
-  align-items: center;
-  background: var(--yellow-b);
-  border-radius: 999px;
   font-size: 18px;
-  box-shadow: none;
   transition: transform 0.5s var(--games-ease);
 }
 
@@ -442,13 +421,8 @@
   text-align: center;
 }
 
-.games-retry button {
-  min-height: 44px;
-  padding-inline: 16px;
+.games-retry .ogm-glass-button {
   margin-left: 8px;
-  border-radius: 999px;
-  background: var(--paper-2);
-  color: var(--games-hi);
 }
 .games-ai-switch {
   display: flex;

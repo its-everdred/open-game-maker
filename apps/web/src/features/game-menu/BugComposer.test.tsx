@@ -22,8 +22,14 @@ describe('File a bug (#1326)', () => {
     const onBack = vi.fn();
     render(<BugComposer log="game g1" fileBug={fileBug} onBack={onBack} />);
     expect(screen.getByText('game.log')).toBeInTheDocument();
+    // Core #2423: the composer's controls come from the UI library.
+    expect(screen.getByRole('textbox', { name: 'Describe the issue' })).toHaveClass('ogm-glass-input');
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveClass('ogm-glass-orb', 'ogm-tone-go');
     await act(async () => describeIssue('The goblin froze'));
     expect(fileBug).toHaveBeenCalledWith('The goblin froze', 'game g1', expect.any(String), []);
+    expect(screen.getByRole('button', { name: 'Keep talking to the agent' })).toHaveClass('ogm-glass-button');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
     fireEvent.click(screen.getByRole('button', { name: 'Keep talking to the agent' }));
     expect(openConversation).toHaveBeenCalledWith('job-7');
     expect(onBack).toHaveBeenCalled();
@@ -122,6 +128,7 @@ describe('File a bug (#1326)', () => {
     render(<BugComposer log="log" fileBug={fileBug} onBack={vi.fn()} />);
     await act(async () => describeIssue('Stuck on the gate'));
     expect(screen.getByText('Not sent')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toHaveClass('ogm-glass-button', 'ogm-size-sm');
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
     // The retry is the same bug, so it carries the same attempt and cannot file twice.
     expect(fileBug.mock.calls[1]).toEqual(fileBug.mock.calls[0]);

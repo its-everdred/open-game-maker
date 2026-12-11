@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { CatalogueIcon } from '../../components/glass';
+import { CatalogueIcon, GlassButton, GlassMenuItem, GlassOrb } from '../../components/glass';
 import { PreviewIcon } from '../../components/glass/catalogue/PreviewIcon';
 import { audioSource, cataloguePage, type Query } from './api';
 
@@ -51,9 +51,8 @@ export function AudioPacks({
   return (
     <ul className="audio-packs">
       {packs.map((pack) => (
-        <li key={pack.id} className="audio-pack">
-          <button
-            type="button"
+        <li key={pack.id} className="ogm-glass-pane audio-pack">
+          <GlassMenuItem
             className="audio-pack-head"
             aria-expanded={expanded === pack.id}
             onClick={() => onToggle(pack.id)}
@@ -61,7 +60,7 @@ export function AudioPacks({
             <CatalogueIcon name={icon} />
             <span className="audio-pack-title">{pack.title}</span>
             <span className="audio-pack-count">{pack.count}</span>
-          </button>
+          </GlassMenuItem>
           {expanded === pack.id && (
             <PackTracks filters={{ ...query, pack: pack.id }} player={player} detailSearch={detailSearch} />
           )}
@@ -108,8 +107,7 @@ function PackTracks({ filters, player, detailSearch }: { filters: Query; player:
         const on = player.playing === asset.id;
         return (
           <li key={asset.id} className="audio-track">
-            <button
-              type="button"
+            <GlassOrb
               className="audio-track-play"
               aria-label={`${on ? 'Pause' : 'Play'} ${asset.title}`}
               aria-pressed={on}
@@ -117,7 +115,7 @@ function PackTracks({ filters, player, detailSearch }: { filters: Query; player:
               onClick={() => url && player.toggle(asset.id, url)}
             >
               <PreviewIcon name={on ? 'pause' : 'play'} />
-            </button>
+            </GlassOrb>
             <Link
               className="audio-track-name"
               to={`/all/catalogue/asset/${encodeURIComponent(asset.id)}${detailSearch}`}
@@ -138,9 +136,9 @@ function PackTracks({ filters, player, detailSearch }: { filters: Query; player:
       })}
       {tracks.isFetchNextPageError && (
         <li>
-          <button type="button" onClick={() => void tracks.refetch()}>
+          <GlassButton size="sm" onClick={() => void tracks.refetch()}>
             Retry
-          </button>
+          </GlassButton>
         </li>
       )}
       <li ref={sentinel} aria-hidden="true" />

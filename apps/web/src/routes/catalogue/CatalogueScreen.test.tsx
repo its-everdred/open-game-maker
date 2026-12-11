@@ -106,6 +106,10 @@ describe('catalogue screen', () => {
     expect(
       within(screen.getByRole('navigation', { name: 'Catalogue path' })).getByRole('link', { name: 'Low poly' }),
     ).toBeInTheDocument();
+    // Core #2423: the header's circles are library orbs.
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-orb', 'catalogue-round');
+    expect(screen.getByRole('button', { name: 'Close catalogue' })).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('button', { name: 'Filters' })).toHaveClass('ogm-glass-orb', 'catalogue-filter-toggle');
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByRole('heading', { name: 'Low poly' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close catalogue' }));
@@ -272,7 +276,8 @@ describe('catalogue screen', () => {
       }),
     );
     renderAt(leaf);
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }, { timeout: 30_000 }));
+    expect(await screen.findByRole('button', { name: 'Retry' }, { timeout: 30_000 })).toHaveClass('ogm-glass-button');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await screen.findByText('No assets found.', {}, { timeout: 30_000 });
     expect(requests).toBe(2);
   }, 60_000);
