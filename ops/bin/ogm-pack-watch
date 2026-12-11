@@ -36,7 +36,9 @@ updates (step 2, from public pages; nothing is downloaded), add any finding to $
 once with \`python3 -I $tool record $state $dir/findings.json --checked <source>=$day\`. Checked means you read \
 those pages: what public pages cannot show (release order, exact dates, full file lists) is noted in \
 $dir/notes-$day.md and does not hold the source back. Leave a source unrecorded only when its pages could not be \
-reached, and say why in the notes. End with a one-line summary."
+reached, and say why in the notes. A source that is a bundle or library rather than a creator (Humble, Sonniss GDC, \
+Pixabay) has no store front of new releases: compare its owned packs with the public bundle or library page, then \
+record it. End with a one-line summary."
 }
 finish_prompt="Part A of the gm-pack-watch skill for $day, steps 5-7: every owned source is recorded as checked today. \
 $rules Drop repeats and bad cards from $dir/findings.json, file the one ticket for the fresh findings, record them, \
@@ -46,7 +48,7 @@ codex_run() {
   CODEX_HOME=${OGM_PACK_WATCH_CODEX_HOME:-$HOME/.aiur/accounts/codex/gamebuilder} timeout "$pass_limit" \
     "${OGM_PACK_WATCH_CODEX:-codex}" exec \
     --skip-git-repo-check -C "$dir" -s workspace-write \
-    -c sandbox_workspace_write.network_access=true "$prompt"
+    -c sandbox_workspace_write.network_access=true -c approval_policy=never "$prompt"
 }
 claude_run() {
   (cd "$dir" && timeout "$pass_limit" "${OGM_PACK_WATCH_CLAUDE:-claude}" -p --setting-sources project \

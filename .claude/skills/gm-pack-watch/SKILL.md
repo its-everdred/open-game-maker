@@ -28,7 +28,8 @@ and one report per run, `<date>.md`. `scripts/assets/pack_watch.py` does every d
 <source>=<today>` the moment it is checked), and once none are left, one last pass does steps 5-7. A source is
 "checked" once its store front and its owned packs' public pages were read and compared with our copy (no downloads);
 what public pages cannot show (release order, exact dates, full file lists) goes in the notes and never holds a
-source back. Only an unreachable page leaves a source unrecorded. The runner counts recorded sources, never the
+source back. Only an unreachable page leaves a source unrecorded; a bundle or library source (Humble, Sonniss GDC,
+Pixabay) has no new-release front, so its public bundle or library page is its check. The runner counts recorded sources, never the
 agent's own verdict (2026-12-11: Codex recorded none of six sources it had read, for want of exact dates).
 
 1. **What we own.** `python3 -I scripts/assets/pack_watch.py owned <assets-local>` lists owned packs by artist
