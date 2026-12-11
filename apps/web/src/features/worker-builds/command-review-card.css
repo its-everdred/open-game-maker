@@ -31,6 +31,6 @@
 }
 
 .worker-review-phases li[aria-current='step'] {
-  color: var(--green-b);
+  color: var(--green-ink);
   font-weight: 800;
 }

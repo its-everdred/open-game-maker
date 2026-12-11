@@ -40,6 +40,8 @@ it('retains the current theme between screens when storage is unavailable', () =
   });
   const first = renderHook(() => useTheme());
   act(() => first.result.current[1]('light'));
+  act(() => window.dispatchEvent(new StorageEvent('storage', { key: 'ogm.settings' })));
+  expect(first.result.current[0]).toBe('light');
   const second = renderHook(() => useTheme());
   expect(second.result.current[0]).toBe('light');
   write.mockRestore();

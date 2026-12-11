@@ -93,11 +93,11 @@
 }
 
 .energy-resources tr[data-state='limited'] td:last-child {
-  color: var(--orange-b);
+  color: var(--orange-ink);
 }
 
 .energy-resources tr[data-state='exhausted'] td:last-child {
-  color: var(--red-b);
+  color: var(--red-ink);
 }
 
 .energy-history ul {

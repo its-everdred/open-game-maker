@@ -154,7 +154,7 @@
   font-weight: 700;
 }
 .dev-control.is-changed .dev-control-value {
-  color: var(--yellow-b);
+  color: var(--yellow-ink);
 }
 .dev-control-swatches {
   display: flex;

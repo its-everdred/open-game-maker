@@ -37,7 +37,7 @@
 
 .admin-kicker {
   margin: 0 0 6px;
-  color: var(--yellow-b);
+  color: var(--yellow-ink);
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -161,7 +161,7 @@
 }
 
 .admin-table a {
-  color: var(--aqua-b);
+  color: var(--aqua-ink);
   font-weight: 900;
 }
 

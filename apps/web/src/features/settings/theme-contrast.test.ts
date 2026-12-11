@@ -121,3 +121,20 @@ it('keeps legacy accent labels on the dark ink token in both themes', () => {
     expect(css, file).not.toMatch(/color:\s*var\(--night\)/);
   }
 });
+
+it('keeps light-theme legacy accent text readable on a paper surface', () => {
+  const css = readFileSync(join(process.cwd(), 'src/tokens.css'), 'utf8');
+  const light = tokens.themes.light;
+  const ground = colour(light['ground-night']);
+  const grounds = [ground, ...[1, 2, 3, 4].map((i) => over(colour(light[`glow-${i}`]), ground))];
+  const ink = colour(light['ink-ink']);
+  const paper = colour('rgba(255,255,255,.55)');
+  for (const name of ['red', 'green', 'yellow', 'blue', 'orange']) {
+    const accent = css.match(new RegExp(`--${name}-b:\\s*(#[0-9a-fA-F]{6})`))?.[1];
+    expect(accent, name).toBeDefined();
+    expect(css).toContain(`--${name}-ink: color-mix(in oklab, var(--${name}-b) 18%, var(--ogm-ink-ink))`);
+    const foreground = mixOklab(colour(accent!), ink, 0.18);
+    for (const bg of grounds) expect(contrast(foreground, over(paper, bg)), name).toBeGreaterThanOrEqual(4.5);
+  }
+  for (const bg of grounds) expect(contrast(colour(light['role-focus']), over(paper, bg))).toBeGreaterThanOrEqual(4.5);
+});

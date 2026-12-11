@@ -43,12 +43,14 @@ export function useTheme(): [Theme, (theme: Theme) => void] {
     return current === 'light' || current === 'dark' ? current : loadTheme();
   });
   useEffect(() => {
-    const sync = (event: Event) =>
+    const sync = (event: Event) => {
+      if (event instanceof StorageEvent && event.key !== STORAGE_KEY && event.key !== null) return;
       setTheme(
         event instanceof CustomEvent && (event.detail === 'light' || event.detail === 'dark')
           ? event.detail
           : loadTheme(),
       );
+    };
     window.addEventListener(EVENT, sync);
     window.addEventListener('storage', sync);
     return () => {

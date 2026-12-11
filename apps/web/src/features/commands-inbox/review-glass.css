@@ -201,7 +201,7 @@
   overflow: hidden;
   border-radius: 14px;
   background: color-mix(in srgb, var(--glow-night) 55%, transparent);
-  color: var(--aqua-b);
+  color: var(--aqua-ink);
 }
 
 .review-row-thumb img,
@@ -245,7 +245,7 @@
 }
 
 .review-row-mark {
-  color: var(--green-b);
+  color: var(--green-ink);
 }
 
 .review-row-mark .icon svg {
