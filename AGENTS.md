@@ -18,7 +18,8 @@ the engine-side exceptions are `@gm/sdk` and `@gm/host`.
 Setting up a host: `SETUP.md` (generated from `apps/site/content/setup.yaml`; edit the YAML).
 Approved OGM UI: `prototypes/ogm-glass/` (open `index.html`); match it exactly (`skills/gm-glass`).
 UI elements come only from the UI library: read `docs/design/ui-library.md` (catalogue at `/admin/ui`); never write your
-own button, card, modal, form-control or progress CSS.
+own button, card, modal, form-control or progress CSS. CI's UI library gate (`node apps/web/tools/ui-lint.mjs`) fails
+a PR that adds a raw colour, a box-shadow or backdrop-filter recipe, or a raw control outside the library.
 Game-dev direction (how games, reviews, assets and the in-app agents work) lives only in `skills/` and `preferences/`:
 start from `skills/gm-core/SKILL.md`; the in-app agents' entry skills are `gm-new-game` and `gm-editor`.
 

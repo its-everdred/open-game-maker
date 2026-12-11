@@ -29,7 +29,11 @@ suggestions.
 
 Find components in the catalogue at `/admin/ui` and the rules in `docs/design/ui-library.md` (core #2422): never write
 your own button, card, modal, form-control or progress CSS on a screen; add a missing variant to the library and its
-catalogue entry (`apps/web/src/routes/admin/ui/catalogue.tsx`).
+catalogue entry (`apps/web/src/routes/admin/ui/catalogue.tsx`). CI's UI library gate (`node apps/web/tools/ui-lint.mjs`)
+fails new raw colours, box-shadow or backdrop-filter recipes and raw controls outside the library, in the app, the site
+and the host overlay drawn over games; run it before the PR, and never raise its baseline. impeccable's suggestions are
+applied through library tokens and components, never as screen CSS. A UI PR's review card carries `"ui_library"` from
+`node apps/web/tools/ui-lint.mjs --card origin/main` (rules in `docs/design/ui-library.md`).
 A PR that adds or changes a reusable app UI component (a shared control, card, sheet, list or overlay) builds it from
 `apps/web/src/components/glass/` and the tokens, adds or updates its row in `components.md` and its screen in
 `screens.md`, and writes `Executor: canvas <component>` in the workpad: workers have no canvas tool, so the Executor

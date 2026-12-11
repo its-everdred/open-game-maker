@@ -38,8 +38,26 @@ with its import line. The data is `apps/web/src/routes/admin/ui/catalogue.tsx`; 
 - `.glass-control` (`components/glass-controls.css`) → `GlassOrb`. Its dark rim already reads `component.rim`.
 - A raw `<button>`, `<input>`, `<select>` or `role="progressbar"` styled by a screen stylesheet.
 
+## The gate
+
+CI's `UI library gate` step (`node apps/web/tools/ui-lint.mjs`, core #2424) reads `apps/web/src` (TSX, CSS),
+`apps/site/src` and the game host overlay `packages/host/src` (the menu orb, pause and controls drawn over every game;
+a game's own UI uses its game kit instead). It fails a PR that adds, outside the library and the token files:
+
+- a raw colour (`#hex`, `rgb()`, `hsl()`, `oklch()`…): use a token (`var(--…)`);
+- a `box-shadow` or `backdrop-filter` recipe: glass depth and blur come from the library;
+- a raw `<button>`, `<input>`, `<select>`, dialog, progress bar, tab, switch, toast or `Pill`.
+
+Violations that predate the gate are counted per file in `apps/web/tools/ui-lint-baseline.json`. A file may not go over
+its count, and the baseline may only shrink: after moving a screen onto the library, run
+`node apps/web/tools/ui-lint.mjs --update` and commit the lower counts. The check refuses a raised count, so the fix for
+a red gate is always the library, never the baseline.
+
+A UI PR's review card (`assets-local/review/pr-looks/<…>/card.json`) carries `"ui_library"`: the output of
+`node apps/web/tools/ui-lint.mjs --card origin/main` (the catalogue components the change uses, and any style it adds
+outside the library). The review page shows the components and flags a card whose PR adds styles outside the library.
+
 ## Where the old markup is
 
 `docs/design/ui-library-audit.md` lists every remaining raw element by file and line; regenerate it with
-`node apps/web/tools/ui-audit.mjs`. Moving them onto the library is core #2423; the CI gate that stops new ones is core
-#2424.
+`node apps/web/tools/ui-audit.mjs`. Moving them onto the library is core #2423.

@@ -139,6 +139,11 @@ jobs:
       - run: pnpm exec prettier --check .
       - run: node .github/scripts/check-ignore.mjs
       - run: node .github/scripts/check-host-names.mjs
+      # UI library gate (core #2424): no new raw colours, glass recipes or raw controls outside the library.
+      - name: UI library gate
+        env:
+          UI_LINT_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: node apps/web/tools/ui-lint.mjs ${UI_LINT_BASE:+--base "$UI_LINT_BASE"}
       - run: pnpm --filter '!ogm' --filter '!@ogm/voice-host' -r --if-present run typecheck
       - run: pnpm --filter '!ogm' --filter '!@ogm/voice-host' -r --if-present run test
       - run: pnpm --filter '!ogm' --filter '!@ogm/voice-host' -r --if-present run build

@@ -32,6 +32,8 @@ screens, HUD, menus, title, loading and end screens, logos, thumbnails) starts a
 `../gm-new-game/references/prototype-ladder.md` ("Steps and activities"). Every skill, with when to load it, is in
 gm-core's one index ([Load when…](../gm-core/SKILL.md#load-when)); your labels inlined some, open the rest as you need them.
 
+OGM app UI (any step) is built from the UI library (`docs/design/ui-library.md`, catalogue `/admin/ui`); a missing
+component is added to the library with its catalogue entry in the same PR, and CI's UI library gate fails inline styles.
 ## The system moves the steps
 - **Approval advances the step.** When the creator approves a round, the review relay (`tools/review-page/src/phase.ts`)
   and the API's advance command (`services/api/src/commands/advance.ts`) swap `phase:*` and `model:<effort>` to the next
