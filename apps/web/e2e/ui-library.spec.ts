@@ -36,8 +36,15 @@ test('switches and restores the app theme', async ({ page }) => {
   await installAuthRoutes(page, { signedIn: true });
   await installMe(page, 'admin');
   await page.goto('/admin/ui');
+  const darkPill = page.getByTestId('specimen-legacy-pill-dark').locator('.glass-pill');
+  const lightPill = page.getByTestId('specimen-legacy-pill-light').locator('.glass-pill');
+  const darkInk = await darkPill.evaluate((element) => getComputedStyle(element).color);
+  const lightInk = await lightPill.evaluate((element) => getComputedStyle(element).color);
+  expect(darkInk).not.toBe(lightInk);
   await page.getByRole('switch', { name: 'Light mode' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'light');
+  await expect(darkPill).toHaveCSS('color', darkInk);
+  await expect(lightPill).toHaveCSS('color', lightInk);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'light');
   await expect(page.getByRole('switch', { name: 'Light mode' })).toHaveAttribute('aria-checked', 'true');

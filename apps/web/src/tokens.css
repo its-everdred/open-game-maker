@@ -258,10 +258,30 @@
   --review-button-alternate: var(--red-b);
   --glow-night: #0f0e16;
   /* Toned subtler (Kevin 2026-12-11, core #2489). */
-  --glow-1: radial-gradient(closest-side, rgb(214 93 14 / 0.2), rgb(214 93 14 / 0.09) 55%, transparent);
-  --glow-2: radial-gradient(closest-side, rgb(177 98 134 / 0.19), rgb(177 98 134 / 0.09) 55%, transparent);
-  --glow-3: radial-gradient(closest-side, rgb(69 133 136 / 0.22), rgb(69 133 136 / 0.1) 55%, transparent);
-  --glow-4: radial-gradient(closest-side, rgb(215 153 33 / 0.13), rgb(215 153 33 / 0.06) 55%, transparent);
+  --glow-1: radial-gradient(
+    closest-side,
+    var(--ogm-glow-1),
+    color-mix(in srgb, var(--ogm-glow-1) 45%, transparent) 55%,
+    transparent
+  );
+  --glow-2: radial-gradient(
+    closest-side,
+    var(--ogm-glow-2),
+    color-mix(in srgb, var(--ogm-glow-2) 45%, transparent) 55%,
+    transparent
+  );
+  --glow-3: radial-gradient(
+    closest-side,
+    var(--ogm-glow-3),
+    color-mix(in srgb, var(--ogm-glow-3) 45%, transparent) 55%,
+    transparent
+  );
+  --glow-4: radial-gradient(
+    closest-side,
+    var(--ogm-glow-4),
+    color-mix(in srgb, var(--ogm-glow-4) 45%, transparent) 55%,
+    transparent
+  );
   --glow-5: radial-gradient(closest-side, rgb(104 157 106 / 0.1), rgb(104 157 106 / 0.045) 55%, transparent);
   --glow-sheen: linear-gradient(
     135deg,
@@ -356,10 +376,6 @@
   --orb-fill: var(--ogm-component-orb-fill);
   --review-header: rgb(255 249 244 / 0.85);
   --glow-night: var(--ogm-ground-night);
-  --glow-1: radial-gradient(closest-side, rgb(255 92 150 / 0.75), rgb(255 92 150 / 0.32) 55%, transparent);
-  --glow-2: radial-gradient(closest-side, rgb(255 206 64 / 0.85), rgb(255 206 64 / 0.36) 55%, transparent);
-  --glow-3: radial-gradient(closest-side, rgb(38 190 178 / 0.62), rgb(38 190 178 / 0.26) 55%, transparent);
-  --glow-4: radial-gradient(closest-side, rgb(255 122 48 / 0.6), rgb(255 122 48 / 0.26) 55%, transparent);
   --glow-5: radial-gradient(closest-side, rgb(148 215 66 / 0.5), rgb(148 215 66 / 0.2) 55%, transparent);
   --glow-sheen: linear-gradient(
     135deg,

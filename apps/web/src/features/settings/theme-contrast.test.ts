@@ -141,3 +141,12 @@ it('keeps light-theme legacy accent text readable on a paper surface', () => {
   }
   for (const bg of grounds) expect(contrast(colour(light['role-focus']), over(paper, bg))).toBeGreaterThanOrEqual(4.5);
 });
+
+it('derives the app backdrop glows from the shared theme tokens', () => {
+  const css = readFileSync(join(process.cwd(), 'src/tokens.css'), 'utf8');
+  for (const index of [1, 2, 3, 4]) {
+    const declarations = [...css.matchAll(new RegExp(`--glow-${index}:`, 'g'))];
+    expect(declarations).toHaveLength(1);
+    expect(css).toContain(`var(--ogm-glow-${index})`);
+  }
+});
