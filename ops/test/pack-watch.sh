@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# The weekly pack watch must never fail silently: Codex runs first, Claude takes over when Codex fails or leaves no
+# report, and a run with no report from either raises one attention line and fails the unit (core #2384).
+set -euo pipefail
+test_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+repo=$(git -C "$test_dir" rev-parse --show-toplevel)
+source "$test_dir/lib.sh"
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+day=$(date -u +%F)
+
+# Fake agents: each records its call and does what $<NAME>_DOES says (report = write the dated report, fail, idle).
+for name in codex claude; do
+  cat > "$scratch/$name" <<SH
+#!/usr/bin/env bash
+printf '%s %s\n' "$name" "\$*" >> "$scratch/calls"
+case \${${name^^}_DOES:-fail} in
+  report) printf 'report\n' > "\$OGM_PACK_WATCH_DIR/$day.md" ;;
+  idle) exit 0 ;;
+  *) exit 3 ;;
+esac
+SH
+  chmod +x "$scratch/$name"
+done
+
+run() {
+  local case_dir=$scratch/$1
+  shift
+  rm -f "$scratch/calls"
+  env OGM_REPO="$repo" OGM_PACK_WATCH_DIR="$case_dir" HS_ATTENTION="$case_dir.attention" \
+    OGM_PACK_WATCH_CODEX="$scratch/codex" OGM_PACK_WATCH_CLAUDE="$scratch/claude" "$@" \
+    "$repo/ops/bin/ogm-pack-watch" > "$case_dir.out" 2>&1
+}
+
+# Codex finishes the run: Claude is never started and nothing is raised.
+run ok CODEX_DOES=report || fail 'a run with a report succeeds'
+assert_grep "exit=0 pack-watch $day (codex)" "$scratch/ok.out"
+assert_eq 1 "$(wc -l < "$scratch/calls")" 'Claude is not started after a good Codex run'
+assert_grep 'gm-pack-watch/SKILL.md' "$scratch/calls"
+[[ ! -e $scratch/ok.attention ]] || fail 'a good run raises no attention'
+
+# Codex exits 0 without a report (a silent no-op): Claude reruns it, isolated from the user's plugins and MCP.
+run fallback CODEX_DOES=idle CLAUDE_DOES=report || fail 'Claude finishes the run when Codex leaves no report'
+assert_grep "exit=0 pack-watch $day (claude)" "$scratch/fallback.out"
+assert_grep 'claude -p --setting-sources project --strict-mcp-config --no-session-persistence' "$scratch/calls"
+
+# Neither agent produces a report: the unit fails and the Executor's inbox gets one line naming the log.
+if run failed CODEX_DOES=fail CLAUDE_DOES=idle; then fail 'a run without a report must fail'; fi
+assert_eq 1 "$(wc -l < "$scratch/failed.attention")" 'one attention line per failed run'
+assert_grep "pack-watch $day failed" "$scratch/failed.attention"
+assert_grep "$scratch/failed/$day.log" "$scratch/failed.attention"
+assert_grep 'exit=3 codex' "$scratch/failed/$day.log"
+echo 'pack-watch: ok'

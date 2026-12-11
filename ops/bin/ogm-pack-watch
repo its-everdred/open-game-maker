@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Weekly pack watch (core #2384): starts a fresh headless agent on part A of the gm-pack-watch skill, Codex first and
+# Claude (isolated: project settings only, no MCP, no session file) when Codex fails. The run succeeds only when the
+# agent exits 0 and wrote the dated report; otherwise one attention line goes to HS_ATTENTION (else OGM_QA_ATTENTION)
+# and the unit fails. The agent works in the state dir (an untracked file in the live checkout blocks its deploys).
+# Started by ogm-pack-watch.timer; by hand: `systemctl --user start ogm-pack-watch`.
+set -uo pipefail
+repo=${OGM_REPO:-$(git -C "$(dirname -- "$(readlink -f -- "$0")")" rev-parse --show-toplevel)} || exit 1
+dir=${OGM_PACK_WATCH_DIR:-$HOME/.local/state/ogm/pack-watch}
+day=$(date -u +%F)
+report=$dir/$day.md
+attention=${HS_ATTENTION:-${OGM_QA_ATTENTION:-}}
+umask 077
+mkdir -p "$dir" || exit 1
+log=$dir/$day.log
+
+prompt="Run part A (the weekly run) of the gm-pack-watch skill for $day. Read $repo/.claude/skills/gm-pack-watch/SKILL.md \
+first and follow it exactly. Run its scripts by absolute path from $repo (the library is $repo/assets-local); keep \
+every file you make (findings.json, previews, notes) in $dir and never write inside $repo. Write the report to $report \
+and end with a one-line summary."
+
+codex_run() {
+  CODEX_HOME=${OGM_PACK_WATCH_CODEX_HOME:-$HOME/.aiur/accounts/codex/gamebuilder} "${OGM_PACK_WATCH_CODEX:-codex}" exec \
+    --skip-git-repo-check -C "$dir" -s workspace-write \
+    -c sandbox_workspace_write.network_access=true "$prompt"
+}
+claude_run() {
+  (cd "$dir" && "${OGM_PACK_WATCH_CLAUDE:-claude}" -p --setting-sources project --strict-mcp-config \
+    --no-session-persistence --allowedTools 'Bash,Read,Write,Edit,WebFetch' "$prompt")
+}
+
+for agent in codex claude; do
+  printf '%s start %s\n' "$(date -u +%FT%TZ)" "$agent" >> "$log"
+  "${agent}_run" < /dev/null >> "$log" 2>&1
+  rc=$?
+  printf '%s exit=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "$agent" >> "$log"
+  if [[ $rc == 0 && -s $report ]]; then
+    printf 'exit=0 pack-watch %s (%s)\n' "$day" "$agent"
+    exit 0
+  fi
+done
+
+message="pack-watch $day failed: no agent finished the run with a report (codex, then claude): $log"
+if [[ -n $attention ]]; then printf '%s %s\n' "$(date -u +%FT%TZ)" "$message" >> "$attention"; fi
+printf '%s\nexit=1 pack-watch %s\n' "$message" "$day" >&2
+exit 1

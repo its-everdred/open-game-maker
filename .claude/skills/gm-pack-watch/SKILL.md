@@ -22,6 +22,9 @@ and one report per run, `<date>.md`. `scripts/assets/pack_watch.py` does every d
 
 ## A. The weekly run (headless, no ticket)
 
+`ogm-pack-watch.timer` starts it every Monday 15:00Z (`ops/bin/ogm-pack-watch`: Codex, then isolated Claude); by hand:
+`systemctl --user start ogm-pack-watch`.
+
 1. **What we own.** `python3 -I scripts/assets/pack_watch.py owned <assets-local>` lists owned packs by artist
    (the card's or pack's `artist` tag, else the pack vendor), each with its store page and version. Bundles count too:
    a Kenney All-in-1 or Complete KayKit owner owns every pack in it.
