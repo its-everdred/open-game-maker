@@ -10,6 +10,7 @@ import {
   type PlacementResult,
 } from '@ogm/contracts/browser';
 
+import { GlassButton } from '../../components/glass';
 import type { EditorSessionState } from './session';
 import { DevPanelHost, type PanelChange } from './DevPanelHost';
 import { HintStrip } from './HintStrip';
@@ -277,16 +278,16 @@ export function EditorChrome({
               ['cave', 'Cave'],
             ] as const
           ).map(([preset, label]) => (
-            <button
+            <GlassButton
               key={preset}
-              type="button"
+              size="sm"
               disabled={session.readOnly && !onRequestLight}
               onClick={() =>
                 onRequestLight ? onRequestLight(preset) : void session.submit(sceneryLightIntent(session.doc, preset))
               }
             >
               {label}
-            </button>
+            </GlassButton>
           ))}
         </div>
       ) : null}

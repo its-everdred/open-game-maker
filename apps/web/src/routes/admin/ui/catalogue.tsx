@@ -167,7 +167,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-button',
         name: 'GlassButton',
         status: 'preferred',
-        rule: 'Every button with words. tone="glass" by default; a tone (go, create, danger) only for the one main action.',
+        rule: 'Every button with words. tone="glass" by default; a tone (go, create, danger) only for the one main action. A toggle takes pressed (on is solid).',
         importLine: lib('GlassButton'),
         exports: ['GlassButton'],
         material: 'glass',
@@ -191,6 +191,14 @@ export const COLLECTIONS: Collection[] = [
               <GlassButton tone="ghost">Ghost</GlassButton>
               <GlassButton shape="card">Card</GlassButton>
             </Row>
+            <Row>
+              <GlassButton size="sm" pressed>
+                On
+              </GlassButton>
+              <GlassButton size="sm" pressed={false}>
+                Off
+              </GlassButton>
+            </Row>
           </>
         ),
       },
@@ -198,7 +206,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-orb',
         name: 'GlassOrb',
         status: 'preferred',
-        rule: 'Every icon-only circle (back, close, menu, mic). Needs aria-label; the icon is centred by construction.',
+        rule: 'Every icon-only circle (back, close, menu, mic). Needs aria-label; the icon is centred by construction. A toggle takes pressed (on is solid).',
         importLine: lib('GlassOrb'),
         exports: ['GlassOrb'],
         material: 'glass',
@@ -221,6 +229,9 @@ export const COLLECTIONS: Collection[] = [
             </GlassOrb>
             <GlassOrb aria-label="Filters open" tone="info">
               <Icon name="search" />
+            </GlassOrb>
+            <GlassOrb aria-label="Lighting" pressed>
+              <Icon name="sun" />
             </GlassOrb>
           </Row>
         ),
