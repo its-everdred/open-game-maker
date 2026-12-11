@@ -234,6 +234,8 @@ export type VariantsResult = {
   forkedFrom: { id: string; title: string } | null;
   /** The release "Make my own version" copies: set only when the caller may fork this game now. */
   forkReleaseId: string | null;
+  /** Whether the caller may offer a change of this copy back to its original: they made the copy and can see it. */
+  canOffer: boolean;
   variants: Array<{ id: string; title: string; creatorName: string; published: boolean }>;
 };
 
@@ -284,6 +286,7 @@ export function listVariants(deps: AppDeps, gameId: string, actor: Actor): Varia
   return {
     forkedFrom,
     forkReleaseId: canFork ? game.publishedReleaseId : null,
+    canOffer: forkedFrom !== null && game.ownerId === actor.userId,
     variants: variants.map((row) => ({
       id: row.id,
       title: row.title,

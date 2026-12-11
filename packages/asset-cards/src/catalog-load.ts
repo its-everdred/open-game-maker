@@ -32,6 +32,9 @@ const catalogueSchema = z.object({
       version: z.string().optional(),
       category: z.string().nullable().optional(),
       asset_cards: z.number().int().nonnegative().optional(),
+      artist: z.string().optional(),
+      styles: z.array(z.string()).optional(),
+      subpacks: z.array(z.string()).optional(),
     }),
   ),
 });

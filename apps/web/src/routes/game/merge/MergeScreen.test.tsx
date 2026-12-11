@@ -71,6 +71,18 @@ afterEach(() => {
 });
 
 describe('MergeScreen', () => {
+  // core#2340: an offer's source version lives in the variant, so its side is read from this game's target version.
+  it("shows a variant's offered change against this game's own version, never the variant's", async () => {
+    plan = { ...plan, sourceGameId: 'copy', sourceBranchId: 'copy_main' };
+    stubMergeApi();
+    renderMerge();
+
+    expect(await screen.findByText(/Mine false Theirs true/)).toBeVisible();
+    expect(editor.getDesignSnapshot).toHaveBeenCalledWith('game', 'target');
+    expect(editor.getDesignSnapshot).not.toHaveBeenCalledWith('game', 'copy_main');
+    expect(editor.getDesignSnapshot).not.toHaveBeenCalledWith('copy', 'copy_main');
+  });
+
   it('resolves all mine, previews, and lands through a released target lease', async () => {
     const fetchMock = stubMergeApi();
     renderMerge();

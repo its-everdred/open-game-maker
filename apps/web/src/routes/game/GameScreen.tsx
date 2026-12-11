@@ -1765,7 +1765,6 @@ export function GameScreen({
         onTool={(tool) => {
           setEditorPlaying(false);
           sessionStore.getState().setTool(tool);
-          document.querySelector<HTMLDetailsElement>('.edit-workspace-editor')?.removeAttribute('open');
         }}
         onUndo={() => void sessionStore.getState().undo()}
         onRedo={() => void sessionStore.getState().redo()}

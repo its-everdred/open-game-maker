@@ -1669,6 +1669,9 @@ describe('GameScreen', () => {
       'http://127.0.0.1:10000/d/game/build/test-grant/art/skeleton.png',
     );
     expect(screen.getByRole('button', { name: 'Play' })).toBeVisible();
+    // Picking a piece keeps the tray open, so a second piece needs no trip back through the editor button (#2345).
+    fireEvent.click(screen.getByRole('button', { name: 'Skeleton' }));
+    expect(screen.getByLabelText('Game editor').closest('details')).toHaveAttribute('open');
   }, 10_000);
 
   // The API files each save under the branch and build that wrote it; the player knows them only here.

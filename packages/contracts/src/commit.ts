@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AssetAllowlist, AssetAllowlistEntry, AssetPackRules } from './assets-allowlist.js';
+import { AssetScope } from './asset-scope.js';
 
 const Visibility = z.enum(['public', 'private']);
 const Identifier = z.string().min(1);
@@ -69,6 +70,9 @@ export const CommitOp = z.discriminatedUnion('kind', [
       exclusions: z.array(Identifier).max(100).optional(),
       restore: z.array(Identifier).max(100).optional(),
       includePackRules: z.boolean().optional(),
+      /** Replaces the game's `assets.scope.json` (#2382). */
+      scope: AssetScope.optional(),
+      includeScope: z.boolean().optional(),
     })
     .strict(),
   z
@@ -164,6 +168,7 @@ export const CommitResult = z.discriminatedUnion('ok', [
       sha: z.string().min(1),
       allowlist: AssetAllowlist.optional(),
       packRules: AssetPackRules.optional(),
+      scope: AssetScope.optional(),
     })
     .strict(),
   z.object({ ok: z.literal(false), verdict: BoundaryVerdict }).strict(),

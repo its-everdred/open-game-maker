@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a01bed7e-4a44-4341-b112-d3e7d4ed355b",
-  "prevId": "1c7fc669-f904-4b50-a0bf-38dbf635ee83",
+  "id": "b0f38bab-7c6a-4f9c-8466-b4443d8cbc98",
+  "prevId": "9885dda8-5bf5-442f-86ba-195b0614c19c",
   "tables": {
     "app_meta": {
       "name": "app_meta",
@@ -8333,6 +8333,177 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
+    },
+    "variant_offers": {
+      "name": "variant_offers",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_game_id": {
+          "name": "source_game_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_branch_id": {
+          "name": "source_branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_rev": {
+          "name": "from_rev",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_rev": {
+          "name": "to_rev",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "target_game_id": {
+          "name": "target_game_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "offered_by": {
+          "name": "offered_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "target_branch_id": {
+          "name": "target_branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "merge_plan_id": {
+          "name": "merge_plan_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "variant_offers_target_game_index": {
+          "name": "variant_offers_target_game_index",
+          "columns": ["target_game_id", "status"],
+          "isUnique": false
+        },
+        "variant_offers_source_game_index": {
+          "name": "variant_offers_source_game_index",
+          "columns": ["source_game_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "variant_offers_source_game_id_games_id_fk": {
+          "name": "variant_offers_source_game_id_games_id_fk",
+          "tableFrom": "variant_offers",
+          "tableTo": "games",
+          "columnsFrom": ["source_game_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "variant_offers_source_branch_id_branches_id_fk": {
+          "name": "variant_offers_source_branch_id_branches_id_fk",
+          "tableFrom": "variant_offers",
+          "tableTo": "branches",
+          "columnsFrom": ["source_branch_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "variant_offers_target_game_id_games_id_fk": {
+          "name": "variant_offers_target_game_id_games_id_fk",
+          "tableFrom": "variant_offers",
+          "tableTo": "games",
+          "columnsFrom": ["target_game_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "variant_offers_target_branch_id_branches_id_fk": {
+          "name": "variant_offers_target_branch_id_branches_id_fk",
+          "tableFrom": "variant_offers",
+          "tableTo": "branches",
+          "columnsFrom": ["target_branch_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "variant_offers_merge_plan_id_merge_plans_id_fk": {
+          "name": "variant_offers_merge_plan_id_merge_plans_id_fk",
+          "tableFrom": "variant_offers",
+          "tableTo": "merge_plans",
+          "columnsFrom": ["merge_plan_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "variant_offers_range_check": {
+          "name": "variant_offers_range_check",
+          "value": "\"variant_offers\".\"from_rev\" >= 1 AND \"variant_offers\".\"to_rev\" >= \"variant_offers\".\"from_rev\""
+        },
+        "variant_offers_status_check": {
+          "name": "variant_offers_status_check",
+          "value": "\"variant_offers\".\"status\" IN ('offered', 'taken', 'declined')"
+        },
+        "variant_offers_distinct_games_check": {
+          "name": "variant_offers_distinct_games_check",
+          "value": "\"variant_offers\".\"source_game_id\" <> \"variant_offers\".\"target_game_id\""
+        }
+      }
     },
     "play_snapshots": {
       "name": "play_snapshots",

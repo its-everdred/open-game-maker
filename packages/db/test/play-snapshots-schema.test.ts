@@ -5,7 +5,7 @@ import { migrate, openDb } from '../src/index.js';
 describe('play snapshots schema', () => {
   it('keeps named snapshots in their own table, apart from player save slots, and drops them with their game', () => {
     const { sqlite } = openDb(':memory:');
-    expect(migrate({ sqlite }).applied).toContain('20261210231432_play_snapshots.sql');
+    expect(migrate({ sqlite }).applied).toContain('20261211004418_play_snapshots.sql');
     sqlite.exec(`
       INSERT INTO games (id, owner_id, title, visibility, repo_visibility, created_at)
         VALUES ('g1', 'u1', 'One', 'listed', 'private', 't');

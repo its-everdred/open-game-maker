@@ -12,8 +12,15 @@ type Payload = {
   kind: 'owner' | 'player';
   userEpoch: string;
   gameEpoch: string;
+  expires: number;
   release?: string | null;
 };
+/* A session grant is a URL credential: an opaque game frame sends no cookie, so the URL alone authorizes each file.
+ * Without an expiry a leaked /d/ URL stayed usable for as long as its owner's session kept renewing (#1902). Grants
+ * issued in the same window share one expiry, so a reload keeps its URL (and its cached files) for the window, and every
+ * grant stays valid for at least one full window, so an open game keeps loading files for SESSION_GRANT_WINDOW_MS. */
+export const SESSION_GRANT_WINDOW_MS = 6 * 60 * 60_000;
+const sessionGrantExpiry = (now: number) => (Math.floor(now / SESSION_GRANT_WINDOW_MS) + 2) * SESSION_GRANT_WINDOW_MS;
 const keyName = (kind: 'user' | 'game', id: string) => `artifact-epoch:${kind}:${id}`;
 
 export function artifactEpoch(db: Db, kind: 'user' | 'game', id: string): string {
@@ -62,6 +69,7 @@ export function issueSessionGrant(
     kind,
     userEpoch: artifactEpoch(deps.db, 'user', user),
     gameEpoch: artifactEpoch(deps.db, 'game', game),
+    expires: sessionGrantExpiry(Date.now()),
     ...(kind === 'player' ? { release } : {}),
   };
   return seal(deps, payload);
@@ -144,6 +152,8 @@ export function readSessionGrant(
       payload.game !== game ||
       payload.build !== build ||
       !['owner', 'player'].includes(payload.kind) ||
+      typeof payload.expires !== 'number' ||
+      payload.expires <= Date.now() ||
       payload.userEpoch !== artifactEpoch(deps.db, 'user', payload.user) ||
       payload.gameEpoch !== artifactEpoch(deps.db, 'game', game)
     )

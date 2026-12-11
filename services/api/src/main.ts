@@ -5,6 +5,7 @@ import { currentLiveVersion } from './previews/live.js';
 import { reviewPlayGate } from './review-rounds/play-gate.js';
 import { previewTicketVerifier } from './previews/ticket.js';
 import { settlePreviewDismissal } from './previews/store.js';
+import type { Server } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,6 +19,7 @@ import { migrate, openDb } from '@ogm/db';
 import { skillPack } from '@ogm/game-repo-template';
 
 import { createApp } from './app/app.js';
+import { shutdown } from './app/shutdown.js';
 import { API_HOST, loadApiEnv } from './app/env.js';
 import { createAppEvents } from './app/events.js';
 import { createRegistry } from './app/registry.js';
@@ -443,30 +445,37 @@ const publicServer = serve({
 server.once('listening', () => log({ event: 'listening', host: API_HOST, port: env.OGM_API_PORT }));
 publicServer.once('listening', () => log({ event: 'public_listening', host: API_HOST }));
 process.once('SIGTERM', () => {
-  clearInterval(resourceMailTimer);
-  intake.stop();
-  stopDraftCleanup();
-  stopAnalyticsRetention();
-  stopScheduler();
-  stopPlannerTerminals();
-  stopEstimateRefinement();
-  stopBuildSweep();
-  qaReportDelivery.stop();
-  const appCheckQueueDone = stopAppCheckQueue();
-  decisionWaits.stop();
-  clearInterval(reviewDeliveryTimer);
-  clearInterval(energyReminderTimer);
-  reviewNotifications.stop();
-  firstPlayableNotifications.stop();
-  stopBriefingPush();
-  usageReconciler.stop();
-  void Promise.all([
-    feed.stop(),
-    usageReconciler.idle(),
-    reviewNotifications.idle(),
-    qaReportDelivery.idle(),
-    firstPlayableNotifications.idle(),
-    appCheckQueueDone,
-    resourceMailPending,
-  ]).finally(() => publicServer.close(() => server.close(() => sqlite.close())));
+  void shutdown({
+    stop: () => {
+      clearInterval(resourceMailTimer);
+      intake.stop();
+      stopDraftCleanup();
+      stopAnalyticsRetention();
+      stopScheduler();
+      stopPlannerTerminals();
+      stopEstimateRefinement();
+      stopBuildSweep();
+      qaReportDelivery.stop();
+      decisionWaits.stop();
+      clearInterval(reviewDeliveryTimer);
+      clearInterval(energyReminderTimer);
+      reviewNotifications.stop();
+      firstPlayableNotifications.stop();
+      stopBriefingPush();
+      usageReconciler.stop();
+    },
+    drains: () => ({
+      feed: feed.stop(),
+      usageReconciler: usageReconciler.idle(),
+      reviewNotifications: reviewNotifications.idle(),
+      qaReportDelivery: qaReportDelivery.idle(),
+      firstPlayableNotifications: firstPlayableNotifications.idle(),
+      appCheckQueue: stopAppCheckQueue(),
+      resourceMail: resourceMailPending,
+    }),
+    servers: [publicServer as Server, server as Server],
+    close: () => sqlite.close(),
+    log,
+    exit: (code) => process.exit(code),
+  });
 });
