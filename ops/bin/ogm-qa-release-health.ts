@@ -143,7 +143,7 @@ async function reportFailure(message = 'P0 release health sweep failed; retrying
 class HostStarvation extends Error {}
 main().catch(async (error: unknown) => {
   if (error instanceof HostStarvation) {
-    process.stderr.write('Game health inconclusive: host frame starvation; retrying next minute\n');
+    process.stderr.write('Game health inconclusive: host frame starvation or an API restart; retrying next minute\n');
     process.exitCode = 75;
     return;
   }

@@ -683,6 +683,11 @@ in play declares `"playArea": { "tap": "" }`; an absent tap path is a failure.
 Blank-page and rendered-page frame controls check the host before each leg and again after a first-frame or tap
 timeout. A failed control or a rate below 20 fps reports host starvation as inconclusive (exit 75); other observed
 game failures remain failures. The report retains the measured frame rates and any original timeout.
+A leg that fails while the API restarts (a deploy drops prod for seconds) is `inconclusive-host` (exit 75), not a P0
+(#2377): when a leg fails, the check reads the API's `/healthz` uptime on `OGM_API_PORT`, waiting 2, 5 and 15 s for an
+API that is still starting, and a process started from 60 s before the leg began onward marks the restart window. Its
+first failure names the restart; the original failures follow it. The request stays queued and the retry timer runs
+it again a minute later. An API that never answers, or that has been up since before the window, fails as before.
 The report records every HTTP error URL with grants and query strings redacted. A request that fails without a
 response is recorded with its Chromium `net::ERR_*` code or as `cancelled`, `timeout`, `connection`, `other` or
 `unknown`, never with the browser's error text. Expected read-only denials for
