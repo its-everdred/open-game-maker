@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { Icon } from '../../../components/Icon';
+import { GlassOrb } from '../../../components/glass';
 import { canCreateScene, isAgent, loadScenes, newScene, scenarioCards, type SceneCard } from './scene-source';
 import './scene-strip.css';
 
@@ -69,15 +70,14 @@ export function SceneStrip({
   return (
     <div className="scene-strip-layer">
       {!hideToggle && (
-        <button
+        <GlassOrb
           className="scene-strip-toggle"
-          type="button"
           aria-label="Scenes"
           aria-pressed={shown}
           onClick={() => setShown((value) => !value)}
         >
           <Icon name="map" />
-        </button>
+        </GlassOrb>
       )}
       <div
         ref={strip}
@@ -86,9 +86,8 @@ export function SceneStrip({
         aria-label="Scenes"
         role="group"
       >
-        <button
+        <GlassOrb
           className="scene-strip-add"
-          type="button"
           aria-label="New scene"
           disabled={!canCreateScene()}
           onClick={() => {
@@ -98,7 +97,7 @@ export function SceneStrip({
           }}
         >
           <Icon name="plus" />
-        </button>
+        </GlassOrb>
         {scenes.map((card) => {
           const agent = isAgent(card.author);
           return (

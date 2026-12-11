@@ -3,6 +3,7 @@ import type { StoreApi } from 'zustand/vanilla';
 
 import type { Entity, GameManifest, PlacementResult, Pose, TargetRef } from '@ogm/contracts/browser';
 
+import { GlassOrb } from '../../components/glass';
 import { FocusZone } from '../../lib/input';
 import {
   movePose,
@@ -16,6 +17,7 @@ import {
   type GizmoKind,
 } from './canvas';
 import { EDITOR_FOCUS_ZONES } from './focus';
+import { StepIcon } from './StepIcon';
 import type { GameFrameController } from './frame';
 import type { EditorSessionState } from './session';
 import type { SnapPrefs } from './SnapPrefs';
@@ -625,30 +627,28 @@ export function GizmoOverlay({
                 key={gizmo}
                 style={anchorStyle(anchor?.id === selected.id ? anchor : undefined)}
               >
-                <button
-                  type="button"
-                  className="gizmo-handle tap-secondary"
+                <GlassOrb
+                  size="fab"
+                  className="gizmo-handle"
                   aria-label={`${gizmoLabel(gizmo)} ${selected.prefab}`}
                   onPointerDown={(event) => beginGizmo(event, selected, gizmo)}
                 >
                   {gizmoSymbol(gizmo)}
-                </button>
-                <button
-                  type="button"
-                  className="gizmo-step tap-secondary"
+                </GlassOrb>
+                <GlassOrb
+                  className="gizmo-step"
                   aria-label={`${gizmoLabel(gizmo)} ${selected.prefab} backward`}
                   onClick={() => step(selected, gizmo, -1)}
                 >
-                  −
-                </button>
-                <button
-                  type="button"
-                  className="gizmo-step tap-secondary"
+                  <StepIcon direction={-1} />
+                </GlassOrb>
+                <GlassOrb
+                  className="gizmo-step"
                   aria-label={`${gizmoLabel(gizmo)} ${selected.prefab} forward`}
                   onClick={() => step(selected, gizmo, 1)}
                 >
-                  +
-                </button>
+                  <StepIcon direction={1} />
+                </GlassOrb>
               </div>
             ))
           : null}

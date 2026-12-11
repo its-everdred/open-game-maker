@@ -54,28 +54,18 @@
 
 .gizmo-controls {
   display: flex;
+  align-items: center;
   gap: 4px;
   pointer-events: auto;
 }
 
 .gizmo-handle,
 .gizmo-step {
-  border: 3px solid var(--ink);
-  border-radius: 999px;
-  background: var(--yellow-b);
-  color: var(--dark);
-  box-shadow: var(--pop-sm);
   touch-action: none;
 }
 
 .gizmo-handle {
-  min-width: 64px;
-  min-height: 64px;
-}
-
-.gizmo-step {
-  min-width: 44px;
-  min-height: 44px;
+  font-size: 24px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -107,18 +97,14 @@
   border-radius: 999px;
 }
 
-.editor-rail button,
-.palette-tabs button,
-.editor-tools button {
+.editor-rail button {
   border: 0;
   border-radius: 999px;
   background: var(--paper-2);
   color: var(--ink);
 }
 
-.editor-rail button[aria-pressed='true'],
-.palette-tabs button[aria-selected='true'],
-.editor-tools button[aria-pressed='true'] {
+.editor-rail button[aria-pressed='true'] {
   background: var(--yellow-b);
   color: var(--dark);
 }
@@ -221,30 +207,10 @@
 
 .toggle-control {
   justify-self: end;
-  width: 72px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--paper-3);
 }
 
-.toggle-control[aria-pressed='true'] {
-  background: var(--green-b);
-}
-
-.choice-segment {
-  flex-wrap: wrap;
-}
-
-.choice-segment button {
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--paper-2);
-  color: var(--ink);
-}
-
-.choice-segment button[aria-pressed='true'] {
-  background: var(--yellow-b);
-  color: var(--dark);
+.choice-segment > .ogm-glass-segmented {
+  flex: 1;
 }
 
 .count-control output {
@@ -263,7 +229,6 @@
   border-radius: 18px;
 }
 
-.snap-toggle,
 .grid-size {
   display: inline-flex;
   align-items: center;

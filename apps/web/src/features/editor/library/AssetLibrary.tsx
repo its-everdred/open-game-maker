@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { EditorLibrary, EditorLibraryItem } from '@ogm/contracts/browser';
 
 import { Icon } from '../../../components/Icon';
-import { GlassSegmented } from '../../../components/glass/GlassForms';
+import { GlassButton, GlassInput, GlassSegmented } from '../../../components/glass';
 import { api } from '../../../lib/api/client';
 import {
   chooseBrowse,
@@ -144,7 +144,7 @@ export function AssetLibrary({
         />
         <label className="asset-library-search">
           <Icon name="search" />
-          <input
+          <GlassInput
             type="search"
             aria-label="Search"
             value={filter.query}
@@ -164,10 +164,10 @@ export function AssetLibrary({
         {browse === 'type' ? (
           <div className="asset-library-chips" role="group" aria-label="Kinds">
             {data.groups.map((group) => (
-              <button
+              <GlassButton
                 key={group.id}
+                size="sm"
                 className="asset-library-chip"
-                type="button"
                 aria-pressed={filter.group === group.id}
                 onClick={() => {
                   setFilter(chooseGroup(filter, group.id));
@@ -176,17 +176,17 @@ export function AssetLibrary({
               >
                 <Icon name={GROUP_ICONS[group.id] ?? 'chest'} />
                 {group.label}
-              </button>
+              </GlassButton>
             ))}
           </div>
         ) : null}
         {browse === 'set' ? (
           <div className="asset-library-chips" role="group" aria-label="Sets">
             {data.packs.map((pack) => (
-              <button
+              <GlassButton
                 key={pack.id}
+                size="sm"
                 className="asset-library-chip"
-                type="button"
                 aria-pressed={filter.pack === pack.id}
                 onClick={() => {
                   setFilter(choosePack(filter, pack.id));
@@ -194,37 +194,38 @@ export function AssetLibrary({
                 }}
               >
                 {pack.label}
-              </button>
+              </GlassButton>
             ))}
           </div>
         ) : null}
         {browse === 'tags' && tags.length > 0 ? (
           <div className="asset-library-chips" role="group" aria-label="Tags">
             {tags.map((tag) => (
-              <button
+              <GlassButton
                 key={tag.value}
+                size="sm"
                 className="asset-library-chip"
-                type="button"
                 aria-pressed={filter.tags?.includes(tag.value) ?? false}
                 onClick={() => setFilter(toggleTag(filter, tag.value))}
               >
                 {tag.label}
-              </button>
+              </GlassButton>
             ))}
           </div>
         ) : null}
         {open && chips.length > 0 ? (
           <div className="asset-library-chips is-finer" role="group" aria-label="Filters">
             {chips.map((chip) => (
-              <button
+              <GlassButton
                 key={`${chip.step}:${chip.value}`}
+                size="sm"
+                tone={chip.step === 'pack' || chip.step === 'size' ? 'ghost' : 'glass'}
                 className={`asset-library-chip is-${chip.step}`}
-                type="button"
                 aria-pressed={filter[chip.step] === chip.value}
                 onClick={() => setFilter(toggleChip(filter, chip))}
               >
                 {chip.label}
-              </button>
+              </GlassButton>
             ))}
           </div>
         ) : null}

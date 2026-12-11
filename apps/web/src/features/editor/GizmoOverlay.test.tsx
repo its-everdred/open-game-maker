@@ -769,6 +769,9 @@ describe('GizmoOverlay', () => {
     const canvas = screen.getByLabelText('Editor canvas');
     vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 100, height: 60 } as DOMRect);
     const handle = screen.getByRole('button', { name: 'Move skeleton' });
+    expect(handle).toHaveClass('ogm-glass-orb', 'gizmo-handle');
+    expect(screen.getByRole('button', { name: 'Move skeleton backward' })).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('button', { name: 'Move skeleton forward' }).querySelector('svg')).not.toBeNull();
 
     fireEvent.pointerDown(handle, { clientX: 10, clientY: 10, pointerId: 3 });
     for (let index = 1; index <= 40; index += 1) {

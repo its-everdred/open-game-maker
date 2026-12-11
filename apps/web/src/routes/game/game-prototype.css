@@ -403,23 +403,6 @@
   border-bottom: 2px solid var(--rule);
 }
 
-.editor-tools button,
-.entity-actions button,
-.choice-segment button,
-.count-control button {
-  border: 2px solid var(--ink);
-  border-radius: 11px;
-  background: var(--editor-card);
-  color: var(--ink);
-  box-shadow: var(--pop-sm);
-}
-
-.editor-tools button[aria-pressed='true'],
-.choice-segment button[aria-pressed='true'] {
-  background: var(--aqua-b);
-  color: var(--surface-deep);
-}
-
 .editor-inspector {
   padding: 10px 0 0;
   overflow: visible;

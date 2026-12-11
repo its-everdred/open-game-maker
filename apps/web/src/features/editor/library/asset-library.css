@@ -55,33 +55,24 @@
 }
 
 .asset-library-search {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 44px;
-  padding: 0 14px;
-  border-radius: 999px;
-  background: var(--paper-2);
   color: var(--muted);
 }
 
 .asset-library-search .icon {
+  position: absolute;
+  left: 14px;
   display: grid;
   width: 20px;
   height: 20px;
+  pointer-events: none;
 }
 
 .asset-library-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: none;
-  color: var(--ink);
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 700;
+  padding-inline: 42px 64px;
 }
 
 .asset-library-search input::-webkit-search-cancel-button {
@@ -89,6 +80,9 @@
 }
 
 .asset-library-count {
+  position: absolute;
+  right: 16px;
+  pointer-events: none;
   font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -108,17 +102,6 @@
 
 .asset-library-chip {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--paper-2);
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -126,20 +109,6 @@
   display: grid;
   width: 18px;
   height: 18px;
-}
-
-/* Packs and sizes are outlined, family words filled, as in the approved mock. */
-.asset-library-chip.is-pack,
-.asset-library-chip.is-size {
-  background: none;
-  outline: 1px solid var(--rule);
-  outline-offset: -1px;
-}
-
-.asset-library-chip[aria-pressed='true'] {
-  background: var(--yellow-b);
-  color: var(--night);
-  outline: 0;
 }
 
 .asset-library-grid {

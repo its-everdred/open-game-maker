@@ -32,6 +32,8 @@ describe('ReapplyCard', () => {
     expect(screen.getByText('enemy.speed@global')).toBeVisible();
     expect(screen.getByText('enemy.count@global')).toBeVisible();
 
+    expect(screen.getByRole('button', { name: 'Keep my enemy.speed@global' })).toHaveClass('ogm-glass-button');
+    expect(screen.getByRole('button', { name: 'Apply update' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
     fireEvent.click(screen.getByRole('button', { name: 'Keep my enemy.speed@global' }));
     fireEvent.click(screen.getByRole('button', { name: 'Use builder enemy.count@global' }));
     fireEvent.click(screen.getByRole('button', { name: 'Apply update' }));

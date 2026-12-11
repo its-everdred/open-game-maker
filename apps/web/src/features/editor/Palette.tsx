@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 
 import type { GameManifest } from '@ogm/contracts/browser';
 
+import { GlassSegmented } from '../../components/glass';
 import { FocusZone } from '../../lib/input';
 import { EDITOR_FOCUS_ZONES } from './focus';
 import { SceneryThumbnail } from './SceneryThumbnail';
@@ -110,19 +111,13 @@ export function Palette({
     <FocusZone id={EDITOR_FOCUS_ZONES.palette} className="editor-palette">
       {title ? <h2>{title}</h2> : null}
       {showTabs ? (
-        <div className="palette-tabs" role="tablist" aria-label="Palette">
-          {palette.categories.map((candidate) => (
-            <button
-              className="tap-secondary"
-              type="button"
-              role="tab"
-              key={candidate.id}
-              aria-selected={candidate.id === active}
-              onClick={() => chooseCategory(candidate.id)}
-            >
-              {candidate.label}
-            </button>
-          ))}
+        <div className="palette-tabs">
+          <GlassSegmented
+            label="Palette"
+            value={active}
+            options={palette.categories.map((candidate) => ({ value: candidate.id, label: candidate.label }))}
+            onValueChange={chooseCategory}
+          />
         </div>
       ) : null}
       <div className="palette-items">

@@ -20,6 +20,7 @@ with its import line. The data is `apps/web/src/routes/admin/ui/catalogue.tsx`; 
 ## Rules (the catalogue repeats them per collection)
 
 - Words on a button: `GlassButton`. An icon alone: `GlassOrb` (needs `aria-label`). One filled (tone) button per view.
+  A toggle is either one with `aria-pressed`: glass while off, solid while on.
 - A surface that groups content: `GlassPane`; a picture card: `GlassCover`.
 - A blocking question: `GlassDialog`; a panel over the screen: `GlassSheet`; a list of actions: `GlassMenu` +
   `GlassMenuItem`.

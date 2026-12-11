@@ -17,10 +17,6 @@
   overflow: auto;
   padding: 14px;
   color: var(--ink);
-  background: var(--surface-card);
-  border: 1px solid var(--surface-raised);
-  border-radius: 14px;
-  box-shadow: var(--pop);
 }
 
 .replay-viewer-header,

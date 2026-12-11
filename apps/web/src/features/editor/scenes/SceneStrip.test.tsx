@@ -161,6 +161,8 @@ describe('SceneStrip', () => {
     await renderStrip('/g/dusk-helm?mode=edit&scenes=fixture');
     const toggle = screen.getByRole('button', { name: 'Scenes' });
     const strip = screen.getByRole('group', { name: 'Scenes' });
+    expect(toggle).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('button', { name: 'New scene' })).toHaveClass('ogm-glass-orb');
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
     expect(strip).toHaveClass('is-hidden');
     expect(strip).toHaveAttribute('inert');

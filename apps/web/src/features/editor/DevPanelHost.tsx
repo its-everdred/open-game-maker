@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ControlDecl, DesignDoc, EditorCommand, GameManifest } from '@ogm/contracts/browser';
+import { Icon } from '../../components/Icon';
+import { GlassButton, GlassOrb, GlassPane } from '../../components/glass';
 import { DevPanel } from './DevPanel';
 import { DevPanelIcon } from './DevPanelIcon';
 import { DevPanelControls } from './DevPanelControls';
@@ -204,9 +206,8 @@ export function DevPanelHost({
   if (available.length === 0) return null;
   return (
     <div className="dev-panel-host">
-      <nav className="dev-panel-picks" aria-label="Editor panels">
-        <button
-          type="button"
+      <GlassPane strong role="navigation" className="dev-panel-picks" aria-label="Editor panels">
+        <GlassOrb
           aria-label={railOpen ? 'Minimize editor panels' : 'Show editor panels'}
           aria-expanded={railOpen}
           onClick={() => {
@@ -218,13 +219,12 @@ export function DevPanelHost({
             }
           }}
         >
-          <span aria-hidden="true">{railOpen ? '‹' : '›'}</span>
-        </button>
+          <Icon name={railOpen ? 'caretLeft' : 'caretRight'} />
+        </GlassOrb>
         {railOpen &&
           available.map((item) => (
-            <button
+            <GlassOrb
               key={item.id}
-              type="button"
               aria-label={labels[item.id]}
               aria-pressed={item.id === panel?.id}
               onClick={() => {
@@ -239,11 +239,10 @@ export function DevPanelHost({
               }}
             >
               <DevPanelIcon id={item.id} />
-            </button>
+            </GlassOrb>
           ))}
         {railOpen && (
-          <button
-            type="button"
+          <GlassOrb
             aria-label="Chat"
             onClick={() => {
               setSelected(undefined);
@@ -262,9 +261,9 @@ export function DevPanelHost({
             >
               <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-5 4v-4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
             </svg>
-          </button>
+          </GlassOrb>
         )}
-      </nav>
+      </GlassPane>
       {panel ? (
         <DevPanel
           key={panel.id}
@@ -290,15 +289,15 @@ export function DevPanelHost({
             <section className="dev-control-group" aria-label={group} key={group}>
               <h3>{group}</h3>
               {actions.map((action) => (
-                <button
+                <GlassButton
                   className="dev-panel-action"
-                  type="button"
+                  size="sm"
                   key={action.id}
                   disabled={readOnly}
                   onClick={() => onAction(action.id)}
                 >
                   {action.label}
-                </button>
+                </GlassButton>
               ))}
             </section>
           ))}

@@ -2,9 +2,19 @@ import { useState } from 'react';
 
 import type { ControlDecl, DesignDoc, EditorCommand, Entity, PlacementResult } from '@ogm/contracts/browser';
 
+import {
+  GlassButton,
+  GlassInput,
+  GlassOrb,
+  GlassSegmented,
+  GlassSelect,
+  GlassSlider,
+  GlassSwitch,
+} from '../../components/glass';
 import { FocusZone } from '../../lib/input';
 import { EDITOR_FOCUS_ZONES } from './focus';
 import type { InstanceCountChange } from './instanceCount';
+import { StepIcon } from './StepIcon';
 
 type InspectorProps = {
   doc: DesignDoc;
@@ -68,12 +78,12 @@ export function Inspector({
       {selected ? <h3>{selected.prefab}</h3> : null}
       {selected && (onDelete !== undefined || onDuplicate !== undefined) ? (
         <div className="entity-actions" role="group" aria-label={`This ${selected.prefab}`}>
-          <button className="tap-secondary" type="button" onClick={() => onDuplicate?.(selected.id)}>
+          <GlassButton size="sm" onClick={() => onDuplicate?.(selected.id)}>
             Copy
-          </button>
-          <button className="tap-secondary" type="button" onClick={() => onDelete?.(selected.id)}>
+          </GlassButton>
+          <GlassButton size="sm" onClick={() => onDelete?.(selected.id)}>
             Remove
-          </button>
+          </GlassButton>
         </div>
       ) : null}
       {visible.map((context) => (
@@ -96,9 +106,9 @@ export function Inspector({
           {Object.values(doc.entities)
             .filter((entity) => entity.prefab.startsWith('scenery:'))
             .map((entity) => (
-              <button key={entity.id} className="tap-secondary" type="button" onClick={() => onSelect?.([entity.id])}>
+              <GlassButton key={entity.id} size="sm" onClick={() => onSelect?.([entity.id])}>
                 {entity.prefab.slice('scenery:'.length)}
-              </button>
+              </GlassButton>
             ))}
         </div>
       ) : null}
@@ -124,24 +134,21 @@ export function ControlWidget({
   switch (control.widget.kind) {
     case 'asset':
       return (
-        <button className="tap-secondary" type="button" disabled={!onPickAsset} onClick={() => onPickAsset?.(context)}>
+        <GlassButton size="sm" disabled={!onPickAsset} onClick={() => onPickAsset?.(context)}>
           {control.label}
-        </button>
+        </GlassButton>
       );
     case 'toggle': {
       const value = context.value === true;
       return (
-        <button className="toggle-control tap-secondary" type="button" aria-pressed={value} onClick={() => set(!value)}>
-          <span className="sr">{control.label}</span>
-        </button>
+        <GlassSwitch className="toggle-control" aria-label={control.label} checked={value} onCheckedChange={set} />
       );
     }
     case 'slider': {
       const value = numberValue(context.value, control.default, control.widget.min);
       return (
-        <input
+        <GlassSlider
           aria-label={control.label}
-          type="range"
           min={control.widget.min}
           max={control.widget.max}
           step={control.widget.step}
@@ -171,25 +178,21 @@ export function ControlWidget({
       return (
         <>
           <div className="count-control">
-            <button
-              className="tap-secondary"
-              type="button"
+            <GlassOrb
               aria-label={`Decrease ${control.label}`}
               disabled={changingInstances || value <= control.widget.min}
               onClick={() => change(-1)}
             >
-              −
-            </button>
+              <StepIcon direction={-1} />
+            </GlassOrb>
             <output>{value}</output>
-            <button
-              className="tap-secondary"
-              type="button"
+            <GlassOrb
               aria-label={`Increase ${control.label}`}
               disabled={changingInstances || value >= control.widget.max}
               onClick={() => change(1)}
             >
-              +
-            </button>
+              <StepIcon direction={1} />
+            </GlassOrb>
           </div>
           {instanceError ? <small role="alert">{instanceError}</small> : null}
         </>
@@ -198,23 +201,18 @@ export function ControlWidget({
     case 'choice':
       if (control.widget.options.length <= 4) {
         return (
-          <div className="choice-segment" role="group" aria-label={control.label}>
-            {control.widget.options.map((option) => (
-              <button
-                className="tap-secondary"
-                type="button"
-                key={option.value}
-                aria-pressed={option.value === context.value}
-                onClick={() => set(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
+          <div className="choice-segment">
+            <GlassSegmented
+              label={control.label}
+              value={String(context.value)}
+              options={control.widget.options.map((option) => ({ value: option.value, label: option.label }))}
+              onValueChange={set}
+            />
           </div>
         );
       }
       return (
-        <select
+        <GlassSelect
           aria-label={control.label}
           value={String(context.value ?? control.default)}
           onChange={(event) => set(event.currentTarget.value)}
@@ -224,11 +222,11 @@ export function ControlWidget({
               {option.label}
             </option>
           ))}
-        </select>
+        </GlassSelect>
       );
     case 'color':
       return (
-        <input
+        <GlassInput
           aria-label={control.label}
           type="color"
           value={typeof context.value === 'string' ? context.value : String(control.default)}
@@ -237,7 +235,7 @@ export function ControlWidget({
       );
     case 'text':
       return (
-        <input
+        <GlassInput
           aria-label={control.label}
           type="text"
           maxLength={control.widget.maxLength}

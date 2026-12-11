@@ -86,7 +86,8 @@ describe('Inspector', () => {
 
     expect(screen.getByText('This skeleton')).toBeVisible();
     expect(screen.getByText('All skeletons')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'All alert' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'All alert' }));
+    expect(screen.getByRole('switch', { name: 'All alert' })).toHaveClass('ogm-glass-switch');
 
     expect(onCommand).toHaveBeenCalledWith({
       op: 'set',

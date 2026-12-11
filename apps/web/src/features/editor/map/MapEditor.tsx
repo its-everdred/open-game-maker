@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SceneDoc } from '@ogm/contracts/browser';
 
+import { GlassMenuItem, GlassOrb } from '../../../components/glass';
 import { Icon } from '../../../components/Icon';
 import { pushToast } from '../../../lib/notify/slice';
 import { getEditorScene, saveEditorScene, type EditorScene } from '../api';
@@ -280,8 +281,7 @@ function MapEditorReady({
       >
         {tool === 'select' && selected && selectedTile && !dragTo ? (
           <div className="map-selection" role="toolbar" aria-label="Selected piece">
-            <button
-              type="button"
+            <GlassOrb
               aria-label="Turn"
               disabled={adapter.facings(selectedTile.asset).length < 2}
               onClick={() => {
@@ -290,9 +290,8 @@ function MapEditorReady({
               }}
             >
               <Icon name="rotate" />
-            </button>
-            <button
-              type="button"
+            </GlassOrb>
+            <GlassOrb
               aria-label="Copy"
               onClick={() => {
                 const copied = duplicate(doc, adapter, selected);
@@ -304,9 +303,8 @@ function MapEditorReady({
               }}
             >
               <Icon name="copy" />
-            </button>
-            <button
-              type="button"
+            </GlassOrb>
+            <GlassOrb
               aria-label="Delete"
               onClick={() => {
                 commit(erase(doc, adapter, selected));
@@ -315,15 +313,14 @@ function MapEditorReady({
               }}
             >
               <Icon name="trash" />
-            </button>
+            </GlassOrb>
           </div>
         ) : null}
       </MapCanvas>
 
       <div className="map-topbar">
         <div className="map-pill">
-          <button
-            type="button"
+          <GlassOrb
             aria-label="Undo"
             disabled={draft.history.past.length === 0}
             onClick={() => {
@@ -332,9 +329,8 @@ function MapEditorReady({
             }}
           >
             <Icon name="undo" />
-          </button>
-          <button
-            type="button"
+          </GlassOrb>
+          <GlassOrb
             aria-label="Redo"
             disabled={draft.history.future.length === 0}
             onClick={() => {
@@ -343,28 +339,27 @@ function MapEditorReady({
             }}
           >
             <Icon name="redo" />
-          </button>
+          </GlassOrb>
         </div>
         <div className="map-pill">
-          <button
+          <GlassOrb
             className="map-save"
-            type="button"
+            tone={!dirty || saving ? 'glass' : 'go'}
             aria-label={dirty ? 'Save' : 'Saved'}
             aria-busy={saving}
             disabled={!dirty || saving}
             onClick={() => void save()}
           >
             <Icon name="check" />
-          </button>
+          </GlassOrb>
         </div>
       </div>
 
       <div className="map-tray" ref={tray}>
         <div className="map-pill map-tools" role="toolbar" aria-label="Tools">
           {tools.map((entry) => (
-            <button
+            <GlassOrb
               key={entry.id}
-              type="button"
               aria-label={entry.label}
               aria-pressed={entry.id === 'layers' ? layersOpen : tool === entry.id}
               onClick={() => {
@@ -376,7 +371,7 @@ function MapEditorReady({
               }}
             >
               <Icon name={entry.icon} />
-            </button>
+            </GlassOrb>
           ))}
         </div>
         {layersOpen ? (
@@ -386,8 +381,7 @@ function MapEditorReady({
               .sort(([, a], [, b]) => b.order - a.order)
               .map(([id]) => (
                 <li key={id}>
-                  <button
-                    type="button"
+                  <GlassMenuItem
                     aria-pressed={!hidden.has(id)}
                     onClick={() =>
                       setHidden((current) => {
@@ -400,7 +394,7 @@ function MapEditorReady({
                   >
                     <Icon name={hidden.has(id) ? 'eyeOff' : 'eye'} />
                     {layerName(id)}
-                  </button>
+                  </GlassMenuItem>
                 </li>
               ))}
           </ul>

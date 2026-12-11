@@ -1,5 +1,7 @@
 import type { EditorCommand } from '@ogm/contracts/browser';
 
+import { Icon } from '../../components/Icon';
+import { GlassOrb } from '../../components/glass';
 import { ControlWidget, type ControlContext } from './Inspector';
 import type { InstanceCountChange } from './instanceCount';
 import type { PlacementResult } from '@ogm/contracts/browser';
@@ -31,9 +33,9 @@ export function DevPanelControls({ contexts, changedIds, onReset, onCommand, onI
             {control.widget.kind === 'color' && control.widget.palette?.length ? (
               <div className="dev-control-swatches" role="group" aria-label={control.label}>
                 {control.widget.palette.map((color) => (
-                  <button
+                  <GlassOrb
                     key={color}
-                    type="button"
+                    className="dev-control-swatch"
                     aria-label={`${control.label}: ${color}`}
                     aria-pressed={value === color}
                     style={{ backgroundColor: color }}
@@ -53,14 +55,13 @@ export function DevPanelControls({ contexts, changedIds, onReset, onCommand, onI
               </output>
             ) : null}
             {changed ? (
-              <button
-                type="button"
+              <GlassOrb
                 className="dev-control-reset"
                 aria-label={`Reset ${control.label}`}
                 onClick={() => onReset(control.id)}
               >
-                ↶
-              </button>
+                <Icon name="undo" />
+              </GlassOrb>
             ) : null}
           </div>
         );

@@ -26,10 +26,15 @@ it('offers only declared panels and sends their declared actions', () => {
   );
   expect(screen.queryByRole('button', { name: 'Visuals' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
+  expect(screen.getByRole('button', { name: 'Arena' })).toHaveClass('ogm-glass-orb');
+  expect(screen.getByRole('button', { name: 'Arena' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('navigation', { name: 'Editor panels' })).toHaveClass('ogm-glass-pane');
+  expect(screen.getByRole('button', { name: 'Clear all' })).toHaveClass('ogm-glass-button');
   fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
   expect(action).toHaveBeenCalledExactlyOnceWith('enemy.clear');
   fireEvent.click(screen.getByRole('button', { name: 'Collapse panel' }));
   expect(screen.queryByRole('button', { name: 'Clear all' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Minimize editor panels' })).toHaveClass('ogm-glass-orb');
   fireEvent.click(screen.getByRole('button', { name: 'Minimize editor panels' }));
   expect(screen.queryByRole('button', { name: 'Arena' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Show editor panels' }));

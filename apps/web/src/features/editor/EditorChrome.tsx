@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { GlassButton } from '../../components/glass';
 import {
   controlDeclSchema,
   type ControlDecl,
@@ -277,16 +278,16 @@ export function EditorChrome({
               ['cave', 'Cave'],
             ] as const
           ).map(([preset, label]) => (
-            <button
+            <GlassButton
               key={preset}
-              type="button"
+              size="sm"
               disabled={session.readOnly && !onRequestLight}
               onClick={() =>
                 onRequestLight ? onRequestLight(preset) : void session.submit(sceneryLightIntent(session.doc, preset))
               }
             >
               {label}
-            </button>
+            </GlassButton>
           ))}
         </div>
       ) : null}

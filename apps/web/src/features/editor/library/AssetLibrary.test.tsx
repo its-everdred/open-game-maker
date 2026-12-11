@@ -146,7 +146,10 @@ describe('asset library', { timeout: 15_000 }, () => {
 
   it('never covers the game with a place target while the page has no editor to place into', async () => {
     await renderLibrary(null);
+    expect(screen.getByRole('button', { name: 'Fences' })).toHaveClass('ogm-glass-button');
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveClass('ogm-glass-input');
     fireEvent.click(screen.getByRole('button', { name: 'Fences' }));
+    expect(screen.getByRole('button', { name: 'Fences' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.pointerDown(item('Fence 3'), { pointerId: 1, pointerType: 'touch', button: 0 });
     fireEvent.pointerUp(item('Fence 3'), { pointerId: 1, pointerType: 'touch', button: 0 });
 

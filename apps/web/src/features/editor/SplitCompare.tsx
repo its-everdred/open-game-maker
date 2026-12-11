@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { GlassOrb, GlassTag } from '../../components/glass';
 
 type Props = {
   /** The game frame as it looked with the saved values. */
@@ -78,9 +79,8 @@ export function SplitCompare({ before, root }: Props) {
     <div className="dev-compare" ref={layer} aria-label="Before and after compare">
       <img className="dev-compare-before" src={before} alt="" style={{ clipPath: `inset(0 calc(100% - ${x}) 0 0)` }} />
       <span className="dev-compare-line" aria-hidden="true" style={{ left: x }} />
-      <button
-        type="button"
-        className="ogm-glass-orb ogm-tone-glass ogm-size-md dev-compare-handle"
+      <GlassOrb
+        className="dev-compare-handle"
         role="slider"
         aria-label="Drag to compare"
         aria-valuemin={0}
@@ -106,14 +106,14 @@ export function SplitCompare({ before, root }: Props) {
         >
           <path d="M9 6l-6 6 6 6M15 6l6 6-6 6" />
         </svg>
-      </button>
-      <span className="dev-compare-tag is-saved">SAVED</span>
-      <span
+      </GlassOrb>
+      <GlassTag className="dev-compare-tag is-saved">SAVED</GlassTag>
+      <GlassTag
         className="dev-compare-tag is-now"
         style={visible ? { right: `${visible.frame - visible.width + 12}px` } : undefined}
       >
         NOW
-      </span>
+      </GlassTag>
     </div>,
     root,
   );
