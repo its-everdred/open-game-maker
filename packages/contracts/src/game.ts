@@ -140,6 +140,8 @@ export const editorPanelSchema = z.looseObject({
   actions: z.array(editorActionSchema).max(100).optional(),
 });
 
+export const uiLibraryPathSchema = z.string().regex(/^ui-library\/[a-zA-Z0-9_][a-zA-Z0-9_.-]*\.html$/u);
+
 export const gameManifestSchema = z.looseObject({
   /** Optional game-declared developer panels; unsupported panels stay hidden. */
   editorPanels: z.array(editorPanelSchema).max(6).optional(),
@@ -158,6 +160,8 @@ export const gameManifestSchema = z.looseObject({
     .string()
     .regex(/^media\/[a-zA-Z0-9_-]+\.(png|webp|svg)$/u)
     .optional(),
+  /** Build-relative entry for the game's component gallery, emitted from design/ui-library.json. */
+  uiLibrary: uiLibraryPathSchema.optional(),
   /** Artwork already contains the game title; no separate logo is needed. */
   logoInArt: z.boolean().optional(),
   menus: gameMenusSchema.optional(),

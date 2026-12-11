@@ -105,6 +105,10 @@
       "type": "string",
       "pattern": "^media\\/[a-zA-Z0-9_-]+\\.(png|webp|svg)$"
     },
+    "uiLibrary": {
+      "type": "string",
+      "pattern": "^ui-library\\/[a-zA-Z0-9_][a-zA-Z0-9_.-]*\\.html$"
+    },
     "logoInArt": {
       "type": "boolean"
     },

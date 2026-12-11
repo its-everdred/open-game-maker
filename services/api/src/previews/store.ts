@@ -144,6 +144,7 @@ export async function createPreview(
         previousBuildId: null,
         sdkVersion: manifest.data.sdk,
         privateAssets: true,
+        uiLibrary: manifest.data.uiLibrary,
       });
       await mkdir(join(directory, '.builds'), { recursive: true });
       await rename(temporary, target);

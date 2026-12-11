@@ -242,6 +242,7 @@ describe('publishing a merged build', () => {
         description: 'Match blobs and blocks.',
         tags: ['Versus', 'Cozy'],
         loading: { portrait: 'media/p.png', landscape: 'media/l.png' },
+        uiLibrary: 'ui-library/States.dc.html',
         padding: 'x'.repeat(1024 * 1024),
       }),
     );
@@ -257,6 +258,7 @@ describe('publishing a merged build', () => {
       description: 'Match blobs and blocks.',
       tags: ['Versus', 'Cozy'],
       loading: { portrait: 'media/p.png', landscape: 'media/l.png' },
+      uiLibrary: 'ui-library/States.dc.html',
     });
   });
 
@@ -277,6 +279,7 @@ describe('publishing a merged build', () => {
       join(dir, 'manifest.json'),
       JSON.stringify({
         ...manifest,
+        uiLibrary: 'ui-library/States.dc.html',
         description: 'A forest duel.',
         logoInArt: true,
         tags: ['Versus'],
@@ -298,7 +301,12 @@ describe('publishing a merged build', () => {
       { timeout: 30_000 },
     );
     // The rewrite that adds variants must keep the detail view's text.
-    expect(display).toMatchObject({ description: 'A forest duel.', logoInArt: true, tags: ['Versus'] });
+    expect(display).toMatchObject({
+      description: 'A forest duel.',
+      logoInArt: true,
+      tags: ['Versus'],
+      uiLibrary: 'ui-library/States.dc.html',
+    });
     const image = display.images['media/thumbnail.png'];
     expect(image.sources.avif.map((item: { width: number }) => item.width)).toEqual([320, 640]);
     expect(display.images['media/p.png'].sources.webp[0].width).toBe(320);

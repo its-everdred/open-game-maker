@@ -20,6 +20,11 @@ pair: play
 - `CREDITS.md` with every required attribution.
 - No inspiration images, source maps or raw asset files.
 
+A game may declare a component gallery in `design/ui-library.json` with a `gallery` path, for example
+`design/ui/States.dc.html`. Keep the HTML and everything it needs together in a dedicated design subdirectory. The
+build publishes that directory under `ui-library/`; include only files and assets you can redistribute with the game.
+Hidden files and source maps are omitted, and missing galleries or links fail the build. The gallery is not loaded at game startup.
+
 ## Releases
 
 Every publish is a release. Versions are Git branches with their own builds, so a creator can try an idea without touching what players see.

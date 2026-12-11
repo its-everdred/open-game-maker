@@ -70,6 +70,7 @@ export async function installStarterBuild(
       previousBuildId: null,
       sdkVersion: manifest.sdk,
       privateAssets: true,
+      uiLibrary: manifest.uiLibrary,
     });
     await markComplete(staging);
     await mkdir(join(deps.config.gamesRoot, gameId), { recursive: true });

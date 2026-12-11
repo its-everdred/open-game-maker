@@ -189,6 +189,7 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
         previousBuildId,
         sdkVersion: manifest.data.sdk,
         privateAssets: true,
+        uiLibrary: manifest.data.uiLibrary,
       });
       await rename(files, buildTarget);
       await writeFile(
@@ -197,6 +198,7 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
           logo: manifest.data.logo,
           logoInArt: manifest.data.logoInArt,
           loading: manifest.data.loading,
+          uiLibrary: manifest.data.uiLibrary,
           genres: manifest.data.genres,
           description: manifest.data.description,
           tags: manifest.data.tags,
@@ -323,6 +325,7 @@ type DisplayManifest = {
   logo?: string;
   logoInArt?: boolean;
   loading?: { portrait?: string; landscape: string };
+  uiLibrary?: string;
   genres?: string[];
   description?: string;
   tags?: string[];
@@ -427,6 +430,7 @@ async function publishDisplayImages(
         logo: manifest.logo,
         logoInArt: manifest.logoInArt,
         loading: manifest.loading,
+        uiLibrary: manifest.uiLibrary,
         genres: manifest.genres,
         description: manifest.description,
         tags: manifest.tags,

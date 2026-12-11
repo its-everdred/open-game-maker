@@ -1,0 +1,77 @@
+import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+
+const SAFE_NAME = /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/u;
+const MAX_FILES = 20_000;
+const MAX_BYTES = 128 * 1024 * 1024;
+
+type GalleryFile = { fileName: string; source: Uint8Array };
+
+/** Build the gallery directory as a self-contained, build-relative asset tree. */
+export function uiLibraryArtifacts(
+  gameRoot: string,
+  designDir: string,
+): { path: string; files: GalleryFile[] } | undefined {
+  const declaration = join(designDir, 'ui-library.json');
+  let raw: string;
+  try {
+    raw = readFileSync(declaration, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new Error('design/ui-library.json: invalid JSON');
+  }
+  const gallery = value && typeof value === 'object' && 'gallery' in value ? value.gallery : undefined;
+  if (typeof gallery !== 'string') throw new Error('design/ui-library.json: gallery must be a path');
+  const parts = gallery.split('/');
+  if (
+    parts.length < 3 ||
+    parts[0] !== basename(designDir) ||
+    parts.some((part) => !SAFE_NAME.test(part)) ||
+    !parts.at(-1)!.endsWith('.html')
+  ) {
+    throw new Error('design/ui-library.json: gallery must be an HTML file in a dedicated design subdirectory');
+  }
+
+  // Refuse symlinks both along the path and within the gallery before reading files.
+  let source = gameRoot;
+  for (const part of parts) {
+    source = join(source, part);
+    let stat;
+    try {
+      stat = lstatSync(source);
+    } catch {
+      throw new Error(`design/ui-library.json: gallery is missing: ${gallery}`);
+    }
+    if (stat.isSymbolicLink()) throw new Error(`design/ui-library.json: gallery path contains a link: ${gallery}`);
+  }
+  if (!lstatSync(source).isFile()) throw new Error(`design/ui-library.json: gallery is not a file: ${gallery}`);
+
+  const files: GalleryFile[] = [];
+  let bytes = 0;
+  function collect(dir: string, prefix: string): void {
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      // Hidden files and folders are not gallery assets and can contain local configuration.
+      if (entry.name.startsWith('.') || entry.name.endsWith('.map')) continue;
+      if (!SAFE_NAME.test(entry.name))
+        throw new Error(`design/ui-library.json: unsafe gallery filename: ${entry.name}`);
+      const file = join(dir, entry.name);
+      const name = `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) collect(file, name);
+      else if (entry.isFile()) {
+        const size = lstatSync(file).size;
+        bytes += size;
+        if (files.length >= MAX_FILES || bytes > MAX_BYTES)
+          throw new Error('design/ui-library.json: gallery is too large');
+        files.push({ fileName: name, source: readFileSync(file) });
+      } else throw new Error(`design/ui-library.json: gallery contains a link or special file: ${name}`);
+    }
+  }
+  collect(dirname(source), 'ui-library');
+  return { path: `ui-library/${basename(source)}`, files };
+}

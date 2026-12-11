@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { sceneryToDesign } from '../scenery/design.js';
 import { paintedSceneryControls } from '../scenery/painted-controls.js';
 import { assertNoGameMenu, type BundleFile } from './shell-menu.js';
+import { uiLibraryArtifacts } from './ui-library.js';
 
 import {
   AssetsLockSchema,
@@ -161,7 +162,7 @@ export function sceneryEntityId(itemId: string): string {
   return `e_${encoded}`;
 }
 
-type EmitContext = { emitFile(file: { type: 'asset'; fileName: string; source: string }): string };
+type EmitContext = { emitFile(file: { type: 'asset'; fileName: string; source: string | Uint8Array }): string };
 
 /** Vite plugin: publish the host artifacts and refresh the game's checked-in credits from its current lock. */
 export function gmBuildArtifacts(options: {
@@ -179,8 +180,10 @@ export function gmBuildArtifacts(options: {
     enforce: 'post' as const,
     generateBundle(this: EmitContext, _output?: unknown, bundle: Record<string, BundleFile> = {}) {
       assertNoGameMenu(options.manifest, bundle);
+      const library = uiLibraryArtifacts(gameRoot, options.designDir);
       const manifest = gameManifestSchema.parse({
         ...options.manifest,
+        uiLibrary: library?.path,
         sdk: resolvedSdk(options.manifest.sdk, options.sdkVersion ?? ownSdkVersion()),
       });
       let design = foldDesignFiles(options.designDir);
@@ -227,6 +230,10 @@ export function gmBuildArtifacts(options: {
         }
       }
       const credits = regenerateCredits(lockFile, options.creditsFile ?? join(gameRoot, 'CREDITS.md'), gameRoot);
+      for (const file of library?.files ?? []) {
+        if (bundle[file.fileName]) throw new Error(`design/ui-library.json: build already contains ${file.fileName}`);
+        this.emitFile({ type: 'asset', ...file });
+      }
       this.emitFile({ type: 'asset', fileName: MANIFEST_FILE, source: `${JSON.stringify(manifest, null, 2)}\n` });
       this.emitFile({ type: 'asset', fileName: DESIGN_FILE, source: `${JSON.stringify(design, null, 2)}\n` });
       if (scenery !== undefined) this.emitFile({ type: 'asset', fileName: SCENERY_FILE, source: scenery });
