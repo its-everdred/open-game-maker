@@ -32,6 +32,7 @@ import { stageMgbaRuntime } from '@gm/sdk/shim-mgba/stage';
 await stageMgbaRuntime({
   gameDir: fileURLToPath(new URL('../', import.meta.url)),
   blobs: { root: process.env.OGM_BLOB_ROOT, ids: ['t3:<slug>/rom', 't3:<slug>/mgba-js', 't3:<slug>/mgba-wasm'] },
+  canvasSizing: 'css-dpr', // only for a core with the checked mGBA canvas handler
   coreReport: 'runtime-metadata/mgba.json',
   coreLicense: 'runtime-metadata/mgba-license.txt',
 });
@@ -49,7 +50,12 @@ await stageMgbaRuntime({
   before the ROM boots (the start waits up to `RESTORE_WAIT_MS` for the host's restore); a ROM save is noticed within
   `SRAM_POLL_MS` or on pause and checkpointed at once. The browser's IndexedDB is never used.
 - **Viewport:** scaling in whole device pixels inside the host's safe area, with a row kept clear for touch controls on
-  a coarse pointer. A viewport too small for the native framebuffer shrinks it uniformly.
+  a coarse pointer. In landscape it can use the space between the resting sticks and above the shorter action row
+  when that gives a larger picture and all declared control sets use compatible stick or d-pad layouts. Other layouts
+  keep the conservative fit. A viewport too small for the native framebuffer shrinks it uniformly. The mGBA canvas
+  uses pixelated compositing. Opt in to `canvasSizing: 'css-dpr'` for the known mGBA canvas handler to render at the
+  display's device-pixel resolution; staging rejects a different handler instead of guessing. Without this option,
+  the supplied core's resize behavior is unchanged.
 - **Hosting:** the staged EmulatorJS needs no `blob:` scripts or `eval` (host CSP), polls no keyboard, gamepad or
   update server, and hides its own menu bar, pad and start button.
 
