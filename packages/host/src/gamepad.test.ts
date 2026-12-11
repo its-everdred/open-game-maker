@@ -112,6 +112,25 @@ describe('GamepadPoller', () => {
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { confirm: false, back: false } }));
   });
 
+  it('releases gameplay actions on edit and waits for physical release before playing again', () => {
+    let current = pad(0, [1]);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 1 });
+    poller.setMapping({ jump: 'a' }, { jump: 'button' });
+    poller.onFrame(frames);
+    poller.poll();
+    poller.setMode('edit');
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ cancelPending: true, actions: { jump: false } }));
+    poller.setMode('play');
+    poller.poll(2);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { jump: false } }));
+    current = pad(0, [0]);
+    poller.poll(3);
+    current = pad(0, [1]);
+    poller.poll(4);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { jump: true } }));
+  });
+
   it('exposes snapshots instead of frames in edit mode', () => {
     const frames = vi.fn();
     const snapshots = vi.fn();

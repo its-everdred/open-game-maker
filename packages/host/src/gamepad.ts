@@ -110,6 +110,7 @@ export class GamepadPoller {
   }
 
   setMode(mode: 'play' | 'edit'): void {
+    if (mode === this.mode) return;
     if (this.mode === 'play' && mode === 'edit') this.releasePrevious();
     if (this.mode === 'edit' && mode === 'play') {
       const pads = Array.from(this.getGamepads());
