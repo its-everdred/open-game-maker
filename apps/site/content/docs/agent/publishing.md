@@ -23,3 +23,7 @@ pair: play
 ## Releases
 
 Every publish is a release. Versions are Git branches with their own builds, so a creator can try an idea without touching what players see.
+
+## Handheld export
+
+Planned: handheld export is research, not a shipped publishing target. The proposed first target is a single game on a handheld device; broader device support comes later. Continue to apply asset rights checks to any future export.
