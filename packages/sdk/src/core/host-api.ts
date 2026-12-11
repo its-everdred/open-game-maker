@@ -100,7 +100,7 @@ export class SdkHostApi implements HostApi {
   readonly controls: NonNullable<HostApi['controls']> = {
     set: ({ layout, badges }) => {
       setMenuControlLayout(layout);
-      this.send('host.controls', badges ? { layout, badges: { ...badges } } : { layout });
+      this.send('host.controls', badges ? { layout, badges: shownCounts(badges) } : { layout });
     },
     glyph: controlGlyph,
   };
@@ -203,4 +203,13 @@ export class SdkHostApi implements HostApi {
     this.currentSettings = settings;
     for (const listener of this.settingsListeners) listener(settings);
   }
+}
+
+/** Whole counts from 0 to 999, the range the host draws; a count that is not a number is left off (#2395). */
+function shownCounts(badges: Readonly<Record<string, number>>): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const [action, count] of Object.entries(badges)) {
+    if (Number.isFinite(count)) counts[action] = Math.max(0, Math.min(999, Math.floor(count)));
+  }
+  return counts;
 }

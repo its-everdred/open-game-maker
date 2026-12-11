@@ -3911,11 +3911,8 @@
                                     },
                                     "position": {
                                       "type": "string",
-                                      "enum": [
-                                        "bottom-center",
-                                        "mid-left",
-                                        "mid-right"
-                                      ]
+                                      "minLength": 1,
+                                      "maxLength": 32
                                     },
                                     "dragStick": {
                                       "type": "string",

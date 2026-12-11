@@ -453,5 +453,10 @@ it('shows the counts the game sends with its controls, greying a button at 0 (#2
   expect(layer.querySelector<HTMLElement>('[data-action="cast"]')!.getAttribute('aria-disabled')).toBe('true');
   game('host.controls', { layout: 'gameplay' });
   expect(badge('cast')).toBeUndefined();
+  /* A reload starts without the last run's counts. */
+  game('host.controls', { layout: 'gameplay', badges: { cast: 0 } });
+  game('ready', { protocol: 1, manifest, marks: [], firstFrameSignal: true });
+  expect(badge('cast')).toBeUndefined();
+  expect(layer.querySelector<HTMLElement>('[data-action="cast"]')!.style.opacity).toBe('');
   frame.dispose();
 });

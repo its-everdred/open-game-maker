@@ -100,6 +100,14 @@ hostTouchIconSchema._zod.toJSONSchema = () => ({ type: 'string', minLength: 1, m
 /** Where a button sits instead of the cluster: `bottom-center`, or vertically centred at the left or right edge. */
 export const buttonPositionSchema = z.enum(['bottom-center', 'mid-left', 'mid-right']);
 
+/** The host's read of a button position: one this web app predates leaves the button in its cluster (#2395). */
+export const hostButtonPositionSchema = z
+  .string()
+  .min(1)
+  .max(32)
+  .transform((position) => buttonPositionSchema.safeParse(position).data);
+hostButtonPositionSchema._zod.toJSONSchema = () => ({ type: 'string', minLength: 1, maxLength: 32 });
+
 /** One host touch button in a control set. */
 const controlButtonShape = {
   action: z.string().min(1).max(32),
@@ -156,6 +164,7 @@ export const hostControlSetSchema = z.looseObject({
       z.looseObject({
         ...controlButtonShape,
         icon: hostTouchIconSchema,
+        position: hostButtonPositionSchema.optional(),
       }),
     )
     .max(5),

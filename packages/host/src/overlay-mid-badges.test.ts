@@ -111,6 +111,36 @@ describe('heart and flame buttons at mid-left and mid-right', () => {
     fixed.overlay.dispose();
   });
 
+  it('closes the cluster up behind a mid button, so the next button takes the primary slot', () => {
+    const layer = document.createElement('div');
+    const overlay = new TouchOverlay({
+      layer,
+      inputs: {
+        actions: { move: 'stick', heal: 'button', attack: 'button', jump: 'button' },
+        controls: {
+          gameplay: {
+            layout: 'stick',
+            stick: 'move',
+            buttons: [
+              { action: 'heal', icon: 'heart', label: 'Heal', behavior: 'tap', position: 'mid-left' },
+              { action: 'attack', icon: 'attack', label: 'Attack', behavior: 'tap' },
+              { action: 'jump', icon: 'jump', label: 'Jump', behavior: 'tap' },
+            ],
+          },
+        },
+      },
+      touch: 'stick',
+      playerIndex: 0,
+      onFrame: vi.fn(),
+      coarsePointer: () => true,
+    });
+    const attack = layer.querySelector<HTMLElement>('[data-action="attack"]')!;
+    const jump = layer.querySelector<HTMLElement>('[data-action="jump"]')!;
+    expect([attack.style.width, attack.style.right, attack.style.bottom]).toEqual(['64px', '24px', '24px']);
+    expect([jump.style.width, jump.style.right]).toEqual(['44px', '110px']);
+    overlay.dispose();
+  });
+
   it('places mid buttons inside the safe insets, above the zone floor and below the top edge', () => {
     const { overlay } = cellar();
     const css = document.getElementById('ogm-touch-landscape-style')!.textContent!;

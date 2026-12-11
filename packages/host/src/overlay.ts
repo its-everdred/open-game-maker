@@ -252,7 +252,12 @@ export class TouchOverlay {
     const midFloor = Math.max(0, ...floatingZones.map((zone) => zone.height));
     const base = EDGE + (aboveStick ? STICK_SIZE + 12 : 0);
     const columns = aboveStick ? 3 : 2;
-    buttons.forEach(([action, declaration], index) => {
+    /* Mid buttons leave the cluster without a gap: the next button takes the primary slot. */
+    let midsBefore = 0;
+    buttons.forEach(([action, declaration], declared) => {
+      const mid = declaration?.position === 'mid-left' || declaration?.position === 'mid-right';
+      const index = declared - midsBefore;
+      if (mid) midsBefore += 1;
       const button = this.createButton(action, index, base, columns, declaration);
       if (declaration?.position === 'bottom-center') {
         /* Centred on the bottom edge whatever the hand, lifted over the home indicator. */
@@ -269,9 +274,9 @@ export class TouchOverlay {
         layer.append(button);
         return;
       }
-      if (declaration?.position === 'mid-left' || declaration?.position === 'mid-right') {
+      if (mid) {
         /* Halfway up its edge, inside the safe insets; mirrored with the rest of the controls for left hands. */
-        const named = declaration.position === 'mid-left' ? 'left' : 'right';
+        const named = declaration?.position === 'mid-left' ? 'left' : 'right';
         const side = this.touchSide === 'left' ? (named === 'left' ? 'right' : 'left') : named;
         delete button.dataset.ogmSafeSide;
         button.dataset.side = side;
@@ -778,7 +783,14 @@ export class TouchOverlay {
       else button.removeAttribute('aria-disabled');
       button.style.opacity = disabled ? DISABLED_OPACITY : '';
       /* Greyed under a thumb: let go of the press as if it lifted. */
-      if (disabled && pointerId !== undefined) letGo(true);
+      if (disabled && pointerId !== undefined) {
+        try {
+          button.releasePointerCapture?.(pointerId);
+        } catch {
+          /* Partial pointer capture support. */
+        }
+        letGo(true);
+      }
     };
     this.badgeViews.push({ action, show });
     show(this.badgeFor(action));

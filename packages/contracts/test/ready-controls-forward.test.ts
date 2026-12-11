@@ -74,6 +74,17 @@ describe('ready manifest from a game built on a newer core', () => {
     expect(bridgeJson(readyWith({ icon: 3 }))).toBe(false);
   });
 
+  it('leaves a button in its cluster when its position is one the host does not know (#2395)', () => {
+    const message = readyWith({ position: 'top-right' });
+    const parsed = gameToHostSchema.safeParse(message);
+    expect(parsed.success).toBe(true);
+    expect(JSON.stringify(parsed.data)).not.toContain('top-right');
+    expect(bridgeJson(message)).toBe(true);
+    expect(gameToHostSchema.safeParse(readyWith({ position: 3 })).success).toBe(false);
+    expect(bridgeJson(readyWith({ position: 3 }))).toBe(false);
+    expect(gameManifestSchema.safeParse(message.payload.manifest).success).toBe(false);
+  });
+
   it('accepts heart and flame icons at the mid-left and mid-right positions in a build', () => {
     const { manifest } = readyWith({ icon: 'heart', position: 'mid-left' }).payload;
     expect(gameManifestSchema.safeParse(manifest).success).toBe(true);

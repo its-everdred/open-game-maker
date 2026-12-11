@@ -41,6 +41,8 @@ export function checkControls(game: string): string[] {
         errors.push(`inputs.controls.${name}: only one button can sit at ${position}`);
     if (set.layout !== 'tap' && set.buttons.some((button) => button.side))
       errors.push(`inputs.controls.${name}: button sides require tap layout`);
+    if (set.buttons.some((button) => button.side) && set.buttons.some((button) => button.position))
+      errors.push(`inputs.controls.${name}: a set with sided buttons cannot also place buttons by position`);
     if (set.layout !== 'two-stick' && (set.secondStickMode || set.secondStickZone || set.secondStickTap))
       errors.push(
         `inputs.controls.${name}: secondStickMode, secondStickZone and secondStickTap require two-stick layout`,

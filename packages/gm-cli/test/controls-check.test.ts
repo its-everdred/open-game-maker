@@ -103,6 +103,19 @@ it('allows one heart and one flame at the mid edges, never two at one edge (#239
   expect(
     checkControls(withButtons([button('attack', 'heart', 'mid-left'), button('use', 'flame', 'mid-left')])).join(' '),
   ).toMatch(/only one button can sit at mid-left/u);
+  const tap = (buttons: object[]) =>
+    game({ actions: { attack: 'button', use: 'button' }, controls: { gameplay: { layout: 'tap', buttons } } });
+  expect(
+    checkControls(tap([button('attack', 'attack', 'mid-left'), { ...button('use', 'flame', 'mid-right') }])),
+  ).toEqual([]);
+  expect(
+    checkControls(
+      tap([
+        { ...button('attack', 'attack', 'mid-left') },
+        { action: 'use', icon: 'use', label: 'Use', behavior: 'tap', side: 'right' },
+      ]),
+    ).join(' '),
+  ).toMatch(/sided buttons cannot also place buttons by position/u);
 });
 
 it('flags recognizable game-owned on-screen controller markup', () => {

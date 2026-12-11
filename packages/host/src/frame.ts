@@ -367,6 +367,8 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     updateGamepad();
     const sticks = Object.values(inputs.actions).filter((kind) => kind === 'stick').length;
     const touch = options.inputMapping?.touch ?? (sticks > 1 ? 'two-stick' : 'stick');
+    /* A reloaded game starts with no counts until it sends its own (#2395). */
+    overlay.setBadges();
     overlay.setInputs(inputs, touch);
     overlay.setEnabled(frameMode === 'play' && !legacySelfControls);
     viewport.sendNow();

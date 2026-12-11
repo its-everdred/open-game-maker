@@ -434,7 +434,10 @@ export const gameToHostSchema = z
       'host.controls',
       z.looseObject({
         layout: controlsLayoutSchema,
-        /** A count on each named button action; 0 greys the button and the host ignores its presses (#2395). */
+        /**
+         * A count on each named on-screen button's action (not a stick's tap action); at 0 the button greys and the host
+         * ignores its touch presses (#2395).
+         */
         badges: z.record(z.string().min(1).max(32), z.number().int().min(0).max(999)).optional(),
       }),
     ),
