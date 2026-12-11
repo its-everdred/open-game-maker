@@ -57,6 +57,18 @@ describe('check-ladder', () => {
     );
   });
 
+  /* #1476, Kevin 2026-11-27: every new game gets one UI ticket from the start that ends in a component library, so
+     later agents reuse its buttons, panels and HUD frames instead of rebuilding them per screen. */
+  it('requires one UI library ticket with role:ui and blockers', () => {
+    expect(checkLadder(BLOBS.replace(/^\| UI library \|.*\n/m, ''))).toContain(
+      'Standard tickets: UI library needs one ticket, role:ui and blockers',
+    );
+    expect(checkLadder(BLOBS.replace('UI library: Blobs | game:blobs, role:ui', 'UI library: Blobs | game:blobs, role:visual')))
+      .toContain('Standard tickets: UI library needs one ticket, role:ui and blockers');
+    expect(checkLadder(BLOBS.replace('| game:blobs, role:ui | Flow: Blobs |', '| game:blobs, role:ui | |')))
+      .toContain('Standard tickets: UI library needs one ticket, role:ui and blockers');
+  });
+
   it('rejects a ticket shared by two features', () => {
     const shared = BLOBS.replaceAll('Chains: Blobs', 'Play screen: Blobs');
     expect(checkLadder(shared)).toContain('Features: each feature needs its own ticket');

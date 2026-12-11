@@ -482,12 +482,6 @@
   pointer-events: none;
 }
 
-.game-screen .room-phase-card {
-  border-color: var(--ink);
-  background-color: var(--editor-card);
-  color: var(--ink);
-}
-
 @media (max-width: 820px), (max-height: 520px) and (orientation: landscape) {
   .game-screen,
   .game-screen.is-editing {

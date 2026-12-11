@@ -12,6 +12,18 @@ import {
 } from './GlassChrome';
 
 describe('glass controls', () => {
+  it('draws a pressable card from the library (core 2423)', () => {
+    render(
+      <>
+        <GlassButton shape="card">Art</GlassButton>
+        <GlassButton>Pill</GlassButton>
+        <GlassOrb aria-label="Filters" tone="info" />
+      </>,
+    );
+    expect(screen.getByRole('button', { name: 'Art' })).toHaveClass('ogm-glass-button', 'ogm-shape-card');
+    expect(screen.getByRole('button', { name: 'Pill' })).not.toHaveClass('ogm-shape-card');
+    expect(screen.getByRole('button', { name: 'Filters' })).toHaveClass('ogm-glass-orb', 'ogm-tone-info');
+  });
   it('keeps embedded buttons native and marks their material variant', () => {
     render(<GlassButton embedded>Attach</GlassButton>);
     expect(screen.getByRole('button', { name: 'Attach' })).toHaveClass('ogm-embedded');

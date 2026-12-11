@@ -189,6 +189,7 @@ export const COLLECTIONS: Collection[] = [
                 Glassy
               </GlassButton>
               <GlassButton tone="ghost">Ghost</GlassButton>
+              <GlassButton shape="card">Card</GlassButton>
             </Row>
             <Row>
               <GlassButton size="sm" pressed>
@@ -225,6 +226,9 @@ export const COLLECTIONS: Collection[] = [
             </GlassOrb>
             <GlassOrb aria-label="Reviews" badge={3}>
               <Icon name="reviews" />
+            </GlassOrb>
+            <GlassOrb aria-label="Filters open" tone="info">
+              <Icon name="search" />
             </GlassOrb>
             <GlassOrb aria-label="Lighting" pressed>
               <Icon name="sun" />

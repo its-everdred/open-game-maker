@@ -85,6 +85,7 @@ describe('SliceScreen', () => {
     const onPlay = vi.fn();
     open('/g/g_blobs/play?scenario=endless', onPlay);
     const play = await screen.findByRole('button', { name: 'Play' });
+    expect(play).toHaveClass('ogm-glass-orb', 'ogm-tone-go');
     await waitFor(() => expect(play).toBeEnabled());
     fireEvent.click(play);
     expect(onPlay).toHaveBeenCalledOnce();

@@ -49,21 +49,11 @@
   flex-direction: column;
   gap: 4px;
 }
-.activity-row {
-  display: flex;
-  width: 100%;
+.activity-rows .activity-row {
   min-width: 0;
   min-height: 44px;
-  align-items: center;
   gap: 10px;
   padding: 4px 6px 4px 10px;
-  border: 0;
-  border-radius: var(--ogm-radius-sm);
-  background: var(--ogm-ground-night);
-  color: inherit;
-  font: var(--ogm-component-menu-font);
-  text-align: left;
-  cursor: pointer;
 }
 .activity-row > span:first-child {
   min-width: 0;
