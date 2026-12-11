@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest';
 import { queryClient } from '../../app/query';
 import { RoundReviews } from './RoundReviews';
+import { rawControls } from '../../test/library-controls';
 
 const send = vi.fn().mockResolvedValue({ status: 'answered' });
 vi.mock('../../lib/api/client', () => ({ api: (...args: unknown[]) => send(...args) }));
@@ -249,4 +250,19 @@ it('reports that the agent was sent the verdict only after the reconciler confir
   expect(
     await screen.findByText('Saved · sent to agent · New round ready · Next phase: build (ticket 42)'),
   ).toBeVisible();
+});
+
+it('builds the note, Re-review and verdicts from the UI library', () => {
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={queryClient}>
+        <RoundReviews gameId="game" rounds={[{ id: 'round', ticket: '42', question: 'Which?', media: [] }]} />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  expect(screen.getByLabelText('Note (optional)')).toHaveClass('ogm-glass-input');
+  expect(screen.getByRole('checkbox', { name: 'Re-review' }).parentElement).toHaveClass('ogm-glass-checkbox');
+  expect(screen.getByRole('button', { name: 'Looks right' })).toHaveClass('ogm-glass-button');
+  expect(screen.getByRole('button', { name: 'Needs work' })).toHaveClass('ogm-glass-button');
+  expect(rawControls()).toEqual([]);
 });
