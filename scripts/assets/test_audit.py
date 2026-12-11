@@ -95,6 +95,32 @@ class Audit(unittest.TestCase):
         names = sorted(Path(d["path"]).name for d in self.report()["downloads"])
         self.assertEqual(names, ["gone", "new-pack", "other", "sfx-pack"])
 
+    def test_folders_holding_nothing_are_not_downloads(self):
+        # A redeem that was skipped leaves an empty folder; a fetch that found nothing leaves only its record.
+        (self.dl / "itch" / "skipped").mkdir(parents=True)
+        write(self.dl / "itch" / "nothing-fetched" / "sources.json", {"page": "p", "files": []})
+        # A record that lists files with none on disk is a failed fetch, and one real file beside it is a download.
+        write(self.dl / "itch" / "fetch-lost" / "sources.json", {"page": "p", "files": ["Pack.zip"]})
+        write(self.dl / "itch" / "fetched" / "sources.json", {"page": "p", "files": []})
+        write(self.dl / "itch" / "fetched" / "Pack.zip", "")
+        names = sorted(Path(d["path"]).name for d in self.report()["downloads"])
+        self.assertEqual(names, ["fetch-lost", "fetched", "new-pack", "sfx-pack"])
+
+    def test_triaged_downloads_are_recorded_not_alerted(self):
+        # Kept on disk on purpose (an installer, a truncated zip waiting on a re-download): the record says why.
+        write(self.dl / "itch" / "Old_Setup.zip", "")
+        write(self.lib / "download-outcomes.json", {"downloads": [
+            {"path": str(self.dl / "itch" / "Old_Setup.zip"), "outcome": "duplicate", "reason": "older format",
+             "into": "inspiration/maps"},
+            {"path": str(self.dl / "bundle" / "sfx-pack"), "outcome": "failed", "reason": "truncated", "ticket": "#9"},
+            {"path": str(self.dl / "itch" / "elsewhere"), "outcome": "declined"}]})
+        r = self.report(now=time.time() + 2 * DAY)
+        self.assertEqual([Path(d["path"]).name for d in r["downloads"]], ["new-pack"])
+        self.assertEqual({Path(d["path"]).name: d["outcome"] for d in r["recorded"]},
+                         {"Old_Setup.zip": "duplicate", "sfx-pack": "failed"})
+        self.assertEqual(next(d for d in r["recorded"] if d["outcome"] == "failed")["ticket"], "#9")
+        self.assertIn("ASSET-GAP download not in library: 1 over 24 h, e.g. new-pack", audit.alerts(r, 24))
+
     def test_alerts_only_for_gaps_older_than_the_window(self):
         self.assertEqual(audit.alerts(self.report(), 24), [])
         lines = audit.alerts(self.report(now=time.time() + 2 * DAY), 24)
