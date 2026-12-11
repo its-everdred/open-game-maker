@@ -133,6 +133,7 @@ export const wasmRuntimeSchema = z.strictObject({
     .max(2)
     .optional(),
   threads: z.boolean().optional(),
+  webgl: z.boolean().optional(),
   webgl2: z.boolean().optional(),
 });
 

@@ -52,9 +52,8 @@ await stageMgbaRuntime({
   a coarse pointer. A viewport too small for the native framebuffer shrinks it uniformly.
 - **Hosting:** the staged EmulatorJS needs no `blob:` scripts or `eval` (host CSP), polls no keyboard, gamepad or
   update server, and hides its own menu bar, pad and start button.
-- **Runtime:** the shim declares a single-thread Emscripten runtime and checks WebAssembly in the game frame before
-  fetching the emulator. Startup sends a progress heartbeat for at most two minutes; a silent or stuck engine still
-  reaches the host's normal stall handling. Closing the frame releases its workers and audio with the document.
+- **Runtime:** the shim declares a single-thread Emscripten runtime requiring WebGL, and checks those features in the
+  game frame before fetching the emulator. Closing the frame releases its workers and audio with the document.
 
 ## WebAssembly requirements
 
@@ -65,15 +64,15 @@ Other SDK games can declare `runtime` in their manifest, for example:
 ```
 
 `family` is `wasm`, `emscripten` or `teavm`. The SDK checks the declared features before mounting the game, in the
-frame where it will run. A threaded build also needs `crossOriginIsolated` and `SharedArrayBuffer` in that frame;
-current OGM hosting does not promise either. Use a single-thread build unless the app and game origin have been
-verified together with the necessary isolation headers and frame policy. A WebGL 2 declaration checks that a context
-can actually be created. An unsupported runtime stops before engine download and reports a player-facing refusal.
+frame where it will run. A threaded build also needs `crossOriginIsolated`, `SharedArrayBuffer` and WebAssembly
+atomics in that frame; current OGM hosting does not promise them. `webgl` accepts a WebGL 1 or 2 context; `webgl2`
+requires WebGL 2. An unsupported runtime reports a player-facing refusal. This check runs after the entry module
+loads; static imports or fetches in that module run before the check.
 
-Draft and preview frames have opaque origins. When an engine needs workers, use its cross-origin worker build option
-(for Emscripten, `-sCROSS_ORIGIN`) and verify the result under the real OGM CSP; ordinary same-origin worker URLs may
-fail there. This declaration is checked in the frame, not before the frame document itself loads. Additional WASM
-features must be added to the contract and probe before a build can declare them.
+Draft and preview frames have opaque origins, where ordinary same-origin worker URLs may fail. Emscripten offers a
+cross-origin worker build option (`-sCROSS_ORIGIN`); its behavior under the real OGM CSP needs verification for each
+port. This declaration is checked in the frame, not before the frame document itself loads. Additional WASM features
+must be added to the contract and probe before a build can declare them.
 
 ## Version policy
 

@@ -39,6 +39,29 @@ describe('WebAssembly runtime requirements', () => {
     ).toBe('threads');
   });
 
+  it('refuses threads when isolation exists but WebAssembly atomics are unsupported', () => {
+    expect(
+      missingWasmRequirement(
+        { family: 'wasm', threads: true },
+        {
+          WebAssembly: { validate: () => false },
+          crossOriginIsolated: true,
+          SharedArrayBuffer,
+        },
+      ),
+    ).toBe('threads');
+    expect(
+      missingWasmRequirement(
+        { family: 'wasm', threads: true },
+        {
+          WebAssembly,
+          crossOriginIsolated: true,
+          SharedArrayBuffer,
+        },
+      ),
+    ).toBeUndefined();
+  });
+
   it('checks for a working WebGL2 context and releases the probe', () => {
     const loseContext = vi.fn();
     const document = { createElement: () => ({ getContext: () => ({ getExtension: () => ({ loseContext }) }) }) };
@@ -53,5 +76,28 @@ describe('WebAssembly runtime requirements', () => {
         },
       ),
     ).toBe('webgl2');
+  });
+
+  it('refuses a WebGL 1-or-2 requirement when neither context is available', () => {
+    expect(
+      missingWasmRequirement(
+        { family: 'emscripten', webgl: true },
+        {
+          WebAssembly,
+          document: { createElement: () => ({ getContext: () => null }) },
+        },
+      ),
+    ).toBe('webgl');
+  });
+
+  it('accepts WebGL 1 for engines that do not require WebGL 2', () => {
+    const loseContext = vi.fn();
+    const document = {
+      createElement: () => ({
+        getContext: (kind: string) => (kind === 'webgl' ? { getExtension: () => ({ loseContext }) } : null),
+      }),
+    };
+    expect(missingWasmRequirement({ family: 'emscripten', webgl: true }, { WebAssembly, document })).toBeUndefined();
+    expect(loseContext).toHaveBeenCalledOnce();
   });
 });

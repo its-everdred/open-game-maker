@@ -27,7 +27,7 @@ afterEach(() => vi.useRealTimers());
 describe('mGBA shim module', () => {
   it('needs only a manifest: an empty design document and no editor controls', async () => {
     const { module, mounted } = setup();
-    expect(module.manifest).toMatchObject({ ...manifest, runtime: { family: 'emscripten' } });
+    expect(module.manifest).toMatchObject({ ...manifest, runtime: { family: 'emscripten', webgl: true } });
     expect(module.controls).toEqual([]);
     expect(emptyDesignSchema.parse(undefined)).toEqual({ schemaVersion: 1, globals: {}, entities: {} });
     const game = await mounted;

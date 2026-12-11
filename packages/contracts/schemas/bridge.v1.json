@@ -3585,24 +3585,22 @@
                       "properties": {
                         "family": {
                           "type": "string",
-                          "enum": [
-                            "wasm",
-                            "emscripten",
-                            "teavm"
-                          ]
+                          "minLength": 1,
+                          "maxLength": 64
                         },
                         "features": {
-                          "maxItems": 2,
                           "type": "array",
                           "items": {
                             "type": "string",
-                            "enum": [
-                              "simd",
-                              "bulk-memory"
-                            ]
-                          }
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "maxItems": 32
                         },
                         "threads": {
+                          "type": "boolean"
+                        },
+                        "webgl": {
                           "type": "boolean"
                         },
                         "webgl2": {
@@ -3612,7 +3610,7 @@
                       "required": [
                         "family"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": true
                     },
                     "editorPanels": {
                       "maxItems": 6,

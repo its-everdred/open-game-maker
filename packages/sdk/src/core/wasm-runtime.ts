@@ -7,6 +7,7 @@ type Scope = {
   SharedArrayBuffer?: unknown;
   document?: {
     createElement(tag: 'canvas'): {
+      getContext(id: 'webgl'): { getExtension(name: 'WEBGL_lose_context'): { loseContext(): void } | null } | null;
       getContext(id: 'webgl2'): { getExtension(name: 'WEBGL_lose_context'): { loseContext(): void } | null } | null;
     };
   };
@@ -24,6 +25,12 @@ const PROBES: Record<NonNullable<Requirements['features']>[number], Uint8Array<A
   ]),
 };
 
+// Shared memory and an atomic load, so isolation alone cannot produce a false positive.
+const THREADS = new Uint8Array([
+  0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 5, 4, 1, 3, 1, 1, 10, 11, 1, 9, 0, 65, 0, 254, 16, 2, 0,
+  26, 11,
+]);
+
 /** Check in the actual frame: its isolation can differ from the app's. */
 export function missingWasmRequirement(requirements: Requirements, scope: Scope = globalThis): string | undefined {
   if (typeof scope.WebAssembly?.validate !== 'function') return 'WebAssembly';
@@ -34,15 +41,28 @@ export function missingWasmRequirement(requirements: Requirements, scope: Scope 
       return feature;
     }
   }
-  if (requirements.threads && (!scope.crossOriginIsolated || typeof scope.SharedArrayBuffer !== 'function'))
-    return 'threads';
-  if (requirements.webgl2) {
+  if (requirements.threads) {
     try {
-      const context = scope.document?.createElement('canvas').getContext('webgl2');
-      if (!context) return 'webgl2';
+      if (
+        !scope.crossOriginIsolated ||
+        typeof scope.SharedArrayBuffer !== 'function' ||
+        !scope.WebAssembly.validate(THREADS)
+      )
+        return 'threads';
+    } catch {
+      return 'threads';
+    }
+  }
+  if (requirements.webgl || requirements.webgl2) {
+    try {
+      const canvas = scope.document?.createElement('canvas');
+      const context = requirements.webgl2
+        ? canvas?.getContext('webgl2')
+        : (canvas?.getContext('webgl') ?? canvas?.getContext('webgl2'));
+      if (!context) return requirements.webgl2 ? 'webgl2' : 'webgl';
       context.getExtension('WEBGL_lose_context')?.loseContext();
     } catch {
-      return 'webgl2';
+      return requirements.webgl2 ? 'webgl2' : 'webgl';
     }
   }
   return undefined;

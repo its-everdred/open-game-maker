@@ -1858,9 +1858,7 @@ export function GameScreen({
       {playFailed && !(isScopeRoute && verified && !me.isError && !account.isError) ? (
         <div className="screen-error" role="alert">
           {frameState.errorCode === 'runtime-unsupported' ? (
-            <p>This game can’t run in this browser. Try a newer browser or another device.</p>
-          ) : frameState.errorCode === 'runtime-out-of-memory' ? (
-            <p>This game needs more memory than this device can provide. Try another device.</p>
+            <p>This game isn’t available to play here yet.</p>
           ) : (
             <GlassButton
               tone="go"

@@ -27,6 +27,9 @@
         "threads": {
           "type": "boolean"
         },
+        "webgl": {
+          "type": "boolean"
+        },
         "webgl2": {
           "type": "boolean"
         }

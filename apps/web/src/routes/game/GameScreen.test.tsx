@@ -1182,7 +1182,7 @@ describe('GameScreen', () => {
         error: 'threads',
       }),
     );
-    expect(await screen.findByText(/can.t run in this browser/i)).toBeVisible();
+    expect(await screen.findByText(/isn.t available to play here yet/i)).toBeVisible();
     expect(host.mountGameFrame).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
