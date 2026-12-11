@@ -48,6 +48,37 @@ def crit(cap, weight):
 by_count = crit(caps["mvp"], lambda t: 1)
 by_cx = crit(caps["mvp"], lambda t: t["complexity"])
 later_count = crit(caps["later"], lambda t: 1)
+
+# ---- Combined graph with the companion standard (PGS-*) ----
+comp = json.loads((here / pack["companion"]).read_text())
+C = {}
+for t in pack["tickets"]:
+    C[t["id"]] = [d for d in t["depends_on"]] + [g[4:] for g in t["gates"] if g.startswith("pgs:")]
+gmap = pack["companion_gate_map"]
+for t in comp["tickets"]:
+    C[t["id"]] = list(t["depends_on"]) + [gmap[g] for g in t.get("gates", []) if g in gmap and gmap[g].startswith("HX-")]
+for i, ds in C.items():
+    for d in ds:
+        if d not in C: errors.append(f"combined: {i} -> missing {d}")
+cw, cs = {}, {}
+def cdepth(i):
+    if cs.get(i) == 1: errors.append(f"combined cycle at {i}"); return 0
+    if i in cw: return cw[i]
+    cs[i] = 1; cw[i] = 1 + max((cdepth(d) for d in C[i]), default=0); cs[i] = 2
+    return cw[i]
+for i in C: cdepth(i)
+memo = {}
+def cbest(i):
+    if i in memo: return memo[i]
+    prev = max((cbest(d) for d in C[i]), key=lambda p: p[0], default=(0, []))
+    memo[i] = (prev[0] + 1, prev[1] + [i]); return memo[i]
+comb = cbest(caps["mvp"])
+cwaves = collections.defaultdict(list)
+comp_mvp = {t["id"] for t in comp["tickets"] if str(t.get("phase", t.get("mvp", ""))).startswith("mvp")}
+for i, w in cw.items():
+    if (i in T and T[i]["mvp"]) or i in comp_mvp: cwaves[w].append(i)
+pack["combined"] = {"mvp_critical_path": {"length": comb[0], "path": comb[1]},
+                    "mvp_waves": {str(w): sorted(v) for w, v in sorted(cwaves.items())}}
 waves = collections.defaultdict(list)
 for i, w in wave.items(): waves[w].append(i)
 mvp_waves = {w: sorted(i for i in ids if T[i]["mvp"]) for w, ids in sorted(waves.items())}
@@ -71,12 +102,15 @@ L = ["# Handheld export: build order", "",
      f"- MVP critical path: **{by_count[0]} tickets** ({by_cx[0]} complexity points): " + " → ".join(by_count[1]) + ".",
      f"- Heaviest MVP chain by complexity: " + " → ".join(by_cx[1]) + ".",
      f"- Widest MVP wave: {pack['validation']['widest_mvp_wave']} tickets. With 4 agents, waves 1–3 are capacity-bound; later waves are dependency-bound.",
+     f"- **Combined with the portable standard (PGS-*)**, the MVP critical path is **{comb[0]} tickets**: " + " → ".join(comb[1]) + ". Combined MVP waves are listed below.",
      f"- Gates: `kevin-hardware` (HX-14, HX-40 need Kevin's Mini Flip), `deck-hardware` (HX-49). Agents verify everything else with the harness (E7).",
      f"- Mechanical checks: {'pass' if not errors else 'FAIL: ' + '; '.join(errors)} (no cycles, no missing deps, every ticket reaches its capstone, no MVP ticket depends on a later one).", "",
      "## Waves (MVP)", "", "| Wave | Tickets |", "|---|---|"]
 for w, ids in pack["mvp_waves"].items():
     L.append(f"| {w} | " + ", ".join(("**%s**" % i if i in crit_set else i) + " " + T[i]["title"] for i in ids) + " |")
-L += ["", "Bold = on the MVP critical path.", "", "## Waves (later phase)", "", "| Wave | Tickets |", "|---|---|"]
+L += ["", "Bold = on the MVP critical path (HX graph alone).", "", "## Combined MVP waves (HX + PGS)", "",
+      "PGS gates on `arch:*` ids are mapped to HX tickets with `companion_gate_map`; HX `pgs:*` gates count as dependencies.", "",
+      "| Wave | Tickets |", "|---|---|"] + [f"| {w} | " + ", ".join(("**%s**" % i) if i in set(comb[1]) else i for i in ids) + " |" for w, ids in pack["combined"]["mvp_waves"].items()] + ["", "## Waves (later phase)", "", "| Wave | Tickets |", "|---|---|"]
 for w, ids in pack["waves"].items():
     later = [i for i in ids if not T[i]["mvp"]]
     if later: L.append(f"| {w} | " + ", ".join(i + " " + T[i]["title"] for i in later) + " |")
@@ -87,6 +121,7 @@ for e, (name, desc) in pack["epics"].items():
         if t["epic"] == e:
             L.append(f"| {t['id']} | {t['title']} | {'MVP' if t['mvp'] else 'later'} | {t['complexity']} | {t['wave']} | {', '.join(t['depends_on']) or '—'} |")
     L.append("")
+L += ["## Research-note ticket ids", "", "The research notes number their recommended tickets locally. They map to HX tickets as follows; tickets folded into the standard are listed after.", "", "| Note id | HX ticket |", "|---|---|"] + [f"| {k} | {v} |" for k, v in pack["research_aliases"].items()] + ["", "| Dropped HX id | Now owned by |", "|---|---|"] + [f"| {k} | {v} |" for k, v in pack["folded_into_companion"].items()] + [""]
 L += ["## Ticket contracts", ""]
 for t in pack["tickets"]:
     L += [f"### {t['id']} — {t['title']}", "",
@@ -103,4 +138,4 @@ L += ["## Discovery policy", "",
       "- Nice-to-haves go to `deferred-findings.md` in this folder; the Executor does not grow the backlog from them.",
       "- A finding that invalidates a decision in `decisions.md` stops the affected lane and is raised to Kevin with the decision id.", ""]
 (here / "build-order.md").write_text("\n".join(L))
-print(json.dumps(pack["validation"]), pack["critical_path"]["mvp_by_tickets"])
+print(json.dumps(pack["validation"]), pack["critical_path"]["mvp_by_tickets"], pack["combined"]["mvp_critical_path"])

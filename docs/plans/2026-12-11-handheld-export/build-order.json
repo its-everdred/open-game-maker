@@ -5,6 +5,41 @@
   "mvp": "HX-40",
   "later": "HX-49"
  },
+ "companion": "standard-build-order.json",
+ "research_aliases": {
+  "controller T1": "HX-02",
+  "controller T2": "HX-03",
+  "controller T3": "HX-04 (+T6 system buttons)",
+  "controller T4": "HX-05",
+  "controller T5": "HX-06",
+  "controller T7": "HX-07",
+  "controller T8": "HX-36",
+  "controller T9": "HX-14",
+  "sync H1+H2": "HX-27",
+  "sync H3": "HX-28",
+  "sync H4": "HX-23",
+  "sync H5+H6": "HX-30",
+  "sync H7": "HX-29",
+  "sync H8": "HX-31",
+  "sync H9": "HX-33",
+  "sync H10": "HX-32",
+  "sync H11": "HX-20",
+  "sync H12": "HX-34",
+  "harness T1": "HX-36 + PGS-09",
+  "harness T2": "HX-08",
+  "harness T3": "HX-37",
+  "harness T4": "HX-38",
+  "harness T5": "HX-21",
+  "harness T6": "HX-45",
+  "harness T7": "HX-35",
+  "harness T8": "HX-39"
+ },
+ "folded_into_companion": {
+  "HX-15": "PGS-10 (mini API subset spec + browser shim) replaces the separate Handheld2D API",
+  "HX-16": "PGS-14 portable-2d template and PGS-13 skills replace templates/game-handheld + gm-handheld",
+  "HX-17": "PGS-14 (template reference game) and PGS-20 (House of Loki ROM) are the MVP subjects",
+  "HX-48": "PGS-20 owns ROM passthrough; HX-21 lays the ROM out under Roms/GBA"
+ },
  "epics": {
   "E0": [
    "Contracts and skeleton",
@@ -19,8 +54,8 @@
    "C + QuickJS-ng player with its own framebuffer; Miyoo presenter first, libretro later."
   ],
   "E3": [
-   "Handheld game kind",
-   "@gm/sdk/handheld 2D API with browser and device backends, a template, a pilot game, the skill."
+   "Game side (owned by the portable game standard)",
+   "No HX tickets: the mini API subset, portable-2d template, skills and House of Loki ROM export are PGS-10, PGS-14, PGS-13 and PGS-20 in standard-build-order.json. HX tickets gate on them."
   ],
   "E4": [
    "Export and bundling",
@@ -51,20 +86,22 @@
   {
    "id": "HX-01",
    "epic": "E0",
-   "title": "Handheld contracts skeleton",
+   "title": "Handheld export contracts (library, Player, export request)",
    "mvp": true,
    "complexity": 3,
    "depends_on": [],
    "serializes_with": [],
    "suggested_after": [],
-   "gates": [],
+   "gates": [
+    "pgs:PGS-01"
+   ],
    "kind": "impl",
-   "goal": "Add the shared zod contracts every handheld lane codes against, so lanes can start in parallel.",
+   "goal": "Add the contracts the export, Player and update lanes share; device profiles, the manifest portable block and bridge messages are PGS-01's.",
    "scope": [
-    "packages/contracts/src/handheld.ts (new: ExportTarget 'miyoo-mini-flip'|'steam-deck'|'android-zip'|'libretro', OgmPakManifest, HandheldLibrary, PlayerVersion, Handheld2D draw-API interface types)",
-    "packages/contracts/src/input-profile.ts (new: inputProfileSchema, HostButton union)",
+    "packages/contracts/src/handheld.ts (new: ExportTarget, ExportMode, ExportRequest/Response, OgmPakManifest = PGS-12 portable.json + sha256 map, HandheldLibrary, PlayerVersion)",
+    "packages/contracts/src/input-profile.ts (new: inputProfileSchema, HostButton union; PGS-01 profile rows reference it)",
     "packages/contracts/src/index.ts (append exports only)",
-    "fixtures/handheld/*.json (one valid + one invalid per schema)"
+    "fixtures/handheld/*.json"
    ],
    "acceptance": [
     "Each schema parses its valid fixture and rejects its invalid one with a named path",
@@ -332,7 +369,7 @@
   {
    "id": "HX-09",
    "epic": "E2",
-   "title": "ogm2d renderer (C) implementing Handheld2D",
+   "title": "ogm2d: native Canvas2D-subset renderer",
    "mvp": true,
    "complexity": 3,
    "depends_on": [
@@ -341,18 +378,20 @@
    ],
    "serializes_with": [],
    "suggested_after": [],
-   "gates": [],
+   "gates": [
+    "pgs:PGS-10"
+   ],
    "kind": "impl",
-   "goal": "Software 2D renderer behind the Handheld2D interface: atlas sprite blit (flip, alpha key), rect fill, bitmap text, tilemap layer, camera, RGB565 output, integer scale and 180° rotation.",
+   "goal": "Software renderer implementing the mini API subset (standard §4.7 / PGS-10): drawImage with integer positions and source rect, fillRect, clearRect, fillText with SDK bitmap fonts, save/restore, globalAlpha, integer translate/scale; RGB565 output, 2x scale into 640x480, centred in 752x560, 180° rotation where the firmware needs it.",
    "scope": [
     "packages/handheld-runtime/src/gfx/*.c",
-    "packages/handheld-runtime/src/bind/gfx.c (QuickJS bindings)",
+    "packages/handheld-runtime/src/bind/canvas.c (QuickJS: a CanvasRenderingContext2D-shaped object exposing only the subset)",
     "test goldens"
    ],
    "acceptance": [
-    "Each Handheld2D call has a golden PNG test",
-    "320x240 logical scales 2x into 640x480 and centres in 752x560",
-    "1,000 sprite blits per frame stay under the work budget fixture"
+    "Every PGS-10 conformance page renders the same frame in Chromium (shim realm) and ogmrt (pixel diff 0 at threshold 0.1)",
+    "Calls outside the subset throw TypeError naming the call (same message as the PGS-10 shim)",
+    "1,000 16x16 drawImage calls per frame stay under the work budget fixture"
    ],
    "test_plan": [
     "ctest goldens",
@@ -367,7 +406,7 @@
   {
    "id": "HX-10",
    "epic": "E2",
-   "title": "Audio mixer: WAV SFX + OGG music",
+   "title": "Audio: SDK audio facade on device (MP3 via minimp3)",
    "mvp": true,
    "complexity": 2,
    "depends_on": [
@@ -377,14 +416,15 @@
    "suggested_after": [],
    "gates": [],
    "kind": "impl",
-   "goal": "Mixer with 8 SFX voices (22.05 kHz mono WAV) and one streamed OGG music track (stb_vorbis), exposed to JS via the Handheld2D audio calls.",
+   "goal": "Mixer with 8 SFX voices decoded at load (<= 4 MB PCM total) and one streamed music track; MP3 only (standard decision S6: mono 22.05 kHz ~64 kbps mini tier), via vendored minimp3.",
    "scope": [
     "packages/handheld-runtime/src/audio/*.c",
-    "vendor/stb_vorbis.c"
+    "packages/handheld-runtime/vendor/minimp3 (pinned)"
    ],
    "acceptance": [
-    "Mixed output to a WAV dump matches golden within 1 LSB",
-    "Music streams without loading whole file (RSS check under 2 MB growth)"
+    "Mixed output dump matches golden within 1 LSB",
+    "Music streams: RSS grows < 2 MB while playing a 3-minute track",
+    "Decoded SFX over 4 MB fails load with a named error"
    ],
    "test_plan": [
     "ctest with --audio-dump"
@@ -398,7 +438,7 @@
   {
    "id": "HX-11",
    "epic": "E2",
-   "title": "Native host shim (host.js) in QuickJS",
+   "title": "Native host shim (host.js): HostApi inside the Player",
    "mvp": true,
    "complexity": 3,
    "depends_on": [
@@ -409,18 +449,22 @@
    ],
    "serializes_with": [],
    "suggested_after": [],
-   "gates": [],
+   "gates": [
+    "pgs:PGS-06",
+    "pgs:PGS-07"
+   ],
    "kind": "impl",
-   "goal": "Build a host.js from @gm/host pure modules that implements HostApi for the Player: profile binding into ActionFrames, settings, lifecycle (Menu/lid = pause), saves and scores to files via @gm/device-sync, no net.* capability.",
+   "goal": "host.js built from @gm/host pure modules implements HostApi for the Player: profile binding into ActionFrames, settings, lifecycle (Menu = pause, lid close = lifecycle.suspend flush), local saves in the PGS-06 envelope, scores via @gm/device-sync, host.textEntry grid (PGS-07), no multiplayer capability.",
    "scope": [
     "packages/handheld-runtime/js/host/*.ts (new)",
     "packages/handheld-runtime/js/build.mjs (esbuild, target es2020, no DOM)",
     "packages/host/src/input-profile.ts (import only)"
    ],
    "acceptance": [
-    "A fixture game written against HostApi runs unchanged in ogmrt and in the browser shell",
+    "The portable-2d template (PGS-14) runs unchanged in the browser shell and in ogmrt",
     "hello.capabilities excludes multiplayer",
-    "score submit writes a signed line to OGM/data/<game>/scores.jsonl"
+    "Score submit appends a signed line to OGM/data/<gameId>/scores.jsonl",
+    "lifecycle.suspend flushes the save within 250 ms (standard §7 step 4)"
    ],
    "test_plan": [
     "ogmrt headless replay test",
@@ -536,103 +580,6 @@
    "wave": 4
   },
   {
-   "id": "HX-15",
-   "epic": "E3",
-   "title": "@gm/sdk/handheld API with browser backend",
-   "mvp": true,
-   "complexity": 3,
-   "depends_on": [
-    "HX-01"
-   ],
-   "serializes_with": [],
-   "suggested_after": [],
-   "gates": [],
-   "kind": "impl",
-   "goal": "A small 2D game API (Handheld2D) whose browser backend draws to canvas 2D inside the normal OGM shell, so a handheld game is a normal OGM game in the app.",
-   "scope": [
-    "packages/sdk/src/handheld/{index.ts,canvas-backend.ts,assets.ts}",
-    "packages/sdk/package.json exports './handheld'",
-    "packages/sdk/src/handheld/*.test.ts"
-   ],
-   "acceptance": [
-    "Same fixture draws identical frames (pixel diff 0 at threshold 0.1) in browser and ogmrt for the API conformance set",
-    "No DOM access outside canvas-backend.ts (lint rule)",
-    "Bundle builds for es2020 with no top-level await"
-   ],
-   "test_plan": [
-    "vitest",
-    "Playwright conformance page vs ogmrt goldens"
-   ],
-   "research": [
-    "docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#recommendation"
-   ],
-   "tracker": null,
-   "wave": 2
-  },
-  {
-   "id": "HX-16",
-   "epic": "E3",
-   "title": "templates/game-handheld + gm-handheld skill",
-   "mvp": true,
-   "complexity": 2,
-   "depends_on": [
-    "HX-15"
-   ],
-   "serializes_with": [],
-   "suggested_after": [],
-   "gates": [],
-   "kind": "impl",
-   "goal": "A starter template for the handheld kind (320x240, d-pad + 4 buttons, scoreboard declared) and a skill that owns the kind's rules and budgets; gm-core and gm-new-game route to it.",
-   "scope": [
-    "templates/game-handheld/",
-    "skills/gm-handheld/SKILL.md (new)",
-    "skills/gm-core/SKILL.md and skills/gm-new-game/SKILL.md (one routing line each)",
-    "packages/gm-cli template registry"
-   ],
-   "acceptance": [
-    "gm new --template game-handheld builds, tests and publishes in a fixture",
-    "Skill states budgets: 320x240, <=16 MB pak, <=48 MB heap, no WebGL",
-    "gm-core routes 'handheld' and 'Miyoo' requests to gm-handheld"
-   ],
-   "test_plan": [
-    "gm build/test on the template",
-    "skills lint"
-   ],
-   "research": [],
-   "tracker": null,
-   "wave": 3
-  },
-  {
-   "id": "HX-17",
-   "epic": "E3",
-   "title": "Pilot handheld game",
-   "mvp": true,
-   "complexity": 3,
-   "depends_on": [
-    "HX-16"
-   ],
-   "serializes_with": [],
-   "suggested_after": [],
-   "gates": [],
-   "kind": "impl",
-   "goal": "One small complete game made from the template in open-games (arcade score-chaser) used as the MVP acceptance subject.",
-   "scope": [
-    "open-games: games/<pilot-slug>/ (new)"
-   ],
-   "acceptance": [
-    "Plays in the OGM app with keyboard, pad and touch",
-    "Declares one scoreboard",
-    "Exports under the Miyoo budgets (HX-20 check passes)"
-   ],
-   "test_plan": [
-    "gm test, gm qa playtest",
-    "handheld replay goldens"
-   ],
-   "research": [],
-   "tracker": null,
-   "wave": 4
-  },
-  {
    "id": "HX-18",
    "epic": "E4",
    "title": "Export rights gate (exportBlockers)",
@@ -665,29 +612,28 @@
   {
    "id": "HX-19",
    "epic": "E4",
-   "title": "Handheld bundler: gm build target and .ogmpak",
+   "title": "Mini packager: PGS-12 bundle → .ogmpak",
    "mvp": true,
    "complexity": 3,
    "depends_on": [
     "HX-01",
-    "HX-15",
     "HX-08"
    ],
    "serializes_with": [],
    "suggested_after": [],
-   "gates": [],
+   "gates": [
+    "pgs:PGS-12"
+   ],
    "kind": "impl",
-   "goal": "When a manifest declares targets including 'handheld', gm build also writes dist/handheld/<slug>.ogmpak (game.js es2020 single file, atlases, WAV/OGG audio, manifest with sha256) and gm publish ships it in the build tar.",
+   "goal": "Pack the PGS-12 `gm export --profile mini` bundle into a deterministic .ogmpak (tar, sha256 per file in OgmPakManifest), smoke-run it in ogmrt, and have gm publish ship it in the build tar for games whose portable.targets include mini.",
    "scope": [
-    "packages/gm-cli/src/handheld/{bundle.ts,budget.ts}",
-    "packages/gm-cli/src/commands/build/index.ts (call)",
-    "packages/gm-cli/src/commands/publish/index.ts (include file)",
-    "packages/sdk/src/vite/index.ts (handheld entry)"
+    "packages/gm-cli/src/handheld/pack.ts",
+    "packages/gm-cli/src/commands/publish/index.ts (include dist/handheld/*.ogmpak)"
    ],
    "acceptance": [
-    "Per-target budget check fails the build with the largest offenders listed (Miyoo: pak <=16 MB, single texture <=1024x1024)",
-    "ogmrt runs the pak's game.js headless for 300 ticks without error",
-    "Deterministic: two builds give identical sha256"
+    "Two packs of the same bundle have identical sha256",
+    "ogmrt runs the pak's entry for 300 ticks headless without error",
+    "Pak over the mini row of standard §1.3 (24 MB) fails with the largest files listed"
    ],
    "test_plan": [
     "vitest",
@@ -695,7 +641,7 @@
    ],
    "research": [],
    "tracker": null,
-   "wave": 3
+   "wave": 2
   },
   {
    "id": "HX-20",
@@ -731,7 +677,7 @@
     "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#5-device-pairing"
    ],
    "tracker": null,
-   "wave": 4
+   "wave": 3
   },
   {
    "id": "HX-21",
@@ -754,7 +700,8 @@
    ],
    "acceptance": [
     "Negative fixtures fail: CRLF, missing exec bit, wrong ELF arch, missing launch target, over budget",
-    "Icons at 640x480 and 752x560 sizes present"
+    "Icons at 640x480 and 752x560 sizes present",
+    "A portable.kind 'rom' bundle (PGS-20) lands in Roms/GBA/<Title>.gba with its .srm beside it, not in App/OGM"
    ],
    "test_plan": [
     "vitest",
@@ -777,7 +724,9 @@
    ],
    "serializes_with": [],
    "suggested_after": [],
-   "gates": [],
+   "gates": [
+    "design-review"
+   ],
    "kind": "impl",
    "goal": "Game menu Download item opens 'Play on a handheld': pick device (Mini Flip now; Deck, Android, other handhelds marked Soon), see a compatibility check (kind, rights, size), choose For my devices / Shareable, download the SD zip with a 3-step picture guide.",
    "scope": [
@@ -798,7 +747,7 @@
     "docs/research/2026-12-01-game-export/report.md#4-decisions-for-kevin"
    ],
    "tracker": null,
-   "wave": 5
+   "wave": 4
   },
   {
    "id": "HX-23",
@@ -865,7 +814,7 @@
    ],
    "research": [],
    "tracker": null,
-   "wave": 5
+   "wave": 4
   },
   {
    "id": "HX-25",
@@ -931,7 +880,7 @@
    ],
    "research": [],
    "tracker": null,
-   "wave": 6
+   "wave": 5
   },
   {
    "id": "HX-27",
@@ -1235,7 +1184,7 @@
   {
    "id": "HX-36",
    "epic": "E7",
-   "title": "Browser twin: handheld viewports and fake pads",
+   "title": "Handheld pad journeys: profile-driven fake pads",
    "mvp": true,
    "complexity": 2,
    "depends_on": [
@@ -1245,19 +1194,19 @@
    "suggested_after": [],
    "gates": [],
    "kind": "impl",
-   "goal": "gm verify handheld runs any build in Chromium at 640x480, 752x560 and 1280x800 with a profile-driven fake pad and replay stepping, writing frames and state.",
+   "goal": "Delta under PGS-09: gm-qa journeys gain a `profile` field that installs a fake pad generated from an input profile (button count, labels, ids), guarded to the host page.",
    "scope": [
-    "packages/gm-verify/src/handheld/{profile.ts,pad.ts}",
-    "packages/gm-verify/src/browser.ts (viewports)",
-    "packages/gm-verify/src/qa/{journey,player}.ts (profile field)"
+    "packages/gm-verify/src/qa/{journey,player}.ts (profile field)",
+    "packages/gm-verify/src/handheld/pad.ts",
+    "packages/host/src/browser/controls.spec.ts"
    ],
    "acceptance": [
-    "Frames + state.json written per tick list",
-    "Fingerprint equals recorded keyframe",
-    "Fake pad init script guarded to host page only"
+    "A journey with profile miyoo-mini-flip exposes only pad-min buttons",
+    "Init script does not run inside the game iframe",
+    "Deck profile reports a 28de id"
    ],
    "test_plan": [
-    "Playwright on template game, 300-tick replay, 0 differing pixels at 0.1"
+    "Playwright on the template game at 640x480 and 752x560"
    ],
    "research": [
     "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l1-browser-level-device-simulation-correctness-layout-and-input-not-perf"
@@ -1342,12 +1291,14 @@
    ],
    "serializes_with": [],
    "suggested_after": [],
-   "gates": [],
+   "gates": [
+    "pgs:PGS-09"
+   ],
    "kind": "impl",
-   "goal": "One command runs a replay through browser twin, x86 ogmrt and ARM ogmrt (and libretro when built) and diffs fingerprints and frames.",
+   "goal": "One command runs a replay through the PGS-09 browser lane, x86 ogmrt and ARM ogmrt (and libretro when built) and diffs fingerprints and frames; this is standard §7's 'emulation lane'.",
    "scope": [
     "packages/gm-verify/src/handheld/parity.ts",
-    "gm verify handheld --parity"
+    "gm verify profile mini --runtime <path> (flag on the PGS-09 command)"
    ],
    "acceptance": [
     "Report per layer: frame hash, state fingerprint, work units",
@@ -1375,7 +1326,6 @@
     "HX-10",
     "HX-13",
     "HX-14",
-    "HX-17",
     "HX-22",
     "HX-24",
     "HX-25",
@@ -1388,15 +1338,17 @@
    "serializes_with": [],
    "suggested_after": [],
    "gates": [
-    "kevin-hardware"
+    "kevin-hardware",
+    "pgs:PGS-14",
+    "pgs:PGS-20"
    ],
    "kind": "capstone",
-   "goal": "Capstone: the pilot game is exported from the app, laid out on a simulated SD card, played via replay at parity across layers, updated over the fake and staging API, its scores synced back and visible in OGM; Kevin's device run passes the checklist.",
+   "goal": "Capstone: the portable-2d reference game (PGS-14) and House of Loki (PGS-20, ROM) are exported from the app, laid out on a simulated SD card, played via replay at parity across layers, updated over the fake and staging API, and their scores synced back and shown on the game's OGM tile (household only, decision S5); Kevin's device run passes the checklist.",
    "scope": [
     "docs/plans/2026-12-11-handheld-export/evidence/mvp-acceptance.md"
    ],
    "acceptance": [
-    "Export → SD layout → Player → pilot game → score → sync → OGM leaderboard shows it, all in one scripted run",
+    "Export → SD layout → Player → reference game → score → sync → score shows on the OGM game tile, all in one scripted run",
     "Update a new pilot build: Player picks it up on next Wi-Fi check without user steps beyond 'Update all'",
     "Kevin's Flip: install from zip in under 5 minutes following the guide; game plays at target fps",
     "Size and memory within budgets"
@@ -1593,7 +1545,7 @@
     "docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#q7-similar-devices"
    ],
    "tracker": null,
-   "wave": 5
+   "wave": 4
   },
   {
    "id": "HX-47",
@@ -1627,37 +1579,6 @@
    "wave": 2
   },
   {
-   "id": "HX-48",
-   "epic": "E9",
-   "title": "GBA ROM passthrough for shim-mgba games",
-   "mvp": false,
-   "complexity": 1,
-   "depends_on": [
-    "HX-18",
-    "HX-21"
-   ],
-   "serializes_with": [],
-   "suggested_after": [],
-   "gates": [],
-   "kind": "impl",
-   "goal": "Games built on shim-mgba export their ROM to Roms/GBA where rights allow, since the Miyoo runs GBA natively.",
-   "scope": [
-    "packages/gm-cli/src/handheld/layout.ts"
-   ],
-   "acceptance": [
-    "Rights-gated",
-    "ROM lands in Roms/GBA with save naming"
-   ],
-   "test_plan": [
-    "vitest"
-   ],
-   "research": [
-    "docs/plans/2026-12-11-handheld-export/research/ogm-code-read.md#2-games-today-open-games-5-games-no-dist-built"
-   ],
-   "tracker": null,
-   "wave": 5
-  },
-  {
    "id": "HX-49",
    "epic": "E9",
    "title": "Later-phase acceptance: Deck and wider handhelds",
@@ -1673,13 +1594,13 @@
     "HX-44",
     "HX-46",
     "HX-47",
-    "HX-48",
     "HX-40"
    ],
    "serializes_with": [],
    "suggested_after": [],
    "gates": [
-    "deck-hardware"
+    "deck-hardware",
+    "pgs:PGS-30"
    ],
    "kind": "capstone",
    "goal": "Capstone for the post-MVP phase.",
@@ -1745,11 +1666,7 @@
   },
   {
    "parent": "epic:E3",
-   "children": [
-    "HX-15",
-    "HX-16",
-    "HX-17"
-   ]
+   "children": []
   },
   {
    "parent": "epic:E4",
@@ -1809,11 +1726,101 @@
     "HX-45",
     "HX-46",
     "HX-47",
-    "HX-48",
     "HX-49"
    ]
   }
  ],
+ "companion_gate_map": {
+  "arch:T1": "HX-02",
+  "arch:T3": "HX-04",
+  "arch:T5": "HX-06",
+  "arch:T8": "HX-36",
+  "arch:H3": "HX-28",
+  "arch-runtime-review": "resolved by architecture.md decision D1 (native QuickJS-ng Player implementing the mini subset); HX-09 is the native implementation",
+  "arch-packaging-contract": "resolved: architecture.md accepts the standard §6 bundle unchanged; HX-19 packs it, HX-21 lays it out"
+ },
+ "combined": {
+  "mvp_critical_path": {
+   "length": 8,
+   "path": [
+    "PGS-01",
+    "HX-01",
+    "HX-23",
+    "HX-27",
+    "HX-29",
+    "HX-11",
+    "HX-13",
+    "HX-40"
+   ]
+  },
+  "mvp_waves": {
+   "1": [
+    "HX-02",
+    "HX-08",
+    "HX-18",
+    "PGS-01"
+   ],
+   "2": [
+    "HX-01",
+    "HX-10",
+    "HX-37",
+    "PGS-02",
+    "PGS-06",
+    "PGS-07",
+    "PGS-08",
+    "PGS-10"
+   ],
+   "3": [
+    "HX-03",
+    "HX-09",
+    "HX-23",
+    "HX-35",
+    "HX-38",
+    "PGS-11",
+    "PGS-12"
+   ],
+   "4": [
+    "HX-04",
+    "HX-06",
+    "HX-12",
+    "HX-19",
+    "HX-27",
+    "HX-36",
+    "PGS-20"
+   ],
+   "5": [
+    "HX-05",
+    "HX-14",
+    "HX-20",
+    "HX-21",
+    "HX-25",
+    "HX-28",
+    "HX-29",
+    "PGS-03",
+    "PGS-04",
+    "PGS-09"
+   ],
+   "6": [
+    "HX-11",
+    "HX-22",
+    "HX-24",
+    "HX-30",
+    "PGS-13",
+    "PGS-14",
+    "PGS-25"
+   ],
+   "7": [
+    "HX-13",
+    "HX-26",
+    "HX-31",
+    "HX-39",
+    "PGS-30"
+   ],
+   "8": [
+    "HX-40"
+   ]
+  }
+ },
  "waves": {
   "1": [
    "HX-01",
@@ -1826,7 +1833,7 @@
    "HX-03",
    "HX-09",
    "HX-10",
-   "HX-15",
+   "HX-19",
    "HX-23",
    "HX-35",
    "HX-37",
@@ -1836,8 +1843,7 @@
    "HX-04",
    "HX-06",
    "HX-12",
-   "HX-16",
-   "HX-19",
+   "HX-20",
    "HX-27",
    "HX-36",
    "HX-38",
@@ -1846,27 +1852,24 @@
   "4": [
    "HX-05",
    "HX-14",
-   "HX-17",
-   "HX-20",
    "HX-21",
+   "HX-22",
+   "HX-24",
    "HX-25",
    "HX-28",
    "HX-29",
-   "HX-41"
+   "HX-41",
+   "HX-46"
   ],
   "5": [
    "HX-07",
    "HX-11",
-   "HX-22",
-   "HX-24",
+   "HX-26",
    "HX-30",
-   "HX-42",
-   "HX-46",
-   "HX-48"
+   "HX-42"
   ],
   "6": [
    "HX-13",
-   "HX-26",
    "HX-31",
    "HX-32",
    "HX-33",
@@ -1892,7 +1895,7 @@
    "HX-03",
    "HX-09",
    "HX-10",
-   "HX-15",
+   "HX-19",
    "HX-23",
    "HX-35",
    "HX-37"
@@ -1901,8 +1904,7 @@
    "HX-04",
    "HX-06",
    "HX-12",
-   "HX-16",
-   "HX-19",
+   "HX-20",
    "HX-27",
    "HX-36",
    "HX-38"
@@ -1910,22 +1912,20 @@
   "4": [
    "HX-05",
    "HX-14",
-   "HX-17",
-   "HX-20",
    "HX-21",
+   "HX-22",
+   "HX-24",
    "HX-25",
    "HX-28",
    "HX-29"
   ],
   "5": [
    "HX-11",
-   "HX-22",
-   "HX-24",
+   "HX-26",
    "HX-30"
   ],
   "6": [
    "HX-13",
-   "HX-26",
    "HX-31",
    "HX-39"
   ],
@@ -1974,8 +1974,8 @@
  },
  "validation": {
   "errors": [],
-  "tickets": 49,
-  "mvp_tickets": 36,
+  "tickets": 45,
+  "mvp_tickets": 33,
   "widest_mvp_wave": 8
  }
 }

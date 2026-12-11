@@ -5,10 +5,11 @@ Tickets are not filed: the NUC Executor files and queues them after Kevin reads 
 
 ## Summary
 
-- Tickets: 49 (36 MVP, 13 later), in 10 epics.
+- Tickets: 45 (33 MVP, 12 later), in 10 epics.
 - MVP critical path: **7 tickets** (23 complexity points): HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40.
 - Heaviest MVP chain by complexity: HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40.
 - Widest MVP wave: 8 tickets. With 4 agents, waves 1–3 are capacity-bound; later waves are dependency-bound.
+- **Combined with the portable standard (PGS-*)**, the MVP critical path is **8 tickets**: PGS-01 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40. Combined MVP waves are listed below.
 - Gates: `kevin-hardware` (HX-14, HX-40 need Kevin's Mini Flip), `deck-hardware` (HX-49). Agents verify everything else with the harness (E7).
 - Mechanical checks: pass (no cycles, no missing deps, every ticket reaches its capstone, no MVP ticket depends on a later one).
 
@@ -16,15 +17,30 @@ Tickets are not filed: the NUC Executor files and queues them after Kevin reads 
 
 | Wave | Tickets |
 |---|---|
-| 1 | **HX-01** Handheld contracts skeleton, HX-02 Positional host button names, HX-08 ogmrt core: QuickJS-ng, framebuffer, tick loop, replay, dump, HX-18 Export rights gate (exportBlockers) |
-| 2 | HX-03 Device input profiles, HX-09 ogm2d renderer (C) implementing Handheld2D, HX-10 Audio mixer: WAV SFX + OGG music, HX-15 @gm/sdk/handheld API with browser backend, **HX-23** Device pairing: claim token + device principal, HX-35 Fake handheld API, HX-37 ARM CI lane under qemu |
-| 3 | HX-04 Profile-aware binding, stick fallback, Start/Select, HX-06 On-screen controls setting: Auto / Show / Hide, HX-12 Miyoo presenter, evdev input and App/OGM package, HX-16 templates/game-handheld + gm-handheld skill, HX-19 Handheld bundler: gm build target and .ogmpak, **HX-27** Scores and device-record contracts + DB, HX-36 Browser twin: handheld viewports and fake pads, HX-38 Perf gate on work units |
-| 4 | HX-05 One confirm/back source, HX-14 Device bring-up on Kevin's Mini Flip, HX-17 Pilot handheld game, HX-20 Export API: build export zips from published builds, HX-21 SD-card layout builder and validator, HX-25 Player updater: Wi-Fi sync and self-update, HX-28 Browser high scores end to end, **HX-29** @gm/device-sync library |
-| 5 | **HX-11** Native host shim (host.js) in QuickJS, HX-22 Export UX in the OGM app, HX-24 Library and update API, HX-30 Ingest and Wi-Fi sync endpoints |
-| 6 | **HX-13** Player library screen and settings, HX-26 'Update SD card' from the browser, HX-31 SD import UX (drop the OGM folder), HX-39 Cross-layer parity check |
+| 1 | **HX-01** Handheld export contracts (library, Player, export request), HX-02 Positional host button names, HX-08 ogmrt core: QuickJS-ng, framebuffer, tick loop, replay, dump, HX-18 Export rights gate (exportBlockers) |
+| 2 | HX-03 Device input profiles, HX-09 ogm2d: native Canvas2D-subset renderer, HX-10 Audio: SDK audio facade on device (MP3 via minimp3), HX-19 Mini packager: PGS-12 bundle → .ogmpak, **HX-23** Device pairing: claim token + device principal, HX-35 Fake handheld API, HX-37 ARM CI lane under qemu |
+| 3 | HX-04 Profile-aware binding, stick fallback, Start/Select, HX-06 On-screen controls setting: Auto / Show / Hide, HX-12 Miyoo presenter, evdev input and App/OGM package, HX-20 Export API: build export zips from published builds, **HX-27** Scores and device-record contracts + DB, HX-36 Handheld pad journeys: profile-driven fake pads, HX-38 Perf gate on work units |
+| 4 | HX-05 One confirm/back source, HX-14 Device bring-up on Kevin's Mini Flip, HX-21 SD-card layout builder and validator, HX-22 Export UX in the OGM app, HX-24 Library and update API, HX-25 Player updater: Wi-Fi sync and self-update, HX-28 Browser high scores end to end, **HX-29** @gm/device-sync library |
+| 5 | **HX-11** Native host shim (host.js): HostApi inside the Player, HX-26 'Update SD card' from the browser, HX-30 Ingest and Wi-Fi sync endpoints |
+| 6 | **HX-13** Player library screen and settings, HX-31 SD import UX (drop the OGM folder), HX-39 Cross-layer parity check |
 | 7 | **HX-40** MVP acceptance: Mini Flip end to end |
 
-Bold = on the MVP critical path.
+Bold = on the MVP critical path (HX graph alone).
+
+## Combined MVP waves (HX + PGS)
+
+PGS gates on `arch:*` ids are mapped to HX tickets with `companion_gate_map`; HX `pgs:*` gates count as dependencies.
+
+| Wave | Tickets |
+|---|---|
+| 1 | HX-02, HX-08, HX-18, **PGS-01** |
+| 2 | **HX-01**, HX-10, HX-37, PGS-02, PGS-06, PGS-07, PGS-08, PGS-10 |
+| 3 | HX-03, HX-09, **HX-23**, HX-35, HX-38, PGS-11, PGS-12 |
+| 4 | HX-04, HX-06, HX-12, HX-19, **HX-27**, HX-36, PGS-20 |
+| 5 | HX-05, HX-14, HX-20, HX-21, HX-25, HX-28, **HX-29**, PGS-03, PGS-04, PGS-09 |
+| 6 | **HX-11**, HX-22, HX-24, HX-30, PGS-13, PGS-14, PGS-25 |
+| 7 | **HX-13**, HX-26, HX-31, HX-39, PGS-30 |
+| 8 | **HX-40** |
 
 ## Waves (later phase)
 
@@ -33,8 +49,8 @@ Bold = on the MVP critical path.
 | 1 | HX-43 Offline cache for pinned games |
 | 2 | HX-47 Offline web zip for Android handhelds |
 | 3 | HX-45 libretro core build + RetroArch smoke |
-| 4 | HX-41 Deck input fixes: pad de-dup, resume rescan, touch modality |
-| 5 | HX-07 Device-aware prompt glyphs (position badge), HX-42 Steam Deck installer (.desktop + script), HX-46 Profiles + export for Anbernic/TrimUI (knulli, muOS), HX-48 GBA ROM passthrough for shim-mgba games |
+| 4 | HX-41 Deck input fixes: pad de-dup, resume rescan, touch modality, HX-46 Profiles + export for Anbernic/TrimUI (knulli, muOS) |
+| 5 | HX-07 Device-aware prompt glyphs (position badge), HX-42 Steam Deck installer (.desktop + script) |
 | 6 | HX-32 Saves 'Copy from device' in the Saves HUD, HX-33 QR score claim, HX-34 Owner review of flagged scores, HX-44 Steam Input community layout |
 | 8 | HX-49 Later-phase acceptance: Deck and wider handhelds |
 
@@ -46,7 +62,7 @@ One contracts file family every lane builds against.
 
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
-| HX-01 | Handheld contracts skeleton | MVP | 3 | 1 | — |
+| HX-01 | Handheld export contracts (library, Player, export request) | MVP | 3 | 1 | — |
 
 ### E1 Controller layer
 
@@ -68,22 +84,19 @@ C + QuickJS-ng player with its own framebuffer; Miyoo presenter first, libretro 
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
 | HX-08 | ogmrt core: QuickJS-ng, framebuffer, tick loop, replay, dump | MVP | 4 | 1 | — |
-| HX-09 | ogm2d renderer (C) implementing Handheld2D | MVP | 3 | 2 | HX-08, HX-01 |
-| HX-10 | Audio mixer: WAV SFX + OGG music | MVP | 2 | 2 | HX-08 |
-| HX-11 | Native host shim (host.js) in QuickJS | MVP | 3 | 5 | HX-04, HX-08, HX-01, HX-29 |
+| HX-09 | ogm2d: native Canvas2D-subset renderer | MVP | 3 | 2 | HX-08, HX-01 |
+| HX-10 | Audio: SDK audio facade on device (MP3 via minimp3) | MVP | 2 | 2 | HX-08 |
+| HX-11 | Native host shim (host.js): HostApi inside the Player | MVP | 3 | 5 | HX-04, HX-08, HX-01, HX-29 |
 | HX-12 | Miyoo presenter, evdev input and App/OGM package | MVP | 3 | 3 | HX-08, HX-03 |
 | HX-13 | Player library screen and settings | MVP | 3 | 6 | HX-11, HX-09 |
 | HX-14 | Device bring-up on Kevin's Mini Flip | MVP | 2 | 4 | HX-12 |
 
-### E3 Handheld game kind
+### E3 Game side (owned by the portable game standard)
 
-@gm/sdk/handheld 2D API with browser and device backends, a template, a pilot game, the skill.
+No HX tickets: the mini API subset, portable-2d template, skills and House of Loki ROM export are PGS-10, PGS-14, PGS-13 and PGS-20 in standard-build-order.json. HX tickets gate on them.
 
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
-| HX-15 | @gm/sdk/handheld API with browser backend | MVP | 3 | 2 | HX-01 |
-| HX-16 | templates/game-handheld + gm-handheld skill | MVP | 2 | 3 | HX-15 |
-| HX-17 | Pilot handheld game | MVP | 3 | 4 | HX-16 |
 
 ### E4 Export and bundling
 
@@ -92,10 +105,10 @@ Rights gate, .ogmpak bundler, SD-card layout, export API and the export UX in th
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
 | HX-18 | Export rights gate (exportBlockers) | MVP | 2 | 1 | — |
-| HX-19 | Handheld bundler: gm build target and .ogmpak | MVP | 3 | 3 | HX-01, HX-15, HX-08 |
-| HX-20 | Export API: build export zips from published builds | MVP | 3 | 4 | HX-19, HX-18, HX-23 |
+| HX-19 | Mini packager: PGS-12 bundle → .ogmpak | MVP | 3 | 2 | HX-01, HX-08 |
+| HX-20 | Export API: build export zips from published builds | MVP | 3 | 3 | HX-19, HX-18, HX-23 |
 | HX-21 | SD-card layout builder and validator | MVP | 2 | 4 | HX-01, HX-12 |
-| HX-22 | Export UX in the OGM app | MVP | 3 | 5 | HX-20 |
+| HX-22 | Export UX in the OGM app | MVP | 3 | 4 | HX-20 |
 
 ### E5 Install, updates and pairing
 
@@ -104,9 +117,9 @@ Pair once, then the Player updates itself and its games over Wi-Fi; SD write fro
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
 | HX-23 | Device pairing: claim token + device principal | MVP | 3 | 2 | HX-01 |
-| HX-24 | Library and update API | MVP | 2 | 5 | HX-23, HX-20 |
+| HX-24 | Library and update API | MVP | 2 | 4 | HX-23, HX-20 |
 | HX-25 | Player updater: Wi-Fi sync and self-update | MVP | 3 | 4 | HX-12, HX-35, HX-01 |
-| HX-26 | 'Update SD card' from the browser | MVP | 2 | 6 | HX-22, HX-21 |
+| HX-26 | 'Update SD card' from the browser | MVP | 2 | 5 | HX-22, HX-21 |
 
 ### E6 Scores and saves sync
 
@@ -130,11 +143,11 @@ Browser twin, native x86, ARM under qemu, perf gate, fake API, parity check.
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
 | HX-35 | Fake handheld API | MVP | 1 | 2 | HX-01 |
-| HX-36 | Browser twin: handheld viewports and fake pads | MVP | 2 | 3 | HX-03 |
+| HX-36 | Handheld pad journeys: profile-driven fake pads | MVP | 2 | 3 | HX-03 |
 | HX-37 | ARM CI lane under qemu | MVP | 2 | 2 | HX-08 |
 | HX-38 | Perf gate on work units | MVP | 2 | 3 | HX-37 |
 | HX-39 | Cross-layer parity check | MVP | 2 | 6 | HX-36, HX-37, HX-11 |
-| HX-40 | MVP acceptance: Mini Flip end to end | MVP | 5 | 7 | HX-05, HX-06, HX-09, HX-10, HX-13, HX-14, HX-17, HX-22, HX-24, HX-25, HX-26, HX-28, HX-31, HX-38, HX-39 |
+| HX-40 | MVP acceptance: Mini Flip end to end | MVP | 5 | 7 | HX-05, HX-06, HX-09, HX-10, HX-13, HX-14, HX-22, HX-24, HX-25, HX-26, HX-28, HX-31, HX-38, HX-39 |
 
 ### E8 Steam Deck shell (later)
 
@@ -154,25 +167,64 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 | Ticket | Title | MVP | Cx | Wave | Depends on |
 |---|---|---|---|---|---|
 | HX-45 | libretro core build + RetroArch smoke | later | 3 | 3 | HX-08, HX-37 |
-| HX-46 | Profiles + export for Anbernic/TrimUI (knulli, muOS) | later | 3 | 5 | HX-45, HX-20 |
+| HX-46 | Profiles + export for Anbernic/TrimUI (knulli, muOS) | later | 3 | 4 | HX-45, HX-20 |
 | HX-47 | Offline web zip for Android handhelds | later | 3 | 2 | HX-18, HX-43 |
-| HX-48 | GBA ROM passthrough for shim-mgba games | later | 1 | 5 | HX-18, HX-21 |
-| HX-49 | Later-phase acceptance: Deck and wider handhelds | later | 4 | 8 | HX-07, HX-32, HX-33, HX-34, HX-42, HX-43, HX-44, HX-46, HX-47, HX-48, HX-40 |
+| HX-49 | Later-phase acceptance: Deck and wider handhelds | later | 4 | 8 | HX-07, HX-32, HX-33, HX-34, HX-42, HX-43, HX-44, HX-46, HX-47, HX-40 |
+
+## Research-note ticket ids
+
+The research notes number their recommended tickets locally. They map to HX tickets as follows; tickets folded into the standard are listed after.
+
+| Note id | HX ticket |
+|---|---|
+| controller T1 | HX-02 |
+| controller T2 | HX-03 |
+| controller T3 | HX-04 (+T6 system buttons) |
+| controller T4 | HX-05 |
+| controller T5 | HX-06 |
+| controller T7 | HX-07 |
+| controller T8 | HX-36 |
+| controller T9 | HX-14 |
+| sync H1+H2 | HX-27 |
+| sync H3 | HX-28 |
+| sync H4 | HX-23 |
+| sync H5+H6 | HX-30 |
+| sync H7 | HX-29 |
+| sync H8 | HX-31 |
+| sync H9 | HX-33 |
+| sync H10 | HX-32 |
+| sync H11 | HX-20 |
+| sync H12 | HX-34 |
+| harness T1 | HX-36 + PGS-09 |
+| harness T2 | HX-08 |
+| harness T3 | HX-37 |
+| harness T4 | HX-38 |
+| harness T5 | HX-21 |
+| harness T6 | HX-45 |
+| harness T7 | HX-35 |
+| harness T8 | HX-39 |
+
+| Dropped HX id | Now owned by |
+|---|---|
+| HX-15 | PGS-10 (mini API subset spec + browser shim) replaces the separate Handheld2D API |
+| HX-16 | PGS-14 portable-2d template and PGS-13 skills replace templates/game-handheld + gm-handheld |
+| HX-17 | PGS-14 (template reference game) and PGS-20 (House of Loki ROM) are the MVP subjects |
+| HX-48 | PGS-20 owns ROM passthrough; HX-21 lays the ROM out under Roms/GBA |
 
 ## Ticket contracts
 
-### HX-01 — Handheld contracts skeleton
+### HX-01 — Handheld export contracts (library, Player, export request)
 
-*Epic E0 · MVP · complexity 3 · wave 1 · kind impl*
+*Epic E0 · MVP · complexity 3 · wave 1 · kind impl* · gates: pgs:PGS-01
 
-**Goal.** Add the shared zod contracts every handheld lane codes against, so lanes can start in parallel.
+**Goal.** Add the contracts the export, Player and update lanes share; device profiles, the manifest portable block and bridge messages are PGS-01's.
 
 **Scope (owner files).**
 
-- `packages/contracts/src/handheld.ts (new: ExportTarget 'miyoo-mini-flip'|'steam-deck'|'android-zip'|'libretro', OgmPakManifest, HandheldLibrary, PlayerVersion, Handheld2D draw-API interface types)`
-- `packages/contracts/src/input-profile.ts (new: inputProfileSchema, HostButton union)`
+- `packages/contracts/src/handheld.ts (new: ExportTarget, ExportMode, ExportRequest/Response, OgmPakManifest = PGS-12 portable.json + sha256 map, HandheldLibrary, PlayerVersion)`
+- `packages/contracts/src/input-profile.ts (new: inputProfileSchema, HostButton union; PGS-01 profile rows reference it)`
 - `packages/contracts/src/index.ts (append exports only)`
-- `fixtures/handheld/*.json (one valid + one invalid per schema)`
+- `fixtures/handheld/*.json`
 
 **Acceptance.**
 
@@ -366,23 +418,23 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l2-native-runtime-on-the-x86-host`
 
-### HX-09 — ogm2d renderer (C) implementing Handheld2D
+### HX-09 — ogm2d: native Canvas2D-subset renderer
 
-*Epic E2 · MVP · complexity 3 · wave 2 · kind impl*
+*Epic E2 · MVP · complexity 3 · wave 2 · kind impl* · gates: pgs:PGS-10
 
-**Goal.** Software 2D renderer behind the Handheld2D interface: atlas sprite blit (flip, alpha key), rect fill, bitmap text, tilemap layer, camera, RGB565 output, integer scale and 180° rotation.
+**Goal.** Software renderer implementing the mini API subset (standard §4.7 / PGS-10): drawImage with integer positions and source rect, fillRect, clearRect, fillText with SDK bitmap fonts, save/restore, globalAlpha, integer translate/scale; RGB565 output, 2x scale into 640x480, centred in 752x560, 180° rotation where the firmware needs it.
 
 **Scope (owner files).**
 
 - `packages/handheld-runtime/src/gfx/*.c`
-- `packages/handheld-runtime/src/bind/gfx.c (QuickJS bindings)`
+- `packages/handheld-runtime/src/bind/canvas.c (QuickJS: a CanvasRenderingContext2D-shaped object exposing only the subset)`
 - test goldens
 
 **Acceptance.**
 
-- [ ] Each Handheld2D call has a golden PNG test
-- [ ] 320x240 logical scales 2x into 640x480 and centres in 752x560
-- [ ] 1,000 sprite blits per frame stay under the work budget fixture
+- [ ] Every PGS-10 conformance page renders the same frame in Chromium (shim realm) and ogmrt (pixel diff 0 at threshold 0.1)
+- [ ] Calls outside the subset throw TypeError naming the call (same message as the PGS-10 shim)
+- [ ] 1,000 16x16 drawImage calls per frame stay under the work budget fixture
 
 **Test plan.** ctest goldens; x86 and qemu-arm identical hashes (after HX-37)
 
@@ -390,21 +442,22 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#recommendation`
 
-### HX-10 — Audio mixer: WAV SFX + OGG music
+### HX-10 — Audio: SDK audio facade on device (MP3 via minimp3)
 
 *Epic E2 · MVP · complexity 2 · wave 2 · kind impl*
 
-**Goal.** Mixer with 8 SFX voices (22.05 kHz mono WAV) and one streamed OGG music track (stb_vorbis), exposed to JS via the Handheld2D audio calls.
+**Goal.** Mixer with 8 SFX voices decoded at load (<= 4 MB PCM total) and one streamed music track; MP3 only (standard decision S6: mono 22.05 kHz ~64 kbps mini tier), via vendored minimp3.
 
 **Scope (owner files).**
 
 - `packages/handheld-runtime/src/audio/*.c`
-- `vendor/stb_vorbis.c`
+- `packages/handheld-runtime/vendor/minimp3 (pinned)`
 
 **Acceptance.**
 
-- [ ] Mixed output to a WAV dump matches golden within 1 LSB
-- [ ] Music streams without loading whole file (RSS check under 2 MB growth)
+- [ ] Mixed output dump matches golden within 1 LSB
+- [ ] Music streams: RSS grows < 2 MB while playing a 3-minute track
+- [ ] Decoded SFX over 4 MB fails load with a named error
 
 **Test plan.** ctest with --audio-dump
 
@@ -412,11 +465,11 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md`
 
-### HX-11 — Native host shim (host.js) in QuickJS
+### HX-11 — Native host shim (host.js): HostApi inside the Player
 
-*Epic E2 · MVP · complexity 3 · wave 5 · kind impl*
+*Epic E2 · MVP · complexity 3 · wave 5 · kind impl* · gates: pgs:PGS-06, pgs:PGS-07
 
-**Goal.** Build a host.js from @gm/host pure modules that implements HostApi for the Player: profile binding into ActionFrames, settings, lifecycle (Menu/lid = pause), saves and scores to files via @gm/device-sync, no net.* capability.
+**Goal.** host.js built from @gm/host pure modules implements HostApi for the Player: profile binding into ActionFrames, settings, lifecycle (Menu = pause, lid close = lifecycle.suspend flush), local saves in the PGS-06 envelope, scores via @gm/device-sync, host.textEntry grid (PGS-07), no multiplayer capability.
 
 **Scope (owner files).**
 
@@ -426,9 +479,10 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 **Acceptance.**
 
-- [ ] A fixture game written against HostApi runs unchanged in ogmrt and in the browser shell
+- [ ] The portable-2d template (PGS-14) runs unchanged in the browser shell and in ogmrt
 - [ ] hello.capabilities excludes multiplayer
-- [ ] score submit writes a signed line to OGM/data/<game>/scores.jsonl
+- [ ] Score submit appends a signed line to OGM/data/<gameId>/scores.jsonl
+- [ ] lifecycle.suspend flushes the save within 250 ms (standard §7 step 4)
 
 **Test plan.** ogmrt headless replay test; vitest for pure modules
 
@@ -504,73 +558,6 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#recommendation`
 
-### HX-15 — @gm/sdk/handheld API with browser backend
-
-*Epic E3 · MVP · complexity 3 · wave 2 · kind impl*
-
-**Goal.** A small 2D game API (Handheld2D) whose browser backend draws to canvas 2D inside the normal OGM shell, so a handheld game is a normal OGM game in the app.
-
-**Scope (owner files).**
-
-- `packages/sdk/src/handheld/{index.ts,canvas-backend.ts,assets.ts}`
-- packages/sdk/package.json exports './handheld'
-- `packages/sdk/src/handheld/*.test.ts`
-
-**Acceptance.**
-
-- [ ] Same fixture draws identical frames (pixel diff 0 at threshold 0.1) in browser and ogmrt for the API conformance set
-- [ ] No DOM access outside canvas-backend.ts (lint rule)
-- [ ] Bundle builds for es2020 with no top-level await
-
-**Test plan.** vitest; Playwright conformance page vs ogmrt goldens
-
-**Depends on.** HX-01
-
-**Research.** `docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#recommendation`
-
-### HX-16 — templates/game-handheld + gm-handheld skill
-
-*Epic E3 · MVP · complexity 2 · wave 3 · kind impl*
-
-**Goal.** A starter template for the handheld kind (320x240, d-pad + 4 buttons, scoreboard declared) and a skill that owns the kind's rules and budgets; gm-core and gm-new-game route to it.
-
-**Scope (owner files).**
-
-- `templates/game-handheld/`
-- `skills/gm-handheld/SKILL.md (new)`
-- skills/gm-core/SKILL.md and skills/gm-new-game/SKILL.md (one routing line each)
-- packages/gm-cli template registry
-
-**Acceptance.**
-
-- [ ] gm new --template game-handheld builds, tests and publishes in a fixture
-- [ ] Skill states budgets: 320x240, <=16 MB pak, <=48 MB heap, no WebGL
-- [ ] gm-core routes 'handheld' and 'Miyoo' requests to gm-handheld
-
-**Test plan.** gm build/test on the template; skills lint
-
-**Depends on.** HX-15
-
-### HX-17 — Pilot handheld game
-
-*Epic E3 · MVP · complexity 3 · wave 4 · kind impl*
-
-**Goal.** One small complete game made from the template in open-games (arcade score-chaser) used as the MVP acceptance subject.
-
-**Scope (owner files).**
-
-- open-games: games/<pilot-slug>/ (new)
-
-**Acceptance.**
-
-- [ ] Plays in the OGM app with keyboard, pad and touch
-- [ ] Declares one scoreboard
-- [ ] Exports under the Miyoo budgets (HX-20 check passes)
-
-**Test plan.** gm test, gm qa playtest; handheld replay goldens
-
-**Depends on.** HX-16
-
 ### HX-18 — Export rights gate (exportBlockers)
 
 *Epic E4 · MVP · complexity 2 · wave 1 · kind impl*
@@ -594,32 +581,30 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 **Research.** `docs/research/2026-12-01-game-export/report.md#35-licence-and-rights-checks`
 
-### HX-19 — Handheld bundler: gm build target and .ogmpak
+### HX-19 — Mini packager: PGS-12 bundle → .ogmpak
 
-*Epic E4 · MVP · complexity 3 · wave 3 · kind impl*
+*Epic E4 · MVP · complexity 3 · wave 2 · kind impl* · gates: pgs:PGS-12
 
-**Goal.** When a manifest declares targets including 'handheld', gm build also writes dist/handheld/<slug>.ogmpak (game.js es2020 single file, atlases, WAV/OGG audio, manifest with sha256) and gm publish ships it in the build tar.
+**Goal.** Pack the PGS-12 `gm export --profile mini` bundle into a deterministic .ogmpak (tar, sha256 per file in OgmPakManifest), smoke-run it in ogmrt, and have gm publish ship it in the build tar for games whose portable.targets include mini.
 
 **Scope (owner files).**
 
-- `packages/gm-cli/src/handheld/{bundle.ts,budget.ts}`
-- `packages/gm-cli/src/commands/build/index.ts (call)`
-- `packages/gm-cli/src/commands/publish/index.ts (include file)`
-- `packages/sdk/src/vite/index.ts (handheld entry)`
+- `packages/gm-cli/src/handheld/pack.ts`
+- `packages/gm-cli/src/commands/publish/index.ts (include dist/handheld/*.ogmpak)`
 
 **Acceptance.**
 
-- [ ] Per-target budget check fails the build with the largest offenders listed (Miyoo: pak <=16 MB, single texture <=1024x1024)
-- [ ] ogmrt runs the pak's game.js headless for 300 ticks without error
-- [ ] Deterministic: two builds give identical sha256
+- [ ] Two packs of the same bundle have identical sha256
+- [ ] ogmrt runs the pak's entry for 300 ticks headless without error
+- [ ] Pak over the mini row of standard §1.3 (24 MB) fails with the largest files listed
 
 **Test plan.** vitest; ogmrt smoke on fixture
 
-**Depends on.** HX-01, HX-15, HX-08
+**Depends on.** HX-01, HX-08
 
 ### HX-20 — Export API: build export zips from published builds
 
-*Epic E4 · MVP · complexity 3 · wave 4 · kind impl*
+*Epic E4 · MVP · complexity 3 · wave 3 · kind impl*
 
 **Goal.** POST /api/v1/games/:gameId/exports {target, mode} assembles a zip from the published build's .ogmpak, the current Player release and (personal mode) pair.json; GET returns it. Steam Deck/Android targets return their installer/zip later.
 
@@ -656,6 +641,7 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 - [ ] Negative fixtures fail: CRLF, missing exec bit, wrong ELF arch, missing launch target, over budget
 - [ ] Icons at 640x480 and 752x560 sizes present
+- [ ] A portable.kind 'rom' bundle (PGS-20) lands in Roms/GBA/<Title>.gba with its .srm beside it, not in App/OGM
 
 **Test plan.** vitest; docker armv7 smoke (skips with reason without dockerd)
 
@@ -665,7 +651,7 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 ### HX-22 — Export UX in the OGM app
 
-*Epic E4 · MVP · complexity 3 · wave 5 · kind impl*
+*Epic E4 · MVP · complexity 3 · wave 4 · kind impl* · gates: design-review
 
 **Goal.** Game menu Download item opens 'Play on a handheld': pick device (Mini Flip now; Deck, Android, other handhelds marked Soon), see a compatibility check (kind, rights, size), choose For my devices / Shareable, download the SD zip with a 3-step picture guide.
 
@@ -714,7 +700,7 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 ### HX-24 — Library and update API
 
-*Epic E5 · MVP · complexity 2 · wave 5 · kind impl*
+*Epic E5 · MVP · complexity 2 · wave 4 · kind impl*
 
 **Goal.** GET /api/v1/devices/me/library returns the Player release and the paired account's handheld games (latest compatible build per game) with sha256 and download URLs; downloads resume via Range.
 
@@ -758,7 +744,7 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 ### HX-26 — 'Update SD card' from the browser
 
-*Epic E5 · MVP · complexity 2 · wave 6 · kind impl*
+*Epic E5 · MVP · complexity 2 · wave 5 · kind impl*
 
 **Goal.** In Chromium, Export sheet offers 'Write to SD card': showDirectoryPicker on the card root, diff against OGM/ manifest, write only changed files, and pull OGM/data for score import in the same step.
 
@@ -986,25 +972,25 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l6-sync-simulation`
 
-### HX-36 — Browser twin: handheld viewports and fake pads
+### HX-36 — Handheld pad journeys: profile-driven fake pads
 
 *Epic E7 · MVP · complexity 2 · wave 3 · kind impl*
 
-**Goal.** gm verify handheld runs any build in Chromium at 640x480, 752x560 and 1280x800 with a profile-driven fake pad and replay stepping, writing frames and state.
+**Goal.** Delta under PGS-09: gm-qa journeys gain a `profile` field that installs a fake pad generated from an input profile (button count, labels, ids), guarded to the host page.
 
 **Scope (owner files).**
 
-- `packages/gm-verify/src/handheld/{profile.ts,pad.ts}`
-- `packages/gm-verify/src/browser.ts (viewports)`
 - `packages/gm-verify/src/qa/{journey,player}.ts (profile field)`
+- `packages/gm-verify/src/handheld/pad.ts`
+- `packages/host/src/browser/controls.spec.ts`
 
 **Acceptance.**
 
-- [ ] Frames + state.json written per tick list
-- [ ] Fingerprint equals recorded keyframe
-- [ ] Fake pad init script guarded to host page only
+- [ ] A journey with profile miyoo-mini-flip exposes only pad-min buttons
+- [ ] Init script does not run inside the game iframe
+- [ ] Deck profile reports a 28de id
 
-**Test plan.** Playwright on template game, 300-tick replay, 0 differing pixels at 0.1
+**Test plan.** Playwright on the template game at 640x480 and 752x560
 
 **Depends on.** HX-03
 
@@ -1058,14 +1044,14 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 ### HX-39 — Cross-layer parity check
 
-*Epic E7 · MVP · complexity 2 · wave 6 · kind impl*
+*Epic E7 · MVP · complexity 2 · wave 6 · kind impl* · gates: pgs:PGS-09
 
-**Goal.** One command runs a replay through browser twin, x86 ogmrt and ARM ogmrt (and libretro when built) and diffs fingerprints and frames.
+**Goal.** One command runs a replay through the PGS-09 browser lane, x86 ogmrt and ARM ogmrt (and libretro when built) and diffs fingerprints and frames; this is standard §7's 'emulation lane'.
 
 **Scope (owner files).**
 
 - `packages/gm-verify/src/handheld/parity.ts`
-- gm verify handheld --parity
+- gm verify profile mini --runtime <path> (flag on the PGS-09 command)
 
 **Acceptance.**
 
@@ -1080,9 +1066,9 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 ### HX-40 — MVP acceptance: Mini Flip end to end
 
-*Epic E7 · MVP · complexity 5 · wave 7 · kind capstone* · gates: kevin-hardware
+*Epic E7 · MVP · complexity 5 · wave 7 · kind capstone* · gates: kevin-hardware, pgs:PGS-14, pgs:PGS-20
 
-**Goal.** Capstone: the pilot game is exported from the app, laid out on a simulated SD card, played via replay at parity across layers, updated over the fake and staging API, its scores synced back and visible in OGM; Kevin's device run passes the checklist.
+**Goal.** Capstone: the portable-2d reference game (PGS-14) and House of Loki (PGS-20, ROM) are exported from the app, laid out on a simulated SD card, played via replay at parity across layers, updated over the fake and staging API, and their scores synced back and shown on the game's OGM tile (household only, decision S5); Kevin's device run passes the checklist.
 
 **Scope (owner files).**
 
@@ -1090,14 +1076,14 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 **Acceptance.**
 
-- [ ] Export → SD layout → Player → pilot game → score → sync → OGM leaderboard shows it, all in one scripted run
+- [ ] Export → SD layout → Player → reference game → score → sync → score shows on the OGM game tile, all in one scripted run
 - [ ] Update a new pilot build: Player picks it up on next Wi-Fi check without user steps beyond 'Update all'
 - [ ] Kevin's Flip: install from zip in under 5 minutes following the guide; game plays at target fps
 - [ ] Size and memory within budgets
 
 **Test plan.** scripted e2e in container; Kevin device checklist
 
-**Depends on.** HX-05, HX-06, HX-09, HX-10, HX-13, HX-14, HX-17, HX-22, HX-24, HX-25, HX-26, HX-28, HX-31, HX-38, HX-39
+**Depends on.** HX-05, HX-06, HX-09, HX-10, HX-13, HX-14, HX-22, HX-24, HX-25, HX-26, HX-28, HX-31, HX-38, HX-39
 
 ### HX-41 — Deck input fixes: pad de-dup, resume rescan, touch modality
 
@@ -1210,7 +1196,7 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 ### HX-46 — Profiles + export for Anbernic/TrimUI (knulli, muOS)
 
-*Epic E9 · later · complexity 3 · wave 5 · kind impl*
+*Epic E9 · later · complexity 3 · wave 4 · kind impl*
 
 **Goal.** Export target 'libretro' with per-firmware layout (Roms/OGM + core) and input via RetroArch.
 
@@ -1250,30 +1236,9 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 **Research.** `docs/research/2026-12-01-game-export/draft-tickets.md`
 
-### HX-48 — GBA ROM passthrough for shim-mgba games
-
-*Epic E9 · later · complexity 1 · wave 5 · kind impl*
-
-**Goal.** Games built on shim-mgba export their ROM to Roms/GBA where rights allow, since the Miyoo runs GBA natively.
-
-**Scope (owner files).**
-
-- `packages/gm-cli/src/handheld/layout.ts`
-
-**Acceptance.**
-
-- [ ] Rights-gated
-- [ ] ROM lands in Roms/GBA with save naming
-
-**Test plan.** vitest
-
-**Depends on.** HX-18, HX-21
-
-**Research.** `docs/plans/2026-12-11-handheld-export/research/ogm-code-read.md#2-games-today-open-games-5-games-no-dist-built`
-
 ### HX-49 — Later-phase acceptance: Deck and wider handhelds
 
-*Epic E9 · later · complexity 4 · wave 8 · kind capstone* · gates: deck-hardware
+*Epic E9 · later · complexity 4 · wave 8 · kind capstone* · gates: deck-hardware, pgs:PGS-30
 
 **Goal.** Capstone for the post-MVP phase.
 
@@ -1288,7 +1253,7 @@ libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough.
 
 **Test plan.** device checklists
 
-**Depends on.** HX-07, HX-32, HX-33, HX-34, HX-42, HX-43, HX-44, HX-46, HX-47, HX-48, HX-40
+**Depends on.** HX-07, HX-32, HX-33, HX-34, HX-42, HX-43, HX-44, HX-46, HX-47, HX-40
 
 ## Discovery policy
 
