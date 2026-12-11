@@ -12,20 +12,11 @@
 .build-chat-panel {
   width: min(390px, calc(100vw - 32px));
   padding: 12px;
-  border: 1px solid var(--rule);
-  border-radius: 18px;
-  background: var(--surface-card);
-  box-shadow: var(--pop);
-  backdrop-filter: var(--glass);
   animation: build-chat-rise 0.2s;
 }
 
 .app-chrome:has(.build-chat-dock[data-state='chat']) {
   background: transparent;
-}
-
-.build-chat-dock[data-state='chat'] .build-chat-panel {
-  background: color-mix(in srgb, var(--surface-card) 82%, transparent);
 }
 
 .build-chat-dock[data-state='chat'] .build-chat-panel {
@@ -66,29 +57,10 @@
   white-space: nowrap;
 }
 
-.build-chat-close,
-.build-chat-back,
-.build-chat-queued-actions button,
-.build-chat-composer-actions button,
-.build-chat-type {
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--surface-raised);
-  color: var(--ink);
-  font-weight: 700;
-}
-
 .build-chat-summary {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-  background: var(--surface-raised);
-  color: var(--ink);
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 6px 10px;
-  text-align: left;
 }
 
 .build-chat-summary-label,
@@ -110,18 +82,6 @@
 
 .build-chat-bar {
   grid-column: 1 / -1;
-  height: 12px;
-  overflow: hidden;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--surface-deep);
-}
-
-.build-chat-bar > span {
-  display: block;
-  height: 100%;
-  background: var(--action-primary);
-  transition: width 0.3s;
 }
 
 .build-chat-jobs {
@@ -138,15 +98,9 @@
 }
 
 .build-chat-job-main {
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ink);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 5px 8px;
-  text-align: left;
 }
 
 .build-chat-job-main strong {
@@ -154,23 +108,6 @@
   font: 600 14px var(--display);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.build-chat-kind {
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--purple-b) 30%, transparent);
-  font: 700 11px var(--body);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.build-chat-kind.new_game {
-  background: color-mix(in srgb, var(--blue-b) 30%, transparent);
-}
-
-.build-chat-kind.repair {
-  background: color-mix(in srgb, var(--orange-b) 30%, transparent);
 }
 
 .build-chat-job-phase,
@@ -277,7 +214,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .build-chat-bar > span,
   .build-chat-panel {
     animation: none;
     transition: none;

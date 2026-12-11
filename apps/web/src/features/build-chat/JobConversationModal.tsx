@@ -4,7 +4,7 @@ import { api } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
 import { useAdminMe } from '../../routes/admin/api';
 import { useAdminReviewGames } from '../worker-builds/useAdminReviewGames';
-import { Dialog } from '../../components/Dialog';
+import { GlassDialog, GlassOrb } from '../../components/glass';
 import { AiurConversation, jobScope, type AiurCommandAnswer } from '../aiur/embed';
 import { Chat } from './Chat';
 import { answerJobCommand } from './commands';
@@ -51,15 +51,15 @@ export function JobConversationModal() {
   };
 
   return (
-    <Dialog
-      title={job.plan.title}
-      className="job-conversation-dialog"
+    <GlassDialog
       backdropClassName="job-conversation-backdrop"
+      title={job.plan.title}
+      className="conversation-dialog"
       onClose={close}
     >
-      <button type="button" className="job-conversation-close" aria-label="Close" onClick={close}>
+      <GlassOrb className="conversation-dialog-close" size="sm" aria-label="Close" onClick={close}>
         <Icon name="close" />
-      </button>
+      </GlassOrb>
       <AiurConversation
         scope={jobScope(job.gameId, job.id, job.aiurIssueNumber === null ? null : String(job.aiurIssueNumber))}
         title={job.plan.title}
@@ -67,6 +67,6 @@ export function JobConversationModal() {
       >
         <Chat key={job.id} jobId={job.id} job={job} onBack={close} heading={false} useAiurComposer />
       </AiurConversation>
-    </Dialog>
+    </GlassDialog>
   );
 }
