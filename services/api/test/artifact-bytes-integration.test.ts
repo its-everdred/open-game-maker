@@ -89,3 +89,46 @@ it('rejects an actual session cookie after sign-out', async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it('preserves HEAD and media ranges through the authenticated host without exposing an executable response type', async () => {
+  const { deps, source } = setup();
+  const buildId = 'b_01BX5ZZKBKACTAV9WEVGEMMVRZ';
+  insertBuild(deps, source, { id: buildId });
+  writeFileSync(join(deps.config.gamesRoot, ids.game, buildId, 'trailer.mp4'), 'abcde');
+  deps.registry.principalResolvers = [
+    async () => ({ kind: 'user', userId: ids.user, displayName: 'Owner', platformRole: 'none', capability: 'creator' }),
+  ];
+  const app = createApp(deps);
+  app.route('/api/v1/artifacts', routes);
+  const host = createGamesHost({
+    root: deps.config.gamesRoot,
+    appOrigin: 'https://app.example.test',
+    version: 'test',
+    workerScript: join(deps.config.gamesRoot, 'unused'),
+    artifactProofSecret: deps.config.artifactProofSecret,
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (target: URL, init: RequestInit) => host.request(target.href, init)),
+  );
+  try {
+    const path = `/api/v1/artifacts/bytes/${ids.game}/${buildId}/trailer.mp4`;
+    const headers = { 'sec-fetch-site': 'same-origin', 'x-ogm-artifact-request': '1' };
+    const head = await app.request(path, { method: 'HEAD', headers });
+    expect(head.status).toBe(200);
+    expect(head.headers.get('content-length')).toBe('5');
+    expect(await head.text()).toBe('');
+    expect(head.headers.get('x-ogm-asset-content-type')).toBe('video/mp4');
+    expect(head.headers.get('content-type')).toBe('application/octet-stream');
+    expect(head.headers.get('content-disposition')).toBe('attachment');
+    const partial = await app.request(path, { headers: { ...headers, range: 'bytes=1-3' } });
+    expect(partial.status).toBe(206);
+    expect(partial.headers.get('content-range')).toBe('bytes 1-3/5');
+    expect(await partial.text()).toBe('bcd');
+    const invalid = await app.request(path, { headers: { ...headers, range: 'bytes=10-' } });
+    expect(invalid.status).toBe(416);
+    expect(invalid.headers.get('content-range')).toBe('bytes */5');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

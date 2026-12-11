@@ -70,6 +70,9 @@ export async function artifactBytes(c: Context<ApiBindings>): Promise<Response> 
     'Referrer-Policy': 'no-referrer',
     'Cross-Origin-Resource-Policy': 'same-origin',
   });
+  const assetType = response.headers.get('content-type');
+  if (assetType && assetType.length <= 256 && /^[\x20-\x7e]+$/u.test(assetType))
+    output.set('X-OGM-Asset-Content-Type', assetType);
   for (const name of ['content-range', 'accept-ranges']) {
     const value = response.headers.get(name);
     if (value) output.set(name, value);

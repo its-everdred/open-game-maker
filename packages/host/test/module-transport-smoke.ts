@@ -30,6 +30,7 @@ const parentScript = await bundle(`
 `);
 const frameScript = await bundle(`
   import { createAssetClient } from './src/asset-client.ts';
+  import { createAssetFetch } from './src/asset-fetch.ts';
   import { createModuleHooks } from './src/module-source.ts';
   import { createNativeModuleLoader } from './src/native-module-loader.ts';
   window.addEventListener('message', event => {
@@ -39,17 +40,25 @@ const frameScript = await bundle(`
     if (${process.argv.includes('--native')}) {
       void (async () => {
         try {
+          globalThis.fetch = createAssetFetch(root, 'game', 'build', client);
           const loader = createNativeModuleLoader({hooks:createModuleHooks(root, client), nonce:'fixture-nonce',
             resolve:(name, parent) => new URL(name === 'alias' ? 'dep.js' : name, parent).href});
           const module = await loader.load(new URL('entry.js', root).href);
           const cycle = module.cycle();
-          const fresh = await module.fresh();
+          const [fresh, freshAgain] = await Promise.all([module.fresh(), module.fresh()]);
+          if (fresh !== freshAgain) throw new Error('concurrent imports lost module identity');
           const json = await module.json();
-          parent.postMessage({type:'ready', value:module.value, cycle, here:module.here, extra:fresh.extra, json:json.default.answer}, '*');
+          const asset = await module.asset();
+          const media = await module.media();
+          const head = await module.head();
+          parent.postMessage({type:'ready', value:module.value, cycle, here:module.here, extra:fresh.extra, json:json.default.answer, asset:asset.score, media, head}, '*');
           window.addEventListener('message', async event => {
             if (event.source !== window.parent || event.data?.type !== 'later') return;
             try { await module.later(); parent.postMessage({type:'unexpected-access'}, '*'); }
-            catch { parent.postMessage({type:'revoked'}, '*'); }
+            catch {
+              const response = await fetch('./denied.json');
+              parent.postMessage({type:'revoked', assetStatus:response.status}, '*');
+            }
           });
         } catch (error) { parent.postMessage({type:'error', message:String(error)}, '*'); }
       })();
@@ -76,13 +85,15 @@ const frameScript = await bundle(`
 `);
 const shim = await readFile(new URL('../node_modules/es-module-shims/dist/es-module-shims.js', import.meta.url));
 const modules: Record<string, string> = {
-  'entry.js': `import { value as dependency } from 'alias'; import { set } from './cycle-a.js'; import { read } from './cycle-b.js'; ${process.argv.includes('--native') ? "import config from './config.json' with {type:'json'}; const globalThis = {};" : ''} export const value = dependency + ${process.argv.includes('--native') ? 'config.step' : '1'}; export const later = () => import('./later.js?rev=1'); export const fresh = () => import('./fresh.js?rev=1'); export const json = () => import('./second.json', {with:{type:'json'}}); export const here = import.meta.url; export function cycle() { set(2); return read(); }`,
+  'entry.js': `import { value as dependency } from ${process.argv.includes('--native') ? "'\\x61lias'" : "'alias'"}; import { set } from './cycle-a.js'; import { read } from './cycle-b.js'; ${process.argv.includes('--native') ? "import config from './config.json' with {type:'json'}; const globalThis = {};" : ''} export const value = dependency + ${process.argv.includes('--native') ? 'config.step' : '1'}; export const later = () => import('./later.js?rev=1'); export const fresh = () => import('./fresh.js?rev=1'); export const json = () => import('./second.json', {with:{type:'json'}}); export const asset = () => fetch('./asset.json').then(response => response.json()); export const media = async () => {const r=await fetch('./video.mp4',{headers:{range:'bytes=1-3'}}); return [r.status,r.headers.get('content-type'),r.headers.get('content-range'),await r.text()];}; export const head = async () => {const r=await fetch('./video.mp4',{method:'HEAD'}); return [r.status,r.headers.get('content-length'),await r.text()];}; export const here = import.meta.url; export function cycle() { set(2); return read(); }`,
   'dep.js': 'export const value = 41;',
   'cycle-a.js': `import { read } from './cycle-b.js'; export let current = 1; export function set(value) { current = value; } export const get = () => read();`,
   'cycle-b.js': `import { current } from './cycle-a.js'; export const read = () => current;`,
   'fresh.js': `import { current } from './cycle-a.js'; export const extra = current + 40;`,
   'config.json': '{"step":1}',
   'second.json': '{"answer":42}',
+  'asset.json': '{"score":43}',
+  'video.mp4': 'abcde',
   'later.js': 'export default 99;',
 };
 const paths: string[] = [];
@@ -96,9 +107,17 @@ const app = createServer((request, response) => {
     if (!request.headers.cookie?.includes('session=ok') || request.headers['x-ogm-artifact-request'] !== '1')
       return response.writeHead(404).end();
     const name = path.slice('/api/v1/artifacts/bytes/game/build/'.length);
-    return modules[name]
-      ? response.writeHead(200, { 'content-type': 'application/octet-stream' }).end(modules[name])
-      : response.writeHead(404).end();
+    if (!modules[name]) return response.writeHead(404).end();
+    const content = modules[name];
+    const type = name.endsWith('.mp4') ? 'video/mp4' : 'application/octet-stream';
+    const headers = { 'content-type': 'application/octet-stream', 'x-ogm-asset-content-type': type };
+    if (request.method === 'HEAD')
+      return response.writeHead(200, { ...headers, 'content-length': Buffer.byteLength(content) }).end();
+    if (request.headers.range === 'bytes=1-3')
+      return response
+        .writeHead(206, { ...headers, 'content-range': 'bytes 1-3/5', 'content-length': 3 })
+        .end(content.slice(1, 4));
+    return response.writeHead(200, headers).end(content);
   }
   response.writeHead(200, { 'content-type': 'text/html', 'set-cookie': 'session=ok; Path=/; SameSite=Lax' });
   response.end(
@@ -160,6 +179,19 @@ try {
         throw new Error(`${engine.name()}: dynamic import lost module identity: ${JSON.stringify(ready)}`);
       if (process.argv.includes('--native') && (ready as { json?: number }).json !== 42)
         throw new Error(`${engine.name()}: JSON import failed: ${JSON.stringify(ready)}`);
+      if (process.argv.includes('--native') && (ready as { asset?: number }).asset !== 43)
+        throw new Error(`${engine.name()}: runtime asset fetch failed: ${JSON.stringify(ready)}`);
+      if (
+        process.argv.includes('--native') &&
+        JSON.stringify((ready as { media?: unknown }).media) !==
+          JSON.stringify([206, 'video/mp4', 'bytes 1-3/5', 'bcd'])
+      )
+        throw new Error(`${engine.name()}: media range failed: ${JSON.stringify(ready)}`);
+      if (
+        process.argv.includes('--native') &&
+        JSON.stringify((ready as { head?: unknown }).head) !== JSON.stringify([200, '5', ''])
+      )
+        throw new Error(`${engine.name()}: media HEAD failed: ${JSON.stringify(ready)}`);
       await page.context().clearCookies();
       await page.evaluate(() => {
         (window as unknown as { fixtureResult?: unknown }).fixtureResult = undefined;
@@ -171,7 +203,10 @@ try {
         { timeout: 20_000 },
       );
       const revoked = await page.evaluate(() => (window as unknown as { fixtureResult: unknown }).fixtureResult);
-      if (JSON.stringify(revoked) !== JSON.stringify({ type: 'revoked' }))
+      const expectedRevoked = process.argv.includes('--native')
+        ? { type: 'revoked', assetStatus: 404 }
+        : { type: 'revoked' };
+      if (JSON.stringify(revoked) !== JSON.stringify(expectedRevoked))
         throw new Error(`${engine.name()}: ${JSON.stringify(revoked)}`);
       console.log(
         process.argv.includes('--native')

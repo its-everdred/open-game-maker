@@ -5,8 +5,24 @@ const MAX_BYTES = 128 * 1024 * 1024;
 const MAX_BUFFERED_BYTES = 256 * 1024 * 1024;
 const IDLE_TIMEOUT_MS = 30_000;
 
-type AssetRequest = { id: string; path: string; limit: number };
+type AssetRequest = { id: string; path: string; limit: number; method: 'GET' | 'HEAD'; range?: string };
 class AssetTooLarge extends Error {}
+const safeRange = (range: string): boolean => {
+  if (range.length > 128) return false;
+  const match = /^bytes=(\d*)-(\d*)$/u.exec(range);
+  return (
+    !!match &&
+    !!(match[1] || match[2]) &&
+    [match[1], match[2]].every((part) => !part || Number.isSafeInteger(Number(part)))
+  );
+};
+const HEADER_NAMES = [
+  'content-length',
+  'content-range',
+  'accept-ranges',
+  'retry-after',
+  'x-ogm-asset-content-type',
+] as const;
 
 function requestPath(path: string): string | null {
   if (path.length > 4096 || path.startsWith('/') || path.includes('#')) return null;
@@ -94,6 +110,7 @@ export function serveAssetPort(
   const prefix = `/api/v1/artifacts/bytes/${gameId}/${buildId}/`;
   const queue: AssetRequest[] = [];
   const ids = new Set<string>();
+  const activeRequests = new Map<string, { controller: AbortController; canceled: boolean; waitingAck: boolean }>();
   const acknowledgements = new Map<string, { nonce: string; resolve: () => void }>();
   const controller = new AbortController();
   let active = 0;
@@ -117,6 +134,8 @@ export function serveAssetPort(
         let reserved = 0;
         let waitingAck = false;
         const requestController = new AbortController();
+        const activeRequest = { controller: requestController, canceled: false, waitingAck: false };
+        activeRequests.set(request.id, activeRequest);
         const stopRequest = () => requestController.abort();
         controller.signal.addEventListener('abort', stopRequest, { once: true });
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -138,19 +157,33 @@ export function serveAssetPort(
         send({ type: 'started', id: request.id });
         progress();
         try {
+          const headers = new Headers({ 'x-ogm-artifact-request': '1' });
+          if (request.range) headers.set('range', request.range);
           const response = await Promise.race([
             fetch(prefix + request.path, {
+              method: request.method,
               credentials: 'same-origin',
-              headers: { 'x-ogm-artifact-request': '1' },
+              headers,
               signal: requestController.signal,
               redirect: 'error',
             }),
             aborted,
           ]);
           progress();
-          if (!response.ok) {
+          const responseHeaders: Record<string, string> = {};
+          for (const name of HEADER_NAMES) {
+            const value = response.headers.get(name);
+            if (value && value.length <= 128) responseHeaders[name] = value;
+          }
+          if (!response.ok || request.method === 'HEAD') {
             void response.body?.cancel().catch(() => undefined);
-            send({ id: request.id, status: response.status });
+            const retryAfter = response.headers.get('retry-after');
+            send({
+              id: request.id,
+              status: response.status,
+              headers: responseHeaders,
+              ...(retryAfter && retryAfter.length <= 128 ? { retryAfter } : {}),
+            });
             return;
           }
           const body = await boundedBody(
@@ -170,12 +203,14 @@ export function serveAssetPort(
           ).join('');
           const acknowledged = new Promise<void>((resolve) => acknowledgements.set(request.id, { nonce, resolve }));
           waitingAck = true;
-          send({ id: request.id, status: response.status, body, nonce }, [body]);
+          activeRequest.waitingAck = true;
+          send({ id: request.id, status: response.status, headers: responseHeaders, body, nonce }, [body]);
           progress();
           await Promise.race([acknowledged, aborted]);
         } catch (error) {
           if (waitingAck) stop();
-          else send({ id: request.id, status: error instanceof AssetTooLarge ? 413 : 503 });
+          else
+            send({ id: request.id, status: activeRequest.canceled ? 499 : error instanceof AssetTooLarge ? 413 : 503 });
         } finally {
           clearTimeout(timer);
           requestController.signal.removeEventListener('abort', onAbort);
@@ -183,6 +218,7 @@ export function serveAssetPort(
           buffered -= reserved;
           admitted -= 2 * request.limit;
           acknowledgements.delete(request.id);
+          activeRequests.delete(request.id);
           ids.delete(request.id);
           active -= 1;
           pump();
@@ -191,7 +227,24 @@ export function serveAssetPort(
     }
   };
   port.onmessage = (event: MessageEvent<unknown>) => {
-    const data = event.data as (Partial<AssetRequest> & { ack?: unknown; nonce?: unknown }) | null;
+    const data = event.data as (Partial<AssetRequest> & { ack?: unknown; nonce?: unknown; cancel?: unknown }) | null;
+    if (data && typeof data.cancel === 'string') {
+      const index = queue.findIndex((request) => request.id === data.cancel);
+      if (index >= 0) {
+        const [request] = queue.splice(index, 1);
+        ids.delete(request!.id);
+        send({ id: request!.id, status: 499 });
+        pump();
+      } else {
+        const request = activeRequests.get(data.cancel);
+        if (request) {
+          request.canceled = true;
+          // A transferred response must still be acknowledged before releasing its reservation.
+          if (!request.waitingAck) request.controller.abort();
+        }
+      }
+      return;
+    }
     if (data && typeof data.ack === 'string' && typeof data.nonce === 'string') {
       const ack = acknowledgements.get(data.ack);
       if (ack?.nonce === data.nonce) ack.resolve();
@@ -207,12 +260,16 @@ export function serveAssetPort(
       return;
     const path = requestPath(data.path);
     if (!path || ids.has(data.id)) return send({ id: data.id, status: 400 });
+    const method = data.method ?? 'GET';
+    if (method !== 'GET' && method !== 'HEAD') return send({ id: data.id, status: 400 });
+    if (data.range !== undefined && (typeof data.range !== 'string' || method !== 'GET' || !safeRange(data.range)))
+      return send({ id: data.id, status: 400 });
     if (data.limit !== undefined && typeof data.limit !== 'number') return send({ id: data.id, status: 400 });
     const limit = data.limit === undefined ? maxAssetBytes : Math.min(data.limit, maxAssetBytes);
     if (!Number.isSafeInteger(limit) || limit < 1) return send({ id: data.id, status: 400 });
     if (queue.length >= MAX_PENDING) return send({ id: data.id, status: 429 });
     ids.add(data.id);
-    queue.push({ id: data.id, path, limit });
+    queue.push({ id: data.id, path, limit, method, ...(data.range ? { range: data.range } : {}) });
     pump();
   };
   port.start();
@@ -227,6 +284,7 @@ export function serveAssetPort(
     controller.abort();
     queue.length = 0;
     ids.clear();
+    activeRequests.clear();
     acknowledgements.clear();
     port.onmessage = null;
     port.close();

@@ -216,3 +216,65 @@ it('handles small stream views over a shared larger backing buffer', async () =>
   );
   stop();
 });
+
+it('cancels queued and active requests without closing the shared port', async () => {
+  const signals: AbortSignal[] = [];
+  const fetch = vi.fn((_url: RequestInfo | URL, init?: RequestInit) => {
+    signals.push(init!.signal!);
+    return new Promise<Response>(() => undefined);
+  });
+  vi.stubGlobal('fetch', fetch);
+  const port = new Port();
+  const stop = serveAssetPort(port as unknown as MessagePort, 'game', 'build');
+  port.receive({ id: 'active', path: 'active.bin' });
+  port.receive({ id: 'queued', path: 'queued.bin' });
+  port.receive({ cancel: 'queued' });
+  port.receive({ cancel: 'active' });
+  await vi.waitFor(() => expect(signals[0]!.aborted).toBe(true));
+  await vi.waitFor(() =>
+    expect(port.postMessage.mock.calls.filter(([message]) => message.status === 499)).toHaveLength(2),
+  );
+  port.receive({ id: 'next', path: 'next.bin' });
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  expect(port.close).not.toHaveBeenCalled();
+  stop();
+});
+
+it('keeps a transferred response reserved until acknowledgment even if canceled', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('asset')),
+  );
+  const port = new Port();
+  port.autoAcknowledge = false;
+  const stop = serveAssetPort(port as unknown as MessagePort, 'game', 'build');
+  port.receive({ id: 'first', path: 'first.bin' });
+  port.receive({ id: 'next', path: 'next.bin' });
+  await vi.waitFor(() =>
+    expect(port.postMessage.mock.calls.some(([message]) => message.id === 'first' && message.status === 200)).toBe(
+      true,
+    ),
+  );
+  const first = port.postMessage.mock.calls.find(([message]) => message.id === 'first' && message.status === 200)![0];
+  port.receive({ cancel: 'first' });
+  expect(port.close).not.toHaveBeenCalled();
+  port.receive({ ack: 'first', nonce: first.nonce });
+  await vi.waitFor(() =>
+    expect(port.postMessage.mock.calls.some(([message]) => message.id === 'next' && message.status === 200)).toBe(true),
+  );
+  expect(port.close).not.toHaveBeenCalled();
+  stop();
+});
+
+it('rejects malformed ranges and methods from an untrusted port', () => {
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const port = new Port();
+  const stop = serveAssetPort(port as unknown as MessagePort, 'game', 'build');
+  port.receive({ id: 'one', path: 'video.mp4', method: 'POST' });
+  port.receive({ id: 'two', path: 'video.mp4', method: 'GET', range: 'bytes=0-1,4-5' });
+  port.receive({ id: 'three', path: 'video.mp4', method: 'GET', range: `bytes=${'0'.repeat(129)}-1` });
+  expect(fetch).not.toHaveBeenCalled();
+  expect(port.postMessage.mock.calls.map(([message]) => message.status)).toEqual([400, 400, 400]);
+  stop();
+});

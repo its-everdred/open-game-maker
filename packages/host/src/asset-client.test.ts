@@ -161,3 +161,129 @@ it('enforces a caller-supplied streaming size limit without retrying larger', as
     stop();
   }
 });
+
+it('cancels one in-flight read and acknowledges a response already in transit', async () => {
+  const port = {
+    onmessage: null as ((event: MessageEvent<unknown>) => void) | null,
+    postMessage: vi.fn(),
+    start: vi.fn(),
+    close: vi.fn(),
+  };
+  const client = createAssetClient(port as unknown as MessagePort);
+  const controller = new AbortController();
+  const pending = client.read('cancel.bin', undefined, controller.signal);
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  expect(port.postMessage).toHaveBeenCalledWith({ cancel: '0' });
+  port.onmessage?.({ data: { id: '0', status: 200, nonce: 'receipt', body: new ArrayBuffer(1) } } as MessageEvent);
+  expect(port.postMessage).toHaveBeenCalledWith({ ack: '0', nonce: 'receipt' });
+  const next = client.read('next.bin');
+  port.onmessage?.({ data: { id: '1', status: 200, nonce: 'next', body: new ArrayBuffer(1) } } as MessageEvent);
+  await expect(next).resolves.toBeInstanceOf(ArrayBuffer);
+  client.close();
+});
+
+it('drops a canceled client-side queued read without posting it to the broker', async () => {
+  const port = { onmessage: null, postMessage: vi.fn(), start: vi.fn(), close: vi.fn() };
+  const client = createAssetClient(port as unknown as MessagePort);
+  const outstanding = Array.from({ length: 200 }, (_, index) => client.read(`${index}.bin`).catch(() => undefined));
+  const controller = new AbortController();
+  const queued = client.read('queued.bin', undefined, controller.signal);
+  controller.abort();
+  await expect(queued).rejects.toMatchObject({ name: 'AbortError' });
+  expect(port.postMessage).toHaveBeenCalledTimes(200);
+  client.close();
+  await Promise.all(outstanding);
+});
+
+it('propagates cancellation to the broker and leaves other reads usable', async () => {
+  let canceledSignal: AbortSignal | undefined;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init: RequestInit) => {
+      if (url.endsWith('/cancel.bin')) {
+        canceledSignal = init.signal!;
+        return new Promise<Response>(() => undefined);
+      }
+      return Promise.resolve(new Response('ok'));
+    }),
+  );
+  const channel = new MessageChannel();
+  const stop = serveAssetPort(channel.port1 as unknown as MessagePort, 'game', 'build');
+  const client = createAssetClient(channel.port2 as unknown as MessagePort);
+  const controller = new AbortController();
+  try {
+    const canceled = client.read('cancel.bin', undefined, controller.signal);
+    await vi.waitFor(() => expect(canceledSignal).toBeDefined());
+    controller.abort();
+    await expect(canceled).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(canceledSignal?.aborted).toBe(true));
+    expect(new TextDecoder().decode(await client.read('other.bin'))).toBe('ok');
+  } finally {
+    client.close();
+    stop();
+  }
+});
+
+it('preserves HEAD, byte-range and error responses and their safe headers', async () => {
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    const headers = new Headers(init.headers);
+    if (url.endsWith('/missing.mp4')) return new Response(null, { status: 404 });
+    if (init.method === 'HEAD')
+      return new Response(null, { headers: { 'content-length': '10', 'x-ogm-asset-content-type': 'video/mp4' } });
+    if (headers.get('range') === 'bytes=2-4')
+      return new Response('234', {
+        status: 206,
+        headers: {
+          'content-range': 'bytes 2-4/10',
+          'accept-ranges': 'bytes',
+          'content-length': '3',
+          'x-ogm-asset-content-type': 'video/mp4',
+          'x-secret': 'hidden',
+        },
+      });
+    if (headers.get('range') === 'bytes=30-')
+      return new Response(null, { status: 416, headers: { 'content-range': 'bytes */10' } });
+    return new Response(null, { status: 503, headers: { 'retry-after': '1' } });
+  });
+  vi.stubGlobal('fetch', fetch);
+  const channel = new MessageChannel();
+  const stop = serveAssetPort(channel.port1 as unknown as MessagePort, 'game', 'build');
+  const client = createAssetClient(channel.port2 as unknown as MessagePort);
+  try {
+    const head = await client.request('video.mp4', { method: 'HEAD' });
+    expect(head).toMatchObject({
+      status: 200,
+      headers: { 'content-length': '10', 'x-ogm-asset-content-type': 'video/mp4' },
+    });
+    expect(head.body.byteLength).toBe(0);
+    const part = await client.request('video.mp4', { method: 'GET', range: 'bytes=2-4' });
+    expect(part).toMatchObject({ status: 206, headers: { 'content-range': 'bytes 2-4/10', 'accept-ranges': 'bytes' } });
+    expect(part.headers['x-secret']).toBeUndefined();
+    expect(new TextDecoder().decode(part.body)).toBe('234');
+    expect(await client.request('video.mp4', { method: 'GET', range: 'bytes=30-' })).toMatchObject({
+      status: 416,
+      headers: { 'content-range': 'bytes */10' },
+    });
+    expect(await client.request('missing.mp4', { method: 'GET' })).toMatchObject({ status: 404 });
+    await expect(client.read('missing.mp4')).rejects.toMatchObject({ status: 404 });
+    expect(await client.request('video.mp4', { method: 'GET' })).toMatchObject({
+      status: 503,
+      headers: { 'retry-after': '1' },
+    });
+  } finally {
+    client.close();
+    stop();
+  }
+});
+
+it('rejects malformed or multipart ranges before posting', async () => {
+  const port = { onmessage: null, postMessage: vi.fn(), start: vi.fn(), close: vi.fn() };
+  const client = createAssetClient(port as unknown as MessagePort);
+  await expect(client.request('file.mp4', { method: 'GET', range: 'bytes=0-1,4-5' })).rejects.toThrow('Invalid range');
+  await expect(client.request('file.mp4', { method: 'GET', range: `bytes=${'0'.repeat(129)}-1` })).rejects.toThrow(
+    'Invalid range',
+  );
+  expect(port.postMessage).not.toHaveBeenCalled();
+  client.close();
+});

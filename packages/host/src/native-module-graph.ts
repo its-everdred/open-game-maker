@@ -1,4 +1,5 @@
 import { init, parse } from 'es-module-lexer';
+import { decodeModuleSpecifier } from './module-specifier.js';
 
 const MAX_IMPORTS_PER_MODULE = 8192;
 const MAX_REWRITTEN_CHARS = 32 * 1024 * 1024;
@@ -70,8 +71,8 @@ export async function prepareNativeModuleGraph(
         continue;
       }
       const raw = module.source.slice(item.s, item.e);
-      // The lexer decodes specifier escapes with eval, which a strict CSP disallows.
-      const specifier = item.n ?? (raw.includes('\\') ? undefined : raw);
+      // The lexer's decoder uses eval, which a strict CSP disallows.
+      const specifier = item.n ?? decodeModuleSpecifier(raw);
       if (item.t !== 1 || specifier === undefined)
         throw new Error('dynamic imports, import.meta and import attributes require authenticated rewriting');
       const dependency = hooks.resolve(specifier, url, resolve);

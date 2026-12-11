@@ -28,6 +28,7 @@ it('fetches bytes through the games host with the grant in a header', async () =
   expect(response.status).toBe(200);
   expect(await response.text()).toBe('code');
   expect(response.headers.get('content-type')).toBe('application/octet-stream');
+  expect(response.headers.get('x-ogm-asset-content-type')).toBe('text/javascript');
   expect(response.headers.get('content-disposition')).toBe('attachment');
   expect(response.headers.get('cache-control')).toBe('no-store');
   expect(fetch.mock.calls[0]![0].href).toBe('https://games.example.test/h/game/build/assets/main.js');

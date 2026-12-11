@@ -5,7 +5,7 @@ const MAX_MODULES = 2048;
 type ModuleType = 'js' | 'json' | 'css' | 'wasm';
 type Reader = { read(path: string, maximumBytes?: number): Promise<ArrayBuffer>; close?(): void };
 
-async function verifyIntegrity(bytes: ArrayBuffer, integrity: string): Promise<void> {
+export async function verifyIntegrity(bytes: ArrayBuffer, integrity: string): Promise<void> {
   if (!integrity) return;
   const matches = [
     ...integrity.matchAll(/(?:^|\s)(sha256|sha384|sha512)-([A-Za-z0-9+/]+={0,2})(?:\?[^\s]+)?(?=\s|$)/gu),
