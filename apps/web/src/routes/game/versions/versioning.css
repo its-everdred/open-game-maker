@@ -93,6 +93,14 @@
   padding: 0 16px 16px;
 }
 
+/* A short question: the GlassDialog sheet sits centred at its content's height instead of filling the screen. */
+.versioning-dialog-backdrop > .ogm-dialog {
+  inset: 50% auto auto 50%;
+  width: min(540px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  translate: -50% -50%;
+}
+
 .versioning-dialog-form {
   display: grid;
   gap: 12px;

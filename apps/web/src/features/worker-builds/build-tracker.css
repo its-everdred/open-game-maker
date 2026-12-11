@@ -172,6 +172,13 @@
   right: 14px;
   z-index: 1;
 }
+/* Notes and a pick are short: centred at their content's height. An enlarged image keeps the full sheet. */
+.worker-review-sheet-backdrop > .ogm-dialog:not(:has(.worker-zoom-body, .review-matrix-dialog)) {
+  inset: 50% auto auto 50%;
+  width: min(560px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  translate: -50% -50%;
+}
 .worker-dialog-body {
   display: grid;
   gap: 12px;

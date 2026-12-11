@@ -56,7 +56,6 @@ export function VersionsScreen() {
     <section className="versioning-screen" aria-labelledby="versions-title">
       <header className="versioning-head">
         <GlassOrb
-          className="back"
           aria-label="Back"
           onClick={() => navigate(current ? `${gamePath}?v=${encodeURIComponent(current.id)}` : gamePath)}
         >

@@ -201,7 +201,6 @@ export function MergeScreen() {
     <section className="versioning-screen merge-screen" aria-labelledby="merge-title">
       <header className="versioning-head">
         <GlassOrb
-          className="back"
           aria-label="Back"
           onClick={() => navigate(`${gamePath}/versions?v=${encodeURIComponent(plan.targetBranchId)}`)}
         >

@@ -61,7 +61,7 @@ export function ReleasesScreen() {
   return (
     <section className="versioning-screen release-screen" aria-labelledby="releases-title">
       <header className="versioning-head">
-        <GlassOrb className="back" aria-label="Back" onClick={returnToGame}>
+        <GlassOrb aria-label="Back" onClick={returnToGame}>
           <Icon name="caretLeft" />
         </GlassOrb>
         <h1 id="releases-title">Releases</h1>
