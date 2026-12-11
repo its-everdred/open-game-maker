@@ -17,7 +17,7 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const out = join(repo, 'docs/design/ui-library-audit.md');
 const LIBRARY_DIR = 'apps/web/src/components/glass/';
 
-const SURFACES = [
+export const SURFACES = [
   { name: 'Web app', root: 'apps/web/src', ext: /\.tsx$/ },
   { name: 'Marketing site and docs', root: 'apps/site/src', ext: /\.ts$/ },
   { name: 'Game host overlay', root: 'packages/host/src', ext: /\.ts$/ },
@@ -43,7 +43,7 @@ export const LIBRARY = {
 };
 
 /* Own markup: element patterns that bypass the library. Order matters: the first match on a line wins. */
-const OWN = [
+export const OWN = [
   ['checkbox', /<input\b[^>]*type=["']checkbox["']|type:\s*["']checkbox["']/],
   ['slider', /<input\b[^>]*type=["']range["']/],
   ['toggle', /role=["']switch["']/],
