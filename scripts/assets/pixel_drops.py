@@ -9,6 +9,11 @@ Vendor layouts differ, so items are found by rules, not per-vendor code:
 - a single strip named like an animation (`Attack.png`, `run`, `idle`) whose width is a whole number of square frames
   is measured as one.
 Facts come from PNG headers and file names only; the pack is never changed.
+
+Kenney 2D packs (core #2391) take their camera and default subkind from data/kenney_2d.json and add three rules:
+scale folders (`Default`, `Double`, `Retina`, `2x`, `Glow (2×)`) are exports of the same item; vector, atlas, tilesheet
+and engine-project folders are skipped while other PNGs remain; numbered tiles (`tile_0042`) are one tile set, not
+the frames of an animation.
 """
 import argparse
 from collections import defaultdict
@@ -59,6 +64,37 @@ PACKS = {
     'chierit-boss-demon-slime-free': ('side', 'character'),
     'maxparata-monogon-isometric-dungeon-sample': ('iso', 'prop'),
 }
+
+# Kenney 2D: judgment per pack (pack name and folders, store previews where the name was unclear, 2026-12-11).
+KENNEY = json.loads((Path(__file__).resolve().parent / 'data' / 'kenney_2d.json').read_text())
+KENNEY_SCALE_DIR = re.compile(r'^(?:default|double|retina|default size|sprites x2|\d+x|x\d+|large \(2×\)|'
+                              r'(?:default|double|large|small) \(\d+px\))$', re.IGNORECASE)
+KENNEY_SCALE_SUFFIX = re.compile(r'\s*\((?:2×|\d+px)\)$')
+KENNEY_FRAME = re.compile(r'^(.*[a-z])(\d+)$', re.IGNORECASE)
+KENNEY_EXPORT_DIRS = {'vector', 'vectors', 'svg', 'spritesheet', 'spritesheets', 'tilesheet', 'tilesheets', 'tilemap',
+                      'tiled', 'construct', 'construct 2', 'construct 3', 'unity', 'godot', 'gamemaker', 'defold'}
+KENNEY_PREVIEW = re.compile(r'^(?:preview|sample|thumbnail|cover)\w*\.png$', re.IGNORECASE)  # store shots at the pack root
+
+
+def profile(pack_id: str) -> tuple[str, str, bool]:
+    """(camera, default subkind, Kenney rules) for one pack."""
+    if pack_id in PACKS:
+        return (*PACKS[pack_id], False)
+    if pack_id in KENNEY:
+        return (*KENNEY[pack_id], True)
+    raise ValueError(f'{pack_id} has no camera and subkind entry in pixel_drops.PACKS or data/kenney_2d.json')
+
+
+def kenney_rel(rel: Path) -> Path:
+    """The path an item is grouped by: scale folders dropped, `Glow (2×)` read as `Glow`."""
+    dirs = [KENNEY_SCALE_SUFFIX.sub('', part) for part in rel.parent.parts if not KENNEY_SCALE_DIR.match(part)]
+    return Path(*dirs, rel.name)
+
+
+def kenney_png_files(root: Path) -> list[Path]:
+    files = [path for path in png_files(root) if not (path.parent == root and KENNEY_PREVIEW.match(path.name))]
+    kept = [path for path in files if not any(part.lower() in KENNEY_EXPORT_DIRS for part in path.relative_to(root).parts[:-1])]
+    return kept or files
 
 
 def slug(text: str) -> str:
@@ -174,13 +210,16 @@ def objects_of(name: str) -> list[str]:
 def build_cards(root: Path, collection: dict) -> list[dict]:
     pack, version = collection['id'].rsplit('@', 1)
     pack_id = pack.split(':', 1)[1]
-    if pack_id not in PACKS:
-        raise ValueError(f'{pack_id} has no camera and subkind entry in pixel_drops.PACKS')
-    view, default_subkind = PACKS[pack_id]
+    view, default_subkind, kenney = profile(pack_id)
     pixel_art = collection.get('describe', {}).get('style_family') == 'pixel-art'
     groups = defaultdict(list)
-    for path in png_files(root):
-        dirs, name, number = item_key(path.relative_to(root))
+    for path in (kenney_png_files(root) if kenney else png_files(root)):
+        rel = kenney_rel(path.relative_to(root)) if kenney else path.relative_to(root)
+        dirs, name, number = item_key(rel)
+        if kenney and number is not None and GENERIC_STEM.match(rel.stem) and not ANIM_WORDS.search(words(rel.as_posix())):
+            number = None  # Kenney's Tiles/tile_0042.png: one tile set with every tile as a companion
+        elif kenney and number is None and (frame := KENNEY_FRAME.match(name)) and ANIM_WORDS.search(words(frame.group(1))):
+            name, number = frame.group(1).rstrip('_- '), int(frame.group(2))  # zombie_walk2.png: frame 2 of zombie_walk
         groups[(dirs, name)].append((path, number))
     for (dirs, name), members in list(groups.items()):
         # Numbered files of different sizes (Tiny Swords Deco/01.png..17.png) or whole sheets over 512 px

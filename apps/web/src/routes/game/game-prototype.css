@@ -482,8 +482,7 @@
   pointer-events: none;
 }
 
-.game-screen .room-phase-card,
-.game-screen .reapply-card {
+.game-screen .room-phase-card {
   border-color: var(--ink);
   background-color: var(--editor-card);
   color: var(--ink);

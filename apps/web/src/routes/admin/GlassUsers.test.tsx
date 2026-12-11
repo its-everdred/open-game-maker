@@ -82,3 +82,37 @@ it('keeps the landscape invite type independent and does not close a replacement
   await waitFor(() => expect(screen.getByRole('dialog', { name: 'Sam' })).toBeInTheDocument());
   expect(within(invite).getByRole('button', { name: 'Editor', hidden: true })).toHaveAttribute('aria-pressed', 'true');
 });
+
+it('builds the users page from the UI library (core #2423)', () => {
+  render(
+    <MemoryRouter>
+      <GlassUsers
+        users={[
+          {
+            email: 'alexis@example.test',
+            name: 'Alexis',
+            role: 'maker',
+            addedBy: 'owner',
+            addedAt: '',
+            lastSignInAt: '2026-01-01',
+          },
+        ]}
+        currentEmail="owner@example.test"
+        busy={false}
+        onInvite={vi.fn()}
+        onChange={vi.fn()}
+        onRemove={vi.fn()}
+        onResend={vi.fn()}
+      />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-orb');
+  expect(screen.getByRole('button', { name: 'Invite user' })).toHaveClass('ogm-glass-orb');
+  expect(screen.getByRole('group', { name: 'Admin sections' })).toHaveClass('ogm-glass-segmented');
+  fireEvent.click(screen.getByRole('button', { name: /Alexis/ }));
+  const dialog = screen.getByRole('dialog', { name: 'Alexis' });
+  expect(dialog).toHaveClass('ogm-glass-sheet');
+  expect(within(dialog).getByRole('group', { name: 'Type' })).toHaveClass('ogm-glass-segmented');
+  expect(within(dialog).getByRole('button', { name: 'Done' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+  expect(within(dialog).getByRole('button', { name: 'Remove user' })).toHaveClass('ogm-glass-button');
+});

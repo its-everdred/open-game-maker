@@ -5,7 +5,7 @@
   right: max(18px, env(safe-area-inset-right));
 }
 
-.replay-viewer {
+.replay-viewer.ogm-glass-pane {
   position: fixed;
   z-index: 45;
   top: max(72px, env(safe-area-inset-top));
@@ -16,11 +16,6 @@
   max-height: min(55vh, 420px);
   overflow: auto;
   padding: 14px;
-  color: var(--ink);
-  background: var(--surface-card);
-  border: 1px solid var(--surface-raised);
-  border-radius: 14px;
-  box-shadow: var(--pop);
 }
 
 .replay-viewer-header,

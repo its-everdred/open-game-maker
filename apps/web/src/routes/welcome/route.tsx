@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
 import type { ScreenRoute } from '../../app/screen';
+import { GlassPane } from '../../components/glass/Glass';
 import { api } from '../../lib/api/client';
 import '../signin/signin.css';
 
@@ -52,10 +53,10 @@ export function WelcomeScreen() {
 
   return (
     <main className="auth-screen">
-      <section className="auth-card">
+      <GlassPane strong className="auth-card">
         <h1>Welcome</h1>
         {error ? <p role="alert">{error}</p> : <p role="status">Joining…</p>}
-      </section>
+      </GlassPane>
     </main>
   );
 }

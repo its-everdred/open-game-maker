@@ -84,6 +84,10 @@ describe('EditorChrome', () => {
       </>,
     );
     expect(container.querySelector('#studio-editor-tools .editor-tools')).toBeVisible();
+    const tools = container.querySelector('#studio-editor-tools .editor-tools')!;
+    for (const button of tools.querySelectorAll('button')) expect(button).toHaveClass('ogm-glass-button');
+    expect(tools.querySelector('input[type="checkbox"]')!.parentElement).toHaveClass('ogm-glass-checkbox');
+    expect(tools.querySelector('input[type="number"]')).toHaveClass('ogm-glass-input');
     expect(container.querySelector('#studio-editor-tools .editor-inspector')).toBeVisible();
     expect(container.querySelector('.editor-inspector-stack .editor-tools')).toBeNull();
     expect(container.querySelector('.editor-inspector-stack .editor-inspector')).toBeNull();
@@ -178,6 +182,7 @@ describe('EditorChrome', () => {
         onInstanceCount={vi.fn()}
       />,
     );
+    expect(screen.getByRole('button', { name: 'Cave' })).toHaveClass('ogm-glass-button');
     fireEvent.click(screen.getByRole('button', { name: 'Cave' }));
     expect(submit).toHaveBeenCalledWith(
       expect.objectContaining({

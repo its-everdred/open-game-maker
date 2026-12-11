@@ -13,6 +13,7 @@ import { parseUnits } from '../../routes/admin/Budgets';
 import { useEnergyAdmin, useSaveCaps, useSaveLimits, WINDOW_LABELS } from './api';
 import { EnergyHistory } from './EnergyHistory';
 import { LEVEL_LABELS } from './EnergyWindows';
+import { GlassButton, GlassInput } from '../../components/glass/Glass';
 import './energy.css';
 
 const LIMIT_LABELS: Record<keyof EnergyLimits, string> = { ...WINDOW_LABELS, voice: 'Voice', images: 'Images' };
@@ -181,7 +182,7 @@ function Limits({ view }: { view: EnergyAdminView }) {
   const limits = parseLimits(text);
   return (
     <form
-      className="admin-card"
+      className="ogm-glass-pane admin-card"
       aria-label="Resource limits"
       onSubmit={(event) => {
         event.preventDefault();
@@ -192,7 +193,7 @@ function Limits({ view }: { view: EnergyAdminView }) {
         {LIMIT_KEYS.map((key) => (
           <label key={key}>
             {LIMIT_LABELS[key]} ($)
-            <input
+            <GlassInput
               inputMode="decimal"
               value={text[key]}
               aria-invalid={text[key].trim() !== '' && parseUnits(text[key], MICRO_PER_USD) === null}
@@ -202,9 +203,9 @@ function Limits({ view }: { view: EnergyAdminView }) {
           </label>
         ))}
       </div>
-      <button className="admin-primary tap-primary" type="submit" disabled={!limits || saveLimits.isPending}>
+      <GlassButton tone="go" size="lg" type="submit" disabled={!limits || saveLimits.isPending}>
         Save
-      </button>
+      </GlassButton>
     </form>
   );
 }
@@ -231,7 +232,7 @@ function Caps({ caps }: { caps: EnergyCap[] }) {
   ) as EnergyCapsUpdate;
   return (
     <form
-      className="admin-card"
+      className="ogm-glass-pane admin-card"
       aria-label="Resource caps"
       onSubmit={(event) => {
         event.preventDefault();
@@ -244,7 +245,7 @@ function Caps({ caps }: { caps: EnergyCap[] }) {
             <label key={cap.id}>
               {cap.label}
               {capUnit(cap)}
-              <input
+              <GlassInput
                 inputMode="decimal"
                 value={text[cap.id] ?? ''}
                 aria-invalid={parsed[cap.id] === undefined}
@@ -255,15 +256,15 @@ function Caps({ caps }: { caps: EnergyCap[] }) {
             <label key={cap.id}>
               {cap.label}
               {capUnit(cap)}
-              <input readOnly value={cap.limit === null ? '' : String(cap.limit)} />
+              <GlassInput readOnly value={cap.limit === null ? '' : String(cap.limit)} />
               {cap.layer ? <small>{cap.layer}</small> : null}
             </label>
           ),
         )}
       </div>
-      <button className="admin-primary tap-primary" type="submit" disabled={!valid || saveCaps.isPending}>
+      <GlassButton tone="go" size="lg" type="submit" disabled={!valid || saveCaps.isPending}>
         Save
-      </button>
+      </GlassButton>
     </form>
   );
 }

@@ -296,6 +296,14 @@ describe('EnergyAdmin', () => {
     );
   });
 
+  it('builds the limit and cap forms from the UI library (core #2423)', async () => {
+    serve();
+    const form = await screen.findByRole('form', { name: 'Resource caps' });
+    expect(form).toHaveClass('ogm-glass-pane');
+    expect(within(form).getByLabelText(/Netlify credits/)).toHaveClass('ogm-glass-input');
+    expect(within(form).getByRole('button', { name: 'Save' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+  });
+
   it('says Not allowed when the API refuses a non-admin', async () => {
     serve(403);
     expect(await screen.findByText('Not allowed')).toBeVisible();
@@ -335,6 +343,12 @@ describe('EnergyHistory', () => {
     expect(screen.queryAllByRole('listitem')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: '30 d' }));
     expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Claude']);
+  });
+
+  it('picks the window with the library segmented control (core #2423)', () => {
+    draw([]);
+    expect(screen.getByRole('group', { name: 'History' })).toHaveClass('ogm-glass-segmented');
+    expect(screen.getByRole('button', { name: '7 d' })).toHaveAttribute('aria-pressed', 'true');
   });
 });
 

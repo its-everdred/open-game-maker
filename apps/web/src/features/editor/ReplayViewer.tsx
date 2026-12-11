@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { parseReplay, type ReplayRecord } from '@gm/host';
 
+import { Icon } from '../../components/Icon';
+import { GlassButton, GlassOrb, GlassPane, GlassSlider } from '../../components/glass';
+
 import type { GameFrameController } from './frame';
 import './replay-viewer.css';
 
@@ -64,12 +67,12 @@ export function ReplayViewer({ frame, onClose }: { frame: GameFrameController; o
   };
 
   return (
-    <section className="replay-viewer" aria-label="Replay viewer">
+    <GlassPane strong role="region" className="replay-viewer" aria-label="Replay viewer">
       <header className="replay-viewer-header">
         <h2>Replay</h2>
-        <button type="button" aria-label="Close replay viewer" disabled={seeking} onClick={onClose}>
-          ×
-        </button>
+        <GlassOrb size="sm" aria-label="Close replay viewer" disabled={seeking} onClick={onClose}>
+          <Icon name="close" />
+        </GlassOrb>
       </header>
       <label className="replay-viewer-file">
         Open replay
@@ -82,9 +85,8 @@ export function ReplayViewer({ frame, onClose }: { frame: GameFrameController; o
       </label>
       {replay ? (
         <>
-          <input
+          <GlassSlider
             aria-label="Replay position"
-            type="range"
             min={replay.keyframes[0]?.tick ?? 0}
             max={lastTick}
             step={1}
@@ -95,19 +97,19 @@ export function ReplayViewer({ frame, onClose }: { frame: GameFrameController; o
           <output>{tick}</output>
           <nav className="replay-viewer-events" aria-label="Replay events">
             {markers.map((event, index) => (
-              <button
+              <GlassButton
                 key={`${event.tick}-${event.kind}-${index}`}
-                type="button"
+                size="sm"
                 disabled={seeking}
                 onClick={() => void seek(event.tick)}
               >
                 {event.kind} · {event.tick}
-              </button>
+              </GlassButton>
             ))}
           </nav>
         </>
       ) : null}
       {error ? <p role="alert">{error}</p> : null}
-    </section>
+    </GlassPane>
   );
 }

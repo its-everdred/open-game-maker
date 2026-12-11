@@ -32,6 +32,21 @@ describe('glass controls', () => {
     expect(screen.getByRole('button', { name: 'Menu, 2 items' })).toHaveAttribute('type', 'button');
     expect(screen.getByRole('textbox', { name: 'Email' })).toHaveAttribute('type', 'email');
   }, 30_000);
+  it('marks toggles only when pressed is given', () => {
+    render(
+      <>
+        <GlassButton pressed>Snap</GlassButton>
+        <GlassOrb aria-label="Lighting" pressed={false}>
+          icon
+        </GlassOrb>
+        <GlassButton>Plain</GlassButton>
+      </>,
+    );
+    expect(screen.getByRole('button', { name: 'Snap', pressed: true })).toHaveClass('ogm-toggle');
+    expect(screen.getByRole('button', { name: 'Lighting', pressed: false })).toHaveClass('ogm-toggle');
+    expect(screen.getByRole('button', { name: 'Plain' })).not.toHaveClass('ogm-toggle');
+    expect(screen.getByRole('button', { name: 'Plain' })).not.toHaveAttribute('aria-pressed');
+  });
   it('reports switch changes once and respects cancellation and disabled state', () => {
     const change = vi.fn();
     const { rerender } = render(<GlassSwitch aria-label="Voice" checked={false} onCheckedChange={change} />);
@@ -132,3 +147,10 @@ it('exposes resource meter details and toast status', () => {
   expect(screen.getByText('Resets Thursday')).toBeVisible();
   expect(screen.getByRole('status')).toHaveTextContent('Forest road is ready');
 }, 30_000);
+
+it('shows an unknown resource reading as a dash, never as zero', () => {
+  render(<GlassResourceChip minerals={null} gas={40} mineralIcon={<span />} gasIcon={<span />} />);
+  const chip = screen.getByRole('button', { name: 'Minerals unknown, Gas 40%' });
+  expect(chip).toHaveTextContent('–40');
+  expect(chip).not.toHaveClass('ogm-out');
+});

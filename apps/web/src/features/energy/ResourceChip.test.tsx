@@ -21,3 +21,11 @@ it('shows remaining known limits and leaves stale limits unknown', () => {
   fireEvent.click(chip);
   expect(onToggle).toHaveBeenCalledOnce();
 });
+
+it('is the library resource chip and shows an unknown reading as a dash, never zero (core #2423)', () => {
+  render(<ResourceChip onToggle={vi.fn()} />);
+  const chip = screen.getByRole('button', { name: 'Minerals 62 percent remaining, Gas unknown' });
+  expect(chip).toHaveClass('ogm-glass-resources');
+  expect(chip).not.toHaveClass('ogm-out');
+  expect(chip).toHaveTextContent('62–');
+});
