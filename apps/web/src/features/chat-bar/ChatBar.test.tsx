@@ -12,6 +12,11 @@ afterEach(() => {
   useThreadStore.setState({ open: false, owner: undefined, journal: [], queued: [], local: [], loaded: false });
 });
 
+function showPointTarget(element: HTMLElement) {
+  document.body.append(element);
+  vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 32, 32));
+}
+
 it('opens the existing conversation from its newest line', () => {
   useThreadStore.setState({
     open: false,
@@ -38,6 +43,7 @@ it('enters point mode and can cancel it', () => {
 it('cancels the screenshot and keeps the thread closed when Escape is pressed during capture', async () => {
   const original = Object.getOwnPropertyDescriptor(document, 'elementsFromPoint');
   const button = document.createElement('button');
+  showPointTarget(button);
   Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => [button] });
   const capture = vi.spyOn(pointCapture, 'cropAround').mockImplementation(() => new Promise(() => {}));
   try {
@@ -55,6 +61,7 @@ it('cancels the screenshot and keeps the thread closed when Escape is pressed du
     expect(useThreadStore.getState().open).toBe(false);
     expect(screen.getByRole('button', { name: 'Point at something' })).toHaveFocus();
   } finally {
+    button.remove();
     capture.mockRestore();
     if (original) Object.defineProperty(document, 'elementsFromPoint', original);
     else Reflect.deleteProperty(document, 'elementsFromPoint');
@@ -80,6 +87,8 @@ it('keeps a clicked element selected while the pointer moves to confirm', () => 
   button.className = 'ogm-glass-button';
   const other = document.createElement('div');
   other.className = 'ogm-glass-pane';
+  showPointTarget(button);
+  showPointTarget(other);
   const original = Object.getOwnPropertyDescriptor(document, 'elementsFromPoint');
   const elementsFromPoint = vi.fn().mockReturnValueOnce([button]).mockReturnValue([other]);
   Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: elementsFromPoint });
@@ -94,6 +103,8 @@ it('keeps a clicked element selected while the pointer moves to confirm', () => 
     expect(container.querySelector('.executor-point-name')).toHaveTextContent('GlassButton');
     expect(elementsFromPoint).toHaveBeenCalledTimes(1);
   } finally {
+    button.remove();
+    other.remove();
     if (original) Object.defineProperty(document, 'elementsFromPoint', original);
     else Reflect.deleteProperty(document, 'elementsFromPoint');
   }

@@ -5,11 +5,18 @@ import { GlassOrb, GlassPane } from '../../components/glass';
 import { openThreadPointing } from '../executor-thread/thread';
 import { describePoint, pointLabel, pointTarget } from './point';
 
+function visibleRect(element: Element): DOMRect | undefined {
+  if (!element.isConnected) return;
+  const rect = element.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  if (rect.bottom > 0 && rect.right > 0 && rect.top < window.innerHeight && rect.left < window.innerWidth) return rect;
+}
+
 export function PointOverlay({ onClose }: { onClose(restoreFocus: boolean): void }) {
   const overlay = useRef<HTMLDivElement>(null);
   const attempt = useRef<AbortController | null>(null);
-  const [selected, setSelected] = useState<{ element: Element; component: string }>();
-  const [locked, setLocked] = useState(false);
+  const [selected, setSelected] = useState<ReturnType<typeof pointTarget> & { rect: DOMRect; locked: boolean }>();
+  const selectedElement = selected?.element;
   const [busy, setBusy] = useState(false);
   const cancel = useCallback(() => {
     attempt.current?.abort();
@@ -23,11 +30,31 @@ export function PointOverlay({ onClose }: { onClose(restoreFocus: boolean): void
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
   }, [cancel]);
-  const select = (x: number, y: number) => {
+  useEffect(() => {
+    if (!selectedElement) return;
+    const refresh = () => {
+      const rect = visibleRect(selectedElement);
+      setSelected((current) => {
+        if (current?.element !== selectedElement) return current;
+        return rect ? { ...current, rect } : undefined;
+      });
+    };
+    window.addEventListener('scroll', refresh, { capture: true, passive: true });
+    window.addEventListener('resize', refresh);
+    return () => {
+      window.removeEventListener('scroll', refresh, true);
+      window.removeEventListener('resize', refresh);
+    };
+  }, [selectedElement]);
+  const select = (x: number, y: number, locked: boolean) => {
+    if (attempt.current) return;
     const target = document.elementsFromPoint(x, y).find((element) => !overlay.current?.contains(element));
-    if (target && target !== document.body && target !== document.documentElement) setSelected(pointTarget(target));
+    if (!target || target === document.body || target === document.documentElement) return;
+    const point = pointTarget(target);
+    const rect = visibleRect(point.element);
+    setSelected(rect ? { ...point, rect, locked } : undefined);
   };
-  const rect = selected?.element.getBoundingClientRect();
+  const rect = selected?.rect;
   const label = selected && pointLabel(selected.element);
   return (
     <div
@@ -35,14 +62,11 @@ export function PointOverlay({ onClose }: { onClose(restoreFocus: boolean): void
       className="executor-point-overlay"
       data-gm-overlay-allowed
       onPointerDown={(event) => {
-        if (event.target === event.currentTarget) {
-          select(event.clientX, event.clientY);
-          setLocked(true);
-        }
+        if (event.target === event.currentTarget) select(event.clientX, event.clientY, true);
       }}
       onPointerMove={(event) => {
-        if (!locked && event.pointerType === 'mouse' && event.target === event.currentTarget)
-          select(event.clientX, event.clientY);
+        if (!selected?.locked && event.pointerType === 'mouse' && event.target === event.currentTarget)
+          select(event.clientX, event.clientY, false);
       }}
     >
       {rect && selected ? (
@@ -70,6 +94,10 @@ export function PointOverlay({ onClose }: { onClose(restoreFocus: boolean): void
           disabled={!selected || busy}
           onClick={() => {
             if (!selected || attempt.current) return;
+            if (!visibleRect(selected.element)) {
+              setSelected(undefined);
+              return;
+            }
             const controller = new AbortController();
             attempt.current = controller;
             setBusy(true);

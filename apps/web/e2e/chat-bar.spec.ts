@@ -97,6 +97,10 @@ test('opens the Executor thread, sends text and attaches a pointed library compo
   const y = box.y + box.height / 2;
   if (hasTouch) await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
+  const outline = page.locator('.executor-point-outline');
+  await expect(outline).toBeVisible();
+  await page.evaluate(() => window.scrollBy(0, 32));
+  await expect.poll(async () => (await outline.boundingBox())?.y).toBeCloseTo(box.y - 32);
   await testInfo.attach('pointed library component', { body: await page.screenshot(), contentType: 'image/png' });
   await page.getByRole('button', { name: 'Comment on this' }).click();
   await expect(dialog.getByText('GlassButton', { exact: true })).toBeVisible({ timeout: 20_000 });
