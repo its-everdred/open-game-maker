@@ -113,3 +113,58 @@ export function savesListPath(gameId: string, query: SaveListQuery): string {
   if (query.migratesFrom !== undefined) params.set('migratesFrom', String(query.migratesFrom));
   return `${savesPath(gameId)}?${params.toString()}`;
 }
+
+/** A named snapshot's id (#2330): `snap_` plus a UUID. */
+export const PlaySnapshotIdSchema = z
+  .string()
+  .regex(/^snap_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u);
+
+/** What the running game serialized for a snapshot: the same shape as a save write. */
+export const PlaySnapshotSaveSchema = z.looseObject({
+  saveSchemaVersion: z.number().int().nonnegative(),
+  data: z.unknown(),
+  thumbnail: SaveSlotSchema.shape.thumbnail,
+});
+
+/**
+ * A named snapshot (#2330): one moment of play the host asked the game to serialize, kept apart from the player's save
+ * slots. `?build=<buildId>&snapshot=<id>` reopens it on its build with a scenario run's isolation.
+ */
+export const PlaySnapshotSchema = z.looseObject({
+  id: PlaySnapshotIdSchema,
+  gameId: StableIdSchema,
+  buildId: StableIdSchema,
+  saveSchemaVersion: z.number().int().nonnegative(),
+  name: z.string().min(1).max(80),
+  authorId: StableIdSchema,
+  createdAt: IsoTimeSchema,
+  thumbnail: SaveSlotSchema.shape.thumbnail,
+});
+export type PlaySnapshot = z.infer<typeof PlaySnapshotSchema>;
+
+/** One snapshot with the payload its link restores. */
+export const PlaySnapshotWithSaveSchema = PlaySnapshotSchema.extend({ save: PlaySnapshotSaveSchema });
+export type PlaySnapshotWithSave = z.infer<typeof PlaySnapshotWithSaveSchema>;
+
+export const CreatePlaySnapshotSchema = z.strictObject({
+  buildId: StableIdSchema,
+  name: z.string().trim().min(1).max(80),
+  save: PlaySnapshotSaveSchema,
+});
+export type CreatePlaySnapshot = z.infer<typeof CreatePlaySnapshotSchema>;
+
+/** Snapshots live under their game, beside its saves, relative to the `/api/v1` prefix. */
+export const SNAPSHOTS_ROUTE = '/games/:gameId/snapshots';
+
+export function snapshotsPath(gameId: string, snapshotId?: string): string {
+  const base = `/games/${encodeURIComponent(gameId)}/snapshots`;
+  return snapshotId === undefined ? base : `${base}/${encodeURIComponent(snapshotId)}`;
+}
+
+/** The link that reopens a snapshot: its game on its build, with the snapshot's payload mounted. */
+export function snapshotPlayLink(origin: string, snapshot: Pick<PlaySnapshot, 'gameId' | 'buildId' | 'id'>): string {
+  const url = new URL(`/g/${encodeURIComponent(snapshot.gameId)}`, origin);
+  url.searchParams.set('build', snapshot.buildId);
+  url.searchParams.set('snapshot', snapshot.id);
+  return url.href;
+}

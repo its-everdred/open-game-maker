@@ -188,6 +188,8 @@ export const hostToGameSchema = z
       }),
     ),
     envelope('save.restore', save),
+    /** Serialize now for a named snapshot (#2330); the game answers `save.captured`, or an `error` when it cannot. */
+    envelope('save.capture', empty),
     envelope('report.capture', empty),
     envelope(
       'net.players',
@@ -428,6 +430,7 @@ export const gameToHostSchema = z
     /** The host fills identity and slot. */
     envelope('save.write', save),
     envelope('save.restored', z.looseObject({ save: save.optional() })),
+    envelope('save.captured', z.looseObject({ save })),
     envelope('report.captured', z.looseObject({ screenshot: save.shape.thumbnail })),
     envelope(
       'capture.frame',
