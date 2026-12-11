@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { Icon } from '../../../components/Icon';
+import { GlassOrb, GlassPane } from '../../../components/glass';
 import { canCreateScene, isAgent, loadScenes, newScene, scenarioCards, type SceneCard } from './scene-source';
 import './scene-strip.css';
 
@@ -49,7 +50,7 @@ export function SceneStrip({
   useEffect(() => {
     if (panelOpen !== undefined) setShown(panelOpen);
   }, [panelOpen]);
-  const strip = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let current = true;
     void loadScenes(gameId, source).then((loaded) => current && setScenes(loaded));
@@ -61,34 +62,32 @@ export function SceneStrip({
     scene !== null ? card.id === scene : scenario !== null && card.scenario === scenario,
   );
   useEffect(() => {
-    strip.current
-      ?.querySelector('[aria-pressed="true"]')
+    layer.current
+      ?.querySelector('.scene-chip[aria-pressed="true"]')
       ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
   }, [open?.id]);
   if (scenes.length === 0 && !panelOpen) return null;
   return (
-    <div className="scene-strip-layer">
+    <div className="scene-strip-layer" ref={layer}>
       {!hideToggle && (
-        <button
+        <GlassOrb
           className="scene-strip-toggle"
-          type="button"
           aria-label="Scenes"
-          aria-pressed={shown}
+          pressed={shown}
           onClick={() => setShown((value) => !value)}
         >
           <Icon name="map" />
-        </button>
+        </GlassOrb>
       )}
-      <div
-        ref={strip}
+      <GlassPane
+        strong
         className={shown ? 'scene-strip' : 'scene-strip is-hidden'}
         inert={!shown}
         aria-label="Scenes"
         role="group"
       >
-        <button
+        <GlassOrb
           className="scene-strip-add"
-          type="button"
           aria-label="New scene"
           disabled={!canCreateScene()}
           onClick={() => {
@@ -98,7 +97,7 @@ export function SceneStrip({
           }}
         >
           <Icon name="plus" />
-        </button>
+        </GlassOrb>
         {scenes.map((card) => {
           const agent = isAgent(card.author);
           return (
@@ -124,7 +123,7 @@ export function SceneStrip({
             </button>
           );
         })}
-      </div>
+      </GlassPane>
     </div>
   );
 }

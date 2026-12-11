@@ -8,13 +8,7 @@
   width: min(420px, 100%);
   max-height: min(100%, 760px);
   overflow: hidden;
-  border: 1px solid var(--rule);
   border-radius: 26px 26px 0 0;
-  background: color-mix(in srgb, var(--night) 92%, transparent);
-  color: var(--ink);
-  box-shadow: var(--pop);
-  -webkit-backdrop-filter: var(--glass);
-  backdrop-filter: var(--glass);
   pointer-events: auto;
 }
 .dev-panel-header {
@@ -39,15 +33,6 @@
   color: var(--dark);
   font-weight: 800;
 }
-.dev-panel-collapse {
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--rule);
-  border-radius: 50%;
-  background: transparent;
-  color: inherit;
-  font-size: 24px;
-}
 .dev-panel-content {
   display: flex;
   flex: 1;
@@ -69,22 +54,11 @@
   padding: 10px 12px max(12px, var(--safe-b));
   border-top: 1px solid var(--rule);
 }
-.dev-panel-footer button {
+.dev-panel-footer > :first-child {
   flex: 1;
-  min-height: 44px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: transparent;
-  color: inherit;
-  font-weight: 700;
 }
-.dev-panel-footer button:last-child {
+.dev-panel-footer > :last-child {
   flex: 2;
-  background: var(--action-primary);
-  color: var(--action-primary-text);
-}
-.dev-panel-footer button:disabled {
-  opacity: 0.5;
 }
 @media (max-width: 600px) and (orientation: portrait) {
   .dev-panel {
@@ -144,16 +118,6 @@
   background: var(--yellow-b);
   content: '';
 }
-.dev-control-reset {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--yellow-b);
-  font-size: 20px;
-}
 .dev-panel-host {
   position: fixed;
   inset: 0;
@@ -168,35 +132,14 @@
   flex-direction: column;
   gap: 4px;
   padding: 5px;
-  border: 1px solid var(--rule);
-  border-radius: 24px;
-  background: color-mix(in srgb, var(--night) 85%, transparent);
+  border-radius: 29px;
   pointer-events: auto;
 }
-.dev-panel-picks button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 16px;
-  background: transparent;
-  color: var(--ink);
-  font-size: 22px;
-}
-.dev-panel-picks button[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--night);
+.dev-panel-host .dev-panel-picks {
+  position: absolute;
 }
 .dev-panel-action {
-  min-height: 44px;
   margin: 4px;
-  padding: 0 14px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--surface-card);
-  color: var(--ink);
-  font-weight: 700;
 }
 .dev-panel-fields {
   min-width: 0;
@@ -262,7 +205,7 @@
   background: var(--ink);
   box-shadow: 0 0 12px var(--shadow-color-strong);
 }
-.dev-compare-handle {
+.dev-compare .dev-compare-handle {
   position: absolute;
   top: 50%;
   translate: -50% -50%;
@@ -272,12 +215,6 @@
 .dev-compare-tag {
   position: absolute;
   top: calc(var(--safe-t, 0px) + 66px);
-  padding: 4px 8px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--night) 70%, transparent);
-  color: var(--ink);
-  font: 800 11px var(--ogm-font-body);
-  letter-spacing: 0.08em;
 }
 .dev-compare-tag.is-saved {
   left: 120px;

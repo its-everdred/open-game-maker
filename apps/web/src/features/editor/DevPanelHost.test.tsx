@@ -25,7 +25,13 @@ it('offers only declared panels and sends their declared actions', () => {
     />,
   );
   expect(screen.queryByRole('button', { name: 'Visuals' })).not.toBeInTheDocument();
+  expect(screen.getByRole('navigation', { name: 'Editor panels' })).toHaveClass('ogm-glass-pane');
+  for (const name of ['Minimize editor panels', 'Arena', 'Chat']) {
+    expect(screen.getByRole('button', { name })).toHaveClass('ogm-glass-orb');
+  }
   fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
+  expect(screen.getByRole('button', { name: 'Arena' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Clear all' })).toHaveClass('ogm-glass-button');
   fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
   expect(action).toHaveBeenCalledExactlyOnceWith('enemy.clear');
   fireEvent.click(screen.getByRole('button', { name: 'Collapse panel' }));
