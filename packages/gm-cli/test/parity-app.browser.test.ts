@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -392,10 +394,11 @@ it('does not let a successful request hide a different or later cancelled API re
       await page.evaluate(async (selected) => {
         const one = 'http://127.0.0.1:9/api/v1/games?one';
         const two = selected === 'different-query' ? 'http://127.0.0.1:9/api/v1/games?two' : one;
-        if (selected === 'overlapping-retry') await Promise.allSettled([fetch(one), fetch(two)]);
+        const get = (url: string) => fetch(url).then((response) => response.text());
+        if (selected === 'overlapping-retry') await Promise.allSettled([get(one), get(two)]);
         else {
-          await fetch(one).catch(() => {});
-          await fetch(two).catch(() => {});
+          await get(one).catch(() => {});
+          await get(two).catch(() => {});
         }
       }, mode);
       finish();
@@ -406,6 +409,36 @@ it('does not let a successful request hide a different or later cancelled API re
     }
   } finally {
     await browser.close();
+  }
+});
+
+it('does not treat successful headers as a completed API response', async () => {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'application/json' });
+    response.write('{"unfinished":');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const browser = await launch(true, true);
+  try {
+    const page = await browser.newPage();
+    const errors = new Set<string>();
+    const finish = trackAppRequests(page, errors);
+    await page.setContent('<p>fixture</p>');
+    const failed = page.waitForEvent('requestfailed');
+    const port = (server.address() as AddressInfo).port;
+    await page.evaluate(async (url) => {
+      const controller = new AbortController();
+      const response = await fetch(url, { signal: controller.signal });
+      controller.abort();
+      await response.text().catch(() => {});
+    }, `http://127.0.0.1:${port}/api/v1/games?partial`);
+    await failed;
+    finish();
+    expect([...errors]).toEqual(['app request failed: /api/v1/games']);
+  } finally {
+    await browser.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
 

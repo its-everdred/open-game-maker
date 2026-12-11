@@ -81,6 +81,7 @@ it('selects the real app screen when shared visible icons, backdrop or boot file
   for (const path of [
     'apps/web/src/icons.ts',
     'apps/web/src/components/Icon.tsx',
+    'apps/web/src/components/MenuCircle.tsx',
     'apps/web/src/features/commands-inbox/GlowBackdrop.tsx',
     'apps/web/src/features/commands-inbox/review-glass.css',
     'apps/web/public/brand/gm.webp',

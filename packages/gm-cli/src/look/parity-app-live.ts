@@ -39,6 +39,7 @@ export function trackAppRequests(page: Page, errors: Set<string>): () => void {
   const cancelled = new Map<string, { path: string; order: number }>();
   const completed = new Map<string, number>();
   const order = new WeakMap<object, number>();
+  const okResponses = new WeakSet<object>();
   let nextOrder = 0;
   const key = (method: string, url: string) => `${method} ${url}`;
   page.on('request', (request) => {
@@ -58,8 +59,10 @@ export function trackAppRequests(page: Page, errors: Set<string>): () => void {
     } else errors.add(`app request failed: ${path}`);
   });
   page.on('response', (response) => {
-    if (!response.ok()) return;
-    const request = response.request();
+    if (response.ok()) okResponses.add(response.request());
+  });
+  page.on('requestfinished', (request) => {
+    if (!okResponses.has(request)) return;
     const identity = key(request.method(), request.url());
     const started = order.get(request) ?? 0;
     completed.set(identity, Math.max(completed.get(identity) ?? 0, started));
