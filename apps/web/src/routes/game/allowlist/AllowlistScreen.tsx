@@ -60,7 +60,7 @@ async function catalogue(
   pack?: string,
   signal?: AbortSignal,
 ): Promise<CatalogResult> {
-  const params = new URLSearchParams({ q: query, kind, limit: '36', view: 'tile' });
+  const params = new URLSearchParams({ q: query, kind, limit: '100', view: 'tile' });
   if (style) params.set('style', style);
   if (license) params.set('license', license);
   if (cursor) params.set('cursor', cursor);

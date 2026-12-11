@@ -37,6 +37,9 @@ Optional `OGM_ASSETS_ROOT` (the `assets-local/` library) gives `GET /api/catalog
 thumbnails; without it packs are named by id. Each style set includes `requiresPrivateRepository`: creation must force
 private repository visibility when it is `true`. The field is `false` only when every referenced pack resolves to a
 recognized public SPDX license; `LicenseRef-*`, unknown, and missing licenses fail closed to `true`.
+For optimized restricted catalogue tiles, set `OGM_BLOCKLIST_FILE` to the same absolute path used by the commit
+service. The API registers each derivative hash before serving it; without a writable shared registry, it serves the
+existing authorized preview instead. See `docs/reference/local-asset-library.md` for prewarming and registry retention.
 
 `OGM_VAPID_KEY_FILE` defaults to `~/.config/ogm/env/ogm-api.vapid.json`; the API creates the key pair with mode
 `0600` on first boot. Set `OGM_VAPID_SUBJECT` to the contact email used for the Web Push `mailto:` subject.

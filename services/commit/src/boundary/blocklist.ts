@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
+import { lstat, readFile, readdir, stat } from 'node:fs/promises';
 
 export type BlocklistLoader = { load(): Promise<ReadonlySet<string> | null> };
 
@@ -19,10 +19,26 @@ export function createBlocklistLoader(path: string, warn: (message: string) => v
   return {
     async load(): Promise<ReadonlySet<string> | null> {
       try {
-        const metadata = await stat(path);
-        const nextFingerprint = `${metadata.mtimeMs}:${metadata.ctimeMs}:${metadata.size}`;
+        const metadata = await stat(path, { bigint: true });
+        const markerDir = `${path}.catalogue.d`;
+        const required = await lstat(`${path}.catalogue.required`).catch((error: NodeJS.ErrnoException) => {
+          if (error.code === 'ENOENT') return undefined;
+          throw error;
+        });
+        if (required && (!required.isFile() || required.isSymbolicLink())) return null;
+        const markers = await lstat(markerDir, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+          if (error.code === 'ENOENT') return undefined;
+          throw error;
+        });
+        if ((required && !markers) || (markers && (!markers.isDirectory() || markers.isSymbolicLink()))) return null;
+        const nextFingerprint = `${metadata.ino}:${metadata.mtimeNs}:${metadata.ctimeNs}:${metadata.size}:${markers?.ino ?? ''}:${markers?.mtimeNs ?? ''}:${markers?.ctimeNs ?? ''}:${!!required}`;
         if (nextFingerprint === fingerprint) return cached;
-        cached = parseBlocklist(await readFile(path, 'utf8'));
+        const hashes = parseBlocklist(await readFile(path, 'utf8'));
+        if (markers) {
+          for (const entry of await readdir(markerDir, { withFileTypes: true }))
+            if (entry.isFile() && /^[a-f0-9]{64}$/.test(entry.name)) hashes.add(entry.name);
+        }
+        cached = hashes;
         fingerprint = nextFingerprint;
         warned = false;
         return cached;

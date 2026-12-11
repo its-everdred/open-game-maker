@@ -68,7 +68,7 @@ it('selects a catalogue asset and commits it to the game allowlist', async () =>
   expect(pages.length).toBeGreaterThanOrEqual(2);
   for (const [url, init] of pages) {
     const params = new URL(String(url), 'https://example.test').searchParams;
-    expect(params.get('limit')).toBe('36');
+    expect(params.get('limit')).toBe('100');
     expect(params.get('view')).toBe('tile');
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   }

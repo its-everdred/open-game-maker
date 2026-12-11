@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -32,5 +32,28 @@ describe('blocklist loader', () => {
     const second = 'b'.repeat(64);
     await writeFile(path, `${second}  1  b\n`);
     await expect(loader.load()).resolves.toEqual(new Set([second]));
+  });
+
+  it('adds registered private thumbnail hashes and fails closed if their registry disappears', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'ogm-private-tiles-'));
+    try {
+      const path = join(directory, 'blocklist.txt');
+      const markers = `${path}.catalogue.d`;
+      await writeFile(path, '');
+      const loader = createBlocklistLoader(path);
+      expect(await loader.load()).toEqual(new Set());
+      await writeFile(`${path}.catalogue.required`, '');
+      await mkdir(markers);
+      const first = 'a'.repeat(64);
+      await writeFile(join(markers, first), '');
+      expect(await loader.load()).toEqual(new Set([first]));
+      const second = 'b'.repeat(64);
+      await writeFile(join(markers, second), '');
+      expect(await loader.load()).toEqual(new Set([first, second]));
+      await rm(markers, { recursive: true });
+      expect(await loader.load()).toBeNull();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 });

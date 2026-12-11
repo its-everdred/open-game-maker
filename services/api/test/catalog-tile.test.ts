@@ -11,9 +11,11 @@ import { expect, it } from 'vitest';
 import { createApp } from '../src/app/app.js';
 import { catalogRoutes, prefix } from '../src/catalog/routes.js';
 import { prewarmThumbnails } from '../src/catalog/prewarm-thumbnails.js';
+import { optimizedThumbnail } from '../src/catalog/thumbnail-cache.js';
+import { createBlocklistLoader } from '../../commit/src/boundary/blocklist.js';
 import { asUser, installUsers, makeDeps } from './helpers.js';
 
-async function fixture() {
+async function fixture(withBlocklist = false) {
   const root = mkdtempSync(join(tmpdir(), 'catalog-tile-'));
   cpSync(fileURLToPath(new URL('../../../packages/asset-cards/test/fixtures/library', import.meta.url)), root, {
     recursive: true,
@@ -44,8 +46,10 @@ async function fixture() {
     },
   ]);
   const app = createApp(deps);
-  app.route(prefix, catalogRoutes({ assetsRoot: root, assets: async () => catalogue }));
-  return { root, card, image, makeImage, catalogue, app, headers: asUser('tile') };
+  const blocklistFile = withBlocklist ? join(root, 'active-blocklist.txt') : undefined;
+  if (blocklistFile) writeFileSync(blocklistFile, '');
+  app.route(prefix, catalogRoutes({ assetsRoot: root, assets: async () => catalogue, blocklistFile }));
+  return { root, card, image, makeImage, catalogue, app, blocklistFile, headers: asUser('tile') };
 }
 
 it('pages the in-game grid with the same ordering and a smaller private list payload', async () => {
@@ -94,8 +98,9 @@ it('serves a rights-checked, content-addressed WebP and invalidates it when the 
     expect(location).toMatch(/\/tile-[a-f0-9]{64}$/);
     const image = await f.app.request(location, { headers: f.headers });
     expect(image.headers.get('content-type')).toBe('image/webp');
-    expect(image.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+    expect(image.headers.get('cache-control')).toBe('private, max-age=0, must-revalidate, immutable');
     expect(image.headers.get('vary')).toContain('Cookie');
+    expect(image.headers.get('vary')).toContain('Authorization');
     const bytes = Buffer.from(await image.arrayBuffer());
     expect(location.endsWith(createHash('sha256').update(bytes).digest('hex'))).toBe(true);
     expect(await sharp(bytes).metadata()).toMatchObject({ width: 256, height: 171, format: 'webp' });
@@ -119,6 +124,10 @@ it('serves a rights-checked, content-addressed WebP and invalidates it when the 
     expect((await f.app.request(url, { headers: f.headers })).status).toBe(404);
     recovered.rights.uses = [];
     expect((await f.app.request(url, { headers: f.headers })).status).toBe(404);
+    expect(
+      (await f.app.request(location, { headers: { ...f.headers, 'if-none-match': image.headers.get('etag')! } }))
+        .status,
+    ).toBe(404);
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }
@@ -150,9 +159,121 @@ it('prewarms available previews and reuses them on subsequent runs', async () =>
     expect(first.distinct).toBeGreaterThan(0);
     expect(first.bytes).toBeGreaterThan(0);
     expect(first.failed).toBe(0);
-    const files = readdirSync(join(f.root, 'private', 'catalogue-thumbnails')).sort();
+    const files = readdirSync(join(f.root, 'private', 'catalogue-thumbnails', 'ordinary')).sort();
     expect(await prewarmThumbnails(f.root, f.catalogue)).toEqual(first);
-    expect(readdirSync(join(f.root, 'private', 'catalogue-thumbnails')).sort()).toEqual(files);
+    expect(readdirSync(join(f.root, 'private', 'catalogue-thumbnails', 'ordinary')).sort()).toEqual(files);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+}, 30_000);
+
+it('registers restricted tile hashes before making derivatives available', async () => {
+  const f = await fixture(true);
+  try {
+    f.catalogue.recovered.get(f.card.id)!.rights.redistribution = 'none';
+    const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`;
+    const redirect = await f.app.request(url, { headers: f.headers });
+    const location = redirect.headers.get('location')!;
+    const digest = location.slice(location.lastIndexOf('-') + 1);
+    expect(digest).toMatch(/^[a-f0-9]{64}$/);
+    expect(readdirSync(`${f.blocklistFile}.catalogue.d`)).toContain(digest);
+    const generated = join(f.root, 'private', 'catalogue-thumbnails', 'restricted', `${digest}.webp`);
+    expect(readdirSync(dirname(generated))).toContain(`${digest}.webp`);
+    const loader = createBlocklistLoader(f.blocklistFile!);
+    expect((await loader.load())?.has(digest)).toBe(true);
+    expect((await f.app.request(location, { headers: f.headers })).status).toBe(200);
+    rmSync(generated);
+    expect((await loader.load())?.has(digest)).toBe(true);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+}, 30_000);
+
+it('falls back to the original preview when restricted tile registration is unavailable', async () => {
+  const f = await fixture();
+  try {
+    f.catalogue.recovered.get(f.card.id)!.rights.redistribution = 'none';
+    const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`;
+    const response = await f.app.request(url, { headers: f.headers });
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe(url.replace('/tile', '/thumb'));
+    expect((await f.app.request(response.headers.get('location')!, { headers: f.headers })).status).toBe(200);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+}, 30_000);
+
+it('preserves a pixel-art palette when producing a tile', async () => {
+  const f = await fixture();
+  try {
+    const pixels = Buffer.alloc(16 * 16 * 4);
+    for (let i = 0; i < 16 * 16; i++) {
+      pixels[i * 4] = i % 2 ? 255 : 0;
+      pixels[i * 4 + 1] = i % 2 ? 0 : 255;
+      pixels[i * 4 + 3] = 255;
+    }
+    writeFileSync(
+      f.image,
+      await sharp(pixels, { raw: { width: 16, height: 16, channels: 4 } })
+        .png()
+        .toBuffer(),
+    );
+    const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile?pixel=1`;
+    const redirect = await f.app.request(url, { headers: f.headers });
+    const image = await f.app.request(redirect.headers.get('location')!, { headers: f.headers });
+    expect(image.status).toBe(200);
+    const decoded = await sharp(Buffer.from(await image.arrayBuffer()))
+      .ensureAlpha()
+      .raw()
+      .toBuffer();
+    expect(decoded).toEqual(pixels);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+}, 30_000);
+
+it('keeps animated preview frames and timing in the WebP tile', async () => {
+  const f = await fixture();
+  try {
+    const pixels = Buffer.alloc(16 * 32 * 4);
+    for (let i = 0; i < 16 * 32; i++) {
+      pixels[i * 4 + (i < 16 * 16 ? 0 : 1)] = 255;
+      pixels[i * 4 + 3] = 255;
+    }
+    const gif = await sharp(pixels, { raw: { width: 16, height: 32, channels: 4, pageHeight: 16 } })
+      .gif({ delay: [100, 200], loop: 0 })
+      .toBuffer();
+    expect((await sharp(gif, { animated: true }).metadata()).pages).toBe(2);
+    writeFileSync(f.image, gif);
+    const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile?pixel=1`;
+    const redirect = await f.app.request(url, { headers: f.headers });
+    const image = await f.app.request(redirect.headers.get('location')!, { headers: f.headers });
+    expect(image.status).toBe(200);
+    expect(await sharp(Buffer.from(await image.arrayBuffer()), { animated: true }).metadata()).toMatchObject({
+      format: 'webp',
+      pages: 2,
+      delay: [100, 200],
+      loop: 0,
+    });
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+}, 30_000);
+
+it('does not decode a virtual atlas source again after its thumbnail is cached', async () => {
+  const f = await fixture();
+  try {
+    let reads = 0;
+    const source = {
+      identity: 'atlas-row-and-file-generation',
+      async load() {
+        reads++;
+        return f.makeImage('#ab1823');
+      },
+    };
+    const first = await optimizedThumbnail(f.root, source, { pixel: true });
+    expect(await optimizedThumbnail(f.root, source, { pixel: true })).toEqual(first);
+    expect(reads).toBe(1);
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }

@@ -342,6 +342,14 @@ it('serves a private thumbnail for an atlas result without materializing files',
   expect(response.status).toBe(200);
   expect(response.headers.get('content-type')).toBe('image/png');
   expect([...new Uint8Array(await response.arrayBuffer()).slice(0, 4)]).toEqual([137, 80, 78, 71]);
+  const tile = url.replace('/thumb', '/tile?pixel=1');
+  const first = await app.request(tile, { headers: asUser('u_media') });
+  const location = first.headers.get('location')!;
+  expect(location).toMatch(/\/tile-[a-f0-9]{64}\?pixel=1$/);
+  expect((await app.request(location, { headers: asUser('u_media') })).headers.get('content-type')).toBe('image/webp');
+  expect((await app.request(tile, { headers: asUser('u_media') })).headers.get('location')).toBe(location);
+  writeFileSync(join(extracted, 'palette.npy'), npy('|u1', [2, 3], Buffer.from([0, 0, 0, 0, 255, 0])));
+  expect((await app.request(tile, { headers: asUser('u_media') })).headers.get('location')).not.toBe(location);
 });
 
 it('serves only same-pack thumbnail references for recovered animation clips', async () => {

@@ -386,6 +386,7 @@ export function styleFamilyCache(assetsRoot: string | undefined, blobStore: Blob
 /** `GET /style-families`: cached public metadata with stable thumbnail IDs and an ETag. */
 export function catalogRoutes(opts: {
   assetsRoot?: string;
+  blocklistFile?: string;
   assets?: ReturnType<typeof catalogCache>;
   styleCache?: () => ReturnType<typeof styleFamilyCache> | undefined;
 }): Hono<ApiBindings> {
@@ -430,12 +431,15 @@ export function catalogRoutes(opts: {
       })
       // The Sound step's tiles and their 60 s montages (#357); the montage builder writes the files this reads.
       .route('/', audioStyleRoutes({ assetsRoot: opts.assetsRoot, prefix }))
-      .route('/', catalogMediaRoutes(opts.assetsRoot, assets))
+      .route('/', catalogMediaRoutes(opts.assetsRoot, assets, opts.blocklistFile))
       .route('/', catalogAssetRoutes(assets))
   );
 }
 
-const env = loadEnv('api', { OGM_ASSETS_ROOT: { kind: 'path', required: false } });
+const env = loadEnv('api', {
+  OGM_ASSETS_ROOT: { kind: 'path', required: false },
+  OGM_BLOCKLIST_FILE: { kind: 'path', required: false },
+});
 
 let productionStyleCache: ReturnType<typeof styleFamilyCache> | undefined;
 export function warmStyleFamilies(blobStore: BlobStore): void {
@@ -448,6 +452,7 @@ export function warmStyleFamilies(blobStore: BlobStore): void {
 // The route resolves the cache lazily so startup warming and requests share it.
 const productionRoutes = catalogRoutes({
   assetsRoot: env.OGM_ASSETS_ROOT,
+  blocklistFile: env.OGM_BLOCKLIST_FILE,
   assets: productionCatalog,
   styleCache: () => productionStyleCache,
 });

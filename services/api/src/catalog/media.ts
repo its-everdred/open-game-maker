@@ -15,7 +15,7 @@ import sharp from 'sharp';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { streamMedia, type MediaFile } from './byte-range.js';
-import { optimizedThumbnail } from './thumbnail-cache.js';
+import { optimizedThumbnail, type ThumbnailSource } from './thumbnail-cache.js';
 
 const MIME: Record<string, string> = {
   '.png': 'image/png',
@@ -43,12 +43,15 @@ const PREVIEWS = new Set(['thumb', 'sheet', 'waveform', 'clip', 'phone', 'specim
 
 async function tileResponse(
   root: string,
-  source: string | Buffer,
+  source: ThumbnailSource,
   role: string,
   url: string,
   ifNoneMatch: string | undefined,
+  pixel: boolean,
+  restricted: boolean,
+  blocklistFile: string | undefined,
 ): Promise<Response> {
-  const tile = await optimizedThumbnail(root, source);
+  const tile = await optimizedThumbnail(root, source, { pixel, restricted, blocklistFile });
   const requested = /^tile-([a-f0-9]{64})$/.exec(role)?.[1];
   if (!requested) {
     const location = new URL(url);
@@ -58,13 +61,17 @@ async function tileResponse(
       headers: {
         Location: `${location.pathname}${location.search}`,
         'Cache-Control': 'private, no-store',
-        Vary: 'Cookie',
+        Vary: 'Cookie, Authorization',
       },
     });
   }
   if (requested !== tile.digest) return new Response(null, { status: 404 });
   const etag = `"${tile.digest}"`;
-  const headers = { 'Cache-Control': 'private, max-age=31536000, immutable', ETag: etag, Vary: 'Cookie' };
+  const headers = {
+    'Cache-Control': 'private, max-age=0, must-revalidate, immutable',
+    ETag: etag,
+    Vary: 'Cookie, Authorization',
+  };
   if (ifNoneMatch === etag) return new Response(null, { status: 304, headers });
   return new Response(new Uint8Array(tile.bytes), {
     headers: { ...headers, 'Content-Type': 'image/webp', 'Content-Length': String(tile.bytes.length) },
@@ -114,11 +121,11 @@ export async function safeMediaFile(root: string, path: string | undefined): Pro
   }
 }
 
-async function atlasThumbnail(
+async function atlasSource(
   root: string,
   id: string,
   cards: NonNullable<CatalogIndex['atlas']>['cards'],
-): Promise<Response | undefined> {
+): Promise<{ input: ThumbnailSource; restricted: boolean } | undefined> {
   if (!isAtlasSpriteId(id)) return;
   const card = cardById(root, cards, id);
   const collection = card?.collection ? cards.collections[card.collection] : undefined;
@@ -135,16 +142,40 @@ async function atlasThumbnail(
     const base = await realpath(root);
     const extracted = atlasExtractedRoot(base);
     if ((await realpath(extracted)) !== extracted) return;
+    const identity = [id, extracted];
     for (const name of ['tokens.npy', 'palette.npy']) {
       const path = join(extracted, name);
       const [info, resolved] = await Promise.all([lstat(path), realpath(path)]);
       if (!info.isFile() || info.isSymbolicLink() || resolved !== path) return;
+      identity.push([name, info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':'));
     }
     const row = Number(id.slice(id.lastIndexOf('/') + 1, id.lastIndexOf('@')));
-    const pixels = readAtlasRgba(extracted, row);
-    const png = await sharp(pixels, { raw: { width: 16, height: 16, channels: 4 } })
-      .png()
-      .toBuffer();
+    return {
+      restricted: card.resolved.rights.redistribution === 'none',
+      input: {
+        identity: identity.join('\0'),
+        async load() {
+          const pixels = readAtlasRgba(extracted, row);
+          return sharp(pixels, { raw: { width: 16, height: 16, channels: 4 } })
+            .png()
+            .toBuffer();
+        },
+      },
+    };
+  } catch {
+    return;
+  }
+}
+
+async function atlasThumbnail(
+  root: string,
+  id: string,
+  cards: NonNullable<CatalogIndex['atlas']>['cards'],
+): Promise<Response | undefined> {
+  const atlas = await atlasSource(root, id, cards);
+  if (!atlas || typeof atlas.input !== 'object' || Buffer.isBuffer(atlas.input)) return;
+  try {
+    const png = await atlas.input.load();
     return new Response(new Uint8Array(png), {
       headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=300' },
     });
@@ -158,15 +189,15 @@ export async function tileSource(
   root: string,
   catalogue: CatalogIndex,
   id: string,
-): Promise<string | Buffer | undefined> {
+): Promise<{ input: ThumbnailSource; restricted: boolean; role: string } | undefined> {
   if (catalogue.atlas?.cards) {
-    const atlas = await atlasThumbnail(root, id, catalogue.atlas.cards);
-    if (atlas) return Buffer.from(await atlas.arrayBuffer());
+    const atlas = await atlasSource(root, id, catalogue.atlas.cards);
+    if (atlas) return { ...atlas, role: 'thumb' };
   }
   const recovered = catalogue.recovered.get(id);
   if (!recovered?.rights.uses.length) return;
-  const path =
-    recovered.previews.thumb ?? recovered.previews.specimen ?? recovered.previews.diorama ?? recovered.previews.sheet;
+  const role = (['thumb', 'specimen', 'diorama', 'sheet'] as const).find((name) => recovered.previews[name]);
+  const path = role ? recovered.previews[role] : undefined;
   const file = await safeMediaFile(root, path);
   if (!file || !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.mime)) return;
   if (!recovered.rights.uses.includes('in-game') && recovered.sourcePath) {
@@ -176,12 +207,13 @@ export async function tileSource(
     if (!previewStat || !sourceStat || (previewStat.dev === sourceStat.dev && previewStat.ino === sourceStat.ino))
       return;
   }
-  return file.path;
+  return { input: file.path, restricted: recovered.rights.redistribution === 'none', role: role! };
 }
 
 export function catalogMediaRoutes(
   assetsRoot: string | undefined,
   index: () => Promise<CatalogIndex | undefined>,
+  blocklistFile?: string,
 ): Hono<ApiBindings> {
   return new Hono<ApiBindings>().get('/assets/:id/media/:role', async (c) => {
     requirePrincipal(c, ['user']);
@@ -193,11 +225,25 @@ export function catalogMediaRoutes(
     const role = c.req.param('role');
     const isTile = role === 'tile' || /^tile-[a-f0-9]{64}$/.test(role);
     if (isTile) {
-      const input = await tileSource(assetsRoot, catalogue, c.req.param('id'));
-      if (!input) return c.json({ error: 'not_found' }, 404);
-      return tileResponse(assetsRoot, input, role, c.req.url, c.req.header('if-none-match')).catch(() =>
-        c.json({ error: 'not_found' }, 404),
-      );
+      const source = await tileSource(assetsRoot, catalogue, c.req.param('id'));
+      if (!source) return c.json({ error: 'not_found' }, 404);
+      return tileResponse(
+        assetsRoot,
+        source.input,
+        role,
+        c.req.url,
+        c.req.header('if-none-match'),
+        c.req.query('pixel') === '1',
+        source.restricted,
+        blocklistFile,
+      ).catch(() => {
+        const location = new URL(c.req.url);
+        location.pathname = location.pathname.replace(/\/tile(?:-[a-f0-9]{64})?$/, `/${source.role}`);
+        return new Response(null, {
+          status: 302,
+          headers: { Location: location.pathname, 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' },
+        });
+      });
     }
     if (role === 'thumb') {
       const thumbnail = await atlasThumbnail(assetsRoot, c.req.param('id'), cards);

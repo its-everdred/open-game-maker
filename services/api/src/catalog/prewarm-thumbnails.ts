@@ -1,14 +1,15 @@
 import type { CatalogIndex } from '@ogm/asset-cards';
 
 import { tileSource } from './media.js';
-import { optimizedThumbnail } from './thumbnail-cache.js';
+import { optimizedThumbnail, thumbnailCacheInventory } from './thumbnail-cache.js';
 
 /** Precompute ordinary image previews; atlas rows are virtual and are generated when viewed. */
-export async function prewarmThumbnails(root: string, catalogue: CatalogIndex) {
+export async function prewarmThumbnails(root: string, catalogue: CatalogIndex, blocklistFile?: string) {
   let processed = 0;
   let failed = 0;
   let skipped = 0;
   let bytes = 0;
+  let stopped = false;
   const digests = new Set<string>();
   for (const asset of catalogue.assets) {
     if (!(asset.previews.thumb ?? asset.previews.specimen ?? asset.previews.diorama ?? asset.previews.sheet)) continue;
@@ -18,8 +19,17 @@ export async function prewarmThumbnails(root: string, catalogue: CatalogIndex) {
         skipped++;
         continue;
       }
-      const thumbnail = await optimizedThumbnail(root, source);
-      if (!thumbnail.persisted) throw new Error('thumbnail cache unavailable');
+      const pixel = asset.kind === 'sprite' || asset.kind === 'tile' || asset.kind === 'sheet';
+      const thumbnail = await optimizedThumbnail(root, source.input, {
+        pixel,
+        restricted: source.restricted,
+        blocklistFile,
+      });
+      if (!thumbnail.persisted) {
+        failed++;
+        stopped = true;
+        break;
+      }
       processed++;
       if (!digests.has(thumbnail.digest)) {
         digests.add(thumbnail.digest);
@@ -29,5 +39,13 @@ export async function prewarmThumbnails(root: string, catalogue: CatalogIndex) {
       failed++;
     }
   }
-  return { processed, distinct: digests.size, bytes, skipped, failed };
+  return {
+    processed,
+    distinct: digests.size,
+    bytes,
+    skipped,
+    failed,
+    stopped,
+    cache: await thumbnailCacheInventory(root),
+  };
 }

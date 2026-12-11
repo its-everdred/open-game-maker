@@ -24,6 +24,7 @@ import { catalogueUsageCount } from './usage.js';
 /** The in-game grid needs neither detailed previews nor animation and source metadata. */
 function tileAsset(asset: CatalogAsset) {
   const image = asset.previews.thumb ?? asset.previews.specimen ?? asset.previews.diorama ?? asset.previews.sheet;
+  const pixel = asset.kind === 'sprite' || asset.kind === 'tile' || asset.kind === 'sheet';
   return {
     id: asset.id,
     title: asset.title,
@@ -33,7 +34,9 @@ function tileAsset(asset: CatalogAsset) {
     license: asset.license,
     rights: { uses: asset.rights.uses, attribution: asset.rights.attribution },
     usedIn: asset.usedIn,
-    previews: image ? { thumb: `/api/catalog/assets/${encodeURIComponent(asset.id)}/media/tile` } : {},
+    previews: image
+      ? { thumb: `/api/catalog/assets/${encodeURIComponent(asset.id)}/media/tile${pixel ? '?pixel=1' : ''}` }
+      : {},
   };
 }
 

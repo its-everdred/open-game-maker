@@ -143,6 +143,14 @@ export async function buildBlocklist(
     stats.files += 1;
   };
 
+  // Restricted grid derivatives inherit their source's redistribution rights.
+  const thumbnailKey = 'private/catalogue-thumbnails/restricted';
+  const thumbnailRoot = await checkedLibraryPath(root, canonicalRoot, thumbnailKey);
+  if (!thumbnailRoot) unsafePaths.push(thumbnailKey);
+  else
+    for await (const file of walk(root, thumbnailRoot))
+      if (file.rel.endsWith('.webp')) await hashOne(file.abs, file.rel, file.size, file.mtimeMs);
+
   for (const collection of targets) {
     for (const dir of rootsOf(root, collection)) {
       for await (const file of walk(root, dir)) await hashOne(file.abs, file.rel, file.size, file.mtimeMs);
