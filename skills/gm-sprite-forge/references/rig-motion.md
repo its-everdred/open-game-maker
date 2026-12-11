@@ -70,7 +70,7 @@ Blender at a time on the NUC.
 5. **Feet.** The foot lock keeps each planted ankle on one ground speed (a loop) or in place (an attack). A two-bone IK
    pass then solves thigh and shin to it and lowers the hips when a leg cannot reach.
 6. **Render.** S and SE (sheet rows 2 and 1) through the pack camera, with the same projection and scale rule as
-   `gpu_bake_rig.py`: the rig's rest pose in the S view is scaled to `height_px`. `engine=workbench` renders flat
+   `gpu_bake_rig.py`: the pack's `ref_height` stands `height_px` tall (`fit=1`: the rig's own rest pose in the S view does). `engine=workbench` renders flat
    silhouettes in seconds for scoring; `engine=cycles` renders the review frames.
 
 `score_cell.py` then finishes the frames with `gpu_bake_finish.py` (colour pass against the pack sheet), scores them with
@@ -85,7 +85,7 @@ loop, none for an attack, in pixels at the pack cell.
 {"mesh": "assets-local/.../model_mesh.glb", "rotz": 0, "blender": "<wrapper above>", "stance": "ssi-barbarian",
  "model": "TRELLIS multi-view mesh (Stage 1 Warrior, $0.02)", "cost_usd": 0,
  "pack": {"walk": "<pack>/Walk_Shadowless.png", "attack": "<pack>/Attack1_Shadowless.png"},
- "render": {"height_px": 43, "origin_row": 88, "samples": 32, "supersample": 2, "threads": 6},
+ "render": {"height_px": 43, "fit": 1, "origin_row": 88, "samples": 32, "supersample": 2, "threads": 6},
  "cells": [
   {"name": "A-handkey-walk", "clip": "walk", "motion": {"kind": "handkey", "params": {"stride": 0.65, "arm": 16}}},
   {"name": "A-kaykit-chop", "clip": "attack",
@@ -118,7 +118,8 @@ loop, none for an attack, in pixels at the pack cell.
   `presets/finish-c.json`): the cell renders crisp (`filter=0.01` and `supersample=1` are added unless `render` sets them: `gpu_bake_finish.py` would box-average a supersample first) with the
   cloth and weapon masks, which become its materials; hard bands per material, 1 px lines where they meet, a darkened
   outline, the clip's pack sheet as the `ssi_tone` colour reference. C4 is the default when `pixel` is omitted; it preserves model albedo hue, keeps detail and omits internal lines. It renders an aligned albedo pass. Old renders need a fresh render before C4 can be scored.
-- `render` keys: `rows` (default `1,2`; scoring follows it), `frames` (15), `cell` (128), `height_px`, `origin_row`,
+- `render` keys: `rows` (default `1,2`; scoring follows it), `frames` (15), `cell` (128), `height_px`, `ref_height` (the pack's; required
+  unless `fit` is 1, which fits the rest pose to `height_px`, as a mesh with no pack does), `fit`, `origin_row`,
   `samples`, `supersample`, `threads`, `filter` (Cycles pixel filter width, 1.5; 0.01 renders without anti-aliasing),
   `sun_elev`, `sun_az`, `sun_energy`, `sky`, `mask_s`, `mask_v` (`mask=1` is added for you when `pixel.cloth` is set or
   `pixel.finish` is `C`). Use the pack class's Stage 1 values

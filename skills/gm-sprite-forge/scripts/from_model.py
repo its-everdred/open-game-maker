@@ -27,7 +27,7 @@ def digest(path):
 
 def cache_key(job):
     files = job['inputs'] + [job['preset'], str(RIG), __file__, str(HERE / 'pixel_preview.py'),
-                             str(HERE / 'pixel_finish_c.py'), str(HERE / 'spritemetrics.py'),
+                             str(HERE / 'pixel_finish_c.py'), str(HERE / 'spritemetrics.py'), str(HERE / 'pixel_scale.py'),
                              str(HERE / 'finish.py'), str(HERE / 'pixel_finish.py'), str(HERE / 'sprite_actions.py'),
                              str(HERE / 'sprite_sheet.py')]
     version = subprocess.check_output(['blender', '--version'], text=True).splitlines()[0]
@@ -106,7 +106,8 @@ def build_locked(job):
             result = subprocess.run(['nice', '-n', '10', 'blender', '-b', '--factory-startup', '--python-use-system-env',
                                      '--threads', '2', '--python-exit-code', '1', '--python', str(RIG), '--', str(root),
                                      str(root / 'jobs.json'), 'dirs=' + ','.join(dirs), 'samples=32', 'threads=2',
-                                     'ss=4', 'passes=1', f"height_px={job.get('height_px', 43)}"],
+                                     'ss=4', 'passes=1', f"height_px={job.get('height_px', 43)}",
+                                     f"ref_height={job.get('ref_height') or 0}", f"fit={int(bool(job.get('fit')))}"],
                                     env=env, stdout=log, stderr=subprocess.STDOUT)
         if result.returncode:
             raise RuntimeError(f"Blender failed ({result.returncode}): {(root / 'blender.log').read_text()[-4000:]}")
@@ -136,7 +137,9 @@ def build_locked(job):
                   'license': job['license'], 'source_licenses': job.get('source_licenses', [job['license']]), 'ai_generated': job['ai_generated'], 'preset': job['preset'],
                   'preset_sha256': digest(job['preset']),
                   'variant': job.get('variant') or preset_data.get('default_variant', 'defaults'), 'camera': 'pack iso: 60 degrees, yaw 45 degrees',
-                  'height_px': job.get('height_px', 43),
+                  'height_px': job.get('height_px', 43), 'hero_px': job.get('height_px', 43),
+                  'ref_height': render['ref_height'], 'ref_height_source': job.get('ref_height_source'),
+                  'fit': bool(job.get('fit')), 'scale': render['scale'],
                   'frame_size': [sheet.shape[1] // len(frames), sheet.shape[0] // len(dirs)],
                   'directions': dirs, 'frames': frames, 'animation': rec.get('action'),
                   'tool_version': 'gm-sprite-from-model/1', 'blender_version': render['blender'], 'cache_key': key}

@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { checkPixelScale } from '../src/pixel-scale-check.js';
+import { checkPixelScale, fractionalSetScale } from '../src/pixel-scale-check.js';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -81,4 +81,17 @@ it('flags inline scaling but allows helper-controlled CSS that inline styles can
     '<canvas id="game" style="width:100% !important;image-rendering:pixelated"></canvas>',
   );
   expect(checkPixelScale(dir)).toHaveLength(1);
+});
+
+it('warns on fractional setScale in a pixel-art game only', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pixel-check-'));
+  dirs.push(dir);
+  mkdirSync(join(dir, 'src'));
+  writeFileSync(join(dir, 'src', 'scene.ts'), 'hero.setScale(2);\ntree.setScale(0.4);\nrock.setScale(1, 1.5);\n');
+  expect(fractionalSetScale(dir)).toEqual([]);
+  writeFileSync(join(dir, 'gm.lock.json'), JSON.stringify({ family: 'pixel-art' }));
+  const [warning] = fractionalSetScale(dir);
+  expect(warning).toContain('2 fractional setScale');
+  expect(warning).toContain('src/scene.ts:2 setScale(0.4)');
+  expect(warning).toContain('src/scene.ts:3 setScale(1, 1.5)');
 });

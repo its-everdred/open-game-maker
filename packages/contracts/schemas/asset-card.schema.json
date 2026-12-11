@@ -1022,7 +1022,8 @@
         "pack_manifest": { "type": "string", "description": "Path to the existing pack.json this card was built from." },
         "hash_manifest": { "$ref": "#/$defs/bucketKey", "description": "Bucket key of a list of sha256 hashes for every file in the collection, carded or not (e.g. symbol bitmaps that are never tagged). The repo commit check blocks all of them when the collection's redistribution is none." },
         "search_summary": { "type": "string", "minLength": 3, "maxLength": 200, "description": "One line describing what this library is good for, built by code from its cards (what it holds, and the moods and genres it covers most). The answer to 'which pack has feet on gravel' before any file is opened." },
-        "files_total": { "type": "integer", "minimum": 0, "description": "All files in the collection, including those without cards." }
+        "files_total": { "type": "integer", "minimum": 0, "description": "All files in the collection, including those without cards." },
+        "ref_height": { "type": "number", "exclusiveMinimum": 0, "description": "3D packs: world height (model units, unnormalized) of the pack's standard character, or a declared reference for packs without characters, measured at intake. Sets the one pixel scale for every model in the pack (gm-sprite-forge pixel-scale contract, #2337)." }
       },
       "additionalProperties": false
     },

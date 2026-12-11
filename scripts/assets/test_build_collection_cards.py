@@ -606,6 +606,16 @@ class Library(unittest.TestCase):
         counts = card_of(self.root, KENNEY)["collection_info"]["counts"]
         self.assertEqual((counts["audio"], counts["audio/music/stinger"], counts["sprite"]), (3, 3, 1))
 
+    def test_measured_ref_height_survives_a_rebuild(self):
+        """The pack's ref_height is measured at intake and sets every render's pixel scale (#2337)."""
+        bcc.run(self.root)
+        cc = self.root / "packs" / KENNEY / "collection.card.json"
+        c = json.loads(cc.read_text())
+        c["collection_info"]["ref_height"] = 0.78
+        cc.write_text(json.dumps(c))
+        bcc.run(self.root)
+        self.assertEqual(card_of(self.root, KENNEY)["collection_info"]["ref_height"], 0.78)
+
     def test_unknown_licence_fails_loudly_and_writes_nothing(self):
         """An unmapped licence must not silently get someone else's ceiling."""
         add_pack(self.root, "acme-mystery", "acme", "made-up", {"a.png": b"p"})

@@ -4545,6 +4545,10 @@ export interface CollectionInfo {
    * All files in the collection, including those without cards.
    */
   files_total?: number;
+  /**
+   * 3D packs: world height (model units, unnormalized) of the pack's standard character, or a declared reference for packs without characters, measured at intake. Sets the one pixel scale for every model in the pack (gm-sprite-forge pixel-scale contract, #2337).
+   */
+  ref_height?: number;
 }
 export interface PackScene {
   path: string;
