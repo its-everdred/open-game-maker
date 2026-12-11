@@ -37,7 +37,7 @@ describe('InputMerger', () => {
   it('clears a held key when local input is reset even if its keyup was missed', () => {
     const { canvas, merger } = setup();
     canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
-    expect(merger.sample(1)[0]!.actions).toEqual({ move: { x: 0, y: 1 } });
+    expect(merger.sample(1)[0]!.actions).toEqual({ move: { x: 0, y: -1 } });
     merger.resetLocalInput();
     canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD' }));
     expect(merger.sample(2)[0]!.actions).toEqual({ move: { x: 1, y: 0 } });
@@ -75,7 +75,7 @@ describe('InputMerger', () => {
   it('replaces keyboard bindings and clears keys held under the previous mapping', () => {
     const { canvas, merger } = setup();
     canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
-    expect(merger.sample(1)[0]!.actions).toEqual({ move: { x: 0, y: 1 } });
+    expect(merger.sample(1)[0]!.actions).toEqual({ move: { x: 0, y: -1 } });
     merger.setKeyboardMapping({ KeyJ: 'jump' });
     expect(merger.sample(2)[0]!.actions).toEqual({});
     const key = new KeyboardEvent('keydown', { code: 'KeyJ', cancelable: true });
@@ -172,7 +172,7 @@ describe('InputMerger', () => {
     canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
     canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS' }));
     canvas.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
-    expect(merger.sample(1)[0]!.actions.move).toEqual({ x: 0, y: -1 });
+    expect(merger.sample(1)[0]!.actions.move).toEqual({ x: 0, y: 1 });
     merger.setKeyboardMapping({ KeyW: 'move.up', KeyJ: 'jump' });
     canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
     merger.sample(2);
@@ -195,14 +195,14 @@ describe('InputMerger', () => {
     const { canvas, merger } = setup();
     canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
     canvas.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
-    expect(merger.sample(1)[0]!.actions.move).toEqual({ x: 0, y: 1 });
+    expect(merger.sample(1)[0]!.actions.move).toEqual({ x: 0, y: -1 });
     expect(merger.sample(2)[0]!.actions.move).toBeUndefined();
     canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
     merger.sample(3);
     canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyA' }));
     canvas.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyA' }));
-    expect(merger.sample(4)[0]!.actions.move).toEqual({ x: -1, y: 1 });
-    expect(merger.sample(5)[0]!.actions.move).toEqual({ x: 0, y: 1 });
+    expect(merger.sample(4)[0]!.actions.move).toEqual({ x: -1, y: -1 });
+    expect(merger.sample(5)[0]!.actions.move).toEqual({ x: 0, y: -1 });
   });
 
   it('keeps a quick host D-pad tap for one sample and drops it on cancellation', () => {
