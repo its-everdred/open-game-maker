@@ -71,7 +71,16 @@ export function createApp(options: GamesHostOptions): Hono {
   const inFlight = new Map<string, Promise<Authorization>>();
   const allowedUntil = new Map<string, { until: number; result: Authorization }>();
   const authorize = options.authorize
-    ? (request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0], fresh = false): Promise<Authorization> => {
+    ? (
+        request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0],
+        fresh = false,
+        isolated = false,
+      ): Promise<Authorization> => {
+        if (isolated) {
+          return options.authorize!(request).then((response) =>
+            typeof response === 'boolean' ? { allowed: response } : response,
+          );
+        }
         const key = JSON.stringify(request);
         const until = allowedUntil.get(key);
         if (until !== undefined && !fresh) {
@@ -100,10 +109,11 @@ export function createApp(options: GamesHostOptions): Hono {
     context: Context,
     request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0],
     fresh = false,
+    isolated = false,
   ): Promise<'allowed' | 'denied' | 'unavailable'> => {
     let outcome: AuthorizationDiagnostic['outcome'] = 'not_allowed';
     try {
-      const result = await authorize?.(request, fresh);
+      const result = await authorize?.(request, fresh, isolated);
       if (result?.allowed) {
         if (result.cacheable === true) cacheableFiles.add(context.req.raw);
         return 'allowed';
@@ -128,7 +138,7 @@ export function createApp(options: GamesHostOptions): Hono {
     await next();
     if (context.res.status === 404 && !reported.has(context.req.raw)) {
       const pathname = new URL(context.req.url).pathname;
-      const scopedBuild = /^\/(?:d|g)\//u.test(pathname);
+      const scopedBuild = /^\/(?:d|g|h)\//u.test(pathname);
       const gameId = scopedBuild ? context.req.param('gameId') : undefined;
       const buildId = scopedBuild ? context.req.param('buildId') : undefined;
       reportFailure(context, {
@@ -161,7 +171,13 @@ export function createApp(options: GamesHostOptions): Hono {
       if (scoped)
         context.res.headers.set('Content-Security-Policy', `${scoped}; sandbox allow-scripts allow-pointer-lock`);
     }
-    if (context.res.status === 200 && cacheableFiles.has(context.req.raw) && immutableFiles.has(context.req.raw)) {
+    if (new URL(context.req.url).pathname.startsWith('/h/')) {
+      context.res.headers.set('Cache-Control', 'no-store');
+    } else if (
+      context.res.status === 200 &&
+      cacheableFiles.has(context.req.raw) &&
+      immutableFiles.has(context.req.raw)
+    ) {
       context.res.headers.set('Cache-Control', 'private, max-age=31536000, immutable');
     } else if (
       context.res.status !== 200 ||
@@ -177,6 +193,7 @@ export function createApp(options: GamesHostOptions): Hono {
   app.use('/p/*', secureResponse);
   app.use('/l/*', secureResponse);
   app.use('/d/*', secureResponse);
+  app.use('/h/*', secureResponse);
   app.use('/a/*', secureResponse);
   app.use('/game-cache.js', secureResponse);
   app.use('/diag/*', secureResponse);
@@ -239,8 +256,13 @@ export function createApp(options: GamesHostOptions): Hono {
       return context.text('Not Found', 404);
     }
 
-    const isDraft = new URL(context.req.url).pathname.startsWith('/d/');
-    const grant = isDraft ? context.req.param('grant') : undefined;
+    const isHeaderGrant = new URL(context.req.url).pathname.startsWith('/h/');
+    const isDraft = isHeaderGrant || new URL(context.req.url).pathname.startsWith('/d/');
+    const grant = isHeaderGrant
+      ? context.req.header('x-ogm-artifact-grant')
+      : isDraft
+        ? context.req.param('grant')
+        : undefined;
     if (isDraft && (!grant || !/^[A-Za-z0-9_-]{43,2048}$/u.test(grant))) {
       reportFailure(context, {
         gameId,
@@ -253,7 +275,7 @@ export function createApp(options: GamesHostOptions): Hono {
     if (!new URL(context.req.url).pathname.startsWith('/p/') && (options.releaseGate || isDraft)) {
       const rawPath = new URL(context.req.url).pathname
         .split('/')
-        .slice(isDraft ? 5 : 4)
+        .slice(isDraft && !isHeaderGrant ? 5 : 4)
         .join('/');
       let path: string;
       try {
@@ -269,6 +291,7 @@ export function createApp(options: GamesHostOptions): Hono {
         context,
         { gameId, buildId, ...(grant ? { grant } : {}) },
         cacheCandidate,
+        isHeaderGrant,
       );
       if (result !== 'allowed') return authFailure(context, result);
     }
@@ -282,7 +305,7 @@ export function createApp(options: GamesHostOptions): Hono {
 
     const urlPath = new URL(context.req.url).pathname
       .split('/')
-      .slice(isDraft ? 5 : 4)
+      .slice(isDraft && !isHeaderGrant ? 5 : 4)
       .join('/');
     if (
       !isPreview &&
@@ -442,6 +465,7 @@ export function createApp(options: GamesHostOptions): Hono {
   });
   app.on(['GET', 'HEAD'], '/g/:gameId/:buildId/*', serveGame);
   app.on(['GET', 'HEAD'], '/d/:gameId/:buildId/:grant/*', serveGame);
+  app.on(['GET', 'HEAD'], '/h/:gameId/:buildId/*', serveGame);
   app.on(['GET', 'HEAD'], '/p/:gameId/:buildId/*', serveGame);
   app.on(['GET', 'HEAD'], '/l/:gameId/:accessId', liveEntry(options.root, options.resolvePreview));
   app.on(['GET', 'HEAD'], '/l/:gameId/:accessId/', liveEntry(options.root, options.resolvePreview));

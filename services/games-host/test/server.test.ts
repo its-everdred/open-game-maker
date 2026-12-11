@@ -121,6 +121,32 @@ describe('games-host server', () => {
     expect((await unavailable.request('/g/demo/b1/')).status).toBe(404);
   });
 
+  it('authorizes header-scoped asset requests individually and never caches them', async () => {
+    let allowed = true;
+    const authorize = vi.fn(async ({ grant }: { grant?: string }) => ({
+      allowed: !!grant && allowed,
+      cacheable: true,
+    }));
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      authorizationReuseMs: 60_000,
+      authorize,
+    });
+    const headers = { 'x-ogm-artifact-grant': 'a'.repeat(43) };
+    expect((await host.request('/h/demo/b1/game.js')).status).toBe(404);
+    const first = await host.request('/h/demo/b1/game.js', { headers });
+    expect(first.status).toBe(200);
+    expect(first.headers.get('cache-control')).toBe('no-store');
+    expect(authorize).toHaveBeenCalledTimes(1);
+    allowed = false;
+    expect((await host.request('/h/demo/b1/game.js', { headers })).status).toBe(404);
+    expect(authorize).toHaveBeenCalledTimes(2);
+    expect((await host.request(`/h/demo/b1/${'a'.repeat(43)}/game.js`)).status).toBe(404);
+  });
+
   it('reports release authorization failures as retryable but continues to deny revoked access', async () => {
     let unavailable = true;
     const host = createApp({
