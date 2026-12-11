@@ -138,9 +138,9 @@ python3 -m http.server 8000 --bind 127.0.0.1   # from the repo root
 `index.html` shows every artboard (phone portrait by canvas page, phone landscape, desktop, system) as a scaled live
 frame; click one to open it at full size (390×844, 844×390 or 1440 wide). Artboards link to each other as on the canvas.
 
-Match it exactly: layout, spacing, sizes, colours, type, radii and glass effects. Port `glass.css` classes into shared
-components in `apps/web/src/components/` and check each screen with `gm design parity` (core #1449, once it lands) against the artboard
-of the same name. Icon buttons keep their words in `aria-label` only.
+Match each approved artboard exactly, down to layout, spacing, sizes, colours, type, radii and glass effects. Port
+`glass.css` classes into shared components in `apps/web/src/components/` and check each screen with `gm design parity`
+(core #1449, once it lands) against the artboard of the same name. Icon buttons keep their words in `aria-label` only.
 
 ## Images
 
