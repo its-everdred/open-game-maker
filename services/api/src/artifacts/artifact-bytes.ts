@@ -74,5 +74,9 @@ export async function artifactBytes(c: Context<ApiBindings>): Promise<Response> 
     const value = response.headers.get(name);
     if (value) output.set(name, value);
   }
+  if (!response.headers.has('content-encoding')) {
+    const length = response.headers.get('content-length');
+    if (length) output.set('content-length', length);
+  }
   return new Response(response.body, { status: response.status, headers: output });
 }

@@ -1,0 +1,218 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { serveAssetPort } from './asset-broker.js';
+
+class Port {
+  onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
+  autoAcknowledge = true;
+  postMessage = vi.fn(
+    (message: { id?: string; status?: number; nonce?: string; body?: ArrayBuffer }, transfer?: Transferable[]) => {
+      void transfer;
+      if (this.autoAcknowledge && message.status === 200) {
+        void Promise.resolve().then(() => this.receive({ ack: message.id, nonce: message.nonce }));
+      }
+    },
+  );
+  start = vi.fn();
+  close = vi.fn();
+  receive(data: unknown) {
+    this.onmessage?.({ data } as MessageEvent<unknown>);
+  }
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('fetches only a selected build and transfers bytes through the port', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response('asset'));
+  vi.stubGlobal('fetch', fetch);
+  const port = new Port();
+  const stop = serveAssetPort(port as unknown as MessagePort, 'game', 'build', { maxAssetBytes: 32 * 1024 * 1024 });
+  port.receive({ id: 'one', path: 'assets/caf%C3%A9%20theme.ogg' });
+  await vi.waitFor(() => expect(port.postMessage.mock.calls.some(([message]) => message.status === 200)).toBe(true));
+  expect(fetch.mock.calls[0]![0]).toBe('/api/v1/artifacts/bytes/game/build/assets/caf%C3%A9%20theme.ogg');
+  expect(fetch.mock.calls[0]![1]).toMatchObject({ credentials: 'same-origin', redirect: 'error' });
+  const [message, transfer] = port.postMessage.mock.calls.find(([message]) => message.status === 200)!;
+  expect(message).toMatchObject({ id: 'one', status: 200 });
+  expect(new TextDecoder().decode(message.body)).toBe('asset');
+  expect(transfer).toEqual([message.body]);
+  stop();
+});
+
+it('rejects traversal, foreign URLs and duplicate ids without sending another request', async () => {
+  const fetch = vi.fn(() => new Promise<Response>(() => undefined));
+  vi.stubGlobal('fetch', fetch);
+  const port = new Port();
+  const stop = serveAssetPort(port as unknown as MessagePort, 'game', 'build');
+  port.receive({ id: 'one', path: 'index.html' });
+  port.receive({ id: 'one', path: 'index.html' });
+  port.receive({ id: 'two', path: '../other/file' });
+  port.receive({ id: 'three', path: 'https://evil.test/file' });
+  port.receive({ id: 'four', path: 'assets/a%2Fb' });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(port.postMessage.mock.calls.map(([message]) => message.status).filter(Boolean)).toEqual([400, 400, 400, 400]);
+  stop();
+});
+
+it('bounds concurrency and aborts pending work when the frame is disposed', () => {
+  const signals: AbortSignal[] = [];
+  const fetch = vi.fn((_url: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.signal) signals.push(init.signal);
+    return new Promise<Response>(() => undefined);
+  });
+  vi.stubGlobal('fetch', fetch);
+  const port = new Port();
+  const stop = serveAssetPort(port as unknown as MessagePort, 'game', 'build', { maxAssetBytes: 32 * 1024 * 1024 });
+  for (let index = 0; index < 10; index += 1) port.receive({ id: String(index), path: `assets/${index}.bin` });
+  expect(fetch).toHaveBeenCalledTimes(4);
+  const signal = signals[0]!;
+  stop();
+  expect(signal.aborted).toBe(true);
+  expect(port.close).toHaveBeenCalled();
+});
+
+it('releases a stalled stream slot and starts a queued request', async () => {
+  vi.useFakeTimers();
+  try {
+    let calls = 0;
+    const fetch = vi.fn(async () => {
+      calls += 1;
+      return calls <= 4 ? new Response(new ReadableStream({ start() {} })) : new Response('ok');
+    });
+    vi.stubGlobal('fetch', fetch);
+    const port = new Port();
+    const stop = serveAssetPort(port as unknown as MessagePort, 'game', 'build', {
+      idleTimeoutMs: 10,
+      maxAssetBytes: 32 * 1024 * 1024,
+    });
+    for (let index = 0; index < 5; index += 1) port.receive({ id: String(index), path: `assets/${index}.bin` });
+    await vi.advanceTimersByTimeAsync(11);
+    expect(fetch).toHaveBeenCalledTimes(5);
+    expect(port.postMessage.mock.calls.filter(([message]) => message.status === 503)).toHaveLength(4);
+    expect(port.postMessage.mock.calls.some(([message]) => message.id === '4' && message.status === 200)).toBe(true);
+    stop();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('serializes assets when the buffer budget cannot accommodate them together', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('12345678')),
+  );
+  const port = new Port();
+  const stop = serveAssetPort(port as unknown as MessagePort, 'game', 'build', {
+    maxAssetBytes: 8,
+    maxBufferedBytes: 16,
+  });
+  for (let index = 0; index < 4; index += 1) port.receive({ id: String(index), path: `assets/${index}.bin` });
+  await vi.waitFor(() =>
+    expect(port.postMessage.mock.calls.filter(([message]) => message.status === 200)).toHaveLength(4),
+  );
+  expect(
+    port.postMessage.mock.calls.filter(([message]) => message.status).every(([message]) => message.status === 200),
+  ).toBe(true);
+  port.receive({ id: 'later', path: 'assets/later.bin' });
+  await vi.waitFor(() =>
+    expect(port.postMessage.mock.calls.some(([message]) => message.id === 'later' && message.status === 200)).toBe(
+      true,
+    ),
+  );
+  stop();
+});
+
+it('does not release a transferred buffer until the frame acknowledges its nonce', async () => {
+  const fetch = vi.fn(async () => new Response('asset'));
+  vi.stubGlobal('fetch', fetch);
+  const port = new Port();
+  port.autoAcknowledge = false;
+  const stop = serveAssetPort(port as unknown as MessagePort, 'game', 'build');
+  port.receive({ id: 'one', path: 'a.bin' });
+  port.receive({ id: 'two', path: 'b.bin' });
+  await vi.waitFor(() => expect(port.postMessage.mock.calls.some(([message]) => message.status === 200)).toBe(true));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const first = port.postMessage.mock.calls.find(([message]) => message.status === 200)![0];
+  port.receive({ ack: 'one', nonce: 'wrong' });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  port.receive({ ack: 'one', nonce: first.nonce });
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  stop();
+});
+
+it('retires the port when a transferred buffer is never acknowledged', async () => {
+  vi.useFakeTimers();
+  try {
+    const fetch = vi.fn(async () => new Response('asset'));
+    vi.stubGlobal('fetch', fetch);
+    const port = new Port();
+    port.autoAcknowledge = false;
+    const stop = serveAssetPort(port as unknown as MessagePort, 'game', 'build', { idleTimeoutMs: 10 });
+    port.receive({ id: 'one', path: 'a.bin' });
+    port.receive({ id: 'two', path: 'b.bin' });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(port.close).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    stop();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('closes the broker if the frame port can no longer receive messages', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('asset')),
+  );
+  const port = new Port();
+  port.postMessage.mockImplementation(() => {
+    throw new Error('port unavailable');
+  });
+  serveAssetPort(port as unknown as MessagePort, 'game', 'build');
+  port.receive({ id: 'one', path: 'a.bin' });
+  expect(port.close).toHaveBeenCalledTimes(1);
+  await Promise.resolve();
+});
+
+it('cancels an oversized response body', async () => {
+  const cancel = vi.fn();
+  const stream = new ReadableStream({ cancel });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(stream, { headers: { 'content-length': '20' } })),
+  );
+  const port = new Port();
+  const stop = serveAssetPort(port as unknown as MessagePort, 'game', 'build', { maxAssetBytes: 10 });
+  port.receive({ id: 'large', path: 'assets/large.bin' });
+  await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalledWith({ id: 'large', status: 413 }, []));
+  expect(cancel).toHaveBeenCalled();
+  stop();
+});
+
+it('handles small stream views over a shared larger backing buffer', async () => {
+  const backing = new Uint8Array(1024);
+  backing.set(new TextEncoder().encode('12345678'));
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(backing.subarray(0, 4));
+      controller.enqueue(backing.subarray(4, 8));
+      controller.close();
+    },
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(stream)),
+  );
+  const port = new Port();
+  const stop = serveAssetPort(port as unknown as MessagePort, 'game', 'build', {
+    maxAssetBytes: 8,
+    maxBufferedBytes: 16,
+  });
+  port.receive({ id: 'views', path: 'assets/view.bin' });
+  await vi.waitFor(() =>
+    expect(port.postMessage.mock.calls.some(([message]) => message.id === 'views' && message.status === 200)).toBe(
+      true,
+    ),
+  );
+  stop();
+});

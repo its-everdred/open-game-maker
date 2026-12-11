@@ -34,6 +34,20 @@ it('fetches bytes through the games host with the grant in a header', async () =
   expect(fetch.mock.calls[0]![1].headers.get('x-ogm-artifact-proof')).toMatch(/^\d+\./u);
 });
 
+it('forwards the upstream length only when the body is not decompressed', async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(new Response('asset', { headers: { 'content-length': '5' } }))
+    .mockResolvedValueOnce(new Response('asset', { headers: { 'content-length': '3', 'content-encoding': 'gzip' } }));
+  vi.stubGlobal('fetch', fetch);
+  vi.mocked(authorizedGrant).mockResolvedValue('a'.repeat(43));
+  const headers = { 'x-ogm-artifact-request': '1' };
+  const first = await app.request('/api/v1/artifacts/bytes/game/build/file.bin', { headers });
+  const second = await app.request('/api/v1/artifacts/bytes/game/build/file.bin', { headers });
+  expect(first.headers.get('content-length')).toBe('5');
+  expect(second.headers.get('content-length')).toBeNull();
+});
+
 it('denies cross-site callers and revoked sessions without fetching', async () => {
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);
