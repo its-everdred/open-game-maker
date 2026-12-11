@@ -15,6 +15,7 @@ import sharp from 'sharp';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { streamMedia, type MediaFile } from './byte-range.js';
+import { optimizedThumbnail } from './thumbnail-cache.js';
 
 const MIME: Record<string, string> = {
   '.png': 'image/png',
@@ -39,6 +40,36 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 const PREVIEWS = new Set(['thumb', 'sheet', 'waveform', 'clip', 'phone', 'specimen', 'diorama', 'loop']);
+
+async function tileResponse(
+  root: string,
+  source: string | Buffer,
+  role: string,
+  url: string,
+  ifNoneMatch: string | undefined,
+): Promise<Response> {
+  const tile = await optimizedThumbnail(root, source);
+  const requested = /^tile-([a-f0-9]{64})$/.exec(role)?.[1];
+  if (!requested) {
+    const location = new URL(url);
+    location.pathname = location.pathname.replace(/\/tile$/, `/tile-${tile.digest}`);
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: `${location.pathname}${location.search}`,
+        'Cache-Control': 'private, no-store',
+        Vary: 'Cookie',
+      },
+    });
+  }
+  if (requested !== tile.digest) return new Response(null, { status: 404 });
+  const etag = `"${tile.digest}"`;
+  const headers = { 'Cache-Control': 'private, max-age=31536000, immutable', ETag: etag, Vary: 'Cookie' };
+  if (ifNoneMatch === etag) return new Response(null, { status: 304, headers });
+  return new Response(new Uint8Array(tile.bytes), {
+    headers: { ...headers, 'Content-Type': 'image/webp', 'Content-Length': String(tile.bytes.length) },
+  });
+}
 
 /** Some older cards omit one vendor wrapper directory. Accept only a unique suffix match. */
 async function safeSourceFile(root: string, path: string | undefined): Promise<MediaFile | undefined> {
@@ -122,6 +153,32 @@ async function atlasThumbnail(
   }
 }
 
+/** Resolve exactly the same rights-checked preview for prewarming and live tile requests. */
+export async function tileSource(
+  root: string,
+  catalogue: CatalogIndex,
+  id: string,
+): Promise<string | Buffer | undefined> {
+  if (catalogue.atlas?.cards) {
+    const atlas = await atlasThumbnail(root, id, catalogue.atlas.cards);
+    if (atlas) return Buffer.from(await atlas.arrayBuffer());
+  }
+  const recovered = catalogue.recovered.get(id);
+  if (!recovered?.rights.uses.length) return;
+  const path =
+    recovered.previews.thumb ?? recovered.previews.specimen ?? recovered.previews.diorama ?? recovered.previews.sheet;
+  const file = await safeMediaFile(root, path);
+  if (!file || !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.mime)) return;
+  if (!recovered.rights.uses.includes('in-game') && recovered.sourcePath) {
+    const source = await safeSourceFile(root, recovered.sourcePath);
+    if (!source) return;
+    const [previewStat, sourceStat] = await Promise.all([stat(file.path), stat(source.path)]).catch(() => []);
+    if (!previewStat || !sourceStat || (previewStat.dev === sourceStat.dev && previewStat.ino === sourceStat.ino))
+      return;
+  }
+  return file.path;
+}
+
 export function catalogMediaRoutes(
   assetsRoot: string | undefined,
   index: () => Promise<CatalogIndex | undefined>,
@@ -133,12 +190,20 @@ export function catalogMediaRoutes(
     if (!catalogue) return c.json({ error: 'catalog_unavailable' }, 503);
     const cards = catalogue?.atlas?.cards;
     if (!cards) return c.json({ error: 'not_found' }, 404);
-    if (c.req.param('role') === 'thumb') {
+    const role = c.req.param('role');
+    const isTile = role === 'tile' || /^tile-[a-f0-9]{64}$/.test(role);
+    if (isTile) {
+      const input = await tileSource(assetsRoot, catalogue, c.req.param('id'));
+      if (!input) return c.json({ error: 'not_found' }, 404);
+      return tileResponse(assetsRoot, input, role, c.req.url, c.req.header('if-none-match')).catch(() =>
+        c.json({ error: 'not_found' }, 404),
+      );
+    }
+    if (role === 'thumb') {
       const thumbnail = await atlasThumbnail(assetsRoot, c.req.param('id'), cards);
       if (thumbnail) return thumbnail;
     }
     const recovered = catalogue.recovered.get(c.req.param('id'));
-    const role = c.req.param('role');
     const clipThumb = /^clip-thumb-(0|[1-9]\d*)$/.exec(role);
     const sourceFile = /^source-file-(0|[1-9]\d*)$/.exec(role);
     let file: MediaFile | undefined;

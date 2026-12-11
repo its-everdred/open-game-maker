@@ -64,6 +64,14 @@ it('selects a catalogue asset and commits it to the game allowlist', async () =>
       .filter((url) => url.startsWith('/api/catalog/assets'))
       .every((url) => !url.includes('aiGenerated')),
   ).toBe(true);
+  const pages = fetcher.mock.calls.filter(([url]) => String(url).startsWith('/api/catalog/assets'));
+  expect(pages.length).toBeGreaterThanOrEqual(2);
+  for (const [url, init] of pages) {
+    const params = new URL(String(url), 'https://example.test').searchParams;
+    expect(params.get('limit')).toBe('36');
+    expect(params.get('view')).toBe('tile');
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+  }
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   fireEvent.click(screen.getByRole('button', { name: 'Add from the catalogue' }));
   expect(await screen.findByRole('button', { name: 'Add 0 to Sample' })).toBeDisabled();
