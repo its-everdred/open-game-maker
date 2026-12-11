@@ -84,6 +84,7 @@ const circles: [string, string][] = [
   ['review-deck-replay', ''],
   ['review-deck-thumb', 'build-review-dialog'],
   ['review-deck-undo', 'build-review-dialog'],
+  ['bug-close', ''],
   ['build-chat-attach', ''],
   ['commands-inbox-open', ''],
   ['map-save', 'map-editor'],
