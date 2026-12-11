@@ -643,17 +643,17 @@
 }
 .pipe .edge {
   fill: none;
-  stroke: rgba(29, 27, 22, 0.55);
+  stroke: var(--duo-edge);
   stroke-width: 68;
 }
 .pipe .glass {
   fill: none;
-  stroke: #fbe6b0;
+  stroke: var(--duo-glass);
   stroke-width: 60;
 }
 .pipe .shine {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.7);
+  stroke: var(--duo-shine);
   stroke-width: 6;
   stroke-linecap: round;
 }
@@ -661,7 +661,7 @@
   fill: var(--ink);
 }
 .pipe .rivet {
-  fill: #6b665c;
+  fill: var(--duo-rivet);
 }
 .pipe .goo {
   fill: url(#goo-g);
@@ -673,7 +673,7 @@
   border: 10px solid var(--ink);
   border-radius: 36px;
   background: var(--ink);
-  filter: drop-shadow(0 24px 24px rgba(29, 27, 22, 0.3));
+  filter: drop-shadow(0 24px 24px var(--duo-shadow));
 }
 .hand.p1 {
   left: 4%;
@@ -686,7 +686,7 @@
   aspect-ratio: 390/844;
   border-radius: 26px;
   overflow: hidden;
-  background: #141a2b;
+  background: var(--duo-screen);
 }
 .hand video {
   position: absolute;

@@ -40,6 +40,7 @@ describe('factory landing page', () => {
        #1362), the section's own words and label must not claim one */
     const duo = page.querySelector('#together');
     expect(duo?.querySelector('#duo')?.getAttribute('aria-label')).toMatch(/against the CPU/);
+    expect(duo?.textContent).toContain('Footage: a match against the CPU.');
     expect(duo?.textContent).not.toMatch(/online/i);
   });
 });
