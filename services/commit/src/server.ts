@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import { getConnInfo } from '@hono/node-server/conninfo';
-import { CommitOp as CommitOpSchema } from '@ogm/contracts';
+import { CommitOp as CommitOpSchema, PRIVATE_CATALOGUE_TILE_MARKER } from '@ogm/contracts';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 
@@ -9,7 +9,6 @@ import type { AuditEntry, AuditWriter } from './audit.js';
 import { GitHubOAuthNotConfiguredError } from './auth/app.js';
 import type { ActiveRepository } from './boundary/api-client.js';
 import type { BoundaryCheck } from './boundary/poller.js';
-import type { BlocklistLoader } from './boundary/blocklist.js';
 import { registerBoundaryWebhook } from './boundary/webhook.js';
 import type { OperationContext, RepositoryResolver } from './ops/context.js';
 import { executeOperation } from './ops/registry.js';
@@ -21,7 +20,6 @@ type ServerDependencies = {
   operations: Omit<OperationContext, 'repos'>;
   repos: RepositoryResolver;
   audit: AuditWriter;
-  blocklist?: BlocklistLoader;
   qaCreateFence?: QaCreateFence;
   installations?: GitHubInstallations;
   remoteAddress?: (context: Context) => string | undefined;
@@ -108,28 +106,10 @@ export function createCommitApp(dependencies: ServerDependencies): Hono {
     return undefined;
   };
 
-  app.post('/internal/catalogue/blocked', async (context) => {
+  app.get('/internal/catalogue/capabilities', (context) => {
     const refused = refuseCaller(context);
     if (refused !== undefined) return refused;
-    const body: unknown = await context.req.json().catch(() => undefined);
-    if (
-      typeof body !== 'object' ||
-      body === null ||
-      !('digests' in body) ||
-      !Array.isArray(body.digests) ||
-      body.digests.length < 1 ||
-      body.digests.length > 100 ||
-      body.digests.some((digest: unknown) => typeof digest !== 'string' || !/^[a-f0-9]{64}$/.test(digest))
-    )
-      return context.json({ error: 'invalid_digest' }, 400);
-    try {
-      const blocked = await dependencies.blocklist?.registered?.();
-      return blocked
-        ? context.json({ blocked: body.digests.filter((digest: string) => blocked.has(digest)) })
-        : context.json({ error: 'unavailable' }, 503);
-    } catch {
-      return context.json({ error: 'unavailable' }, 503);
-    }
+    return context.json({ privateTileMarker: PRIVATE_CATALOGUE_TILE_MARKER });
   });
 
   app.post('/internal/qa/create-fence/:id', async (context) => {

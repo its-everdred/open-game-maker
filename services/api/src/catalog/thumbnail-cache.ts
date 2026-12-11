@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, opendir, readFile, realpath, rename, stat, statfs, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { PRIVATE_CATALOGUE_TILE_MARKER } from '@ogm/contracts';
 import sharp from 'sharp';
-import { blockPrivateTile } from './private-tile-blocklist.js';
 
 const hash = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 type Thumbnail = { digest: string; bytes: Buffer; persisted: boolean };
@@ -49,7 +49,7 @@ async function atomicWrite(path: string, bytes: string | Buffer): Promise<void> 
   }
 }
 
-async function cached(directory: string, key: string): Promise<Thumbnail | undefined> {
+async function cached(directory: string, key: string, restricted: boolean): Promise<Thumbnail | undefined> {
   try {
     const pointer = join(directory, `${key}.ref`);
     if (!(await lstat(pointer)).isFile() || (await lstat(pointer)).isSymbolicLink()) return;
@@ -59,7 +59,9 @@ async function cached(directory: string, key: string): Promise<Thumbnail | undef
     const info = await lstat(path);
     if (!info.isFile() || info.isSymbolicLink()) return;
     const bytes = await readFile(path);
-    return hash(bytes) === digest ? { digest, bytes, persisted: true } : undefined;
+    return hash(bytes) === digest && (!restricted || bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER))
+      ? { digest, bytes, persisted: true }
+      : undefined;
   } catch {
     return;
   }
@@ -72,17 +74,9 @@ export async function optimizedThumbnail(
   options: {
     pixel?: boolean;
     restricted?: boolean;
-    blocklistFile?: string;
-    verify?: (digest: string) => Promise<boolean>;
   } = {},
 ): Promise<Thumbnail> {
-  const { pixel = false, restricted = false, blocklistFile, verify } = options;
-  if (restricted && (!blocklistFile || !verify)) throw new Error('private thumbnail blocklist unavailable');
-  const register = async (digest: string) => {
-    if (!restricted) return;
-    await blockPrivateTile(blocklistFile, digest);
-    if (!(await verify!(digest))) throw new Error('private thumbnail not protected by commit service');
-  };
+  const { pixel = false, restricted = false } = options;
   const identity = Buffer.isBuffer(source)
     ? hash(source)
     : typeof source === 'string'
@@ -90,34 +84,29 @@ export async function optimizedThumbnail(
           [source, info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join('\0'),
         )
       : source.identity;
-  const key = hash(`webp-256-v2\0${pixel}\0${identity}`);
+  const key = hash(`webp-256-v3\0${pixel}\0${restricted}\0${identity}`);
   const directory = await cacheDirectory(root, restricted).catch(() => undefined);
-  const existing = directory ? await cached(directory, key) : undefined;
-  if (existing) {
-    await register(existing.digest);
-    return existing;
-  }
-  const pendingKey = `${directory ?? root}\0${key}\0${restricted}\0${blocklistFile ?? ''}`;
+  const existing = directory ? await cached(directory, key, restricted) : undefined;
+  if (existing) return existing;
+  const pendingKey = `${directory ?? root}\0${key}\0${restricted}`;
   const previous = pending.get(pendingKey);
-  if (previous) {
-    const tile = await previous;
-    await register(tile.digest);
-    return tile;
-  }
+  if (previous) return previous;
   const task = withSlot(async () => {
-    const again = directory ? await cached(directory, key) : undefined;
-    if (again) {
-      await register(again.digest);
-      return again;
-    }
+    const again = directory ? await cached(directory, key, restricted) : undefined;
+    if (again) return again;
     const input = typeof source === 'object' && !Buffer.isBuffer(source) ? await source.load() : source;
-    const bytes = await sharp(input, { animated: true, limitInputPixels: 100_000_000 })
+    const pipeline = sharp(input, { animated: true, limitInputPixels: 100_000_000 })
       .rotate()
       .resize(256, 256, { fit: 'inside', withoutEnlargement: true, kernel: pixel ? 'nearest' : 'lanczos3' })
-      .webp(pixel ? { lossless: true } : { quality: 78 })
-      .toBuffer();
+      .webp(pixel ? { lossless: true } : { quality: 78 });
+    if (restricted)
+      pipeline.withXmp(
+        `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:ogm="urn:ogm:catalogue" ogm:restriction="${PRIVATE_CATALOGUE_TILE_MARKER}"/></rdf:RDF></x:xmpmeta>`,
+      );
+    const bytes = await pipeline.toBuffer();
+    if (restricted && !bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER))
+      throw new Error('private thumbnail marker missing');
     const digest = hash(bytes);
-    await register(digest);
     let persisted = false;
     if (directory) {
       try {

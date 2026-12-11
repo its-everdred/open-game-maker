@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { PRIVATE_CATALOGUE_TILE_MARKER } from '@ogm/contracts';
 
 import type { AuditWriter } from '../src/audit.js';
 import { createCommitApp } from '../src/server.js';
@@ -7,15 +8,7 @@ import { contextWith, fakeRequest } from './helpers.js';
 
 const serviceToken = 't'.repeat(32);
 
-function setup(
-  options: {
-    remote?: string;
-    result?: CommitResult;
-    failure?: Error;
-    blocked?: ReadonlySet<string>;
-    registered?: ReadonlySet<string>;
-  } = {},
-) {
+function setup(options: { remote?: string; result?: CommitResult; failure?: Error } = {}) {
   const { request } = fakeRequest(() => ({}));
   const complete = contextWith(request);
   const { repos, ...operations } = complete;
@@ -29,9 +22,6 @@ function setup(
     operations,
     repos,
     audit: { append },
-    blocklist: options.blocked
-      ? { load: async () => options.blocked!, registered: async () => options.registered ?? options.blocked! }
-      : undefined,
     remoteAddress: () => options.remote ?? '127.0.0.1',
     execute,
     now: () => new Date('2026-11-01T00:00:00.000Z'),
@@ -57,25 +47,14 @@ function releaseRequest(authorization?: string): RequestInit {
 }
 
 describe('commit HTTP service', () => {
-  it('confirms a private thumbnail hash only to an authenticated loopback caller', async () => {
-    const digest = 'a'.repeat(64);
-    const { app } = setup({ blocked: new Set([digest]) });
-    const url = '/internal/catalogue/blocked';
-    const request = {
-      method: 'POST',
-      headers: { authorization: `Bearer ${serviceToken}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ digests: [digest] }),
-    };
-    expect((await app.request(url, { method: 'POST' })).status).toBe(401);
-    const response = await app.request(url, request);
+  it('advertises private thumbnail protection only to an authenticated loopback caller', async () => {
+    const path = '/internal/catalogue/capabilities';
+    const headers = { authorization: `Bearer ${serviceToken}` };
+    expect((await setup().app.request(path)).status).toBe(401);
+    expect((await setup({ remote: '192.168.1.5' }).app.request(path, { headers })).status).toBe(403);
+    const response = await setup().app.request(path, { headers });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ blocked: [digest] });
-    const mismatch = setup({ blocked: new Set([digest]), registered: new Set() });
-    expect(await (await mismatch.app.request(url, request)).json()).toEqual({ blocked: [] });
-    expect((await setup({ remote: '192.168.1.5', blocked: new Set([digest]) }).app.request(url, request)).status).toBe(
-      403,
-    );
-    expect((await setup().app.request(url, request)).status).toBe(503);
+    expect(await response.json()).toEqual({ privateTileMarker: PRIVATE_CATALOGUE_TILE_MARKER });
   });
 
   it('refuses startup with a short service token', () => {

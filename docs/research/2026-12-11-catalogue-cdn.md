@@ -16,33 +16,27 @@ functional examples, not representative production sizes, latency or savings.
 
 ## Measure on the asset host
 
-Set `OGM_BLOCKLIST_FILE` to the same absolute file in the API and commit service
-environments, and deploy both services together. On a first installation only,
-after verifying that no prior registry exists, run
-`node services/api/dist/catalog/init-private-tile-registry.js <shared-blocklist-file>`;
-set `OGM_CATALOGUE_BLOCKLIST_REQUIRED=true` in the commit environment. Never
-initialize an empty replacement for a lost registry; restore its backup. Start
-the updated commit service before prewarming and give the prewarm process the API's existing
-`OGM_COMMIT_INTERNAL_URL` and `OGM_COMMIT_SERVICE_TOKEN` without printing them.
+Deploy the marker-aware commit service before the API. The API checks its
+authenticated loopback capability before serving a restricted tile; otherwise
+it uses the existing authorized preview. If rolling the commit service back
+to a version without marker support, stop publication and public-repository
+pushes until a marker-aware guard is restored. The embedded marker detects
+unchanged copies, not images that have been re-encoded or had metadata removed;
+a PR check also runs after the branch is pushed. Keep paid previews out of
+public repositories.
+
 After building the API, run
-`node services/api/dist/catalog/warm-thumbnails.js <assets-root> <shared-blocklist-file>`
-on the asset host. The final line reports ordinary assets
-processed, distinct WebP thumbnails and their total bytes; virtual atlas rows
-are excluded and are generated when viewed. It also reports total cache files,
-logical bytes and allocated disk bytes, including stale derivatives, pointers,
-registry markers and journal.
-Record the output and separately count the atlas rows that are actually viewed.
-This command writes private
-derived files under the asset root, can take substantial time and disk space,
-and should run under the host's heavy-work gate. It is safe to rerun: unchanged
-sources reuse their derivatives. A 1 GiB free-space reserve stops prewarming;
-monitor disk space before and during the run. Bad or unavailable inputs are
-counted as failures; investigate them. Restricted tiles are registered in the
-commit service's adjacent marker directory and journal before their bytes are
-exposed, and the running commit service must confirm the hash. Keep the marker
-directory, journal and sentinel even when cleaning cached thumbnails; if
-registration or confirmation is unavailable, the API falls back to the original
-authorized preview.
+`node services/api/dist/catalog/warm-thumbnails.js <assets-root>`
+on the asset host. The final line reports assets processed, distinct WebP
+thumbnails and their total bytes; virtual atlas rows are excluded and are
+generated when viewed. It also reports total cache files, logical bytes and
+allocated disk bytes, including stale derivatives and pointers. Record the
+output and separately count the atlas rows that are actually viewed. This
+command writes private derived files under the asset root, can take substantial
+time and disk space, and should run under the host's heavy-work gate. It is safe
+to rerun: unchanged sources reuse their derivatives. A 1 GiB free-space
+reserve stops prewarming; monitor disk space before and during the run. Bad or
+unavailable inputs are counted as failures; investigate them.
 
 On production, sign in as the QA user on a 390 × 844 viewport. Record a HAR
 from opening the in-game catalogue until it completes or times out. Report the

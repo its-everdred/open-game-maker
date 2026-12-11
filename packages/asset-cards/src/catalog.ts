@@ -186,6 +186,15 @@ function* buildCatalogSteps(
   }
   const assets: CatalogAsset[] = [];
   const recovered = new Map<string, RecoveredMedia>();
+  const privatePreview = (card: ResolvedCard) => {
+    const isPrivate = (value: ResolvedCard | undefined) =>
+      value !== undefined &&
+      (('visibility' in value && value.visibility === 'private') ||
+        Object.values(value.previews ?? {}).some(
+          (path) => typeof path === 'string' && path.replaceAll('\\', '/').startsWith('private/'),
+        ));
+    return isPrivate(card) || isPrivate(card.collection ? index.collections[card.collection] : undefined);
+  };
   const collectionStyles = new Map<string, string>();
   const animatedRigs = new Set<string>();
   for (const card of index.cards) {
@@ -235,7 +244,11 @@ function* buildCatalogSteps(
         );
         rankDocuments.set(entry, ranks?.get(card) ?? prepareSearchRank(card, animatedRigs));
         assets.push(entry);
-        recovered.set(card.id, { rights: card.resolved.rights, previews: card.previews ?? {} });
+        recovered.set(card.id, {
+          rights: card.resolved.rights,
+          previews: card.previews ?? {},
+          privatePreview: privatePreview(card),
+        });
       }
       continue;
     }
@@ -285,6 +298,7 @@ function* buildCatalogSteps(
     if (sourceResources.resources.length) asset.sourceResources = sourceResources.resources;
     recovered.set(card.id, {
       rights: card.resolved.rights,
+      privatePreview: privatePreview(card),
       previews: { ...card.previews, ...sourcePreview },
       sourcePath,
       clipThumbs: clipPreviews.paths,

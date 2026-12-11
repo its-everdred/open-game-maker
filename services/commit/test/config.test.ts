@@ -33,7 +33,6 @@ describe('loadCommitConfig', () => {
     expect(loadCommitConfig(base)).toMatchObject({
       internalToken: 'i'.repeat(32),
       blocklistFile: '/var/lib/ogm/blocklist.txt',
-      catalogueBlocklistRequired: false,
       githubWebhookSecret: undefined,
     });
   });
@@ -43,12 +42,10 @@ describe('loadCommitConfig', () => {
       loadCommitConfig({
         ...base,
         OGM_BLOCKLIST_FILE: '/srv/ogm/blocked.txt',
-        OGM_CATALOGUE_BLOCKLIST_REQUIRED: 'true',
         OGM_GITHUB_WEBHOOK_SECRET: 'w'.repeat(32),
       }),
     ).toMatchObject({
       blocklistFile: '/srv/ogm/blocked.txt',
-      catalogueBlocklistRequired: true,
       githubWebhookSecret: 'w'.repeat(32),
     });
   });

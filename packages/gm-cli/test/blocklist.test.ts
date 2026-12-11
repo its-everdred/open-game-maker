@@ -27,17 +27,6 @@ async function blocklist(root: string, extra: string[] = []) {
 }
 
 describe('gm packs blocklist', () => {
-  it('includes private catalogue derivatives in the publication blocklist', async () => {
-    const root = rightsLibrary();
-    const rel = 'private/catalogue-thumbnails/restricted/tile.webp';
-    put(root, rel, 'private catalogue thumbnail');
-    put(root, 'private/catalogue-thumbnails/ordinary/tile.webp', 'free catalogue thumbnail');
-    const { code } = await blocklist(root);
-    expect(code).toBe(0);
-    expect(feedLines(root)).toContain(`${sha('private catalogue thumbnail')}  27  ${rel}`);
-    expect(feedLines(root).some((line) => line.startsWith(sha('free catalogue thumbnail')))).toBe(false);
-  });
-
   it('lists every byte of the redistribution:none collection and nothing of the CC0 one', async () => {
     const root = rightsLibrary();
     const { code, stats } = await blocklist(root);

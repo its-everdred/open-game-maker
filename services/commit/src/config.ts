@@ -10,7 +10,6 @@ const commitSpec = {
   OGM_INTERNAL_TOKEN: { kind: 'secret' },
   OGM_DATA_DIR: { kind: 'path' },
   OGM_BLOCKLIST_FILE: { kind: 'path', required: false },
-  OGM_CATALOGUE_BLOCKLIST_REQUIRED: { kind: 'bool', default: 'false' },
   OGM_API_INTERNAL_URL: { kind: 'url' },
   OGM_PLATFORM_ISSUE_REPO: { kind: 'string' },
   GITHUB_APP_ID: { kind: 'string' },
@@ -27,7 +26,6 @@ export type CommitConfig = {
   internalToken: string;
   dataDirectory: string;
   blocklistFile: string;
-  catalogueBlocklistRequired: boolean;
   apiInternalUrl: string;
   platformIssueRepo: { owner: string; name: string };
   githubAppId: string;
@@ -48,7 +46,6 @@ export function loadCommitConfig(source?: Record<string, string | undefined>): C
     internalToken: values.OGM_INTERNAL_TOKEN,
     dataDirectory: values.OGM_DATA_DIR,
     blocklistFile: values.OGM_BLOCKLIST_FILE ?? join(values.OGM_DATA_DIR, 'blocklist.txt'),
-    catalogueBlocklistRequired: values.OGM_CATALOGUE_BLOCKLIST_REQUIRED,
     apiInternalUrl: values.OGM_API_INTERNAL_URL,
     platformIssueRepo: parseRepository(values.OGM_PLATFORM_ISSUE_REPO),
     githubAppId: values.GITHUB_APP_ID,

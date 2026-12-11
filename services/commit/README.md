@@ -97,7 +97,6 @@ install -m 600 services/commit/ops/ogm-commit.env.example ~/.config/ogm/env/ogm-
 | `OGM_INTERNAL_TOKEN` | shared with `api.env` |
 | `OGM_DATA_DIR` | absolute path, same as `api.env` |
 | `OGM_BLOCKLIST_FILE` | optional, defaults to `$OGM_DATA_DIR/blocklist.txt` |
-| `OGM_CATALOGUE_BLOCKLIST_REQUIRED` | optional, defaults to `false`; set `true` only after initializing the restricted-thumbnail registry |
 | `OGM_API_INTERNAL_URL` | `http://127.0.0.1:<OGM_API_PORT>` |
 | `OGM_PLATFORM_ISSUE_REPO` | `owner/repo` that receives bug reports; the App must be installed on its owner |
 | `GITHUB_APP_ID` | the App id |
@@ -106,14 +105,6 @@ install -m 600 services/commit/ops/ogm-commit.env.example ~/.config/ogm/env/ogm-
 | `GITHUB_APP_CLIENT_SECRET` | the App's OAuth client secret; exchanged for the user token that proves ownership |
 | `OGM_GITHUB_WEBHOOK_SECRET` | optional, see Events |
 | `OGM_BUILDER_BOT_LOGIN` | same as `api.env`; invited to the instance repository with push |
-
-Set `OGM_BLOCKLIST_FILE` explicitly to the same absolute path in `api.env` and `ogm-commit.env` for restricted
-catalogue thumbnails. After first-time initialization, set `OGM_CATALOGUE_BLOCKLIST_REQUIRED=true` in the commit
-environment. With the flag off the API falls back to existing previews; with it on, a missing registry blocks public
-publication. The adjacent `.catalogue.d` marker directory, `.catalogue.log` journal and `.catalogue.required` sentinel
-are part of the blocklist and must be retained. If any are lost or the journal is damaged, restore the registry from
-backup and restart the commit service instead of reinitializing it. An incomplete append blocks publication until it
-finishes.
 
 ### Shared tokens
 

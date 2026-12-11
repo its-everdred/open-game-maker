@@ -9,6 +9,7 @@ import {
   type CatalogIndex,
   type CatalogMediaRole,
 } from '@ogm/asset-cards';
+import type { EffectiveRights } from '@ogm/contracts';
 import { Hono } from 'hono';
 import sharp from 'sharp';
 
@@ -16,7 +17,7 @@ import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { streamMedia, type MediaFile } from './byte-range.js';
 import { optimizedThumbnail, type ThumbnailSource } from './thumbnail-cache.js';
-import { verifyPrivateTile } from './verify-private-tile.js';
+import { supportsPrivateTiles } from './private-tile-capability.js';
 
 const MIME: Record<string, string> = {
   '.png': 'image/png',
@@ -42,6 +43,10 @@ const MIME: Record<string, string> = {
 };
 const PREVIEWS = new Set(['thumb', 'sheet', 'waveform', 'clip', 'phone', 'specimen', 'diorama', 'loop']);
 
+function restrictedRights(rights: Pick<EffectiveRights, 'audience' | 'redistribution'>): boolean {
+  return rights.audience === 'private' || rights.redistribution !== 'free';
+}
+
 async function tileResponse(
   root: string,
   source: ThumbnailSource,
@@ -50,10 +55,10 @@ async function tileResponse(
   ifNoneMatch: string | undefined,
   pixel: boolean,
   restricted: boolean,
-  blocklistFile: string | undefined,
-  verify: (digest: string) => Promise<boolean>,
+  supports: () => Promise<boolean>,
 ): Promise<Response> {
-  const tile = await optimizedThumbnail(root, source, { pixel, restricted, blocklistFile, verify });
+  if (restricted && !(await supports())) throw new Error('private thumbnail protection unavailable');
+  const tile = await optimizedThumbnail(root, source, { pixel, restricted });
   const requested = /^tile-([a-f0-9]{64})$/.exec(role)?.[1];
   if (requested && requested !== tile.digest) return new Response(null, { status: 404 });
   const location = new URL(url);
@@ -144,7 +149,10 @@ async function atlasSource(
     }
     const row = Number(id.slice(id.lastIndexOf('/') + 1, id.lastIndexOf('@')));
     return {
-      restricted: card.resolved.rights.redistribution === 'none',
+      restricted:
+        restrictedRights(card.resolved.rights) ||
+        ('visibility' in card && card.visibility === 'private') ||
+        (collection !== undefined && 'visibility' in collection && collection.visibility === 'private'),
       input: {
         identity: identity.join('\0'),
         async load() {
@@ -200,14 +208,19 @@ export async function tileSource(
     if (!previewStat || !sourceStat || (previewStat.dev === sourceStat.dev && previewStat.ino === sourceStat.ino))
       return;
   }
-  return { input: file.path, restricted: recovered.rights.redistribution === 'none', role: role! };
+  const within = relative(await realpath(root), file.path).replaceAll('\\', '/');
+  return {
+    input: file.path,
+    restricted:
+      restrictedRights(recovered.rights) || within.startsWith('private/') || (recovered.privatePreview ?? true),
+    role: role!,
+  };
 }
 
 export function catalogMediaRoutes(
   assetsRoot: string | undefined,
   index: () => Promise<CatalogIndex | undefined>,
-  blocklistFile?: string,
-  verifyTile?: (digest: string) => Promise<boolean>,
+  capability?: () => Promise<boolean>,
 ): Hono<ApiBindings> {
   return new Hono<ApiBindings>().get('/assets/:id/media/:role', async (c) => {
     requirePrincipal(c, ['user']);
@@ -230,8 +243,7 @@ export function catalogMediaRoutes(
         c.req.header('if-none-match'),
         c.req.query('pixel') === '1',
         source.restricted,
-        blocklistFile,
-        verifyTile ?? ((digest) => verifyPrivateTile(commitInternalUrl, commitServiceToken, digest)),
+        capability ?? (() => supportsPrivateTiles(commitInternalUrl, commitServiceToken)),
       ).catch(() => {
         if (role !== 'tile') return c.json({ error: 'not_found' }, 404);
         const location = new URL(c.req.url);

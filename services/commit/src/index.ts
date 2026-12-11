@@ -33,10 +33,8 @@ async function main(): Promise<void> {
     });
   }
   const api = new BoundaryApiClient({ baseUrl: config.apiInternalUrl, token: config.internalToken });
-  const blocklist = createBlocklistLoader(
-    config.blocklistFile,
-    (message) => log({ event: 'boundary-warning', message }),
-    { requireRegistry: config.catalogueBlocklistRequired },
+  const blocklist = createBlocklistLoader(config.blocklistFile, (message) =>
+    log({ event: 'boundary-warning', message }),
   );
   const checker = new BoundaryChecker({ app: github, api, blocklist });
   const runBoundaryCheck = async (request: Parameters<BoundaryChecker['check']>[0]) => {
@@ -45,7 +43,6 @@ async function main(): Promise<void> {
   const verifiedCheck = verifiedBoundaryCheck(runBoundaryCheck, github);
   const app = createCommitApp({
     serviceToken: config.serviceToken,
-    blocklist,
     repos: verifiedRepositoryResolver(repoResolverForApi(config), github),
     audit: new JsonlAuditWriter(config.dataDirectory),
     qaCreateFence: new QaCreateFence(config.dataDirectory),

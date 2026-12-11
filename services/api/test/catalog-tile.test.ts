@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
 import { buildIndex, loadCatalog } from '@ogm/asset-cards';
+import { PRIVATE_CATALOGUE_TILE_MARKER } from '@ogm/contracts';
 import sharp from 'sharp';
 import { expect, it } from 'vitest';
 
@@ -12,11 +13,9 @@ import { createApp } from '../src/app/app.js';
 import { catalogRoutes, prefix } from '../src/catalog/routes.js';
 import { prewarmThumbnails } from '../src/catalog/prewarm-thumbnails.js';
 import { optimizedThumbnail } from '../src/catalog/thumbnail-cache.js';
-import { initializePrivateTileRegistry } from '../src/catalog/private-tile-blocklist.js';
-import { createBlocklistLoader } from '../../commit/src/boundary/blocklist.js';
 import { asUser, installUsers, makeDeps } from './helpers.js';
 
-async function fixture(withBlocklist = false, denyVerification = false) {
+async function fixture(capable = true, privateVisibility = false, privateOtherPreview = false) {
   const root = mkdtempSync(join(tmpdir(), 'catalog-tile-'));
   cpSync(fileURLToPath(new URL('../../../packages/asset-cards/test/fixtures/library', import.meta.url)), root, {
     recursive: true,
@@ -27,6 +26,8 @@ async function fixture(withBlocklist = false, denyVerification = false) {
   );
   const index = await buildIndex(root);
   const card = index.cards.find((item) => item.id === 't1:kenney-mini-dungeon/character-orc@2.0')!;
+  if (privateVisibility) Object.assign(card, { visibility: 'private' });
+  if (privateOtherPreview) Object.assign(card.previews!, { sheet: 'private/previews/other.png' });
   const image = join(root, card.previews!.thumb!);
   mkdirSync(dirname(image), { recursive: true });
   const makeImage = (background: string) =>
@@ -47,17 +48,21 @@ async function fixture(withBlocklist = false, denyVerification = false) {
     },
   ]);
   const app = createApp(deps);
-  const blocklistFile = withBlocklist ? join(root, 'active-blocklist.txt') : undefined;
-  if (blocklistFile) {
-    writeFileSync(blocklistFile, '');
-    await initializePrivateTileRegistry(blocklistFile);
-  }
-  const loader = blocklistFile ? createBlocklistLoader(blocklistFile, undefined, { requireRegistry: true }) : undefined;
-  const verifyTile = loader
-    ? async (digest: string) => !denyVerification && (await loader.registered?.())?.has(digest) === true
-    : undefined;
-  app.route(prefix, catalogRoutes({ assetsRoot: root, assets: async () => catalogue, blocklistFile, verifyTile }));
-  return { root, card, image, makeImage, catalogue, app, blocklistFile, headers: asUser('tile') };
+  let supports = capable;
+  app.route(
+    prefix,
+    catalogRoutes({ assetsRoot: root, assets: async () => catalogue, supportsPrivateTiles: async () => supports }),
+  );
+  return {
+    root,
+    card,
+    image,
+    makeImage,
+    catalogue,
+    app,
+    headers: asUser('tile'),
+    setCapability: (value: boolean) => (supports = value),
+  };
 }
 
 it('pages the in-game grid with the same ordering and a smaller private list payload', async () => {
@@ -171,31 +176,73 @@ it('prewarms available previews and reuses them on subsequent runs', async () =>
   }
 }, 30_000);
 
-it('registers restricted tile hashes before making derivatives available', async () => {
-  const f = await fixture(true);
+it.each([
+  { audience: 'public' as const, redistribution: 'none' as const },
+  { audience: 'public' as const, redistribution: 'in-build' as const },
+  { audience: 'private' as const, redistribution: 'in-build' as const },
+  { audience: 'private' as const, redistribution: 'free' as const },
+])(
+  'marks previews with $audience audience and $redistribution redistribution',
+  async (rights) => {
+    const f = await fixture();
+    try {
+      Object.assign(f.catalogue.recovered.get(f.card.id)!.rights, rights);
+      const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`;
+      const response = await f.app.request(url, { headers: f.headers });
+      expect(response.status).toBe(200);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      expect(bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER)).toBe(true);
+      const location = response.headers.get('content-location')!;
+      expect((await f.app.request(location, { headers: f.headers })).status).toBe(200);
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  },
+  30_000,
+);
+
+it('marks a preview stored in a private directory even when its rights are public and free', async () => {
+  const f = await fixture();
   try {
-    await expect(initializePrivateTileRegistry(f.blocklistFile!)).rejects.toThrow('already exists or needs recovery');
-    f.catalogue.recovered.get(f.card.id)!.rights.redistribution = 'none';
-    const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`;
-    const image = await f.app.request(url, { headers: f.headers });
-    const location = image.headers.get('content-location')!;
-    const digest = location.slice(location.lastIndexOf('-') + 1);
-    expect(digest).toMatch(/^[a-f0-9]{64}$/);
-    expect(readdirSync(`${f.blocklistFile}.catalogue.d`)).toContain(digest);
-    const generated = join(f.root, 'private', 'catalogue-thumbnails', 'restricted', `${digest}.webp`);
-    expect(readdirSync(dirname(generated))).toContain(`${digest}.webp`);
-    const loader = createBlocklistLoader(f.blocklistFile!, undefined, { requireRegistry: true });
-    expect((await loader.load())?.has(digest)).toBe(true);
-    expect((await f.app.request(location, { headers: f.headers })).status).toBe(200);
-    rmSync(generated);
-    expect((await loader.load())?.has(digest)).toBe(true);
+    const media = f.catalogue.recovered.get(f.card.id)!;
+    Object.assign(media.rights, { audience: 'public', redistribution: 'free' });
+    const privatePath = 'private/previews/sample.png';
+    mkdirSync(dirname(join(f.root, privatePath)), { recursive: true });
+    cpSync(f.image, join(f.root, privatePath));
+    media.previews.thumb = privatePath;
+    const response = await f.app.request(`/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`, {
+      headers: f.headers,
+    });
+    expect(response.status).toBe(200);
+    expect(Buffer.from(await response.arrayBuffer()).includes(PRIVATE_CATALOGUE_TILE_MARKER)).toBe(true);
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }
 }, 30_000);
 
-it('falls back to the original preview when restricted tile registration is unavailable', async () => {
-  const f = await fixture();
+it.each([
+  { visibility: true, otherPreview: false },
+  { visibility: false, otherPreview: true },
+])(
+  'marks a card with private visibility or a separate private preview',
+  async ({ visibility, otherPreview }) => {
+    const f = await fixture(true, visibility, otherPreview);
+    try {
+      Object.assign(f.catalogue.recovered.get(f.card.id)!.rights, { audience: 'public', redistribution: 'free' });
+      const response = await f.app.request(`/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`, {
+        headers: f.headers,
+      });
+      expect(response.status).toBe(200);
+      expect(Buffer.from(await response.arrayBuffer()).includes(PRIVATE_CATALOGUE_TILE_MARKER)).toBe(true);
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  },
+  30_000,
+);
+
+it('falls back to the original preview when the active commit service lacks marker protection', async () => {
+  const f = await fixture(false);
   try {
     f.catalogue.recovered.get(f.card.id)!.rights.redistribution = 'none';
     const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`;
@@ -203,6 +250,26 @@ it('falls back to the original preview when restricted tile registration is unav
     expect(response.status).toBe(302);
     expect(response.headers.get('location')).toBe(url.replace('/tile', '/thumb'));
     expect((await f.app.request(response.headers.get('location')!, { headers: f.headers })).status).toBe(200);
+    expect((await f.app.request(`${url}-${'0'.repeat(64)}`, { headers: f.headers })).status).toBe(404);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+}, 30_000);
+
+it('rechecks capability before serving an already-cached restricted tile', async () => {
+  const f = await fixture();
+  try {
+    f.catalogue.recovered.get(f.card.id)!.rights.redistribution = 'none';
+    const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`;
+    const first = await f.app.request(url, { headers: f.headers });
+    const location = first.headers.get('content-location')!;
+    expect(first.status).toBe(200);
+    f.setCapability(false);
+    expect(
+      (await f.app.request(location, { headers: { ...f.headers, 'if-none-match': first.headers.get('etag')! } }))
+        .status,
+    ).toBe(404);
+    expect((await f.app.request(url, { headers: f.headers })).status).toBe(302);
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }
@@ -211,6 +278,7 @@ it('falls back to the original preview when restricted tile registration is unav
 it('preserves a pixel-art palette when producing a tile', async () => {
   const f = await fixture();
   try {
+    f.catalogue.recovered.get(f.card.id)!.rights.redistribution = 'none';
     const pixels = Buffer.alloc(16 * 16 * 4);
     for (let i = 0; i < 16 * 16; i++) {
       pixels[i * 4] = i % 2 ? 255 : 0;
@@ -239,6 +307,7 @@ it('preserves a pixel-art palette when producing a tile', async () => {
 it('keeps animated preview frames and timing in the WebP tile', async () => {
   const f = await fixture();
   try {
+    f.catalogue.recovered.get(f.card.id)!.rights.redistribution = 'in-build';
     const pixels = Buffer.alloc(16 * 32 * 4);
     for (let i = 0; i < 16 * 32; i++) {
       pixels[i * 4 + (i < 16 * 16 ? 0 : 1)] = 255;
@@ -252,7 +321,9 @@ it('keeps animated preview frames and timing in the WebP tile', async () => {
     const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile?pixel=1`;
     const image = await f.app.request(url, { headers: f.headers });
     expect(image.status).toBe(200);
-    expect(await sharp(Buffer.from(await image.arrayBuffer()), { animated: true }).metadata()).toMatchObject({
+    const bytes = Buffer.from(await image.arrayBuffer());
+    expect(bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER)).toBe(true);
+    expect(await sharp(bytes, { animated: true }).metadata()).toMatchObject({
       format: 'webp',
       pages: 2,
       delay: [100, 200],
@@ -282,56 +353,33 @@ it('does not decode a virtual atlas source again after its thumbnail is cached',
   }
 }, 30_000);
 
-it('registers restricted bytes even when an ordinary request for the same source is in flight', async () => {
-  const f = await fixture(true);
+it('keeps restricted and ordinary outputs separate even when their requests overlap', async () => {
+  const f = await fixture();
   try {
-    const outside = join(f.root, 'outside');
-    mkdirSync(outside);
-    symlinkSync(outside, join(f.root, 'private'), 'dir');
     const [ordinary, restricted] = await Promise.all([
-      optimizedThumbnail(f.root, f.image, { blocklistFile: f.blocklistFile }),
-      optimizedThumbnail(f.root, f.image, {
-        restricted: true,
-        blocklistFile: f.blocklistFile,
-        verify: async (digest) =>
-          (await createBlocklistLoader(f.blocklistFile!, undefined, { requireRegistry: true }).registered?.())?.has(
-            digest,
-          ) === true,
-      }),
+      optimizedThumbnail(f.root, f.image),
+      optimizedThumbnail(f.root, f.image, { restricted: true }),
     ]);
-    expect(restricted.digest).toBe(ordinary.digest);
-    expect(readdirSync(`${f.blocklistFile}.catalogue.d`)).toContain(restricted.digest);
+    expect(ordinary.bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER)).toBe(false);
+    expect(restricted.bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER)).toBe(true);
+    expect(restricted.digest).not.toBe(ordinary.digest);
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }
 }, 30_000);
 
-it('does not expose restricted derivatives when the commit service cannot confirm the hash', async () => {
-  const f = await fixture(true, true);
+it('regenerates a restricted cache entry if its bytes lack the private marker', async () => {
+  const f = await fixture();
   try {
-    f.catalogue.recovered.get(f.card.id)!.rights.redistribution = 'none';
-    const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`;
-    const response = await f.app.request(url, { headers: f.headers });
-    expect(response.status).toBe(302);
-    expect(response.headers.get('location')).toBe(url.replace('/tile', '/thumb'));
-    expect(readdirSync(join(f.root, 'private', 'catalogue-thumbnails', 'restricted'))).toEqual([]);
-    expect((await f.app.request(`${url}-${'0'.repeat(64)}`, { headers: f.headers })).status).toBe(404);
-  } finally {
-    rmSync(f.root, { recursive: true, force: true });
-  }
-}, 30_000);
-
-it('does not recreate a missing required registry after a restricted tile was served', async () => {
-  const f = await fixture(true);
-  try {
-    f.catalogue.recovered.get(f.card.id)!.rights.redistribution = 'none';
-    const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`;
-    expect((await f.app.request(url, { headers: f.headers })).status).toBe(200);
-    rmSync(`${f.blocklistFile}.catalogue.d`, { recursive: true });
-    const response = await f.app.request(url, { headers: f.headers });
-    expect(response.status).toBe(302);
-    expect(response.headers.get('location')).toBe(url.replace('/tile', '/thumb'));
-    expect(await createBlocklistLoader(f.blocklistFile!, undefined, { requireRegistry: true }).load()).toBeNull();
+    const restricted = await optimizedThumbnail(f.root, f.image, { restricted: true });
+    const ordinary = await optimizedThumbnail(f.root, f.image);
+    const dir = join(f.root, 'private', 'catalogue-thumbnails', 'restricted');
+    const ref = readdirSync(dir).find((name) => name.endsWith('.ref'))!;
+    writeFileSync(join(dir, `${ordinary.digest}.webp`), ordinary.bytes);
+    writeFileSync(join(dir, ref), ordinary.digest);
+    const next = await optimizedThumbnail(f.root, f.image, { restricted: true });
+    expect(next.digest).toBe(restricted.digest);
+    expect(next.bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER)).toBe(true);
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }
