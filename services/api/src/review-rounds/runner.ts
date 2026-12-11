@@ -67,6 +67,7 @@ export function createReviewSync(deps: {
   let delivering: Promise<void> | undefined;
   let lastOwnerInspection: number | undefined;
   const lastAttempt = new Map<string, number>();
+  const verdictFailures = new Map<string, number>();
   const shouldAttempt = (key: string) => {
     if (!deps.backgroundDeliveries) return true;
     const last = lastAttempt.get(key);
@@ -253,7 +254,10 @@ export function createReviewSync(deps: {
     } else {
       await deliver();
     }
-    await syncCommandVerdicts(deps.db, deps.clientForGame, () => new Date(now()).toISOString(), deps.log);
+    await syncCommandVerdicts(deps.db, deps.clientForGame, () => new Date(now()).toISOString(), deps.log, {
+      failures: verdictFailures,
+      now,
+    });
     if (deps.sqlite) {
       for (const notification of queueReviewReminders(deps.db, deps.sqlite, now())) {
         void deps.publishReminder?.(notification).catch((error: unknown) => {
