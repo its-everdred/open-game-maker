@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatAttachment } from '@ogm/contracts/browser';
 import type { VoiceTarget } from '@ogm/contracts';
-import { Dialog } from '../../components/Dialog';
 import { api } from '../../lib/api/client';
 import { blobUrl } from '../../lib/blob-url';
 import { AiurComposer } from '../build-chat/AiurComposer';
@@ -11,7 +10,7 @@ import { ConversationReviews } from './ConversationReviews';
 import '../build-chat/conversation-modal.css';
 import '../build-chat/chat.css';
 import './review-sheet.css';
-import { GlassButton, GlassOrb, GlassSegmented } from '../../components/glass';
+import { GlassButton, GlassDialog, GlassOrb, GlassSegmented } from '../../components/glass';
 import { Icon } from '../../components/Icon';
 
 export type ConversationTarget =
@@ -153,9 +152,9 @@ export function TicketConversation({
     retry.current = undefined;
   };
   return (
-    <Dialog
+    <GlassDialog
       title={ticket.title}
-      className="job-conversation-dialog ticket-conversation-dialog"
+      className="conversation-dialog ticket-conversation-dialog"
       backdropClassName="job-conversation-backdrop"
       onClose={onClose}
     >
@@ -244,6 +243,6 @@ export function TicketConversation({
           {sendError && <p role="alert">Message delivery could not be confirmed. Try again.</p>}
         </>
       )}
-    </Dialog>
+    </GlassDialog>
   );
 }

@@ -1,13 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { Dialog } from '../../components/Dialog';
 import { Icon } from '../../components/Icon';
 import { api } from '../../lib/api/client';
 import { blobUrl } from '../../lib/blob-url';
 import { TicketScenes } from './TicketScenes';
 import '../build-chat/conversation-modal.css';
 import './review-sheet.css';
-import { GlassOrb, GlassTag } from '../../components/glass';
+import { GlassDialog, GlassOrb, GlassTag } from '../../components/glass';
 
 // One ticket of a game, running or closed, as the API's ticket detail describes it (#873, aiur-team/aiur#8043).
 export type TicketDetailView = {
@@ -86,9 +85,9 @@ export function TicketDetail({
   });
   const data = detail.data;
   return (
-    <Dialog
+    <GlassDialog
       title={data?.title ?? title}
-      className="job-conversation-dialog ticket-detail-dialog"
+      className="conversation-dialog ticket-detail-dialog"
       backdropClassName="job-conversation-backdrop"
       onClose={onClose}
     >
@@ -172,6 +171,6 @@ export function TicketDetail({
           </>
         )}
       </div>
-    </Dialog>
+    </GlassDialog>
   );
 }

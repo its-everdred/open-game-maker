@@ -1,17 +1,17 @@
 import { useState } from 'react';
 import type { MemberJob } from '@ogm/contracts';
 import { commandSource, type ReviewCommand } from './review-command';
-import { Dialog } from '../../components/Dialog';
 import { openConversation } from '../build-chat/conversation';
 import { TicketConversation } from './TicketConversation';
 import { TicketDetail } from './TicketDetail';
 import { BuildOrder } from './BuildOrder';
-import { GlassButton, GlassMenuItem, GlassOrb, GlassPane } from '../../components/glass';
+import { GlassButton, GlassDialog, GlassMenuItem, GlassOrb, GlassPane } from '../../components/glass';
 import type { PastTicket } from './usePastTickets';
 import type { ConversationTarget } from './TicketConversation';
 import type { WorkerReview } from './useWorkerReviews';
 import type { FinishedWorker } from './useWorkerFinishes';
 import { useNotify, type Update } from '../../lib/notify/slice';
+import '../build-chat/conversation-modal.css';
 import './build-tracker.css';
 import './review-sheet.css';
 import { Icon } from '../../components/Icon';
@@ -178,9 +178,9 @@ export function BuildPanel({
         </li>
       </ul>
       {modal === 'completed' && (
-        <Dialog
+        <GlassDialog
           title="Completed"
-          className="job-conversation-dialog"
+          className="conversation-dialog"
           backdropClassName="job-conversation-backdrop"
           onClose={() => setModal(undefined)}
         >
@@ -203,7 +203,7 @@ export function BuildPanel({
               </li>
             ))}
           </ul>
-        </Dialog>
+        </GlassDialog>
       )}
       {detail && (
         <TicketDetail

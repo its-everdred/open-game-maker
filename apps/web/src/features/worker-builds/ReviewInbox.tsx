@@ -7,8 +7,7 @@ import {
   type ReviewCommand,
   type ReviewTarget,
 } from './review-command';
-import { Dialog } from '../../components/Dialog';
-import { GlassButton, GlassOrb } from '../../components/glass';
+import { GlassButton, GlassDialog, GlassOrb } from '../../components/glass';
 import { CommandReviewCard } from './CommandReviewCard';
 import { TicketConversation, type ConversationTarget } from './TicketConversation';
 import { AnsweredReviewCard } from './AnsweredReviewCard';
@@ -301,7 +300,7 @@ export function ReviewInbox({
       <ReviewDialog
         embedded={embedded}
         title="Needs Review"
-        className="job-conversation-dialog build-review-dialog"
+        className="build-review-dialog"
         backdropClassName="job-conversation-backdrop"
         onClose={onClose}
       >
@@ -319,7 +318,7 @@ export function ReviewInbox({
       <ReviewDialog
         embedded={embedded}
         title="Needs Review"
-        className="job-conversation-dialog build-review-dialog"
+        className="build-review-dialog"
         backdropClassName="job-conversation-backdrop"
         onClose={onClose}
       >
@@ -347,7 +346,7 @@ export function ReviewInbox({
       <ReviewDialog
         embedded={embedded}
         title="Needs Review"
-        className="job-conversation-dialog decision-deck build-review-dialog"
+        className="decision-deck build-review-dialog"
         backdropClassName="job-conversation-backdrop"
         onClose={() => {
           if (!busy) onClose();
@@ -397,7 +396,7 @@ export function ReviewInbox({
       <ReviewDialog
         embedded={embedded}
         title="Needs Review"
-        className="job-conversation-dialog build-review-dialog"
+        className="build-review-dialog"
         backdropClassName="job-conversation-backdrop"
         onClose={onClose}
       >
@@ -420,7 +419,7 @@ export function ReviewInbox({
       <ReviewDialog
         embedded={embedded}
         title="Needs Review"
-        className="job-conversation-dialog decision-deck build-review-dialog"
+        className="decision-deck build-review-dialog"
         backdropClassName="job-conversation-backdrop"
         onClose={onClose}
       >
@@ -469,7 +468,7 @@ export function ReviewInbox({
     <ReviewDialog
       embedded={embedded}
       title="Needs Review"
-      className="job-conversation-dialog decision-deck build-review-dialog"
+      className="decision-deck build-review-dialog"
       backdropClassName="job-conversation-backdrop"
       onClose={() => {
         if (!sending) onClose();
@@ -559,7 +558,7 @@ function sentSummary(command: ReviewCommand, review: SentReview | undefined): st
     .join(' · ');
 }
 
-function ReviewDialog({ embedded, ...props }: ComponentProps<typeof Dialog> & { embedded: boolean }) {
+function ReviewDialog({ embedded, ...props }: ComponentProps<typeof GlassDialog> & { embedded: boolean }) {
   const detail = useRef<HTMLElement>(null);
   const wideViewport = () => window.innerWidth >= 900 && window.innerWidth > window.innerHeight;
   const [wide, setWide] = useState(wideViewport);
@@ -573,14 +572,14 @@ function ReviewDialog({ embedded, ...props }: ComponentProps<typeof Dialog> & { 
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
   }, [embedded]);
-  if (!embedded) return <Dialog {...props} />;
+  if (!embedded) return <GlassDialog {...props} className={`conversation-dialog ${props.className ?? ''}`} />;
   return (
     <section
       ref={detail}
       role="dialog"
       aria-modal={!wide}
       aria-label={typeof props.title === 'string' ? props.title : 'Review'}
-      className={`studio-review-detail ${props.className}`}
+      className={`studio-review-detail job-conversation-dialog ${props.className ?? ''}`}
       tabIndex={-1}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {

@@ -89,7 +89,8 @@
   padding: 8px 0;
   background: var(--paper);
 }
-.build-review-dialog {
+/* The embedded review panel on the Tasks page; the modal review is a GlassDialog and takes the library's look. */
+.studio-review-detail.build-review-dialog {
   border: 1.5px solid color-mix(in srgb, var(--glass-edge) 70%, transparent);
   background: color-mix(in srgb, var(--glass-edge) 14%, var(--glass-fill));
   backdrop-filter: blur(24px);

@@ -92,6 +92,8 @@ describe('ticket detail', () => {
     for (const name of ['Close', 'Conversation'])
       expect(within(dialog).getByRole('button', { name })).toHaveClass('ogm-glass-orb');
     expect(rawControls(dialog)).toEqual([]);
+    // The sheet itself is the library dialog, so a glass token change reaches it (core #2423).
+    expect(dialog).toHaveClass('ogm-glass-sheet', 'ogm-dialog');
   });
 
   // A closed ticket's clip may still be copying when the dialog opens; it must appear without reopening the dialog.
