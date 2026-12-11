@@ -43,6 +43,7 @@ import {
 import { safePublishTestScript } from '../../publish-test-script.js';
 import { publishSparsePaths } from '../../publish-worktree.js';
 import { coreOf } from '../../publish-core.js';
+import { assertForkBuildOutput, forkBuildRecipe } from '../../fork-build.js';
 import {
   failedTestFiles,
   hostSaturated,
@@ -306,7 +307,7 @@ export const command: GmCommand = {
       timeout = 300_000,
       profile = 'gamebuilder',
     ) => {
-      const sandboxed = cmd === 'pnpm';
+      const sandboxed = cmd === 'pnpm' || cmd === 'npm';
       if (sandboxed && !sandbox.profile) throw new CommandError('game check sandbox is not configured');
       const sandboxTmp = sandboxed ? mkdtempSync(join(cwd, '.gm-publish-tmp-')) : '';
       // Node's output to a pipe arrives empty inside the sandbox, so the command writes it to files in its work dir.
@@ -430,6 +431,7 @@ export const command: GmCommand = {
       );
     }
     mkdirSync(join(storePath, 'projects'), { recursive: true });
+    const npmCache = join(storePath, 'npm-cache');
     let publishIndexCache: string | null = join(home, '.cache', 'ogm', 'assets', 'publish-index');
     try {
       // The sandbox must be able to deny this trusted cache before game code runs.
@@ -539,6 +541,13 @@ export const command: GmCommand = {
       const pkg = JSON.parse(readFileSync(join(game, 'package.json'), 'utf8')) as {
         scripts?: { build?: string; test?: string };
       };
+      const recipe = forkBuildRecipe(work, game);
+      const manager = recipe?.packageManager ?? 'pnpm';
+      if (recipe) {
+        mkdirSync(npmCache, { recursive: true });
+        childEnv.npm_config_cache = npmCache;
+        childEnv.npm_config_logs_max = '0';
+      }
       const script = pkg.scripts?.build ?? '';
       if (!script) {
         await failCheck('build script present');
@@ -553,6 +562,7 @@ export const command: GmCommand = {
         ...(script.includes('--mode') ? [] : ['--mode=published']),
       ];
       const buildEnv: Record<string, string> = { NODE_ENV: 'production' };
+      if (recipe) buildEnv.OGM_BUILD_OUTPUT_DIR = join(game, 'dist');
       try {
         await stagePublishAssets(
           game,
@@ -585,33 +595,36 @@ export const command: GmCommand = {
 
       /* At host load 70-100 the offline install outran a fixed 300 s (og#1641, 04:22Z): it gets the build's budget. */
       const buildTimeout = env.OGM_PUBLISH_BUILD_TIMEOUT_MS;
+      if (recipe) rmSync(join(game, 'dist'), { recursive: true, force: true });
       const install = exec(
-        'pnpm',
-        ['install', '--frozen-lockfile', '--offline'],
+        manager,
+        recipe
+          ? ['ci', '--offline', '--include=dev', '--no-audit', '--no-fund']
+          : ['install', '--frozen-lockfile', '--offline'],
         work,
         buildEnv,
         buildTimeout,
-        'gameinstall',
+        recipe ? 'npminstall' : 'gameinstall',
       );
       if (!install.ok) {
         await failCheck('dependency install');
-        throw new CommandError(`pnpm install failed in the worktree:\n${install.failure}`);
+        throw new CommandError(`${manager} install failed in the worktree:\n${install.failure}`);
       }
       checks.push({ name: 'dependency install', result: 'passed' });
       const build = exec(
-        'pnpm',
-        ['run', 'build', ...(extra.length ? ['--', ...extra] : [])],
+        manager,
+        ['run', 'build', ...(!recipe && extra.length ? ['--', ...extra] : [])],
         game,
         buildEnv,
         buildTimeout,
       );
-      if (!build.ok) await failCheck('pnpm run build');
+      if (!build.ok) await failCheck(`${manager} run build`);
       if (build.timedOut)
         throw new CommandError(
           `the game's build timed out after ${Math.ceil(buildTimeout / 1000)} s:\n${build.failure}`,
         );
       if (!build.ok) throw new CommandError(`the game's build failed:\n${build.failure}`);
-      checks.push({ name: 'pnpm run build', result: 'passed' });
+      checks.push({ name: `${manager} run build`, result: 'passed' });
       try {
         rmSync(`${keptCache}.next`, { recursive: true, force: true });
         copyRegularTree(buildEnv.GM_ASSET_CACHE_DIR, `${keptCache}.next`);
@@ -624,6 +637,7 @@ export const command: GmCommand = {
       let productionHash: string;
       const productionSnapshot = join(scratch, 'production-dist');
       try {
+        if (recipe) assertForkBuildOutput(game, dist);
         productionHash = publishBuildHash(dist);
         cpSync(dist, productionSnapshot, { recursive: true, verbatimSymlinks: true });
         for (const file of FROM_REPO) {
@@ -654,8 +668,8 @@ export const command: GmCommand = {
       if (needsTestBuild) {
         checks.push({ name: 'test configuration', result: 'passed' });
         const testBuild = exec(
-          'pnpm',
-          ['exec', 'vite', 'build', '--mode', 'test', '--base=./'],
+          manager,
+          ['exec', ...(recipe ? ['--'] : []), 'vite', 'build', '--mode', 'test', '--base=./'],
           game,
           buildEnv,
           buildTimeout,
@@ -674,7 +688,7 @@ export const command: GmCommand = {
         testArtifactSha256 = createHash('sha256').update(readFileSync(testArchive)).digest('hex');
         testBuildHash = publishBuildHash(dist);
       }
-      let test = exec('pnpm', ['run', 'test'], game, buildEnv, buildTimeout, 'gametest');
+      let test = exec(manager, ['run', 'test'], game, buildEnv, buildTimeout, 'gametest');
       /* Timeouts on a saturated host: run the timed-out files once more on one worker with a longer timeout (og#1641, #2276). */
       const load = () => loadavg()[0] ?? 0;
       const saturated = () => hostSaturated(load(), availableParallelism(), env.OGM_PUBLISH_SATURATED_LOAD_PCT);
@@ -696,9 +710,9 @@ export const command: GmCommand = {
               : ''),
         );
         test = exec(
-          'pnpm',
+          manager,
           /* No `--`: pnpm 10 passes it on to the script, and `vitest run -- <files>` then runs every file. */
-          ['run', 'test', ...retryArgs],
+          ['run', 'test', ...(recipe && retryArgs.length ? ['--'] : []), ...retryArgs],
           game,
           { ...buildEnv, VITEST_MAX_WORKERS: '1' },
           buildTimeout,
@@ -706,20 +720,20 @@ export const command: GmCommand = {
         );
         /* The longer timeout can run the rerun into the build budget: on a saturated host that is still the host's. */
         if (!test.ok && (test.timedOut || onlyTimeouts(`${test.out}\n${test.err}`)) && saturated()) {
-          await failCheck('pnpm run test');
+          await failCheck(`${manager} run test`);
           throw new CommandError(
             `inconclusive-host: the game's tests timed out twice at host load ${load().toFixed(0)} on ` +
               `${availableParallelism()} cores; not a game failure, publish again when the host is quieter:\n${first}\n--- on one worker:\n${test.failure}`,
           );
         }
       }
-      if (!test.ok) await failCheck('pnpm run test');
+      if (!test.ok) await failCheck(`${manager} run test`);
       if (test.timedOut)
         throw new CommandError(
           `the game's tests timed out after ${Math.ceil(buildTimeout / 1000)} s:\n${test.failure}`,
         );
       if (!test.ok) throw new CommandError(`the game's tests failed:\n${test.failure}`);
-      checks.push({ name: 'pnpm run test', result: 'passed' });
+      checks.push({ name: `${manager} run test`, result: 'passed' });
       if (needsTestBuild && publishBuildHash(dist) !== testBuildHash) {
         await failCheck('test build integrity');
         throw new CommandError('the game checks changed the test build');

@@ -51,7 +51,7 @@ the live pointer only after the build succeeds. A signed-in reviewer can open
 ## Preview an unmerged build
 
 ```text
-gm preview [--ticket <number>] [--branch <id>] [--json]
+gm preview [--ticket <number>] [--branch <id>] [--game <slug>] [--json]
 ```
 
 From the game folder (or a sparse workspace with one game), build the current workspace, including uncommitted edits,
@@ -60,6 +60,8 @@ or `aiur/<number>` branch; pass `--ticket` when neither is available. Worker pre
 `OGM_HOOK_SECRET_FILE` provide the upload connection. A new upload for the same game and ticket replaces the review
 request; the creator's verdict and optional note go back to that ticket. The game branch defaults to `main`; pass
 `--branch <id>` for another game branch so the editor shows the preview on the correct version.
+For a standalone game, the worker credential supplies the registered slug; without one, pass `--game <slug>`.
+Standalone npm build recipes are described in the [operator runbook](../ops/runbook.md#standalone-npm-builds).
 
 ## Post a review round
 

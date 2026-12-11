@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
+import { previewGame } from '../../preview-game.js';
 
 export const command: GmCommand = {
   name: 'review changed',
@@ -41,7 +42,7 @@ export const command: GmCommand = {
           kind: 'review-changed',
           token: credential.token,
           ticket,
-          slug: basename(gameDir(ctx.cwd, root)),
+          slug: previewGame(root, gameDir(ctx.cwd, root), credential.token),
           sha,
           branch: 'main',
           submission: { id: roundId, prNumber: Number(prNumber) },

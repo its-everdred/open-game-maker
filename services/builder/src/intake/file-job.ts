@@ -168,6 +168,14 @@ export function createIntake(deps: IntakeDeps) {
     // daemon or each other's labels.
     const gameSlug = found.game.slug;
     if (!gameSlug) return failPreflight(found.job, ['game slug is missing']);
+    const standalone = found.game.githubPath === '';
+    const gameLabel = `game:${gameSlug}`;
+    const ensureGameLabel = async (issue: number, labels: string[]) => {
+      if (!standalone) return;
+      if (labels.some((label) => label.startsWith('game:') && label !== gameLabel))
+        throw new Error('ticket belongs to a different game');
+      if (!labels.includes(gameLabel)) await deps.issues.addLabel(repo, issue, gameLabel);
+    };
 
     if (found.job.kind === 'feature') {
       if (!deps.shippedSkills.includes('gm-design-loop')) {
@@ -251,13 +259,14 @@ export function createIntake(deps: IntakeDeps) {
     try {
       await deps.issues.ensureLabel(repo, `feature:gm-${jobId}`, '0e8a16', 'OGM job');
       await deps.issues.ensureLabel(repo, todo, '6f42c1', 'ready to be worked');
+      if (standalone) await deps.issues.ensureLabel(repo, gameLabel);
       for (const label of CREATOR_LANE_LABELS) await deps.issues.ensureLabel(repo, label, 'ededed', 'creator job');
       if (found.job.kind === 'feature') {
         await deps.issues.ensureLabel(repo, 'phase:mock', 'bfd4f2', 'creator review mock phase');
         await deps.issues.ensureLabel(repo, 'model:low', 'ededed', 'low reasoning effort');
       }
       if (planner)
-        for (const label of [`game:${gameSlug}`, planner.role, 'priority:1', 'ogm:planner-child'])
+        for (const label of [...(standalone ? [] : [gameLabel]), planner.role, 'priority:1', 'ogm:planner-child'])
           await deps.issues.ensureLabel(repo, label);
     } catch (error) {
       await notify({ code: 'github_failed', jobId, reasons: [message(error)] });
@@ -286,7 +295,7 @@ export function createIntake(deps: IntakeDeps) {
     // Create and durably record the complete job before making any ticket runnable.
     for (const ticket of tickets) {
       const blockedBy = ticket.dependsOn.map((key) => rows.get(key)!.issueNumber);
-      const rendered =
+      let rendered =
         scopeTicket ??
         (repairTriage?.ticket
           ? renderRepairIssue({ jobId, complexity: found.job.complexity, ticket: repairTriage.ticket })
@@ -298,7 +307,13 @@ export function createIntake(deps: IntakeDeps) {
               blockedBy,
               shippedSkills: deps.shippedSkills,
               planner,
+              standalone,
             }));
+      if (standalone)
+        rendered = {
+          ...rendered,
+          labels: [...rendered.labels.filter((label) => !label.startsWith('game:')), gameLabel],
+        };
       let row = rows.get(ticket.key);
 
       if (!row) {
@@ -311,7 +326,7 @@ export function createIntake(deps: IntakeDeps) {
                 ...rendered,
                 labels:
                   found.job.kind === 'scope'
-                    ? rendered.labels.filter((label) => !isDaemonLabel(label))
+                    ? rendered.labels.filter((label) => label === gameLabel || !isDaemonLabel(label))
                     : rendered.labels,
               });
             } catch (error) {
@@ -433,6 +448,7 @@ export function createIntake(deps: IntakeDeps) {
               .get()?.state;
             if (stateAfterLabels !== 'queued' || cancellationRequested(jobId))
               return { skipped: 'cancellation_requested' };
+            await ensureGameLabel(row.issueNumber, labels);
             for (const label of CREATOR_LANE_LABELS) {
               if (!labels.includes(label)) await deps.issues.addLabel(repo, row.issueNumber, label);
             }
@@ -496,6 +512,7 @@ export function createIntake(deps: IntakeDeps) {
             cancellationRequested(jobId)
           )
             return { skipped: 'cancellation_requested' };
+          await ensureGameLabel(row.issueNumber, labels);
           for (const label of CREATOR_LANE_LABELS) {
             if (!labels.includes(label)) await deps.issues.addLabel(repo, row.issueNumber, label);
           }

@@ -3,16 +3,18 @@ import { createHash } from 'node:crypto';
 import {
   appendFileSync,
   chmodSync,
+  cpSync,
   mkdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
   existsSync,
   readdirSync,
+  realpathSync,
 } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -51,6 +53,7 @@ let unlistedSha: string;
 let familyOnlySha: string;
 let hostMediaSha: string;
 let gameVisibility: 'listed' | 'private' = 'private';
+let gameRepoPath = 'games/blobs';
 let slowSha: string;
 let failingTestSha: string;
 let hostTimeoutSha: string;
@@ -386,7 +389,7 @@ node -e 'const body = process.env.GH_EXECUTOR_PR === process.argv[1] ? "Automati
               slug: 'blobs',
               title: 'Blobs',
               visibility: gameVisibility,
-              repo: { owner: 'o', name: 'games', path: 'games/blobs' },
+              repo: { owner: 'o', name: 'games', path: gameRepoPath },
             },
             daemon: { port: 4011, checkoutPath: checkout, unit: 'ogm-aiur@blobs.service', status: 'running' },
             branch: { id: 'b_main', name: 'main', latestBuildId: null },
@@ -488,6 +491,56 @@ async function publish(argv: string[], options: { home?: string; cwd?: string; e
 }
 
 describe('gm publish', () => {
+  it('builds a standalone npm fork in the same offline sandbox and records the matching checks', async () => {
+    const upstream = join(root, 'npm-fork');
+    const copy = join(root, 'npm-checkout');
+    mkdirSync(upstream);
+    git(upstream, 'init', '-q', '-b', 'main');
+    writeGame(upstream, 'fork');
+    cpSync(join(upstream, 'games', 'blobs'), upstream, { recursive: true });
+    rmSync(join(upstream, 'games'), { recursive: true });
+    writeFileSync(join(upstream, '.ogm-build.json'), '{"version":1,"packageManager":"npm"}');
+    const npm = join(dirname(realpathSync(process.execPath)), 'npm');
+    execFileSync(npm, ['install', '--package-lock-only', '--ignore-scripts', '--offline', '--no-audit', '--no-fund'], {
+      cwd: upstream,
+      env: { PATH: `${dirname(npm)}:${process.env.PATH ?? ''}`, HOME: root },
+    });
+    appendFileSync(join(upstream, 'build.sh'), '\ntest "$OGM_BUILD_OUTPUT_DIR" = "$PWD/dist"\n');
+    git(upstream, 'add', '-A');
+    git(upstream, 'commit', '-qm', 'standalone fork');
+    execFileSync('git', ['clone', '-q', upstream, copy]);
+    const sha = git(upstream, 'rev-parse', 'HEAD');
+    writeFileSync(
+      join(bin, 'npm'),
+      `#!/usr/bin/env bash\nset -eu\nprintf "%s %s\\n" "\${SANDBOX_PROFILE:-host}" "$*" >> "$PNPM_LOG"\nexec ${JSON.stringify(npm)} "$@"\n`,
+      { mode: 0o755 },
+    );
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_publish","buildId":"build_publish"}' };
+    gameRepoPath = '';
+    try {
+      const run = await publish(['blobs', '--api', api, '--checkout', copy, '--sha', sha]);
+      expect(run.err).toEqual([]);
+      expect(run.code).toBe(0);
+      expect(run.pnpm).toContain('npminstall ci --offline --include=dev --no-audit --no-fund');
+      expect(run.pnpm).toContain('gamebuilder run build');
+      expect(run.pnpm).toContain('gametest run test');
+      expect(checkRecords).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            gitSha: sha,
+            checks: expect.arrayContaining([
+              { name: 'npm run build', result: 'passed' },
+              { name: 'npm run test', result: 'passed' },
+            ]),
+          }),
+        ]),
+      );
+      expect(git(upstream, 'rev-parse', 'HEAD')).toBe(sha);
+    } finally {
+      gameRepoPath = 'games/blobs';
+    }
+  });
+
   it("builds the repository's remote main, not the checkout's stale origin/main, and prints the build and play link", async () => {
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_publish","buildId":"build_publish"}' };
     expect(git(checkout, 'rev-parse', 'origin/main')).toBe(staleSha);

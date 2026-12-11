@@ -365,6 +365,22 @@ A standalone game whose source is its whole repository (an imported fork, for ex
 
 Operator publish can reuse a repository daemon checkout for multiple registered games. Those registrations do not create additional game daemon rows.
 
+### Standalone npm builds
+
+For a standalone fork that uses npm, commit a root `.ogm-build.json` containing
+`{"version":1,"packageManager":"npm"}` and its existing `package-lock.json`. The fork's `package.json` must provide
+`build` and `test` scripts. Its build script must write the complete game artifact to the directory in
+`OGM_BUILD_OUTPUT_DIR` (and may default to `dist` when the variable is absent). It must use relative asset URLs and
+produce `index.html`, `manifest.json`, `design/design.json`, and `credits.json` there. Preview and live builds give
+each invocation a fresh output directory; `gm publish` uses `dist` in a detached worktree at the selected SHA.
+
+The publisher runs `npm ci --offline --include=dev --no-audit --no-fund`, then the fork's build and test scripts in
+the existing network-off sandbox. Provision a compatible npm and seed the host's npm cache under
+`<pnpm-store>/npm-cache` with the lockfile's dependencies before publishing. A missing package fails the build; it is
+not downloaded. This recipe is opt-in and applies only at a standalone repository root. Folder games and root games
+without it keep the existing pnpm behavior. The fork's registered daemon also needs the trusted repository workspace
+hooks described in [New Game planning](../reference/new-game-request.md#automatic-planning) for ticket-scoped previews.
+
 ## Publish a build for a registered game
 
 A game the app registered against a repository whose own tickets are not Game Maker jobs never gets a build: the

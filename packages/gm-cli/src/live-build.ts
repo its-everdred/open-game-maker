@@ -14,9 +14,14 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { DesignDocSchema } from '@ogm/contracts';
+import { assertForkBuildOutput } from './fork-build.js';
 
 /** Build into a private directory, then switch the live pointer after it succeeds. */
-export async function buildLiveSnapshot(game: string, env: NodeJS.ProcessEnv): Promise<string> {
+export async function buildLiveSnapshot(
+  game: string,
+  env: NodeJS.ProcessEnv,
+  recipe: { packageManager: 'npm' } | null = null,
+): Promise<string> {
   const live = join(game, '.gm', 'live');
   const versions = join(live, 'versions');
   mkdirSync(versions, { recursive: true });
@@ -56,16 +61,23 @@ export async function buildLiveSnapshot(game: string, env: NodeJS.ProcessEnv): P
     const pkg = JSON.parse(readFileSync(join(game, 'package.json'), 'utf8')) as { scripts?: { build?: string } };
     const script = pkg.scripts?.build ?? '';
     if (!script) throw new Error('the game has no build script');
-    if (script.includes('--outDir')) throw new Error('the build script must allow the live output directory');
+    if (!recipe && script.includes('--outDir'))
+      throw new Error('the build script must allow the live output directory');
     const extra = [
       '--outDir',
       target,
       ...(script.includes('--base') ? [] : ['--base=./']),
       ...(script.includes('--mode') ? [] : ['--mode=published']),
     ];
-    const result = spawnSync('pnpm', ['run', 'build', ...extra], { cwd: game, env: childEnv, encoding: 'utf8' });
+    if (recipe) childEnv.OGM_BUILD_OUTPUT_DIR = target;
+    const result = spawnSync(recipe ? 'npm' : 'pnpm', ['run', 'build', ...(recipe ? [] : extra)], {
+      cwd: game,
+      env: childEnv,
+      encoding: 'utf8',
+    });
     if (result.status !== 0)
       throw new Error(`build failed: ${result.stderr || result.stdout || result.error?.message || ''}`);
+    if (recipe) assertForkBuildOutput(game, target);
     if (!existsSync(join(target, 'index.html'))) throw new Error('build did not write its live output directory');
     rejectLinks(target);
     if (readFileSync(join(target, 'index.html'), 'utf8').includes('="/assets/'))

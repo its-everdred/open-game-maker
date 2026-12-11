@@ -6,7 +6,8 @@ import { isAbsolute, join, relative, sep } from 'node:path';
  * `gamebuilder` (builds and tests) may write only the pnpm store's `projects` registry, where pnpm links each project.
  * `gameinstall` (the dependency install alone) may write the whole store: adding a local `file:` tarball, as every game
  * vendors core, writes `index/`, `files/` and a `file+<path>` folder named after the tarball (#1570).
- * `gametest` (the game's own tests) is `gamebuilder` with the sandbox's socket filter lifted, because a test may serve
+ * `npminstall` permits writes only to the separate npm cache, not the pnpm store. `gametest` (the game's own tests)
+ * is `gamebuilder` with the sandbox's socket filter lifted, because a test may serve
  * a fake route on 127.0.0.1 (Blobs' voice renderer). It stays offline because publish runs it in a fresh network
  * namespace that holds only loopback (`unshare -rn`), so no host or outside address is reachable.
  */
@@ -68,6 +69,7 @@ export function writePublishSandbox(
       'inherit = "all"',
       ...profile('gamebuilder', pnpmStore ? join(pnpmStore, 'projects') : undefined),
       ...profile('gameinstall', pnpmStore),
+      ...profile('npminstall', pnpmStore ? join(pnpmStore, 'npm-cache') : undefined),
       ...profile('gametest', pnpmStore ? join(pnpmStore, 'projects') : undefined, true),
       '',
     ].join('\n'),
@@ -84,9 +86,12 @@ export function publishSandboxEnv(env: Record<string, string | undefined>, profi
     'COREPACK_HOME',
     'PNPM_HOME',
     'npm_config_store_dir',
+    'npm_config_cache',
+    'npm_config_logs_max',
     'TMPDIR',
     'CI',
     'NODE_ENV',
+    'OGM_BUILD_OUTPUT_DIR',
     'OGM_ASSETS_ROOT',
     'OGM_BLOB_ROOT',
     'GM_ASSET_CACHE_DIR',

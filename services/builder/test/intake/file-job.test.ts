@@ -173,6 +173,40 @@ function close(input: Harness) {
 }
 
 describe('fileJob', () => {
+  it('files a standalone game job in its fork with root instructions and a game label before dispatch', async () => {
+    const input = harness();
+    input.db.update(schema.games).set({ githubPath: '' }).where(eq(schema.games.id, 'g_1')).run();
+    try {
+      await input.intake.fileJob('j_1');
+      expect(input.fleet.ensureDaemon).toHaveBeenCalledWith({ slug: 'castle-run', repo: 'owner/game' }, 'feature');
+      expect(input.issues.create).toHaveBeenCalledWith(
+        'owner/game',
+        expect.objectContaining({
+          body: expect.stringContaining('`review/tracks/<track>.json`'),
+          labels: expect.arrayContaining(['game:castle-run']),
+        }),
+      );
+      expect(input.calls.indexOf('label:1:game:castle-run')).toBeLessThan(
+        input.calls.indexOf('label:1:castle-run:todo'),
+      );
+    } finally {
+      close(input);
+    }
+  });
+
+  it('does not dispatch a recovered standalone ticket labeled for another game', async () => {
+    const input = harness();
+    input.db.update(schema.games).set({ githubPath: '' }).where(eq(schema.games.id, 'g_1')).run();
+    vi.mocked(input.issues.labels).mockResolvedValue(['game:other']);
+    try {
+      expect(await input.intake.fileJob('j_1')).toEqual({ deferred: 'github' });
+      expect(input.calls).not.toContain('label:1:castle-run:todo');
+      expect(input.aiur.nudgeTodo).not.toHaveBeenCalled();
+    } finally {
+      close(input);
+    }
+  });
+
   it('does not finalize filing if cancellation arrives during the nudge', async () => {
     const input = harness();
     vi.mocked(input.aiur.nudgeTodo).mockImplementation(async () => {

@@ -11,21 +11,24 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
 import { readLock } from '../../lock.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
 import { scanReferences, unlisted } from '../../references.js';
+import { assertForkBuildOutput, forkBuildRecipe } from '../../fork-build.js';
+import { previewGame } from '../../preview-game.js';
 
 export const command: GmCommand = {
   name: 'preview',
   summary: 'build the current workspace for creator review without publishing',
-  usage: '[--ticket <number>] [--branch <id>]',
+  usage: '[--ticket <number>] [--branch <id>] [--game <slug>]',
   flags: {
     ticket: { type: 'string', help: 'ticket receiving the verdict (defaults to the current agent ticket)' },
     branch: { type: 'string', help: 'game branch receiving the preview (defaults to main)' },
+    game: { type: 'string', help: 'registered slug for a standalone game (when no scoped token is available)' },
   },
   async run(ctx, args, flags) {
     if (args.length) throw new UsageError('gm preview takes no positional arguments', 'gm help preview');
@@ -66,7 +69,7 @@ export const command: GmCommand = {
       if (candidates.length === 1) game = join(games, candidates[0]!.name);
     }
     if (!isGame(game)) throw new UsageError('not inside a game folder', 'run gm preview from the game folder');
-    const slug = basename(game);
+    const slug = previewGame(root, game, workerUpload?.token, typeof flags.game === 'string' ? flags.game : undefined);
     const git = spawnSync('git', ['-C', root, 'rev-parse', '--verify', 'HEAD'], { encoding: 'utf8' });
     const sha = git.stdout.trim();
     if (git.status !== 0 || !/^[0-9a-f]{40}$/u.test(sha)) throw new CommandError('cannot resolve workspace HEAD');
@@ -78,37 +81,44 @@ export const command: GmCommand = {
       throw new CommandError(
         `assets.lock.json does not list assets the code uses:\n${missingAssets.map(({ id, file }) => `${id} (${file})`).join('\n')}\nTry: gm assets use <id>`,
       );
-    const pkg = JSON.parse(readFileSync(join(game, 'package.json'), 'utf8')) as { scripts?: { build?: string } };
-    const script = pkg.scripts?.build ?? '';
-    if (!script) throw new CommandError('the game has no build script');
-    const extra = [
-      ...(script.includes('--base') ? [] : ['--base=./']),
-      ...(script.includes('--mode') ? [] : ['--mode=published']),
-    ];
-    const childEnv: Record<string, string | undefined> = { ...ctx.env, NODE_ENV: 'production' };
-    delete childEnv.OGM_INTERNAL_TOKEN;
-    delete childEnv.OGM_HOOK_SECRET_FILE;
-    const build = spawnSync('pnpm', ['run', 'build', ...(extra.length ? ['--', ...extra] : [])], {
-      cwd: game,
-      env: childEnv,
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    if (build.status !== 0)
-      throw new CommandError(
-        `the game's build failed:\n${(build.stderr || build.stdout || build.error?.message || '').split('\n').slice(-20).join('\n')}`,
-      );
-    const dist = join(game, 'dist');
-    const required = ['index.html', 'manifest.json', 'design/design.json', 'credits.json'];
-    const missing = required.filter((file) => !existsSync(join(dist, file)));
-    if (missing.length)
-      throw new CommandError(`the build wrote no ${missing.map((file) => `dist/${file}`).join(', ')}`);
-    if (readFileSync(join(dist, 'index.html'), 'utf8').includes('="/assets/'))
-      throw new CommandError('dist/index.html loads assets from the origin root; set a relative base');
     const scratchRoot = join(root, '.gm', 'tmp');
     mkdirSync(scratchRoot, { recursive: true });
     const scratch = mkdtempSync(join(scratchRoot, 'preview-'));
     try {
+      const recipe = forkBuildRecipe(root, game);
+      const pkg = JSON.parse(readFileSync(join(game, 'package.json'), 'utf8')) as { scripts?: { build?: string } };
+      const script = pkg.scripts?.build ?? '';
+      if (!script) throw new CommandError('the game has no build script');
+      const extra = [
+        ...(script.includes('--base') ? [] : ['--base=./']),
+        ...(script.includes('--mode') ? [] : ['--mode=published']),
+      ];
+      const dist = recipe ? join(scratch, 'dist') : join(game, 'dist');
+      const childEnv: Record<string, string | undefined> = { ...ctx.env, NODE_ENV: 'production' };
+      if (recipe) childEnv.OGM_BUILD_OUTPUT_DIR = dist;
+      delete childEnv.OGM_INTERNAL_TOKEN;
+      delete childEnv.OGM_HOOK_SECRET_FILE;
+      const build = spawnSync(
+        recipe ? 'npm' : 'pnpm',
+        ['run', 'build', ...(!recipe && extra.length ? ['--', ...extra] : [])],
+        {
+          cwd: game,
+          env: childEnv,
+          encoding: 'utf8',
+          maxBuffer: 64 * 1024 * 1024,
+        },
+      );
+      if (build.status !== 0)
+        throw new CommandError(
+          `the game's build failed:\n${(build.stderr || build.stdout || build.error?.message || '').split('\n').slice(-20).join('\n')}`,
+        );
+      if (recipe) assertForkBuildOutput(game, dist);
+      const required = ['index.html', 'manifest.json', 'design/design.json', 'credits.json'];
+      const missing = required.filter((file) => !existsSync(join(dist, file)));
+      if (missing.length)
+        throw new CommandError(`the build wrote no ${missing.map((file) => `dist/${file}`).join(', ')}`);
+      if (readFileSync(join(dist, 'index.html'), 'utf8').includes('="/assets/'))
+        throw new CommandError('dist/index.html loads assets from the origin root; set a relative base');
       const stage = join(scratch, 'stage');
       cpSync(dist, stage, { recursive: true, verbatimSymlinks: true });
       for (const file of ['manifest.json', 'achievements.json']) {

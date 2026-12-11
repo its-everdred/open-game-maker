@@ -73,6 +73,33 @@ it('hides the install profile through its denied publish parent without a nested
   expect(config).toContain(`${JSON.stringify(assets)} = "write"`);
 });
 
+it('limits npm installs to the npm cache without allowing writes to the pnpm store', ({ skip }) => {
+  const root = tempDir('publish-npm-sandbox-');
+  const workRoot = join(root, 'publish');
+  const profile = join(workRoot, 'job', 'profile');
+  const checkout = join(workRoot, 'job', 'game');
+  const store = join(root, 'store');
+  const cache = join(store, 'npm-cache');
+  mkdirSync(profile, { recursive: true });
+  mkdirSync(checkout, { recursive: true });
+  mkdirSync(cache, { recursive: true });
+  writePublishSandbox(profile, root, workRoot, checkout, [], [], store);
+  expect(readFileSync(join(profile, 'config.toml'), 'utf8')).toContain('[permissions.npminstall]');
+  const run = (script: string) =>
+    spawnSync(
+      'codex',
+      ['sandbox', '-P', 'npminstall', '--sandbox-state-disable-network', '-C', checkout, '--', 'sh', '-c', script],
+      {
+        env: publishSandboxEnv({ ...process.env, HOME: root }, profile),
+        encoding: 'utf8',
+        timeout: 30_000,
+      },
+    );
+  if (run('true').status !== 0) skip();
+  expect(run(`touch "${join(cache, 'cached')}"`).status).toBe(0);
+  expect(run(`touch "${join(store, 'outside-cache')}"`).status).not.toBe(0);
+});
+
 // #1548: pnpm 10 links every install into <store>/projects; a read-only store failed every publish with EROFS.
 it('lets a sandboxed install register its project in the pnpm store and nothing else in the store', ({ skip }) => {
   const root = tempDir('publish-store-integration-');

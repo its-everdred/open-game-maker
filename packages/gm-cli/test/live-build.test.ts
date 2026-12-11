@@ -56,3 +56,23 @@ it('keeps the last completed build available when the next build fails', async (
   await buildLiveSnapshot(root, env);
   expect(existsSync(firstVersion)).toBe(false);
 });
+
+it('builds an npm fork into its requested live generation without Vite arguments', async () => {
+  mkdirSync(root, { recursive: true });
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { build: 'node build.cjs' } }));
+  writeFileSync(
+    join(bin, 'npm'),
+    '#!/bin/sh\nset -eu\ntest "$#" = 2 && test "$1" = run && test "$2" = build\nmkdir -p "$OGM_BUILD_OUTPUT_DIR/design"\nprintf root > "$OGM_BUILD_OUTPUT_DIR/index.html"\nprintf \'{"schemaVersion":1,"globals":{},"entities":{}}\' > "$OGM_BUILD_OUTPUT_DIR/design/design.json"\n',
+    { mode: 0o755 },
+  );
+  await buildLiveSnapshot(root, { PATH: `${bin}:${process.env.PATH ?? ''}` }, { packageManager: 'npm' });
+  expect(readFileSync(join(root, '.gm/live/current/index.html'), 'utf8')).toBe('root');
+  mkdirSync(join(root, 'other-output'));
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nln -s "$PWD/other-output" "$OGM_BUILD_OUTPUT_DIR"\n', { mode: 0o755 });
+  await expect(
+    buildLiveSnapshot(root, { PATH: `${bin}:${process.env.PATH ?? ''}` }, { packageManager: 'npm' }),
+  ).rejects.toThrow('real directory inside its workspace');
+  expect(readFileSync(join(root, '.gm/live/current/index.html'), 'utf8')).toBe('root');
+});
