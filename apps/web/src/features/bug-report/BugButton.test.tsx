@@ -35,4 +35,11 @@ describe('bug report Energy refusal', () => {
     expect(close).toHaveBeenCalled();
     window.history.replaceState(null, '', '/');
   }, 60_000);
+
+  it('writes the report in library controls (core #2423)', () => {
+    render(<Sheet close={vi.fn()} />);
+    expect(screen.getByLabelText('What went wrong?')).toHaveClass('ogm-glass-input');
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb');
+  });
 });

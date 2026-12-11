@@ -6,6 +6,7 @@ import type { GameCommand } from '@ogm/contracts/browser';
 
 import { resetReviewDrafts } from '../../features/commands-inbox/drafts';
 import { ReviewChoice } from './ReviewChoice';
+import { rawControls } from '../../test/library-controls';
 
 const answer = vi.fn(async (...args: unknown[]) => void args);
 vi.mock('../../features/commands-inbox/commands', () => ({ answerCommand: (...args: unknown[]) => answer(...args) }));
@@ -143,4 +144,31 @@ it('includes the re-review choice with a needs-work answer', async () => {
       reReview: true,
     }),
   );
+});
+
+it('builds the letter choices and note from the UI library', () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ReviewChoice gameId="g_1" command={command} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByRole('button', { name: 'Choose A: Red' })).toHaveClass('ogm-glass-button');
+  expect(screen.getByLabelText('Note (optional)')).toHaveClass('ogm-glass-input');
+  expect(rawControls()).toEqual([]);
+});
+
+it('shows a vote as the solid library button and the rest as glass', () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ReviewChoice gameId="g_1" command={multiCommand} />
+    </QueryClientProvider>,
+  );
+  const like = screen.getAllByRole('button', { name: 'Like' })[0]!;
+  expect(like).toHaveClass('ogm-glass-button', 'ogm-tone-glass');
+  fireEvent.click(like);
+  expect(like).toHaveClass('ogm-tone-go');
+  fireEvent.click(screen.getAllByRole('button', { name: 'Dislike' })[1]!);
+  expect(screen.getAllByRole('button', { name: 'Dislike' })[1]).toHaveClass('ogm-tone-danger');
+  expect(screen.getByRole('button', { name: 'Send review' })).toHaveClass('ogm-glass-button');
+  expect(rawControls()).toEqual([]);
 });

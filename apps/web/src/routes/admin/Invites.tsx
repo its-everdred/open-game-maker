@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query';
 import { adminKeys, adminRequest, invalidateAdmin, useInvites } from './api';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { AdminInvitation } from './types';
+import { GlassButton } from '../../components/glass/Glass';
 
 // Play and room invitations on the instance; makers send them from their games, and any admin may revoke one.
 export function Invites() {
@@ -49,9 +50,9 @@ export function Invites() {
                 <td data-label="State">{inviteState(invite)}</td>
                 <td data-label="Actions">
                   {inviteState(invite) === 'pending' ? (
-                    <button className="admin-secondary tap-secondary" type="button" onClick={() => openPending(invite)}>
+                    <GlassButton size="sm" type="button" onClick={() => openPending(invite)}>
                       Revoke
-                    </button>
+                    </GlassButton>
                   ) : null}
                 </td>
               </tr>

@@ -6,6 +6,8 @@ import { api } from '../../lib/api/client';
 import { blobUrl } from '../../lib/blob-url';
 import { TicketScenes } from './TicketScenes';
 import '../build-chat/conversation-modal.css';
+import './review-sheet.css';
+import { GlassOrb, GlassTag } from '../../components/glass';
 
 // One ticket of a game, running or closed, as the API's ticket detail describes it (#873, aiur-team/aiur#8043).
 export type TicketDetailView = {
@@ -90,23 +92,23 @@ export function TicketDetail({
       backdropClassName="job-conversation-backdrop"
       onClose={onClose}
     >
-      <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
+      <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" onClick={onClose}>
         <Icon name="close" />
-      </button>
+      </GlassOrb>
       <div className="ticket-detail-body">
         {detail.isLoading && <p>Loading…</p>}
         {detail.isError && <p role="alert">Could not load this ticket.</p>}
         {data && (
           <>
             <p className="ticket-detail-chips">
-              <span>{STATUS[data.status] ?? words(data.status)}</span>
-              {data.phase && <span>{words(data.phase)}</span>}
+              <GlassTag>{STATUS[data.status] ?? words(data.status)}</GlassTag>
+              {data.phase && <GlassTag>{words(data.phase)}</GlassTag>}
               {data.pr && (
                 <a href={data.pr.url} target="_blank" rel="noreferrer">
                   #{data.pr.number} {words(data.pr.state)}
                 </a>
               )}
-              {data.pr?.ci && <span>{CI[data.pr.ci] ?? words(data.pr.ci)}</span>}
+              {data.pr?.ci && <GlassTag>{CI[data.pr.ci] ?? words(data.pr.ci)}</GlassTag>}
               {data.issueUrl && (
                 <a href={data.issueUrl} target="_blank" rel="noreferrer" aria-label="Ticket">
                   <Icon name="link" />
@@ -116,9 +118,9 @@ export function TicketDetail({
                 <Icon name="play" />
               </Link>
               {onConversation && (
-                <button type="button" aria-label="Conversation" onClick={onConversation}>
+                <GlassOrb size="sm" aria-label="Conversation" onClick={onConversation}>
                   <Icon name="decisions" />
-                </button>
+                </GlassOrb>
               )}
             </p>
             <TicketScenes gameId={gameId} ticket={ticket} />

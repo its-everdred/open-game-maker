@@ -66,3 +66,11 @@ it('offers a game maker Player and Game maker, and a player no lens at all', () 
   expect(screen.getByRole('region', { name: 'Role' })).toHaveTextContent('Player');
   expect(screen.queryByRole('group', { name: 'View as' })).toBeNull();
 });
+
+it('edits the name in a library field inside a library row (core #2423)', () => {
+  account.current = { capability: 'creator', platformRole: 'none', name: 'Kim' };
+  renderAccount();
+  const name = screen.getByRole('textbox', { name: 'Name' });
+  expect(name).toHaveClass('ogm-glass-input');
+  expect(name.closest('.settings-account')).toHaveClass('ogm-glass-row');
+});

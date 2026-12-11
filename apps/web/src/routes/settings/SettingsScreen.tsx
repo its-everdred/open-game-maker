@@ -3,7 +3,7 @@ import { Outlet, useLocation } from 'react-router';
 import type { PlayerSettings } from '@ogm/contracts/browser';
 
 import { Icon } from '../../components/Icon';
-import { GlassSegmented } from '../../components/glass';
+import { GlassMenuItem, GlassRow, GlassSegmented } from '../../components/glass';
 import { loadSettings, saveSettings } from '../../features/editor/hud/settings';
 import { TextSizeSlider } from '../../features/settings/TextSizeSlider';
 import { signOut } from '../../lib/api/auth';
@@ -43,7 +43,7 @@ export function SettingsScreen() {
         <SettingsAccount />
         <div className="settings-group">
           <TextSizeSlider value={settings.textScale} onChange={(textScale) => update({ textScale })} />
-          <div className="settings-row">
+          <GlassRow className="settings-row">
             <span className="settings-grow">Touch buttons</span>
             <GlassSegmented
               label="Touch buttons side"
@@ -54,7 +54,7 @@ export function SettingsScreen() {
               ]}
               onValueChange={(value) => update({ touchSide: value === 'left' ? 'left' : 'right' })}
             />
-          </div>
+          </GlassRow>
         </div>
       </div>
       <div className="settings-column">
@@ -62,8 +62,7 @@ export function SettingsScreen() {
           <SettingsResources />
           <SettingsActivity />
         </div>
-        <button
-          type="button"
+        <GlassMenuItem
           className="settings-row"
           onClick={() => {
             setSignOutFailed(false);
@@ -77,7 +76,7 @@ export function SettingsScreen() {
             <Icon name="signOut" />
           </span>
           <span className="settings-grow">Sign out</span>
-        </button>
+        </GlassMenuItem>
         {signOutFailed && <p role="alert">Could not sign out</p>}
       </div>
     </SettingsPage>

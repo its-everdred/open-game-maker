@@ -10,6 +10,8 @@ import { createReplyReader } from '../voice-preferences/reply-reader';
 import { ConversationReviews } from './ConversationReviews';
 import '../build-chat/conversation-modal.css';
 import '../build-chat/chat.css';
+import './review-sheet.css';
+import { GlassButton, GlassOrb, GlassSegmented } from '../../components/glass';
 import { Icon } from '../../components/Icon';
 
 export type ConversationTarget =
@@ -157,30 +159,19 @@ export function TicketConversation({
       backdropClassName="job-conversation-backdrop"
       onClose={onClose}
     >
-      <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
+      <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" onClick={onClose}>
         <Icon name="close" />
-      </button>
+      </GlassOrb>
       {!('source' in ticket) && (
-        <div className="conversation-tabs" role="tablist" aria-label="Conversation">
-          <button
-            className="tap-secondary"
-            type="button"
-            role="tab"
-            aria-selected={tab === 'chat'}
-            onClick={() => setTab('chat')}
-          >
-            Chat
-          </button>
-          <button
-            className="tap-secondary"
-            type="button"
-            role="tab"
-            aria-selected={tab === 'reviews'}
-            onClick={() => setTab('reviews')}
-          >
-            Reviews
-          </button>
-        </div>
+        <GlassSegmented
+          label="Conversation"
+          value={tab}
+          options={[
+            { value: 'chat', label: 'Chat' },
+            { value: 'reviews', label: 'Reviews' },
+          ]}
+          onValueChange={(value) => setTab(value === 'reviews' ? 'reviews' : 'chat')}
+        />
       )}
       {conversation.data?.workerState === 'running' && <p role="status">Working</p>}
       <div
@@ -208,13 +199,13 @@ export function TicketConversation({
                   {' '}
                   (delivery unconfirmed){' '}
                   {message.id && (
-                    <button
-                      type="button"
+                    <GlassButton
+                      size="sm"
                       disabled={sending}
                       onClick={() => void resend({ text: message.text, id: message.id! })}
                     >
                       Retry
-                    </button>
+                    </GlassButton>
                   )}
                 </>
               )}

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TicketDetail, type TicketDetailView } from './TicketDetail';
+import { rawControls } from '../../test/library-controls';
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/api/client', () => ({ api }));
@@ -80,6 +81,17 @@ describe('ticket detail', () => {
     expect(within(dialog).getByRole('link', { name: 'Open game' })).toHaveAttribute('href', '/g/g%201');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Conversation' }));
     expect(onConversation).toHaveBeenCalled();
+  });
+
+  it('shows its state as library tags and its actions as library orbs', async () => {
+    api.mockResolvedValue(view);
+    const dialog = show(() => {});
+    expect(await within(dialog).findByText('Needs review')).toHaveClass('ogm-glass-tag');
+    for (const chip of ['Playtesting and verification', 'Checks passed'])
+      expect(within(dialog).getByText(chip)).toHaveClass('ogm-glass-tag');
+    for (const name of ['Close', 'Conversation'])
+      expect(within(dialog).getByRole('button', { name })).toHaveClass('ogm-glass-orb');
+    expect(rawControls(dialog)).toEqual([]);
   });
 
   // A closed ticket's clip may still be copying when the dialog opens; it must appear without reopening the dialog.

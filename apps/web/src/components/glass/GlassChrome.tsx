@@ -20,8 +20,9 @@ export function GlassMenuItem({ className, type = 'button', onClick, ...props }:
 }
 
 type ResourceChipProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
-  minerals: number;
-  gas: number;
+  /** Percent remaining; null when the reading is unknown (shown as a dash, never as zero). */
+  minerals: number | null;
+  gas: number | null;
   mineralIcon: ReactNode;
   gasIcon: ReactNode;
 };
@@ -35,22 +36,30 @@ export function GlassResourceChip({
   onClick,
   ...props
 }: ResourceChipProps) {
-  const min = Math.max(0, Math.min(100, Number.isFinite(minerals) ? minerals : 0));
-  const remainingGas = Math.max(0, Math.min(100, Number.isFinite(gas) ? gas : 0));
-  const low = Math.min(min, remainingGas);
+  const percent = (value: number | null) =>
+    value === null ? null : Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
+  const min = percent(minerals);
+  const remainingGas = percent(gas);
+  const known = [min, remainingGas].filter((value) => value !== null);
+  const low = known.length ? Math.min(...known) : null;
+  const spoken = (value: number | null) => (value === null ? 'unknown' : `${value}%`);
   return (
     <button
       {...props}
       type={type}
       onClick={glassActivation(props['aria-disabled'], onClick)}
-      aria-label={props['aria-label'] ?? `Minerals ${min}%, Gas ${remainingGas}%`}
-      className={classes('ogm-glass-resources', low === 0 ? 'ogm-out' : low <= 10 ? 'ogm-low' : undefined, className)}
+      aria-label={props['aria-label'] ?? `Minerals ${spoken(min)}, Gas ${spoken(remainingGas)}`}
+      className={classes(
+        'ogm-glass-resources',
+        low === null ? undefined : low === 0 ? 'ogm-out' : low <= 10 ? 'ogm-low' : undefined,
+        className,
+      )}
     >
       <span aria-hidden="true">{mineralIcon}</span>
-      <span>{min}</span>
+      <span>{min ?? '–'}</span>
       <span className="ogm-resource-separator" aria-hidden="true" />
       <span aria-hidden="true">{gasIcon}</span>
-      <span>{remainingGas}</span>
+      <span>{remainingGas ?? '–'}</span>
     </button>
   );
 }
