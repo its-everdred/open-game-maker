@@ -15,14 +15,21 @@ it('shows a provider reset time in the viewer’s time zone', () => {
     observedAt: null,
     stale: false,
   };
+  const expectedReset = (timeZone: string) =>
+    new Intl.DateTimeFormat(undefined, {
+      timeZone,
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZoneName: 'short',
+    }).format(new Date(source.resetsAt));
   const note = sourceNote(source);
 
-  expect(note).toMatch(/9:00/);
-  expect(note).toMatch(/(?:UTC|GMT)/);
+  expect(note).toContain(`resets ${expectedReset('UTC')}`);
   expect(note).toContain('reported');
 
   vi.stubEnv('TZ', 'America/Los_Angeles');
   const pacificNote = sourceNote(source);
-  expect(pacificNote).toMatch(/1:00/);
-  expect(pacificNote).toMatch(/(?:PST|GMT-8)/);
+  expect(pacificNote).toContain(`resets ${expectedReset('America/Los_Angeles')}`);
 });

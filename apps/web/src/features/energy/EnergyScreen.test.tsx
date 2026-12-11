@@ -137,7 +137,16 @@ describe('EnergyScreen', () => {
       ],
     });
     const minerals = await screen.findByRole('region', { name: 'Minerals' });
-    expect(minerals).toHaveTextContent(/47%.*resets Nov 27, 9:00 AM (?:UTC|GMT)/);
+    const expectedReset = new Intl.DateTimeFormat(undefined, {
+      timeZone: 'UTC',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZoneName: 'short',
+    }).format(new Date(fresh.resetsAt!));
+    expect(minerals).toHaveTextContent('47%');
+    expect(minerals.textContent).toContain(`resets ${expectedReset}`);
   });
 
   it('saves the Save / Balanced / Best preference', async () => {
