@@ -396,8 +396,15 @@ export function createReviewSync(deps: {
           // A live workspace may be missing or behind the daemon checkout. Include both before acting on a
           // shared ticket, even when the periodic owner inspection was deferred.
           const currentCheckouts = new Set(checkout ? [checkout] : []);
-          if (isLiveRound(round) && daemon)
-            currentCheckouts.add(await reviewCheckout(daemon.checkoutPath, round.ticket, daemon.repo));
+          if (isLiveRound(round) && daemon) {
+            try {
+              currentCheckouts.add(await reviewCheckout(daemon.checkoutPath, round.ticket, daemon.repo));
+            } catch (error) {
+              // A verified live workspace is sufficient when the fleet has no ticket checkout. Do not hide
+              // inaccessible or invalid existing checkouts: they may contain other owners of this ticket.
+              if (!checkout || !(error instanceof Error) || error.message !== 'review_checkout_missing') throw error;
+            }
+          }
           const currentTracks = (
             await Promise.all([...currentCheckouts].map((current) => listTracks(current, gamePath)))
           ).flat();
