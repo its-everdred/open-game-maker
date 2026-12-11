@@ -37,6 +37,7 @@ export class SdkHostApi implements HostApi {
   // Checkpoints delegate to the save machine so it can persist before transport.
   private saveHandler: (() => void) | undefined;
   private nextSceneRequest = 0;
+  private sceneServiceClosed = false;
   private readonly sceneRequests = new Map<
     string,
     { resolve: (answer: SceneAnswer) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
@@ -69,6 +70,7 @@ export class SdkHostApi implements HostApi {
 
   dispose(): void {
     this.stopBackScreen();
+    this.sceneServiceClosed = true;
     for (const request of this.sceneRequests.values()) {
       clearTimeout(request.timer);
       request.reject(new Error('Scene service closed'));
@@ -83,16 +85,19 @@ export class SdkHostApi implements HostApi {
       return answer.scenes;
     },
     read: async (ref) => {
-      if (!SceneRefSchema.safeParse(ref).success) throw new Error('Invalid scene reference');
-      const answer = await this.requestScenes({ kind: 'read', ref });
-      if (answer.kind !== 'read' || answer.head.rev !== ref.rev || answer.head.doc.scene !== ref.scene)
+      const parsed = SceneRefSchema.safeParse(ref);
+      if (!parsed.success) throw new Error('Invalid scene reference');
+      const target = parsed.data;
+      const answer = await this.requestScenes({ kind: 'read', ref: target });
+      if (answer.kind !== 'read' || answer.head.rev !== target.rev || answer.head.doc.scene !== target.scene)
         throw new Error('Invalid scene response');
       return answer.head;
     },
   };
 
   private requestScenes(payload: { kind: 'list' } | { kind: 'read'; ref: SceneRef }): Promise<SceneAnswer> {
-    if (!this.capabilities.has('scenes')) return Promise.reject(new Error('Scene service unavailable'));
+    if (this.sceneServiceClosed || !this.capabilities.has('scenes'))
+      return Promise.reject(new Error('Scene service unavailable'));
     const requestId = `scene-${++this.nextSceneRequest}`;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -100,7 +105,13 @@ export class SdkHostApi implements HostApi {
         reject(new Error('Scene service timed out'));
       }, 10_000);
       this.sceneRequests.set(requestId, { resolve, reject, timer });
-      this.send('scenes.request', { requestId, ...payload });
+      try {
+        this.send('scenes.request', { requestId, ...payload });
+      } catch (error) {
+        clearTimeout(timer);
+        this.sceneRequests.delete(requestId);
+        reject(error);
+      }
     });
   }
 

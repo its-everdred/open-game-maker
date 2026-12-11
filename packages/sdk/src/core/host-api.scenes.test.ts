@@ -37,6 +37,9 @@ describe('host scene pool', () => {
     };
     host.receiveScenes({ requestId: 'scene-4', ok: true, kind: 'read', head });
     await expect(next).resolves.toEqual(head);
+    const pending = host.scenes.list();
     host.dispose();
+    await expect(pending).rejects.toThrow('closed');
+    await expect(host.scenes.list()).rejects.toThrow('unavailable');
   });
 });

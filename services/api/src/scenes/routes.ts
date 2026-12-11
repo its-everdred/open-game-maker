@@ -54,6 +54,15 @@ export async function sharedScene(
   return seedScene(db, game.id, files, new Date());
 }
 
+/** Runtime reads never seed or change the editor's shared store. */
+async function runtimeScene(c: { get(key: 'deps'): ApiBindings['Variables']['deps'] }, game: GameRow, scene: string) {
+  const stored = readScene(c.get('deps').db, game.id, scene);
+  if (stored) return stored.head;
+  const target = checkoutOf(c, game);
+  const files = target ? await readSceneFiles(target.checkout, target.path, scene).catch(() => undefined) : undefined;
+  return files && game.slug && !seedRefusal(files, { game: game.slug, scene }) ? files.head : undefined;
+}
+
 /**
  * Facing images of the game's locked iso sprites, served by the scenery asset route; the map maker draws with them. A
  * piece the scene uses that was drawn once (a game-made image with no facings) is drawn from its own file.
@@ -134,7 +143,7 @@ export default new Hono<ApiBindings>()
       throw new HttpError(400, 'invalid_request');
     const rev = Number(rawRev);
     if (!Number.isSafeInteger(rev)) throw new HttpError(400, 'invalid_request');
-    const head = (await sharedScene(c, game, scene.data))?.head;
+    const head = await runtimeScene(c, game, scene.data);
     if (!head) throw new HttpError(404, 'scene_not_found');
     if (head.rev !== rev) throw new HttpError(409, 'scene_revision_changed');
     c.header('Cache-Control', 'private, no-store');

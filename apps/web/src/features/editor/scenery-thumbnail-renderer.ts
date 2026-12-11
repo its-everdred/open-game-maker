@@ -50,7 +50,7 @@ export function renderSceneModel(url: string, rotation: number): Promise<SceneMo
     () => undefined,
   );
   sceneCache.set(key, result);
-  if (sceneCache.size > 200) sceneCache.delete(sceneCache.keys().next().value!);
+  if (sceneCache.size > 64) sceneCache.delete(sceneCache.keys().next().value!);
   void result.catch(() => {
     if (sceneCache.get(key) === result) sceneCache.delete(key);
   });

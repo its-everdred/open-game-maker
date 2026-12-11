@@ -15,6 +15,7 @@ export type PressResult = 'drag' | 'pan';
 const images = new Map<string, HTMLImageElement>();
 const modelImages = new Map<string, SceneModelPreview>();
 const modelRequests = new Set<string>();
+const modelPending = new Set<string>();
 const alphas = new Map<string, { width: number; height: number; data: Uint8ClampedArray } | null>();
 
 function image(url: string, onLoad: () => void): HTMLImageElement | undefined {
@@ -81,19 +82,30 @@ function previewOf(
   const rotation = piece.rotation ?? ({ E: 0, N: 90, W: 180, S: 270 } as Record<string, number>)[piece.facing] ?? 0;
   const key = `${asset.model}#${rotation}`;
   if (reload && !modelImages.has(key) && !modelRequests.has(key)) {
-    if (modelRequests.size >= 200) {
-      const oldest = modelRequests.values().next().value!;
+    if (modelRequests.size >= 64) {
+      const oldest = [...modelRequests].find((candidate) => !modelPending.has(candidate));
+      if (!oldest) return undefined;
       modelRequests.delete(oldest);
+      const discarded = modelImages.get(oldest);
+      if (discarded) {
+        images.delete(discarded.image);
+        alphas.delete(discarded.image);
+      }
       modelImages.delete(oldest);
     }
     modelRequests.add(key);
+    modelPending.add(key);
     void import('../scenery-thumbnail-renderer')
       .then(({ renderSceneModel }) => renderSceneModel(asset.model!, rotation))
       .then((preview) => {
+        if (!modelRequests.has(key)) return;
         modelImages.set(key, preview);
-        reload();
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        modelPending.delete(key);
+        reload();
+      });
   }
   return modelImages.get(key);
 }

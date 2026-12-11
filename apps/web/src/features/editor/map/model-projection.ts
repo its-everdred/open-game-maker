@@ -3,7 +3,7 @@ import type { Box3 } from 'three';
 /** Match the map's 64 by 32 isometric axes for one world unit. */
 const PIXELS_PER_UNIT = 64 * Math.SQRT2;
 export const ELEVATION_PIXELS_PER_UNIT = 64 * Math.sqrt(3 / 2);
-const MAX_IMAGE = 1024;
+const MAX_IMAGE = 512;
 const PADDING = 4;
 
 export type ModelFrame = {

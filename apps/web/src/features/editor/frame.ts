@@ -505,8 +505,18 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     current = { ...current, runOptions: request };
     publish();
   });
+  let activeSceneRequests = 0;
+  const recentSceneRequests: number[] = [];
   const stopScenes = frame.on('scenes.request', (request) => {
     const { requestId } = request;
+    const now = performance.now();
+    while (recentSceneRequests[0] !== undefined && now - recentSceneRequests[0] >= 1000) recentSceneRequests.shift();
+    if (activeSceneRequests >= 4 || recentSceneRequests.length >= 12) {
+      frame.send('scenes.result', { requestId, ok: false });
+      return;
+    }
+    recentSceneRequests.push(now);
+    activeSceneRequests++;
     const root = `/games/${encodeURIComponent(options.gameId)}/scenes`;
     const result =
       request.kind === 'list'
@@ -524,6 +534,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       })
       .catch(() => {
         if (!disposed) frame.send('scenes.result', { requestId, ok: false });
+      })
+      .finally(() => {
+        activeSceneRequests--;
       });
   });
   const stopBack = frame.on('host.back', (back) => {

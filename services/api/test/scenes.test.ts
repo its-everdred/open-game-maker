@@ -11,6 +11,7 @@ import { createApp } from '../src/app/app.js';
 import { agentSceneRoutes } from '../src/internal/agent-scenes.js';
 import { creatorAuthor } from '../src/scenes/store.js';
 import { modelUrls } from '../src/scenes/routes.js';
+import { readSceneFiles } from '../src/scenery/source.js';
 import { ids, insertJob } from './budget/fixture.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
 
@@ -184,6 +185,31 @@ describe('shared scene store', () => {
     expect(await (await app.request(`${path}/goblin-cave?rev=1`, { headers })).json()).toEqual({
       head: { rev: 1, doc: cave() },
     });
+    expect((await app.request(`${path}/goblin-cave?rev=2`, { headers })).status).toBe(409);
+    expect(deps.db.select().from(schema.sceneHeads).all()).toEqual([]);
+    const original = await readSceneFiles(root, 'games/dusk-helm', 'goblin-cave');
+    if (!original) throw new Error('fixture');
+    const changed = structuredClone(original.head.doc);
+    changed.layers.floor!.tiles!['2,2'] = { asset: GROUND };
+    const next = commitScene({
+      ...original,
+      doc: changed,
+      baseRev: 1,
+      author: 'agent:1208',
+      source: 'cli',
+      label: 'updated',
+      now: new Date(),
+    });
+    if (!next.ok || !next.revision) throw new Error('fixture');
+    const sceneRoot = join(root, 'games', 'dusk-helm', 'scenes');
+    writeFileSync(join(sceneRoot, 'goblin-cave.scene.json'), JSON.stringify(next.head));
+    writeFileSync(
+      join(sceneRoot, 'goblin-cave.revs.jsonl'),
+      [...original.log, next.revision].map((revision) => JSON.stringify(revision)).join('\n') + '\n',
+    );
+    expect(await (await app.request(path, { headers })).json()).toEqual({ scenes: [{ scene: 'goblin-cave', rev: 2 }] });
+    expect(await (await app.request(`${path}/goblin-cave?rev=2`, { headers })).json()).toEqual({ head: next.head });
+    expect(deps.db.select().from(schema.sceneHeads).all()).toEqual([]);
   });
   it('creates a blank model scene for the editor without replacing an existing scene', async () => {
     const { root } = checkout();
