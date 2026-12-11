@@ -817,7 +817,8 @@ describe('StudioMenu', () => {
   });
 
   it.each([
-    'worker-review-sheet-backdrop',
+    // A UI library sheet (GlassDialog) opened from a review card in the menu.
+    'ogm-glass-scrim',
     'review-deck-reason-backdrop',
     'review-deck-fullscreen-backdrop',
     // The rollback confirmation: closing the menu on press would unmount it before the click lands.

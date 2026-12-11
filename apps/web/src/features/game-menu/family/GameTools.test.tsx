@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { rawControls } from '../raw-controls.testing';
 import { CogTools, type ToolGame } from './GameTools';
 
 vi.mock('../../worker-builds/useWorkers', () => ({
@@ -138,6 +139,41 @@ it('opens Activity and Versions in place, with Back and Escape returning', () =>
   fireEvent.keyDown(screen.getByRole('button', { name: /^Versions/ }), { key: 'Escape' });
   expect(onEscape).toHaveBeenCalledOnce();
   expect(path()).toBe('/all');
+});
+
+// Core #2423: tiles, rows, folds, segmented choices, orbs and status pills come from the UI library.
+it('builds every tool from the UI library', async () => {
+  variants_ = {
+    ...allVariants,
+    offers: [{ id: 'offer1', title: 'Chain', from: { id: 'g2', title: 'Blobs Zen' }, creatorName: 'Ada' }],
+  };
+  renderCog();
+  const container = document.body;
+  expect(screen.getByRole('button', { name: /^Activity/ })).toHaveClass('ogm-glass-menu-item');
+  expect(rawControls(container)).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: /^Activity/ }));
+  expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-orb');
+  expect(within(screen.getByRole('button', { name: /Forest road/ })).getByText('Working')).toHaveClass(
+    'ogm-glass-status',
+  );
+  fireEvent.click(screen.getByRole('button', { name: /^Completed/ }));
+  expect(rawControls(container)).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Versions/ }));
+  const who = await screen.findByRole('group', { name: 'Who can play' });
+  expect(who).toHaveClass('ogm-glass-segmented');
+  fireEvent.click(await screen.findByRole('button', { name: /^Main/ }));
+  expect(screen.getByRole('button', { name: /^New version/ })).toHaveClass('ogm-glass-menu-item');
+  expect(rawControls(container)).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Variants/ }));
+  expect(await screen.findByRole('button', { name: 'Decline Chain' })).toHaveClass('ogm-glass-orb');
+  expect(screen.getByRole('button', { name: /^Make my own version/ })).toHaveClass('ogm-glass-menu-item');
+  expect(rawControls(container)).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Access/ }));
+  expect(await screen.findByRole('group', { name: 'Editor access' })).toHaveClass('ogm-glass-segmented');
+  expect(rawControls(container)).toEqual([]);
 });
 
 it('changes someone’s access in place and keeps Edit off for players', async () => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 
+import { GlassButton, GlassRow, GlassSlider } from '../../../components/glass';
 import { Icon } from '../../../components/Icon';
 
 export type SoundSlider = { label: string; icon: string; value: number; onChange(value: number): void };
@@ -38,39 +39,36 @@ export function SoundBlock({
           {sliders.map((slider) => {
             const value = muted ? 0 : Math.round(slider.value * 100);
             return (
-              <label key={slider.label} className="mf-vol">
+              <GlassRow key={slider.label} className="mf-vol">
                 <Icon name={slider.icon} />
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
+                <GlassSlider
+                  min={0}
+                  max={100}
                   aria-label={slider.label}
                   value={value}
-                  style={{ '--v': `${value}%` } as React.CSSProperties}
                   onChange={(event) => {
                     const next = Number(event.target.value) / 100;
                     slider.onChange(next);
                     if (muted && next > 0) onMute(false);
                   }}
                 />
-              </label>
+              </GlassRow>
             );
           })}
           <div className="mf-toggles">
-            <button type="button" className="mf-chip mf-glass" aria-pressed={muted} onClick={() => onMute(!muted)}>
+            <GlassButton tone={muted ? 'glass' : 'ghost'} aria-pressed={muted} onClick={() => onMute(!muted)}>
               <Icon name="volumeOff" />
               Mute
-            </button>
+            </GlassButton>
             {onHaptics ? (
-              <button
-                type="button"
-                className="mf-chip mf-glass"
+              <GlassButton
+                tone={haptics ? 'glass' : 'ghost'}
                 aria-pressed={haptics}
                 onClick={() => onHaptics(!haptics)}
               >
                 <Icon name="haptics" />
                 Haptics
-              </button>
+              </GlassButton>
             ) : null}
           </div>
         </div>

@@ -8,6 +8,7 @@ import {
   type ReviewTarget,
 } from './review-command';
 import { Dialog } from '../../components/Dialog';
+import { GlassButton, GlassOrb } from '../../components/glass';
 import { CommandReviewCard } from './CommandReviewCard';
 import { TicketConversation, type ConversationTarget } from './TicketConversation';
 import { AnsweredReviewCard } from './AnsweredReviewCard';
@@ -26,6 +27,7 @@ import '../build-chat/conversation-modal.css';
 import '../commands-inbox/review-deck.css';
 import '../commands-inbox/review-glass.css';
 import './review-inbox.css';
+import './review-sheet.css';
 import '../commands-inbox/decision-deck.css';
 import { Icon } from '../../components/Icon';
 
@@ -193,9 +195,9 @@ export function ReviewInbox({
     <div className="worker-review-queue">
       <p aria-live="polite">{queue.length} left</p>
       {(queue.length > 1 || (activeKey && !queue.some((entry) => entry.key === activeKey))) && (
-        <button type="button" className="worker-review-next" disabled={busy} onClick={next}>
+        <GlassButton disabled={busy} onClick={next}>
           Next
-        </button>
+        </GlassButton>
       )}
     </div>
   );
@@ -303,9 +305,9 @@ export function ReviewInbox({
         backdropClassName="job-conversation-backdrop"
         onClose={onClose}
       >
-        <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
+        <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" onClick={onClose}>
           <Icon name="close" />
-        </button>
+        </GlassOrb>
         {queueControls}
         <p>{target.title}</p>
         {missingStatus(targetPath(target))}
@@ -321,9 +323,9 @@ export function ReviewInbox({
         backdropClassName="job-conversation-backdrop"
         onClose={onClose}
       >
-        <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
+        <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" onClick={onClose}>
           <Icon name="close" />
-        </button>
+        </GlassOrb>
         {queueControls}
         {newCommandKeys.has(commandKey(command)) ? (
           <p className="review-round-new" role="status">
@@ -351,9 +353,9 @@ export function ReviewInbox({
           if (!busy) onClose();
         }}
       >
-        <button type="button" className="job-conversation-close" aria-label="Close" disabled={busy} onClick={onClose}>
+        <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" disabled={busy} onClick={onClose}>
           <Icon name="close" />
-        </button>
+        </GlassOrb>
         <div className="decision-deck-body">
           {queueControls}
           {collapsedAnswers}
@@ -399,9 +401,9 @@ export function ReviewInbox({
         backdropClassName="job-conversation-backdrop"
         onClose={onClose}
       >
-        <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
+        <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" onClick={onClose}>
           <Icon name="close" />
-        </button>
+        </GlassOrb>
         {queueControls}
         {collapsedAnswers}
         {newCommandKeys.has(commandKey(command)) ? (
@@ -422,9 +424,9 @@ export function ReviewInbox({
         backdropClassName="job-conversation-backdrop"
         onClose={onClose}
       >
-        <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
+        <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" onClick={onClose}>
           <Icon name="close" />
-        </button>
+        </GlassOrb>
         {error ? <p role="alert">Could not load all reviews.</p> : null}
         {collapsedAnswers}
         {savedCommand ? (
@@ -473,9 +475,9 @@ export function ReviewInbox({
         if (!sending) onClose();
       }}
     >
-      <button type="button" className="job-conversation-close" aria-label="Close" disabled={sending} onClick={onClose}>
+      <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" disabled={sending} onClick={onClose}>
         <Icon name="close" />
-      </button>
+      </GlassOrb>
       <div className="decision-deck-body">
         {queueControls}
         {collapsedAnswers}

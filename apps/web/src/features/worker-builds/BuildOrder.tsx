@@ -6,7 +6,7 @@ import {
   STYLES,
   type BuildOrderDocument,
 } from '../../../vendor/aiur-build-order/src/index.js';
-import { GlassButton, GlassOrb, GlassPane, GlassProgress } from '../../components/glass';
+import { GlassButton, GlassOrb, GlassPane, GlassProgress, GlassSelect } from '../../components/glass';
 import { api } from '../../lib/api/client';
 import { BuildOrderConnections } from './BuildOrderConnections';
 import { TicketConversation, type ConversationTarget } from './TicketConversation';
@@ -123,13 +123,13 @@ export function BuildOrder({
       {features.isError && <p role="alert">Build order unavailable.</p>}
       {!features.isError && features.data?.features.length === 0 && <p>Build order unavailable.</p>}
       {available.length > 1 && (
-        <select aria-label="Build order" value={feature} onChange={(event) => setSelected(event.target.value)}>
+        <GlassSelect aria-label="Build order" value={feature} onChange={(event) => setSelected(event.target.value)}>
           {available.map((key) => (
             <option key={key} value={key}>
               {key}
             </option>
           ))}
-        </select>
+        </GlassSelect>
       )}
       {order.isLoading && feature && <p>Loading…</p>}
       {(order.isError || (order.data && !markup)) && <p role="alert">Build order unavailable.</p>}

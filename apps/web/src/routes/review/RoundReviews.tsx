@@ -4,7 +4,8 @@ import { Link } from 'react-router';
 
 import { queryClient } from '../../app/query';
 import { api } from '../../lib/api/client';
-import { ReReviewCheckbox } from '../../features/worker-builds/ReReviewCheckbox';
+import { ReReviewCheckbox, ReviewNoteField } from '../../features/worker-builds/ReReviewCheckbox';
+import { GlassButton } from '../../components/glass';
 import { SwipeVerdict } from '../../features/worker-builds/SwipeVerdict';
 import { RoundMedia } from './RoundMedia';
 import type { MediaMeta as MediaMetaValue } from '@ogm/contracts';
@@ -201,37 +202,31 @@ export function RoundCard({
       ) : (
         <>
           {media}
-          <div className="review-note-field">
-            <label>
-              Note (optional)
-              <textarea
-                disabled={answer.isPending || answer.isSuccess || needsPreview}
-                value={note}
-                maxLength={3900}
-                onChange={(event) => setNote(event.target.value)}
-              />
-            </label>
+          <ReviewNoteField
+            disabled={answer.isPending || answer.isSuccess || needsPreview}
+            value={note}
+            maxLength={3900}
+            onChange={setNote}
+          >
             <ReReviewCheckbox
               checked={reReview}
               disabled={answer.isPending || answer.isSuccess || needsPreview}
               onChange={setReReview}
             />
-          </div>
+          </ReviewNoteField>
           <div className="review-deck-actions">
-            <button
-              type="button"
+            <GlassButton
               disabled={answer.isPending || answer.isSuccess || needsPreview}
               onClick={() => answer.mutate({ verdict: 'approved', note, reReview })}
             >
               Looks right
-            </button>
-            <button
-              type="button"
+            </GlassButton>
+            <GlassButton
               disabled={answer.isPending || answer.isSuccess || needsPreview}
               onClick={() => answer.mutate({ verdict: 'needs_work', note, reReview })}
             >
               Needs work
-            </button>
+            </GlassButton>
           </div>
         </>
       )}

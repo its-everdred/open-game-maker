@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { SwipeVerdict } from './SwipeVerdict';
+import { rawControls } from '../../test/library-controls';
 
 afterEach(() => {
   cleanup();
@@ -151,4 +152,29 @@ it('sends an explicitly requested re-review after the undo window', async () => 
   fireEvent.click(screen.getByRole('button', { name: 'Send changes' }));
   await act(async () => vi.advanceTimersByTimeAsync(5000));
   expect(send).toHaveBeenCalledWith('needs_work', '', true);
+});
+
+it('builds the verdict orbs, the notes sheet and the zoom sheet from the UI library', () => {
+  render(
+    <SwipeVerdict disabled={false} onSend={vi.fn()}>
+      <div className="review-deck-playable">
+        <img src="/art.png" alt="Artwork" />
+      </div>
+    </SwipeVerdict>,
+  );
+  for (const name of ['Undo', 'Needs changes', 'Looks good'])
+    expect(screen.getByRole('button', { name })).toHaveClass('ogm-glass-orb');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Needs changes' }));
+  const notes = screen.getByRole('dialog', { name: 'Needs changes' });
+  expect(notes).toHaveClass('ogm-glass-sheet');
+  expect(screen.getByLabelText('Note (optional)')).toHaveClass('ogm-glass-input');
+  expect(screen.getByRole('button', { name: 'Send changes' })).toHaveClass('ogm-glass-button');
+  expect(rawControls()).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  fireEvent.keyDown(screen.getByLabelText('Review media; press Enter to zoom an image'), { key: 'Enter' });
+  expect(screen.getByRole('dialog', { name: 'Review image' })).toHaveClass('ogm-glass-sheet');
+  expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-button');
+  expect(rawControls()).toEqual([]);
 });

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BugComposer } from './BugComposer';
+import { rawControls } from './raw-controls.testing';
 
 const openConversation = vi.hoisted(() => vi.fn());
 vi.mock('../build-chat/conversation', () => ({ openConversation }));
@@ -126,6 +127,25 @@ describe('File a bug (#1326)', () => {
     // The retry is the same bug, so it carries the same attempt and cannot file twice.
     expect(fileBug.mock.calls[1]).toEqual(fileBug.mock.calls[0]);
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+  });
+
+  // Core #2423: the composer's back, field, send, retry and choices are library components, not screen-styled markup.
+  it('builds every control from the UI library', async () => {
+    const fileBug = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ jobId: 'job-1' });
+    const { container } = render(<BugComposer log="log" fileBug={fileBug} onBack={vi.fn()} />);
+    expect(screen.getByRole('textbox', { name: 'Describe the issue' })).toHaveClass('ogm-glass-input');
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveClass('ogm-glass-orb', 'ogm-tone-go');
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-orb');
+    expect(container.querySelector('.ogm-glass-tag')).toHaveTextContent('game.log');
+    expect(rawControls(container)).toEqual([]);
+    await act(async () => describeIssue('Stuck'));
+    expect(screen.getByRole('button', { name: 'Retry' })).toHaveClass('ogm-glass-button');
+    expect(container.querySelector('.ogm-glass-message')).toHaveTextContent('Stuck');
+    // A bug that did not send must not look sent.
+    expect(container.querySelector('.ogm-glass-message')).toHaveClass('ogm-message-failed');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+    expect(rawControls(container)).toEqual([]);
   });
 
   it('does not send an empty description', () => {
