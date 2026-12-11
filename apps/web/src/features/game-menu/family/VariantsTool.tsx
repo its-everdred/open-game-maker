@@ -1,18 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { Icon } from '../../../components/Icon';
 import { api, ApiError } from '../../../lib/api/client';
 
+type Offer = { id: string; title: string; from: { id: string; title: string }; creatorName: string };
 type Variants = {
   forkedFrom: { id: string; title: string } | null;
   forkReleaseId: string | null;
+  canOffer: boolean;
   variants: Array<{ id: string; title: string; creatorName: string; published: boolean }>;
+  offers: Offer[];
 };
+type Version = { id: string; name: string; status: string; headRev: number };
 
 const gamePath = (gameId: string) => `/g/${encodeURIComponent(gameId)}`;
 
-/** The game this one was copied from, the published copies of it, and making your own copy. */
+/**
+ * The game this one was copied from, the published copies of it, and making your own copy. A copy's maker offers a
+ * version's changes back; the original's owner reviews an offer in a new version (the merge screen) or declines it.
+ */
 export function VariantsTool({ gameId, onNavigate }: { gameId: string; onNavigate?(): void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -36,6 +44,38 @@ export function VariantsTool({ gameId, onNavigate }: { gameId: string; onNavigat
     },
   });
   const data = variants.data;
+  const versions = useQuery({
+    queryKey: ['game', gameId, 'offerable-versions'],
+    queryFn: () => api<{ branches: Version[] }>(`/games/${encodeURIComponent(gameId)}/branches`),
+    enabled: data?.canOffer === true,
+  });
+  const offerable = (versions.data?.branches ?? []).filter(
+    (branch) => branch.status === 'active' && branch.headRev > 0,
+  );
+  const offer = useMutation({
+    mutationFn: (branchId: string) =>
+      api<Offer>(`/games/${encodeURIComponent(gameId)}/offers`, { method: 'POST', json: { branchId } }),
+  });
+  const [offered, setOffered] = useState<ReadonlySet<string>>(new Set());
+  const review = useMutation({
+    mutationFn: (offerId: string) =>
+      api<{ plan: { id: string; targetBranchId: string } }>(
+        `/games/${encodeURIComponent(gameId)}/offers/${encodeURIComponent(offerId)}/take`,
+        { method: 'POST' },
+      ),
+    onSuccess: async ({ plan }) => {
+      await queryClient.invalidateQueries({ queryKey: ['game', gameId, 'variants'] });
+      onNavigate?.();
+      const target = new URLSearchParams({ target: plan.targetBranchId });
+      navigate(`${gamePath(gameId)}/merge/${encodeURIComponent(plan.id)}?${target}`);
+    },
+  });
+  const decline = useMutation({
+    mutationFn: (offerId: string) =>
+      api(`/games/${encodeURIComponent(gameId)}/offers/${encodeURIComponent(offerId)}/decline`, { method: 'POST' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['game', gameId, 'variants'] }),
+  });
+  const deciding = review.isPending || decline.isPending;
   return (
     <>
       {variants.isPending ? <p className="mf-note">Loading…</p> : null}
@@ -63,6 +103,76 @@ export function VariantsTool({ gameId, onNavigate }: { gameId: string; onNavigat
             </Link>
           ))}
         </div>
+      ) : null}
+      {data && data.offers.length > 0 ? (
+        <div className="mf-rows" role="group" aria-label="Offered back">
+          {data.offers.map((item) => (
+            <div key={item.id} className="mf-act">
+              <Icon name="fork" />
+              <span className="mf-grow">
+                {item.title}
+                <small className="mf-sub">From {item.from.title}</small>
+              </span>
+              <button
+                type="button"
+                className="mf-orb is-sm mf-glass"
+                aria-label={`Decline ${item.title}`}
+                disabled={deciding}
+                onClick={() => decline.mutate(item.id)}
+              >
+                <Icon name="close" />
+              </button>
+              <button
+                type="button"
+                className="mf-orb is-sm mf-glass"
+                aria-label={`Review ${item.title}`}
+                disabled={deciding}
+                onClick={() => review.mutate(item.id)}
+              >
+                <Icon name="compare" />
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {review.isError ? (
+        <p role="alert">
+          {review.error instanceof ApiError && review.error.status === 422
+            ? 'This change uses assets your game’s players can’t have'
+            : 'Couldn’t open this change'}
+        </p>
+      ) : null}
+      {data?.forkedFrom && offerable.length > 0 ? (
+        <div className="mf-rows" role="group" aria-label={`Offer back to ${data.forkedFrom.title}`}>
+          {offerable.map((version) => (
+            <button
+              key={version.id}
+              type="button"
+              className="mf-act"
+              disabled={offer.isPending || offered.has(version.id)}
+              onClick={() =>
+                offer.mutate(version.id, {
+                  onSuccess: () => setOffered((current) => new Set([...current, version.id])),
+                })
+              }
+            >
+              <Icon name="send" />
+              <span className="mf-grow">
+                {version.name === 'main' ? 'All my changes' : version.name}
+                <small className="mf-sub">
+                  {offered.has(version.id) ? 'Offered' : `Offer to ${data.forkedFrom!.title}`}
+                </small>
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {offer.isError ? (
+        <p role="alert">
+          {offer.error instanceof ApiError && offer.error.status === 422
+            ? 'This uses assets the original’s players can’t have'
+            : 'Couldn’t offer this change'}
+        </p>
       ) : null}
       {data?.forkReleaseId ? (
         <div className="mf-rows">

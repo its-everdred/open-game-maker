@@ -75,6 +75,15 @@ async function installMenuData(page: Page) {
       return json({
         forkedFrom: null,
         forkReleaseId: 'rel_1',
+        canOffer: false,
+        offers: [
+          {
+            id: 'offer_1',
+            title: 'Chain counter sound',
+            from: { id: 'g_night', title: 'Goblin Cellar Night' },
+            creatorName: 'Ada',
+          },
+        ],
         variants: [
           { id: 'g_night', title: 'Goblin Cellar Night', creatorName: 'Ada', published: true },
           { id: 'g_mine', title: 'Goblin Cellar Zen', creatorName: 'Kevin', published: false },
@@ -174,6 +183,8 @@ for (const viewport of viewports) {
     await dialog.getByRole('button', { name: /^Variants/ }).click();
     await expect(dialog.getByRole('link', { name: /Goblin Cellar Night/ })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Make my own version' })).toBeEnabled();
+    // Ticket 2340: a change offered back by a copy's maker waits under Offered back.
+    await expect(dialog.getByRole('button', { name: 'Review Chain counter sound' })).toBeEnabled();
     await page.waitForTimeout(400);
     await page.screenshot({ path: testInfo.outputPath(`edit-variants-${viewport.name}.png`), timeout: 400_000 });
     await dialog.getByRole('button', { name: 'Back' }).click();

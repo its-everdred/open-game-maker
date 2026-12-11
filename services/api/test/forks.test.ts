@@ -7,6 +7,7 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 
 import { registerCatalog } from '../src/achievements/catalog.js';
+import { appendTransaction, resolveBranch } from '../src/design/store.js';
 import { CommitUnavailable } from '../src/releases/commit-client.js';
 import { publish } from '../src/releases/service.js';
 import { asUser, installUsers, makeApp, type TestUser } from './helpers.js';
@@ -514,6 +515,199 @@ describe('game forks', () => {
       const context = await forkedWorld();
       context.deps.db.update(schema.builds).set({ artifact: 'gc' }).where(eq(schema.builds.id, ids.build)).run();
       expect((await variants(context.app, ids.game, viewer.userId)).forkReleaseId).toBeNull();
+    });
+
+    // core#2340: the copy's maker offers a change back; the original's owner takes it into a new version or declines.
+    describe('offered back', () => {
+      const owner = asUser(ids.user);
+      const json = { 'content-type': 'application/json' };
+
+      async function offeredWorld() {
+        const context = await forkedWorld();
+        const { deps } = context;
+        // The original has no checkout here, so a new version needs no git fork point.
+        deps.db.update(schema.games).set({ githubPath: null }).where(eq(schema.games.id, ids.game)).run();
+        deps.sqlite.prepare('UPDATE branches SET latest_build_id = ? WHERE id = ?').run(ids.build, ids.main);
+        await writeFile(join(context.artifactPath, 'manifest.json'), JSON.stringify(manifest()));
+        const copyMain = resolveBranch(deps.sqlite, context.forkId, 'main');
+        const gravity = (rev: number, value: number, gameId = context.forkId, branchId = copyMain.id) =>
+          appendTransaction(deps.sqlite, {
+            gameId,
+            branchId,
+            baseRev: rev - 1,
+            leaseToken: 0,
+            actor: ids.user,
+            kind: 'system',
+            label: `Gravity ${value}`,
+            baseBuildId: resolveBranch(deps.sqlite, gameId, branchId).latestBuildId!,
+            commands: [],
+            patches: [{ op: 'replace', path: ['globals', 'world.gravity'], value }],
+            inverse: [{ op: 'replace', path: ['globals', 'world.gravity'], value: 9.8 }],
+          });
+        gravity(1, 4);
+        const offer = (body: object = { title: 'Lighter gravity' }, userId = forker.userId) =>
+          context.app.request(`/api/v1/games/${context.forkId}/offers`, {
+            method: 'POST',
+            headers: { ...asUser(userId), ...json },
+            body: JSON.stringify(body),
+          });
+        const decide = (offerId: string, verb: 'take' | 'decline', headers = owner) =>
+          context.app.request(`/api/v1/games/${ids.game}/offers/${offerId}/${verb}`, { method: 'POST', headers });
+        const offersOf = async (userId: string) => {
+          const response = await context.app.request(`/api/v1/games/${ids.game}/variants`, { headers: asUser(userId) });
+          return ((await response.json()) as { offers: Array<{ id: string; title: string }> }).offers;
+        };
+        return { ...context, gravity, offer, decide, offersOf };
+      }
+
+      function manifest() {
+        return {
+          id: 'fixture',
+          sdk: '^1.0.0',
+          title: 'Fixture',
+          inputs: { actions: {} },
+          presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
+          view: 'topdown',
+          dimension: '2d',
+          capabilities: [],
+          palette: { categories: [], items: [] },
+          tools: [],
+          gizmos: {},
+          saves: false,
+          controls: [],
+          overrides: { aliases: {}, retired: [] },
+        };
+      }
+
+      it("shows a maker's offer on the original's Variants, and taking it plans it into a new version", async () => {
+        const context = await offeredWorld();
+        expect((await variants(context.app, context.forkId, forker.userId)) as object).toMatchObject({
+          canOffer: true,
+        });
+        expect((await variants(context.app, ids.game, forker.userId)) as object).toMatchObject({ canOffer: false });
+        // Only the copy's maker offers from it; the original's owner cannot even see this private copy.
+        expect((await context.offer({ title: 'Lighter gravity' }, ids.user)).status).toBe(404);
+
+        const created = await context.offer();
+        expect(created.status).toBe(201);
+        const offer = (await created.json()) as { id: string };
+        expect(offer).toMatchObject({
+          title: 'Lighter gravity',
+          from: { id: context.forkId, title: 'Spooky night' },
+          status: 'offered',
+        });
+        // Offering the same change again returns the same offer.
+        expect(await (await context.offer()).json()).toMatchObject({ id: offer.id });
+        expect(await context.offersOf(ids.user)).toEqual([expect.objectContaining({ id: offer.id })]);
+        expect(await context.offersOf(forker.userId)).toEqual([]);
+        expect(await context.offersOf(viewer.userId)).toEqual([]);
+
+        expect((await context.decide(offer.id, 'take', asUser(forker.userId))).status).toBe(403);
+        const taken = await context.decide(offer.id, 'take');
+        expect(taken.status).toBe(201);
+        const { plan } = (await taken.json()) as {
+          plan: { id: string; targetBranchId: string; sourceGameId: string; status: string; auto: unknown[] };
+        };
+        expect(plan).toMatchObject({
+          sourceGameId: context.forkId,
+          status: 'planned',
+          auto: [{ op: 'replace', path: ['globals', 'world.gravity'], value: 4 }],
+          conflicts: [],
+        });
+        const version = resolveBranch(context.deps.sqlite, ids.game, plan.targetBranchId);
+        expect(version).toMatchObject({ name: 'Lighter gravity', status: 'active' });
+        expect(resolveBranch(context.deps.sqlite, ids.game, 'main').headRev).toBe(0);
+
+        // The merge screen's routes read the plan and preview it against the new version, never main.
+        const path = `/api/v1/games/${ids.game}/branches/${version.id}/merges/${plan.id}`;
+        expect((await context.app.request(path, { headers: owner })).status).toBe(200);
+        const previewed = await context.app.request(`${path}/preview`, { method: 'POST', headers: owner });
+        expect(previewed.status).toBe(200);
+        expect(await previewed.json()).toMatchObject({ doc: { globals: { 'world.gravity': 4 } } });
+        const lease = await context.app.request(`/api/v1/games/${ids.game}/branches/${version.id}/lease`, {
+          method: 'POST',
+          headers: { ...owner, ...json },
+          body: JSON.stringify({ sessionId: 'merge-screen' }),
+        });
+        const { token } = (await lease.json()) as { token: number };
+        const landed = await context.app.request(`${path}/land`, {
+          method: 'POST',
+          headers: { ...owner, ...json },
+          body: JSON.stringify({ sessionId: 'merge-screen', token }),
+        });
+        expect(landed.status).toBe(200);
+        expect(resolveBranch(context.deps.sqlite, ids.game, version.id).headRev).toBe(1);
+        expect(resolveBranch(context.deps.sqlite, ids.game, 'main').headRev).toBe(0);
+
+        expect(await context.offersOf(ids.user)).toEqual([]);
+        expect((await context.decide(offer.id, 'take')).status).toBe(409);
+      });
+
+      it('raises a conflict card where the original changed the same thing since the copy', async () => {
+        const context = await offeredWorld();
+        context.gravity(1, 12, ids.game, ids.main);
+        const offer = (await (await context.offer()).json()) as { id: string };
+        const taken = await context.decide(offer.id, 'take');
+        expect(taken.status).toBe(201);
+        expect(await taken.json()).toMatchObject({
+          plan: {
+            status: 'resolving',
+            auto: [],
+            conflicts: [
+              {
+                kind: 'both_changed',
+                path: '/globals/world.gravity',
+                ours: { after: 4 },
+                theirs: { after: 12 },
+              },
+            ],
+          },
+        });
+      });
+
+      it('declines an offer, which then leaves the list and cannot be taken', async () => {
+        const context = await offeredWorld();
+        const offer = (await (await context.offer()).json()) as { id: string };
+        const declined = await context.decide(offer.id, 'decline');
+        expect(declined.status).toBe(200);
+        expect(await declined.json()).toMatchObject({ status: 'declined' });
+        expect(await context.offersOf(ids.user)).toEqual([]);
+        expect((await context.decide(offer.id, 'take')).status).toBe(409);
+        expect(
+          context.deps.db.select().from(schema.branches).where(eq(schema.branches.gameId, ids.game)).all(),
+        ).toHaveLength(1);
+      });
+
+      it("refuses an offer whose assets the original's audience may not have, when offered and when taken", async () => {
+        const context = await offeredWorld();
+        const reason = { code: 'rights' as const, path: 'assets/door.fbx', detail: 'Synty redistribution: none' };
+        let refuse = true;
+        context.runtime.checkRights = vi.fn(async (_path, visibility) =>
+          refuse && visibility === 'public' ? [reason] : [],
+        );
+
+        const refused = await context.offer();
+        expect(refused.status).toBe(422);
+        expect(await refused.json()).toEqual({ rights: [reason] });
+        expect(context.deps.db.select().from(schema.variantOffers).all()).toEqual([]);
+
+        refuse = false;
+        const offer = (await (await context.offer()).json()) as { id: string };
+        refuse = true;
+        const notTaken = await context.decide(offer.id, 'take');
+        expect(notTaken.status).toBe(422);
+        expect(await notTaken.json()).toEqual({ rights: [reason] });
+        expect(
+          context.deps.db.select().from(schema.branches).where(eq(schema.branches.gameId, ids.game)).all(),
+        ).toHaveLength(1);
+        expect(await context.offersOf(ids.user)).toEqual([expect.objectContaining({ id: offer.id })]);
+      });
+
+      it('refuses an offer with no change in it', async () => {
+        const context = await offeredWorld();
+        expect((await context.offer({ fromRev: 2 })).status).toBe(422);
+        expect((await context.offer({ fromRev: 1, toRev: 5 })).status).toBe(422);
+      });
     });
   });
 });
