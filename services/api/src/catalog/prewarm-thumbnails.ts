@@ -22,7 +22,6 @@ export async function prewarmThumbnails(root: string, catalogue: CatalogIndex) {
       const pixel = asset.kind !== 'model';
       const thumbnail = await optimizedThumbnail(root, source.input, {
         pixel,
-        restricted: source.restricted,
       });
       if (!thumbnail.persisted) {
         failed++;

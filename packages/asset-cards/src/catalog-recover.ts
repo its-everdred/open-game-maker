@@ -111,8 +111,6 @@ const collectionSchema = z.object({
 
 export type RecoveredMedia = {
   rights: Omit<Rights, 'uses'> & { uses: string[] };
-  /** Visibility from the original indexed card; unknown sources are treated as private by consumers. */
-  privatePreview?: boolean;
   previews: Partial<Record<Exclude<CatalogMediaRole, 'source'>, string>>;
   clipThumbs?: (string | undefined)[];
   sourcePath?: string;

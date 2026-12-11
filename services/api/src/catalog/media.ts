@@ -9,7 +9,6 @@ import {
   type CatalogIndex,
   type CatalogMediaRole,
 } from '@ogm/asset-cards';
-import type { EffectiveRights } from '@ogm/contracts';
 import { Hono } from 'hono';
 import sharp from 'sharp';
 
@@ -43,10 +42,6 @@ const MIME: Record<string, string> = {
 };
 const PREVIEWS = new Set(['thumb', 'sheet', 'waveform', 'clip', 'phone', 'specimen', 'diorama', 'loop']);
 
-function restrictedRights(rights: Pick<EffectiveRights, 'audience' | 'redistribution'>): boolean {
-  return rights.audience === 'private' || rights.redistribution !== 'free';
-}
-
 async function tileResponse(
   root: string,
   source: ThumbnailSource,
@@ -54,11 +49,10 @@ async function tileResponse(
   url: string,
   ifNoneMatch: string | undefined,
   pixel: boolean,
-  restricted: boolean,
   supports: () => Promise<boolean>,
 ): Promise<Response> {
-  if (restricted && !(await supports())) throw new Error('private thumbnail protection unavailable');
-  const tile = await optimizedThumbnail(root, source, { pixel, restricted });
+  const tile = await optimizedThumbnail(root, source, { pixel, beforeGenerate: supports });
+  if (!(await supports())) throw new Error('private thumbnail protection unavailable');
   const requested = /^tile-([a-f0-9]{64})$/.exec(role)?.[1];
   if (requested && requested !== tile.digest) return new Response(null, { status: 404 });
   const location = new URL(url);
@@ -123,7 +117,7 @@ async function atlasSource(
   root: string,
   id: string,
   cards: NonNullable<CatalogIndex['atlas']>['cards'],
-): Promise<{ input: ThumbnailSource; restricted: boolean } | undefined> {
+): Promise<{ input: ThumbnailSource } | undefined> {
   if (!isAtlasSpriteId(id)) return;
   const card = cardById(root, cards, id);
   const collection = card?.collection ? cards.collections[card.collection] : undefined;
@@ -149,10 +143,6 @@ async function atlasSource(
     }
     const row = Number(id.slice(id.lastIndexOf('/') + 1, id.lastIndexOf('@')));
     return {
-      restricted:
-        restrictedRights(card.resolved.rights) ||
-        ('visibility' in card && card.visibility === 'private') ||
-        (collection !== undefined && 'visibility' in collection && collection.visibility === 'private'),
       input: {
         identity: identity.join('\0'),
         async load() {
@@ -190,7 +180,7 @@ export async function tileSource(
   root: string,
   catalogue: CatalogIndex,
   id: string,
-): Promise<{ input: ThumbnailSource; restricted: boolean; role: string } | undefined> {
+): Promise<{ input: ThumbnailSource; role: string } | undefined> {
   if (catalogue.atlas?.cards) {
     const atlas = await atlasSource(root, id, catalogue.atlas.cards);
     if (atlas) return { ...atlas, role: 'thumb' };
@@ -208,13 +198,7 @@ export async function tileSource(
     if (!previewStat || !sourceStat || (previewStat.dev === sourceStat.dev && previewStat.ino === sourceStat.ino))
       return;
   }
-  const within = relative(await realpath(root), file.path).replaceAll('\\', '/');
-  return {
-    input: file.path,
-    restricted:
-      restrictedRights(recovered.rights) || within.startsWith('private/') || (recovered.privatePreview ?? true),
-    role: role!,
-  };
+  return { input: file.path, role: role! };
 }
 
 export function catalogMediaRoutes(
@@ -242,7 +226,6 @@ export function catalogMediaRoutes(
         c.req.url,
         c.req.header('if-none-match'),
         c.req.query('pixel') === '1',
-        source.restricted,
         capability ?? (() => supportsPrivateTiles(commitInternalUrl, commitServiceToken)),
       ).catch(() => {
         if (role !== 'tile') return c.json({ error: 'not_found' }, 404);

@@ -17,8 +17,10 @@ functional examples, not representative production sizes, latency or savings.
 ## Measure on the asset host
 
 Deploy the marker-aware commit service before the API. The API checks its
-authenticated loopback capability before serving a restricted tile; otherwise
-it uses the existing authorized preview. If rolling the commit service back
+authenticated loopback capability before serving a generated tile; otherwise
+it uses the existing authorized preview. All generated tiles are marked because
+different cards can share source bytes, even when their rights differ. Free
+assets remain available through the normal vendoring path. If rolling the commit service back
 to a version without marker support, stop publication and public-repository
 pushes until a marker-aware guard is restored. The embedded marker detects
 unchanged copies, not images that have been re-encoded or had metadata removed;

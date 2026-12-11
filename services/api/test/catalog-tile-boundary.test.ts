@@ -21,7 +21,7 @@ it('rejects actual restricted WebP bytes in PR, release and inline checks, inclu
     const png = await sharp({ create: { width: 16, height: 16, channels: 4, background: '#ba1223' } })
       .png()
       .toBuffer();
-    const tile = await optimizedThumbnail(root, png, { restricted: true });
+    const tile = await optimizedThumbnail(root, png);
     const sha = tile.digest.slice(0, 40);
     const path = 'public/preview.bin';
     const { request, calls } = fakeRequest(({ route }) => {

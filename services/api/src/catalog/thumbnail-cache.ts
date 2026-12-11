@@ -24,10 +24,10 @@ async function withSlot<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /** Refuse symlinked cache directories: derivatives contain private paid-pack previews. */
-async function cacheDirectory(root: string, restricted: boolean): Promise<string> {
+async function cacheDirectory(root: string): Promise<string> {
   const base = await realpath(root);
   let directory = base;
-  for (const part of ['private', 'catalogue-thumbnails', restricted ? 'restricted' : 'ordinary']) {
+  for (const part of ['private', 'catalogue-thumbnails', 'tiles-v4']) {
     directory = join(directory, part);
     await mkdir(directory, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== 'EEXIST') throw error;
@@ -49,7 +49,7 @@ async function atomicWrite(path: string, bytes: string | Buffer): Promise<void> 
   }
 }
 
-async function cached(directory: string, key: string, restricted: boolean): Promise<Thumbnail | undefined> {
+async function cached(directory: string, key: string): Promise<Thumbnail | undefined> {
   try {
     const pointer = join(directory, `${key}.ref`);
     if (!(await lstat(pointer)).isFile() || (await lstat(pointer)).isSymbolicLink()) return;
@@ -59,7 +59,7 @@ async function cached(directory: string, key: string, restricted: boolean): Prom
     const info = await lstat(path);
     if (!info.isFile() || info.isSymbolicLink()) return;
     const bytes = await readFile(path);
-    return hash(bytes) === digest && (!restricted || bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER))
+    return hash(bytes) === digest && bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER)
       ? { digest, bytes, persisted: true }
       : undefined;
   } catch {
@@ -73,10 +73,10 @@ export async function optimizedThumbnail(
   source: ThumbnailSource,
   options: {
     pixel?: boolean;
-    restricted?: boolean;
+    beforeGenerate?: () => Promise<boolean>;
   } = {},
 ): Promise<Thumbnail> {
-  const { pixel = false, restricted = false } = options;
+  const { pixel = false, beforeGenerate } = options;
   const identity = Buffer.isBuffer(source)
     ? hash(source)
     : typeof source === 'string'
@@ -84,28 +84,27 @@ export async function optimizedThumbnail(
           [source, info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join('\0'),
         )
       : source.identity;
-  const key = hash(`webp-256-v3\0${pixel}\0${restricted}\0${identity}`);
-  const directory = await cacheDirectory(root, restricted).catch(() => undefined);
-  const existing = directory ? await cached(directory, key, restricted) : undefined;
+  const key = hash(`webp-256-v4\0${pixel}\0${identity}`);
+  const directory = await cacheDirectory(root).catch(() => undefined);
+  const existing = directory ? await cached(directory, key) : undefined;
   if (existing) return existing;
-  const pendingKey = `${directory ?? root}\0${key}\0${restricted}`;
+  const pendingKey = `${directory ?? root}\0${key}`;
   const previous = pending.get(pendingKey);
   if (previous) return previous;
   const task = withSlot(async () => {
-    const again = directory ? await cached(directory, key, restricted) : undefined;
+    const again = directory ? await cached(directory, key) : undefined;
     if (again) return again;
+    if (beforeGenerate && !(await beforeGenerate())) throw new Error('private thumbnail protection unavailable');
     const input = typeof source === 'object' && !Buffer.isBuffer(source) ? await source.load() : source;
     const pipeline = sharp(input, { animated: true, limitInputPixels: 100_000_000 })
       .rotate()
       .resize(256, 256, { fit: 'inside', withoutEnlargement: true, kernel: pixel ? 'nearest' : 'lanczos3' })
       .webp(pixel ? { lossless: true } : { quality: 78 });
-    if (restricted)
-      pipeline.withXmp(
-        `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:ogm="urn:ogm:catalogue" ogm:restriction="${PRIVATE_CATALOGUE_TILE_MARKER}"/></rdf:RDF></x:xmpmeta>`,
-      );
+    pipeline.withXmp(
+      `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:ogm="urn:ogm:catalogue" ogm:restriction="${PRIVATE_CATALOGUE_TILE_MARKER}"/></rdf:RDF></x:xmpmeta>`,
+    );
     const bytes = await pipeline.toBuffer();
-    if (restricted && !bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER))
-      throw new Error('private thumbnail marker missing');
+    if (!bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER)) throw new Error('private thumbnail marker missing');
     const digest = hash(bytes);
     let persisted = false;
     if (directory) {
@@ -134,9 +133,8 @@ export async function thumbnailCacheInventory(root: string) {
   let files = 0;
   let logicalBytes = 0;
   let allocatedBytes = 0;
-  for (const restricted of [false, true]) {
-    const directory = await cacheDirectory(root, restricted).catch(() => undefined);
-    if (!directory) continue;
+  const directory = await cacheDirectory(root).catch(() => undefined);
+  if (directory) {
     for await (const entry of await opendir(directory)) {
       if (!entry.isFile()) continue;
       const info = await lstat(join(directory, entry.name));

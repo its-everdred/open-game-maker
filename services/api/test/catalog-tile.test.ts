@@ -49,9 +49,10 @@ async function fixture(capable = true, privateVisibility = false, privateOtherPr
   ]);
   const app = createApp(deps);
   let supports = capable;
+  let capabilityCheck = async () => supports;
   app.route(
     prefix,
-    catalogRoutes({ assetsRoot: root, assets: async () => catalogue, supportsPrivateTiles: async () => supports }),
+    catalogRoutes({ assetsRoot: root, assets: async () => catalogue, supportsPrivateTiles: () => capabilityCheck() }),
   );
   return {
     root,
@@ -62,6 +63,7 @@ async function fixture(capable = true, privateVisibility = false, privateOtherPr
     app,
     headers: asUser('tile'),
     setCapability: (value: boolean) => (supports = value),
+    setCapabilityCheck: (check: () => Promise<boolean>) => (capabilityCheck = check),
   };
 }
 
@@ -168,9 +170,9 @@ it('prewarms available previews and reuses them on subsequent runs', async () =>
     expect(first.distinct).toBeGreaterThan(0);
     expect(first.bytes).toBeGreaterThan(0);
     expect(first.failed).toBe(0);
-    const files = readdirSync(join(f.root, 'private', 'catalogue-thumbnails', 'ordinary')).sort();
+    const files = readdirSync(join(f.root, 'private', 'catalogue-thumbnails', 'tiles-v4')).sort();
     expect(await prewarmThumbnails(f.root, f.catalogue)).toEqual(first);
-    expect(readdirSync(join(f.root, 'private', 'catalogue-thumbnails', 'ordinary')).sort()).toEqual(files);
+    expect(readdirSync(join(f.root, 'private', 'catalogue-thumbnails', 'tiles-v4')).sort()).toEqual(files);
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }
@@ -181,6 +183,7 @@ it.each([
   { audience: 'public' as const, redistribution: 'in-build' as const },
   { audience: 'private' as const, redistribution: 'in-build' as const },
   { audience: 'private' as const, redistribution: 'free' as const },
+  { audience: 'public' as const, redistribution: 'free' as const },
 ])(
   'marks previews with $audience audience and $redistribution redistribution',
   async (rights) => {
@@ -275,6 +278,21 @@ it('rechecks capability before serving an already-cached restricted tile', async
   }
 }, 30_000);
 
+it('falls back if marker protection disappears while the thumbnail is being generated', async () => {
+  const f = await fixture();
+  try {
+    f.catalogue.recovered.get(f.card.id)!.rights.redistribution = 'none';
+    let checks = 0;
+    f.setCapabilityCheck(async () => ++checks === 1);
+    const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`;
+    const response = await f.app.request(url, { headers: f.headers });
+    expect(response.status).toBe(302);
+    expect(checks).toBe(2);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+}, 30_000);
+
 it('preserves a pixel-art palette when producing a tile', async () => {
   const f = await fixture();
   try {
@@ -353,32 +371,32 @@ it('does not decode a virtual atlas source again after its thumbnail is cached',
   }
 }, 30_000);
 
-it('keeps restricted and ordinary outputs separate even when their requests overlap', async () => {
+it('marks the shared output when requests for the same source overlap', async () => {
   const f = await fixture();
   try {
-    const [ordinary, restricted] = await Promise.all([
+    const [first, second] = await Promise.all([
       optimizedThumbnail(f.root, f.image),
-      optimizedThumbnail(f.root, f.image, { restricted: true }),
+      optimizedThumbnail(f.root, f.image),
     ]);
-    expect(ordinary.bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER)).toBe(false);
-    expect(restricted.bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER)).toBe(true);
-    expect(restricted.digest).not.toBe(ordinary.digest);
+    expect(first.bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER)).toBe(true);
+    expect(second.digest).toBe(first.digest);
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }
 }, 30_000);
 
-it('regenerates a restricted cache entry if its bytes lack the private marker', async () => {
+it('regenerates a cache entry if its bytes lack the private marker', async () => {
   const f = await fixture();
   try {
-    const restricted = await optimizedThumbnail(f.root, f.image, { restricted: true });
-    const ordinary = await optimizedThumbnail(f.root, f.image);
-    const dir = join(f.root, 'private', 'catalogue-thumbnails', 'restricted');
+    const original = await optimizedThumbnail(f.root, f.image);
+    const unmarked = await sharp(f.image).resize(256, 256, { fit: 'inside' }).webp().toBuffer();
+    const digest = createHash('sha256').update(unmarked).digest('hex');
+    const dir = join(f.root, 'private', 'catalogue-thumbnails', 'tiles-v4');
     const ref = readdirSync(dir).find((name) => name.endsWith('.ref'))!;
-    writeFileSync(join(dir, `${ordinary.digest}.webp`), ordinary.bytes);
-    writeFileSync(join(dir, ref), ordinary.digest);
-    const next = await optimizedThumbnail(f.root, f.image, { restricted: true });
-    expect(next.digest).toBe(restricted.digest);
+    writeFileSync(join(dir, `${digest}.webp`), unmarked);
+    writeFileSync(join(dir, ref), digest);
+    const next = await optimizedThumbnail(f.root, f.image);
+    expect(next.digest).toBe(original.digest);
     expect(next.bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER)).toBe(true);
   } finally {
     rmSync(f.root, { recursive: true, force: true });
