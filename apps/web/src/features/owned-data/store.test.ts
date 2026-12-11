@@ -16,12 +16,14 @@ type Failures = {
 class FileEntry {
   readonly kind = 'file' as const;
   data = new Blob([]);
+  getFileFailure?: Error;
   constructor(
     readonly name: string,
     private readonly failures: Failures,
   ) {}
   async getFile() {
     this.failures.onGetFile?.();
+    if (this.getFileFailure) throw this.getFileFailure;
     return new File([this.data], this.name);
   }
   async createWritable() {
@@ -368,6 +370,36 @@ describe('player-owned data store', () => {
     await f.store.deletePack('example');
     expect((await f.store.listPacks()).map((entry) => entry.packId)).toEqual(['healthy']);
   });
+
+  it.each(['missing', 'truncated', 'directory', 'vanished'] as const)(
+    'reports a %s data file as damaged without hiding healthy packs or deleting pending data',
+    async (failure) => {
+      const f = fixture();
+      await f.store.importPack(pack('original'));
+      await f.store.importPack({ ...pack('healthy'), packId: 'healthy' });
+      const damaged = storedPack(f.root);
+      await abandonedRevision(damaged);
+      const revision = damaged.entries.get('r-revision-1') as Directory;
+      const file = revision.entries.get('0') as FileEntry;
+      if (failure === 'missing') revision.entries.delete('0');
+      if (failure === 'truncated') file.data = new Blob([]);
+      if (failure === 'directory') revision.entries.set('0', new Directory('0', f.failures));
+      if (failure === 'vanished') file.getFileFailure = new DOMException('file vanished', 'NotFoundError');
+
+      expect(await f.store.listPacks()).toEqual([
+        { packId: 'example', status: 'damaged' },
+        expect.objectContaining({ packId: 'healthy', status: 'ready' }),
+      ]);
+      expect(damaged.entries.has('r-crashed')).toBe(true);
+      await expect(f.store.getPack('example')).rejects.toThrow(/damaged/i);
+      expect(await (await f.store.getPack('healthy'))!.files[0]!.blob.text()).toBe('healthy');
+      const denied = new DOMException('blocked', 'NotAllowedError');
+      const healthy = storedPack(f.root, 'healthy').entries.get('r-revision-2') as Directory;
+      (healthy.entries.get('0') as FileEntry).getFileFailure = denied;
+      await expect(f.store.listPacks()).rejects.toBe(denied);
+      await expect(f.store.getPack('healthy')).rejects.toBe(denied);
+    },
+  );
 
   it('serializes simultaneous replacements and never combines their files', async () => {
     const f = fixture();

@@ -35,13 +35,10 @@ describe('mountOwnedData', () => {
     expect(fs.rmdir).toHaveBeenCalledOnce();
   });
 
-  it('creates missing parent directories before mounting a nested data path', () => {
+  it('mounts a nested data path under an existing parent', () => {
     vi.stubGlobal('FileReaderSync', class {});
-    const directories = new Set(['/']);
+    const directories = new Set(['/', '/RCT']);
     const fs = {
-      mkdirTree: vi.fn((path: string) => {
-        directories.add(path);
-      }),
       mkdir: vi.fn((path: string) => {
         const parent = path.slice(0, path.lastIndexOf('/')) || '/';
         if (!directories.has(parent)) throw new Error('missing parent');
@@ -104,6 +101,33 @@ describe('mountOwnedData', () => {
         savePaths: ['/saves'],
       }),
     ).toThrow('save root is missing');
+    expect(fs.mount).not.toHaveBeenCalled();
+  });
+
+  it('does not create missing parents under an alias into the save tree', () => {
+    vi.stubGlobal('FileReaderSync', class {});
+    const fs = makeFs();
+    const created: string[] = [];
+    fs.mkdirTree.mockImplementation(() => {
+      created.push('/persistent/new');
+    });
+    fs.lookupPath.mockImplementation((path) => {
+      if (path === '/alias/new') {
+        if (!created.length) throw new Error('missing mount parent');
+        return { path: '/persistent/new' };
+      }
+      return { path };
+    });
+    expect(() =>
+      mountOwnedData(fs, {
+        workerFs: {},
+        mount: '/alias/new/data',
+        files: [file()],
+        maxBytes: 100,
+        savePaths: ['/persistent'],
+      }),
+    ).toThrow();
+    expect(created).toEqual([]);
     expect(fs.mount).not.toHaveBeenCalled();
   });
 

@@ -3,7 +3,6 @@ import { validOwnedDataFiles, validRelativePath, type OwnedDataFile } from './va
 /** Minimal Emscripten FS interface. WORKERFS is read-only and is only available in a worker. */
 export interface OwnedDataWorkerFs {
   mkdir(path: string): unknown;
-  mkdirTree(path: string): unknown;
   lookupPath(path: string, options: { follow: true }): { path: string };
   mount(type: unknown, options: { blobs: { name: string; data: Blob }[] }, mountpoint: string): unknown;
   unmount(path: string): void;
@@ -54,9 +53,8 @@ export function mountOwnedData(
     !validOwnedDataFiles(options.files, options.maxBytes)
   )
     throw new Error('Cannot mount owned data');
-  // Parent directories may be absent; save roots must exist so symlink aliases can be resolved before mounting.
+  // The mount parent and save roots must exist so aliases can be resolved before any filesystem mutation.
   const parent = options.mount.slice(0, options.mount.lastIndexOf('/'));
-  if (parent) fs.mkdirTree(parent);
   const resolvedParent = fs.lookupPath(parent || '/', { follow: true }).path;
   const name = options.mount.slice(options.mount.lastIndexOf('/') + 1);
   const resolvedMount = `${resolvedParent === '/' ? '' : resolvedParent}/${name}`;

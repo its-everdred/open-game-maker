@@ -18,8 +18,8 @@ for the player's own-copy statement, edition, file sizes, import time and storag
 operations are scoped to the current account. A failed replacement retains the previous pack; old committed revisions
 are retained until deletion so that files already handed to a running game remain readable. This uses extra device
 storage. Incomplete staged revisions are reclaimed on a later store access when the current record is intact.
-The list identifies damaged metadata or a missing revision by pack ID without hiding other packs. Missing files are
-detected when a pack is opened; a damaged pack can be deleted before a fresh import.
+The list identifies damaged metadata or missing files by pack ID without hiding other packs, so a damaged pack can be
+deleted before a fresh import.
 Persistence is best-effort and browser eviction requires a fresh import. The account separation is enforced by
 app code, not a cryptographic boundary against another script or a person with access to the same browser profile.
 
@@ -29,9 +29,9 @@ compatibility check, not proof of ownership. ZIP extraction and a file-picker UI
 bytes are included in fixtures, source, builds or server requests by these APIs.
 
 In an Emscripten worker with WORKERFS linked and exported, an adapter can use `ownedData.mountOwnedData` from `@gm/sdk`
-with the explicit WORKERFS backend and Blob files. Before starting the engine, create the save roots and mount the pack:
-the helper creates missing mount parents, resolves symlinks in the parents and save roots, rejects overlap, and creates a
-new mountpoint. It returns an unmount function. WORKERFS is read-only, but an adapter must
+with the explicit WORKERFS backend and Blob files. Before starting the engine, create the save roots and the mount's
+parent directory. The helper resolves symlinks in those paths, rejects overlap, and creates a new mountpoint. It returns
+an unmount function. WORKERFS is read-only, but an adapter must
 independently restrict its save exports to known save paths and exclude the data mount from saves, rooms, logs, reports,
 captures and builds. Code allowed to read a pack can still copy or transmit it, so only a reviewed and authorized
 engine/build can be trusted with it. A read-only mount alone does not enforce that policy.

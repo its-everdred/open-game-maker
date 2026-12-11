@@ -287,6 +287,31 @@ async function revisionDirectory(
   }
 }
 
+async function loadFiles(
+  pack: FileSystemDirectoryHandle,
+  record: PackRecord,
+  check: () => void,
+): Promise<OwnedDataFile[]> {
+  const revision = await revisionDirectory(pack, record.revision);
+  const files: OwnedDataFile[] = [];
+  for (const entry of record.files) {
+    check();
+    try {
+      const handle = await fileHandle(revision, entry.entry);
+      if (!handle) throw new OwnedDataDamagedError();
+      const blob = await handle.getFile();
+      if (blob.size !== entry.size) throw new OwnedDataDamagedError();
+      files.push({ path: entry.path, blob });
+    } catch (error) {
+      check();
+      if (isMissing(error) || (error instanceof Error && error.name === 'TypeMismatchError'))
+        throw new OwnedDataDamagedError();
+      throw error;
+    }
+  }
+  return files;
+}
+
 async function cleanupPending(pack: FileSystemDirectoryHandle, pointer: PackPointer, check: () => void): Promise<void> {
   if ('revision' in pointer) await revisionDirectory(pack, pointer.revision);
   for await (const entry of pack.values()) {
@@ -452,18 +477,9 @@ export function createOwnedDataStore(deps: OwnedDataStoreDependencies) {
         const pack = user && (await directory(user, `p-${packId}`));
         const record = pack && (await readPointer(pack, packId));
         if (!pack || !record) return undefined;
+        const files = 'revision' in record ? await loadFiles(pack, record, check) : undefined;
         await cleanupPending(pack, record, check);
-        if (!('revision' in record)) return undefined;
-        const revision = await revisionDirectory(pack, record.revision);
-        const files: OwnedDataFile[] = [];
-        for (const entry of record.files) {
-          check();
-          const handle = await fileHandle(revision, entry.entry);
-          if (!handle) throw new OwnedDataDamagedError();
-          const blob = await handle.getFile();
-          if (blob.size !== entry.size) throw new OwnedDataDamagedError();
-          files.push({ path: entry.path, blob });
-        }
+        if (!('revision' in record) || !files) return undefined;
         return { info: info(record), files };
       });
     },
@@ -481,6 +497,7 @@ export function createOwnedDataStore(deps: OwnedDataStoreDependencies) {
           try {
             const record = await readPointer(entry, packId);
             if (!record) continue;
+            if ('revision' in record) await loadFiles(entry, record, check);
             await cleanupPending(entry, record, check);
             if ('revision' in record) records.push({ ...info(record), status: 'ready' });
           } catch (error) {
