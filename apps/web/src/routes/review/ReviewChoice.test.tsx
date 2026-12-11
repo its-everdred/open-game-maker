@@ -35,6 +35,27 @@ afterEach(() => {
 });
 
 describe('review choices', () => {
+  it('builds the choices, votes and note from the UI library (#2423)', () => {
+    const { unmount } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReviewChoice gameId="g_1" command={command} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('button', { name: 'Choose B: Blue' })).toHaveClass('ogm-glass-button');
+    expect(screen.getByLabelText('Note (optional)')).toHaveClass('ogm-glass-input');
+    expect(screen.getByRole('checkbox', { name: 'Re-review' }).closest('label')).toHaveClass('ogm-glass-checkbox');
+    unmount();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReviewChoice gameId="g_1" command={multiCommand} />
+      </QueryClientProvider>,
+    );
+    const like = screen.getAllByRole('button', { name: 'Like' })[0]!;
+    expect(like).toHaveClass('ogm-glass-button', 'ogm-tone-glass');
+    fireEvent.click(like);
+    expect(like).toHaveClass('ogm-tone-go');
+    expect(screen.getByRole('button', { name: 'Send review' })).toHaveClass('ogm-glass-button');
+  });
   it('locks the note and checkbox while the answer is sending', async () => {
     answer.mockImplementationOnce(() => new Promise<undefined>(() => {}));
     render(
