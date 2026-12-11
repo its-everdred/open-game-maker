@@ -1,0 +1,239 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ResourceAdminContexts, ResourceContexts } from '@ogm/contracts';
+import { schema } from '@ogm/db';
+
+import { recordUsage } from '../../src/budget/ledger.js';
+import { aiurReadings, falReading, providerReadings } from '../../src/energy/providers.js';
+import { ids, insertJob, NOW, plan, worked, ZONE } from '../budget/fixture.js';
+import { asUser, makeApp, seedAccounts } from '../helpers.js';
+
+const ROOT = '/api/v1/energy/resources';
+const SHIPPED = 'j_18000000-0000-4000-8000-000000000002';
+const PRIVATE = 'g_18000000-0000-4000-8000-000000000002';
+const OTHER = 'j_18000000-0000-4000-8000-000000000003';
+const OLD = 'j_18000000-0000-4000-8000-000000000004';
+const STILL = `sha256:${'a'.repeat(64)}`;
+const RESET = '2026-11-02T05:00:00.000Z';
+let scratch: string;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  scratch = mkdtempSync(join(tmpdir(), 'ogm-resource-contexts-'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  rmSync(scratch, { recursive: true, force: true });
+});
+
+function fixture() {
+  const deps = worked();
+  deps.db
+    .insert(schema.games)
+    .values({
+      id: PRIVATE,
+      ownerId: ids.other,
+      title: 'Secret work',
+      visibility: 'private',
+      repoVisibility: 'private',
+      createdAt: NOW.toISOString(),
+    })
+    .run();
+  insertJob(deps, {
+    id: SHIPPED,
+    state: 'done',
+    terminalAt: NOW.toISOString(),
+    aiurIssueNumber: 42,
+    plan: JSON.stringify({ ...plan, title: 'Shipped camp' }),
+  });
+  insertJob(deps, { id: OTHER, gameId: PRIVATE, creatorId: ids.other });
+  insertJob(deps, { id: OLD, state: 'done', terminalAt: '2026-10-25T04:59:59.000Z' });
+  deps.db
+    .insert(schema.jobTickets)
+    .values({ jobId: SHIPPED, key: 'T2', issueNumber: 43, repo: 'owner/games', sig: 'sig' })
+    .run();
+  for (const [jobId, microUsd, at] of [
+    [ids.running, 500_000, NOW],
+    [SHIPPED, 1_000_000, NOW],
+    [OTHER, 500_000, NOW],
+    [OLD, 9_000_000, new Date('2026-10-25T04:59:59.000Z')],
+  ] as const) {
+    recordUsage({ db: deps.db, jobId, microUsd, runId: jobId, at, zone: ZONE, note: 'estimate: aiur api_equivalent' });
+  }
+  deps.db
+    .insert(schema.reviewRounds)
+    .values({
+      id: 'round',
+      gameId: ids.game,
+      track: 'test',
+      phase: 'build',
+      category: 'art',
+      round: 1,
+      ticket: '42',
+      sha: 'sha',
+      postedAt: NOW.toISOString(),
+      media: JSON.stringify([{ kind: 'still', ref: STILL }]),
+    })
+    .run();
+  const gas = join(scratch, 'gas.json');
+  writeFileSync(
+    gas,
+    JSON.stringify({
+      stop_usd: 8,
+      calls: [
+        { endpoint: 'fal-ai/trellis-2', usd: 1, job_id: SHIPPED },
+        { endpoint: 'fal-ai/meshy/v6/image-to-3d', usd: 0.5 },
+        { endpoint: 'fal-ai/meshy/rigging', usd: 0.5, job_id: OTHER },
+        { endpoint: 'fal-ai/trellis-2', usd: 0.5, job_id: OLD },
+      ],
+    }),
+  );
+  deps.registry.energyReadings = {
+    async read(now) {
+      return [
+        ...aiurReadings('claude', 'Claude', {
+          contract: 'aiur.usage',
+          provider: {
+            freshness: 'fresh',
+            fields: {
+              windows: {
+                seven_day: { kind: 'rate_limit', used_percent: 60, resets_at: RESET },
+              },
+            },
+          },
+        }),
+        falReading(gas, 9, now),
+      ];
+    },
+  };
+  return deps;
+}
+
+describe('contextual Resources API', () => {
+  it('keeps common meters, separates shipped work, and protects private game work', async () => {
+    const deps = fixture();
+    const { app } = await makeApp(deps);
+    const response = await app.request(ROOT, { headers: asUser(ids.creator) });
+    expect(response.status).toBe(200);
+    const body = ResourceContexts.parse(await response.json());
+    expect(body.meters).toEqual({
+      minerals: { usedPercent: 60, period: 'Weekly', resetsAt: RESET, basis: 'reported' },
+      gas: { usedPercent: 31, period: 'No scheduled reset', resetsAt: null, basis: 'estimate' },
+    });
+    expect(body.attribution).toMatchObject({
+      minerals: { basis: 'estimate', startsAt: '2026-10-26T05:00:00.000Z', resetsAt: RESET },
+      unassigned: { gasPercent: 20 },
+    });
+    expect(body.games).toMatchObject([
+      {
+        id: ids.game,
+        canReadActivity: true,
+        mineralsPercent: 75,
+        gasPercent: 60,
+        active: [{ id: ids.running, mineralsPercent: 25, gasPercent: null }],
+        previous: [
+          {
+            id: SHIPPED,
+            ticketIds: ['42', '43'],
+            title: 'Shipped camp',
+            mineralsPercent: 50,
+            gasPercent: 40,
+            imageUrl: `https://app.example.test/blobs/sha256/${STILL.slice(7)}`,
+          },
+          { id: OLD, mineralsPercent: null, gasPercent: 20 },
+        ],
+      },
+    ]);
+    expect(JSON.stringify(body)).not.toMatch(/MicroUsd|Secret work|cookie|fal-ai/u);
+    const editor = await app.request(`${ROOT}/games/${ids.game}`, { headers: asUser(ids.creator) });
+    expect(ResourceContexts.parse(await editor.json())).toEqual(body);
+    const forbidden = await app.request(`${ROOT}/games/${PRIVATE}`, { headers: asUser(ids.creator) });
+    expect(forbidden.status).toBe(404);
+    seedAccounts(deps, [
+      { kind: 'user', userId: ids.other, email: 'o@example.test', platformRole: 'none', capability: 'creator' },
+    ]);
+    deps.db
+      .insert(schema.gameAccess)
+      .values({
+        gameId: ids.game,
+        email: 'o@example.test',
+        access: 'edit',
+        updatedBy: ids.creator,
+        updatedAt: NOW.toISOString(),
+      })
+      .run();
+    const shared = await app.request(`${ROOT}/games/${ids.game}`, { headers: asUser(ids.other) });
+    expect(shared.status).toBe(200);
+    expect(ResourceContexts.parse(await shared.json()).games[0]?.canReadActivity).toBe(false);
+  });
+
+  it('provides admin-only player and generated asset drill-down using the same resource denominators', async () => {
+    const { app } = await makeApp(fixture());
+    const url = `${ROOT}/admin`;
+    expect((await app.request(url, { headers: asUser(ids.creator) })).status).toBe(403);
+    const response = await app.request(url, { headers: asUser(ids.admin) });
+    expect(response.status).toBe(200);
+    const body = ResourceAdminContexts.parse(await response.json());
+    expect(body.players).toMatchObject([
+      { id: ids.creator, mineralsPercent: 75, gasPercent: 60, games: [{ id: ids.game }] },
+      { id: ids.other, mineralsPercent: 25, gasPercent: 20, games: [{ id: PRIVATE }] },
+    ]);
+    expect(body.assets).toMatchObject([
+      {
+        kind: 'models',
+        count: 3,
+        gasPercent: 80,
+        items: expect.arrayContaining([{ id: 'fal-ai/trellis-2', label: 'fal-ai/trellis-2', gasPercent: 60 }]),
+      },
+      { kind: 'rigging', count: 1, gasPercent: 20 },
+    ]);
+  });
+
+  it('preserves unknown attribution when readings are unavailable', async () => {
+    const { app } = await makeApp(worked());
+    const response = await app.request(ROOT, { headers: asUser(ids.creator) });
+    const body = ResourceContexts.parse(await response.json());
+    expect(body.meters.minerals.usedPercent).toBeNull();
+    expect(body.meters.gas.usedPercent).toBeNull();
+    expect(body.games[0]?.active[0]).toMatchObject({ mineralsPercent: null, gasPercent: null });
+  });
+
+  it('reads a named provider window without exposing account identity', async () => {
+    const deps = worked();
+    deps.registry.energyReadings = providerReadings({
+      aiur: { baseUrl: 'http://127.0.0.1:4000', token: 'test' },
+      elevenLabsKey: () => null,
+      falLedger: join(scratch, 'missing.json'),
+      falCapUsd: 9,
+      fetcher: async (url) =>
+        String(url).endsWith('/usage/accounts')
+          ? Response.json({
+              contract: 'aiur.usage.accounts',
+              contract_version: 1,
+              observed_at: NOW.toISOString(),
+              accounts: [
+                {
+                  name: 'private account',
+                  email: 'tester@example.com',
+                  harness: 'codex',
+                  freshness: 'fresh',
+                  weekly_percent: 32,
+                  weekly_resets_at: RESET,
+                  five_hour_percent: 23,
+                  five_hour_resets_at: '2026-10-31T22:00:00.000Z',
+                },
+              ],
+            })
+          : new Response(null, { status: 404 }),
+    });
+    const { app } = await makeApp(deps);
+    const response = await app.request(ROOT, { headers: asUser(ids.creator) });
+    const body = ResourceContexts.parse(await response.json());
+    expect(body.meters.minerals).toEqual({ usedPercent: 32, resetsAt: RESET, period: 'Weekly', basis: 'reported' });
+    expect(body.games[0]?.active[0]?.gasPercent).toBe(0);
+    expect(JSON.stringify(body)).not.toMatch(/private account|tester@example.com/u);
+  });
+});

@@ -38,14 +38,18 @@ export function authorizedReviewGame(c: Context<ApiBindings>): GameRow {
 }
 
 // Cross-game activity is private to the owner and platform review administrators.
+export function canReadActivityGame(
+  deps: ApiBindings['Variables']['deps'],
+  game: GameRow,
+  principal: Extract<Principal, { kind: 'user' }>,
+): boolean {
+  return principal.capability === 'creator' && (game.ownerId === principal.userId || isReviewAdmin(deps, principal));
+}
+
 export function authorizedActivityGame(c: Context<ApiBindings>): GameRow {
   const game = authorizedReviewGame(c);
   const principal = requirePrincipal(c, ['user']);
-  if (
-    principal.capability !== 'creator' ||
-    (game.ownerId !== principal.userId && !isReviewAdmin(c.get('deps'), principal))
-  )
-    throw new HttpError(403, 'forbidden');
+  if (!canReadActivityGame(c.get('deps'), game, principal)) throw new HttpError(403, 'forbidden');
   return game;
 }
 
