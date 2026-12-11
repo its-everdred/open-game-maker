@@ -22,6 +22,10 @@ Each game keeps every product decision in `docs/<slug>/decisions.json`, rendered
 
 A Command is a question with clickable options, raised non-blocking with media on every option: stills, a short muted loop, audio or a playable build. One decision per Command, or one Command with a question per option when the creator judges each separately; let the creator pick several unless the options exclude each other. `gm decide` asks, `gm command wait` waits.
 
+## Review cards and conversations
+
+Reviews are shown as cards for individual ticket rounds. A ticket's Conversation supports text and two-way voice; a confirmed spoken instruction is sent to that ticket's worker. Links can open a ticket Conversation using `/all/activity?ticket=<source>%23<number>`, the Reviews list with `/all?menu=reviews`, or a card with `/all?menu=reviews&review=<card-key>`. Access still follows the viewer's permissions.
+
 ## Prototype review
 
 Every playable build that changes what the creator can do or see is raised as a prototype review:

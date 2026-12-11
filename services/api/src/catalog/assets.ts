@@ -17,8 +17,36 @@ import { Hono } from 'hono';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { catalogueUsageCount } from './usage.js';
+import { audioRole, type waveformCache } from './waveforms.js';
 
-export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined>): Hono<ApiBindings> {
+export function catalogAssetRoutes(
+  index: () => Promise<CatalogIndex | undefined>,
+  waveforms?: ReturnType<typeof waveformCache>,
+): Hono<ApiBindings> {
+  const withWaveform = async (asset: CatalogIndex['assets'][number], catalog: CatalogIndex) => {
+    const role = audioRole(asset);
+    if (!waveforms || !role) return asset;
+    const cached = await waveforms.describe(asset, catalog);
+    return {
+      ...asset,
+      waveform: {
+        url: `/api/catalog/assets/${encodeURIComponent(asset.id)}/waveform${cached ? `?v=${cached.revision}` : ''}`,
+        ...(cached ? { source: asset.previews[role] } : {}),
+        ...(cached?.peaks ? { peaks: cached.peaks } : {}),
+      },
+    };
+  };
+  // Most pages request many waveforms at once; index only audio entries once per catalogue generation.
+  const audioIndexes = new WeakMap<CatalogIndex, Map<string, CatalogIndex['assets'][number]>>();
+  const audioAsset = (catalog: CatalogIndex, id: string) => {
+    let assets = audioIndexes.get(catalog);
+    if (!assets) {
+      assets = new Map();
+      for (const asset of catalog.assets) if (audioRole(asset)) assets.set(asset.id, asset);
+      audioIndexes.set(catalog, assets);
+    }
+    return assets.get(id);
+  };
   return new Hono<ApiBindings>()
     .get('/identity', async (c) => {
       requirePrincipal(c, ['user']);
@@ -85,12 +113,27 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
       const cursor = c.req.query('cursor');
       if (cursor && !decodeCatalogCursor(cursor)) return c.json({ error: 'invalid_cursor' }, 400);
       try {
-        return c.json(searchCatalogPage(source, query, limit, cursor));
+        const page = searchCatalogPage(source, query, limit, cursor);
+        return c.json({ ...page, assets: await Promise.all(page.assets.map((asset) => withWaveform(asset, source))) });
       } catch (error) {
         // The catalogue was rebuilt or the cursor belongs to another query: start again from page one.
         if (error instanceof CatalogCursorExpired) return c.json({ error: 'cursor_expired', restart: true }, 409);
         throw error;
       }
+    })
+    .get('/assets/:id/waveform', async (c) => {
+      requirePrincipal(c, ['user']);
+      const source = await index();
+      if (!source) return c.json({ error: 'catalog_unavailable' }, 503);
+      const asset = audioAsset(source, c.req.param('id'));
+      if (!asset || !waveforms) return c.json({ error: 'not_found' }, 404);
+      const result = await Promise.race([
+        waveforms
+          .get(asset, source)
+          .then((peaks) => (peaks ? { peaks } : { pending: true as const, retryAfterMs: 60_000 })),
+        new Promise<{ pending: true }>((resolve) => setTimeout(() => resolve({ pending: true }), 1000)),
+      ]);
+      return c.json(result, 'pending' in result ? 202 : 200);
     })
     .get('/assets/:id', async (c) => {
       requirePrincipal(c, ['user']);
@@ -106,7 +149,7 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
             usedIn: source.usedIn?.get(card.id) ?? [],
           };
       }
-      return asset ? c.json(asset) : c.json({ error: 'not_found' }, 404);
+      return asset ? c.json(await withWaveform(asset, source)) : c.json({ error: 'not_found' }, 404);
     })
     .get('/packs', async (c) => {
       requirePrincipal(c, ['user']);

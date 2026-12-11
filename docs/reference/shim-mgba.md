@@ -48,8 +48,8 @@ await stageMgbaRuntime({
 - **Saves:** battery SRAM is the OGM save (`saveSchemaVersion` 1, base64 bytes or null). A restored save is written
   before the ROM boots (the start waits up to `RESTORE_WAIT_MS` for the host's restore); a ROM save is noticed within
   `SRAM_POLL_MS` or on pause and checkpointed at once. The browser's IndexedDB is never used.
-- **Viewport:** integer scaling inside the host's safe area, with a row kept clear for touch controls on a coarse
-  pointer.
+- **Viewport:** scaling in whole device pixels inside the host's safe area, with a row kept clear for touch controls on
+  a coarse pointer. A viewport too small for the native framebuffer shrinks it uniformly.
 - **Hosting:** the staged EmulatorJS needs no `blob:` scripts or `eval` (host CSP), polls no keyboard, gamepad or
   update server, and hides its own menu bar, pad and start button.
 
