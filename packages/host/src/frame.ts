@@ -301,7 +301,18 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     if (!controlInputs) return;
     const controls = controlInputs.controls;
     const selected = controls && Object.hasOwn(controls, controlLayout) ? controls[controlLayout] : undefined;
-    if (!selected) return gamepads.setMapping(options.inputMapping?.gamepad, controlInputs.actions, contextChanged);
+    const declaredPause = controlInputs.externalPauseAction;
+    const pauseAction =
+      typeof declaredPause === 'string' && controlInputs.actions[declaredPause] === 'button'
+        ? declaredPause
+        : undefined;
+    const gamepadMapping = pauseAction ? { ...options.inputMapping?.gamepad } : options.inputMapping?.gamepad;
+    if (pauseAction && gamepadMapping) {
+      for (const [action, binding] of Object.entries(gamepadMapping))
+        if (action !== pauseAction && binding === 'start') delete gamepadMapping[action];
+      gamepadMapping[pauseAction] = 'start';
+    }
+    if (!selected) return gamepads.setMapping(gamepadMapping, controlInputs.actions, contextChanged);
     const actions: GameManifest['inputs']['actions'] = Object.create(null) as GameManifest['inputs']['actions'];
     const sticks =
       selected.layout === 'tap'
@@ -319,7 +330,8 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     for (const button of buttons) {
       if (controlInputs.actions[button.action] === 'button') actions[button.action] = 'button';
     }
-    const explicit = options.inputMapping?.gamepad ?? {};
+    if (pauseAction) actions[pauseAction] = 'button';
+    const explicit = gamepadMapping ?? {};
     const bindings: Record<string, string> = Object.create(null) as Record<string, string>;
     const used = new Set(buttons.flatMap(({ action }) => (Object.hasOwn(explicit, action) ? [explicit[action]!] : [])));
     for (const { action, icon } of buttons) {

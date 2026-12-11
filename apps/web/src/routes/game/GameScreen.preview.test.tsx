@@ -592,7 +592,7 @@ describe('GameScreen previews', () => {
         dropped: 0,
         manifest: {
           id: 'game',
-          capabilities: ['external-game'],
+          capabilities: ['external-game', 'no-snapshot'],
           palette: { categories: [], items: [] },
           tools: [],
           controls: [],
@@ -609,6 +609,8 @@ describe('GameScreen previews', () => {
     expect(screen.queryByLabelText('Game editor')).toBeNull();
     expect(screen.queryByLabelText('Library')).toBeNull();
     expect(screen.queryByLabelText('Editor canvas')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.queryByRole('button', { name: 'Share this moment' })).toBeNull();
     expect(editorApi.getFallbackPalette).not.toHaveBeenCalled();
   });
   it('loads matching scenery thumbnail sources without restarting a running build', async () => {

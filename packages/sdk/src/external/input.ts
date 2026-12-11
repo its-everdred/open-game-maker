@@ -5,7 +5,7 @@ export type ExternalInputBinding = (value: ActionValue, playerIndex: number) => 
 /** Input supplied by an integration, after it has disabled the game's native keyboard and pad readers. */
 export interface ExternalInput {
   bindings: Record<string, ExternalInputBinding>;
-  /** Disable duplicate native readers before the game starts; return a function that restores them. */
+  /** Disable native keyboard/gamepad readers and hide the game's controller overlay; restore them on disposal. */
   disableNativeReaders(): () => void;
   /** Release any held engine input when the host pauses or the game is disposed. */
   release(): void;
@@ -34,36 +34,64 @@ export function createExternalInput(
   if (input.pauseAction && actions[input.pauseAction] !== 'button')
     throw new Error('The external pause action must be a declared button');
   for (const action of Object.keys(actions)) {
-    if (action !== input.pauseAction && typeof input.bindings[action] !== 'function')
-      throw new Error(`Missing external input binding for ${action}`);
+    if (typeof input.bindings[action] !== 'function') throw new Error(`Missing external input binding for ${action}`);
   }
   for (const action of Object.keys(input.bindings)) {
     if (!(action in actions)) throw new Error(`Undeclared external input binding ${action}`);
   }
   const values = new Map<number, Map<string, ActionValue>>();
   let pauseHeld = false;
+  let pauseSource: ActionFrame['source'] | undefined;
+  let pulseTicks = 0;
+  let pulsePlayer = 0;
+  const endPulse = () => {
+    if (pulseTicks && input.pauseAction) input.bindings[input.pauseAction]?.(false, pulsePlayer);
+    pulseTicks = 0;
+  };
   return {
     accept(frame: ActionFrame): void {
       const previous = values.get(frame.playerIndex) ?? new Map<string, ActionValue>();
       values.set(frame.playerIndex, previous);
       for (const [name, type] of Object.entries(actions)) {
+        const present = Object.hasOwn(frame.actions, name);
         const value = frame.actions[name] ?? zero(type);
         if (name === input.pauseAction && requestPause) {
           if (frame.playerIndex === localPlayer()) {
             const held = value === true || (typeof value === 'number' && value > 0.5);
-            if (held && !pauseHeld) requestPause();
-            pauseHeld = held;
+            if (held && !pauseHeld) {
+              pauseHeld = true;
+              pauseSource = frame.source;
+              requestPause();
+            } else if (!held && (present || pauseSource !== 'gamepad')) pauseHeld = false;
           }
           continue;
         }
         const binding = input.bindings[name];
-        if (binding && !same(previous.get(name) ?? zero(type), value)) {
+        const pointerDelta = name === 'look' && frame.source === 'pointer' && !same(value, zero(type));
+        if (binding && (pointerDelta || !same(previous.get(name) ?? zero(type), value))) {
           previous.set(name, structuredClone(value));
           binding(value, frame.playerIndex);
         }
       }
     },
+    observePaused(frame: ActionFrame): void {
+      if (frame.playerIndex !== localPlayer() || !input.pauseAction || pauseSource !== 'gamepad') return;
+      const value = frame.actions[input.pauseAction];
+      if (value === false || value === 0) pauseHeld = false;
+    },
+    step(): void {
+      if (pulseTicks && --pulseTicks === 0 && input.pauseAction)
+        input.bindings[input.pauseAction]?.(false, pulsePlayer);
+    },
+    menuResume(): void {
+      if (!requestPause || !input.pauseAction) return;
+      endPulse();
+      pulsePlayer = localPlayer();
+      input.bindings[input.pauseAction]?.(true, pulsePlayer);
+      pulseTicks = 6;
+    },
     release(): void {
+      endPulse();
       values.clear();
       input.release();
     },

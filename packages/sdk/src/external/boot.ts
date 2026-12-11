@@ -1,4 +1,4 @@
-import type { GameInstance, GameManifest, HostApi, PlayerSettings, SaveData, Viewport } from '@ogm/contracts';
+import type { GameInstance, GameManifest, HostApi, PlayerSettings, Viewport } from '@ogm/contracts';
 import { z } from 'zod';
 
 import { boot } from '../core/boot.js';
@@ -11,26 +11,30 @@ export interface ExternalGameContext {
   host: HostApi;
   /** Report the first visible game frame, not merely an initialized canvas or downloaded assets. */
   firstFrame(): void;
+  /** Attach the canvas if the game creates it during startup. */
+  attachCanvas(canvas: HTMLCanvasElement): void;
   /** Check this after asynchronous startup before advancing the simulation. */
   isPaused(): boolean;
   signal: AbortSignal;
 }
 
 /** Game-specific hooks. The game must pause simulation, workers and audio, and hide its duplicate pause menu. */
-export interface ExternalGameAdapter<S = unknown> {
+export interface ExternalGameAdapter {
   start(context: ExternalGameContext): void | Promise<void>;
+  /** Safe as soon as start is called, including while its promise is pending. */
   pause(): void;
   resume(): void;
   dispose(): void;
   input: ExternalInput;
   settings?(settings: PlayerSettings): void;
   viewport?(viewport: Viewport): void;
-  save?: { version: number; serialize(): S; restore(data: S): void };
+  /** JSON-safe simulation state including a running tick, for pause conformance only. */
+  state?(): unknown;
 }
 
-export interface ExternalGameOptions<S = unknown> {
+export interface ExternalGameOptions {
   manifest: GameManifest;
-  adapter: ExternalGameAdapter<S>;
+  adapter: ExternalGameAdapter;
   build: BuildKind;
   hostOrigin?: string;
   /** Existing canvas for the SDK keyboard mapping; omit when the game receives only host action frames. */
@@ -47,15 +51,23 @@ const emptyDesign = z
 type EmptyDesign = z.infer<typeof emptyDesign>;
 
 /** Boot an existing game through the SDK while keeping its source and build in its own repository. */
-export async function bootExternalGame<S>(options: ExternalGameOptions<S>): Promise<Runtime<EmptyDesign, S | null>> {
+export async function bootExternalGame(options: ExternalGameOptions): Promise<Runtime<EmptyDesign, unknown>> {
   const { adapter } = options;
-  if (options.manifest.saves !== Boolean(adapter.save))
-    throw new Error('External save declaration requires save hooks');
-  if (adapter.save && (!Number.isInteger(adapter.save.version) || adapter.save.version < 0))
-    throw new Error('External save version must be a non-negative integer');
+  if (options.manifest.saves) throw new Error('External saves require a game-specific save integration');
   const manifest: GameManifest = {
     ...options.manifest,
-    capabilities: [...new Set([...options.manifest.capabilities, 'external-game'])],
+    inputs: {
+      ...options.manifest.inputs,
+      ...(adapter.input.pauseAction ? { externalPauseAction: adapter.input.pauseAction } : {}),
+    },
+    capabilities: [
+      ...new Set([
+        ...options.manifest.capabilities.filter((capability) => capability !== 'external-state-probe'),
+        'external-game',
+        'no-snapshot',
+        ...(adapter.state ? ['external-state-probe'] : []),
+      ]),
+    ],
     palette: { categories: [], items: [] },
     tools: [],
     gizmos: {},
@@ -69,23 +81,28 @@ export async function bootExternalGame<S>(options: ExternalGameOptions<S>): Prom
   const startedAt = performance.now();
   let paused = false;
   let started = false;
+  let initialized = false;
   let active = false;
   let disposed = false;
+  let lastSettings: PlayerSettings | undefined;
+  let lastViewport: Viewport | undefined;
   let begin = () => {};
-  let release = () => adapter.input.release();
+  let release = () => {};
   let cleanup = () => {};
   const module = {
     manifest,
     designSchema: emptyDesign,
     controls: [],
-    async mount(host: HostApi): Promise<GameInstance<EmptyDesign, S | null>> {
+    async mount(host: HostApi): Promise<GameInstance<EmptyDesign, unknown>> {
       const restoreReaders = adapter.input.disableNativeReaders();
-      const stopSettings = adapter.settings
-        ? host.settings.onChange((settings) => adapter.settings?.(settings))
-        : () => {};
-      const stopViewport = adapter.viewport
-        ? host.viewport.onChange((viewport) => adapter.viewport?.(viewport))
-        : () => {};
+      const stopSettings = host.settings.onChange((settings) => {
+        lastSettings = settings;
+        if (initialized) adapter.settings?.(settings);
+      });
+      const stopViewport = host.viewport.onChange((viewport) => {
+        lastViewport = viewport;
+        if (initialized) adapter.viewport?.(viewport);
+      });
       cleanup = () => {
         stopSettings();
         stopViewport();
@@ -94,7 +111,7 @@ export async function bootExternalGame<S>(options: ExternalGameOptions<S>): Prom
       return {
         pause() {
           paused = true;
-          release();
+          if (initialized) release();
           if (started) adapter.pause();
         },
         resume() {
@@ -107,7 +124,7 @@ export async function bootExternalGame<S>(options: ExternalGameOptions<S>): Prom
           if (disposed) return;
           disposed = true;
           abort.abort();
-          release();
+          if (initialized) release();
           try {
             adapter.dispose();
           } finally {
@@ -115,12 +132,10 @@ export async function bootExternalGame<S>(options: ExternalGameOptions<S>): Prom
           }
         },
         applyDesign: () => 'live',
-        serialize: () => ({
-          saveSchemaVersion: adapter.save?.version ?? 1,
-          data: adapter.save ? adapter.save.serialize() : null,
-        }),
-        restore: (save: SaveData<S | null>) => {
-          if (adapter.save) adapter.save.restore(save.data as S);
+        canSaveNow: () => false,
+        serialize: () => ({ saveSchemaVersion: 1, data: initialized && adapter.state ? adapter.state() : null }),
+        restore: () => {
+          throw new Error('External snapshots are not supported by this adapter');
         },
         net: {
           spawn() {},
@@ -132,27 +147,68 @@ export async function bootExternalGame<S>(options: ExternalGameOptions<S>): Prom
       };
     },
   };
-  const runtime = await boot(module, {
-    hostOrigin: options.hostOrigin ?? (window.parent === window ? location.origin : undefined),
-    build: options.build,
-    headless: true,
-  });
+  let runtime: Runtime<EmptyDesign, unknown>;
+  try {
+    runtime = await boot(module, {
+      hostOrigin: options.hostOrigin ?? (window.parent === window ? location.origin : undefined),
+      build: options.build,
+      headless: true,
+    });
+  } catch (error) {
+    abort.abort();
+    cleanup();
+    throw error;
+  }
   runtime.hooks.ready = false;
   runtime.send('load.progress', { phase: 'boot', loaded: 0, total: 1, cachedBytes: 0 });
+  const canPause = runtime.host.capabilities.has('host.pause');
   const input = createExternalInput(
     manifest,
     adapter.input,
-    runtime.host.capabilities.has('host.pause') ? () => runtime.host.requestPause?.() : undefined,
+    canPause ? () => runtime.host.requestPause?.() : undefined,
     () => runtime.localPlayerIndex,
   );
   release = input.release;
-  runtime.attachInput({
-    canvas: options.canvas,
-    mapping: { keyboard: manifest.controlBindings ?? {}, touch: 'tap', gamepad: {}, pointerLock: false },
-  });
+  const attachCanvas = (canvas?: HTMLCanvasElement) => {
+    if (disposed) return;
+    runtime.attachInput({
+      canvas,
+      capturePointer: false,
+      captureTouch: false,
+      mapping: { keyboard: manifest.controlBindings ?? {}, touch: 'tap', gamepad: {}, pointerLock: false },
+    });
+  };
+  attachCanvas(options.canvas);
+  runtime.onPausedHostInput(input.observePaused);
   runtime.onStep((_dt, frames) => {
+    if (!initialized) return;
+    input.step();
     for (const frame of frames) input.accept(frame);
   });
+  let escapeHeld = false;
+  const onKey = (event: KeyboardEvent) => {
+    if (!canPause || event.code !== 'Escape') return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.type === 'keydown') {
+      if (!escapeHeld) runtime.host.requestPause?.();
+      escapeHeld = true;
+    } else escapeHeld = false;
+  };
+  const onBlur = () => {
+    escapeHeld = false;
+  };
+  const onMenuResume = () => {
+    if (initialized) input.menuResume();
+  };
+  const onPageHide = (event: PageTransitionEvent) => {
+    if (!event.persisted) runtime.dispose();
+  };
+  window.addEventListener('keydown', onKey, true);
+  window.addEventListener('keyup', onKey, true);
+  window.addEventListener('blur', onBlur);
+  window.addEventListener('gm-menu-resume', onMenuResume);
+  window.addEventListener('pagehide', onPageHide);
   let last: number | undefined;
   let frame = 0;
   const tick = (now: number) => {
@@ -165,6 +221,11 @@ export async function bootExternalGame<S>(options: ExternalGameOptions<S>): Prom
   const previousCleanup = cleanup;
   cleanup = () => {
     if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
+    window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('keyup', onKey, true);
+    window.removeEventListener('blur', onBlur);
+    window.removeEventListener('gm-menu-resume', onMenuResume);
+    window.removeEventListener('pagehide', onPageHide);
     previousCleanup();
   };
   let firstFrame = false;
@@ -174,12 +235,23 @@ export async function bootExternalGame<S>(options: ExternalGameOptions<S>): Prom
       send('error', { code: 'runtime_failed', message: String(error).slice(0, 500) });
     }
   };
+  const finishStart = () => {
+    if (disposed) return;
+    try {
+      if (lastSettings) adapter.settings?.(lastSettings);
+      if (lastViewport) adapter.viewport?.(lastViewport);
+      initialized = true;
+    } catch (error) {
+      reportFailure(error);
+    }
+  };
   begin = () => {
     if (started || disposed || paused) return;
     started = true;
     const context: ExternalGameContext = {
       host: runtime.host,
       signal: abort.signal,
+      attachCanvas,
       isPaused: () => paused,
       firstFrame() {
         if (firstFrame || disposed) return;
@@ -195,7 +267,9 @@ export async function bootExternalGame<S>(options: ExternalGameOptions<S>): Prom
       },
     };
     try {
-      Promise.resolve(adapter.start(context)).catch(reportFailure);
+      const starting = adapter.start(context);
+      if (starting) void starting.then(finishStart, reportFailure);
+      else finishStart();
     } catch (error) {
       reportFailure(error);
     }

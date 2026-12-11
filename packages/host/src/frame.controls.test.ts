@@ -460,3 +460,52 @@ it('shows the counts the game sends with its controls, greying a button at 0 (#2
   expect(layer.querySelector<HTMLElement>('[data-action="cast"]')!.style.opacity).toBe('');
   frame.dispose();
 });
+
+it('routes physical Start to the declared external pause action without a face-button collision', () => {
+  let pressed = 9;
+  vi.stubGlobal('navigator', {
+    ...navigator,
+    getGamepads: () => [
+      {
+        id: 'test-pad',
+        index: 0,
+        connected: true,
+        mapping: 'standard',
+        timestamp: 0,
+        axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 16 }, (_, index) => ({
+          pressed: index === pressed,
+          touched: false,
+          value: Number(index === pressed),
+        })),
+      },
+    ],
+  });
+  const { frame, game } = phoneFrame();
+  const send = vi.spyOn(frame.bridge, 'send');
+  game('ready', {
+    protocol: 1,
+    manifest: {
+      inputs: {
+        actions: { go: 'button', start: 'button' },
+        externalPauseAction: 'start',
+        controls: {
+          gameplay: { layout: 'tap', buttons: [{ action: 'go', icon: 'confirm', label: 'Go', behavior: 'tap' }] },
+        },
+      },
+    },
+    marks: [],
+  });
+  frame.gamepads.poll(100);
+  expect(send).toHaveBeenLastCalledWith(
+    'input.frame',
+    expect.objectContaining({ actions: { go: false, start: true } }),
+  );
+  pressed = 0;
+  frame.gamepads.poll(200);
+  expect(send).toHaveBeenLastCalledWith(
+    'input.frame',
+    expect.objectContaining({ actions: { go: true, start: false } }),
+  );
+  frame.dispose();
+});

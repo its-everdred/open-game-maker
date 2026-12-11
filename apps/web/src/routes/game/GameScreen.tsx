@@ -481,6 +481,7 @@ export function GameScreen({
   const frameGrant = mountedGrant.current.token;
   const grantError = draftGrant.isError && !frameRef.current;
   const externalGame = frameState.manifest?.capabilities.includes('external-game') === true;
+  const snapshotsUnavailable = frameState.manifest?.capabilities.includes('no-snapshot') === true;
   const nativePalette = frameState.manifest?.palette;
   const nativePaletteEmpty = nativePalette !== undefined && nativePalette.items.length === 0;
   const fallback = useQuery({
@@ -1094,7 +1095,8 @@ export function GameScreen({
       const owner = ownsGame && room.snapshot?.role !== 'peer' && jobBranch === 'main';
       if (!owner) setBugContext({ gameId, buildHash: runningBuildId });
       /* The report and the fix request carry a link that reopens the game at the moment the bug describes. */
-      const moment = signedIn ? await keepMoment(`Bug: ${text}`).catch(() => undefined) : undefined;
+      const moment =
+        signedIn && !snapshotsUnavailable ? await keepMoment(`Bug: ${text}`).catch(() => undefined) : undefined;
       const result = await fileBugRequest(
         { admit: admitJob, report: sendReport },
         { gameId, branchId: jobBranch, owner },
@@ -1106,7 +1108,17 @@ export function GameScreen({
       }
       return result;
     },
-    [gameId, jobBranch, keepMoment, ownsGame, queryClient, room.snapshot?.role, runningBuildId, signedIn],
+    [
+      gameId,
+      jobBranch,
+      keepMoment,
+      ownsGame,
+      queryClient,
+      room.snapshot?.role,
+      runningBuildId,
+      signedIn,
+      snapshotsUnavailable,
+    ],
   );
   const readBugLog = useCallback(
     () => bugLog({ gameId, buildId: runningBuildId, mode, frame: frameState }),
@@ -1230,7 +1242,7 @@ export function GameScreen({
   /* Keep this moment: a link that reopens the game here, on this build, without touching anyone's save (#2330). */
   const snapshotAction = useMemo(
     () =>
-      signedIn && roomId === undefined
+      signedIn && roomId === undefined && !snapshotsUnavailable
         ? [
             {
               id: 'snapshot',
@@ -1245,7 +1257,7 @@ export function GameScreen({
             },
           ]
         : [],
-    [frameState.bridgeState, game.data?.title, keepMoment, roomId, signedIn],
+    [frameState.bridgeState, game.data?.title, keepMoment, roomId, signedIn, snapshotsUnavailable],
   );
   const playMenuControls = useMemo(
     () =>

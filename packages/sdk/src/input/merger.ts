@@ -18,6 +18,9 @@ export interface InputMergerOptions {
   localPlayerIndex: number;
   mapping: RigInputMapping;
   canvas?: HTMLCanvasElement;
+  /** Leave native pointer and touch listeners in control when only keyboard mapping is needed. */
+  capturePointer?: boolean;
+  captureTouch?: boolean;
   bridge?: InputBridge;
   hotkeys?: string[];
   maxLocalPlayers?: number;
@@ -70,17 +73,19 @@ export class InputMerger {
         (key) => options.bridge?.send('input.rawKey', key),
         options.hotkeys,
       );
-      this.pointer = new PointerInput({
-        canvas: options.canvas,
-        pointerLock: options.mapping.pointerLock,
-        buttons: options.mapping.pointer?.buttons,
-        setHeld: (actions) => this.setHeld(this.localPlayerIndex, 'pointer', actions),
-        emit: (actions) => this.addTransient(this.localPlayerIndex, 'pointer', actions),
-        aim: options.pointerAim,
-      });
-      this.touch = new TouchInput(options.canvas, options.mapping.touch, (actions) =>
-        this.addTransient(this.localPlayerIndex, 'touch', actions),
-      );
+      if (options.capturePointer !== false)
+        this.pointer = new PointerInput({
+          canvas: options.canvas,
+          pointerLock: options.mapping.pointerLock,
+          buttons: options.mapping.pointer?.buttons,
+          setHeld: (actions) => this.setHeld(this.localPlayerIndex, 'pointer', actions),
+          emit: (actions) => this.addTransient(this.localPlayerIndex, 'pointer', actions),
+          aim: options.pointerAim,
+        });
+      if (options.captureTouch !== false)
+        this.touch = new TouchInput(options.canvas, options.mapping.touch, (actions) =>
+          this.addTransient(this.localPlayerIndex, 'touch', actions),
+        );
     }
   }
 

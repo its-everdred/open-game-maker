@@ -67,7 +67,12 @@ it('connects a synthetic external game to a real host bridge and pauses its simu
   let position = 0;
   let frameReady = () => {};
   const go = vi.fn();
-  const manifest = { ...createCounterGame().module.manifest, saves: false };
+  const start = vi.fn();
+  const manifest = {
+    ...createCounterGame().module.manifest,
+    inputs: { actions: { go: 'button' as const, start: 'button' as const } },
+    saves: false,
+  };
   const runtime = await bootExternalGame({
     manifest,
     build: 'test',
@@ -83,12 +88,14 @@ it('connects a synthetic external game to a real host bridge and pauses its simu
         simulating = true;
       },
       dispose() {},
-      input: { bindings: { go }, disableNativeReaders: () => () => {}, release() {} },
+      input: { bindings: { go, start }, pauseAction: 'start', disableNativeReaders: () => () => {}, release() {} },
     },
   });
   await host.ready;
   await vi.waitFor(() => expect(messages.some((item) => item.t === 'ready')).toBe(true));
   expect(messages.some((item) => item.t === 'load.frame')).toBe(false);
+  gameWindow.dispatchEvent(new gameWindow.KeyboardEvent('keydown', { code: 'Escape', bubbles: true }));
+  await vi.waitFor(() => expect(messages.some((item) => item.t === 'host.pause')).toBe(true));
   frameReady();
   await vi.waitFor(() => expect(messages.some((item) => item.t === 'load.frame')).toBe(true));
   host.send({
@@ -112,6 +119,11 @@ it('connects a synthetic external game to a real host bridge and pauses its simu
   await host.request({ v: 1, id: 'resumed-step', t: 'test.advanceTime', payload: { ms: 20 } });
   if (simulating) position += 1;
   expect(position).toBe(1);
+  host.send({ v: 1, id: 'menu-resume', t: 'navigation.menuResume', payload: {} });
+  await host.request({ v: 1, id: 'menu-step', t: 'test.advanceTime', payload: { ms: 20 } });
+  expect(start).toHaveBeenCalledWith(true, 0);
+  await host.request({ v: 1, id: 'menu-release', t: 'test.advanceTime', payload: { ms: 150 } });
+  expect(start).toHaveBeenLastCalledWith(false, 0);
   runtime.dispose();
   host.close();
   hostDom.window.close();

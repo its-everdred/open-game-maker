@@ -8,6 +8,9 @@ export const c06Pause: Check = {
   name: 'pause-halts',
   async run(ctx) {
     return withSession(ctx, {}, async (session) => {
+      const external = session.manifest.capabilities.includes('external-game');
+      if (external && !session.manifest.capabilities.includes('external-state-probe'))
+        return fail('external game must provide a simulation state probe for the pause check');
       await session.advanceTime(100);
       await session.pause();
       const paused = await session.text();
@@ -19,9 +22,16 @@ export const c06Pause: Check = {
       if (diff !== null) return fail(`state changed at ${diff} while paused`);
       await session.resume();
       await session.advanceTime(100);
+      if (external) await session.idle(200);
       const resumed = await session.text();
+      if (external && firstDifference(resumed.state, paused.state) === null)
+        return fail('external simulation probe did not advance after resume');
       if (resumed.tick <= paused.tick) return fail(`tick stayed at ${paused.tick} after resume`);
-      return pass(`tick frozen at ${paused.tick} through 100 ms of steps and 2 frames; resumed to ${resumed.tick}`);
+      return pass(
+        external
+          ? `external simulation froze while paused and advanced after resume (SDK tick ${paused.tick} → ${resumed.tick})`
+          : `tick frozen at ${paused.tick} through 100 ms of steps and 2 frames; resumed to ${resumed.tick}`,
+      );
     });
   },
 };
