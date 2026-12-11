@@ -313,11 +313,15 @@ export async function getSaveWithRevision(
   slotId: SaveSlot['slotId'],
   userId?: string,
   branch?: string,
+  signal?: AbortSignal,
 ): Promise<{ save: SaveData<unknown>; revision?: number }> {
   const response = await apiFetch(
     savesPath(gameId, slotId),
-    userId || branch
-      ? { headers: { ...(userId ? { 'x-save-user': userId } : {}), ...(branch ? { 'x-save-branch': branch } : {}) } }
+    userId || branch || signal
+      ? {
+          headers: { ...(userId ? { 'x-save-user': userId } : {}), ...(branch ? { 'x-save-branch': branch } : {}) },
+          signal,
+        }
       : undefined,
   );
   if (!response.ok) throw new ApiError(response.status, undefined);

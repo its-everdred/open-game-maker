@@ -74,7 +74,9 @@ it('continues the explicitly restored offline chain after a reload creates a new
   first.dispose();
   const box = await Outbox.open(name);
   const second = new SaveClient({ ...common, tabId: 'tab_new', outbox: box });
-  expect((await second.loadLocal('auto'))?.save.data).toEqual({ n: 1 });
+  const restored = await second.loadLocal('auto');
+  expect(restored?.save.data).toEqual({ n: 1 });
+  await second.confirmLocal('auto', restored!.save);
   await second.put('auto', { saveSchemaVersion: 1, data: { n: 2 }, reason: 'checkpoint' });
   online = true;
   await second.drain(true);
@@ -222,6 +224,47 @@ it('does not overwrite an unseen cloud head merely because a newer list mentions
     ).state,
   ).toBe('conflict');
   expect((fetch.mock.calls[0]?.[1]?.headers as Record<string, string>)['if-match']).toBe('1');
+  client.dispose();
+  await Outbox.deleteDatabase(name);
+});
+
+it('does not adopt a local snapshot just because it was inspected', async () => {
+  const name = `save-inspection-${crypto.randomUUID()}`;
+  const outbox = await Outbox.open(name);
+  const fetch = vi.fn(async (_path: RequestInfo | URL, init?: RequestInit) => {
+    const headers = init?.headers as Record<string, string>;
+    return Number(headers['if-match']) === 1
+      ? Response.json({ revision: 2 })
+      : Response.json({ headRevision: 1 }, { status: 409 });
+  });
+  const client = new SaveClient({
+    baseUrl: '/api/v1',
+    userId: 'u_one',
+    gameId: 'g_one',
+    deviceId: 'device_one',
+    tabId: 'tab_one',
+    branchId: 'b_one',
+    buildId: 'build_one',
+    outbox,
+    fetch: fetch as typeof globalThis.fetch,
+    onlineTarget: new EventTarget(),
+    encode: async (value) => new Uint8Array(gzipSync(JSON.stringify(value))),
+  });
+  await client.cacheCloud('auto', { saveSchemaVersion: 1, data: { n: 1 } }, 1);
+  client.protectUnversioned('auto');
+  await client.loadLocal('auto');
+  await expect(client.confirmLocal('auto', { saveSchemaVersion: 1, data: { n: 9 } })).rejects.toThrow(
+    'local save changed',
+  );
+  expect(
+    (
+      await client.put(
+        'auto',
+        { saveSchemaVersion: 1, data: { n: 2 }, reason: 'checkpoint' },
+        { ifMatch: 1, advanceOwnHead: true },
+      )
+    ).state,
+  ).toBe('conflict');
   client.dispose();
   await Outbox.deleteDatabase(name);
 });

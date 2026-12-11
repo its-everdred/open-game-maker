@@ -527,6 +527,48 @@ describe('game frame adapter', () => {
     controller.dispose();
     vi.useRealTimers();
   });
+
+  it('retires a startup frame when the room changes during hydration', async () => {
+    let options: GameFrameOptions | undefined;
+    let finish!: (save: SaveData<unknown>) => void;
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn(() => vi.fn()),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      restoreSave: vi.fn(
+        () =>
+          new Promise<SaveData<unknown>>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+      dispose: vi.fn(),
+    };
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 1, doc: {} as DesignDoc },
+      create: (value) => {
+        options = value;
+        return frame;
+      },
+      startupRestore: async () => ({ saveSchemaVersion: 1, data: {} }),
+      onStartupRestoreSuccess: async () => {
+        throw new Error('room changed during save restore');
+      },
+    });
+    options?.onReady?.({ ...manifest, asyncSaves: true }, [], true);
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    finish({ saveSchemaVersion: 1, data: {} });
+    await vi.waitFor(() => expect(controller.state().bridgeState).toBe('error'));
+    expect(frame.dispose).toHaveBeenCalledOnce();
+    expect(frame.send).not.toHaveBeenCalledWith('lifecycle.resume', {});
+    controller.dispose();
+  });
   it('drops buffered edit-mode writes when returning to play', () => {
     const callbacks = new Map<string, (payload: never) => void>();
     const frame = {

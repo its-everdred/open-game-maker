@@ -83,6 +83,7 @@ The current slot menu does not yet expose conflict-copy export/import controls.
 choosing that revision for play or migration is an explicit host action.
 After `SaveClient.load()` returns and the game has successfully applied the returned state, call
 `adoptRevision(slot, result.revision)` before writing from it. A failed restore must not advance that baseline.
+For a local snapshot, call `confirmLocal(slot, save)` after restoration; merely inspecting `loadLocal()` never adopts it.
 Integrators upgrading from an older SDK can inspect `await (await Outbox.open('ogm-saves')).legacyRecords()` for
 unattributed queued records. Their gzip bodies remain local; export and attribute them explicitly before importing into
 an account. They are never automatically replayed under whichever user happens to sign in.

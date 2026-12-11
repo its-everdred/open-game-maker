@@ -32,6 +32,7 @@ it('persists the real player outbox offline and uploads it after a reopen', asyn
   first.dispose();
   const second = new PlayerSaves(scope);
   expect((await second.local('auto'))?.save.data).toEqual({ level: 7 });
+  await second.confirmRead('auto');
   online = true;
   await second.start();
   expect(requests.map(({ path }) => path)).toEqual(

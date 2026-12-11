@@ -69,6 +69,7 @@ export function saveOptions(
     onStartupRestoreSuccess: async () => {
       if (room.current !== undefined) throw new Error('room changed during save restore');
       await playerSaves?.confirmRead('auto');
+      if (room.current !== undefined) throw new Error('room changed during save restore');
     },
     resumeAfterStartup: () => !awayHold?.current && !menu.current && document.visibilityState !== 'hidden',
   };

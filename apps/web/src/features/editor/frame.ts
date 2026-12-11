@@ -419,15 +419,16 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
           .catch((error: unknown) => {
             if (!disposed) {
               if (
-                manifest.asyncSaves &&
                 nativeRestoreDispatched &&
-                (timedOut || (error instanceof Error && error.message === 'timeout'))
+                ((manifest.asyncSaves && (timedOut || (error instanceof Error && error.message === 'timeout'))) ||
+                  (error instanceof Error && error.message === 'room changed during save restore'))
               ) {
+                const roomChanged = error instanceof Error && error.message === 'room changed during save restore';
                 current = {
                   ...current,
                   bridgeState: 'error',
-                  error: 'Save restore timed out',
-                  errorCode: 'save_restore_timeout',
+                  error: roomChanged ? 'Game session changed while loading' : 'Save restore timed out',
+                  errorCode: roomChanged ? 'save_restore_room_changed' : 'save_restore_timeout',
                   startupSaveError: true,
                 };
                 frame.dispose();

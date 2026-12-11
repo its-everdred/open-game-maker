@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
     | { userId: string; gameId: string; fetch: typeof globalThis.fetch; onState(slot: string, state: string): void },
   put: vi.fn(),
   loadLocal: vi.fn(),
+  confirmLocal: vi.fn(),
+  protectUnversioned: vi.fn(),
   loadLocalSlots: vi.fn(),
   cacheCloud: vi.fn(),
   start: vi.fn(),
@@ -26,6 +28,8 @@ vi.mock('@gm/sdk/saves', () => ({
     }
     put = mocks.put;
     loadLocal = mocks.loadLocal;
+    confirmLocal = mocks.confirmLocal;
+    protectUnversioned = mocks.protectUnversioned;
     loadLocalSlots = mocks.loadLocalSlots;
     cacheCloud = mocks.cacheCloud;
     start = mocks.start;
@@ -158,13 +162,48 @@ it('caches a cloud save with the revision of its response, not an older slot lis
 });
 
 it('refuses to adopt a local snapshot that changed while the game restored it', async () => {
-  mocks.loadLocal
-    .mockResolvedValueOnce({ state: 'queued', headRevision: 1, save: { saveSchemaVersion: 1, data: { n: 1 } } })
-    .mockResolvedValueOnce({ state: 'queued', headRevision: 1, save: { saveSchemaVersion: 1, data: { n: 2 } } });
+  mocks.loadLocal.mockResolvedValueOnce({
+    state: 'queued',
+    headRevision: 1,
+    save: { saveSchemaVersion: 1, data: { n: 1 } },
+  });
+  mocks.confirmLocal.mockRejectedValueOnce(new Error('local save changed during restore'));
   const saves = new PlayerSaves({ userId: 'user_one', gameId: 'game_one', branch: 'main', buildId: 'build_one' });
   await saves.local('auto');
   await expect(saves.confirmRead('auto')).rejects.toThrow('local save changed');
   saves.dispose();
+});
+
+it('confirms a cached local revision after an offline manual load', async () => {
+  const save = { saveSchemaVersion: 1, data: { level: 4 } };
+  mocks.loadLocal.mockResolvedValue({ state: 'cached', headRevision: 3, save });
+  mocks.getSave.mockRejectedValueOnce(new TypeError('offline'));
+  mocks.confirmLocal.mockResolvedValueOnce(undefined);
+  const saves = new PlayerSaves({ userId: 'user_one', gameId: 'game_one', branch: 'main', buildId: 'build_one' });
+  expect(await saves.read('game_one', 'auto')).toEqual(save);
+  await saves.confirmRead('auto');
+  expect(mocks.confirmLocal).toHaveBeenCalledWith('auto', save);
+  expect(mocks.protectUnversioned).not.toHaveBeenCalled();
+  saves.dispose();
+});
+
+it('falls back to the cached save when the cloud response stalls', async () => {
+  vi.useFakeTimers();
+  try {
+    const save = { saveSchemaVersion: 1, data: { level: 4 } };
+    mocks.loadLocal.mockResolvedValue({ state: 'cached', headRevision: 3, save });
+    mocks.getSave.mockImplementationOnce(() => new Promise(() => undefined));
+    mocks.confirmLocal.mockResolvedValueOnce(undefined);
+    const saves = new PlayerSaves({ userId: 'user_one', gameId: 'game_one', branch: 'main', buildId: 'build_one' });
+    const result = saves.read('game_one', 'auto');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await result).toEqual(save);
+    await saves.confirmRead('auto');
+    expect(mocks.confirmLocal).toHaveBeenCalledWith('auto', save);
+    saves.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('binds a replay lease to the queued account and device', async () => {

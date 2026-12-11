@@ -819,7 +819,9 @@ export function GameScreen({
       mode === 'play' && !isSlice && roomId === undefined && !framePreview && !skipRestore.current
         ? snapshotId
         : undefined;
-    const away = restoreOnStart ? readAway(gameId, snapshot.buildId) : undefined;
+    const away = restoreOnStart
+      ? readAway(gameId, snapshot.buildId, { userId: session?.user?.id ?? '', branch })
+      : undefined;
     if (away) {
       awayHold.current = true;
       setMenuOpen(true);
@@ -925,6 +927,7 @@ export function GameScreen({
     frameGrant,
     grantError,
     playerSaves,
+    session?.user?.id,
   ]);
 
   /*
@@ -1418,6 +1421,7 @@ export function GameScreen({
     buildId: isSlice || snapshotId ? undefined : runningBuildId,
     solo: roomId === undefined,
     captureSaves: hudShown && !isSlice && !snapshotId,
+    scope: { userId: session?.user?.id ?? '', branch },
     menuOpen,
     requestRoomPause: () => requestRoomPause(true),
     openMenu: () => {

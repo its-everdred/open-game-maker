@@ -88,6 +88,24 @@ it('does not restore a local solo save after the player joins a room', async () 
   await expect(pending).resolves.toBeUndefined();
 });
 
+it('rechecks room membership after asynchronous restore confirmation', async () => {
+  let finish!: () => void;
+  const playerSaves = {
+    confirmRead: vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    ),
+  } as unknown as PlayerSaves;
+  const room: { current: string | undefined } = { current: undefined };
+  const options = saveOptions('game', room, { current: false }, undefined, undefined, undefined, playerSaves);
+  const pending = options.onStartupRestoreSuccess();
+  room.current = 'room';
+  finish();
+  await expect(pending).rejects.toThrow('room changed during save restore');
+});
+
 it('refuses to overwrite an incompatible local outbox save', async () => {
   const playerSaves = {
     local: vi.fn().mockResolvedValue({ state: 'queued', save: { saveSchemaVersion: 3, data: {} }, headRevision: 0 }),

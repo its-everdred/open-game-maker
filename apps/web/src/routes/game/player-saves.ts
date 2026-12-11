@@ -41,15 +41,22 @@ export async function assertImportedSaveCompatible(
     throw new Error('imported save incompatible');
 }
 
-function sameSave(left: SaveData<unknown>, right: SaveData<unknown>): boolean {
-  if (left.saveSchemaVersion !== right.saveSchemaVersion) return false;
-  if (isSaveBytes(left.data) || isSaveBytes(right.data)) {
-    if (!isSaveBytes(left.data) || !isSaveBytes(right.data) || left.data.byteLength !== right.data.byteLength)
-      return false;
-    const rightBytes = right.data;
-    return left.data.every((value, index) => value === rightBytes[index]);
+async function boundedRead<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work(controller.signal),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error('save request timed out'));
+        }, 5_000);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
-  return JSON.stringify(left.data) === JSON.stringify(right.data);
 }
 
 /** The player's account-bound outbox. Each upload reacquires the ordinary play lease before replay. */
@@ -141,8 +148,7 @@ export class PlayerSaves {
     if (!prepared) return;
     const client = await this.client();
     if (prepared.local) {
-      const current = await client.loadLocal(slotId);
-      if (!current || !sameSave(current.save, prepared.save)) throw new Error('local save changed during restore');
+      await client.confirmLocal(slotId, prepared.save);
     } else if (prepared.revision !== undefined) {
       await client.cacheCloud(slotId, prepared.save, prepared.revision);
     }
@@ -155,23 +161,9 @@ export class PlayerSaves {
   }
 
   async cloudList(query?: SaveListQuery): Promise<OptionalCapability<{ slots: SaveSlot[] }>> {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const result = await Promise.race([
-        getOptionalSaves(this.scope.gameId, query, this.scope.userId, controller.signal),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => {
-            controller.abort();
-            reject(new Error('save list timed out'));
-          }, 5_000);
-        }),
-      ]);
-      if (result.available) for (const slot of result.value.slots) this.cloudHeads.set(slot.slotId, slot.headRevision);
-      return result;
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
-    }
+    const result = await boundedRead((signal) => getOptionalSaves(this.scope.gameId, query, this.scope.userId, signal));
+    if (result.available) for (const slot of result.value.slots) this.cloudHeads.set(slot.slotId, slot.headRevision);
+    return result;
   }
 
   readonly list = async (
@@ -211,12 +203,16 @@ export class PlayerSaves {
     const local = await this.local(slotId);
     let save: SaveData<unknown>;
     let revision: number | undefined;
+    let cloudFetched = false;
     if (local && local.state !== 'cached') save = local.save;
     else {
       try {
-        const result = await getSaveWithRevision(this.scope.gameId, slotId, this.scope.userId, this.scope.branch);
+        const result = await boundedRead((signal) =>
+          getSaveWithRevision(this.scope.gameId, slotId, this.scope.userId, this.scope.branch, signal),
+        );
         save = result.save;
         revision = result.revision;
+        cloudFetched = true;
       } catch (error) {
         if (!local || (error instanceof ApiError && error.status < 500)) throw error;
         save = local.save;
@@ -234,7 +230,7 @@ export class PlayerSaves {
       throw new Error('save incompatible');
     if (revision !== undefined) this.cloudHeads.set(slotId, revision);
     if (revision !== undefined) this.prepared.set(slotId, { save, revision, local: false });
-    else if (!local || local.state === 'cached') await this.protectUnversioned(slotId);
+    else if (cloudFetched) await this.protectUnversioned(slotId);
     return save;
   };
 

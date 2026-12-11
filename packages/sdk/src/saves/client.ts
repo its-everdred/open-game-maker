@@ -67,6 +67,17 @@ function decodeJson<S>(bytes: Uint8Array): SaveData<S> {
   return JSON.parse(new TextDecoder().decode(bytes)) as SaveData<S>;
 }
 
+function sameSave(left: SaveData<unknown>, right: SaveData<unknown>): boolean {
+  if (left.saveSchemaVersion !== right.saveSchemaVersion) return false;
+  if (isSaveBytes(left.data) || isSaveBytes(right.data)) {
+    if (!isSaveBytes(left.data) || !isSaveBytes(right.data) || left.data.byteLength !== right.data.byteLength)
+      return false;
+    const rightBytes = right.data;
+    return left.data.every((value, index) => value === rightBytes[index]);
+  }
+  return JSON.stringify(left.data) === JSON.stringify(right.data);
+}
+
 export class SaveClient<S> {
   private readonly states = new Map<SaveSlotId, SaveState>();
   private readonly heads = new Map<SaveSlotId, number>();
@@ -492,7 +503,7 @@ export class SaveClient<S> {
   async loadLocal(
     slotId: SaveSlotId,
     copyKey?: string,
-    adopt = true,
+    adopt = false,
   ): Promise<{ state: 'queued' | 'conflict' | 'cached'; save: SaveData<S>; headRevision: number } | undefined> {
     const previousHead = this.heads.get(slotId);
     const [pending, copies] = await Promise.all([
@@ -500,6 +511,17 @@ export class SaveClient<S> {
       this.options.outbox.localCopies(this.scope()),
     ]);
     return this.localFrom(slotId, copyKey, pending, copies, adopt, previousHead);
+  }
+
+  /** Confirm only the exact local snapshot that the game successfully restored. */
+  async confirmLocal(slotId: SaveSlotId, expected: SaveData<S>): Promise<void> {
+    const previousHead = this.heads.get(slotId);
+    const [pending, copies] = await Promise.all([
+      this.options.outbox.pending(this.scope()),
+      this.options.outbox.localCopies(this.scope()),
+    ]);
+    const result = await this.localFrom(slotId, undefined, pending, copies, true, previousHead, expected);
+    if (!result) throw new Error('local save changed during restore');
   }
 
   /** Read each slot from one scoped outbox scan. */
@@ -527,6 +549,7 @@ export class SaveClient<S> {
     allCopies: LocalSaveCopy[],
     adopt = false,
     previousHead?: number,
+    expected?: SaveData<S>,
   ): Promise<{ state: 'queued' | 'conflict' | 'cached'; save: SaveData<S>; headRevision: number } | undefined> {
     const pending = allPending.filter(
       (entry) =>
@@ -586,6 +609,7 @@ export class SaveClient<S> {
       if (!Number.isSafeInteger(save.saveSchemaVersion) || save.saveSchemaVersion < 0 || !('data' in save))
         throw new Error('invalid local save');
     }
+    if (expected && !sameSave(save, expected)) throw new Error('local save changed during restore');
     if (conflicts.length) this.transition(slotId, 'conflict');
     if (adopt && pending.some((entry) => entry.key === latest.key)) this.restoredKeys.set(slotId, latest.key);
     const headRevision = Number(latest.headers['if-match']);

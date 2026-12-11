@@ -228,6 +228,7 @@ export function PlatformHud({
   const selectedSlotRef = useRef(selectedSlot);
   const saveContextRef = useRef(saveContext);
   const saveQueueRef = useRef(Promise.resolve());
+  const loadTransactionRef = useRef<Promise<void> | undefined>(undefined);
   const saveRefreshRef = useRef(0);
   slotsRef.current = slots;
   selectedSlotRef.current = selectedSlot;
@@ -289,7 +290,11 @@ export function PlatformHud({
                   storeSaveWrite(gameId, slot, payload, slotsRef.current ?? [], saveApi.write, context),
                 ),
               );
-            const work = (loadingSaveRef.current ? saveQueueRef.current.then(persist) : persist())
+            const work = (
+              loadingSaveRef.current && loadTransactionRef.current
+                ? loadTransactionRef.current.then(persist)
+                : persist()
+            )
               .then(() => onSavePersisted?.(payload))
               .catch((error: unknown) =>
                 toast(
@@ -416,6 +421,15 @@ export function PlatformHud({
       if (!latest.available) throw new Error('saves unavailable');
       const restoredWrite = slot?.status === 'needs_migration' ? { ...restored, reason: 'migration' } : restored;
       await storeSaveWrite(gameId, 'auto', restoredWrite, latest.value.slots, saveApi.write, saveContextRef.current);
+      if (slot?.status === 'needs_migration' && selectedSlot !== 'auto')
+        await storeSaveWrite(
+          gameId,
+          selectedSlot,
+          restoredWrite,
+          latest.value.slots,
+          saveApi.write,
+          saveContextRef.current,
+        );
       onSavePersisted?.(restored, true);
       const refreshed = await saveApi.list(gameId, listQuery(saveSchema, migratesFrom));
       if (refreshed.available) {
@@ -424,6 +438,7 @@ export function PlatformHud({
       }
       frame.confirmSaveRecovery();
     });
+    loadTransactionRef.current = transaction;
     saveQueueRef.current = transaction.catch(() => undefined);
     try {
       await transaction;
@@ -433,6 +448,7 @@ export function PlatformHud({
       frame.disableSaving?.();
       toast('Load failed; saving is off');
     } finally {
+      if (loadTransactionRef.current === transaction) loadTransactionRef.current = undefined;
       loadingSaveRef.current = false;
       setCloseLocked?.(false);
       setLoadingSave(false);
