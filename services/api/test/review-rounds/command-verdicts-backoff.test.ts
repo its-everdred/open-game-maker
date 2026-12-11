@@ -35,7 +35,16 @@ it('backs off unavailable verdict requests per game and ticket while other polls
   };
   postRound(deps.db, { ...round, id: 'old', gameId: GAME, ticket: '42', round: 1 });
   postRound(deps.db, { ...round, id: 'new', gameId: GAME, ticket: '42', round: 2 });
-  postRound(deps.db, { ...round, id: 'other-ticket', gameId: GAME, ticket: '43', round: 1 });
+  postRound(deps.db, {
+    ...round,
+    id: 'other-ticket',
+    gameId: GAME,
+    ticket: '43',
+    track: 'sound',
+    phase: 'cue',
+    category: 'sound',
+    round: 1,
+  });
   postRound(deps.db, { ...round, id: 'other-game', gameId: otherGame, ticket: '42', round: 1 });
   let offline = true;
   const answered = (id: string) =>
