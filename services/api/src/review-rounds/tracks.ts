@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { lstat, realpath, stat } from 'node:fs/promises';
 
 import { ROOT_GAME_PATH, ReviewTrack, gameSourcePrefix } from '@ogm/contracts';
@@ -23,16 +23,6 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-async function hasCheckoutAncestor(root: string): Promise<boolean> {
-  let path = await realpath(root);
-  for (;;) {
-    if (await exists(join(path, '.git'))) return true;
-    const parent = dirname(path);
-    if (parent === path) return false;
-    path = parent;
-  }
-}
-
 // Registered shared daemons may point directly at a checkout; fleet daemons store ticket checkouts under workspaces/.
 export async function reviewCheckout(
   root: string,
@@ -46,11 +36,9 @@ export async function reviewCheckout(
     repo.split('/').some((part) => part === '.' || part === '..')
   )
     throw new Error('invalid_repo');
-  let nestedCheckout = false;
   try {
     const top = (await exec('git', ['-C', root, 'rev-parse', '--show-toplevel'], { timeout: 15000 })).stdout.trim();
     if ((await realpath(top)) === (await realpath(root))) return root;
-    nestedCheckout = true;
   } catch {
     /* fleet directories are not Git checkouts */
   }
@@ -64,7 +52,7 @@ export async function reviewCheckout(
     let missing = false;
     try {
       missing =
-        (options.managedFleet === true || (!nestedCheckout && !(await hasCheckoutAncestor(root)))) &&
+        options.managedFleet === true &&
         (await stat(root)).isDirectory() &&
         !(await exists(join(root, '.git'))) &&
         !(await exists(path));
