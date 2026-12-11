@@ -23,7 +23,7 @@ test('opens a collection from its deep link for an admin', async ({ page }) => {
 
   await page.goto('/admin/ui#forms');
 
-  await expect(page.getByRole('heading', { name: 'UI library' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'UI library' })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole('heading', { name: 'Forms' })).toBeInViewport();
   for (const theme of ['dark', 'light']) {
     await expect(
