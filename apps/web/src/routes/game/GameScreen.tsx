@@ -1259,9 +1259,11 @@ export function GameScreen({
                       id: 'play',
                       label: 'Play',
                       icon: 'play',
-                      disabled: room.snapshot?.role === 'peer',
+                      disabled: room.snapshot?.role === 'peer' || arena.pending > 0,
                       onSelect: (): void => {
-                        if (editorPlaying) void requestMode('play');
+                        if (arena.pending > 0) return;
+                        if (arena.selected && !arena.playing) arena.play();
+                        else if (editorPlaying) void requestMode('play');
                         else setEditorPlaying(true);
                       },
                     },
@@ -1318,9 +1320,11 @@ export function GameScreen({
                 id: 'play',
                 label: 'Play',
                 icon: 'play',
-                disabled: room.snapshot?.role === 'peer',
+                disabled: room.snapshot?.role === 'peer' || arena.pending > 0,
                 onSelect: (): void => {
-                  if (editorPlaying) void requestMode('play');
+                  if (arena.pending > 0) return;
+                  if (arena.selected && !arena.playing) arena.play();
+                  else if (editorPlaying) void requestMode('play');
                   else setEditorPlaying(true);
                 },
               },
@@ -1350,6 +1354,7 @@ export function GameScreen({
           },
     [
       askForChange,
+      arena,
       canCreate,
       canEdit,
       captureBugStills,
@@ -1877,7 +1882,7 @@ export function GameScreen({
       >
         {mode === 'edit' ? (
           <EditPlayBar
-            disabled={room.snapshot?.role === 'peer' || (!!arena.selected && arena.pending > 0)}
+            disabled={room.snapshot?.role === 'peer' || arena.pending > 0}
             onPlay={() =>
               arena.selected && !arena.playing
                 ? arena.play()
