@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { coreVersion } from '../../core-release/src/version.js';
 import { SupportedGamesCatalog } from '../src/supported-games.js';
 import { SupportedGamesCatalog as BrowserCatalog } from '../src/browser.js';
 
@@ -52,6 +53,12 @@ describe('supported games catalog', () => {
       entry: '@gm/sdk/shim-mgba/stage',
     });
     expect(SupportedGamesCatalog.safeParse(prerelease).success).toBe(true);
+  });
+
+  it.each(['0.0.0', '0.0.0-alpha.1'])('accepts the core release version generated for %s', (manifestVersion) => {
+    const entry = catalog();
+    entry.games[0]!.releases[0]!.shims[0]!.version = coreVersion(manifestVersion, commit);
+    expect(SupportedGamesCatalog.safeParse(entry).success).toBe(true);
   });
 
   it('rejects unpinned or inconsistent source, recipe, and shim releases', () => {
