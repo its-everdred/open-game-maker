@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { afterEach, expect, it } from 'vitest';
-import { installTheme, loadTheme, saveTheme } from './theme';
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { installTheme, loadTheme, saveTheme, useTheme } from './theme';
 
 afterEach(() => {
   localStorage.clear();
@@ -26,4 +27,15 @@ it('applies the saved theme in a blocking script before the app and stylesheet',
   localStorage.setItem('ogm.theme', 'light');
   runInNewContext(script, { document, localStorage });
   expect(document.documentElement.dataset.ogmTheme).toBe('light');
+});
+
+it('retains the current theme between screens when storage is unavailable', () => {
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('blocked');
+  });
+  const first = renderHook(() => useTheme());
+  act(() => first.result.current[1]('light'));
+  const second = renderHook(() => useTheme());
+  expect(second.result.current[0]).toBe('light');
+  write.mockRestore();
 });

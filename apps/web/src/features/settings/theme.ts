@@ -38,7 +38,10 @@ export function installTheme(): void {
 }
 
 export function useTheme(): [Theme, (theme: Theme) => void] {
-  const [theme, setTheme] = useState(loadTheme);
+  const [theme, setTheme] = useState<Theme>(() => {
+    const current = document.documentElement.dataset.ogmTheme;
+    return current === 'light' || current === 'dark' ? current : loadTheme();
+  });
   useEffect(() => {
     const sync = (event: Event) =>
       setTheme(
