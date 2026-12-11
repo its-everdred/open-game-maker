@@ -22,7 +22,7 @@ import { assetLicence } from '../../catalogue/CatalogueScreen';
 import { previewUrl, type Asset } from '../../catalogue/api';
 import './allowlist.css';
 
-type CatalogueAsset = Omit<Asset, 'usedIn'> & {
+type CatalogueAsset = Pick<Asset, 'id' | 'title' | 'kind' | 'pack' | 'license' | 'rights' | 'previews'> & {
   style?: string | null;
   cardType?: 'collection';
   usedIn: { game: string; file: string; line: number }[];
@@ -58,8 +58,9 @@ async function catalogue(
   license: string,
   cursor?: string,
   pack?: string,
+  signal?: AbortSignal,
 ): Promise<CatalogResult> {
-  const params = new URLSearchParams({ q: query, kind, limit: '100' });
+  const params = new URLSearchParams({ q: query, kind, limit: '100', view: 'tile' });
   if (style) params.set('style', style);
   if (license) params.set('license', license);
   if (cursor) params.set('cursor', cursor);
@@ -67,7 +68,7 @@ async function catalogue(
     params.set('pack', pack);
     params.set('use', 'in-game');
   }
-  const response = await fetch(`/api/catalog/assets?${params}`, { credentials: 'include' });
+  const response = await fetch(`/api/catalog/assets?${params}`, { credentials: 'include', signal });
   if (!response.ok) throw new ApiError(response.status, 'catalogue unavailable');
   return response.json() as Promise<CatalogResult>;
 }
@@ -122,7 +123,8 @@ export function AllowlistScreen() {
   }, [searchKey]);
   const search = useInfiniteQuery({
     queryKey: searchKey,
-    queryFn: ({ pageParam }) => catalogue(query, kind, styleOnly ? gameStyle : undefined, license, pageParam),
+    queryFn: ({ pageParam, signal }) =>
+      catalogue(query, kind, styleOnly ? gameStyle : undefined, license, pageParam, undefined, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: adding && !game.isPending && !library.isPending && !families.isPending,
@@ -134,7 +136,8 @@ export function AllowlistScreen() {
   }, [atlasKey]);
   const atlas = useInfiniteQuery({
     queryKey: atlasKey,
-    queryFn: ({ pageParam }) => catalogue('', 'sprite', undefined, '', pageParam, 'angais-pixel-art-atlas'),
+    queryFn: ({ pageParam, signal }) =>
+      catalogue('', 'sprite', undefined, '', pageParam, 'angais-pixel-art-atlas', signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: !adding && atlasAdmitted && kind === 'sprite' && !game.isPending,

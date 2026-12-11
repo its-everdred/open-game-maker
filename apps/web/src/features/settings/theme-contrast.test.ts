@@ -84,6 +84,10 @@ it.each(['dark', 'light', 'prism'])('%s text and focus contrast over the theme s
   for (const role of roles)
     expect(contrast(inkDark, colour(tokens.color.role[role].$value))).toBeGreaterThanOrEqual(4.5);
   if (isLight) {
+    const waveformGround = get('ground-night-2', tokens.color.ground['night-2'].$value);
+    const [r, g, b] = mixOklab(colour(tokens.color.role.working.$value), texts[0]!, mix);
+    const idleWaveform = [r, g, b, Number(overrides['component-waveform-idle-opacity'])] as Colour;
+    expect(contrast(over(idleWaveform, waveformGround), waveformGround), 'audio waveform').toBeGreaterThanOrEqual(3);
     expect(overrides['component-option-catalogue-selected-ink']).toBe('var(--ogm-ink-ink)');
     expect(overrides['component-catalogue-chip-selected-ink']).toBe('var(--ogm-ink-ink)');
     const stateEdge = get('component-state-edge', tokens.component['state-edge']);

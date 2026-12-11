@@ -103,6 +103,7 @@
   --ogm-component-progress-track: rgba(15, 14, 22, 0.6);
   --ogm-component-state-edge: transparent;
   --ogm-component-message-edge: transparent;
+  --ogm-component-waveform-idle-opacity: 0.5;
   --ogm-component-scrim-fill: rgba(15, 14, 22, 0.5);
   --ogm-component-scrim-blur: blur(5px);
   --ogm-component-disabled-opacity: 0.45;
@@ -301,6 +302,7 @@
   --ogm-component-progress-track: rgba(43, 31, 51, 0.16);
   --ogm-component-state-edge: #482c40;
   --ogm-component-message-edge: rgba(43, 31, 51, 0.26);
+  --ogm-component-waveform-idle-opacity: 0.7;
   --ogm-component-scrim-fill: rgba(255, 228, 210, 0.45);
   --ogm-component-live-fill: #d795e4;
   --ogm-component-tag-fill: rgba(255, 255, 255, 0.6);
@@ -450,6 +452,7 @@
   --ogm-component-progress-track: rgba(43, 31, 51, 0.16);
   --ogm-component-state-edge: #482c40;
   --ogm-component-message-edge: rgba(43, 31, 51, 0.26);
+  --ogm-component-waveform-idle-opacity: 0.7;
   --ogm-component-scrim-fill: rgba(255, 228, 210, 0.45);
   --ogm-component-live-fill: #d795e4;
   --ogm-component-tag-fill: rgba(255, 255, 255, 0.6);

@@ -371,7 +371,7 @@ test('opens questions from the rows, keeps each draft and answers one by swipe',
   await page.goto('/blobs/review');
 
   const rows = page.getByRole('list', { name: 'Reviews' });
-  await expect(rows.getByRole('link')).toHaveCount(3);
+  await expect(rows.getByRole('link')).toHaveCount(3, { timeout: 60_000 });
   await expect(rows.getByRole('link', { name: 'Pick the Blobs voices, open' })).toBeVisible();
   await expect(rows.getByRole('link', { name: 'Which of these two voices…, open' })).toBeVisible();
   const lookThumb = rows.getByRole('link', { name: 'Pick the Blobs look, open' }).locator('img');

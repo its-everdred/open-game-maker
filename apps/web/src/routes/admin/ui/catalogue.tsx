@@ -4,6 +4,7 @@ import { Icon } from '../../../components/Icon';
 import { Pill } from '../../../components/Pill';
 import {
   AssetTile,
+  AudioAssetTile,
   CatalogueChip,
   GlassActivityBanner,
   GlassActivityRow,
@@ -773,6 +774,27 @@ export const COLLECTIONS: Collection[] = [
               <AssetTile title="Dungeon" pack="Kenney Mini Dungeon" image="/proto/art/dungeon.png" licence="CC0" />
             </div>
           </Row>
+        ),
+      },
+      {
+        id: 'audio-asset-tile',
+        name: 'AudioAssetTile',
+        status: 'use',
+        rule: 'A cached waveform and playback progress in an audio asset grid.',
+        importLine: lib('AudioAssetTile'),
+        exports: ['AudioAssetTile'],
+        material: 'flat',
+        demo: () => (
+          <div className="ui-demo-tile">
+            <AudioAssetTile
+              title="Forest ambience"
+              pack="Sound collection"
+              kind="sfx"
+              licence="In-game"
+              peaks={[0.1, 0.3, 0.7, 0.4, 0.9, 0.5, 0.2, 0.6]}
+              progress={0.4}
+            />
+          </div>
         ),
       },
       {

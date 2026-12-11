@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 import { installAuthRoutes } from './fixtures/auth-routes';
+import { expectAmbientGradient } from './support/ambient-gradient';
 
 /* The UI library catalogue (core #2422) is Kevin's and the agents' place to find shared components: admin only. */
 test.use({ serviceWorkers: 'block' });
@@ -48,6 +49,7 @@ test('switches and restores the app theme', async ({ page }) => {
   await page.getByRole('button', { name: 'Prism' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'prism');
   await expect(page.getByTestId('specimen-legacy-pill-prism').locator('.glass-pill')).toHaveCSS('color', lightInk);
+  await expectAmbientGradient(page.locator('.studio-backdrop > .glow-backdrop'));
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'prism');
   await expect(page.getByRole('switch', { name: 'Light mode' })).toHaveAttribute('aria-checked', 'true');
@@ -61,6 +63,23 @@ test('paints the Prism loading surface before the app bundle runs', async ({ pag
   await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'prism');
   await expect(page.locator('#initial-title-poster')).toHaveCSS('background-color', 'rgb(201, 163, 242)');
   await expect(page.locator('#initial-title-poster img')).toHaveCSS('visibility', 'hidden');
+});
+
+test('uses the shared rim on tinted cards as well as ordinary cards', async ({ page }) => {
+  await installAuthRoutes(page, { signedIn: true });
+  await installMe(page, 'admin');
+  await page.goto('/admin/ui#cards');
+
+  const cards = page.getByTestId('specimen-glass-pane-dark');
+  const plain = cards.locator('.ogm-glass-pane').first();
+  const tinted = cards.locator('.ogm-glass-pane.ogm-tint');
+  await expect(tinted).toBeVisible();
+  const rim = (element: Element) => getComputedStyle(element, '::before').backgroundImage;
+  expect(await tinted.evaluate(rim)).toBe(await plain.evaluate(rim));
+  expect(await tinted.evaluate(rim)).not.toBe('none');
+  expect(await tinted.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe(
+    await plain.evaluate((element) => getComputedStyle(element).backgroundColor),
+  );
 });
 
 test('keeps the catalogue behind admin access', async ({ page }) => {
