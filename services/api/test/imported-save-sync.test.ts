@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { randomBytes } from 'node:crypto';
 
 import { packImportedSave, unpackImportedSave } from '@ogm/contracts';
@@ -16,6 +17,11 @@ const ids = {
   branch: 'b_01ARZ3NDEKTSV4RRFFQ69G5FAV',
   build: 'build_01ARZ3NDEKTSV4RRFFQ69G5FAV',
 };
+
+function expectSameBytes(actual: Uint8Array | undefined, expected: Uint8Array): void {
+  if (!actual) throw new Error('expected binary save data');
+  expect(Buffer.compare(actual, expected)).toBe(0);
+}
 
 class MemoryOutbox {
   entries = new Map<string, OutboxEntry>();
@@ -132,14 +138,14 @@ it('moves native files between devices, survives an offline reopen, and preserve
   expect((await beforeClose.put('auto', { saveSchemaVersion: 1, data, reason: 'checkpoint' })).state).toBe('queued');
   beforeClose.dispose();
   const deviceA = makeClient(ids.a, box);
-  expect((await deviceA.loadLocal('auto'))?.save.data).toEqual(data);
+  expectSameBytes((await deviceA.loadLocal('auto'))?.save.data, data);
   online = true;
   await deviceA.lease();
   const deviceB = makeClient(ids.b, new MemoryOutbox());
   const loaded = await deviceB.load('auto', { schema: 1 });
   expect(loaded.status).toBe('ok');
   if (loaded.status !== 'ok') throw new Error('expected saved world');
-  expect((await unpackImportedSave(loaded.save.data)).files[0]?.bytes).toEqual(file);
+  expectSameBytes((await unpackImportedSave(loaded.save.data)).files[0]?.bytes, file);
   deviceB.adoptRevision('auto', loaded.revision);
   await deviceB.lease(true);
   const changed = await packImportedSave({
@@ -158,7 +164,7 @@ it('moves native files between devices, survives an offline reopen, and preserve
   const cloud = await deviceB.load('auto', { schema: 1 });
   expect(cloud.status === 'ok' && cloud.save.data).toEqual(changed);
   const retained = await deviceB.loadRevision('auto', 1);
-  expect((await unpackImportedSave(retained.data)).files[0]?.bytes).toEqual(file);
+  expectSameBytes((await unpackImportedSave(retained.data)).files[0]?.bytes, file);
   deviceA.dispose();
   deviceB.dispose();
 });
