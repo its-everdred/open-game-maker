@@ -194,7 +194,7 @@ export const command: GmCommand = {
       if (!fit && refHeight === undefined)
         throw new UsageError(
           `missing pack ref_height: collection card ${pack.id} has no collection_info.ref_height`,
-          'measure it at intake (gm-asset-intake) or pass --fit-model',
+          'a library maintainer measures it (skills/gm-sprite-forge/references/pipeline-commands.md, "Pixel-scale contract"); for a one-off comparison pass --fit-model, which breaks one scale per pack',
         );
       const scriptDir = join(catalogRoot(ctx.cwd, ctx.skillsDir), 'gm-sprite-forge');
       const preset =

@@ -8,7 +8,7 @@ import { preparedLibrary } from './assets-fixture.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 
-async function render(options: { refHeight?: number; lock?: object } = {}) {
+async function render(options: { refHeight?: number; lock?: object; args?: string[] } = {}) {
   const assets = preparedLibrary();
   if (options.refHeight !== undefined) {
     const cardPath = join(assets, 'packs/kenney-mini-dungeon/collection.card.json');
@@ -64,6 +64,7 @@ console.log('built');
       'g1',
       '--games-dir',
       gamesDir,
+      ...(options.args ?? []),
     ],
     {
       cwd: parent,
@@ -104,6 +105,22 @@ describe('sprite from-model', () => {
     const { result } = await render();
     expect(result.code).toBe(2);
     expect(result.err.join(' ')).toContain('t1:kenney-mini-dungeon@2.0 has no collection_info.ref_height');
+  }, 120000);
+
+  it('fits the model to its own height only when asked, and records it', async () => {
+    const { result, captured } = await render({ args: ['--fit-model'] });
+    expect(result.code, result.err.join('\n')).toBe(0);
+    expect(JSON.parse(readFileSync(captured, 'utf8'))).toMatchObject({
+      ref_height: null,
+      ref_height_source: 'fit',
+      fit: true,
+    });
+  }, 120000);
+
+  it('rejects an invalid gm.lock.json pixel.hero_px', async () => {
+    const { result } = await render({ refHeight: 0.78, lock: { pixel: { hero_px: 0 } } });
+    expect(result.code).toBe(2);
+    expect(result.err.join(' ')).toContain('pixel.hero_px');
   }, 120000);
 
   it('rejects invalid direction counts before rendering', async () => {

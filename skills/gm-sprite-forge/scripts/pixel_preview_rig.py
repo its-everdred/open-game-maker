@@ -267,7 +267,8 @@ def main():
         clear(keep)
     fitted = (heights or sizes) if P['fit'] else []
     ref = sorted(fitted)[len(fitted) // 2] if fitted else P['ref_height']
-    scale = pack_scale(P['height_px'], ref)
+    # fit=1 with nothing measured means every model failed to load: models.jsonl reports them, no scale is needed
+    scale = pack_scale(P['height_px'], ref) if ref or not P['fit'] else 0
     log = open(os.path.join(OUT, 'models.jsonl'), 'w')
     for rec in models:
         if 'error' in rec:

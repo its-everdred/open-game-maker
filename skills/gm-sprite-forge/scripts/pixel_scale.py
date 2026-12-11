@@ -9,7 +9,8 @@ import math
 UNIT_PX = 128 / (2 * math.sqrt(2))  # 1 world unit at the pack camera: one 128x64 tile edge
 HERO_PX = 43.0
 MISSING = ('missing pack ref_height: set collection_info.ref_height on the collection card (world height of the '
-           "pack's standard character, measured at intake), pass it explicitly, or fit each model on purpose (fit=1)")
+           "pack's standard character, measured at intake), pass it (--pack-card or --ref-height; ref_height= on the Blender "
+           'rigs), or fit each model on purpose (--fit; fit=1 on the rigs)')
 
 
 def pack_scale(hero_px, ref_height, unit_px=UNIT_PX):

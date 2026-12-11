@@ -321,7 +321,8 @@ def main():
         me = ev.to_mesh()
         ys += [world_to_camera_view(sc, sc.camera, ev.matrix_world @ v.co).y for v in me.vertices if o is ob]
         ev.to_mesh_clear()
-    s = P['height_px'] / ((max(ys) - min(ys)) * CELL) if P['fit'] else pack_scale(P['height_px'], P['ref_height'], UNIT_PX)
+    fit = P['fit'] or (P['blade_only'] and not P['ref_height'])  # blade.py measures direction only: no pack scale needed
+    s = P['height_px'] / ((max(ys) - min(ys)) * CELL) if fit else pack_scale(P['height_px'], P['ref_height'], UNIT_PX)
     root.scale = (s, s, s)
     rig.data.pose_position = 'POSE'
     os.makedirs(OUT, exist_ok=True)
