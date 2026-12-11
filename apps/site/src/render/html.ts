@@ -36,6 +36,7 @@ export function renderPage(options: { title: string; script?: string; body: stri
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="${fontsHref}" />
     <link rel="stylesheet" href="/tokens.css" />
+    <link rel="stylesheet" href="/glass.css" />
     <link rel="stylesheet" href="/site.css" />
     <noscript><style>[hidden] { display: block; }</style></noscript>
 ${options.script ? `    <script type="module" src="${escapeHtml(options.script)}"></script>\n` : ''}  </head>
@@ -47,7 +48,7 @@ ${options.body}
 }
 
 function copyBlock(text: string, className: string): string {
-  return `<div class="${className}"><pre data-template="${escapeHtml(text)}">${escapeHtml(text)}</pre><button type="button" class="copy" aria-label="Copy">${copyIcon}</button></div>`;
+  return `<div class="${className}"><pre data-template="${escapeHtml(text)}">${escapeHtml(text)}</pre><button type="button" class="copy ogm-glass-orb ogm-tone-glass ogm-size-sm" aria-label="Copy">${copyIcon}</button></div>`;
 }
 
 function renderSubstep(step: SetupStep, substep: SetupSubstep, index: number): string {
@@ -58,7 +59,7 @@ function renderSubstep(step: SetupStep, substep: SetupSubstep, index: number): s
   return `<li class="substep" data-kind="${substep.kind}" data-substep="${id}">
 <p class="say" id="${textId}">${icon}<span data-template="${escapeHtml(substep.text)}">${escapeHtml(substep.text)}</span>${optional}</p>
 ${copyBlock(substep.command, 'command')}
-<input type="checkbox" class="done" data-substep="${id}" aria-labelledby="${textId}" />
+<label class="ogm-glass-checkbox"><input type="checkbox" class="done" data-substep="${id}" aria-labelledby="${textId}" /><span class="sr">Done</span></label>
 <p class="check">Check: <code data-template="${escapeHtml(substep.check)}">${escapeHtml(substep.check)}</code></p>
 </li>`;
 }
@@ -99,7 +100,7 @@ ${handList}
 function renderPlaceholderForm(): string {
   const fields = PLACEHOLDER_TOKENS.map((token) => {
     const name = token.slice(1, -1);
-    return `<label><span>${escapeHtml(token)}</span><input type="text" name="${name}" data-token="${escapeHtml(token)}" autocomplete="off" spellcheck="false" /></label>`;
+    return `<div class="ogm-glass-field"><label for="placeholder-${name}">${escapeHtml(token)}</label><input class="ogm-glass-input" type="text" id="placeholder-${name}" name="${name}" data-token="${escapeHtml(token)}" autocomplete="off" spellcheck="false" /></div>`;
   }).join('\n');
   return `<form class="placeholders" aria-label="Placeholders">\n${fields}\n</form>`;
 }

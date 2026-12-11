@@ -33,6 +33,10 @@ const distRoot = new URL('dist/', packageRoot);
 await mkdir(new URL('setup/', distRoot), { recursive: true });
 await writeFile(new URL('setup/index.html', distRoot), renderSetupHtml(content));
 await copyFile(new URL('apps/web/src/tokens.css', repositoryRoot), new URL('tokens.css', distRoot));
+// The UI library's look (glass.css imports the other two by relative URL, which resolves to the site root).
+for (const file of ['glass-tokens.css', 'components/glass/glass.css', 'components/glass/circle-button.css']) {
+  await copyFile(new URL(`apps/web/src/${file}`, repositoryRoot), new URL(file.split('/').pop()!, distRoot));
+}
 await copyFile(new URL('src/site.css', packageRoot), new URL('site.css', distRoot));
 await copyFile(new URL('src/docs.css', packageRoot), new URL('docs.css', distRoot));
 
