@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { formatUnits } from '../../../features/build-chat/units';
 import { useAdminBuilds, useAdminSettings } from '../api';
 import { Rollups } from './Rollups';
+import { GlassSelect } from '../../../components/glass/GlassForms';
 
 export function BuildsList() {
   const data = useAdminBuilds();
@@ -23,25 +24,25 @@ export function BuildsList() {
       <div className="admin-filters">
         <label>
           Game
-          <select value={gameId} onChange={(event) => setGameId(event.target.value)}>
+          <GlassSelect value={gameId} onChange={(event) => setGameId(event.target.value)}>
             <option value="">All games</option>
             {data.data.games.map((game) => (
               <option key={game.id} value={game.id}>
                 {game.title}
               </option>
             ))}
-          </select>
+          </GlassSelect>
         </label>
         <label>
           Account
-          <select value={memberId} onChange={(event) => setMemberId(event.target.value)}>
+          <GlassSelect value={memberId} onChange={(event) => setMemberId(event.target.value)}>
             <option value="">All accounts</option>
             {data.data.accounts.map((account) => (
               <option key={account.userId} value={account.userId}>
                 {account.email}
               </option>
             ))}
-          </select>
+          </GlassSelect>
         </label>
       </div>
       <div className="admin-table-wrap">

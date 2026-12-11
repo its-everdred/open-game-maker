@@ -54,3 +54,11 @@ it('carries no sound, voice or credits settings', () => {
   expect(screen.queryByRole('switch')).toBeNull();
   expect(screen.queryByText(/music|effects|talk live|read replies|credits/i)).toBeNull();
 });
+
+it('builds its rows and Sign out from the UI library (core #2423)', () => {
+  open();
+  expect(screen.getByRole('button', { name: 'Sign out' })).toHaveClass('ogm-glass-row', 'ogm-glass-menu-item');
+  expect(screen.getByRole('group', { name: 'Touch buttons side' }).closest('.settings-row')).toHaveClass(
+    'ogm-glass-row',
+  );
+});

@@ -109,20 +109,10 @@
   flex-direction: column;
   gap: 2px;
 }
+/* Rows are GlassRow (a button row GlassMenuItem, a link row the ogm-glass-row class); this only sets their type. */
 .settings-row {
-  display: flex;
-  width: 100%;
-  min-height: 58px;
-  align-items: center;
-  gap: 12px;
   box-sizing: border-box;
-  padding: 8px 14px;
-  border: 0;
-  border-radius: var(--ogm-radius-md);
-  background: var(--ogm-glass-fill);
-  color: var(--ogm-ink-ink);
   font: var(--ogm-component-row-title-font);
-  text-align: left;
   text-decoration: none;
 }
 .settings-group > :not(:first-child) {
@@ -179,22 +169,10 @@
   align-items: center;
   gap: 6px;
 }
-.settings-name input {
+.settings-name .ogm-glass-input {
   min-width: 0;
-  height: 40px;
   flex: 1;
-  margin-left: -8px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: var(--ogm-radius-sm);
-  background: transparent;
-  color: inherit;
-  font: var(--ogm-component-row-title-font);
   text-overflow: ellipsis;
-}
-.settings-name input:focus {
-  border-color: var(--ogm-ink-rule);
-  background: var(--ogm-ground-night);
 }
 @media (max-height: 540px) and (orientation: landscape), (min-width: 900px) {
   .settings-glass-content {

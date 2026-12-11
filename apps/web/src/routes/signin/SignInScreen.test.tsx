@@ -58,6 +58,30 @@ afterEach(() => {
 });
 
 describe('SignInScreen', { timeout: 10_000 }, () => {
+  it('builds the email form and passkey button from the UI library (core #2423)', async () => {
+    enablePasskeys();
+    withoutGoogle();
+    const { container } = renderSignIn('/signin?next=%2Fgames');
+    expect(await screen.findByLabelText('Email')).toHaveClass('ogm-glass-input');
+    expect(container.querySelector('.auth-card')).toHaveClass('ogm-glass-pane');
+    expect(screen.getByRole('button', { name: 'Send sign-in link' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+    expect(screen.getByRole('button', { name: 'Use a passkey' })).toHaveClass('ogm-glass-button', 'ogm-tone-glass');
+  });
+
+  it('builds Google sign-in and the passkey offer from the UI library (core #2423)', async () => {
+    enablePasskeys();
+    renderSignIn('/signin?next=%2Fgames');
+    expect(await screen.findByRole('button', { name: 'Continue with Google' })).toHaveClass(
+      'ogm-glass-button',
+      'ogm-tone-go',
+    );
+    cleanup();
+    auth.useSession.mockReturnValue({ data: { user: { id: 'u1' } }, isPending: false });
+    renderSignIn('/signin?next=%2Fgames&magic=1');
+    expect(await screen.findByRole('button', { name: 'Add a passkey' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+    expect(screen.getByRole('button', { name: 'Not now' })).toHaveClass('ogm-glass-button', 'ogm-tone-ghost');
+  });
+
   it('reauthenticates an existing session with a passkey and returns to work', async () => {
     enablePasskeys();
     auth.useSession.mockReturnValue({ data: { user: { id: 'u1' } }, isPending: false });

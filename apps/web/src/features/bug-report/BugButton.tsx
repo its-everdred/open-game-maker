@@ -2,14 +2,14 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { Icon } from '../../components/Icon';
 import { MenuRing } from '../../components/MenuCircle';
+import { GlassButton, GlassOrb, GlassTextarea } from '../../components/glass/Glass';
 import { LimitReachedSheet } from '../energy/LimitReached';
 import { sendReport } from './send';
 import './bug.css';
 
 export function BugButton({ open, onToggle }: { open: boolean; onToggle(): void }) {
   return (
-    <button
-      type="button"
+    <GlassOrb
       className="menu-circle"
       aria-label="Report a problem"
       aria-expanded={open}
@@ -18,7 +18,7 @@ export function BugButton({ open, onToggle }: { open: boolean; onToggle(): void 
     >
       <MenuRing />
       <Icon name="bug" />
-    </button>
+    </GlassOrb>
   );
 }
 
@@ -92,7 +92,7 @@ export function BugSheet({ draft, close }: { draft: BugDraft; close(): void }) {
     <form id="bug-sheet" className="bug-sheet" aria-label="Report a problem" onSubmit={submit}>
       {limitSheet}
       {energyReset === '' ? <p role="status">Report saved. The interim edit limit is exhausted.</p> : null}
-      <textarea
+      <GlassTextarea
         aria-label="What went wrong?"
         aria-invalid={state === 'failed'}
         value={text}
@@ -104,12 +104,12 @@ export function BugSheet({ draft, close }: { draft: BugDraft; close(): void }) {
         autoFocus
       />
       <div className="bug-actions">
-        <button type="button" className="bug-close" aria-label="Close" onClick={close}>
+        <GlassOrb size="sm" aria-label="Close" onClick={close}>
           <Icon name="close" />
-        </button>
-        <button type="submit" className="bug-send" disabled={state === 'sending'}>
+        </GlassOrb>
+        <GlassButton tone="go" type="submit" disabled={state === 'sending'}>
           Send
-        </button>
+        </GlassButton>
       </div>
     </form>
   );

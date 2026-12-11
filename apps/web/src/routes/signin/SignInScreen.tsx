@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
+import { GlassButton, GlassInput, GlassPane } from '../../components/glass/Glass';
+import { GlassField } from '../../components/glass/GlassForms';
 import { authClient, authErrorMessage, getAuthCapabilities, safeNext, useSession } from '../../lib/api/auth';
 import { PasskeyOffer } from './PasskeyOffer';
 import './signin.css';
@@ -113,24 +115,25 @@ export function SignInScreen() {
   if (sentTo) {
     return (
       <main className="auth-screen signin-screen">
-        <section className="auth-card">
+        <GlassPane strong className="auth-card">
           <div role="status">
             <h1>Check your email</h1>
             <p>Open the sign-in link we sent to {sentTo}.</p>
           </div>
-          <button className="auth-skip" type="button" onClick={() => setSentTo(null)}>
+          <GlassButton tone="ghost" size="sm" block onClick={() => setSentTo(null)}>
             Use another email
-          </button>
-        </section>
+          </GlassButton>
+        </GlassPane>
       </main>
     );
   }
 
   const passkeyButton = passkeyAvailable && (
-    <button
-      className="auth-method"
+    <GlassButton
+      size="lg"
+      block
+
       disabled={pending !== null}
-      type="button"
       onClick={() =>
         void run('passkey', async () => {
           const result = await authClient.signIn.passkey();
@@ -140,7 +143,7 @@ export function SignInScreen() {
       }
     >
       {pending === 'passkey' ? 'Opening passkey…' : 'Use a passkey'}
-    </button>
+    </GlassButton>
   );
   const errorMessage = error || (googleFailed ? 'Could not sign in with Google.' : '');
   const errorAlert = errorMessage && (
@@ -154,14 +157,16 @@ export function SignInScreen() {
     errorCallback.searchParams.set('next', next);
     return (
       <main className="auth-screen signin-screen">
-        <section className="auth-card">
+        <GlassPane strong className="auth-card">
           <h1>Sign in</h1>
           <p>Access is by invitation. Request access.</p>
           <div className="auth-methods">
-            <button
-              className="auth-primary"
+            <GlassButton
+              tone="go"
+              size="lg"
+              block
+
               disabled={pending !== null}
-              type="button"
               onClick={() =>
                 void run('google', () =>
                   authClient.signIn.social({
@@ -173,7 +178,7 @@ export function SignInScreen() {
               }
             >
               {pending === 'google' ? 'Opening Google…' : 'Continue with Google'}
-            </button>
+            </GlassButton>
           </div>
           {passkeyButton && (
             <>
@@ -184,31 +189,31 @@ export function SignInScreen() {
             </>
           )}
           {errorAlert}
-        </section>
+        </GlassPane>
       </main>
     );
   }
 
   return (
     <main className="auth-screen signin-screen">
-      <section className="auth-card">
+      <GlassPane strong className="auth-card">
         <h1>Sign in</h1>
         <p>Access is by invitation. Request access.</p>
         <form className="signin-form" onSubmit={(event) => void sendMagicLink(event)}>
-          <label>
-            <span>Email</span>
-            <input
+          <GlassField id="signin-email" label="Email">
+            <GlassInput
+              id="signin-email"
               autoComplete={fromInvite ? 'email' : 'email webauthn'}
-              className="auth-field"
+
               required
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
             />
-          </label>
-          <button className="auth-primary" disabled={pending !== null} type="submit">
+          </GlassField>
+          <GlassButton tone="go" size="lg" block disabled={pending !== null} type="submit">
             {pending === 'magic-link' ? 'Sending…' : 'Send sign-in link'}
-          </button>
+          </GlassButton>
         </form>
         {passkeyButton && (
           <>
@@ -219,7 +224,7 @@ export function SignInScreen() {
           </>
         )}
         {errorAlert}
-      </section>
+      </GlassPane>
     </main>
   );
 }

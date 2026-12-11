@@ -331,6 +331,10 @@ describe('StudioMenu', () => {
     ).toEqual(['Resume', 'Report a bug']);
     expect(within(dialog).getByRole('link', { name: 'Leave game' })).toHaveAttribute('href', '/all');
     expect(within(dialog).queryByRole('button', { name: 'Activity' })).not.toBeInTheDocument();
+    // Core #2423: the play menu's actions are library buttons (a router link carries the button's classes).
+    expect(within(dialog).getByRole('button', { name: 'Resume' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+    expect(within(dialog).getByRole('link', { name: 'Leave game' })).toHaveClass('ogm-glass-button', 'ogm-size-lg');
+    expect(within(dialog).getByRole('button', { name: 'Report a bug' })).toHaveClass('ogm-glass-button');
   });
 
   it('shows the full menu to an admin with player capability', () => {
@@ -700,6 +704,9 @@ describe('StudioMenu', () => {
     fireEvent.click(volume);
     expect(screen.getByRole('slider', { name: 'Volume' })).toHaveValue('0.9');
     expect(sound.setMuted).not.toHaveBeenCalled();
+    // Core #2423: the volume circle is a GlassOrb and its slider the library slider.
+    expect(volume).toHaveClass('ogm-glass-orb', 'menu-circle');
+    expect(screen.getByRole('slider', { name: 'Volume' })).toHaveClass('ogm-glass-slider');
   });
 
   // A press that never becomes a click (a right-click, a cancelled touch) must not leave the level following the
@@ -1436,6 +1443,12 @@ describe('StudioMenu', () => {
       'data-success',
       'true',
     );
+    // Core #2423: build rows are library rows with the library progress bar; the sheet's items are library rows.
+    const finished = screen.getByRole('button', { name: /Prototype the forest.*Finished.*Ready to try/ });
+    expect(finished).toHaveClass('ogm-glass-row', 'ogm-glass-menu-item');
+    expect(finished.querySelector('.ogm-glass-progress')).toHaveClass('ogm-progress-done');
+    expect(screen.getByRole('button', { name: 'Activity' })).toHaveClass('ogm-glass-menu-item');
+    expect(screen.getByRole('button', { name: 'Close menu' })).toHaveClass('ogm-glass-orb');
   });
 
   it('pauses and resumes a filed build from its row, and offers nothing aiur cannot act on', async () => {
@@ -1478,6 +1491,7 @@ describe('StudioMenu', () => {
       timeout: 10_000,
     });
 
+    expect(screen.getByRole('button', { name: 'Resume Paint the observatory' })).toHaveClass('ogm-glass-orb');
     fireEvent.click(screen.getByRole('button', { name: 'Resume Paint the observatory' }));
     expect(jobControls.setJobPaused).toHaveBeenLastCalledWith('job-held', false);
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't resume");
