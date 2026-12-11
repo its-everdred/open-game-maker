@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { BrowserDictation, type DictationTranscript } from '@ogm/voice-client';
 
 import { Icon } from '../../components/Icon';
-import { GlassOption } from '../../components/glass';
+import { GlassButton, GlassOption, GlassOrb, GlassPane, GlassTextarea } from '../../components/glass';
 
 type Mode = 'face' | 'pick' | 'type';
 type OtherDictation = {
@@ -50,16 +50,17 @@ export function OtherTile({
 
   if (value) {
     return (
-      <div
+      <GlassPane
         className={`new-option new-other filled${limitFeedback ? ' new-limit-shake' : ''}`}
+        tint="info"
         aria-pressed="true"
         data-limit-feedback={limitFeedback ? limitFeedback % 2 : undefined}
       >
         <span className="new-other-text">“{value}”</span>
         <span className="new-other-actions">
-          <button
+          <GlassOrb
             className="new-mini tap-secondary"
-            type="button"
+            size="sm"
             aria-label="Edit"
             onClick={() => {
               setDraft(value);
@@ -67,54 +68,56 @@ export function OtherTile({
             }}
           >
             <Icon name="pencil" />
-          </button>
-          <button className="new-mini tap-secondary" type="button" aria-label="Remove" onClick={() => onChange()}>
+          </GlassOrb>
+          <GlassOrb className="new-mini tap-secondary" size="sm" aria-label="Remove" onClick={() => onChange()}>
             <Icon name="close" />
-          </button>
+          </GlassOrb>
         </span>
-      </div>
+      </GlassPane>
     );
   }
 
   if (mode === 'type') {
     return (
-      <form
-        className="new-option new-other typing"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const next = draft.trim();
-          if (next) onChange(next);
-          setMode('face');
-        }}
-      >
-        <label className="sr" htmlFor={`new-other-${title}`}>
-          Your own {title.toLowerCase()}
-        </label>
-        <textarea
-          id={`new-other-${title}`}
-          rows={3}
-          placeholder="Describe it…"
-          autoFocus
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-        />
-        <button className="new-small-button" type="submit">
-          Add
-        </button>
-      </form>
+      <GlassPane className="new-option new-other typing" tint="info">
+        <form
+          className="new-other-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const next = draft.trim();
+            if (next) onChange(next);
+            setMode('face');
+          }}
+        >
+          <label className="sr" htmlFor={`new-other-${title}`}>
+            Your own {title.toLowerCase()}
+          </label>
+          <GlassTextarea
+            id={`new-other-${title}`}
+            rows={3}
+            placeholder="Describe it…"
+            autoFocus
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          <GlassButton tone="go" size="sm" type="submit">
+            Add
+          </GlassButton>
+        </form>
+      </GlassPane>
     );
   }
 
   if (mode === 'pick') {
     return (
-      <div className="new-option new-other picked">
-        <button className="new-other-choice" type="button" aria-label="Type it" onClick={() => setMode('type')}>
+      <GlassPane className="new-option new-other picked">
+        <GlassButton className="new-other-choice" tone="ghost" aria-label="Type it" onClick={() => setMode('type')}>
           <Icon name="pencil" />
           <span>Type</span>
-        </button>
-        <button
+        </GlassButton>
+        <GlassButton
           className="new-other-choice"
-          type="button"
+          tone="ghost"
           aria-label="Say it"
           disabled={!dictation}
           onPointerDown={(event) => {
@@ -126,8 +129,8 @@ export function OtherTile({
         >
           <Icon name="speak" />
           <span>Say it</span>
-        </button>
-      </div>
+        </GlassButton>
+      </GlassPane>
     );
   }
 

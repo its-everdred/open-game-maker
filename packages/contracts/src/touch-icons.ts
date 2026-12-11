@@ -21,6 +21,10 @@ const artwork: Record<TouchIcon, string> = {
   potion: line(
     '<path d="M96 32h64M112 32v56l-52 88a32 32 0 0 0 28 48h80a32 32 0 0 0 28-48l-52-88V32"/><path d="M76 152h104"/>',
   ),
+  heart: line('<path d="M128 204 56 132a44 44 0 0 1 72-62 44 44 0 0 1 72 62Z"/>'),
+  flame: line(
+    '<path d="M128 32c8 40 72 64 72 128a72 72 0 0 1-144 0c0-28 12-52 32-68 0 24 8 40 24 48-4-40 0-80 16-108Z"/><path d="M128 216a28 28 0 0 1-28-28c0-20 28-44 28-44s28 24 28 44a28 28 0 0 1-28 28Z"/>',
+  ),
   map: line('<path d="m32 64 64-24 64 24 64-24v152l-64 24-64-24-64 24Z"/><path d="M96 40v152M160 64v152"/>'),
   inventory: line(
     '<rect x="48" y="80" width="160" height="136" rx="16"/><path d="M96 80V64a32 32 0 0 1 64 0v16M48 136h160M112 136v24h32v-24"/>',
@@ -47,6 +51,7 @@ const CENTRE: Partial<Record<TouchIcon, [number, number]>> = {
   use: [-27, 4],
   inventory: [0, -4],
   jump: [0, 4],
+  flame: [0, 4],
   'rotate-cw': [-2, 23],
   'rotate-ccw': [2, 23],
 };

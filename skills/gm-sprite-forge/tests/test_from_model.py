@@ -90,7 +90,7 @@ class ModelSheet(unittest.TestCase):
                 calls.append(command)
                 path = Path(command[command.index('--') + 1])
                 (path / 'models.jsonl').write_text(json.dumps({'frames': [1, 2], 'action': 'Idle', 'cell': 2}) + '\n')
-                (path / 'render.json').write_text(json.dumps({'blender': '4.3'}))
+                (path / 'render.json').write_text(json.dumps({'blender': '4.3', 'ref_height': 0.78, 'scale': 0.8}))
                 pixels = Image.fromarray(np.full((8, 8, 4), 255, dtype=np.uint8))
                 for direction in ('S', 'N'):
                     for index in range(2):

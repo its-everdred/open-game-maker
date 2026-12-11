@@ -11,6 +11,8 @@ type OptionProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'a
   selected: boolean;
   accent: Accent;
   material?: 'catalogue';
+  /** A marker the caller places over the tile, such as a suggestion badge. */
+  badge?: ReactNode;
 };
 
 export function GlassOption({
@@ -19,6 +21,7 @@ export function GlassOption({
   selected,
   accent,
   material,
+  badge,
   className,
   type = 'button',
   onClick,
@@ -35,6 +38,7 @@ export function GlassOption({
       <span className="ogm-option-icon" aria-hidden="true">
         {icon}
       </span>
+      {badge}
       <span>{label}</span>
     </button>
   );

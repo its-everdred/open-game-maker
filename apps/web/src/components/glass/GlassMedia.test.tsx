@@ -8,6 +8,21 @@ it('offers the catalogue material on a choice without changing its accessible st
   expect(screen.getByRole('button', { name: 'Adventure' })).toHaveAttribute('aria-pressed', 'true');
 });
 
+it('places a caller badge inside the option, beside its icon and label', () => {
+  render(
+    <GlassOption
+      label="Isometric"
+      icon="◆"
+      selected={false}
+      accent="info"
+      badge={<span role="img" aria-label="Suggested for RPG" />}
+    />,
+  );
+  const option = screen.getByRole('button', { name: /Isometric/ });
+  expect(option).toContainElement(screen.getByRole('img', { name: 'Suggested for RPG' }));
+  expect(option.querySelector('.ogm-option-icon')).toHaveTextContent('◆');
+});
+
 it('exposes the selected state and suppresses disabled activation', () => {
   const onClick = vi.fn();
   const { rerender } = render(

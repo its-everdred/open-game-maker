@@ -11,7 +11,8 @@ import { gameDrafts } from '../new-game/drafts.js';
 
 // The host can keep a token open after the user's role or game access changes. Resolve both anew
 // for every callback and briefing; the creator id in the target is an identity, not authority.
-export function voiceActor(db: Db, target: VoiceTarget): Actor | null {
+// A core ticket has no game: only the instance owner (`instanceOwnerId`) may talk to it.
+export function voiceActor(db: Db, target: VoiceTarget, instanceOwnerId?: string): Actor | null {
   const user = db.select().from(schema.user).where(eq(schema.user.id, target.creator_id)).get();
   if (!user) return null;
   const role = roleForEmail(db, user.email);
@@ -27,6 +28,8 @@ export function voiceActor(db: Db, target: VoiceTarget): Actor | null {
     capability: 'creator',
     platformRole,
   };
+  if (target.kind === 'ticket' && target.game_id === 'core')
+    return instanceOwnerId && user.id === instanceOwnerId ? actor : null;
   if (target.kind === 'scope') {
     const draft = gameDrafts.get(db, target.session_id);
     if (draft?.id === target.game_id) {

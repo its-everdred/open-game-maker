@@ -61,6 +61,16 @@ defmodule OgmVoice.BriefingCacheTest do
     assert {:error, :unavailable} = BriefingSource.brief(@target)
   end
 
+  # A ticket's Conversation (#2275) reads the key the API pushes: "ticket:<game or core>[:pc]:<number>".
+  test "a ticket target reads its own key" do
+    ticket = %{"kind" => "ticket", "game_id" => "core", "daemon" => "pc", "ticket" => "7", "creator_id" => "u1"}
+    assert :ok = OgmVoice.Cache.put(%{@push | "target_key" => "ticket:core:pc:7"})
+    assert {:ok, %Briefing{}} = BriefingSource.brief(ticket)
+    assert %{id: "ticket:core:pc:7", kind: :build} = BriefingSource.describe_target(ticket)
+    assert {:error, :unavailable} = BriefingSource.brief(Map.delete(ticket, "daemon"))
+    assert BriefingSource.alive?(%{ticket | "daemon" => "nuc"}) == false
+  end
+
   test "an invalid push is rejected and the previous briefing stays" do
     assert :ok = OgmVoice.Cache.put(@push)
     assert {:error, :invalid_push} = OgmVoice.Cache.put(%{@push | "summary" => 42})

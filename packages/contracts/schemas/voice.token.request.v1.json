@@ -125,6 +125,38 @@
             "session_id"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ticket"
+            },
+            "game_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "ticket": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{0,18}$"
+            },
+            "daemon": {
+              "type": "string",
+              "const": "pc"
+            },
+            "creator_id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "game_id",
+            "ticket",
+            "creator_id"
+          ],
+          "additionalProperties": false
         }
       ]
     }

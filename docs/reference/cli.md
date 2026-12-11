@@ -746,6 +746,10 @@ Lazy groups in `assets.lock.json` are budgeted independently. Set tracked overri
 `assetBudgets.lazy.<group>` with `mobile` and/or `desktop` byte counts. Stream-only music/voice groups allow up to 32 MiB
 on mobile/low and 64 MiB on desktop; groups with preloaded assets allow 1.5 MiB and 4 MiB. `budget.json` reports measured bytes
 and the selected build budget fails when a group exceeds its limit.
+An audio entry in a `lazy:music` or `lazy:music-<name>` group builds as streamed music whatever its file is named. A
+`lazy:<group>-<name>` group with no budget of its own uses `assetBudgets.lazy.<group>`. A music card picked in the editor
+is locked into `lazy:music-slots`; the commit records 16 MiB mobile and 32 MiB desktop for that group when the game
+tracks neither `music-slots` nor `music`.
 
 A sprite card that lists several sheets — a SmallScaleInt character's action sheets, for instance — publishes every
 sheet its `meta.sprite` names, not only the primary file. Each one appears in the manifest's `files` record and in the

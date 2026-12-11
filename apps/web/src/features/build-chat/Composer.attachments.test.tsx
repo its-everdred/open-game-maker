@@ -47,6 +47,9 @@ describe('Composer attachments', () => {
     const { postText, uploadAttachment, input, pick } = setup();
     const button = screen.getByRole('button', { name: 'Attach files' });
     expect(button).toHaveTextContent('');
+    expect(button).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+    expect(screen.getByRole('textbox')).toHaveClass('ogm-glass-input');
     const opened = vi.spyOn(input, 'click');
     fireEvent.click(button);
     expect(opened).toHaveBeenCalled();
@@ -83,6 +86,7 @@ describe('Composer attachments', () => {
   it('removes a chip before sending', async () => {
     const { postText, pick } = setup();
     pick(markdown(), png());
+    expect(screen.getByRole('button', { name: 'Remove notes.md' })).toHaveClass('ogm-glass-orb');
     fireEvent.click(screen.getByRole('button', { name: 'Remove notes.md' }));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'use this' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));

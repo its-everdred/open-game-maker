@@ -67,7 +67,9 @@ test('opens a build conversation through the voice check path', async ({ page, b
   await installAuthRoutes(page, { signedIn: true });
   await installApi(page);
   await openChat(page, baseURL!, 'Forest backdrop');
-  await expect(page.getByRole('dialog', { name: 'Forest backdrop' }).locator('.job-conversation-close')).toBeVisible();
+  await expect(
+    page.getByRole('dialog', { name: 'Forest backdrop' }).locator('.conversation-dialog-close'),
+  ).toBeVisible();
   await expect(page.locator('.ticket-detail-dialog')).toHaveCount(0);
 });
 

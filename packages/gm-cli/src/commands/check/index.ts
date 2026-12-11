@@ -11,7 +11,7 @@ import { gameDir, workspaceRoot } from '../../outbox.js';
 import { checkLoading } from '../../loading-check.js';
 import { checkDescription } from '../../description-check.js';
 import { checkControls } from '../../controls-check.js';
-import { checkPixelScale } from '../../pixel-scale-check.js';
+import { checkPixelScale, fractionalSetScale } from '../../pixel-scale-check.js';
 import { findControlsGame } from '../../controls-manifest.js';
 import { checkImageSlots } from '../../image-slots-check.js';
 import { checkPlayArea } from '../../play-area-check.js';
@@ -332,6 +332,8 @@ export const command: GmCommand = {
       // The static gate also works outside a game repository.
     }
     const playAreaGame = findPlayAreaGame(ctx.cwd, game);
+    const pixelScaleWarnings = fractionalSetScale(game);
+    if (!ctx.json) pixelScaleWarnings.forEach((warning) => ctx.err(`warning: ${warning}`));
     if (preferenceProblems.length === 0)
       preferenceWarnings = checkInstalledPreferenceSections(preferenceEntries, ctx.cwd, Boolean(playAreaGame));
     if (!ctx.json)
@@ -405,6 +407,7 @@ export const command: GmCommand = {
         playArea !== undefined ||
         controlErrors.length > 0 ||
         pixelScaleErrors.length > 0 ||
+        pixelScaleWarnings.length > 0 ||
         descriptionErrors.length > 0 ||
         typeof flags.body === 'string' ||
         preferenceProblems.length > 0 ||
@@ -417,6 +420,7 @@ export const command: GmCommand = {
           look: lookReport,
           controlErrors,
           pixelScaleErrors,
+          pixelScaleWarnings,
           loadingErrors,
           preferenceProblems,
           preferenceWarnings,

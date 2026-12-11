@@ -145,6 +145,8 @@ describe('NewGameScreen', () => {
     expect(container.querySelector('.new-game-head > .new-head-back')).toContainElement(
       screen.getByRole('button', { name: 'Back' }),
     );
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-button');
+    expect(button('Skip')).toHaveClass('ogm-glass-button', 'ogm-tone-go');
     expect(container.querySelector('.new-game-head > h1')).toHaveTextContent('Genre');
     expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 10');
     expect(screen.queryByText(/Create your game|Game setup|Choose a template/)).toBeNull();
@@ -177,6 +179,7 @@ describe('NewGameScreen', () => {
     );
     renderScreen('/new?step=adjust');
     expect(await screen.findByRole('alert')).toHaveTextContent('Asset choices are unavailable.');
+    expect(screen.getByRole('button', { name: 'Retry' })).toHaveClass('ogm-glass-button');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('button', { name: 'SmallScaleInt' })).toBeVisible();
   });
@@ -524,6 +527,7 @@ describe('NewGameScreen', () => {
     expect(requests.some((path) => path.includes('kind=music') && path.includes('use=in-game'))).toBe(true);
     expect(requests.some((path) => path.includes('use=all'))).toBe(false);
 
+    expect(screen.getByRole('button', { name: /Serenity/ })).toHaveClass('ogm-glass-row', 'ogm-glass-menu-item');
     fireEvent.click(screen.getByRole('button', { name: /Serenity/ }));
     const rows = await screen.findAllByRole('button', { name: /^Play / }, { timeout: 10_000 });
     expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual(['Play Streamer', 'Play Wilder']);
@@ -531,6 +535,8 @@ describe('NewGameScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play Wilder' }));
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Pause Wilder' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Pause Wilder' })).toHaveClass('ogm-glass-orb', 'ogm-tone-live');
+    expect(screen.getByRole('button', { name: 'Play Streamer' })).toHaveClass('ogm-glass-orb', 'ogm-tone-glass');
 
     expect(button('Skip')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Like Wilder' }));
@@ -565,6 +571,14 @@ describe('NewGameScreen', () => {
     renderScreen('/new?step=sound');
     fireEvent.click(await screen.findByRole('button', { name: 'Genre: Genre' }, { timeout: 10_000 }));
     const sheet = await screen.findByRole('dialog', { name: 'Sort and filter' });
+    expect(sheet).toHaveClass('ogm-glass-sheet', 'ogm-bottom');
+    expect(within(sheet).getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb');
+    const artist = within(sheet).getByRole('checkbox', { name: /Kenney/ });
+    expect(artist.closest('label')).toHaveClass('ogm-glass-checkbox');
+    expect(artist).not.toBeChecked();
+    fireEvent.click(artist);
+    expect(artist).toBeChecked();
+    fireEvent.click(artist);
     fireEvent.click(within(sheet).getByRole('button', { name: 'Chiptune' }));
     fireEvent.click(within(sheet).getByRole('button', { name: 'Apply' }));
     expect(await screen.findByRole('button', { name: 'Genre: Chiptune' })).toHaveAttribute('aria-pressed', 'true');

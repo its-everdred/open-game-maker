@@ -16,7 +16,7 @@ import { authorizedGameById, isCurrentGameEditor } from '../games/authorize.js';
 import { countSavesAboveSchema } from '../saves/store.js';
 import { CommitUnavailable, HttpCommitClient } from './commit-client.js';
 import { checkPublishRights, RightsCheckUnavailable } from './rights.js';
-import { collectBuildArtifact } from './gc.js';
+import { buildRetention, collectBuildArtifact } from './gc.js';
 import { currentPublishedBuild, publishedBuilds } from '../artifacts/published.js';
 import {
   ReleaseError,
@@ -150,6 +150,7 @@ const buildPatch = z.union([
   z.object({ status: z.enum(['building', 'tested', 'failed']) }).strict(),
   z.object({ artifact: z.literal('gc') }).strict(),
 ]);
+const retentionBody = z.object({ budgetBytes: z.number().int().positive(), apply: z.boolean().optional() }).strict();
 const changelog = z
   .object({ summary: z.string().trim().min(1), items: z.array(note).optional() })
   .transform((value) => ({
@@ -186,6 +187,11 @@ const routes = new Hono<ApiBindings>()
     } catch (error) {
       return errorResponse(c, error);
     }
+  })
+  /* Build retention (#2331): a dry run unless `apply`; referenced builds are never collected. */
+  .post('/internal/builds/retention', async (c) => {
+    requireBuilder(c);
+    return c.json(await buildRetention(c.get('deps'), await parseBody(c, retentionBody)));
   })
   .get('/api/v1/games/:gameId/builds', (c) => {
     requirePublisher(c, c.req.param('gameId'));

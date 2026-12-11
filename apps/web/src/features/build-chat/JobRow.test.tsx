@@ -20,8 +20,8 @@ describe('JobRow', () => {
 
     expect(screen.getByText('Starts at the daily reset')).toBeInTheDocument();
     expect(screen.getByText('1.5 of 4 coins')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit' })).toHaveClass('ogm-glass-button');
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveClass('ogm-glass-button');
   });
 
   it('hides queue actions once a build is running', () => {

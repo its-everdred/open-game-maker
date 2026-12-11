@@ -45,6 +45,8 @@ function cacheKind(kind: BuildJob['kind'], item: BuildItem): CacheEntryKind {
       : 'texture';
   }
   if (/(?:^|[/_-])(?:voice|dialogue)(?:$|[/_.-])/.test(hint)) return 'voice';
+  /* A lock entry in a `music` lazy group is music whatever its file is named: an editor-picked card (#2341) streams. */
+  if (/^lazy:music(?:$|-)/.test(item.entry.phase ?? '')) return 'music';
   if (/(?:^|[/_-])(?:music|loop|loops|soundtrack)(?:$|[/_.-])/.test(hint)) return 'music';
   return 'sfx';
 }
