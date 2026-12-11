@@ -1,6 +1,8 @@
 import { dismissalDeadline } from './dismissal-deadline.js';
+import { homedir } from 'node:os';
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import type { AiurClient } from '@ogm/aiur-client';
+import { isRegisteredDaemon } from '@ogm/builder';
 import { schema, type Db, type Sqlite } from '@ogm/db';
 import { FidelityPhase, ReviewTrack, phaseEffort, type Notification } from '@ogm/contracts';
 import { aiurReworkDelivery } from './aiur-delivery.js';
@@ -398,7 +400,11 @@ export function createReviewSync(deps: {
           const currentCheckouts = new Set(checkout ? [checkout] : []);
           if (isLiveRound(round) && daemon) {
             try {
-              currentCheckouts.add(await reviewCheckout(daemon.checkoutPath, round.ticket, daemon.repo));
+              currentCheckouts.add(
+                await reviewCheckout(daemon.checkoutPath, round.ticket, daemon.repo, {
+                  managedFleet: !isRegisteredDaemon(homedir(), daemon),
+                }),
+              );
             } catch (error) {
               // A verified live workspace or saved track can be used when the fleet has no ticket checkout.
               // Do not hide inaccessible or invalid existing checkouts: they may contain other ticket owners.

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { lstat, realpath, stat } from 'node:fs/promises';
 
 import { ROOT_GAME_PATH, ReviewTrack, gameSourcePrefix } from '@ogm/contracts';
@@ -23,17 +23,34 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
+async function hasCheckoutAncestor(root: string): Promise<boolean> {
+  let path = await realpath(root);
+  for (;;) {
+    if (await exists(join(path, '.git'))) return true;
+    const parent = dirname(path);
+    if (parent === path) return false;
+    path = parent;
+  }
+}
+
 // Registered shared daemons may point directly at a checkout; fleet daemons store ticket checkouts under workspaces/.
-export async function reviewCheckout(root: string, ticket: string, repo: string): Promise<string> {
+export async function reviewCheckout(
+  root: string,
+  ticket: string,
+  repo: string,
+  options: { managedFleet?: boolean } = {},
+): Promise<string> {
   if (!/^[1-9]\d{0,15}$/u.test(ticket)) throw new Error('invalid_ticket');
   if (
     !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repo) ||
     repo.split('/').some((part) => part === '.' || part === '..')
   )
     throw new Error('invalid_repo');
+  let nestedCheckout = false;
   try {
     const top = (await exec('git', ['-C', root, 'rev-parse', '--show-toplevel'], { timeout: 15000 })).stdout.trim();
     if ((await realpath(top)) === (await realpath(root))) return root;
+    nestedCheckout = true;
   } catch {
     /* fleet directories are not Git checkouts */
   }
@@ -46,7 +63,11 @@ export async function reviewCheckout(root: string, ticket: string, repo: string)
     // must still fail closed, as must an unavailable root or a shared checkout with a broken Git operation.
     let missing = false;
     try {
-      missing = (await stat(root)).isDirectory() && !(await exists(join(root, '.git'))) && !(await exists(path));
+      missing =
+        (options.managedFleet === true || (!nestedCheckout && !(await hasCheckoutAncestor(root)))) &&
+        (await stat(root)).isDirectory() &&
+        !(await exists(join(root, '.git'))) &&
+        !(await exists(path));
     } catch {
       /* Keep the original failure when the filesystem cannot be inspected. */
     }

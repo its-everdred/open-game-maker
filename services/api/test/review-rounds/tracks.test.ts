@@ -131,7 +131,9 @@ it('distinguishes a missing fleet ticket checkout from an invalid existing one',
   try {
     const workspace = join(root, 'workspaces', 'owner', 'repo', '42');
     mkdirSync(join(root, 'workspaces', 'owner', 'repo'), { recursive: true });
-    await expect(reviewCheckout(root, '42', 'owner/repo')).rejects.toThrow('review_checkout_missing');
+    await expect(reviewCheckout(root, '42', 'owner/repo', { managedFleet: true })).rejects.toThrow(
+      'review_checkout_missing',
+    );
     mkdirSync(workspace);
     const error = await reviewCheckout(root, '42', 'owner/repo').catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(Error);
