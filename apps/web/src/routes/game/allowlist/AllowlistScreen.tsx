@@ -17,6 +17,7 @@ import {
 import { useGameMenu } from '../../../app/GameMenu';
 import { getGame } from '../../../features/editor/api';
 import { editorAssetReturnUrl } from '../../../features/editor/asset-picker-navigation';
+import { editorAssetCompatible } from '../../../features/editor/editor-asset-compatibility';
 import { api, ApiError } from '../../../lib/api/client';
 import { useSession } from '../../../lib/api/session';
 import { assetLicence } from '../../catalogue/CatalogueScreen';
@@ -59,9 +60,14 @@ async function catalogue(
   license: string,
   cursor?: string,
   pack?: string,
+  includeRigModels = false,
 ): Promise<CatalogResult> {
   const params = new URLSearchParams({ q: query, kind, limit: '100' });
-  if (style) params.set('style', style);
+  if (includeRigModels) params.append('kind', 'model');
+  if (style) {
+    params.set('style', style);
+    if (style !== 'any') params.append('style', 'any');
+  }
   if (license) params.set('license', license);
   if (cursor) params.set('cursor', cursor);
   if (pack) {
@@ -84,6 +90,12 @@ export function AllowlistScreen() {
   const path = `/games/${encodeURIComponent(gameId)}/assets/allowlist`;
   const gamePath = `/g/${encodeURIComponent(gameId)}`;
   const returnToEditor = editorAssetReturnUrl(gameId, params.get('returnTo'));
+  const requestedKind = params.get('kind');
+  const editorKind =
+    returnToEditor && (requestedKind === 'animation' || requestedKind === 'music' || requestedKind === 'sfx')
+      ? requestedKind
+      : undefined;
+  const editorRig = editorKind ? (params.get('rigId') ?? undefined) : undefined;
   const [kind, setKind] = useState(() => {
     const requested = params.get('kind');
     return kinds.some(([id]) => id === requested) ? requested! : 'sprite';
@@ -118,16 +130,18 @@ export function AllowlistScreen() {
     enabled: adding,
   });
   const gameStyle = families.data?.find((family) => family.sets.some((set) => set.id === library.data?.set))?.id;
+  const includeRigModels = editorKind === 'animation' && kind === 'animation' && !!editorRig;
   const searchKey = useMemo(
-    () => ['catalogue-allow', query, kind, styleOnly ? gameStyle : undefined, license],
-    [query, kind, styleOnly, gameStyle, license],
+    () => ['catalogue-allow', query, kind, styleOnly ? gameStyle : undefined, license, includeRigModels],
+    [query, kind, styleOnly, gameStyle, license, includeRigModels],
   );
   useEffect(() => {
     cursorRecovery.current = false;
   }, [searchKey]);
   const search = useInfiniteQuery({
     queryKey: searchKey,
-    queryFn: ({ pageParam }) => catalogue(query, kind, styleOnly ? gameStyle : undefined, license, pageParam),
+    queryFn: ({ pageParam }) =>
+      catalogue(query, kind, styleOnly ? gameStyle : undefined, license, pageParam, undefined, includeRigModels),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: adding && !game.isPending && !library.isPending && !families.isPending,
@@ -206,7 +220,10 @@ export function AllowlistScreen() {
   const save = useMutation({
     mutationFn: () => api(path, { method: 'POST', json: { ids: selected } }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['allowlist', gameId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['allowlist', gameId] }),
+        queryClient.invalidateQueries({ queryKey: ['editor-picker-allowlist', gameId] }),
+      ]);
     },
   });
   const entries = list.data?.assets ?? [];
@@ -223,7 +240,12 @@ export function AllowlistScreen() {
         )
       : undefined) ?? [];
   const assets = adding
-    ? (search.data?.pages.flatMap((page) => page.assets.filter((asset) => asset.cardType !== 'collection')) ?? [])
+    ? (search.data?.pages.flatMap((page) =>
+        page.assets.filter(
+          (asset) =>
+            asset.cardType !== 'collection' && (!editorKind || editorAssetCompatible(asset, editorKind, editorRig)),
+        ),
+      ) ?? [])
     : [
         ...new Map(
           [

@@ -4,22 +4,27 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { GameManifest } from '@ogm/contracts/browser';
 
 import { EditorChrome } from './EditorChrome';
+import * as navigation from './asset-picker-navigation';
 import type { ControlContext } from './Inspector';
 import type { EditorSessionState } from './session';
 
 vi.mock('./EditorAssetPicker', () => ({
   EditorAssetPicker: ({
     context,
+    onAdd,
     onSwap,
     addDisabled,
   }: {
     context: ControlContext;
+    onAdd(): void;
     onSwap(value: unknown): void;
     addDisabled?: boolean;
   }) => (
     <section aria-label="Restored picker">
       <output>{JSON.stringify({ value: context.value, targets: context.targets })}</output>
-      <button disabled={addDisabled}>Add from the catalogue</button>
+      <button disabled={addDisabled} onClick={onAdd}>
+        Add from the catalogue
+      </button>
       <button onClick={() => onSwap({ id: 't1:pack/track@1' })}>Swap</button>
     </section>
   ),
@@ -88,6 +93,22 @@ it('reopens the returned asset slot with its latest saved value and targets', ()
     />,
   );
   expect(onAssetSlotRestored).toHaveBeenCalledOnce();
+  view.rerender(
+    <EditorChrome
+      gameId="game"
+      manifest={manifest}
+      session={{ ...session, doc: { ...session.doc, globals: { 'scene.music': { id: 't1:pack/new-current@1' } } } }}
+      onCommand={onCommand}
+      onTool={vi.fn()}
+      onUndo={vi.fn()}
+      onRedo={vi.fn()}
+      onDelete={vi.fn()}
+      onDuplicate={vi.fn()}
+      onInstanceCount={vi.fn()}
+      {...returned}
+    />,
+  );
+  expect(screen.getByRole('region', { name: 'Restored picker' })).toHaveTextContent('t1:pack/new-current@1');
   fireEvent.click(screen.getByRole('button', { name: 'Swap' }));
   expect(onCommand).toHaveBeenCalledWith({
     op: 'set',
@@ -95,6 +116,57 @@ it('reopens the returned asset slot with its latest saved value and targets', ()
     targets: 'global',
     value: { id: 't1:pack/track@1' },
   });
+});
+
+it('keeps the originally opened entity if the canvas selection changes before adding', () => {
+  const manifest = {
+    palette: { categories: [], items: [] },
+    tools: [],
+    controls: [
+      {
+        id: 'hero.attack',
+        label: 'Attack',
+        scope: 'instance',
+        path: '/props/hero.attack',
+        widget: { kind: 'asset', assetKind: 'animation' },
+        default: { id: 't3:game/hero', clip: 'idle' },
+      },
+    ],
+  } as unknown as GameManifest;
+  const session = {
+    doc: {
+      schemaVersion: 1,
+      globals: {},
+      entities: {
+        a: { id: 'a', prefab: 'knight', level: 'main', origin: 'creator', props: {} },
+        b: { id: 'b', prefab: 'knight', level: 'main', origin: 'creator', props: {} },
+      },
+    },
+    selection: ['missing', 'a'],
+    readOnly: false,
+    saved: 'saved',
+    tool: 'select',
+    canUndo: false,
+    canRedo: false,
+  } as unknown as EditorSessionState;
+  const url = vi.spyOn(navigation, 'editorAssetCatalogueUrl').mockReturnValue('#asset-picker-test');
+  const props = {
+    gameId: 'game',
+    manifest,
+    onCommand: vi.fn(),
+    onTool: vi.fn(),
+    onUndo: vi.fn(),
+    onRedo: vi.fn(),
+    onDelete: vi.fn(),
+    onDuplicate: vi.fn(),
+    onInstanceCount: vi.fn(),
+  };
+  const view = render(<EditorChrome {...props} session={session} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Attack' }));
+  view.rerender(<EditorChrome {...props} session={{ ...session, selection: ['b'] }} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Add from the catalogue' }));
+  expect(url).toHaveBeenCalledWith('game', expect.objectContaining({ targets: ['a'] }), 'a', expect.any(String));
+  url.mockRestore();
 });
 
 it('does not leave the editor for the catalogue while design changes are unsaved', () => {
@@ -247,4 +319,49 @@ it('does not reopen a picker for an unknown control or a read-only session', () 
   );
   expect(screen.queryByRole('region', { name: 'Restored picker' })).toBeNull();
   expect(restored).toHaveBeenCalledTimes(2);
+});
+
+it.each(['__proto__', 'constructor'])('ignores a return target that is not an own entity: %s', (entityId) => {
+  const manifest = {
+    palette: { categories: [], items: [] },
+    tools: [],
+    controls: [
+      {
+        id: 'hero.attack',
+        label: 'Attack',
+        scope: 'instance',
+        path: '/props/hero.attack',
+        widget: { kind: 'asset', assetKind: 'animation' },
+        default: { id: 't3:game/hero', clip: 'idle' },
+      },
+    ],
+  } as unknown as GameManifest;
+  const session = {
+    doc: { schemaVersion: 1, globals: {}, entities: {} },
+    selection: [],
+    readOnly: false,
+    saved: 'saved',
+    tool: 'select',
+    canUndo: false,
+    canRedo: false,
+  } as unknown as EditorSessionState;
+  const restored = vi.fn();
+  render(
+    <EditorChrome
+      gameId="game"
+      manifest={manifest}
+      session={session}
+      onCommand={vi.fn()}
+      onTool={vi.fn()}
+      onUndo={vi.fn()}
+      onRedo={vi.fn()}
+      onDelete={vi.fn()}
+      onDuplicate={vi.fn()}
+      onInstanceCount={vi.fn()}
+      requestedAssetSlot={{ controlId: 'hero.attack', entityId }}
+      onAssetSlotRestored={restored}
+    />,
+  );
+  expect(screen.queryByRole('region', { name: 'Restored picker' })).toBeNull();
+  expect(restored).toHaveBeenCalledOnce();
 });

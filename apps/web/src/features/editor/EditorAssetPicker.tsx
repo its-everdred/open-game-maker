@@ -4,6 +4,7 @@ import { api } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
 import { catalogueMediaUrl, previewUrl, type Asset } from '../../routes/catalogue/api';
 import type { ControlContext } from './Inspector';
+import { editorAssetCompatible } from './editor-asset-compatibility';
 
 export function EditorAssetPicker({
   gameId,
@@ -33,11 +34,7 @@ export function EditorAssetPicker({
   const clip = 'clip' in current && typeof current.clip === 'string' ? current.clip : undefined;
   const assets: EditorPickerAsset[] = (list.data?.assets ?? []).flatMap(({ asset }) => {
     if (!asset) return [];
-    /* A rigged model's own clips play on its rig, so a slot with that rig offers them too. */
-    const ownClips =
-      widget.assetKind === 'animation' && !!widget.rigId && asset.kind === 'model' && asset.rigId === widget.rigId;
-    if (!ownClips && (asset.kind !== widget.assetKind || (widget.rigId && asset.targetRigId !== widget.rigId)))
-      return [];
+    if (!editorAssetCompatible(asset, widget.assetKind, widget.rigId)) return [];
     const source = catalogueMediaUrl(asset.previews.source ?? asset.previews.loop ?? asset.previews.clip);
     if (!source) return [];
     const base = {

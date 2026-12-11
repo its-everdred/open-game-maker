@@ -18,6 +18,8 @@ export function editorAssetCatalogueUrl(
     kind: context.control.widget.kind === 'asset' ? context.control.widget.assetKind : '',
     returnTo: `${gamePath}?${editor}`,
   });
+  if (context.control.widget.kind === 'asset' && context.control.widget.rigId)
+    catalogue.set('rigId', context.control.widget.rigId);
   return `${gamePath}/assets?${catalogue}`;
 }
 

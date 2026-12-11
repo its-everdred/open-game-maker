@@ -4,7 +4,7 @@ import { editorAssetCatalogueUrl, editorAssetReturnUrl } from './asset-picker-na
 import type { ControlContext } from './Inspector';
 
 const context = {
-  control: { id: 'hero.attack', widget: { kind: 'asset', assetKind: 'animation' } },
+  control: { id: 'hero.attack', widget: { kind: 'asset', assetKind: 'animation', rigId: 'rig:hero' } },
   targets: ['hero/1'],
 } as unknown as ControlContext;
 
@@ -14,6 +14,7 @@ describe('editor asset catalogue navigation', () => {
     const catalogue = new URL(path, 'https://example.test');
     expect(catalogue.pathname).toBe('/g/game/assets');
     expect(catalogue.searchParams.get('kind')).toBe('animation');
+    expect(catalogue.searchParams.get('rigId')).toBe('rig:hero');
     const returnTo = editorAssetReturnUrl('game', catalogue.searchParams.get('returnTo'));
     const editor = new URL(returnTo!, 'https://example.test');
     expect(editor.pathname).toBe('/g/game');

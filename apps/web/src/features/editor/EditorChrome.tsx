@@ -95,7 +95,7 @@ export function EditorChrome({
   const [pickedPrefab, setPickedPrefab] = useState<string>();
   const [snap, setSnap] = useState<SnapPrefs>(() => loadSnapPrefs(gameId, manifest.grid?.size ?? 1));
   const [toolsTarget, setToolsTarget] = useState<HTMLElement | null>(null);
-  const [assetSlot, setAssetSlot] = useState<ControlContext>();
+  const [assetSlot, setAssetSlot] = useState<{ context: ControlContext; entityId?: string }>();
   const restoredAssetSlot = useRef<string | undefined>(undefined);
   const allControls = useMemo(() => manifestControls(manifest), [manifest]);
   const controls = useMemo(
@@ -114,7 +114,10 @@ export function EditorChrome({
     if (restoredAssetSlot.current === key) return;
     restoredAssetSlot.current = key;
     const control = controls.find((candidate) => candidate.id === requestedAssetSlot.controlId);
-    const entity = requestedAssetSlot.entityId ? session.doc.entities[requestedAssetSlot.entityId] : undefined;
+    const entity =
+      requestedAssetSlot.entityId && Object.hasOwn(session.doc.entities, requestedAssetSlot.entityId)
+        ? session.doc.entities[requestedAssetSlot.entityId]
+        : undefined;
     if (!session.readOnly && control?.widget.kind === 'asset') {
       const context = controlContext(control, session.doc, entity);
       if (context) {
@@ -122,11 +125,16 @@ export function EditorChrome({
           session.setSelection([entity.id]);
           onSelection?.([entity.id]);
         }
-        setAssetSlot(context);
+        setAssetSlot({ context, entityId: entity?.id });
       }
     }
     onAssetSlotRestored?.();
   }, [requestedAssetSlot, controls, session, onSelection, onAssetSlotRestored]);
+  const assetEntity =
+    assetSlot?.entityId && Object.hasOwn(session.doc.entities, assetSlot.entityId)
+      ? session.doc.entities[assetSlot.entityId]
+      : undefined;
+  const liveAssetContext = assetSlot && controlContext(assetSlot.context.control, session.doc, assetEntity);
   const palette = useMemo(() => {
     if (!session.doc.globals['scenery.backdrop'] || !sceneryAssets) return manifest.palette;
     const images = sceneryAssets.filter((asset) => /\.(png|jpe?g|webp)(?:\?|$)/i.test(asset.url));
@@ -185,7 +193,15 @@ export function EditorChrome({
       selectedIds={session.selection}
       controls={controls}
       onCommand={onCommand}
-      onPickAsset={session.readOnly ? undefined : setAssetSlot}
+      onPickAsset={
+        session.readOnly
+          ? undefined
+          : (context) =>
+              setAssetSlot({
+                context,
+                entityId: session.selection.find((id) => Object.hasOwn(session.doc.entities, id)),
+              })
+      }
       onDelete={onDelete}
       onDuplicate={onDuplicate}
       onInstanceCount={onInstanceCount}
@@ -197,16 +213,16 @@ export function EditorChrome({
   );
   return (
     <div className="editor-chrome">
-      {assetSlot
+      {assetSlot && liveAssetContext
         ? createPortal(
             <div className="editor-asset-picker">
               <EditorAssetPicker
                 gameId={gameId}
-                context={assetSlot}
+                context={liveAssetContext}
                 addDisabled={session.ephemeral || session.saved !== 'saved'}
                 onAdd={() =>
                   window.location.assign(
-                    editorAssetCatalogueUrl(gameId, assetSlot, session.selection[0], window.location.search),
+                    editorAssetCatalogueUrl(gameId, liveAssetContext, assetSlot.entityId, window.location.search),
                   )
                 }
                 onUndo={() => {
@@ -214,7 +230,12 @@ export function EditorChrome({
                   setAssetSlot(undefined);
                 }}
                 onSwap={(value) => {
-                  onCommand({ op: 'set', control: assetSlot.control.id, targets: assetSlot.targets, value });
+                  onCommand({
+                    op: 'set',
+                    control: liveAssetContext.control.id,
+                    targets: liveAssetContext.targets,
+                    value,
+                  });
                   setAssetSlot(undefined);
                 }}
               />
