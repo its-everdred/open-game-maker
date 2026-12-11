@@ -99,10 +99,10 @@ export function DevPanelHost({
   const [railOpen, setRailOpen] = useState(true);
   useEffect(() => {
     if (selected && !available.some((candidate) => candidate.id === selected)) {
-      if (selected === 'arena') arena?.close();
+      if (selected === 'arena') arena?.close(readOnly);
       setSelected(undefined);
     }
-    if (readOnly) arena?.close();
+    if (readOnly) arena?.close(true);
   }, [available, selected, readOnly, arena]);
   const panel = available.find((candidate) => candidate.id === selected);
   const selectedEntity = selectedIds.map((id) => doc.entities[id]).find((entity) => entity !== undefined);

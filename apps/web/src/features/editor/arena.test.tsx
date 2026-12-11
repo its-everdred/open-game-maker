@@ -125,3 +125,36 @@ it('reports a failed projection and permits another attempt', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not place the enemy');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled());
 });
+
+it('finishes a pending placement before closing the arena', async () => {
+  let resolve!: (position: [number, number, number]) => void;
+  let close!: () => void;
+  const send = vi.fn();
+  const frame = {
+    editorArena: send,
+    setMode: vi.fn(),
+    project: () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  } as unknown as GameFrameController;
+  function Harness() {
+    const arena = useArena(frame, 'game', vi.fn());
+    close = arena.close;
+    return (
+      <>
+        <ArenaPanel arena={arena} disabled={false} enemies={[{ id: 'slime', label: 'Slime' }]} />
+        <ArenaSurface arena={arena} />
+      </>
+    );
+  }
+  render(<Harness />);
+  fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+  fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0 });
+  act(() => close());
+  await act(async () => resolve([3, 0, 8]));
+  expect(send).toHaveBeenLastCalledWith({
+    phase: 'close',
+    layout: [expect.objectContaining({ enemy: 'slime', position: [3, 0, 8] })],
+  });
+});

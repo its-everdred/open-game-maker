@@ -16,7 +16,7 @@ export type ArenaControls = {
   remove(id: string): void;
   play(): void;
   reset(): void;
-  close(): void;
+  close(cancelPending?: boolean): void;
   place(point: { x: number; y: number }): void;
 };
 
@@ -31,7 +31,7 @@ export function useArena(
   const [playing, setArenaPlaying] = useState(false);
   const [pending, setPending] = useState(0);
   const [error, setError] = useState<string>();
-  const current = useRef({ layout, selected, playing, frame, pending: 0, generation: 0 });
+  const current = useRef({ layout, selected, playing, frame, pending: 0, closing: false, generation: 0 });
   current.current.layout = layout;
   current.current.selected = selected;
   current.current.playing = playing;
@@ -42,6 +42,7 @@ export function useArena(
     current.current.selected = undefined;
     current.current.playing = false;
     current.current.pending = 0;
+    current.current.closing = false;
     setPending(0);
     setError(undefined);
     setLayout([]);
@@ -77,6 +78,7 @@ export function useArena(
     error,
     select(enemy) {
       if (!current.current.frame || current.current.playing) return;
+      current.current.closing = false;
       current.current.frame.setMode('edit');
       setPlaying(false);
       current.current.selected = enemy;
@@ -106,10 +108,17 @@ export function useArena(
       setArenaPlaying(false);
       setPlaying(false);
     },
-    close() {
-      if (!current.current.selected) return;
+    close(cancelPending = false) {
+      if (!current.current.selected && !current.current.closing) return;
+      if (current.current.pending > 0 && !cancelPending) {
+        current.current.closing = true;
+        current.current.selected = undefined;
+        setSelected(undefined);
+        return;
+      }
       current.current.generation += 1;
       current.current.pending = 0;
+      current.current.closing = false;
       setPending(0);
       if (current.current.playing) {
         current.current.frame?.setMode('edit');
@@ -158,6 +167,10 @@ export function useArena(
           if (current.current.generation !== generation) return;
           current.current.pending -= 1;
           setPending(current.current.pending);
+          if (current.current.pending === 0 && current.current.closing) {
+            current.current.closing = false;
+            send('close', current.current.layout);
+          }
         });
     },
   };
