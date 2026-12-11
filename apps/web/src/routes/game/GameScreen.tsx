@@ -34,7 +34,7 @@ import { ReplayViewer } from '../../features/editor/ReplayViewer';
 import { defaultSaveInstruction } from '../../features/editor/default-save';
 import { loadSettings } from '../../features/editor/hud/settings';
 import { SceneStrip } from '../../features/editor/scenes/SceneStrip';
-import { Hd2dPanel } from '../../features/editor/hd2d/Hd2dPanel';
+import { Hd2dPanel, useLightingMenu } from '../../features/editor/hd2d/Hd2dPanel';
 import type { Hd2dDoc } from '../../features/editor/hd2d/controls';
 import { hd2dSaveRequest } from '../../features/editor/hd2d/save';
 import { AssetLibrary } from '../../features/editor/library/AssetLibrary';
@@ -77,6 +77,7 @@ import { api } from '../../lib/api/client';
 import { pushToast } from '../../lib/notify/slice';
 import { set as setMusic } from '../../lib/sound';
 import { MapWorkspace } from '../../features/editor/map/MapWorkspace';
+import { useMapNavigation } from '../../features/editor/map/use-map-navigation';
 import { DiagnosticsOverlay } from '../../net/diagnostics/DiagnosticsOverlay';
 import { RoomLayer } from '../../features/room/RoomLayer';
 import { useRoomRuntime } from '../../features/room/useRoomRuntime';
@@ -310,7 +311,7 @@ export function GameScreen({
   }, [editorPlaying, frameState.bridgeState, menuOpen, mode]);
   roomIdRef.current = roomId;
   const [canvasOptions, setCanvasOptions] = useState<{ prefab?: string; snap: SnapPrefs }>();
-  const [panelMapOpen, setPanelMapOpen] = useState(false);
+  const map = useMapNavigation();
   const { jobs, ...conversation } = useEditConversation(
     gameId,
     jobBranch,
@@ -1234,6 +1235,9 @@ export function GameScreen({
         : [],
     [frameState.bridgeState, game.data?.title, keepMoment, roomId, signedIn],
   );
+  const { actions: lightingMenuActions, details: lightingDetails } = useLightingMenu(
+    mode === 'edit' && canEdit && !!frameState.hd2d?.doc && !!frameController?.applyHd2d,
+  );
   const playMenuControls = useMemo(
     () =>
       mode === 'play' || frameState.manifest?.capabilities.includes('scenery')
@@ -1262,6 +1266,7 @@ export function GameScreen({
               },
               ...preferenceAction,
               ...snapshotAction,
+              ...lightingMenuActions,
               ...(mode === 'play' && canEdit
                 ? [
                     {
@@ -1313,6 +1318,7 @@ export function GameScreen({
               { id: 'games', label: 'Games', icon: 'games', onSelect: (): void => void leaveRoom() },
               ...preferenceAction,
               ...snapshotAction,
+              ...lightingMenuActions,
               ...(canCreate
                 ? [
                     {
@@ -1348,6 +1354,7 @@ export function GameScreen({
       frameState.back?.enabled,
       fileBug,
       leaveRoom,
+      lightingMenuActions,
       mode,
       requestMode,
       readBugLog,
@@ -1393,25 +1400,12 @@ export function GameScreen({
     },
   });
 
-  /** A scene document opened from the scene chips; the map maker covers the game while it is open (#1209). */
-  const openScene = searchParams.get('scene');
-  const [sceneListRevision, setSceneListRevision] = useState(0);
-  const closeMap = () => {
-    setPanelMapOpen(false);
-    if (!openScene) return;
-    const next = new URLSearchParams(searchParams);
-    next.delete('scene');
-    next.delete('rev');
-    setSearchParams(next, { replace: true });
-  };
-  /** The lighting panel edits the running game, so it hides while the map covers it. */
-  const [mapOpen, setMapOpen] = useState(false);
   const playFailed =
     (accessFailed ||
       (frameState.bridgeState === 'error' && !autoRetrying) ||
       designLoadFailed ||
       (otherBuild && linkedDesign.isError)) &&
-    !(mode === 'edit' && mapOpen);
+    !(mode === 'edit' && map.open);
   useEffect(() => {
     if (!holdingList) return;
     const noFrame =
@@ -1460,7 +1454,12 @@ export function GameScreen({
   const editorDefaults = activePreview ? previewDesign.data?.doc : shippedDesign.data?.doc;
   const lighting =
     frameState.hd2d?.doc && frameController?.applyHd2d
-      ? { report: frameState.hd2d, apply: frameController.applyHd2d, onSave: (doc: Hd2dDoc) => saveLighting(doc) }
+      ? {
+          report: frameState.hd2d,
+          apply: frameController.applyHd2d,
+          onSave: (doc: Hd2dDoc) => saveLighting(doc),
+          details: lightingDetails,
+        }
       : undefined;
   const lightingInRail = !!(lighting && editorDefaults && editorManifest && sessionStore && sessionView);
   const gameStage = (
@@ -1470,19 +1469,23 @@ export function GameScreen({
           gameId={gameId}
           build={runningBuildId}
           scenarios={frameState.manifest?.scenarios}
-          revision={sceneListRevision}
-          onSceneOpen={() => setPanelMapOpen(false)}
+          revision={map.revision}
+          onSceneOpen={map.sceneOpened}
           panelOpen={
-            mapOpen || frameState.manifest?.editorPanels?.some((panel) => panel.id === 'map') ? panelMapOpen : undefined
+            map.open || frameState.manifest?.editorPanels?.some((panel) => panel.id === 'map')
+              ? map.choosing
+              : undefined
           }
           hideToggle={
-            mapOpen ||
+            map.open ||
             (!!frameState.manifest?.editorPanels?.some((panel) => panel.id === 'map') &&
               !!(activePreview ? previewDesign.data?.doc : shippedDesign.data?.doc))
           }
         />
       )}
-      {mode === 'edit' && !mapOpen && lighting && !lightingInRail && <Hd2dPanel {...lighting} />}
+      {mode === 'edit' && lighting && !lightingInRail && (!map.open || lighting.details) && (
+        <Hd2dPanel {...lighting} hideLauncher={map.open} />
+      )}
       <div className="game-stage" ref={setStageElement}>
         {mode === 'edit' && frameController?.seekReplay ? (
           <GlassButton
@@ -1511,25 +1514,17 @@ export function GameScreen({
           </GlassOrb>
         ) : null}
         <div className="game-frame" ref={containerRef} />
-        {mode === 'edit' && !mapOpen && !panelMapOpen && !frameState.manifest?.palette?.items.length && (
+        {mode === 'edit' && !map.open && !map.choosing && !frameState.manifest?.palette?.items.length && (
           <AssetLibrary gameId={gameId} />
         )}
         {mode === 'edit' && (
           <MapWorkspace
             gameId={gameId}
-            scene={openScene}
-            browse={panelMapOpen && !mapOpen}
-            onOpen={setMapOpen}
-            onScenes={() => setPanelMapOpen((value) => !value)}
-            onSaved={(scene) => {
-              setSceneListRevision((revision) => revision + 1);
-              if (scene === openScene) return;
-              const next = new URLSearchParams(searchParams);
-              next.set('scene', scene);
-              next.delete('rev');
-              next.delete('scenario');
-              setSearchParams(next, { replace: true });
-            }}
+            scene={map.scene}
+            browse={map.choosing && !map.open && frameState.editorPanels?.map?.visible !== false}
+            onOpen={map.setOpen}
+            onScenes={map.toggleScenes}
+            onSaved={map.saved}
           />
         )}
         {mode === 'play' && frameController !== undefined ? (
@@ -1887,9 +1882,9 @@ export function GameScreen({
       ) : null}
       <GameEditWorkspace
         editing={mode === 'edit'}
-        panelMapOpen={panelMapOpen || mapOpen}
-        onPanelMap={() => (mapOpen ? closeMap() : setPanelMapOpen((value) => !value))}
-        onPanelMapClose={closeMap}
+        panelMapOpen={map.choosing || map.open}
+        onPanelMap={map.open ? map.close : map.toggleScenes}
+        onPanelMapClose={map.close}
         panelChat={
           !!editorChrome && (!!frameState.manifest?.editorPanels?.length || lightingInRail) && !!editorDefaults
         }

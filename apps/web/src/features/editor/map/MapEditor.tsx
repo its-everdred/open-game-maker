@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorLibrary, SceneDoc } from '@ogm/contracts/browser';
 
 import { Icon } from '../../../components/Icon';
@@ -26,6 +26,7 @@ import { MapPicks } from './MapPicks';
 import { MapSaveDialog } from './MapSaveDialog';
 import { layerName, mapAssetLibrary, spriteThumbnail } from './map-palette';
 import { packFor, type Sprites } from './pack';
+import { rebaseMapDraft, rebaseMapHistory } from './rebase';
 import './map-editor.css';
 
 type Tool = 'select' | 'paint' | 'erase';
@@ -154,6 +155,12 @@ function MapEditorReady({
   }, []);
 
   const library = useMemo(() => mapAssetLibrary(draft.sprites, pack, catalogue), [draft.sprites, pack, catalogue]);
+  const thumbnail = useCallback((id: string) => spriteThumbnail(draft.sprites, id), [draft.sprites]);
+  const pickAsset = useCallback((asset: string) => {
+    setArmed(asset);
+    setTool('paint');
+    setSelected(undefined);
+  }, []);
   const adapter = pack.adapter;
   const shown = strokeDoc ?? doc;
   const view: SceneDoc = {
@@ -192,7 +199,8 @@ function MapEditorReady({
     if (!current || !at.cell) return;
     if (current.dragging) {
       current.to = at.cell;
-      setDragTo(cellKey(at.cell) === current.dragging.cell ? undefined : at.cell);
+      const next = cellKey(at.cell) === current.dragging.cell ? undefined : at.cell;
+      setDragTo((previous) => (sameCell(previous, next) ? previous : next));
       return;
     }
     const cellId = cellKey(at.cell);
@@ -240,15 +248,22 @@ function MapEditorReady({
         const result = await saveEditorScene(gameId, scene, { baseRev: draft.rev, doc, label: 'Map maker' });
         const key = `${gameId}/${scene}`;
         const latest = drafts.get(key) ?? draft;
+        if (latest.rev > result.rev) return;
         const next = {
           ...latest,
           rev: result.rev,
           saved: result.doc,
-          /* Keep any edits made while the save was pending. */
-          history: latest.history.present === doc ? { ...latest.history, present: result.doc } : latest.history,
+          history: rebaseMapHistory(latest.history, doc, result.doc),
         };
-        if (mounted.current) setDraft(next);
-        else drafts.set(key, next);
+        if (mounted.current) {
+          if (stroke.current && !stroke.current.dragging) {
+            const head = next.history.present;
+            stroke.current.doc = rebaseMapDraft(stroke.current.start, stroke.current.doc, head);
+            stroke.current.start = head;
+            setStrokeDoc(stroke.current.doc);
+          }
+          setDraft(next);
+        } else drafts.set(key, next);
       }
       if (mounted.current) onSaved?.(id);
     } finally {
@@ -288,7 +303,7 @@ function MapEditorReady({
           setStrokeDoc(undefined);
           setDragTo(undefined);
         }}
-        onHover={(at) => setHover(at?.cell)}
+        onHover={(at) => setHover((previous) => (sameCell(previous, at?.cell) ? previous : at?.cell))}
       >
         {tool === 'select' && selected && selectedTile && !dragTo ? (
           <GlassPane strong className="map-selection" role="toolbar" aria-label="Selected piece">
@@ -421,19 +436,14 @@ function MapEditorReady({
               ))}
           </ul>
         ) : (
-          <MapPicks
-            library={library}
-            thumbnail={(id) => spriteThumbnail(draft.sprites, id)}
-            armed={armed}
-            onPick={(asset) => {
-              setArmed(asset);
-              setTool('paint');
-              setSelected(undefined);
-            }}
-          />
+          <MapPicks library={library} thumbnail={thumbnail} armed={armed} onPick={pickAsset} />
         )}
       </GlassEditorPanel>
       {saveOpen && <MapSaveDialog scene={scene} dirty={dirty} onClose={() => setSaveOpen(false)} onSave={save} />}
     </div>
   );
+}
+
+function sameCell(left?: Cell, right?: Cell): boolean {
+  return left?.x === right?.x && left?.y === right?.y;
 }

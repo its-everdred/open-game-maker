@@ -77,11 +77,16 @@
 
 @media (orientation: landscape) and (max-height: 540px) {
   .dev-panel-picks {
-    top: max(8px, var(--safe-t, 0px));
+    --editor-picks-top: max(8px, var(--safe-t, 0px));
+    top: var(--editor-picks-top);
     left: max(8px, var(--safe-l, 0px));
-    max-height: calc(100% - max(8px, var(--safe-t, 0px)) - max(8px, var(--safe-b, 0px)));
+    max-height: calc(100% - var(--editor-picks-top) - max(8px, var(--safe-b, 0px)));
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+
+  body:has(.studio-back-button:not([hidden])) .dev-panel-picks {
+    --editor-picks-top: calc(var(--safe-t, 0px) + 66px);
   }
 
   .dev-panel-fields {

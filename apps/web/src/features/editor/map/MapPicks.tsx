@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import type { EditorLibrary } from '@ogm/contracts/browser';
 
 import { GlassEditorChip, GlassEditorSearch, GlassEditorThumbnail, GlassSegmented } from '../../../components/glass';
@@ -14,7 +14,7 @@ import {
   type LibraryFilter,
 } from '../library/library-filter';
 
-export function MapPicks({
+export const MapPicks = memo(function MapPicks({
   library,
   thumbnail,
   armed,
@@ -90,4 +90,4 @@ export function MapPicks({
       {loading ? <p role="status">Loading assets…</p> : items.length === 0 ? <p>No matching assets</p> : null}
     </>
   );
-}
+});

@@ -16,7 +16,7 @@ import { DevPanelHost, type PanelChange } from './DevPanelHost';
 import { HintStrip } from './HintStrip';
 import { Inspector, type ControlContext } from './Inspector';
 import { EditorAssetPicker } from './EditorAssetPicker';
-import type { Hd2dPanelProps } from './hd2d/useHd2dDraft';
+import type { LightingPanelOptions } from './hd2d/Hd2dPanel';
 import type { InstanceCountChange } from './instanceCount';
 import { Palette } from './Palette';
 import { Rail } from './Rail';
@@ -42,7 +42,7 @@ type EditorChromeProps = {
   panelState?: Readonly<Record<string, { visible: boolean; values?: Record<string, unknown> }>>;
   captureLook?(): Promise<string | undefined>;
   compareRoot?: HTMLElement | null;
-  lighting?: Hd2dPanelProps;
+  lighting?: LightingPanelOptions;
   onCommand(command: EditorCommand): void;
   onTool(tool: string): void;
   onUndo(): void;

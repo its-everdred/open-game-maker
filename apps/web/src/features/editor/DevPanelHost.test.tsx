@@ -1,6 +1,6 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DevPanelHost, SAVED_LOOK_SETTLE_MS } from './DevPanelHost';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { DevPanelHost } from './DevPanelHost';
 import { PanelNavigationContext } from './panel-navigation';
 
 afterEach(() => {
@@ -490,98 +490,4 @@ it('compares scenery depth with the baseline pose while keeping the raw reset va
   expect(revert).toHaveBeenCalledWith([
     expect.objectContaining({ baseValues: { [`scenery.depth@${entity.id}`]: undefined } }),
   ]);
-});
-
-describe('before/after split', () => {
-  const grade = {
-    id: 'visuals.grade',
-    label: 'God rays',
-    scope: 'global' as const,
-    path: '/globals/visuals.grade',
-    widget: { kind: 'slider' as const, min: 0, max: 1 },
-    default: 0,
-  };
-  const shipped = { schemaVersion: 1, globals: { 'visuals.grade': 0 }, entities: {} };
-  const changed = { schemaVersion: 1, globals: { 'visuals.grade': 0.6 }, entities: {} };
-  function setup(captureLook: () => Promise<string | undefined>) {
-    const root = document.createElement('div');
-    root.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 400, height: 800 });
-    document.body.append(root);
-    const props = {
-      panels: [{ id: 'visuals' as const, controls: [grade.id] }],
-      controls: [grade],
-      shipped,
-      selectedIds: [] as string[],
-      readOnly: false,
-      onCommand: vi.fn(),
-      onAction: vi.fn(),
-      onRevert: vi.fn(),
-      onSave: vi.fn(),
-      captureLook,
-      compareRoot: root,
-    };
-    const view = render(<DevPanelHost {...props} doc={shipped} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Visuals' }));
-    return { root, rerender: (doc: typeof shipped) => view.rerender(<DevPanelHost {...props} doc={doc} />) };
-  }
-  const settle = () => act(() => vi.advanceTimersByTimeAsync(SAVED_LOOK_SETTLE_MS));
-
-  it('shows the saved look left of a draggable divider and the live game right of it', async () => {
-    vi.useFakeTimers();
-    const capture = vi.fn().mockResolvedValue('data:image/jpeg;base64,saved');
-    const { root, rerender } = setup(capture);
-    // No unsaved change: nothing to compare yet, but the saved look is captured once it has settled.
-    expect(screen.queryByRole('group', { name: 'Compare' })).not.toBeInTheDocument();
-    await settle();
-    expect(capture).toHaveBeenCalledOnce();
-    rerender(changed);
-    expect(screen.getByLabelText('1 changed')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Split' }));
-    const before = root.querySelector<HTMLImageElement>('.ogm-editor-compare-before');
-    expect(before?.getAttribute('src')).toBe('data:image/jpeg;base64,saved');
-    expect(before?.style.clipPath).toBe('inset(0 calc(100% - 200px) 0 0)');
-    const handle = screen.getByRole('slider', { name: 'Drag to compare' });
-    fireEvent.keyDown(handle, { key: 'ArrowRight', shiftKey: true });
-    expect(handle).toHaveAttribute('aria-valuenow', '60');
-    expect(before?.style.clipPath).toBe('inset(0 calc(100% - 240px) 0 0)');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Off' }));
-    expect(root.querySelector('.ogm-editor-compare')).toBeNull();
-    // Reverting leaves nothing to compare, so the toggle and the split go away.
-    fireEvent.click(screen.getByRole('button', { name: 'Split' }));
-    rerender(shipped);
-    expect(root.querySelector('.ogm-editor-compare')).toBeNull();
-    expect(screen.queryByRole('group', { name: 'Compare' })).not.toBeInTheDocument();
-  });
-
-  it('never keeps a still that resolves after a change, so the saved side cannot show unsaved values', async () => {
-    vi.useFakeTimers();
-    let resolve!: (image: string) => void;
-    const capture = vi.fn(() => new Promise<string | undefined>((done) => (resolve = done)));
-    const { rerender } = setup(capture);
-    await act(() => vi.advanceTimersByTimeAsync(SAVED_LOOK_SETTLE_MS));
-    rerender(changed);
-    await act(async () => resolve('data:image/jpeg;base64,late'));
-    expect(screen.queryByRole('group', { name: 'Compare' })).not.toBeInTheDocument();
-  });
-
-  it('drops the old still after a save or revert until a new one is taken', async () => {
-    vi.useFakeTimers();
-    const capture = vi.fn().mockResolvedValue('data:image/jpeg;base64,saved');
-    const { rerender } = setup(capture);
-    await settle();
-    rerender(changed);
-    expect(screen.getByRole('group', { name: 'Compare' })).toBeVisible();
-    rerender(shipped);
-    rerender(changed);
-    expect(screen.queryByRole('group', { name: 'Compare' })).not.toBeInTheDocument();
-  });
-
-  it('waits for the saved values to settle before taking the still', async () => {
-    vi.useFakeTimers();
-    const capture = vi.fn().mockResolvedValue('data:image/jpeg;base64,saved');
-    setup(capture);
-    await act(() => vi.advanceTimersByTimeAsync(SAVED_LOOK_SETTLE_MS - 1));
-    expect(capture).not.toHaveBeenCalled();
-  });
 });

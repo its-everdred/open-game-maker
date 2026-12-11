@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from 'react';
+import { useCallback, useState, type ComponentProps } from 'react';
 import type { EditorLibrary } from '@ogm/contracts/browser';
 
 import { GlassButton, GlassEditorPanel } from '../../../components/glass';
@@ -25,6 +25,7 @@ export function MapWorkspace({
 /** Browse the game's assets while choosing which scene to edit. */
 function MapLibraryPanel({ gameId, library, loading }: { gameId: string; library: EditorLibrary; loading: boolean }) {
   const [armed, setArmed] = useState<string>();
+  const thumbnail = useCallback((id: string) => libraryThumbUrl(gameId, id), [gameId]);
   return (
     <GlassEditorPanel
       layout="map"
@@ -41,13 +42,7 @@ function MapLibraryPanel({ gameId, library, loading }: { gameId: string; library
         </>
       }
     >
-      <MapPicks
-        library={library}
-        thumbnail={(id) => libraryThumbUrl(gameId, id)}
-        loading={loading}
-        armed={armed}
-        onPick={setArmed}
-      />
+      <MapPicks library={library} thumbnail={thumbnail} loading={loading} armed={armed} onPick={setArmed} />
     </GlassEditorPanel>
   );
 }

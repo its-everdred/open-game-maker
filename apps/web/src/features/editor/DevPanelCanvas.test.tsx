@@ -3,7 +3,8 @@ import type { ControlDecl } from '@ogm/contracts/browser';
 import { HD2D_FOREST_DEFAULTS } from '@gm/sdk/hd2d';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { DevPanelHost, SAVED_LOOK_SETTLE_MS } from './DevPanelHost';
+import { DevPanelHost } from './DevPanelHost';
+import { SAVED_LOOK_SETTLE_MS } from './usePanelCompare';
 import { PanelNavigationContext } from './panel-navigation';
 
 const base = { schemaVersion: 1, globals: {}, entities: {} };
@@ -196,4 +197,33 @@ it('submits declared Visuals defaults together with the edited lighting document
     [expect.objectContaining({ context: expect.objectContaining({ control }) })],
   );
   expect(config.onSave).not.toHaveBeenCalled();
+});
+
+it('shares edits between detailed lighting and the Visuals controls', async () => {
+  const onClose = vi.fn();
+  const onSave = vi.fn(async () => true);
+  const lighting = { report: { doc: HD2D_FOREST_DEFAULTS }, apply: vi.fn(), onSave };
+  const config = props();
+  const { rerender } = render(<DevPanelHost {...config} lighting={lighting} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Visuals' }));
+  const panel = within(screen.getByRole('region', { name: 'Visuals' }));
+  fireEvent.change(panel.getByRole('slider', { name: 'God rays' }), { target: { value: '0.64' } });
+
+  rerender(<DevPanelHost {...config} lighting={{ ...lighting, details: { onClose } }} />);
+  const details = within(screen.getByRole('dialog', { name: 'Detailed lighting' }));
+  expect(details.getByRole('slider', { name: 'Brightness' })).toHaveValue('0.64');
+  expect(details.getByRole('button', { name: 'Weather' })).toBeVisible();
+  fireEvent.change(details.getByRole('slider', { name: 'Brightness' }), { target: { value: '0.84' } });
+  fireEvent.change(details.getByRole('slider', { name: 'Beams' }), { target: { value: '9' } });
+  fireEvent.click(details.getByRole('button', { name: 'Close detailed lighting' }));
+  expect(onClose).toHaveBeenCalledOnce();
+  rerender(<DevPanelHost {...config} lighting={lighting} />);
+
+  expect(panel.getByRole('slider', { name: 'God rays' })).toHaveValue('0.84');
+  await act(async () => fireEvent.click(panel.getByRole('button', { name: 'Save as default' })));
+  expect(onSave).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      lighting: expect.objectContaining({ shafts: expect.objectContaining({ intensity: 0.84, count: 9 }) }),
+    }),
+  );
 });

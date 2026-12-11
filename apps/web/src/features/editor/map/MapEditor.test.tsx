@@ -12,19 +12,39 @@ const { getEditorScene, getEditorScenes, saveEditorScene } = vi.hoisted(() => ({
   getEditorScenes: vi.fn(),
   saveEditorScene: vi.fn(),
 }));
+const thumbnailCalls = vi.hoisted(() => vi.fn());
 vi.mock('../api', () => ({ getEditorScene, getEditorScenes, saveEditorScene }));
+vi.mock('./map-palette', async (load) => {
+  const original = await load<typeof import('./map-palette')>();
+  return {
+    ...original,
+    spriteThumbnail: (...args: Parameters<typeof original.spriteThumbnail>) => {
+      thumbnailCalls();
+      return original.spriteThumbnail(...args);
+    },
+  };
+});
 
 vi.mock('./MapCanvas', () => ({
   MapCanvas: ({
     children,
     onPress,
     onRelease,
+    onHover,
   }: {
     children?: ReactNode;
     onPress(point: MapPointer): void;
     onRelease(point: MapPointer): void;
+    onHover(point: MapPointer): void;
   }) => (
-    <div className="map-canvas">
+    <div
+      className="map-canvas"
+      data-testid="map-canvas"
+      onMouseMove={(event) => {
+        const cell = { x: Math.floor(event.clientX / 2), y: 0 };
+        onHover({ point: cell, cell });
+      }}
+    >
       {[0, 1].map((x) => (
         <button
           key={x}
@@ -134,6 +154,17 @@ it('uses the locked palette with catalogue metadata for search, sets and tags', 
   expect(screen.getByText('No matching assets')).toBeVisible();
 });
 
+it('keeps asset thumbnails mounted while the pointer moves between map cells', async () => {
+  render(<MapEditor gameId="map-hover" scene="cellar" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'stone' }));
+  thumbnailCalls.mockClear();
+  const canvas = screen.getByTestId('map-canvas');
+  fireEvent.mouseMove(canvas, { clientX: 2 });
+  fireEvent.mouseMove(canvas, { clientX: 3 });
+  fireEvent.mouseMove(canvas, { clientX: 4 });
+  expect(thumbnailCalls).not.toHaveBeenCalled();
+});
+
 it('creates a named map from the editor and reopens it from the real scene strip', async () => {
   const onSaved = vi.fn();
   saveEditorScene.mockRejectedValueOnce(new ApiError(409, {})).mockResolvedValueOnce({ rev: 1, saved: true });
@@ -177,7 +208,7 @@ it('creates a named map from the editor and reopens it from the real scene strip
   expect(getEditorScene).toHaveBeenLastCalledWith('map-save', 'hall-of-lanterns');
 });
 
-it('keeps painting while saving the current scene and sends the newer edit at the next revision', async () => {
+it('rebases edits and undo onto the merged revision returned while painting', async () => {
   let finishSave: (value: unknown) => void = () => {};
   saveEditorScene.mockReturnValueOnce(
     new Promise((resolve) => {
@@ -197,14 +228,30 @@ it('keeps painting while saving the current scene and sends the newer edit at th
   fireEvent.click(screen.getByRole('button', { name: 'Paint cell 1' }));
   const sent = saveEditorScene.mock.calls[0]?.[2] as { doc: SceneDoc };
   expect(sent.doc.layers.floor?.tiles).toEqual({ '0,0': { asset: 'stone', facing: 'E' } });
-  finishSave({ rev: 2, doc: sent.doc, saved: true });
+  const merged = structuredClone(sent.doc);
+  merged.layers.floor!.tiles!['0,0'] = { asset: 'stone', facing: 'E', lockedBy: 'creator' };
+  merged.layers.floor!.tiles!['2,0'] = { asset: 'agent-stone', facing: 'E' };
+  finishSave({ rev: 2, doc: merged, saved: true });
   await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(save).toHaveAttribute('data-unchanged', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
 
   fireEvent.click(save);
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Save map' })).getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(save).toHaveAttribute('data-unchanged', 'true'));
   expect(saveEditorScene.mock.calls[1]?.[2]).toMatchObject({
     baseRev: 2,
-    doc: { layers: { floor: { tiles: { '0,0': { asset: 'stone' }, '1,0': { asset: 'stone' } } } } },
+    doc: {
+      layers: {
+        floor: {
+          tiles: {
+            '0,0': { asset: 'stone', lockedBy: 'creator' },
+            '1,0': { asset: 'stone' },
+            '2,0': { asset: 'agent-stone' },
+          },
+        },
+      },
+    },
   });
 });

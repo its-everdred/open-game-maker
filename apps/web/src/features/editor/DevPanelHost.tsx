@@ -4,13 +4,15 @@ import { GlassButton } from '../../components/glass';
 import { GlassEditorRail } from '../../components/glass/GlassEditor';
 import { GlassEditorControlGroup } from '../../components/glass/GlassEditorControls';
 import { ArenaPalette, isPaletteAction, useArenaLandscape } from './ArenaPalette';
-import { useHd2dDraft, type Hd2dPanelProps } from './hd2d/useHd2dDraft';
+import { Hd2dDetails, type LightingPanelOptions } from './hd2d/Hd2dPanel';
+import { useHd2dDraft } from './hd2d/useHd2dDraft';
 import { changedVisuals } from './hd2d/visuals-controls';
 import { VisualsControls } from './hd2d/VisualsControls';
 import { DevPanel } from './DevPanel';
 import { DevPanelIcon } from './DevPanelIcon';
 import { DevPanelControl, DevPanelControls } from './DevPanelControls';
 import { SplitCompare } from './SplitCompare';
+import { usePanelCompare } from './usePanelCompare';
 import { usePanelNavigation } from './panel-navigation';
 import { controlContext, type ControlContext } from './Inspector';
 import type { InstanceCountChange } from './instanceCount';
@@ -28,7 +30,7 @@ export type PanelChange = {
 type Props = {
   panels: readonly Panel[];
   palette?: GameManifest['palette']['items'];
-  lighting?: Hd2dPanelProps;
+  lighting?: LightingPanelOptions;
   controls: readonly ControlDecl[];
   doc: DesignDoc;
   shipped: DesignDoc;
@@ -50,11 +52,6 @@ type Props = {
   /** The element the running game fills; the split covers it. */
   compareRoot?: HTMLElement | null;
 };
-/**
- * The game's report frames are sampled at most every 5 s, so a still is taken only after the panel has had no
- * unsaved changes for longer than that; otherwise it could still show the values just reverted.
- */
-export const SAVED_LOOK_SETTLE_MS = 6_000;
 const labels: Record<Panel['id'], string> = {
   map: 'Map',
   arena: 'Arena',
@@ -181,48 +178,12 @@ export function DevPanelHost({
     ? Math.max(1, Object.values(changedVisuals(visuals.draft, visuals.kept)).filter(Boolean).length)
     : 0;
   const unsaved = changed.length + visualChanges > 0;
-  const unsavedRef = useRef(unsaved);
-  unsavedRef.current = unsaved;
-  const [captured, setCaptured] = useState<{
-    panel: Panel['id'];
-    image: string;
-    root: HTMLElement | null | undefined;
-    lighting: NonNullable<typeof visuals>['kept'] | undefined;
-  }>();
-  const [split, setSplit] = useState(false);
-  const panelId = panel?.id;
-  const savedLighting = visuals?.kept;
-  const savedLook =
-    captured && captured.panel === panelId && captured.root === compareRoot && captured.lighting === savedLighting
-      ? captured.image
-      : undefined;
-  const wasUnsaved = useRef(unsaved);
-  useEffect(() => {
-    // After a save or revert the old still no longer shows the saved values; take a new one before offering Split.
-    if (wasUnsaved.current && !unsaved) setCaptured(undefined);
-    wasUnsaved.current = unsaved;
-  }, [unsaved]);
-  useEffect(() => {
-    if (!panelId || unsaved || !captureLook) return;
-    let current = true;
-    const timer = setTimeout(() => {
-      captureLook().then(
-        (image) => {
-          if (current && image && !unsavedRef.current) {
-            setCaptured({ panel: panelId, image, root: compareRoot, lighting: savedLighting });
-          }
-        },
-        () => undefined,
-      );
-    }, SAVED_LOOK_SETTLE_MS);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [captureLook, compareRoot, panelId, savedLighting, unsaved]);
-  useEffect(() => {
-    if (!unsaved || !panelId) setSplit(false);
-  }, [panelId, unsaved]);
+  const comparePanel = panel?.id === 'arena' ? undefined : panel?.id;
+  const {
+    image: savedLook,
+    split,
+    setSplit,
+  } = usePanelCompare(comparePanel, unsaved, compareRoot, captureLook, visuals?.kept ?? shipped);
   const selectedChanged = active.filter((change) => isPanelChange(change, overrideKeys));
   const actionGroups = new Map<string, NonNullable<Panel['actions']>>();
   const paletteActions: NonNullable<Panel['actions']> = [];
@@ -237,7 +198,17 @@ export function DevPanelHost({
       actionGroups.set(group, [...(actionGroups.get(group) ?? []), action]);
     }
   }
-  if (available.length === 0) return null;
+  const details =
+    lighting?.details && runtimeLighting ? (
+      <Hd2dDetails
+        lighting={runtimeLighting}
+        canSave={lighting.onSave !== undefined}
+        disabled={readOnly}
+        saveDisabled={saveDisabled || saving}
+        onClose={lighting.details.onClose}
+      />
+    ) : null;
+  if (available.length === 0) return details;
   const busy = readOnly || saving || visuals?.saving === true;
   const controlActions = {
     palette,
@@ -309,6 +280,7 @@ export function DevPanelHost({
           },
         ]}
       />
+      {details}
       {panel && (
         <DevPanel
           key={panel.id}
@@ -327,7 +299,7 @@ export function DevPanelHost({
             if (visuals?.changed) void visuals.save(changed);
             else if (changed.length > 0) onSave(changed);
           }}
-          compare={panel.id === 'visuals' && savedLook && compareRoot ? { on: split, onChange: setSplit } : undefined}
+          compare={savedLook && compareRoot ? { on: split, onChange: setSplit } : undefined}
           sideControls={arenaLandscape ? arenaPalette : undefined}
         >
           <fieldset className="dev-panel-fields" disabled={busy}>
@@ -354,7 +326,7 @@ export function DevPanelHost({
           ))}
         </DevPanel>
       )}
-      {panel?.id === 'visuals' && split && unsaved && savedLook && compareRoot ? (
+      {split && unsaved && savedLook && compareRoot ? (
         <SplitCompare before={savedLook} root={compareRoot} panelRef={panelRef} />
       ) : null}
     </div>

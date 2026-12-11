@@ -986,7 +986,10 @@ export function StudioMenu() {
         <EditMenu
           key={reviewPrincipal ? reviewViewKey : 'no-review'}
           open={open}
-          onClose={close}
+          onClose={() => {
+            trigger.current?.focus();
+            close();
+          }}
           editorLayout={isEdit}
           jobs={visibleJobs}
           reviewsEntry={open && canCreate && !isShowcase ? reviewEntry : undefined}
