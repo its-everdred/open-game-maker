@@ -1691,6 +1691,25 @@ export function GameScreen({
       <EditorChrome
         gameId={gameId}
         manifest={editorManifest}
+        requestedAssetSlot={
+          searchParams.has('assetPicker')
+            ? {
+                controlId: searchParams.get('assetPicker') ?? '',
+                entityId: searchParams.get('assetPickerTarget') ?? undefined,
+              }
+            : undefined
+        }
+        onAssetSlotRestored={() =>
+          setSearchParams(
+            (current) => {
+              const next = new URLSearchParams(current);
+              next.delete('assetPicker');
+              next.delete('assetPickerTarget');
+              return next;
+            },
+            { replace: true },
+          )
+        }
         sceneryAssets={scenerySource.data?.assets}
         buildPinnedAssets={!!paletteBuildId && !activePreview && !!scenerySource.data}
         session={sessionView}

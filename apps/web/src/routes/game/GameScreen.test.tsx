@@ -695,6 +695,53 @@ describe('GameScreen', () => {
     expect(container.querySelector('.game-stage .game-frame')).not.toBeNull();
   });
 
+  it('restores a returned asset picker and consumes only its navigation parameters', async () => {
+    mockPublishedBuild();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        if (String(input).endsWith('/assets/allowlist')) return Response.json({ assets: [] });
+        return Response.json({});
+      }),
+    );
+    renderGame('/g/game?mode=edit&v=main&assetPicker=scene.music');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    act(() => {
+      host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
+        bridgeState: 'ready',
+        dropped: 0,
+        manifest: {
+          id: 'cellar',
+          sdk: '^1',
+          title: 'Goblin Cellar',
+          inputs: { actions: {} },
+          presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
+          view: 'main',
+          dimension: '2d',
+          capabilities: [],
+          palette: { categories: [], items: [] },
+          tools: ['select'],
+          gizmos: {},
+          saves: false,
+          overrides: { aliases: {}, retired: [] },
+          controls: [
+            {
+              id: 'scene.music',
+              label: 'Music',
+              scope: 'global',
+              path: '/globals/scene.music',
+              widget: { kind: 'asset', assetKind: 'music' },
+              default: { id: 't3:game/default' },
+            },
+          ],
+        },
+      });
+    });
+    await waitFor(() => expect(document.querySelector('.ogm-editor-picker[aria-label="Music"]')).not.toBeNull());
+    expect(screen.getByTestId('location-search')).toHaveTextContent('?mode=edit&v=main');
+    expect(screen.getByTestId('location-search')).not.toHaveTextContent('assetPicker');
+  });
+
   it.each([
     ['a player-only owner', 'player', 'owner'],
     ["a game maker on another maker's game", 'creator', 'another-maker'],

@@ -34,10 +34,43 @@ vi.mock('../../lib/api/client', () => ({
 }));
 vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: 'creator' } } }) }));
 vi.mock('../../components/glass', () => ({
-  EditorPicker: ({ assets }: { assets: { title: string }[] }) => (
-    <div>{assets.map((asset) => asset.title).join(', ')}</div>
+  EditorPicker: ({ assets, addDisabled }: { assets: { title: string }[]; addDisabled?: boolean }) => (
+    <div>
+      {assets.map((asset) => asset.title).join(', ')}
+      <button disabled={addDisabled}>Add</button>
+    </div>
   ),
 }));
+
+it('forwards the editor save state to the shared picker', async () => {
+  const context = {
+    control: {
+      id: 'scene.music',
+      label: 'Music',
+      scope: 'global',
+      path: '/music',
+      widget: { kind: 'asset', assetKind: 'music' },
+      default: { id: 't3:game/music' },
+    },
+    targets: 'global',
+    value: { id: 't3:game/music' },
+    scopeLabel: 'Game',
+  } as ControlContext;
+  const pending = { addDisabled: true };
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <EditorAssetPicker
+        gameId="game"
+        context={context}
+        onAdd={vi.fn()}
+        onUndo={vi.fn()}
+        onSwap={vi.fn()}
+        {...pending}
+      />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole('button', { name: 'Add' })).toBeDisabled();
+});
 
 it('offers only allowlisted assets of the slot kind', async () => {
   const context: ControlContext = {

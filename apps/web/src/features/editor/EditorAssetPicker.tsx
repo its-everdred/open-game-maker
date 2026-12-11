@@ -9,12 +9,14 @@ export function EditorAssetPicker({
   gameId,
   context,
   onAdd,
+  addDisabled,
   onUndo,
   onSwap,
 }: {
   gameId: string;
   context: ControlContext;
   onAdd(): void;
+  addDisabled?: boolean;
   onUndo(): void;
   onSwap(selection: EditorAssetSelection): void;
 }) {
@@ -70,6 +72,7 @@ export function EditorAssetPicker({
       assets={assets}
       current={{ id: current.id, ...(clip ? { clip } : {}) }}
       onAdd={onAdd}
+      addDisabled={addDisabled}
       onUndo={onUndo}
       onSwap={onSwap}
     />

@@ -335,3 +335,86 @@ it('restarts atlas paging when a catalogue cursor expires', async () => {
   fireEvent.scroll(container.querySelector('.allowlist-tiles')!);
   await waitFor(() => expect(firstPages).toBe(3));
 });
+
+it('returns to the original editor slot after adding a music asset', async () => {
+  const { useLocation } = await import('react-router');
+  function Destination() {
+    const location = useLocation();
+    return <output data-testid="destination">{location.pathname + location.search}</output>;
+  }
+  const asset = {
+    id: 'track-a',
+    title: 'Track',
+    kind: 'music',
+    pack: { id: 'pack', title: 'Pack' },
+    license: 'CC0-1.0',
+    rights: { uses: ['in-game'], attribution: null },
+    previews: {},
+    usedIn: [],
+  };
+  const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (init?.method === 'POST') return Response.json({ ok: true, sha: 'commit' });
+    if (url.endsWith('/editor/library')) return Response.json({});
+    if (url === '/api/catalog/style-families') return Response.json([]);
+    if (url.startsWith('/api/catalog/assets'))
+      return Response.json({ assets: [asset], nextCursor: null, facets: { license: {} } });
+    if (url.endsWith('/assets/allowlist')) return Response.json({ assets: [] });
+    if (url.endsWith('/games/game')) return Response.json({ id: 'game', title: 'Sample' });
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const returnTo = '/g/game?mode=edit&v=branch&assetPicker=scene.music';
+  const query = new URLSearchParams({ add: '1', kind: 'music', returnTo });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <GameMenuProvider>
+        <MemoryRouter initialEntries={[`/g/game/assets?${query}`]}>
+          <Routes>
+            <Route path="/g/:gameId/assets" element={<AllowlistScreen />} />
+            <Route path="/g/:gameId" element={<Destination />} />
+          </Routes>
+        </MemoryRouter>
+      </GameMenuProvider>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Track, Pack' }));
+  expect(screen.getByRole('combobox', { name: 'Type' })).toHaveValue('music');
+  expect(
+    fetcher.mock.calls.some(
+      ([url]) =>
+        String(url).startsWith('/api/catalog/assets?') &&
+        new URL(String(url), 'http://local.test').searchParams.get('kind') === 'music',
+    ),
+  ).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Add 1 to Sample' }));
+  expect(await screen.findByTestId('destination')).toHaveTextContent(returnTo);
+});
+
+it('returns to the editor when closing the picker catalogue without adding anything', async () => {
+  const { useLocation } = await import('react-router');
+  function Destination() {
+    const location = useLocation();
+    return <output data-testid="destination">{location.pathname + location.search}</output>;
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(null, { status: 404 })),
+  );
+  const returnTo = '/g/game?mode=edit&assetPicker=hero.attack&assetPickerTarget=hero';
+  const query = new URLSearchParams({ add: '1', kind: 'animation', returnTo });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <GameMenuProvider>
+        <MemoryRouter initialEntries={[`/g/game/assets?${query}`]}>
+          <Routes>
+            <Route path="/g/:gameId/assets" element={<AllowlistScreen />} />
+            <Route path="/g/:gameId" element={<Destination />} />
+          </Routes>
+        </MemoryRouter>
+      </GameMenuProvider>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(screen.getByTestId('destination')).toHaveTextContent(returnTo);
+});

@@ -16,6 +16,7 @@ import {
 } from '../../../components/glass';
 import { useGameMenu } from '../../../app/GameMenu';
 import { getGame } from '../../../features/editor/api';
+import { editorAssetReturnUrl } from '../../../features/editor/asset-picker-navigation';
 import { api, ApiError } from '../../../lib/api/client';
 import { useSession } from '../../../lib/api/session';
 import { assetLicence } from '../../catalogue/CatalogueScreen';
@@ -82,7 +83,11 @@ export function AllowlistScreen() {
   const queryClient = useQueryClient();
   const path = `/games/${encodeURIComponent(gameId)}/assets/allowlist`;
   const gamePath = `/g/${encodeURIComponent(gameId)}`;
-  const [kind, setKind] = useState('sprite');
+  const returnToEditor = editorAssetReturnUrl(gameId, params.get('returnTo'));
+  const [kind, setKind] = useState(() => {
+    const requested = params.get('kind');
+    return kinds.some(([id]) => id === requested) ? requested! : 'sprite';
+  });
   const [query, setQuery] = useState('');
   const [styleOnly, setStyleOnly] = useState(true);
   const [license, setLicense] = useState('');
@@ -245,7 +250,7 @@ export function AllowlistScreen() {
         <GlassOrb
           aria-label={adding ? 'Close' : 'Back'}
           disabled={adding && save.isPending}
-          onClick={() => navigate(adding ? `${gamePath}/assets` : gamePath)}
+          onClick={() => navigate(adding ? (returnToEditor ?? `${gamePath}/assets`) : gamePath)}
         >
           <CatalogueIcon size={20} name="back" />
         </GlassOrb>
@@ -371,7 +376,7 @@ export function AllowlistScreen() {
               onSuccess: () => {
                 if (activePicker.current.adding && activePicker.current.gameId === gameId) {
                   setSelected([]);
-                  navigate(`${gamePath}/assets`);
+                  navigate(returnToEditor ?? `${gamePath}/assets`);
                 }
               },
             })

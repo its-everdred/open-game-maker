@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import {
@@ -14,8 +14,9 @@ import { GlassButton } from '../../components/glass';
 import type { EditorSessionState } from './session';
 import { DevPanelHost, type PanelChange } from './DevPanelHost';
 import { HintStrip } from './HintStrip';
-import { Inspector, type ControlContext } from './Inspector';
+import { Inspector, controlContext, type ControlContext } from './Inspector';
 import { EditorAssetPicker } from './EditorAssetPicker';
+import { editorAssetCatalogueUrl } from './asset-picker-navigation';
 import type { InstanceCountChange } from './instanceCount';
 import { Palette } from './Palette';
 import { Rail } from './Rail';
@@ -51,6 +52,8 @@ type EditorChromeProps = {
   onSelection?(ids: string[]): void;
   onCanvasChange?(value: { prefab?: string; snap: SnapPrefs }): void;
   onRequestLight?(preset: 'warm-forest' | 'night' | 'cave'): void;
+  requestedAssetSlot?: { controlId: string; entityId?: string };
+  onAssetSlotRestored?(): void;
 };
 
 export function EditorChrome({
@@ -80,6 +83,8 @@ export function EditorChrome({
   onSelection,
   onCanvasChange,
   onRequestLight,
+  requestedAssetSlot,
+  onAssetSlotRestored,
 }: EditorChromeProps) {
   const [category, setCategory] = useState(
     () =>
@@ -91,6 +96,7 @@ export function EditorChrome({
   const [snap, setSnap] = useState<SnapPrefs>(() => loadSnapPrefs(gameId, manifest.grid?.size ?? 1));
   const [toolsTarget, setToolsTarget] = useState<HTMLElement | null>(null);
   const [assetSlot, setAssetSlot] = useState<ControlContext>();
+  const restoredAssetSlot = useRef<string | undefined>(undefined);
   const allControls = useMemo(() => manifestControls(manifest), [manifest]);
   const controls = useMemo(
     () =>
@@ -99,6 +105,28 @@ export function EditorChrome({
       ),
     [allControls],
   );
+  useEffect(() => {
+    if (!requestedAssetSlot) {
+      restoredAssetSlot.current = undefined;
+      return;
+    }
+    const key = JSON.stringify([requestedAssetSlot.controlId, requestedAssetSlot.entityId]);
+    if (restoredAssetSlot.current === key) return;
+    restoredAssetSlot.current = key;
+    const control = controls.find((candidate) => candidate.id === requestedAssetSlot.controlId);
+    const entity = requestedAssetSlot.entityId ? session.doc.entities[requestedAssetSlot.entityId] : undefined;
+    if (!session.readOnly && control?.widget.kind === 'asset') {
+      const context = controlContext(control, session.doc, entity);
+      if (context) {
+        if (entity && control.scope !== 'global') {
+          session.setSelection([entity.id]);
+          onSelection?.([entity.id]);
+        }
+        setAssetSlot(context);
+      }
+    }
+    onAssetSlotRestored?.();
+  }, [requestedAssetSlot, controls, session, onSelection, onAssetSlotRestored]);
   const palette = useMemo(() => {
     if (!session.doc.globals['scenery.backdrop'] || !sceneryAssets) return manifest.palette;
     const images = sceneryAssets.filter((asset) => /\.(png|jpe?g|webp)(?:\?|$)/i.test(asset.url));
@@ -175,7 +203,12 @@ export function EditorChrome({
               <EditorAssetPicker
                 gameId={gameId}
                 context={assetSlot}
-                onAdd={() => window.location.assign(`/g/${encodeURIComponent(gameId)}/assets?add=1`)}
+                addDisabled={session.ephemeral || session.saved !== 'saved'}
+                onAdd={() =>
+                  window.location.assign(
+                    editorAssetCatalogueUrl(gameId, assetSlot, session.selection[0], window.location.search),
+                  )
+                }
                 onUndo={() => {
                   onUndo();
                   setAssetSlot(undefined);

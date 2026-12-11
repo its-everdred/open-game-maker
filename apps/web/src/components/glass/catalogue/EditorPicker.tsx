@@ -26,6 +26,7 @@ export function EditorPicker({
   assets,
   current,
   onAdd,
+  addDisabled = false,
   onUndo,
   onSwap,
   rigSource,
@@ -36,6 +37,7 @@ export function EditorPicker({
   assets: readonly EditorPickerAsset[];
   current: EditorAssetSelection;
   onAdd(): void;
+  addDisabled?: boolean;
   onUndo(): void;
   onSwap(selection: EditorAssetSelection): void;
   rigSource?: string;
@@ -79,7 +81,7 @@ export function EditorPicker({
             <PreviewIcon name="compare" />
           </GlassButton>
         )}
-        <GlassButton embedded aria-label="Add from the catalogue" onClick={onAdd}>
+        <GlassButton embedded aria-label="Add from the catalogue" disabled={addDisabled} onClick={onAdd}>
           <PreviewIcon name="add" />
         </GlassButton>
       </header>
