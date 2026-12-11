@@ -68,7 +68,6 @@ function Orb({ probe, children }: { probe: string; children: ReactNode }) {
 const circles: [string, string][] = [
   ['menu-circle', ''],
   ['ogm-glass-orb ogm-size-md studio-menu-button', ''],
-  ['game-menu-circle', 'game-menu'],
   ['games-close mf', 'games-screen'],
   ['mf-orb mf-glass', 'mf'],
   ['mf-orb is-sm mf-glass', 'mf'],

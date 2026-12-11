@@ -558,6 +558,11 @@ textarea.ogm-glass-input {
   color: var(--ogm-ink-dark);
   background: var(--ogm-glass-gloss), var(--ogm-role-chat);
 }
+.ogm-glass-message.ogm-message-failed {
+  color: var(--ogm-ink-ink);
+  background: transparent;
+  border: 2px solid var(--ogm-role-danger);
+}
 .ogm-message-system {
   align-self: center;
   max-width: 100%;

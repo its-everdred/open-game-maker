@@ -8,6 +8,7 @@ import type { CreatorCommand } from '@ogm/contracts/browser';
 import type { WorkerReview } from '../worker-builds/useWorkerReviews';
 import { EditMenu } from './EditMenu';
 import type { ReviewCard } from './model';
+import { rawControls } from './raw-controls.testing';
 
 vi.mock('../worker-builds/useWorkers', () => ({
   useWorkers: () => ({ workers: [], loading: false, error: false }),
@@ -257,6 +258,30 @@ describe('edit menu (#1326)', () => {
     expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();
     expect(document.getElementById('studio-editor-tools')).not.toBeNull();
   });
+});
+
+// Core #2423: the panel, its buttons, orbs, rows, tiles, sound and settings are all library components.
+it('builds every control from the UI library', () => {
+  renderMenu({
+    actions: [
+      { id: 'play', label: 'Play', icon: 'play', onSelect: vi.fn() },
+      { id: 'grid', label: 'Grid', icon: 'grid', checked: true, onSelect: vi.fn() },
+      { id: 'export', label: 'Export', icon: 'download', onSelect: vi.fn() },
+    ],
+    sound: { volume: 0.5, muted: false, onVolume: vi.fn(), onMute: vi.fn() },
+  });
+  const panel = screen.getByRole('dialog', { name: 'Menu' });
+  expect(panel).toHaveClass('ogm-glass-sheet');
+  expect(screen.getByRole('button', { name: 'Play' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+  expect(screen.getByRole('button', { name: 'Close menu' })).toHaveClass('ogm-glass-orb');
+  expect(screen.getByRole('button', { name: /UI kit/ })).toHaveClass('ogm-glass-menu-item');
+  fireEvent.click(screen.getByRole('button', { name: 'Sound' }));
+  expect(screen.getByRole('slider', { name: 'Volume' })).toHaveClass('ogm-glass-slider');
+  expect(screen.getByRole('button', { name: 'Mute' })).toHaveClass('ogm-glass-button');
+  expect(rawControls(panel)).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  expect(screen.getByRole('switch', { name: 'Grid' })).toHaveClass('ogm-glass-switch');
+  expect(rawControls(panel)).toEqual([]);
 });
 
 it('renders a persistent editor setting as a switch', () => {

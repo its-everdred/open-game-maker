@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
+import { GlassMenuItem, GlassOrb, GlassRow } from '../../../components/glass';
 import { Icon } from '../../../components/Icon';
 import { api, ApiError } from '../../../lib/api/client';
 
@@ -16,6 +17,8 @@ type Variants = {
 type Version = { id: string; name: string; status: string; headRev: number };
 
 const gamePath = (gameId: string) => `/g/${encodeURIComponent(gameId)}`;
+/** A row that is a link takes the list row's look. */
+const ROW_LINK = 'ogm-glass-row ogm-glass-menu-item mf-act';
 
 /**
  * The game this one was copied from, the published copies of it, and making your own copy. A copy's maker offers a
@@ -83,7 +86,7 @@ export function VariantsTool({ gameId, onNavigate }: { gameId: string; onNavigat
       {data && (data.forkedFrom || data.variants.length > 0) ? (
         <div className="mf-rows">
           {data.forkedFrom ? (
-            <Link className="mf-act" to={gamePath(data.forkedFrom.id)} onClick={onNavigate}>
+            <Link className={ROW_LINK} to={gamePath(data.forkedFrom.id)} onClick={onNavigate}>
               <Icon name="games" />
               <span className="mf-grow">
                 {data.forkedFrom.title}
@@ -92,7 +95,7 @@ export function VariantsTool({ gameId, onNavigate }: { gameId: string; onNavigat
             </Link>
           ) : null}
           {data.variants.map((variant) => (
-            <Link key={variant.id} className="mf-act" to={`${gamePath(variant.id)}?mode=play`} onClick={onNavigate}>
+            <Link key={variant.id} className={ROW_LINK} to={`${gamePath(variant.id)}?mode=play`} onClick={onNavigate}>
               <Icon name="play" />
               <span className="mf-grow">
                 {variant.title}
@@ -107,31 +110,29 @@ export function VariantsTool({ gameId, onNavigate }: { gameId: string; onNavigat
       {data && data.offers.length > 0 ? (
         <div className="mf-rows" role="group" aria-label="Offered back">
           {data.offers.map((item) => (
-            <div key={item.id} className="mf-act">
+            <GlassRow key={item.id} className="mf-act">
               <Icon name="fork" />
               <span className="mf-grow">
                 {item.title}
                 <small className="mf-sub">From {item.from.title}</small>
               </span>
-              <button
-                type="button"
-                className="mf-orb is-sm mf-glass"
+              <GlassOrb
+                size="sm"
                 aria-label={`Decline ${item.title}`}
                 disabled={deciding}
                 onClick={() => decline.mutate(item.id)}
               >
                 <Icon name="close" />
-              </button>
-              <button
-                type="button"
-                className="mf-orb is-sm mf-glass"
+              </GlassOrb>
+              <GlassOrb
+                size="sm"
                 aria-label={`Review ${item.title}`}
                 disabled={deciding}
                 onClick={() => review.mutate(item.id)}
               >
                 <Icon name="compare" />
-              </button>
-            </div>
+              </GlassOrb>
+            </GlassRow>
           ))}
         </div>
       ) : null}
@@ -145,9 +146,8 @@ export function VariantsTool({ gameId, onNavigate }: { gameId: string; onNavigat
       {data?.forkedFrom && offerable.length > 0 ? (
         <div className="mf-rows" role="group" aria-label={`Offer back to ${data.forkedFrom.title}`}>
           {offerable.map((version) => (
-            <button
+            <GlassMenuItem
               key={version.id}
-              type="button"
               className="mf-act"
               disabled={offer.isPending || offered.has(version.id)}
               onClick={() =>
@@ -163,7 +163,7 @@ export function VariantsTool({ gameId, onNavigate }: { gameId: string; onNavigat
                   {offered.has(version.id) ? 'Offered' : `Offer to ${data.forkedFrom!.title}`}
                 </small>
               </span>
-            </button>
+            </GlassMenuItem>
           ))}
         </div>
       ) : null}
@@ -176,15 +176,10 @@ export function VariantsTool({ gameId, onNavigate }: { gameId: string; onNavigat
       ) : null}
       {data?.forkReleaseId ? (
         <div className="mf-rows">
-          <button
-            type="button"
-            className="mf-act"
-            disabled={fork.isPending}
-            onClick={() => fork.mutate(data.forkReleaseId!)}
-          >
+          <GlassMenuItem className="mf-act" disabled={fork.isPending} onClick={() => fork.mutate(data.forkReleaseId!)}>
             <Icon name="fork" />
             <span className="mf-grow">{fork.isPending ? 'Making your version…' : 'Make my own version'}</span>
-          </button>
+          </GlassMenuItem>
         </div>
       ) : null}
       {fork.isError ? (
