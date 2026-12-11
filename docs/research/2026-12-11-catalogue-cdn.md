@@ -11,7 +11,8 @@ not a phone journey or evidence that the signed-in catalogue loaded.
 
 A local synthetic fixture with one result measured 3,688 bytes for the existing
 list response and 477 bytes for its tile projection. A flat-color 1,200 × 800
-fixture PNG was 20,893 bytes and its 256 × 171 WebP was 162 bytes. These are
+fixture PNG was 20,893 bytes and its 256 × 171 marked WebP was 408 bytes
+(294 bytes with lossless pixel-art encoding). These are
 functional examples, not representative production sizes, latency or savings.
 
 ## Measure on the asset host
