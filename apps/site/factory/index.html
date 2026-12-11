@@ -281,6 +281,72 @@
         </div>
       </section>
 
+      <section id="together">
+        <div class="wrap">
+          <div class="sh reveal">
+            <span class="step">6</span>
+            <div><h2>Play together, live</h2></div>
+            <div>
+              <ul class="bul">
+                <li><span class="icon" data-icon="person"></span><span>Rooms for up to 4 players.</span></li>
+                <li><span class="icon" data-icon="games"></span><span>Every board in sync.</span></li>
+                <li><span class="icon" data-icon="play"></span><span>Drop out, jump back in.</span></li>
+              </ul>
+            </div>
+          </div>
+          <div
+            class="duo reveal"
+            id="duo"
+            role="img"
+            aria-label="A Blobs VS Blocks match against the CPU: Player 1's chain sends trash to the CPU's board"
+          >
+            <svg class="pipe" viewBox="0 0 1000 1200" aria-hidden="true">
+              <defs>
+                <filter id="goo-f">
+                  <feGaussianBlur in="SourceGraphic" stdDeviation="9" />
+                  <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 28 -12" />
+                </filter>
+                <radialGradient id="goo-g" cx="0.35" cy="0.3" r="0.75">
+                  <stop offset="0" stop-color="#c9c2dc" />
+                  <stop offset="0.45" stop-color="#8a819f" />
+                  <stop offset="1" stop-color="#4c4560" />
+                </radialGradient>
+              </defs>
+              <path class="edge" d="M240 290V190a80 80 0 0 1 80-80h360a80 80 0 0 1 80 80v100" />
+              <path class="glass" id="pipe-path" d="M240 290V190a80 80 0 0 1 80-80h360a80 80 0 0 1 80 80v100" />
+              <g class="goo" id="goo" filter="url(#goo-f)">
+                <circle r="0" />
+                <circle r="0" />
+                <circle r="0" />
+              </g>
+              <path class="shine" d="M222 290V190a98 98 0 0 1 98-98h360a98 98 0 0 1 98 98v100" />
+              <g class="joint">
+                <rect x="186" y="262" width="108" height="36" rx="8" />
+                <rect x="706" y="262" width="108" height="36" rx="8" />
+                <rect x="372" y="62" width="32" height="96" rx="8" />
+                <rect x="596" y="62" width="32" height="96" rx="8" />
+              </g>
+              <g class="rivet">
+                <circle cx="206" cy="280" r="6" />
+                <circle cx="274" cy="280" r="6" />
+                <circle cx="726" cy="280" r="6" />
+                <circle cx="794" cy="280" r="6" />
+                <circle cx="388" cy="80" r="6" />
+                <circle cx="388" cy="140" r="6" />
+                <circle cx="612" cy="80" r="6" />
+                <circle cx="612" cy="140" r="6" />
+              </g>
+            </svg>
+            <div class="hand p1">
+              <div class="scr"><video muted playsinline preload="metadata"></video></div>
+            </div>
+            <div class="hand p2">
+              <div class="scr"><video muted playsinline preload="metadata"></video></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="end">
         <img class="mark" src="/hero/logo.webp" alt="Open Game Maker" />
         <h2>Start the line.</h2>

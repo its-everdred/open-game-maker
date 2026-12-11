@@ -16,6 +16,7 @@ describe('factory landing page', () => {
       'Get your hands dirty',
       'Continuous review',
       'Support every device',
+      'Play together, live',
     ]);
     expect(page.body.textContent).not.toMatch(/\bpacks\b/i);
     expect(page.body.textContent).toContain('Curated tools.');
@@ -32,5 +33,13 @@ describe('factory landing page', () => {
     expect(page.querySelector('a[href="/signin"]')).not.toBeNull();
     expect(page.querySelector('.hero')?.textContent).toContain('Invite only. Request access.');
     expect(page.body.textContent).toContain('Mobile editor loop pending');
+  });
+
+  it('shows the versus clip as the CPU match it is, never as an online session', () => {
+    /* Kevin 2026-11-26: the marketing clip must be truthful; until a two-player recording replaces the clip (core
+       #1362), the section's own words and label must not claim one */
+    const duo = page.querySelector('#together');
+    expect(duo?.querySelector('#duo')?.getAttribute('aria-label')).toMatch(/against the CPU/);
+    expect(duo?.textContent).not.toMatch(/online/i);
   });
 });
