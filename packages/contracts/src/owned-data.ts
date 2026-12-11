@@ -57,7 +57,7 @@ const mountPath = z
   .min(2)
   .max(256)
   .regex(
-    /^\/(?!(?:dev|proc|sys|tmp|home|persistent)(?:\/|$))(?!\.{1,2}(?:\/|$))(?!.*\/\.{1,2}(?:\/|$))[^/\\\u0000-\u001f\u007f]+(?:\/[^/\\\u0000-\u001f\u007f]+)*$/u,
+    /^\/(?!(?:[dD][eE][vV]|[pP][rR][oO][cC]|[sS][yY][sS]|[tT][mM][pP]|[hH][oO][mM][eE]|[pP][eE][rR][sS][iI][sS][tT][eE][nN][tT])(?:\/|$))(?!\.{1,2}(?:\/|$))(?!.*\/\.{1,2}(?:\/|$))[^/\\\u0000-\u001f\u007f]+(?:\/[^/\\\u0000-\u001f\u007f]+)*$/u,
   )
   .regex(safeMountSegments)
   .regex(wellFormedUnicode)

@@ -1,2 +1,2 @@
-export { receiveOwnedDataPort, type OwnedDataFile, type OwnedDataPack } from './receive.js';
+export type { OwnedDataFile } from './validation.js';
 export { mountOwnedData, type OwnedDataWorkerFs } from './workerfs.js';

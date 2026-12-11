@@ -1,9 +1,9 @@
-import { validOwnedDataFiles, validRelativePath, type OwnedDataFile } from './receive.js';
+import { validOwnedDataFiles, validRelativePath, type OwnedDataFile } from './validation.js';
 
 /** Minimal Emscripten FS interface. WORKERFS is read-only and is only available in a worker. */
 export interface OwnedDataWorkerFs {
-  filesystems: { WORKERFS?: unknown };
   mkdir(path: string): unknown;
+  mkdirTree(path: string): unknown;
   mount(type: unknown, options: { blobs: { name: string; data: Blob }[] }, mountpoint: string): unknown;
   unmount(path: string): void;
   rmdir(path: string): void;
@@ -35,23 +35,31 @@ function overlaps(a: string, b: string): boolean {
  */
 export function mountOwnedData(
   fs: OwnedDataWorkerFs,
-  options: { mount: string; files: readonly OwnedDataFile[]; maxBytes: number; savePaths: readonly string[] },
+  options: {
+    workerFs: unknown;
+    mount: string;
+    files: readonly OwnedDataFile[];
+    maxBytes: number;
+    savePaths: readonly string[];
+  },
 ): () => void {
   if (
     typeof document !== 'undefined' ||
     typeof (globalThis as { FileReaderSync?: unknown }).FileReaderSync !== 'function' ||
-    fs.filesystems.WORKERFS === undefined ||
+    options.workerFs == null ||
     !validMountPath(options.mount) ||
     !Array.isArray(options.savePaths) ||
     options.savePaths.some((path) => !validAbsolutePath(path) || overlaps(path, options.mount)) ||
     !validOwnedDataFiles(options.files, options.maxBytes)
   )
     throw new Error('Cannot mount owned data');
-  // mkdir intentionally fails if anything is already mounted or stored here; it must be a fresh directory.
+  // Parent directories may be absent; the final directory must be fresh so no existing data is hidden.
+  const parent = options.mount.slice(0, options.mount.lastIndexOf('/'));
+  if (parent) fs.mkdirTree(parent);
   fs.mkdir(options.mount);
   try {
     fs.mount(
-      fs.filesystems.WORKERFS,
+      options.workerFs,
       { blobs: options.files.map(({ path, blob }) => ({ name: path, data: blob })) },
       options.mount,
     );

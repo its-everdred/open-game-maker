@@ -12,29 +12,21 @@ const bridge = vi.hoisted(() => ({
   close: vi.fn(),
   hostOrigin: undefined as string | undefined,
   onMessage: undefined as ((message: Envelope<string, unknown>) => void) | undefined,
-  onOwnedDataPort: undefined as ((port: MessagePort) => void) | undefined,
   send: vi.fn(),
 }));
 
 vi.mock('@ogm/iframe-bridge', () => ({
-  openGameBridge: vi.fn(
-    (options: {
-      hostOrigin: string;
-      onMessage: (message: Envelope<string, unknown>) => void;
-      onOwnedDataPort?: (port: MessagePort) => void;
-    }) => {
-      bridge.hostOrigin = options.hostOrigin;
-      bridge.onMessage = options.onMessage;
-      bridge.onOwnedDataPort = options.onOwnedDataPort;
-      return {
-        ready: Promise.resolve(),
-        send: bridge.send,
-        close: bridge.close,
-        request: vi.fn(),
-        stats: () => ({ dropped: { tooLarge: 0, rateLimited: 0, invalid: 0 }, sent: 0, received: 0 }),
-      };
-    },
-  ),
+  openGameBridge: vi.fn((options: { hostOrigin: string; onMessage: (message: Envelope<string, unknown>) => void }) => {
+    bridge.hostOrigin = options.hostOrigin;
+    bridge.onMessage = options.onMessage;
+    return {
+      ready: Promise.resolve(),
+      send: bridge.send,
+      close: bridge.close,
+      request: vi.fn(),
+      stats: () => ({ dropped: { tooLarge: 0, rateLimited: 0, invalid: 0 }, sent: 0, received: 0 }),
+    };
+  }),
 }));
 
 let id = 0;
@@ -75,17 +67,6 @@ describe('boot', () => {
     bridge.send.mockReset();
     bridge.hostOrigin = undefined;
     bridge.onMessage = undefined;
-    bridge.onOwnedDataPort = undefined;
-  });
-
-  it('registers an adapter-owned data receiver before mounting the game', async () => {
-    const fixture = createCounterGame();
-    const onOwnedDataPort = vi.fn();
-    const pending = boot(fixture.module, { hostOrigin: 'https://app.test', headless: true, onOwnedDataPort });
-    await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
-    expect(bridge.onOwnedDataPort).toBe(onOwnedDataPort);
-    bridge.onMessage!(hello());
-    (await pending).dispose();
   });
 
   it('keeps report bitmaps pinned across lifecycle resume until encoding completes', async () => {

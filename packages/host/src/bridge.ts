@@ -53,8 +53,6 @@ function parseInbound(raw: unknown): Envelope<string, unknown> | null {
 
 export class HostBridge {
   readonly whenReady: Promise<ReadyPayload>;
-  /** The document-bound channel is available before the game finishes mounting. */
-  readonly whenConnected: Promise<void>;
 
   private readonly transport: Bridge;
   private readonly handlers = new Map<string, Set<(payload: unknown) => void>>();
@@ -93,7 +91,6 @@ export class HostBridge {
       onMessage: (message) => this.receive(message),
       hello,
     });
-    this.whenConnected = this.transport.ready;
     void this.transport.ready.catch((error: unknown) => {
       if (!this.closed) {
         this.fatal('bridge-connect', error instanceof Error ? error.message : 'bridge connection failed');
@@ -127,12 +124,6 @@ export class HostBridge {
     }
     this.transport.send(parsed.data);
     return true;
-  }
-
-  /** Transfer a data channel only on the bridge bound to this frame's current document. */
-  sendOwnedDataPort(port: MessagePort): void {
-    if (this.closed) throw new BridgeError('closed');
-    this.transport.sendOwnedDataPort(port);
   }
 
   async request<T extends Extract<HostType, `test.${string}`>>(type: T, payload: HostPayload<T>): Promise<unknown> {

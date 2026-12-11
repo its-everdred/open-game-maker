@@ -52,6 +52,8 @@ describe('owned data declaration', () => {
       { ...declaration(), detect: [{ path: 'Data/secret\u0000.dat' }] },
       { ...declaration(), mount: '/RCT/../persistent' },
       { ...declaration(), mount: '/persistent/saves' },
+      { ...declaration(), mount: '/HOME/data' },
+      { ...declaration(), mount: '/TmP/data' },
       { ...declaration(), title: 'Example\nGame' },
     ]) {
       const value = withData(bad);

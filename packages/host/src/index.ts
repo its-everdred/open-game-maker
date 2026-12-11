@@ -1,6 +1,5 @@
 export { HostBridge, canApply, type HostBridgeOptions, type HostFailure, type Role } from './bridge.js';
 export { createGameFrame, HostError, type GameFrame, type GameFrameOptions, type GameLoadEvent } from './frame.js';
-export { handoffOwnedData, type OwnedDataBinding, type OwnedDataHandoffOptions } from './owned-data.js';
 export {
   parseReplay,
   replayFingerprint,
