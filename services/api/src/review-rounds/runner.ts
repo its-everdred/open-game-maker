@@ -382,6 +382,7 @@ export function createReviewSync(deps: {
           const daemon = reviewDaemonForGame(deps.db, round.gameId);
           if (!game?.slug || !game.githubOwner || !game.githubRepo || game.githubPath == null)
             throw new Error('review_game_not_configured');
+          const gamePath = game.githubPath;
           const snapshot = liveTrackSnapshot(deps.db, round);
           const checkout = isLiveRound(round)
             ? await grantedLiveWorkspace(
@@ -392,10 +393,14 @@ export function createReviewSync(deps: {
             : daemon && (await reviewCheckout(daemon.checkoutPath, round.ticket, daemon.repo));
           if (!checkout && !snapshot) throw new Error('review_game_not_configured');
           const tracks = checkout ? await listTracks(checkout, game.githubPath, round.sha) : [];
-          // A live snapshot can outlast its workspace. Seed owners from the daemon's current checkout before
-          // closing or cancelling a shared ticket, even when the periodic owner inspection was deferred.
-          const currentCheckout = checkout ?? daemon?.checkoutPath;
-          const currentTracks = currentCheckout ? await listTracks(currentCheckout, game.githubPath) : [];
+          // A live workspace may be missing or behind the daemon checkout. Include both before acting on a
+          // shared ticket, even when the periodic owner inspection was deferred.
+          const currentCheckouts = new Set(checkout ? [checkout] : []);
+          if (isLiveRound(round) && daemon)
+            currentCheckouts.add(await reviewCheckout(daemon.checkoutPath, round.ticket, daemon.repo));
+          const currentTracks = (
+            await Promise.all([...currentCheckouts].map((current) => listTracks(current, gamePath)))
+          ).flat();
           for (const candidate of [...tracks, ...currentTracks]) {
             const first = candidate.phases[0];
             if (first) phaseOwner(deps.db, round.gameId, candidate, first.id);
