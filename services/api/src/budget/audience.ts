@@ -32,7 +32,7 @@ export function budgetAudience(c: Context<ApiBindings>): BudgetAudience {
   });
   return {
     admin: authorize(actor, 'admin.budget.set', {}).ok,
-    units: (microUsd) => toUnits(microUsd, settings, 'unrounded').units,
+    units: (microUsd) => toUnits(microUsd, settings).units,
   };
 }
 

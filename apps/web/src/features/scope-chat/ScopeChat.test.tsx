@@ -433,4 +433,26 @@ describe('AllowanceStatus library surfaces (core 2423)', () => {
     expect(tryAgain).toHaveClass('ogm-glass-button');
     expect(tryAgain).toBeDisabled();
   });
+
+  it('allows a retry when a changed allowance may round to the same units', () => {
+    const onTry = vi.fn();
+    render(
+      <AllowanceStatus
+        budget={{
+          units: refusal.remainingUnits,
+          label: 'credits',
+          unitLabel: 'credits',
+          remainingPercent: 50,
+          resetsAt: refusal.resetsAt,
+          freeSlots: { new_game: 0, edit: 0 },
+          queued: [],
+        }}
+        fallback={{ kind: 'refused', ...refusal, offers: ['queue', 'ask_admin'] }}
+        disabled={false}
+        onTry={onTry}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onTry).toHaveBeenCalledOnce();
+  });
 });

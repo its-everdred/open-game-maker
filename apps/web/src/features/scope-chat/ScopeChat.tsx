@@ -258,9 +258,11 @@ export function AllowanceStatus({
   // once an admin has raised the limit (admission re-checks).
   const energy = fallback?.error === 'energy_limit_reached' ? fallback : undefined;
   const reset = energy ? energy.resetsAt : (budget?.resetsAt ?? fallback?.resetsAt);
+  // A small increase can round to the same unit value; admission still checks the actual allowance on retry.
   const canTry =
     energy !== undefined ||
-    (budget !== undefined && (budget.freeSlots[slot] > 0 || budget.units > (fallback?.remainingUnits ?? budget.units)));
+    (budget !== undefined &&
+      (budget.freeSlots[slot] > 0 || budget.units >= (fallback?.remainingUnits ?? budget.units)));
   const status = energy
     ? energyRefusalText(energy.window, energy.resetsAt, energy.reason)
     : budget
