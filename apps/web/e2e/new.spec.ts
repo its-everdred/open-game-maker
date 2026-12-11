@@ -304,11 +304,15 @@ test('style detail fits its media and navigation into phone and desktop viewport
   await expect(page.getByRole('button', { name: /^Back to / })).toHaveCount(0);
   await expect(page.locator('.new-style-detail h2, .new-style-stop span, .new-style-set span')).toHaveCount(0);
 
-  const [sceneArrowBackground, styleArrowBackground] = await Promise.all([
-    page.getByRole('button', { name: 'Previous scene' }).evaluate((button) => getComputedStyle(button).backgroundColor),
-    page.getByRole('button', { name: 'Previous style' }).evaluate((button) => getComputedStyle(button).backgroundColor),
+  // Scene and style arrows stay distinct. Both are library glass orbs now (core #2423), which share one fill, so the
+  // scene arrows are told apart by their smaller size instead of the old tinted background.
+  const [sceneArrow, styleArrow] = await Promise.all([
+    page.getByRole('button', { name: 'Previous scene' }).boundingBox(),
+    page.getByRole('button', { name: 'Previous style' }).boundingBox(),
   ]);
-  expect(sceneArrowBackground).not.toBe(styleArrowBackground);
+  await expect(page.getByRole('button', { name: 'Previous scene' })).toHaveClass(/\bogm-glass-orb\b/);
+  await expect(page.getByRole('button', { name: 'Previous style' })).toHaveClass(/\bogm-glass-orb\b/);
+  expect(sceneArrow!.width).toBeLessThan(styleArrow!.width);
 
   await test.step('390x640 embedding frame', async () => {
     await page.setViewportSize({ width: 800, height: 720 });

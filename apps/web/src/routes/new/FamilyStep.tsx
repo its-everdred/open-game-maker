@@ -25,7 +25,7 @@ export function FamilyStep({
     <GlassOption
       className="new-glass-option"
       label={family.label}
-      icon={<Icon name={FAMILY_ICONS[family.id] ?? 'other'} />}
+      icon={<Icon name={FAMILY_ICONS[family.id] ?? 'other'} className="new-option-icon" />}
       badge={suggestedBy && family.suggested ? <SuggestedBadge genre={suggestedBy} /> : null}
       selected={false}
       accent="info"

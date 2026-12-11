@@ -82,8 +82,12 @@ describe('JobConversationModal', () => {
     renderModal();
     expect(screen.getByRole('dialog', { name: 'Moon gate' })).toBeVisible();
     // Core #2423: the library dialog and its close orb.
-    expect(screen.getByRole('dialog', { name: 'Moon gate' })).toHaveClass('ogm-dialog', 'conversation-sheet');
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('dialog', { name: 'Moon gate' })).toHaveClass(
+      'ogm-dialog',
+      'conversation-sheet',
+      'job-conversation-dialog',
+    );
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb', 'job-conversation-close');
     expect(document.querySelector('aiur-composer')).not.toBeNull();
   });
 

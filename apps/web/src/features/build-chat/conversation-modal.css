@@ -9,7 +9,7 @@
   background: color-mix(in srgb, var(--night) 76%, transparent);
 }
 
-.job-conversation-dialog {
+.job-conversation-dialog:not(.ogm-dialog) {
   position: relative;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -24,7 +24,7 @@
   overflow: hidden;
 }
 
-.job-conversation-dialog h2 {
+.job-conversation-dialog:not(.ogm-dialog) h2 {
   margin: 0 48px 12px 0;
   font-size: 24px;
 }
@@ -33,7 +33,7 @@
   grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 
-.job-conversation-close {
+.job-conversation-close:not(.ogm-glass-orb) {
   position: absolute;
   top: 14px;
   right: 14px;
@@ -49,7 +49,7 @@
   cursor: pointer;
 }
 
-.job-conversation-close .icon {
+.job-conversation-close:not(.ogm-glass-orb) .icon {
   width: 18px;
   height: 18px;
 }
@@ -69,7 +69,7 @@
 /*
  * The same conversation sheet on the library's GlassDialog (core 2423): the look is the library's; this only centres it
  * and sizes it for a conversation, inside the safe areas. The older `.job-conversation-*` rules above stay for the
- * dialogs not yet migrated.
+ * dialogs not yet migrated; a migrated sheet keeps those names only as test hooks, so the rules skip `.ogm-dialog`.
  */
 .ogm-dialog.conversation-sheet {
   inset: max(10px, var(--safe-t)) max(10px, var(--safe-r)) max(10px, var(--safe-b)) max(10px, var(--safe-l));

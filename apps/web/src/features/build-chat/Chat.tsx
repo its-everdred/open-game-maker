@@ -207,14 +207,14 @@ export function Chat({
         </header>
       ) : null}
       {job?.aiurIssueNumber != null && (
-        <div className="build-chat-conversation-tabs">
-          <GlassSegmented
-            label="Conversation"
-            value={tab}
-            options={CONVERSATION_TABS}
-            onValueChange={(value) => setTab(value as 'chat' | 'reviews')}
-          />
-        </div>
+        <GlassSegmented
+          className="conversation-tabs build-chat-conversation-tabs"
+          tabs
+          label="Conversation"
+          value={tab}
+          options={CONVERSATION_TABS}
+          onValueChange={(value) => setTab(value as 'chat' | 'reviews')}
+        />
       )}
       {job?.aiurIssueNumber != null && (
         <div style={{ display: tab === 'reviews' ? 'contents' : 'none' }}>

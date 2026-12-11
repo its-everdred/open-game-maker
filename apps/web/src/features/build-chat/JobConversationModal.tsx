@@ -50,9 +50,15 @@ export function JobConversationModal() {
     void answerJobCommand(detail.job_id, detail.command_id, detail.option_id, detail.review);
   };
 
+  // `job-conversation-*` stay as hooks: e2e/ticket-detail.spec.ts and gm qa voice-e2e find the sheet by them.
   return (
-    <GlassDialog title={job.plan.title} className="conversation-sheet" onClose={close}>
-      <GlassOrb className="conversation-sheet-close" size="sm" aria-label="Close" onClick={close}>
+    <GlassDialog title={job.plan.title} className="conversation-sheet job-conversation-dialog" onClose={close}>
+      <GlassOrb
+        className="conversation-sheet-close job-conversation-close"
+        size="sm"
+        aria-label="Close"
+        onClick={close}
+      >
         <Icon name="close" />
       </GlassOrb>
       <AiurConversation

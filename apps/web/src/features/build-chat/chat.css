@@ -1,4 +1,4 @@
-.conversation-tabs {
+.conversation-tabs:not(.ogm-glass-segmented) {
   display: flex;
   align-self: flex-start;
   gap: 4px;
@@ -8,7 +8,7 @@
   background: color-mix(in srgb, var(--night-2) 78%, transparent);
 }
 
-.conversation-tabs [role='tab'] {
+.conversation-tabs:not(.ogm-glass-segmented) [role='tab'] {
   min-width: 0;
   min-height: 40px;
   padding: 0 16px;
@@ -19,7 +19,7 @@
   font: 700 15px/1 var(--body);
 }
 
-.conversation-tabs [role='tab'][aria-selected='true'] {
+.conversation-tabs:not(.ogm-glass-segmented) [role='tab'][aria-selected='true'] {
   background: var(--blue-b);
   color: var(--night);
 }

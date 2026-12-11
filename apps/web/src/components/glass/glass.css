@@ -686,7 +686,8 @@ textarea.ogm-glass-input {
   font: var(--ogm-component-segment-font);
   cursor: pointer;
 }
-.ogm-glass-segmented > button[aria-pressed='true'] {
+.ogm-glass-segmented > button[aria-pressed='true'],
+.ogm-glass-segmented > button[aria-selected='true'] {
   color: var(--ogm-ink-dark);
   background: var(--ogm-glass-gloss), var(--ogm-ink-ink);
 }

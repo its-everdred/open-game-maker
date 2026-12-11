@@ -23,6 +23,29 @@ it('reports segmented choices and respects disabled options', () => {
   expect(change).toHaveBeenCalledExactlyOnceWith('small');
 }, 30_000);
 
+it('switches panels as a tab list when asked', () => {
+  const change = vi.fn();
+  render(
+    <GlassSegmented
+      tabs
+      className="conversation-tabs"
+      label="Conversation"
+      value="chat"
+      onValueChange={change}
+      options={[
+        { value: 'chat', label: 'Chat' },
+        { value: 'reviews', label: 'Reviews' },
+      ]}
+    />,
+  );
+  expect(screen.getByRole('tablist', { name: 'Conversation' })).toHaveClass('ogm-glass-segmented', 'conversation-tabs');
+  expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: 'Reviews' })).toHaveAttribute('aria-selected', 'false');
+  expect(screen.getByRole('tab', { name: 'Chat' })).not.toHaveAttribute('aria-pressed');
+  fireEvent.click(screen.getByRole('tab', { name: 'Reviews' }));
+  expect(change).toHaveBeenCalledExactlyOnceWith('reviews');
+}, 30_000);
+
 it('supports labeled multiline entry', () => {
   render(
     <GlassField id="notes" label="Notes">

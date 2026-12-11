@@ -96,6 +96,14 @@
   height: 30px;
 }
 
+/* A family icon keeps its `.new-option-icon` hook (e2e/new.spec.ts) inside the library's icon slot; the slot sizes it. */
+.new-glass-option .ogm-option-icon > .new-option-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: inherit;
+}
+
 .new-game-screen .new-option {
   min-height: 150px;
   padding: 14px 10px;

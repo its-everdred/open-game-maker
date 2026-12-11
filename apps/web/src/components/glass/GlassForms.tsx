@@ -2,28 +2,42 @@ import type { CSSProperties, InputHTMLAttributes, ReactNode, SelectHTMLAttribute
 import './glass.css';
 
 type Segment = { value: string; label: ReactNode; ariaLabel?: string; disabled?: boolean };
+/**
+ * A row of pill choices. `tabs` makes it a tab list (role tablist, each choice a tab with aria-selected) for a control
+ * that switches panels; otherwise it is a group of pressed toggles. `className` is for the screen's layout only.
+ */
 export function GlassSegmented({
   label,
   value,
   options,
   onValueChange,
   disabled = false,
+  tabs = false,
+  className,
 }: {
   label: string;
   value: string;
   options: readonly Segment[];
   onValueChange(value: string): void;
   disabled?: boolean;
+  tabs?: boolean;
+  className?: string;
 }) {
   return (
-    <div className="ogm-glass-segmented" role="group" aria-label={label}>
+    <div
+      className={['ogm-glass-segmented', className].filter(Boolean).join(' ')}
+      role={tabs ? 'tablist' : 'group'}
+      aria-label={label}
+    >
       {options.map((option) => (
         <button
           key={option.value}
           type="button"
+          role={tabs ? 'tab' : undefined}
           disabled={disabled || option.disabled}
           aria-label={option.ariaLabel}
-          aria-pressed={option.value === value}
+          aria-pressed={tabs ? undefined : option.value === value}
+          aria-selected={tabs ? option.value === value : undefined}
           onClick={() => onValueChange(option.value)}
         >
           {option.label}

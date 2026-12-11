@@ -26,7 +26,7 @@ with its import line. The data is `apps/web/src/routes/admin/ui/catalogue.tsx`; 
 - Fields: `GlassField` + `GlassInput`/`GlassTextarea`; 2–4 choices `GlassSegmented`, more `GlassSelect`; a live setting
   `GlassSwitch`, items saved later `GlassCheckbox`; a range `GlassSlider`.
 - Progress: `GlassProgress`; a state word: `GlassStatus`; a label: `GlassTag`; a toast: `GlassToast`.
-- Lists: `GlassRow`; sections of one screen: `GlassSegmented`.
+- Lists: `GlassRow`; sections of one screen: `GlassSegmented` with `tabs` (a tablist of tabs with aria-selected).
 - **Glass or flat.** Chrome is glass (controls, navigation, the composer, floating buttons, panels). Content is flat
   (chat bubbles, list content, text blocks, pictures): solid fill, no rim, gloss or blur. `GlassChatMessage` is flat.
 - One glass recipe for every shape (circle, pill, panel): frosted fill, a thin rim brightest at top and bottom
