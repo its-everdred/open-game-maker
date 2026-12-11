@@ -48,6 +48,7 @@ OGM_ASSETS_ROOT=<asset-library> node services/api/dist/catalog/waveform-backfill
 ```
 
 The library directory must be writable for peaks to survive API restarts. A read-only library uses an in-memory cache.
+The backfill exits nonzero when a file was deferred or its cache could not be persisted; fix the cause and rerun it.
 
 `OGM_VAPID_KEY_FILE` defaults to `~/.config/ogm/env/ogm-api.vapid.json`; the API creates the key pair with mode
 `0600` on first boot. Set `OGM_VAPID_SUBJECT` to the contact email used for the Web Push `mailto:` subject.

@@ -42,7 +42,7 @@ export type Asset = {
   targetRigId?: string;
   mannequin?: boolean;
   durationSeconds?: number;
-  waveform?: { url: string; peaks?: number[] };
+  waveform?: { url: string; source?: string; peaks?: number[] };
   sourceResources?: { path: string; url: string }[];
   sprite?: {
     sheet: { frame_w: number; frame_h: number; cols: number; rows: number; spacing_px?: number; margin_px?: number };

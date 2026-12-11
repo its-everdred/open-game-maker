@@ -228,3 +228,74 @@ it('keeps an overloaded decoder retryable rather than caching a flat waveform', 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it.skipIf(!available)('caches a flat result for malformed audio (requires ffmpeg and ffprobe)', async () => {
+  const { root, path, asset, catalog } = await library();
+  try {
+    await writeFile(path, 'this is not audio');
+    const generate = vi.fn(generateWaveform);
+    const cache = waveformCache(root, generate);
+    expect(await cache.get(asset, catalog)).toEqual([]);
+    expect(await cache.get(asset, catalog)).toEqual([]);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect((await waveformCache(root).describe(asset, catalog))?.peaks).toEqual([]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('backfill reports transient failures and unwritable cache results as deferred', async () => {
+  const { backfillWaveforms } = await import('../src/catalog/waveform-backfill-core.js');
+  const { root, catalog } = await library();
+  try {
+    const verifier = waveformCache(root);
+    const failed = waveformCache(root, async () => {
+      throw new Error('decoder unavailable');
+    });
+    expect(await backfillWaveforms(catalog, failed, verifier)).toEqual({ completed: 0, flat: 0, deferred: 1 });
+    const generated = waveformCache(root, async () => Array(WAVEFORM_BUCKETS).fill(0.6));
+    const cannotRead = { ...verifier, describe: vi.fn(async () => undefined) };
+    expect(await backfillWaveforms(catalog, generated, cannotRead)).toEqual({ completed: 0, flat: 0, deferred: 1 });
+    expect(await backfillWaveforms(catalog, generated, verifier)).toEqual({ completed: 1, flat: 0, deferred: 0 });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('does not advertise an image clip as playable audio', async () => {
+  const { root, asset, catalog } = await library();
+  try {
+    const image = 'previews/sample/clip.webp';
+    await mkdir(join(root, 'previews/sample'), { recursive: true });
+    await writeFile(join(root, image), 'preview image');
+    asset.previews = { clip: '/api/catalog/assets/sound/media/clip' };
+    catalog.recovered.set(asset.id, {
+      ...catalog.recovered.get(asset.id)!,
+      sourcePath: undefined,
+      previews: { clip: image },
+    });
+    const deps = makeDeps();
+    installUsers(deps, [
+      {
+        kind: 'user',
+        userId: 'wave',
+        email: 'wave@example.test',
+        displayName: 'Wave',
+        platformRole: 'none',
+        capability: 'creator',
+      },
+    ]);
+    const app = createApp(deps);
+    app.route(
+      '/api/catalog',
+      catalogAssetRoutes(async () => catalog, waveformCache(root)),
+    );
+    const response = await app.request(`/api/catalog/assets/${encodeURIComponent(asset.id)}`, {
+      headers: asUser('wave'),
+    });
+    const body = (await response.json()) as { waveform: { source?: string } };
+    expect(body.waveform.source).toBeUndefined();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -85,6 +85,17 @@ export function audioRole(asset: CatalogAsset): 'source' | 'loop' | 'clip' | und
   return undefined;
 }
 
+/** Invalid containers cannot recover without the file changing; process and resource errors can. */
+function invalidAudio(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const failure = error as { code?: unknown; killed?: boolean; signal?: unknown; stderr?: unknown };
+  if (typeof failure.code !== 'number' || failure.killed || failure.signal) return false;
+  const stderr = Buffer.isBuffer(failure.stderr) ? failure.stderr.toString('utf8') : String(failure.stderr ?? '');
+  return /invalid data found when processing input|moov atom not found|decoder (?:\([^\n]*\) )?not found|unknown (?:input )?format/i.test(
+    stderr,
+  );
+}
+
 /** Persistent by file identity and revision; concurrent requests share bounded decoding work. */
 export function waveformCache(root: string, generate = generateWaveform, maxQueued = 256) {
   const pending = new Map<string, Promise<number[] | undefined>>();
@@ -149,10 +160,13 @@ export function waveformCache(root: string, generate = generateWaveform, maxQueu
         let peaks: number[];
         try {
           peaks = await generate(file.path);
-        } catch {
-          // A missing decoder, timeout or transient I/O failure should recover without changing the audio file.
-          retryAfter.set(file.key, Date.now() + 60_000);
-          return undefined;
+        } catch (error) {
+          if (invalidAudio(error)) peaks = [];
+          else {
+            // A missing decoder, timeout or transient I/O failure should recover without changing the audio file.
+            retryAfter.set(file.key, Date.now() + 60_000);
+            return undefined;
+          }
         }
         retryAfter.delete(file.key);
         const safe = validPeaks(peaks) ? peaks : [];

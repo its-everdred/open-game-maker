@@ -14,7 +14,7 @@ import {
 } from '../../components/glass';
 import { AudioPacks } from './AudioPacks';
 import {
-  audioSource,
+  catalogueMediaUrl,
   cataloguePage,
   cataloguePacks,
   catalogueWaveform,
@@ -481,14 +481,8 @@ function AssetResults({
     [result.data, inPack],
   );
   useEffect(() => {
-    if (
-      result.isSuccess &&
-      !result.isFetching &&
-      audioPlayer.current &&
-      !assets.some((asset) => asset.id === audioPlayer.current)
-    )
-      audioPlayer.stop();
-  }, [assets, result.isSuccess, result.isFetching, audioPlayer]);
+    if (audioPlayer.current && !assets.some((asset) => asset.id === audioPlayer.current)) audioPlayer.stop();
+  }, [assets, audioPlayer]);
   const groups: Asset[][] = [];
   for (const asset of assets) {
     const last = groups[groups.length - 1];
@@ -558,10 +552,12 @@ type AudioTilePlayer = ReturnType<typeof useAudioTilePlayer>;
 function useAudioTilePlayer() {
   const audio = useRef<HTMLAudioElement | null>(null);
   const current = useRef<string | null>(null);
+  const attempt = useRef(0);
   const [playing, setPlaying] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   useEffect(
     () => () => {
+      attempt.current++;
       audio.current?.pause();
     },
     [],
@@ -571,6 +567,7 @@ function useAudioTilePlayer() {
     current: current.current,
     progress,
     stop() {
+      attempt.current++;
       audio.current?.pause();
       current.current = null;
       setPlaying(null);
@@ -580,6 +577,7 @@ function useAudioTilePlayer() {
       audio.current ??= new Audio();
       const element = audio.current;
       if (current.current === id && !element.paused) {
+        attempt.current++;
         element.pause();
         setPlaying(null);
         return;
@@ -590,17 +588,25 @@ function useAudioTilePlayer() {
         current.current = id;
         setProgress(0);
       }
-      element.ontimeupdate = () =>
-        setProgress(
-          Number.isFinite(element.duration) && element.duration > 0 ? element.currentTime / element.duration : 0,
-        );
+      const active = ++attempt.current;
+      element.ontimeupdate = () => {
+        if (attempt.current === active)
+          setProgress(
+            Number.isFinite(element.duration) && element.duration > 0 ? element.currentTime / element.duration : 0,
+          );
+      };
       element.onended = () => {
+        if (attempt.current !== active) return;
         setPlaying(null);
         setProgress(1);
       };
-      element.onerror = () => setPlaying(null);
+      element.onerror = () => {
+        if (attempt.current === active) setPlaying(null);
+      };
       setPlaying(id);
-      void element.play().catch(() => setPlaying((value) => (value === id ? null : value)));
+      void element.play().catch(() => {
+        if (attempt.current === active) setPlaying(null);
+      });
     },
   };
 }
@@ -610,7 +616,7 @@ function AssetResultTile({ asset, player, onOpen }: { asset: Asset; player: Audi
   const waveform = useQuery({
     queryKey: ['catalogue-waveform', asset.id, asset.waveform?.url],
     queryFn: ({ signal }) => catalogueWaveform(asset.waveform!.url, signal),
-    enabled: isAudio && !!asset.waveform?.url && !asset.waveform.peaks,
+    enabled: isAudio && !!asset.waveform?.source && !!asset.waveform.url && !asset.waveform.peaks,
     retry: false,
     staleTime: Infinity,
     refetchInterval: (query) => (query.state.data?.pending ? (query.state.data.retryAfterMs ?? 3000) : false),
@@ -625,7 +631,7 @@ function AssetResultTile({ asset, player, onOpen }: { asset: Asset; player: Audi
     onClick: onOpen,
   };
   if (!isAudio) return <AssetTile {...common} />;
-  const url = audioSource(asset);
+  const url = catalogueMediaUrl(asset.waveform?.source);
   return (
     <AudioAssetTile
       {...common}

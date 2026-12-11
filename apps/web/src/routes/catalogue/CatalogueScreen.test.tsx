@@ -458,7 +458,7 @@ it('loads server peaks for audio tiles and shows playback progress without decod
   const audio = {
     ...asset('sound', 'Rain', 'sfx'),
     previews: { source: '/api/catalog/media/rain.wav' },
-    waveform: { url: '/api/catalog/assets/sound/waveform' },
+    waveform: { url: '/api/catalog/assets/sound/waveform', source: '/api/catalog/media/rain.wav' },
   };
   vi.stubGlobal(
     'fetch',
@@ -487,7 +487,7 @@ it('loads server peaks for audio tiles and shows playback progress without decod
   expect(await screen.findByTestId('where')).toHaveTextContent('/all/catalogue/asset/sound');
 });
 
-it('stops an audio preview when filtering removes its tile', async () => {
+it.each([false, true])('stops audio when filtering removes its tile (request fails: %s)', async (fails) => {
   const instances: FakeAudio[] = [];
   class FakeAudio {
     src = '';
@@ -506,12 +506,17 @@ it('stops an audio preview when filtering removes its tile', async () => {
     }
   }
   vi.stubGlobal('Audio', FakeAudio);
-  const sound = { ...asset('sound', 'Rain', 'sfx'), previews: { source: '/api/catalog/media/rain.wav' } };
+  const sound = {
+    ...asset('sound', 'Rain', 'sfx'),
+    previews: { source: '/api/catalog/media/rain.wav' },
+    waveform: { url: '/api/catalog/assets/sound/waveform', source: '/api/catalog/media/rain.wav' },
+  };
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string) => {
       const url = new URL(input, 'http://localhost');
       if (url.pathname.endsWith('/packs')) return json({ packs: [{ id: 'pack', title: 'Pack' }] });
+      if (url.searchParams.has('q') && fails) throw new Error('catalogue unavailable');
       return json({
         assets: url.searchParams.has('q') ? [] : [sound],
         facets: { pack: { pack: 1 } },
@@ -525,4 +530,74 @@ it('stops an audio preview when filtering removes its tile', async () => {
   fireEvent.change(screen.getByRole('textbox', { name: 'Search the catalogue' }), { target: { value: 'other' } });
   await waitFor(() => expect(instances[0]!.paused).toBe(true));
   expect(screen.queryByRole('button', { name: 'Pause Rain' })).toBeNull();
+});
+
+it('ignores a stale play rejection after the same track is restarted', async () => {
+  const instances: FakeAudio[] = [];
+  let rejectFirst!: (error: Error) => void;
+  class FakeAudio {
+    src = '';
+    paused = true;
+    duration = 1;
+    currentTime = 0;
+    calls = 0;
+    constructor() {
+      instances.push(this);
+    }
+    play() {
+      this.paused = false;
+      this.calls++;
+      return this.calls === 1
+        ? new Promise<void>((_resolve, reject) => {
+            rejectFirst = reject;
+          })
+        : Promise.resolve();
+    }
+    pause() {
+      this.paused = true;
+    }
+  }
+  vi.stubGlobal('Audio', FakeAudio);
+  const sound = {
+    ...asset('sound', 'Rain', 'sfx'),
+    previews: { source: '/api/catalog/media/rain.wav' },
+    waveform: { url: '/api/catalog/assets/sound/waveform', source: '/api/catalog/media/rain.wav' },
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string) => {
+      const url = new URL(input, 'http://localhost');
+      if (url.pathname.endsWith('/waveform')) return json({ peaks: [] });
+      if (url.pathname.endsWith('/packs')) return json({ packs: [{ id: 'pack', title: 'Pack' }] });
+      return json({ assets: [sound], facets: { pack: { pack: 1 } }, nextCursor: null });
+    }),
+  );
+  renderAt(leaf);
+  fireEvent.click(await screen.findByRole('button', { name: 'Play Rain' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Pause Rain' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Play Rain' }));
+  await act(async () => {
+    rejectFirst(new Error('old play aborted'));
+    await Promise.resolve();
+  });
+  expect(instances[0]!.paused).toBe(false);
+  expect(screen.getByRole('button', { name: 'Pause Rain' })).toBeVisible();
+});
+
+it('does not offer playback for an audio item whose clip is an image', async () => {
+  const sound = {
+    ...asset('sound', 'Rain', 'sfx'),
+    previews: { clip: '/api/catalog/media/clip.webp' },
+    waveform: { url: '/api/catalog/assets/sound/waveform' },
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string) => {
+      const url = new URL(input, 'http://localhost');
+      if (url.pathname.endsWith('/packs')) return json({ packs: [{ id: 'pack', title: 'Pack' }] });
+      return json({ assets: [sound], facets: { pack: { pack: 1 } }, nextCursor: null });
+    }),
+  );
+  renderAt(leaf);
+  expect(await screen.findByRole('button', { name: 'Play Rain' })).toBeDisabled();
 });

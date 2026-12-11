@@ -24,12 +24,14 @@ export function catalogAssetRoutes(
   waveforms?: ReturnType<typeof waveformCache>,
 ): Hono<ApiBindings> {
   const withWaveform = async (asset: CatalogIndex['assets'][number], catalog: CatalogIndex) => {
-    if (!waveforms || !audioRole(asset)) return asset;
+    const role = audioRole(asset);
+    if (!waveforms || !role) return asset;
     const cached = await waveforms.describe(asset, catalog);
     return {
       ...asset,
       waveform: {
         url: `/api/catalog/assets/${encodeURIComponent(asset.id)}/waveform${cached ? `?v=${cached.revision}` : ''}`,
+        ...(cached ? { source: asset.previews[role] } : {}),
         ...(cached?.peaks ? { peaks: cached.peaks } : {}),
       },
     };
