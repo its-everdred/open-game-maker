@@ -140,6 +140,21 @@ describe('gm energy', () => {
     });
   });
 
+  it('decodes a freshly fetched bundle outside a job workspace', async () => {
+    const path = join(tempDir('gm-fresh-energy-'), 'bundle.json');
+    writeFileSync(path, JSON.stringify(bundle({ energy })));
+    const result = await gm(['energy', '--json', '--bundle', path], { cwd: tempDir('gm-host-') });
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out[0]!)).toMatchObject({
+      level: 'limited',
+      binding: { id: 'instance/day', resetsAt: '2026-11-09T08:00:00.000Z' },
+      services: [
+        { service: 'voice', level: 'unknown' },
+        { service: 'images', level: 'unknown' },
+      ],
+    });
+  });
+
   it.each([
     [null, 'unknown'],
     [75, 'healthy'],

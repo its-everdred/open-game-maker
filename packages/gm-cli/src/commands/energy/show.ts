@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { ENERGY_BINDING_SOURCE_PREFIX, energyLevelFromUsedPercent, JobBundle, type EnergyView } from '@ogm/contracts';
 
@@ -7,13 +7,13 @@ import { CommandError, EXIT, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
 import { workspaceRoot } from '../../outbox.js';
 
-function readEnergy(cwd: string): EnergyView {
-  const file = join(workspaceRoot(cwd), '.gm', 'context', 'bundle.json');
+function readEnergy(cwd: string, bundlePath?: string): EnergyView {
+  const file = bundlePath ? resolve(cwd, bundlePath) : join(workspaceRoot(cwd), '.gm', 'context', 'bundle.json');
   let raw: string;
   try {
     raw = readFileSync(file, 'utf8');
   } catch {
-    throw new CommandError('no .gm/context/bundle.json: treat Energy as unknown');
+    throw new CommandError('cannot read the job bundle: treat Energy as unknown');
   }
   const parsed = JobBundle.safeParse(JSON.parse(raw));
   if (!parsed.success) throw new CommandError('.gm/context/bundle.json is not a valid job bundle');
@@ -27,9 +27,9 @@ export const command: GmCommand = {
   name: 'energy',
   summary: "show the instance's Energy and the creator's preference for this job",
   example: 'energy --json',
-  flags: {},
-  async run(ctx) {
-    const energy = readEnergy(ctx.cwd);
+  flags: { bundle: { type: 'string', help: 'read a job bundle from this path instead of the current workspace' } },
+  async run(ctx, _args, flags) {
+    const energy = readEnergy(ctx.cwd, typeof flags.bundle === 'string' ? flags.bundle : undefined);
     const isBinding = (source: EnergyView['sources'][number]) =>
       source.label === 'Energy binding' && source.id.startsWith(ENERGY_BINDING_SOURCE_PREFIX);
     const markers = energy.sources.filter(isBinding);

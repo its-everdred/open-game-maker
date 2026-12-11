@@ -153,8 +153,9 @@ export async function readEnergySnapshot(
   // Netlify as unknown).
   deps: { db: Db; zone: string; readings: ProviderReadings | null; netlifyLog: string | null },
   now: Date,
+  options?: { fresh?: boolean },
 ): Promise<EnergySnapshot> {
-  const readings = (await deps.readings?.read(now)) ?? [];
+  const readings = (await deps.readings?.read(now, options)) ?? [];
   const capacity = (await deps.readings?.capacity?.(now)) ?? null;
   const snapshot = energySource({
     db: deps.db,

@@ -35,7 +35,7 @@ export type ProviderReading = {
 };
 
 export interface ProviderReadings {
-  read(now: Date): Promise<ProviderReading[]>;
+  read(now: Date, options?: { fresh?: boolean }): Promise<ProviderReading[]>;
   capacity?(now: Date): Promise<CapacityView | null>;
 }
 
@@ -68,15 +68,15 @@ export function providerReadings(deps: ProviderReadingsDeps): ProviderReadings {
   const ttl = deps.ttlMs ?? TTL_MS;
   let cached: { at: number; readings: Promise<ProviderReading[]> } | null = null;
   let capacityCached: { at: number; view: Promise<CapacityView | null> } | null = null;
-  const getCapacity = (now: Date) => {
-    if (capacityCached && now.getTime() - capacityCached.at < ttl) return capacityCached.view;
+  const getCapacity = (now: Date, fresh = false) => {
+    if (!fresh && capacityCached && now.getTime() - capacityCached.at < ttl) return capacityCached.view;
     capacityCached = { at: now.getTime(), view: readCapacity(deps, now) };
     return capacityCached.view;
   };
   return {
-    read(now) {
-      if (cached && now.getTime() - cached.at < ttl) return cached.readings;
-      cached = { at: now.getTime(), readings: readAll(deps, now, getCapacity(now)) };
+    read(now, options) {
+      if (!options?.fresh && cached && now.getTime() - cached.at < ttl) return cached.readings;
+      cached = { at: now.getTime(), readings: readAll(deps, now, getCapacity(now, options?.fresh)) };
       return cached.readings;
     },
     capacity: getCapacity,

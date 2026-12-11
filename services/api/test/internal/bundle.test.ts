@@ -11,6 +11,7 @@ import { createApp } from '../../src/app/app.js';
 import { claimAttachments, storeAttachment } from '../../src/build-chat/attachments.js';
 import type { TicketJob } from '../../src/app/registry.js';
 import { writeLimits, writePreference } from '../../src/energy/store.js';
+import { providerReadings } from '../../src/energy/providers.js';
 import { bundleRoutes, hookIdentityFiles, hookSecretFiles } from '../../src/internal/bundle.js';
 import { tarGz } from '../../src/internal/tarball.js';
 import { setPaidApisDuringGameplay } from '../../src/gameplay/policy.js';
@@ -192,6 +193,24 @@ describe('GET /internal/jobs/by-ticket/:identifier/bundle', () => {
       observedAt: null,
       stale: false,
     });
+  });
+
+  it('refreshes the paid-generation reading even inside the normal cache window', async () => {
+    const { deps, get } = await setup();
+    const ledger = join(mkdtempSync(join(tmpdir(), 'ogm-energy-ledger-')), 'fal.json');
+    writeFileSync(ledger, JSON.stringify({ stop_usd: 10, calls: [{ usd: 1 }] }));
+    deps.registry.energyReadings = providerReadings({
+      aiur: null,
+      elevenLabsKey: () => null,
+      falLedger: ledger,
+      falCapUsd: 10,
+    });
+    const energy = async (path: string) => JobBundle.parse(await (await get(path, SECRET_A)).json()).energy!;
+    expect((await energy('/internal/jobs/by-ticket/12/bundle')).level).toBe('healthy');
+    writeFileSync(ledger, JSON.stringify({ stop_usd: 10, calls: [{ usd: 9 }] }));
+    expect((await energy('/internal/jobs/by-ticket/12/bundle')).level).toBe('healthy');
+    expect((await energy('/internal/jobs/by-ticket/12/bundle?fresh=1')).level).toBe('limited');
+    expect((await get('/internal/jobs/by-ticket/12/bundle?fresh=1')).status).toBe(401);
   });
 
   it('allows generated assets in job bundles despite legacy settings', async () => {

@@ -221,6 +221,7 @@ export function bundleRoutes(opts: {
               netlifyLog: deps.registry.energyNetlifyLog,
             },
             new Date(),
+            { fresh: c.req.query('fresh') === '1' },
           ),
           creatorId === undefined ? 'balanced' : readPreference(deps.db, creatorId),
         );

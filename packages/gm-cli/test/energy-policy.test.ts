@@ -88,7 +88,9 @@ describe('Energy conservation guidance', () => {
       expect(guidance).toMatch(/never (?:silently cut scope|cut scope silently)/i);
       expect(guidance).toMatch(/never lower (?:a )?quality gate/i);
       expect(guidance).toMatch(/Executor.*fresh Energy reading/i);
-      expect(guidance).toContain('/internal/jobs/by-ticket/<ticket>/bundle');
+      expect(guidance).toContain('/internal/jobs/by-ticket/<ticket>/bundle?fresh=1');
+      expect(guidance).toContain('gm energy --json --bundle');
+      expect(guidance).toMatch(/missing preference.*ask.*approval/i);
       expect(guidance).toMatch(/wait for explicit approval before the paid call/i);
       expect(guidance).toMatch(/`gm decide`.*player-facing scope/i);
       expect(guidance).toMatch(/never ask the creator.*providers.*budgets/i);

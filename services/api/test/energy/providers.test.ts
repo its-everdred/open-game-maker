@@ -275,6 +275,27 @@ describe('provider readings', () => {
     expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith('/capacity'))).toHaveLength(1);
   });
 
+  it('refreshes both capacity and provider readings when requested inside the cache window', async () => {
+    let current = capacity;
+    const fetcher = vi.fn((input: RequestInfo | URL) =>
+      String(input).endsWith('/capacity') ? respond(current) : live(input),
+    );
+    const readings = providerReadings({
+      aiur: { baseUrl: 'http://127.0.0.1:4999', token: 't' },
+      elevenLabsKey: () => 'k',
+      falLedger: ledger(),
+      falCapUsd: 9,
+      fetcher,
+    });
+    await readings.read(at);
+    current = { ...capacity, energy: { ...capacity.energy, level: 0.1 } };
+    const later = new Date(at.getTime() + 10_000);
+    await readings.read(later, { fresh: true });
+    expect((await readings.capacity!(later))?.energy.level).toBe(0.1);
+    expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith('/capacity'))).toHaveLength(2);
+    expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+
   it('falls back to valid usage readings when the capacity response has malformed nested data', async () => {
     const fetcher = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
@@ -454,7 +475,14 @@ describe('Energy with provider readings', () => {
   it('identifies the reset of a sole exhausted account without inventing a prepaid binding', () => {
     const single = structuredClone(capacity);
     single.sources = [single.sources[0]];
-    single.sources[0].state = 'exhausted';
+    single.sources[0].state = 'reserved';
+    single.sources[0].reason = 'reserve';
+    single.sources[0].accounts[0] = {
+      ...single.sources[0].accounts[0],
+      reserved: true,
+      projected_percent: 20,
+      reserve_percent: 30,
+    };
     single.energy = { ...single.energy, state: 'exhausted', binding_source: null, level: 0 };
     const exhausted = energySource({ db: worked().db, zone: ZONE, capacity: single }).snapshot(NOW);
     expect(jobBinding(exhausted)).toEqual({ id: 'codex/default', resetsAt: '2026-11-09T17:00:00.000Z' });
@@ -464,6 +492,30 @@ describe('Energy with provider readings', () => {
     prepaid.energy = { ...prepaid.energy, binding_source: 'openrouter', level: 0.5 };
     const ambiguous = energySource({ db: worked().db, zone: ZONE, capacity: prepaid }).snapshot(NOW);
     expect(jobBinding(ambiguous)).toBeNull();
+  });
+
+  it('does not misidentify a global limit or an aged partial reading as the account binding', () => {
+    const globalLimit = structuredClone(capacity);
+    globalLimit.sources = [globalLimit.sources[0]];
+    globalLimit.sources[0].state = 'held';
+    globalLimit.sources[0].reason = 'limit_global';
+    globalLimit.energy = { ...globalLimit.energy, state: 'exhausted', binding_source: null, level: 0 };
+    expect(jobBinding(energySource({ db: worked().db, zone: ZONE, capacity: globalLimit }).snapshot(NOW))).toBeNull();
+
+    const stale = structuredClone(capacity);
+    stale.sources[0].accounts[0].freshness = 'partial';
+    stale.sources[0].accounts[0].age_ms = 120_001;
+    expect(jobBinding(energySource({ db: worked().db, zone: ZONE, capacity: stale }).snapshot(NOW))).toBeNull();
+    stale.energy.freshness = 'stale';
+    stale.energy.age_ms = 120_001;
+    const unknown = energySource({ db: worked().db, zone: ZONE, capacity: stale }).snapshot(NOW);
+    const day = unknown.resources.find(({ id }) => id === 'instance/day')!;
+    day.limit = 100;
+    day.left = 90;
+    expect(playerView(unknown, 'balanced').level).toBe('unknown');
+    day.left = 10;
+    expect(playerView(unknown, 'balanced').level).toBe('limited');
+    expect(jobBinding(unknown)).toEqual({ id: 'instance/day', resetsAt: day.resetsAt });
   });
 
   it('preserves exact provider shares through the service badge boundaries', () => {

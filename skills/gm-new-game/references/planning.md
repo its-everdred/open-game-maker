@@ -25,8 +25,9 @@ references (games they mentioned in the private context) in public issues: descr
 ## Energy when cutting tickets
 
 Read `gm energy --json` in the planner job workspace before cutting tickets and apply the same rule as `gm-core`; it
-reads the job-start snapshot. The host Executor outside that workspace reads `/internal/jobs/by-ticket/<ticket>/bundle`
-using that game's existing hook bearer, never logging it; if unavailable use Unknown. Use `binding` and service badges to explain the reason and reset.
+reads the job-start snapshot. The host Executor outside that workspace reads `/internal/jobs/by-ticket/<ticket>/bundle?fresh=1`
+using that game's existing hook bearer, never logging it, saves the secret-free bundle in private scratch, and decodes
+it with `gm energy --json --bundle <file>`; if unavailable use Unknown. Use `binding` and service badges to explain the reason and reset.
 Treat a missing binding or badge as unknown, not proof of a cap. If the command fails or has no reading, use the
 Unknown rule. Set effort and model hints accordingly without choosing a provider or account.
 
@@ -40,7 +41,8 @@ Unknown rule. Set effort and model hints accordingly without choosing a provider
 At Save, paid generation always asks the Executor first, including when Energy is Unknown. At Limited every preference
 asks the Executor first for fal or ElevenLabs generation. Workers hand paid steps to the Executor in the workpad;
 before any paid call, the Executor obtains a fresh Energy reading from an authenticated job bundle for that creator
-and ticket and verifies the service cap. If the reading is unavailable, use Unknown. At Save or Limited, wait for
+and ticket and verifies the service cap. If the reading is unavailable, use Unknown. With a missing preference, ask
+the Executor for approval before paid generation even if a cap is known. At Save or Limited, wait for
 explicit approval before the paid call; a provisional choice is not approval. At Critical, wait for the reset before
 any new build or paid generation; a Critical service also waits for its reset before use. If no reset is known, wait
 with the reason. Unknown never starts paid generation without a known cap, even with approval. Use `gm decide` for player-facing scope choices with media; never ask the

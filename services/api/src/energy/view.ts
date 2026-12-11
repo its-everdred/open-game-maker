@@ -15,6 +15,7 @@ const WINDOWS: readonly EnergyWindowName[] = ['day', 'week', 'month'];
 const SERVICES = ['voice', 'images'] as const;
 // Below this share left in the tightest known limit, Energy is Limited.
 const LIMITED_BELOW = 0.25;
+const MAX_READING_AGE_MS = 120_000;
 
 function exactUsedPercent(used: number | null, limit: number | null): number | null {
   if (used === null || limit === null) return null;
@@ -48,7 +49,9 @@ function capacityBinding(snapshot: EnergySnapshot): RingBinding | null {
   if (!capacity) return null;
   const source = capacity.energy.binding_source
     ? capacity.sources.find(({ backend }) => backend === capacity.energy.binding_source)
-    : capacity.energy.state === 'exhausted' && capacity.sources.length === 1
+    : capacity.energy.state === 'exhausted' &&
+        capacity.sources.length === 1 &&
+        capacity.sources[0]?.reason === 'reserve'
       ? capacity.sources[0]
       : undefined;
   if (!source) return null;
@@ -58,9 +61,11 @@ function capacityBinding(snapshot: EnergySnapshot): RingBinding | null {
     const headroom = remaining === null ? null : Math.max(0, remaining - (account.reserve_percent ?? 0));
     return (
       (account.freshness === 'fresh' || account.freshness === 'partial') &&
+      account.age_ms !== null &&
+      account.age_ms <= MAX_READING_AGE_MS &&
       headroom !== null &&
       (!capacity.energy.binding_source && capacity.energy.state === 'exhausted'
-        ? source.accounts.length === 1
+        ? source.accounts.length === 1 && headroom === 0
         : target !== null && Math.abs(headroom - target) < 0.001)
     );
   });
@@ -74,7 +79,13 @@ function capacityBinding(snapshot: EnergySnapshot): RingBinding | null {
 // Keep the reason and level together so the agent never cites a resource that did not decide the ring.
 function ring(snapshot: EnergySnapshot): { level: EnergyLevel; binding: RingBinding | null } {
   if (snapshot.capacity) {
-    const capacityLevel = snapshot.capacity.energy.level;
+    const energy = snapshot.capacity.energy;
+    const capacityFresh =
+      energy.state !== 'unknown' &&
+      (energy.freshness === 'fresh' || energy.freshness === 'partial') &&
+      energy.age_ms !== null &&
+      energy.age_ms <= MAX_READING_AGE_MS;
+    const capacityLevel = capacityFresh ? energy.level : null;
     const capacityLeft = capacityLevel === null ? null : Math.min(1, Math.max(0, capacityLevel));
     const candidates: RingCandidate[] = snapshot.resources
       .filter(({ id }) => /^instance\/(day|week|month)$/.test(id))
@@ -88,10 +99,16 @@ function ring(snapshot: EnergySnapshot): { level: EnergyLevel; binding: RingBind
               },
             ],
       );
-    if (snapshot.capacity.energy.state === 'exhausted') {
+    if (capacityFresh && energy.state === 'exhausted') {
       return { level: 'critical', binding: capacityBinding(snapshot) };
     }
-    if (capacityLeft !== null) candidates.push({ left: capacityLeft, binding: capacityBinding(snapshot) });
+    if (capacityLeft === null) {
+      const instance = ringFromCandidates(candidates);
+      return instance.level === 'limited' || instance.level === 'critical'
+        ? instance
+        : { level: 'unknown', binding: null };
+    }
+    candidates.push({ left: capacityLeft, binding: capacityBinding(snapshot) });
     return ringFromCandidates(candidates);
   }
   const candidates = snapshot.readings
