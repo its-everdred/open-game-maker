@@ -173,6 +173,7 @@ function BudgetContent({ settings, budget }: { settings: AdminSettings; budget: 
         <p>Resets {new Date(budget.resetsAt).toLocaleString()}</p>
         <GlassButton
           tone="go"
+          size="lg"
           disabled={!settingsValid || saveSettings.isPending}
           onClick={() => {
             saveSettings.reset();

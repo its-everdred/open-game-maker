@@ -203,7 +203,7 @@ function Limits({ view }: { view: EnergyAdminView }) {
           </label>
         ))}
       </div>
-      <GlassButton tone="go" type="submit" disabled={!limits || saveLimits.isPending}>
+      <GlassButton tone="go" size="lg" type="submit" disabled={!limits || saveLimits.isPending}>
         Save
       </GlassButton>
     </form>
@@ -262,7 +262,7 @@ function Caps({ caps }: { caps: EnergyCap[] }) {
           ),
         )}
       </div>
-      <GlassButton tone="go" type="submit" disabled={!valid || saveCaps.isPending}>
+      <GlassButton tone="go" size="lg" type="submit" disabled={!valid || saveCaps.isPending}>
         Save
       </GlassButton>
     </form>

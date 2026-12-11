@@ -119,6 +119,7 @@ export function Oversight() {
                     )}
                     {!game.delistedAt ? (
                       <GlassButton
+                        size="lg"
                         disabled={delist.isPending || flag.isPending}
                         onClick={() => openAction({ kind: 'delist', game })}
                       >

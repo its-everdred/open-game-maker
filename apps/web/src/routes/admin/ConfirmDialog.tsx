@@ -37,10 +37,10 @@ export function ConfirmDialog({
         </p>
       ) : null}
       <div className="admin-dialog-actions">
-        <GlassButton disabled={busy} onClick={onCancel}>
+        <GlassButton size="sm" disabled={busy} onClick={onCancel}>
           Cancel
         </GlassButton>
-        <GlassButton tone="danger" disabled={busy} onClick={onConfirm}>
+        <GlassButton tone="danger" size="lg" disabled={busy} onClick={onConfirm}>
           {busy ? 'Saving…' : confirmLabel}
         </GlassButton>
       </div>
