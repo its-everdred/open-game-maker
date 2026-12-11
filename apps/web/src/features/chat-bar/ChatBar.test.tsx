@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import { markSeen, useThreadStore } from '../executor-thread/thread';
 import { ChatBar } from './ChatBar';
+import { PointOverlay } from './PointOverlay';
 
 afterEach(() => {
   cleanup();
@@ -43,4 +44,28 @@ it('shows the unread reply count', () => {
   expect(
     screen.getAllByRole('button', { name: 'Open the Executor chat' })[0]?.querySelector('.ogm-glass-badge'),
   ).toHaveTextContent('1');
+});
+
+it('keeps a clicked element selected while the pointer moves to confirm', () => {
+  const button = document.createElement('button');
+  button.className = 'ogm-glass-button';
+  const other = document.createElement('div');
+  other.className = 'ogm-glass-pane';
+  const original = Object.getOwnPropertyDescriptor(document, 'elementsFromPoint');
+  const elementsFromPoint = vi.fn().mockReturnValueOnce([button]).mockReturnValue([other]);
+  Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: elementsFromPoint });
+  try {
+    const { container } = render(<PointOverlay onClose={vi.fn()} />);
+    const overlay = container.querySelector('[data-gm-overlay-allowed]')!;
+    fireEvent(overlay, new MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
+    expect(container.querySelector('.executor-point-name')).toHaveTextContent('GlassButton');
+    const move = new MouseEvent('pointermove', { bubbles: true, clientX: 20, clientY: 20 });
+    Object.defineProperty(move, 'pointerType', { value: 'mouse' });
+    fireEvent(overlay, move);
+    expect(container.querySelector('.executor-point-name')).toHaveTextContent('GlassButton');
+    expect(elementsFromPoint).toHaveBeenCalledTimes(1);
+  } finally {
+    if (original) Object.defineProperty(document, 'elementsFromPoint', original);
+    else Reflect.deleteProperty(document, 'elementsFromPoint');
+  }
 });

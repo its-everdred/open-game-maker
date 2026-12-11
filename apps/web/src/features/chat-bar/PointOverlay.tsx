@@ -8,6 +8,7 @@ import { describePoint, pointLabel, pointTarget } from './point';
 export function PointOverlay({ onClose }: { onClose(): void }) {
   const overlay = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<{ element: Element; component: string }>();
+  const [locked, setLocked] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
@@ -28,10 +29,14 @@ export function PointOverlay({ onClose }: { onClose(): void }) {
       className="executor-point-overlay"
       data-gm-overlay-allowed
       onPointerDown={(event) => {
-        if (event.target === event.currentTarget) select(event.clientX, event.clientY);
+        if (event.target === event.currentTarget) {
+          select(event.clientX, event.clientY);
+          setLocked(true);
+        }
       }}
       onPointerMove={(event) => {
-        if (event.pointerType === 'mouse' && event.target === event.currentTarget) select(event.clientX, event.clientY);
+        if (!locked && event.pointerType === 'mouse' && event.target === event.currentTarget)
+          select(event.clientX, event.clientY);
       }}
     >
       {rect && selected ? (
