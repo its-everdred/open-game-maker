@@ -1,0 +1,12 @@
+{
+  "id": "ui-library-only",
+  "date": "2026-12-11",
+  "quote": "i also saw a recent card that shipped an entirely different UI style so we haven't built the mechanics to ensure agents are pushed to use the library by default of enforced if they don't.",
+  "source": "https://github.com/its-everdred/open-game-maker/issues/2424",
+  "scope": "all",
+  "topic": "app-ui-source",
+  "value": "ui-library",
+  "owner_ticket": 2424,
+  "check": { "kind": "rule", "id": "ui-library-only" },
+  "status": "active"
+}

@@ -117,6 +117,16 @@ it('records the mockup cap beside the about-ten rule for non-mock picks (#2258)'
   );
 });
 
+it('records the UI library rule enforced by the web ui-gate (#2424)', () => {
+  const entries = readPreferences(preferencesDirectory);
+  const rule = entries.find((item) => item.id === 'ui-library-only')!;
+  expect(rule).toMatchObject({ status: 'active', scope: 'all', check: { kind: 'rule', id: 'ui-library-only' } });
+  expect(validatePreferences([rule]).errors).toEqual([]);
+  expect(validatePreferences([{ ...rule, value: 'own-css' }]).errors.join(' ')).toContain(
+    'ui-library-only does not enforce this preference',
+  );
+});
+
 it('lists only all-game and requested scope entries', async () => {
   const { command } = await import('../src/commands/prefs/list.js');
   const output: string[] = [];

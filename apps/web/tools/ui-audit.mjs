@@ -43,7 +43,7 @@ export const LIBRARY = {
 };
 
 /* Own markup: element patterns that bypass the library. Order matters: the first match on a line wins. */
-const OWN = [
+export const OWN = [
   ['checkbox', /<input\b[^>]*type=["']checkbox["']|type:\s*["']checkbox["']/],
   ['slider', /<input\b[^>]*type=["']range["']/],
   ['toggle', /role=["']switch["']/],
@@ -57,7 +57,7 @@ const OWN = [
   ['toast', /role=["']status["'][^>]*toast|className=["'][^"']*toast/],
 ];
 
-function walk(dir) {
+export function walk(dir) {
   const files = [];
   for (const name of readdirSync(dir)) {
     if (name === 'node_modules' || name === 'dist') continue;

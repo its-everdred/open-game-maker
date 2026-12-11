@@ -1,4 +1,5 @@
 import { publishedPlayLink } from './published-play-link.ts';
+import { uiLibraryUse } from './ui-library.ts';
 import type { Card, Command, Media } from './cards.ts';
 import { commandCard } from './cards.ts';
 import { InvalidAudioError } from './media.ts';
@@ -231,11 +232,11 @@ export function collectReviewTickets(source: Source, run: Run, mediaFromText: (t
           '--limit',
           '100',
           '--json',
-          'body,author',
+          'number,body,author',
         ],
         source.checkout,
       ),
-    ) as { body: string; author?: { login: string } }[];
+    ) as { number?: number; body: string; author?: { login: string } }[];
     const reference = new RegExp(`#${issue.number}(?!\\d)`);
     const trusted = (author?: { login: string }) => !!author && (source.trustedAuthors ?? []).includes(author.login);
     const texts = [
@@ -245,6 +246,17 @@ export function collectReviewTickets(source: Source, run: Run, mediaFromText: (t
         .map((comment) => comment.body),
       ...prs.filter((pr) => trusted(pr.author) && reference.test(pr.body)).map((pr) => pr.body),
     ];
+    /* A UI card lists the library components its PRs use and flags styling added outside the library (core #2424). */
+    const ui = issue.labels?.some(({ name }) => name === 'role:ui')
+      ? uiLibraryUse(
+          prs
+            .filter((pr) => pr.number && trusted(pr.author) && reference.test(pr.body))
+            .map((pr) =>
+              run(source.gh ?? 'gh', ['pr', 'diff', String(pr.number), '--repo', source.repository], source.checkout),
+            )
+            .join('\n'),
+        )
+      : undefined;
     const requiresPlay =
       issue.labels?.some(({ name }) => /^(?:role:)?(?:gameplay|rules|feel|controls)$/i.test(name)) ||
       texts.some((text) => /<!-- gm-choice-kind:(?:gameplay|rules|feel|controls) -->/i.test(text));
@@ -271,6 +283,7 @@ export function collectReviewTickets(source: Source, run: Run, mediaFromText: (t
         ...(requiresPlay ? { requiresPlay: true } : {}),
         ...(play ? { play, playSource: 'preview' as const } : {}),
         ...(parity ? { parity } : {}),
+        ...(ui ? { ui } : {}),
         shared: unique,
         options: [
           { id: 'approve', label: 'Looks good', media: [] },

@@ -5,6 +5,10 @@ description: Use for every creator request to make or change part of a game or t
 
 # gm-design-loop
 
+OGM app UI and the host overlay drawn over games (menu orb, pause, controls) come only from the UI library: read
+`docs/design/ui-library.md` and pick from the catalogue at `/admin/ui` first; a missing component goes into the library
+with a catalogue entry in the same PR, never inline (preference `ui-library-only`, enforced by the CI ui-gate).
+
 Game screens (HUD, menu, select, results and title layouts) start as code artboards made by the Executor on a Claude
 Design canvas, exported to `games/<slug>/design/<screen>/` with real pack assets and named `data-part` elements.
 Generated screen pictures are inspiration only and never become `decisions.json` targets without a code artboard;

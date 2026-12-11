@@ -138,6 +138,10 @@ ticket touches attacks and enemies, pacing and rewards, or frame rate.
 | `vendor/phaser/text-and-bitmaptext/SKILL.md` | readable text in a Phaser game |
 | `vendor/phaser/input-keyboard-mouse-touch/SKILL.md` | pointer, keyboard, or touch input in a Phaser game |
 
+OGM app UI and the host overlay drawn over games (menu orb, pause, controls) come only from the UI library: read
+`docs/design/ui-library.md` and pick from the catalogue at `/admin/ui` first; a missing component goes into the library
+with a catalogue entry in the same PR, never inline (preference `ui-library-only`, enforced by the CI ui-gate).
+
 ### role:vfx
 
 | Skill | Load when |
