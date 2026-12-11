@@ -62,6 +62,14 @@ export function validatePreferences(entries: Preference[]): { active: Preference
           entry.scope !== 'all'
         )
           errors.push(`${entry.id}: back-on-every-screen does not enforce this preference`);
+      } else if (entry.check.id === 'ui-library-only') {
+        if (
+          entry.id !== 'ui-library-only' ||
+          entry.topic !== 'app-ui-source' ||
+          entry.value !== 'ui-library' ||
+          entry.scope !== 'all'
+        )
+          errors.push(`${entry.id}: ui-library-only does not enforce this preference`);
       } else if (entry.check.id !== 'image-distortion')
         errors.push(`${entry.id}: unregistered gm check rule ${entry.check.id}`);
       else if (
@@ -178,7 +186,7 @@ export function renderPreferenceSection(entries: Preference[]): string {
     ...active.map((entry) => {
       const check =
         entry.check.kind === 'rule'
-          ? `${['review-option-count', 'mockup-options-max-3', 'playable-gameplay-reviews'].includes(entry.check.id) ? 'gm command request and gm decisions raise' : entry.check.id === 'back-on-every-screen' ? 'gm qa play-check' : 'gm check'}: ${entry.check.id}${entry.check.id === 'review-option-count' ? ' (non-mock picks)' : entry.check.id === 'mockup-options-max-3' ? ' (phase mock image picks)' : ''}`
+          ? `${['review-option-count', 'mockup-options-max-3', 'playable-gameplay-reviews'].includes(entry.check.id) ? 'gm command request and gm decisions raise' : entry.check.id === 'back-on-every-screen' ? 'gm qa play-check' : entry.check.id === 'ui-library-only' ? 'CI ui-gate (@ogm/web lint)' : 'gm check'}: ${entry.check.id}${entry.check.id === 'review-option-count' ? ' (non-mock picks)' : entry.check.id === 'mockup-options-max-3' ? ' (phase mock image picks)' : ''}`
           : `review only: ${entry.check.reason}`;
       return `- [${entry.id}](${entry.source}) (${entry.date}, ${entry.scope}; owner #${entry.owner_ticket}; ${check}): “${entry.quote}”`;
     }),

@@ -302,6 +302,27 @@ it('uses workpad and relevant PR media for human-review tickets', () => {
   expect(other[0]?.key).not.toBe(cards[0]?.key);
 });
 
+it('summarises UI library use on role:ui review tickets from the PR diff', () => {
+  const calls: string[][] = [];
+  const run: Run = (_program, args) => {
+    calls.push(args);
+    if (args[0] === 'issue' && args[1] === 'list')
+      return JSON.stringify([{ number: 12, title: 'Shop', body: '', labels: [{ name: 'role:ui' }] }]);
+    if (args[0] === 'issue') return JSON.stringify({ comments: [] });
+    if (args[0] === 'pr' && args[1] === 'diff')
+      return '+++ b/apps/web/src/shop.css\n+.shop { border: 1px solid var(--rim); }\n+++ b/apps/web/src/Shop.tsx\n+<GlassButton>';
+    return JSON.stringify([
+      { number: 40, body: 'Closes #12\nshot.png', author: { login: 'worker' } },
+      { number: 41, body: 'Closes #12', author: { login: 'stranger' } },
+    ]);
+  };
+  const cards = collectReviewTickets({ ...source, trustedAuthors: ['worker'] }, run, () => [
+    { kind: 'img', src: 'shot.png' },
+  ]);
+  expect(cards[0]?.ui).toEqual({ used: ['GlassButton'], outside: ['apps/web/src/shop.css'] });
+  expect(calls.filter((args) => args[1] === 'diff').map((args) => args[2])).toEqual(['40']);
+});
+
 it('requires published play links on gameplay review tickets', () => {
   const makeRun =
     (play: string): Run =>

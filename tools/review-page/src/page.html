@@ -678,6 +678,15 @@
               $('p', { class: 'playurl', text: c.play }),
             );
           if (c.playUnchecked) card.append($('p', { class: 'take', text: 'Not checked on iPhone' }));
+          if (c.ui) {
+            card.append(
+              $('p', { class: 'take', text: 'UI library: ' + (c.ui.used.join(', ') || 'no library components') }),
+            );
+            if (c.ui.outside.length)
+              card.append(
+                $('p', { class: 'take', text: 'Adds styles outside the UI library: ' + c.ui.outside.join(', ') }),
+              );
+          }
           if (c.link)
             card.append(
               c.big

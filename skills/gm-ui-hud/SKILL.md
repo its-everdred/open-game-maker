@@ -6,7 +6,10 @@ description: Load for any game HUD, menu, title/won/lost screen, prompt, toast o
 # Game Maker UI and HUD
 
 Design and build screens or reusable UI through `gm-design-loop` (mock → prototype → implement). OGM's own app chrome
-is `gm-glass`, not this skill.
+is `gm-glass`, not this skill. A game's own HUD uses the game's kit; the host layer over it does not.
+OGM app UI and the host overlay drawn over games (menu orb, pause, controls) come only from the UI library: read
+`docs/design/ui-library.md` and pick from the catalogue at `/admin/ui` first; a missing component goes into the library
+with a catalogue entry in the same PR, never inline (preference `ui-library-only`, enforced by the CI ui-gate).
 
 ## Two HUDs
 

@@ -38,6 +38,18 @@ with its import line. The data is `apps/web/src/routes/admin/ui/catalogue.tsx`; 
 - `.glass-control` (`components/glass-controls.css`) → `GlassOrb`. Its dark rim already reads `component.rim`.
 - A raw `<button>`, `<input>`, `<select>` or `role="progressbar"` styled by a screen stylesheet.
 
+## The CI gate
+
+`node apps/web/tools/ui-gate.mjs` runs in `pnpm --filter @ogm/web lint`, so in CI `required`. It fails a change that adds,
+outside the library and the token files, in `apps/web/src`, `apps/site/src` or the game host overlay
+(`packages/host/src`): a raw `<button>`, `<input>`, `<select>`, dialog, progress bar, tab, toast or `Pill`; a
+`box-shadow`, `border` or `backdrop-filter` (glass recipe); a raw colour or gradient; or CSS that styles a `button`,
+`input`, `select`, `textarea`, `dialog` or `progress` element. Existing violations are counted per file and rule in
+`apps/web/tools/ui-gate-baseline.json`. A file may not go above its count, and the baseline may only shrink: after
+moving a screen onto the library, run `node apps/web/tools/ui-gate.mjs --update` and commit the lower counts; the gate
+refuses per-rule totals above `origin/main`'s. Moving or renaming
+a file with counted violations also needs `--update`.
+
 ## Where the old markup is
 
 `docs/design/ui-library-audit.md` lists every remaining raw element by file and line; regenerate it with

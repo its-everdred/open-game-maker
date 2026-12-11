@@ -50,6 +50,8 @@ export interface Card {
   ignoreSavedBefore?: number;
   phase?: { at: string; next: string };
   source?: string;
+  /** Library components a UI PR uses, and files where it adds styling outside the library (core #2424). */
+  ui?: { used: string[]; outside: string[] };
 }
 
 export interface Command {
