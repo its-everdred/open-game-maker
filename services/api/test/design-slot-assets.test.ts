@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import type { CommitOp, CommitResult, ControlDecl } from '@ogm/contracts';
+import { SLOT_MUSIC_PHASE, type CommitOp, type CommitResult, type ControlDecl } from '@ogm/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createSlotAssetLocker, slotAssetIds } from '../src/design/slot-assets.js';
@@ -66,11 +66,36 @@ describe('slot asset locker', () => {
     expect(client.execute).toHaveBeenCalledWith({
       kind: 'lock_slot_assets',
       gameId: 'g_1',
-      entries: [expect.objectContaining({ id: TRACK, source: 'library', sha256, path: 'Loops/night-patrol.ogg' })],
+      entries: [
+        expect.objectContaining({
+          id: TRACK,
+          source: 'library',
+          sha256,
+          path: 'Loops/night-patrol.ogg',
+          phase: SLOT_MUSIC_PHASE,
+        }),
+      ],
     });
     expect(log).toHaveBeenCalledWith(expect.objectContaining({ event: 'design.slot_assets_locked', sha: 'commit' }));
     await lock('g_1', [TRACK]);
     expect(client.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('streams a music card in the slot music group and leaves a model at boot', async () => {
+    const { root } = library();
+    const hero = 't1:kenney-mini-dungeon/character-orc@2.0';
+    const file = join(root, 'packs/kenney-mini-dungeon/2.0/extracted/Models/GLB format/character-orc.glb');
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, 'orc-bytes');
+    const client = commitClient({ ok: true, sha: 'commit' });
+    const log = vi.fn();
+    await createSlotAssetLocker({ assetsRoot: root, commit: () => client, log })('g_1', [TRACK, hero]);
+    expect(log).not.toHaveBeenCalledWith(expect.objectContaining({ event: 'design.slot_asset_refused' }));
+    const entries = (client.execute.mock.calls[0]![0] as Extract<CommitOp, { kind: 'lock_slot_assets' }>).entries;
+    expect(entries.map(({ id, phase }) => [id, phase])).toEqual([
+      [TRACK, SLOT_MUSIC_PHASE],
+      [hero, undefined],
+    ]);
   });
 
   it('logs a refusal and keeps asking until the commit service accepts', async () => {
