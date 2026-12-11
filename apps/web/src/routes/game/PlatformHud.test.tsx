@@ -781,6 +781,41 @@ describe('PlatformHud', () => {
     expect(onResume).not.toHaveBeenCalled();
   });
 
+  it('persists a manually migrated save as a migration before resuming', async () => {
+    const test = frameHarness();
+    const old = { saveSchemaVersion: 1, data: { level: 2 } };
+    const migrated = { saveSchemaVersion: 2, data: { level: 2 } };
+    vi.mocked(test.frame.restoreSave).mockResolvedValue(migrated);
+    const write = vi.fn().mockResolvedValue(undefined);
+    const slots = [
+      { slotId: 'auto', headRevision: 3, status: 'needs_migration' },
+      { slotId: '1', headRevision: 7, status: 'needs_migration' },
+    ] as SaveSlot[];
+    render(
+      <PlatformHud
+        build="draft"
+        frame={test.frame}
+        gameId="game"
+        paused
+        saveContext={saveContext}
+        saves
+        manualSaveSlots
+        onResume={vi.fn()}
+        saveApi={{
+          list: vi.fn().mockResolvedValue({ available: true, value: { slots } }),
+          read: vi.fn().mockResolvedValue(old),
+          write,
+        }}
+      />,
+    );
+    await openSettingsSection('Saves');
+    fireEvent.click(await screen.findByRole('button', { name: /Save slot 1/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    await waitFor(() =>
+      expect(write).toHaveBeenCalledWith('game', 'auto', { ...migrated, reason: 'migration' }, 3, saveContext),
+    );
+  });
+
   it('refreshes the slot revision before a second save write', async () => {
     const test = frameHarness();
     const write = vi.fn().mockResolvedValue(undefined);

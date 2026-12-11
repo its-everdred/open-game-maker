@@ -207,7 +207,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   let activePlacement: (PlacementRequest & { timer: ReturnType<typeof setTimeout>; settled: boolean }) | undefined;
   let stopPlacement: () => void = () => undefined;
   const saveLoadErrors = new Set<(message: string) => void>();
-  let pendingStartupRestore: { resolve(): void; reject(error: Error): void } | undefined;
+  let startupRestoreInFlight = false;
   const startupWrites: SaveData<unknown>[] = [];
   let saveWriteSubscribers = 0;
   let startupWriteWindow = true;
@@ -403,16 +403,23 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
             current = { ...current, startupRecoveryUnavailable: true };
             throw new Error('game cannot hold startup');
           }
-          await new Promise<void>((resolve, reject) => {
-            pendingStartupRestore = { resolve, reject };
-            nativeRestoreDispatched = true;
-            frame.send('save.restore', save);
-          });
+          nativeRestoreDispatched = true;
+          startupRestoreInFlight = true;
+          try {
+            if (!frame.restoreSave) throw new Error('Save restore unavailable');
+            await frame.restoreSave(save);
+          } finally {
+            startupRestoreInFlight = false;
+          }
         });
         void Promise.race([restore, deadline])
           .catch((error: unknown) => {
             if (!disposed) {
-              if (timedOut && manifest.asyncSaves && nativeRestoreDispatched) {
+              if (
+                manifest.asyncSaves &&
+                nativeRestoreDispatched &&
+                (timedOut || (error instanceof Error && error.message === 'timeout'))
+              ) {
                 current = {
                   ...current,
                   bridgeState: 'error',
@@ -436,7 +443,6 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
           .finally(() => {
             restoring = false;
             clearTimeout(timer);
-            pendingStartupRestore = undefined;
             if (current.bridgeState !== 'error') finish();
           });
       },
@@ -460,11 +466,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
             current = { ...current, startupSaveError: true };
             publish();
           }
-          if (pendingStartupRestore) {
-            pendingStartupRestore.reject(new Error(failure.message));
-            pendingStartupRestore = undefined;
-            return;
-          }
+          if (startupRestoreInFlight) return;
           for (const callback of saveLoadErrors)
             callback(failure.code === 'save_restore_failed' ? 'Load failed; saving is off' : failure.message);
           return;
@@ -482,10 +484,6 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   }
   if (options.gateEntryAudio) frame.iframe?.addEventListener('load', onEntryLoad);
 
-  const stopStartupRestore = frame.on('save.restored', () => {
-    if (pendingStartupRestore) pendingStartupRestore.resolve();
-    pendingStartupRestore = undefined;
-  });
   const stopStartupWrites = frame.on('save.write', (save) => {
     const migration = (save as { reason?: string }).reason === 'migration';
     if (
@@ -787,7 +785,6 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       clearFirstFrameTimer();
       saveLoadErrors.clear();
       window.removeEventListener('message', observeOrigin);
-      stopStartupRestore();
       stopStartupWrites();
       stopPlacement();
       stopHostPause();

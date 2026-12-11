@@ -158,13 +158,12 @@ describe('save routes', () => {
     expect(
       (await app.request(`${base}/auto`, { headers: { ...asUser(ids.user), 'x-save-branch': ids.branch } })).status,
     ).toBe(200);
-    expect(
-      (
-        await app.request(`${base}/auto`, {
-          headers: { ...asUser(ids.user), 'x-save-branch': 'b_01BX5ZZKBKACTAV9WEVGEMMVRZ' },
-        })
-      ).status,
-    ).toBe(409);
+    const wrongBranch = await app.request(`${base}/auto`, {
+      headers: { ...asUser(ids.user), 'x-save-branch': 'b_01BX5ZZKBKACTAV9WEVGEMMVRZ' },
+    });
+    expect(wrongBranch.status).toBe(409);
+    expect(wrongBranch.headers.get('content-encoding')).toBeNull();
+    expect(await wrongBranch.json()).toMatchObject({ error: 'save_branch_mismatch' });
   });
   it('rejects a queued save bound to a different signed-in account', async () => {
     const { app } = await setup();

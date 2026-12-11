@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ReplayRecorder, type GameFrameOptions } from '@gm/host';
-import type { DesignDoc, GameManifest } from '@ogm/contracts/browser';
+import type { DesignDoc, GameManifest, SaveData } from '@ogm/contracts/browser';
 
 import { mountGameFrame } from './frame';
 import { setMuted, setVolume } from '../../lib/sound/context';
@@ -306,13 +306,18 @@ describe('game frame adapter', () => {
     const frame = {
       bridge: { dropped: 0 },
       on: vi.fn((type: string, callback: (payload: never) => void) => {
-        if (type === 'save.restored') restored = () => callback(undefined as never);
         if (type === 'save.write') startupWrite = (value) => callback(value as never);
         return vi.fn();
       }),
       setMode: vi.fn(),
       setSettings: vi.fn(),
       send: vi.fn(),
+      restoreSave: vi.fn(
+        (value: SaveData<unknown>) =>
+          new Promise<SaveData<unknown>>((resolve) => {
+            restored = () => resolve(value);
+          }),
+      ),
       dispose: vi.fn(),
     };
     const controller = mountGameFrame({
@@ -336,12 +341,12 @@ describe('game frame adapter', () => {
     expect(controller.state().bridgeState).toBe('connecting');
     await vi.waitFor(() => expect(resolveSave).toBeTypeOf('function'));
     resolveSave(save);
-    await vi.waitFor(() => expect(frame.send).toHaveBeenCalledWith('save.restore', save));
+    await vi.waitFor(() => expect(frame.restoreSave).toHaveBeenCalledWith(save));
     expect(controller.state().bridgeState).toBe('connecting');
     startupWrite(save);
     restored();
     await vi.waitFor(() => expect(controller.state().bridgeState).toBe('ready'));
-    expect(frame.send.mock.calls.map(([type]) => type)).toEqual(['design.apply', 'save.restore', 'lifecycle.resume']);
+    expect(frame.send.mock.calls.map(([type]) => type)).toEqual(['design.apply', 'lifecycle.resume']);
     const onSaveWrite = vi.fn();
     controller.onSaveWrite(onSaveWrite);
     expect(onSaveWrite).toHaveBeenCalledWith(save);
@@ -493,6 +498,7 @@ describe('game frame adapter', () => {
       setMode: vi.fn(),
       setSettings: vi.fn(),
       send: vi.fn(),
+      restoreSave: vi.fn(() => new Promise<SaveData<unknown>>(() => undefined)),
       dispose: vi.fn(),
     };
     const controller = mountGameFrame({
@@ -510,7 +516,7 @@ describe('game frame adapter', () => {
     });
     options?.onReady?.({ ...manifest, asyncSaves: true }, [], true);
     await vi.advanceTimersByTimeAsync(0);
-    expect(frame.send).toHaveBeenCalledWith('save.restore', expect.anything());
+    expect(frame.restoreSave).toHaveBeenCalledWith(expect.anything());
     await vi.advanceTimersByTimeAsync(55_000);
     expect(controller.state()).toMatchObject({ bridgeState: 'error', startupSaveError: true });
     expect(frame.dispose).toHaveBeenCalled();
@@ -551,13 +557,9 @@ describe('game frame adapter', () => {
   it('re-enables saving only after a manual restore is acknowledged', async () => {
     let options: GameFrameOptions | undefined;
     let restored!: (save: { saveSchemaVersion: number; data: unknown }) => void;
-    let lateAck!: () => void;
     const frame = {
       bridge: { dropped: 0 },
-      on: vi.fn((type: string, callback: () => void) => {
-        if (type === 'save.restored') lateAck = callback;
-        return vi.fn();
-      }),
+      on: vi.fn(() => vi.fn()),
       setMode: vi.fn(),
       setSettings: vi.fn(),
       send: vi.fn(),
@@ -586,8 +588,6 @@ describe('game frame adapter', () => {
     });
     options?.onReady?.(manifest, [], true);
     await vi.waitFor(() => expect(controller.state().startupSaveError).toBe(true));
-    lateAck();
-    expect(controller.state().startupSaveError).toBe(true);
     const recovery = controller.restoreSave({ saveSchemaVersion: 1, data: {} });
     expect(controller.state().startupSaveError).toBe(true);
     restored({ saveSchemaVersion: 1, data: {} });
@@ -598,12 +598,19 @@ describe('game frame adapter', () => {
   });
   it('does not treat a rejected startup restore as successful', async () => {
     let options: GameFrameOptions | undefined;
+    let rejectRestore!: (error: Error) => void;
     const frame = {
       bridge: { dropped: 0 },
       on: vi.fn(() => vi.fn()),
       setMode: vi.fn(),
       setSettings: vi.fn(),
       send: vi.fn(),
+      restoreSave: vi.fn(
+        () =>
+          new Promise<SaveData<unknown>>((_resolve, reject) => {
+            rejectRestore = reject;
+          }),
+      ),
       dispose: vi.fn(),
     };
     const error = vi.fn();
@@ -622,8 +629,8 @@ describe('game frame adapter', () => {
       onStartupRestoreError: error,
     });
     options?.onReady?.(manifest, [], true);
-    await vi.waitFor(() => expect(frame.send).toHaveBeenCalledWith('save.restore', expect.anything()));
-    options?.onError?.({ code: 'save_unsupported', message: 'unsupported' });
+    await vi.waitFor(() => expect(frame.restoreSave).toHaveBeenCalledWith(expect.anything()));
+    rejectRestore(new Error('unsupported'));
     await vi.waitFor(() => expect(controller.state()).toMatchObject({ bridgeState: 'ready', startupSaveError: true }));
     expect(error).toHaveBeenCalledOnce();
     controller.dispose();

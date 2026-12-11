@@ -165,17 +165,16 @@ saves.get('/:slotId', (c) => {
   const query = parseQuery(c, revisionQuery);
   try {
     const revision = getSaveRevision(c.get('deps').sqlite, principal.userId, gameId, slotParam(c), query.revision);
+    const imported = isImportedGzip(revision.payload);
+    if (imported && c.req.header('x-save-branch') && branchHeader(c, gameId) !== revision.branchId)
+      throw new HttpError(409, 'save_branch_mismatch');
     c.header('content-type', 'application/octet-stream');
     c.header('content-encoding', 'gzip');
     c.header('x-save-schema', String(revision.saveSchemaVersion));
     c.header('x-save-revision', String(revision.revision));
     c.header('x-save-branch', revision.branchId);
     c.header('x-save-build', revision.buildId);
-    if (isImportedGzip(revision.payload)) {
-      if (c.req.header('x-save-branch') && branchHeader(c, gameId) !== revision.branchId)
-        throw new HttpError(409, 'save_branch_mismatch');
-      c.header('x-save-format', IMPORTED_FORMAT);
-    }
+    if (imported) c.header('x-save-format', IMPORTED_FORMAT);
     if (revision.releaseId) c.header('x-save-release', revision.releaseId);
     if (revision.migratedFromRevision !== undefined) {
       c.header('x-save-migrated-from', String(revision.migratedFromRevision));

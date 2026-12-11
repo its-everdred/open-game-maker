@@ -34,10 +34,9 @@ it('persists the real player outbox offline and uploads it after a reopen', asyn
   expect((await second.local('auto'))?.save.data).toEqual({ level: 7 });
   online = true;
   await second.start();
-  expect(requests.map(({ path }) => path)).toEqual([
-    '/api/v1/games/game_one/saves/lease',
-    '/api/v1/games/game_one/saves/auto',
-  ]);
+  expect(requests.map(({ path }) => path)).toEqual(
+    expect.arrayContaining(['/api/v1/games/game_one/saves/lease', '/api/v1/games/game_one/saves/auto']),
+  );
   expect(requests.every(({ headers }) => headers.get('x-save-user') === 'user_one')).toBe(true);
   expect((await second.local('auto'))?.state).toBe('cached');
   second.dispose();

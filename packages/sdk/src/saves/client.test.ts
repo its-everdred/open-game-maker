@@ -49,6 +49,22 @@ afterEach(async () => {
 });
 
 describe('save client', () => {
+  it('renews an active play lease without implicitly taking it over', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ expiresAt: 'later' }));
+    const { client } = await setup(fetch as typeof globalThis.fetch);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      await client.lease();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(fetch.mock.calls.map((call) => String(call[0]))).toContain(
+        `https://app.test/api/v1/games/${ids.game}/saves/lease/heartbeat`,
+      );
+      expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toMatchObject({ takeover: false });
+      client.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('uploads from the outbox and reaches saved_cloud', async () => {
     const fetch = vi.fn(async () => Response.json({ revision: 1 }));
     const { client, outbox } = await setup(fetch as typeof globalThis.fetch);

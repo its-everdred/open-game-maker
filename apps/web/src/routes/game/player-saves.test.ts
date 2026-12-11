@@ -8,7 +8,9 @@ const mocks = vi.hoisted(() => ({
   put: vi.fn(),
   loadLocal: vi.fn(),
   loadLocalSlots: vi.fn(),
+  cacheCloud: vi.fn(),
   start: vi.fn(),
+  lease: vi.fn().mockResolvedValue({ expiresAt: 'later' }),
   dispose: vi.fn(),
   close: vi.fn(),
   getOptionalSaves: vi.fn(),
@@ -25,13 +27,15 @@ vi.mock('@gm/sdk/saves', () => ({
     put = mocks.put;
     loadLocal = mocks.loadLocal;
     loadLocalSlots = mocks.loadLocalSlots;
+    cacheCloud = mocks.cacheCloud;
     start = mocks.start;
+    lease = mocks.lease;
     dispose = mocks.dispose;
   },
 }));
 vi.mock('../../features/editor/api', () => ({
   getOptionalSaves: mocks.getOptionalSaves,
-  getSave: mocks.getSave,
+  getSaveWithRevision: mocks.getSave,
   saveDeviceId: () => 'device_one',
   tabId: 'tab_one',
   saveReason: mocks.reason,
@@ -136,6 +140,21 @@ it('falls back to local slots when the cloud list never responds', async () => {
   }
 });
 
+it('caches a cloud save with the revision of its response, not an older slot list', async () => {
+  mocks.getOptionalSaves.mockResolvedValue({
+    available: true,
+    value: { slots: [{ slotId: 'auto', headRevision: 1 }] },
+  });
+  mocks.loadLocal.mockResolvedValue(undefined);
+  mocks.getSave.mockResolvedValue({ save: { saveSchemaVersion: 1, data: { level: 5 } }, revision: 5 });
+  mocks.cacheCloud.mockResolvedValue(undefined);
+  const saves = new PlayerSaves({ userId: 'user_one', gameId: 'game_one', branch: 'main', buildId: 'build_one' });
+  await saves.cloudList();
+  expect(await saves.read('game_one', 'auto')).toEqual({ saveSchemaVersion: 1, data: { level: 5 } });
+  expect(mocks.cacheCloud).toHaveBeenCalledWith('auto', { saveSchemaVersion: 1, data: { level: 5 } }, 5);
+  saves.dispose();
+});
+
 it('binds a replay lease to the queued account and device', async () => {
   mocks.start.mockResolvedValue(undefined);
   const fetch = vi
@@ -145,6 +164,7 @@ it('binds a replay lease to the queued account and device', async () => {
   vi.stubGlobal('fetch', fetch);
   const saves = new PlayerSaves({ userId: 'user_one', gameId: 'game_one', branch: 'main', buildId: 'build_one' });
   await saves.start();
+  expect(mocks.lease).toHaveBeenCalledWith(false);
   await mocks.options!.fetch('/api/v1/saves/game_one/auto', {
     method: 'PUT',
     headers: { 'idempotency-key': 'device_old:5', 'x-save-user': 'user_one' },

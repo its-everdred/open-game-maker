@@ -12,7 +12,7 @@ import {
 
 import {
   getOptionalSaves,
-  getSave,
+  getSaveWithRevision,
   saveDeviceId,
   saveReason,
   tabId,
@@ -102,11 +102,17 @@ export class PlayerSaves {
 
   async start(): Promise<void> {
     this.closed = false;
-    await (await this.client()).start();
+    const client = await this.client();
+    void client.lease(false).catch(() => undefined);
+    await client.start();
   }
 
   async local(slotId: SaveSlotId) {
     return (await this.client()).loadLocal(slotId);
+  }
+
+  async adoptEmpty(slotId: SaveSlotId): Promise<void> {
+    (await this.client()).adoptEmpty(slotId);
   }
 
   forManifest(manifest: GameManifest): this {
@@ -170,12 +176,13 @@ export class PlayerSaves {
   readonly read = async (_gameId: string, slotId: SaveSlotId): Promise<SaveData<unknown>> => {
     const local = await this.local(slotId);
     let save: SaveData<unknown>;
-    let cloud = false;
+    let revision: number | undefined;
     if (local && local.state !== 'cached') save = local.save;
     else {
       try {
-        save = await getSave(this.scope.gameId, slotId, this.scope.userId, this.scope.branch);
-        cloud = true;
+        const result = await getSaveWithRevision(this.scope.gameId, slotId, this.scope.userId, this.scope.branch);
+        save = result.save;
+        revision = result.revision;
       } catch (error) {
         if (!local || (error instanceof ApiError && error.status < 500)) throw error;
         save = local.save;
@@ -185,8 +192,10 @@ export class PlayerSaves {
       if (!this.manifest) throw new Error('save manifest unavailable');
       await assertImportedSaveCompatible(save, this.manifest);
     }
-    const revision = this.cloudHeads.get(slotId);
-    if (cloud && revision !== undefined) await (await this.client()).cacheCloud(slotId, save, revision);
+    if (revision !== undefined) {
+      this.cloudHeads.set(slotId, revision);
+      await (await this.client()).cacheCloud(slotId, save, revision);
+    }
     return save;
   };
 

@@ -48,7 +48,10 @@ export function saveOptions(
       }
       if (!result.available) throw new Error('saves unavailable');
       const slot = result.value.slots.find((candidate) => candidate.slotId === 'auto');
-      if (!slot) return undefined;
+      if (!slot) {
+        await playerSaves?.adoptEmpty('auto');
+        return undefined;
+      }
       if (!saveSlotLoadable(slot)) throw new Error('save incompatible');
       const save = playerSaves ? await playerSaves.read(gameId, 'auto') : await getSave(gameId, 'auto');
       if (!playerSaves) await assertImportedSaveCompatible(save, manifest);

@@ -1,8 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { MessageChannel } from 'node:worker_threads';
 
 import type { Envelope, HostToGame } from '@ogm/contracts/bridge';
 import type { Bridge, BridgeStats, HostBridgeOptions as TransportOptions } from '@ogm/iframe-bridge';
+import { attachPort } from '../../iframe-bridge/src/port.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { canApply, HostBridge, type HostBridgeOptions } from './bridge.js';
@@ -159,6 +161,40 @@ function harness(
 afterEach(() => vi.useRealTimers());
 
 describe('HostBridge', () => {
+  it('correlates a binary startup restore over actual message ports', async () => {
+    const ports = new MessageChannel();
+    const host = new HostBridge({
+      iframe: document.createElement('iframe'),
+      origin: 'https://games.test',
+      hello,
+      role: () => 'owner',
+      monitorIntervalMs: 0,
+      transportFactory: (_iframe, options) => attachPort(ports.port1 as unknown as MessagePort, options),
+    });
+    const game = attachPort(ports.port2 as unknown as MessagePort, {
+      validate: (raw) => raw as Envelope<string, unknown>,
+      onMessage: (request) => {
+        if (request.t === 'save.restore')
+          game.send({
+            v: 1,
+            id: 'restored',
+            t: 'save.restored',
+            replyTo: request.id,
+            payload: { save: request.payload },
+          });
+      },
+    });
+    game.send(ready());
+    await host.whenReady;
+    const bytes = new Uint8Array(16);
+    bytes.set(new TextEncoder().encode('OGMSAV01'));
+    const restored = await host.restoreSave({ saveSchemaVersion: 1, data: bytes });
+    expect(Array.from(restored.data as Uint8Array)).toEqual(Array.from(bytes));
+    host.close();
+    game.close();
+    ports.port1.close();
+    ports.port2.close();
+  });
   it('allows mutations only for owner and editor roles', () => {
     expect(canApply('owner')).toBe(true);
     expect(canApply('editor')).toBe(true);

@@ -8,7 +8,7 @@ const KIND = 'ogm.save.binary.v1';
 const DIRECT = new Set(['save.write', 'save.restore']);
 const REPLIES = new Set(['save.restored', 'save.captured']);
 
-export type WireSave = { kind: typeof KIND; type: string; metadata: string; bytes: Uint8Array };
+export type WireSave = { kind: typeof KIND; type: string; reason?: string; metadata: string; bytes: Uint8Array };
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
@@ -31,7 +31,8 @@ export function encodeBinarySave(env: Envelope<string, unknown>): WireSave | und
   const clean = { ...env, payload: DIRECT.has(env.t) ? cleanSave : { ...payload, save: cleanSave } };
   const metadata = JSON.stringify(clean);
   if (metadata.length > BRIDGE_MAX_BYTES) throw new BridgeError('too_large');
-  return { kind: KIND, type: env.t, metadata, bytes: save.data };
+  const reason = env.t === 'save.write' && typeof save.reason === 'string' ? save.reason : undefined;
+  return { kind: KIND, type: env.t, ...(reason ? { reason } : {}), metadata, bytes: save.data };
 }
 
 export function isBinarySaveWire(raw: unknown): raw is WireSave {
@@ -40,6 +41,7 @@ export function isBinarySaveWire(raw: unknown): raw is WireSave {
     !!wire &&
     wire.kind === KIND &&
     typeof wire.type === 'string' &&
+    (wire.reason === undefined || typeof wire.reason === 'string') &&
     typeof wire.metadata === 'string' &&
     wire.metadata.length <= BRIDGE_MAX_BYTES &&
     isSaveBytes(wire.bytes) &&
@@ -60,6 +62,7 @@ export function decodeBinarySave(raw: unknown): Envelope<string, unknown> | null
   if (!record(env) || env.t !== wire.type) return null;
   const save = saveOf(env);
   if (!save || save.data !== null) return null;
+  if (env.t === 'save.write' && save.reason !== wire.reason) return null;
   save.data = wire.bytes;
   return env;
 }

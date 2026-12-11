@@ -152,6 +152,8 @@ it('moves native files between devices, survives an offline reopen, and preserve
   expect(await box.localCopies()).toHaveLength(1);
   const cloud = await deviceB.load('auto', { schema: 1 });
   expect(cloud.status === 'ok' && cloud.save.data).toEqual(changed);
+  const retained = await deviceB.loadRevision('auto', 1);
+  expect((await unpackImportedSave(retained.data)).files[0]?.bytes).toEqual(file);
   deviceA.dispose();
   deviceB.dispose();
 });

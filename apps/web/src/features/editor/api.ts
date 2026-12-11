@@ -304,6 +304,16 @@ export async function getSave(
   userId?: string,
   branch?: string,
 ): Promise<SaveData<unknown>> {
+  return (await getSaveWithRevision(gameId, slotId, userId, branch)).save;
+}
+
+/** The revision describes the bytes returned by this request, independent of any earlier list. */
+export async function getSaveWithRevision(
+  gameId: string,
+  slotId: SaveSlot['slotId'],
+  userId?: string,
+  branch?: string,
+): Promise<{ save: SaveData<unknown>; revision?: number }> {
   const response = await apiFetch(
     savesPath(gameId, slotId),
     userId || branch
@@ -311,14 +321,18 @@ export async function getSave(
       : undefined,
   );
   if (!response.ok) throw new ApiError(response.status, undefined);
+  const revisionHeader = response.headers.get('x-save-revision');
+  const revision = revisionHeader === null ? undefined : Number(revisionHeader);
+  if (revision !== undefined && (!Number.isSafeInteger(revision) || revision <= 0))
+    throw new Error('invalid save revision');
   if (response.headers.get('x-save-format') === 'ogm-imported-v1') {
     const data = new Uint8Array(await response.arrayBuffer());
     const bundle = await unpackImportedSave(data);
     if (String(bundle.saveSchemaVersion) !== response.headers.get('x-save-schema'))
       throw new Error('save schema mismatch');
-    return { saveSchemaVersion: bundle.saveSchemaVersion, data };
+    return { save: { saveSchemaVersion: bundle.saveSchemaVersion, data }, revision };
   }
-  return JSON.parse(await response.text()) as SaveData<unknown>;
+  return { save: JSON.parse(await response.text()) as SaveData<unknown>, revision };
 }
 
 /** Takes this device's play lease, then writes one gzipped revision; `headRevision` 0 creates the slot. */

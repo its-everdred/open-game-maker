@@ -165,6 +165,96 @@ it('bounds a stalled upload and retains its local snapshot for retry', async () 
   await Outbox.deleteDatabase(name);
 });
 
+it('does not overwrite an unseen cloud head merely because a newer list mentions it', async () => {
+  const name = `save-unseen-head-${crypto.randomUUID()}`;
+  const outbox = await Outbox.open(name);
+  const fetch = vi.fn(async (_path: RequestInfo | URL, init?: RequestInit) => {
+    const headers = init?.headers as Record<string, string>;
+    return Number(headers['if-match']) === 2
+      ? Response.json({ revision: 3 })
+      : Response.json({ headRevision: 2 }, { status: 409 });
+  });
+  const client = new SaveClient({
+    baseUrl: '/api/v1',
+    userId: 'u_one',
+    gameId: 'g_one',
+    deviceId: 'device_one',
+    tabId: 'tab_one',
+    branchId: 'b_one',
+    buildId: 'build_one',
+    outbox,
+    fetch: fetch as typeof globalThis.fetch,
+    onlineTarget: new EventTarget(),
+    encode: async (value) => new Uint8Array(gzipSync(JSON.stringify(value))),
+  });
+  await client.cacheCloud('auto', { saveSchemaVersion: 1, data: { level: 1 } }, 1);
+  expect(
+    (
+      await client.put(
+        'auto',
+        { saveSchemaVersion: 1, data: { level: 2 }, reason: 'checkpoint' },
+        { ifMatch: 2, advanceOwnHead: true },
+      )
+    ).state,
+  ).toBe('conflict');
+  expect((fetch.mock.calls[0]?.[1]?.headers as Record<string, string>)['if-match']).toBe('1');
+  client.dispose();
+  await Outbox.deleteDatabase(name);
+});
+
+it('uses the restored head as a migration source even before the slot list arrives', async () => {
+  const name = `save-migration-source-${crypto.randomUUID()}`;
+  const outbox = await Outbox.open(name);
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ revision: 2 }));
+  const client = new SaveClient({
+    baseUrl: '/api/v1',
+    userId: 'u_one',
+    gameId: 'g_one',
+    deviceId: 'device_one',
+    tabId: 'tab_one',
+    branchId: 'b_one',
+    buildId: 'build_one',
+    outbox,
+    fetch: fetch as typeof globalThis.fetch,
+    onlineTarget: new EventTarget(),
+    encode: async (value) => new Uint8Array(gzipSync(JSON.stringify(value))),
+  });
+  await client.cacheCloud('auto', { saveSchemaVersion: 1, data: {} }, 1);
+  await client.put('auto', { saveSchemaVersion: 2, data: {}, reason: 'migration' }, { advanceOwnHead: true });
+  expect(fetch.mock.calls[0]?.[1]?.headers as Record<string, string>).toMatchObject({
+    'if-match': '1',
+    'x-save-migrated-from': '1',
+  });
+  client.dispose();
+  await Outbox.deleteDatabase(name);
+});
+
+it('times out a stalled response body while retaining the snapshot', async () => {
+  const name = `save-body-timeout-${crypto.randomUUID()}`;
+  const outbox = await Outbox.open(name);
+  const fetch = vi.fn(async () => new Response(new ReadableStream({ start() {} }), { status: 200 }));
+  const client = new SaveClient({
+    baseUrl: '/api/v1',
+    userId: 'u_one',
+    gameId: 'g_one',
+    deviceId: 'device_one',
+    tabId: 'tab_one',
+    branchId: 'b_one',
+    buildId: 'build_one',
+    outbox,
+    fetch: fetch as typeof globalThis.fetch,
+    onlineTarget: new EventTarget(),
+    requestTimeoutMs: 20,
+    encode: async (value) => new Uint8Array(gzipSync(JSON.stringify(value))),
+  });
+  expect((await client.put('auto', { saveSchemaVersion: 1, data: { level: 3 }, reason: 'checkpoint' })).state).toBe(
+    'queued',
+  );
+  expect((await client.loadLocal('auto'))?.save.data).toEqual({ level: 3 });
+  client.dispose();
+  await Outbox.deleteDatabase(name);
+});
+
 it('bounds repeated offline snapshots while keeping the oldest retry and newest complete save', async () => {
   const name = `save-coalesce-${crypto.randomUUID()}`;
   const outbox = await Outbox.open(name);

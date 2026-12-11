@@ -412,7 +412,8 @@ export function PlatformHud({
       const restored = await frame.restoreSave(await saveApi.read(gameId, selectedSlot));
       const latest = await saveApi.list(gameId, listQuery(saveSchema, migratesFrom));
       if (!latest.available) throw new Error('saves unavailable');
-      await storeSaveWrite(gameId, 'auto', restored, latest.value.slots, saveApi.write, saveContextRef.current);
+      const restoredWrite = slot?.status === 'needs_migration' ? { ...restored, reason: 'migration' } : restored;
+      await storeSaveWrite(gameId, 'auto', restoredWrite, latest.value.slots, saveApi.write, saveContextRef.current);
       onSavePersisted?.(restored, true);
       const refreshed = await saveApi.list(gameId, listQuery(saveSchema, migratesFrom));
       if (refreshed.available) {

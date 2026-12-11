@@ -82,6 +82,7 @@ export class SaveClient<S> {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryAt = Infinity;
   private heartbeatTimer: ReturnType<typeof setInterval> | undefined;
+  private heartbeatRunning = false;
   private disposed = false;
   private lastCreatedAt = 0;
 
@@ -138,6 +139,11 @@ export class SaveClient<S> {
 
   state(slotId: SaveSlotId): SaveState {
     return this.states.get(slotId) ?? 'idle';
+  }
+
+  /** Establish a baseline after the player has confirmed that a slot is empty. */
+  adoptEmpty(slotId: SaveSlotId): void {
+    if (!this.heads.has(slotId)) this.heads.set(slotId, 0);
   }
 
   async start(): Promise<void> {
@@ -228,10 +234,7 @@ export class SaveClient<S> {
       thumbnail: save.thumbnail,
     });
     const knownHead = this.heads.get(slotId);
-    const ifMatch =
-      options.advanceOwnHead && knownHead !== undefined
-        ? Math.max(options.ifMatch ?? 0, knownHead)
-        : (options.ifMatch ?? knownHead ?? 0);
+    const ifMatch = options.advanceOwnHead && knownHead !== undefined ? knownHead : (options.ifMatch ?? knownHead ?? 0);
     const headers: Record<string, string> = {
       'content-type': 'application/octet-stream',
       'content-encoding': 'gzip',
@@ -246,8 +249,9 @@ export class SaveClient<S> {
     if (isSaveBytes(save.data)) headers['x-save-format'] = 'ogm-imported-v1';
     if (this.options.releaseId) headers['x-save-release'] = this.options.releaseId;
     if (save.label) headers['x-save-label'] = save.label;
-    if (options.migratedFromRevision !== undefined)
-      headers['x-save-migrated-from'] = String(options.migratedFromRevision);
+    const migratedFrom = options.advanceOwnHead && knownHead !== undefined ? knownHead : options.migratedFromRevision;
+    if (save.reason === 'migration' && migratedFrom !== undefined && migratedFrom > 0)
+      headers['x-save-migrated-from'] = String(migratedFrom);
     const entry: OutboxEntry = {
       key: JSON.stringify([this.options.userId, this.options.gameId, this.options.deviceId, sequence]),
       userId: this.options.userId,
@@ -329,28 +333,37 @@ export class SaveClient<S> {
     }, delay);
   }
 
-  private async upload(entry: OutboxEntry, body: ArrayBuffer): Promise<Response> {
+  private async withDeadline<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([
-        this.fetcher(`${this.options.baseUrl}${savesPath(entry.gameId, entry.slotId)}`, {
-          method: 'PUT',
-          headers: entry.headers,
-          body,
-          signal: controller.signal,
-          keepalive: entry.hidden === true && entry.body.byteLength <= KEEPALIVE_LIMIT,
-        }),
+        work(controller.signal),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
             controller.abort();
-            reject(new Error('save upload timed out'));
+            reject(new Error('save request timed out'));
           }, this.options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS);
         }),
       ]);
     } finally {
       if (timer !== undefined) clearTimeout(timer);
     }
+  }
+
+  private async upload(entry: OutboxEntry, body: ArrayBuffer): Promise<{ response: Response; result: unknown }> {
+    return this.withDeadline((signal) =>
+      this.fetcher(`${this.options.baseUrl}${savesPath(entry.gameId, entry.slotId)}`, {
+        method: 'PUT',
+        headers: entry.headers,
+        body,
+        signal,
+        keepalive: entry.hidden === true && entry.body.byteLength <= KEEPALIVE_LIMIT,
+      }).then(async (response) => ({
+        response,
+        result: response.ok || response.status === 409 || response.status === 423 ? await response.json() : undefined,
+      })),
+    );
   }
 
   private async sendEntry(entry: OutboxEntry): Promise<PutResult> {
@@ -368,9 +381,9 @@ export class SaveClient<S> {
         entry.body.byteOffset,
         entry.body.byteOffset + entry.body.byteLength,
       ) as ArrayBuffer;
-      const response = await this.upload(entry, body);
+      const { response, result: payload } = await this.upload(entry, body);
       if (response.ok) {
-        const result = (await response.json()) as { revision: number };
+        const result = payload as { revision: number };
         await this.enqueueExclusive(async () => {
           await this.options.outbox.acknowledge(entry, result.revision);
           this.heads.set(entry.slotId, result.revision);
@@ -379,7 +392,7 @@ export class SaveClient<S> {
         return { state: 'saved_cloud', revision: result.revision };
       }
       if (response.status === 409) {
-        const result = (await response.json()) as { headRevision: number };
+        const result = payload as { headRevision: number };
         await this.enqueueExclusive(async () => {
           await this.options.outbox.recordConflict(entry.key, {
             key: `${entry.key}:conflict`,
@@ -398,7 +411,7 @@ export class SaveClient<S> {
         return { state: 'conflict', headRevision: result.headRevision };
       }
       if (response.status === 423) {
-        const result = (await response.json()) as { heldBy: string | null };
+        const result = payload as { heldBy: string | null };
         const delay = this.options.leaseRetryMs ?? LEASE_RETRY_MS;
         await this.options.outbox.enqueue({ ...entry, nextAttemptAt: this.now() + delay });
         this.scheduleRetry(delay);
@@ -559,6 +572,7 @@ export class SaveClient<S> {
     if (adopt && pending.some((entry) => entry.key === latest.key)) this.restoredKeys.set(slotId, latest.key);
     const headRevision = Number(latest.headers['if-match']);
     if (!Number.isSafeInteger(headRevision) || headRevision < 0) throw new Error('invalid local save revision');
+    if (adopt) this.heads.set(slotId, headRevision);
     return {
       state: conflicts.length ? 'conflict' : 'kind' in latest && latest.kind === 'cache' ? 'cached' : 'queued',
       save,
@@ -586,7 +600,7 @@ export class SaveClient<S> {
       headers,
       createdAt: this.createdAt(),
     });
-    this.heads.set(slotId, Math.max(this.heads.get(slotId) ?? 0, revision));
+    this.heads.set(slotId, revision);
   }
 
   /** Enumerate preserved conflict files only within this account, game, and branch. */
@@ -626,6 +640,22 @@ export class SaveClient<S> {
     await this.drain(true);
   }
 
+  /** Read a retained revision without changing the head or authorizing an overwrite. */
+  async loadRevision(slotId: SaveSlotId, revision: number): Promise<SaveData<S>> {
+    if (!Number.isSafeInteger(revision) || revision <= 0) throw new Error('invalid save revision');
+    const response = await this.fetcher(
+      `${this.options.baseUrl}${savesPath(this.options.gameId, slotId)}?revision=${revision}`,
+      { headers: { 'x-save-user': this.options.userId, 'x-save-branch': this.options.branchId } },
+    );
+    if (!response.ok) throw new Error(`save load failed with ${response.status}`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (response.headers.get('x-save-format') !== 'ogm-imported-v1') return decodeJson<S>(bytes);
+    const bundle = await unpackImportedSave(bytes);
+    if (String(bundle.saveSchemaVersion) !== response.headers.get('x-save-schema'))
+      throw new Error('save schema mismatch');
+    return { saveSchemaVersion: bundle.saveSchemaVersion, data: bytes as S };
+  }
+
   async load(
     slotId: SaveSlotId,
     context: { schema: number; migratesFrom?: number; migrate?: (save: SaveData<unknown>) => SaveData<S> },
@@ -639,16 +669,18 @@ export class SaveClient<S> {
     const listed = (await listResponse.json()) as { slots: ListedSlot[] };
     const slot = listed.slots.find((candidate) => candidate.slotId === slotId);
     if (!slot) return { status: 'empty' };
-    this.heads.set(slotId, slot.headRevision);
     if (slot.status === 'unsupported_old' || slot.status === 'incompatible_after_rollback') {
       return { status: slot.status, olderCompatible: slot.olderCompatible };
     }
 
     const saveResponse = await this.fetcher(`${this.options.baseUrl}${savesPath(this.options.gameId, slotId)}`, {
-      headers: { 'x-save-user': this.options.userId },
+      headers: { 'x-save-user': this.options.userId, 'x-save-branch': this.options.branchId },
     });
     if (!saveResponse.ok) throw new Error(`save load failed with ${saveResponse.status}`);
     const bytes = new Uint8Array(await saveResponse.arrayBuffer());
+    const revision = Number(saveResponse.headers.get('x-save-revision') ?? slot.headRevision);
+    if (!Number.isSafeInteger(revision) || revision <= 0) throw new Error('invalid save revision');
+    this.heads.set(slotId, revision);
     let save: SaveData<unknown>;
     if (saveResponse.headers.get('x-save-format') === 'ogm-imported-v1') {
       const bundle = await unpackImportedSave(bytes);
@@ -656,43 +688,60 @@ export class SaveClient<S> {
         throw new Error('save schema mismatch');
       save = { saveSchemaVersion: bundle.saveSchemaVersion, data: bytes };
     } else save = decodeJson<unknown>(bytes);
-    if (slot.status === 'ok') return { status: 'ok', save: save as SaveData<S>, revision: slot.headRevision };
+    if (slot.status === 'ok') return { status: 'ok', save: save as SaveData<S>, revision };
     if (!context.migrate) return { status: 'unsupported_old', olderCompatible: slot.olderCompatible };
 
     const migrated = context.migrate(save);
     const result = await this.put(
       slotId,
       { ...migrated, reason: 'migration' },
-      { ifMatch: slot.headRevision, migratedFromRevision: slot.headRevision },
+      { ifMatch: revision, migratedFromRevision: revision },
     );
     if (result.state !== 'saved_cloud') throw new Error(`migration upload ended in ${result.state}`);
     return { status: 'needs_migration', save: migrated, revision: result.revision };
   }
 
   async lease(takeover = false): Promise<{ expiresAt: string; previousHolder?: string }> {
-    const response = await this.fetcher(`${this.options.baseUrl}${savesPath(this.options.gameId)}/lease`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-save-user': this.options.userId },
-      body: JSON.stringify({ deviceId: this.options.deviceId, tabId: this.options.tabId, takeover }),
-    });
-    if (!response.ok) throw new Error(`play lease failed with ${response.status}`);
-    const result = (await response.json()) as { expiresAt: string; previousHolder?: string };
-    for (const [slotId, state] of this.states) if (state === 'read_only') this.transition(slotId, 'idle');
     if (this.heartbeatTimer === undefined) {
       this.heartbeatTimer = setInterval(() => {
-        void this.heartbeat().catch(() => undefined);
+        if (this.heartbeatRunning) return;
+        this.heartbeatRunning = true;
+        void this.heartbeat()
+          .catch(() => undefined)
+          .finally(() => {
+            this.heartbeatRunning = false;
+          });
       }, 15_000);
     }
+    const { response, result } = await this.withDeadline(async (signal) => {
+      const response = await this.fetcher(`${this.options.baseUrl}${savesPath(this.options.gameId)}/lease`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-save-user': this.options.userId },
+        body: JSON.stringify({ deviceId: this.options.deviceId, tabId: this.options.tabId, takeover }),
+        signal,
+      });
+      return {
+        response,
+        result: response.ok ? ((await response.json()) as { expiresAt: string; previousHolder?: string }) : undefined,
+      };
+    });
+    if (!response.ok) throw new Error(`play lease failed with ${response.status}`);
+    if (this.disposed) return result!;
+    for (const [slotId, state] of this.states) if (state === 'read_only') this.transition(slotId, 'idle');
     await this.drain(true);
-    return result;
+    return result!;
   }
 
   private async heartbeat(): Promise<void> {
-    await this.fetcher(`${this.options.baseUrl}${savesPath(this.options.gameId)}/lease/heartbeat`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-save-user': this.options.userId },
-      body: JSON.stringify({ deviceId: this.options.deviceId, tabId: this.options.tabId }),
-    });
+    const response = await this.withDeadline((signal) =>
+      this.fetcher(`${this.options.baseUrl}${savesPath(this.options.gameId)}/lease/heartbeat`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-save-user': this.options.userId },
+        body: JSON.stringify({ deviceId: this.options.deviceId, tabId: this.options.tabId }),
+        signal,
+      }),
+    );
+    if (!response.ok) await this.lease(false);
   }
 
   dispose(): void {

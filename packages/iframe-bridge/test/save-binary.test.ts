@@ -141,3 +141,36 @@ it('discards a delayed checkpoint when the host requests an explicit restore', a
   receiver.close();
   closePorts(left, right);
 });
+
+it('reserves binary-save capacity after ordinary bridge traffic exhausts its budget', async () => {
+  const [left, right] = ports();
+  const received = vi.fn();
+  const sender = attachPort(left, { validate, onMessage: vi.fn() });
+  const receiver = attachPort(right, { validate, onMessage: received, now: () => 0 });
+  for (let n = 0; n < 120; n++) sender.send({ v: 1, id: `m${n}`, t: 'test.message', payload: {} });
+  sender.send({ v: 1, id: 'save', t: 'save.write', payload: { saveSchemaVersion: 1, data: bundle(16) } });
+  await vi.waitFor(() => expect(received.mock.calls.some(([event]) => event.id === 'save')).toBe(true));
+  sender.close();
+  receiver.close();
+  closePorts(left, right);
+});
+
+it('retains the final save when the receiver handles delayed messages as a burst', async () => {
+  const [left, right] = ports();
+  let senderNow = 0;
+  let receiverNow = 0;
+  const received = vi.fn();
+  const sender = attachPort(left, { validate, onMessage: vi.fn(), now: () => senderNow });
+  const receiver = attachPort(right, { validate, onMessage: received, now: () => receiverNow });
+  for (let n = 0; n < 5; n++) {
+    if (n === 4) senderNow = 300;
+    sender.send({ v: 1, id: `s${n}`, t: 'save.write', payload: { saveSchemaVersion: 1, data: bundle(16) } });
+  }
+  await vi.waitFor(() => expect(received).toHaveBeenCalledTimes(4));
+  receiverNow = 1_000;
+  await vi.waitFor(() => expect(received).toHaveBeenCalledTimes(5), { timeout: 2_000 });
+  expect(received.mock.calls.at(-1)?.[0].id).toBe('s4');
+  sender.close();
+  receiver.close();
+  closePorts(left, right);
+});

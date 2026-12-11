@@ -78,6 +78,8 @@ A conflict keeps the cloud head and a local copy. Hosts integrating their own im
 `SaveClient.conflictCopies`, `loadLocal(slot, key)`, `discardConflict`, `retry`, and `lease(true)`; `loadLocal` returns
 the bundle bytes, and `unpackImportedSave` returns its original files. Discard and lease takeover are explicit actions.
 The current slot menu does not yet expose conflict-copy export/import controls.
+`SaveClient.loadRevision(slot, revision)` reads a retained rollback revision without changing the cloud head;
+choosing that revision for play or migration is an explicit host action.
 Integrators upgrading from an older SDK can inspect `await (await Outbox.open('ogm-saves')).legacyRecords()` for
 unattributed queued records. Their gzip bodies remain local; export and attribute them explicitly before importing into
 an account. They are never automatically replayed under whichever user happens to sign in.

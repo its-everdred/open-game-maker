@@ -5,7 +5,13 @@ import {
   type Envelope,
 } from '@ogm/contracts/bridge';
 import { BridgeError } from './errors.js';
-import { binaryReplyMatches, decodeBinarySave, encodeBinarySave, type WireSave } from './binary-save.js';
+import {
+  binaryReplyMatches,
+  decodeBinarySave,
+  encodeBinarySave,
+  isBinarySaveWire,
+  type WireSave,
+} from './binary-save.js';
 import { TokenBucket } from './limits.js';
 import type { Bridge, BridgeStats, Validator } from './types.js';
 
@@ -29,7 +35,9 @@ export class PortBridge implements Bridge {
   private readonly outgoingSaveBucket = new TokenBucket(4, 4);
   private readonly pending = new Map<string, Pending>();
   private readonly deferredSaves: Array<{ data: WireSave; migration: boolean }> = [];
+  private readonly inboundSaves: WireSave[] = [];
   private deferredTimer: ReturnType<typeof setTimeout> | undefined;
+  private inboundTimer: ReturnType<typeof setTimeout> | undefined;
   private port: MessagePort | undefined;
   private settled = false;
   private closed = false;
@@ -60,6 +68,7 @@ export class PortBridge implements Bridge {
   }
   send(env: Envelope<string, unknown>): void {
     if (!this.port) throw new BridgeError(this.closed ? 'closed' : 'not_ready');
+    if (env.t === 'save.restore') this.clearInboundSaves();
     const binary = encodeBinarySave(env);
     if (binary) {
       if (env.t === 'save.write' && (this.deferredSaves.length > 0 || !this.outgoingSaveBucket.take(this.now()))) {
@@ -103,6 +112,7 @@ export class PortBridge implements Bridge {
     if (this.closed) return;
     this.closed = true;
     this.clearDeferredSaves();
+    this.clearInboundSaves();
     this.port?.close();
     if (!this.settled) this.fail(new BridgeError('closed'));
     for (const request of this.pending.values()) {
@@ -130,9 +140,21 @@ export class PortBridge implements Bridge {
     this.dispatch(env);
   }
   private receiveBinary(data: unknown): void {
-    const hint = typeof data === 'object' && data !== null ? (data as { type?: unknown }).type : undefined;
-    const bucket = hint === 'save.captured' || hint === 'save.restored' ? this.saveReplyBucket : this.saveBucket;
-    if (!bucket.take(this.now()) || !this.bucket.take(this.now())) return this.drop('rateLimited');
+    if (!isBinarySaveWire(data)) return this.drop('invalid');
+    if (data.type === 'save.write') {
+      if (this.restoring() && data.reason !== 'migration') return;
+      if (this.inboundSaves.length || !this.saveBucket.take(this.now())) {
+        const last = this.inboundSaves.at(-1);
+        if (last && last.reason !== 'migration' && data.reason !== 'migration') this.inboundSaves[this.inboundSaves.length - 1] = data;
+        else if (this.inboundSaves.length < 4) this.inboundSaves.push(data);
+        else return this.drop('rateLimited');
+        this.scheduleInboundSave();
+        return;
+      }
+    } else if (!this.saveReplyBucket.take(this.now())) return this.drop('rateLimited');
+    this.dispatchBinary(data);
+  }
+  private dispatchBinary(data: unknown): void {
     const raw = decodeBinarySave(data);
     if (!raw || !binaryReplyMatches(raw, raw.replyTo ? this.pending.get(raw.replyTo)?.type : undefined)) return this.drop('invalid');
     let env: Envelope<string, unknown> | null;
@@ -140,6 +162,25 @@ export class PortBridge implements Bridge {
     if (!env) return this.drop('invalid');
     this.state.received += 1;
     this.dispatch(env);
+  }
+  private restoring(): boolean {
+    return Array.from(this.pending.values()).some((request) => request.type === 'save.restore');
+  }
+  private scheduleInboundSave(): void {
+    if (this.inboundTimer !== undefined || this.closed) return;
+    this.inboundTimer = setTimeout(() => {
+      this.inboundTimer = undefined;
+      if (!this.inboundSaves.length || this.closed) return;
+      if (!this.saveBucket.take(this.now())) return this.scheduleInboundSave();
+      const data = this.inboundSaves.shift()!;
+      if (!this.restoring() || data.reason === 'migration') this.dispatchBinary(data);
+      if (this.inboundSaves.length) this.scheduleInboundSave();
+    }, 300);
+  }
+  private clearInboundSaves(): void {
+    if (this.inboundTimer !== undefined) clearTimeout(this.inboundTimer);
+    this.inboundTimer = undefined;
+    this.inboundSaves.length = 0;
   }
   private scheduleDeferredSave(): void {
     if (this.deferredTimer !== undefined || this.closed) return;
