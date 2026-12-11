@@ -405,3 +405,12 @@
     height: 200px;
   }
 }
+@media (max-width: 599px) {
+  .hand {
+    border-width: 5px;
+    border-radius: 20px;
+  }
+  .hand .scr {
+    border-radius: 15px;
+  }
+}

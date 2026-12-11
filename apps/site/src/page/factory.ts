@@ -203,6 +203,86 @@ document.getElementById('desk')!.innerHTML = devices
   .map(([c, t]) => `<div class="dev ${c}${t ? ' touch' : ''}">${scene()}</div>`)
   .join('');
 
+// play together: the two phones and the trash crossing between them
+/* The clip is the one swap point (core #1362): today a versus-CPU match from the live Blobs build (build_01M9JV20T7B12AWBDRBT076WJQ,
+   captured 2026-12-11), so P1's phone shows the whole screen and P2's shows the CPU's board cut from the same frames.
+   A recorded two-player session replaces the two files. Times are seconds into the clip: each chain step, then the
+   trash landing on P2. `crop` cuts a phone's view from a shared file (fractions of the frame). */
+const DUO = {
+  p1: {
+    src: '/captures/blobs-versus-p1.mp4',
+    poster: '/captures/blobs-versus-p1.webp',
+    crop: { x: 0, y: 0, w: 1, h: 1 },
+  },
+  p2: {
+    src: '/captures/blobs-versus-p2.mp4',
+    poster: '/captures/blobs-versus-p2.webp',
+    crop: { x: 0, y: 0, w: 1, h: 1 },
+  },
+  steps: [0.7, 1.0, 1.3],
+  land: 5.1,
+};
+const duo = document.getElementById('duo')!;
+const [v1, v2] = [...duo.querySelectorAll('video')] as [HTMLVideoElement, HTMLVideoElement];
+for (const [v, { src, poster, crop }] of [
+  [v1, DUO.p1],
+  [v2, DUO.p2],
+] as const) {
+  Object.assign(v.style, {
+    width: `${100 / crop.w}%`,
+    height: `${100 / crop.h}%`,
+    left: `${(-100 * crop.x) / crop.w}%`,
+    top: `${(-100 * crop.y) / crop.h}%`,
+  });
+  v.poster = poster;
+  v.src = src;
+}
+const pipe = document.getElementById('pipe-path') as unknown as SVGPathElement;
+const drops = [...document.querySelectorAll<SVGCircleElement>('#goo circle')];
+const run = pipe.getTotalLength();
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+/* the trash grows at the mouth above P1 with each chain step, then flows through the pipe and into P2 as it lands */
+const gooAt = (t: number) => {
+  const first = DUO.steps[0]!,
+    last = DUO.steps[DUO.steps.length - 1]!;
+  const grown = DUO.steps.filter((s) => t >= s).length;
+  let r = grown ? 20 + 6 * grown : 0,
+    along = 0;
+  if (t > last) along = Math.min(1, (t - last) / (DUO.land - last));
+  if (t > DUO.land) r *= Math.max(0, 1 - (t - DUO.land) / 0.25);
+  if (t < first) r = 0;
+  const at = (f: number) => pipe.getPointAtLength(run * Math.min(1, Math.max(0, f)));
+  const head = ease(along);
+  [head, head - 0.05, head - 0.09].forEach((f, i) => {
+    const p = at(f);
+    drops[i]!.setAttribute('cx', String(p.x));
+    drops[i]!.setAttribute('cy', String(p.y));
+    drops[i]!.setAttribute('r', String(i && (along === 0 || along === 1) ? 0 : r * [1, 0.55, 0.35][i]!));
+  });
+};
+const motion = !still && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (!motion) {
+  /* a still shows the crossing; `?t=<seconds>` picks another moment of the clip */
+  const at = Number(params.get('t')) || (DUO.steps[DUO.steps.length - 1]! + DUO.land) / 2;
+  for (const v of [v1, v2]) v.currentTime = at;
+  gooAt(at);
+} else {
+  const tick = () => {
+    if (Math.abs(v2.currentTime - v1.currentTime) > 0.1) v2.currentTime = v1.currentTime;
+    gooAt(v1.currentTime);
+    if (!v1.paused) requestAnimationFrame(tick);
+  };
+  v1.addEventListener('play', () => requestAnimationFrame(tick));
+  v1.addEventListener('ended', () => {
+    v1.currentTime = v2.currentTime = 0;
+    void v1.play().catch(() => {});
+    void v2.play().catch(() => {});
+  });
+  new IntersectionObserver(([e]) =>
+    [v1, v2].forEach((v) => (e!.isIntersecting ? v.play().catch(() => {}) : v.pause())),
+  ).observe(duo);
+}
+
 // crew in the cta
 document.getElementById('crew')!.innerHTML = ['k2-hero', 'k2-hero-pink', 'k2-hero', 'k2-hero-pink']
   .map((s, j) => spr(s, sm ? 96 : 150, { delay: -j * 0.2 }))
