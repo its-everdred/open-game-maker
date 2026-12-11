@@ -58,10 +58,9 @@ async function waitForHostAfterClassics(appOrigin: string): Promise<void> {
 }
 
 /**
- * Experimental bootstrap for a frame that already has an authenticated port and
- * a response-header CSP permitting nonce scripts/import maps and blob modules.
- * This is not wired to production frames. It intentionally supports only the
- * document subset accepted by prepareAssetDocument, excluding inline modules.
+ * Bootstrap a frame that has an authenticated port and a response-header CSP
+ * permitting nonce scripts/import maps and blob modules. The accepted document
+ * subset is defined by prepareAssetDocument.
  * Classic scripts see the completed document rather than parser-time DOM;
  * readyState remains that of the bootstrap document during synthetic events.
  */
@@ -260,7 +259,8 @@ export async function startFrameRuntime(options: {
     xhr = installAssetXhr(root.href, runtimeFetch);
     images = installAssetImages(root.href, options.gameId, options.buildId, client);
     let dynamicBytes = 0;
-    dynamicHtml = installAssetHtml(async (source, declarations) => {
+    const dynamicStyles = new Map<string, { references: number; result: Promise<{ text: string; dispose(): void }> }>();
+    const createDynamicStyle = async (source: string, declarations: boolean) => {
       let retained = 0;
       try {
         const css = await rewriteCssAssets(new URL('__inline__.css', root).href, {
@@ -299,6 +299,37 @@ export async function startFrameRuntime(options: {
         dynamicBytes -= retained;
         throw error;
       }
+    };
+    dynamicHtml = installAssetHtml(async (source, declarations) => {
+      const key = `${declarations ? 'declarations' : 'stylesheet'}:${source}`;
+      let entry = dynamicStyles.get(key);
+      if (!entry) {
+        if (dynamicStyles.size >= 2048) throw new Error('too many dynamic styles');
+        entry = { references: 0, result: createDynamicStyle(source, declarations) };
+        dynamicStyles.set(key, entry);
+      }
+      entry.references += 1;
+      let shared: { text: string; dispose(): void };
+      try {
+        shared = await entry.result;
+      } catch (error) {
+        entry.references -= 1;
+        if (!entry.references) dynamicStyles.delete(key);
+        throw error;
+      }
+      let released = false;
+      return {
+        text: shared.text,
+        dispose() {
+          if (released) return;
+          released = true;
+          entry.references -= 1;
+          if (!entry.references) {
+            dynamicStyles.delete(key);
+            shared.dispose();
+          }
+        },
+      };
     });
     media = installAssetMedia(root.href, options.gameId, options.buildId, client);
     scripts = installAssetScripts(root.href, client);

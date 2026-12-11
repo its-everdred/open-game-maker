@@ -51,8 +51,6 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
   if (!original?.set || !original.get) throw new Error('HTML setter unavailable');
   const marker = `data-ogm-html-${Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')}`;
   const disposers = new Set<() => void>();
-  const elementDisposers = new WeakMap<Element, Set<() => void>>();
-  const versions = new WeakMap<Element, number>();
   const finalizer =
     typeof FinalizationRegistry === 'undefined'
       ? undefined
@@ -64,19 +62,13 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
       dispose();
     };
     disposers.add(release);
-    const owned = elementDisposers.get(element) ?? new Set<() => void>();
-    owned.add(release);
-    elementDisposers.set(element, owned);
     finalizer?.register(element, release, release);
   };
-  const descendants = (parent: ParentNode): Element[] => {
-    const result: Element[] = [];
-    const roots: ParentNode[] = [parent];
-    for (const root of roots) {
-      for (const element of root.querySelectorAll('*')) {
-        result.push(element);
-        if (element instanceof HTMLTemplateElement) roots.push(element.content);
-      }
+  const snapshot = (style: CSSStyleDeclaration): Map<string, [string, string]> => {
+    const result = new Map<string, [string, string]>();
+    for (let index = 0; index < style.length; index += 1) {
+      const name = style.item(index);
+      result.set(name, [style.getPropertyValue(name), style.getPropertyPriority(name)]);
     }
     return result;
   };
@@ -84,8 +76,6 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
   let nextId = 0;
   const setter = function (this: Element, value: string | null) {
     const html = value === null ? '' : String(value);
-    const version = (versions.get(this) ?? 0) + 1;
-    versions.set(this, version);
     if (html.length > 4 * 1024 * 1024) throw new Error('HTML fragment too large');
     const context = defaultTreeAdapter.createElement(
       this.localName,
@@ -132,35 +122,24 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
       }
     };
     walk(fragment);
-    const oldElements = descendants(this instanceof HTMLTemplateElement ? this.content : this);
     original.set!.call(this, targets.length ? serialize(fragment) : html);
-    for (const element of oldElements) {
-      for (const release of elementDisposers.get(element) ?? []) release();
-      elementDisposers.delete(element);
-    }
     if (!targets.length) return;
-    const elementsById = new Map<string, { element: Element; owner: ParentNode }>();
+    const elementsById = new Map<string, Element>();
     const roots: ParentNode[] = [this instanceof HTMLTemplateElement ? this.content : this];
     for (const root of roots) {
       for (const element of root.querySelectorAll(`[${marker}], template`)) {
         if (element instanceof HTMLTemplateElement) roots.push(element.content);
         const id = element.getAttribute(marker);
         element.removeAttribute(marker);
-        if (id !== null) elementsById.set(id, { element, owner: root });
+        if (id !== null) elementsById.set(id, element);
       }
     }
     for (const target of targets) {
-      const found = elementsById.get(target.id);
-      if (!found) continue;
-      const { element, owner } = found;
+      const element = elementsById.get(target.id);
+      if (!element) continue;
       if (target.image !== undefined && element instanceof HTMLImageElement) element.src = target.image;
       const styled = element instanceof HTMLElement ? element : undefined;
-      const baseline = new Map(
-        (target.style?.properties ?? []).map((name) => [
-          name,
-          [styled?.style.getPropertyValue(name), styled?.style.getPropertyPriority(name)],
-        ]),
-      );
+      const baseline = styled ? snapshot(styled.style) : new Map<string, [string, string]>();
       for (const [source, declarations] of [
         [target.style?.source, true],
         [target.sheet, false],
@@ -168,40 +147,28 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
         if (source === undefined) continue;
         void rewriteStyle(source, declarations)
           .then((css) => {
-            if (
-              closed ||
-              versions.get(this) !== version ||
-              !owner.contains(element) ||
-              (!declarations && element.textContent !== '')
-            )
-              return css.dispose();
+            if (closed || (!declarations && element.textContent !== '')) return css.dispose();
             if (declarations && styled && target.style) {
-              const parsed = document.createElement('div').style;
               const rewritten = parseCss(css.text, { context: 'declarationList', parseCustomProperty: true });
               if (rewritten.type !== 'DeclarationList') return css.dispose();
-              const resourceDeclarations: string[] = [];
-              rewritten.children.forEach((node) => {
-                if (node.type === 'Declaration' && target.style!.properties.includes(ident.decode(node.property)))
-                  resourceDeclarations.push(generate(node));
-              });
-              parsed.cssText = resourceDeclarations.join(';');
-              let applied = false;
-              for (const property of target.style.properties) {
-                const prior = baseline.get(property);
-                if (
-                  prior &&
-                  styled.style.getPropertyValue(property) === prior[0] &&
-                  styled.style.getPropertyPriority(property) === prior[1]
-                ) {
-                  styled.style.setProperty(
-                    property,
-                    parsed.getPropertyValue(property),
-                    parsed.getPropertyPriority(property),
-                  );
-                  applied = true;
-                }
+              const current = snapshot(styled.style);
+              const changed = new Set<string>();
+              for (const name of new Set([...baseline.keys(), ...current.keys()])) {
+                const before = baseline.get(name);
+                const after = current.get(name);
+                if (before?.[0] !== after?.[0] || before?.[1] !== after?.[1]) changed.add(name);
               }
-              if (!applied) return css.dispose();
+              rewritten.children.forEach((node) => {
+                if (node.type !== 'Declaration') return;
+                const property = ident.decode(node.property);
+                if (!changed.has(property))
+                  styled.style.setProperty(property, generate(node.value), node.important ? 'important' : '');
+              });
+              for (const property of changed) {
+                const value = current.get(property);
+                if (value) styled.style.setProperty(property, value[0], value[1]);
+                else styled.style.removeProperty(property);
+              }
             } else element.textContent = css.text;
             retain(element, css.dispose);
           })

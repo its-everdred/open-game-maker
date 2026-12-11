@@ -88,7 +88,42 @@ it('clears markup on null and resolves images inside templates', async () => {
   }
 });
 
-it('discards and revokes stale asynchronous styles after a fragment is replaced', async () => {
+it('binds images cloned from a template while the original request is still pending', async () => {
+  const pending: ((result: { status: number; headers: Record<string, string>; body: ArrayBuffer }) => void)[] = [];
+  const request = vi.fn(
+    () =>
+      new Promise<{ status: number; headers: Record<string, string>; body: ArrayBuffer }>((resolve) =>
+        pending.push(resolve),
+      ),
+  );
+  let count = 0;
+  vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:clone-${count++}`);
+  const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+  const images = installAssetImages('https://games.example/g/game/build/', 'game', 'build', { request });
+  const html = installAssetHtml(vi.fn());
+  try {
+    const template = document.createElement('template');
+    template.innerHTML = '<img src="scene.png">';
+    const clone = template.content.cloneNode(true) as DocumentFragment;
+    const image = clone.querySelector('img')!;
+    expect(request).toHaveBeenCalledTimes(2);
+    for (const resolve of pending)
+      resolve({
+        status: 200,
+        headers: { 'x-ogm-asset-content-type': 'image/png' },
+        body: new TextEncoder().encode('pixels').buffer,
+      });
+    await vi.waitFor(() => expect(image.getAttribute('src')).toMatch(/^blob:clone-/u));
+    const cloneUrl = image.getAttribute('src');
+    template.content.querySelector('img')!.removeAttribute('src');
+    expect(revoke).not.toHaveBeenCalledWith(cloneUrl);
+  } finally {
+    html.dispose();
+    images.dispose();
+  }
+});
+
+it('keeps pending styles when a node is moved and reused', async () => {
   let finish!: (value: { text: string; dispose(): void }) => void;
   const rewrite = vi.fn(() => new Promise<{ text: string; dispose(): void }>((resolve) => (finish = resolve)));
   const html = installAssetHtml(rewrite);
@@ -96,15 +131,18 @@ it('discards and revokes stale asynchronous styles after a fragment is replaced'
   panel.innerHTML = '<div style="background:url(old.png)"></div>';
   const old = panel.firstElementChild!;
   panel.innerHTML = '<p>replacement</p>';
+  const destination = document.createElement('div');
+  destination.append(old);
   const dispose = vi.fn();
   finish({ text: 'background:url(blob:old)', dispose });
-  await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce());
-  expect(old.getAttribute('style')).not.toContain('blob:old');
+  await vi.waitFor(() => expect(old.getAttribute('style')).toContain('blob:old'));
+  expect(dispose).not.toHaveBeenCalled();
   expect(panel.textContent).toBe('replacement');
   html.dispose();
+  expect(dispose).toHaveBeenCalledOnce();
 });
 
-it('releases dynamic styles when their markup is replaced repeatedly', async () => {
+it('keeps styles on retained nodes until the frame is disposed', async () => {
   const releases: ReturnType<typeof vi.fn>[] = [];
   const rewrite = vi.fn(async () => {
     const dispose = vi.fn();
@@ -114,17 +152,36 @@ it('releases dynamic styles when their markup is replaced repeatedly', async () 
   const html = installAssetHtml(rewrite);
   try {
     const panel = document.createElement('div');
+    const retained: Element[] = [];
     for (let i = 0; i < 5; i++) {
       panel.innerHTML = '<div style="background:url(art.png)"></div>';
       await vi.waitFor(() => expect((panel.firstElementChild as HTMLElement).style.background).toContain('blob:art'));
+      retained.push(panel.firstElementChild!);
     }
     expect(releases).toHaveLength(5);
-    for (const release of releases.slice(0, -1)) expect(release).toHaveBeenCalledOnce();
-    expect(releases.at(-1)).not.toHaveBeenCalled();
+    expect(retained).toHaveLength(5);
+    for (const release of releases) expect(release).not.toHaveBeenCalled();
   } finally {
     html.dispose();
   }
-  expect(releases.at(-1)).toHaveBeenCalledOnce();
+  for (const release of releases) expect(release).toHaveBeenCalledOnce();
+});
+
+it('preserves CSS declaration order and later longhand overrides', async () => {
+  const rewrite = vi.fn(async () => ({
+    text: 'background:url(blob:art);background-color:red',
+    dispose: vi.fn(),
+  }));
+  const html = installAssetHtml(rewrite);
+  try {
+    const panel = document.createElement('div');
+    panel.innerHTML = '<div style="background:url(art.png);background-color:red"></div>';
+    const item = panel.firstElementChild as HTMLElement;
+    await vi.waitFor(() => expect(item.style.background).toContain('blob:art'));
+    expect(item.style.backgroundColor).toBe('red');
+  } finally {
+    html.dispose();
+  }
 });
 
 it('handles table fragments in their own parsing context and restores the original setter', () => {

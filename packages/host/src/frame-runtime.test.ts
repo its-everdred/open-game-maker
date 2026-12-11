@@ -280,6 +280,49 @@ describe('experimental frame runtime', () => {
     expect(revoke).toHaveBeenCalledTimes(create.mock.calls.length);
   });
 
+  it('preserves CSS variables when a stylesheet also loads an authenticated image', async () => {
+    mocks.read.mockResolvedValueOnce(
+      encode('<style>:root{--accent:red}p{color:var(--accent);background:url(scene.png)}</style>'),
+    );
+    mocks.request.mockResolvedValue({
+      status: 200,
+      headers: { 'x-ogm-asset-content-type': 'image/png' },
+      body: encode('image'),
+    });
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mixed');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const runtime = await startFrameRuntime(options);
+    expect(document.querySelector('style')?.textContent).toContain('var(--accent)');
+    expect(document.querySelector('style')?.textContent).toContain('blob:mixed');
+    expect(mocks.request).toHaveBeenCalledWith('scene.png', expect.anything());
+    runtime.dispose();
+  });
+
+  it('shares dynamic style assets across retained repeated panels', async () => {
+    mocks.read.mockResolvedValueOnce(encode('<div id="panel"></div>'));
+    mocks.request.mockResolvedValue({
+      status: 200,
+      headers: { 'x-ogm-asset-content-type': 'image/png' },
+      body: encode('image'),
+    });
+    let count = 0;
+    const create = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:dynamic-${count++}`);
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const runtime = await startFrameRuntime(options);
+    const panel = document.getElementById('panel')!;
+    const retained: Element[] = [];
+    for (let index = 0; index < 5; index += 1) {
+      panel.innerHTML = '<div style="background:url(scene.png)"></div>';
+      const item = panel.firstElementChild!;
+      retained.push(item);
+      await vi.waitFor(() => expect(item.getAttribute('style')).toContain('blob:dynamic-'));
+    }
+    expect(retained).toHaveLength(5);
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+    runtime.dispose();
+    expect(revoke).toHaveBeenCalledTimes(create.mock.calls.length);
+  });
+
   it('continues cleanup if a loader, client, or individual blob cleanup throws', async () => {
     mocks.read.mockResolvedValueOnce(encode('<img src="./one.png"><img src="./two.png">'));
     mocks.request.mockResolvedValue({

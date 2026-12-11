@@ -15,7 +15,7 @@ const MAX_IMAGES = 1024;
 const MAX_RETAINED_BYTES = 128 * 1024 * 1024;
 
 /**
- * Experimental image assignment adapter. Install before game scripts, and pair with a
+ * Image assignment adapter. Install before game scripts, and pair with a
  * CSP that blocks direct network access. This only handles `src` property assignments
  * and ordinary image setAttribute/removeAttribute calls; srcset is unsupported.
  * At most 1024 images can retain or await an authenticated asset at once. Reassigning,
@@ -52,6 +52,9 @@ export function installAssetImages(
   const nativeDecode = proto.decode;
   const oldSetAttribute = Object.getOwnPropertyDescriptor(proto, 'setAttribute');
   const oldRemoveAttribute = Object.getOwnPropertyDescriptor(proto, 'removeAttribute');
+  const nodeProto = Node.prototype;
+  const cloneDescriptor = Object.getOwnPropertyDescriptor(nodeProto, 'cloneNode');
+  const nativeClone = nodeProto.cloneNode;
   if (!src?.get || !src.set || !srcset?.get || !srcset.set) throw new Error('image properties unavailable');
   const setAttribute = Element.prototype.setAttribute;
   const removeAttribute = Element.prototype.removeAttribute;
@@ -238,11 +241,30 @@ export function installAssetImages(
     else await nativeDecode.call(this);
     if (disposed || generation !== generations.get(this)) throw failure();
   };
+  const patchedClone = function (this: Node, deep?: boolean): Node {
+    const clone = nativeClone.call(this, deep);
+    const rebind = (source: Node, copy: Node) => {
+      if (source instanceof HTMLImageElement && copy instanceof HTMLImageElement) {
+        const entry = states.get(source);
+        if (entry) assign(copy, entry.original);
+      }
+      if (!deep) return;
+      for (let index = 0; index < source.childNodes.length; index += 1) {
+        const child = copy.childNodes[index];
+        if (child) rebind(source.childNodes[index]!, child);
+      }
+      if (source instanceof HTMLTemplateElement && copy instanceof HTMLTemplateElement)
+        rebind(source.content, copy.content);
+    };
+    rebind(this, clone);
+    return clone;
+  };
   Object.defineProperty(proto, 'decode', { configurable: true, writable: true, value: patchedDecode });
   Object.defineProperty(proto, 'src', srcProperty);
   Object.defineProperty(proto, 'srcset', srcsetProperty);
   Object.defineProperty(proto, 'setAttribute', { configurable: true, writable: true, value: patchedSet });
   Object.defineProperty(proto, 'removeAttribute', { configurable: true, writable: true, value: patchedRemove });
+  Object.defineProperty(nodeProto, 'cloneNode', { configurable: true, writable: true, value: patchedClone });
   return {
     dispose() {
       if (disposed) return;
@@ -263,6 +285,10 @@ export function installAssetImages(
       if (proto.removeAttribute === patchedRemove) {
         if (oldRemoveAttribute) Object.defineProperty(proto, 'removeAttribute', oldRemoveAttribute);
         else delete (proto as Partial<HTMLImageElement>).removeAttribute;
+      }
+      if (nodeProto.cloneNode === patchedClone) {
+        if (cloneDescriptor) Object.defineProperty(nodeProto, 'cloneNode', cloneDescriptor);
+        else delete (nodeProto as Partial<Node>).cloneNode;
       }
     },
   };
