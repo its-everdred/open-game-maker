@@ -63,6 +63,9 @@ describe('UI library catalogue', () => {
       expect(pair.classList.contains('is-phone')).toBe(true);
       expect([...pair.children].map((s) => s.getAttribute('data-ogm-theme'))).toEqual(['dark', 'light']);
     }
+    const inputs = screen.getAllByLabelText('Name');
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0]?.id).not.toBe(inputs[1]?.id);
   });
 
   /* Kevin 2026-12-11: "a toggle in the storybook page" switches the whole app, the same one as in Settings. */

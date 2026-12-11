@@ -77,7 +77,7 @@ export function SettingsScreen() {
         <div className="settings-group">
           <SettingsResources />
           <SettingsActivity />
-          {requireAdmin(admin.data ?? null) === 'ok' && (
+          {admin.attested && requireAdmin(admin.data ?? null) === 'ok' && (
             <Link className="ogm-glass-row settings-row" to="/admin/ui">
               <span className="settings-icon settings-icon-library">
                 <Icon name="layers" />

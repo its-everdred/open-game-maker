@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 
 import { Icon } from '../../../components/Icon';
 import { Pill } from '../../../components/Pill';
@@ -66,6 +66,15 @@ const gas = <img src="/resources/gas.svg" alt="" width={16} height={16} />;
 
 function Row({ children }: { children: ReactNode }) {
   return <div className="ui-demo-row">{children}</div>;
+}
+
+function FieldDemo() {
+  const id = useId();
+  return (
+    <GlassField id={id} label="Name">
+      <GlassInput id={id} placeholder="Your name" />
+    </GlassField>
+  );
 }
 
 function SwitchDemo() {
@@ -437,11 +446,7 @@ export const COLLECTIONS: Collection[] = [
         importLine: lib('GlassField', 'GlassInput'),
         exports: ['GlassField', 'GlassInput'],
         material: 'glass',
-        demo: () => (
-          <GlassField id="ui-demo-name" label="Name">
-            <GlassInput id="ui-demo-name" placeholder="Your name" />
-          </GlassField>
-        ),
+        demo: () => <FieldDemo />,
       },
       {
         id: 'glass-textarea',

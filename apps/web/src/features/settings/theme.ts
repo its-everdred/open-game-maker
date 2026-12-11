@@ -7,9 +7,9 @@ export type Theme = 'dark' | 'light';
 const STORAGE_KEY = 'ogm.theme';
 const EVENT = 'ogm:theme';
 
-export function loadTheme(storage: Storage = localStorage): Theme {
+export function loadTheme(storage?: Storage): Theme {
   try {
-    return storage.getItem(STORAGE_KEY) === 'light' ? 'light' : 'dark';
+    return (storage ?? localStorage).getItem(STORAGE_KEY) === 'light' ? 'light' : 'dark';
   } catch {
     return 'dark';
   }
@@ -19,9 +19,9 @@ function applyTheme(theme: Theme): void {
   document.documentElement.dataset.ogmTheme = theme;
 }
 
-export function saveTheme(theme: Theme, storage: Storage = localStorage): void {
+export function saveTheme(theme: Theme, storage?: Storage): void {
   try {
-    storage.setItem(STORAGE_KEY, theme);
+    (storage ?? localStorage).setItem(STORAGE_KEY, theme);
   } catch {
     // Device storage is optional; the theme still applies for this visit.
   }
@@ -40,7 +40,12 @@ export function installTheme(): void {
 export function useTheme(): [Theme, (theme: Theme) => void] {
   const [theme, setTheme] = useState(loadTheme);
   useEffect(() => {
-    const sync = () => setTheme(loadTheme());
+    const sync = (event: Event) =>
+      setTheme(
+        event instanceof CustomEvent && (event.detail === 'light' || event.detail === 'dark')
+          ? event.detail
+          : loadTheme(),
+      );
     window.addEventListener(EVENT, sync);
     window.addEventListener('storage', sync);
     return () => {
