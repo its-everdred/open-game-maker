@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { buildIndex, loadCatalog } from '@ogm/asset-cards';
 import { PRIVATE_CATALOGUE_TILE_MARKER } from '@ogm/contracts';
 import sharp from 'sharp';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { createApp } from '../src/app/app.js';
 import { catalogRoutes, prefix } from '../src/catalog/routes.js';
@@ -384,6 +384,23 @@ it('marks the shared output when requests for the same source overlap', async ()
     rmSync(f.root, { recursive: true, force: true });
   }
 }, 30_000);
+
+it('lets cold misses share a stalled capability check before they occupy encoding slots', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-tile-capability-'));
+  let finish!: (supported: boolean) => void;
+  const response = new Promise<boolean>((resolve) => (finish = resolve));
+  const check = vi.fn(() => response);
+  const requests = Array.from({ length: 4 }, (_, index) =>
+    optimizedThumbnail(root, Buffer.from(`source-${index}`), { beforeGenerate: check }),
+  );
+  try {
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(4), { timeout: 1_000 });
+  } finally {
+    finish(false);
+    await Promise.allSettled(requests);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 it('regenerates a cache entry if its bytes lack the private marker', async () => {
   const f = await fixture();

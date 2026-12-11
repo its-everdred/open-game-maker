@@ -91,35 +91,37 @@ export async function optimizedThumbnail(
   const pendingKey = `${directory ?? root}\0${key}`;
   const previous = pending.get(pendingKey);
   if (previous) return previous;
-  const task = withSlot(async () => {
-    const again = directory ? await cached(directory, key) : undefined;
-    if (again) return again;
+  const task = (async () => {
     if (beforeGenerate && !(await beforeGenerate())) throw new Error('private thumbnail protection unavailable');
-    const input = typeof source === 'object' && !Buffer.isBuffer(source) ? await source.load() : source;
-    const pipeline = sharp(input, { animated: true, limitInputPixels: 100_000_000 })
-      .rotate()
-      .resize(256, 256, { fit: 'inside', withoutEnlargement: true, kernel: pixel ? 'nearest' : 'lanczos3' })
-      .webp(pixel ? { lossless: true } : { quality: 78 });
-    pipeline.withXmp(
-      `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:ogm="urn:ogm:catalogue" ogm:restriction="${PRIVATE_CATALOGUE_TILE_MARKER}"/></rdf:RDF></x:xmpmeta>`,
-    );
-    const bytes = await pipeline.toBuffer();
-    if (!bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER)) throw new Error('private thumbnail marker missing');
-    const digest = hash(bytes);
-    let persisted = false;
-    if (directory) {
-      try {
-        const space = await statfs(directory);
-        if (space.bavail * space.bsize < 1024 ** 3 + bytes.length * 2) throw new Error('thumbnail disk reserve');
-        await atomicWrite(join(directory, `${digest}.webp`), bytes);
-        await atomicWrite(join(directory, `${key}.ref`), digest);
-        persisted = true;
-      } catch {
-        // A read-only or full cache must not make the catalogue unusable.
+    return withSlot(async () => {
+      const again = directory ? await cached(directory, key) : undefined;
+      if (again) return again;
+      const input = typeof source === 'object' && !Buffer.isBuffer(source) ? await source.load() : source;
+      const pipeline = sharp(input, { animated: true, limitInputPixels: 100_000_000 })
+        .rotate()
+        .resize(256, 256, { fit: 'inside', withoutEnlargement: true, kernel: pixel ? 'nearest' : 'lanczos3' })
+        .webp(pixel ? { lossless: true } : { quality: 78 });
+      pipeline.withXmp(
+        `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:ogm="urn:ogm:catalogue" ogm:restriction="${PRIVATE_CATALOGUE_TILE_MARKER}"/></rdf:RDF></x:xmpmeta>`,
+      );
+      const bytes = await pipeline.toBuffer();
+      if (!bytes.includes(PRIVATE_CATALOGUE_TILE_MARKER)) throw new Error('private thumbnail marker missing');
+      const digest = hash(bytes);
+      let persisted = false;
+      if (directory) {
+        try {
+          const space = await statfs(directory);
+          if (space.bavail * space.bsize < 1024 ** 3 + bytes.length * 2) throw new Error('thumbnail disk reserve');
+          await atomicWrite(join(directory, `${digest}.webp`), bytes);
+          await atomicWrite(join(directory, `${key}.ref`), digest);
+          persisted = true;
+        } catch {
+          // A read-only or full cache must not make the catalogue unusable.
+        }
       }
-    }
-    return { digest, bytes, persisted };
-  });
+      return { digest, bytes, persisted };
+    });
+  })();
   pending.set(pendingKey, task);
   try {
     return await task;
