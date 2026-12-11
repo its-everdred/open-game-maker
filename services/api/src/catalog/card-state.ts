@@ -1,11 +1,15 @@
 import { createHash } from 'node:crypto';
+import type { Stats } from 'node:fs';
 import { lstat, readdir, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { cardFiles, INDEX_PATH } from '@ogm/asset-cards';
 
-export async function cardState(root: string, includeIndex = true): Promise<string> {
-  const files = [...(includeIndex ? [join(root, INDEX_PATH)] : []), ...(await cardFiles(root))];
+async function scanCardState(root: string, includeIndex: boolean, fingerprintIndex: boolean) {
+  const indexPath = join(root, INDEX_PATH);
+  const files = [...(includeIndex || fingerprintIndex ? [indexPath] : []), ...(await cardFiles(root))];
   const hash = createHash('sha256');
+  const fingerprint = fingerprintIndex ? createHash('sha256') : undefined;
+  let indexStat: Stats | undefined;
   // Directory metadata catches files created and removed during a load, even
   // when the set of card paths is identical at both ends of the load.
   async function directory(path: string, recurse: boolean): Promise<void> {
@@ -45,10 +49,26 @@ export async function cardState(root: string, includeIndex = true): Promise<stri
     );
     for (let at = 0; at < slice.length; at++) {
       const value = values[at];
-      hash.update(
-        `${relative(root, slice[at]!)}\0${value?.ino ?? 'missing'}\0${value?.ctimeMs ?? 0}\0${value?.size ?? 0}\n`,
+      const path = slice[at]!;
+      if (path === indexPath) indexStat = value;
+      if (includeIndex || path !== indexPath)
+        hash.update(
+          `${relative(root, path)}\0${value?.ino ?? 'missing'}\0${value?.ctimeMs ?? 0}\0${value?.size ?? 0}\n`,
+        );
+      fingerprint?.update(
+        `${relative(root, path)}\0${value?.ino ?? 'missing'}\0${value?.mtimeMs ?? 0}\0${value?.ctimeMs ?? 0}\0${value?.size ?? 0}\n`,
       );
     }
   }
-  return hash.digest('hex');
+  return { state: hash.digest('hex'), fingerprint: fingerprint?.digest('hex'), indexStat };
+}
+
+export async function cardState(root: string, includeIndex = true): Promise<string> {
+  return (await scanCardState(root, includeIndex, false)).state;
+}
+
+/** Capture card inputs and the index fingerprint in one metadata pass. */
+export async function cardIndexSnapshot(root: string) {
+  const result = await scanCardState(root, false, true);
+  return { ...result, fingerprint: result.fingerprint! };
 }

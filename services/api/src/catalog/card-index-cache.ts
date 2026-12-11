@@ -5,7 +5,7 @@ import { join, relative } from 'node:path';
 
 import { cardFiles, INDEX_PATH, loadIndex, type CardIndex } from '@ogm/asset-cards';
 
-import { cardState } from './card-state.js';
+import { cardIndexSnapshot, cardState } from './card-state.js';
 
 // The API normally has one library. Keep only its most recently used index.
 let cached: { root: string; fingerprint: string; indexStamp: string; index: CardIndex } | undefined;
@@ -88,14 +88,14 @@ export function sharedCardIndex(root: string): Promise<CardIndex> {
     cached = undefined;
     const inputsBefore = await cardState(root, false);
     const index = await loadIndex(root);
-    const after = await fingerprint(root);
-    const inputsStable = inputsBefore === (await cardState(root, false));
+    const after = await cardIndexSnapshot(root);
+    const inputsStable = inputsBefore === after.state;
     if (
       inputsStable &&
-      (before.value === after.value ||
-        ((await matchesWrittenIndex(root, index)) && after.value === (await fingerprint(root)).value))
+      (before.value === after.fingerprint ||
+        ((await matchesWrittenIndex(root, index)) && after.fingerprint === (await fingerprint(root)).value))
     )
-      cached = { root, fingerprint: after.value, indexStamp: after.stamp, index };
+      cached = { root, fingerprint: after.fingerprint, indexStamp: indexStamp(after.indexStat), index };
     return index;
   })().finally(() => pending.delete(root));
   pending.set(root, request);

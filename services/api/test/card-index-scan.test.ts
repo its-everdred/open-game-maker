@@ -21,7 +21,7 @@ vi.mock('@ogm/asset-cards', async (original) => {
 
 import { sharedCardIndex } from '../src/catalog/card-index-cache.js';
 
-it('checks each card once on each side of an index load and rejects a raced load', async () => {
+it('combines post-load card checks, keeps cache hits cheap, and rejects a raced load', async () => {
   const root = mkdtempSync(join(tmpdir(), 'shared-card-scan-'));
   try {
     const card = join(root, 'packs', 'sample', 'cards', 'item.card.json');
@@ -33,7 +33,12 @@ it('checks each card once on each side of an index load and rejects a raced load
     mocks.load.mockReset().mockResolvedValue({ cards: [], collections: {}, soundSets: [], errors: [] });
 
     await sharedCardIndex(root);
-    expect(mocks.stats.filter((path) => path === card)).toHaveLength(2);
+    expect(mocks.stats.filter((path) => path === card)).toHaveLength(3);
+
+    mocks.stats.length = 0;
+    await sharedCardIndex(root);
+    expect(mocks.stats.filter((path) => path === card)).toHaveLength(1);
+    expect(mocks.load).toHaveBeenCalledOnce();
 
     writeFileSync(card, '{"version":22}');
     mocks.load.mockImplementationOnce(async () => {
