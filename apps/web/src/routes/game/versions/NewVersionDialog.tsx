@@ -1,6 +1,5 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 
-import { GlassButton, GlassField, GlassInput } from '../../../components/glass';
 import { ApiError } from '../../../lib/api/client';
 import { createVersion } from './api';
 import { VersioningDialog } from './VersioningDialog';
@@ -21,7 +20,6 @@ export function NewVersionDialog({
   const [name, setName] = useState(`Version ${suggestedNumber}`);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const nameId = useId();
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -41,21 +39,17 @@ export function NewVersionDialog({
   return (
     <VersioningDialog title="New version" busy={busy} error={error} onClose={onClose}>
       <form className="versioning-dialog-form" onSubmit={(event) => void submit(event)}>
-        <GlassField id={nameId} label="Name">
-          <GlassInput
-            id={nameId}
-            value={name}
-            maxLength={80}
-            onChange={(event) => setName(event.currentTarget.value)}
-          />
-        </GlassField>
+        <label>
+          Name
+          <input value={name} maxLength={80} onChange={(event) => setName(event.currentTarget.value)} />
+        </label>
         <div className="versioning-dialog-actions">
-          <GlassButton disabled={busy} onClick={onClose}>
+          <button className="tap-secondary" type="button" disabled={busy} onClick={onClose}>
             Cancel
-          </GlassButton>
-          <GlassButton tone="go" size="lg" type="submit" disabled={busy || name.trim() === ''}>
+          </button>
+          <button className="tap-primary" type="submit" disabled={busy || name.trim() === ''}>
             {busy ? 'Creating…' : 'Create version'}
-          </GlassButton>
+          </button>
         </div>
       </form>
     </VersioningDialog>

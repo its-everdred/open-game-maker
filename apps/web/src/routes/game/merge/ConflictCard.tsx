@@ -2,7 +2,6 @@ import { useEffect, useState, type KeyboardEvent } from 'react';
 
 import type { MergeConflict } from '@ogm/contracts/browser';
 
-import { GlassButton, GlassInput, GlassPane } from '../../../components/glass';
 import type { DesignSnapshot } from '../../../features/editor/api';
 import { allowsBoth, type ConflictResolution } from './resolution';
 import { displayValue, SideBySide } from './SideBySide';
@@ -56,7 +55,7 @@ export function ConflictCard({
   };
 
   return (
-    <GlassPane role="article" className="merge-conflict" aria-label={`Conflict ${conflict.path}`}>
+    <article className="merge-conflict" aria-label={`Conflict ${conflict.path}`}>
       <header>
         <div>
           <p>{LABELS[conflict.kind]}</p>
@@ -94,7 +93,7 @@ export function ConflictCard({
         {scalar !== undefined ? (
           <label className="merge-custom-value">
             Value
-            <GlassInput
+            <input
               aria-label="Custom value"
               disabled={disabled}
               value={custom}
@@ -105,7 +104,7 @@ export function ConflictCard({
           </label>
         ) : null}
       </div>
-    </GlassPane>
+    </article>
   );
 }
 
@@ -121,15 +120,9 @@ function Choice({
   onClick(): void;
 }) {
   return (
-    <GlassButton
-      size="lg"
-      tone={selected ? 'warn' : 'glass'}
-      aria-pressed={selected}
-      disabled={disabled}
-      onClick={onClick}
-    >
+    <button className="tap-primary" type="button" aria-pressed={selected} disabled={disabled} onClick={onClick}>
       {label}
-    </GlassButton>
+    </button>
   );
 }
 

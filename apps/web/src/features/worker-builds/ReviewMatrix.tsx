@@ -104,7 +104,7 @@ export function ReviewMatrix({ rows, votes, onVote, disabled = false }: ReviewMa
       {active && (
         <GlassDialog
           title={active.label}
-          scrimClassName="worker-review-sheet-backdrop"
+          backdropClassName="worker-review-sheet-backdrop"
           onClose={() => setActive(undefined)}
         >
           <div className="worker-dialog-body review-matrix-dialog">

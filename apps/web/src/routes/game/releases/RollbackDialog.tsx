@@ -2,7 +2,6 @@ import { useState } from 'react';
 
 import type { Release } from '@ogm/contracts/browser';
 
-import { GlassButton } from '../../../components/glass';
 import { ApiError } from '../../../lib/api/client';
 import { VersioningDialog } from '../versions/VersioningDialog';
 import { refreshReleaseData, rollbackRelease, useRollbackPreview } from './api';
@@ -54,12 +53,17 @@ export function RollbackDialog({
         </p>
       ) : null}
       <div className="versioning-dialog-actions">
-        <GlassButton disabled={busy} onClick={onClose}>
+        <button className="tap-secondary" type="button" disabled={busy} onClick={onClose}>
           Cancel
-        </GlassButton>
-        <GlassButton tone="go" size="lg" disabled={preview.data === undefined || busy} onClick={() => void confirm()}>
+        </button>
+        <button
+          className="tap-primary"
+          type="button"
+          disabled={preview.data === undefined || busy}
+          onClick={() => void confirm()}
+        >
           {busy ? 'Rolling back…' : `Roll back to ${release.version}`}
-        </GlassButton>
+        </button>
       </div>
     </VersioningDialog>
   );

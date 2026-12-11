@@ -516,7 +516,7 @@ export function CommandReviewCard({
         <div onKeyDown={(event) => event.stopPropagation()}>
           <GlassDialog
             title={picking.label}
-            scrimClassName="worker-review-sheet-backdrop"
+            backdropClassName="worker-review-sheet-backdrop"
             onClose={() => {
               if (!sending) setPicking(undefined);
             }}
@@ -581,7 +581,7 @@ export function CommandReviewCard({
         >
           <GlassDialog
             title="Review image"
-            scrimClassName="worker-review-sheet-backdrop"
+            backdropClassName="worker-review-sheet-backdrop"
             onClose={() => setZoom(undefined)}
           >
             <div className="worker-dialog-body worker-zoom-body">

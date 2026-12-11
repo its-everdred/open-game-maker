@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import type { DesignDoc } from '@ogm/contracts/browser';
-import { GlassButton } from '../../components/glass';
 import { api } from '../../lib/api/client';
 import { getBuildDesign, requestDraftGrant } from '../../features/editor/api';
 import { mountGameFrame } from '../../features/editor/frame';
@@ -97,9 +96,9 @@ export function ReviewPlayTestScreen() {
       {failed || design.isError || !safe ? (
         <p role="status">The game did not load.</p>
       ) : !started ? (
-        <GlassButton aria-label="Play" disabled={!snapshot} onClick={() => setStarted(true)}>
+        <button type="button" aria-label="Play" disabled={!snapshot} onClick={() => setStarted(true)}>
           Play
-        </GlassButton>
+        </button>
       ) : null}
     </main>
   );

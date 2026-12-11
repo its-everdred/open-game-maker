@@ -174,7 +174,7 @@ export function SwipeVerdict({
         >
           <GlassDialog
             title="Needs changes"
-            scrimClassName="worker-review-sheet-backdrop"
+            backdropClassName="worker-review-sheet-backdrop"
             onClose={() => setNotesOpen(false)}
           >
             <div className="worker-dialog-body">
@@ -209,7 +209,7 @@ export function SwipeVerdict({
         >
           <GlassDialog
             title="Review image"
-            scrimClassName="worker-review-sheet-backdrop"
+            backdropClassName="worker-review-sheet-backdrop"
             onClose={() => setZoom(undefined)}
           >
             <div className="worker-dialog-body worker-zoom-body">

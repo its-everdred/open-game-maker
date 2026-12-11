@@ -3,18 +3,18 @@ import { Dialog } from '../Dialog';
 import './glass.css';
 
 /**
- * Modal sheet reuses the app's focus trap and focus restoration. `scrimClassName` adds a marker class to the scrim (no
- * look of its own), e.g. one the studio menu treats as inside it so pressing the sheet does not close the menu.
+ * Modal sheet reuses the app's focus trap and focus restoration. `backdropClassName` adds a hook class to the scrim
+ * (layout, or an outside-click boundary such as the studio menu's) without changing its look.
  */
 export function GlassDialog({
   title,
   onClose,
-  scrimClassName,
+  backdropClassName,
   children,
 }: {
   title: ReactNode;
   onClose(): void;
-  scrimClassName?: string;
+  backdropClassName?: string;
   children?: ReactNode;
 }) {
   return (
@@ -22,7 +22,7 @@ export function GlassDialog({
       title={title}
       onClose={onClose}
       className="ogm-glass-pane ogm-strong ogm-glass-sheet ogm-dialog"
-      backdropClassName={scrimClassName ? `ogm-glass-scrim ${scrimClassName}` : 'ogm-glass-scrim'}
+      backdropClassName={backdropClassName ? `ogm-glass-scrim ${backdropClassName}` : 'ogm-glass-scrim'}
     >
       {children}
     </Dialog>

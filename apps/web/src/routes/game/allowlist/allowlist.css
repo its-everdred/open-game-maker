@@ -19,6 +19,41 @@
     --allowlist-offset: calc(var(--safe-t) + 52px);
   }
 }
+.allowlist-screen .gb {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border: 1px solid;
+  border-color: var(--catalogue-border-light) var(--access-art-47);
+  border-radius: 999px;
+  background: var(--catalogue-control-fill);
+  color: var(--ink);
+  box-shadow: 0 6px 18px var(--access-art-37);
+  backdrop-filter: blur(16px) saturate(1.3);
+  font: 700 14px/1 var(--body);
+  white-space: nowrap;
+}
+.allowlist-screen .gb.round {
+  width: 44px;
+  padding: 0;
+}
+.allowlist-screen .gb.lg {
+  width: 56px;
+  height: 56px;
+}
+.allowlist-screen .gb.acc {
+  background: var(--blue-b);
+  color: var(--catalogue-on-blue);
+}
+.allowlist-screen .gb.on {
+  background: color-mix(in srgb, var(--blue-b) 26%, var(--catalogue-control-fill));
+  color: var(--catalogue-white);
+}
 .allowlist-screen .gf {
   border-radius: 24px;
   border: 1px solid;
@@ -137,17 +172,18 @@
   position: absolute !important;
   right: 18px;
   bottom: 280px;
+  border-radius: 50%;
+  padding: 0;
+  font-size: 26px !important;
 }
 .allowlist-add-selected {
   position: absolute !important;
   left: 50%;
   bottom: 26px;
   translate: -50% 0;
-}
-/* GlassSelect fills its field by default; in the chip row each keeps its content width. */
-.allowlist-chips .ogm-glass-select {
-  flex: none;
-  width: auto;
+  height: 56px !important;
+  padding: 0 26px !important;
+  font: 600 20px var(--display) !important;
 }
 .allowlist-detail {
   position: absolute !important;
