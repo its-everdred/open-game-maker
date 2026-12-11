@@ -63,7 +63,10 @@ describe('DecisionDeck', () => {
     fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'First note' } });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
     fireEvent.click(screen.getByRole('button', { name: 'Needs changes' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Next decision' }));
+    expect(await screen.findByRole('button', { name: 'Next decision' })).toHaveClass('ogm-glass-button');
+    expect(screen.getByRole('dialog')).toHaveClass('ogm-glass-sheet', 'conversation-dialog', 'decision-deck');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb');
+    fireEvent.click(screen.getByRole('button', { name: 'Next decision' }));
     expect(screen.getByLabelText('Note (optional)')).toHaveValue('');
     expect(screen.getByRole('checkbox', { name: 'Re-review' })).not.toBeChecked();
   });

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 import type { ChatAttachment, CreatorCommand } from '@ogm/contracts/browser';
 
-import { Dialog } from '../../components/Dialog';
+import { GlassDialog, GlassOrb } from '../../components/glass';
 import { AiurComposer } from '../build-chat/AiurComposer';
 import { useExecutorReplyReader } from './useExecutorReplyReader';
 import {
@@ -88,15 +88,15 @@ export function ExecutorThread({
   };
 
   return (
-    <Dialog
-      title={title}
-      className="job-conversation-dialog executor-thread"
+    <GlassDialog
       backdropClassName="job-conversation-backdrop"
+      title={title}
+      className="conversation-dialog executor-thread"
       onClose={closeThread}
     >
-      <button type="button" className="job-conversation-close" aria-label="Close" onClick={closeThread}>
+      <GlassOrb className="conversation-dialog-close" size="sm" aria-label="Close" onClick={closeThread}>
         <Icon name="close" />
-      </button>
+      </GlassOrb>
       <section className="build-chat-chat" aria-label="Executor">
         <div
           ref={listRef}
@@ -118,7 +118,7 @@ export function ExecutorThread({
         </div>
         <AiurComposer readAloud jobId="executor-thread" postText={post} uploadAttachment={upload} />
       </section>
-    </Dialog>
+    </GlassDialog>
   );
 }
 

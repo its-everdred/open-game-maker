@@ -127,7 +127,7 @@ describe('playable review cards', () => {
     expect(mounts[0]!.pause).not.toHaveBeenCalled();
     await advance(100);
     expect(mounts[0]!.pause).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: 'Play Slow again' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Play Slow again' })).toHaveClass('ogm-glass-orb', 'ogm-tone-go');
 
     // Judging moves on, and the next option's slice starts on its own with its lead-in move.
     fireEvent.click(screen.getByRole('button', { name: 'Like' }));
@@ -188,6 +188,7 @@ describe('playable review cards', () => {
     ready(0);
     await advance(8_000);
 
+    expect(screen.getByRole('button', { name: 'Compare every option' })).toHaveClass('ogm-glass-orb', 'ogm-tone-go');
     fireEvent.click(screen.getByRole('button', { name: 'Compare every option' }));
     await advance(0);
     expect(mounts.at(-1)!.options.params).toMatchObject({ speed: 'slow' });

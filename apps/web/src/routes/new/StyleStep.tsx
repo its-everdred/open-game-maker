@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 import { Icon } from '../../components/Icon';
+import { GlassButton, GlassOrb } from '../../components/glass';
 import { isSuggested, pickerFamilies, setsForFamily, type CatalogFamily, type StyleChoice } from './catalog';
 import type { Option } from './options';
 import { SuggestedBadge } from './SuggestedBadge';
@@ -143,9 +144,8 @@ export function StyleStep({
 
       {view.kind === 'grid' ? (
         <div className="new-style-grid-view">
-          <button
+          <GlassOrb
             className="new-style-icon-button tap-secondary"
-            type="button"
             aria-label="Back to styles"
             onClick={() => {
               focusTarget.current = { kind: 'family', id: view.familyId };
@@ -153,7 +153,7 @@ export function StyleStep({
             }}
           >
             <Icon name="arrowLeft" />
-          </button>
+          </GlassOrb>
           <div className="new-style-set-grid" role="group" aria-label={`${familyLabel} sets`}>
             {visibleSets.map((choice) => (
               <SetTile
@@ -178,15 +178,15 @@ export function StyleStep({
             onPreviousStyle={() => cycle(-1)}
             onNextStyle={() => cycle(1)}
           />
-          <button
-            className="new-style-select tap-primary"
-            type="button"
+          <GlassButton
+            className="new-style-select"
+            tone="go"
             aria-label={`Select ${active.label}`}
             aria-pressed={selected.includes(active.id)}
             onClick={() => choose(active)}
           >
             Select
-          </button>
+          </GlassButton>
         </div>
       ) : null}
     </div>
@@ -317,14 +317,14 @@ function ShowcaseDetail({
         />
       </div>
       <div className="new-style-scene-row">
-        <button
-          className="new-style-scene-button tap-secondary"
-          type="button"
+        <GlassButton
+          className="new-style-scene-button"
+          size="sm"
           aria-label="Previous scene"
           onClick={() => cycleScene(-1)}
         >
           <span aria-hidden="true">|‹</span>
-        </button>
+        </GlassButton>
         <div className="new-style-stops" role="group" aria-label="Showcase regions">
           {showcase.stops.map((candidate, index) => (
             <button
@@ -364,14 +364,9 @@ function ShowcaseDetail({
             </button>
           ) : null}
         </div>
-        <button
-          className="new-style-scene-button tap-secondary"
-          type="button"
-          aria-label="Next scene"
-          onClick={() => cycleScene(1)}
-        >
+        <GlassButton className="new-style-scene-button" size="sm" aria-label="Next scene" onClick={() => cycleScene(1)}>
           <span aria-hidden="true">›|</span>
-        </button>
+        </GlassButton>
       </div>
     </div>
   );
@@ -380,14 +375,13 @@ function ShowcaseDetail({
 function StyleArrow({ direction, onClick }: { direction: 'previous' | 'next'; onClick(): void }) {
   const previous = direction === 'previous';
   return (
-    <button
+    <GlassOrb
       className={`new-style-icon-button new-style-style-button new-style-style-${direction} tap-secondary`}
-      type="button"
       aria-label={`${previous ? 'Previous' : 'Next'} style`}
       onClick={onClick}
     >
       <Icon name={previous ? 'caretLeft' : 'caretRight'} />
-    </button>
+    </GlassOrb>
   );
 }
 
