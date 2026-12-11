@@ -5,12 +5,13 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   CATALOG_SNAPSHOT_PATH,
@@ -22,6 +23,12 @@ import {
   type CatalogQuery,
 } from '../src/index.js';
 import { FIXTURE, libraryCopy } from './helpers.js';
+
+// Searches rebuild the snapshot in a detached process that runs the built package (#2448).
+beforeAll(() => {
+  const entry = new URL('../dist/catalog-refresh.js', import.meta.url);
+  expect(existsSync(entry), 'run `tsc -b` in packages/asset-cards first').toBe(true);
+});
 
 const roots: string[] = [];
 afterEach(() => {
@@ -77,6 +84,29 @@ const QUERIES: CatalogQuery[] = [
   { words: 'no such thing' },
 ];
 
+/** Warning codes `searchCatalogue` emitted for one call. */
+async function searchWarnings(root: string, query: CatalogQuery, limit: number) {
+  const warn = vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
+  try {
+    const hits = await searchCatalogue(root, query, limit);
+    return { hits, codes: warn.mock.calls.map(([, options]) => (options as { code?: string })?.code) };
+  } finally {
+    warn.mockRestore();
+  }
+}
+
+/** Search until the background refresh has replaced the stale snapshot (#2448). */
+async function searchFresh(root: string, query: CatalogQuery, limit: number) {
+  return vi.waitFor(
+    async () => {
+      const { hits, codes } = await searchWarnings(root, query, limit);
+      if (codes.includes('OGM_CATALOG_SNAPSHOT_STALE')) throw new Error('snapshot still stale');
+      return hits;
+    },
+    { timeout: 30_000, interval: 100 },
+  );
+}
+
 async function inMemory(root: string, query: CatalogQuery, limit: number): Promise<string[]> {
   const index = await loadIndex(root);
   const catalogue = await loadCatalog(root, index);
@@ -128,8 +158,8 @@ describe('persisted catalogue search snapshot', () => {
     writeFileSync(file, readFileSync(file, 'utf8').replace('"title": "Orc"', '"title": "Orc Chief"'));
     const later = new Date(Date.now() + 5_000);
     utimesSync(file, later, later);
-    expect((await searchCatalogue(root, { words: 'orc' }, 1))[0]!.asset.title).toBe('Orc Chief');
-  });
+    expect((await searchFresh(root, { words: 'orc' }, 1))[0]!.asset.title).toBe('Orc Chief');
+  }, 30_000);
 
   it('rebuilds when catalog.json changes', async () => {
     const root = library();
@@ -139,7 +169,7 @@ describe('persisted catalogue search snapshot', () => {
       join(root, 'catalog.json'),
       JSON.stringify({ packs: catalog.packs.filter((pack) => pack.id !== 'loose-music') }),
     );
-    expect(await searchCatalogue(root, { words: 'zanzibar' }, 10)).toHaveLength(0);
+    expect(await searchFresh(root, { words: 'zanzibar' }, 10)).toHaveLength(0);
   });
 
   it.skipIf(process.getuid?.() === 0)('searches in memory with a warning when the library is read-only', async () => {
@@ -194,6 +224,25 @@ describe('persisted catalogue search snapshot', () => {
         .replace('"title": "Orc"', '"title": "Ogre"')
         .replaceAll('character-orc@', 'character-ogre@'),
     );
-    expect((await searchCatalogue(root, { words: 'ogre' }, 1))[0]?.asset.title).toBe('Ogre');
+    expect((await searchFresh(root, { words: 'ogre' }, 1))[0]?.asset.title).toBe('Ogre');
+  });
+
+  // Each search rebuilt a stale snapshot in-process, so callers that timed out never saved it (#2448).
+  it('answers a stale snapshot at once and refreshes it in the background', async () => {
+    const root = library();
+    await searchCatalogue(root, { words: 'zanzibar' }, 10);
+    const snapshot = join(root, CATALOG_SNAPSHOT_PATH);
+    const before = statSync(snapshot).mtimeMs;
+    const catalog = JSON.parse(readFileSync(join(root, 'catalog.json'), 'utf8')) as { packs: { id: string }[] };
+    writeFileSync(
+      join(root, 'catalog.json'),
+      JSON.stringify({ packs: catalog.packs.filter((pack) => pack.id !== 'loose-music') }),
+    );
+    const stale = await searchWarnings(root, { words: 'zanzibar' }, 10);
+    expect(stale.codes).toContain('OGM_CATALOG_SNAPSHOT_STALE');
+    expect(stale.hits.map((hit) => hit.asset.title)).toEqual(['zanzibar theme']);
+    expect(statSync(snapshot).mtimeMs).toBe(before);
+    expect(await searchFresh(root, { words: 'zanzibar' }, 10)).toHaveLength(0);
+    expect(statSync(snapshot).mtimeMs).toBeGreaterThan(before);
   });
 });
