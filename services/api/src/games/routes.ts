@@ -9,6 +9,7 @@ import { and, count, eq, inArray, lt, sql } from 'drizzle-orm';
 
 import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
+import { budgetAudience, refusalView } from '../budget/audience.js';
 import { sameSecret } from '../app/internal-auth.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
@@ -192,15 +193,15 @@ const routes = new Hono<ApiBindings>()
         } as const;
       })
       .immediate();
-    if ('refusal' in result)
+    if (result.refusal !== undefined)
       return c.json(
-        {
+        refusalView(budgetAudience(c), {
           error: 'energy_limit_reached',
           remainingMicroUsd: 0,
           resetsAt: result.refusal,
           offers: ['ask_admin'],
           window: 'day',
-        },
+        }),
         402,
       );
     const game = result.game;

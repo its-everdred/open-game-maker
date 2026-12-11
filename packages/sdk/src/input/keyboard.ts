@@ -131,8 +131,9 @@ export class KeyboardInput {
       }
       const name = directional[1]!;
       const vector = vectors.get(name) ?? { x: 0, y: 0 };
-      if (directional[2] === 'up') vector.y += 1;
-      else if (directional[2] === 'down') vector.y -= 1;
+      /* Screen space, like the touch stick, d-pad and gamepad: up is -y (see actionValueSchema). */
+      if (directional[2] === 'up') vector.y -= 1;
+      else if (directional[2] === 'down') vector.y += 1;
       else if (directional[2] === 'left') vector.x -= 1;
       else vector.x += 1;
       vector.x = Math.max(-1, Math.min(1, vector.x));

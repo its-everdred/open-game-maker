@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react';
 
-import type { Job } from '@ogm/contracts';
+import type { MemberJob } from '@ogm/contracts';
 
 import { registerTestApi } from '../../app/testHook';
 import { AiurConversation, jobScope } from '../aiur/embed';
@@ -16,7 +16,7 @@ import './chat.css';
 
 const testState: {
   dockState: string;
-  jobs: Job[];
+  jobs: MemberJob[];
   messagesByJob: Record<string, StreamedChatMessage[]>;
 } = { dockState: 'collapsed', jobs: [], messagesByJob: {} };
 let testApiRegistered = false;
@@ -59,7 +59,7 @@ export function BuildChatDock() {
 
   if (dock.view === 'collapsed') return null;
 
-  const openJob = (job: Job) => dock.openChat(job.id, jobs);
+  const openJob = (job: MemberJob) => dock.openChat(job.id, jobs);
   const chatJobId = dock.openJobId ?? selected?.id;
   const chat = (
     <Chat

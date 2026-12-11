@@ -193,7 +193,7 @@ describe('BuildChatDock', () => {
       status: 402,
       body: {
         error: 'allowance_exceeded',
-        remainingMicroUsd: 100,
+        remainingUnits: 0.0001,
         resetsAt: '2026-11-03T07:00:00.000Z',
         offers: ['trim', 'queue', 'ask_admin'],
       },
@@ -201,7 +201,7 @@ describe('BuildChatDock', () => {
     api.mockImplementation(async (path: string, init?: { json?: { start?: string } }) => {
       if (path === '/budget/status') {
         return {
-          remainingMicroUsd: 100,
+          units: 0.0001,
           remainingPercent: 1,
           unitLabel: 'coins',
           resetsAt: '2026-11-03T07:00:00.000Z',
@@ -233,7 +233,7 @@ describe('BuildChatDock', () => {
         error: 'energy_limit_reached',
         window: 'week',
         reason: 'weekly_user',
-        remainingMicroUsd: 0,
+        remainingUnits: 0,
         resetsAt: '2026-11-09T08:00:00.000Z',
         offers: ['ask_admin'],
       },
@@ -296,7 +296,7 @@ describe('BuildChatDock', () => {
         status: 402,
         body: {
           error: 'allowance_exceeded',
-          remainingMicroUsd: 0,
+          remainingUnits: 0,
           resetsAt: '2026-11-03T07:00:00.000Z',
           offers: ['queue'],
         },
@@ -336,7 +336,7 @@ describe('BuildChatDock', () => {
     api.mockImplementation(async (path: string) => {
       if (path === '/budget/status') {
         return {
-          remainingMicroUsd: 100,
+          units: 0.0001,
           remainingPercent: 1,
           unitLabel: 'coins',
           resetsAt: '2026-11-03T07:00:00.000Z',
@@ -350,7 +350,7 @@ describe('BuildChatDock', () => {
         status: 402,
         body: {
           error: 'allowance_exceeded',
-          remainingMicroUsd: 100,
+          remainingUnits: 0.0001,
           resetsAt: '2026-11-03T07:00:00.000Z',
           offers: ['ask_admin'],
         },

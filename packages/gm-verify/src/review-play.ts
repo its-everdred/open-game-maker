@@ -117,6 +117,18 @@ export function judgeScenario(requested: string, state: ScenarioState): string |
   return undefined;
 }
 
+/**
+ * Throws when a snapshot link (#2330) did not land at its moment. The app shell publishes `window.__ogmSnapshot` as
+ * `{ id, state: 'restored' }` once the game confirmed the snapshot's payload, or `state: 'failed'` when the build could
+ * not open it (a save schema it cannot migrate, a snapshot that is gone).
+ */
+export function judgeSnapshot(requested: string, opened: unknown): void {
+  const state = opened as { id?: unknown; state?: unknown } | undefined;
+  if (state?.id === requested && state.state === 'restored') return;
+  const got = state?.id === requested && typeof state.state === 'string' ? state.state : 'unknown';
+  throw new Error(`snapshot ${requested} did not open (got ${got})`);
+}
+
 /** Every frame's started scenario plus the shell's copy of the ready manifest's scenario list. */
 async function readScenarioState(page: Page): Promise<ScenarioState> {
   const declared = await bounded(
@@ -298,6 +310,18 @@ export async function checkReviewPlay(
       if (scenario) {
         const note = judgeScenario(scenario, await readScenarioState(page));
         if (note) result.scenarioUnchecked = note;
+      }
+      const snapshot = new URL(url).searchParams.get('snapshot');
+      if (snapshot) {
+        judgeSnapshot(
+          snapshot,
+          await bounded(
+            page
+              .evaluate(() => (window as unknown as { __ogmSnapshot?: unknown }).__ogmSnapshot)
+              .catch(() => undefined),
+            5000,
+          ),
+        );
       }
       if (new URL(url).pathname.startsWith('/live/')) {
         await bounded(Promise.all(pendingResponses), 5000);

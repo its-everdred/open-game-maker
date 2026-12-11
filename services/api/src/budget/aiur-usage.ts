@@ -40,6 +40,11 @@ function nowFor(deps: UsageReconcilerDeps): Date {
   return (deps.now ?? (() => new Date()))();
 }
 
+// aiur's per-ticket usage prices tokens at API rates; it is not what the provider billed (core#1414).
+function usageNote(coverageStatus: string): string {
+  return `estimate: aiur api_equivalent, coverage ${coverageStatus}`;
+}
+
 function money(value: string | undefined): number {
   return safeMicro(usdToMicro(value ?? '0'));
 }
@@ -105,6 +110,7 @@ export async function reconcileJob(
           runId: session.run_id,
           at: observedAt,
           zone: settings.resetZone,
+          note: usageNote(session.api_equivalent.coverage.status),
         });
       }
       deps.db

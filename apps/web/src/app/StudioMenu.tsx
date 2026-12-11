@@ -14,7 +14,7 @@ import { Link, matchPath, useLocation, useNavigate } from 'react-router';
 import {
   JOB_STAGE_WORDS,
   type CreatorCommand,
-  type Job,
+  type MemberJob,
   type QuestionSession as QueuedSession,
 } from '@ogm/contracts/browser';
 
@@ -1156,7 +1156,7 @@ function MenuAction({ action, close }: { action: GameMenuAction; close(): void }
   );
 }
 
-function recentBuilds(jobs: readonly Job[], now = Date.now()): Job[] {
+function recentBuilds(jobs: readonly MemberJob[], now = Date.now()): MemberJob[] {
   return jobs.filter((job) => {
     if (!isTerminal(job.state)) return true;
     const finishedAt = Date.parse(job.terminalAt ?? job.updatedAt);
@@ -1164,10 +1164,10 @@ function recentBuilds(jobs: readonly Job[], now = Date.now()): Job[] {
   });
 }
 
-type BuildGroup = { gameId: string; title: string; jobs: Job[]; playable?: Job; live?: boolean };
+type BuildGroup = { gameId: string; title: string; jobs: MemberJob[]; playable?: MemberJob; live?: boolean };
 type MenuJobState = 'not-started' | 'active' | 'paused' | 'parked' | 'finished';
 
-function groupBuilds(jobs: readonly Job[], names: ReadonlyMap<string, string | undefined>): BuildGroup[] {
+function groupBuilds(jobs: readonly MemberJob[], names: ReadonlyMap<string, string | undefined>): BuildGroup[] {
   const groups = new Map<string, BuildGroup>();
   for (const job of jobs) {
     const group = groups.get(job.gameId) ?? {
@@ -1197,11 +1197,11 @@ function statusGroups(
   ];
 }
 
-function buildPath(job: Job): string {
+function buildPath(job: MemberJob): string {
   return `/g/${encodeURIComponent(job.gameId)}?v=${encodeURIComponent(job.branchId)}`;
 }
 
-function menuJobState(job: Job): MenuJobState {
+function menuJobState(job: MemberJob): MenuJobState {
   if (isTerminal(job.state)) return 'finished';
   if (job.stage === 'parked') return 'parked';
   if (job.stage === 'paused' || job.stage === 'out_of_budget') return 'paused';
@@ -1219,7 +1219,7 @@ function menuJobState(job: Job): MenuJobState {
 }
 
 // A build aiur can pause: its ticket is filed and its agent is not held by the budget. Resume undoes only a pause made here.
-function pauseAction(job: Job): 'pause' | 'resume' | null {
+function pauseAction(job: MemberJob): 'pause' | 'resume' | null {
   if (!job.aiurRepo || typeof job.aiurIssueNumber !== 'number') return null;
   if (!['filed', 'running'].includes(job.state)) return null;
   if (job.pausedReason === 'admin') return 'resume';
@@ -1227,7 +1227,7 @@ function pauseAction(job: Job): 'pause' | 'resume' | null {
   return 'pause';
 }
 
-function PauseControl({ job }: { job: Job }): ReactElement | null {
+function PauseControl({ job }: { job: MemberJob }): ReactElement | null {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const action = pauseAction(job);
@@ -1258,7 +1258,7 @@ function PauseControl({ job }: { job: Job }): ReactElement | null {
   );
 }
 
-function isBuilding(job: Job): boolean {
+function isBuilding(job: MemberJob): boolean {
   if (isTerminal(job.state)) return false;
   if (job.stage) return job.stage === 'building' || job.stage === 'final_tests' || job.stage === 'fixing';
   return job.state === 'running';
@@ -1274,7 +1274,7 @@ function menuJobStateLabel(state: MenuJobState): string {
   }[state];
 }
 
-function nextRecentBuildExpiry(jobs: readonly Job[], now = Date.now()): number | undefined {
+function nextRecentBuildExpiry(jobs: readonly MemberJob[], now = Date.now()): number | undefined {
   const expiries = jobs.flatMap((job) => {
     if (!isTerminal(job.state)) return [];
     const finishedAt = Date.parse(job.terminalAt ?? job.updatedAt);
@@ -1286,8 +1286,8 @@ function nextRecentBuildExpiry(jobs: readonly Job[], now = Date.now()): number |
 
 function buildAnnouncements(
   creatorId: string,
-  jobs: readonly Job[],
-  active: readonly Job[],
+  jobs: readonly MemberJob[],
+  active: readonly MemberJob[],
   names: ReadonlyMap<string, string | undefined>,
 ): string[] {
   const known = activeBuildsByCreator.get(creatorId) ?? new Set<string>();
@@ -1308,16 +1308,16 @@ function buildAnnouncements(
   return messages;
 }
 
-function buildName(job: Job, names: ReadonlyMap<string, string | undefined>): string {
+function buildName(job: MemberJob, names: ReadonlyMap<string, string | undefined>): string {
   return names.get(job.gameId) ?? job.plan.title;
 }
 
-function buildStage(job: Job): string {
+function buildStage(job: MemberJob): string {
   if (job.stageText) return job.stageText;
   if (job.stage) return JOB_STAGE_WORDS[job.stage];
   return job.state === 'done' ? 'Ready to try' : 'Building';
 }
 
-function buildPercent(job: Job): number {
+function buildPercent(job: MemberJob): number {
   return job.state === 'done' ? 100 : (job.progressPercent ?? 0);
 }

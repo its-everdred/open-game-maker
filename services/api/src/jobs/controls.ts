@@ -16,6 +16,7 @@ import type { IssueStateWriter } from '../app/registry.js';
 import { parseBody } from '../app/validate.js';
 import { isCurrentGameEditor } from '../games/authorize.js';
 import { getGameAccess, requireGameVisibility } from '../games/games.js';
+import { budgetAudience, jobView } from '../budget/audience.js';
 import { daemonRowForGame } from './daemons.js';
 import { findJob, findJobRow, type JobRow } from './repo.js';
 import { markTerminal } from './spend-cap.js';
@@ -138,7 +139,7 @@ export function createControlsRoutes(services: ControlsServices): Hono<ApiBindin
       withJobDispatchLock(c.req.param('id'), async () => {
         const { row, game } = loadAuthorized(c, 'job.cancel');
         const deps = c.get('deps');
-        if (row.state === 'cancelled') return c.json(cancelled(deps, row, now));
+        if (row.state === 'cancelled') return c.json(jobView(budgetAudience(c), cancelled(deps, row, now)));
         if (row.state === 'done' || row.state === 'failed') throw new HttpError(409, 'job_not_active');
         if (row.state === 'queued' && (row.idempotencyKey ?? '').startsWith('planner:')) {
           const ticketKey = JobPlan.parse(JSON.parse(row.plan)).tickets[0]?.key;
@@ -180,11 +181,16 @@ export function createControlsRoutes(services: ControlsServices): Hono<ApiBindin
           } catch {
             throw new HttpError(503, 'cancel_fallback_failed');
           }
-          return c.json(cancelled(deps, row, now));
+          return c.json(jobView(budgetAudience(c), cancelled(deps, row, now)));
         }
         if (row.aiurRepo === null || row.aiurIssueNumber === null) {
           if (row.state !== 'queued' && row.state !== 'admitted') throw new HttpError(409, 'job_not_filed');
-          return c.json(cancelBeforeFiling(deps, row.id, (current) => cancelled(deps, current, now)));
+          return c.json(
+            jobView(
+              budgetAudience(c),
+              cancelBeforeFiling(deps, row.id, (current) => cancelled(deps, current, now)),
+            ),
+          );
         }
 
         const linkedTickets = deps.db.select().from(schema.jobTickets).where(eq(schema.jobTickets.jobId, row.id)).all();
@@ -228,7 +234,7 @@ export function createControlsRoutes(services: ControlsServices): Hono<ApiBindin
           }
           const current = findJobRow(deps.db, row.id);
           if (current.state === 'done' || current.state === 'failed') throw new HttpError(409, 'job_not_active');
-          return c.json(cancelled(deps, current, now));
+          return c.json(jobView(budgetAudience(c), cancelled(deps, current, now)));
         }
 
         const filed = ticket(row);
@@ -255,7 +261,7 @@ export function createControlsRoutes(services: ControlsServices): Hono<ApiBindin
             });
             throw new HttpError(503, 'cancel_fallback_failed');
           }
-          return c.json(cancelled(deps, row, now));
+          return c.json(jobView(budgetAudience(c), cancelled(deps, row, now)));
         };
         if (row.state === 'queued') return labelFallback();
         let client: AiurClient | null;
@@ -272,7 +278,7 @@ export function createControlsRoutes(services: ControlsServices): Hono<ApiBindin
           try {
             const result = await client.cancel(String(filed.issue));
             status = result.process.status;
-            if (status === 'exited') return c.json(cancelled(deps, row, now));
+            if (status === 'exited') return c.json(jobView(budgetAudience(c), cancelled(deps, row, now)));
           } catch (error) {
             if (error instanceof AiurHttpError && error.status === 409 && error.code === 'agent_not_running') {
               return labelFallback();
@@ -309,7 +315,13 @@ export function createControlsRoutes(services: ControlsServices): Hono<ApiBindin
         .set({ pausedReason: 'admin', updatedAt: now().toISOString() })
         .where(eq(schema.jobs.id, row.id))
         .run();
-      return c.json({ ...findJob(deps.db, row.id), stage: 'paused' as const, stageText: JOB_STAGE_WORDS.paused });
+      return c.json(
+        jobView(budgetAudience(c), {
+          ...findJob(deps.db, row.id),
+          stage: 'paused' as const,
+          stageText: JOB_STAGE_WORDS.paused,
+        }),
+      );
     })
     .post('/:id/resume', async (c) => {
       const { row } = loadAuthorized(c, 'job.edit');
@@ -328,7 +340,7 @@ export function createControlsRoutes(services: ControlsServices): Hono<ApiBindin
         .set({ pausedReason: null, updatedAt: now().toISOString() })
         .where(eq(schema.jobs.id, row.id))
         .run();
-      return c.json(findJob(deps.db, row.id));
+      return c.json(jobView(budgetAudience(c), findJob(deps.db, row.id)));
     })
     .post('/:id/message', async (c) => {
       const { row } = loadAuthorized(c, 'job.edit');

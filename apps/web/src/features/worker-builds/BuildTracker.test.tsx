@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Job } from '@ogm/contracts';
+import type { MemberJob } from '@ogm/contracts';
 import { BuildPanel } from './BuildTracker';
 import { pushUpdate, setUpdateOwner } from '../../lib/notify/slice';
 
@@ -115,7 +115,7 @@ describe('build tracker', () => {
       closedAt: '2026-02-01',
       url: 'https://github.com/owner/game/issues/7',
     };
-    const job = { id: 'j_1', gameId: 'g', aiurIssueNumber: 7 } as unknown as Job;
+    const job = { id: 'j_1', gameId: 'g', aiurIssueNumber: 7 } as unknown as MemberJob;
     const openPast = () => {
       fireEvent.click(screen.getByRole('button', { name: 'Completed' }));
       fireEvent.click(screen.getByRole('button', { name: 'Closed · Completed' }));

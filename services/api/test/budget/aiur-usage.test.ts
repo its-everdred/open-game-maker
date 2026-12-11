@@ -1,6 +1,7 @@
 import { AiurHttpError, type AiurClient, type TicketUsage } from '@ogm/aiur-client';
 import { schema } from '@ogm/db';
 import { describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
 
 import {
   reconcileJob,
@@ -125,6 +126,22 @@ describe('aiur usage reconciliation', () => {
       pessimisticMicroUsd: 734_512,
       coverageStatus: 'complete',
     });
+  });
+
+  it('charges the job creator with usage labelled as an aiur estimate (core#1414)', async () => {
+    const { base, deps } = setup({ usage: async () => usage('0.734512', 'partial') });
+
+    await reconcileJob(deps, 'j_1');
+
+    expect(base.db.select().from(schema.budgetLedger).where(eq(schema.budgetLedger.kind, 'usage')).all()).toEqual([
+      expect.objectContaining({
+        userId: 'u_1',
+        jobId: 'j_1',
+        amountMicroUsd: 734_512,
+        aiurRunId: 'r_8f3c',
+        note: 'estimate: aiur api_equivalent, coverage partial',
+      }),
+    ]);
   });
 
   it('never lowers the stored job total', async () => {

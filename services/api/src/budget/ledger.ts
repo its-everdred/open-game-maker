@@ -80,6 +80,8 @@ export function recordUsage(input: {
   runId: string;
   at: Date;
   zone: string;
+  // What the amount is (core#1414): an estimate must read as one wherever the ledger is shown.
+  note: string;
 }): number {
   const row = job(input.db, input.jobId);
   return input.db.transaction((tx) => {
@@ -108,6 +110,7 @@ export function recordUsage(input: {
         at: input.at.toISOString(),
         dayKey: dayKey(input.at, input.zone),
         aiurRunId: input.runId,
+        note: input.note,
       })
       .run();
     const usageMicroUsd = tx

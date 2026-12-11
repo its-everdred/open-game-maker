@@ -72,7 +72,15 @@ describe('allowance arithmetic', () => {
   it('charges reconciled usage only beyond the reservation', () => {
     const deps = seed();
     reserve({ db: deps.db, jobId: 'j_1', at: NOW, zone: defaults.resetZone });
-    recordUsage({ db: deps.db, jobId: 'j_1', microUsd: 3_500_000, runId: 'run-1', at: NOW, zone: defaults.resetZone });
+    recordUsage({
+      db: deps.db,
+      jobId: 'j_1',
+      microUsd: 3_500_000,
+      runId: 'run-1',
+      at: NOW,
+      zone: defaults.resetZone,
+      note: 'test',
+    });
 
     expect(allowanceRemaining({ db: deps.db, userId: 'u_1', now: NOW, defaults })).toMatchObject({
       remainingMicroUsd: 1_500_000,
@@ -82,9 +90,33 @@ describe('allowance arithmetic', () => {
   it('records usage deltas and releases unused reservation once', () => {
     const deps = seed();
     reserve({ db: deps.db, jobId: 'j_1', at: NOW, zone: defaults.resetZone });
-    recordUsage({ db: deps.db, jobId: 'j_1', microUsd: 1_000_000, runId: 'run-1', at: NOW, zone: defaults.resetZone });
-    recordUsage({ db: deps.db, jobId: 'j_1', microUsd: 1_500_000, runId: 'run-1', at: NOW, zone: defaults.resetZone });
-    recordUsage({ db: deps.db, jobId: 'j_1', microUsd: 1_500_000, runId: 'run-1', at: NOW, zone: defaults.resetZone });
+    recordUsage({
+      db: deps.db,
+      jobId: 'j_1',
+      microUsd: 1_000_000,
+      runId: 'run-1',
+      at: NOW,
+      zone: defaults.resetZone,
+      note: 'test',
+    });
+    recordUsage({
+      db: deps.db,
+      jobId: 'j_1',
+      microUsd: 1_500_000,
+      runId: 'run-1',
+      at: NOW,
+      zone: defaults.resetZone,
+      note: 'test',
+    });
+    recordUsage({
+      db: deps.db,
+      jobId: 'j_1',
+      microUsd: 1_500_000,
+      runId: 'run-1',
+      at: NOW,
+      zone: defaults.resetZone,
+      note: 'test',
+    });
 
     expect(
       deps.db

@@ -69,6 +69,18 @@ function harness(
       if (message.t === 'capture.still' && captureUnavailable) throw new Error('capture unavailable');
       if (message.t === 'capture.still' && captureResponse !== undefined)
         return { ...(captureResponse as object), replyTo: message.id } as R;
+      if (message.t === 'save.capture')
+        return (
+          captureResponse === undefined
+            ? {
+                v: 1,
+                id: 'snapshot-1',
+                replyTo: message.id,
+                t: 'save.captured',
+                payload: { save: { saveSchemaVersion: 2, data: { room: 4 } } },
+              }
+            : { ...(captureResponse as object), replyTo: message.id }
+        ) as R;
       if (message.t === 'report.capture')
         return {
           v: 1,
@@ -356,6 +368,28 @@ describe('HostBridge', () => {
     await bridge.whenReady;
     await expect(bridge.captureReport()).resolves.toBe('data:image/webp;base64,UklGRg==');
     expect(requests.at(-1)).toMatchObject({ t: 'report.capture', payload: {} });
+    bridge.close();
+  });
+
+  it('asks the running game to serialize now for a snapshot', async () => {
+    const { bridge, inbound, requests } = harness(() => 'player');
+    inbound(ready());
+    await bridge.whenReady;
+    await expect(bridge.captureSave()).resolves.toEqual({ saveSchemaVersion: 2, data: { room: 4 } });
+    expect(requests.at(-1)).toMatchObject({ t: 'save.capture', payload: {} });
+    bridge.close();
+  });
+
+  it("rejects a snapshot with the game's reason when it cannot save now", async () => {
+    const { bridge, inbound } = harness(() => 'player', {}, false, {
+      v: 1,
+      id: 'error-1',
+      t: 'error',
+      payload: { code: 'save_unavailable', message: 'the game cannot save at this moment' },
+    });
+    inbound(ready());
+    await bridge.whenReady;
+    await expect(bridge.captureSave()).rejects.toThrow('the game cannot save at this moment');
     bridge.close();
   });
 

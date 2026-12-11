@@ -1,4 +1,4 @@
-import { type EnergyView, type Job } from '@ogm/contracts/browser';
+import { type EnergyView, type MemberJob } from '@ogm/contracts/browser';
 
 import { isTerminal } from '../build-chat/jobs';
 import type { WorkerBuild } from '../worker-builds/BuildTracker';
@@ -117,7 +117,7 @@ export function reviewCards(
 export function workRows(
   gameId: string,
   workers: readonly WorkerBuild[],
-  jobs: readonly Job[],
+  jobs: readonly MemberJob[],
   waiting: ReadonlySet<string>,
   now = Date.now(),
 ): WorkRow[] {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { EnergyView, Job } from '@ogm/contracts/browser';
+import type { EnergyView, MemberJob } from '@ogm/contracts/browser';
 
 import type { WorkerBuild } from '../worker-builds/BuildTracker';
 import type { ReviewCommand } from '../worker-builds/review-command';
@@ -13,7 +13,7 @@ function worker(ticket: string, extra: Partial<WorkerBuild> = {}): WorkerBuild {
   return { ticket: `g1:${ticket}`, title: `Ticket ${ticket}`, percent: null, etaSeconds: null, ...extra };
 }
 
-function job(id: string, extra: Partial<Job> = {}): Job {
+function job(id: string, extra: Partial<MemberJob> = {}): MemberJob {
   return {
     id,
     gameId: 'g1',
@@ -22,7 +22,7 @@ function job(id: string, extra: Partial<Job> = {}): Job {
     updatedAt: '2026-11-24T11:59:00Z',
     plan: { title: `Job ${id}` },
     ...extra,
-  } as Job;
+  } as MemberJob;
 }
 
 describe('edit menu work rows (#1326)', () => {

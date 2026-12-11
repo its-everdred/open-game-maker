@@ -1,4 +1,4 @@
-import type { Job } from '@ogm/contracts';
+import type { MemberJob } from '@ogm/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api/client';
 import { pollWithAccess } from '../../lib/api/poll-access';
@@ -38,7 +38,7 @@ export function useActivityJobs(
         await Promise.all(
           games.map((game) => {
             const path = `/jobs?gameId=${encodeURIComponent(game.id)}`;
-            return pollWithAccess(session?.session?.id, path, () => api<{ jobs: Job[] }>(path));
+            return pollWithAccess(session?.session?.id, path, () => api<{ jobs: MemberJob[] }>(path));
           }),
         )
       ).flatMap((page) => page.jobs),
@@ -55,7 +55,7 @@ export type Bucket = 'you' | 'work' | 'next';
 export const workerBucket = ({ state }: Pick<WorkerBuild, 'state'>): Bucket =>
   state === 'human-review' ? 'you' : state === 'todo' || state === 'parked' ? 'next' : 'work';
 
-export const jobBucket = (job: Job): Bucket =>
+export const jobBucket = (job: MemberJob): Bucket =>
   ['queued', 'admitted', 'filed'].includes(job.state) ||
   job.stage === 'parked' ||
   job.stage === 'paused' ||

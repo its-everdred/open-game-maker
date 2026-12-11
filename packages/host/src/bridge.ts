@@ -170,6 +170,17 @@ export class HostBridge {
     return result.data.payload.save;
   }
 
+  /** Serialize the running game now, for a named snapshot (#2330). Games built before it time out. */
+  async captureSave(): Promise<HostPayload<'save.restore'>> {
+    if (!this.readyPayload) throw new BridgeError('not_ready');
+    const request = hostToGameSchema.parse({ v: 1, id: this.nextId(), t: 'save.capture', payload: {} });
+    const reply = await this.transport.request<Envelope<string, unknown>>(request, 2000);
+    const result = gameToHostSchema.safeParse(reply);
+    if (result.success && result.data.t === 'save.captured') return result.data.payload.save;
+    if (result.success && result.data.t === 'error') throw new Error(result.data.payload.message);
+    throw new TypeError('invalid save.captured reply');
+  }
+
   async captureReport(): Promise<string | undefined> {
     if (!this.readyPayload) throw new BridgeError('not_ready');
     const request = hostToGameSchema.parse({ v: 1, id: this.nextId(), t: 'report.capture', payload: {} });

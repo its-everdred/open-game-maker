@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
-import type { BudgetStatus, Job, VoiceTarget } from '@ogm/contracts';
+import type { MemberBudgetStatus, MemberJob, VoiceTarget } from '@ogm/contracts';
 
 import { queryClient } from '../../app/query';
 import { api } from '../../lib/api/client';
@@ -38,7 +38,7 @@ export function Chat({
   conversationVoiceTarget,
 }: {
   jobId?: string;
-  job?: Job;
+  job?: MemberJob;
   draft?: EditDraft;
   onBack(): void;
   onAdmitted?(jobId: string, draft: EditDraft): void;
@@ -76,7 +76,7 @@ export function Chat({
   const editUrl = `/g/${encodeURIComponent(target.gameId)}?mode=edit`;
   const budget = useQuery({
     queryKey: ['build-chat', 'edit-budget', target.gameId],
-    queryFn: () => api<BudgetStatus>('/budget/status'),
+    queryFn: () => api<MemberBudgetStatus>('/budget/status'),
     enabled: waitingForAdmin,
     refetchInterval: waitingForAdmin ? 30_000 : false,
   });

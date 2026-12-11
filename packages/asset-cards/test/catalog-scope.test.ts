@@ -13,9 +13,10 @@ describe('catalogue game asset scope (#2382)', () => {
       { id: 'synty-polygon-goblin-war-camp', vendor: 'Synty', artist: 'Synty Studios' },
     ]);
     const pack = (id: string) => index.packs.find((item) => item.id === id)!;
+    // The card's own style tag plus the measured style set the pack belongs to (style-families.json).
     expect(pack('kenney-mini-dungeon')).toMatchObject({
       artist: 'kenney',
-      styles: ['kenney-lowpoly-3d'],
+      styles: ['kenney-colormap', 'kenney-lowpoly-3d'],
       subpacks: [],
     });
     expect(pack('kenney-tiny-dungeon')).toMatchObject({
