@@ -78,7 +78,7 @@ export type VoiceTally = {
 };
 
 export type VoiceStep = {
-  name: 'new-game-dictation' | 'dictation' | 'two-way';
+  name: 'new-game-dictation' | 'dictation' | 'two-way' | 'executor-text' | 'executor-dictation' | 'executor-two-way';
   ok: boolean;
   failure?: string;
   detail?: string;

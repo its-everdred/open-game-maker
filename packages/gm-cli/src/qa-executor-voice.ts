@@ -13,15 +13,16 @@ import {
   startVoiceFromDictation,
   tallyFrames,
   type VoiceE2eConfig,
+  type VoiceE2eResult,
+  type VoiceStep,
 } from './qa-voice-e2e.js';
 import { disableBackdropFilter } from './qa-play-frame-rate.js';
 
 type Browser = Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launch']>>;
 type StepName = 'executor-text' | 'executor-dictation' | 'executor-two-way';
-type Step = { name: StepName; ok: boolean; detail?: string; failure?: string };
 
 /** Runs only against a QA-owned Executor thread. Never grants the QA account owner access. */
-export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig) {
+export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig): Promise<VoiceE2eResult> {
   mkdirSync(config.out, { recursive: true });
   const clips = Object.fromEntries(
     Object.entries(CLIPS).map(([name, file]) => [
@@ -36,7 +37,7 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
     serviceWorkers: 'block',
     ...(config.browser === 'webkit' ? { isMobile: true, userAgent: IPHONE_UA } : {}),
   });
-  const steps: Step[] = [];
+  const steps: VoiceStep[] = [];
   const stills: string[] = [];
   const frames: string[] = [];
   const dictationSockets: string[][] = [];
@@ -156,7 +157,7 @@ export function hasExecutorVoiceCapability(frames: readonly string[]): boolean {
   });
 }
 
-export function executorVoiceStepsPassed(steps: readonly Step[]): boolean {
+export function executorVoiceStepsPassed(steps: readonly VoiceStep[]): boolean {
   const required: StepName[] = ['executor-text', 'executor-dictation', 'executor-two-way'];
   return (
     steps.length === required.length && required.every((name, index) => steps[index]?.name === name && steps[index]?.ok)

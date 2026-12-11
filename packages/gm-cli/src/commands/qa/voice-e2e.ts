@@ -71,7 +71,7 @@ export const command: GmCommand = {
       throw new UsageError('--target must be build or executor', 'gm help qa voice-e2e');
     const sha = (flags.sha as string | undefined) ?? headSha(ctx.cwd);
     const out = resolve(ctx.cwd, (flags.out as string | undefined) ?? join('assets-local/review/app/voice-e2e', sha));
-    let result: Awaited<ReturnType<typeof voiceE2e>> | Awaited<ReturnType<typeof executorVoiceE2e>>;
+    let result: Awaited<ReturnType<typeof voiceE2e>>;
     let lock: { release(): void } | undefined;
     try {
       const { acquireSlot } = await import('@ogm/gm-verify');
@@ -106,10 +106,7 @@ export const command: GmCommand = {
     } finally {
       lock?.release();
     }
-    const ok =
-      target === 'executor'
-        ? executorVoiceStepsPassed(result.steps as Awaited<ReturnType<typeof executorVoiceE2e>>['steps'])
-        : voiceE2eStepsPassed(result.steps as Awaited<ReturnType<typeof voiceE2e>>['steps']);
+    const ok = target === 'executor' ? executorVoiceStepsPassed(result.steps) : voiceE2eStepsPassed(result.steps);
     if (ctx.json) printJson(ctx, { ok, out: relative(ctx.cwd, out) || '.', ...result });
     else {
       for (const step of result.steps)
