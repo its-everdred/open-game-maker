@@ -30,15 +30,18 @@ describe('/setup HTML renderer', () => {
     const doc = parse(renderSetupHtml(fixture));
 
     expect(doc.querySelector('link[href="/glass.css"]')).not.toBeNull();
-    for (const field of doc.querySelectorAll('.placeholders .ogm-glass-field')) {
+    const fields = [...doc.querySelectorAll('.placeholders .ogm-glass-field')];
+    expect(fields).toHaveLength(4);
+    for (const field of fields) {
       const input = field.querySelector('input.ogm-glass-input');
+      expect(input?.id).toBeTruthy();
       expect(field.querySelector('label')?.htmlFor).toBe(input?.id);
     }
-    expect(doc.querySelectorAll('.placeholders .ogm-glass-field')).toHaveLength(4);
-    expect(doc.querySelectorAll('button.copy:not(.ogm-glass-orb)')).toHaveLength(0);
-    expect(doc.querySelectorAll('input.done')).toHaveLength(
-      doc.querySelectorAll('.ogm-glass-checkbox > input.done').length,
-    );
+    const copies = doc.querySelectorAll('button.copy');
+    expect(copies.length).toBeGreaterThan(0);
+    expect(doc.querySelectorAll('button.copy.ogm-glass-orb')).toHaveLength(copies.length);
+    expect(doc.querySelectorAll('.ogm-glass-checkbox > input.done')).toHaveLength(3);
+    expect(doc.querySelectorAll('input.done')).toHaveLength(3);
   });
 
   it('gives every sub-step a copy button, a labelled checkbox, a Check line and its kind marks', () => {

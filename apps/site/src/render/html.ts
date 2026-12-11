@@ -48,7 +48,7 @@ ${options.body}
 }
 
 function copyBlock(text: string, className: string): string {
-  return `<div class="${className}"><pre data-template="${escapeHtml(text)}">${escapeHtml(text)}</pre><button type="button" class="copy ogm-glass-orb ogm-tone-glass ogm-size-sm" aria-label="Copy">${copyIcon}</button></div>`;
+  return `<div class="${className}"><pre data-template="${escapeHtml(text)}">${escapeHtml(text)}</pre><button type="button" class="copy ogm-glass-orb ogm-tone-glass ogm-size-md" aria-label="Copy">${copyIcon}</button></div>`;
 }
 
 function renderSubstep(step: SetupStep, substep: SetupSubstep, index: number): string {
