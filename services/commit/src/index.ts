@@ -33,8 +33,10 @@ async function main(): Promise<void> {
     });
   }
   const api = new BoundaryApiClient({ baseUrl: config.apiInternalUrl, token: config.internalToken });
-  const blocklist = createBlocklistLoader(config.blocklistFile, (message) =>
-    log({ event: 'boundary-warning', message }),
+  const blocklist = createBlocklistLoader(
+    config.blocklistFile,
+    (message) => log({ event: 'boundary-warning', message }),
+    { requireRegistry: config.catalogueBlocklistRequired },
   );
   const checker = new BoundaryChecker({ app: github, api, blocklist });
   const runBoundaryCheck = async (request: Parameters<BoundaryChecker['check']>[0]) => {

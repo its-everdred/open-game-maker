@@ -233,6 +233,7 @@ export function catalogMediaRoutes(
         blocklistFile,
         verifyTile ?? ((digest) => verifyPrivateTile(commitInternalUrl, commitServiceToken, digest)),
       ).catch(() => {
+        if (role !== 'tile') return c.json({ error: 'not_found' }, 404);
         const location = new URL(c.req.url);
         location.pathname = location.pathname.replace(/\/tile(?:-[a-f0-9]{64})?$/, `/${source.role}`);
         return new Response(null, {

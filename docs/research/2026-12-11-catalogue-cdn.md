@@ -17,8 +17,12 @@ functional examples, not representative production sizes, latency or savings.
 ## Measure on the asset host
 
 Set `OGM_BLOCKLIST_FILE` to the same absolute file in the API and commit service
-environments, and deploy both services together. Start the updated commit
-service before prewarming and give the prewarm process the API's existing
+environments, and deploy both services together. On a first installation only,
+after verifying that no prior registry exists, run `node
+services/api/dist/catalog/init-private-tile-registry.js <shared-blocklist-file>`;
+set `OGM_CATALOGUE_BLOCKLIST_REQUIRED=true` in the commit environment. Never
+initialize an empty replacement for a lost registry; restore its backup. Start
+the updated commit service before prewarming and give the prewarm process the API's existing
 `OGM_COMMIT_INTERNAL_URL` and `OGM_COMMIT_SERVICE_TOKEN` without printing them.
 After building the API, run
 `node services/api/dist/catalog/warm-thumbnails.js <assets-root> <shared-blocklist-file>`

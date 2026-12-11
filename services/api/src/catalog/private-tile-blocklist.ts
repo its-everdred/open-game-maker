@@ -1,6 +1,24 @@
 import { constants } from 'node:fs';
-import { lstat, mkdir, open, opendir, realpath, statfs, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, opendir, realpath, stat, statfs, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
+
+/** Initial setup only. Refuse any existing registry so recovery never discards old hashes. */
+export async function initializePrivateTileRegistry(blocklistFile: string): Promise<void> {
+  const parent = await realpath(dirname(blocklistFile));
+  const base = join(parent, basename(blocklistFile));
+  if (!(await stat(base)).isFile()) throw new Error('blocklist file unavailable');
+  const paths = [`${base}.catalogue.d`, `${base}.catalogue.log`, `${base}.catalogue.required`];
+  for (const path of paths) {
+    const existing = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return undefined;
+      throw error;
+    });
+    if (existing) throw new Error('private thumbnail registry already exists or needs recovery');
+  }
+  await mkdir(paths[0]!, { mode: 0o700 });
+  await writeFile(paths[1]!, '', { flag: 'wx', mode: 0o600 });
+  await writeFile(paths[2]!, '', { flag: 'wx', mode: 0o600 });
+}
 
 /** Register a restricted derivative before its bytes are written or returned. Markers are never pruned. */
 export async function blockPrivateTile(blocklistFile: string | undefined, digest: string): Promise<void> {
@@ -13,27 +31,9 @@ export async function blockPrivateTile(blocklistFile: string | undefined, digest
   };
   const name = basename(blocklistFile);
   const required = join(parent, `${name}.catalogue.required`);
-  let initialized = false;
-  const existingSentinel = await lstat(required).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return undefined;
-    throw error;
-  });
-  if (!existingSentinel) {
-    await requireSpace();
-    try {
-      await writeFile(required, '', { flag: 'wx', mode: 0o600 });
-      initialized = true;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-    }
-  }
   const sentinel = await lstat(required);
   if (!sentinel.isFile() || sentinel.isSymbolicLink()) throw new Error('unsafe private thumbnail sentinel');
   const directory = join(parent, `${name}.catalogue.d`);
-  if (initialized)
-    await mkdir(directory, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== 'EEXIST') throw error;
-    });
   const info = await lstat(directory);
   if (!info.isDirectory() || info.isSymbolicLink() || (await realpath(directory)) !== directory)
     throw new Error('unsafe private thumbnail blocklist');
@@ -46,7 +46,7 @@ export async function blockPrivateTile(blocklistFile: string | undefined, digest
     await requireSpace();
     const journal = await open(
       `${join(parent, name)}.catalogue.log`,
-      constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW,
+      constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW,
       0o600,
     );
     try {

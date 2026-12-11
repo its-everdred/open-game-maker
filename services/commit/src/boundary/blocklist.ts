@@ -15,20 +15,29 @@ export function parseBlocklist(content: string): Set<string> {
   return hashes;
 }
 
-export function createBlocklistLoader(path: string, warn: (message: string) => void = () => {}): BlocklistLoader {
+export function createBlocklistLoader(
+  path: string,
+  warn: (message: string) => void = () => {},
+  options: { requireRegistry?: boolean } = {},
+): BlocklistLoader {
   let baseFingerprint: string | undefined;
   let base = new Set<string>();
-  let privateHashes = new Set<string>();
+  const privateHashes = new Set<string>();
   let combined = new Set<string>();
   let journalIdentity: string | undefined;
   let journalSize = 0;
   let journalMtime = 0n;
+  let journalTainted = false;
   let queue: Promise<void> = Promise.resolve();
   let warned = false;
 
-  async function readJournal(file: string, start: number, end: number): Promise<Set<string>> {
+  async function readJournal(
+    file: string,
+    start: number,
+    end: number,
+  ): Promise<{ hashes: Set<string>; tainted: boolean }> {
     const result = new Set<string>();
-    if (start === end) return result;
+    if (start === end) return { hashes: result, tainted: false };
     const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
     let carry = '';
     try {
@@ -41,12 +50,12 @@ export function createBlocklistLoader(path: string, warn: (message: string) => v
         const lines = `${carry}${buffer.toString('ascii', 0, bytesRead)}`.split('\n');
         carry = lines.pop()!;
         for (const hash of lines) {
-          if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error('invalid private thumbnail journal');
-          result.add(hash);
+          if (!/^[a-f0-9]{64}$/.test(hash)) journalTainted = true;
+          else result.add(hash);
         }
       }
-      if (carry) throw new Error('partial private thumbnail journal');
-      return result;
+      if (carry) journalTainted = true;
+      return { hashes: result, tainted: journalTainted };
     } finally {
       await handle.close();
     }
@@ -67,6 +76,7 @@ export function createBlocklistLoader(path: string, warn: (message: string) => v
         throw error;
       });
       if (required && (!required.isFile() || required.isSymbolicLink())) return null;
+      if (options.requireRegistry && !required) return null;
       const markers = await lstat(markerDir, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
         if (error.code === 'ENOENT') return undefined;
         throw error;
@@ -92,23 +102,28 @@ export function createBlocklistLoader(path: string, warn: (message: string) => v
           (journalIdentity !== identity ||
             size < journalSize ||
             (size === journalSize && journal.mtimeNs !== journalMtime))
-        )
-          return null;
+        ) {
+          journalTainted = true;
+          journalSize = 0;
+        }
         const first = !journalIdentity;
-        if (first) {
-          privateHashes = new Set();
+        if (first || journalTainted) {
           for (const entry of await readdir(markerDir, { withFileTypes: true }))
             if (entry.isFile() && /^[a-f0-9]{64}$/.test(entry.name)) privateHashes.add(entry.name);
         }
         const additions = await readJournal(journalPath, journalSize, size);
-        for (const hash of additions) {
+        if (additions.tainted) {
+          for (const entry of await readdir(markerDir, { withFileTypes: true }))
+            if (entry.isFile() && /^[a-f0-9]{64}$/.test(entry.name)) privateHashes.add(entry.name);
+        }
+        for (const hash of additions.hashes) {
           privateHashes.add(hash);
           combined.add(hash);
         }
         journalIdentity = identity;
         journalSize = size;
         journalMtime = journal.mtimeNs;
-        if (first) combined = new Set([...base, ...privateHashes]);
+        if (first || journalTainted) combined = new Set([...base, ...privateHashes]);
       }
       warned = false;
       return combined;
@@ -133,6 +148,6 @@ export function createBlocklistLoader(path: string, warn: (message: string) => v
   }
   return {
     load: () => enqueue(loadNow),
-    registered: () => enqueue(async () => ((await loadNow()) ? privateHashes : null)),
+    registered: () => enqueue(async () => (options.requireRegistry && (await loadNow()) ? privateHashes : null)),
   };
 }

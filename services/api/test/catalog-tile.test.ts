@@ -12,6 +12,7 @@ import { createApp } from '../src/app/app.js';
 import { catalogRoutes, prefix } from '../src/catalog/routes.js';
 import { prewarmThumbnails } from '../src/catalog/prewarm-thumbnails.js';
 import { optimizedThumbnail } from '../src/catalog/thumbnail-cache.js';
+import { initializePrivateTileRegistry } from '../src/catalog/private-tile-blocklist.js';
 import { createBlocklistLoader } from '../../commit/src/boundary/blocklist.js';
 import { asUser, installUsers, makeDeps } from './helpers.js';
 
@@ -47,8 +48,11 @@ async function fixture(withBlocklist = false, denyVerification = false) {
   ]);
   const app = createApp(deps);
   const blocklistFile = withBlocklist ? join(root, 'active-blocklist.txt') : undefined;
-  if (blocklistFile) writeFileSync(blocklistFile, '');
-  const loader = blocklistFile ? createBlocklistLoader(blocklistFile) : undefined;
+  if (blocklistFile) {
+    writeFileSync(blocklistFile, '');
+    await initializePrivateTileRegistry(blocklistFile);
+  }
+  const loader = blocklistFile ? createBlocklistLoader(blocklistFile, undefined, { requireRegistry: true }) : undefined;
   const verifyTile = loader
     ? async (digest: string) => !denyVerification && (await loader.registered?.())?.has(digest) === true
     : undefined;
@@ -170,6 +174,7 @@ it('prewarms available previews and reuses them on subsequent runs', async () =>
 it('registers restricted tile hashes before making derivatives available', async () => {
   const f = await fixture(true);
   try {
+    await expect(initializePrivateTileRegistry(f.blocklistFile!)).rejects.toThrow('already exists or needs recovery');
     f.catalogue.recovered.get(f.card.id)!.rights.redistribution = 'none';
     const url = `/api/catalog/assets/${encodeURIComponent(f.card.id)}/media/tile`;
     const image = await f.app.request(url, { headers: f.headers });
@@ -179,7 +184,7 @@ it('registers restricted tile hashes before making derivatives available', async
     expect(readdirSync(`${f.blocklistFile}.catalogue.d`)).toContain(digest);
     const generated = join(f.root, 'private', 'catalogue-thumbnails', 'restricted', `${digest}.webp`);
     expect(readdirSync(dirname(generated))).toContain(`${digest}.webp`);
-    const loader = createBlocklistLoader(f.blocklistFile!);
+    const loader = createBlocklistLoader(f.blocklistFile!, undefined, { requireRegistry: true });
     expect((await loader.load())?.has(digest)).toBe(true);
     expect((await f.app.request(location, { headers: f.headers })).status).toBe(200);
     rmSync(generated);
@@ -288,7 +293,10 @@ it('registers restricted bytes even when an ordinary request for the same source
       optimizedThumbnail(f.root, f.image, {
         restricted: true,
         blocklistFile: f.blocklistFile,
-        verify: async (digest) => (await createBlocklistLoader(f.blocklistFile!).registered?.())?.has(digest) === true,
+        verify: async (digest) =>
+          (await createBlocklistLoader(f.blocklistFile!, undefined, { requireRegistry: true }).registered?.())?.has(
+            digest,
+          ) === true,
       }),
     ]);
     expect(restricted.digest).toBe(ordinary.digest);
@@ -307,6 +315,7 @@ it('does not expose restricted derivatives when the commit service cannot confir
     expect(response.status).toBe(302);
     expect(response.headers.get('location')).toBe(url.replace('/tile', '/thumb'));
     expect(readdirSync(join(f.root, 'private', 'catalogue-thumbnails', 'restricted'))).toEqual([]);
+    expect((await f.app.request(`${url}-${'0'.repeat(64)}`, { headers: f.headers })).status).toBe(404);
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }
@@ -322,7 +331,7 @@ it('does not recreate a missing required registry after a restricted tile was se
     const response = await f.app.request(url, { headers: f.headers });
     expect(response.status).toBe(302);
     expect(response.headers.get('location')).toBe(url.replace('/tile', '/thumb'));
-    expect(await createBlocklistLoader(f.blocklistFile!).load()).toBeNull();
+    expect(await createBlocklistLoader(f.blocklistFile!, undefined, { requireRegistry: true }).load()).toBeNull();
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }

@@ -38,7 +38,8 @@ thumbnails; without it packs are named by id. Each style set includes `requiresP
 private repository visibility when it is `true`. The field is `false` only when every referenced pack resolves to a
 recognized public SPDX license; `LicenseRef-*`, unknown, and missing licenses fail closed to `true`.
 For optimized restricted catalogue tiles, set `OGM_BLOCKLIST_FILE` to the same absolute path used by the commit
-service. The API registers each derivative hash and asks the running commit service to confirm it before serving it;
+service. Initialize the registry and enable `OGM_CATALOGUE_BLOCKLIST_REQUIRED` in the commit service first. The API
+registers each derivative hash and asks the running commit service to confirm it before serving it;
 without a writable shared registry or confirmation, it serves the existing authorized preview instead. See
 `docs/reference/local-asset-library.md` for prewarming and registry retention.
 

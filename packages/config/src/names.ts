@@ -94,6 +94,12 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     doc: 'inject the iPhone game audio hand-off script (default true; false switches it off without a deploy, #1636)',
   },
   { name: 'OGM_COMMIT_PORT', unit: 'commit', kind: 'port', doc: 'loopback port of the commit service' },
+  {
+    name: 'OGM_CATALOGUE_BLOCKLIST_REQUIRED',
+    unit: 'commit',
+    kind: 'bool',
+    doc: 'require the persistent restricted-thumbnail registry (default false)',
+  },
   { name: 'OGM_VOICE_PORT', unit: 'voice-host', kind: 'port', doc: 'loopback port of the voice host' },
   { name: 'OGM_PUBLIC_ORIGIN', unit: 'shared', kind: 'url', doc: 'https://<tailnet-host>:8443' },
   { name: 'OGM_GAMES_ORIGIN', unit: 'shared', kind: 'url', doc: 'https://<tailnet-host>:10000' },

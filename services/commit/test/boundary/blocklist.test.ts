@@ -40,25 +40,34 @@ describe('blocklist loader', () => {
       const path = join(directory, 'blocklist.txt');
       const markers = `${path}.catalogue.d`;
       await writeFile(path, '');
-      const loader = createBlocklistLoader(path);
-      expect(await loader.load()).toEqual(new Set());
+      const loader = createBlocklistLoader(path, undefined, { requireRegistry: true });
+      expect(await loader.load()).toBeNull();
       await writeFile(`${path}.catalogue.required`, '');
       await mkdir(markers);
       const first = 'a'.repeat(64);
       await writeFile(`${path}.catalogue.log`, `${first}\n`);
       await writeFile(join(markers, first), '');
       expect(await loader.load()).toEqual(new Set([first]));
+      expect(await createBlocklistLoader(path).registered?.()).toBeNull();
       const second = 'b'.repeat(64);
       await appendFile(`${path}.catalogue.log`, `${second}\n`);
       await writeFile(join(markers, second), '');
       expect(await loader.load()).toEqual(new Set([first, second]));
       await writeFile(`${path}.catalogue.log`, '');
-      expect(await loader.load()).toBeNull();
-      expect(await createBlocklistLoader(path).load()).toEqual(new Set([first, second]));
+      expect(await loader.load()).toEqual(new Set([first, second]));
+      expect(await createBlocklistLoader(path, undefined, { requireRegistry: true }).load()).toEqual(
+        new Set([first, second]),
+      );
+      await appendFile(`${path}.catalogue.log`, 'partial');
+      const third = 'c'.repeat(64);
+      await writeFile(join(markers, third), '');
+      expect((await loader.load())?.has(third)).toBe(true);
       await rm(markers, { recursive: true });
       expect(await loader.load()).toBeNull();
       await rm(`${path}.catalogue.required`);
-      expect(await createBlocklistLoader(path).load()).toBeNull();
+      expect(await createBlocklistLoader(path, undefined, { requireRegistry: true }).load()).toBeNull();
+      await rm(`${path}.catalogue.log`);
+      expect(await createBlocklistLoader(path, undefined, { requireRegistry: true }).load()).toBeNull();
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
