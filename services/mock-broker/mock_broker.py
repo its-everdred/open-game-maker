@@ -4,7 +4,8 @@
 Workers cannot hold provider keys (bwrap --clearenv). They drop .gm-mock/requests/<id>.json in their workspace;
 this loop generates the image and writes it back. References must be workspace files that resolve into
 any pack, assets-local/sets or assets-local/review (real-kit style refs, Kevin 2026-11-19), or the workspace. Image mocks
-need 2+ pack/set refs or the game logo (kit_refs_missing). Daily cap in images.
+need 2+ pack/set refs or the game logo (kit_refs_missing). A request naming its game (`game`) may use only packs in that
+game's asset scope, docs/<game>/assets.scope.json in the workspace (scope_refused, core #2382). Daily cap in images.
 
 Host paths come from the environment (~/.config/ogm/env/mock-broker.env):
   MOCK_LIBRARY       the asset library (assets-local); packs are MOCK_LIBRARY/packs
@@ -14,7 +15,7 @@ Host paths come from the environment (~/.config/ogm/env/mock-broker.env):
   MOCK_SECRETS_ENV   file holding OPENROUTER_API_KEY / ELEVENLABS_API_KEY (default ~/.aiur/.env)
   MOCK_CODEX_BIN, MOCK_CODEX_HOME  the signed-in Codex CLI used for images
 """
-import base64, glob, json, os, re, subprocess, sys, time, urllib.request, datetime
+import base64, glob, importlib.util, json, os, re, subprocess, sys, time, urllib.request, datetime
 
 HOME = os.path.expanduser('~')
 E = os.environ.get('MOCK_STATE_DIR') or os.path.join(HOME, '.local/state/ogm/mock-broker')
@@ -85,6 +86,40 @@ def kit_refs_missing(refs):
     return ('refused: attach the real pack assets for this scene (at least 2 --ref files under assets-local/packs/ or '
             'assets-local/sets/; found %d), or the game logo from assets-local/review/<slug>/ for a logo-derived screen. '
             'Mocks must match the game\'s pack style and camera so the prototype can rebuild them (gm-image-mock, lane:creative).' % len(kit))
+
+def _scope_packs():
+    # The one Python copy of resolveAssetScope (packages/contracts/src/asset-scope.ts) lives in the asset audit.
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'scripts', 'assets', 'audit.py')
+    spec = importlib.util.spec_from_file_location('ogm_asset_audit', path)
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    return mod.scope_packs
+
+def scope_refused(ws, req, refs):
+    # Kevin 2026-12-10 (#2382): a game's artists, styles, packs and sub-packs in scope are data, not a verbal directive.
+    # Pack refs outside the named game's scope are refused; sets, review files and workspace files are not pack refs.
+    # Resolved per pack (a pack admitted through a sub-pack passes whole), like the asset audit.
+    game = req.get('game') or ''
+    if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', game): return None
+    f = os.path.join(ws, 'docs', game, 'assets.scope.json')
+    if not os.path.isfile(f): return None
+    if (req.get('any_scope') or '').strip():
+        log('scope-skip %s %s game=%s reason=%s' % (ws, req.get('id'), game, req['any_scope'].strip()[:200])); return None
+    try:
+        scope = json.load(open(f))
+        catalog = json.load(open(os.path.join(os.path.dirname(PACKS), 'catalog.json')))
+        entries = {p['id']: p for p in catalog.get('packs', []) if isinstance(p, dict) and 'id' in p}
+        allowed = set(_scope_packs()(scope, entries))
+    except (OSError, ValueError, AttributeError, TypeError) as e:
+        log('scope-unread %s %s game=%s %s' % (ws, req.get('id'), game, str(e)[:200])); return None
+    if not allowed:
+        # An untagged catalog makes every scope empty (12-11); the asset audit raises that, mocks keep working.
+        log('scope-empty %s %s game=%s' % (ws, req.get('id'), game)); return None
+    pk = os.path.realpath(PACKS) + '/'
+    out = sorted({p[len(pk):].split('/')[0] for p in refs if p.startswith(pk)} - allowed)
+    if not out: return None
+    return ('refused: pack %s is outside %s\'s asset scope (docs/%s/assets.scope.json). Attach packs from '
+            '`gm assets search <words> --game %s`, or pass --any-scope "<reason>" when the mock must leave the scope.'
+            % (', '.join(out), game, game, game))
 
 def used_today():
     d = datetime.datetime.now(datetime.timezone.utc).strftime('%F')
@@ -247,7 +282,7 @@ def handle(ws, f):
             p, err = ref_ok(ws, rel)
             if err: raise RuntimeError(err)
             refs.append(p)
-        err = kit_refs_missing(refs)
+        err = scope_refused(ws, req, refs) or kit_refs_missing(refs)
         if err: raise RuntimeError(err)
         out = os.path.realpath(os.path.join(ws, req['out']))
         if not out.startswith(ws + '/'): raise RuntimeError('output outside the workspace')
