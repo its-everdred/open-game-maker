@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { gm, tempDir } from './helpers.js';
 
@@ -72,6 +73,25 @@ it('preserves the existing game-only output unless --app is requested', async ()
   expect(JSON.parse(result.out.join('\n'))).toEqual([{ app: true, screen: 'new-game' }]);
 });
 
+it('selects the real app screen when shared visible icons, backdrop or boot files change', async () => {
+  const { root, git, commit } = repo();
+  const realInventory = fileURLToPath(new URL('../../../apps/web/design-parity/screens.json', import.meta.url));
+  commit({ 'apps/web/design-parity/screens.json': readFileSync(realInventory, 'utf8') });
+  for (const path of [
+    'apps/web/src/icons.ts',
+    'apps/web/src/components/Icon.tsx',
+    'apps/web/src/features/commands-inbox/GlowBackdrop.tsx',
+    'apps/web/src/features/commands-inbox/review-glass.css',
+    'apps/web/public/brand/gm.webp',
+    'apps/web/index.html',
+    'apps/web/src/main.tsx',
+  ]) {
+    const before = git('rev-parse', 'HEAD');
+    commit({ [path]: 'changed' });
+    expect((await gm(['design', 'changed', before, '--app'], { cwd: root })).out).toEqual(['app new-game']);
+  }
+});
+
 it('rejects app routes that could escape the local app origin', async () => {
   const { root, git, commit } = repo();
   const before = git('rev-parse', 'HEAD');
@@ -81,4 +101,49 @@ it('rejects app routes that could escape the local app origin', async () => {
   const result = await gm(['design', 'changed', before, '--app'], { cwd: root });
   expect(result.code).not.toBe(0);
   expect(result.err.join('\n')).toContain('invalid app screen');
+});
+
+it('selects a screen when its source or implementation is renamed out of a declared path', async () => {
+  const { root, git, commit } = repo();
+  for (const [from, to] of [
+    ['prototypes/approved.html', 'prototypes/elsewhere.html'],
+    ['apps/web/src/components/glass/Glass.tsx', 'apps/web/src/routes/unrelated/Glass.tsx'],
+  ]) {
+    const before = git('rev-parse', 'HEAD');
+    git('mv', from!, to!);
+    commit({});
+    expect((await gm(['design', 'changed', before, '--app'], { cwd: root })).out).toEqual(['app new-game']);
+  }
+});
+
+it('reports a removed app inventory instead of silently selecting no screens', async () => {
+  const { root, git, commit } = repo();
+  const before = git('rev-parse', 'HEAD');
+  git('rm', 'apps/web/design-parity/screens.json');
+  commit({});
+  const result = await gm(['design', 'changed', before, '--app'], { cwd: root });
+  expect(result.code).toBe(1);
+  expect(result.err.join('\n')).toContain('app screen inventory was removed');
+});
+
+it('ignores app changes made only on an advanced base branch', async () => {
+  const { root, git, commit } = repo();
+  git('switch', '-c', 'topic');
+  commit({ 'docs/unrelated.md': 'topic' });
+  git('switch', 'main');
+  commit({ 'apps/web/src/routes/new/screen.ts': 'base-only' });
+  git('switch', 'topic');
+  const result = await gm(['design', 'changed', 'main', '--app'], { cwd: root });
+  expect(result.code).toBe(0);
+  expect(result.out).toEqual([]);
+});
+
+it('selects using the committed inventory even if the working copy was edited', async () => {
+  const { root, git, commit } = repo();
+  const before = git('rev-parse', 'HEAD');
+  commit({ 'prototypes/approved.html': 'committed source change' });
+  writeFileSync(join(root, 'apps/web/design-parity/screens.json'), inventory({}));
+  const result = await gm(['design', 'changed', before, '--app'], { cwd: root });
+  expect(result.code).toBe(0);
+  expect(result.out).toEqual(['app new-game']);
 });

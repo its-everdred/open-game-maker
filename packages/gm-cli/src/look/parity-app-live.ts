@@ -3,7 +3,16 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, sep } from 'node:path';
 import { pipeline } from 'node:stream';
-import { annotateParts, designFile, designParts, freezeAnimations } from './parity-design.js';
+import sharp from 'sharp';
+import {
+  annotateParts,
+  designFile,
+  designParts,
+  failedFonts,
+  freezeAnimations,
+  unsupportedFonts,
+  unsupportedGoogleFonts,
+} from './parity-design.js';
 import type { Rect } from './score.js';
 
 type Browser = Awaited<ReturnType<typeof import('@ogm/gm-verify').launchWebkit>>;
@@ -90,9 +99,11 @@ export async function captureApp(
   });
   try {
     const errors = new Set<string>();
+    const missingFonts = new Set<string>();
     await context.route('**/*', async (route) => {
       const target = new URL(route.request().url());
       if (target.origin === 'https://fonts.googleapis.com' && target.pathname === '/css2') {
+        for (const family of unsupportedGoogleFonts(target)) missingFonts.add(family);
         await route.fulfill({ status: 302, headers: { location: new URL(FONT_STYLESHEET, url).href } });
         return;
       }
@@ -145,11 +156,29 @@ export async function captureApp(
       socket.close();
     });
     const page = await context.newPage();
+    const pending: Promise<void>[] = [];
     page.on('pageerror', (error) => errors.add(`app error: ${error.message}`));
     page.on('requestfailed', (request) => errors.add(`app request failed: ${new URL(request.url()).pathname}`));
     page.on('response', (response) => {
       if (response.status() >= 400)
         errors.add(`app resource returned HTTP ${response.status()}: ${new URL(response.url()).pathname}`);
+      if (response.ok() && response.request().resourceType() === 'image') {
+        const pathname = new URL(response.url()).pathname;
+        pending.push(
+          response
+            .body()
+            .then(async (body) => {
+              try {
+                await sharp(body).metadata();
+              } catch {
+                errors.add(`app image failed to decode: ${pathname}`);
+              }
+            })
+            .catch(() => {
+              errors.add(`could not read app image: ${pathname}`);
+            }),
+        );
+      }
     });
     // Fix Date while leaving timers and animation frames running for React's scheduler.
     await context.clock.setFixedTime(time);
@@ -176,10 +205,14 @@ export async function captureApp(
       await page.evaluate(async () => {
         await document.fonts.ready;
       });
+      for (const error of await page.evaluate(failedFonts)) errors.add(`app ${error}`);
+      for (const error of await page.evaluate(unsupportedFonts, [...missingFonts])) errors.add(`app ${error}`);
       await page.evaluate(freezeAnimations, 0);
       await page.evaluate(annotateParts, parts);
       const measured = await page.evaluate(designParts);
-      return { image: await page.screenshot(), parts: measured, errors: [...errors] };
+      const image = await page.screenshot();
+      await Promise.all(pending);
+      return { image, parts: measured, errors: [...errors] };
     } catch (error) {
       throw new Error(
         `${error instanceof Error ? error.message : String(error)}${errors.size ? `; ${[...errors].join('; ')}` : ''}`,

@@ -206,8 +206,8 @@ function fingerprintOf(entries: [string, string][]): string {
   return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
 }
 
-export function buildFingerprint(dist: string): string {
-  return fingerprintOf(files(dist));
+export function buildFingerprint(dist: string, omitRootEntry?: string): string {
+  return fingerprintOf(files(dist).filter(([name]) => name !== omitRootEntry));
 }
 
 const LISTED = 10;

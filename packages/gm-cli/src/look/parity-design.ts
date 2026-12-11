@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, relative, sep } from 'node:path';
 import { pipeline } from 'node:stream';
+import sharp from 'sharp';
 import type { Rect } from './score.js';
 
 const types: Record<string, string> = {
@@ -125,8 +126,50 @@ export function annotateParts(selectors: Record<string, string>): void {
   }
 }
 
+/** Font loading can fail even when every request returned HTTP 200. */
+export async function failedFonts(): Promise<string[]> {
+  await document.fonts.ready;
+  const errors: string[] = [];
+  document.fonts.forEach((face) => {
+    if (face.status === 'error') errors.push(`font failed to load: ${face.family}`);
+  });
+  return errors;
+}
+
+/** Detect a requested Google font that the offline fixture does not supply but visible text actually uses. */
+export function unsupportedFonts(families: string[]): string[] {
+  const missing = new Set(families.map((name) => name.toLowerCase()));
+  const errors = new Set<string>();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (!node.textContent?.trim() || !node.parentElement) continue;
+    const element = node.parentElement;
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.top >= innerHeight) continue;
+    const names = getComputedStyle(element)
+      .fontFamily.split(',')
+      .map((name) =>
+        name
+          .trim()
+          .replace(/^['"]|['"]$/g, '')
+          .toLowerCase(),
+      );
+    const firstRequested = names.find((name) => missing.has(name) || name === 'fredoka' || name === 'nunito');
+    if (firstRequested && missing.has(firstRequested)) errors.add(`offline font unavailable: ${firstRequested}`);
+  }
+  return [...errors];
+}
+
+export function unsupportedGoogleFonts(url: URL): string[] {
+  return url.searchParams
+    .getAll('family')
+    .map((family) => family.split(':')[0]!.replace(/\+/g, ' '))
+    .filter((family) => !['fredoka', 'nunito'].includes(family.toLowerCase()));
+}
+
 /**
- * Render the artboard at a fixed CSS-pixel viewport with WebKit. `game` is the same still with the artboard's drawing of
+ * Render the artboard at a fixed CSS-pixel viewport with the supplied browser. `game` is the same still with the artboard's drawing of
  * the OGM host layer (`data-host` elements and everything inside them) hidden. The page runs on a paused clock at `clock.time`, advanced by `clock.ms` as the live game's
  * is after its first frame, with its animations frozen at that time.
  */
@@ -136,7 +179,7 @@ export async function captureDesign(
   width: number,
   height: number,
   clock = { time: Date.now(), ms: 0 },
-  options: { fontStylesheet?: string; parts?: Record<string, string> } = {},
+  options: { fontStylesheet?: string; parts?: Record<string, string>; strictResources?: boolean } = {},
 ): Promise<{
   image: Buffer;
   game: Buffer;
@@ -150,16 +193,22 @@ export async function captureDesign(
     await context.clock.install({ time: clock.time });
     await context.clock.pauseAt(clock.time);
     const errors = new Set<string>();
+    const missingFonts = new Set<string>();
     await context.route('**/*', async (route) => {
       const target = new URL(route.request().url());
-      if (target.origin === new URL(url).origin) await route.continue();
+      const pathname = decodeURIComponent(target.pathname);
+      if (options.strictResources && (pathname === '/assets-local' || pathname.startsWith('/assets-local/'))) {
+        errors.add('app design requested host-local assets');
+        await route.abort();
+      } else if (target.origin === new URL(url).origin) await route.continue();
       else if (
         options.fontStylesheet &&
         target.origin === 'https://fonts.googleapis.com' &&
         target.pathname === '/css2'
-      )
+      ) {
+        for (const family of unsupportedGoogleFonts(target)) missingFonts.add(family);
         await route.fulfill({ status: 302, headers: { location: new URL(options.fontStylesheet, url).href } });
-      else {
+      } else {
         errors.add('external design resource blocked');
         await route.abort();
       }
@@ -169,6 +218,7 @@ export async function captureDesign(
       socket.close();
     });
     const page = await context.newPage();
+    if (options.strictResources) page.on('pageerror', (error) => errors.add(`design error: ${error.message}`));
     const assets: Record<string, string> = Object.create(null) as Record<string, string>;
     const pending: Promise<void>[] = [];
     let assetsVerified = true;
@@ -189,13 +239,21 @@ export async function captureDesign(
       pending.push(
         response
           .body()
-          .then((body) => {
+          .then(async (body) => {
             const hash = createHash('sha256').update(body).digest('hex');
             if (assets[resource.pathname] && assets[resource.pathname] !== hash) {
               assetsVerified = false;
               errors.add('design resource changed during capture');
             }
             assets[resource.pathname] = hash;
+            if (options.strictResources && response.request().resourceType() === 'image') {
+              try {
+                await sharp(body).metadata();
+              } catch {
+                assetsVerified = false;
+                errors.add(`design image failed to decode: ${resource.pathname.slice(0, 160)}`);
+              }
+            }
           })
           .catch(() => {
             assetsVerified = false;
@@ -217,6 +275,9 @@ export async function captureDesign(
     await page.evaluate(async () => {
       await document.fonts.ready;
     });
+    if (options.strictResources) for (const error of await page.evaluate(failedFonts)) errors.add(error);
+    if (options.strictResources)
+      for (const error of await page.evaluate(unsupportedFonts, [...missingFonts])) errors.add(error);
     if (clock.ms > 0) await page.clock.runFor(clock.ms);
     await page.evaluate(freezeAnimations, clock.ms);
     if (options.parts) await page.evaluate(annotateParts, options.parts);

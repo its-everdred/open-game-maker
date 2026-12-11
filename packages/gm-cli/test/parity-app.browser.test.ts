@@ -1,7 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { expect, it } from 'vitest';
+import { buildFingerprint } from '../src/look/parity-build.js';
+import { APP_BUILD_RECEIPT } from '../src/look/parity-app-build.js';
 import { gm, tempDir } from './helpers.js';
 
 const style = '<style>body{margin:0;background:#eee}header{height:40px}button{width:70px;height:30px}</style>';
@@ -34,6 +39,7 @@ function setup(extra = '', appStyle = style) {
     }),
   );
   write('design.html', `${style}${controls}${extra}`);
+  write('.gitignore', 'look/\nassets-local\ndist/\n');
   write(
     'apps/web/dist/index.html',
     `${appStyle}<script>fetch('/auth/get-session').then(r => r.json()).then(session => { if (session.user.id === 'u1') { document.body.innerHTML = ${JSON.stringify(controls)}; document.querySelectorAll('button').forEach(button => button.onclick = () => button.setAttribute('aria-pressed', 'true')); } });</script>`,
@@ -48,7 +54,29 @@ function setup(extra = '', appStyle = style) {
   git('add', '-f', 'apps/web/dist/index.html');
   git('add', '.');
   git('commit', '-m', 'fixture');
+  recordBuild(root);
   return root;
+}
+
+function recordBuild(root: string) {
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  const dir = join(root, 'apps/web/dist');
+  writeFileSync(
+    join(dir, APP_BUILD_RECEIPT),
+    JSON.stringify({
+      version: 1,
+      head,
+      distHash: buildFingerprint(dir, APP_BUILD_RECEIPT),
+    }),
+  );
+}
+
+function commit(root: string) {
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', 'add', '-A'], { cwd: root });
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-m', 'change'], {
+    cwd: root,
+    stdio: 'ignore',
+  });
 }
 
 async function run(root: string) {
@@ -115,3 +143,155 @@ it('replaces a stale report with a failed report when capture cannot start', asy
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+it('fails an otherwise matching capture when the app build belongs to an earlier head', async () => {
+  const root = setup();
+  try {
+    writeFileSync(join(root, 'change.txt'), 'new source');
+    commit(root);
+    const { result, report } = await run(root);
+    expect(result.code).toBe(1);
+    expect(report).toMatchObject({ pass: false, buildVerified: false, frames: [{ pass: true }] });
+    expect(report.errors.join('\n')).toContain('app build is not verified for this head');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('replaces a stale report when the inventory entry becomes invalid', async () => {
+  const root = setup();
+  try {
+    const out = join(root, 'look/parity');
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, 'parity.json'), JSON.stringify({ pass: true }));
+    writeFileSync(join(root, 'apps/web/design-parity/screens.json'), JSON.stringify({ screens: {} }));
+    const { result, report } = await run(root);
+    expect(result.code).toBe(1);
+    expect(report.pass).toBe(false);
+    expect(report.errors.join('\n')).toContain('app screen has no approved design source');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('rejects an escaping design symlink before reading or hashing its target', async () => {
+  const root = setup();
+  const outside = mkdtempSync(join(tmpdir(), 'gm-parity-private-'));
+  try {
+    writeFileSync(join(outside, 'private.html'), 'private design data');
+    rmSync(join(root, 'design.html'));
+    symlinkSync(join(outside, 'private.html'), join(root, 'design.html'));
+    commit(root);
+    recordBuild(root);
+    const { report } = await run(root);
+    expect(report.pass).toBe(false);
+    expect(report.sourceHash).toBeNull();
+    expect(report.errors.join('\n')).toContain('capture error:');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+it('rejects a design source explicitly inside the host-local library', async () => {
+  const root = setup();
+  const outside = mkdtempSync(join(tmpdir(), 'gm-parity-private-'));
+  try {
+    writeFileSync(join(outside, 'private.html'), 'private design data');
+    symlinkSync(outside, join(root, 'assets-local'));
+    const path = join(root, 'apps/web/design-parity/screens.json');
+    const inventory = JSON.parse(readFileSync(path, 'utf8'));
+    inventory.screens['new-game'].source = 'assets-local/private.html';
+    writeFileSync(path, JSON.stringify(inventory));
+    commit(root);
+    recordBuild(root);
+    const { report } = await run(root);
+    expect(report.sourceHash).toBeNull();
+    expect(report.errors.join('\n')).toContain('app design source is in the host-local asset library');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+it('blocks a host-local image before it can appear in the comparison sheet', async () => {
+  const root = setup(
+    '<img src="/assets-local/private.png" style="position:fixed;left:200px;top:200px;width:30px;height:30px">',
+  );
+  const outside = mkdtempSync(join(tmpdir(), 'gm-parity-private-'));
+  try {
+    await sharp({ create: { width: 30, height: 30, channels: 3, background: '#ff0000' } })
+      .png()
+      .toFile(join(outside, 'private.png'));
+    symlinkSync(outside, join(root, 'assets-local'));
+    const { report } = await run(root);
+    expect(report.pass).toBe(false);
+    expect(report.errors.join('\n')).toContain('app design requested host-local assets');
+    expect(Object.keys(report.assets)).not.toContain('/assets-local/private.png');
+    const pixels = await sharp(join(root, 'look/parity', report.frames[0].sheet))
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const at = ((230 + 10) * pixels.info.width + 210) * pixels.info.channels;
+    expect([...pixels.data.subarray(at, at + 3)]).not.toEqual([255, 0, 0]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+it('reports undecodable design images and design script errors', async () => {
+  const root = setup('<img src="bad.png"><script>throw new Error("design fixture failed")</script>');
+  try {
+    writeFileSync(join(root, 'bad.png'), 'not an image');
+    commit(root);
+    recordBuild(root);
+    const { report } = await run(root);
+    expect(report.pass).toBe(false);
+    expect(report.errors.join('\n')).toContain('design image failed to decode: /bad.png');
+    expect(report.errors.join('\n')).toContain('design error: design fixture failed');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('reports a broken font and an unavailable requested font instead of accepting fallback text', async () => {
+  const root = setup(
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee"><style>@font-face{font-family:Broken;src:url(/bad.ttf)}.broken{font-family:Broken}.missing{font-family:Bungee}</style><p class="broken">Bad font</p><p class="missing">Unavailable font</p>',
+  );
+  try {
+    writeFileSync(join(root, 'bad.ttf'), 'not a font');
+    mkdirSync(join(root, 'apps/web/design-parity/fonts'), { recursive: true });
+    writeFileSync(join(root, 'apps/web/design-parity/fonts/fonts.css'), '/* fixture fonts */');
+    commit(root);
+    recordBuild(root);
+    const { report } = await run(root);
+    expect(report.pass).toBe(false);
+    expect(report.errors.join('\n')).toContain('font failed to load: Broken');
+    expect(report.errors.join('\n')).toContain('offline font unavailable: bungee');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('captures the registered app route and approved source with no fixture errors', async () => {
+  const root = fileURLToPath(new URL('../../..', import.meta.url));
+  const out = mkdtempSync(join(tmpdir(), 'gm-real-app-parity-'));
+  try {
+    const built = await gm(['design', 'app-build'], { cwd: root });
+    expect(built.code, built.err.join('\n')).toBe(0);
+    const result = await gm(['design', 'parity', '--app', '--screen', 'new-game', '--out', out], { cwd: root });
+    const report = JSON.parse(readFileSync(join(out, 'parity.json'), 'utf8'));
+    expect(result.code).toBe(report.pass ? 0 : 1);
+    expect(report).toMatchObject({
+      app: true,
+      screen: 'new-game',
+      route: '/new',
+      buildVerified: true,
+      errors: [],
+      frames: [{ width: 390, height: 844 }],
+    });
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+}, 300_000);

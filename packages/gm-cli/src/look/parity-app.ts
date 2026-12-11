@@ -3,9 +3,10 @@ import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import sharp from 'sharp';
-import { EXIT, UsageError, type GmContext } from '../command.js';
+import { EXIT, type GmContext } from '../command.js';
 import { rejectSymlinkDirectories } from '../commands/capture/shell.js';
-import { appScreens } from './app-screens.js';
+import { appScreens, type AppScreen } from './app-screens.js';
+import { APP_BUILD_RECEIPT, verifiedAppBuild } from './parity-app-build.js';
 import { buildFingerprint } from './parity-build.js';
 import { captureDesign, designFile, designUrl, serveDesign } from './parity-design.js';
 import { captureApp, FONT_STYLESHEET, serveApp } from './parity-app-live.js';
@@ -23,21 +24,6 @@ export async function appParity(
   sizes: Size[],
   flags: Record<string, unknown>,
 ): Promise<number> {
-  const entry = appScreens(root)[screen];
-  if (!entry)
-    throw new UsageError('app screen has no approved design source', 'check apps/web/design-parity/screens.json');
-  const parts = entry.parts;
-  if (
-    !parts ||
-    typeof parts !== 'object' ||
-    !Object.keys(parts).length ||
-    Object.values(parts).some((part) => !part || typeof part.design !== 'string' || typeof part.live !== 'string') ||
-    !Array.isArray(entry.viewports) ||
-    !entry.viewports.length ||
-    entry.viewports.some((size) => typeof size !== 'string' || !/^\d+x\d+$/.test(size))
-  )
-    throw new UsageError('app screen needs parts and supported viewports', 'check apps/web/design-parity/screens.json');
-
   const out = typeof flags.out === 'string' ? resolve(ctx.cwd, flags.out) : join(root, 'apps/web/look/parity', screen);
   rejectSymlinkDirectories(out);
   mkdirSync(out, { recursive: true });
@@ -55,113 +41,142 @@ export async function appParity(
     lock.release();
     throw new Error('could not lock parity output directory');
   }
-  const stage = mkdtempSync(join(out, '.parity-stage-'));
-  const reportPath = join(out, 'parity.json');
-  rmSync(reportPath, { force: true });
-  const errors = new Set<string>();
-  const frames: ParityFrame[] = [];
-  const notDesigned: string[] = [];
-  const assets: Record<string, string> = Object.create(null) as Record<string, string>;
-  const hash = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
-  let head = '',
-    sourceHash: string | null = null,
-    distHash: string | null = null;
-  let dirty = true;
+  let stage: string | undefined;
   try {
-    head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-    dirty = cleanHead(root) !== head;
-    const source = resolve(root, entry.source);
-    sourceHash = hash(source);
-    const dist = typeof flags.dist === 'string' ? resolve(ctx.cwd, flags.dist) : join(root, 'apps/web/dist');
-    distHash = buildFingerprint(dist);
-    const slot = await verify.acquireSlot({ runtimeDir: ctx.config.runtimeDir });
-    let designServer: Awaited<ReturnType<typeof serveDesign>> | undefined;
-    let appServer: Awaited<ReturnType<typeof serveApp>> | undefined;
-    let browser: Awaited<ReturnType<typeof verify.launch>> | undefined;
+    stage = mkdtempSync(join(out, '.parity-stage-'));
+    const reportPath = join(out, 'parity.json');
+    rmSync(reportPath, { force: true });
+    const errors = new Set<string>();
+    const frames: ParityFrame[] = [];
+    const notDesigned: string[] = [];
+    const assets: Record<string, string> = Object.create(null) as Record<string, string>;
+    const hash = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
+    let head = '',
+      sourceHash: string | null = null,
+      distHash: string | null = null;
+    let dirty = true,
+      buildVerified = false;
+    let entry: AppScreen | undefined;
     try {
-      designServer = await serveDesign(root);
-      appServer = await serveApp(root, dist, entry.route);
-      // Use the same software renderer in CI and local app captures.
-      browser = await verify.launch(true, true);
-      const design = designUrl(designServer.url, root, source);
-      const live = new URL(entry.route, appServer.url).href;
-      const clock = { time: Date.parse('2026-12-01T12:00:00Z'), ms: 0 };
-      for (const { width, height } of sizes) {
-        if (!entry.viewports.includes(`${width}x${height}`)) {
-          notDesigned.push(`${width}x${height}`);
-          continue;
+      head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+      dirty = cleanHead(root) !== head;
+      entry = appScreens(root)[screen];
+      if (!entry) throw new Error('app screen has no approved design source');
+      const parts = entry.parts;
+      if (
+        !parts ||
+        typeof parts !== 'object' ||
+        !Object.keys(parts).length ||
+        Object.values(parts).some(
+          (part) => !part || typeof part.design !== 'string' || typeof part.live !== 'string',
+        ) ||
+        !Array.isArray(entry.viewports) ||
+        !entry.viewports.length ||
+        entry.viewports.some((size) => typeof size !== 'string' || !/^\d+x\d+$/.test(size))
+      )
+        throw new Error('app screen needs parts and supported viewports');
+      if (entry.source === 'assets-local' || entry.source.startsWith('assets-local/'))
+        throw new Error('app design source is in the host-local asset library');
+      const source = designFile(root, `/${entry.source.split('/').map(encodeURIComponent).join('/')}`);
+      designUrl('http://127.0.0.1/', root, source);
+      sourceHash = hash(source);
+      const dist = typeof flags.dist === 'string' ? resolve(ctx.cwd, flags.dist) : join(root, 'apps/web/dist');
+      distHash = buildFingerprint(dist, APP_BUILD_RECEIPT);
+      buildVerified = verifiedAppBuild(dist, head, distHash);
+      if (!buildVerified) errors.add('app build is not verified for this head; run gm design app-build');
+      const slot = await verify.acquireSlot({ runtimeDir: ctx.config.runtimeDir });
+      let designServer: Awaited<ReturnType<typeof serveDesign>> | undefined;
+      let appServer: Awaited<ReturnType<typeof serveApp>> | undefined;
+      let browser: Awaited<ReturnType<typeof verify.launch>> | undefined;
+      try {
+        designServer = await serveDesign(root);
+        appServer = await serveApp(root, dist, entry.route);
+        // Use the same software renderer in CI and local app captures.
+        browser = await verify.launch(true, true);
+        const design = designUrl(designServer.url, root, source);
+        const live = new URL(entry.route, appServer.url).href;
+        const clock = { time: Date.parse('2026-12-01T12:00:00Z'), ms: 0 };
+        for (const { width, height } of sizes) {
+          if (!entry.viewports.includes(`${width}x${height}`)) {
+            notDesigned.push(`${width}x${height}`);
+            continue;
+          }
+          const mock = await captureDesign(browser, design, width, height, clock, {
+            fontStylesheet: FONT_STYLESHEET,
+            parts: Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, part.design])),
+            strictResources: true,
+          });
+          for (const error of mock.errors) errors.add(error);
+          if (!mock.assetsVerified) errors.add('design assets could not be verified');
+          for (const [path, digest] of Object.entries(mock.assets)) {
+            if (path === '/assets-local' || path.startsWith('/assets-local/'))
+              errors.add('app design depends on the host-local asset library');
+            if (assets[path] && assets[path] !== digest) errors.add('design resource changed across viewports');
+            assets[path] = digest;
+          }
+          const actual = await captureApp(
+            browser,
+            live,
+            width,
+            height,
+            entry.fixture,
+            Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, part.live])),
+            clock.time,
+          );
+          for (const error of actual.errors) errors.add(error);
+          const [a, b] = await Promise.all([image(mock.image), image(actual.image)]);
+          const sheet = `parity-${screen}-${width}x${height}.png`;
+          const labels = Buffer.from(
+            `<svg width="${width * 2}" height="30"><rect width="100%" height="100%" fill="#111"/><g fill="white" font-family="sans-serif" font-size="16"><text x="8" y="21">Design</text><text x="${width + 8}" y="21">App</text></g></svg>`,
+          );
+          await sharp({ create: { width: width * 2, height: height + 30, channels: 3, background: '#000' } })
+            .composite([
+              { input: labels, left: 0, top: 0 },
+              { input: mock.image, left: 0, top: 30 },
+              { input: actual.image, left: width, top: 30 },
+            ])
+            .png()
+            .toFile(join(stage, sheet));
+          frames.push({
+            ...scoreParityFrame(mock.parts, actual.parts, a, b),
+            sheet,
+            sheetHash: hash(join(stage, sheet)),
+          });
         }
-        const mock = await captureDesign(browser, design, width, height, clock, {
-          fontStylesheet: FONT_STYLESHEET,
-          parts: Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, part.design])),
-        });
-        for (const error of mock.errors) errors.add(error);
-        if (!mock.assetsVerified) errors.add('design assets could not be verified');
-        for (const [path, digest] of Object.entries(mock.assets)) {
-          if (path === '/assets-local' || path.startsWith('/assets-local/'))
-            errors.add('app design depends on the host-local asset library');
-          if (assets[path] && assets[path] !== digest) errors.add('design resource changed across viewports');
-          assets[path] = digest;
+        for (const [path, digest] of Object.entries(assets)) {
+          try {
+            if (hash(designFile(root, path)) !== digest) errors.add('design resource changed during capture');
+          } catch {
+            errors.add('design resource is unavailable after capture');
+          }
         }
-        const actual = await captureApp(
-          browser,
-          live,
-          width,
-          height,
-          entry.fixture,
-          Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, part.live])),
-          clock.time,
-        );
-        for (const error of actual.errors) errors.add(error);
-        const [a, b] = await Promise.all([image(mock.image), image(actual.image)]);
-        const sheet = `parity-${screen}-${width}x${height}.png`;
-        const labels = Buffer.from(
-          `<svg width="${width * 2}" height="30"><rect width="100%" height="100%" fill="#111"/><g fill="white" font-family="sans-serif" font-size="16"><text x="8" y="21">Design</text><text x="${width + 8}" y="21">App</text></g></svg>`,
-        );
-        await sharp({ create: { width: width * 2, height: height + 30, channels: 3, background: '#000' } })
-          .composite([
-            { input: labels, left: 0, top: 0 },
-            { input: mock.image, left: 0, top: 30 },
-            { input: actual.image, left: width, top: 30 },
-          ])
-          .png()
-          .toFile(join(stage, sheet));
-        frames.push({
-          ...scoreParityFrame(mock.parts, actual.parts, a, b),
-          sheet,
-          sheetHash: hash(join(stage, sheet)),
-        });
+        if (hash(source) !== sourceHash) errors.add('design source changed during capture');
+        if (buildFingerprint(dist, APP_BUILD_RECEIPT) !== distHash) errors.add('app build changed during capture');
+        if (buildVerified && !verifiedAppBuild(dist, head, distHash)) {
+          buildVerified = false;
+          errors.add('app build receipt changed during capture');
+        }
+        if (cleanHead(root) !== head) dirty = true;
+        if (!frames.length) errors.add('no requested viewport is supported by this design');
+      } finally {
+        await Promise.allSettled([browser?.close(), appServer?.close(), designServer?.close()]);
+        slot.release();
       }
-      for (const [path, digest] of Object.entries(assets)) {
-        try {
-          if (hash(designFile(root, path)) !== digest) errors.add('design resource changed during capture');
-        } catch {
-          errors.add('design resource is unavailable after capture');
-        }
-      }
-      if (hash(source) !== sourceHash) errors.add('design source changed during capture');
-      if (buildFingerprint(dist) !== distHash) errors.add('app build changed during capture');
-      if (cleanHead(root) !== head) dirty = true;
-      if (!frames.length) errors.add('no requested viewport is supported by this design');
-    } finally {
-      await Promise.allSettled([browser?.close(), appServer?.close(), designServer?.close()]);
-      slot.release();
+    } catch (error) {
+      errors.add(`capture error: ${error instanceof Error ? error.message : String(error)}`);
     }
-  } catch (error) {
-    errors.add(`capture error: ${error instanceof Error ? error.message : String(error)}`);
-  }
-  try {
     const pass = !dirty && !errors.size && frames.length > 0 && frames.every((frame) => frame.pass);
     const report = {
       version: 1,
       app: true,
       screen,
-      route: entry.route,
+      route: entry?.route ?? null,
       head,
       dirty,
-      source: entry.source,
+      source: entry?.source ?? null,
       sourceHash,
       distHash,
+      buildVerified,
       assets,
       errors: [...errors],
       frames,
@@ -183,7 +198,7 @@ export async function appParity(
     );
     return pass ? EXIT.ok : EXIT.failed;
   } finally {
-    rmSync(stage, { recursive: true, force: true });
+    if (stage) rmSync(stage, { recursive: true, force: true });
     lock.release();
   }
 }

@@ -37,11 +37,7 @@ function workspacePath(value: unknown): value is string {
   );
 }
 
-/** Screens without a source are deliberately ignored; an incomplete designed screen is an error. */
-export function appScreens(root: string): Record<string, AppScreen> {
-  const path = resolve(root, APP_INVENTORY);
-  if (!existsSync(path)) return {};
-  const screens = parse(readFileSync(path, 'utf8'));
+function validateScreens(screens: Inventory): Record<string, AppScreen> {
   const result: Record<string, AppScreen> = {};
   for (const [name, value] of Object.entries(screens)) {
     if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -70,34 +66,48 @@ export function appScreens(root: string): Record<string, AppScreen> {
   return result;
 }
 
+/** Screens without a source are deliberately ignored; an incomplete designed screen is an error. */
+export function appScreens(root: string): Record<string, AppScreen> {
+  const path = resolve(root, APP_INVENTORY);
+  return existsSync(path) ? validateScreens(parse(readFileSync(path, 'utf8'))) : {};
+}
+
+function inventoryAt(root: string, revision: string): Inventory | null {
+  let text: string;
+  try {
+    text = execFileSync('git', ['show', `${revision}:${APP_INVENTORY}`], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return null;
+  }
+  return parse(text);
+}
+
 /** Select entries individually so unrelated changes to the inventory do not run every screen. */
 export function touchedAppScreens(root: string, base: string): { app: true; screen: string }[] {
-  const screens = appScreens(root);
-  const changed = execFileSync('git', ['diff', '--name-only', '-z', base, 'HEAD'], {
+  const after = inventoryAt(root, 'HEAD');
+  const screens = validateScreens(after ?? {});
+  const mergeBase = execFileSync('git', ['merge-base', base, 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  // A move out of a declared path must count as a deletion as well as an addition.
+  const changed = execFileSync('git', ['diff', '--name-only', '--no-renames', '-z', mergeBase, 'HEAD'], {
     cwd: root,
     encoding: 'utf8',
   })
     .split('\0')
     .filter(Boolean);
-  let before: Inventory = {};
+  let before: Inventory | null = null;
   if (changed.includes(APP_INVENTORY)) {
-    try {
-      const text = execFileSync('git', ['show', `${base}:${APP_INVENTORY}`], {
-        cwd: root,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-      });
-      before = parse(text);
-    } catch (error) {
-      // A newly introduced inventory has no base entry. Malformed JSON must not hide selection errors.
-      if (!(error instanceof Error) || !('status' in error)) throw error;
-    }
+    before = inventoryAt(root, mergeBase);
   }
+  if (before && !after) throw new CommandError('app screen inventory was removed');
   const matches = (path: string, declared: string) =>
     path === declared || (declared.endsWith('/') && path.startsWith(declared));
   return Object.entries(screens)
     .filter(([name, entry]) => {
-      if (changed.includes(APP_INVENTORY) && JSON.stringify(before[name]) !== JSON.stringify(entry)) return true;
+      if (changed.includes(APP_INVENTORY) && JSON.stringify(before?.[name]) !== JSON.stringify(entry)) return true;
       return changed.some((path) =>
         [entry.source, ...entry.resources, ...entry.implementation].some((declared) => matches(path, declared)),
       );

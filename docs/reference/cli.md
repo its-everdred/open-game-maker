@@ -204,6 +204,7 @@ gm run [--verify-source] [--frame host|app|bare] [--viewport touch|all|<one>] [-
 gm sim <game dir> [--scenario <name>] [--seconds 60] [--seed <n>] [--probe <name,...>] [--inputs <script.json>] [--dist <dir>] [--out <dir>]
 gm qa playtest <game dir> [--all-modes | --mode <id> | --scenario <name>] [--probe feel] [--seconds 15] [--seed 1]
 gm qa drive --journey <file> [--app <play url> [--save-round-trip]] [--url <build>]
+gm design app-build
 gm design parity --game <slug> --screen <id> [--build <id> | --dist <dir>] [--sizes 390x844,844x390] [--out <dir>]
 gm design parity --app --screen <id> [--dist <dir>] [--sizes 390x844,844x390] [--out <dir>]
 gm design gate <ticket> [--repo <owner/name>] [--issue <issue.json>]
@@ -426,7 +427,7 @@ the animation because the metrics do not assess readability or motion quality. T
 
 For app screens, `gm design changed <base> --app` lists `app <screen>` for changed entries in
 `apps/web/design-parity/screens.json`; `--json` returns objects with `app: true` and `screen`. Build the app with
-`pnpm --filter @ogm/web build`, then run `gm design parity --app --screen <id>` for each result. The command captures
+`gm design app-build`, then run `gm design parity --app --screen <id>` for each result. The command captures
 the registered app route with offline fixtures and Chromium software rendering, compares it with the approved HTML,
 and writes a sheet and `parity.json` under `apps/web/look/parity/<screen>/` (or `--out`). It returns 1 for differences
 or capture errors, so CI must report either result without blocking the PR. The inventory, supported viewports, local
