@@ -800,7 +800,9 @@ line (`2 of 2 (map 1, tileset 1) — biome: crypt 1, dungeon 1`) so a caller nar
 Vision-authorized maps include a thumbnail and source location for local inspection. With `--maps` and text, search
 also ranks matching local CLIP embeddings when the map-tagger Python environment and cached model are available; it
 warns when falling back to text alone. `gm maps info` returns a validated abstract graph only when `derive-layout` is
-authorized and a graph has been extracted. A vision-only result can be inspected but has no graph to derive from.
+authorized and a graph has been extracted. Indexing rejects a graph if its source hash is missing from its card or
+does not match it; verify the source and card, then correct the card or re-extract the graph before rebuilding. A
+vision-only result can be inspected but has no graph to derive from.
 
 ## Find packs and scenes
 
