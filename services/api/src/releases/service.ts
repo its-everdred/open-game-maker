@@ -343,7 +343,7 @@ function appendRelease(
 
 // A release is what players run: it holds no provider credential, and names no paid provider while paid APIs during
 // gameplay are off (a build ingested while they were on is refused once they are off). A listed game's release holds
-// no asset whose pack forbids redistribution unless the lock keeps it family-only (#2141, #2217).
+// no asset whose pack forbids redistribution unless the lock keeps it sign-in only (#2141, #2217).
 async function requireGameplayCompliant(deps: AppDeps, artifactPath: string, listed: boolean): Promise<void> {
   const integrations = await scanBuild(artifactPath);
   if (integrations.credentials.length > 0) throw new ReleaseError('provider_credential', 422);
