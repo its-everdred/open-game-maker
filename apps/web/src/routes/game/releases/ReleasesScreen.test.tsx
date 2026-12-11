@@ -257,3 +257,17 @@ it('builds the release history from the UI library', async () => {
   expect(screen.getByRole('button', { name: 'Roll back to 1.1.0' })).toHaveClass('ogm-glass-button');
   expect(rawControls()).toEqual([]);
 }, 15_000);
+
+// Core #1453 round 2 (Kevin 2026-12-10: "this does not at all match our existing UI library, glass panes, back
+// buttons"): Releases sits on the glass page with the library's back orb, which returns to the selected version.
+it('puts Releases on the glass page with the back orb', async () => {
+  stubReleaseApi([main], [tested], { releases: [release(1, 'build_1')] });
+  const { container } = renderScreen('/g/game/releases?v=branch_main');
+
+  await screen.findByRole('article', { name: '1.1.0 release' });
+  expect(container.querySelector('.settings-glass')).not.toBeNull();
+  const back = screen.getByRole('button', { name: 'Back' });
+  expect(back).toHaveClass('ogm-glass-orb');
+  fireEvent.click(back);
+  expect(await screen.findByText('Game ?v=branch_main')).toBeVisible();
+}, 15_000);
