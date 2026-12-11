@@ -39,7 +39,16 @@ export async function mediaProxy(c: Context<ApiBindings>): Promise<Response> {
   let extension: string;
   try {
     const segments = match[preview ? 4 : 3]!.split('/').map(decodeURIComponent);
-    if (segments.some((part) => !part || part === '.' || part === '..' || /[/\\\x00-\x1f\x7f]/u.test(part)))
+    if (
+      segments.some(
+        (part) =>
+          !part ||
+          part === '.' ||
+          part === '..' ||
+          /[/\\]/u.test(part) ||
+          [...part].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127),
+      )
+    )
       return c.notFound();
     if (!segments.at(-1)!.includes('.')) return c.notFound();
     extension = segments.at(-1)!.split('.').at(-1)!.toLowerCase();

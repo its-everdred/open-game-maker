@@ -50,6 +50,28 @@ export interface OpenShell {
 const GAMES_ORIGIN = 'http://127.0.0.1:10000';
 const SHARED_FILE = /^\/a\/[0-9a-f]{64}\.[a-z0-9]{1,12}$/u;
 
+/** Map a broker request to a hosted build, including its shared cache-plan assets. */
+export function hostedAssetTarget(baseUrl: string, requestUrl: string, id: string): URL {
+  const base = new URL(baseUrl);
+  const request = new URL(requestUrl);
+  const prefix = `/api/v1/artifacts/bytes/game/${id}/`;
+  if (!base.pathname.endsWith('/') || !request.pathname.startsWith(prefix)) throw new Error('invalid capture asset');
+  const suffix = request.pathname.slice(prefix.length);
+  const shared = SHARED_FILE.test(`/${suffix}`);
+  const target = new URL(shared ? `/${suffix}` : suffix, base);
+  if (target.origin !== base.origin || (!shared && !target.pathname.startsWith(base.pathname)))
+    throw new Error('capture asset outside build');
+  for (const [name, value] of request.searchParams) {
+    if (
+      suffix !== 'index.html' ||
+      !((name === 'frameObserver' && value === '2') || (name === 'entryAudio' && value === 'hold'))
+    )
+      throw new Error('invalid capture asset query');
+    target.searchParams.append(name, value);
+  }
+  return target;
+}
+
 type ExpectedFrame = { origin: string; gameId: string; build: string };
 const selectedFrames = new WeakMap<Page, { frame: Frame; expected: ExpectedFrame }>();
 
@@ -201,9 +223,12 @@ export async function openShell(browser: Browser, options: ShellOptions): Promis
       const suffix = new URL(request.url()).pathname.split(`/bytes/game/${buildId}/`)[1] ?? '';
       const range = request.headers()['range'];
       if ('url' in options.game) {
-        const base = new URL(options.game.url);
-        const target = new URL(suffix, base);
-        if (target.origin !== base.origin || !target.pathname.startsWith(base.pathname)) return route.abort();
+        let target: URL;
+        try {
+          target = hostedAssetTarget(options.game.url, request.url(), buildId);
+        } catch {
+          return route.abort();
+        }
         const response = await fetch(target, {
           method: request.method(),
           redirect: 'error',

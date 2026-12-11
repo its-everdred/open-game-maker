@@ -49,7 +49,7 @@ it('rejects executable paths and upstream redirects', async () => {
   expect(fetch.mock.calls[0]![1].redirect).toBe('manual');
 });
 
-it('accepts encoded image names while rejecting encoded path separators', async () => {
+it('accepts encoded image names while rejecting encoded separators and control characters', async () => {
   const fetch = vi.fn().mockResolvedValue(new Response('image'));
   vi.stubGlobal('fetch', fetch);
   vi.mocked(authorizedGrant).mockResolvedValue(true);
@@ -58,6 +58,8 @@ it('accepts encoded image names while rejecting encoded path separators', async 
   expect(response.headers.get('content-type')).toBe('image/png');
   expect(fetch.mock.calls[0]![0].pathname).toBe('/h/game/build/art/Caf%C3%A9%20Wall.PNG');
   expect((await app.request('/api/v1/artifacts/media/d/game/build/art/a%2Fb.png')).status).toBe(404);
+  for (const control of ['%00', '%1f', '%7f'])
+    expect((await app.request(`/api/v1/artifacts/media/d/game/build/art/a${control}b.png`)).status).toBe(404);
   expect(fetch).toHaveBeenCalledOnce();
 });
 

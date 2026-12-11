@@ -3,6 +3,39 @@ import { prepareAssetDocument } from './asset-document.js';
 
 const root = 'https://games.example.test/r/game/build/';
 
+it('keeps embedded image bytes inertly inside an authenticated document', () => {
+  const result = prepareAssetDocument(
+    '<img src="data:image/png;base64,aGVsbG8="><style>body{background:url(data:image/png;base64,aGVsbG8=)}</style>',
+    root,
+  );
+  expect(result.markup).toContain('data:image/png;base64,aGVsbG8=');
+  expect(result.resources).toHaveLength(1);
+  expect(() => prepareAssetDocument('<img src="data:text/html,hello">', root)).toThrow();
+});
+
+it('accepts the observer and preview scripts games-host inserts before the explicit head', () => {
+  const html =
+    '<!doctype html><script src="./observer.js"></script><script src="./preview.js"></script><html><head><title>Game</title></head><body><script src="./game.js"></script></body></html>';
+  const result = prepareAssetDocument(html, root);
+  expect(result.scripts.map((script) => script.src)).toEqual([
+    `${root}observer.js`,
+    `${root}preview.js`,
+    `${root}game.js`,
+  ]);
+  expect(result.markup).toContain('<title>Game</title>');
+});
+
+it('removes inline CSS assets until they are rewritten by the authenticated loader', () => {
+  const html = `<style>body{background:url('scene.png')}</style><img src="cover.png" style="background:url('café scene.png')">`;
+  const result = prepareAssetDocument(html, root);
+  expect(result.resources.filter((resource) => resource.kind === 'inline-style')).toEqual([
+    expect.objectContaining({ css: "body{background:url('scene.png')}", inlineTarget: 'element' }),
+    expect.objectContaining({ css: "background:url('café scene.png')", inlineTarget: 'attribute' }),
+  ]);
+  expect(result.markup).not.toContain('scene.png');
+  expect(result.markup).not.toContain('cover.png');
+});
+
 it('accepts resource-free inline CSS with color, calculation, transform and media functions', () => {
   const html = `<style>/* ordinary styles */ @media (max-width: 600px) {
     body { background: rgb(20 30 40 / 50%); width: calc(100% - 2px); transform: translateX(3px) rotate(5deg) }
@@ -160,7 +193,9 @@ it('accepts same-origin shared pack resources without accepting arbitrary paths'
   const result = prepareAssetDocument(`<img src="/a/${name}">`, root);
   expect(result.resources[0]?.src).toBe(`https://games.example.test/a/${name}`);
   expect(() => prepareAssetDocument('<img src="/a/not-a-hash.webp">', root)).toThrow('outside selected build');
-  expect(() => prepareAssetDocument(`<script src="/a/${name}"></script>`, root)).toThrow('outside selected build');
+  expect(prepareAssetDocument(`<script src="/a/${name}"></script>`, root).scripts[0]?.src).toBe(
+    `https://games.example.test/a/${name}`,
+  );
 });
 
 it.each([

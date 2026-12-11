@@ -9,6 +9,7 @@ import { installAssetScripts } from './asset-script.js';
 import { installAssetXhr } from './asset-xhr.js';
 import { installAssetMedia } from './asset-media.js';
 import { installAssetWorkers } from './asset-worker.js';
+import { installAssetHtml } from './asset-html.js';
 
 const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
 const MAX_CLASSIC_BYTES = 16 * 1024 * 1024;
@@ -85,6 +86,7 @@ export async function startFrameRuntime(options: {
   let xhr: ReturnType<typeof installAssetXhr> | undefined;
   let media: ReturnType<typeof installAssetMedia> | undefined;
   let workers: ReturnType<typeof installAssetWorkers> | undefined;
+  let dynamicHtml: ReturnType<typeof installAssetHtml> | undefined;
   let closed = false;
   const dispose = () => {
     if (closed) return;
@@ -102,6 +104,7 @@ export async function startFrameRuntime(options: {
     attempt(() => xhr?.dispose());
     attempt(() => media?.dispose());
     attempt(() => workers?.dispose());
+    attempt(() => dynamicHtml?.dispose());
     attempt(() => client.close());
     for (const cleanupStylesheet of stylesheetCleanups) attempt(cleanupStylesheet);
     for (const disposeCss of cssDisposers) attempt(disposeCss);
@@ -180,6 +183,7 @@ export async function startFrameRuntime(options: {
         if (resource.type && resource.type.toLowerCase() !== 'text/css') throw new Error('unsupported stylesheet type');
         const css = await rewriteCssAssets(resource.src, {
           scope: root.href,
+          allowDynamicWithCsp: true,
           maxBytes: MAX_RESOURCE_BYTES - resourceBytes,
           resolve: async (url, kind, maximumBytes) => {
             const asset = await readResource(url, maximumBytes);
@@ -199,6 +203,23 @@ export async function startFrameRuntime(options: {
         if (resource.crossOrigin !== undefined) link.crossOrigin = resource.crossOrigin;
         marker.replaceWith(link);
         stylesheets.push(link);
+      } else if (resource.kind === 'inline-style') {
+        const element = resourceElements.get(resource.marker);
+        if (!element || resource.css === undefined || !resource.inlineTarget)
+          throw new Error('invalid inline style marker');
+        const css = await rewriteCssAssets(new URL('__inline__.css', root).href, {
+          scope: root.href,
+          allowDynamicWithCsp: true,
+          maxBytes: MAX_RESOURCE_BYTES - resourceBytes,
+          inline: { source: resource.css, declarations: resource.inlineTarget === 'attribute' },
+          resolve: (url, _kind, maximumBytes) => readResource(url, maximumBytes),
+        });
+        cssDisposers.push(css.dispose);
+        if (resource.inlineTarget === 'attribute') element.setAttribute('style', css.text);
+        else {
+          if (element.tagName !== 'STYLE') throw new Error('invalid inline style element');
+          element.textContent = css.text;
+        }
       } else {
         const element = resourceElements.get(resource.marker);
         const validTag =
@@ -238,6 +259,47 @@ export async function startFrameRuntime(options: {
     globalThis.fetch = runtimeFetch;
     xhr = installAssetXhr(root.href, runtimeFetch);
     images = installAssetImages(root.href, options.gameId, options.buildId, client);
+    let dynamicBytes = 0;
+    dynamicHtml = installAssetHtml(async (source, declarations) => {
+      let retained = 0;
+      try {
+        const css = await rewriteCssAssets(new URL('__inline__.css', root).href, {
+          scope: root.href,
+          allowDynamicWithCsp: true,
+          maxBytes: MAX_RESOURCE_BYTES,
+          inline: { source, declarations },
+          resolve: async (address, _kind, maximumBytes) => {
+            const remaining = MAX_RESOURCE_BYTES - dynamicBytes;
+            if (remaining <= 0) throw new Error('dynamic CSS byte limit exceeded');
+            const result = await client.request(pathFor(address), {
+              method: 'GET',
+              maximumBytes: Math.min(remaining, maximumBytes),
+            });
+            if (result.status !== 200 || dynamicBytes + result.body.byteLength > MAX_RESOURCE_BYTES)
+              throw new Error('dynamic CSS resource unavailable');
+            dynamicBytes += result.body.byteLength;
+            retained += result.body.byteLength;
+            return {
+              bytes: result.body,
+              contentType: result.headers['x-ogm-asset-content-type'] ?? 'application/octet-stream',
+            };
+          },
+        });
+        let disposed = false;
+        return {
+          text: css.text,
+          dispose() {
+            if (disposed) return;
+            disposed = true;
+            dynamicBytes -= retained;
+            css.dispose();
+          },
+        };
+      } catch (error) {
+        dynamicBytes -= retained;
+        throw error;
+      }
+    });
     media = installAssetMedia(root.href, options.gameId, options.buildId, client);
     scripts = installAssetScripts(root.href, client);
     if (typeof globalThis.Worker === 'function') workers = installAssetWorkers(root.href, client);
@@ -282,7 +344,7 @@ export async function startFrameRuntime(options: {
         continue;
       }
       const url = new URL(entry.src);
-      const path = url.pathname.slice(root.pathname.length);
+      const path = pathFor(url.href);
       const remaining = MAX_CLASSIC_TOTAL_BYTES - classicBytes;
       if (remaining <= 0) throw new Error('classic script byte limit exceeded');
       const limit = Math.min(MAX_CLASSIC_BYTES, remaining);

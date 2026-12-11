@@ -100,13 +100,13 @@ const SAFE_FUNCTIONS = new Set([
   'path',
 ]);
 
-function checkInlineCss(value: string, stylesheet: boolean): void {
+function checkInlineCss(value: string, stylesheet: boolean, checkUrl: (url: string) => void): boolean {
   const stack: number[] = [];
   let tokens = 0;
+  let hasResource = false;
   tokenize(value, (type, start, end) => {
     if (++tokens > MAX_INLINE_CSS_TOKENS) throw new Error('inline CSS token limit exceeded');
-    if (type === tokenTypes.BadString || type === tokenTypes.BadUrl || type === tokenTypes.Url)
-      throw new Error('unsupported inline CSS');
+    if (type === tokenTypes.BadString || type === tokenTypes.BadUrl) throw new Error('unsupported inline CSS');
     if (type === tokenTypes.Comment && !value.slice(start, end).endsWith('*/')) throw new Error('malformed inline CSS');
     if (type === tokenTypes.String) {
       const token = value.slice(start, end);
@@ -131,7 +131,11 @@ function checkInlineCss(value: string, stylesheet: boolean): void {
     },
   });
   walkCss(ast, (node) => {
-    if (node.type === 'Raw' || node.type === 'Url') throw new Error('unsupported inline CSS');
+    if (node.type === 'Raw') throw new Error('unsupported inline CSS');
+    if (node.type === 'Url') {
+      checkUrl(node.value);
+      hasResource = true;
+    }
     if (node.type === 'Atrule' && !SAFE_AT_RULES.has(ident.decode(node.name).toLowerCase()))
       throw new Error('unsupported inline CSS at-rule');
     if (node.type === 'Function') {
@@ -149,6 +153,7 @@ function checkInlineCss(value: string, stylesheet: boolean): void {
         throw new Error('unsupported inline CSS resource attribute');
     }
   });
+  return hasResource;
 }
 
 export type PreparedAssetScript = {
@@ -162,7 +167,7 @@ export type PreparedAssetScript = {
 };
 
 export type PreparedAssetResource = {
-  kind: 'stylesheet' | 'modulepreload' | 'image' | 'media' | 'poster';
+  kind: 'stylesheet' | 'modulepreload' | 'image' | 'media' | 'poster' | 'inline-style';
   marker: string;
   sourceOffset: number;
   src: string;
@@ -172,6 +177,8 @@ export type PreparedAssetResource = {
   crossOrigin?: 'anonymous';
   media?: string;
   type?: string;
+  css?: string;
+  inlineTarget?: 'attribute' | 'element';
 };
 
 /**
@@ -206,7 +213,9 @@ export function prepareAssetDocument(
   const document = parse(html, {
     sourceCodeLocationInfo: true,
     onParseError: (error) => {
-      if (error.code !== 'missing-doctype') invalid = true;
+      // Games-host prepends its trusted observer and preview scripts before an explicit head.
+      // parse5 recovers that layout just as the browser does; the resulting tree is still fully sanitized.
+      if (error.code !== 'missing-doctype' && error.code !== 'misplaced-start-tag-for-head-element') invalid = true;
     },
   });
   if (invalid) throw new Error('invalid game document');
@@ -299,7 +308,10 @@ export function prepareAssetDocument(
       return (code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 127;
     });
     if (control) throw new Error('unsupported inline CSS');
-    checkInlineCss(value, stylesheet);
+    return checkInlineCss(value, stylesheet, (url) => {
+      if (!url.startsWith('#') && !/^data:image\/(?:png|gif|jpeg|webp|avif|svg\+xml)(?:;|,)/iu.test(url))
+        scopedUrl(url, true);
+    });
   };
   const text = (element: Html.Element) =>
     element.childNodes.map((node) => ('value' in node ? node.value : '')).join('');
@@ -353,7 +365,7 @@ export function prepareAssetDocument(
         if (src !== undefined && source.trim()) throw new Error('external script has inline content');
         if (src === undefined && attrs.has('integrity')) throw new Error('inline script has integrity');
         let address: string | undefined;
-        if (src !== undefined) address = scopedUrl(src);
+        if (src !== undefined) address = scopedUrl(src, true);
         const offset = node.sourceCodeLocation?.startOffset;
         if (offset === undefined) throw new Error('missing script location');
         const marker: Html.CommentNode = { nodeName: '#comment', data: '', parentNode: parent };
@@ -394,7 +406,7 @@ export function prepareAssetDocument(
         resources.push({
           kind: rel,
           rel,
-          src: scopedUrl(href, rel === 'stylesheet'),
+          src: scopedUrl(href, true),
           marker,
           sourceOffset,
           ...(integrity === undefined ? {} : { integrity }),
@@ -415,6 +427,13 @@ export function prepareAssetDocument(
         const candidates: readonly ('src' | 'poster')[] = node.tagName === 'video' ? ['src', 'poster'] : ['src'];
         const targets = candidates.flatMap((attribute) => {
           const value = attrs.get(attribute);
+          if (
+            node.tagName === 'img' &&
+            attribute === 'src' &&
+            value !== undefined &&
+            /^data:image\/(?:png|gif|jpeg|webp|avif|svg\+xml)(?:;|,)/iu.test(value)
+          )
+            return [];
           return value === undefined ? [] : [{ attribute, src: scopedUrl(value, true) }];
         });
         if (targets.length) {
@@ -431,10 +450,18 @@ export function prepareAssetDocument(
           node.attrs.push({ name: 'data-ogm-resource', value: marker });
         }
       }
+      const inlineStyles: { css: string; inlineTarget: 'attribute' | 'element' }[] = [];
       for (const attr of node.attrs) {
         if (attr.namespace || attr.name.startsWith('on')) throw new Error('unsupported game document attribute');
-        if (attr.name === 'style') safeStyle(attr.value, false);
-        else if (node.tagName === 'meta' && ['charset', 'name', 'content'].includes(attr.name)) continue;
+        if (
+          node.tagName === 'img' &&
+          attr.name === 'src' &&
+          /^data:image\/(?:png|gif|jpeg|webp|avif|svg\+xml)(?:;|,)/iu.test(attr.value)
+        )
+          continue;
+        if (attr.name === 'style') {
+          if (safeStyle(attr.value, false)) inlineStyles.push({ css: attr.value, inlineTarget: 'attribute' });
+        } else if (node.tagName === 'meta' && ['charset', 'name', 'content'].includes(attr.name)) continue;
         else if (
           ['img', 'audio', 'video', 'source'].includes(node.tagName) &&
           [
@@ -458,7 +485,22 @@ export function prepareAssetDocument(
         )
           throw new Error('unsupported game document attribute');
       }
-      if (node.tagName === 'style') safeStyle(text(node), true);
+      if (node.tagName === 'style') {
+        const css = text(node);
+        if (safeStyle(css, true)) inlineStyles.push({ css, inlineTarget: 'element' });
+      }
+      if (inlineStyles.length) {
+        const existing = node.attrs.find((attr) => attr.name === 'data-ogm-resource');
+        const marker = existing?.value ?? `ogm-resource:${markerCount++}`;
+        if (!existing) node.attrs.push({ name: 'data-ogm-resource', value: marker });
+        const sourceOffset = node.sourceCodeLocation?.startOffset;
+        if (sourceOffset === undefined) throw new Error('missing resource location');
+        for (const style of inlineStyles) {
+          resources.push({ kind: 'inline-style', marker, sourceOffset, src: root.href, ...style });
+          if (style.inlineTarget === 'attribute') node.attrs = node.attrs.filter((attr) => attr.name !== 'style');
+          else node.childNodes = [];
+        }
+      }
       walk(node);
     }
   };

@@ -115,9 +115,13 @@ export function createModuleHooks(
   };
   const checked = (value: string) => {
     const url = new URL(value);
-    if (url.origin !== root.origin || !url.pathname.startsWith(root.pathname) || url.username || url.password)
+    const inBuild = url.pathname.startsWith(root.pathname);
+    const shared = /^\/a\/[a-f0-9]{64}\.[a-z0-9]{1,12}$/u.test(url.pathname);
+    if (url.origin !== root.origin || (!inBuild && !shared) || url.username || url.password)
       throw new TypeError('module outside selected build');
-    const parts = url.pathname.slice(root.pathname.length).split('/').map(decodeURIComponent);
+    const parts = (inBuild ? url.pathname.slice(root.pathname.length) : url.pathname.slice(1))
+      .split('/')
+      .map(decodeURIComponent);
     if (parts.some((part) => !part || part === '.' || part === '..' || /[/\\]/u.test(part) || part.includes('\0')))
       throw new TypeError('invalid module path');
     return url;
@@ -139,7 +143,10 @@ export function createModuleHooks(
         seen.add(url.href);
         reservation = await enter();
         if (stopped) throw new Error('module graph unavailable');
-        const bytes = await client.read(url.pathname.slice(root.pathname.length), reservation);
+        const path = url.pathname.startsWith(root.pathname)
+          ? url.pathname.slice(root.pathname.length)
+          : url.pathname.slice(1);
+        const bytes = await client.read(path, reservation);
         if (stopped) throw new Error('module graph unavailable');
         if (bytes.byteLength > reservation) {
           stop();

@@ -260,6 +260,26 @@ describe('experimental frame runtime', () => {
     expect(revoke).toHaveBeenCalledTimes(create.mock.calls.length);
   });
 
+  it('loads inline style images through the port before attaching the document', async () => {
+    mocks.read.mockResolvedValueOnce(
+      encode(`<style>body{background:url('scene.png')}</style><div style="background:url('café scene.png')"></div>`),
+    );
+    const originalRoot = document.documentElement;
+    mocks.request.mockImplementation(async (path: string) => {
+      expect(document.documentElement).toBe(originalRoot);
+      return { status: 200, headers: { 'x-ogm-asset-content-type': 'image/png' }, body: encode(path) };
+    });
+    let count = 0;
+    const create = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:inline-${count++}`);
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const runtime = await startFrameRuntime(options);
+    expect(mocks.request.mock.calls.map(([path]) => path)).toEqual(['scene.png', 'caf%C3%A9%20scene.png']);
+    expect(document.querySelector('style')?.textContent).toContain('blob:inline-');
+    expect(document.querySelector('div')?.getAttribute('style')).toContain('blob:inline-');
+    runtime.dispose();
+    expect(revoke).toHaveBeenCalledTimes(create.mock.calls.length);
+  });
+
   it('continues cleanup if a loader, client, or individual blob cleanup throws', async () => {
     mocks.read.mockResolvedValueOnce(encode('<img src="./one.png"><img src="./two.png">'));
     mocks.request.mockResolvedValue({

@@ -22,6 +22,36 @@ function harness(files: Record<string, string>) {
 }
 
 describe('rewriteCssAssets', () => {
+  it('preserves embedded image data without issuing a separate request', async () => {
+    const h = harness({ '/g/build/main.css': 'body{background:url(data:image/png;base64,aGVsbG8=)}' });
+    try {
+      const result = await rewriteCssAssets(`${base}main.css`, { scope: base, resolve: h.resolve });
+      expect(result.text).toContain('data:image/png;base64,aGVsbG8=');
+      expect(h.resolve).toHaveBeenCalledOnce();
+      result.dispose();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+  it('preserves CSS variables under the frame CSP while still brokering explicit URLs', async () => {
+    const h = harness({
+      '/g/build/main.css': ':root{--accent:red}p{color:var(--accent);background:url(scene.png)}',
+      '/g/build/scene.png': 'pixels',
+    });
+    try {
+      const result = await rewriteCssAssets(`${base}main.css`, {
+        scope: base,
+        resolve: h.resolve,
+        allowDynamicWithCsp: true,
+      });
+      expect(result.text).toContain('var(--accent)');
+      expect(result.text).toContain('url(blob:');
+      expect(h.resolve.mock.calls.map(([url]) => url)).toEqual([`${base}main.css`, `${base}scene.png`]);
+      result.dispose();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
   it('rewrites escaped and nested resources and imports while retaining their conditions', async () => {
     const h = harness({
       '/g/build/main.css':

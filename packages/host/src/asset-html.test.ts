@@ -1,0 +1,138 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { installAssetHtml } from './asset-html.js';
+import { installAssetImages } from './asset-image.js';
+
+afterEach(() => vi.restoreAllMocks());
+
+it('keeps dynamic markup synchronous while brokering parser-created images and CSS', async () => {
+  const request = vi.fn().mockResolvedValue({
+    status: 200,
+    headers: { 'x-ogm-asset-content-type': 'image/png' },
+    body: new TextEncoder().encode('pixels').buffer,
+  });
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:image');
+  const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+  const images = installAssetImages('https://games.example/g/game/build/', 'game', 'build', { request });
+  const disposeStyle = vi.fn();
+  const rewrite = vi.fn(async () => ({ text: 'background:url(blob:style)', dispose: disposeStyle }));
+  const html = installAssetHtml(rewrite);
+  try {
+    const panel = document.createElement('div');
+    panel.innerHTML =
+      '<button id="next">Next</button><img src="button.png"><div style="background:url(button.png)"></div>';
+    expect(panel.querySelector('#next')).not.toBeNull();
+    expect(panel.querySelector('img')?.getAttribute('src')).toBeNull();
+    expect(panel.querySelector('div')?.getAttribute('style')).not.toContain('button.png');
+    expect(request).toHaveBeenCalledWith('button.png', expect.anything());
+    await vi.waitFor(() => expect(panel.querySelector('img')?.getAttribute('src')).toBe('blob:image'));
+    await vi.waitFor(() => expect(panel.querySelector('div')?.getAttribute('style')).toContain('blob:style'));
+    expect(rewrite).toHaveBeenCalledWith('background:url(button.png)', true);
+  } finally {
+    html.dispose();
+    images.dispose();
+  }
+  expect(disposeStyle).toHaveBeenCalledOnce();
+  expect(revoke).toHaveBeenCalledWith('blob:image');
+});
+
+it('preserves resource-free declarations and immediate independent style updates', async () => {
+  let finish!: (value: { text: string; dispose(): void }) => void;
+  const rewrite = vi.fn(() => new Promise<{ text: string; dispose(): void }>((resolve) => (finish = resolve)));
+  const html = installAssetHtml(rewrite);
+  try {
+    const panel = document.createElement('div');
+    panel.innerHTML =
+      '<div style="image-rendering:pixelated;width:5px;background:url(sprite.png);color:var(--accent)"></div>';
+    const item = panel.firstElementChild as HTMLElement;
+    expect(item.style.width).toBe('5px');
+    expect(item.style.imageRendering).toBe('pixelated');
+    item.style.top = '1px';
+    finish({
+      text: 'image-rendering:pixelated;width:5px;background:url(blob:art);color:var(--accent)',
+      dispose: vi.fn(),
+    });
+    await vi.waitFor(() => expect(item.style.background).toContain('blob:art'));
+    expect(item.style.width).toBe('5px');
+    expect(item.style.top).toBe('1px');
+    const count = rewrite.mock.calls.length;
+    panel.innerHTML = '<div style="image-rendering:pixelated;width:7px"></div>';
+    expect((panel.firstElementChild as HTMLElement).style.width).toBe('7px');
+    expect(rewrite).toHaveBeenCalledTimes(count);
+  } finally {
+    html.dispose();
+  }
+});
+
+it('clears markup on null and resolves images inside templates', async () => {
+  const request = vi.fn().mockResolvedValue({
+    status: 200,
+    headers: { 'x-ogm-asset-content-type': 'image/png' },
+    body: new TextEncoder().encode('pixels').buffer,
+  });
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:template');
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+  const images = installAssetImages('https://games.example/g/game/build/', 'game', 'build', { request });
+  const html = installAssetHtml(vi.fn());
+  try {
+    const panel = document.createElement('div');
+    panel.innerHTML = '<b>old</b>';
+    panel.innerHTML = null as unknown as string;
+    expect(panel.innerHTML).toBe('');
+    const template = document.createElement('template');
+    template.innerHTML = '<img src="scene.png">';
+    await vi.waitFor(() => expect(template.content.querySelector('img')?.getAttribute('src')).toBe('blob:template'));
+    expect(request).toHaveBeenCalledWith('scene.png', expect.anything());
+  } finally {
+    html.dispose();
+    images.dispose();
+  }
+});
+
+it('discards and revokes stale asynchronous styles after a fragment is replaced', async () => {
+  let finish!: (value: { text: string; dispose(): void }) => void;
+  const rewrite = vi.fn(() => new Promise<{ text: string; dispose(): void }>((resolve) => (finish = resolve)));
+  const html = installAssetHtml(rewrite);
+  const panel = document.createElement('div');
+  panel.innerHTML = '<div style="background:url(old.png)"></div>';
+  const old = panel.firstElementChild!;
+  panel.innerHTML = '<p>replacement</p>';
+  const dispose = vi.fn();
+  finish({ text: 'background:url(blob:old)', dispose });
+  await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce());
+  expect(old.getAttribute('style')).not.toContain('blob:old');
+  expect(panel.textContent).toBe('replacement');
+  html.dispose();
+});
+
+it('releases dynamic styles when their markup is replaced repeatedly', async () => {
+  const releases: ReturnType<typeof vi.fn>[] = [];
+  const rewrite = vi.fn(async () => {
+    const dispose = vi.fn();
+    releases.push(dispose);
+    return { text: 'background:url(blob:art)', dispose };
+  });
+  const html = installAssetHtml(rewrite);
+  try {
+    const panel = document.createElement('div');
+    for (let i = 0; i < 5; i++) {
+      panel.innerHTML = '<div style="background:url(art.png)"></div>';
+      await vi.waitFor(() => expect((panel.firstElementChild as HTMLElement).style.background).toContain('blob:art'));
+    }
+    expect(releases).toHaveLength(5);
+    for (const release of releases.slice(0, -1)) expect(release).toHaveBeenCalledOnce();
+    expect(releases.at(-1)).not.toHaveBeenCalled();
+  } finally {
+    html.dispose();
+  }
+  expect(releases.at(-1)).toHaveBeenCalledOnce();
+});
+
+it('handles table fragments in their own parsing context and restores the original setter', () => {
+  const before = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  const html = installAssetHtml(vi.fn());
+  const body = document.createElement('tbody');
+  body.innerHTML = '<tr><td>cell</td></tr>';
+  expect(body.querySelector('tr > td')?.textContent).toBe('cell');
+  html.dispose();
+  expect(Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML')?.set).toBe(before?.set);
+});

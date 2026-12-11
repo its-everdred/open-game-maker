@@ -21,6 +21,18 @@ it('uses the shim resolver and reads only the selected build', async () => {
   await expect(hooks.source(`${root}assets/a%2Fb.js`, {})).rejects.toThrow('invalid module path');
 });
 
+it('loads shared modules through the build broker and rejects malformed shared paths', async () => {
+  const read = vi.fn(async () => bytes('export default 1'));
+  const hooks = createModuleHooks(root, { read });
+  const file = `${'a'.repeat(64)}.js`;
+  const url = `https://games.example.test/a/${file}`;
+  expect((await hooks.source(url, {})).source).toBe('export default 1');
+  expect(read).toHaveBeenCalledWith(`a/${file}`, 16 * 1024 * 1024);
+  await expect(hooks.source('https://games.example.test/a/not-a-hash.js', {})).rejects.toThrow(
+    'outside selected build',
+  );
+});
+
 it('preserves JSON module type, verifies integrity, and rejects unsafe CSS modules', async () => {
   vi.stubGlobal('crypto', webcrypto);
   const source = '{"ok":true}';

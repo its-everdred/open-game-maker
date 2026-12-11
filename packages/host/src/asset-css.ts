@@ -13,10 +13,15 @@ export interface CssRewriteOptions {
   maxResources?: number;
   maxDepth?: number;
   maxBytes?: number;
+  /** Inline CSS is rewritten without fetching the synthetic entry stylesheet. */
+  inline?: { source: string; declarations: boolean };
+  /** Only use when the frame CSP independently blocks all non-blob network loads. */
+  allowDynamicWithCsp?: boolean;
 }
 
 export interface RewrittenCss {
   url: string;
+  text: string;
   /** Revokes every URL produced by this rewrite. Call when the frame is disposed. */
   dispose(): void;
 }
@@ -92,6 +97,7 @@ export async function rewriteCssAssets(entryUrl: string, options: CssRewriteOpti
   const active = new Set<string>();
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let disposed = false;
+  let entryText = '';
   const dispose = () => {
     if (disposed) return;
     disposed = true;
@@ -139,7 +145,8 @@ export async function rewriteCssAssets(entryUrl: string, options: CssRewriteOpti
   };
   const rewriteAsset = async (reference: string, base: string): Promise<string> => {
     // Fragment-only CSS URLs refer to the current document, not an external asset.
-    if (reference.startsWith('#')) return reference;
+    if (reference.startsWith('#') || /^data:image\/(?:png|gif|jpeg|webp|avif|svg\+xml)(?:;|,)/iu.test(reference))
+      return reference;
     const target = scoped(reference, base);
     const asset = await request(target, 'asset');
     return makeUrl(asset.bytes, asset.contentType) + new URL(target).hash;
@@ -149,7 +156,11 @@ export async function rewriteCssAssets(entryUrl: string, options: CssRewriteOpti
     if (active.has(url)) throw new Error('CSS import cycle');
     active.add(url);
     try {
-      const css = decoder.decode((await request(url, 'stylesheet')).bytes);
+      const inline = depth === 1 ? options.inline : undefined;
+      const source = inline?.source ?? decoder.decode((await request(url, 'stylesheet')).bytes);
+      if (inline && new TextEncoder().encode(source).byteLength > MAX_STYLESHEET_BYTES)
+        throw new Error('CSS byte limit exceeded');
+      const css = inline?.declarations ? `x{${source}}` : source;
       const ast = parse(css, {
         parseCustomProperty: true,
         onParseError(error) {
@@ -184,7 +195,8 @@ export async function rewriteCssAssets(entryUrl: string, options: CssRewriteOpti
         }
         if (node.type === 'Function') {
           const name = ident.decode(node.name).toLowerCase();
-          if (name === 'var' || name === 'attr' || name === 'env') throw new Error(`Unsupported dynamic CSS: ${name}`);
+          if (!options.allowDynamicWithCsp && (name === 'var' || name === 'attr' || name === 'env'))
+            throw new Error(`Unsupported dynamic CSS: ${name}`);
           // Escaped url() and src() are parsed as generic functions by css-tree.
           if (name === 'url' || name === 'src') {
             const replacement = normalizeUrlFunction(node);
@@ -209,21 +221,26 @@ export async function rewriteCssAssets(entryUrl: string, options: CssRewriteOpti
               actions.push(async () => {
                 node.value = await rewriteAsset(node.value, url);
               });
-            } else if (!safeStringFunctions.has(name)) {
+            } else if (
+              !safeStringFunctions.has(name) &&
+              !(options.allowDynamicWithCsp && ['var', 'env', 'attr'].includes(name))
+            ) {
               throw new Error(`Unsupported CSS string function: ${name}`);
             }
           }
         }
       });
       for (const action of actions) await action();
-      return makeUrl(generate(ast), 'text/css');
+      const output = generate(ast);
+      if (depth === 1) entryText = inline?.declarations ? output.slice(2, -1) : output;
+      return makeUrl(output, 'text/css');
     } finally {
       active.delete(url);
     }
   };
   try {
     const url = await processSheet(scoped(entryUrl, scope.href), 1);
-    return { url, dispose };
+    return { url, text: entryText, dispose };
   } catch (error) {
     dispose();
     throw error;

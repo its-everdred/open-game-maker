@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 
 import { installAuthRoutes } from './fixtures/auth-routes';
 import { installGameApi } from './support/mock-game-api';
+import { bridgeState } from './support/visibility';
 
 const jobId = 'j_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f';
 const imageId = `sha256:${'a'.repeat(64)}`;
@@ -304,8 +305,8 @@ test('asking for a change with no build running starts an edit job and streams i
   await page.clock.install();
   await page.goto('/g/game?test');
   await expect.poll(() => jobResponses).toBeGreaterThan(0);
-  // Waiting for the empty jobs response lets the live game frame start moving the menu controls; this test targets
-  // refresh rather than their registration timing.
+  // The platform menu becomes available after the frame completes its authenticated bootstrap.
+  await expect.poll(() => bridgeState(page)).toBe('ready');
   // Open the editor from the play menu before asking for a change.
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();

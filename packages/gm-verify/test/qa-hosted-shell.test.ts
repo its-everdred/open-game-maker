@@ -4,7 +4,19 @@ import { join } from 'node:path';
 import type { Browser } from 'playwright';
 import type { DesignDoc } from '@ogm/contracts/browser';
 import { expect, it, vi } from 'vitest';
-import { openShell } from '../app-capture/open-shell.js';
+import { hostedAssetTarget, openShell } from '../app-capture/open-shell.js';
+
+it('preserves frame options and maps shared build assets to their host root', () => {
+  const base = 'https://games.example/g/game/build/';
+  const request = 'https://app.example/api/v1/artifacts/bytes/game/build/';
+  expect(hostedAssetTarget(base, `${request}index.html?frameObserver=2&entryAudio=hold`, 'build').href).toBe(
+    `${base}index.html?frameObserver=2&entryAudio=hold`,
+  );
+  const file = `${'a'.repeat(64)}.js`;
+  expect(hostedAssetTarget(base, `${request}a/${file}`, 'build').href).toBe(`https://games.example/a/${file}`);
+  expect(() => hostedAssetTarget(base, `${request}index.html?token=secret`, 'build')).toThrow();
+  expect(() => hostedAssetTarget(base, `${request}other.js?frameObserver=2`, 'build')).toThrow();
+});
 
 it('opens hosted builds in the real app with the private session cookie', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'gm-hosted-test-'));
