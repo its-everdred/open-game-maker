@@ -1,9 +1,11 @@
-/* prototypes/ogm-glass/LimitReached.html: the scrim leaves the top bar clear; the pane sits 12 px in from the edges. */
-.limit-reached-scrim {
+/* prototypes/ogm-glass/LimitReached.html: the scrim leaves the top bar clear; the pane sits 12 px in from the edges.
+   The sheet is a GlassDialog; these rules only place it and lay out its content. */
+.ogm-glass-scrim.limit-reached-scrim {
   top: 76px;
 }
-.limit-reached {
+.ogm-glass-sheet.limit-reached {
   position: absolute;
+  top: auto;
   right: 12px;
   bottom: 12px;
   left: 12px;
@@ -18,9 +20,9 @@
   color: var(--ogm-ink-ink);
   text-align: center;
 }
-.limit-reached > h2 {
+.ogm-dialog.limit-reached > h2 {
   margin: 0;
-  font: var(--ogm-component-sheet-title-font);
+  padding: 0;
 }
 .limit-reached-art {
   order: -1;
@@ -70,23 +72,23 @@
 
 /* screens.md: tablet and desktop sheets become centred 560 px panes. */
 @media (min-width: 768px) and (min-height: 541px) {
-  .limit-reached {
+  .ogm-glass-sheet.limit-reached {
     top: 50%;
     right: auto;
     bottom: auto;
     left: 50%;
     width: 560px;
     box-sizing: border-box;
-    transform: translate(-50%, -50%);
+    translate: -50% -50%;
   }
 }
 
 /* screens.md: phone landscape (≤540 px tall) uses two columns under a 60 px top bar. */
 @media (max-height: 540px) and (orientation: landscape) {
-  .limit-reached-scrim {
+  .ogm-glass-scrim.limit-reached-scrim {
     top: 60px;
   }
-  .limit-reached {
+  .ogm-glass-sheet.limit-reached {
     display: grid;
     grid-template-columns: 1fr 1fr;
     grid-template-areas:
@@ -98,7 +100,7 @@
     row-gap: 10px;
     padding: 18px 20px;
   }
-  .limit-reached > h2 {
+  .ogm-dialog.limit-reached > h2 {
     grid-area: title;
   }
   .limit-reached-art {

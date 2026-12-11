@@ -1,7 +1,6 @@
 import { useState } from 'react';
 
-import { Dialog } from '../../components/Dialog';
-import { GlassButton } from '../../components/glass';
+import { GlassButton, GlassDialog } from '../../components/glass';
 import { api } from '../../lib/api/client';
 import { canAskForPush, requestPushPermission, subscribePush } from '../../lib/notify';
 import './limit-reached.css';
@@ -55,11 +54,11 @@ export function LimitReachedSheet({
     }
   };
   return (
-    <Dialog
+    <GlassDialog
       title="Out of Minerals"
       onClose={onClose}
-      className="ogm-glass-pane ogm-strong limit-reached"
-      backdropClassName="ogm-glass-scrim limit-reached-scrim"
+      className="limit-reached"
+      backdropClassName="limit-reached-scrim"
     >
       <img className="limit-reached-art" src="/resources/minerals.svg" alt="" />
       <p className="limit-reached-when">
@@ -100,6 +99,6 @@ export function LimitReachedSheet({
           </GlassButton>
         ) : null}
       </div>
-    </Dialog>
+    </GlassDialog>
   );
 }

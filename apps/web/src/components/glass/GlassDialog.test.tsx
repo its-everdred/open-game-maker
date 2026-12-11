@@ -45,3 +45,20 @@ it('keeps focus inside when controls appear after an initially empty dialog', ()
   fireEvent.keyDown(dialog, { key: 'Tab' });
   expect(screen.getByRole('button', { name: 'First' })).toHaveFocus();
 }, 30_000);
+
+it('adds a layout class and can be an alert dialog', () => {
+  render(
+    <GlassDialog
+      title="Delete?"
+      role="alertdialog"
+      className="place-me"
+      backdropClassName="scrim-me"
+      onClose={() => undefined}
+    >
+      <button>Cancel</button>
+    </GlassDialog>,
+  );
+  const dialog = screen.getByRole('alertdialog', { name: 'Delete?' });
+  expect(dialog).toHaveClass('ogm-glass-sheet', 'ogm-dialog', 'place-me');
+  expect(dialog.parentElement).toHaveClass('ogm-glass-scrim', 'scrim-me');
+}, 30_000);

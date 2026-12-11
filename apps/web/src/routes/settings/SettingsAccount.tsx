@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Icon } from '../../components/Icon';
-import { GlassOrb, GlassSegmented, GlassTag } from '../../components/glass';
+import { GlassInput, GlassOrb, GlassRow, GlassSegmented, GlassTag } from '../../components/glass';
 import { useSaveName } from '../../features/account/NameForm';
 import { useCapability, useRealAccount } from '../../lib/api/capability';
 import { useSession } from '../../lib/api/session';
@@ -15,7 +15,7 @@ export function SettingsAccount() {
   const name = capability.data?.name || session.user.name || session.user.email;
   return (
     <>
-      <div className="settings-row settings-account">
+      <GlassRow className="settings-row settings-account">
         <span className="settings-account-avatar" aria-hidden="true">
           {name.charAt(0).toUpperCase()}
         </span>
@@ -23,7 +23,7 @@ export function SettingsAccount() {
           {capability.data ? <NameField key={capability.data.name} initialName={capability.data.name} /> : name}
           <small>{session.user.email}</small>
         </span>
-      </div>
+      </GlassRow>
       <AccountRole userId={session.user.id} />
     </>
   );
@@ -42,13 +42,13 @@ function AccountRole({ userId }: { userId: string }) {
         <h2 className="settings-cap" id="settings-role">
           Role
         </h2>
-        <div className="settings-row settings-tags">
+        <GlassRow className="settings-row settings-tags">
           {roles.map((role) => (
             <GlassTag key={role} className={`settings-role-${role}`}>
               {ROLE_LABELS[role]}
             </GlassTag>
           ))}
-        </div>
+        </GlassRow>
       </section>
       {roles.length > 1 && (
         <section className="settings-section" aria-labelledby="settings-view-as">
@@ -80,7 +80,7 @@ function NameField({ initialName }: { initialName: string }) {
           void save(name);
         }}
       >
-        <input
+        <GlassInput
           aria-label="Name"
           autoComplete="name"
           required

@@ -4,43 +4,8 @@
 .glass-users .game-access-top h1 {
   flex: 1;
 }
-.glass-users-add {
-  font:
-    700 25px/1 Nunito,
-    sans-serif;
-  color: var(--access-art-14);
-  background: var(--access-art-40), var(--access-art-20);
-}
 .glass-users-tabs {
-  display: flex;
-  gap: 3px;
-  padding: 4px;
-  border-radius: 999px;
-  background: var(--access-art-41);
-}
-.glass-users-tabs button {
-  flex: 1;
-  height: 40px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 999px;
-  color: var(--access-art-11);
-  background: transparent;
-  font:
-    700 14px Nunito,
-    sans-serif;
-}
-.glass-users-tabs button[aria-pressed='true'] {
-  color: var(--access-art-14);
-  background: var(--access-art-40), var(--access-art-20);
-}
-.glass-users-row {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  font: inherit;
+  display: block;
 }
 .glass-users-row .game-access-name > span {
   display: block;
@@ -61,40 +26,12 @@
   min-height: 56px;
   padding: 6px 16px;
 }
-.glass-users-input input {
+.glass-users-input .ogm-glass-input {
   flex: 1;
   min-width: 0;
-  height: 44px;
-  border: 0;
-  background: transparent;
-  color: var(--access-art-9);
-  font:
-    600 16px Nunito,
-    sans-serif;
 }
 .glass-users-segment-wrap {
   padding: 4px 10px 10px;
-}
-.glass-users-segment {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  width: 100%;
-}
-.glass-users-segment button {
-  height: 44px;
-  font-size: 15px;
-}
-.glass-users-primary {
-  width: 100%;
-  min-height: 52px;
-  border: 1px solid var(--access-art-42);
-  border-radius: 999px;
-  color: var(--access-art-14);
-  background: var(--access-art-40), var(--access-art-20);
-  font:
-    600 18px Fredoka,
-    Nunito,
-    sans-serif;
 }
 .glass-users-form > .glass-users-primary {
   margin-top: auto;
@@ -106,21 +43,13 @@
   background: var(--access-art-39);
   backdrop-filter: blur(5px);
 }
-.glass-users-sheet {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 10px;
+/* The sheet is a GlassSheet; this places it at the bottom and lays out its content. */
+.glass-users .glass-users-sheet {
+  top: auto;
   z-index: 7;
-  border: 1px solid var(--access-art-42);
-  border-radius: 28px;
   padding: 24px 16px 16px;
-  display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 16px;
-  background: var(--access-art-31);
-  backdrop-filter: blur(22px) saturate(1.4);
 }
 .glass-users-sheet h2 {
   margin: 0;
@@ -133,18 +62,6 @@
   width: 64px;
   height: 64px;
   font-size: 28px;
-}
-.glass-users-remove {
-  width: 100%;
-  min-height: 52px;
-  border: 0;
-  border-radius: 999px;
-  color: var(--access-art-19);
-  background: transparent;
-  font:
-    600 18px Fredoka,
-    Nunito,
-    sans-serif;
 }
 .glass-users-landscape-invite {
   display: none;
@@ -186,15 +103,12 @@
     display: block;
     padding: 0 6px;
   }
-  .glass-users-sheet {
+  .glass-users .glass-users-sheet {
     left: 25%;
     right: 25%;
     max-height: calc(100% - 20px);
     overflow: auto;
   }
-}
-.glass-users-tabs {
-  border: 0;
 }
 .glass-users-input {
   gap: 10px;

@@ -41,3 +41,20 @@ it('grants early access to a selected member', async () => {
     }),
   );
 });
+
+it('confirms in a library alert dialog with library controls (core #2423)', () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Oversight />
+    </QueryClientProvider>,
+  );
+  const grant = screen.getByRole('button', { name: 'Grant access' });
+  expect(grant).toHaveClass('ogm-glass-button', 'ogm-size-sm');
+  fireEvent.click(grant);
+  const dialog = screen.getByRole('alertdialog', { name: 'Grant early access?' });
+  expect(dialog).toHaveClass('ogm-glass-sheet', 'ogm-dialog');
+  expect(screen.getByLabelText('Tester email')).toHaveClass('ogm-glass-input');
+  expect(screen.getByRole('button', { name: 'Confirm' })).toHaveClass('ogm-glass-button', 'ogm-tone-danger');
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+});
