@@ -4,7 +4,13 @@ A pack is up to today's standard when it is in catalog.json, has a collection ca
 for visual packs, a lineup or contact sheet and a set (or compatible_with) in its card. A download is anything under
 the download folders that no pack.json or pack id names; an inbox drop is open until it has an intake.json.
 
-Run: python3 -I scripts/assets/audit.py [--library assets-local] [--downloads DIR ...] [--json] [--alerts HOURS]
+Scope coverage (core #2382): with --games <open-games checkout>, each game's `docs/<slug>/assets.scope.json` is resolved
+against the catalog, and the report lists the packs in its scope and which of those still have gaps. A catalog entry
+without the scope tags (`artist`, `styles`, `subpacks` from build_catalog.py) is a `scope-tags` gap: no game scope can
+match it. --pack <id> prints the games whose scope takes in that pack (the intake report line).
+
+Run: python3 -I scripts/assets/audit.py [--library assets-local] [--downloads DIR ...] [--games DIR] [--json]
+     [--alerts HOURS] [--pack ID]
 --alerts prints one line per kind of gap older than HOURS (silent when none), for the hourly health check.
 """
 import argparse
@@ -55,6 +61,8 @@ def pack_missing(d: Path, entry, card) -> list:
     missing = []
     if entry is None:
         missing.append("catalog")
+    elif "artist" not in entry:
+        missing.append("scope-tags")
     if card is None:
         return missing + ["card"]
     cards = d / "cards"
@@ -75,7 +83,44 @@ def pack_missing(d: Path, entry, card) -> list:
     return missing
 
 
-def audit(library: Path, downloads: list, now: float | None = None) -> dict:
+def scope_packs(scope: dict, entries: dict) -> list:
+    """Pack ids a game's asset scope takes in, whole or through a sub-pack. Same rule as resolveAssetScope in
+    packages/contracts/src/asset-scope.ts: excludes win; a pack is in when listed, when one of its sub-packs is listed,
+    or when it matches every non-empty one of artists and styles; nothing included means every pack."""
+    inc, exc = scope.get("include") or {}, scope.get("exclude") or {}
+    get = lambda rules, key: set(rules.get(key) or [])
+    artists, styles, packs, subpacks = (get(inc, k) for k in ("artists", "styles", "packs", "subpacks"))
+    open_scope = not (artists or styles or packs or subpacks)
+    out = []
+    for pid, e in sorted(entries.items()):
+        artist = e.get("artist") or norm(e.get("vendor") or "") or None
+        tags = set(e.get("styles") or [])
+        if pid in get(exc, "packs") or (artist and artist in get(exc, "artists")) or tags & get(exc, "styles"):
+            continue
+        whole = open_scope or pid in packs or ((artists or styles) and (not artists or artist in artists)
+                                                and (not styles or bool(tags & styles)))
+        if whole or any(s.split("/", 1)[0] == pid for s in subpacks):
+            out.append(pid)
+    return out
+
+
+def scopes(games: Path, entries: dict, packs: list) -> list:
+    missing = {p["id"]: p for p in packs}
+    out = []
+    for f in sorted(games.glob("docs/*/assets.scope.json")):
+        scope = read_json(f)
+        if scope is None:
+            out.append({"game": f.parent.name, "packs": [], "gaps": [], "error": "unreadable", "age_h": 0.0})
+            continue
+        ids = scope_packs(scope, entries)
+        gaps = [i for i in ids if missing.get(i, {}).get("missing")]
+        empty = not ids and any((scope.get("include") or {}).values())
+        out.append({"game": f.parent.name, "packs": ids, "gaps": gaps, **({"error": "no pack in scope"} if empty else {}),
+                    "age_h": max([missing[i]["age_h"] for i in gaps if i in missing], default=0.0)})
+    return out
+
+
+def audit(library: Path, downloads: list, now: float | None = None, games: Path | None = None) -> dict:
     now = time.time() if now is None else now
     catalog = read_json(library / "catalog.json") or {}
     entries = {p["id"]: p for p in catalog.get("packs", []) if isinstance(p, dict) and "id" in p}
@@ -128,7 +173,10 @@ def audit(library: Path, downloads: list, now: float | None = None) -> dict:
             if q.get("manifest") and not (manifest.parent / "intake.json").exists():
                 inbox.append({"manifest": q["manifest"], "missing": ["intake"],
                               "age_h": age_h(manifest if manifest.exists() else queue, now)})
-    return {"packs": packs, "downloads": found, "inbox": inbox}
+    report = {"packs": packs, "downloads": found, "inbox": inbox}
+    if games is not None:
+        report["scopes"] = scopes(games, entries, packs)
+    return report
 
 
 def alerts(report: dict, hours: float) -> list:
@@ -140,6 +188,14 @@ def alerts(report: dict, hours: float) -> list:
                 by_step.setdefault(step, []).append(p["id"])
     for step, ids in sorted(by_step.items()):
         lines.append(f"ASSET-GAP {step}: {len(ids)} packs over {hours:g} h, e.g. {', '.join(ids[:3])}")
+    for s in report.get("scopes", []):
+        if s.get("error"):
+            # A scope that takes in nothing hides every asset from the game's workers (2026-12-11: a catalog rebuilt
+            # with a stale build_catalog.py dropped the tags and Goblin Cellar's Kenney scope matched no pack).
+            lines.append(f"ASSET-GAP scope {s['game']}: {s['error']}")
+        elif s["gaps"] and s["age_h"] > hours:
+            lines.append(f"ASSET-GAP scope {s['game']}: {len(s['gaps'])} of its {len(s['packs'])} packs have gaps, "
+                         f"e.g. {', '.join(s['gaps'][:3])}")
     old = [d["path"] for d in report["downloads"] if d["age_h"] > hours]
     if old:
         lines.append(f"ASSET-GAP download not in library: {len(old)} over {hours:g} h, e.g. {', '.join(Path(p).name for p in old[:3])}")
@@ -155,9 +211,16 @@ def main():
     ap.add_argument("--downloads", type=Path, nargs="*", default=DEFAULT_DOWNLOADS)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--alerts", type=float, metavar="HOURS")
+    ap.add_argument("--games", type=Path, help="an open-games checkout: report each game's asset scope coverage")
+    ap.add_argument("--pack", help="print the games whose asset scope takes in this pack (needs --games)")
     a = ap.parse_args()
-    report = audit(a.library, a.downloads)
-    if a.alerts is not None:
+    if a.pack and a.games is None:
+        ap.error("--pack needs --games")
+    report = audit(a.library, a.downloads, games=a.games)
+    if a.pack:
+        names = [s["game"] for s in report["scopes"] if a.pack in s["packs"]]
+        print(f"scope\t{a.pack}\t{', '.join(names) if names else 'no game scope'}")
+    elif a.alerts is not None:
         for line in alerts(report, a.alerts):
             print(line)
     elif a.json:
@@ -169,6 +232,9 @@ def main():
             print(f"download\t{d['path']}\tmissing intake")
         for i in report["inbox"]:
             print(f"inbox\t{i['manifest']}\tmissing intake")
+        for s in report.get("scopes", []):
+            gaps = f"{len(s['gaps'])} with gaps" + (f": {', '.join(s['gaps'])}" if s["gaps"] else "")
+            print(f"scope\t{s['game']}\t{s.get('error') or str(len(s['packs'])) + ' packs in scope, ' + gaps}")
         gaps = sum(1 for p in report["packs"] if p["missing"])
         print(f"# {len(report['packs'])} packs, {gaps} with gaps; {len(report['downloads'])} downloads and "
               f"{len(report['inbox'])} inbox drops not in the library")

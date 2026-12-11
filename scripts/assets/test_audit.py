@@ -49,6 +49,8 @@ class Audit(unittest.TestCase):
         write(draft / "pack.json", {"id": "draft-tiles"})
         write(draft / "collection.card.json", {"status": "draft", "describe": {}})
         packs.append({"id": "draft-tiles", "category": "2d"})
+        for entry in packs:  # build_catalog.py writes the scope tags on every entry (core #2382).
+            entry.update({"artist": "someone", "styles": [], "subpacks": []})
         write(self.lib / "catalog.json", {"packs": packs, "inspiration": []})
         # Downloads: one installed under its archive name, one never imported, installers and dotfiles ignored.
         write(self.dl / "itch" / "done" / "Done_Sprites.zip", "")
@@ -102,6 +104,72 @@ class Audit(unittest.TestCase):
         self.assertIn("ASSET-GAP download not in library: 2 over 24 h, e.g. new-pack, sfx-pack", lines)
         self.assertIn("ASSET-GAP inbox drop without intake.json: 1 over 24 h, e.g. q/open/manifest.json", lines)
         self.assertFalse(any("done-sprites" in ln or "music-loops" in ln for ln in lines))
+
+
+class ScopeCoverage(unittest.TestCase):
+    """Core #2382: a game's asset scope only helps its workers if the packs it takes in are preprocessed and tagged."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.lib = Path(self.tmp.name) / "lib"
+        self.games = Path(self.tmp.name) / "games"
+        entries = []
+
+        def pack(pid, artist, styles, tagged=True, subpacks=()):
+            d = self.lib / "packs" / pid
+            write(d / "pack.json", {"id": pid})
+            write(d / "collection.card.json", {"status": "tagged" if tagged else "draft", "describe": {"set": "x"}})
+            write(d / "cards" / "a.card.json", {"status": "tagged" if tagged else "draft"})
+            write(d / "lineup.png", "")
+            entries.append({"id": pid, "category": "3d", "vendor": artist.title(), "artist": artist,
+                            "styles": styles, "subpacks": [f"{pid}/{s}" for s in subpacks]})
+
+        pack("kenney-mini-dungeon", "kenney", ["kenney-lowpoly-3d"])
+        pack("kenney-castle-kit", "kenney", ["kenney-lowpoly-3d"], tagged=False)
+        pack("kenney-pixel-platformer", "kenney", ["pixel"])  # Kenney, but not the 3D style set.
+        pack("kaykit-dungeon", "kaykit", ["kaykit"], subpacks=["walls"])
+        write(self.lib / "catalog.json", {"packs": entries, "inspiration": []})
+        rules = lambda **kw: {k: kw.get(k, []) for k in ("artists", "styles", "packs", "subpacks")}
+        write(self.games / "docs" / "goblin-cellar" / "assets.scope.json",
+              {"version": 1, "include": rules(artists=["kenney"], styles=["kenney-lowpoly-3d"]), "exclude": rules()})
+        write(self.games / "docs" / "blobs" / "assets.scope.json",
+              {"version": 1, "include": rules(subpacks=["kaykit-dungeon/walls"], packs=["kenney-castle-kit"]),
+               "exclude": rules(artists=["kenney"])})
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def report(self, now=None):
+        return audit.audit(self.lib, [], now, games=self.games)
+
+    def test_each_game_lists_its_packs_and_the_ones_with_gaps(self):
+        scopes = {s["game"]: s for s in self.report()["scopes"]}
+        # Artist AND style must both match; the Kenney pixel pack stays out of the 3D Kenney scope.
+        self.assertEqual(scopes["goblin-cellar"]["packs"], ["kenney-castle-kit", "kenney-mini-dungeon"])
+        self.assertEqual(scopes["goblin-cellar"]["gaps"], ["kenney-castle-kit"])
+        # A listed sub-pack takes in its pack; an excluded artist wins over a listed pack.
+        self.assertEqual(scopes["blobs"]["packs"], ["kaykit-dungeon"])
+        self.assertEqual(scopes["blobs"]["gaps"], [])
+
+    def test_a_catalog_without_scope_tags_is_a_gap_and_an_empty_scope_alerts(self):
+        # A catalog rebuilt by a build_catalog.py older than #2402 has no tags: no Kenney 3D style, so Goblin
+        # Cellar's scope takes in nothing and its workers find no assets.
+        catalog = json.loads((self.lib / "catalog.json").read_text())
+        for entry in catalog["packs"]:
+            for key in ("artist", "styles", "subpacks"):
+                entry.pop(key)
+        write(self.lib / "catalog.json", catalog)
+        r = self.report()
+        self.assertIn("scope-tags", next(p for p in r["packs"] if p["id"] == "kenney-mini-dungeon")["missing"])
+        self.assertIn("ASSET-GAP scope goblin-cellar: no pack in scope", audit.alerts(r, 24))
+
+    def test_scope_gaps_alert_only_after_the_window(self):
+        self.assertFalse(any("scope" in ln for ln in audit.alerts(self.report(), 24)))
+        lines = audit.alerts(self.report(now=time.time() + 2 * DAY), 24)
+        self.assertIn("ASSET-GAP scope goblin-cellar: 1 of its 2 packs have gaps, e.g. kenney-castle-kit", lines)
+
+    def test_without_games_there_is_no_scope_section(self):
+        self.assertNotIn("scopes", audit.audit(self.lib, []))
 
 
 if __name__ == "__main__":
