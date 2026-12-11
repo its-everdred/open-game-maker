@@ -227,8 +227,8 @@
 /* A glass toggle (the pressed prop) that is on is the active control: solid, like the active segment (core 2423). */
 .ogm-glass-button.ogm-toggle.ogm-tone-glass[aria-pressed='true'],
 .ogm-glass-orb.ogm-toggle.ogm-tone-glass[aria-pressed='true'] {
-  color: var(--ogm-ink-dark);
-  background: var(--ogm-glass-gloss), var(--ogm-ink-ink);
+  color: var(--ogm-component-active-ink);
+  background: var(--ogm-glass-gloss), var(--ogm-component-active-fill);
 }
 .ogm-glass-badge {
   position: absolute;
@@ -533,10 +533,10 @@ textarea.ogm-glass-input {
   font: var(--ogm-component-row-title-font);
 }
 .ogm-activity-content[data-state='you'] .ogm-activity-heading > :last-child {
-  color: var(--ogm-role-needs-you);
+  color: var(--ogm-role-needs-you-ink);
 }
 .ogm-activity-heading > :last-child {
-  color: var(--ogm-role-working);
+  color: var(--ogm-role-working-ink);
 }
 .ogm-activity-detail {
   display: flex;
@@ -704,8 +704,8 @@ textarea.ogm-glass-input {
   cursor: pointer;
 }
 .ogm-glass-segmented > button[aria-pressed='true'] {
-  color: var(--ogm-ink-dark);
-  background: var(--ogm-glass-gloss), var(--ogm-ink-ink);
+  color: var(--ogm-component-active-ink);
+  background: var(--ogm-glass-gloss), var(--ogm-component-active-fill);
 }
 .ogm-glass-segmented > button:disabled {
   opacity: var(--ogm-component-disabled-opacity);
@@ -877,7 +877,7 @@ textarea.ogm-glass-input {
   outline-offset: var(--ogm-component-focus-offset);
 }
 .ogm-option-icon {
-  color: var(--ogm-action-color);
+  color: var(--ogm-action-ink);
 }
 .ogm-glass-option.ogm-option-catalogue {
   min-height: 92px;
@@ -977,8 +977,8 @@ textarea.ogm-glass-input {
   width: var(--ogm-component-choice-badge-size);
   height: var(--ogm-component-choice-badge-size);
   border-radius: var(--ogm-radius-pill);
-  color: var(--ogm-ink-dark);
-  background: var(--ogm-ink-ink);
+  color: var(--ogm-component-active-ink);
+  background: var(--ogm-component-active-fill);
   font: var(--ogm-component-choice-badge-font);
 }
 .ogm-glass-choice[aria-pressed='true'] .ogm-choice-letter {
@@ -1056,7 +1056,7 @@ div.ogm-choice-picture {
   font: var(--ogm-component-choice-label-font);
 }
 .ogm-choice-detail {
-  color: var(--ogm-role-needs-you);
+  color: var(--ogm-role-needs-you-ink);
   font: var(--ogm-type-cap);
 }
 

@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Outlet, useLocation } from 'react-router';
+import { Link, Outlet, useLocation } from 'react-router';
 import type { PlayerSettings } from '@ogm/contracts/browser';
 
 import { Icon } from '../../components/Icon';
-import { GlassMenuItem, GlassRow, GlassSegmented } from '../../components/glass';
+import { GlassMenuItem, GlassRow, GlassSegmented, GlassSwitch } from '../../components/glass';
 import { loadSettings, saveSettings } from '../../features/editor/hud/settings';
 import { TextSizeSlider } from '../../features/settings/TextSizeSlider';
+import { useTheme } from '../../features/settings/theme';
 import { signOut } from '../../lib/api/auth';
+import { useAdminMe } from '../admin/api';
+import { requireAdmin } from '../admin/guard';
 
 import { SettingsResources } from './SettingsResources';
 import { SettingsAccount } from './SettingsAccount';
@@ -17,6 +20,8 @@ export function SettingsScreen() {
   const location = useLocation();
   const [settings, setSettings] = useState(loadSettings);
   const [signOutFailed, setSignOutFailed] = useState(false);
+  const [theme, setTheme] = useTheme();
+  const admin = useAdminMe();
   const update = (patch: Partial<PlayerSettings>) => {
     let latest = settings;
     try {
@@ -55,12 +60,32 @@ export function SettingsScreen() {
               onValueChange={(value) => update({ touchSide: value === 'left' ? 'left' : 'right' })}
             />
           </GlassRow>
+          <GlassRow className="settings-row">
+            <span className="settings-icon settings-icon-theme">
+              <Icon name="sun" />
+            </span>
+            <span className="settings-grow">Light mode</span>
+            <GlassSwitch
+              aria-label="Light mode"
+              checked={theme === 'light'}
+              onCheckedChange={(light) => setTheme(light ? 'light' : 'dark')}
+            />
+          </GlassRow>
         </div>
       </div>
       <div className="settings-column">
         <div className="settings-group">
           <SettingsResources />
           <SettingsActivity />
+          {requireAdmin(admin.data ?? null) === 'ok' && (
+            <Link className="ogm-glass-row settings-row" to="/admin/ui">
+              <span className="settings-icon settings-icon-library">
+                <Icon name="layers" />
+              </span>
+              <span className="settings-grow">UI library</span>
+              <Icon name="caretRight" />
+            </Link>
+          )}
         </div>
         <GlassMenuItem
           className="settings-row"

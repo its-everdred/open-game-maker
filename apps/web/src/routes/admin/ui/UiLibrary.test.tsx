@@ -48,19 +48,39 @@ describe('UI library catalogue', () => {
       expect(document.getElementById(collection.id)).not.toBeNull();
     }
     const demos = COLLECTIONS.flatMap((c) => c.entries).filter((e) => e.demo);
-    expect(document.querySelectorAll('.ui-specimen')).toHaveLength(demos.length);
+    expect(document.querySelectorAll('.ui-specimen')).toHaveLength(demos.length * 2);
   });
 
-  it('switches every specimen to the chosen backdrop and width', () => {
+  /* Kevin 2026-12-11 (core #2489): light mode is judged beside dark, so every demo shows both at once. */
+  it('shows every demo in dark and light side by side, at the chosen width', () => {
     render(
       <MemoryRouter>
         <UiLibrary />
       </MemoryRouter>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Light' }));
     fireEvent.click(screen.getByRole('button', { name: 'Phone' }));
-    const specimens = [...document.querySelectorAll('.ui-specimen')];
-    expect(specimens.every((s) => s.classList.contains('is-light') && s.classList.contains('is-phone'))).toBe(true);
+    for (const pair of document.querySelectorAll('.ui-specimens')) {
+      expect(pair.classList.contains('is-phone')).toBe(true);
+      expect([...pair.children].map((s) => s.getAttribute('data-ogm-theme'))).toEqual(['dark', 'light']);
+    }
+  });
+
+  /* Kevin 2026-12-11: "a toggle in the storybook page" switches the whole app, the same one as in Settings. */
+  it('has the app-wide light mode switch', () => {
+    localStorage.removeItem('ogm.theme');
+    render(
+      <MemoryRouter>
+        <UiLibrary />
+      </MemoryRouter>,
+    );
+    const toggle = screen.getByRole('switch', { name: 'Light mode' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(toggle);
+    expect(document.documentElement.dataset.ogmTheme).toBe('light');
+    expect(localStorage.getItem('ogm.theme')).toBe('light');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
+    expect(document.documentElement.dataset.ogmTheme).toBe('dark');
   });
 });
 

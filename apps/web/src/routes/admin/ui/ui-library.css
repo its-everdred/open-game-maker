@@ -109,25 +109,29 @@
   white-space: nowrap;
 }
 
-/* Specimen backdrops (tokens.css --ui-specimen-*). */
+/* Each demo in both modes side by side (core #2489). The ground reads the tokens of the specimen's own theme. */
+.ui-specimens {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+}
+.ui-specimens.is-phone {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 390px));
+}
 .ui-specimen {
   display: grid;
+  align-content: start;
   gap: 14px;
+  min-width: 0;
   padding: 24px;
   border-radius: var(--ogm-radius-lg);
   overflow: hidden;
-}
-.ui-specimen.is-phone {
-  max-width: 390px;
-}
-.ui-specimen.is-colour {
-  background: var(--ui-specimen-colour);
-}
-.ui-specimen.is-dark {
-  background: var(--ui-specimen-dark);
-}
-.ui-specimen.is-light {
-  background: var(--ui-specimen-light);
+  color: var(--ogm-ink-ink);
+  background:
+    radial-gradient(260px circle at 12% 14%, var(--ogm-glow-1), transparent),
+    radial-gradient(240px circle at 92% 22%, var(--ogm-glow-2), transparent),
+    radial-gradient(260px circle at 28% 96%, var(--ogm-glow-3), transparent),
+    radial-gradient(220px circle at 90% 88%, var(--ogm-glow-4), transparent), var(--ogm-ground-night);
 }
 .ui-demo-row {
   display: flex;

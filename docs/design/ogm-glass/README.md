@@ -12,6 +12,8 @@ The app-wide design system for the Monday 2026-11-30 redesign (core #1428, desig
 
 Night ground with four slow drifting glows (the shipped `GlowBackdrop`). Glossy glass orbs and pills with a hard top-half highlight and translucent panes. Each context uses one accent for its interactive elements; chat uses blue. Fredoka display over Nunito body, the Oct 31 prototype palette (Gruvbox stays retired). It extends `apps/web/src/tokens.css`; nothing there is renamed.
 
+**Themes (core #2489):** dark is the default, with subtler glows. Light mode puts milk glass and plum ink over a bright coloured ground (never white); `tokens.json` `themes.light` overrides base tokens on `[data-ogm-theme='light']`, set on `<html>` by the Settings and `/admin/ui` switch or on any subtree. Coloured text and icons use the `role-*-ink` tokens, which darken in light mode.
+
 This is OGM's chrome only. Dusk Helm's pixel UI and any game's own art are separate scopes.
 
 ## Navigation (first principles)

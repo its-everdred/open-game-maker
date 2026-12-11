@@ -142,7 +142,7 @@
   padding: 0 6px;
   border-radius: 11px;
   background: var(--ogm-ground-night);
-  color: var(--ogm-role-working);
+  color: var(--ogm-role-working-ink);
   border: 1px solid var(--ogm-component-button-edge);
   font: 800 12px/1 var(--ogm-font-body);
 }

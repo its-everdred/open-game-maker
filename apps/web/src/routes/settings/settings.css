@@ -144,13 +144,19 @@
   background: color-mix(in srgb, currentcolor 18%, transparent);
 }
 .settings-icon-resources {
-  color: var(--ogm-role-create);
+  color: var(--ogm-role-create-ink);
 }
 .settings-icon-activity {
-  color: var(--ogm-role-agents);
+  color: var(--ogm-role-agents-ink);
+}
+.settings-icon-theme {
+  color: var(--ogm-role-create-ink);
+}
+.settings-icon-library {
+  color: var(--ogm-role-working-ink);
 }
 .settings-icon-signout {
-  color: var(--ogm-role-danger);
+  color: var(--ogm-role-danger-ink);
 }
 .settings-account-avatar {
   display: grid;

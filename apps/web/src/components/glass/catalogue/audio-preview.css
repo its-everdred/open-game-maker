@@ -55,7 +55,7 @@
 }
 .selected .ogm-audio-label {
   background: var(--ogm-role-working);
-  color: var(--ogm-ground-night);
+  color: var(--ogm-ink-dark);
 }
 .ogm-audio-license {
   display: inline-flex;
@@ -128,7 +128,7 @@
   width: 56px;
   height: 56px;
   background: var(--ogm-role-working);
-  color: var(--ogm-ground-night);
+  color: var(--ogm-ink-dark);
 }
 .ogm-audio-list {
   display: flex;
@@ -199,7 +199,7 @@
   width: 52px;
   height: 52px;
   background: var(--ogm-role-working);
-  color: var(--ogm-ground-night);
+  color: var(--ogm-ink-dark);
 }
 .compact .ogm-audio-list {
   flex: 1;
