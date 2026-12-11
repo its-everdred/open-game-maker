@@ -113,6 +113,7 @@ const state = vi.hoisted(() => ({
   sessions: [] as Array<{ game_id: string; game_title: string; count: number }>,
   energy: { data: undefined as EnergyView | undefined },
   threadAccess: false,
+  threadOpen: false,
   unreadReplies: 0,
   newestThreadText: undefined as string | undefined,
   workers: [] as Array<{
@@ -185,6 +186,7 @@ vi.mock('../features/executor-thread/thread', () => ({
   ...thread,
   useThreadAccess: (creatorId: string | undefined) => Boolean(creatorId) && state.threadAccess,
   useThreadPolling: () => undefined,
+  useThreadStore: (select: (state: { open: boolean }) => boolean) => select({ open: state.threadOpen }),
   useNewestThreadText: () => state.newestThreadText,
   useUnreadReplies: (creatorId: string | undefined) => (creatorId ? state.unreadReplies : 0),
 }));
@@ -283,6 +285,7 @@ afterEach(() => {
   state.energy = { data: undefined };
   state.workers = [];
   state.threadAccess = false;
+  state.threadOpen = false;
   state.unreadReplies = 0;
   state.newestThreadText = undefined;
   thread.openThread.mockReset();
@@ -988,6 +991,28 @@ describe('StudioMenu', () => {
   });
 
   // #854 Ask and Notify: the instance owner reaches the Executor from the menu; a reply only raises the count (#878).
+  it.each(['/all', '/games', '/admin/ui'])('shows the pinned chat for the owner on %s', (path) => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.threadAccess = true;
+    renderMenu(path);
+    expect(screen.getByRole('button', { name: 'Point at something' })).toBeVisible();
+  });
+
+  it('hides the pinned chat on a game, while the menu is open, and when the thread is open', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.threadAccess = true;
+    const view = renderMenu('/g/game-1');
+    expect(screen.queryByRole('button', { name: 'Point at something' })).toBeNull();
+    view.unmount();
+    const menu = renderMenu('/games');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.queryByRole('button', { name: 'Point at something' })).toBeNull();
+    menu.unmount();
+    state.threadOpen = true;
+    renderMenu('/games');
+    expect(screen.queryByRole('button', { name: 'Point at something' })).toBeNull();
+  });
+
   it('offers the owner the Executor thread and counts unread replies on the badge, not as text', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.threadAccess = true;
