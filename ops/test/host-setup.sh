@@ -232,4 +232,33 @@ expected_stop='--user disable --now ogm-api ogm-review-watchdog ogm-rooms ogm-ga
 actual_stop=$(cat "$stop_log")
 assert_eq "$expected_stop" "$actual_stop" "stop mode should disable every enabled unit"
 
+# Socket activation (#2377): with the API ports in api.env, setup renders both sockets, stops the API once so the
+# sockets can take its ports, and enables the sockets ahead of the API.
+socket_log=$scratch/socket-systemctl.log
+socket_setup() {
+  HOME=$home \
+    XDG_CONFIG_HOME=$config_home \
+    OGM_SYSTEMCTL=$fake_bin/systemctl \
+    OGM_SYSTEMCTL_LOG=$socket_log \
+    PATH=$fake_bin:$PATH \
+    "$repo/ops/bin/ogm-host-setup.sh" "$@"
+}
+printf 'OGM_API_PORT=8787\nOGM_PUBLIC_API_PORT="8788"\n' > "$home/.config/ogm/env/api.env"
+socket_setup > "$scratch/socket.out"
+assert_grep 'ListenStream=127.0.0.1:8787' "$unit_dir/ogm-api.socket"
+assert_grep 'FileDescriptorName=internal' "$unit_dir/ogm-api.socket"
+assert_grep 'Service=ogm-api.service' "$unit_dir/ogm-api.socket"
+assert_grep 'ListenStream=127.0.0.1:8788' "$unit_dir/ogm-api-public.socket"
+assert_grep 'FileDescriptorName=public' "$unit_dir/ogm-api-public.socket"
+assert_not_grep 'Environment="PATH=' "$unit_dir/ogm-api.socket"
+assert_grep '--user stop ogm-api.service ogm-api.socket ogm-api-public.socket' "$socket_log"
+assert_grep '--user enable --now ogm-api.socket ogm-api-public.socket ogm-api ogm-review-watchdog ' "$socket_log"
+: > "$socket_log"
+socket_setup > "$scratch/socket-again.out"
+assert_not_grep '--user stop' "$socket_log"
+assert_grep '--user enable --now ogm-api.socket ogm-api-public.socket ogm-api ' "$socket_log"
+: > "$socket_log"
+socket_setup --stop
+assert_grep '--user disable --now ogm-api-public.socket ogm-api.socket ogm-api ogm-review-watchdog ' "$socket_log"
+
 printf 'host setup tests passed\n'

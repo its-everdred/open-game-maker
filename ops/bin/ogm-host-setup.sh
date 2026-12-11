@@ -26,7 +26,12 @@ unit_dir=$config_home/systemd/user
 ogm_config_dir=$HOME/.config/ogm
 units=(ogm-api ogm-review-watchdog ogm-rooms ogm-games ogm-commit ogm-voice-host ogm-intake ogm-drive-sync ogm-mock-broker ogm-backup.timer ogm-asset-watch.timer ogm-pack-watch.timer ogm-core-bump.timer ogm-qa-new-game.timer ogm-qa-publish-review.timer ogm-qa-game-health.timer ogm-qa-game-health-retry.timer ogm-qa-catalogue-retry.timer ogm-qa-release-health.timer ogm-milestone-unblock.timer ogm-telemetry-listen)
 
+api_sockets=(ogm-api.socket ogm-api-public.socket)
+
 if [[ $mode == stop ]]; then
+  for socket in "${api_sockets[@]}"; do
+    [[ ! -f $unit_dir/$socket ]] || units=("$socket" "${units[@]}")
+  done
   "$systemctl" --user disable --now "${units[@]}"
   exit 0
 fi
@@ -71,6 +76,15 @@ escaped_repo=${escaped_repo//#/\\#}
 escaped_path=${service_path//%/%%}
 escaped_path=${escaped_path//\\/\\\\}
 
+# The API sockets need its ports, which live in api.env; without them the API binds its ports itself (#2377).
+env_port() {
+  [[ -f $ogm_config_dir/env/api.env ]] || return 0
+  sed -n "s/^$1=[\"']\{0,1\}\([0-9]\{1,5\}\)[\"']\{0,1\}\$/\1/p" "$ogm_config_dir/env/api.env" | tail -n 1
+}
+api_port=$(env_port OGM_API_PORT)
+public_api_port=$(env_port OGM_PUBLIC_API_PORT)
+sockets_changed=0
+
 unit_sources=("$repo"/ops/systemd/*)
 [[ -e ${unit_sources[0]:-} ]] || {
   printf 'no unit files found under ops/systemd\n' >&2
@@ -79,9 +93,17 @@ unit_sources=("$repo"/ops/systemd/*)
 
 for source in "${unit_sources[@]}"; do
   name=${source##*/}
+  if [[ $name == *.socket ]]; then
+    [[ -n $api_port && -n $public_api_port ]] || {
+      printf 'Skipped %s: set OGM_API_PORT and OGM_PUBLIC_API_PORT in %s and re-run setup\n' "$name" "$ogm_config_dir/env/api.env"
+      continue
+    }
+    units=("$name" "${units[@]}")
+  fi
   destination=$unit_dir/$name
   temporary=$(mktemp "$unit_dir/.$name.XXXXXX")
-  sed -e "s#@REPO@#$escaped_repo#g" -e "/^\[Service\]\$/a Environment=\"PATH=$escaped_path\"" "$source" > "$temporary"
+  sed -e "s#@REPO@#$escaped_repo#g" -e "s#@OGM_API_PORT@#$api_port#g" -e "s#@OGM_PUBLIC_API_PORT@#$public_api_port#g" \
+    -e "/^\[Service\]\$/a Environment=\"PATH=$escaped_path\"" "$source" > "$temporary"
   chmod 0644 "$temporary"
 
   if [[ -f $destination ]] && cmp -s "$temporary" "$destination"; then
@@ -89,9 +111,12 @@ for source in "${unit_sources[@]}"; do
   else
     mv -f -- "$temporary" "$destination"
     printf 'Installed %s\n' "$name"
+    [[ $name != *.socket ]] || sockets_changed=1
   fi
 done
 
 "$systemctl" --user daemon-reload
+# A running API still holds its ports, so a new or changed socket can only bind once it stops.
+[[ $sockets_changed -eq 0 ]] || "$systemctl" --user stop ogm-api.service "${api_sockets[@]}"
 "$systemctl" --user enable --now "${units[@]}"
 "$systemctl" --user list-units 'ogm-*' --no-pager
