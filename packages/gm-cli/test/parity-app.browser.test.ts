@@ -370,7 +370,7 @@ it('keeps game design capture responsive to a malformed escaped resource URL', a
 it('does not let a successful request hide a different or later cancelled API request', async () => {
   const browser = await launch(true, true);
   try {
-    for (const mode of ['different-query', 'later-cancellation', 'successful-retry'] as const) {
+    for (const mode of ['different-query', 'later-cancellation', 'successful-retry', 'overlapping-retry'] as const) {
       const page = await browser.newPage();
       const errors = new Set<string>();
       const finish = trackAppRequests(page, errors);
@@ -392,11 +392,16 @@ it('does not let a successful request hide a different or later cancelled API re
       await page.evaluate(async (selected) => {
         const one = 'http://127.0.0.1:9/api/v1/games?one';
         const two = selected === 'different-query' ? 'http://127.0.0.1:9/api/v1/games?two' : one;
-        await fetch(one).catch(() => {});
-        await fetch(two).catch(() => {});
+        if (selected === 'overlapping-retry') await Promise.allSettled([fetch(one), fetch(two)]);
+        else {
+          await fetch(one).catch(() => {});
+          await fetch(two).catch(() => {});
+        }
       }, mode);
       finish();
-      expect([...errors]).toEqual(mode === 'successful-retry' ? [] : ['app request failed: /api/v1/games']);
+      expect([...errors]).toEqual(
+        mode === 'successful-retry' || mode === 'overlapping-retry' ? [] : ['app request failed: /api/v1/games'],
+      );
       await page.close();
     }
   } finally {
@@ -426,6 +431,23 @@ it('rejects matching inline CSS backgrounds that cannot be verified', async () =
   const root = setup('', badStyle);
   try {
     writeFileSync(join(root, 'design.html'), `${badStyle}${controls}`);
+    commit(root);
+    recordBuild(root);
+    const { report } = await run(root);
+    expect(report.pass).toBe(false);
+    expect(report.errors.join('\n')).toContain('design inline CSS image cannot be verified');
+    expect(report.errors.join('\n')).toContain('app inline CSS image cannot be verified');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('detects inline backgrounds on visible pseudo-elements of zero-sized hosts', async () => {
+  const badStyle = `${style}<style>.zero{position:absolute;width:0;height:0}.zero::before{content:'';position:absolute;width:50px;height:50px;background:url(data:image/png;base64,AAAA)}</style>`;
+  const extra = '<div class="zero"></div>';
+  const root = setup(extra, badStyle, extra);
+  try {
+    writeFileSync(join(root, 'design.html'), `${badStyle}${controls}${extra}`);
     commit(root);
     recordBuild(root);
     const { report } = await run(root);

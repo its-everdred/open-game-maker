@@ -141,8 +141,6 @@ export function inlineCssImages(): string[] {
     'cursor',
   ];
   for (const element of document.querySelectorAll('*')) {
-    const box = element.getBoundingClientRect();
-    if (box.width <= 0 || box.height <= 0 || box.bottom <= 0 || box.top >= innerHeight) continue;
     for (const pseudo of [null, '::before', '::after']) {
       const style = getComputedStyle(element, pseudo);
       if (style.display === 'none' || style.visibility === 'hidden') continue;

@@ -36,19 +36,37 @@ const TYPES: Record<string, string> = {
 
 /** A cancelled GET is harmless only when that exact request later completes successfully. */
 export function trackAppRequests(page: Page, errors: Set<string>): () => void {
-  const cancelled = new Map<string, string>();
+  const cancelled = new Map<string, { path: string; order: number }>();
+  const completed = new Map<string, number>();
+  const order = new WeakMap<object, number>();
+  let nextOrder = 0;
   const key = (method: string, url: string) => `${method} ${url}`;
+  page.on('request', (request) => {
+    order.set(request, ++nextOrder);
+  });
   page.on('requestfailed', (request) => {
     const path = new URL(request.url()).pathname;
-    if (path.startsWith('/api/') && request.method() === 'GET' && request.failure()?.errorText.includes('ERR_ABORTED'))
-      cancelled.set(key(request.method(), request.url()), path);
-    else errors.add(`app request failed: ${path}`);
+    if (
+      path.startsWith('/api/') &&
+      request.method() === 'GET' &&
+      request.failure()?.errorText.includes('ERR_ABORTED')
+    ) {
+      const identity = key(request.method(), request.url());
+      const started = order.get(request) ?? 0;
+      if ((completed.get(identity) ?? 0) < started && (cancelled.get(identity)?.order ?? 0) < started)
+        cancelled.set(identity, { path, order: started });
+    } else errors.add(`app request failed: ${path}`);
   });
   page.on('response', (response) => {
-    if (response.ok()) cancelled.delete(key(response.request().method(), response.request().url()));
+    if (!response.ok()) return;
+    const request = response.request();
+    const identity = key(request.method(), request.url());
+    const started = order.get(request) ?? 0;
+    completed.set(identity, Math.max(completed.get(identity) ?? 0, started));
+    if ((cancelled.get(identity)?.order ?? Infinity) < started) cancelled.delete(identity);
   });
   return () => {
-    for (const path of cancelled.values()) errors.add(`app request failed: ${path}`);
+    for (const { path } of cancelled.values()) errors.add(`app request failed: ${path}`);
   };
 }
 
