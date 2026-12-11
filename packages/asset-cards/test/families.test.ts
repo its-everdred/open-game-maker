@@ -177,9 +177,9 @@ describe('style-families.json', () => {
     expect(setFor('kenney-animated-characters-survivors')?.id).toBe('kenney-animated-characters');
     expect(setFor('kenney-blocky-characters')?.id).toBe('kenney-blocky-characters');
     const chunky = loadFamilies().find((f) => f.id === 'chunky-low-poly')!;
-    const unset = [...chunky.packs.primary, ...chunky.packs.extras].filter(
-      (id) => id.startsWith('kenney-') && setFor(id) === undefined,
-    );
+    const kenney = packsOfFamily(chunky).filter((id) => id.startsWith('kenney-'));
+    expect(kenney.length).toBeGreaterThanOrEqual(54);
+    const unset = kenney.filter((id) => setFor(id) === undefined);
     expect(unset).toEqual([]);
   });
 
