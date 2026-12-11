@@ -73,6 +73,22 @@ it('requires the ticket and workspace grant before serving private job data', as
   writeFileSync(ledger, JSON.stringify({ stop_usd: 10, calls: [{ usd: 1 }] }));
   deps.registry.energyReadings = providerReadings({
     aiur: null,
+    capacityFetcher: async (now) => ({
+      contract: 'aiur.capacity',
+      contract_version: 1,
+      observed_at: now.toISOString(),
+      energy: {
+        state: 'available',
+        level: 0.8,
+        binding_source: null,
+        unknown_sources: [],
+        observed_at: now.toISOString(),
+        age_ms: 0,
+        freshness: 'fresh',
+      },
+      sources: [],
+      limits: [],
+    }),
     elevenLabsKey: () => null,
     falLedger: ledger,
     falCapUsd: 10,

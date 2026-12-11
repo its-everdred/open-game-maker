@@ -36,6 +36,30 @@ function readingPercent(reading: ProviderReading): number | null {
 type RingBinding = { id: string; resetsAt: string | null };
 type RingCandidate = { left: number; binding: RingBinding | null };
 
+function currentReading(
+  reading: { freshness: string; age_ms: number | null; observed_at: string | null },
+  asOf: Date,
+): boolean {
+  if (
+    (reading.freshness !== 'fresh' && reading.freshness !== 'partial') ||
+    reading.age_ms === null ||
+    reading.observed_at === null
+  )
+    return false;
+  const observed = Date.parse(reading.observed_at);
+  return Number.isFinite(observed) && Math.max(reading.age_ms, asOf.getTime() - observed) <= MAX_READING_AGE_MS;
+}
+
+export function energyCapacityCurrent(snapshot: EnergySnapshot): boolean {
+  const energy = snapshot.capacity?.energy;
+  return (
+    !!energy &&
+    energy.state !== 'unknown' &&
+    (energy.state === 'exhausted' || energy.level !== null) &&
+    currentReading(energy, snapshot.asOf)
+  );
+}
+
 function ringFromCandidates(candidates: RingCandidate[]): { level: EnergyLevel; binding: RingBinding | null } {
   if (candidates.length === 0) return { level: 'unknown', binding: null };
   const tightest = candidates.reduce((a, b) => (a.left <= b.left ? a : b));
@@ -60,9 +84,7 @@ function capacityBinding(snapshot: EnergySnapshot): RingBinding | null {
     const remaining = account.projected_percent;
     const headroom = remaining === null ? null : Math.max(0, remaining - (account.reserve_percent ?? 0));
     return (
-      (account.freshness === 'fresh' || account.freshness === 'partial') &&
-      account.age_ms !== null &&
-      account.age_ms <= MAX_READING_AGE_MS &&
+      currentReading(account, snapshot.asOf) &&
       headroom !== null &&
       (!capacity.energy.binding_source && capacity.energy.state === 'exhausted'
         ? source.accounts.length === 1 && headroom === 0
@@ -80,11 +102,7 @@ function capacityBinding(snapshot: EnergySnapshot): RingBinding | null {
 function ring(snapshot: EnergySnapshot): { level: EnergyLevel; binding: RingBinding | null } {
   if (snapshot.capacity) {
     const energy = snapshot.capacity.energy;
-    const capacityFresh =
-      energy.state !== 'unknown' &&
-      (energy.freshness === 'fresh' || energy.freshness === 'partial') &&
-      energy.age_ms !== null &&
-      energy.age_ms <= MAX_READING_AGE_MS;
+    const capacityFresh = energyCapacityCurrent(snapshot);
     const capacityLevel = capacityFresh ? energy.level : null;
     const capacityLeft = capacityLevel === null ? null : Math.min(1, Math.max(0, capacityLevel));
     const candidates: RingCandidate[] = snapshot.resources

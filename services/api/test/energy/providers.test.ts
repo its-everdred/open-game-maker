@@ -299,7 +299,14 @@ describe('provider readings', () => {
   it('keeps each overlapping refresh paired with its own capacity result', async () => {
     const exhausted = {
       ...capacity,
-      energy: { ...capacity.energy, state: 'exhausted', level: 0, binding_source: null },
+      energy: {
+        ...capacity.energy,
+        state: 'exhausted',
+        level: 0,
+        binding_source: null,
+        observed_at: at.toISOString(),
+        age_ms: 0,
+      },
     };
     const capacityFetcher = vi.fn().mockResolvedValueOnce(exhausted).mockResolvedValueOnce(null);
     let releaseFirst!: (response: Response) => void;
@@ -339,6 +346,24 @@ describe('provider readings', () => {
     const snapshot = await first;
     expect(snapshot.capacity?.energy.state).toBe('exhausted');
     expect(energyLevel(snapshot)).toBe('critical');
+  });
+
+  it('ages cached capacity against the snapshot time', async () => {
+    const nearExpiry = structuredClone(capacity);
+    nearExpiry.energy.observed_at = new Date(at.getTime() - 119_500).toISOString();
+    nearExpiry.energy.age_ms = 119_500;
+    nearExpiry.sources[0].accounts[0].observed_at = nearExpiry.energy.observed_at;
+    nearExpiry.sources[0].accounts[0].age_ms = 119_500;
+    const readings = providerReadings({
+      aiur: null,
+      capacityFetcher: async () => nearExpiry,
+      elevenLabsKey: () => null,
+      falLedger: ledger(),
+      falCapUsd: 9,
+    });
+    const deps = { db: worked().db, zone: ZONE, readings, netlifyLog: null };
+    expect(energyLevel(await readEnergySnapshot(deps, at))).toBe('healthy');
+    expect(energyLevel(await readEnergySnapshot(deps, new Date(at.getTime() + 1_000)))).toBe('unknown');
   });
 
   it('falls back to valid usage readings when the capacity response has malformed nested data', async () => {

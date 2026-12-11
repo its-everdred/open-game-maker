@@ -23,6 +23,40 @@ const SECRET_B = 'hook-secret-of-daemon-b';
 const REPO_A = 'everdred-games/gm-g1';
 const REPO_B = 'everdred-games/gm-g2';
 
+function currentCapacity(now: Date, level: number) {
+  return {
+    contract: 'aiur.capacity' as const,
+    contract_version: 1 as const,
+    observed_at: now.toISOString(),
+    energy: {
+      state: 'available' as const,
+      level,
+      binding_source: null,
+      unknown_sources: [],
+      observed_at: now.toISOString(),
+      age_ms: 0,
+      freshness: 'fresh' as const,
+    },
+    sources: [],
+    limits: [],
+  };
+}
+
+function seedFreshJob(deps: ReturnType<typeof makeDeps>) {
+  deps.db
+    .insert(schema.games)
+    .values({
+      id: ids.game,
+      ownerId: ids.creator,
+      title: 'Castle Run',
+      visibility: 'private',
+      repoVisibility: 'private',
+      createdAt: new Date().toISOString(),
+    })
+    .run();
+  insertJob(deps, { id: 'j1' });
+}
+
 function job(overrides: Partial<TicketJob> = {}): TicketJob {
   return {
     jobId: 'j1',
@@ -197,20 +231,68 @@ describe('GET /internal/jobs/by-ticket/:identifier/bundle', () => {
 
   it('refreshes the paid-generation reading even inside the normal cache window', async () => {
     const { deps, get } = await setup();
+    seedFreshJob(deps);
     const ledger = join(mkdtempSync(join(tmpdir(), 'ogm-energy-ledger-')), 'fal.json');
     writeFileSync(ledger, JSON.stringify({ stop_usd: 10, calls: [{ usd: 1 }] }));
+    let codingLevel = 0.8;
     deps.registry.energyReadings = providerReadings({
       aiur: null,
+      capacityFetcher: async (now) => currentCapacity(now, codingLevel),
       elevenLabsKey: () => null,
       falLedger: ledger,
       falCapUsd: 10,
     });
     const energy = async (path: string) => JobBundle.parse(await (await get(path, SECRET_A)).json()).energy!;
-    expect((await energy('/internal/jobs/by-ticket/12/bundle')).level).toBe('unknown');
+    expect((await energy('/internal/jobs/by-ticket/12/bundle')).level).toBe('healthy');
     writeFileSync(ledger, JSON.stringify({ stop_usd: 10, calls: [{ usd: 9 }] }));
-    expect((await energy('/internal/jobs/by-ticket/12/bundle')).level).toBe('unknown');
-    expect((await energy('/internal/jobs/by-ticket/12/bundle?fresh=1')).level).toBe('limited');
+    codingLevel = 0.1;
+    expect((await energy('/internal/jobs/by-ticket/12/bundle')).level).toBe('healthy');
+    const fresh = await energy('/internal/jobs/by-ticket/12/bundle?fresh=1');
+    expect(fresh.level).toBe('limited');
+    expect(fresh.services.find(({ service }) => service === 'images')?.usedPercent).toBe(90);
     expect((await get('/internal/jobs/by-ticket/12/bundle?fresh=1')).status).toBe(401);
+  });
+
+  it('refuses a fresh paid-step check when capacity is unavailable despite healthy raw usage', async () => {
+    const { deps, get } = await setup();
+    seedFreshJob(deps);
+    deps.registry.energyReadings = providerReadings({
+      aiur: { baseUrl: 'http://127.0.0.1:4999', token: 'fixture' },
+      capacityFetcher: async () => null,
+      elevenLabsKey: () => null,
+      falLedger: join(mkdtempSync(join(tmpdir(), 'ogm-energy-ledger-')), 'fal.json'),
+      falCapUsd: 10,
+      fetcher: async () =>
+        new Response(
+          JSON.stringify({
+            contract: 'aiur.usage',
+            provider: {
+              freshness: 'fresh',
+              observed_at: new Date().toISOString(),
+              fields: {
+                windows: {
+                  primary: { kind: 'rate_limit', used_percent: 10 },
+                },
+              },
+            },
+          }),
+          { status: 200 },
+        ),
+    });
+    const response = await get('/internal/jobs/by-ticket/12/bundle?fresh=1', SECRET_A);
+    expect(response.status).toBe(503);
+  });
+
+  it('does not treat a missing job creator as a known Balanced preference for a fresh paid-step check', async () => {
+    const { deps, get } = await setup();
+    deps.registry.energyReadings = providerReadings({
+      aiur: null,
+      capacityFetcher: async (now) => currentCapacity(now, 0.8),
+      elevenLabsKey: () => null,
+      falLedger: join(mkdtempSync(join(tmpdir(), 'ogm-energy-ledger-')), 'fal.json'),
+      falCapUsd: 10,
+    });
+    expect((await get('/internal/jobs/by-ticket/12/bundle?fresh=1', SECRET_A)).status).toBe(503);
   });
 
   it('allows generated assets in job bundles despite legacy settings', async () => {

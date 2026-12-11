@@ -14,6 +14,7 @@ import { readCaps, readLimits } from './store.js';
 
 // What a resource-policy source knows at one instant. Usage is in micro-dollars; null means unknown, never zero.
 export type EnergySnapshot = {
+  asOf: Date;
   limits: EnergyLimits;
   usage: Record<EnergyWindowName, number> & { voice: number | null; images: number | null };
   resetsAt: Record<EnergyWindowName, string>;
@@ -59,6 +60,7 @@ export function localSource(deps: EnergySourceDeps & { capacity?: CapacityView |
           ]
         : readings;
       return {
+        asOf: now,
         limits,
         usage: { ...usage, voice: null, images: null },
         resetsAt,
