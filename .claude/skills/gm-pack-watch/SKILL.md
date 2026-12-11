@@ -51,7 +51,9 @@ and one report per run, `<date>.md`. `scripts/assets/pack_watch.py` does every d
    `pack_watch.py record <state.json> findings.json --checked kenney=<date> --checked kaylousberg=<date> ...`.
 7. **Report.** Write `~/.local/state/ogm/pack-watch/<date>.md`: sources checked, owned packs current / updated /
    unknown, findings (fresh and already surfaced), the ticket filed, anything that failed. A source that failed keeps
-   its old last-checked date so the next run covers the gap; the run exits non-zero so the timer raises attention.
+   its old last-checked date so the next run covers the gap. The report's last line is exactly `status: complete`
+   only when every source was checked, else `status: incomplete`; the runner fails the timer and raises attention on
+   anything but complete (an agent's own exit code says nothing about coverage).
 
 ## B. The cards (the "Pack watch <date>" ticket)
 

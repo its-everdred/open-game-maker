@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Weekly pack watch (core #2384): starts a fresh headless agent on part A of the gm-pack-watch skill, Codex first and
 # Claude (isolated: project settings only, no MCP, no session file) when Codex fails. The run succeeds only when the
-# agent exits 0 and wrote the dated report; otherwise one attention line goes to HS_ATTENTION (else OGM_QA_ATTENTION)
+# agent exits 0 and wrote the dated report ending `status: complete`; otherwise one attention line goes to HS_ATTENTION (else OGM_QA_ATTENTION)
 # and the unit fails. The agent works in the state dir (an untracked file in the live checkout blocks its deploys).
 # Started by ogm-pack-watch.timer; by hand: `systemctl --user start ogm-pack-watch`.
 set -uo pipefail
@@ -18,8 +18,10 @@ limit=${OGM_PACK_WATCH_TIMEOUT:-80m}
 
 prompt="Run part A (the weekly run) of the gm-pack-watch skill for $day. Read $repo/.claude/skills/gm-pack-watch/SKILL.md \
 first and follow it exactly. Run its scripts by absolute path from $repo (the library is $repo/assets-local); keep \
-every file you make (findings.json, previews, notes) in $dir and never write inside $repo. Write the report to $report \
-and end with a one-line summary."
+every file you make (findings.json, previews, notes) in $dir and never write inside $repo. You have about an hour: \
+finish every source in the skill (every owned artist's storefront, every candidate update checked file by file) before \
+writing the report to $report. Its last line must be exactly \`status: complete\` when every source was checked, \
+else \`status: incomplete\` (with what is left listed above it). End with a one-line summary."
 
 codex_run() {
   CODEX_HOME=${OGM_PACK_WATCH_CODEX_HOME:-$HOME/.aiur/accounts/codex/gamebuilder} timeout "$limit" \
@@ -39,12 +41,17 @@ for agent in codex claude; do
   printf '%s exit=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "$agent" >> "$log"
   # A report left by an earlier run today does not count: it must be written by this run.
   if [[ $rc == 0 && -s $report && $(stat -c %Y "$report") -ge $started ]]; then
-    printf 'exit=0 pack-watch %s (%s)\n' "$day" "$agent"
-    exit 0
+    # The agent's exit says nothing about coverage (2026-12-11: Codex exited 0 on a report it marked incomplete).
+    if [[ $(tail -n 1 "$report") == 'status: complete' ]]; then
+      printf 'exit=0 pack-watch %s (%s)\n' "$day" "$agent"
+      exit 0
+    fi
+    message="pack-watch $day incomplete ($agent): sources left unchecked, see $report"
+    break
   fi
 done
 
-message="pack-watch $day failed: no agent finished the run with a report (codex, then claude): $log"
+message=${message:-"pack-watch $day failed: no agent finished the run with a report (codex, then claude): $log"}
 if [[ -n $attention ]]; then printf '%s %s\n' "$(date -u +%FT%TZ)" "$message" >> "$attention"; fi
 printf '%s\nexit=1 pack-watch %s\n' "$message" "$day" >&2
 exit 1

@@ -15,7 +15,8 @@ for name in codex claude; do
 #!/usr/bin/env bash
 printf '%s %s\n' "$name" "\$*" >> "$scratch/calls"
 case \${${name^^}_DOES:-fail} in
-  report) printf 'report\n' > "\$OGM_PACK_WATCH_DIR/$day.md" ;;
+  report) printf 'report\nstatus: complete\n' > "\$OGM_PACK_WATCH_DIR/$day.md" ;;
+  partial) printf 'report\nstatus: incomplete\n' > "\$OGM_PACK_WATCH_DIR/$day.md" ;;
   idle) exit 0 ;;
   *) exit 3 ;;
 esac
@@ -60,4 +61,9 @@ assert_grep "pack-watch $day failed" "$scratch/stale.attention"
 printf '#!/usr/bin/env bash\nsleep 30\n' > "$scratch/hang" && chmod +x "$scratch/hang"
 run hung OGM_PACK_WATCH_TIMEOUT=1 OGM_PACK_WATCH_CODEX="$scratch/hang" CLAUDE_DOES=report || fail 'Claude runs after a hung Codex'
 assert_grep 'exit=124 codex' "$scratch/hung/$day.log"
+# A report the agent marks incomplete is not a finished run, whatever the agent's exit code (Codex exited 0 on one,
+# 2026-12-11): attention names the report and the unit fails, so the next run is not assumed to start from a full sweep.
+if run partial CODEX_DOES=partial; then fail 'an incomplete report must fail the run'; fi
+assert_grep "pack-watch $day incomplete (codex)" "$scratch/partial.attention"
+assert_grep "$scratch/partial/$day.md" "$scratch/partial.attention"
 echo 'pack-watch: ok'
