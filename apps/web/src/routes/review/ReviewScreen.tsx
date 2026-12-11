@@ -20,6 +20,7 @@ import { GlowBackdrop } from '../../features/commands-inbox/GlowBackdrop';
 import { ReviewDeck } from '../../features/commands-inbox/ReviewDeck';
 import { ReviewRows } from '../../features/commands-inbox/ReviewRows';
 import { Icon } from '../../components/Icon';
+import { GlassButton, GlassOrb } from '../../components/glass';
 import { useMyJobs } from '../../features/build-chat/jobs';
 import { reviewTitle } from './title';
 import { PreviewReviews, usePreviews } from './PreviewReviews';
@@ -81,9 +82,9 @@ function ReviewFrame({ head, children }: { head: ReactNode; children?: ReactNode
 
 function CloseButton({ onClose }: { onClose(): void }) {
   return (
-    <button className="review-screen-close tap-secondary" onClick={onClose} type="button" aria-label="Close">
+    <GlassOrb className="review-screen-close" onClick={onClose} aria-label="Close">
       <Icon name="close" />
-    </button>
+    </GlassOrb>
   );
 }
 
@@ -261,18 +262,16 @@ function ReviewScreen({
           {nav?.prev}
           {/* A Command with no job answers through its game's own aiur, which cannot take a changed answer. */}
           {answered.job_id === null ? null : (
-            <button
-              className="review-screen-change tap-secondary"
+            <GlassButton
               onClick={() => {
                 // A correction starts from a fresh deck rather than the votes already sent.
                 reopenDraft(answered);
                 setSaved(false);
                 setCorrecting((count) => count + 1);
               }}
-              type="button"
             >
               Change
-            </button>
+            </GlassButton>
           )}
           {nav?.next}
         </div>

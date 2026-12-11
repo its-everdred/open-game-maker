@@ -93,6 +93,7 @@ it('drops a selected feature when it is no longer in the refreshed list', async 
       <BuildOrder gameId="game" creatorId="owner" onBack={() => {}} />
     </QueryClientProvider>,
   );
+  expect(screen.getByRole('combobox', { name: 'Build order' }).parentElement).toHaveClass('ogm-glass-select');
   fireEvent.change(screen.getByRole('combobox', { name: 'Build order' }), { target: { value: 'trees' } });
   await waitFor(() => expect(api).toHaveBeenLastCalledWith('/games/game/build-order/trees'), { timeout: 30_000 });
   client.removeQueries({ queryKey: ['build-order', 'owner', 'game', 'roads'] });

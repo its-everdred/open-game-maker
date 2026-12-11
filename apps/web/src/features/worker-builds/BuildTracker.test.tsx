@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MemberJob } from '@ogm/contracts';
 import { BuildPanel } from './BuildTracker';
+import { rawControls } from '../../test/library-controls';
 import { pushUpdate, setUpdateOwner } from '../../lib/notify/slice';
 
 vi.mock('./BuildOrder', () => ({ BuildOrder: () => <div>Build order screen</div> }));
@@ -41,6 +42,41 @@ afterEach(() => {
 });
 
 describe('build tracker', () => {
+  it('builds the panel, rows, actions and the completed sheet from the UI library', () => {
+    const past = [
+      {
+        gameId: 'g',
+        ticket: '2',
+        title: 'Newer',
+        outcome: 'Completed',
+        closedAt: '2026-02-01',
+        url: 'https://github.com/owner/game/issues/2',
+      },
+    ];
+    render(
+      <BuildPanel
+        id="builds"
+        onClose={() => {}}
+        past={past}
+        workers={[{ ticket: 'g:1', title: 'Forest backdrop', percent: 40, etaSeconds: null }]}
+      />,
+    );
+    const panel = screen.getByRole('region', { name: 'Activity' });
+    expect(panel).toHaveClass('ogm-glass-pane');
+    expect(screen.getByRole('button', { name: 'Close activity' })).toHaveClass('ogm-glass-orb');
+    const row = screen.getByRole('button', { name: 'Forest backdrop' });
+    expect(row).toHaveClass('ogm-glass-row');
+    fireEvent.click(row);
+    expect(screen.getByRole('button', { name: 'Details' })).toHaveClass('ogm-glass-button');
+    expect(screen.getByRole('button', { name: 'Completed' })).toHaveClass('ogm-glass-row');
+    /* The build bar is left in place: the library bar has no unknown-progress state or label inside it. */
+    expect(rawControls(panel, ['.worker-tracker-bar'])).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Completed' }));
+    const dialog = screen.getByRole('dialog', { name: 'Completed' });
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb');
+    expect(within(dialog).getByRole('button', { name: 'Newer · Completed' })).toHaveClass('ogm-glass-row');
+    expect(rawControls(dialog)).toEqual([]);
+  });
   it('opens the build order for a selected game', () => {
     render(<BuildPanel id="builds" gameId="game" workers={[]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Build order' }));

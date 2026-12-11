@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AiurComposer as ComposerElement } from '@aiur/conversation';
 import { TicketConversation } from './TicketConversation';
@@ -190,10 +190,15 @@ it('switches between chat and this ticket’s reviews', async () => {
     </QueryClientProvider>,
   );
   expect(await screen.findByText('Chat message', {}, { timeout: 30000 })).toBeVisible();
-  fireEvent.click(screen.getByRole('tab', { name: 'Reviews' }));
+  // The Chat and Reviews sections are the UI library's segmented control.
+  const sections = screen.getByRole('group', { name: 'Conversation' });
+  expect(sections).toHaveClass('ogm-glass-segmented');
+  expect(within(sections).getByRole('button', { name: 'Chat' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(within(sections).getByRole('button', { name: 'Reviews' }));
+  expect(within(sections).getByRole('button', { name: 'Reviews' })).toHaveAttribute('aria-pressed', 'true');
   expect(await screen.findByText('Past review', {}, { timeout: 30000 })).toBeVisible();
   expect(screen.queryByText('Chat message')).toBeNull();
-  fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+  fireEvent.click(within(sections).getByRole('button', { name: 'Chat' }));
   expect(screen.getByText('Chat message')).toBeVisible();
 });
 
@@ -225,7 +230,7 @@ it('keeps an unfinished review when switching tabs', async () => {
   );
   const note = await screen.findByLabelText('Review note', {}, { timeout: 30000 });
   fireEvent.change(note, { target: { value: 'Keep this' } });
-  fireEvent.click(screen.getByRole('tab', { name: 'Reviews' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Reviews' }));
   expect(screen.getByLabelText('Review note')).toHaveValue('Keep this');
 });
 

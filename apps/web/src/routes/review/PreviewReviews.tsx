@@ -7,7 +7,8 @@ import type { DesignDoc } from '@ogm/contracts/browser';
 import { queryClient } from '../../app/query';
 import { mountGameFrame } from '../../features/editor/frame';
 import { api } from '../../lib/api/client';
-import { ReReviewCheckbox } from '../../features/worker-builds/ReReviewCheckbox';
+import { ReReviewCheckbox, ReviewNoteField } from '../../features/worker-builds/ReReviewCheckbox';
+import { GlassButton } from '../../components/glass';
 import { SwipeVerdict } from '../../features/worker-builds/SwipeVerdict';
 import { RoundMedia } from './RoundMedia';
 import { useReviewPlayGate } from '../../features/commands-inbox/review-play-gate';
@@ -194,38 +195,32 @@ export function PreviewCard({
       ) : (
         <>
           {content}
-          <div className="review-note-field">
-            <label>
-              Note (optional)
-              <textarea
-                value={actualNote}
-                readOnly={pending !== null}
-                disabled={answer.isPending || answer.isSuccess}
-                maxLength={3900}
-                onChange={(event) => setNote(event.target.value)}
-              />
-            </label>
+          <ReviewNoteField
+            value={actualNote}
+            readOnly={pending !== null}
+            disabled={answer.isPending || answer.isSuccess}
+            maxLength={3900}
+            onChange={setNote}
+          >
             <ReReviewCheckbox
               checked={actualReReview}
               onChange={setReReview}
               disabled={pending !== null || answer.isPending || answer.isSuccess}
             />
-          </div>
+          </ReviewNoteField>
           <div className="review-deck-actions">
-            <button
-              type="button"
+            <GlassButton
               disabled={answer.isPending || answer.isSuccess || (pending !== null && pending[1] !== 'looks right')}
               onClick={() => answer.mutate({ verdict: 'looks right', answerNote: actualNote, reReview })}
             >
               Looks right
-            </button>
-            <button
-              type="button"
+            </GlassButton>
+            <GlassButton
               disabled={answer.isPending || answer.isSuccess || (pending !== null && pending[1] !== 'needs work')}
               onClick={() => answer.mutate({ verdict: 'needs work', answerNote: actualNote, reReview })}
             >
               Needs work
-            </button>
+            </GlassButton>
           </div>
         </>
       )}
