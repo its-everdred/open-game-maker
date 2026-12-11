@@ -84,7 +84,7 @@
 }
 .catalogue-chip[aria-pressed='true'] {
   background: color-mix(in srgb, var(--ogm-role-working) 26%, var(--ogm-component-button-fill));
-  color: var(--ogm-component-white);
+  color: var(--ogm-component-catalogue-chip-selected-ink);
 }
 
 .catalogue-search {

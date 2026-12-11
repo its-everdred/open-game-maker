@@ -39,6 +39,28 @@ for (const viewport of viewports) {
   });
 }
 
+test('light theme keeps a visible keyboard focus on composer controls', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'One browser covers keyboard focus');
+  await page.addInitScript(() => localStorage.setItem('ogm.theme', 'light'));
+  await openEditPage(page);
+  await page.getByRole('button', { name: 'Chat' }).click();
+  const composer = page.locator('.edit-workspace-chat aiur-composer');
+  await expect(composer).toBeVisible();
+  await revealAllButtons(composer);
+  await page.keyboard.press('Tab');
+  await composer.locator('button[part="attach"]').focus();
+  const focused = composer.locator('button[part="attach"]');
+  await expect(focused).toHaveCSS('outline-style', 'solid');
+  const colours = await composer.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      focus: style.getPropertyValue('--aiur-composer-focus').trim(),
+      ink: style.getPropertyValue('--ogm-role-working-ink').trim(),
+    };
+  });
+  expect(colours.focus).toBe(colours.ink);
+});
+
 async function openEditPage(page: Page): Promise<void> {
   await page.route('https://fonts.googleapis.com/**', (route) =>
     route.fulfill({ contentType: 'text/css; charset=utf-8', body: '' }),

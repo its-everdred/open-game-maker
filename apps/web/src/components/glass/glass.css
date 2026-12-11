@@ -591,7 +591,7 @@ textarea.ogm-glass-input {
   --aiur-composer-button-bg: var(--ogm-component-orb-fill);
   --aiur-composer-accent: var(--ogm-role-chat);
   --aiur-composer-on-accent: var(--ogm-ink-dark);
-  --aiur-composer-focus: var(--ogm-role-chat);
+  --aiur-composer-focus: var(--ogm-role-working-ink);
   --aiur-composer-radius: var(--ogm-radius-xl);
   --aiur-composer-font: var(--ogm-font-body);
   --aiur-composer-shadow: var(--ogm-component-shadow-soft);
@@ -607,7 +607,7 @@ textarea.ogm-glass-input {
   --aiur-composer-button-bg: var(--ogm-component-orb-fill) !important;
   --aiur-composer-accent: var(--ogm-role-chat) !important;
   --aiur-composer-on-accent: var(--ogm-ink-dark) !important;
-  --aiur-composer-focus: var(--ogm-role-chat) !important;
+  --aiur-composer-focus: var(--ogm-role-working-ink) !important;
   --aiur-composer-radius: var(--ogm-radius-xl) !important;
   --aiur-composer-font: var(--ogm-font-body) !important;
   --aiur-composer-shadow: var(--ogm-component-shadow-soft) !important;

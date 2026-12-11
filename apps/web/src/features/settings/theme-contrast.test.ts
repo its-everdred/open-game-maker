@@ -77,7 +77,15 @@ it.each(['dark', 'light'])('%s text and focus contrast over the theme surfaces',
     expect(contrast(inkDark, colour(tokens.color.role[role].$value))).toBeGreaterThanOrEqual(4.5);
   if (mode === 'light') {
     expect(overrides['component-option-catalogue-selected-ink']).toBe('var(--ogm-ink-ink)');
+    expect(overrides['component-catalogue-chip-selected-ink']).toBe('var(--ogm-ink-ink)');
     const fill = get('component-option-catalogue-fill', tokens.component['option-catalogue-fill']);
+    const chipFill = get('component-button-fill', tokens.component['button-fill']);
+    const chipAccent = colour(tokens.color.role.working.$value);
+    const chipAlpha = 0.26 + 0.74 * chipFill[3];
+    const chip = [0, 1, 2]
+      .map((i) => (0.26 * chipAccent[i]! + 0.74 * chipFill[3] * chipFill[i]!) / chipAlpha)
+      .concat(chipAlpha) as Colour;
+    for (const bg of grounds) expect(contrast(texts[0]!, over(chip, bg))).toBeGreaterThanOrEqual(4.5);
     for (const role of roles) {
       const accent = colour(tokens.color.role[role].$value);
       const alpha = 0.26 + 0.74 * fill[3];
@@ -92,6 +100,8 @@ it.each(['dark', 'light'])('%s text and focus contrast over the theme surfaces',
     const composer = over(get('glass-fill-strong', tokens.glass['fill-strong'].$value), bg);
     const composerPlaceholder = get('component-composer-placeholder', tokens.component['composer-placeholder']);
     expect(contrast(over(composerPlaceholder, composer), composer)).toBeGreaterThanOrEqual(4.5);
+    const composerFocus = mixOklab(colour(tokens.color.role.working.$value), texts[0]!, mix);
+    expect(contrast(composerFocus, composer)).toBeGreaterThanOrEqual(3);
     for (const surface of [bg, ...fills.map((fill) => over(fill, bg))]) {
       for (const text of texts) expect(contrast(over(text, surface), surface)).toBeGreaterThanOrEqual(4.5);
     }

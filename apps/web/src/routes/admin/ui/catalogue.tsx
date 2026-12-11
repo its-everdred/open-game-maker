@@ -68,6 +68,15 @@ function Row({ children }: { children: ReactNode }) {
   return <div className="ui-demo-row">{children}</div>;
 }
 
+function CatalogueChipDemo() {
+  const [selected, setSelected] = useState(true);
+  return (
+    <CatalogueChip selected={selected} onClick={() => setSelected(!selected)}>
+      Dungeon
+    </CatalogueChip>
+  );
+}
+
 function FieldDemo() {
   const id = useId();
   return (
@@ -757,7 +766,7 @@ export const COLLECTIONS: Collection[] = [
         material: 'flat',
         demo: () => (
           <Row>
-            <CatalogueChip>Dungeon</CatalogueChip>
+            <CatalogueChipDemo />
             <LicenceBadge kind="CC0" />
             <UsedInBadge count={2} />
             <div className="ui-demo-tile">
