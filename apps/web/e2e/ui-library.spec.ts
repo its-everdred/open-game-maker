@@ -25,7 +25,22 @@ test('opens a collection from its deep link for an admin', async ({ page }) => {
 
   await expect(page.getByRole('heading', { name: 'UI library' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Forms' })).toBeInViewport();
-  await expect(page.getByTestId('specimen-glass-button').getByRole('button', { name: 'Edit' })).toBeVisible();
+  for (const theme of ['dark', 'light']) {
+    await expect(
+      page.getByTestId(`specimen-glass-button-${theme}`).getByRole('button', { name: 'Edit' }),
+    ).toBeVisible();
+  }
+});
+
+test('switches and restores the app theme', async ({ page }) => {
+  await installAuthRoutes(page, { signedIn: true });
+  await installMe(page, 'admin');
+  await page.goto('/admin/ui');
+  await page.getByRole('switch', { name: 'Light mode' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'light');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'light');
+  await expect(page.getByRole('switch', { name: 'Light mode' })).toHaveAttribute('aria-checked', 'true');
 });
 
 test('keeps the catalogue behind admin access', async ({ page }) => {
