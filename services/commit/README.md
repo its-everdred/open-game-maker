@@ -111,7 +111,9 @@ Set `OGM_BLOCKLIST_FILE` explicitly to the same absolute path in `api.env` and `
 catalogue thumbnails. After first-time initialization, set `OGM_CATALOGUE_BLOCKLIST_REQUIRED=true` in the commit
 environment. With the flag off the API falls back to existing previews; with it on, a missing registry blocks public
 publication. The adjacent `.catalogue.d` marker directory, `.catalogue.log` journal and `.catalogue.required` sentinel
-are part of the blocklist and must be retained. If any are lost, restore the registry from backup instead of reinitializing.
+are part of the blocklist and must be retained. If any are lost or the journal is damaged, restore the registry from
+backup and restart the commit service instead of reinitializing it. An incomplete append blocks publication until it
+finishes.
 
 ### Shared tokens
 

@@ -27,17 +27,13 @@ export function createBlocklistLoader(
   let journalIdentity: string | undefined;
   let journalSize = 0;
   let journalMtime = 0n;
-  let journalTainted = false;
+  let markerFingerprint: string | undefined;
   let queue: Promise<void> = Promise.resolve();
   let warned = false;
 
-  async function readJournal(
-    file: string,
-    start: number,
-    end: number,
-  ): Promise<{ hashes: Set<string>; tainted: boolean }> {
+  async function readJournal(file: string, start: number, end: number): Promise<Set<string> | null> {
     const result = new Set<string>();
-    if (start === end) return { hashes: result, tainted: false };
+    if (start === end) return result;
     const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
     let carry = '';
     try {
@@ -45,17 +41,17 @@ export function createBlocklistLoader(
       let position = start;
       while (position < end) {
         const { bytesRead } = await handle.read(buffer, 0, Math.min(buffer.length, end - position), position);
-        if (!bytesRead) throw new Error('private thumbnail journal truncated');
+        if (!bytesRead) return null;
         position += bytesRead;
         const lines = `${carry}${buffer.toString('ascii', 0, bytesRead)}`.split('\n');
         carry = lines.pop()!;
         for (const hash of lines) {
-          if (!/^[a-f0-9]{64}$/.test(hash)) journalTainted = true;
-          else result.add(hash);
+          if (!/^[a-f0-9]{64}$/.test(hash)) return null;
+          result.add(hash);
         }
       }
-      if (carry) journalTainted = true;
-      return { hashes: result, tainted: journalTainted };
+      if (carry) return null;
+      return result;
     } finally {
       await handle.close();
     }
@@ -102,28 +98,29 @@ export function createBlocklistLoader(
           (journalIdentity !== identity ||
             size < journalSize ||
             (size === journalSize && journal.mtimeNs !== journalMtime))
-        ) {
-          journalTainted = true;
-          journalSize = 0;
-        }
+        )
+          return null;
         const first = !journalIdentity;
-        if (first || journalTainted) {
+        const nextMarkerFingerprint = `${markers.dev}:${markers.ino}:${markers.mtimeNs}:${markers.ctimeNs}`;
+        const scanMarkers = async () => {
+          if (markerFingerprint === nextMarkerFingerprint) return;
           for (const entry of await readdir(markerDir, { withFileTypes: true }))
-            if (entry.isFile() && /^[a-f0-9]{64}$/.test(entry.name)) privateHashes.add(entry.name);
-        }
+            if (entry.isFile() && /^[a-f0-9]{64}$/.test(entry.name)) {
+              privateHashes.add(entry.name);
+              combined.add(entry.name);
+            }
+          markerFingerprint = nextMarkerFingerprint;
+        };
+        if (first) await scanMarkers();
         const additions = await readJournal(journalPath, journalSize, size);
-        if (additions.tainted) {
-          for (const entry of await readdir(markerDir, { withFileTypes: true }))
-            if (entry.isFile() && /^[a-f0-9]{64}$/.test(entry.name)) privateHashes.add(entry.name);
-        }
-        for (const hash of additions.hashes) {
+        if (!additions) return null;
+        for (const hash of additions) {
           privateHashes.add(hash);
           combined.add(hash);
         }
         journalIdentity = identity;
         journalSize = size;
         journalMtime = journal.mtimeNs;
-        if (first || journalTainted) combined = new Set([...base, ...privateHashes]);
       }
       warned = false;
       return combined;

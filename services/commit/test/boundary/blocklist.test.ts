@@ -1,10 +1,15 @@
-import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
 import { createBlocklistLoader, parseBlocklist } from '../../src/boundary/blocklist.js';
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...actual, readdir: vi.fn(actual.readdir) };
+});
 
 describe('blocklist loader', () => {
   it('parses the sha256 column and ignores comments and malformed rows', () => {
@@ -54,19 +59,63 @@ describe('blocklist loader', () => {
       await writeFile(join(markers, second), '');
       expect(await loader.load()).toEqual(new Set([first, second]));
       await writeFile(`${path}.catalogue.log`, '');
-      expect(await loader.load()).toEqual(new Set([first, second]));
+      expect(await loader.load()).toBeNull();
       expect(await createBlocklistLoader(path, undefined, { requireRegistry: true }).load()).toEqual(
         new Set([first, second]),
       );
       await appendFile(`${path}.catalogue.log`, 'partial');
       const third = 'c'.repeat(64);
       await writeFile(join(markers, third), '');
-      expect((await loader.load())?.has(third)).toBe(true);
+      expect(await loader.load()).toBeNull();
+      expect(await createBlocklistLoader(path, undefined, { requireRegistry: true }).load()).toBeNull();
       await rm(markers, { recursive: true });
       expect(await loader.load()).toBeNull();
       await rm(`${path}.catalogue.required`);
       expect(await createBlocklistLoader(path, undefined, { requireRegistry: true }).load()).toBeNull();
       await rm(`${path}.catalogue.log`);
+      expect(await createBlocklistLoader(path, undefined, { requireRegistry: true }).load()).toBeNull();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('fails closed during an incomplete append and recovers when it completes', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'ogm-private-tiles-'));
+    try {
+      const path = join(directory, 'blocklist.txt');
+      const markers = `${path}.catalogue.d`;
+      const first = 'a'.repeat(64);
+      const second = 'b'.repeat(64);
+      await writeFile(path, '');
+      await mkdir(markers);
+      await writeFile(`${path}.catalogue.required`, '');
+      await writeFile(`${path}.catalogue.log`, `${first}\n${second.slice(0, 32)}`);
+      await writeFile(join(markers, first), '');
+      const loader = createBlocklistLoader(path, undefined, { requireRegistry: true });
+      vi.mocked(readdir).mockClear();
+
+      expect(await loader.load()).toBeNull();
+      expect(readdir).toHaveBeenCalledTimes(1);
+      expect(await loader.load()).toBeNull();
+      expect(readdir).toHaveBeenCalledTimes(1);
+
+      await appendFile(`${path}.catalogue.log`, `${second.slice(32)}\n`);
+      await writeFile(join(markers, second), '');
+      expect(await loader.load()).toEqual(new Set([first, second]));
+      expect(readdir).toHaveBeenCalledTimes(2);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a damaged journal even when a previously registered marker is missing', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'ogm-private-tiles-'));
+    try {
+      const path = join(directory, 'blocklist.txt');
+      await writeFile(path, '');
+      await mkdir(`${path}.catalogue.d`);
+      await writeFile(`${path}.catalogue.required`, '');
+      await writeFile(`${path}.catalogue.log`, `${'a'.repeat(63)}\n`);
       expect(await createBlocklistLoader(path, undefined, { requireRegistry: true }).load()).toBeNull();
     } finally {
       await rm(directory, { recursive: true, force: true });
