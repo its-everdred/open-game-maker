@@ -1,7 +1,10 @@
 import { constants } from 'node:fs';
 import { lstat, open, readFile, readdir, stat } from 'node:fs/promises';
 
-export type BlocklistLoader = { load(): Promise<ReadonlySet<string> | null> };
+export type BlocklistLoader = {
+  load(): Promise<ReadonlySet<string> | null>;
+  registered?(): Promise<ReadonlySet<string> | null>;
+};
 
 export function parseBlocklist(content: string): Set<string> {
   const hashes = new Set<string>();
@@ -68,15 +71,18 @@ export function createBlocklistLoader(path: string, warn: (message: string) => v
         if (error.code === 'ENOENT') return undefined;
         throw error;
       });
+      const journalPath = `${path}.catalogue.log`;
+      const journal = await lstat(journalPath, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      });
       if (
-        (required && !markers) ||
-        (!required && markers) ||
+        !!required !== !!markers ||
+        !!required !== !!journal ||
         (markers && (!markers.isDirectory() || markers.isSymbolicLink()))
       )
         return null;
-      if (required && markers) {
-        const journalPath = `${path}.catalogue.log`;
-        const journal = await lstat(journalPath, { bigint: true });
+      if (required && markers && journal) {
         if (!journal.isFile() || journal.isSymbolicLink() || journal.size > BigInt(Number.MAX_SAFE_INTEGER))
           return null;
         const identity = `${journal.dev}:${journal.ino}`;
@@ -117,14 +123,16 @@ export function createBlocklistLoader(path: string, warn: (message: string) => v
     }
   }
 
+  function enqueue<T>(work: () => Promise<T>): Promise<T> {
+    const result = queue.then(work);
+    queue = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
   return {
-    load() {
-      const result = queue.then(loadNow);
-      queue = result.then(
-        () => undefined,
-        () => undefined,
-      );
-      return result;
-    },
+    load: () => enqueue(loadNow),
+    registered: () => enqueue(async () => ((await loadNow()) ? privateHashes : null)),
   };
 }

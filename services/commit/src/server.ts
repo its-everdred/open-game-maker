@@ -108,14 +108,25 @@ export function createCommitApp(dependencies: ServerDependencies): Hono {
     return undefined;
   };
 
-  app.get('/internal/catalogue/blocked/:digest', async (context) => {
+  app.post('/internal/catalogue/blocked', async (context) => {
     const refused = refuseCaller(context);
     if (refused !== undefined) return refused;
-    const digest = context.req.param('digest');
-    if (!/^[a-f0-9]{64}$/.test(digest)) return context.json({ error: 'invalid_digest' }, 400);
+    const body: unknown = await context.req.json().catch(() => undefined);
+    if (
+      typeof body !== 'object' ||
+      body === null ||
+      !('digests' in body) ||
+      !Array.isArray(body.digests) ||
+      body.digests.length < 1 ||
+      body.digests.length > 100 ||
+      body.digests.some((digest: unknown) => typeof digest !== 'string' || !/^[a-f0-9]{64}$/.test(digest))
+    )
+      return context.json({ error: 'invalid_digest' }, 400);
     try {
-      const blocked = await dependencies.blocklist?.load();
-      return blocked ? context.json({ blocked: blocked.has(digest) }) : context.json({ error: 'unavailable' }, 503);
+      const blocked = await dependencies.blocklist?.registered?.();
+      return blocked
+        ? context.json({ blocked: body.digests.filter((digest: string) => blocked.has(digest)) })
+        : context.json({ error: 'unavailable' }, 503);
     } catch {
       return context.json({ error: 'unavailable' }, 503);
     }

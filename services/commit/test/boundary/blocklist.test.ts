@@ -57,6 +57,8 @@ describe('blocklist loader', () => {
       expect(await createBlocklistLoader(path).load()).toEqual(new Set([first, second]));
       await rm(markers, { recursive: true });
       expect(await loader.load()).toBeNull();
+      await rm(`${path}.catalogue.required`);
+      expect(await createBlocklistLoader(path).load()).toBeNull();
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

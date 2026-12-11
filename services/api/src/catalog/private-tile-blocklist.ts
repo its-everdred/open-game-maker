@@ -6,16 +6,27 @@ import { basename, dirname, join } from 'node:path';
 export async function blockPrivateTile(blocklistFile: string | undefined, digest: string): Promise<void> {
   if (!blocklistFile || !/^[a-f0-9]{64}$/.test(digest)) throw new Error('private thumbnail blocklist unavailable');
   const parent = await realpath(dirname(blocklistFile));
-  const space = await statfs(parent);
-  if (space.bavail * space.bsize < 1024 ** 3 || (space.files > 0 && space.ffree < 1024))
-    throw new Error('private thumbnail registry disk reserve');
+  const requireSpace = async () => {
+    const space = await statfs(parent);
+    if (space.bavail * space.bsize < 1024 ** 3 || (space.files > 0 && space.ffree < 1024))
+      throw new Error('private thumbnail registry disk reserve');
+  };
   const name = basename(blocklistFile);
   const required = join(parent, `${name}.catalogue.required`);
-  let initialized = true;
-  await writeFile(required, '', { flag: 'wx', mode: 0o600 }).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== 'EEXIST') throw error;
-    initialized = false;
+  let initialized = false;
+  const existingSentinel = await lstat(required).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
   });
+  if (!existingSentinel) {
+    await requireSpace();
+    try {
+      await writeFile(required, '', { flag: 'wx', mode: 0o600 });
+      initialized = true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
   const sentinel = await lstat(required);
   if (!sentinel.isFile() || sentinel.isSymbolicLink()) throw new Error('unsafe private thumbnail sentinel');
   const directory = join(parent, `${name}.catalogue.d`);
@@ -32,6 +43,7 @@ export async function blockPrivateTile(blocklistFile: string | undefined, digest
     throw error;
   });
   if (!prior) {
+    await requireSpace();
     const journal = await open(
       `${join(parent, name)}.catalogue.log`,
       constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW,

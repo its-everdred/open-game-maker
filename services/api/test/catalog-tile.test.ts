@@ -50,7 +50,7 @@ async function fixture(withBlocklist = false, denyVerification = false) {
   if (blocklistFile) writeFileSync(blocklistFile, '');
   const loader = blocklistFile ? createBlocklistLoader(blocklistFile) : undefined;
   const verifyTile = loader
-    ? async (digest: string) => !denyVerification && (await loader.load())?.has(digest) === true
+    ? async (digest: string) => !denyVerification && (await loader.registered?.())?.has(digest) === true
     : undefined;
   app.route(prefix, catalogRoutes({ assetsRoot: root, assets: async () => catalogue, blocklistFile, verifyTile }));
   return { root, card, image, makeImage, catalogue, app, blocklistFile, headers: asUser('tile') };
@@ -288,7 +288,7 @@ it('registers restricted bytes even when an ordinary request for the same source
       optimizedThumbnail(f.root, f.image, {
         restricted: true,
         blocklistFile: f.blocklistFile,
-        verify: async (digest) => (await createBlocklistLoader(f.blocklistFile!).load())?.has(digest) === true,
+        verify: async (digest) => (await createBlocklistLoader(f.blocklistFile!).registered?.())?.has(digest) === true,
       }),
     ]);
     expect(restricted.digest).toBe(ordinary.digest);

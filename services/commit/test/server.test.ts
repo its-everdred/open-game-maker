@@ -8,7 +8,13 @@ import { contextWith, fakeRequest } from './helpers.js';
 const serviceToken = 't'.repeat(32);
 
 function setup(
-  options: { remote?: string; result?: CommitResult; failure?: Error; blocked?: ReadonlySet<string> } = {},
+  options: {
+    remote?: string;
+    result?: CommitResult;
+    failure?: Error;
+    blocked?: ReadonlySet<string>;
+    registered?: ReadonlySet<string>;
+  } = {},
 ) {
   const { request } = fakeRequest(() => ({}));
   const complete = contextWith(request);
@@ -23,7 +29,9 @@ function setup(
     operations,
     repos,
     audit: { append },
-    blocklist: options.blocked ? { load: async () => options.blocked! } : undefined,
+    blocklist: options.blocked
+      ? { load: async () => options.blocked!, registered: async () => options.registered ?? options.blocked! }
+      : undefined,
     remoteAddress: () => options.remote ?? '127.0.0.1',
     execute,
     now: () => new Date('2026-11-01T00:00:00.000Z'),
@@ -52,19 +60,22 @@ describe('commit HTTP service', () => {
   it('confirms a private thumbnail hash only to an authenticated loopback caller', async () => {
     const digest = 'a'.repeat(64);
     const { app } = setup({ blocked: new Set([digest]) });
-    const url = `/internal/catalogue/blocked/${digest}`;
-    expect((await app.request(url)).status).toBe(401);
-    const response = await app.request(url, { headers: { authorization: `Bearer ${serviceToken}` } });
+    const url = '/internal/catalogue/blocked';
+    const request = {
+      method: 'POST',
+      headers: { authorization: `Bearer ${serviceToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ digests: [digest] }),
+    };
+    expect((await app.request(url, { method: 'POST' })).status).toBe(401);
+    const response = await app.request(url, request);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ blocked: true });
-    expect(
-      (
-        await setup({ remote: '192.168.1.5', blocked: new Set([digest]) }).app.request(url, {
-          headers: { authorization: `Bearer ${serviceToken}` },
-        })
-      ).status,
-    ).toBe(403);
-    expect((await setup().app.request(url, { headers: { authorization: `Bearer ${serviceToken}` } })).status).toBe(503);
+    expect(await response.json()).toEqual({ blocked: [digest] });
+    const mismatch = setup({ blocked: new Set([digest]), registered: new Set() });
+    expect(await (await mismatch.app.request(url, request)).json()).toEqual({ blocked: [] });
+    expect((await setup({ remote: '192.168.1.5', blocked: new Set([digest]) }).app.request(url, request)).status).toBe(
+      403,
+    );
+    expect((await setup().app.request(url, request)).status).toBe(503);
   });
 
   it('refuses startup with a short service token', () => {
