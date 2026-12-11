@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { SupportedGamesCatalog } from '@ogm/contracts';
 
+import { coreVersion } from '../../../packages/core-release/src/version.js';
 import { createApp } from '../src/app/app.js';
 import { createGameRow } from '../src/games/games.js';
 import { createSupportedGamesRoutes } from '../src/supported-games/routes.js';
@@ -51,6 +53,12 @@ const fixture = {
 };
 
 describe('supported games routes', () => {
+  it.each(['0.0.0', '0.0.0-alpha.1'])('accepts the core release version generated for %s', (manifestVersion) => {
+    const entry = structuredClone(fixture);
+    entry.games[0]!.releases[0]!.shims[0]!.version = coreVersion(manifestVersion, commit);
+    expect(SupportedGamesCatalog.safeParse(entry).success).toBe(true);
+  });
+
   it('serves only authenticated, complete catalog entries and returns 404 for unknown ids', async () => {
     const deps = makeDeps();
     installUsers(deps, [user]);
