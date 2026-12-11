@@ -51,8 +51,14 @@ function age(observedAt: string, now: number): string {
 export function sourceNote(source: EnergySource, now = Date.now()): string {
   const parts: string[] = [];
   if (source.resetsAt) {
-    const day = new Date(source.resetsAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    parts.push(`resets ${day}`);
+    const reset = new Date(source.resetsAt).toLocaleString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZoneName: 'short',
+    });
+    parts.push(`resets ${reset}`);
   }
   parts.push(source.basis);
   if (source.stale && source.observedAt) parts.push(age(source.observedAt, now));

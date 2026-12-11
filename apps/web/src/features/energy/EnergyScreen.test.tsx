@@ -132,9 +132,9 @@ describe('EnergyScreen', () => {
     expect(lines.indexOf('Minerals')).toBeLessThan(lines.findIndex((line) => line?.startsWith('Claude')));
     expect(lines.indexOf('Gas')).toBeGreaterThan(lines.findIndex((line) => line?.startsWith('Codex')));
     expect(lines).toContainEqual(expect.stringMatching(/^Today75% left.*estimate$/));
-    expect(lines).toContainEqual(expect.stringMatching(/^Claude47% left.*resets Nov 27 · reported$/));
+    expect(lines).toContainEqual(expect.stringMatching(/^Claude47% left.*resets Nov 27.* · reported$/));
     // The stale 97 % is not shown as a share: it reads Unknown with its age, never 0 % or 100 % left.
-    expect(lines).toContainEqual(expect.stringMatching(/^CodexUnknown.*resets Nov 25 · unknown · 17 h old$/));
+    expect(lines).toContainEqual(expect.stringMatching(/^CodexUnknown.*resets Nov 25.* · unknown · 17 h old$/));
     expect(lines).toContainEqual(expect.stringMatching(/^fal80% left.*estimate$/));
     expect(document.body.textContent).not.toContain('$');
     vi.useRealTimers();
