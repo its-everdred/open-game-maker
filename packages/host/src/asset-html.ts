@@ -52,6 +52,9 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
   const nodeProto = Node.prototype;
   const cloneDescriptor = Object.getOwnPropertyDescriptor(nodeProto, 'cloneNode');
   const nativeClone = nodeProto.cloneNode;
+  const documentProto = Document.prototype;
+  const importDescriptor = Object.getOwnPropertyDescriptor(documentProto, 'importNode');
+  const nativeImport = documentProto.importNode;
   const marker = `data-ogm-html-${Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')}`;
   const disposers = new Set<() => void>();
   const finalizer =
@@ -140,8 +143,7 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
         .catch(() => undefined);
     }
   };
-  const patchedClone = function (this: Node, deep?: boolean): Node {
-    const clone = nativeClone.call(this, deep);
+  const rebindClone = (originalNode: Node, clonedNode: Node, deep?: boolean) => {
     const rebind = (source: Node, copy: Node) => {
       if (source instanceof Element && copy instanceof Element) {
         const binding = bindings.get(source);
@@ -158,7 +160,8 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
             }
           }
           const target = { ...binding.target };
-          if (source.textContent !== binding.expectedSheet) delete target.sheet;
+          if (source.textContent !== binding.expectedSheet || (!deep && source instanceof HTMLStyleElement))
+            delete target.sheet;
           bindStyles(copy, target, preserved);
         }
       }
@@ -170,7 +173,16 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
       if (source instanceof HTMLTemplateElement && copy instanceof HTMLTemplateElement)
         rebind(source.content, copy.content);
     };
-    rebind(this, clone);
+    rebind(originalNode, clonedNode);
+  };
+  const patchedClone = function (this: Node, deep?: boolean): Node {
+    const clone = nativeClone.call(this, deep);
+    rebindClone(this, clone, deep);
+    return clone;
+  };
+  const patchedImport = function (this: Document, source: Node, deep?: boolean): Node {
+    const clone = nativeImport.call(this, source, deep);
+    rebindClone(source, clone, deep);
     return clone;
   };
   const setter = function (this: Element, value: string | null) {
@@ -242,6 +254,7 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
   };
   Object.defineProperty(proto, 'innerHTML', { ...original, set: setter });
   Object.defineProperty(nodeProto, 'cloneNode', { configurable: true, writable: true, value: patchedClone });
+  Object.defineProperty(documentProto, 'importNode', { configurable: true, writable: true, value: patchedImport });
   return {
     dispose() {
       if (closed) return;
@@ -253,6 +266,10 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
       if (nodeProto.cloneNode === patchedClone) {
         if (cloneDescriptor) Object.defineProperty(nodeProto, 'cloneNode', cloneDescriptor);
         else delete (nodeProto as Partial<Node>).cloneNode;
+      }
+      if (documentProto.importNode === patchedImport) {
+        if (importDescriptor) Object.defineProperty(documentProto, 'importNode', importDescriptor);
+        else delete (documentProto as Partial<Document>).importNode;
       }
     },
   };

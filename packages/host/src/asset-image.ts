@@ -55,6 +55,9 @@ export function installAssetImages(
   const nodeProto = Node.prototype;
   const cloneDescriptor = Object.getOwnPropertyDescriptor(nodeProto, 'cloneNode');
   const nativeClone = nodeProto.cloneNode;
+  const documentProto = Document.prototype;
+  const importDescriptor = Object.getOwnPropertyDescriptor(documentProto, 'importNode');
+  const nativeImport = documentProto.importNode;
   if (!src?.get || !src.set || !srcset?.get || !srcset.set) throw new Error('image properties unavailable');
   const setAttribute = Element.prototype.setAttribute;
   const removeAttribute = Element.prototype.removeAttribute;
@@ -241,8 +244,7 @@ export function installAssetImages(
     else await nativeDecode.call(this);
     if (disposed || generation !== generations.get(this)) throw failure();
   };
-  const patchedClone = function (this: Node, deep?: boolean): Node {
-    const clone = nativeClone.call(this, deep);
+  const rebindClone = (originalNode: Node, clonedNode: Node, deep?: boolean) => {
     const rebind = (source: Node, copy: Node) => {
       if (source instanceof HTMLImageElement && copy instanceof HTMLImageElement) {
         const entry = states.get(source);
@@ -256,7 +258,16 @@ export function installAssetImages(
       if (source instanceof HTMLTemplateElement && copy instanceof HTMLTemplateElement)
         rebind(source.content, copy.content);
     };
-    rebind(this, clone);
+    rebind(originalNode, clonedNode);
+  };
+  const patchedClone = function (this: Node, deep?: boolean): Node {
+    const clone = nativeClone.call(this, deep);
+    rebindClone(this, clone, deep);
+    return clone;
+  };
+  const patchedImport = function (this: Document, source: Node, deep?: boolean): Node {
+    const clone = nativeImport.call(this, source, deep);
+    rebindClone(source, clone, deep);
     return clone;
   };
   Object.defineProperty(proto, 'decode', { configurable: true, writable: true, value: patchedDecode });
@@ -265,6 +276,7 @@ export function installAssetImages(
   Object.defineProperty(proto, 'setAttribute', { configurable: true, writable: true, value: patchedSet });
   Object.defineProperty(proto, 'removeAttribute', { configurable: true, writable: true, value: patchedRemove });
   Object.defineProperty(nodeProto, 'cloneNode', { configurable: true, writable: true, value: patchedClone });
+  Object.defineProperty(documentProto, 'importNode', { configurable: true, writable: true, value: patchedImport });
   return {
     dispose() {
       if (disposed) return;
@@ -289,6 +301,10 @@ export function installAssetImages(
       if (nodeProto.cloneNode === patchedClone) {
         if (cloneDescriptor) Object.defineProperty(nodeProto, 'cloneNode', cloneDescriptor);
         else delete (nodeProto as Partial<Node>).cloneNode;
+      }
+      if (documentProto.importNode === patchedImport) {
+        if (importDescriptor) Object.defineProperty(documentProto, 'importNode', importDescriptor);
+        else delete (documentProto as Partial<Document>).importNode;
       }
     },
   };

@@ -123,6 +123,44 @@ it('binds images cloned from a template while the original request is still pend
   }
 });
 
+it('rebinds pending images and styles when a template is imported', async () => {
+  const imageRequests: ((result: { status: number; headers: Record<string, string>; body: ArrayBuffer }) => void)[] =
+    [];
+  const request = vi.fn(
+    () =>
+      new Promise<{ status: number; headers: Record<string, string>; body: ArrayBuffer }>((resolve) =>
+        imageRequests.push(resolve),
+      ),
+  );
+  const styles: ((result: { text: string; dispose(): void }) => void)[] = [];
+  const rewrite = vi.fn(() => new Promise<{ text: string; dispose(): void }>((resolve) => styles.push(resolve)));
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:imported-image');
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+  const images = installAssetImages('https://games.example/g/game/build/', 'game', 'build', { request });
+  const html = installAssetHtml(rewrite);
+  try {
+    const template = document.createElement('template');
+    template.innerHTML = '<img src="scene.png"><div style="background:url(scene.png)"></div>';
+    const imported = document.importNode(template.content, true);
+    expect(imageRequests).toHaveLength(2);
+    expect(styles).toHaveLength(2);
+    for (const finish of imageRequests)
+      finish({
+        status: 200,
+        headers: { 'x-ogm-asset-content-type': 'image/png' },
+        body: new TextEncoder().encode('pixels').buffer,
+      });
+    for (const finish of styles) finish({ text: 'background:url(blob:imported-style)', dispose: vi.fn() });
+    await vi.waitFor(() => expect(imported.querySelector('img')?.getAttribute('src')).toBe('blob:imported-image'));
+    await vi.waitFor(() =>
+      expect(imported.querySelector('div')?.getAttribute('style')).toContain('blob:imported-style'),
+    );
+  } finally {
+    html.dispose();
+    images.dispose();
+  }
+});
+
 it('binds pending and already loaded styles on template clones', async () => {
   const pending: ((value: { text: string; dispose(): void }) => void)[] = [];
   const releases: ReturnType<typeof vi.fn>[] = [];
@@ -176,6 +214,9 @@ it('binds stylesheet assets on cloned templates and restores the clone method', 
     expect(rewrite).toHaveBeenCalledTimes(2);
     for (const finish of pending) finish({ text: '.art{background:url(blob:scene)}', dispose: vi.fn() });
     await vi.waitFor(() => expect(clone.querySelector('style')?.textContent).toContain('blob:scene'));
+    const shallow = template.content.querySelector('style')!.cloneNode(false);
+    expect(shallow.textContent).toBe('');
+    expect(rewrite).toHaveBeenCalledTimes(2);
   } finally {
     html.dispose();
   }
