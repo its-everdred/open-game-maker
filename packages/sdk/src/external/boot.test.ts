@@ -60,6 +60,7 @@ async function launch(
   startupHold = false,
   declared = manifest(),
   canvas?: HTMLCanvasElement,
+  capabilities: string[] = ['host.pause', 'host.menuResume'],
 ) {
   const pending = bootExternalGame({
     manifest: declared,
@@ -71,7 +72,7 @@ async function launch(
   await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
   message('hello', {
     protocol: 1,
-    capabilities: ['host.pause'],
+    capabilities,
     mode: 'edit',
     build: 'test',
     playerIndex: 0,
@@ -85,7 +86,10 @@ beforeEach(() => {
   bridge.send.mockClear();
   bridge.close.mockClear();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe('external game scaffold', () => {
   it('announces an empty editor and signals the first frame only when the game draws', async () => {
@@ -259,6 +263,117 @@ describe('external game scaffold', () => {
     window.dispatchEvent(new Event('gm-menu-resume'));
     runtime.dispose();
     expect(start).toHaveBeenLastCalledWith(false, 0);
+  });
+
+  it('passes Start directly when the host cannot signal menu resume', async () => {
+    const { engine, start } = adapter();
+    const runtime = await launch(engine, false, manifest(), undefined, ['host.pause']);
+    message('input.frame', { playerIndex: 0, tick: 1, source: 'gamepad', actions: { start: true } });
+    runtime.clock.advance(20);
+    expect(start).toHaveBeenCalledExactlyOnceWith(true, 0);
+    expect(bridge.send.mock.calls.some(([item]) => item.t === 'host.pause')).toBe(false);
+    runtime.dispose();
+  });
+
+  it('does not reopen pause when Start is released and pressed again inside the host menu', async () => {
+    const { engine } = adapter();
+    const runtime = await launch(engine);
+    const sendStart = (held: boolean) =>
+      message('input.frame', { playerIndex: 0, tick: 1, source: 'gamepad', actions: { start: held } });
+    sendStart(true);
+    runtime.clock.advance(20);
+    message('lifecycle.pause', {});
+    sendStart(false);
+    sendStart(true);
+    message('lifecycle.resume', {});
+    sendStart(true);
+    runtime.clock.advance(20);
+    expect(bridge.send.mock.calls.filter(([item]) => item.t === 'host.pause')).toHaveLength(1);
+    runtime.dispose();
+  });
+
+  it('keeps a repeated keyboard Start held across pause until keyup', async () => {
+    const { engine } = adapter();
+    const canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    const runtime = await launch(engine, false, { ...manifest(), controlBindings: { Enter: 'start' } }, canvas);
+    const key = (type: string, repeat = false) =>
+      canvas.dispatchEvent(new KeyboardEvent(type, { code: 'Enter', bubbles: true, repeat }));
+    key('keydown');
+    runtime.clock.advance(20);
+    message('lifecycle.pause', {});
+    message('lifecycle.resume', {});
+    runtime.clock.advance(20);
+    window.dispatchEvent(new Event('blur'));
+    key('keydown', true);
+    runtime.clock.advance(20);
+    expect(bridge.send.mock.calls.filter(([item]) => item.t === 'host.pause')).toHaveLength(1);
+    key('keyup');
+    runtime.clock.advance(20);
+    key('keydown');
+    runtime.clock.advance(20);
+    expect(bridge.send.mock.calls.filter(([item]) => item.t === 'host.pause')).toHaveLength(2);
+    runtime.dispose();
+    canvas.remove();
+  });
+
+  it('waits for async initialization after a visible frame before reporting ready', async () => {
+    const { engine } = adapter();
+    let finish!: () => void;
+    engine.start = (context) => {
+      context.firstFrame();
+      return new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+    };
+    const runtime = await launch(engine);
+    expect(runtime.hooks.ready).toBe(false);
+    expect(bridge.send.mock.calls.some(([item]) => item.t === 'load.frame')).toBe(false);
+    finish();
+    await vi.waitFor(() => expect(runtime.hooks.ready).toBe(true));
+    expect(bridge.send.mock.calls.filter(([item]) => item.t === 'load.frame')).toHaveLength(1);
+    runtime.dispose();
+  });
+
+  it('notifies SDK frame listeners for external render frames', async () => {
+    const { engine } = adapter();
+    engine.start = (context) => {
+      context.firstFrame();
+    };
+    let callback!: FrameRequestCallback;
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      vi.fn((next: FrameRequestCallback) => {
+        callback = next;
+        return 1;
+      }),
+    );
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const runtime = await launch(engine);
+    const onFrame = vi.fn();
+    runtime.onFrame(onFrame);
+    callback(performance.now() + 20);
+    expect(onFrame).toHaveBeenCalledOnce();
+    runtime.dispose();
+  });
+
+  it('rejects multiplayer and scenario claims the scaffold cannot implement', async () => {
+    const { engine } = adapter();
+    await expect(
+      bootExternalGame({ manifest: { ...manifest(), net: { maxSeats: 2 } }, adapter: engine, build: 'test' }),
+    ).rejects.toThrow(/multiplayer/i);
+    await expect(
+      bootExternalGame({ manifest: { ...manifest(), scenarios: ['opening'] }, adapter: engine, build: 'test' }),
+    ).rejects.toThrow(/scenario/i);
+    expect(engine.start).not.toHaveBeenCalled();
+  });
+
+  it('rejects replay claims until external restoration is available', async () => {
+    const { engine } = adapter();
+    await expect(
+      bootExternalGame({ manifest: { ...manifest(), deterministic: true }, adapter: engine, build: 'test' }),
+    ).rejects.toThrow(/replay/i);
+    expect(engine.start).not.toHaveBeenCalled();
   });
 
   it('routes Escape from a dynamically created game to the host once per press', async () => {

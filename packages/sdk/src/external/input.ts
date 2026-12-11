@@ -62,7 +62,7 @@ export function createExternalInput(
               pauseHeld = true;
               pauseSource = frame.source;
               requestPause();
-            } else if (!held && (present || pauseSource !== 'gamepad')) pauseHeld = false;
+            } else if (!held && present) pauseHeld = false;
           }
           continue;
         }
@@ -75,9 +75,17 @@ export function createExternalInput(
       }
     },
     observePaused(frame: ActionFrame): void {
-      if (frame.playerIndex !== localPlayer() || !input.pauseAction || pauseSource !== 'gamepad') return;
+      if (frame.playerIndex !== localPlayer() || !input.pauseAction || frame.source !== 'gamepad') return;
       const value = frame.actions[input.pauseAction];
-      if (value === false || value === 0) pauseHeld = false;
+      if (value === undefined) return;
+      pauseHeld = value === true || (typeof value === 'number' && value > 0.5);
+      pauseSource = 'gamepad';
+    },
+    observeKeyboard(held: boolean): void {
+      if (held) {
+        pauseHeld = true;
+        pauseSource = 'keyboard';
+      } else if (pauseSource !== 'gamepad') pauseHeld = false;
     },
     step(): void {
       if (pulseTicks && --pulseTicks === 0 && input.pauseAction)

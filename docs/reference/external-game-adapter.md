@@ -4,7 +4,9 @@ The adapter connects an existing browser game to OGM's SDK bridge. The game stay
 uses its own pinned build and assets. This scaffold does not import a game, change its licence, or provide an engine.
 
 Call `bootExternalGame({ manifest, adapter, build, canvas? })` from the game's entry point. The manifest declares the
-OGM action names, touch control sets, keyboard bindings and presentation in the normal SDK format. `canvas`, when
+OGM action names, touch control sets, keyboard bindings and presentation in the normal SDK format. Put the manifest in
+`gm.manifest.json` and include `external-game` in its capabilities so the conformance runner can inspect it without
+importing or restructuring upstream source. The runner's builds currently require Vite. `canvas`, when
 supplied, lets the SDK read its keyboard mapping. The game supplies an `ExternalGameAdapter` with these hooks:
 
 - `start({ host, firstFrame, isPaused, signal })` mounts the game. Call `firstFrame()` only after a visible game frame
@@ -25,7 +27,8 @@ supplied, lets the SDK read its keyboard mapping. The game supplies an `External
   pause, the action is sent directly to its required binding. Escape opens the host pause menu.
 - Optional `settings` and `viewport` hooks receive the latest host updates once startup has completed. The initial
   scaffold does not implement saves or snapshots: set `manifest.saves` to false. Imported save integration is separate
-  work (#1386); a game requiring persistence needs that integration before use. Optional `state()` returns JSON-safe
+  work (#1386); a game requiring persistence needs that integration before use. Do not declare `deterministic` until
+  replay restoration exists. Multiplayer and named scenarios also require game-specific integrations. Optional `state()` returns JSON-safe
   external simulation state including a tick that advances during play. The SDK pause conformance check fails closed
   without this probe and checks that it freezes on pause and advances after resume; do not expose private game data.
 

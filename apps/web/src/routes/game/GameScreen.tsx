@@ -482,6 +482,13 @@ export function GameScreen({
   const grantError = draftGrant.isError && !frameRef.current;
   const externalGame = frameState.manifest?.capabilities.includes('external-game') === true;
   const snapshotsUnavailable = frameState.manifest?.capabilities.includes('no-snapshot') === true;
+  const externalEmptyEditor =
+    externalGame &&
+    !frameState.manifest?.palette?.items.length &&
+    !frameState.manifest?.palette?.categories.length &&
+    !frameState.manifest?.tools?.length &&
+    !(Array.isArray(frameState.manifest?.controls) && frameState.manifest.controls.length) &&
+    !frameState.manifest?.editorPanels?.length;
   const nativePalette = frameState.manifest?.palette;
   const nativePaletteEmpty = nativePalette !== undefined && nativePalette.items.length === 0;
   const fallback = useQuery({
@@ -1475,7 +1482,7 @@ export function GameScreen({
     (room.snapshot?.matchPause !== undefined || awayHold.current);
   const gameStage = (
     <div className="game-stage-area" data-edit-frame={mode === 'edit' ? '' : undefined}>
-      {mode === 'edit' && frameState.editorPanels?.map?.visible !== false && (
+      {mode === 'edit' && !externalEmptyEditor && frameState.editorPanels?.map?.visible !== false && (
         <SceneStrip
           gameId={gameId}
           build={runningBuildId}
@@ -1491,7 +1498,7 @@ export function GameScreen({
         <Hd2dPanel report={frameState.hd2d} apply={frameController?.applyHd2d} onSave={saveLighting} />
       )}
       <div className="game-stage" ref={setStageElement}>
-        {mode === 'edit' && frameController?.seekReplay ? (
+        {mode === 'edit' && !snapshotsUnavailable && frameController?.seekReplay ? (
           <GlassButton
             className="replay-viewer-toggle"
             onClick={() => setReplayViewerOpen((open) => !open)}
@@ -1500,7 +1507,7 @@ export function GameScreen({
             Replay
           </GlassButton>
         ) : null}
-        {mode === 'edit' && replayViewerOpen && frameController?.seekReplay ? (
+        {mode === 'edit' && !snapshotsUnavailable && replayViewerOpen && frameController?.seekReplay ? (
           <ReplayViewer frame={frameController} onClose={() => setReplayViewerOpen(false)} />
         ) : null}
         {frameState.bridgeState === 'ready' &&
@@ -1521,7 +1528,9 @@ export function GameScreen({
         {mode === 'edit' && !mapOpen && !externalGame && !frameState.manifest?.palette?.items.length && (
           <AssetLibrary gameId={gameId} />
         )}
-        {mode === 'edit' && openScene ? <MapEditor gameId={gameId} scene={openScene} onOpen={setMapOpen} /> : null}
+        {mode === 'edit' && !externalEmptyEditor && openScene ? (
+          <MapEditor gameId={gameId} scene={openScene} onOpen={setMapOpen} />
+        ) : null}
         {mode === 'play' && frameController !== undefined ? (
           <DiagnosticsOverlay
             enabled={searchParams.get('net') === '1'}

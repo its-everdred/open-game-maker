@@ -27,6 +27,8 @@ export interface Runtime<D, S> {
   readonly send: LoadSender;
   /** Called once per drawn frame; `alpha` (0 to 1) is how far the clock is into the next fixed step. */
   onFrame(callback: FrameListener): () => void;
+  /** Notify frame listeners after an external renderer has drawn. */
+  render(dt?: number): void;
   onStep(callback: StepListener): () => void;
   onHostInputConsumed(listener: (frames: ActionFrame[], tick: number, applied: boolean) => void): () => void;
   /** Observe host releases while paused without delivering them to game simulation. */

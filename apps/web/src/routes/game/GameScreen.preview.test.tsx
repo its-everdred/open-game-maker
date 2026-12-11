@@ -192,6 +192,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   delete window.__ogmHost;
+  Reflect.deleteProperty(host.controller, 'seekReplay');
 });
 
 describe('GameScreen previews', () => {
@@ -584,7 +585,8 @@ describe('GameScreen previews', () => {
         { ticket: '12', branchId: 'main', buildId: 'preview-1', accessId: 'pv-1', createdAt: '2026-11-13T00:00:00Z' },
       ],
     });
-    const view = renderGame('/g/game?mode=edit');
+    Object.assign(host.controller, { seekReplay: vi.fn() });
+    const view = renderGame('/g/dusk-helm?mode=edit&scenes=fixture');
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
     act(() =>
       host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
@@ -609,6 +611,8 @@ describe('GameScreen previews', () => {
     expect(screen.queryByLabelText('Game editor')).toBeNull();
     expect(screen.queryByLabelText('Library')).toBeNull();
     expect(screen.queryByLabelText('Editor canvas')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Replay' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Scenes' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     expect(screen.queryByRole('button', { name: 'Share this moment' })).toBeNull();
     expect(editorApi.getFallbackPalette).not.toHaveBeenCalled();

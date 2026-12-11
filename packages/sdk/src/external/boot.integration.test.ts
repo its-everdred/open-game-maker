@@ -53,7 +53,7 @@ it('connects a synthetic external game to a real host bridge and pauses its simu
       t: 'hello',
       payload: {
         protocol: 1,
-        capabilities: ['host.pause'],
+        capabilities: ['host.pause', 'host.menuResume'],
         mode: 'edit',
         build: 'test',
         playerIndex: 0,

@@ -54,6 +54,9 @@ type EmptyDesign = z.infer<typeof emptyDesign>;
 export async function bootExternalGame(options: ExternalGameOptions): Promise<Runtime<EmptyDesign, unknown>> {
   const { adapter } = options;
   if (options.manifest.saves) throw new Error('External saves require a game-specific save integration');
+  if (options.manifest.deterministic) throw new Error('External replay requires a game-specific restore integration');
+  if (options.manifest.net) throw new Error('External multiplayer requires a game-specific network integration');
+  if (options.manifest.scenarios?.length) throw new Error('External scenarios require a game-specific integration');
   const manifest: GameManifest = {
     ...options.manifest,
     inputs: {
@@ -162,10 +165,11 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
   runtime.hooks.ready = false;
   runtime.send('load.progress', { phase: 'boot', loaded: 0, total: 1, cachedBytes: 0 });
   const canPause = runtime.host.capabilities.has('host.pause');
+  const canResumeMenu = runtime.host.capabilities.has('host.menuResume');
   const input = createExternalInput(
     manifest,
     adapter.input,
-    canPause ? () => runtime.host.requestPause?.() : undefined,
+    canPause && canResumeMenu ? () => runtime.host.requestPause?.() : undefined,
     () => runtime.localPlayerIndex,
   );
   release = input.release;
@@ -187,11 +191,17 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
   });
   let escapeHeld = false;
   const onKey = (event: KeyboardEvent) => {
+    const bindings = lastSettings?.keyboardBindings ?? manifest.controlBindings ?? {};
+    if (adapter.input.pauseAction && bindings[event.code] === adapter.input.pauseAction) {
+      if (event.type === 'keyup') input.observeKeyboard(false);
+      else if (runtime.clock.paused) input.observeKeyboard(true);
+      else if (!event.repeat) input.observeKeyboard(false);
+    }
     if (!canPause || event.code !== 'Escape') return;
     event.preventDefault();
     event.stopImmediatePropagation();
     if (event.type === 'keydown') {
-      if (!escapeHeld) runtime.host.requestPause?.();
+      if (!escapeHeld && !event.repeat) runtime.host.requestPause?.();
       escapeHeld = true;
     } else escapeHeld = false;
   };
@@ -214,6 +224,7 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
   const tick = (now: number) => {
     if (disposed) return;
     runtime.clock.advance(last === undefined ? 0 : Math.min(50, Math.max(0, now - last)));
+    if (initialized && firstFrameSignaled && !runtime.clock.paused) runtime.render();
     last = now;
     frame = requestAnimationFrame(tick);
   };
@@ -228,7 +239,20 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
     window.removeEventListener('pagehide', onPageHide);
     previousCleanup();
   };
-  let firstFrame = false;
+  let frameObserved = false;
+  let firstFrameSignaled = false;
+  const announceFirstFrame = () => {
+    if (!frameObserved || !initialized || firstFrameSignaled || disposed) return;
+    firstFrameSignaled = true;
+    runtime.hooks.ready = true;
+    window.dispatchEvent(new Event('gm-frame-ready'));
+    runtime.send('load.progress', { phase: 'ready', loaded: 1, total: 1, cachedBytes: 0 });
+    const entries =
+      typeof performance.getEntriesByType === 'function'
+        ? (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+        : [];
+    runtime.send('load.done', loadReport(performance.now() - startedAt, entries));
+  };
   const reportFailure = (error: unknown) => {
     if (!disposed) {
       const send = runtime.send as (type: string, payload: unknown) => void;
@@ -241,6 +265,7 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
       if (lastSettings) adapter.settings?.(lastSettings);
       if (lastViewport) adapter.viewport?.(lastViewport);
       initialized = true;
+      announceFirstFrame();
     } catch (error) {
       reportFailure(error);
     }
@@ -254,16 +279,8 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
       attachCanvas,
       isPaused: () => paused,
       firstFrame() {
-        if (firstFrame || disposed) return;
-        firstFrame = true;
-        runtime.hooks.ready = true;
-        window.dispatchEvent(new Event('gm-frame-ready'));
-        runtime.send('load.progress', { phase: 'ready', loaded: 1, total: 1, cachedBytes: 0 });
-        const entries =
-          typeof performance.getEntriesByType === 'function'
-            ? (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
-            : [];
-        runtime.send('load.done', loadReport(performance.now() - startedAt, entries));
+        frameObserved = true;
+        announceFirstFrame();
       },
     };
     try {
