@@ -190,7 +190,12 @@ describe('Inspector', () => {
             default: 'one',
           }),
           control({ id: 'enemy.name', label: 'Name', widget: { kind: 'text', maxLength: 12 }, default: 'Bones' }),
-          control({ id: 'enemy.count', label: 'Count', widget: { kind: 'count', min: 0, max: 5 }, default: 1 }),
+          control({
+            id: 'enemy.count',
+            label: 'Count',
+            widget: { kind: 'count', min: 0, max: 5, semantics: 'param' },
+            default: 1,
+          }),
           control({
             id: 'enemy.attack',
             label: 'Attack',
