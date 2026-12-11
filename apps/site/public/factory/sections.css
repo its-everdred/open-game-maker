@@ -693,3 +693,21 @@
   display: block;
   max-width: none;
 }
+
+/* Kevin 2026-12-11: the play-together section sits on the hero's yellow page with its faint plan grid */
+#together {
+  position: relative;
+  background: var(--hazard);
+  isolation: isolate;
+}
+#together::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.5;
+  background-image:
+    linear-gradient(rgba(29, 27, 22, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(29, 27, 22, 0.08) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
