@@ -58,7 +58,7 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     name: 'OGM_RESET_ZONE_DEFAULT',
     unit: 'api',
     kind: 'string',
-    doc: 'default IANA time zone for family budget resets',
+    doc: 'default IANA time zone for account budget resets',
   },
   {
     name: 'OGM_INTAKE_DIR',

@@ -45,7 +45,7 @@ function admin(c: Context<ApiBindings>, action: Action): Actor {
   return actor;
 }
 
-/* Admin > Games lists every family's games to a platform admin, so its row actions must reach them too. */
+/* Admin > Games lists every game to a platform admin, so its row actions must reach them too. */
 function oversightGame(db: Parameters<typeof findGame>[0], actor: Actor, id: string) {
   return actor.platformRole !== 'none' ? findGame(db, id) : findVisibleGame(db, id, actor);
 }

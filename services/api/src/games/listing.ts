@@ -9,7 +9,7 @@ const MANIFESTS = ['assets.lock.json', 'loading-assets.json', 'host-media/assets
 
 /**
  * Ids in `<dir>`'s asset manifests whose pack forbids redistribution and that may reach the public; none when there
- * is no manifest. A listed game is still family-only (allow-listed sign-in, every build served behind a scoped
+ * is no manifest. A listed game is still sign-in only (allow-listed sign-in, every build served behind a scoped
  * grant), so an entry recorded `audience: private` in a manifest that does not declare `audience: public` stays
  * allowed (#2217; Kevin 2026-12-09: "we aren't shipping the game externally").
  */
@@ -45,7 +45,7 @@ function restrictedIn(dir: string, name: string): string[] {
 }
 
 /**
- * A game may lock assets whose pack forbids redistribution only as private-audience entries of a family-only lock
+ * A game may lock assets whose pack forbids redistribution only as private-audience entries of a sign-in-only lock
  * (its builds are served only behind login). It cannot be listed while it holds any other: the refusal names each one
  * so the creator can swap them out first.
  * `dirs` are the folders whose assets.lock.json would reach listed players: the game's source and its live build.
