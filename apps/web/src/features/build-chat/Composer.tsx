@@ -13,6 +13,7 @@ import {
 import type { VoiceTarget } from '@ogm/contracts';
 
 import { Icon } from '../../components/Icon';
+import { GlassButton, GlassOrb, GlassTextarea } from '../../components/glass';
 import { ApiError } from '../../lib/api/client';
 import { beginLiveVoice } from '../voice-preferences/live';
 import { ReadAloudToggle } from '../voice-preferences/ReadAloudToggle';
@@ -245,9 +246,9 @@ export function Composer({
       <section className="build-chat-voice" aria-label="Voice chat">
         <VoiceSide label="You" lines={captions.you.map(({ text: line }) => line)} />
         <VoiceSide label="Builder" lines={captions.builder.map(({ text: line }) => line)} />
-        <button
-          className="build-chat-type tap-secondary"
-          type="button"
+        <GlassButton
+          className="build-chat-type"
+          size="sm"
           onClick={() => {
             voiceClient.end();
             if (voiceClientRef.current === voiceClient) voiceClientRef.current = undefined;
@@ -255,7 +256,7 @@ export function Composer({
           }}
         >
           Type instead
-        </button>
+        </GlassButton>
       </section>
     );
   }
@@ -288,7 +289,7 @@ export function Composer({
           ))}
         </ul>
       ) : null}
-      <textarea
+      <GlassTextarea
         id={`build-chat-text-${jobId}`}
         rows={2}
         value={text}
@@ -313,14 +314,14 @@ export function Composer({
         }}
       />
       <div className="build-chat-composer-actions">
-        <button
-          className="build-chat-attach tap-secondary"
-          type="button"
+        <GlassOrb
+          className="build-chat-attach"
+          size="sm"
           aria-label="Attach files"
           onClick={() => fileInput.current?.click()}
         >
           <Icon name="paperclip" />
-        </button>
+        </GlassOrb>
         <input
           ref={fileInput}
           type="file"
@@ -334,9 +335,9 @@ export function Composer({
           }}
         />
         {dictation ? (
-          <button
-            className="build-chat-dictate tap-secondary"
-            type="button"
+          <GlassOrb
+            className="build-chat-dictate"
+            size="sm"
             aria-label="Hold to talk"
             onPointerDown={(event) => {
               event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -352,22 +353,22 @@ export function Composer({
             }}
           >
             <Icon name="mic" />
-          </button>
+          </GlassOrb>
         ) : null}
         <ReadAloudToggle />
         {voice.available ? (
-          <button
-            className="build-chat-voice-button tap-secondary"
-            type="button"
+          <GlassButton
+            className="build-chat-voice-button"
+            size="sm"
             disabled={voiceStarting}
             onClick={() => void startVoice()}
           >
             Start voice chat
-          </button>
+          </GlassButton>
         ) : null}
-        <button
-          className="build-chat-send tap-primary"
-          type="button"
+        <GlassButton
+          className="build-chat-send"
+          tone="go"
           disabled={
             submitting ||
             (startJob
@@ -377,7 +378,7 @@ export function Composer({
           onClick={() => void submit()}
         >
           Send
-        </button>
+        </GlassButton>
       </div>
     </div>
   );
@@ -412,9 +413,9 @@ function PendingAttachmentChip({
           <pre>{preview}</pre>
         </details>
       )}
-      <button type="button" aria-label={`Remove ${label}`} onClick={onRemove}>
+      <GlassOrb size="sm" aria-label={`Remove ${label}`} onClick={onRemove}>
         <Icon name="close" />
-      </button>
+      </GlassOrb>
     </li>
   );
 }

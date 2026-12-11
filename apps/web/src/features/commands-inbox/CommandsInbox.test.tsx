@@ -147,7 +147,9 @@ describe('CommandsInbox', () => {
   it('opens the job conversation for a Command', async () => {
     const { onOpenJob } = renderInbox();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Build the moon gate' }));
+    const open = await screen.findByRole('button', { name: 'Open Build the moon gate' });
+    expect(open).toHaveClass('ogm-glass-orb');
+    fireEvent.click(open);
 
     expect(onOpenJob).toHaveBeenCalledWith('j_1');
   });

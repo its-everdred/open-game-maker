@@ -2,7 +2,16 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
-import { CatalogueIcon, CatalogueSearch, GlassButton, GlassSegmented } from '../../components/glass';
+import {
+  CatalogueIcon,
+  CatalogueSearch,
+  GlassButton,
+  GlassCheckbox,
+  GlassMenuItem,
+  GlassOrb,
+  GlassSegmented,
+  GlassSheet,
+} from '../../components/glass';
 import { audioSource, cataloguePacks, cataloguePage, type Asset } from '../catalogue/api';
 import { toggleAdjustChoice, type AdjustChoice, type AdjustSelection } from './adjust-selection';
 import {
@@ -254,7 +263,7 @@ function SoundPackGroup({
   }, [tracks.data, sort]);
   return (
     <section className="new-sound-pack" aria-label={pack.title}>
-      <button type="button" className="new-sound-pack-head" aria-expanded={expanded} onClick={onToggle}>
+      <GlassMenuItem className="new-sound-pack-head" aria-expanded={expanded} onClick={onToggle}>
         <span
           className="new-sound-cover"
           aria-hidden="true"
@@ -264,7 +273,7 @@ function SoundPackGroup({
         </span>
         <span className="new-sound-pack-title">{pack.title}</span>
         <span className="new-sound-count">{pack.count}</span>
-      </button>
+      </GlassMenuItem>
       {expanded &&
         (tracks.isPending ? (
           <p role="status">Loading…</p>
@@ -313,16 +322,17 @@ function SoundRow({
   const playing = player.playing === asset.id;
   return (
     <div className="new-sound-row">
-      <button
-        type="button"
+      <GlassOrb
         className="new-sound-play"
+        size="sm"
+        tone={playing ? 'go' : 'glass'}
         aria-label={`${playing ? 'Pause' : 'Play'} ${asset.title}`}
         aria-pressed={playing}
         disabled={!url}
         onClick={() => url && player.toggle(asset.id, url)}
       >
         <CatalogueIcon name={playing ? 'pause' : 'play'} size={16} />
-      </button>
+      </GlassOrb>
       <span className="new-sound-title">
         {asset.title}
         <small>{soundLength(asset.durationSeconds)}</small>
@@ -367,9 +377,10 @@ function SoundFilterSheet({
     list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
   return createPortal(
     <>
-      <div className="new-sound-scrim" aria-hidden="true" onClick={onClose} />
-      <section
+      <div className="ogm-glass-scrim new-sound-scrim" aria-hidden="true" onClick={onClose} />
+      <GlassSheet
         className="new-sound-sheet"
+        placement="bottom"
         role="dialog"
         aria-modal="true"
         aria-label="Sort and filter"
@@ -380,9 +391,9 @@ function SoundFilterSheet({
         <span className="new-sound-grab" aria-hidden="true" />
         <div className="new-sound-sheet-head">
           <h3>Sort and filter</h3>
-          <button type="button" className="new-sound-close" aria-label="Close" onClick={onClose} autoFocus>
+          <GlassOrb className="new-sound-close" size="sm" aria-label="Close" onClick={onClose} autoFocus>
             <CatalogueIcon name="close" size={20} />
-          </button>
+          </GlassOrb>
         </div>
         <div className="new-sound-field">
           <span>Sort</span>
@@ -424,19 +435,18 @@ function SoundFilterSheet({
             <span>Artist</span>
             <div className="new-sound-artists" role="group" aria-label="Artist">
               {artists.map((item) => (
-                <button
-                  type="button"
+                <GlassCheckbox
                   className="new-sound-check"
-                  aria-pressed={draft.artists.includes(item.name)}
-                  onClick={() => setDraft({ ...draft, artists: toggle(draft.artists, item.name) })}
+                  checked={draft.artists.includes(item.name)}
+                  onChange={() => setDraft({ ...draft, artists: toggle(draft.artists, item.name) })}
                   key={item.name}
-                >
-                  <span className="new-sound-box" aria-hidden="true">
-                    <CatalogueIcon name="check" size={16} />
-                  </span>
-                  <span className="new-sound-check-name">{item.name}</span>
-                  <span className="new-sound-count">{item.packs.length}</span>
-                </button>
+                  label={
+                    <>
+                      <span className="new-sound-check-name">{item.name}</span>
+                      <span className="new-sound-count">{item.packs.length}</span>
+                    </>
+                  }
+                />
               ))}
             </div>
           </div>
@@ -447,7 +457,7 @@ function SoundFilterSheet({
             <CatalogueIcon name="check" size={24} />
           </GlassButton>
         </div>
-      </section>
+      </GlassSheet>
     </>,
     document.body,
   );

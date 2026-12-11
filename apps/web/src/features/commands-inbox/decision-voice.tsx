@@ -4,6 +4,7 @@ import type { VoiceTarget } from '@ogm/contracts';
 import { VoiceClient, type VoiceClientOptions } from '@ogm/voice-client';
 
 import { Icon } from '../../components/Icon';
+import { GlassOrb } from '../../components/glass';
 import { probeVoice, voiceReconnectToken, type VoiceAvailability } from '../build-chat/voice';
 import { beginLiveVoice } from '../voice-preferences/live';
 import { loadVoicePreferences } from '../voice-preferences/settings';
@@ -174,18 +175,18 @@ export function DecisionVoiceControl({ controller }: { controller: ReturnType<ty
   if ((!available && !live) || !target) return null;
   return (
     <>
-      <button
+      <GlassOrb
         aria-label={
           live ? 'End voice' : target.kind === 'questions' ? 'Start quick voice chat' : 'Talk about this decision'
         }
         aria-pressed={live}
-        className={`review-screen-voice tap-secondary${live ? ' is-live' : ''}`}
+        className="decision-voice-button"
+        tone={live ? 'live' : 'glass'}
         disabled={starting}
         onClick={toggle}
-        type="button"
       >
         <Icon name="mic" />
-      </button>
+      </GlassOrb>
       {notice === '' ? null : (
         <p className="sr" role="status">
           {notice}

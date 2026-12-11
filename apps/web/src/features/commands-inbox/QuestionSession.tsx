@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import type { QuestionSession as QueuedSession } from '@ogm/contracts';
 
 import { queryClient } from '../../app/query';
-import { Dialog } from '../../components/Dialog';
+import { GlassDialog, GlassOrb } from '../../components/glass';
 import { creatorCommandsQueryKey } from './commands';
 import { DecisionVoice, type DecisionVoiceTarget } from './decision-voice';
 import '../build-chat/conversation-modal.css';
@@ -31,15 +31,10 @@ export function QuestionSession({
     [creatorId, session.game_id],
   );
   return (
-    <Dialog
-      title={session.game_title}
-      className="job-conversation-dialog question-session"
-      backdropClassName="job-conversation-backdrop"
-      onClose={onClose}
-    >
-      <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
+    <GlassDialog title={session.game_title} className="conversation-sheet question-session" onClose={onClose}>
+      <GlassOrb className="conversation-sheet-close" size="sm" aria-label="Close" onClick={onClose}>
         <Icon name="close" />
-      </button>
+      </GlassOrb>
       <div className="question-session-body" data-live={live}>
         <Voice
           target={target}
@@ -49,6 +44,6 @@ export function QuestionSession({
           onHeard={() => void queryClient.invalidateQueries({ queryKey: creatorCommandsQueryKey })}
         />
       </div>
-    </Dialog>
+    </GlassDialog>
   );
 }

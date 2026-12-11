@@ -109,9 +109,12 @@ describe('voice inside a decision', () => {
       />,
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Talk about this decision' }));
+    const talk = await screen.findByRole('button', { name: 'Talk about this decision' });
+    // Core #2423: the voice control is a library orb, glass at rest and the live tone during a call.
+    expect(talk).toHaveClass('ogm-glass-orb', 'ogm-tone-glass');
+    fireEvent.click(talk);
 
-    await screen.findByRole('button', { name: 'End voice' });
+    expect(await screen.findByRole('button', { name: 'End voice' })).toHaveClass('ogm-glass-orb', 'ogm-tone-live');
     expect(created).toEqual([
       { url: 'wss://voice.example.test', token: 'vct1.token', target, reconnectToken: expect.any(Function) },
     ]);

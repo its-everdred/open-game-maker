@@ -1,5 +1,7 @@
 import type { MemberJob } from '@ogm/contracts';
 
+import { GlassMenuItem, GlassProgress } from '../../components/glass';
+
 export function Bar({ jobs, expanded, onToggle }: { jobs: MemberJob[]; expanded: boolean; onToggle(): void }) {
   const active = jobs.filter((job) => !['done', 'failed', 'cancelled'].includes(job.state));
   const progress = combinedProgress(jobs);
@@ -8,14 +10,12 @@ export function Bar({ jobs, expanded, onToggle }: { jobs: MemberJob[]; expanded:
     : 'All builds done';
 
   return (
-    <button className="build-chat-summary" type="button" aria-expanded={expanded} onClick={onToggle}>
+    <GlassMenuItem className="build-chat-summary" aria-expanded={expanded} onClick={onToggle}>
       <span className="build-chat-summary-label">{label}</span>
       <span className="build-chat-summary-percent">{Math.round(progress * 100)}%</span>
-      <span className="build-chat-bar" aria-hidden="true">
-        <span style={{ width: `${progress * 100}%` }} />
-      </span>
+      <GlassProgress className="build-chat-bar" aria-hidden="true" label={label} value={progress * 100} />
       <span className="build-chat-chevron">{expanded ? 'Hide builds ▴' : 'Show each build ▾'}</span>
-    </button>
+    </GlassMenuItem>
   );
 }
 

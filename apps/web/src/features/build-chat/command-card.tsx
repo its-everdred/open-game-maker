@@ -1,4 +1,5 @@
 import type { BuildChatMessage } from '@ogm/contracts';
+import { GlassChoice } from '../../components/glass';
 import { blobUrl } from '../../lib/blob-url';
 
 import './command-card.css';
@@ -76,18 +77,17 @@ export function CommandCard({ message, mediaById, budget, busy = false, onAnswer
             }
             const selected = command.status === 'answered' && option.id === command.option_id;
             return (
-              <button
+              <GlassChoice
                 aria-label={option.label}
-                aria-pressed={selected}
+                selected={selected}
                 className="build-chat-option"
                 disabled={busy || command.status !== 'open'}
                 key={option.id}
                 onClick={() => onAnswer(option.id)}
                 style={{ minHeight: '64px' }}
-                type="button"
               >
                 <OptionContents option={option} recommended={recommended} mediaById={mediaById} />
-              </button>
+              </GlassChoice>
             );
           })}
         </div>

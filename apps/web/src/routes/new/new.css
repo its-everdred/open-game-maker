@@ -24,10 +24,6 @@
 }
 .new-back {
   grid-column: 1;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
 }
 
 .new-dots {
@@ -205,57 +201,28 @@
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 14px;
 }
-.new-style-set {
-  position: relative;
+/* A set is a library picture choice (GlassChoice); this sizes it and fills it with its preview. */
+.new-style-set-grid > .new-style-set {
   display: grid;
   grid-template-rows: 1fr;
   min-width: 0;
   aspect-ratio: 1;
-  padding: 10px;
-  overflow: hidden;
-  border: 1px solid var(--rule);
-  border-radius: 20px;
-  background: var(--surface-card);
-  color: var(--ink);
-  cursor: pointer;
 }
-.new-style-set img {
+.new-style-set-grid > .new-style-set img {
   width: 100%;
   height: 100%;
   min-height: 0;
   object-fit: cover;
-  border-radius: 12px;
 }
 .new-style-detail {
   container: style-detail / size;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
 }
-.new-style-icon-button {
-  display: grid;
-  place-items: center;
-  width: var(--tap-secondary);
-  min-width: var(--tap-secondary);
-  height: var(--tap-secondary);
-  padding: 0;
-  border: 1px solid var(--rule);
-  border-radius: 50%;
-  background: var(--action-secondary);
-  color: var(--ink);
-  font: 700 30px/1 var(--body);
-  cursor: pointer;
-}
+/* The style arrows are library orbs (GlassOrb); this only places them and sizes their carets. */
 .new-style-style-button {
   z-index: 1;
   align-self: center;
-  width: max(44px, var(--tap-secondary));
-  min-width: max(44px, var(--tap-secondary));
-  height: max(44px, var(--tap-secondary));
-  border-color: transparent;
-  border-radius: 50%;
-  background: var(--surface-deep);
-  color: var(--text);
-  font-size: 36px;
 }
 .new-style-style-button .icon {
   width: 28px;
@@ -348,46 +315,26 @@
   overflow-x: auto;
   padding: 2px;
 }
-.new-style-scene-button {
-  min-width: var(--tap-secondary);
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--new-color) 65%, var(--rule));
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--new-color) 18%, var(--paper-2));
-  color: var(--ink);
-  font: 700 24px/1 var(--body);
-  cursor: pointer;
+/* Previous and next scene are library orbs (GlassOrb), centred in their column. */
+.new-style-scene-row > .new-style-scene-button {
+  align-self: center;
+  justify-self: center;
 }
-.new-style-stop {
-  position: relative;
+/* A showcase stop is a library picture choice (GlassChoice); this sizes it. */
+.new-style-stops > .new-style-stop {
   min-width: 0;
   aspect-ratio: 16 / 9;
-  padding: 4px;
-  border: 1px solid var(--rule);
-  border-radius: 14px;
-  background: var(--surface-card);
-  color: var(--ink);
-  cursor: pointer;
 }
-.new-style-stop[aria-pressed='true'] {
-  border-color: var(--new-color);
-}
-.new-style-stop img {
+.new-style-stops > .new-style-stop img {
   width: 100%;
   aspect-ratio: 16 / 9;
   object-fit: cover;
-  border-radius: 9px;
 }
-.new-style-select {
-  display: block;
+/* Select is the library's GlassButton, centred under the showcase. */
+.new-style-detail > .new-style-select {
+  justify-self: center;
   min-width: 180px;
-  margin: 10px auto 0;
-  padding-inline: 18px;
-  border: 0;
-  border-radius: 18px;
-  background: var(--action-primary);
-  color: var(--action-primary-text);
-  cursor: pointer;
+  margin-top: 10px;
 }
 .new-audio-still {
   display: grid;
@@ -418,29 +365,22 @@
   text-align: center;
 }
 
+/* Type and Say it are library buttons (GlassButton), stacked so both fit the tile. */
 .new-other.picked {
-  grid-template-columns: 1fr 1fr;
-  padding: 0;
-  overflow: hidden;
-}
-.new-other-choice {
-  display: grid;
-  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
   gap: 8px;
-  min-width: 0;
-  height: 100%;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
+  padding: 8px;
 }
-.new-other-choice + .new-other-choice {
-  border-left: 1px dashed var(--rule);
+.new-other .new-other-choice {
+  min-width: 0;
+  gap: 6px;
+  padding-inline: 10px;
 }
 .new-other-choice .icon {
-  width: 36px;
-  height: 36px;
+  display: grid;
+  width: 22px;
+  height: 22px;
 }
 .new-other-choice svg {
   width: 100%;
@@ -461,34 +401,9 @@
   display: flex;
   gap: 6px;
 }
-.new-mini {
-  border: 1px solid var(--rule);
-  border-radius: 50%;
-  background: var(--surface-raised);
-  color: var(--ink);
-}
-.new-mini .icon,
-.new-mini svg {
-  width: 20px;
-  height: 20px;
-}
 .new-other.typing textarea {
-  width: 100%;
   resize: vertical;
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-  background: var(--surface-deep);
-  color: var(--ink);
-  padding: 10px;
-}
-.new-small-button {
-  min-height: var(--tap-secondary);
-  padding-inline: 18px;
-  border: 0;
-  border-radius: 14px;
-  background: var(--action-primary);
-  color: var(--action-primary-text);
-  font-weight: 700;
+  padding-block: 10px;
 }
 
 .new-game-foot {
@@ -497,21 +412,9 @@
 }
 .new-next {
   min-width: 128px;
-  border: 0;
-  border-radius: 20px;
-  background: var(--action-primary);
-  color: var(--action-primary-text);
-  box-shadow: 0 10px 30px -10px var(--action-primary);
-  cursor: pointer;
 }
 .new-retry {
   text-align: center;
-}
-.new-retry button {
-  color: var(--aqua-b);
-  border: 0;
-  background: none;
-  text-decoration: underline;
 }
 
 .new-summary {
@@ -550,11 +453,6 @@
   min-width: 0;
   min-height: 0;
   padding: 12px;
-  border: 1px solid var(--rule);
-  border-radius: 20px;
-  background: var(--surface-card);
-  box-shadow: var(--pop);
-  backdrop-filter: var(--glass);
 }
 /* aiur's conversation element, when installed, takes the transcript's place and fills the panel the same way. */
 .talk-chat > :not(footer, [role='alert'], .scope-offers, .scope-allowance) {
@@ -634,13 +532,6 @@
   gap: 10px;
   flex-wrap: wrap;
 }
-.scope-offers button {
-  padding-inline: 16px;
-  border: 1px solid var(--rule);
-  border-radius: 14px;
-  background: var(--surface-raised);
-  color: var(--ink);
-}
 .scope-allowance {
   display: flex;
   justify-content: space-between;
@@ -654,14 +545,6 @@
 }
 .scope-finish {
   min-width: 120px;
-  border: 0;
-  border-radius: 16px;
-  background: var(--action-primary);
-  color: var(--action-primary-text);
-  font-weight: 700;
-}
-.scope-finish:disabled {
-  opacity: 0.45;
 }
 .scope-error {
   max-width: 900px;
@@ -728,16 +611,15 @@
     gap: 8px;
     padding: 0;
   }
-  .new-style-stop {
+  .new-style-stops > .new-style-stop {
     height: var(--tap-secondary);
     aspect-ratio: auto;
-    padding: 2px;
   }
-  .new-style-stop img {
+  .new-style-stops > .new-style-stop img {
     height: 100%;
     aspect-ratio: auto;
   }
-  .new-style-select {
+  .new-style-detail > .new-style-select {
     margin-top: 4px;
   }
 }

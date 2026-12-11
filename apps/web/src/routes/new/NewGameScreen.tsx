@@ -5,6 +5,8 @@ import type { AgreedScope, ScopeChoices } from '@ogm/contracts';
 import { GENRE_SUGGESTED_TAGS, suggestedTagsFor } from '@ogm/contracts/browser';
 
 import { registerTestApi } from '../../app/testHook';
+import { Icon } from '../../components/Icon';
+import { GlassButton } from '../../components/glass';
 import { ScopeChat } from '../../features/scope-chat';
 import { CatalogueDetailScreen } from '../catalogue-detail/CatalogueDetailScreen';
 import { AdjustStep, initialAdjustView } from './AdjustStep';
@@ -237,9 +239,10 @@ export function NewGameScreen() {
     <section className="new-game-screen">
       <header className="new-game-head">
         <div className="new-head-back">
-          <button className="new-back tap-secondary" type="button" onClick={back} disabled={finishing}>
+          <GlassButton className="new-back" size="sm" onClick={back} disabled={finishing}>
+            <Icon name="caretLeft" />
             Back
-          </button>
+          </GlassButton>
         </div>
         <h1>
           {step === 'talk'
@@ -288,9 +291,9 @@ export function NewGameScreen() {
           ) : catalog.isError ? (
             <p className="new-retry" role="alert">
               Asset choices are unavailable.{' '}
-              <button type="button" onClick={() => void catalog.refetch()}>
+              <GlassButton size="sm" onClick={() => void catalog.refetch()}>
                 Retry
-              </button>
+              </GlassButton>
             </p>
           ) : (
             <AdjustStep
@@ -354,9 +357,9 @@ export function NewGameScreen() {
             {step === 'family' && catalog.isError ? (
               <p className="new-retry" role="alert">
                 Style choices are unavailable.{' '}
-                <button type="button" onClick={() => void catalog.refetch()}>
+                <GlassButton size="sm" onClick={() => void catalog.refetch()}>
                   Retry
-                </button>
+                </GlassButton>
               </p>
             ) : step === 'family' ? (
               <StyleStep
@@ -422,9 +425,10 @@ export function NewGameScreen() {
 
       {step !== 'talk' && !previewId ? (
         <footer className="new-game-foot">
-          <button
-            className="new-next tap-primary"
-            type="button"
+          <GlassButton
+            className="new-next"
+            tone="go"
+            size="lg"
             disabled={step === 'summary' && !summaryReady}
             onClick={() => go(PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk')}
           >
@@ -435,7 +439,7 @@ export function NewGameScreen() {
             (step === 'fonts' && (fonts.title || fonts.gameText))
               ? 'Next'
               : 'Skip'}
-          </button>
+          </GlassButton>
         </footer>
       ) : null}
     </section>

@@ -25,24 +25,11 @@
 .build-chat-option {
   position: relative;
   width: 100%;
-  background: transparent;
-  color: var(--ink);
   text-align: center;
 }
 
-button.build-chat-option {
-  cursor: pointer;
-}
-
-button.build-chat-option:disabled {
-  cursor: default;
-  opacity: 0.52;
-}
-
-.build-chat-option[aria-pressed='true'] {
-  border-color: var(--aqua-b);
-  background: color-mix(in srgb, var(--aqua-b) 14%, transparent);
-  opacity: 1;
+div.build-chat-option {
+  color: var(--ink);
 }
 
 .command-option-media {

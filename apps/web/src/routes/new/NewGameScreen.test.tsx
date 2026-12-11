@@ -148,6 +148,9 @@ describe('NewGameScreen', () => {
     expect(container.querySelector('.new-game-head > h1')).toHaveTextContent('Genre');
     expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 10');
     expect(screen.queryByText(/Create your game|Game setup|Choose a template/)).toBeNull();
+    // Core #2423: Back and Next/Skip are the library's buttons.
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-button', 'ogm-size-sm');
+    expect(button('Skip')).toHaveClass('ogm-glass-button', 'ogm-tone-go', 'ogm-size-lg');
   });
 
   it('uses the shared blue Glass options for genre choices', () => {
@@ -524,12 +527,15 @@ describe('NewGameScreen', () => {
     expect(requests.some((path) => path.includes('kind=music') && path.includes('use=in-game'))).toBe(true);
     expect(requests.some((path) => path.includes('use=all'))).toBe(false);
 
+    expect(screen.getByRole('button', { name: /Serenity/ })).toHaveClass('ogm-glass-menu-item');
     fireEvent.click(screen.getByRole('button', { name: /Serenity/ }));
     const rows = await screen.findAllByRole('button', { name: /^Play / }, { timeout: 10_000 });
     expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual(['Play Streamer', 'Play Wilder']);
     expect(screen.getByText('6:32')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Play Wilder' })).toHaveClass('ogm-glass-orb', 'ogm-tone-glass');
     fireEvent.click(screen.getByRole('button', { name: 'Play Wilder' }));
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Pause Wilder' })).toHaveClass('ogm-glass-orb', 'ogm-tone-go');
     expect(screen.getByRole('button', { name: 'Pause Wilder' })).toHaveAttribute('aria-pressed', 'true');
 
     expect(button('Skip')).toBeVisible();
@@ -565,6 +571,9 @@ describe('NewGameScreen', () => {
     renderScreen('/new?step=sound');
     fireEvent.click(await screen.findByRole('button', { name: 'Genre: Genre' }, { timeout: 10_000 }));
     const sheet = await screen.findByRole('dialog', { name: 'Sort and filter' });
+    // Core #2423: the library's bottom sheet, its close orb.
+    expect(sheet).toHaveClass('ogm-glass-sheet', 'ogm-bottom');
+    expect(within(sheet).getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb');
     fireEvent.click(within(sheet).getByRole('button', { name: 'Chiptune' }));
     fireEvent.click(within(sheet).getByRole('button', { name: 'Apply' }));
     expect(await screen.findByRole('button', { name: 'Genre: Chiptune' })).toHaveAttribute('aria-pressed', 'true');

@@ -1,6 +1,7 @@
 import type { CommandReview, GameCommand } from '@ogm/contracts';
 import { useEffect, useRef, useState } from 'react';
 
+import { GlassChoice, GlassTextarea } from '../../components/glass';
 import { ReReviewCheckbox } from '../worker-builds/ReReviewCheckbox';
 import { mediaKindOf, withoutLinks } from './review';
 
@@ -45,7 +46,7 @@ export function CommandOptions({
         <div className="review-note-field">
           <label>
             Note (optional)
-            <textarea
+            <GlassTextarea
               value={note}
               disabled={disabled}
               onChange={(event) => setNote(event.target.value)}
@@ -57,7 +58,7 @@ export function CommandOptions({
       )}
       {command.options.map((option) => (
         <div className="command-option-group" key={option.id}>
-          <button
+          <GlassChoice
             aria-label={withoutLinks(option.label)}
             className="build-chat-option"
             disabled={disabled}
@@ -74,7 +75,6 @@ export function CommandOptions({
                 });
               else onAnswer(option.id);
             }}
-            type="button"
           >
             {option.media && mediaKindOf(option.media) !== 'audio' && (
               <span className="command-option-media" aria-hidden="true">
@@ -95,7 +95,7 @@ export function CommandOptions({
             )}
             <span className="command-option-label">{withoutLinks(option.label)}</span>
             {option.id === command.recommend && <span className="command-recommended">Builder&apos;s pick</span>}
-          </button>
+          </GlassChoice>
           {option.media && mediaKindOf(option.media) === 'audio' && (
             <audio controls preload="metadata" src={option.media.url} aria-label={withoutLinks(option.label)} />
           )}

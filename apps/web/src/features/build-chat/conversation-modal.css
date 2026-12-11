@@ -65,3 +65,55 @@
   margin-top: 6px;
   border-radius: 8px;
 }
+
+/*
+ * The same conversation sheet on the library's GlassDialog (core 2423): the look is the library's; this only centres it
+ * and sizes it for a conversation, inside the safe areas. The older `.job-conversation-*` rules above stay for the
+ * dialogs not yet migrated.
+ */
+.ogm-dialog.conversation-sheet {
+  inset: max(10px, var(--safe-t)) max(10px, var(--safe-r)) max(10px, var(--safe-b)) max(10px, var(--safe-l));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(860px, calc(100% - 20px));
+  height: fit-content;
+  max-height: calc(100% - 20px);
+  margin: auto;
+  padding: clamp(16px, 4vw, 24px);
+  overflow: hidden;
+}
+
+.ogm-dialog.conversation-sheet > h2 {
+  margin: 0 52px 12px 0;
+  padding: 0;
+}
+
+.conversation-sheet .conversation-sheet-close {
+  position: absolute;
+  z-index: 1;
+  top: 14px;
+  right: 14px;
+}
+
+.conversation-sheet .build-chat-chat {
+  min-height: 0;
+  overflow: auto;
+}
+
+/* On the wide reviews page a decision or question sheet docks beside the list, as the older dialog did (app/reviews.css). */
+@media (min-width: 900px) and (orientation: landscape) {
+  body:has(.studio-reviews-page) .ogm-glass-scrim:has(.decision-deck, .question-session) {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  body:has(.studio-reviews-page) .ogm-glass-scrim:has(.decision-deck, .question-session) > .ogm-dialog {
+    inset: 90px 24px 24px 41%;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+  }
+}

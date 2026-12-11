@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { MemberBudgetStatus, MemberJob, VoiceTarget } from '@ogm/contracts';
 
 import { queryClient } from '../../app/query';
+import { GlassButton, GlassSegmented } from '../../components/glass';
 import { api } from '../../lib/api/client';
 import { admitJob, type AdmissionResult, type SupportedOffer } from '../scope-chat/admit';
 import { energyRefusalText } from '../energy/api';
@@ -21,6 +22,11 @@ import { MessageList } from './MessageList';
 import { ConversationReviews } from '../worker-builds/ConversationReviews';
 import { reduceMessages, subscribeChat, type StreamedChatMessage } from './stream';
 import './chat.css';
+
+const CONVERSATION_TABS = [
+  { value: 'chat', label: 'Chat' },
+  { value: 'reviews', label: 'Reviews' },
+] as const;
 
 type Refusal = Extract<AdmissionResult, { kind: 'refused' }>;
 
@@ -194,32 +200,20 @@ export function Chat({
     <section className="build-chat-chat" aria-label={`${job?.plan.title ?? target.title} build chat`}>
       {heading ? (
         <header className="build-chat-chat-head">
-          <button className="build-chat-back tap-secondary" type="button" onClick={onBack}>
+          <GlassButton className="build-chat-back" size="sm" onClick={onBack}>
             Back
-          </button>
+          </GlassButton>
           <h3>{job?.plan.title ?? target.title}</h3>
         </header>
       ) : null}
       {job?.aiurIssueNumber != null && (
-        <div className="conversation-tabs" role="tablist" aria-label="Conversation">
-          <button
-            className="tap-secondary"
-            type="button"
-            role="tab"
-            aria-selected={tab === 'chat'}
-            onClick={() => setTab('chat')}
-          >
-            Chat
-          </button>
-          <button
-            className="tap-secondary"
-            type="button"
-            role="tab"
-            aria-selected={tab === 'reviews'}
-            onClick={() => setTab('reviews')}
-          >
-            Reviews
-          </button>
+        <div className="build-chat-conversation-tabs">
+          <GlassSegmented
+            label="Conversation"
+            value={tab}
+            options={CONVERSATION_TABS}
+            onValueChange={(value) => setTab(value as 'chat' | 'reviews')}
+          />
         </div>
       )}
       {job?.aiurIssueNumber != null && (

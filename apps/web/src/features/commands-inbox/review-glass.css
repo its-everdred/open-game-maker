@@ -94,8 +94,8 @@
 
 /* A glass pane: a tinted, blurred fill, an edge in the pane's colour (--k) and a highlight along its top. */
 .review-screen .review-deck-card,
-.review-screen .review-deck-thumb,
-.review-screen .review-deck-undo,
+.review-screen .review-deck-thumb:not(.ogm-glass-orb),
+.review-screen .review-deck-undo:not(.ogm-glass-orb),
 .review-row-link {
   --k: var(--glass-edge);
   border: 1.5px solid color-mix(in srgb, var(--k) 70%, transparent);
@@ -111,14 +111,14 @@
 }
 
 /* Like and dislike carry the deck's two colours. */
-.review-screen .review-deck-thumb[aria-label='Like'] {
+.review-screen .review-deck-thumb:not(.ogm-glass-orb)[aria-label='Like'] {
   --k: var(--aqua-b);
   box-shadow:
     inset 0 1px 0 var(--glass-shine),
     0 10px 30px -10px var(--k);
 }
 
-.review-screen .review-deck-thumb[aria-label='Dislike'] {
+.review-screen .review-deck-thumb:not(.ogm-glass-orb)[aria-label='Dislike'] {
   --k: var(--red-b);
   box-shadow:
     inset 0 1px 0 var(--glass-shine),

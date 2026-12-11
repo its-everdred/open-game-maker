@@ -25,18 +25,9 @@
   font: 700 15px/1.25 var(--display);
 }
 
+/* The open control is a library orb; this only places it. */
 .commands-inbox-open {
   position: absolute;
   top: 12px;
   right: 12px;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-}
-
-.commands-inbox-open .icon svg {
-  width: 18px;
-  height: 18px;
 }

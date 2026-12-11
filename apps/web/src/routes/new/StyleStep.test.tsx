@@ -155,14 +155,20 @@ describe('StyleStep', () => {
 
   it('opens an aliased set from Pixel art and selects from detail without an extra back control', () => {
     const onSelect = renderStep();
+    // Core #2423: families are library option tiles, sets library picture choices, Select a library button.
+    expect(screen.getByRole('button', { name: 'Pixel art' })).toHaveClass('ogm-glass-option');
     fireEvent.click(screen.getByRole('button', { name: 'Pixel art' }));
 
     expect(screen.getByRole('button', { name: 'Pixel Town' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Back to styles' })).toHaveClass('ogm-glass-orb');
     const smallscaleint = screen.getByRole('button', { name: 'SmallScaleInt' });
+    expect(smallscaleint).toHaveClass('ogm-glass-choice');
+    expect(smallscaleint).not.toHaveAttribute('aria-pressed');
     expect(screen.queryByText('SmallScaleInt')).not.toBeInTheDocument();
     fireEvent.click(smallscaleint);
     expect(screen.queryByText('SmallScaleInt')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Select SmallScaleInt' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Select SmallScaleInt' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
     expect(screen.queryByRole('button', { name: 'Back to Pixel art sets' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Select SmallScaleInt' }));
     expect(onSelect).toHaveBeenCalledWith('smallscaleint', undefined);
@@ -473,8 +479,11 @@ describe('StyleStep', () => {
     expect(track).toHaveAttribute('data-ready', 'true');
     fireEvent.error(tile);
     expect(track).toHaveAttribute('data-ready', 'false');
-    expect(screen.getByRole('button', { name: 'Previous scene' })).toHaveClass('new-style-scene-button');
-    expect(screen.getByRole('button', { name: 'Next scene' })).toHaveClass('new-style-scene-button');
+    expect(screen.getByRole('button', { name: 'Previous scene' })).toHaveClass(
+      'new-style-scene-button',
+      'ogm-glass-orb',
+    );
+    expect(screen.getByRole('button', { name: 'Next scene' })).toHaveClass('new-style-scene-button', 'ogm-glass-orb');
     fireEvent.click(screen.getByRole('button', { name: 'Next scene' }));
     tile = screen.getByLabelText('Diorama preview');
     const sheet = screen.getByLabelText('Sprite sheets preview') as HTMLVideoElement;

@@ -45,3 +45,13 @@ it('keeps focus inside when controls appear after an initially empty dialog', ()
   fireEvent.keyDown(dialog, { key: 'Tab' });
   expect(screen.getByRole('button', { name: 'First' })).toHaveFocus();
 }, 30_000);
+
+it('adds a layout class beside the library classes', () => {
+  render(
+    <GlassDialog title="Sized" className="screen-layout" onClose={() => undefined}>
+      <button>Done</button>
+    </GlassDialog>,
+  );
+  const dialog = screen.getByRole('dialog', { name: 'Sized' });
+  expect(dialog).toHaveClass('ogm-glass-sheet', 'ogm-dialog', 'screen-layout');
+}, 30_000);

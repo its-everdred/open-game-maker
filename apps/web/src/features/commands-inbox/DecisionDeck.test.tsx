@@ -50,6 +50,18 @@ afterEach(() => {
 // Kevin (2026-11-08): after answering one decision the deck offers the next and walks through the rest without going
 // back to the list.
 describe('DecisionDeck', () => {
+  // Core #2423: the deck is the UI library's dialog, its close an orb, its note field and options library controls.
+  it('is built from the UI library', async () => {
+    const commands = [command('d1'), command('d2')];
+    render(<DecisionDeck commands={commands} first={commands[0]!} onClose={vi.fn()} />);
+    const dialog = screen.getByRole('dialog', { name: 'Topic d1' });
+    expect(dialog).toHaveClass('ogm-glass-sheet', 'ogm-dialog', 'conversation-sheet', 'decision-deck');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('button', { name: 'Option A' })).toHaveClass('ogm-glass-choice');
+    fireEvent.click(screen.getByRole('button', { name: 'Option A' }));
+    expect(await screen.findByRole('button', { name: 'Next decision' })).toHaveClass('ogm-glass-button');
+  });
+
   it('starts each text review with an empty note and unchecked re-review', async () => {
     const review = (id: string): CreatorCommand => ({
       ...command(id),

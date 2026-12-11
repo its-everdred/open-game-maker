@@ -11,6 +11,8 @@ type OptionProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'a
   selected: boolean;
   accent: Accent;
   material?: 'catalogue';
+  /** A marker drawn on the tile and read with its name (a suggestion badge, say). */
+  badge?: ReactNode;
 };
 
 export function GlassOption({
@@ -19,6 +21,7 @@ export function GlassOption({
   selected,
   accent,
   material,
+  badge,
   className,
   type = 'button',
   onClick,
@@ -35,6 +38,7 @@ export function GlassOption({
       <span className="ogm-option-icon" aria-hidden="true">
         {icon}
       </span>
+      {badge}
       <span>{label}</span>
     </button>
   );
@@ -63,8 +67,10 @@ export function GlassCover({ title, image, imageAlt = '', aspect = 'wide', badge
 
 type ChoiceProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'aria-label' | 'aria-pressed'> & {
   'aria-label': string;
-  letter: string;
-  selected: boolean;
+  /** The option's letter badge; leave it out where the screen shows no letter. */
+  letter?: string;
+  /** Leave it out for a picture that opens something rather than being picked (no pressed state). */
+  selected?: boolean;
   children: ReactNode;
 };
 
@@ -87,9 +93,11 @@ export function GlassChoice({
       className={classes('ogm-glass-choice', className)}
     >
       {children}
-      <span className="ogm-choice-letter" aria-hidden="true">
-        {letter}
-      </span>
+      {letter === undefined ? null : (
+        <span className="ogm-choice-letter" aria-hidden="true">
+          {letter}
+        </span>
+      )}
     </button>
   );
 }

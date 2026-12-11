@@ -30,8 +30,8 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Chat | `.thread`, `.msg.a/.me/.sys`, `.step` | Content is flat (core #2422, Kevin's iOS Messages reference): agent bubbles solid grey, mine solid blue with no gloss, system centred muted. Use shape or icon to distinguish states; media uses object-fit cover. |
 | Composer | `.composer` | Glass pill: attach, text, dictate and live voice. Chat controls share one blue accent; embedded buttons have no border or shadow. |
 | Live voice | VoiceLive artboard | Blurred game, blue breathing orb with waveform, my words muted above the agent's reply, three orbs: mute, end and show chat. |
-| Choice card | `.choice`, `.pick` | Full-width media with a lettered orb (A, B…); selected = orange ring and glow. Every option has media. |
-| Option tile | `.opt` | New Game tiles: 92 px, icon in the option's hue, near-clear fill; selected fills 14% of the hue, edge ends in the hue, hue glow. |
+| Choice card | `.choice`, `.pick` | Full-width media with a lettered orb (A, B…); selected = orange ring and glow. Every option has media. `GlassChoice` takes no `letter` where the screen shows none, and no `selected` for a picture that opens something (a style set) rather than being picked; a closed question keeps its picked answer at full opacity (core #2423). |
+| Option tile | `.opt` | New Game tiles: 92 px, icon in the option's hue, near-clear fill; selected fills 14% of the hue, edge ends in the hue, hue glow. `GlassOption` `badge` draws a marker (the suggested-genre badge) on the tile, read with its name (core #2423). |
 | Game cover | `.cover` | Fixed aspect (16:9 spotlight and desktop, 4:3 phone grid), bottom shade, Fredoka name, badges top left (Coming soon purple, Private tag). |
 | New game | `.orb.new` 64 | Round yellow + at bottom right (Kevin 2026-11-13). |
 | Touch controls | PlayView artboard | Translucent glass pads with action icons, never letters (core #1394). |

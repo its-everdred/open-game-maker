@@ -938,6 +938,7 @@ textarea.ogm-glass-input {
   overflow: hidden;
   border: var(--ogm-component-choice-ring) solid transparent;
   border-radius: var(--ogm-radius-lg);
+  color: var(--ogm-ink-ink);
   background: var(--ogm-ground-night);
   cursor: pointer;
 }
@@ -970,6 +971,11 @@ textarea.ogm-glass-input {
 .ogm-glass-choice:disabled,
 .ogm-glass-choice[aria-disabled='true'] {
   opacity: var(--ogm-component-disabled-opacity);
+  cursor: default;
+}
+/* A closed question keeps its picked answer readable. */
+.ogm-glass-choice[aria-pressed='true']:disabled {
+  opacity: 1;
 }
 .ogm-glass-choice:focus-visible {
   outline: var(--ogm-component-focus-width) solid var(--ogm-role-focus);

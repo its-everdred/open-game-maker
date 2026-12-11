@@ -163,6 +163,11 @@ describe('ReviewDeck', () => {
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
     ).toEqual(['Undo the last swipe', 'Dislike', 'Like']);
+    // Core #2423: the votes are library orbs and the note a library field.
+    for (const name of ['Undo the last swipe', 'Dislike', 'Like']) {
+      expect(screen.getByRole('button', { name })).toHaveClass('ogm-glass-orb');
+    }
+    expect(screen.getByRole('textbox', { name: 'Note (optional)' })).toHaveClass('ogm-glass-input');
   });
 
   // The deck answers the Command itself once every card has a vote, with the whole map, and marks it sent.
@@ -204,6 +209,14 @@ describe('ReviewDeck', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dislike' }));
     const reason = await screen.findByRole('textbox', { name: 'Reason for disliking Voice three' });
     expect(answers()).toEqual([]);
+    // Core #2423: the reason note is the library dialog with a library field and buttons.
+    expect(screen.getByRole('dialog', { name: /Why did you dislike/ })).toHaveClass(
+      'ogm-dialog',
+      'review-reason-sheet',
+    );
+    expect(reason).toHaveClass('ogm-glass-input');
+    expect(screen.getByRole('button', { name: 'Skip' })).toHaveClass('ogm-glass-button');
+    expect(screen.getByRole('button', { name: 'Add the reason' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
     fireEvent.change(reason, { target: { value: 'too robotic' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add the reason' }));
 
@@ -462,6 +475,8 @@ describe('ReviewDeck', () => {
 
     const viewer = screen.getByRole('dialog', { name: 'Mock one' });
     expect(viewer).toBeVisible();
+    expect(viewer).toHaveClass('ogm-dialog', 'review-media-sheet');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-button');
     expect(viewer.querySelector('img')).toHaveAttribute('src', 'https://media.example.test/m1.png');
     expect(screen.getByText('1 of 3')).toBeVisible();
 

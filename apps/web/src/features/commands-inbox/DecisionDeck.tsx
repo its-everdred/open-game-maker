@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import type { CreatorCommand } from '@ogm/contracts';
 
-import { Dialog } from '../../components/Dialog';
+import { GlassButton, GlassDialog, GlassOrb } from '../../components/glass';
 import { CommandOptions } from './CommandOptions';
 import { answerCommand } from './commands';
 import { withoutLinks } from './review';
@@ -55,15 +55,14 @@ export function DecisionDeck({
   };
 
   return (
-    <Dialog
+    <GlassDialog
       title={current.summary ?? current.title}
-      className="job-conversation-dialog decision-deck"
-      backdropClassName="job-conversation-backdrop"
+      className="conversation-sheet decision-deck"
       onClose={onClose}
     >
-      <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
+      <GlassOrb className="conversation-sheet-close" size="sm" aria-label="Close" onClick={onClose}>
         <Icon name="close" />
-      </button>
+      </GlassOrb>
       <div className="decision-deck-body">
         <p className="commands-inbox-question">{withoutLinks(current.question)}</p>
         {isReviewDeck(current) ? (
@@ -83,7 +82,7 @@ export function DecisionDeck({
         )}
         {/* A refused answer (one answered elsewhere, say) must not trap the walk on it. */}
         {(done || error) && next && (
-          <button
+          <GlassButton
             className="review-deck-send decision-deck-next"
             onClick={() => {
               // A decision left behind (answered, or refused) is not walked to again.
@@ -91,13 +90,12 @@ export function DecisionDeck({
               setError(undefined);
               setCurrent(next);
             }}
-            type="button"
           >
             Next decision
-          </button>
+          </GlassButton>
         )}
       </div>
-    </Dialog>
+    </GlassDialog>
   );
 }
 

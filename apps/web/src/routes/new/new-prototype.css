@@ -39,33 +39,15 @@
   );
 }
 
-.new-back {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
+/* Back is the library's GlassButton; this only sizes its caret. */
+.new-head-back > .new-back {
   gap: 6px;
-  min-height: 30px;
-  padding: 6px 12px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--action-secondary);
-  backdrop-filter: var(--glass);
-  font: 600 15px var(--display);
 }
 
-.new-back::before {
-  width: 0;
-  height: 0;
-  border: 6px solid transparent;
-  border-right: 8px solid var(--ink);
-  border-left: 0;
-  content: '';
-}
-
-.new-back::after {
-  position: absolute;
-  inset: -7px;
-  content: '';
+.new-head-back > .new-back > .icon {
+  display: grid;
+  width: 16px;
+  height: 16px;
 }
 
 .new-game-head > .new-dots {
@@ -127,13 +109,6 @@
 
 .new-next {
   min-width: 128px;
-  padding-inline: 40px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--action-primary);
-  color: var(--action-primary-text);
-  font: 700 20px var(--display);
-  box-shadow: var(--pop-sm);
 }
 
 .new-summary {
@@ -215,11 +190,6 @@
   .new-style-stops {
     grid-auto-columns: 56px;
     gap: 6px;
-  }
-
-  .new-style-stop {
-    padding: 3px;
-    border-radius: 10px;
   }
 
   .new-style-stop span {

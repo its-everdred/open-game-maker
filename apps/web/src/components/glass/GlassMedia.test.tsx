@@ -52,3 +52,28 @@ it('exposes a media choice and its selected state', () => {
   fireEvent.click(choice);
   expect(onClick).toHaveBeenCalledOnce();
 });
+
+it('draws a choice without a letter or a pressed state when the screen has none (core #2423)', () => {
+  const { container } = render(
+    <GlassChoice aria-label="Pixel sets">
+      <img src="/pixel.png" alt="" />
+    </GlassChoice>,
+  );
+  const choice = screen.getByRole('button', { name: 'Pixel sets' });
+  expect(choice).not.toHaveAttribute('aria-pressed');
+  expect(container.querySelector('.ogm-choice-letter')).toBeNull();
+});
+
+it('reads an option badge with its name (core #2423)', () => {
+  render(
+    <GlassOption
+      label="Low poly"
+      icon="◆"
+      selected={false}
+      accent="info"
+      badge={<span role="img" aria-label="Suggested for Tabletop" />}
+    />,
+  );
+  const option = screen.getByRole('button', { name: /Low poly/ });
+  expect(screen.getByRole('img', { name: 'Suggested for Tabletop' }).closest('button')).toBe(option);
+});

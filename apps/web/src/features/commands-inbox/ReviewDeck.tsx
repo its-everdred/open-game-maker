@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 
 import type { GameCommand } from '@ogm/contracts';
 
-import { Dialog } from '../../components/Dialog';
+import { GlassButton, GlassDialog, GlassOrb, GlassTextarea } from '../../components/glass';
 import { Icon } from '../../components/Icon';
 import { answerCommand } from './commands';
 import { markSent, saveDraft, useDeckDraft, useServerDrafts } from './drafts';
@@ -156,7 +156,7 @@ export function ReviewDeck({
           )}
         </div>
         <div className="review-note-field">
-          <textarea
+          <GlassTextarea
             aria-label="Note (optional)"
             disabled={state.sending || leaving !== null}
             placeholder="Add a note"
@@ -173,9 +173,10 @@ export function ReviewDeck({
         </div>
         <div className="review-deck-side">
           <div className="review-deck-actions">
-            <button
+            <GlassOrb
               aria-label="Undo the last swipe"
-              className="review-deck-undo tap-secondary"
+              className="review-deck-undo"
+              size="sm"
               disabled={state.cards.length === 0 || state.sending || leaving !== null}
               onClick={() => {
                 const back = state.cards.at(-1);
@@ -186,28 +187,27 @@ export function ReviewDeck({
                 tried.current = null;
                 dispatch({ type: 'undo' });
               }}
-              type="button"
             >
               <Icon name="rollback" />
-            </button>
-            <button
+            </GlassOrb>
+            <GlassOrb
               aria-label="Dislike"
-              className="review-deck-thumb tap-secondary"
+              className="review-deck-thumb"
+              size="fab"
               disabled={card === undefined || state.sending}
               onClick={() => vote('dislike')}
-              type="button"
             >
               <Icon name="thumbsDown" />
-            </button>
-            <button
+            </GlassOrb>
+            <GlassOrb
               aria-label="Like"
-              className="review-deck-thumb tap-secondary"
+              className="review-deck-thumb"
+              size="fab"
               disabled={card === undefined || state.sending}
               onClick={() => vote('like')}
-              type="button"
             >
               <Icon name="thumbsUp" />
-            </button>
+            </GlassOrb>
           </div>
           <p aria-live="polite" className="review-deck-progress">
             {Math.min(state.cards.length + 1, cards.length)} of {cards.length}
@@ -491,12 +491,7 @@ function MediaFullscreen({ card, onClose }: { card: Card; onClose(): void }) {
   const media = card.media;
   if (media === undefined || mediaKindOf(media) === 'audio') return null;
   return (
-    <Dialog
-      title={withoutLinks(card.label)}
-      className="review-deck-fullscreen"
-      backdropClassName="review-deck-fullscreen-backdrop"
-      onClose={onClose}
-    >
+    <GlassDialog title={withoutLinks(card.label)} className="review-media-sheet" onClose={onClose}>
       <div className="review-deck-fullscreen-media">
         {mediaKindOf(media) === 'video' ? (
           <video aria-label={card.label} controls playsInline poster={media.poster} src={media.url} />
@@ -504,10 +499,10 @@ function MediaFullscreen({ card, onClose }: { card: Card; onClose(): void }) {
           <img alt={card.label} src={media.url} />
         )}
       </div>
-      <button aria-label="Close" className="review-deck-fullscreen-close tap-secondary" onClick={onClose} type="button">
+      <GlassButton aria-label="Close" className="review-deck-fullscreen-close" size="sm" onClick={onClose}>
         Close
-      </button>
-    </Dialog>
+      </GlassButton>
+    </GlassDialog>
   );
 }
 
@@ -535,13 +530,8 @@ function ReasonSheet({
 }) {
   const [notice, setNotice] = useState<string>();
   return (
-    <Dialog
-      title={`Why did you dislike “${label}”?`}
-      className="review-deck-reason"
-      backdropClassName="review-deck-reason-backdrop"
-      onClose={onClose}
-    >
-      <textarea
+    <GlassDialog title={`Why did you dislike “${label}”?`} className="review-reason-sheet" onClose={onClose}>
+      <GlassTextarea
         aria-label={`Reason for disliking ${label}`}
         maxLength={1000}
         onChange={(event) => onChange(event.target.value)}
@@ -550,21 +540,22 @@ function ReasonSheet({
         value={text}
       />
       {notice === undefined ? null : <p role="status">{notice}</p>}
-      <div className="review-deck-reason-actions">
-        <button className="tap-secondary" onClick={onClose} type="button">
+      <div className="review-reason-sheet-actions">
+        <GlassButton size="sm" onClick={onClose}>
           Skip
-        </button>
-        <button
+        </GlassButton>
+        <GlassButton
           className="review-deck-reason-save"
+          size="sm"
+          tone="go"
           onClick={() => {
             if (text.trim() === '') setNotice('A reason needs a few words, or skip it.');
             else onClose();
           }}
-          type="button"
         >
           Add the reason
-        </button>
+        </GlassButton>
       </div>
-    </Dialog>
+    </GlassDialog>
   );
 }

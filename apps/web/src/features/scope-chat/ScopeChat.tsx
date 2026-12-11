@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 
 import type { MemberBudgetStatus, ScopeChoices } from '@ogm/contracts';
 
+import { GlassButton, GlassPane } from '../../components/glass';
 import { api } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
 import { answerJobCommand } from '../build-chat/commands';
@@ -152,9 +153,9 @@ export function ScopeChat({
             ) : (
               <>
                 {scopeSession.error}{' '}
-                <button className="tap-secondary" type="button" onClick={scopeSession.tryAgain}>
+                <GlassButton size="sm" onClick={scopeSession.tryAgain}>
                   Try again
-                </button>
+                </GlassButton>
               </>
             )}
           </p>
@@ -175,7 +176,7 @@ export function ScopeChat({
 
   return (
     <div className="talk-host">
-      <section className="talk-chat" aria-label="Scope conversation">
+      <GlassPane role="region" className="talk-chat" aria-label="Scope conversation">
         {scopeSession.jobId ? (
           // New Game creation uses the same conversation component as the job modal; aiur replaces the transcript and
           // composer once its element is installed, and the admission controls stay Open Game Maker's.
@@ -226,16 +227,17 @@ export function ScopeChat({
         ) : null}
         <footer className="scope-controls">
           <span className="grow" />
-          <button
-            className="scope-finish tap-primary"
-            type="button"
+          <GlassButton
+            className="scope-finish"
+            tone="go"
+            size="lg"
             disabled={!scopeSession.scope || submitting || Boolean(refusal) || waitingForAdmin}
             onClick={() => void admit('now')}
           >
             {submitting ? 'Starting…' : 'Finish'}
-          </button>
+          </GlassButton>
         </footer>
-      </section>
+      </GlassPane>
     </div>
   );
 }
@@ -269,9 +271,9 @@ export function AllowanceStatus({
     <section className="scope-allowance" aria-label="Allowance status">
       <b>{status}</b>
       {reset ? <span>Resets {new Date(reset).toLocaleString()}</span> : null}
-      <button className="tap-secondary" disabled={disabled || !canTry} type="button" onClick={onTry}>
+      <GlassButton size="sm" disabled={disabled || !canTry} onClick={onTry}>
         Try again
-      </button>
+      </GlassButton>
     </section>
   );
 }

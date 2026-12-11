@@ -217,6 +217,14 @@ describe('executor thread', () => {
         onOpenCommand={onOpenCommand}
       />,
     );
+    // Core #2423: the thread is the library dialog; its close an orb, its options library picture choices.
+    expect(screen.getByRole('dialog', { name: 'Blobs' })).toHaveClass(
+      'ogm-dialog',
+      'conversation-sheet',
+      'executor-thread',
+    );
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb');
+    expect(screen.getByRole('button', { name: 'B' })).toHaveClass('ogm-glass-choice');
     fireEvent.click(screen.getByRole('button', { name: 'B' }));
     expect(onOpenCommand).toHaveBeenCalledWith(command);
   });

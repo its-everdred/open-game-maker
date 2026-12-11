@@ -408,3 +408,65 @@
   width: 26px;
   height: 26px;
 }
+
+/*
+ * ReviewDeck's reason note and full-screen sample on the library GlassDialog (core 2423). The look is the library's;
+ * these rules only size and place the sheets. The `.review-deck-reason` and `.review-deck-fullscreen` rules above stay
+ * for the worker-build sheets that still use them.
+ */
+.ogm-dialog.review-reason-sheet,
+.ogm-dialog.review-media-sheet {
+  inset: max(16px, var(--safe-t)) max(16px, var(--safe-r)) max(16px, var(--safe-b)) max(16px, var(--safe-l));
+  display: grid;
+  height: fit-content;
+  margin: auto;
+}
+
+.ogm-dialog.review-reason-sheet {
+  gap: 12px;
+  width: min(420px, calc(100% - 32px));
+  padding: 18px;
+}
+
+.ogm-dialog.review-reason-sheet > h2,
+.ogm-dialog.review-media-sheet > h2 {
+  padding: 0;
+}
+
+.review-reason-sheet textarea {
+  min-height: calc(var(--tap-secondary) * 2);
+  padding-block: 10px;
+  resize: vertical;
+}
+
+.review-reason-sheet [role='status'] {
+  margin: 0;
+  color: var(--text-danger);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.review-reason-sheet-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.ogm-dialog.review-media-sheet {
+  gap: 10px;
+  justify-items: center;
+  width: min(1100px, calc(100% - 32px));
+  padding: 12px;
+}
+
+.ogm-dialog.review-media-sheet > h2 {
+  text-align: center;
+}
+
+.review-media-sheet img,
+.review-media-sheet video {
+  display: block;
+  width: 100%;
+  max-height: calc(100svh - 160px);
+  object-fit: contain;
+}

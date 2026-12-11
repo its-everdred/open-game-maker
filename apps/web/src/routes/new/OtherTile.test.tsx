@@ -11,6 +11,9 @@ describe('OtherTile dictation', () => {
 
     const tile = screen.getByText('“Moonlit”').closest('.new-other');
     expect(tile).toHaveClass('new-limit-shake');
+    // Core #2423: Edit and Remove are library orbs.
+    expect(screen.getByRole('button', { name: 'Edit' })).toHaveClass('ogm-glass-orb', 'ogm-size-sm');
+    expect(screen.getByRole('button', { name: 'Remove' })).toHaveClass('ogm-glass-orb', 'ogm-size-sm');
     expect(tile).toHaveAttribute('data-limit-feedback', '1');
   });
 
@@ -29,10 +32,20 @@ describe('OtherTile dictation', () => {
 
     expect(screen.getByRole('button', { name: 'Other' })).toHaveClass('ogm-glass-option', 'ogm-tone-info');
     fireEvent.click(screen.getByRole('button', { name: 'Other' }));
+    expect(screen.getByRole('button', { name: 'Type it' })).toHaveClass('ogm-glass-button');
+    const say = screen.getByRole('button', { name: 'Say it' });
+    expect(say).toHaveClass('ogm-glass-button');
+    // Hold to say it: press starts dictation, release ends it.
+    fireEvent.pointerDown(say, { pointerId: 1 });
+    expect(dictation.pressStart).toHaveBeenCalledOnce();
+    fireEvent.pointerUp(say, { pointerId: 1 });
+    expect(dictation.pressEnd).toHaveBeenCalledOnce();
     act(() => listener?.({ kind: 'final', text: 'Moonlit and cozy' }));
 
     const transcript = screen.getByRole('textbox', { name: 'Your own vibe' });
     expect(transcript).toHaveValue('Moonlit and cozy');
+    expect(transcript).toHaveClass('ogm-glass-input');
+    expect(screen.getByRole('button', { name: 'Add' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.change(transcript, { target: { value: 'Moonlit and quiet' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));

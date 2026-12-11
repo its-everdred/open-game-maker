@@ -817,6 +817,8 @@ describe('StudioMenu', () => {
   });
 
   it.each([
+    // Library dialogs (GlassDialog) opened from the menu: the decision deck, question session and conversations.
+    'ogm-glass-scrim',
     'worker-review-sheet-backdrop',
     'review-deck-reason-backdrop',
     'review-deck-fullscreen-backdrop',

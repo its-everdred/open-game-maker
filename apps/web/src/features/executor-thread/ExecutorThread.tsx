@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 import type { ChatAttachment, CreatorCommand } from '@ogm/contracts/browser';
 
-import { Dialog } from '../../components/Dialog';
+import { GlassChoice, GlassDialog, GlassOrb } from '../../components/glass';
 import { AiurComposer } from '../build-chat/AiurComposer';
 import { useExecutorReplyReader } from './useExecutorReplyReader';
 import {
@@ -88,15 +88,10 @@ export function ExecutorThread({
   };
 
   return (
-    <Dialog
-      title={title}
-      className="job-conversation-dialog executor-thread"
-      backdropClassName="job-conversation-backdrop"
-      onClose={closeThread}
-    >
-      <button type="button" className="job-conversation-close" aria-label="Close" onClick={closeThread}>
+    <GlassDialog title={title} className="conversation-sheet executor-thread" onClose={closeThread}>
+      <GlassOrb className="conversation-sheet-close" size="sm" aria-label="Close" onClick={closeThread}>
         <Icon name="close" />
-      </button>
+      </GlassOrb>
       <section className="build-chat-chat" aria-label="Executor">
         <div
           ref={listRef}
@@ -118,7 +113,7 @@ export function ExecutorThread({
         </div>
         <AiurComposer readAloud jobId="executor-thread" postText={post} uploadAttachment={upload} />
       </section>
-    </Dialog>
+    </GlassDialog>
   );
 }
 
@@ -185,13 +180,7 @@ function CommandCard({ command, onOpen }: { command: CreatorCommand; onOpen(): v
       <strong id={titleId}>{command.summary ?? command.title}</strong>
       <div className="build-chat-options">
         {command.options.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            className="build-chat-option"
-            aria-label={option.label}
-            onClick={onOpen}
-          >
+          <GlassChoice key={option.id} className="build-chat-option" aria-label={option.label} onClick={onOpen}>
             {option.media && option.media.kind !== 'audio' ? (
               <span className="command-option-media">
                 {option.media.kind === 'video' ? (
@@ -202,7 +191,7 @@ function CommandCard({ command, onOpen }: { command: CreatorCommand; onOpen(): v
               </span>
             ) : null}
             <span className="command-option-label">{option.label}</span>
-          </button>
+          </GlassChoice>
         ))}
       </div>
     </article>

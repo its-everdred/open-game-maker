@@ -4,6 +4,7 @@ import type { GameCommand } from '@ogm/contracts';
 import { reviewPath } from '@ogm/contracts/browser';
 
 import { Icon } from '../../components/Icon';
+import { GlassOrb } from '../../components/glass';
 import { AiurCommands, gameScope, type AiurCommandAnswer } from '../aiur/embed';
 import { CommandOptions } from './CommandOptions';
 import { answerCommand, useGameCommands } from './commands';
@@ -92,14 +93,14 @@ export function CommandsInbox({
               {/* A Command read from the game's own aiur instance belongs to no job, so there is no conversation here
                 to open; the job's Commands keep the button. */}
               {jobId !== null && (
-                <button
+                <GlassOrb
                   aria-label={`Open ${command.title}`}
-                  className="commands-inbox-open tap-secondary"
+                  className="commands-inbox-open"
+                  size="sm"
                   onClick={() => onOpenJob(jobId)}
-                  type="button"
                 >
                   <Icon name="speak" />
-                </button>
+                </GlassOrb>
               )}
             </li>
           );

@@ -6,27 +6,13 @@
   padding: 24px 0;
 }
 
-.question-session .review-screen-voice {
-  display: grid;
-  place-items: center;
+/* The mic is the library orb, drawn large here. */
+.question-session .decision-voice-button {
   width: 88px;
   height: 88px;
-  padding: 0;
-  border: 1px solid var(--rule);
-  border-radius: 50%;
-  background: var(--paper-2);
-  color: var(--ink);
-  cursor: pointer;
 }
 
-.question-session .review-screen-voice .icon svg {
-  display: block;
+.question-session .decision-voice-button > .icon {
   width: 36px;
   height: 36px;
-}
-
-.question-session .review-screen-voice.is-live {
-  border-color: var(--ink);
-  background: var(--orange);
-  color: var(--night-2);
 }

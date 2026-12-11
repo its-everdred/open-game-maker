@@ -21,7 +21,7 @@ with its import line. The data is `apps/web/src/routes/admin/ui/catalogue.tsx`; 
 
 - Words on a button: `GlassButton`. An icon alone: `GlassOrb` (needs `aria-label`). One filled (tone) button per view.
 - A surface that groups content: `GlassPane`; a picture card: `GlassCover`.
-- A blocking question: `GlassDialog`; a panel over the screen: `GlassSheet`; a list of actions: `GlassMenu` +
+- A blocking question: `GlassDialog` (its `className` only sizes and places it); a panel over the screen: `GlassSheet`; a list of actions: `GlassMenu` +
   `GlassMenuItem`.
 - Fields: `GlassField` + `GlassInput`/`GlassTextarea`; 2–4 choices `GlassSegmented`, more `GlassSelect`; a live setting
   `GlassSwitch`, items saved later `GlassCheckbox`; a range `GlassSlider`.
