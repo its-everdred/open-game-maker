@@ -98,6 +98,36 @@ describe('search', () => {
     expect(formatRow(hits[0])).toBe(`${ORC}  model/character  reviewed  chunky-low-poly  Orc`);
   });
 
+  it('includes a tool preview in text rows and keeps it safe for a terminal', () => {
+    const base = index.cards.find((card) => card.id === ORC)!;
+    const tool = {
+      ...base,
+      kind: 'tool' as const,
+      tool: {
+        url: 'https://example.test/tool',
+        capabilities: ['weather.snow'] as [string],
+        runtime: ['browser'] as ['browser'],
+      },
+      previews: { thumb: 'tools/example/thumb.png', sheet: 'tools/example/before\nafter.png' },
+    };
+    expect(formatRow(tool)).toContain('preview=tools/example/before?after.png');
+    expect(formatRow({ ...tool, previews: { thumb: 'tools/example/thumb.png' } })).toContain(
+      'preview=tools/example/thumb.png',
+    );
+    expect(
+      formatRow({
+        ...tool,
+        status: 'draft',
+        subkind: 'library',
+        tool: undefined,
+        previews: { sheet: 'tools/example/sheet.png' },
+      }),
+    ).toContain('preview=tools/example/sheet.png');
+    expect(formatRow({ ...tool, previews: {} })).not.toContain('preview=');
+    expect(formatRow(base)).not.toContain('preview=');
+    expect(formatRow({ ...base, tool: tool.tool })).not.toContain('preview=');
+  });
+
   it('includes AI-generated assets by default, marks rows, and can exclude them', () => {
     const base = index.cards.find((card) => card.id === ORC);
     if (!base) throw new Error('fixture model missing');
