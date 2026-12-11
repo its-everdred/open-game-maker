@@ -127,18 +127,37 @@ export function annotateParts(selectors: Record<string, string>): void {
 }
 
 /** Font loading can fail even when every request returned HTTP 200. */
-export async function failedFonts(): Promise<string[]> {
+export async function failedFonts(required: string[] = []): Promise<string[]> {
   await document.fonts.ready;
   const errors: string[] = [];
+  const loaded = new Set<string>();
   document.fonts.forEach((face) => {
     if (face.status === 'error') errors.push(`font failed to load: ${face.family}`);
+    if (face.status === 'loaded') loaded.add(face.family.replace(/^['"]|['"]$/g, '').toLowerCase());
   });
+  for (const font of required) if (!loaded.has(font.toLowerCase())) errors.push(`required font unavailable: ${font}`);
+  return errors;
+}
+
+/** Inline or cached images may fail without producing a network response. */
+export async function failedImages(): Promise<string[]> {
+  const errors: string[] = [];
+  for (const image of document.images) {
+    const box = image.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0 || box.bottom <= 0 || box.top >= innerHeight) continue;
+    if (!image.complete) await image.decode().catch(() => {});
+    if (!image.complete || image.naturalWidth === 0) errors.push('visible image failed to decode');
+  }
   return errors;
 }
 
 /** Detect a requested Google font that the offline fixture does not supply but visible text actually uses. */
 export function unsupportedFonts(families: string[]): string[] {
   const missing = new Set(families.map((name) => name.toLowerCase()));
+  const loaded = new Set<string>();
+  document.fonts.forEach((face) => {
+    if (face.status === 'loaded') loaded.add(face.family.replace(/^['"]|['"]$/g, '').toLowerCase());
+  });
   const errors = new Set<string>();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
@@ -157,6 +176,8 @@ export function unsupportedFonts(families: string[]): string[] {
       );
     const firstRequested = names.find((name) => missing.has(name) || name === 'fredoka' || name === 'nunito');
     if (firstRequested && missing.has(firstRequested)) errors.add(`offline font unavailable: ${firstRequested}`);
+    if (firstRequested && ['fredoka', 'nunito'].includes(firstRequested) && !loaded.has(firstRequested))
+      errors.add(`offline font unavailable: ${firstRequested}`);
   }
   return [...errors];
 }
@@ -179,7 +200,12 @@ export async function captureDesign(
   width: number,
   height: number,
   clock = { time: Date.now(), ms: 0 },
-  options: { fontStylesheet?: string; parts?: Record<string, string>; strictResources?: boolean } = {},
+  options: {
+    fontStylesheet?: string;
+    parts?: Record<string, string>;
+    strictResources?: boolean;
+    requiredFonts?: string[];
+  } = {},
 ): Promise<{
   image: Buffer;
   game: Buffer;
@@ -196,7 +222,16 @@ export async function captureDesign(
     const missingFonts = new Set<string>();
     await context.route('**/*', async (route) => {
       const target = new URL(route.request().url());
-      const pathname = decodeURIComponent(target.pathname);
+      let pathname = target.pathname;
+      if (options.strictResources) {
+        try {
+          pathname = decodeURIComponent(pathname);
+        } catch {
+          errors.add('invalid design resource path');
+          await route.abort();
+          return;
+        }
+      }
       if (options.strictResources && (pathname === '/assets-local' || pathname.startsWith('/assets-local/'))) {
         errors.add('app design requested host-local assets');
         await route.abort();
@@ -248,7 +283,7 @@ export async function captureDesign(
             assets[resource.pathname] = hash;
             if (options.strictResources && response.request().resourceType() === 'image') {
               try {
-                await sharp(body).metadata();
+                await sharp(body, { limitInputPixels: 16_777_216 }).raw().toBuffer();
               } catch {
                 assetsVerified = false;
                 errors.add(`design image failed to decode: ${resource.pathname.slice(0, 160)}`);
@@ -275,9 +310,11 @@ export async function captureDesign(
     await page.evaluate(async () => {
       await document.fonts.ready;
     });
-    if (options.strictResources) for (const error of await page.evaluate(failedFonts)) errors.add(error);
+    if (options.strictResources)
+      for (const error of await page.evaluate(failedFonts, options.requiredFonts ?? [])) errors.add(error);
     if (options.strictResources)
       for (const error of await page.evaluate(unsupportedFonts, [...missingFonts])) errors.add(error);
+    if (options.strictResources) for (const error of await page.evaluate(failedImages)) errors.add(`design ${error}`);
     if (clock.ms > 0) await page.clock.runFor(clock.ms);
     await page.evaluate(freezeAnimations, clock.ms);
     if (options.parts) await page.evaluate(annotateParts, options.parts);

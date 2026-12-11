@@ -1,9 +1,9 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { CommandError, type GmContext } from '../command.js';
 import { rejectSymlinkDirectories } from '../commands/capture/shell.js';
-import { buildFingerprint } from './parity-build.js';
+import { buildFingerprint, runParityBuildCommand } from './parity-build.js';
 import { cleanHead } from './run-provenance.js';
 
 export const APP_BUILD_RECEIPT = '.gm-app-parity.json';
@@ -21,19 +21,28 @@ export function verifiedAppBuild(dist: string, head: string, fingerprint: string
   }
 }
 
-export async function buildAppForParity(ctx: GmContext, root: string): Promise<void> {
+export async function buildAppForParity(ctx: GmContext, root: string, timeoutMs = 600_000): Promise<void> {
   const dist = join(root, 'apps/web/dist');
   const receipt = join(dist, APP_BUILD_RECEIPT);
   rejectSymlinkDirectories(dirname(receipt));
   rmSync(receipt, { force: true });
   const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   if (cleanHead(root) !== head) throw new CommandError('app parity build needs a clean source tree');
-  const code = await new Promise<number>((resolve, reject) => {
-    const child = spawn('pnpm', ['--filter', '@ogm/web', 'build'], { cwd: root, stdio: 'inherit' });
-    child.once('error', reject);
-    child.once('close', (status) => resolve(status ?? 1));
-  });
-  if (code !== 0) throw new CommandError(`app build failed (${code})`);
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  try {
+    await runParityBuildCommand('pnpm', ['--filter', '@ogm/web', 'build'], root, timeoutMs, controller.signal);
+  } catch (error) {
+    const reason = (error as { code?: unknown }).code;
+    throw new CommandError(
+      reason === 'ETIMEDOUT' ? 'app build timed out' : `app build failed (${String(reason ?? 'unknown error')})`,
+    );
+  } finally {
+    process.removeListener('SIGINT', stop);
+    process.removeListener('SIGTERM', stop);
+  }
   if (cleanHead(root) !== head) throw new CommandError('source changed during the app build');
   const distHash = buildFingerprint(dist, APP_BUILD_RECEIPT);
   const temporary = join(dirname(receipt), `parity-build-${process.pid}.tmp`);

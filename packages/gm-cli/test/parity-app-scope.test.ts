@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
@@ -12,6 +12,7 @@ const designed = {
   implementation: ['apps/web/src/routes/new/', 'apps/web/src/components/glass/Glass.tsx'],
   route: '/new',
   fixture: 'new-game',
+  fonts: [],
 };
 
 function repo() {
@@ -146,4 +147,17 @@ it('selects using the committed inventory even if the working copy was edited', 
   const result = await gm(['design', 'changed', before, '--app'], { cwd: root });
   expect(result.code).toBe(0);
   expect(result.out).toEqual(['app new-game']);
+});
+
+it('does not silently ignore an unreadable committed inventory', async () => {
+  const { root, git, commit } = repo();
+  try {
+    const before = git('rev-parse', 'HEAD');
+    commit({ 'apps/web/src/routes/new/screen.ts': 'changed' });
+    const blob = git('rev-parse', 'HEAD:apps/web/design-parity/screens.json');
+    rmSync(join(root, '.git/objects', blob.slice(0, 2), blob.slice(2)));
+    await expect(gm(['design', 'changed', before, '--app'], { cwd: root })).rejects.toThrow();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

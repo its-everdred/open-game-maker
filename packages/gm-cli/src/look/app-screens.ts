@@ -13,6 +13,7 @@ export type AppScreen = {
   implementation: string[];
   resources: string[];
   viewports?: string[];
+  fonts: string[];
   parts?: Record<string, { design: string; live: string }>;
 };
 
@@ -58,7 +59,9 @@ function validateScreens(screens: Inventory): Record<string, AppScreen> {
       !entry.implementation.length ||
       !entry.implementation.every(workspacePath) ||
       !Array.isArray(entry.resources) ||
-      !entry.resources.every(workspacePath)
+      !entry.resources.every(workspacePath) ||
+      !Array.isArray(entry.fonts) ||
+      !entry.fonts.every((font) => typeof font === 'string' && font.length > 0)
     )
       throw new CommandError(`invalid app screen: ${name}`);
     result[name] = entry as AppScreen;
@@ -73,17 +76,18 @@ export function appScreens(root: string): Record<string, AppScreen> {
 }
 
 function inventoryAt(root: string, revision: string): Inventory | null {
-  let text: string;
-  try {
-    text = execFileSync('git', ['show', `${revision}:${APP_INVENTORY}`], {
+  const entry = execFileSync('git', ['ls-tree', '-z', revision, '--', APP_INVENTORY], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  if (!entry) return null;
+  return parse(
+    execFileSync('git', ['show', `${revision}:${APP_INVENTORY}`], {
       cwd: root,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
-    });
-  } catch {
-    return null;
-  }
-  return parse(text);
+    }),
+  );
 }
 
 /** Select entries individually so unrelated changes to the inventory do not run every screen. */

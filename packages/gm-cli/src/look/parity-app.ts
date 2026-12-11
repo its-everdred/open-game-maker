@@ -105,6 +105,7 @@ export async function appParity(
             fontStylesheet: FONT_STYLESHEET,
             parts: Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, part.design])),
             strictResources: true,
+            requiredFonts: entry.fonts,
           });
           for (const error of mock.errors) errors.add(error);
           if (!mock.assetsVerified) errors.add('design assets could not be verified');
@@ -122,6 +123,7 @@ export async function appParity(
             entry.fixture,
             Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, part.live])),
             clock.time,
+            entry.fonts,
           );
           for (const error of actual.errors) errors.add(error);
           const [a, b] = await Promise.all([image(mock.image), image(actual.image)]);

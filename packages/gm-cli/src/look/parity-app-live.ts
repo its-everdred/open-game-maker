@@ -8,6 +8,7 @@ import {
   annotateParts,
   designFile,
   designParts,
+  failedImages,
   failedFonts,
   freezeAnimations,
   unsupportedFonts,
@@ -90,6 +91,7 @@ export async function captureApp(
   fixture: string,
   parts: Record<string, string>,
   time: number,
+  requiredFonts: string[],
 ): Promise<{ image: Buffer; parts: Record<string, Rect>; errors: string[] }> {
   if (fixture !== 'new-game') throw new Error(`unknown app capture fixture: ${fixture}`);
   const context = await browser.newContext({
@@ -139,7 +141,9 @@ export async function captureApp(
             queued: [],
           },
         };
-        if (target.pathname === '/api/v1/notifications/stream') {
+        if (target.pathname === '/api/v1/telemetry/client-events' && route.request().method() === 'POST') {
+          await route.fulfill({ status: 204 });
+        } else if (target.pathname === '/api/v1/notifications/stream') {
           await route.fulfill({ status: 200, contentType: 'text/event-stream', body: 'retry: 60000\n\n' });
         } else if (Object.hasOwn(mocks, target.pathname) && route.request().method() === 'GET') {
           await route.fulfill({ status: 200, json: mocks[target.pathname] });
@@ -157,9 +161,21 @@ export async function captureApp(
     });
     const page = await context.newPage();
     const pending: Promise<void>[] = [];
+    const cancelledApi = new Set<string>();
+    const completedApi = new Set<string>();
     page.on('pageerror', (error) => errors.add(`app error: ${error.message}`));
-    page.on('requestfailed', (request) => errors.add(`app request failed: ${new URL(request.url()).pathname}`));
+    page.on('requestfailed', (request) => {
+      const path = new URL(request.url()).pathname;
+      if (
+        path.startsWith('/api/') &&
+        request.method() === 'GET' &&
+        request.failure()?.errorText.includes('ERR_ABORTED')
+      )
+        cancelledApi.add(path);
+      else errors.add(`app request failed: ${path}`);
+    });
     page.on('response', (response) => {
+      if (response.ok()) completedApi.add(new URL(response.url()).pathname);
       if (response.status() >= 400)
         errors.add(`app resource returned HTTP ${response.status()}: ${new URL(response.url()).pathname}`);
       if (response.ok() && response.request().resourceType() === 'image') {
@@ -169,7 +185,7 @@ export async function captureApp(
             .body()
             .then(async (body) => {
               try {
-                await sharp(body).metadata();
+                await sharp(body, { limitInputPixels: 16_777_216 }).raw().toBuffer();
               } catch {
                 errors.add(`app image failed to decode: ${pathname}`);
               }
@@ -205,13 +221,15 @@ export async function captureApp(
       await page.evaluate(async () => {
         await document.fonts.ready;
       });
-      for (const error of await page.evaluate(failedFonts)) errors.add(`app ${error}`);
+      for (const error of await page.evaluate(failedFonts, requiredFonts)) errors.add(`app ${error}`);
       for (const error of await page.evaluate(unsupportedFonts, [...missingFonts])) errors.add(`app ${error}`);
+      for (const error of await page.evaluate(failedImages)) errors.add(`app ${error}`);
       await page.evaluate(freezeAnimations, 0);
       await page.evaluate(annotateParts, parts);
       const measured = await page.evaluate(designParts);
       const image = await page.screenshot();
       await Promise.all(pending);
+      for (const path of cancelledApi) if (!completedApi.has(path)) errors.add(`app request failed: ${path}`);
       return { image, parts: measured, errors: [...errors] };
     } catch (error) {
       throw new Error(

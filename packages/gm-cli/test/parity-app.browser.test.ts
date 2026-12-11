@@ -5,15 +5,17 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { expect, it } from 'vitest';
+import { launch } from '@ogm/gm-verify';
 import { buildFingerprint } from '../src/look/parity-build.js';
 import { APP_BUILD_RECEIPT } from '../src/look/parity-app-build.js';
+import { captureDesign, serveDesign } from '../src/look/parity-design.js';
 import { gm, tempDir } from './helpers.js';
 
 const style = '<style>body{margin:0;background:#eee}header{height:40px}button{width:70px;height:30px}</style>';
 const controls =
   '<header class="new-game-head">Genre</header><div class="new-option-grid"><button aria-pressed="false">Adventure</button><button aria-pressed="false">RPG</button></div>';
 
-function setup(extra = '', appStyle = style) {
+function setup(extra = '', appStyle = style, appExtra = '') {
   const root = tempDir('gm-parity-app-browser-');
   const write = (path: string, value: string) => {
     mkdirSync(join(root, path, '..'), { recursive: true });
@@ -27,6 +29,7 @@ function setup(extra = '', appStyle = style) {
           source: 'design.html',
           route: '/new',
           fixture: 'new-game',
+          fonts: [],
           viewports: ['390x844'],
           implementation: ['apps/web/src/'],
           resources: [],
@@ -42,7 +45,7 @@ function setup(extra = '', appStyle = style) {
   write('.gitignore', 'look/\nassets-local\ndist/\n');
   write(
     'apps/web/dist/index.html',
-    `${appStyle}<script>fetch('/auth/get-session').then(r => r.json()).then(session => { if (session.user.id === 'u1') { document.body.innerHTML = ${JSON.stringify(controls)}; document.querySelectorAll('button').forEach(button => button.onclick = () => button.setAttribute('aria-pressed', 'true')); } });</script>`,
+    `${appStyle}<script>fetch('/auth/get-session').then(r => r.json()).then(session => { if (session.user.id === 'u1') { document.body.innerHTML = ${JSON.stringify(controls + appExtra)}; document.querySelectorAll('button').forEach(button => button.onclick = () => button.setAttribute('aria-pressed', 'true')); } });</script>`,
   );
   const git = (...args: string[]) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], {
@@ -270,6 +273,94 @@ it('reports a broken font and an unavailable requested font instead of accepting
     expect(report.errors.join('\n')).toContain('font failed to load: Broken');
     expect(report.errors.join('\n')).toContain('offline font unavailable: bungee');
   } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('rejects a matching pair of broken inline images', async () => {
+  const broken = '<img src="data:image/png;base64,AAAA" style="width:20px;height:20px">';
+  const root = setup(broken, style, broken);
+  try {
+    const { report } = await run(root);
+    expect(report.pass).toBe(false);
+    expect(report.errors.join('\n')).toContain('design visible image failed to decode');
+    expect(report.errors.join('\n')).toContain('app visible image failed to decode');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('detects a required font missing from the offline stylesheet', async () => {
+  const fontStyle =
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka"><style>body{margin:0;background:#eee;font-family:Fredoka}header{height:40px}button{width:70px;height:30px}</style>';
+  const root = setup('', fontStyle);
+  try {
+    writeFileSync(join(root, 'design.html'), `${fontStyle}${controls}`);
+    const path = join(root, 'apps/web/design-parity/screens.json');
+    const inventory = JSON.parse(readFileSync(path, 'utf8'));
+    inventory.screens['new-game'].fonts = ['Fredoka'];
+    writeFileSync(path, JSON.stringify(inventory));
+    mkdirSync(join(root, 'apps/web/design-parity/fonts'), { recursive: true });
+    writeFileSync(join(root, 'apps/web/design-parity/fonts/fonts.css'), '/* no font faces */');
+    commit(root);
+    recordBuild(root);
+    const { report } = await run(root);
+    expect(report.pass).toBe(false);
+    expect(report.errors.join('\n')).toContain('required font unavailable: Fredoka');
+    expect(report.errors.join('\n')).toContain('app required font unavailable: Fredoka');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('detects a used offline font even when its stylesheet was omitted', async () => {
+  const fontStyle =
+    '<style>body{margin:0;background:#eee;font-family:Fredoka}header{height:40px}button{width:70px;height:30px}</style>';
+  const root = setup('', fontStyle);
+  try {
+    writeFileSync(join(root, 'design.html'), `${fontStyle}${controls}`);
+    commit(root);
+    recordBuild(root);
+    const { report } = await run(root);
+    expect(report.pass).toBe(false);
+    expect(report.errors.join('\n')).toContain('offline font unavailable: fredoka');
+    expect(report.errors.join('\n')).toContain('app offline font unavailable: fredoka');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('rejects an image with valid headers and corrupt pixel data', async () => {
+  const root = setup('<img src="bad-pixels.png" style="width:12px;height:12px">');
+  try {
+    const png = await sharp({ create: { width: 12, height: 12, channels: 3, background: '#ff0000' } })
+      .png()
+      .toBuffer();
+    const position = png.indexOf(Buffer.from('IDAT')) + 6;
+    png[position] = png[position]! ^ 0xff;
+    await expect(sharp(png).raw().toBuffer()).rejects.toThrow();
+    writeFileSync(join(root, 'bad-pixels.png'), png);
+    commit(root);
+    recordBuild(root);
+    const { report } = await run(root);
+    expect(report.pass).toBe(false);
+    expect(report.errors.join('\n')).toContain('design image failed to decode: /bad-pixels.png');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('keeps game design capture responsive to a malformed escaped resource URL', async () => {
+  const root = setup('<img src="/bad%zz.png" style="width:20px;height:20px">');
+  const server = await serveDesign(root);
+  const browser = await launch(true, true);
+  try {
+    const capture = await captureDesign(browser, new URL('/design.html', server.url).href, 390, 844);
+    expect(capture.assetsVerified).toBe(false);
+    expect(capture.errors.join('\n')).toContain('design resource returned HTTP 404');
+  } finally {
+    await browser.close();
+    await server.close();
     rmSync(root, { recursive: true, force: true });
   }
 });

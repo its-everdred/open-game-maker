@@ -2,8 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { APP_BUILD_RECEIPT, verifiedAppBuild } from '../src/look/parity-app-build.js';
+import { APP_BUILD_RECEIPT, buildAppForParity, verifiedAppBuild } from '../src/look/parity-app-build.js';
 import { buildFingerprint } from '../src/look/parity-build.js';
+import type { GmContext } from '../src/command.js';
 import { gm, tempDir } from './helpers.js';
 
 it('records a successful app build against its clean head and invalidates it when the build changes', async () => {
@@ -48,3 +49,44 @@ it('records a successful app build against its clean head and invalidates it whe
     rmSync(root, { recursive: true, force: true });
   }
 }, 60_000);
+
+it('times out and stops a hung app build without leaving a valid receipt', async () => {
+  const root = tempDir('gm-app-build-timeout-');
+  try {
+    mkdirSync(join(root, 'apps/web'), { recursive: true });
+    writeFileSync(join(root, '.gitignore'), 'dist/\n');
+    writeFileSync(join(root, 'package.json'), '{"private":true}');
+    writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages:\n  - apps/*\n');
+    writeFileSync(
+      join(root, 'apps/web/package.json'),
+      JSON.stringify({ name: '@ogm/web', scripts: { build: 'node build.mjs' } }),
+    );
+    writeFileSync(
+      join(root, 'apps/web/build.mjs'),
+      "import {mkdirSync,writeFileSync} from 'node:fs'; mkdirSync('dist',{recursive:true}); writeFileSync('dist/child.pid',String(process.pid)); setInterval(() => {},1000);",
+    );
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], {
+        cwd: root,
+        stdio: 'ignore',
+      });
+    git('init');
+    git('add', '.');
+    git('commit', '-m', 'fixture');
+    await expect(buildAppForParity({ out: () => {} } as GmContext, root, 2_000)).rejects.toThrow('app build timed out');
+    expect(existsSync(join(root, 'apps/web/dist', APP_BUILD_RECEIPT))).toBe(false);
+    const pid = Number(readFileSync(join(root, 'apps/web/dist/child.pid'), 'utf8'));
+    await expect
+      .poll(() => {
+        try {
+          process.kill(pid, 0);
+          return true;
+        } catch {
+          return false;
+        }
+      })
+      .toBe(false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 20_000);

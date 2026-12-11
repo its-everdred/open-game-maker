@@ -4,6 +4,7 @@
       "source": "prototypes/ogm-glass/NewGame.html",
       "route": "/new",
       "fixture": "new-game",
+      "fonts": ["Fredoka", "Nunito"],
       "viewports": ["390x844"],
       "implementation": [
         "apps/web/index.html",

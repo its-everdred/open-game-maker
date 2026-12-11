@@ -123,6 +123,17 @@ function run(command: string, args: string[], cwd: string, timeout: number, sign
   return start(command, args, { cwd, timeout, signal }).done;
 }
 
+/** Run a bounded child with the same process-group cleanup used by game parity builds. */
+export function runParityBuildCommand(
+  command: string,
+  args: string[],
+  cwd: string,
+  timeout: number,
+  signal: AbortSignal,
+): Promise<string> {
+  return run(command, args, cwd, timeout, signal);
+}
+
 /**
  * The tracked paths the game's build can read: the root's own files (package.json, the lockfile, the workspace and
  * tsconfig bases), the vendored core tarballs, the shared packages and the game itself. Other games and review media
