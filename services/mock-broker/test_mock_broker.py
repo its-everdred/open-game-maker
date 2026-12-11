@@ -2,6 +2,9 @@
 rights is refused, and an image mock needs 2+ pack/set refs or the game logo. These rules keep paid packs whose licences
 ban AI reference use (Leartes/Cosmos, Fab NoAI, Hivemind) out of image generation."""
 
+import contextlib
+import importlib.util
+import io
 import json
 import os
 import shutil
@@ -11,6 +14,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(tempfile.mkdtemp(prefix='mock-broker-test-'))
 LIB = ROOT / 'assets-local'
@@ -233,10 +237,7 @@ class ExecutorScopeCutover(unittest.TestCase):
         self.stager = self.repo / 'ops/patches/stage-mock-broker-scope.py'
         self.probe = self.repo / 'ops/patches/probe-mock-broker-scope.py'
         self.original = self.scratch / 'mock-broker.py'
-        source = Path(mb.__file__).read_text()
-        scoped = 'err = scope_refused(ws, req, refs) or kit_refs_missing(refs)'
-        self.assertEqual(source.count(scoped), 1)
-        self.original.write_text(source.replace(scoped, 'err = kit_refs_missing(refs)'))
+        shutil.copy(self.repo / 'services/mock-broker/fixtures/executor_broker.py', self.original)
         self.staged = self.scratch / 'staged.py'
         self.marker = self.scratch / 'generator-called'
         fake_codex = write(self.scratch / 'fake-codex', '#!/bin/sh\nprintf called > "$TEST_GENERATOR_MARKER"\nexit 1\n')
@@ -287,12 +288,14 @@ class ExecutorScopeCutover(unittest.TestCase):
         original = self.original.read_text()
         self.original.write_text(self.original.read_text().replace('err = kit_refs_missing(refs)', 'err = None'))
         result = self.stage()
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('expected exactly one reference/kit/generation sequence', result.stderr)
         self.assertFalse(self.staged.exists())
         self.original.write_text(original)
         self.staged.write_text('keep')
         result = self.stage(output=self.staged)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('output already exists', result.stderr)
         self.assertEqual(self.staged.read_text(), 'keep')
 
     def test_stager_rejects_a_broker_that_discards_the_refusal(self):
@@ -302,7 +305,21 @@ class ExecutorScopeCutover(unittest.TestCase):
         self.original.write_text(source.replace(gate, 'err = kit_refs_missing(refs)\n        err = None\n'
                                                        '        if err: raise RuntimeError(err)'))
         result = self.stage()
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('expected exactly one reference/kit/generation sequence', result.stderr)
+        self.assertFalse(self.staged.exists())
+
+    def test_failed_stage_write_removes_incomplete_output(self):
+        spec = importlib.util.spec_from_file_location('stage_scope_test', self.stager)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        arguments = [str(self.stager), '--broker', str(self.original), '--core', str(self.repo),
+                     '--output', str(self.staged)]
+        with mock.patch.object(sys, 'argv', arguments), mock.patch.object(module.os, 'chmod', side_effect=OSError('disk failure')):
+            with contextlib.redirect_stderr(io.StringIO()) as stderr, self.assertRaises(SystemExit) as result:
+                module.main()
+        self.assertEqual(result.exception.code, 1)
+        self.assertIn('disk failure', stderr.getvalue())
         self.assertFalse(self.staged.exists())
 
     def test_relative_references_are_checked_against_the_scope(self):
@@ -333,6 +350,27 @@ class ExecutorScopeCutover(unittest.TestCase):
         self.assertNotEqual(process.returncode, 0)
         self.assertIn('audit.py', process.stderr)
         self.assertFalse(self.marker.exists())
+
+    def test_broker_startup_does_not_write_bytecode_to_the_core_checkout(self):
+        core = self.copy_core()
+        result = self.stage(core=core)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        process = self.run_broker(self.staged)
+        self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertEqual(list(core.rglob('__pycache__')), [])
+
+    def test_probe_does_not_write_bytecode_to_the_core_checkout(self):
+        core = self.copy_core()
+        probe = core / 'ops/patches/probe-mock-broker-scope.py'
+        probe.parent.mkdir(parents=True)
+        shutil.copy(self.probe, probe)
+        process = subprocess.run([sys.executable, '-I', str(probe), '--workspace', str(WS), '--library', str(LIB),
+                                  '--game', 'cellar', '--ref', str(LIB / 'packs/kenney-dungeon/tiles/a.png'),
+                                  '--ref', str(LIB / 'packs/ok-card/tiles/a.png'), '--timeout', '0.2'],
+                                 env=self.env, text=True, capture_output=True, timeout=10)
+        self.assertEqual(process.returncode, 1)
+        self.assertIn('Timed out waiting', process.stderr)
+        self.assertEqual(list(core.rglob('__pycache__')), [])
 
     def test_scope_resolver_survives_an_audit_file_disappearing_after_startup(self):
         core = self.copy_core()

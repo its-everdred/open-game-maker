@@ -16,13 +16,14 @@ After this PR merges, on the Executor host:
 
    ```sh
    python3 "$STACK/ops/patches/stage-mock-broker-scope.py" \
-     --broker "$E/mock-broker.py" --core "$STACK" --output "$E/.mock-broker.2475.staged"
-   diff -u "$E/mock-broker.py" "$E/.mock-broker.2475.staged" || [ "$?" -eq 1 ]
+     --broker "$E/mock-broker.py" --core "$STACK" --output "$E/.mock-broker.2475.staged" && \
+     { diff -u "$E/mock-broker.py" "$E/.mock-broker.2475.staged" || [ "$?" -eq 1 ]; }
    ```
 
    The stager refuses an unrecognized request flow, a missing core scope implementation, and an existing output file.
-   If staging fails, leave the live file unchanged and inspect the Executor broker before adapting the patch. A broker
-   whose core import is unavailable fails at startup instead of starting without this check.
+   Continue only if the whole command succeeds. If staging fails, leave the live file unchanged; inspect any existing
+   staging file and the Executor broker before starting again. A broker whose core import is unavailable fails at
+   startup instead of starting without this check.
 3. If `ogm-mock-broker.service` is installed and active or enabled, stop and disable it with
    `systemctl --user disable --now ogm-mock-broker.service`. Save the old Executor broker, then install the staged file:
 

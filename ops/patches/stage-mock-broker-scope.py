@@ -76,12 +76,18 @@ def stage(source, core_root):
     bootstrap = (
         '# Asset scope from the core broker (core #2475); fail closed if core is unavailable.\n'
         'import importlib.util as _scope_import_2475\n'
-        f'_scope_spec_2475 = _scope_import_2475.spec_from_file_location("ogm_core_mock_scope", {str(core)!r})\n'
-        '_scope_core_2475 = _scope_import_2475.module_from_spec(_scope_spec_2475)\n'
-        '_scope_spec_2475.loader.exec_module(_scope_core_2475)\n'
-        '_scope_core_2475.PACKS = PACKS\n'
-        '_scope_core_2475.LOG = LOG\n'
-        '_scope_resolve_2475 = _scope_core_2475._scope_packs()\n'
+        'import sys as _scope_sys_2475\n'
+        '_scope_bytecode_2475 = _scope_sys_2475.dont_write_bytecode\n'
+        '_scope_sys_2475.dont_write_bytecode = True\n'
+        'try:\n'
+        f'    _scope_spec_2475 = _scope_import_2475.spec_from_file_location("ogm_core_mock_scope", {str(core)!r})\n'
+        '    _scope_core_2475 = _scope_import_2475.module_from_spec(_scope_spec_2475)\n'
+        '    _scope_spec_2475.loader.exec_module(_scope_core_2475)\n'
+        '    _scope_core_2475.PACKS = PACKS\n'
+        '    _scope_core_2475.LOG = LOG\n'
+        '    _scope_resolve_2475 = _scope_core_2475._scope_packs()\n'
+        'finally:\n'
+        '    _scope_sys_2475.dont_write_bytecode = _scope_bytecode_2475\n'
         '_scope_core_2475._scope_packs = lambda: _scope_resolve_2475\n\n'
     )
     lines.insert(handle.lineno - 1, bootstrap)
@@ -102,9 +108,15 @@ def main():
         mode = stat.S_IMODE(args.broker.stat().st_mode)
         # Exclusive creation avoids overwriting the live broker or an earlier staging file.
         fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
-        with os.fdopen(fd, 'w') as output:
-            output.write(result)
-        os.chmod(args.output, mode)
+        try:
+            with os.fdopen(fd, 'w') as output:
+                output.write(result)
+            os.chmod(args.output, mode)
+        except OSError:
+            args.output.unlink(missing_ok=True)
+            raise
+    except FileExistsError:
+        parser.exit(1, 'Cannot stage mock broker: output already exists\n')
     except (OSError, SyntaxError, ValueError) as error:
         parser.exit(1, f'Cannot stage mock broker: {error}\n')
     print(f'Staged {args.output}; the running broker was not changed.')
