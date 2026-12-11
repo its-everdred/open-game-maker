@@ -72,6 +72,8 @@ const host = vi.hoisted(() => {
   const controller = {
     applyDesign: vi.fn(),
     editorAction: vi.fn(),
+    editorArena: vi.fn(),
+    project: vi.fn(),
     back: vi.fn(),
     camera: vi.fn(),
     captureReplay: vi.fn().mockResolvedValue(undefined),
@@ -1630,6 +1632,56 @@ describe('GameScreen', () => {
         }),
       ),
     );
+  }, 15000);
+
+  it('keeps Play disabled while a placement finishes after closing Arena', async () => {
+    let resolve!: (position: [number, number, number]) => void;
+    host.controller.project.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    host.mountGameFrame.mockImplementationOnce(() => host.controller);
+    editorApi.getDesignSnapshot.mockResolvedValue({
+      rev: 4,
+      buildId: 'build',
+      doc: { schemaVersion: 1, globals: {}, entities: {} },
+    });
+    editorApi.getBuildDesign.mockResolvedValue({
+      rev: 0,
+      buildId: 'build',
+      doc: { schemaVersion: 1, globals: {}, entities: {} },
+    });
+    renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    const manifest = {
+      id: 'arena-game',
+      sdk: '^1',
+      title: 'Arena',
+      inputs: { actions: {} },
+      presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
+      view: 'main',
+      dimension: '2d',
+      capabilities: [],
+      palette: { categories: [], items: [] },
+      tools: [],
+      gizmos: {},
+      saves: false,
+      overrides: { aliases: {}, retired: [] },
+      editorPanels: [{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }],
+    };
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({ bridgeState: 'ready', dropped: 0, manifest }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Arena' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+    fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0, clientX: 50, clientY: 50 });
+    fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
+    expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled();
+    await act(async () => resolve([3, 0, 8]));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled());
+    expect(host.controller.editorArena).toHaveBeenLastCalledWith({
+      phase: 'close',
+      layout: [expect.objectContaining({ enemy: 'slime', position: [3, 0, 8] })],
+    });
   }, 15000);
 
   it('renders manifest palette controls only in edit mode', async () => {
