@@ -14,6 +14,8 @@ One repository holds every game an instance makes:
 - `docs/<slug>/decisions.json`: the game's decision inventory.
 
 Game-specific features stay in the game's directory. Games commit `assets.lock.json` references, never asset files.
+An external game keeps its source and build in its own repository; the adapter does not move its upstream files into
+`games/<slug>/`. See `docs/reference/external-game-adapter.md` in the OGM repository for the adapter contract.
 
 ## A new 2D game
 

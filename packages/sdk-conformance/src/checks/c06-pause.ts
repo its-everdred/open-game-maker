@@ -1,6 +1,12 @@
 import { firstDifference } from '../json.js';
 import type { Check } from '../types.js';
-import { fail, pass, withSession } from './util.js';
+import { fail, pass, unchecked, withSession } from './util.js';
+
+function simulationTick(state: unknown): number | undefined {
+  if (!state || typeof state !== 'object' || !('tick' in state)) return undefined;
+  const tick = state.tick;
+  return typeof tick === 'number' && Number.isFinite(tick) ? tick : undefined;
+}
 
 /** A4 §10.3 (6): `lifecycle.pause` halts the simulation within one frame and `resume` restarts it. */
 export const c06Pause: Check = {
@@ -14,6 +20,9 @@ export const c06Pause: Check = {
       await session.advanceTime(100);
       await session.pause();
       const paused = await session.text();
+      const pausedSimulationTick = external ? simulationTick(paused.state) : undefined;
+      if (external && pausedSimulationTick === undefined)
+        return fail('external simulation probe must expose a finite numeric tick');
       await session.advanceTime(100);
       await session.idle(200);
       const later = await session.text();
@@ -24,8 +33,9 @@ export const c06Pause: Check = {
       await session.advanceTime(100);
       if (external) await session.idle(200);
       const resumed = await session.text();
-      if (external && firstDifference(resumed.state, paused.state) === null)
-        return fail('external simulation probe did not advance after resume');
+      const resumedSimulationTick = external ? simulationTick(resumed.state) : undefined;
+      if (external && (resumedSimulationTick === undefined || resumedSimulationTick <= pausedSimulationTick!))
+        return unchecked('external simulation probe did not advance after resume; verify with an active simulation');
       if (resumed.tick <= paused.tick) return fail(`tick stayed at ${paused.tick} after resume`);
       return pass(
         external

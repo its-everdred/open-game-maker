@@ -35,6 +35,11 @@ const BUTTONS: Record<string, number> = {
   start: 9,
 };
 
+/** Axis and vector mappings of one stick share a physical control. */
+function physicalBinding(binding: string): string {
+  return binding.replace(/^(left|right)Stick[XY]$/u, '$1Stick');
+}
+
 export function defaultGamepadMapping(actions: ActionKinds): GamepadMapping {
   const mapping: GamepadMapping = Object.create(null) as GamepadMapping;
   const sticks = ['leftStick', 'rightStick'];
@@ -216,7 +221,7 @@ export class GamepadPoller {
       const binding = this.mapping[action];
       if (!binding) continue;
       const value = this.readBinding(pad, binding, kind);
-      if (blocked?.has(binding)) {
+      if (blocked?.has(physicalBinding(binding))) {
         values[action] = this.neutralActions({ [action]: value })[action]!;
       } else values[action] = value;
     }
@@ -227,18 +232,21 @@ export class GamepadPoller {
     const blocked = this.blocked.get(playerIndex);
     for (const [binding, kinds] of blocked ?? []) {
       const previousActive = [...kinds].some((kind) => this.bindingActive(pad, binding, kind));
-      const currentActive = Object.entries(this.actions).some(
-        ([action, kind]) => this.mapping[action] === binding && this.bindingActive(pad, binding, kind),
-      );
+      const currentActive = Object.entries(this.actions).some(([action, kind]) => {
+        const mapped = this.mapping[action];
+        return mapped && physicalBinding(mapped) === binding && this.bindingActive(pad, mapped, kind);
+      });
       if (!previousActive && !currentActive) blocked!.delete(binding);
     }
   }
 
   private blockBinding(playerIndex: number, binding: string, kind: ActionKinds[string]): void {
+    const physical = physicalBinding(binding);
     const blocked = this.blocked.get(playerIndex) ?? new Map<string, Set<ActionKinds[string]>>();
-    const kinds = blocked.get(binding) ?? new Set<ActionKinds[string]>();
-    kinds.add(kind);
-    blocked.set(binding, kinds);
+    const kinds = blocked.get(physical) ?? new Set<ActionKinds[string]>();
+    // Axis aliases can acquire a vector action in the next layout. Wait for their whole stick to settle.
+    kinds.add(physical === binding ? kind : 'stick');
+    blocked.set(physical, kinds);
     this.blocked.set(playerIndex, blocked);
   }
 
@@ -261,6 +269,10 @@ export class GamepadPoller {
   }
 
   private readBinding(pad: Gamepad, binding: string, kind: ActionKinds[string]): ActionValue {
+    if (/^(left|right)Stick[XY]$/u.test(binding)) {
+      const offset = binding.startsWith('left') ? 0 : 2;
+      return this.deadZone(pad.axes[offset + (binding.endsWith('Y') ? 1 : 0)] ?? 0);
+    }
     if (binding === 'leftStick' || binding === 'rightStick') {
       const offset = binding === 'leftStick' ? 0 : 2;
       const x = this.deadZone(pad.axes[offset] ?? 0);

@@ -4,7 +4,7 @@ import type { ActionFrame } from '@ogm/contracts/input';
 import { openGameBridge } from '@ogm/iframe-bridge';
 
 import { EventRing } from './events.js';
-import { installFaultRelay } from './faults.js';
+import { installFaultRelay, sanitizeDiagnostic } from './faults.js';
 import { linkedHd2d, watchHd2d } from './hd2d-link.js';
 import { SdkHostApi, type SendEnvelope } from './host-api.js';
 import { RuntimeImpl, type BuildKind, type Runtime } from './runtime.js';
@@ -34,6 +34,8 @@ export interface BootOptions {
   hostOrigin?: string;
   build?: BuildKind;
   headless?: boolean;
+  /** Retain fault reporting when the game owns its render loop. */
+  relayFaults?: boolean;
 }
 
 function canonicalOrigin(origin: string): string {
@@ -126,11 +128,19 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   });
 
   const send: SendEnvelope = (type, payload, replyTo) => {
+    const safePayload =
+      type === 'error' &&
+      payload !== null &&
+      typeof payload === 'object' &&
+      'message' in payload &&
+      typeof payload.message === 'string'
+        ? { ...payload, message: sanitizeDiagnostic(payload.message) }
+        : payload;
     const envelope: Envelope<string, unknown> = {
       v: 1,
       id: `sdk-${++nextId}`,
       t: type,
-      payload,
+      payload: safePayload,
       ...(replyTo ? { replyTo } : {}),
     };
     bridge.send(envelope);
@@ -195,7 +205,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   }
 
   const stopFaults =
-    typeof window !== 'undefined' && !options.headless
+    typeof window !== 'undefined' && (!options.headless || options.relayFaults)
       ? installFaultRelay(window, (fault) => send('fault', fault))
       : () => undefined;
   const rng = runtimeRng();

@@ -206,7 +206,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     onFatal: dispose,
     hello: {
       protocol: SDK_PROTOCOL,
-      capabilities: [...new Set([...options.capabilities, 'haptics'])],
+      capabilities: [...new Set([...options.capabilities, 'haptics', 'host.externalGamepadMappings'])],
       mode: options.mode,
       ...(options.startupHold ? { startupHold: true } : {}),
       build: options.build,
@@ -306,6 +306,40 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
       typeof declaredPause === 'string' && controlInputs.actions[declaredPause] === 'button'
         ? declaredPause
         : undefined;
+    const externalMappings = controlInputs.externalGamepadMappings;
+    if (externalMappings && typeof externalMappings === 'object' && !Array.isArray(externalMappings)) {
+      const layout = (externalMappings as Record<string, unknown>)[controlLayout];
+      const actions: GameManifest['inputs']['actions'] = Object.create(null) as GameManifest['inputs']['actions'];
+      const mapping: Record<string, string> = Object.create(null) as Record<string, string>;
+      if (layout && typeof layout === 'object' && !Array.isArray(layout)) {
+        for (const [action, binding] of Object.entries(layout)) {
+          const kind = controlInputs.actions[action];
+          const buttons = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'select', 'start'];
+          const sticks = ['leftStick', 'rightStick', 'dpad'];
+          const axes = ['leftStickX', 'leftStickY', 'rightStickX', 'rightStickY'];
+          if (typeof binding !== 'string' || !Object.hasOwn(controlInputs.actions, action)) continue;
+          if (
+            !(kind === 'button'
+              ? buttons.includes(binding)
+              : kind === 'stick'
+                ? sticks.includes(binding)
+                : kind === 'axis' && (buttons.includes(binding) || axes.includes(binding)))
+          )
+            continue;
+          if (pauseAction && action !== pauseAction && binding === 'start') continue;
+          actions[action] = kind;
+          const override = options.inputMapping?.gamepad?.[action];
+          mapping[action] =
+            pauseAction && action !== pauseAction && override === 'start' ? binding : (override ?? binding);
+        }
+      }
+      if (pauseAction) {
+        actions[pauseAction] = 'button';
+        mapping[pauseAction] = 'start';
+      }
+      gamepads.setMapping(mapping, actions, contextChanged);
+      return;
+    }
     const gamepadMapping = pauseAction ? { ...options.inputMapping?.gamepad } : options.inputMapping?.gamepad;
     if (pauseAction && gamepadMapping) {
       for (const [action, binding] of Object.entries(gamepadMapping))

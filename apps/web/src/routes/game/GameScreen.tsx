@@ -482,13 +482,14 @@ export function GameScreen({
   const grantError = draftGrant.isError && !frameRef.current;
   const externalGame = frameState.manifest?.capabilities.includes('external-game') === true;
   const snapshotsUnavailable = frameState.manifest?.capabilities.includes('no-snapshot') === true;
-  const externalEmptyEditor =
-    externalGame &&
-    !frameState.manifest?.palette?.items.length &&
-    !frameState.manifest?.palette?.categories.length &&
-    !frameState.manifest?.tools?.length &&
-    !(Array.isArray(frameState.manifest?.controls) && frameState.manifest.controls.length) &&
-    !frameState.manifest?.editorPanels?.length;
+  const declaredControls = (frameState.manifest as typeof frameState.manifest & { controls?: unknown[] })?.controls;
+  const hasDeclaredEditor =
+    !!frameState.manifest?.palette?.items.length ||
+    !!frameState.manifest?.palette?.categories.length ||
+    !!frameState.manifest?.tools?.length ||
+    !!declaredControls?.length ||
+    !!frameState.manifest?.editorPanels?.length;
+  const externalEmptyEditor = externalGame && !hasDeclaredEditor;
   const nativePalette = frameState.manifest?.palette;
   const nativePaletteEmpty = nativePalette !== undefined && nativePalette.items.length === 0;
   const fallback = useQuery({
@@ -1711,17 +1712,9 @@ export function GameScreen({
       </div>
     </div>
   );
-  const declaredControls = (frameState.manifest as typeof frameState.manifest & { controls?: unknown[] })?.controls;
-  const hasEditor =
-    !externalGame ||
-    !!frameState.manifest?.palette?.items.length ||
-    !!frameState.manifest?.palette?.categories.length ||
-    !!frameState.manifest?.tools?.length ||
-    !!declaredControls?.length ||
-    !!frameState.manifest?.editorPanels?.length;
   const editorChrome =
     mode === 'edit' &&
-    hasEditor &&
+    !externalEmptyEditor &&
     editorManifest !== undefined &&
     sessionView !== undefined &&
     sessionStore !== undefined ? (

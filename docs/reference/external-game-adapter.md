@@ -1,44 +1,12 @@
 # External game adapter (`@gm/sdk/external`)
 
-The adapter connects an existing browser game to OGM's SDK bridge. The game stays in its own editable repository and
-uses its own pinned build and assets. This scaffold does not import a game, change its licence, or provide an engine.
+`bootExternalGame` connects an existing browser game's lifecycle and input to the OGM SDK. It exports the
+`ExternalGameAdapter`, `ExternalGameContext`, `ExternalGameOptions`, `ExternalInput`, and `ExternalGamepadBinding`
+types. An external game keeps its source and build in its own repository.
 
-Call `bootExternalGame({ manifest, adapter, build, canvas? })` from the game's entry point. The manifest declares the
-OGM action names, touch control sets, keyboard bindings and presentation in the normal SDK format. Put the manifest in
-`gm.manifest.json` and include `external-game` in its capabilities so the conformance runner can inspect it without
-importing or restructuring upstream source. The runner's builds currently require Vite. `canvas`, when
-supplied, lets the SDK read its keyboard mapping. The game supplies an `ExternalGameAdapter` with these hooks:
+The adapter publishes an empty editor surface and does not implement saves, snapshots, replay restoration, multiplayer,
+or named scenarios. Its optional simulation-state probe supports pause conformance checks.
 
-- `start({ host, firstFrame, isPaused, signal })` mounts the game. Call `firstFrame()` only after a visible game frame
-  is drawn. If the game creates its canvas during startup, call `attachCanvas(canvas)` to install the SDK keyboard
-  mapping. Use `signal` to cancel asynchronous startup on disposal and check `isPaused()` after asynchronous work.
-  Startup waits until an initial host save restore has finished.
-- `pause()` must stop the actual simulation, its timers or workers and audio; `resume()` restarts them without a
-  catch-up jump. Both hooks must be safe as soon as `start()` is called, including while its promise is pending;
-  latch the desired state if the engine is not ready yet. Suppress the game's duplicate pause menu. `dispose()`
-  releases the game's resources.
-- `input.bindings` maps every declared action to a function that updates the engine for one player. The scaffold calls
-  a binding when the value changes, including the neutral value on release. `input.release()` releases all held engine
-  inputs on pause and disposal. `input.disableNativeReaders()` must disable the game's own keyboard and gamepad
-  readers and hide the game's own touch-controller overlay before startup, then return a function restoring them on
-  disposal. Preserve native canvas pointer and touch gestures; the scaffold does not capture those gestures.
-  An optional declared button `input.pauseAction` opens the OGM pause menu on a host that supports it. Physical Start
-  maps to that action. Closing the host menu sends a bounded Start press to the game. If the host does not provide
-  pause, the action is sent directly to its required binding. Escape opens the host pause menu.
-- Optional `settings` and `viewport` hooks receive the latest host updates once startup has completed. The initial
-  scaffold does not implement saves or snapshots: set `manifest.saves` to false. Imported save integration is separate
-  work (#1386); a game requiring persistence needs that integration before use. Do not declare `deterministic` until
-  replay restoration exists. Multiplayer and named scenarios also require game-specific integrations. Optional `state()` returns JSON-safe
-  external simulation state including a tick that advances during play. The SDK pause conformance check fails closed
-  without this probe and checks that it freezes on pause and advances after resume; do not expose private game data.
-
-The SDK sends the regular manifest-ready handshake as soon as it mounts; `load.frame` and `load.done` wait for the
-adapter's first-frame callback. The scaffold declares `external-game` and an empty editor surface. The editor retains
-the preview and conversation rather than suggesting unsupported object controls. Later integrations can expose real
-editing capabilities through their own game module.
-
-A shim must be verified with its actual game: check that one controller press causes one action, Escape and Start open
-only the host pause, simulation and audio stay frozen while paused, resuming releases stale input, the first visible
-frame appears, and closing/reopening the game leaves no live workers or listeners. These are game-specific obligations;
-the scaffold cannot prove an arbitrary engine's hooks are correct. Pointer-driven strategy controls, native storage
-redirection, threaded runtimes and asynchronous world saves require their respective family/host integrations.
+The game integration and verification instructions live in the
+[external adapter guide](../../skills/gm-input/references/external-game-adapter.md), routed through `gm-core` and
+`gm-input`.

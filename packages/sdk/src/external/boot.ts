@@ -1,4 +1,12 @@
-import type { GameInstance, GameManifest, HostApi, PlayerSettings, Viewport } from '@ogm/contracts';
+import {
+  MAX_PLAYERS,
+  type GameInstance,
+  type GameManifest,
+  type HostApi,
+  type PlayerSettings,
+  type Viewport,
+} from '@ogm/contracts';
+import type { GameToHost } from '@ogm/contracts/bridge';
 import { z } from 'zod';
 
 import { boot } from '../core/boot.js';
@@ -11,6 +19,10 @@ export interface ExternalGameContext {
   host: HostApi;
   /** Report the first visible game frame, not merely an initialized canvas or downloaded assets. */
   firstFrame(): void;
+  /** Notify the SDK immediately after each external render for screenshots and frame listeners. */
+  renderedFrame(): void;
+  /** Report genuine download or initialization progress while startup is still in flight. */
+  progress(value: Extract<GameToHost, { t: 'load.progress' }>['payload']): void;
   /** Attach the canvas if the game creates it during startup. */
   attachCanvas(canvas: HTMLCanvasElement): void;
   /** Check this after asynchronous startup before advancing the simulation. */
@@ -28,8 +40,8 @@ export interface ExternalGameAdapter {
   input: ExternalInput;
   settings?(settings: PlayerSettings): void;
   viewport?(viewport: Viewport): void;
-  /** JSON-safe simulation state including a running tick, for pause conformance only. */
-  state?(): unknown;
+  /** JSON-safe simulation state with a monotonic simulation tick, for pause conformance only. */
+  state?(): { tick: number; [key: string]: unknown };
 }
 
 export interface ExternalGameOptions {
@@ -62,6 +74,7 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
     inputs: {
       ...options.manifest.inputs,
       ...(adapter.input.pauseAction ? { externalPauseAction: adapter.input.pauseAction } : {}),
+      ...(adapter.input.gamepad ? { externalGamepadMappings: adapter.input.gamepad } : {}),
     },
     capabilities: [
       ...new Set([
@@ -92,6 +105,7 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
   let begin = () => {};
   let release = () => {};
   let cleanup = () => {};
+  let flushMenuResume = () => {};
   const module = {
     manifest,
     designSchema: emptyDesign,
@@ -106,32 +120,48 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
         lastViewport = viewport;
         if (initialized) adapter.viewport?.(viewport);
       });
+      let cleaned = false;
       cleanup = () => {
-        stopSettings();
-        stopViewport();
-        restoreReaders();
+        if (cleaned) return;
+        cleaned = true;
+        try {
+          stopSettings();
+        } finally {
+          try {
+            stopViewport();
+          } finally {
+            restoreReaders();
+          }
+        }
       };
       return {
         pause() {
           paused = true;
-          if (initialized) release();
-          if (started) adapter.pause();
+          try {
+            if (initialized) release();
+          } finally {
+            if (started) adapter.pause();
+          }
         },
         resume() {
           paused = false;
           if (!active) return;
           if (started) adapter.resume();
           else begin();
+          flushMenuResume();
         },
         dispose() {
           if (disposed) return;
           disposed = true;
           abort.abort();
-          if (initialized) release();
           try {
-            adapter.dispose();
+            if (initialized) release();
           } finally {
-            cleanup();
+            try {
+              adapter.dispose();
+            } finally {
+              cleanup();
+            }
           }
         },
         applyDesign: () => 'live',
@@ -156,13 +186,25 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
       hostOrigin: options.hostOrigin ?? (window.parent === window ? location.origin : undefined),
       build: options.build,
       headless: true,
+      relayFaults: true,
     });
   } catch (error) {
     abort.abort();
-    cleanup();
+    try {
+      cleanup();
+    } catch {
+      // Preserve the original boot failure.
+    }
     throw error;
   }
   runtime.hooks.ready = false;
+  if (adapter.input.gamepad && !runtime.host.capabilities.has('host.externalGamepadMappings')) {
+    const error = new Error('The host does not support external gamepad mappings');
+    const send = runtime.send as (type: string, payload: unknown) => void;
+    send('error', { code: 'runtime_failed', message: error.message });
+    runtime.dispose();
+    throw error;
+  }
   runtime.send('load.progress', { phase: 'boot', loaded: 0, total: 1, cachedBytes: 0 });
   const canPause = runtime.host.capabilities.has('host.pause');
   const canResumeMenu = runtime.host.capabilities.has('host.menuResume');
@@ -171,19 +213,39 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
     adapter.input,
     canPause && canResumeMenu ? () => runtime.host.requestPause?.() : undefined,
     () => runtime.localPlayerIndex,
+    () => runtime.clock.paused,
   );
   release = input.release;
+  let attachedCanvas: HTMLCanvasElement | undefined;
+  const focusCanvas = () => attachedCanvas?.focus({ preventScroll: true });
   const attachCanvas = (canvas?: HTMLCanvasElement) => {
     if (disposed) return;
+    const gameHasFocus =
+      document.hasFocus() && (document.activeElement === document.body || document.activeElement === attachedCanvas);
+    attachedCanvas?.removeEventListener('pointerdown', focusCanvas);
+    attachedCanvas = canvas;
     runtime.attachInput({
       canvas,
       capturePointer: false,
       captureTouch: false,
+      escapeAsAction: !canPause,
+      maxLocalPlayers: MAX_PLAYERS,
       mapping: { keyboard: manifest.controlBindings ?? {}, touch: 'tap', gamepad: {}, pointerLock: false },
     });
+    attachedCanvas?.addEventListener('pointerdown', focusCanvas);
+    if (gameHasFocus) focusCanvas();
   };
-  attachCanvas(options.canvas);
-  runtime.onPausedHostInput(input.observePaused);
+  try {
+    attachCanvas(options.canvas);
+  } catch (error) {
+    try {
+      runtime.dispose();
+    } catch {
+      // Preserve the original setup failure.
+    }
+    throw error;
+  }
+  runtime.onRawHostInput(input.observeHost);
   runtime.onStep((_dt, frames) => {
     if (!initialized) return;
     input.step();
@@ -192,10 +254,10 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
   let escapeHeld = false;
   const onKey = (event: KeyboardEvent) => {
     const bindings = lastSettings?.keyboardBindings ?? manifest.controlBindings ?? {};
-    if (adapter.input.pauseAction && bindings[event.code] === adapter.input.pauseAction) {
-      if (event.type === 'keyup') input.observeKeyboard(false);
-      else if (runtime.clock.paused) input.observeKeyboard(true);
-      else if (!event.repeat) input.observeKeyboard(false);
+    if (event.code !== 'Escape' && adapter.input.pauseAction && bindings[event.code] === adapter.input.pauseAction) {
+      if (event.type === 'keyup') input.observeKeyboard(false, false);
+      else if (event.target === attachedCanvas && !event.ctrlKey && !event.altKey && !event.metaKey)
+        input.observeKeyboard(true, event.repeat);
     }
     if (!canPause || event.code !== 'Escape') return;
     event.preventDefault();
@@ -207,9 +269,17 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
   };
   const onBlur = () => {
     escapeHeld = false;
+    input.observeKeyboard(false, false);
+  };
+  let menuResumePending = false;
+  flushMenuResume = () => {
+    if (!menuResumePending || !initialized || paused) return;
+    menuResumePending = false;
+    input.menuResume();
   };
   const onMenuResume = () => {
-    if (initialized) input.menuResume();
+    menuResumePending = true;
+    flushMenuResume();
   };
   const onPageHide = (event: PageTransitionEvent) => {
     if (!event.persisted) runtime.dispose();
@@ -223,10 +293,13 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
   let frame = 0;
   const tick = (now: number) => {
     if (disposed) return;
-    runtime.clock.advance(last === undefined ? 0 : Math.min(50, Math.max(0, now - last)));
-    if (initialized && firstFrameSignaled && !runtime.clock.paused) runtime.render();
-    last = now;
-    frame = requestAnimationFrame(tick);
+    try {
+      runtime.clock.advance(last === undefined ? 0 : Math.min(50, Math.max(0, now - last)));
+      last = now;
+      frame = requestAnimationFrame(tick);
+    } catch (error) {
+      reportFailure(error);
+    }
   };
   if (typeof requestAnimationFrame === 'function') frame = requestAnimationFrame(tick);
   const previousCleanup = cleanup;
@@ -237,6 +310,7 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
     window.removeEventListener('blur', onBlur);
     window.removeEventListener('gm-menu-resume', onMenuResume);
     window.removeEventListener('pagehide', onPageHide);
+    attachedCanvas?.removeEventListener('pointerdown', focusCanvas);
     previousCleanup();
   };
   let frameObserved = false;
@@ -257,6 +331,11 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
     if (!disposed) {
       const send = runtime.send as (type: string, payload: unknown) => void;
       send('error', { code: 'runtime_failed', message: String(error).slice(0, 500) });
+      try {
+        runtime.dispose();
+      } catch {
+        // Preserve the startup failure; disposal still attempts every cleanup.
+      }
     }
   };
   const finishStart = () => {
@@ -265,6 +344,7 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
       if (lastSettings) adapter.settings?.(lastSettings);
       if (lastViewport) adapter.viewport?.(lastViewport);
       initialized = true;
+      flushMenuResume();
       announceFirstFrame();
     } catch (error) {
       reportFailure(error);
@@ -281,6 +361,17 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
       firstFrame() {
         frameObserved = true;
         announceFirstFrame();
+      },
+      renderedFrame() {
+        if (disposed || !frameObserved || runtime.clock.paused) return;
+        try {
+          runtime.render();
+        } catch (error) {
+          reportFailure(error);
+        }
+      },
+      progress(value) {
+        if (!disposed && !firstFrameSignaled) runtime.send('load.progress', value);
       },
     };
     try {

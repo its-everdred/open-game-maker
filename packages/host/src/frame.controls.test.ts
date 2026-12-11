@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 /** A phone-sized frame whose game declares a stick and three buttons, as Dusk Helm's does. */
-function phoneFrame() {
+function phoneFrame(inputMapping?: { touch?: 'tap'; gamepad?: Record<string, string> }) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
   const container = document.createElement('div');
   document.body.append(container);
@@ -26,6 +26,7 @@ function phoneFrame() {
     playerIndex: 0,
     capabilities: [],
     role: () => 'owner',
+    ...(inputMapping ? { inputMapping } : {}),
   });
   const ready = on.mock.calls.find(([type]) => type === 'ready')?.[1] as (payload: unknown) => void;
   on.mockRestore();
@@ -506,6 +507,127 @@ it('routes physical Start to the declared external pause action without a face-b
   expect(send).toHaveBeenLastCalledWith(
     'input.frame',
     expect.objectContaining({ actions: { go: true, start: false } }),
+  );
+  frame.dispose();
+});
+
+it('uses external per-context gamepad bindings including analog axes without leaking gameplay into menus', () => {
+  let pressed = 5;
+  vi.stubGlobal('navigator', {
+    ...navigator,
+    getGamepads: () => [
+      {
+        id: 'test-pad',
+        index: 0,
+        connected: true,
+        mapping: 'standard',
+        timestamp: 0,
+        axes: [0.3, -0.7, 0, 0],
+        buttons: Array.from({ length: 16 }, (_, index) => ({
+          pressed: index === pressed,
+          touched: false,
+          value: index === 7 ? 0.8 : Number(index === pressed),
+        })),
+      },
+    ],
+  });
+  const { frame, game } = phoneFrame();
+  const send = vi.spyOn(frame.bridge, 'send');
+  game('ready', {
+    protocol: 1,
+    manifest: {
+      inputs: {
+        actions: { fire: 'button', throttle: 'axis', pitch: 'axis', confirm: 'button', start: 'button' },
+        externalPauseAction: 'start',
+        externalGamepadMappings: {
+          gameplay: { fire: 'rb', throttle: 'rt', pitch: 'leftStickY' },
+          menu: { confirm: 'a' },
+        },
+        controls: {
+          gameplay: { layout: 'tap', buttons: [{ action: 'fire', icon: 'attack', label: 'Fire', behavior: 'tap' }] },
+          menu: { layout: 'tap', buttons: [{ action: 'confirm', icon: 'confirm', label: 'OK', behavior: 'tap' }] },
+        },
+      },
+    },
+    marks: [],
+  });
+  frame.gamepads.poll(100);
+  expect(send).toHaveBeenLastCalledWith(
+    'input.frame',
+    expect.objectContaining({
+      actions: { fire: true, throttle: 0.8, pitch: -0.7, start: false },
+    }),
+  );
+  game('host.controls', { layout: 'menu' });
+  pressed = 0;
+  frame.gamepads.poll(200);
+  expect(send).toHaveBeenLastCalledWith(
+    'input.frame',
+    expect.objectContaining({
+      actions: { confirm: true, start: false },
+    }),
+  );
+  game('host.controls', { layout: 'none' });
+  frame.gamepads.poll(300);
+  expect(send).toHaveBeenLastCalledWith('input.frame', expect.objectContaining({ actions: { start: false } }));
+  frame.dispose();
+});
+
+it('accepts external gamepad mappings with unrelated input overrides', () => {
+  const { frame, game } = phoneFrame({ touch: 'tap' });
+  expect(() =>
+    game('ready', {
+      protocol: 1,
+      manifest: { inputs: { actions: { fire: 'button' }, externalGamepadMappings: { gameplay: { fire: 'a' } } } },
+      marks: [],
+    }),
+  ).not.toThrow();
+  frame.dispose();
+});
+
+it('keeps an external action on its declared binding when an override tries to use reserved Start', () => {
+  let pressed = 0;
+  vi.stubGlobal('navigator', {
+    ...navigator,
+    getGamepads: () => [
+      {
+        id: 'pad',
+        index: 0,
+        connected: true,
+        mapping: 'standard',
+        timestamp: 0,
+        axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 16 }, (_, index) => ({
+          pressed: index === pressed,
+          value: Number(index === pressed),
+          touched: false,
+        })),
+      },
+    ],
+  });
+  const { frame, game } = phoneFrame({ gamepad: { fire: 'start' } });
+  const send = vi.spyOn(frame.bridge, 'send');
+  game('ready', {
+    protocol: 1,
+    manifest: {
+      inputs: {
+        actions: { fire: 'button', confirm: 'button', start: 'button' },
+        externalPauseAction: 'start',
+        externalGamepadMappings: { gameplay: { fire: 'rb', confirm: 'a' } },
+      },
+    },
+    marks: [],
+  });
+  frame.gamepads.poll(100);
+  expect(send).toHaveBeenLastCalledWith(
+    'input.frame',
+    expect.objectContaining({ actions: { fire: false, confirm: true, start: false } }),
+  );
+  pressed = 5;
+  frame.gamepads.poll(200);
+  expect(send).toHaveBeenLastCalledWith(
+    'input.frame',
+    expect.objectContaining({ actions: { fire: true, confirm: false, start: false } }),
   );
   frame.dispose();
 });

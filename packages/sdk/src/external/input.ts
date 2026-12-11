@@ -1,6 +1,24 @@
 import type { ActionFrame, ActionValue, GameManifest } from '@ogm/contracts';
 
 export type ExternalInputBinding = (value: ActionValue, playerIndex: number) => void;
+export type ExternalGamepadBinding =
+  | 'a'
+  | 'b'
+  | 'x'
+  | 'y'
+  | 'lb'
+  | 'rb'
+  | 'lt'
+  | 'rt'
+  | 'select'
+  | 'start'
+  | 'leftStick'
+  | 'rightStick'
+  | 'dpad'
+  | 'leftStickX'
+  | 'leftStickY'
+  | 'rightStickX'
+  | 'rightStickY';
 
 /** Input supplied by an integration, after it has disabled the game's native keyboard and pad readers. */
 export interface ExternalInput {
@@ -11,6 +29,8 @@ export interface ExternalInput {
   release(): void;
   /** A declared button action reserved for the host pause menu when available. */
   pauseAction?: string;
+  /** Explicit action-to-pad mappings per host control layout. Unlisted actions stay inactive in that layout. */
+  gamepad?: Record<string, Record<string, ExternalGamepadBinding>>;
 }
 
 function zero(type: GameManifest['inputs']['actions'][string]): ActionValue {
@@ -29,6 +49,7 @@ export function createExternalInput(
   input: ExternalInput,
   requestPause: (() => void) | undefined,
   localPlayer: () => number,
+  isPaused: () => boolean = () => false,
 ) {
   const actions = manifest.inputs.actions;
   if (input.pauseAction && actions[input.pauseAction] !== 'button')
@@ -39,31 +60,52 @@ export function createExternalInput(
   for (const action of Object.keys(input.bindings)) {
     if (!(action in actions)) throw new Error(`Undeclared external input binding ${action}`);
   }
+  const buttons = new Set(['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'select', 'start']);
+  const sticks = new Set(['leftStick', 'rightStick', 'dpad']);
+  const axes = new Set(['leftStickX', 'leftStickY', 'rightStickX', 'rightStickY']);
+  for (const [layout, mapping] of Object.entries(input.gamepad ?? {})) {
+    if (!/^[a-z][a-z0-9_-]{0,31}$/u.test(layout)) throw new Error(`Invalid external gamepad layout ${layout}`);
+    for (const [action, binding] of Object.entries(mapping)) {
+      const kind = actions[action];
+      const valid =
+        kind === 'button'
+          ? buttons.has(binding)
+          : kind === 'stick'
+            ? sticks.has(binding)
+            : kind === 'axis' && (buttons.has(binding) || axes.has(binding));
+      if (!valid) throw new Error(`Invalid external gamepad binding ${layout}.${action}`);
+      if (
+        input.pauseAction &&
+        ((action === input.pauseAction && binding !== 'start') || (action !== input.pauseAction && binding === 'start'))
+      )
+        throw new Error('Physical Start is reserved for the external pause action');
+    }
+  }
   const values = new Map<number, Map<string, ActionValue>>();
-  let pauseHeld = false;
-  let pauseSource: ActionFrame['source'] | undefined;
+  const pauseHeld = new Map<ActionFrame['source'], boolean>();
+  let pauseRequested = false;
   let pulseTicks = 0;
   let pulsePlayer = 0;
   const endPulse = () => {
     if (pulseTicks && input.pauseAction) input.bindings[input.pauseAction]?.(false, pulsePlayer);
     pulseTicks = 0;
   };
+  const observePause = (source: ActionFrame['source'], held: boolean, repeat = false) => {
+    const wasHeld = pauseHeld.get(source) === true;
+    pauseHeld.set(source, held);
+    if (!held && ![...pauseHeld.values()].some(Boolean)) pauseRequested = false;
+    if (held && !wasHeld && !repeat && !isPaused() && !pauseRequested && requestPause) {
+      pauseRequested = true;
+      requestPause();
+    }
+  };
   return {
     accept(frame: ActionFrame): void {
       const previous = values.get(frame.playerIndex) ?? new Map<string, ActionValue>();
       values.set(frame.playerIndex, previous);
       for (const [name, type] of Object.entries(actions)) {
-        const present = Object.hasOwn(frame.actions, name);
         const value = frame.actions[name] ?? zero(type);
         if (name === input.pauseAction && requestPause) {
-          if (frame.playerIndex === localPlayer()) {
-            const held = value === true || (typeof value === 'number' && value > 0.5);
-            if (held && !pauseHeld) {
-              pauseHeld = true;
-              pauseSource = frame.source;
-              requestPause();
-            } else if (!held && present) pauseHeld = false;
-          }
           continue;
         }
         const binding = input.bindings[name];
@@ -74,18 +116,14 @@ export function createExternalInput(
         }
       }
     },
-    observePaused(frame: ActionFrame): void {
-      if (frame.playerIndex !== localPlayer() || !input.pauseAction || frame.source !== 'gamepad') return;
+    observeHost(frame: ActionFrame): void {
+      if (frame.playerIndex !== localPlayer() || !input.pauseAction || !requestPause) return;
       const value = frame.actions[input.pauseAction];
       if (value === undefined) return;
-      pauseHeld = value === true || (typeof value === 'number' && value > 0.5);
-      pauseSource = 'gamepad';
+      observePause(frame.source, value === true || (typeof value === 'number' && value > 0.5));
     },
-    observeKeyboard(held: boolean): void {
-      if (held) {
-        pauseHeld = true;
-        pauseSource = 'keyboard';
-      } else if (pauseSource !== 'gamepad') pauseHeld = false;
+    observeKeyboard(held: boolean, repeat: boolean): void {
+      observePause('keyboard', held, repeat);
     },
     step(): void {
       if (pulseTicks && --pulseTicks === 0 && input.pauseAction)

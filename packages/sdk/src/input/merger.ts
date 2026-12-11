@@ -21,6 +21,8 @@ export interface InputMergerOptions {
   /** Leave native pointer and touch listeners in control when only keyboard mapping is needed. */
   capturePointer?: boolean;
   captureTouch?: boolean;
+  /** Allow an external game to bind Escape when no host pause menu exists. */
+  escapeAsAction?: boolean;
   bridge?: InputBridge;
   hotkeys?: string[];
   maxLocalPlayers?: number;
@@ -72,6 +74,7 @@ export class InputMerger {
         (actions) => this.setHeld(this.localPlayerIndex, 'keyboard', actions),
         (key) => options.bridge?.send('input.rawKey', key),
         options.hotkeys,
+        options.escapeAsAction,
       );
       if (options.capturePointer !== false)
         this.pointer = new PointerInput({
