@@ -1,0 +1,1981 @@
+{
+ "version": 1,
+ "feature": "handheld-export",
+ "capstones": {
+  "mvp": "HX-40",
+  "later": "HX-49"
+ },
+ "epics": {
+  "E0": [
+   "Contracts and skeleton",
+   "One contracts file family every lane builds against."
+  ],
+  "E1": [
+   "Controller layer",
+   "Host stays the single controller layer: positional buttons, device profiles, Auto/Show/Hide on-screen controls."
+  ],
+  "E2": [
+   "OGM Player runtime",
+   "C + QuickJS-ng player with its own framebuffer; Miyoo presenter first, libretro later."
+  ],
+  "E3": [
+   "Handheld game kind",
+   "@gm/sdk/handheld 2D API with browser and device backends, a template, a pilot game, the skill."
+  ],
+  "E4": [
+   "Export and bundling",
+   "Rights gate, .ogmpak bundler, SD-card layout, export API and the export UX in the app."
+  ],
+  "E5": [
+   "Install, updates and pairing",
+   "Pair once, then the Player updates itself and its games over Wi-Fi; SD write from the browser as fallback."
+  ],
+  "E6": [
+   "Scores and saves sync",
+   "Local signed score/save records, re-import over Wi-Fi or SD drop, merge rules."
+  ],
+  "E7": [
+   "Local test and emulation harness",
+   "Browser twin, native x86, ARM under qemu, perf gate, fake API, parity check."
+  ],
+  "E8": [
+   "Steam Deck shell (later)",
+   "Chrome Flatpak kiosk shortcut installer, Deck input fixes, offline cache."
+  ],
+  "E9": [
+   "Wider handhelds (later)",
+   "libretro core for Anbernic/TrimUI/etc., Android zip, GBA ROM passthrough."
+  ]
+ },
+ "tickets": [
+  {
+   "id": "HX-01",
+   "epic": "E0",
+   "title": "Handheld contracts skeleton",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Add the shared zod contracts every handheld lane codes against, so lanes can start in parallel.",
+   "scope": [
+    "packages/contracts/src/handheld.ts (new: ExportTarget 'miyoo-mini-flip'|'steam-deck'|'android-zip'|'libretro', OgmPakManifest, HandheldLibrary, PlayerVersion, Handheld2D draw-API interface types)",
+    "packages/contracts/src/input-profile.ts (new: inputProfileSchema, HostButton union)",
+    "packages/contracts/src/index.ts (append exports only)",
+    "fixtures/handheld/*.json (one valid + one invalid per schema)"
+   ],
+   "acceptance": [
+    "Each schema parses its valid fixture and rejects its invalid one with a named path",
+    "OgmPakManifest carries {v:1, gameId, slug, buildId, releaseSeq, version, target, entry:'game.js', sha256 per file, sizeBytes, logical:{w:320,h:240}, scoreboards[], saves}",
+    "HandheldLibrary carries runtime {version, url, sha256} and games[{gameId, buildId, version, url, sha256, sizeBytes}]",
+    "No other contracts file edited except index.ts append"
+   ],
+   "test_plan": [
+    "pnpm --filter @gm/contracts test",
+    "vitest round-trip of every fixture"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/ogm-code-read.md",
+    "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md",
+    "docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md"
+   ],
+   "tracker": null,
+   "wave": 1
+  },
+  {
+   "id": "HX-02",
+   "epic": "E1",
+   "title": "Positional host button names",
+   "mvp": true,
+   "complexity": 2,
+   "depends_on": [],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Replace private a/b/x/y/lb/rb names with exported positional HOST_BUTTONS (south,east,west,north,l1,r1,l2,r2,select,start,menu,dpad*).",
+   "scope": [
+    "packages/host/src/gamepad.ts",
+    "packages/host/src/frame.ts",
+    "packages/sdk/src/camera/mapping.ts",
+    "skills/gm-input/SKILL.md and references/prompts-and-access.md (wording only)"
+   ],
+   "acceptance": [
+    "No 'a'/'lb' binding strings remain in host or sdk",
+    "HOST_BUTTONS, HostButton, HostBinding exported from @gm/host",
+    "All existing host and sdk tests green",
+    "gm-input text names positions, matching the code"
+   ],
+   "test_plan": [
+    "pnpm --filter @gm/host test",
+    "pnpm --filter @gm/sdk test"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#12-normalised-host-buttons-rename-exported"
+   ],
+   "tracker": null,
+   "wave": 1
+  },
+  {
+   "id": "HX-03",
+   "epic": "E1",
+   "title": "Device input profiles",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-01",
+    "HX-02"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Profiles turn native input (evdev, SDL joystick, W3C Gamepad) into a virtual standard pad fed to GamepadPoller, and declare physical vs touch, stick count and confirm side.",
+   "scope": [
+    "packages/host/src/input-profile.ts (new)",
+    "packages/host/src/profiles/{miyoo-mini-flip,steam-deck,rg35xx-plus,trimui-smart-pro,generic-standard}.json",
+    "packages/host/src/input-profile.test.ts"
+   ],
+   "acceptance": [
+    "Miyoo profile: evdev A=57 B=29 X=42 Y=56 L1=18 R1=20 L2=15 R2=14 Select=97 Start=28 Menu=1, confirm=east, sticks=0, controls='physical'",
+    "Steam Deck profile matches Chromium standard mapping ids for 28de:11ff and 28de:1205",
+    "profileFor(gamepad.id) picks the Deck profile for 'Steam Deck' / 28de ids, generic-standard otherwise"
+   ],
+   "test_plan": [
+    "vitest table tests from research §5.1"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#1-per-device-input-profile-json"
+   ],
+   "tracker": null,
+   "wave": 2
+  },
+  {
+   "id": "HX-04",
+   "epic": "E1",
+   "title": "Profile-aware binding, stick fallback, Start/Select",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-03"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Bind control sets through the active profile: stick actions also read the d-pad, two-stick degrades, Start opens host pause, Select is host Back, Menu opens pause.",
+   "scope": [
+    "packages/host/src/frame.ts (extract bindControlSet)",
+    "packages/host/src/gamepad.ts (composite stick-or-dpad, onConnection, report id)",
+    "apps/web/src/features/play/GameScreen.tsx (pause on Start)",
+    "GameFrameOptions.inputProfile"
+   ],
+   "acceptance": [
+    "A stick action moves from the d-pad on every pad",
+    "Start on a standard pad opens host pause",
+    "Menu opens pause with the Miyoo profile",
+    "two-stick layout on a 0-stick profile maps the second stick per research §3.3",
+    "packages/host/src/frame.controls.test.ts still passes"
+   ],
+   "test_plan": [
+    "vitest",
+    "packages/host Playwright controls spec with fake pad"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#3-glyphs-confirmback-and-degrading-layouts"
+   ],
+   "tracker": null,
+   "wave": 3
+  },
+  {
+   "id": "HX-05",
+   "epic": "E1",
+   "title": "One confirm/back source",
+   "mvp": true,
+   "complexity": 2,
+   "depends_on": [
+    "HX-04"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Confirm/back comes from the profile in the app shell, the host and the SDK menu; the SDK menu stops polling getGamepads itself.",
+   "scope": [
+    "apps/web/src/lib/input/gamepad.ts",
+    "packages/sdk/src/menu/index.ts",
+    "packages/contracts/src/bridge.ts (host.input message)"
+   ],
+   "acceptance": [
+    "Switching profile flips confirm in shell, host controls and createMenu",
+    "packages/sdk menu gamepad test passes for both conventions",
+    "grep finds no getGamepads call under packages/sdk/src"
+   ],
+   "test_plan": [
+    "vitest",
+    "apps/web Playwright menu spec"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#31-confirmback-per-profile"
+   ],
+   "tracker": null,
+   "wave": 4
+  },
+  {
+   "id": "HX-06",
+   "epic": "E1",
+   "title": "On-screen controls setting: Auto / Show / Hide",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-03"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Add PlayerSettings.onScreenControls with smart defaults: Auto hides once a pad or keys are used or the profile is physical, shows on touch-only, shows again when the last pad disconnects (and pauses).",
+   "scope": [
+    "packages/contracts/src/game.ts (onScreenControls, confirmButton)",
+    "packages/contracts/src/bridge.ts (settings schema, input.modality)",
+    "packages/host/src/overlay.ts (modality state, setVisibilityMode; remove 2 s timer)",
+    "packages/host/src/frame.ts",
+    "packages/sdk/src/input (input.modality sender on touch)",
+    "apps/web/src/features/editor/hud/settings.ts",
+    "apps/web .../SettingsScreen.tsx, SettingsPages.tsx ControlsPage"
+   ],
+   "acceptance": [
+    "Default 'auto'; stored per device in localStorage ogm.settings",
+    "Phone + pad: controls stay hidden through 10 s idle; touch shows them",
+    "Show/Hide override Auto in every state",
+    "Last pad disconnect during play: controls show and host pause opens",
+    "skills/gm-input 'Every game, three devices' bullet updated"
+   ],
+   "test_plan": [
+    "vitest overlay state table",
+    "Playwright specs 1-4 and 7 from research §5.2"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#2-setting-on-screen-controls-auto--show--hide"
+   ],
+   "tracker": null,
+   "wave": 3
+  },
+  {
+   "id": "HX-07",
+   "epic": "E1",
+   "title": "Device-aware prompt glyphs (position badge)",
+   "mvp": false,
+   "complexity": 2,
+   "depends_on": [
+    "HX-05"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "glyph(action) returns the live binding's position; host draws an icon position badge (no letters, per controller-icons preference).",
+   "scope": [
+    "packages/contracts/src/game.ts (glyph return type)",
+    "packages/sdk/src/menu/host-frames.ts",
+    "packages/contracts/src/touch-icons.ts"
+   ],
+   "acceptance": [
+    "glyph('jump') returns button.position from the live binding",
+    "No letters drawn",
+    "gm look shell capture at 752x560 attached"
+   ],
+   "test_plan": [
+    "vitest",
+    "gm look shell --dist at 752x560"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/controller-onscreen-controls.md#32-glyphs-prompts"
+   ],
+   "tracker": null,
+   "wave": 5
+  },
+  {
+   "id": "HX-08",
+   "epic": "E2",
+   "title": "ogmrt core: QuickJS-ng, framebuffer, tick loop, replay, dump",
+   "mvp": true,
+   "complexity": 4,
+   "depends_on": [],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "C runtime package that runs a single-file ES2020 game bundle at a fixed 60 Hz tick with a heap cap, replay input and PNG frame dumps; no SDL in the core.",
+   "scope": [
+    "packages/handheld-runtime/ (new: CMakeLists.txt with x86 and armhf presets, src/core/*.c, vendor/quickjs-ng at a pinned commit, LICENSES)",
+    "packages/handheld-runtime/test/fixtures/*.js"
+   ],
+   "acceptance": [
+    "`ogmrt game.js --replay r.bin --ticks N --dump 299:out.png --state-json` works",
+    "OGM_MEM_KB heap cap: clean OOM error and nonzero exit",
+    "prints work_units (QuickJS interrupt counter) per 60 ticks",
+    "builds -Wall -Werror on GCC 8.3 and 13"
+   ],
+   "test_plan": [
+    "ctest golden PNG per fixture",
+    "state fingerprint equals packages/host/src/replay.ts canonical form"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l2-native-runtime-on-the-x86-host"
+   ],
+   "tracker": null,
+   "wave": 1
+  },
+  {
+   "id": "HX-09",
+   "epic": "E2",
+   "title": "ogm2d renderer (C) implementing Handheld2D",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-08",
+    "HX-01"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Software 2D renderer behind the Handheld2D interface: atlas sprite blit (flip, alpha key), rect fill, bitmap text, tilemap layer, camera, RGB565 output, integer scale and 180° rotation.",
+   "scope": [
+    "packages/handheld-runtime/src/gfx/*.c",
+    "packages/handheld-runtime/src/bind/gfx.c (QuickJS bindings)",
+    "test goldens"
+   ],
+   "acceptance": [
+    "Each Handheld2D call has a golden PNG test",
+    "320x240 logical scales 2x into 640x480 and centres in 752x560",
+    "1,000 sprite blits per frame stay under the work budget fixture"
+   ],
+   "test_plan": [
+    "ctest goldens",
+    "x86 and qemu-arm identical hashes (after HX-37)"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#recommendation"
+   ],
+   "tracker": null,
+   "wave": 2
+  },
+  {
+   "id": "HX-10",
+   "epic": "E2",
+   "title": "Audio mixer: WAV SFX + OGG music",
+   "mvp": true,
+   "complexity": 2,
+   "depends_on": [
+    "HX-08"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Mixer with 8 SFX voices (22.05 kHz mono WAV) and one streamed OGG music track (stb_vorbis), exposed to JS via the Handheld2D audio calls.",
+   "scope": [
+    "packages/handheld-runtime/src/audio/*.c",
+    "vendor/stb_vorbis.c"
+   ],
+   "acceptance": [
+    "Mixed output to a WAV dump matches golden within 1 LSB",
+    "Music streams without loading whole file (RSS check under 2 MB growth)"
+   ],
+   "test_plan": [
+    "ctest with --audio-dump"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md"
+   ],
+   "tracker": null,
+   "wave": 2
+  },
+  {
+   "id": "HX-11",
+   "epic": "E2",
+   "title": "Native host shim (host.js) in QuickJS",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-04",
+    "HX-08",
+    "HX-01",
+    "HX-29"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Build a host.js from @gm/host pure modules that implements HostApi for the Player: profile binding into ActionFrames, settings, lifecycle (Menu/lid = pause), saves and scores to files via @gm/device-sync, no net.* capability.",
+   "scope": [
+    "packages/handheld-runtime/js/host/*.ts (new)",
+    "packages/handheld-runtime/js/build.mjs (esbuild, target es2020, no DOM)",
+    "packages/host/src/input-profile.ts (import only)"
+   ],
+   "acceptance": [
+    "A fixture game written against HostApi runs unchanged in ogmrt and in the browser shell",
+    "hello.capabilities excludes multiplayer",
+    "score submit writes a signed line to OGM/data/<game>/scores.jsonl"
+   ],
+   "test_plan": [
+    "ogmrt headless replay test",
+    "vitest for pure modules"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/ogm-code-read.md#4-host-controller-layer-gmhost",
+    "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#9-sdk-change"
+   ],
+   "tracker": null,
+   "wave": 5
+  },
+  {
+   "id": "HX-12",
+   "epic": "E2",
+   "title": "Miyoo presenter, evdev input and App/OGM package",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-08",
+    "HX-03"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Present the framebuffer on the Mini Flip (vendored SDL2 mmiyoo driver, fbdev fallback), read /dev/input/event0 through the Miyoo profile, set CPU governor, and produce App/OGM/{config.json,launch.sh,ogmrt,lib/,icon.png}.",
+   "scope": [
+    "packages/handheld-runtime/src/present/{sdl2.c,fbdev.c}",
+    "packages/handheld-runtime/src/input/evdev.c",
+    "packages/handheld-runtime/pkg/miyoo/{config.json,launch.sh,icon.png}"
+   ],
+   "acceptance": [
+    "armhf build links only against libs in App/OGM/lib or the firmware base set",
+    "launch.sh is LF, executable, sets SDL_VIDEODRIVER=mmiyoo and LD_LIBRARY_PATH",
+    "Under qemu with SDL dummy driver the package runs the fixture and dumps the golden frame"
+   ],
+   "test_plan": [
+    "test-arm.sh (HX-37)",
+    "layout validator (HX-21)"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#q2-firmware",
+    "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l5-sd-card-image-simulation"
+   ],
+   "tracker": null,
+   "wave": 3
+  },
+  {
+   "id": "HX-13",
+   "epic": "E2",
+   "title": "Player library screen and settings",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-11",
+    "HX-09"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "The Player's own JS UI: game list with icons and versions, Play, Update all, Sync now, Settings (confirm button, profile names, Wi-Fi status, pairing state).",
+   "scope": [
+    "packages/handheld-runtime/js/player/*.ts"
+   ],
+   "acceptance": [
+    "Lists games found under OGM/games/*/current",
+    "d-pad navigation, confirm follows profile",
+    "Shows 'Paired to <account>' or 'Not paired'",
+    "Golden frames at 640x480 and 752x560"
+   ],
+   "test_plan": [
+    "ogmrt replay goldens",
+    "browser twin goldens (HX-36)"
+   ],
+   "research": [],
+   "tracker": null,
+   "wave": 6
+  },
+  {
+   "id": "HX-14",
+   "epic": "E2",
+   "title": "Device bring-up on Kevin's Mini Flip",
+   "mvp": true,
+   "complexity": 2,
+   "depends_on": [
+    "HX-12"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [
+    "kevin-hardware"
+   ],
+   "kind": "gate",
+   "goal": "Human-in-the-loop gate: Kevin copies the test SD folder, runs the bring-up app, and the ticket records firmware version, free RAM, qjs bench, blit rate at 640x480/752x560, evtest codes and photos.",
+   "scope": [
+    "docs/plans/2026-12-11-handheld-export/evidence/bring-up.md (written by the worker from Kevin's results)"
+   ],
+   "acceptance": [
+    "Firmware and version recorded",
+    "Every button reaches the right HostButton",
+    "msPerWorkUnit calibrated into perf budgets",
+    "go/no-go on 320x240@2x 30 fps"
+   ],
+   "test_plan": [
+    "bring-up app prints a report file to SD; worker transcribes it"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#recommendation"
+   ],
+   "tracker": null,
+   "wave": 4
+  },
+  {
+   "id": "HX-15",
+   "epic": "E3",
+   "title": "@gm/sdk/handheld API with browser backend",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-01"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "A small 2D game API (Handheld2D) whose browser backend draws to canvas 2D inside the normal OGM shell, so a handheld game is a normal OGM game in the app.",
+   "scope": [
+    "packages/sdk/src/handheld/{index.ts,canvas-backend.ts,assets.ts}",
+    "packages/sdk/package.json exports './handheld'",
+    "packages/sdk/src/handheld/*.test.ts"
+   ],
+   "acceptance": [
+    "Same fixture draws identical frames (pixel diff 0 at threshold 0.1) in browser and ogmrt for the API conformance set",
+    "No DOM access outside canvas-backend.ts (lint rule)",
+    "Bundle builds for es2020 with no top-level await"
+   ],
+   "test_plan": [
+    "vitest",
+    "Playwright conformance page vs ogmrt goldens"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#recommendation"
+   ],
+   "tracker": null,
+   "wave": 2
+  },
+  {
+   "id": "HX-16",
+   "epic": "E3",
+   "title": "templates/game-handheld + gm-handheld skill",
+   "mvp": true,
+   "complexity": 2,
+   "depends_on": [
+    "HX-15"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "A starter template for the handheld kind (320x240, d-pad + 4 buttons, scoreboard declared) and a skill that owns the kind's rules and budgets; gm-core and gm-new-game route to it.",
+   "scope": [
+    "templates/game-handheld/",
+    "skills/gm-handheld/SKILL.md (new)",
+    "skills/gm-core/SKILL.md and skills/gm-new-game/SKILL.md (one routing line each)",
+    "packages/gm-cli template registry"
+   ],
+   "acceptance": [
+    "gm new --template game-handheld builds, tests and publishes in a fixture",
+    "Skill states budgets: 320x240, <=16 MB pak, <=48 MB heap, no WebGL",
+    "gm-core routes 'handheld' and 'Miyoo' requests to gm-handheld"
+   ],
+   "test_plan": [
+    "gm build/test on the template",
+    "skills lint"
+   ],
+   "research": [],
+   "tracker": null,
+   "wave": 3
+  },
+  {
+   "id": "HX-17",
+   "epic": "E3",
+   "title": "Pilot handheld game",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-16"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "One small complete game made from the template in open-games (arcade score-chaser) used as the MVP acceptance subject.",
+   "scope": [
+    "open-games: games/<pilot-slug>/ (new)"
+   ],
+   "acceptance": [
+    "Plays in the OGM app with keyboard, pad and touch",
+    "Declares one scoreboard",
+    "Exports under the Miyoo budgets (HX-20 check passes)"
+   ],
+   "test_plan": [
+    "gm test, gm qa playtest",
+    "handheld replay goldens"
+   ],
+   "research": [],
+   "tracker": null,
+   "wave": 4
+  },
+  {
+   "id": "HX-18",
+   "epic": "E4",
+   "title": "Export rights gate (exportBlockers)",
+   "mvp": true,
+   "complexity": 2,
+   "depends_on": [],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "exportBlockers(lock, mode) next to restrictedReason: shareable exports need audience public and redistribution in-build|free; personal exports allowed only for packs marked personal-device-ok; fails closed.",
+   "scope": [
+    "packages/gm-cli/src/assets-export/plan.ts",
+    "packages/contracts/src/handheld.ts (ExportMode type, import only)"
+   ],
+   "acceptance": [
+    "NOASSERTION or missing rights blocks and names asset + pack",
+    "Personal mode allowed only when every pack row allows it",
+    "Table tests over packages/asset-cards/data/licenses.json"
+   ],
+   "test_plan": [
+    "vitest"
+   ],
+   "research": [
+    "docs/research/2026-12-01-game-export/report.md#35-licence-and-rights-checks"
+   ],
+   "tracker": null,
+   "wave": 1
+  },
+  {
+   "id": "HX-19",
+   "epic": "E4",
+   "title": "Handheld bundler: gm build target and .ogmpak",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-01",
+    "HX-15",
+    "HX-08"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "When a manifest declares targets including 'handheld', gm build also writes dist/handheld/<slug>.ogmpak (game.js es2020 single file, atlases, WAV/OGG audio, manifest with sha256) and gm publish ships it in the build tar.",
+   "scope": [
+    "packages/gm-cli/src/handheld/{bundle.ts,budget.ts}",
+    "packages/gm-cli/src/commands/build/index.ts (call)",
+    "packages/gm-cli/src/commands/publish/index.ts (include file)",
+    "packages/sdk/src/vite/index.ts (handheld entry)"
+   ],
+   "acceptance": [
+    "Per-target budget check fails the build with the largest offenders listed (Miyoo: pak <=16 MB, single texture <=1024x1024)",
+    "ogmrt runs the pak's game.js headless for 300 ticks without error",
+    "Deterministic: two builds give identical sha256"
+   ],
+   "test_plan": [
+    "vitest",
+    "ogmrt smoke on fixture"
+   ],
+   "research": [],
+   "tracker": null,
+   "wave": 3
+  },
+  {
+   "id": "HX-20",
+   "epic": "E4",
+   "title": "Export API: build export zips from published builds",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-19",
+    "HX-18",
+    "HX-23"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "POST /api/v1/games/:gameId/exports {target, mode} assembles a zip from the published build's .ogmpak, the current Player release and (personal mode) pair.json; GET returns it. Steam Deck/Android targets return their installer/zip later.",
+   "scope": [
+    "services/api/src/exports/{routes,assemble,store}.ts (new)",
+    "packages/contracts/src/handheld.ts (ExportRequest/Response, import only)"
+   ],
+   "acceptance": [
+    "Blocked export returns 409 with exportBlockers list",
+    "Zip layout validates with HX-21 validator",
+    "Personal zip contains single-use pair.json; shareable contains none",
+    "Same request twice reuses the cached artifact by (buildId, playerVersion, mode)"
+   ],
+   "test_plan": [
+    "vitest route tests",
+    "HX-21 validate on output"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#5-device-pairing"
+   ],
+   "tracker": null,
+   "wave": 4
+  },
+  {
+   "id": "HX-21",
+   "epic": "E4",
+   "title": "SD-card layout builder and validator",
+   "mvp": true,
+   "complexity": 2,
+   "depends_on": [
+    "HX-01",
+    "HX-12"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "gm export handheld --fw spruce|onion|minui|allium --out <root> lays out App/OGM (or .pak) and OGM/games, and `validate` checks it.",
+   "scope": [
+    "packages/gm-cli/src/handheld/{layout.ts,validate.ts}",
+    "packages/gm-cli/src/commands/export/handheld.ts"
+   ],
+   "acceptance": [
+    "Negative fixtures fail: CRLF, missing exec bit, wrong ELF arch, missing launch target, over budget",
+    "Icons at 640x480 and 752x560 sizes present"
+   ],
+   "test_plan": [
+    "vitest",
+    "docker armv7 smoke (skips with reason without dockerd)"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l5-sd-card-image-simulation"
+   ],
+   "tracker": null,
+   "wave": 4
+  },
+  {
+   "id": "HX-22",
+   "epic": "E4",
+   "title": "Export UX in the OGM app",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-20"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Game menu Download item opens 'Play on a handheld': pick device (Mini Flip now; Deck, Android, other handhelds marked Soon), see a compatibility check (kind, rights, size), choose For my devices / Shareable, download the SD zip with a 3-step picture guide.",
+   "scope": [
+    "apps/web/src/features/export/{ExportSheet.tsx,DevicePicker.tsx,CompatCheck.tsx,InstallGuide.tsx}",
+    "apps/web game menu ring entry (aria-label Download)"
+   ],
+   "acceptance": [
+    "Incompatible game (three.js) shows why and offers Steam Deck later",
+    "Rights blocker lists packs",
+    "Download starts in one tap after device pick for a compatible game",
+    "Follows gm-glass; screenshots at phone and desktop attached"
+   ],
+   "test_plan": [
+    "apps/web Playwright spec",
+    "gm-design-review round before merge"
+   ],
+   "research": [
+    "docs/research/2026-12-01-game-export/report.md#4-decisions-for-kevin"
+   ],
+   "tracker": null,
+   "wave": 5
+  },
+  {
+   "id": "HX-23",
+   "epic": "E5",
+   "title": "Device pairing: claim token + device principal",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-01"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Single-use ogp1 claim token (30 days) written as pair.json into personal exports; Player exchanges it for a revocable ogd1 device credential; Settings → Devices lists and revokes.",
+   "scope": [
+    "services/api/src/devices/{routes,pairing,store}.ts (new)",
+    "packages/db/src/schema/devices.ts (devices, device_pairings)",
+    "packages/contracts/src/api.ts (device principal)",
+    "apps/web Settings → Devices"
+   ],
+   "acceptance": [
+    "Second claim 409, expired 410, revoked credential 401",
+    "Credential stored hashed",
+    "Device appears in Settings → Devices with name and last seen"
+   ],
+   "test_plan": [
+    "vitest route tests",
+    "drizzle check"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#5-device-pairing"
+   ],
+   "tracker": null,
+   "wave": 2
+  },
+  {
+   "id": "HX-24",
+   "epic": "E5",
+   "title": "Library and update API",
+   "mvp": true,
+   "complexity": 2,
+   "depends_on": [
+    "HX-23",
+    "HX-20"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "GET /api/v1/devices/me/library returns the Player release and the paired account's handheld games (latest compatible build per game) with sha256 and download URLs; downloads resume via Range.",
+   "scope": [
+    "services/api/src/devices/library.ts",
+    "services/games-host/src/server.ts (Range for /h/ paks, if not already)"
+   ],
+   "acceptance": [
+    "Response validates against HandheldLibrary",
+    "Range request returns 206",
+    "Unpaired request 401"
+   ],
+   "test_plan": [
+    "vitest",
+    "curl against local stack"
+   ],
+   "research": [],
+   "tracker": null,
+   "wave": 5
+  },
+  {
+   "id": "HX-25",
+   "epic": "E5",
+   "title": "Player updater: Wi-Fi sync and self-update",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-12",
+    "HX-35",
+    "HX-01"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "launch.sh + Player check the library when Wi-Fi is up: download changed paks and runtime with curl + bundled CA file, verify sha256, swap atomically (games/<slug>/<buildId> + current pointer), keep one previous version, roll back if the new runtime fails to start twice.",
+   "scope": [
+    "packages/handheld-runtime/pkg/miyoo/{launch.sh,update.sh,cacert.pem}",
+    "packages/handheld-runtime/js/player/update.ts"
+   ],
+   "acceptance": [
+    "Against the fake API: 200/404/500/slow handled; interrupted download resumes; bad sha256 discarded",
+    "Self-update rollback after 2 failed starts",
+    "No network: Player starts instantly with installed games"
+   ],
+   "test_plan": [
+    "fake API integration under qemu",
+    "docker armv7 smoke"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l6-sync-simulation"
+   ],
+   "tracker": null,
+   "wave": 4
+  },
+  {
+   "id": "HX-26",
+   "epic": "E5",
+   "title": "'Update SD card' from the browser",
+   "mvp": true,
+   "complexity": 2,
+   "depends_on": [
+    "HX-22",
+    "HX-21"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "In Chromium, Export sheet offers 'Write to SD card': showDirectoryPicker on the card root, diff against OGM/ manifest, write only changed files, and pull OGM/data for score import in the same step.",
+   "scope": [
+    "apps/web/src/features/export/SdWriter.ts",
+    "ExportSheet.tsx (button, feature-detected)"
+   ],
+   "acceptance": [
+    "Hidden where File System Access is missing (Safari, Firefox) with zip fallback",
+    "Second run writes 0 files when nothing changed",
+    "Writes are atomic per file (temp + rename)"
+   ],
+   "test_plan": [
+    "Playwright with a mocked directory handle"
+   ],
+   "research": [],
+   "tracker": null,
+   "wave": 6
+  },
+  {
+   "id": "HX-27",
+   "epic": "E6",
+   "title": "Scores and device-record contracts + DB",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-01",
+    "HX-23"
+   ],
+   "serializes_with": [
+    "HX-23"
+   ],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Contracts and tables for scoreboards and device records: manifest scoreboards, score record (deviceId:seq id, prev-hash, Ed25519 sig), game_scores unique (device_id, client_seq), device_sync_batches, save_imports.",
+   "scope": [
+    "packages/contracts/src/scores.ts (new)",
+    "packages/contracts/src/game.ts (scoreboards, HostApi.scores)",
+    "packages/db/src/schema/scores.ts (new)",
+    "generated migration"
+   ],
+   "acceptance": [
+    "v2 record parses as unsupported not error",
+    "Unique index enforced in a test",
+    "drizzle check passes"
+   ],
+   "test_plan": [
+    "pnpm --filter @ogm/db test",
+    "contracts tests"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#2-local-file-format-on-the-device"
+   ],
+   "tracker": null,
+   "wave": 3
+  },
+  {
+   "id": "HX-28",
+   "epic": "E6",
+   "title": "Browser high scores end to end",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-27"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "HostApi.scores submit/best/top in the web host with outbox; useful before any handheld ships.",
+   "scope": [
+    "packages/sdk/src/scores.ts (new)",
+    "services/api/src/scores/{routes,store}.ts (new)",
+    "apps/web/src/features/editor/hud/scores.ts",
+    "packages/host/src/frame.ts"
+   ],
+   "acceptance": [
+    "Submit, reload, best() returns it",
+    "Retry same id → duplicate",
+    "Offline submit syncs on online",
+    "Draft builds store nothing"
+   ],
+   "test_plan": [
+    "vitest",
+    "Playwright fixture game"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#62-scores-browser-and-shared"
+   ],
+   "tracker": null,
+   "wave": 4
+  },
+  {
+   "id": "HX-29",
+   "epic": "E6",
+   "title": "@gm/device-sync library",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-27"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "DOM-free library for the on-device file layout, canonical JSON, signing, chaining, merge and .ogmsync packing; runs in QuickJS, the browser and Node.",
+   "scope": [
+    "packages/device-sync/ (new)"
+   ],
+   "acceptance": [
+    "Writes the OGM/data layout to a temp dir; torn last line dropped",
+    "JCS output matches RFC 8785 vectors",
+    "Runs under quickjs-emscripten in CI"
+   ],
+   "test_plan": [
+    "vitest",
+    "quickjs-emscripten run"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#2-local-file-format-on-the-device"
+   ],
+   "tracker": null,
+   "wave": 4
+  },
+  {
+   "id": "HX-30",
+   "epic": "E6",
+   "title": "Ingest and Wi-Fi sync endpoints",
+   "mvp": true,
+   "complexity": 3,
+   "depends_on": [
+    "HX-27",
+    "HX-23",
+    "HX-29"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "ingestDeviceRecords(): verify signature and chain, flag (not reject) implausible scores, merge scores as a grow-only set, fast-forward or keep-both saves; POST /devices/me/sync and GET /devices/me/state.",
+   "scope": [
+    "services/api/src/devices/{ingest,verify,sync}.ts",
+    "services/api/src/scores/store.ts",
+    "services/api/src/saves/store.ts (call only)"
+   ],
+   "acceptance": [
+    "Same batch twice → all duplicate",
+    "1,500 records in 3 batches with mid-batch disconnect: syncedThrough correct",
+    "Every flag in research §8 table-tested",
+    "Save with stale base → save_imports row, never overwrites"
+   ],
+   "test_plan": [
+    "vitest"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#4-conflict-rules"
+   ],
+   "tracker": null,
+   "wave": 5
+  },
+  {
+   "id": "HX-31",
+   "epic": "E6",
+   "title": "SD import UX (drop the OGM folder)",
+   "mvp": true,
+   "complexity": 2,
+   "depends_on": [
+    "HX-30"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Drop the card's OGM folder or a .ogmsync file into the app: preview counts, never upload device.key, link an unknown device, 'Nothing new' on repeat.",
+   "scope": [
+    "apps/web/src/features/export/ImportSheet.tsx",
+    "services/api/src/devices/imports.ts (POST /me/device-imports)"
+   ],
+   "acceptance": [
+    "Request never contains device.key (test inspects body)",
+    "Second drop says Nothing new",
+    "Unknown device offered to link"
+   ],
+   "test_plan": [
+    "Playwright with fixture folder"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#33-b-sd-card-into-the-ogm-app"
+   ],
+   "tracker": null,
+   "wave": 6
+  },
+  {
+   "id": "HX-32",
+   "epic": "E6",
+   "title": "Saves 'Copy from device' in the Saves HUD",
+   "mvp": false,
+   "complexity": 2,
+   "depends_on": [
+    "HX-30"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Pending save imports listed with device and date; Use this one writes a new revision; Dismiss keeps the row.",
+   "scope": [
+    "apps/web/src/features/editor/hud/saves.ts",
+    "PlatformHud.tsx",
+    "GET/POST /games/:gameId/saves/imports"
+   ],
+   "acceptance": [
+    "Use writes revision",
+    "Dismiss sets dismissed"
+   ],
+   "test_plan": [
+    "Playwright"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#42-saves-descend-from-a-server-revision-keep-both-otherwise"
+   ],
+   "tracker": null,
+   "wave": 6
+  },
+  {
+   "id": "HX-33",
+   "epic": "E6",
+   "title": "QR score claim",
+   "mvp": false,
+   "complexity": 2,
+   "depends_on": [
+    "HX-30"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Player shows a QR of a signed best score; phone page claims it once.",
+   "scope": [
+    "packages/device-sync/src/qr.ts",
+    "apps/web /s route",
+    "POST /me/score-claims"
+   ],
+   "acceptance": [
+    "Claims once; later file import of same seq → duplicate"
+   ],
+   "test_plan": [
+    "vitest",
+    "Playwright"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#34-c-qr-code"
+   ],
+   "tracker": null,
+   "wave": 6
+  },
+  {
+   "id": "HX-34",
+   "epic": "E6",
+   "title": "Owner review of flagged scores",
+   "mvp": false,
+   "complexity": 2,
+   "depends_on": [
+    "HX-30"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Flagged scores hidden from shared boards until the game owner approves.",
+   "scope": [
+    "apps/web game page",
+    "PATCH /games/:gameId/scores/:id"
+   ],
+   "acceptance": [
+    "Flagged hidden from everyone, visible to player; Approve shows it"
+   ],
+   "test_plan": [
+    "Playwright"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#8-anti-tamper-for-a-family-app"
+   ],
+   "tracker": null,
+   "wave": 6
+  },
+  {
+   "id": "HX-35",
+   "epic": "E7",
+   "title": "Fake handheld API",
+   "mvp": true,
+   "complexity": 1,
+   "depends_on": [
+    "HX-01"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Local server for library/update checks and score sync with fault injection (500, slow, drop) and idempotency, used by every device-side test.",
+   "scope": [
+    "packages/gm-verify/src/handheld/fake-api.ts"
+   ],
+   "acceptance": [
+    "Serves HandheldLibrary fixtures",
+    "Idempotent score posts",
+    "Fault flags via query/env"
+   ],
+   "test_plan": [
+    "vitest"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l6-sync-simulation"
+   ],
+   "tracker": null,
+   "wave": 2
+  },
+  {
+   "id": "HX-36",
+   "epic": "E7",
+   "title": "Browser twin: handheld viewports and fake pads",
+   "mvp": true,
+   "complexity": 2,
+   "depends_on": [
+    "HX-03"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "gm verify handheld runs any build in Chromium at 640x480, 752x560 and 1280x800 with a profile-driven fake pad and replay stepping, writing frames and state.",
+   "scope": [
+    "packages/gm-verify/src/handheld/{profile.ts,pad.ts}",
+    "packages/gm-verify/src/browser.ts (viewports)",
+    "packages/gm-verify/src/qa/{journey,player}.ts (profile field)"
+   ],
+   "acceptance": [
+    "Frames + state.json written per tick list",
+    "Fingerprint equals recorded keyframe",
+    "Fake pad init script guarded to host page only"
+   ],
+   "test_plan": [
+    "Playwright on template game, 300-tick replay, 0 differing pixels at 0.1"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l1-browser-level-device-simulation-correctness-layout-and-input-not-perf"
+   ],
+   "tracker": null,
+   "wave": 3
+  },
+  {
+   "id": "HX-37",
+   "epic": "E7",
+   "title": "ARM CI lane under qemu",
+   "mvp": true,
+   "complexity": 2,
+   "depends_on": [
+    "HX-08"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Build ogmrt with the pinned Miyoo toolchain and run the x86 goldens under qemu-arm-static in CI.",
+   "scope": [
+    "packages/handheld-runtime/scripts/{fetch-toolchain.sh,test-arm.sh}",
+    ".github/workflows/ci.yml (new job)"
+   ],
+   "acceptance": [
+    "Frames and state byte-identical to x86",
+    "Leak fixture OOMs at OGM_MEM_KB=65536",
+    "Runs from apt-only fresh container"
+   ],
+   "test_plan": [
+    "the script itself in CI"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l3-arm-fidelity"
+   ],
+   "tracker": null,
+   "wave": 2
+  },
+  {
+   "id": "HX-38",
+   "epic": "E7",
+   "title": "Perf gate on work units",
+   "mvp": true,
+   "complexity": 2,
+   "depends_on": [
+    "HX-37"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Deterministic per-game budgets: work_units per 60 ticks and callgrind Ir delta vs base.",
+   "scope": [
+    "packages/handheld-runtime/perf/budgets.json",
+    "packages/handheld-runtime/scripts/perf-gate.mjs"
+   ],
+   "acceptance": [
+    "Doubling per-frame work fails",
+    "No-op change passes 3 runs",
+    "msPerWorkUnit field ready for HX-14 calibration"
+   ],
+   "test_plan": [
+    "fixture runs"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#recommended-tickets"
+   ],
+   "tracker": null,
+   "wave": 3
+  },
+  {
+   "id": "HX-39",
+   "epic": "E7",
+   "title": "Cross-layer parity check",
+   "mvp": true,
+   "complexity": 2,
+   "depends_on": [
+    "HX-36",
+    "HX-37",
+    "HX-11"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "One command runs a replay through browser twin, x86 ogmrt and ARM ogmrt (and libretro when built) and diffs fingerprints and frames.",
+   "scope": [
+    "packages/gm-verify/src/handheld/parity.ts",
+    "gm verify handheld --parity"
+   ],
+   "acceptance": [
+    "Report per layer: frame hash, state fingerprint, work units",
+    "Nondeterministic fixture fails with first divergent tick"
+   ],
+   "test_plan": [
+    "template game + Date.now fixture"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#recommended-tickets"
+   ],
+   "tracker": null,
+   "wave": 6
+  },
+  {
+   "id": "HX-40",
+   "epic": "E7",
+   "title": "MVP acceptance: Mini Flip end to end",
+   "mvp": true,
+   "complexity": 5,
+   "depends_on": [
+    "HX-05",
+    "HX-06",
+    "HX-09",
+    "HX-10",
+    "HX-13",
+    "HX-14",
+    "HX-17",
+    "HX-22",
+    "HX-24",
+    "HX-25",
+    "HX-26",
+    "HX-28",
+    "HX-31",
+    "HX-38",
+    "HX-39"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [
+    "kevin-hardware"
+   ],
+   "kind": "capstone",
+   "goal": "Capstone: the pilot game is exported from the app, laid out on a simulated SD card, played via replay at parity across layers, updated over the fake and staging API, its scores synced back and visible in OGM; Kevin's device run passes the checklist.",
+   "scope": [
+    "docs/plans/2026-12-11-handheld-export/evidence/mvp-acceptance.md"
+   ],
+   "acceptance": [
+    "Export → SD layout → Player → pilot game → score → sync → OGM leaderboard shows it, all in one scripted run",
+    "Update a new pilot build: Player picks it up on next Wi-Fi check without user steps beyond 'Update all'",
+    "Kevin's Flip: install from zip in under 5 minutes following the guide; game plays at target fps",
+    "Size and memory within budgets"
+   ],
+   "test_plan": [
+    "scripted e2e in container",
+    "Kevin device checklist"
+   ],
+   "research": [],
+   "tracker": null,
+   "wave": 7
+  },
+  {
+   "id": "HX-41",
+   "epic": "E8",
+   "title": "Deck input fixes: pad de-dup, resume rescan, touch modality",
+   "mvp": false,
+   "complexity": 2,
+   "depends_on": [
+    "HX-04",
+    "HX-06"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Treat Valve 28de:11ff and 28de:1205 as one device, re-scan pads on visibilitychange/resume, report touch modality so Auto works on the Deck touchscreen.",
+   "scope": [
+    "packages/host/src/gamepad.ts",
+    "packages/host/src/overlay.ts"
+   ],
+   "acceptance": [
+    "One press never claims two slots",
+    "Pads work after simulated resume"
+   ],
+   "test_plan": [
+    "vitest",
+    "Playwright fake pads"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/steam-deck-shell.md#6-chromium-gamepad-api-on-linux-and-the-deck"
+   ],
+   "tracker": null,
+   "wave": 4
+  },
+  {
+   "id": "HX-42",
+   "epic": "E8",
+   "title": "Steam Deck installer (.desktop + script)",
+   "mvp": false,
+   "complexity": 3,
+   "depends_on": [
+    "HX-41"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "One file the family runs in Desktop Mode: installs Chrome Flatpak, applies the /run/udev override, backs up and writes shortcuts.vdf with artwork and kiosk launch options, restarts Steam; uninstaller restores.",
+   "scope": [
+    "apps/web/public/deck/{ogm-deck-install.desktop,install.sh,uninstall.sh,art/*}",
+    "apps/web Export sheet Deck entry"
+   ],
+   "acceptance": [
+    "shellcheck clean",
+    "shortcuts.vdf writer unit-tested against fixtures (stable crc32 app id)",
+    "Idempotent second run"
+   ],
+   "test_plan": [
+    "bats tests in a SteamOS-like container"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/steam-deck-shell.md#recommendation-mvp-later"
+   ],
+   "tracker": null,
+   "wave": 5
+  },
+  {
+   "id": "HX-43",
+   "epic": "E8",
+   "title": "Offline cache for pinned games",
+   "mvp": false,
+   "complexity": 3,
+   "depends_on": [],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Opt-in cache-first service worker route for builds the player pins for offline play (Deck, Android).",
+   "scope": [
+    "packages/host/src/sw/game-cache.ts"
+   ],
+   "acceptance": [
+    "Pinned game plays in airplane mode",
+    "Release changes still checked when online"
+   ],
+   "test_plan": [
+    "Playwright offline mode"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/steam-deck-shell.md#4-exporting-an-offline-single-game"
+   ],
+   "tracker": null,
+   "wave": 1
+  },
+  {
+   "id": "HX-44",
+   "epic": "E8",
+   "title": "Steam Input community layout",
+   "mvp": false,
+   "complexity": 1,
+   "depends_on": [
+    "HX-42"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Publish a layout for the 'Open Game Maker' shortcut: gamepad with mouse trackpad base, L4 push-to-talk, R4 host menu.",
+   "scope": [
+    "apps/web/public/deck/steam-input/*.vdf",
+    "install guide text"
+   ],
+   "acceptance": [
+    "Layout file validates",
+    "Guide shows how to pick it"
+   ],
+   "test_plan": [
+    "manual device check (Deck owner)"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/steam-deck-shell.md#3-steam-input-config-for-a-non-steam-shortcut"
+   ],
+   "tracker": null,
+   "wave": 6
+  },
+  {
+   "id": "HX-45",
+   "epic": "E9",
+   "title": "libretro core build + RetroArch smoke",
+   "mvp": false,
+   "complexity": 3,
+   "depends_on": [
+    "HX-08",
+    "HX-37"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "ogm_libretro.so (armhf, aarch64, x86_64) from the same core plus ogm-retro-run frontend for deterministic tests.",
+   "scope": [
+    "packages/handheld-runtime/libretro/"
+   ],
+   "acceptance": [
+    "Frames match ogmrt for the same replay",
+    "Headless RetroArch smoke matches no-input frame"
+   ],
+   "test_plan": [
+    "apt retroarch in CI"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#l4-libretro-route"
+   ],
+   "tracker": null,
+   "wave": 3
+  },
+  {
+   "id": "HX-46",
+   "epic": "E9",
+   "title": "Profiles + export for Anbernic/TrimUI (knulli, muOS)",
+   "mvp": false,
+   "complexity": 3,
+   "depends_on": [
+    "HX-45",
+    "HX-20"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Export target 'libretro' with per-firmware layout (Roms/OGM + core) and input via RetroArch.",
+   "scope": [
+    "packages/gm-cli/src/handheld/layout.ts",
+    "packages/host/src/profiles/*"
+   ],
+   "acceptance": [
+    "Layout validates per firmware"
+   ],
+   "test_plan": [
+    "vitest"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/devices-firmware-runtime.md#q7-similar-devices"
+   ],
+   "tracker": null,
+   "wave": 5
+  },
+  {
+   "id": "HX-47",
+   "epic": "E9",
+   "title": "Offline web zip for Android handhelds",
+   "mvp": false,
+   "complexity": 3,
+   "depends_on": [
+    "HX-18",
+    "HX-43"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Draft E1/E4 offline host page and zip for browsers on Android handhelds and desktop.",
+   "scope": [
+    "packages/host (export host mode)",
+    "packages/gm-cli/src/commands/export/html.ts"
+   ],
+   "acceptance": [
+    "Zip plays from file:// and http in Chromium"
+   ],
+   "test_plan": [
+    "Playwright file:// run"
+   ],
+   "research": [
+    "docs/research/2026-12-01-game-export/draft-tickets.md"
+   ],
+   "tracker": null,
+   "wave": 2
+  },
+  {
+   "id": "HX-48",
+   "epic": "E9",
+   "title": "GBA ROM passthrough for shim-mgba games",
+   "mvp": false,
+   "complexity": 1,
+   "depends_on": [
+    "HX-18",
+    "HX-21"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [],
+   "kind": "impl",
+   "goal": "Games built on shim-mgba export their ROM to Roms/GBA where rights allow, since the Miyoo runs GBA natively.",
+   "scope": [
+    "packages/gm-cli/src/handheld/layout.ts"
+   ],
+   "acceptance": [
+    "Rights-gated",
+    "ROM lands in Roms/GBA with save naming"
+   ],
+   "test_plan": [
+    "vitest"
+   ],
+   "research": [
+    "docs/plans/2026-12-11-handheld-export/research/ogm-code-read.md#2-games-today-open-games-5-games-no-dist-built"
+   ],
+   "tracker": null,
+   "wave": 5
+  },
+  {
+   "id": "HX-49",
+   "epic": "E9",
+   "title": "Later-phase acceptance: Deck and wider handhelds",
+   "mvp": false,
+   "complexity": 4,
+   "depends_on": [
+    "HX-07",
+    "HX-32",
+    "HX-33",
+    "HX-34",
+    "HX-42",
+    "HX-43",
+    "HX-44",
+    "HX-46",
+    "HX-47",
+    "HX-48",
+    "HX-40"
+   ],
+   "serializes_with": [],
+   "suggested_after": [],
+   "gates": [
+    "deck-hardware"
+   ],
+   "kind": "capstone",
+   "goal": "Capstone for the post-MVP phase.",
+   "scope": [
+    "docs/plans/2026-12-11-handheld-export/evidence/phase2-acceptance.md"
+   ],
+   "acceptance": [
+    "Deck: install, play with pad, suspend/resume, offline pinned game",
+    "One Anbernic device runs the libretro export"
+   ],
+   "test_plan": [
+    "device checklists"
+   ],
+   "research": [],
+   "tracker": null,
+   "wave": 8
+  }
+ ],
+ "contains": [
+  {
+   "parent": "feature:handheld-export",
+   "children": [
+    "epic:E0",
+    "epic:E1",
+    "epic:E2",
+    "epic:E3",
+    "epic:E4",
+    "epic:E5",
+    "epic:E6",
+    "epic:E7",
+    "epic:E8",
+    "epic:E9"
+   ]
+  },
+  {
+   "parent": "epic:E0",
+   "children": [
+    "HX-01"
+   ]
+  },
+  {
+   "parent": "epic:E1",
+   "children": [
+    "HX-02",
+    "HX-03",
+    "HX-04",
+    "HX-05",
+    "HX-06",
+    "HX-07"
+   ]
+  },
+  {
+   "parent": "epic:E2",
+   "children": [
+    "HX-08",
+    "HX-09",
+    "HX-10",
+    "HX-11",
+    "HX-12",
+    "HX-13",
+    "HX-14"
+   ]
+  },
+  {
+   "parent": "epic:E3",
+   "children": [
+    "HX-15",
+    "HX-16",
+    "HX-17"
+   ]
+  },
+  {
+   "parent": "epic:E4",
+   "children": [
+    "HX-18",
+    "HX-19",
+    "HX-20",
+    "HX-21",
+    "HX-22"
+   ]
+  },
+  {
+   "parent": "epic:E5",
+   "children": [
+    "HX-23",
+    "HX-24",
+    "HX-25",
+    "HX-26"
+   ]
+  },
+  {
+   "parent": "epic:E6",
+   "children": [
+    "HX-27",
+    "HX-28",
+    "HX-29",
+    "HX-30",
+    "HX-31",
+    "HX-32",
+    "HX-33",
+    "HX-34"
+   ]
+  },
+  {
+   "parent": "epic:E7",
+   "children": [
+    "HX-35",
+    "HX-36",
+    "HX-37",
+    "HX-38",
+    "HX-39",
+    "HX-40"
+   ]
+  },
+  {
+   "parent": "epic:E8",
+   "children": [
+    "HX-41",
+    "HX-42",
+    "HX-43",
+    "HX-44"
+   ]
+  },
+  {
+   "parent": "epic:E9",
+   "children": [
+    "HX-45",
+    "HX-46",
+    "HX-47",
+    "HX-48",
+    "HX-49"
+   ]
+  }
+ ],
+ "waves": {
+  "1": [
+   "HX-01",
+   "HX-02",
+   "HX-08",
+   "HX-18",
+   "HX-43"
+  ],
+  "2": [
+   "HX-03",
+   "HX-09",
+   "HX-10",
+   "HX-15",
+   "HX-23",
+   "HX-35",
+   "HX-37",
+   "HX-47"
+  ],
+  "3": [
+   "HX-04",
+   "HX-06",
+   "HX-12",
+   "HX-16",
+   "HX-19",
+   "HX-27",
+   "HX-36",
+   "HX-38",
+   "HX-45"
+  ],
+  "4": [
+   "HX-05",
+   "HX-14",
+   "HX-17",
+   "HX-20",
+   "HX-21",
+   "HX-25",
+   "HX-28",
+   "HX-29",
+   "HX-41"
+  ],
+  "5": [
+   "HX-07",
+   "HX-11",
+   "HX-22",
+   "HX-24",
+   "HX-30",
+   "HX-42",
+   "HX-46",
+   "HX-48"
+  ],
+  "6": [
+   "HX-13",
+   "HX-26",
+   "HX-31",
+   "HX-32",
+   "HX-33",
+   "HX-34",
+   "HX-39",
+   "HX-44"
+  ],
+  "7": [
+   "HX-40"
+  ],
+  "8": [
+   "HX-49"
+  ]
+ },
+ "mvp_waves": {
+  "1": [
+   "HX-01",
+   "HX-02",
+   "HX-08",
+   "HX-18"
+  ],
+  "2": [
+   "HX-03",
+   "HX-09",
+   "HX-10",
+   "HX-15",
+   "HX-23",
+   "HX-35",
+   "HX-37"
+  ],
+  "3": [
+   "HX-04",
+   "HX-06",
+   "HX-12",
+   "HX-16",
+   "HX-19",
+   "HX-27",
+   "HX-36",
+   "HX-38"
+  ],
+  "4": [
+   "HX-05",
+   "HX-14",
+   "HX-17",
+   "HX-20",
+   "HX-21",
+   "HX-25",
+   "HX-28",
+   "HX-29"
+  ],
+  "5": [
+   "HX-11",
+   "HX-22",
+   "HX-24",
+   "HX-30"
+  ],
+  "6": [
+   "HX-13",
+   "HX-26",
+   "HX-31",
+   "HX-39"
+  ],
+  "7": [
+   "HX-40"
+  ]
+ },
+ "critical_path": {
+  "mvp_by_tickets": {
+   "length": 7,
+   "path": [
+    "HX-01",
+    "HX-23",
+    "HX-27",
+    "HX-29",
+    "HX-11",
+    "HX-13",
+    "HX-40"
+   ]
+  },
+  "mvp_by_complexity": {
+   "points": 23,
+   "path": [
+    "HX-01",
+    "HX-23",
+    "HX-27",
+    "HX-29",
+    "HX-11",
+    "HX-13",
+    "HX-40"
+   ]
+  },
+  "later_by_tickets": {
+   "length": 8,
+   "path": [
+    "HX-01",
+    "HX-23",
+    "HX-27",
+    "HX-29",
+    "HX-11",
+    "HX-13",
+    "HX-40",
+    "HX-49"
+   ]
+  }
+ },
+ "validation": {
+  "errors": [],
+  "tickets": 49,
+  "mvp_tickets": 36,
+  "widest_mvp_wave": 8
+ }
+}
