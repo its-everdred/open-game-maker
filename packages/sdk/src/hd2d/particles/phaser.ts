@@ -59,8 +59,11 @@ export function createPhaserParticles({ scene, scale = 1 }: { scene: Phaser.Scen
     draw(family, slot, x, y, _z, rot, size, alpha, color) {
       const image = sprite(family, slot).setVisible(true).setAlpha(alpha).setTint(color).setRotation(rot);
       if (family === 0) {
-        // The driver already quantizes in screen space; rounding world scale again breaks zoomed cameras.
-        image.setScale((size * scale) / LEAF_SIZE);
+        const leafScale = (size * scale) / LEAF_SIZE;
+        // One uniform camera can use the driver's screen-space quantization. With multiple or unequal zooms,
+        // preserve integer world texels for the other views and keep small leaves visible.
+        const singleUniformCamera = scene.cameras.cameras.length === 1 && camera.zoomX === camera.zoomY;
+        image.setScale(singleUniformCamera ? leafScale : Math.max(1, Math.round(leafScale)));
         image.setPosition(Math.round(x * scale), Math.round(-y * scale));
       } else {
         image.setScale((size * scale) / MOTE_SIZE);
