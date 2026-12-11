@@ -5,6 +5,7 @@ import { PACK_USE_TAGS } from '@ogm/contracts/browser';
 import { ApiError } from '../../lib/api/client';
 import {
   AssetTile,
+  AudioAssetTile,
   CatalogueChip,
   CatalogueIcon,
   CatalogueSearch,
@@ -12,7 +13,15 @@ import {
   GlassOrb,
 } from '../../components/glass';
 import { AudioPacks } from './AudioPacks';
-import { cataloguePage, cataloguePacks, previewUrl, type Asset, type Query } from './api';
+import {
+  audioSource,
+  cataloguePage,
+  cataloguePacks,
+  catalogueWaveform,
+  previewUrl,
+  type Asset,
+  type Query,
+} from './api';
 import {
   drillParams,
   filterKeys,
@@ -420,6 +429,7 @@ function AssetResults({
   onOpen(asset: Asset): void;
 }) {
   const queryClient = useQueryClient();
+  const audioPlayer = useAudioTilePlayer();
   const query = scopeQuery(scope, filters, q);
   const cursorRecovery = useRef(false);
   const sentinel = useRef<HTMLDivElement>(null);
@@ -511,16 +521,7 @@ function AssetResults({
           {groups.map((group) => (
             <div className="catalogue-pack-group" role="group" aria-label={group[0]!.pack.title} key={group[0]!.id}>
               {group.map((asset) => (
-                <AssetTile
-                  key={asset.id}
-                  title={asset.title}
-                  pack={asset.pack.title}
-                  image={previewUrl(asset)}
-                  kind={asset.kind}
-                  licence={assetLicence(asset)}
-                  usedInCount={new Set(asset.usedIn.map((entry) => entry.game)).size}
-                  onClick={() => onOpen(asset)}
-                />
+                <AssetResultTile key={asset.id} asset={asset} player={audioPlayer} onOpen={() => onOpen(asset)} />
               ))}
             </div>
           ))}
@@ -539,5 +540,84 @@ function AssetResults({
         <div ref={sentinel} />
       </div>
     </div>
+  );
+}
+
+type AudioTilePlayer = ReturnType<typeof useAudioTilePlayer>;
+
+/** One audio element keeps previews mutually exclusive, and only loads media after Play. */
+function useAudioTilePlayer() {
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const current = useRef<string | null>(null);
+  const [playing, setPlaying] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
+  useEffect(
+    () => () => {
+      audio.current?.pause();
+    },
+    [],
+  );
+  return {
+    playing,
+    current: current.current,
+    progress,
+    toggle(id: string, url: string) {
+      audio.current ??= new Audio();
+      const element = audio.current;
+      if (current.current === id && !element.paused) {
+        element.pause();
+        setPlaying(null);
+        return;
+      }
+      if (current.current !== id) {
+        element.pause();
+        element.src = url;
+        current.current = id;
+        setProgress(0);
+      }
+      element.ontimeupdate = () =>
+        setProgress(
+          Number.isFinite(element.duration) && element.duration > 0 ? element.currentTime / element.duration : 0,
+        );
+      element.onended = () => {
+        setPlaying(null);
+        setProgress(1);
+      };
+      element.onerror = () => setPlaying(null);
+      setPlaying(id);
+      void element.play().catch(() => setPlaying((value) => (value === id ? null : value)));
+    },
+  };
+}
+
+function AssetResultTile({ asset, player, onOpen }: { asset: Asset; player: AudioTilePlayer; onOpen(): void }) {
+  const isAudio = asset.kind === 'music' || asset.kind === 'sfx' || asset.kind === 'voice';
+  const waveform = useQuery({
+    queryKey: ['catalogue-waveform', asset.id, asset.waveform?.url],
+    queryFn: ({ signal }) => catalogueWaveform(asset.waveform!.url, signal),
+    enabled: isAudio && !!asset.waveform?.url && !asset.waveform.peaks,
+    retry: false,
+    staleTime: Infinity,
+    refetchInterval: (query) => (query.state.data?.pending ? 3000 : false),
+  });
+  const common = {
+    title: asset.title,
+    pack: asset.pack.title,
+    image: previewUrl(asset),
+    kind: asset.kind,
+    licence: assetLicence(asset),
+    usedInCount: new Set(asset.usedIn.map((entry) => entry.game)).size,
+    onClick: onOpen,
+  };
+  if (!isAudio) return <AssetTile {...common} />;
+  const url = audioSource(asset);
+  return (
+    <AudioAssetTile
+      {...common}
+      peaks={asset.waveform?.peaks ?? waveform.data?.peaks ?? []}
+      playing={player.playing === asset.id}
+      progress={player.current === asset.id ? player.progress : 0}
+      onPlay={url ? () => player.toggle(asset.id, url) : undefined}
+    />
   );
 }

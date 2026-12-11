@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CatalogueScreen, assetLicence } from './CatalogueScreen';
@@ -432,3 +432,57 @@ it('refreshes a cached first page once when its cursor expires', async () => {
   await screen.findByRole('button', { name: 'Retry' }, { timeout: 30_000 });
   expect(firstPages).toBe(2);
 }, 60_000);
+
+it('loads server peaks for audio tiles and shows playback progress without decoding audio in the browser', async () => {
+  const instances: FakeAudio[] = [];
+  class FakeAudio {
+    src = '';
+    paused = true;
+    currentTime = 0;
+    duration = 10;
+    ontimeupdate: (() => void) | null = null;
+    onended: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    constructor() {
+      instances.push(this);
+    }
+    play() {
+      this.paused = false;
+      return Promise.resolve();
+    }
+    pause() {
+      this.paused = true;
+    }
+  }
+  vi.stubGlobal('Audio', FakeAudio);
+  const audio = {
+    ...asset('sound', 'Rain', 'sfx'),
+    previews: { source: '/api/catalog/media/rain.wav' },
+    waveform: { url: '/api/catalog/assets/sound/waveform' },
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string) => {
+      const url = new URL(input, 'http://localhost');
+      if (url.pathname.endsWith('/waveform')) return json({ peaks: [0.1, 0.9] });
+      if (url.pathname.endsWith('/packs')) return json({ packs: [{ id: 'pack', title: 'Pack' }] });
+      return json({ assets: [audio], facets: { pack: { pack: 1 } }, nextCursor: null });
+    }),
+  );
+  const { container } = renderAt(leaf);
+  const play = await screen.findByRole('button', { name: 'Play Rain' });
+  await waitFor(() =>
+    expect(container.querySelector('.catalogue-waveform-base')?.getAttribute('d')).not.toBe('M0 25H100'),
+  );
+  fireEvent.click(play);
+  const instance = instances[0]!;
+  expect(instance.src).toBe('/api/catalog/media/rain.wav');
+  expect(screen.getByRole('button', { name: 'Pause Rain' })).toBeVisible();
+  instance.currentTime = 4;
+  act(() => instance.ontimeupdate?.());
+  expect(container.querySelector('.catalogue-waveform rect')).toHaveAttribute('width', '40');
+  fireEvent.click(screen.getByRole('button', { name: 'Pause Rain' }));
+  expect(instance.paused).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Rain, Pack' }));
+  expect(await screen.findByTestId('where')).toHaveTextContent('/all/catalogue/asset/sound');
+});

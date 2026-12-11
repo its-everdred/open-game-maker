@@ -38,6 +38,7 @@ import { catalogCache } from './cache.js';
 import { productionCatalog } from './production.js';
 import { streamMedia } from './byte-range.js';
 import { catalogMediaRoutes } from './media.js';
+import { waveformCache } from './waveforms.js';
 
 export type { StyleFamilyApi } from '@ogm/asset-cards';
 
@@ -390,6 +391,7 @@ export function catalogRoutes(opts: {
   styleCache?: () => ReturnType<typeof styleFamilyCache> | undefined;
 }): Hono<ApiBindings> {
   const assets = opts.assets ?? catalogCache(opts.assetsRoot);
+  const waveforms = opts.assetsRoot ? waveformCache(opts.assetsRoot) : undefined;
   type ShowcaseEntry = { at: number; entry: Promise<DiscoveredShowcase | undefined> };
   const showcaseCache = new Map<string, ShowcaseEntry>();
   let styleCache: ReturnType<typeof styleFamilyCache> | undefined;
@@ -431,7 +433,7 @@ export function catalogRoutes(opts: {
       // The Sound step's tiles and their 60 s montages (#357); the montage builder writes the files this reads.
       .route('/', audioStyleRoutes({ assetsRoot: opts.assetsRoot, prefix }))
       .route('/', catalogMediaRoutes(opts.assetsRoot, assets))
-      .route('/', catalogAssetRoutes(assets))
+      .route('/', catalogAssetRoutes(assets, waveforms))
   );
 }
 

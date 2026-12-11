@@ -42,6 +42,7 @@ export type Asset = {
   targetRigId?: string;
   mannequin?: boolean;
   durationSeconds?: number;
+  waveform?: { url: string; peaks?: number[] };
   sourceResources?: { path: string; url: string }[];
   sprite?: {
     sheet: { frame_w: number; frame_h: number; cols: number; rows: number; spacing_px?: number; margin_px?: number };
@@ -97,4 +98,13 @@ export function previewUrl(asset: Asset): string | undefined {
 
 export function audioSource(asset: Asset): string | undefined {
   return catalogueMediaUrl(asset.previews.source ?? asset.previews.loop ?? asset.previews.clip);
+}
+
+/** Peaks are small server-generated metadata, never a browser-side audio decode. */
+export function catalogueWaveform(
+  path: string,
+  signal?: AbortSignal,
+): Promise<{ peaks?: number[]; pending?: boolean }> {
+  if (!catalogueMediaUrl(path)) return Promise.reject(new Error('Invalid catalogue waveform URL'));
+  return catalogRequest(path.slice('/api/catalog'.length), signal);
 }

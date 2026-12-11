@@ -38,6 +38,17 @@ thumbnails; without it packs are named by id. Each style set includes `requiresP
 private repository visibility when it is `true`. The field is `false` only when every referenced pack resolves to a
 recognized public SPDX license; `LicenseRef-*`, unknown, and missing licenses fail closed to `true`.
 
+Catalogue audio peaks are generated once on first request and stored under the asset library's
+`index/waveform-peaks-v1/` directory; files over five minutes or 128 MiB and unreadable files use a flat line.
+The API needs `ffmpeg` and `ffprobe` on its PATH. To precompute existing audio on the library host, after building
+the API run:
+
+```sh
+OGM_ASSETS_ROOT=<asset-library> node services/api/dist/catalog/waveform-backfill.js
+```
+
+The library directory must be writable for peaks to survive API restarts. A read-only library uses an in-memory cache.
+
 `OGM_VAPID_KEY_FILE` defaults to `~/.config/ogm/env/ogm-api.vapid.json`; the API creates the key pair with mode
 `0600` on first boot. Set `OGM_VAPID_SUBJECT` to the contact email used for the Web Push `mailto:` subject.
 Push requests use a 10-second socket timeout. Expired subscriptions are removed immediately; other failures are
