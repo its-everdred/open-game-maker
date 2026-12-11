@@ -1,7 +1,8 @@
 /*
  * A game's tests that time out on a saturated host are not a game failure (og#1641: four Blobs publishes in a row
  * failed on 30 s and 120 s test timeouts at host load 76-100 while the same commit passed its merge CI). gm publish
- * runs the timed-out test files once more on one worker, and reports a second host-bound timeout as inconclusive-host.
+ * runs the timed-out test files once more on one worker with a longer timeout (core #2276), and reports a second
+ * host-bound timeout as inconclusive-host.
  */
 
 // eslint-disable-next-line no-control-regex -- stripping vitest's colour codes is the point
@@ -55,4 +56,14 @@ export function hostSaturated(load: number, cores: number, percent: number): boo
  */
 export function namesTestFiles(script: string): boolean {
   return /(?:^|&&)\s*vitest\s+run(?:\s+--?[A-Za-z][\w-]*(?:=\S+)?)*\s*$/u.test(script);
+}
+
+/**
+ * The arguments of the one rerun: a longer test and hook timeout (core #2276: at host load 80-110 a Blobs test needs
+ * more than its 30 s, not only fewer workers), then the timed-out files. Flags and names go only to a script ending in
+ * `vitest run`; a timeout written in the test itself still wins over the flag.
+ */
+export function retryTestArgs(script: string, files: string[] | null, timeoutMs: number): string[] {
+  if (!namesTestFiles(script)) return [];
+  return [`--testTimeout=${timeoutMs}`, `--hookTimeout=${timeoutMs}`, ...(files ?? [])];
 }
