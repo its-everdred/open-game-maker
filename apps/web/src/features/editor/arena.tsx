@@ -153,7 +153,9 @@ export function useArena(
             },
           ]);
         })
-        .catch(() => undefined)
+        .catch(() => {
+          if (current.current.generation === generation) setError('Could not place the enemy. Try again.');
+        })
         .finally(() => {
           if (current.current.generation !== generation) return;
           current.current.pending -= 1;

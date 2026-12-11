@@ -102,3 +102,25 @@ it('rejects an oversized placement before updating the game or authored layout',
   expect(send).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('button', { name: /Remove Slime/ })).not.toBeInTheDocument();
 });
+
+it('reports a failed projection and permits another attempt', async () => {
+  const frame = {
+    editorArena: vi.fn(),
+    setMode: vi.fn(),
+    project: vi.fn().mockRejectedValue(new Error('timeout')),
+  } as unknown as GameFrameController;
+  function Harness() {
+    const arena = useArena(frame, 'game', vi.fn());
+    return (
+      <>
+        <ArenaPanel arena={arena} disabled={false} enemies={[{ id: 'slime', label: 'Slime' }]} />
+        <ArenaSurface arena={arena} />
+      </>
+    );
+  }
+  render(<Harness />);
+  fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+  fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0 });
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not place the enemy');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled());
+});
