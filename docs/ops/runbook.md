@@ -609,13 +609,15 @@ token in `x-ogm-internal`.
 For `--daemon`, install bubblewrap, Git and `ip` on the API host and enable unprivileged user and network namespaces.
 Build a **development** Aiur release containing the memory-issue endpoint and the control rework API; the isolated
 protocol check was verified against Aiur commit `c91bfa87a1aabaa1d5649893b0a2045de668fc44`. Set
-`OGM_QA_AIUR_RELEASE_DIR=<absolute path to that release>` in `api.env` and restart the API. The API's compiled QA
-worker files must be deployed alongside it. A production release without the development memory endpoint fails the
+`OGM_QA_AIUR_RELEASE_DIR=<absolute path to that release>` in `api.env` and restart the API. Run the compiled API with its
+compiled QA worker files; the source-mode development server cannot load those helpers. A production release without the development memory endpoint fails the
 check rather than selecting another tracker.
 
-The daemon starts only on request, in a private filesystem, PID and network namespace with an empty home, a memory
-tracker, random short-lived local credentials and a scripted worker. It has no provider credentials or external
-network and cannot reach real tickets. Its loopback HTTP endpoint is bridged through a private Unix socket. The check
+The daemon starts only on request, in private filesystem, PID, IPC and network namespaces with an empty home, a memory
+tracker, random short-lived local credentials and a scripted worker. Startup probes the host filesystem, loopback and
+IPC boundaries and fails if isolation is missing. It has no provider credentials or external network and cannot reach
+real tickets. Its loopback HTTP endpoint is bridged through a private Unix socket. The sandbox runs as the API user, so
+other processes with that same user can inspect its files or environment; it has no separate CPU or disk quota. The check
 holds the existing QA-game lock, removes the review fixtures and stops the daemon on success or failure; an abandoned
 run is stopped after 45 minutes, and API termination kills the sandbox. A forced API kill can leave a directory named
 `ogm-review-daemon-*` under the API service's temporary directory: after confirming no QA check is running, remove

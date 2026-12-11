@@ -25,6 +25,7 @@ async function qaApp(maintainer?: string, daemon?: QaReviewDaemon) {
   if (maintainer) vi.stubEnv('OGM_MAINTAINER_EMAILS', maintainer);
   const deps = makeDeps();
   deps.qaReviewDaemon = daemon;
+  if (daemon) deps.qaReviewDaemonLease = 'a'.repeat(32);
   const qa = createQaAiurClient(
     deps.db,
     () => deps.blobStore,
@@ -238,11 +239,13 @@ describe('QA review fixtures (#859)', () => {
     };
     const answerAsCreator = vi.fn().mockResolvedValue(undefined);
     const rework = vi.fn().mockResolvedValue(undefined);
+    const decisionMedia = vi.fn().mockResolvedValue({ mime: 'image/png', body: new ReadableStream() });
     const client = {
       decisions: vi.fn().mockResolvedValue([decision, { ...decision, decision_id: 'not-qa' }]),
       decision: vi.fn().mockResolvedValue(decision),
       answerAsCreator,
       rework,
+      decisionMedia,
       ticketTranscript: vi.fn().mockResolvedValue({ events: [], nextCursor: null }),
     } as unknown as AiurClient;
     const daemon: QaReviewDaemon = {
@@ -257,12 +260,15 @@ describe('QA review fixtures (#859)', () => {
     const cookie = { cookie: `${body.cookie.name}=${body.cookie.value}` };
     const seeded = await internal('/internal/qa/review-fixtures', {
       method: 'POST',
-      body: JSON.stringify({ run: 'daemon-run', media: MEDIA }),
+      body: JSON.stringify({ run: 'daemon-run', media: MEDIA, daemonLease: 'a'.repeat(32) }),
     });
     expect(seeded.status).toBe(201);
     const fixture = (await seeded.json()) as { gameId: string; roundId: string; decisionId: string };
     expect(fixture.decisionId).toBe('dec-real');
     expect((await qa.decisions()).map((item) => item.decision_id)).toEqual(['dec-real']);
+    const signal = new AbortController().signal;
+    await qa.decisionMedia('dec-real', 'media-id', signal);
+    expect(decisionMedia).toHaveBeenCalledWith('dec-real', 'media-id', signal);
 
     const picked = await app.request(`/api/v1/games/${fixture.gameId}/commands/${fixture.decisionId}/answer`, {
       method: 'POST',
@@ -294,8 +300,76 @@ describe('QA review fixtures (#859)', () => {
     delete deps.qaReviewDaemon;
     await expect(qa.rework(QA_DAEMON_TICKET, 'QA note', 'key')).rejects.toMatchObject({ status: 503 });
     expect((await internal('/internal/qa/review-fixtures/daemon-run')).status).toBe(503);
-    expect((await internal('/internal/qa/review-fixtures/daemon-run', { method: 'DELETE' })).status).toBe(200);
+    const missing = await internal('/internal/qa/review-fixtures', {
+      method: 'POST',
+      body: JSON.stringify({ run: 'after-restart', media: MEDIA, daemonLease: 'a'.repeat(32) }),
+    });
+    expect(missing.status).toBe(409);
+    expect((await internal('/internal/qa/review-fixtures', { method: 'DELETE' })).status).toBe(409);
+    expect((await internal('/internal/qa/review-fixtures/daemon-run', { method: 'DELETE' })).status).toBe(409);
+    expect(
+      (
+        await internal('/internal/qa/review-fixtures/daemon-run', {
+          method: 'DELETE',
+          headers: { 'x-ogm-qa-daemon-lease': 'a'.repeat(32) },
+        })
+      ).status,
+    ).toBe(200);
     expect(readQaState(deps.db)?.daemonDecisions).toEqual({});
+
+    // A stop during the asynchronous blob writes must not leave a new round after cleanup.
+    deps.qaReviewDaemon = daemon;
+    const put = deps.blobStore.put.bind(deps.blobStore);
+    let unblock!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      unblock = resolve;
+    });
+    const writing = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    vi.spyOn(deps.blobStore, 'put').mockImplementation(async (...args) => {
+      started();
+      await gate;
+      return put(...args);
+    });
+    const pending = internal('/internal/qa/review-fixtures', {
+      method: 'POST',
+      body: JSON.stringify({ run: 'during-stop', media: MEDIA, daemonLease: 'a'.repeat(32) }),
+    });
+    await writing;
+    deps.qaReviewDaemonLease = '';
+    unblock();
+    expect((await pending).status).toBe(503);
+    expect((await internal('/internal/qa/review-fixtures/during-stop')).status).toBe(404);
+  });
+
+  it('does not insert a recorder fixture if a daemon starts during blob writes', async () => {
+    const { deps, internal } = await qaApp();
+    await session(internal);
+    const put = deps.blobStore.put.bind(deps.blobStore);
+    let unblock!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      unblock = resolve;
+    });
+    const writing = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    vi.spyOn(deps.blobStore, 'put').mockImplementation(async (...args) => {
+      started();
+      await gate;
+      return put(...args);
+    });
+    const pending = internal('/internal/qa/review-fixtures', {
+      method: 'POST',
+      body: JSON.stringify({ run: 'before-start', media: MEDIA }),
+    });
+    await writing;
+    deps.qaReviewDaemonLease = 'a'.repeat(32);
+    unblock();
+    expect((await pending).status).toBe(409);
+    expect((await internal('/internal/qa/review-fixtures/before-start')).status).toBe(404);
   });
 
   it("carry the creator's round and Command verdicts through the real routes to the QA aiur boundary", async () => {

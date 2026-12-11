@@ -6,6 +6,7 @@ import { schema } from '@ogm/db';
 import { HttpError } from '../app/errors.js';
 import type { AppDeps } from '../app/types.js';
 import { postRound } from '../review-rounds/store.js';
+import type { QaReviewDaemon } from './daemon.js';
 import { QA_DAEMON_TICKET, QA_TICKET, readQaState, updateQaState, type QaState } from './state.js';
 
 export type QaMedia = { still: Uint8Array; clip: Uint8Array; audio: Uint8Array };
@@ -24,17 +25,24 @@ function requireQa(deps: AppDeps): QaState {
 // sound), both on the QA game's ticket. The round goes straight into the table: a real game's round arrives from its
 // daemon with a committed track, which the QA game does not have; everything after it uses the app's review path.
 // The optional isolated daemon supplies the Command itself and independently records both verdicts.
-export async function seedReviewFixtures(deps: AppDeps, run: string, media: QaMedia) {
+export async function seedReviewFixtures(
+  deps: AppDeps,
+  run: string,
+  media: QaMedia,
+  daemon?: QaReviewDaemon,
+  lease?: string,
+) {
   const state = requireQa(deps);
-  const daemon = deps.qaReviewDaemon;
   const actual = daemon ? await daemon.seed(run, media) : undefined;
-  if (daemon && deps.qaReviewDaemon !== daemon) throw new HttpError(503, 'qa_daemon_unavailable');
   const ticket = daemon ? QA_DAEMON_TICKET : QA_TICKET;
   const [still, clip, audio] = await Promise.all([
     deps.blobStore.put(media.still, 'image/png'),
     deps.blobStore.put(media.clip, 'video/mp4'),
     deps.blobStore.put(media.audio, 'audio/mpeg'),
   ]);
+  if (daemon && (deps.qaReviewDaemon !== daemon || deps.qaReviewDaemonLease !== lease))
+    throw new HttpError(503, 'qa_daemon_unavailable');
+  if (!daemon && deps.qaReviewDaemonLease !== undefined) throw new HttpError(409, 'qa_daemon_already_running');
   const at = new Date().toISOString();
   const last = deps.db
     .select({ round: max(schema.reviewRounds.round) })
@@ -95,6 +103,7 @@ export async function seedReviewFixtures(deps: AppDeps, run: string, media: QaMe
     roundId: roundId(run),
     decisionId: decision.decision_id,
     options: decision.options.length,
+    mode: daemon ? 'daemon' : 'recorder',
   };
 }
 

@@ -61,9 +61,22 @@ const ChatFixtureBody = z.object({ run: z.string().regex(RUN), still: Base64 }).
 const FixturesBody = z
   .object({ run: z.string().regex(RUN), media: z.object({ still: Base64, clip: Base64, audio: Base64 }).strict() })
   .strict();
+const ReviewFixturesBody = FixturesBody.extend({
+  daemonLease: z
+    .string()
+    .regex(/^[a-f0-9]{32}$/u)
+    .optional(),
+});
 
 function requireOperator(c: Context<ApiBindings>): void {
   if (!hasInternalCredential(c)) throw new HttpError(401, 'unauthenticated');
+}
+
+function requireReviewLease(c: Context<ApiBindings>): void {
+  const active = c.get('deps').qaReviewDaemonLease;
+  const supplied = c.req.header('x-ogm-qa-daemon-lease');
+  if ((active !== undefined || supplied !== undefined) && (!supplied || supplied !== active))
+    throw new HttpError(409, 'qa_daemon_lease_unavailable');
 }
 
 function run(c: Context<ApiBindings>): string {
@@ -211,13 +224,24 @@ export default new Hono<ApiBindings>()
   })
   .post('/review-fixtures', bodyLimit({ maxSize: 12_000_000 }), async (c) => {
     requireOperator(c);
-    const body = await parseBody(c, FixturesBody);
+    const body = await parseBody(c, ReviewFixturesBody);
+    const deps = c.get('deps');
+    if (body.daemonLease !== undefined) {
+      if (body.daemonLease !== deps.qaReviewDaemonLease || !deps.qaReviewDaemon)
+        throw new HttpError(409, 'qa_daemon_lease_unavailable');
+    } else if (deps.qaReviewDaemonLease !== undefined) throw new HttpError(409, 'qa_daemon_already_running');
     const bytes = (value: string) => new Uint8Array(Buffer.from(value, 'base64'));
-    const seeded = await seedReviewFixtures(c.get('deps'), body.run, {
-      still: bytes(body.media.still),
-      clip: bytes(body.media.clip),
-      audio: bytes(body.media.audio),
-    });
+    const seeded = await seedReviewFixtures(
+      deps,
+      body.run,
+      {
+        still: bytes(body.media.still),
+        clip: bytes(body.media.clip),
+        audio: bytes(body.media.audio),
+      },
+      body.daemonLease ? deps.qaReviewDaemon : undefined,
+      body.daemonLease,
+    );
     return c.json(seeded, 201);
   })
   .post('/review-daemon', async (c) => {
@@ -238,11 +262,13 @@ export default new Hono<ApiBindings>()
   })
   .delete('/review-fixtures', (c) => {
     requireOperator(c);
+    requireReviewLease(c);
     deleteReviewFixtures(c.get('deps'));
     return c.json({ status: 'deleted' });
   })
   .delete('/review-fixtures/:run', (c) => {
     requireOperator(c);
+    requireReviewLease(c);
     deleteReviewFixtures(c.get('deps'), run(c));
     return c.json({ status: 'deleted' });
   })

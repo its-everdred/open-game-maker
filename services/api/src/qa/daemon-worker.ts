@@ -1,6 +1,7 @@
 // An inert Codex app-server for the disposable QA daemon. It can only request the fixture Command and acknowledge
 // turns; it never executes commands, calls a provider, or reads the host's credentials.
-import { appendFileSync, existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline';
 
 type Frame = { id?: number; method?: string; params?: Record<string, unknown>; result?: Record<string, unknown> };
@@ -8,6 +9,8 @@ type Seed = { id: string; payload: Record<string, unknown> };
 
 let active = false;
 let pending: Seed | undefined;
+let lastSeed = '';
+let lastRelease = '';
 const send = (frame: unknown) => process.stdout.write(`${JSON.stringify(frame)}\n`);
 const textInput = (params: Record<string, unknown> | undefined): string => {
   const input = params?.input;
@@ -20,7 +23,17 @@ const textInput = (params: Record<string, unknown> | undefined): string => {
 };
 const complete = () => {
   active = false;
+  // Aiur parks a no-op turn for two minutes. A disposable workspace marker makes each scripted turn observable.
+  writeFileSync(`.qa-turn-${randomBytes(8).toString('hex')}`, '');
   send({ method: 'turn/completed', params: { turn: { id: 'qa-turn', status: 'completed' } } });
+};
+const readInput = (name: string): string | undefined => {
+  try {
+    return readFileSync(`/input/${name}`, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
 };
 
 createInterface({ input: process.stdin }).on('line', (line) => {
@@ -40,16 +53,15 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     active = true;
     const input = textInput(frame.params);
     if (input.includes('gm-review-verdict:')) {
-      appendFileSync('/work/out/delivered.ndjson', `${JSON.stringify(input)}\n`);
-      complete();
-    } else if (input.includes('Decision lifecycle correlation:')) complete();
-    else writeFileSync('/work/out/ready', 'ready');
+      appendFileSync('/output/delivered.ndjson', `${JSON.stringify(input)}\n`);
+    }
+    writeFileSync('/output/ready', 'ready');
   } else if (frame.method === 'turn/steer') {
     const input = textInput(frame.params);
-    if (input.includes('gm-review-verdict:'))
-      appendFileSync('/work/out/delivered.ndjson', `${JSON.stringify(input)}\n`);
+    if (input.includes('gm-review-verdict:')) {
+      appendFileSync('/output/delivered.ndjson', `${JSON.stringify(input)}\n`);
+    }
     send({ id: frame.id, result: { turnId: 'qa-turn' } });
-    complete();
   } else if (frame.id === 101 && pending && frame.result) {
     let result: unknown = { error: 'invalid_tool_response' };
     try {
@@ -57,18 +69,21 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     } catch {
       // Preserve the failure as a fixture error rather than manufacturing a Command.
     }
-    writeFileSync(`/work/out/${pending.id}.json`, JSON.stringify(result));
+    writeFileSync(`/output/${pending.id}.tmp`, JSON.stringify(result));
+    renameSync(`/output/${pending.id}.tmp`, `/output/${pending.id}.json`);
     pending = undefined;
-    complete();
   }
 });
 
 // These files are private to this one sandbox. A timer sleeps between checks and never runs a load generator.
 setInterval(() => {
   if (!active || pending) return;
-  if (existsSync('/work/inbox/seed.json')) {
-    pending = JSON.parse(readFileSync('/work/inbox/seed.json', 'utf8')) as Seed;
-    unlinkSync('/work/inbox/seed.json');
+  const input = readInput('seed.json');
+  if (input !== undefined) {
+    const seed = JSON.parse(input) as Seed;
+    if (seed.id === lastSeed) return;
+    pending = seed;
+    lastSeed = seed.id;
     send({
       id: 101,
       method: 'item/tool/call',
@@ -80,8 +95,11 @@ setInterval(() => {
         arguments: { name: 'decision.requested', message: 'QA: which one?', payload: pending.payload },
       },
     });
-  } else if (existsSync('/work/inbox/release')) {
-    unlinkSync('/work/inbox/release');
-    complete();
+  } else {
+    const release = readInput('release');
+    if (release !== undefined && release !== lastRelease) {
+      lastRelease = release;
+      complete();
+    }
   }
 }, 250);

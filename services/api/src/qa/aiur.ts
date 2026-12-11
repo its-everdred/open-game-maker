@@ -74,8 +74,8 @@ export function createQaAiurClient(
         });
       });
     },
-    async decisionMedia(id, attachmentId) {
-      if (daemonDecision(id)) return real().decisionMedia(id, attachmentId);
+    async decisionMedia(id, attachmentId, signal) {
+      if (daemonDecision(id)) return real().decisionMedia(id, attachmentId, signal);
       const known = decision(id).options.some((option) =>
         (option.media ?? []).some((item) => item.locator?.attachment_id === attachmentId),
       );

@@ -115,6 +115,7 @@ export const command: GmCommand = {
           injectRegression: flags['inject-regression'] === true,
           breakMedia: flags['break-media'] === true,
           creatorOnly: flags['creator-only'] === true,
+          ...(flags.daemon === true ? { daemonLease: lease } : {}),
           stamp: `${sha
             .slice(0, 12)
             .toLowerCase()

@@ -59,4 +59,44 @@ describe('isolated QA daemon lifecycle', () => {
     expect(daemon.stop).toHaveBeenCalledOnce();
     expect(deps.qaReviewDaemon).toBeUndefined();
   });
+
+  it('keeps the lease reserved until a concurrent stop finishes', async () => {
+    const { deps, daemon } = setup();
+    let finishStop!: () => void;
+    vi.mocked(daemon.stop).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finishStop = resolve;
+        }),
+    );
+    start.mockResolvedValue(daemon);
+    await beginQaReviewDaemon(deps, 'first');
+    const ending = endQaReviewDaemon(deps, 'first');
+    const sameEnding = endQaReviewDaemon(deps, 'first');
+    await Promise.resolve();
+    expect(deps.qaReviewDaemonLease).toBe('');
+    await expect(beginQaReviewDaemon(deps, 'second')).rejects.toMatchObject({ status: 409 });
+    expect(daemon.stop).toHaveBeenCalledOnce();
+    finishStop();
+    await Promise.all([ending, sameEnding]);
+    await beginQaReviewDaemon(deps, 'second');
+    vi.mocked(daemon.stop).mockResolvedValue(undefined);
+    await endQaReviewDaemon(deps, 'second');
+  });
+
+  it('aborts a pending startup on shutdown and releases the reservation', async () => {
+    const { deps, daemon } = setup();
+    start.mockImplementation(
+      (_release: string, signal: AbortSignal) =>
+        new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('cancelled')))),
+    );
+    const beginning = beginQaReviewDaemon(deps, 'first');
+    const failed = expect(beginning).rejects.toThrow('cancelled');
+    await endQaReviewDaemon(deps);
+    await failed;
+    expect(deps.qaReviewDaemonLease).toBeUndefined();
+    start.mockResolvedValue(daemon);
+    await beginQaReviewDaemon(deps, 'second');
+    await endQaReviewDaemon(deps, 'second');
+  });
 });

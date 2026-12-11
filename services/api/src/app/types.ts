@@ -13,6 +13,7 @@ export interface AppDeps {
   sqlite: Sqlite;
   /** Present only while the operator's isolated review-daemon check is running. */
   qaReviewDaemon?: import('../qa/daemon.js').QaReviewDaemon;
+  qaReviewDaemonLease?: string;
   /** Runs review Play checks asynchronously; missing means not checked. */
   reviewPlayGate?: (
     url: string,
