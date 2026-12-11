@@ -50,7 +50,7 @@ export async function reviewCheckout(root: string, ticket: string, repo: string)
     } catch {
       /* Keep the original failure when the filesystem cannot be inspected. */
     }
-    if (missing) throw new Error('review_checkout_missing');
+    if (missing) throw new Error('review_checkout_missing', { cause: error });
     throw error;
   }
   if ((await realpath(top)) !== (await realpath(path))) throw new Error('review_checkout_invalid');
