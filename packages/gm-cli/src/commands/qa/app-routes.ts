@@ -22,7 +22,7 @@ export const command: GmCommand = {
     };
     let origin: URL;
     try {
-      origin = new URL(api.OGM_APP_ORIGIN ?? '');
+      origin = new URL(ctx.env?.OGM_APP_ORIGIN || api.OGM_APP_ORIGIN || '');
       if (
         !['http:', 'https:'].includes(origin.protocol) ||
         origin.pathname !== '/' ||
@@ -33,7 +33,7 @@ export const command: GmCommand = {
       )
         throw new Error('not an origin');
     } catch {
-      ctx.err('qa app-routes: OGM_APP_ORIGIN in api.env must be an HTTP(S) origin');
+      ctx.err('qa app-routes: OGM_APP_ORIGIN must be an HTTP(S) origin');
       return done(EXIT.failed);
     }
     if (!qa.OGM_QA_GAME_ID || !qa.OGM_QA_SESSION_COOKIE_NAME || !qa.OGM_QA_SESSION_COOKIE) {
@@ -55,7 +55,14 @@ export const command: GmCommand = {
           for (const screen of ['activity', 'energy', 'review'] as const satisfies readonly AppRoute[]) {
             const page = await context.newPage();
             try {
-              failures.push(...(await checkAppRoute(page, origin.origin, qa.OGM_QA_GAME_ID!, screen)));
+              const screenFailures = await checkAppRoute(page, origin.origin, qa.OGM_QA_GAME_ID!, screen);
+              failures.push(...screenFailures);
+              if (
+                screen === 'review' &&
+                !screenFailures.length &&
+                !(await page.locator('section[aria-label^="Preview for ticket "]').count())
+              )
+                ctx.out('qa app-routes: no preview cards available; playable preview not exercised');
             } finally {
               await page.close();
             }
