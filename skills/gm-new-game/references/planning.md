@@ -25,8 +25,8 @@ references (games they mentioned in the private context) in public issues: descr
 ## Energy when cutting tickets
 
 Read `gm energy --json` in the planner job workspace before cutting tickets and apply the same rule as `gm-core`; it
-reads the job-start snapshot. The host Executor outside that workspace reads a fresh authenticated job bundle for the
-same creator and ticket; if unavailable use Unknown. Use `binding` and service badges to explain the reason and reset.
+reads the job-start snapshot. The host Executor outside that workspace reads `/internal/jobs/by-ticket/<ticket>/bundle`
+using that game's existing hook bearer, never logging it; if unavailable use Unknown. Use `binding` and service badges to explain the reason and reset.
 Treat a missing binding or badge as unknown, not proof of a cap. If the command fails or has no reading, use the
 Unknown rule. Set effort and model hints accordingly without choosing a provider or account.
 
