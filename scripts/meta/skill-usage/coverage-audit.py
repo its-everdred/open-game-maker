@@ -119,7 +119,7 @@ def main():
               'source_coverage': 'unknown',
               'note': 'Unobserved does not prove a skill was not used; attempted reads and actions may have failed. '
                       'Current mappings may differ from historical ones. '
-                      'Unlabelled UI work and some PC workspace paths are not identifiable in the ledger.',
+                      'Unlabelled UI work and PC sessions without recorded repository provenance are not identifiable in the ledger.',
               **audit(rows, policy, since)}
     output = args.state_dir / 'coverage-audit.json'
     with tempfile.NamedTemporaryFile(mode='w', dir=output.parent, prefix=output.name + '.', delete=False) as tmp:
