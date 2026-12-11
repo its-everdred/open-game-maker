@@ -55,6 +55,7 @@ let slowSha: string;
 let failingTestSha: string;
 let hostTimeoutSha: string;
 let stuckTimeoutSha: string;
+let hangingRerunSha: string;
 let assertionSha: string;
 let failingInstallSha: string;
 let slowInstallSha: string;
@@ -251,6 +252,11 @@ beforeAll(async () => {
       `if [ "\${VITEST_MAX_WORKERS:-}" = 1 ] && [ "\${1#--testTimeout=}" != "$1" ] && [ "--hookTimeout=\${1#--testTimeout=}" = "$2" ] && [ "$3" = tests/slow.test.ts ] && [ $# = 3 ]; then exit 0; fi\n${slowFile}\nexit 1\n`,
   );
   stuckTimeoutSha = testScript('stuck-timeout', `${slowFile}\nexit 1\n`);
+  /* core #2276: with its longer timeout, the rerun outlasts the whole test budget. */
+  hangingRerunSha = testScript(
+    'hanging-rerun',
+    `if [ "\${VITEST_MAX_WORKERS:-}" = 1 ]; then sleep 20; fi\n${slowFile}\nexit 1\n`,
+  );
   assertionSha = testScript(
     'assertion-failure',
     `${slowFile}\nprintf " FAIL  tests/rules.test.ts > scores\\nAssertionError: expected 1 to be 2\\n"\nexit 1\n`,
@@ -1119,7 +1125,9 @@ describe('gm publish', () => {
       const run = await publish(['blobs', '--sha', hostTimeoutSha, '--api', api], { env: saturated });
 
       expect(run.code, run.err.join('\n')).toBe(0);
-      expect(run.err.join('\n')).toContain('running tests/slow.test.ts again on one worker with a 300 s timeout');
+      expect(run.err.join('\n')).toContain(
+        'running tests/slow.test.ts again on one worker with a 300 s default test timeout',
+      );
       expect(run.pnpm).toContain('tests workers= files=\n');
       expect(run.pnpm).toContain(
         'tests workers=1 files=--testTimeout=300000 --hookTimeout=300000 tests/slow.test.ts\n',
@@ -1157,6 +1165,16 @@ describe('gm publish', () => {
 
     it('reports a second timeout on a saturated host as inconclusive-host, and uploads nothing', async () => {
       const run = await publish(['blobs', '--sha', stuckTimeoutSha, '--api', api], { env: saturated });
+
+      expect(run.code).toBe(1);
+      expect(run.err.join('\n')).toContain("inconclusive-host: the game's tests timed out twice");
+      expect(requests.map((request) => request.method)).toEqual(['GET']);
+    });
+
+    it('reports a rerun that outlasts the test budget on a saturated host as inconclusive-host (core #2276)', async () => {
+      const run = await publish(['blobs', '--sha', hangingRerunSha, '--api', api], {
+        env: { ...saturated, OGM_PUBLISH_BUILD_TIMEOUT_MS: '3000' },
+      });
 
       expect(run.code).toBe(1);
       expect(run.err.join('\n')).toContain("inconclusive-host: the game's tests timed out twice");

@@ -684,13 +684,16 @@ export const command: GmCommand = {
           needsTestBuild || !namesTestFiles(pkg.scripts.test)
             ? null
             : failedTestFiles(`${test.out}\n${test.err}`, game);
+        /* A `gm test` script takes no vitest flags: it reruns on one worker only. */
         const retryArgs = needsTestBuild
           ? []
           : retryTestArgs(pkg.scripts.test, files, env.OGM_PUBLISH_RETRY_TEST_TIMEOUT_MS);
         ctx.err(
           `the game's tests timed out at host load ${load().toFixed(0)} on ${availableParallelism()} cores; ` +
             `running ${files ? files.join(' ') : 'them'} again on one worker` +
-            (retryArgs.length ? ` with a ${Math.ceil(env.OGM_PUBLISH_RETRY_TEST_TIMEOUT_MS / 1000)} s timeout` : ''),
+            (retryArgs.length
+              ? ` with a ${Math.ceil(env.OGM_PUBLISH_RETRY_TEST_TIMEOUT_MS / 1000)} s default test timeout`
+              : ''),
         );
         test = exec(
           'pnpm',
@@ -701,7 +704,8 @@ export const command: GmCommand = {
           buildTimeout,
           'gametest',
         );
-        if (!test.ok && !test.timedOut && onlyTimeouts(`${test.out}\n${test.err}`) && saturated()) {
+        /* The longer timeout can run the rerun into the build budget: on a saturated host that is still the host's. */
+        if (!test.ok && (test.timedOut || onlyTimeouts(`${test.out}\n${test.err}`)) && saturated()) {
           await failCheck('pnpm run test');
           throw new CommandError(
             `inconclusive-host: the game's tests timed out twice at host load ${load().toFixed(0)} on ` +

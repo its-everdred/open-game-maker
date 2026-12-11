@@ -65,5 +65,7 @@ export function namesTestFiles(script: string): boolean {
  */
 export function retryTestArgs(script: string, files: string[] | null, timeoutMs: number): string[] {
   if (!namesTestFiles(script)) return [];
-  return [`--testTimeout=${timeoutMs}`, `--hookTimeout=${timeoutMs}`, ...(files ?? [])];
+  /* vitest refuses an option given twice, so a timeout the script already sets stays as it is. */
+  const flags = ['testTimeout', 'hookTimeout'].filter((flag) => !new RegExp(`\\s--${flag}\\b`, 'u').test(script));
+  return [...flags.map((flag) => `--${flag}=${timeoutMs}`), ...(files ?? [])];
 }
