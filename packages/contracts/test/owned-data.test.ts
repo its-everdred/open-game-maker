@@ -96,6 +96,18 @@ describe('owned data declaration', () => {
     }
   });
 
+  it('emits JSON schema bounds for duplicate inputs and empty or oversized edition maps', () => {
+    const manyHashes = Object.fromEntries(Array.from({ length: 33 }, (_, index) => [`Data/${index}.dat`, hashA]));
+    for (const bad of [
+      { ...declaration(), accepts: ['files', 'files'] },
+      { ...declaration(), detect: [{ path: 'Data/marker.dat' }, { path: 'Data/marker.dat' }] },
+      { ...declaration(), editions: [{ id: 'one', sha256: {} }] },
+      { ...declaration(), editions: [{ id: 'one', sha256: manyHashes }] },
+    ]) {
+      expect(schema(withData(bad)), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
   it('rejects prototype-sensitive names anywhere in paths and mounts, in both validators', () => {
     for (const segment of ['__proto__', 'constructor', 'prototype', 'CONSTRUCTOR', 'toString', '__lookupGetter__']) {
       for (const path of [segment, `Data/${segment}`, `${segment}/marker.dat`, `Data/${segment}/marker.dat`]) {

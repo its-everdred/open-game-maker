@@ -3682,7 +3682,8 @@
                               "folder",
                               "files"
                             ]
-                          }
+                          },
+                          "uniqueItems": true
                         },
                         "detect": {
                           "minItems": 1,
@@ -3715,7 +3716,8 @@
                               "path"
                             ],
                             "additionalProperties": false
-                          }
+                          },
+                          "uniqueItems": true
                         },
                         "editions": {
                           "minItems": 1,
@@ -3754,7 +3756,9 @@
                                 "additionalProperties": {
                                   "type": "string",
                                   "pattern": "^[a-f0-9]{64}$"
-                                }
+                                },
+                                "minProperties": 1,
+                                "maxProperties": 32
                               }
                             },
                             "required": [

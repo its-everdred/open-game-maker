@@ -48,6 +48,17 @@ describe('player-owned data selection', () => {
     ).rejects.toThrow(/edition/i);
   });
 
+  it('continues past a nonmatching edition to find the correct one', async () => {
+    const result = await validateOwnedData([file('Data/ch.dat', 'edition two')], {
+      ...requirements,
+      editions: [
+        { id: 'one', sha256: { 'Data/ch.dat': await digest('edition one') } },
+        { id: 'two', sha256: { 'Data/ch.dat': await digest('edition two') } },
+      ],
+    });
+    expect(result.edition).toBe('two');
+  });
+
   it('rejects unsafe paths and duplicates before storing or handing files to a game', async () => {
     for (const unsafe of [
       '/Data/ch.dat',

@@ -17,6 +17,15 @@ export type OwnedDataPackInfo = {
   files: { path: string; size: number }[];
 };
 export type OwnedDataPack = { info: OwnedDataPackInfo; files: OwnedDataFile[] };
+export type OwnedDataPackListEntry = (OwnedDataPackInfo & { status: 'ready' }) | { packId: string; status: 'damaged' };
+
+/** The local metadata or data files are inconsistent; no player data is included in this error. */
+export class OwnedDataDamagedError extends Error {
+  constructor() {
+    super('Stored data pack is damaged');
+    this.name = 'OwnedDataDamagedError';
+  }
+}
 
 export interface OwnedDataStoreDependencies {
   /** The currently authenticated app account; never use an ID supplied by a game. */
@@ -32,6 +41,7 @@ export interface OwnedDataStoreDependencies {
 
 const BASE = 'ogm-owned-data-v1';
 const POINTER = 'manifest.json';
+const PENDING = 'pending';
 const PACK_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/u;
 const REVISION = /^[a-zA-Z0-9_-]{1,100}$/u;
 const MAX_FILES = 10_000;
@@ -40,6 +50,8 @@ const MAX_PACK_BYTES = 8 * 1024 ** 3;
 
 type RecordFile = { path: string; size: number; entry: string };
 type PackRecord = OwnedDataPackInfo & { version: 1; revision: string; files: RecordFile[] };
+type EmptyPointer = { version: 1; packId: string; empty: true };
+type PackPointer = PackRecord | EmptyPointer;
 
 function hasControlCharacters(value: string): boolean {
   for (const char of value) {
@@ -168,7 +180,7 @@ async function write(
 }
 
 function parseRecord(value: unknown, packId: string): PackRecord {
-  if (typeof value !== 'object' || value === null) throw new Error('Stored data pack is damaged');
+  if (typeof value !== 'object' || value === null) throw new OwnedDataDamagedError();
   const r = value as Record<string, unknown>;
   if (
     r.version !== 1 ||
@@ -184,10 +196,10 @@ function parseRecord(value: unknown, packId: string): PackRecord {
     r.files.length === 0 ||
     r.files.length > MAX_FILES
   )
-    throw new Error('Stored data pack is damaged');
+    throw new OwnedDataDamagedError();
   let total = 0;
   const files: RecordFile[] = r.files.map((value: unknown, index: number) => {
-    if (typeof value !== 'object' || value === null) throw new Error('Stored data pack is damaged');
+    if (typeof value !== 'object' || value === null) throw new OwnedDataDamagedError();
     const file = value as Record<string, unknown>;
     if (
       !safePath(file.path) ||
@@ -197,12 +209,16 @@ function parseRecord(value: unknown, packId: string): PackRecord {
       file.size > MAX_FILE_BYTES ||
       file.entry !== String(index)
     )
-      throw new Error('Stored data pack is damaged');
+      throw new OwnedDataDamagedError();
     total += file.size;
-    if (total > MAX_PACK_BYTES) throw new Error('Stored data pack is damaged');
+    if (total > MAX_PACK_BYTES) throw new OwnedDataDamagedError();
     return { path: file.path, size: file.size, entry: file.entry };
   });
-  validatePaths(files.map((file) => file.path));
+  try {
+    validatePaths(files.map((file) => file.path));
+  } catch {
+    throw new OwnedDataDamagedError();
+  }
   return {
     version: 1,
     packId,
@@ -215,16 +231,72 @@ function parseRecord(value: unknown, packId: string): PackRecord {
   };
 }
 
-async function readRecord(pack: FileSystemDirectoryHandle, packId: string): Promise<PackRecord | undefined> {
-  const pointer = await fileHandle(pack, POINTER);
-  if (!pointer) return undefined;
+async function hasNoPackData(pack: FileSystemDirectoryHandle, pointerPresent: boolean): Promise<boolean> {
+  let foundPointer = false;
+  for await (const entry of pack.values()) {
+    if (!pointerPresent || entry.kind !== 'file' || entry.name !== POINTER) return false;
+    foundPointer = true;
+  }
+  return pointerPresent ? foundPointer : true;
+}
+
+async function readPointer(pack: FileSystemDirectoryHandle, packId: string): Promise<PackPointer | undefined> {
+  let pointer: FileSystemFileHandle | undefined;
   try {
-    const file = await pointer.getFile();
-    // The record contains file names and sizes, never file contents.
-    if (file.size > 8 * 1024 * 1024) throw new Error('record too large');
-    return parseRecord(JSON.parse(await file.text()) as unknown, packId);
+    pointer = await fileHandle(pack, POINTER);
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TypeMismatchError') throw new OwnedDataDamagedError();
+    throw error;
+  }
+  if (!pointer) {
+    if (await hasNoPackData(pack, false)) return undefined;
+    throw new OwnedDataDamagedError();
+  }
+  const file = await pointer.getFile();
+  // Failed initial file creation can leave an empty pointer. It is safe to retry only when no payload exists.
+  if (file.size === 0 && (await hasNoPackData(pack, true))) return undefined;
+  // The record contains file names and sizes, never file contents.
+  if (file.size > 8 * 1024 * 1024) throw new OwnedDataDamagedError();
+  const contents = await file.text();
+  let value: unknown;
+  try {
+    value = JSON.parse(contents);
   } catch {
-    throw new Error('Stored data pack is damaged');
+    throw new OwnedDataDamagedError();
+  }
+  if (typeof value === 'object' && value !== null && 'empty' in value) {
+    const record = value as Record<string, unknown>;
+    if (record.version !== 1 || record.packId !== packId || record.empty !== true || Object.keys(record).length !== 3)
+      throw new OwnedDataDamagedError();
+    return { version: 1, packId, empty: true };
+  }
+  return parseRecord(value, packId);
+}
+
+async function revisionDirectory(
+  pack: FileSystemDirectoryHandle,
+  revision: string,
+): Promise<FileSystemDirectoryHandle> {
+  try {
+    const current = await directory(pack, `r-${revision}`);
+    if (!current) throw new OwnedDataDamagedError();
+    return current;
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TypeMismatchError') throw new OwnedDataDamagedError();
+    throw error;
+  }
+}
+
+async function cleanupPending(pack: FileSystemDirectoryHandle, pointer: PackPointer, check: () => void): Promise<void> {
+  if ('revision' in pointer) await revisionDirectory(pack, pointer.revision);
+  for await (const entry of pack.values()) {
+    check();
+    if (entry.kind !== 'directory' || !entry.name.startsWith('r-') || !REVISION.test(entry.name.slice(2))) continue;
+    if ('revision' in pointer && entry.name === `r-${pointer.revision}`) continue;
+    if (await fileHandle(entry, PENDING)) {
+      check();
+      await pack.removeEntry(entry.name, { recursive: true });
+    }
   }
 }
 
@@ -299,7 +371,23 @@ export function createOwnedDataStore(deps: OwnedDataStoreDependencies) {
         const base = await (await getRoot()).getDirectoryHandle(BASE, { create: true });
         const user = await base.getDirectoryHandle(account, { create: true });
         const pack = await user.getDirectoryHandle(`p-${input.packId}`, { create: true });
-        const previousPointer = await fileHandle(pack, POINTER);
+        let previous = await readPointer(pack, input.packId);
+        if (!previous) {
+          // readPointer only accepts an absent or empty pointer here when there is no possible pack data.
+          const empty: EmptyPointer = { version: 1, packId: input.packId, empty: true };
+          check();
+          await write(pack, POINTER, JSON.stringify(empty), check);
+          previous = empty;
+        }
+        await cleanupPending(pack, previous, check);
+        if ('revision' in previous) {
+          const current = await revisionDirectory(pack, previous.revision);
+          // This revision must be retained after its pointer is replaced, including across a crash.
+          if (await fileHandle(current, PENDING)) {
+            check();
+            await current.removeEntry(PENDING);
+          }
+        }
         const revision = randomId();
         if (!REVISION.test(revision) || (await directory(pack, `r-${revision}`)))
           throw new Error('Invalid data revision');
@@ -307,6 +395,9 @@ export function createOwnedDataStore(deps: OwnedDataStoreDependencies) {
         let committed = false;
         let pointerAttempted = false;
         try {
+          // The marker is durable before the first byte of player data is written.
+          check();
+          await write(staging, PENDING, '', check);
           for (const [index, file] of input.files.entries()) {
             check();
             await write(staging, String(index), file.blob);
@@ -342,15 +433,8 @@ export function createOwnedDataStore(deps: OwnedDataStoreDependencies) {
               // A rejected close can have an uncertain outcome. Never remove the staged files if the pointer
               // may have committed to them; that would turn a recoverable error into a damaged pack.
               try {
-                const pointer = await fileHandle(pack, POINTER);
-                if (!pointer) discard = true;
-                else if (!previousPointer && (await pointer.getFile()).size === 0) {
-                  await pack.removeEntry(POINTER);
-                  discard = true;
-                } else {
-                  const current = await readRecord(pack, input.packId);
-                  discard = current?.revision !== revision;
-                }
+                const current = await readPointer(pack, input.packId);
+                discard = !!current && (!('revision' in current) || current.revision !== revision);
               } catch {
                 // Keep the files if the pointer itself cannot be read.
               }
@@ -366,35 +450,44 @@ export function createOwnedDataStore(deps: OwnedDataStoreDependencies) {
       return withAccount(async (account, check) => {
         const user = await findAccount(account);
         const pack = user && (await directory(user, `p-${packId}`));
-        const record = pack && (await readRecord(pack, packId));
+        const record = pack && (await readPointer(pack, packId));
         if (!pack || !record) return undefined;
-        const revision = await directory(pack, `r-${record.revision}`);
-        if (!revision) throw new Error('Stored data pack is damaged');
+        await cleanupPending(pack, record, check);
+        if (!('revision' in record)) return undefined;
+        const revision = await revisionDirectory(pack, record.revision);
         const files: OwnedDataFile[] = [];
         for (const entry of record.files) {
           check();
           const handle = await fileHandle(revision, entry.entry);
-          if (!handle) throw new Error('Stored data pack is damaged');
+          if (!handle) throw new OwnedDataDamagedError();
           const blob = await handle.getFile();
-          if (blob.size !== entry.size) throw new Error('Stored data pack is damaged');
+          if (blob.size !== entry.size) throw new OwnedDataDamagedError();
           files.push({ path: entry.path, blob });
         }
         return { info: info(record), files };
       });
     },
 
-    async listPacks(): Promise<OwnedDataPackInfo[]> {
+    async listPacks(): Promise<OwnedDataPackListEntry[]> {
       return withAccount(async (account, check) => {
         const user = await findAccount(account);
         if (!user) return [];
-        const records: OwnedDataPackInfo[] = [];
+        const records: OwnedDataPackListEntry[] = [];
         for await (const entry of user.values()) {
           check();
           if (entry.kind !== 'directory' || !entry.name.startsWith('p-')) continue;
           const packId = entry.name.slice(2);
           if (!PACK_ID.test(packId)) continue;
-          const record = await readRecord(entry, packId);
-          if (record) records.push(info(record));
+          try {
+            const record = await readPointer(entry, packId);
+            if (!record) continue;
+            await cleanupPending(entry, record, check);
+            if ('revision' in record) records.push({ ...info(record), status: 'ready' });
+          } catch (error) {
+            check();
+            if (!(error instanceof OwnedDataDamagedError)) throw error;
+            records.push({ packId, status: 'damaged' });
+          }
         }
         return records.sort((a, b) => a.packId.localeCompare(b.packId));
       });

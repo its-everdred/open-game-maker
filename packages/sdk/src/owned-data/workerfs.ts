@@ -4,6 +4,7 @@ import { validOwnedDataFiles, validRelativePath, type OwnedDataFile } from './va
 export interface OwnedDataWorkerFs {
   mkdir(path: string): unknown;
   mkdirTree(path: string): unknown;
+  lookupPath(path: string, options: { follow: true }): { path: string };
   mount(type: unknown, options: { blobs: { name: string; data: Blob }[] }, mountpoint: string): unknown;
   unmount(path: string): void;
   rmdir(path: string): void;
@@ -53,25 +54,35 @@ export function mountOwnedData(
     !validOwnedDataFiles(options.files, options.maxBytes)
   )
     throw new Error('Cannot mount owned data');
-  // Parent directories may be absent; the final directory must be fresh so no existing data is hidden.
+  // Parent directories may be absent; save roots must exist so symlink aliases can be resolved before mounting.
   const parent = options.mount.slice(0, options.mount.lastIndexOf('/'));
   if (parent) fs.mkdirTree(parent);
-  fs.mkdir(options.mount);
+  const resolvedParent = fs.lookupPath(parent || '/', { follow: true }).path;
+  const name = options.mount.slice(options.mount.lastIndexOf('/') + 1);
+  const resolvedMount = `${resolvedParent === '/' ? '' : resolvedParent}/${name}`;
+  const resolvedSaves = options.savePaths.map((path) => fs.lookupPath(path, { follow: true }).path);
+  if (
+    !validMountPath(resolvedMount) ||
+    resolvedSaves.some((path) => path === '/' || !validAbsolutePath(path) || overlaps(path, resolvedMount))
+  )
+    throw new Error('Cannot mount owned data');
+  // The final directory must be fresh so no existing data is hidden.
+  fs.mkdir(resolvedMount);
   try {
     fs.mount(
       options.workerFs,
       { blobs: options.files.map(({ path, blob }) => ({ name: path, data: blob })) },
-      options.mount,
+      resolvedMount,
     );
   } catch (error) {
-    fs.rmdir(options.mount);
+    fs.rmdir(resolvedMount);
     throw error;
   }
   let mounted = true;
   return () => {
     if (!mounted) return;
-    fs.unmount(options.mount);
-    fs.rmdir(options.mount);
+    fs.unmount(resolvedMount);
+    fs.rmdir(resolvedMount);
     mounted = false;
   };
 }

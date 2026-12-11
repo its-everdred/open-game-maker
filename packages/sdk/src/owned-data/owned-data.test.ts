@@ -3,7 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mountOwnedData, type OwnedDataWorkerFs } from './workerfs.js';
 
 const file = () => ({ path: 'Data/marker.dat', blob: new Blob(['invented']) });
-const makeFs = () => ({ mkdir: vi.fn(), mkdirTree: vi.fn(), mount: vi.fn(), unmount: vi.fn(), rmdir: vi.fn() });
+const makeFs = () => ({
+  mkdir: vi.fn(),
+  mkdirTree: vi.fn(),
+  lookupPath: vi.fn((path: string) => ({ path })),
+  mount: vi.fn(),
+  unmount: vi.fn(),
+  rmdir: vi.fn(),
+});
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -40,6 +47,7 @@ describe('mountOwnedData', () => {
         if (!directories.has(parent)) throw new Error('missing parent');
         directories.add(path);
       }),
+      lookupPath: vi.fn((path: string) => ({ path })),
       mount: vi.fn(),
       unmount: vi.fn(),
       rmdir: vi.fn((path: string) => {
@@ -57,6 +65,63 @@ describe('mountOwnedData', () => {
     unmount();
     expect(directories.has('/RCT/data')).toBe(false);
     expect(directories.has('/RCT')).toBe(true);
+  });
+
+  it('refuses save roots and mount parents that resolve into one another', () => {
+    vi.stubGlobal('FileReaderSync', class {});
+    const fs = makeFs();
+    fs.lookupPath.mockImplementation((path) => ({ path: path === '/assets' ? '/persistent' : path }));
+    expect(() =>
+      mountOwnedData(fs, {
+        workerFs: {},
+        mount: '/assets/data',
+        files: [file()],
+        maxBytes: 100,
+        savePaths: ['/persistent'],
+      }),
+    ).toThrow();
+    fs.lookupPath.mockImplementation((path) => ({ path: path === '/saves' ? '/RCT' : path }));
+    expect(() =>
+      mountOwnedData(fs, {
+        workerFs: {},
+        mount: '/RCT/data',
+        files: [file()],
+        maxBytes: 100,
+        savePaths: ['/saves'],
+      }),
+    ).toThrow();
+    expect(fs.mount).not.toHaveBeenCalled();
+    fs.lookupPath.mockImplementation((path) => {
+      if (path === '/saves') throw new Error('save root is missing');
+      return { path };
+    });
+    expect(() =>
+      mountOwnedData(fs, {
+        workerFs: {},
+        mount: '/RCT',
+        files: [file()],
+        maxBytes: 100,
+        savePaths: ['/saves'],
+      }),
+    ).toThrow('save root is missing');
+    expect(fs.mount).not.toHaveBeenCalled();
+  });
+
+  it('mounts and cleans up the resolved path when a safe parent is a symlink', () => {
+    vi.stubGlobal('FileReaderSync', class {});
+    const fs = makeFs();
+    fs.lookupPath.mockImplementation((path) => ({ path: path === '/assets' ? '/cache' : path }));
+    const unmount = mountOwnedData(fs, {
+      workerFs: {},
+      mount: '/assets/data',
+      files: [file()],
+      maxBytes: 100,
+      savePaths: ['/saves'],
+    });
+    expect(fs.mount).toHaveBeenCalledWith(expect.anything(), expect.anything(), '/cache/data');
+    unmount();
+    expect(fs.unmount).toHaveBeenCalledWith('/cache/data');
+    expect(fs.rmdir).toHaveBeenCalledWith('/cache/data');
   });
 
   it('refuses overlapping saves, malformed mounts and unsupported environments', () => {

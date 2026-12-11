@@ -5,7 +5,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createOwnedDataStore, type OwnedDataStoreDependencies } from './store';
 
 type Node = Directory | FileEntry;
-type Failures = { writeName?: string; closeName?: string; onGetFile?: () => void; onWrite?: (name: string) => void };
+type Failures = {
+  writeName?: string;
+  closeName?: string;
+  closeBeforeName?: string;
+  onGetFile?: () => void;
+  onWrite?: (name: string) => void;
+};
 
 class FileEntry {
   readonly kind = 'file' as const;
@@ -30,6 +36,10 @@ class FileEntry {
         pending = new Blob([data]);
       },
       close: async () => {
+        if (this.failures.closeBeforeName === this.name) {
+          this.failures.closeBeforeName = undefined;
+          throw new DOMException('commit failed', 'UnknownError');
+        }
         this.data = pending;
         if (this.failures.closeName === this.name) {
           this.failures.closeName = undefined;
@@ -125,6 +135,19 @@ const pack = (contents = 'invented bytes') => ({
   ],
 });
 
+function storedPack(root: Directory, packId = 'example'): Directory {
+  const base = root.entries.get('ogm-owned-data-v1') as Directory;
+  const account = [...base.entries.values()][0] as Directory;
+  return account.entries.get(`p-${packId}`) as Directory;
+}
+
+async function abandonedRevision(packDirectory: Directory): Promise<void> {
+  const orphan = await packDirectory.getDirectoryHandle('r-crashed', { create: true });
+  await orphan.getFileHandle('pending', { create: true });
+  const payload = await orphan.getFileHandle('0', { create: true });
+  payload.data = new Blob(['synthetic abandoned data']);
+}
+
 beforeEach(() => vi.stubGlobal('crypto', webcrypto));
 
 describe('player-owned data store', () => {
@@ -217,6 +240,7 @@ describe('player-owned data store', () => {
     await f.store.importPack(pack('before'));
     f.failures.writeName = 'manifest.json';
     await expect(f.store.importPack(pack('after'))).rejects.toThrow();
+    expect(storedPack(f.root).entries.has('r-revision-2')).toBe(false);
     expect(await (await f.store.getPack('example'))!.files[0]!.blob.text()).toBe('before');
   });
 
@@ -226,6 +250,123 @@ describe('player-owned data store', () => {
     f.failures.closeName = 'manifest.json';
     await expect(f.store.importPack(pack('after'))).rejects.toThrow();
     expect(await (await f.store.getPack('example'))!.files[0]!.blob.text()).toBe('after');
+    await f.store.importPack(pack('latest'));
+    expect(storedPack(f.root).entries.has('r-revision-2')).toBe(true);
+  });
+
+  it('removes an interrupted staging revision without deleting the current or previously committed revisions', async () => {
+    const f = fixture();
+    let markerPrecededPayload = false;
+    f.failures.onWrite = (name) => {
+      if (name !== '0') return;
+      const revision = storedPack(f.root).entries.get('r-revision-1') as Directory;
+      markerPrecededPayload = revision.entries.has('pending');
+    };
+    await f.store.importPack(pack('old'));
+    f.failures.onWrite = undefined;
+    expect(markerPrecededPayload).toBe(true);
+    await f.store.importPack(pack('current'));
+    const stored = storedPack(f.root);
+    await abandonedRevision(stored);
+    expect((await f.store.listPacks()).map((entry) => entry.packId)).toEqual(['example']);
+    expect(stored.entries.has('r-crashed')).toBe(false);
+    expect(stored.entries.has('r-revision-1')).toBe(true);
+    expect(stored.entries.has('r-revision-2')).toBe(true);
+    expect(await (await f.store.getPack('example'))!.files[0]!.blob.text()).toBe('current');
+  });
+
+  it('cleans interrupted first imports only when a valid empty pointer exists', async () => {
+    const f = fixture();
+    await f.store.importPack(pack());
+    const base = f.root.entries.get('ogm-owned-data-v1') as Directory;
+    const account = [...base.entries.values()][0] as Directory;
+    const empty = await account.getDirectoryHandle('p-empty', { create: true });
+    const pointer = await empty.getFileHandle('manifest.json', { create: true });
+    pointer.data = new Blob([JSON.stringify({ version: 1, packId: 'empty', empty: true })]);
+    await abandonedRevision(empty);
+    expect(await f.store.getPack('empty')).toBeUndefined();
+    expect(empty.entries.has('r-crashed')).toBe(false);
+  });
+
+  it.each(['writeName', 'closeBeforeName'] as const)(
+    'retries first initialization after %s fails without creating any payload',
+    async (failure) => {
+      const f = fixture();
+      f.failures[failure] = 'manifest.json';
+      await expect(f.store.importPack(pack())).rejects.toThrow();
+      const stored = storedPack(f.root);
+      expect([...stored.entries.keys()]).toEqual(['manifest.json']);
+      expect((stored.entries.get('manifest.json') as FileEntry).data.size).toBe(0);
+      expect(await f.store.listPacks()).toEqual([]);
+      expect(await f.store.getPack('example')).toBeUndefined();
+      await f.store.importPack(pack('retry'));
+      expect(await (await f.store.getPack('example'))!.files[0]!.blob.text()).toBe('retry');
+      // Once any payload exists, the same empty pointer is corruption, not an initialization retry.
+      (stored.entries.get('manifest.json') as FileEntry).data = new Blob([]);
+      expect(await f.store.listPacks()).toEqual([{ packId: 'example', status: 'damaged' }]);
+      await expect(f.store.importPack(pack('retry again'))).rejects.toThrow(/damaged/i);
+      expect(stored.entries.has('r-revision-1')).toBe(true);
+    },
+  );
+
+  it('cleans a previously interrupted revision before beginning another import', async () => {
+    const f = fixture();
+    await f.store.importPack(pack('before'));
+    const stored = storedPack(f.root);
+    await abandonedRevision(stored);
+    await f.store.importPack(pack('after'));
+    expect(stored.entries.has('r-crashed')).toBe(false);
+    expect(stored.entries.has('r-revision-1')).toBe(true);
+    expect(await (await f.store.getPack('example'))!.files[0]!.blob.text()).toBe('after');
+  });
+
+  it('keeps interrupted data if the pointer is unreadable or the session changes', async () => {
+    const f = fixture();
+    await f.store.importPack(pack());
+    const stored = storedPack(f.root);
+    await abandonedRevision(stored);
+    const pointer = stored.entries.get('manifest.json') as FileEntry;
+    const original = pointer.data;
+    pointer.data = new Blob(['{']);
+    await expect(f.store.getPack('example')).rejects.toThrow(/damaged/i);
+    expect(stored.entries.has('r-crashed')).toBe(true);
+    pointer.data = original;
+    stored.entries.delete('manifest.json');
+    await expect(f.store.getPack('example')).rejects.toThrow(/damaged/i);
+    expect(stored.entries.has('r-crashed')).toBe(true);
+    stored.entries.set('manifest.json', pointer);
+    f.failures.onGetFile = () => f.setUser('bob');
+    await expect(f.store.getPack('example')).rejects.toThrow(/session/i);
+    expect(stored.entries.has('r-crashed')).toBe(true);
+  });
+
+  it('lists damaged and healthy packs independently without hiding permission or session errors', async () => {
+    const f = fixture();
+    await f.store.importPack(pack('original'));
+    await f.store.importPack({ ...pack('healthy'), packId: 'healthy' });
+    const damaged = storedPack(f.root);
+    await abandonedRevision(damaged);
+    (damaged.entries.get('manifest.json') as FileEntry).data = new Blob(['{']);
+
+    expect(await f.store.listPacks()).toEqual([
+      { packId: 'example', status: 'damaged' },
+      expect.objectContaining({ packId: 'healthy', status: 'ready', provenance: 'player-confirmed' }),
+    ]);
+    expect(damaged.entries.has('r-crashed')).toBe(true);
+    expect(await (await f.store.getPack('healthy'))!.files[0]!.blob.text()).toBe('healthy');
+
+    const denied = new DOMException('blocked', 'NotAllowedError');
+    f.failures.onGetFile = () => {
+      throw denied;
+    };
+    await expect(f.store.listPacks()).rejects.toBe(denied);
+    f.failures.onGetFile = () => f.setUser('bob');
+    await expect(f.store.listPacks()).rejects.toThrow(/session/i);
+
+    f.failures.onGetFile = undefined;
+    f.setUser('alice');
+    await f.store.deletePack('example');
+    expect((await f.store.listPacks()).map((entry) => entry.packId)).toEqual(['healthy']);
   });
 
   it('serializes simultaneous replacements and never combines their files', async () => {

@@ -67,7 +67,9 @@ const mountPath = z
 const edition = z.strictObject({
   id: packId,
   /** SHA-256 of declared marker files; no original file content is in this declaration. */
-  sha256: z.record(ownedDataPathSchema, z.string().regex(/^[a-f0-9]{64}$/u)),
+  sha256: z
+    .record(ownedDataPathSchema, z.string().regex(/^[a-f0-9]{64}$/u))
+    .meta({ minProperties: 1, maxProperties: 32 }),
 });
 
 /** A game may request a pack, but a trusted host must decide which build is allowed to receive it. */
@@ -82,11 +84,13 @@ export const ownedDataSchema = z
     accepts: z
       .array(z.enum(['zip', 'folder', 'files']))
       .min(1)
-      .max(3),
+      .max(3)
+      .meta({ uniqueItems: true }),
     detect: z
       .array(z.strictObject({ path: ownedDataPathSchema }))
       .min(1)
-      .max(32),
+      .max(32)
+      .meta({ uniqueItems: true }),
     editions: z.array(edition).min(1).max(16).optional(),
     /** Where the engine's adapter will expose the data read-only, separate from save paths. */
     mount: mountPath,
