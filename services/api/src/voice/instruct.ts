@@ -21,6 +21,7 @@ import { gameDrafts } from '../new-game/drafts.js';
 import { legacyDrafts } from '../game-drafts/cleanup.js';
 import { voiceActor } from './access.js';
 import { deliverTicketInstruction } from './ticket.js';
+import { deliverExecutorInstruction } from './executor.js';
 
 type Delivery = { promise: Promise<InstructResponse>; expiresAt: number };
 
@@ -256,7 +257,9 @@ async function attempt(deps: AppDeps, request: InstructRequest): Promise<Instruc
           ? await deliverEdit(deps, request)
           : request.target.kind === 'ticket'
             ? await deliverTicketInstruction(deps, request.target, request.text, request.idempotency_key)
-            : await deliverScope(deps, request);
+            : request.target.kind === 'executor'
+              ? await deliverExecutorInstruction(deps, request.text, request.idempotency_key)
+              : await deliverScope(deps, request);
     return { delivery_id, status };
   } catch (error) {
     deps.log({

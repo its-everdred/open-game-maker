@@ -30,6 +30,7 @@ import { deliverInstruction } from './instruct.js';
 import { mintVoiceToken, VOICE_DICTATION_TOKEN_SCOPE } from './token.js';
 import { appendVoiceTranscript } from './transcript.js';
 import { ticketChannel } from './ticket.js';
+import { executorClient } from './executor.js';
 import { gameDrafts } from '../new-game/drafts.js';
 import { voiceActor } from './access.js';
 import { requireCommandOwner } from '../commands/owner.js';
@@ -96,6 +97,12 @@ async function authorizedTarget(c: Context<ApiBindings>, coreDictation = false) 
     await ticketChannel(c.get('deps'), target).catch((error: unknown) => {
       throw error instanceof HttpError ? error : new HttpError(404, 'ticket_not_found');
     });
+    return { principal, target };
+  }
+  // The Executor thread (#2490) is the instance owner's, and needs the core daemon its messages go to.
+  if (target.kind === 'executor') {
+    requireCommandOwner(c);
+    executorClient(c.get('deps'));
     return { principal, target };
   }
   // Core reviews have no game. This reserved edit target is accepted only for dictation and only for the instance owner.

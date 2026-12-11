@@ -40,6 +40,12 @@ export const VoiceTarget = z.discriminatedUnion('kind', [
     daemon: z.literal('pc').optional(),
     creator_id: z.string().min(1),
   }),
+  // The instance owner's thread with the Executor (#2490): there is one, so the target names only its owner.
+  z.object({
+    kind: z.literal('executor'),
+    game_id: z.literal('core'),
+    creator_id: z.string().min(1),
+  }),
 ]);
 // POST /api/v1/voice/token { target } → a 300 s `vct1.<payload>.<mac>` token the voice host verifies.
 export const VoiceTokenRequest = z.object({ target: VoiceTarget }).strict();
@@ -50,7 +56,7 @@ export const VoiceTokenResponse = z.object({
 });
 // API → voice host: POST /internal/briefing, keyed "scope:<session_id>" or "build:<job_id>".
 export const BriefingPush = z.object({
-  target_key: z.string().regex(/^(scope|build|questions|edit|ticket):.+$/),
+  target_key: z.string().regex(/^(scope|build|questions|edit|ticket|executor):.+$/),
   observed_at: IsoTime,
   summary: z.string().optional(),
   current_task: z.string().optional(),

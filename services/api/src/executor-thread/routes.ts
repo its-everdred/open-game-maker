@@ -24,6 +24,7 @@ export const prefix = '/api/v1';
 const PAGE_LIMIT = 100;
 export const MAX_THREAD_UPLOAD_BYTES = 50 * 1024 * 1024;
 const ATTACHMENT_ID = /^[A-Za-z0-9_-]{1,128}$/u;
+const NOTE_TEXT = /^[^\[\]\r\n]+$/u;
 
 const SendBody = z
   .object({
@@ -34,6 +35,17 @@ const SendBody = z
       .object({
         game_id: z.string().min(1).max(100).optional(),
         screen: z.string().min(1).max(300).optional(),
+        // An element the owner pointed at from the chat bar (#2490): which library component, where, at what size,
+        // in which web build. Free text is kept to one line without brackets so the note stays one bracketed line.
+        element: z
+          .object({
+            component: z.string().regex(NOTE_TEXT).max(80),
+            label: z.string().regex(NOTE_TEXT).max(120).optional(),
+            viewport: z.string().regex(/^\d{2,5}x\d{2,5}@\d(?:\.\d{1,2})?x$/u),
+            build: z.string().regex(/^[\w.-]{1,64}$/u),
+          })
+          .strict()
+          .optional(),
       })
       .strict()
       .optional(),
@@ -104,6 +116,11 @@ function contextLine(deps: AppDeps, actor: Actor, context: z.output<typeof SendB
     }
   }
   if (context.screen) parts.push(`screen ${context.screen}`);
+  if (context.element) {
+    const { component, label, viewport, build } = context.element;
+    parts.push(`element ${component}${label ? ` "${label.replaceAll('"', "'")}"` : ''}`, `viewport ${viewport}`);
+    parts.push(`web build ${build}`);
+  }
   return parts.length === 0 ? null : `[Sent from Open Game Maker: ${parts.join(', ')}]`;
 }
 

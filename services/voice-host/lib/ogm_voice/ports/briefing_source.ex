@@ -33,6 +33,9 @@ defmodule OgmVoice.Ports.BriefingSource do
   def describe_target(%{"kind" => "ticket", "ticket" => ticket} = target),
     do: %{id: key!(target), kind: :build, title: "Ticket #{ticket}"}
 
+  def describe_target(%{"kind" => "executor"} = target),
+    do: %{id: key!(target), kind: :build, title: "The Executor"}
+
   @impl true
   def brief(target) do
     with {:ok, entry} <- entry(target) do

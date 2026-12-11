@@ -23,7 +23,10 @@ export type ThreadMessage = {
   confirmedAppSend?: boolean;
 };
 type Page = { messages: ThreadMessage[]; next_after: number; queued: ThreadMessage[] };
-export type ThreadContext = { game_id?: string; screen?: string };
+export type ThreadContext = { game_id?: string; screen?: string; element?: PointedContext };
+// An element the owner pointed at from the chat bar (#2490). The crop goes with the next send as a screenshot.
+export type PointedContext = { component: string; label?: string; viewport: string; build: string };
+export type Pointed = PointedContext & { route: string; crop?: Blob };
 export type ThreadAttachment = {
   upload_id: string;
   kind: 'image' | 'audio' | 'video' | 'screenshot';
@@ -43,6 +46,7 @@ type ThreadStore = {
   after: number;
   loaded: boolean;
   open: boolean;
+  pointed: Pointed | undefined;
   setOpen(open: boolean): void;
 };
 
@@ -54,6 +58,7 @@ export const useThreadStore = create<ThreadStore>()((set) => ({
   after: 0,
   loaded: false,
   open: false,
+  pointed: undefined,
   setOpen: (open) => set({ open }),
 }));
 
@@ -63,6 +68,15 @@ export function openThread(): void {
 
 export function closeThread(): void {
   useThreadStore.getState().setOpen(false);
+}
+
+// Opens the thread with what the owner pointed at waiting to go with the next message.
+export function openThreadPointing(pointed: Pointed): void {
+  useThreadStore.setState({ pointed, open: true });
+}
+
+export function clearPointed(): void {
+  useThreadStore.setState({ pointed: undefined });
 }
 
 // Whether this creator may use the thread at all: the API answers 403 for anyone but the instance owner, and 503 when
@@ -97,7 +111,15 @@ export function useThreadAccess(creatorId: string | undefined, sessionId?: strin
 // The store holds one creator's thread; another account signed in on this device starts empty.
 function own(creatorId: string): void {
   if (useThreadStore.getState().owner !== creatorId)
-    useThreadStore.setState({ owner: creatorId, journal: [], queued: [], local: [], after: 0, loaded: false });
+    useThreadStore.setState({
+      owner: creatorId,
+      journal: [],
+      queued: [],
+      local: [],
+      after: 0,
+      loaded: false,
+      pointed: undefined,
+    });
 }
 
 // Reads every page after the last position seen. A page shorter than the limit is the end.
