@@ -97,4 +97,8 @@ test('two phone captures play and the blob crosses the pipe', async ({ page }) =
   const circle = page.locator('#goo circle').first();
   expect(Number(await circle.getAttribute('r'))).toBeGreaterThan(0);
   expect(Number(await circle.getAttribute('cy'))).toBeCloseTo(110, 0);
+  await page.goto(`${origin}/?still&t=5.0`, { waitUntil: 'networkidle' });
+  expect(Number(await circle.getAttribute('r'))).toBeGreaterThan(0);
+  await page.goto(`${origin}/?still&t=5.1`, { waitUntil: 'networkidle' });
+  expect(Number(await circle.getAttribute('r'))).toBe(0);
 });
