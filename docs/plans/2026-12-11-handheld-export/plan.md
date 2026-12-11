@@ -69,7 +69,7 @@ Export and first install, upgrade over Wi-Fi, scores back into OGM, Steam Deck (
   10–20× slower than the spike's Xeon (HX-14 measures); Wi-Fi usable from `launch.sh`
   on spruceOS; Chrome Flatpak still maps the Deck pad after the udev override.
 - Sequencing: [build-order.md](build-order.md) waves; contracts first (HX-01, PGS-01), runtime, controller and Blobs
-  lanes in parallel; the sync lane and the Flip input lane are tied on the critical path (7 HX tickets, 8 with PGS-01).
+  lanes in parallel; the sync lane and the Flip input lane are tied on the critical path (8 tickets after the deep-dive merge).
 
 ## Implementation Units
 
