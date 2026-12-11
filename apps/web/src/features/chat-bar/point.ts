@@ -16,7 +16,6 @@ const NAMED: Record<string, string> = {
   'ogm-glass-scrim': 'GlassDialog',
   'ogm-glass-note-field': 'GlassNoteField',
 };
-const GLASS = /(?:^|\s)(ogm-glass-[a-z-]+)/u;
 // One line without brackets: the note the API writes is a single bracketed line (executor-thread/routes.ts).
 const clean = (text: string, max: number) =>
   text
@@ -26,9 +25,10 @@ const clean = (text: string, max: number) =>
     .slice(0, max);
 
 function glassName(element: Element): string | undefined {
-  const classes = element.getAttribute('class') ?? '';
-  if (classes.includes('ogm-glass-menu-item')) return NAMED['ogm-glass-menu-item'];
-  const match = GLASS.exec(classes)?.[1];
+  const classes = [...element.classList];
+  if (classes.includes('ogm-dialog')) return 'GlassDialog';
+  const glass = classes.filter((name) => /^ogm-glass-[a-z-]+$/u.test(name));
+  const match = glass.find((name) => name !== 'ogm-glass-pane' && name !== 'ogm-glass-row') ?? glass[0];
   if (!match) return undefined;
   if (match === 'ogm-glass-input') return element.tagName === 'TEXTAREA' ? 'GlassTextarea' : 'GlassInput';
   return (

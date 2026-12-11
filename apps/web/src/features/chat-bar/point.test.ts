@@ -19,6 +19,17 @@ describe('pointing at an element', () => {
     expect(pointTarget(div).component).toBe('div.foo');
   });
 
+  it.each([
+    ['ogm-glass-pane ogm-glass-sheet', 'GlassSheet'],
+    ['ogm-glass-pane ogm-glass-sheet ogm-dialog', 'GlassDialog'],
+    ['ogm-glass-pane ogm-glass-menu', 'GlassMenu'],
+    ['ogm-glass-pane ogm-glass-toast', 'GlassToast'],
+  ])('names the specific component for %s', (classes, expected) => {
+    const element = document.createElement('div');
+    element.className = classes;
+    expect(pointTarget(element).component).toBe(expected);
+  });
+
   it('removes brackets and line breaks from labels carried in the note', () => {
     const element = document.createElement('div');
     element.setAttribute('aria-label', '[New]\n game');

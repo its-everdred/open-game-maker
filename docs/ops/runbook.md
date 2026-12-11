@@ -628,7 +628,8 @@ appends a `qa-voice-e2e failed` line to the attention file when it
 fails. Run `ops/bin/ogm-voice-host build` and `restart` before it when the voice host changed.
 
 `gm qa voice-e2e --target executor --browser webkit --sha <deployed sha>` checks the pinned Executor chat: it sends
-text, sends dictated speech, and checks for a listening voice session with text capability and an agent audio frame.
+text, sends dictated speech, and checks that a listening voice session delivers the spoken turn to the thread and
+speaks the Executor's reply, with an agent audio frame.
 Run it only on an isolated QA instance whose session owns its Executor thread; it writes real messages to that thread
 and uses voice credits. The normal QA account is not given owner access. The result and screenshots are saved beside
 the other voice evidence as `executor-voice-e2e.json` and `executor-*.png`.

@@ -15,6 +15,7 @@ import {
   type VoiceE2eConfig,
   type VoiceE2eResult,
   type VoiceStep,
+  type VoiceTally,
 } from './qa-voice-e2e.js';
 import { disableBackdropFilter } from './qa-play-frame-rate.js';
 
@@ -115,6 +116,10 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
     });
     await step('executor-two-way', async () => {
       frames.length = 0;
+      const creatorRows = dialog.locator('.build-chat-row.text.creator');
+      const replyRows = dialog.locator('.build-chat-row.text.agent');
+      const previousCreator = await creatorRows.count();
+      const previousReplies = await replyRows.count();
       started = Date.now();
       await startVoiceFromDictation(dialog);
       if (!(await until(() => hasExecutorVoiceCapability(frames))))
@@ -123,12 +128,18 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
         (window as unknown as { __ogmFakeMic: { play(name: string): void } }).__ogmFakeMic.play('talk'),
       );
       cost.audioSentSeconds += CLIP_SECONDS.talk;
-      if (!(await until(() => tallyFrames(frames).agentAudioFrames > 0)))
-        throw new Error('No agent audio frame arrived');
+      const complete = await until(async () =>
+        executorRoundTrip(
+          tallyFrames(frames),
+          (await creatorRows.allTextContents()).slice(previousCreator),
+          (await replyRows.allTextContents()).slice(previousReplies),
+        ),
+      );
+      if (!complete) throw new Error('The spoken turn and matching spoken Executor reply did not reach the thread');
       await endVoiceConversation(dialog);
       cost.callSeconds = (Date.now() - started) / 1000;
       started = undefined;
-      return 'Voice reached listening and returned agent audio';
+      return 'Spoken turn and matching Executor reply reached the thread and voice';
     });
   } finally {
     if (started !== undefined) cost.callSeconds = (Date.now() - started) / 1000;
@@ -155,6 +166,27 @@ export function hasExecutorVoiceCapability(frames: readonly string[]): boolean {
       return false;
     }
   });
+}
+
+export function executorRoundTrip(
+  tally: VoiceTally,
+  creatorTurns: readonly string[],
+  replies: readonly string[],
+): boolean {
+  const normalize = (text: string) =>
+    text
+      .toLocaleLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
+  const transcriptReachedThread = tally.finalTranscripts.some((transcript) => {
+    const expected = normalize(transcript);
+    return expected.length > 0 && creatorTurns.some((turn) => normalize(turn).includes(expected));
+  });
+  const replyWasSpoken = replies.some((reply) => {
+    const expected = normalize(reply);
+    return expected.length > 0 && tally.agentText.some((spoken) => normalize(spoken).includes(expected));
+  });
+  return transcriptReachedThread && replyWasSpoken && tally.agentAudioFrames > 0;
 }
 
 export function executorVoiceStepsPassed(steps: readonly VoiceStep[]): boolean {

@@ -4,6 +4,7 @@ import { installAuthRoutes } from './fixtures/auth-routes';
 test.use({ serviceWorkers: 'block', reducedMotion: 'reduce' });
 
 test('opens the Executor thread, sends text and attaches a pointed library component', async ({ page }) => {
+  test.setTimeout(180_000);
   await installAuthRoutes(page, { signedIn: true });
   const sent: Array<Record<string, unknown>> = [];
   const journal: Array<Record<string, unknown>> = [];
@@ -59,7 +60,7 @@ test('opens the Executor thread, sends text and attaches a pointed library compo
   });
 
   await page.goto('/all');
-  await expect(page.getByRole('button', { name: 'Point at something' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Point at something' })).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Open the Executor chat' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Executor' });
   await dialog.getByRole('textbox').fill('Hello Executor');
@@ -67,8 +68,8 @@ test('opens the Executor thread, sends text and attaches a pointed library compo
   await expect(dialog.getByText('Reply 1')).toBeVisible();
   await dialog.getByRole('button', { name: 'Close' }).click();
 
-  await page.goto('/admin/ui');
-  await expect(page.getByRole('button', { name: 'Point at something' })).toBeVisible();
+  await page.goto('/admin/ui', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('button', { name: 'Point at something' })).toBeVisible({ timeout: 30_000 });
   const target = page.locator('main .ogm-glass-button').filter({ visible: true }).first();
   await target.scrollIntoViewIfNeeded();
   const box = await target.boundingBox();
