@@ -39,13 +39,15 @@ export function snapshotRestoreOptions(
   buildId: string,
   resumeAfterStartup: () => boolean,
   onRestored?: () => void,
+  continuation?: SaveData<unknown>,
 ) {
   return {
     startupRestore: async (): Promise<SaveData<unknown>> => {
       const snapshot = await getPlaySnapshot(gameId, snapshotId);
       if (snapshot.buildId !== buildId) throw new Error('snapshot_build_mismatch');
-      return snapshot.save;
+      return continuation ?? snapshot.save;
     },
+    ...(continuation ? { failStartupOnRestoreError: true } : {}),
     onStartupRestored: onRestored,
     onStartupRestoreError: () => failSnapshotOpen(snapshotId),
     resumeAfterStartup,

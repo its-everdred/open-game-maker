@@ -141,6 +141,7 @@ snapshots.post('/', async (c) => {
 });
 
 snapshots.get('/:snapshotId', (c) => {
+  c.header('Cache-Control', 'private, no-store');
   const { gameId, game, principal } = playableGame(c);
   const snapshotId = PlaySnapshotIdSchema.safeParse(c.req.param('snapshotId'));
   if (!snapshotId.success) throw new HttpError(404, 'snapshot_not_found');

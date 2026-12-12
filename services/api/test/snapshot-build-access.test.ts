@@ -688,6 +688,15 @@ describe('snapshot build access', () => {
     expect(response.status).toBe(201);
     const { id } = (await response.json()) as { id: string };
     const designPath = `/api/v1/games/${ids.game}/builds/${ids.build}/design?snapshot=${id}`;
+    const snapshotGrant = () =>
+      app.request('/api/v1/artifacts/grant', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ gameId: ids.game, buildId: ids.build, snapshotId: id }),
+      });
+    expect((await snapshotGrant()).status).toBe(200);
+    const snapshotResponse = await app.request(`/api/v1/games/${ids.game}/snapshots/${id}`, { headers });
+    expect(snapshotResponse.headers.get('cache-control')).toBe('private, no-store');
     expect(await (await app.request(designPath, { headers })).json()).toMatchObject({
       doc: { globals: { 'world.gravity': 77 } },
     });
@@ -702,5 +711,15 @@ describe('snapshot build access', () => {
     ).toBe(201);
     expect((await app.request(designPath, { headers })).status).toBe(404);
     expect((await app.request(`/api/v1/games/${ids.game}/snapshots/${id}`, { headers })).status).toBe(404);
+    expect((await snapshotGrant()).status).toBe(404);
+    expect(
+      (
+        await app.request('/api/v1/artifacts/grant', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ gameId: ids.game, buildId: ids.build }),
+        })
+      ).status,
+    ).toBe(200);
   });
 });

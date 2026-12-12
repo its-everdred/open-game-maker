@@ -307,6 +307,11 @@ beforeEach(() => {
   session.meError = false;
   editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', canEdit: true });
   editorApi.requestDraftGrant.mockResolvedValue({ grant: 'test-grant' });
+  editorApi.getPlaySnapshot.mockResolvedValue({
+    id: 'snap_3',
+    buildId: 'build',
+    save: { saveSchemaVersion: 1, data: {} },
+  });
   editorApi.getFallbackPalette.mockResolvedValue({ mode: 'request', palette: { categories: [], items: [] } });
   editorApi.getEditorPreviews.mockResolvedValue({ previews: [] });
   editorApi.getEditorStage.mockResolvedValue({ stage: null });
@@ -823,6 +828,30 @@ describe('GameScreen', () => {
       await waitFor(() => expect(captureSave).toHaveBeenCalled());
       expect(host.mountGameFrame).toHaveBeenCalledTimes(mounts);
       expect(host.controller.pause).not.toHaveBeenCalled();
+      expect(editorApi.putSave).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(host.controller, 'captureSave');
+    }
+  });
+
+  it('rechecks snapshot access before restoring a renewed continuation', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    Object.assign(host.controller, {
+      captureSave: vi.fn(async () => ({ saveSchemaVersion: 1, data: { room: 8 } })),
+    });
+    try {
+      renderGame('/g/game?mode=play&build=build&snapshot=snap_3', client);
+      await readyPlayFrame(undefined, true);
+      const mounts = host.mountGameFrame.mock.calls.length;
+      editorApi.requestDraftGrant.mockResolvedValue({ grant: 'renewed-grant' });
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: ['draft-grant', 'game', 'build'] });
+      });
+      await waitFor(() => expect(host.mountGameFrame.mock.calls.length).toBeGreaterThan(mounts));
+      editorApi.getPlaySnapshot.mockRejectedValueOnce(new Error('snapshot not found'));
+      const next = host.mountGameFrame.mock.calls.at(-1)?.[0];
+      await expect(next?.startupRestore?.({ saves: true })).rejects.toThrow('snapshot not found');
+      expect(editorApi.getPlaySnapshot).toHaveBeenCalledWith('game', 'snap_3');
       expect(editorApi.putSave).not.toHaveBeenCalled();
     } finally {
       Reflect.deleteProperty(host.controller, 'captureSave');

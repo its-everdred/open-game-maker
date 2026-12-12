@@ -35,6 +35,7 @@ export async function authorizedGrant(
   if (!game || !build || !(await isComplete(buildDir(deps.config.gamesRoot, game.id, build.id)))) return null;
   const owner = canAccessDraft(deps, game, principal);
   const snapshotAccess = snapshotId !== undefined && isPlayableSnapshotBuild(deps, game.id, build.id, snapshotId);
+  if (!owner && snapshotId !== undefined && !snapshotAccess) return null;
   const released =
     currentPublishedBuild(deps, game.id) === build.id ||
     publishedBuilds(deps).some((item) => item.game_id === game.id && item.build_id === build.id) ||

@@ -891,9 +891,9 @@ export function GameScreen({
                         if (window.__ogmSnapshot?.id === openSnapshot) delete window.__ogmSnapshot;
                         setSnapshotLoaded({ id: openSnapshot, generation });
                       },
+                      continuation,
                     )
                   : {}),
-              ...(continuation ? { startupRestore: async () => continuation, failStartupOnRestoreError: true } : {}),
               design: framePreview ? previewDesign.data! : snapshot,
               build,
               onState: setFrameState,

@@ -395,7 +395,7 @@ export function createPlaySnapshot(
 }
 
 export function getPlaySnapshot(gameId: string, snapshotId: string): Promise<PlaySnapshotWithSave> {
-  return api(snapshotsPath(gameId, snapshotId));
+  return api(snapshotsPath(gameId, snapshotId), { cache: 'no-store' });
 }
 
 /** The SDK adds why it saved (`pause`, `interval`...) to each save.write; the bridge passes it through untyped. */
