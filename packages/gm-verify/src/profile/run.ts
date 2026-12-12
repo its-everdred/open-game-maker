@@ -91,6 +91,10 @@ async function mountInstalledBuild(
   blocked: Set<string>,
   miniPrelude: string | undefined,
 ) {
+  await context.routeWebSocket('**/*', async (socket) => {
+    blocked.add(new URL(socket.url()).origin);
+    await socket.close();
+  });
   await context.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -186,7 +190,17 @@ async function runLane(
     });
     await player.expect({ do: 'expect', pixels: 'nonblank', timeoutMs });
     booted = true;
-    if (network === 'offline') await context.setOffline(true);
+    if (network === 'offline') {
+      await context.setOffline(true);
+      // Keep the renderer's connection state offline across a new document as well as the network context.
+      await cdp.send('Network.overrideNetworkState', {
+        offline: true,
+        latency: 0,
+        downloadThroughput: -1,
+        uploadThroughput: -1,
+        connectionType: 'none',
+      });
+    }
 
     const sample = async () => {
       const measured = await measureProfile(cdp, page, game);

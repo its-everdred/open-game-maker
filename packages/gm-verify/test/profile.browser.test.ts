@@ -34,7 +34,9 @@ function buildFixture(root: string, requestOutside = false) {
     join(dist, 'game.js'),
     `const byId = (id) => document.getElementById(id);
 const displayScore = () => byId('score').textContent = 'Score ' + (localStorage.score ?? 0);
+const network = () => navigator.onLine ? 'Online' : 'Offline';
 displayScore();
+console.warn(network() + ' fixture boot');
 if (window.fixtureMini) byId('mini').textContent = 'Mini prelude ran';
 globalThis.fixtureAudio = new AudioContext().createBuffer(1, 1024, 22050);
 globalThis.fixtureImage = new Image();
@@ -51,16 +53,21 @@ function poll() {
   }
   if (down.has(1) && !held.has(1) && !paused) {
     localStorage.score = String(Number(localStorage.score ?? 0) + 1);
-    displayScore();
     fetch('./mark.json').then((response) => response.json()).then(({text}) => {
-      byId('marker').textContent = (navigator.onLine ? 'Online ' : 'Offline ') + text;
+      byId('marker').textContent = network() + ' ' + text;
+      console.warn(network() + ' fixture marker');
+      displayScore();
     });
   }
   held = down;
   requestAnimationFrame(poll);
 }
 requestAnimationFrame(poll);
-${requestOutside ? "fetch('https://network.invalid/unbundled').catch(() => {});" : ''}
+${
+  requestOutside
+    ? "fetch('https://network.invalid/unbundled').catch(() => {}); new WebSocket('wss://network.invalid/subscription');"
+    : ''
+}
 `,
   );
   return dist;
@@ -109,6 +116,13 @@ it('plays all eleven authored Deck steps in both network states and measures the
       expect(lane.steps).toHaveLength(11);
       expect(lane.peak?.decodedImagesBytes).toBeGreaterThanOrEqual(512);
       expect(lane.peak?.decodedAudioBytes).toBeGreaterThanOrEqual(4096);
+      const network = lane.network === 'offline' ? 'Offline' : 'Online';
+      expect(lane.console).toContainEqual({ level: 'warning', text: network + ' fixture marker', count: 2 });
+      expect(lane.console).toContainEqual({
+        level: 'warning',
+        text: network + ' fixture boot',
+        count: lane.network === 'offline' ? 1 : 2,
+      });
       const png = readFileSync(join(outDir, lane.still!));
       expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1280, 800]);
     }
@@ -154,6 +168,7 @@ it('loads a Mini prelude before the game, and fails closed on an unbundled reque
       expect(lane.steps).toHaveLength(3);
       expect(lane.steps.every((step) => step.ok)).toBe(true);
       expect(lane.errors).toContain('blocked request outside the installed build: https://network.invalid');
+      expect(lane.errors).toContain('blocked request outside the installed build: wss://network.invalid');
     }
   } finally {
     await browser.close();
@@ -172,8 +187,10 @@ it('drives a game through the existing host frame before and after an offline re
       join(dist, 'game.js'),
       `const host = new URL(document.referrer).origin;
 const transmit = (port, id, t, payload) => port.postMessage(JSON.stringify({v:1,id,t,payload}));
+const network = () => navigator.onLine ? 'Online' : 'Offline';
 const score = document.getElementById('score');
 score.textContent = 'Waiting for a host action';
+console.warn(network() + ' game frame boot');
 if (window.__ogmPad) throw new Error('the host fake pad leaked into the game');
 addEventListener('message', (event) => {
   if (event.origin !== host || event.source !== parent || event.ports.length === 0) return;
@@ -182,7 +199,10 @@ addEventListener('message', (event) => {
   const port = event.ports[0];
   port.onmessage = ({data}) => {
     const frame = JSON.parse(data);
-    if (frame.t === 'input.frame' && frame.payload.actions.select === true) score.textContent = 'Host pad action';
+    if (frame.t === 'input.frame' && frame.payload.actions.select === true && score.textContent !== 'Host pad action') {
+      score.textContent = 'Host pad action';
+      console.warn(network() + ' game frame action');
+    }
   };
   transmit(port, 'profile-ready', 'ready', {protocol: 1, marks: [], manifest: ${JSON.stringify(manifest)}});
 });
@@ -208,7 +228,12 @@ parent.postMessage(JSON.stringify({v:1,id:'profile-hello',t:'hello',payload:{pro
       }),
     });
     expect(report.verdict, JSON.stringify(report.lanes)).toBe('pass');
-    expect(report.lanes.every((lane) => lane.network === 'offline' && lane.steps.length === 7)).toBe(true);
+    for (const lane of report.lanes) {
+      expect(lane.network).toBe('offline');
+      expect(lane.steps).toHaveLength(7);
+      expect(lane.console).toContainEqual({ level: 'warning', text: 'Offline game frame boot', count: 1 });
+      expect(lane.console).toContainEqual({ level: 'warning', text: 'Offline game frame action', count: 2 });
+    }
   } finally {
     await browser.close();
     rmSync(root, { recursive: true, force: true });
