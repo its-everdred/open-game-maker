@@ -87,6 +87,7 @@ test('keeps the catalogue navigation legible and dialog specimens in their own t
     await page.getByTestId(`specimen-glass-dialog-${theme}`).getByRole('button', { name: 'Open dialog' }).click();
     const dialog = page.getByRole('dialog', { name: 'Leave game?' });
     await expect(page.locator('.ogm-glass-scrim').filter({ has: dialog })).toHaveAttribute('data-ogm-theme', theme);
+    await expect(dialog).toHaveCSS('color', theme === 'dark' ? 'rgb(242, 234, 214)' : 'rgb(43, 31, 51)');
     await dialog.getByRole('button', { name: 'Stay' }).click();
     await expect(dialog).toHaveCount(0);
   };
