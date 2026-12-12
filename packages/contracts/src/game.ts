@@ -399,7 +399,7 @@ export interface GameInstance<D, S> {
   dispose(): void;
   /** Run a declared transient editor action in edit mode. */
   editorAction?(id: string): void;
-  /** Apply an authored arena layout or begin/reset a transient combat test. */
+  /** Synchronously apply an authored arena layout or begin/reset a transient combat test. */
   editorArena?(update: ArenaUpdate): void;
   /** Deterministic given `next` (E04-15). */
   applyDesign(next: D, patches: Patch[]): 'live' | 'restart-scene';

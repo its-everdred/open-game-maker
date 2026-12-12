@@ -149,6 +149,7 @@ export const hostToGameSchema = z
       z.looseObject({
         phase: z.enum(['edit', 'play', 'reset', 'close']),
         layout: z.array(arenaPlacementSchema).max(500),
+        operationId: messageId.optional(),
       }),
     ),
     envelope('editor.select', z.looseObject({ ids: z.array(z.string()) })),

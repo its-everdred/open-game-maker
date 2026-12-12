@@ -204,6 +204,10 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
     this.inputMerger?.setLocalInputHeld(held);
   }
 
+  focusLocalInput(): void {
+    this.inputMerger?.focus();
+  }
+
   setLocalPlayerIndex(playerIndex: number): void {
     this.currentLocalPlayerIndex = playerIndex;
     this.inputMerger?.setLocalPlayerIndex(playerIndex);

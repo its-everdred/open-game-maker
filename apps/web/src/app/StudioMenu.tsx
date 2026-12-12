@@ -345,7 +345,8 @@ export function StudioMenu() {
       wasPaused.current = true;
       setOpen(false);
     } else if (wasPaused.current) {
-      trigger.current?.focus();
+      // An action can transfer focus into the game while closing the pause panel.
+      if (!(document.activeElement instanceof HTMLIFrameElement)) trigger.current?.focus();
       wasPaused.current = false;
     }
   }, [pausePanelVisible]);
@@ -358,7 +359,7 @@ export function StudioMenu() {
           hasStudioHeader && !openedFromButton.current
             ? root.current?.querySelector<HTMLButtonElement>('.studio-library-volume button')
             : null;
-        (soundTrigger ?? trigger.current)?.focus();
+        if (!(document.activeElement instanceof HTMLIFrameElement)) (soundTrigger ?? trigger.current)?.focus();
         wasOpen.current = false;
         openedFromButton.current = false;
       }

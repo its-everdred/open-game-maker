@@ -290,7 +290,7 @@ export function GameScreen({
   const suppressMenuStart = useRef(false);
   const roomIdRef = useRef(roomId);
   const [editorPlaying, setEditorPlaying] = useState(true);
-  const arena = useArena(frameController, gameId, setEditorPlaying);
+  const arena = useArena(frameController, gameId, setEditorPlaying, menuOpen || globalOpen);
   const arenaRef = useRef(arena);
   arenaRef.current = arena;
   const [replayViewerOpen, setReplayViewerOpen] = useState(false);
@@ -954,12 +954,15 @@ export function GameScreen({
     frameController?.setMode(mode === 'edit' && editorPlaying ? 'play' : mode);
   }, [frameController, mode, editorPlaying]);
 
-  // The editor's menu pauses a solo game like the play menu does (#1326); a room pauses through the match instead.
+  // Both editor menus pause a solo game; a room pauses through the match instead.
+  const editMenuOpen = menuOpen || globalOpen;
   useEffect(() => {
-    if (mode !== 'edit' || !menuOpen || !frameController || roomId !== undefined) return;
+    if (mode !== 'edit' || !editMenuOpen || !frameController || roomId !== undefined) return;
     frameController.pause();
-    return () => frameController.resume();
-  }, [frameController, menuOpen, mode, roomId]);
+    return () => {
+      if (!awayHold.current) frameController.resume();
+    };
+  }, [frameController, editMenuOpen, mode, roomId]);
 
   useEffect(() => {
     if (mode !== 'play' || !globalOpen || !frameController || roomId !== undefined) return;
@@ -1253,7 +1256,7 @@ export function GameScreen({
                       onSelect: (): void => {
                         const currentArena = arenaRef.current;
                         if (currentArena.pending > 0) return;
-                        if (currentArena.selected && !currentArena.playing) currentArena.play();
+                        if (currentArena.active && !currentArena.playing) currentArena.play();
                         else if (editorPlaying) void requestMode('play');
                         else setEditorPlaying(true);
                       },
@@ -1315,7 +1318,7 @@ export function GameScreen({
                 onSelect: (): void => {
                   const currentArena = arenaRef.current;
                   if (currentArena.pending > 0) return;
-                  if (currentArena.selected && !currentArena.playing) currentArena.play();
+                  if (currentArena.active && !currentArena.playing) currentArena.play();
                   else if (editorPlaying) void requestMode('play');
                   else setEditorPlaying(true);
                 },
@@ -1849,11 +1852,7 @@ export function GameScreen({
         <EditPlayBar
           disabled={room.snapshot?.role === 'peer' || arena.pending > 0}
           onPlay={() =>
-            arena.selected && !arena.playing
-              ? arena.play()
-              : editorPlaying
-                ? requestMode('play')
-                : setEditorPlaying(true)
+            arena.active && !arena.playing ? arena.play() : editorPlaying ? requestMode('play') : setEditorPlaying(true)
           }
           saved={savedLabel(editStartup ?? sessionView?.saved)}
         />
