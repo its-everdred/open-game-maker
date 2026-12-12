@@ -118,7 +118,32 @@ function AssetBrowserDemo() {
         onClear={() => setSelected([])}
         onAttach={() => setSelected([])}
       />
+      <AudioBrowserDemo />
     </div>
+  );
+}
+
+const demoTrack: AssetBrowserItem = {
+  id: 'overworld',
+  name: 'Overworld',
+  kind: 'music',
+  audio: { duration: 98, waveform: [0.3, 0.8, 0.5, 0.6, 0.9, 0.4, 0.7, 0.5, 0.8, 0.3] },
+};
+
+function AudioBrowserDemo() {
+  const [selected, setSelected] = useState(false);
+  const toggle = () => setSelected((current) => !current);
+  return (
+    <GlassAssetBrowser
+      surface="newgame"
+      audioLayout
+      breadcrumbs={[{ id: 'music', label: 'Music', onClick: () => undefined }]}
+      tracks={[demoTrack]}
+      albums={[{ id: 'pixel', title: 'Pixel Soundtrack', count: 1, tracks: [demoTrack], selected, onToggle: toggle }]}
+      selected={selected ? [demoTrack] : []}
+      onToggle={toggle}
+      onClear={() => setSelected(false)}
+    />
   );
 }
 
@@ -782,7 +807,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'asset-browser',
         name: 'GlassAssetBrowser',
         status: 'use',
-        rule: 'Breadcrumbs, filters, visual cards, audio rows and selection actions for every asset browsing surface.',
+        rule: 'Breadcrumbs, filters, visual cards, audio rows and selection actions. New Game also supports whole-album selection.',
         importLine: lib('GlassAssetBrowser'),
         exports: ['GlassAssetBrowser'],
         material: 'glass',

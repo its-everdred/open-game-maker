@@ -1,6 +1,6 @@
 import type { AssetDislike } from '@ogm/contracts';
 import { ApiError } from '../../lib/api/client';
-import { catalogueMediaUrl, previewUrl, type Asset } from '../../routes/catalogue/api';
+import { audioSource, catalogueMediaUrl, previewUrl, type Asset } from '../../routes/catalogue/api';
 import { assetLicence } from '../../routes/catalogue/licence';
 import type { AssetBrowserItem } from '../glass/asset-browser/types';
 
@@ -98,7 +98,7 @@ export function asBrowserItem(
     ...(audio
       ? {
           audio: {
-            src: catalogueMediaUrl(asset.previews.source),
+            src: audioSource(asset),
             waveform: asset.waveform?.peaks,
             waveformUrl: catalogueMediaUrl(asset.waveform?.url),
             duration: asset.durationSeconds,

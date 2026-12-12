@@ -7,15 +7,26 @@ import { cataloguePacks, catalogueWaveform, type Asset } from '../../routes/cata
 import { useCatalog } from '../../routes/new/catalog';
 import { GlassAssetBrowser, GlassButton, GlassToast } from '../glass';
 import type {
+  AssetBrowserAlbum,
   AssetBrowserCategory,
   AssetBrowserFacet,
   AssetBrowserGroup,
   AssetBrowserItem,
+  AssetBrowserReviewQueue,
   AssetBrowserScope,
   AssetBrowserSort,
   AssetBrowserSurface,
+  AssetBrowserVote,
 } from '../glass/asset-browser/types';
 import { asBrowserItem, browserAllowed, browserPage, type AllowlistResult, type BrowseParams } from './data';
+
+export type SoundReview = Pick<AssetBrowserItem, 'id' | 'name' | 'image'> & {
+  kind?: AssetBrowserVote;
+  note?: string;
+  at: string;
+  pending: boolean;
+};
+export type SoundRatings = Readonly<Record<string, SoundReview>>;
 
 type Props = {
   surface?: AssetBrowserSurface;
@@ -39,6 +50,11 @@ type Props = {
   onOpenAsset?: (asset: Asset, camera?: Camera) => void;
   readOnly?: boolean;
   footer?: ReactNode;
+  audioLayout?: boolean;
+  soundRatings?: SoundRatings;
+  onSoundRate?: (items: readonly AssetBrowserItem[], kind?: AssetBrowserVote | null, note?: string) => void;
+  soundReviewsLocked?: boolean;
+  reviewQueue?: AssetBrowserReviewQueue;
 };
 
 const names: Record<string, string> = {
@@ -83,6 +99,7 @@ const sorts = { pack: 'az', az: 'za', za: 'pack' } as const;
 const titleOf = (id: string) => names[id] ?? id.replace(/-/g, ' ').replace(/^./, (initial) => initial.toUpperCase());
 const emptyPath: readonly string[] = [];
 const emptySelection: readonly AssetBrowserItem[] = [];
+const selectionLimit = 100;
 
 export function AssetBrowser({
   surface = 'catalogue',
@@ -106,6 +123,11 @@ export function AssetBrowser({
   onOpenAsset,
   readOnly,
   footer,
+  audioLayout,
+  soundRatings,
+  onSoundRate,
+  soundReviewsLocked,
+  reviewQueue,
 }: Props) {
   const user = useSession().data?.user.id;
   const [localPath, setPath] = useState(initialPath);
@@ -118,6 +140,9 @@ export function AssetBrowser({
   const [packs, setPacks] = useState(initialPacks);
   const [selected, setSelected] = useState(initialSelection);
   const selectedRef = useRef(selected);
+  const albumRequest = useRef<AbortController | null>(null);
+  const fetchedAlbumIds = useRef(new Map<string, ReadonlySet<string>>());
+  const [selectingAlbum, setSelectingAlbum] = useState<string>();
   const [notice, setNotice] = useState('');
   const client = useQueryClient();
   const allowlistPath = game && `/games/${encodeURIComponent(game.id)}/assets/allowlist`;
@@ -129,6 +154,7 @@ export function AssetBrowser({
     retry: false,
   });
   const approved = allowlist.data && browserAllowed(allowlist.data);
+  const showAlbums = audioLayout && path[0] === 'audio' && (path.length >= 3 || Boolean(query.trim()));
   const browseInput: BrowseParams = {
     path,
     q: query.trim().slice(0, 200) || undefined,
@@ -143,7 +169,7 @@ export function AssetBrowser({
     editorKind,
     editorRig,
     editorStyle,
-    results: editorKind || query.trim() || assetTypes.length || tag ? true : undefined,
+    results: editorKind || showAlbums || query.trim() || assetTypes.length || tag ? true : undefined,
   };
   const queryKey = ['asset-browser', user, game?.id, browseInput];
   const enabled = !game || !!approved || scope === 'all';
@@ -170,9 +196,22 @@ export function AssetBrowser({
     staleTime: 30_000,
     retry: false,
   });
+  const parentPath = path.slice(0, -1);
+  const audioParentInput = { path: parentPath, kinds, use: browseInput.use };
+  const audioSiblings = useQuery({
+    queryKey: ['asset-browser-audio-siblings', user, game?.id, audioParentInput],
+    queryFn: ({ signal }) => browserPage(audioParentInput, undefined, signal),
+    enabled: !!audioLayout && path[0] === 'audio' && path.length > 1,
+    staleTime: 30_000,
+    retry: false,
+  });
   const catalogue = useCatalog();
   const recovery = useRef('');
   const queryId = JSON.stringify(queryKey);
+  useEffect(() => {
+    fetchedAlbumIds.current.clear();
+    return () => albumRequest.current?.abort();
+  }, [queryId]);
   useEffect(() => {
     if (
       result.isFetchNextPageError &&
@@ -228,7 +267,8 @@ export function AssetBrowser({
   });
 
   const first = result.data?.pages[0];
-  const packTitles = new Map(packList.data?.packs.map(({ id, title }) => [id, title]));
+  const packMetadata = new Map(packList.data?.packs.map((pack) => [pack.id, pack]));
+  const packTitle = (id: string) => packMetadata.get(id)?.title;
   const categories: AssetBrowserCategory[] = (first?.categories ?? []).map((category) => {
     const samples = category.samples.map((asset) => asBrowserItem(asset));
     const sample = samples[0];
@@ -252,7 +292,7 @@ export function AssetBrowser({
     { id: 'assets', label: 'Assets', onClick: () => open([]) },
     ...path.map((id, index) => ({
       id,
-      label: labels.get(id) ?? packTitles.get(id) ?? titleOf(id),
+      label: labels.get(id) ?? packTitle(id) ?? titleOf(id),
       onClick: () => open(path.slice(0, index + 1)),
     })),
   ];
@@ -265,20 +305,138 @@ export function AssetBrowser({
   );
   const dislikes = new Map(allowlist.data?.dislikes?.map((entry) => [entry.id, entry]));
   const tracks: AssetBrowserItem[] = [];
+  const albumGroups = new Map<string, AssetBrowserAlbum & { tracks: AssetBrowserItem[] }>();
   const groups = new Map<string, AssetBrowserGroup & { items: AssetBrowserItem[] }>();
   for (const asset of assets.values()) {
     const item = asBrowserItem(asset, approved, dislikes);
-    if (item.audio) tracks.push(item);
-    else {
+    if (item.audio) {
+      const rating = soundRatings?.[item.id];
+      if (rating?.kind === 'want') item.state = 'allowed';
+      if (rating?.kind === 'avoid') {
+        item.state = 'disliked';
+        item.dislike = { at: rating.at, source: 'New Game Sound', note: rating.note ?? 'Thumbs down' };
+      }
+      tracks.push(item);
+      if (showAlbums) {
+        const { id, title } = asset.pack;
+        let album = albumGroups.get(id);
+        if (!album) {
+          album = { id, title, artist: packMetadata.get(id)?.vendor, count: first?.packs[id] ?? 0, tracks: [] };
+          albumGroups.set(id, album);
+        }
+        album.tracks.push(item);
+      }
+    } else {
       const id = sort === 'pack' ? asset.pack.id : 'alphabetical';
       let group = groups.get(id);
       if (!group) groups.set(id, (group = { id, label: sort === 'pack' ? asset.pack.title : undefined, items: [] }));
       group.items.push(item);
     }
   }
-  const packOptions = Object.keys(availablePacks.data?.packs ?? first?.packs ?? {}).sort((a, b) =>
-    (packTitles.get(a) ?? a).localeCompare(packTitles.get(b) ?? b),
-  );
+  const albumChoices = [...albumGroups.values()].map((album) => {
+    const count = Math.max(album.count, album.tracks.length);
+    const knownIds = fetchedAlbumIds.current.get(album.id) ?? new Set(album.tracks.map(({ id }) => id));
+    const selectedCount = selected.filter(({ id }) => knownIds.has(id)).length;
+    const pressed: AssetBrowserAlbum['selected'] = selectedCount === count ? true : selectedCount > 0 ? 'mixed' : false;
+    const onToggle = () =>
+      withAlbumItems(album, count, (items) => {
+        const current = selectedRef.current;
+        const selectedIds = new Set(current.map(({ id }) => id));
+        const all = [...items.keys()].every((id) => selectedIds.has(id));
+        const next = all
+          ? current.filter(({ id }) => !items.has(id))
+          : [...current, ...[...items.values()].filter(({ id }) => !selectedIds.has(id))];
+        if (next.length > selectionLimit) {
+          setNotice(`Select up to ${selectionLimit} tracks at a time`);
+          return false;
+        }
+        choose(next);
+      });
+    const ratings = [...knownIds].map((id) => soundRatings?.[id]);
+    const firstRating = ratings[0];
+    const initialVote =
+      knownIds.size === count && ratings.every((rating) => rating?.kind === firstRating?.kind)
+        ? firstRating?.kind
+        : undefined;
+    const initialNote =
+      knownIds.size === count && ratings.every((rating) => rating?.note === firstRating?.note)
+        ? firstRating?.note
+        : undefined;
+    return {
+      ...album,
+      count,
+      selected: pressed,
+      selecting: selectingAlbum === album.id,
+      onOpen: path.length === 3 && !query.trim() ? () => open([...path, album.id]) : undefined,
+      onToggle,
+      review: onSoundRate
+        ? {
+            title: album.title,
+            vote: initialVote,
+            note: initialNote,
+            canAllow: true,
+            readOnly: soundReviewsLocked,
+            selection: { label: `Select all of ${album.title}`, pressed, onToggle },
+            onApply: (kind: AssetBrowserVote | null | undefined, note?: string) =>
+              withAlbumItems(album, count, (items) => onSoundRate([...items.values()], kind, note)),
+          }
+        : undefined,
+    };
+  });
+  if (sort !== 'pack') albumChoices.sort((a, b) => (sort === 'az' ? 1 : -1) * a.title.localeCompare(b.title));
+
+  async function withAlbumItems(
+    album: AssetBrowserAlbum,
+    count: number,
+    apply: (items: ReadonlyMap<string, AssetBrowserItem>) => void | boolean,
+  ) {
+    if (albumRequest.current) return false;
+    if (count > selectionLimit) {
+      setNotice(`Select up to ${selectionLimit} tracks at a time`);
+      return false;
+    }
+    const controller = new AbortController();
+    albumRequest.current = controller;
+    setSelectingAlbum(album.id);
+    try {
+      const items = new Map(album.tracks.map((item) => [item.id, item]));
+      if (items.size < count) {
+        // Fetch the rest of this pack under the same catalogue filters before changing the selection.
+        items.clear();
+        let cursor: string | undefined;
+        const requested = new Set<string>();
+        do {
+          const page = await browserPage(
+            { ...browseInput, packs: [album.id], results: true },
+            cursor,
+            controller.signal,
+          );
+          for (const asset of page.assets) {
+            const item = asBrowserItem(asset);
+            if (asset.pack.id === album.id && item.audio) items.set(asset.id, item);
+          }
+          cursor = page.nextCursor ?? undefined;
+          if (!cursor) break;
+          if (requested.has(cursor) || requested.size >= 2 || items.size > selectionLimit) {
+            setNotice(`Select up to ${selectionLimit} tracks at a time`);
+            return false;
+          }
+          requested.add(cursor);
+        } while (!controller.signal.aborted);
+      }
+      if (controller.signal.aborted || !items.size) return false;
+      fetchedAlbumIds.current.set(album.id, new Set(items.keys()));
+      return apply(items) !== false;
+    } catch {
+      if (!controller.signal.aborted) setNotice('Could not select this album. Try again.');
+      return false;
+    } finally {
+      albumRequest.current = null;
+      setSelectingAlbum(undefined);
+    }
+  }
+  const packCounts = availablePacks.data?.packs ?? first?.packs ?? {};
+  const packOptions = Object.keys(packCounts).sort((a, b) => (packTitle(a) ?? a).localeCompare(packTitle(b) ?? b));
   for (const id of packs) if (!packOptions.includes(id)) packOptions.push(id);
   const packFacet: AssetBrowserFacet | undefined =
     path.length && packOptions.length
@@ -287,7 +445,8 @@ export function AssetBrowser({
           options: [
             ...packOptions.map((id) => ({
               id,
-              label: packTitles.get(id) ?? id,
+              label: packTitle(id) ?? id,
+              count: packCounts[id],
               selected: packs.includes(id),
               onClick: () =>
                 setPacks((current) =>
@@ -336,6 +495,33 @@ export function AssetBrowser({
           }
         : undefined;
   const canRate = !!allowlistPath && allowlist.isSuccess && !readOnly && !rating.isPending;
+  const siblingOptions = audioSiblings.data?.categories.map(({ id, label }) => ({
+    id,
+    label,
+    selected: path.at(-1) === id,
+    onClick: () => open([...parentPath, id]),
+  }));
+  const rateSound = (items: readonly AssetBrowserItem[], kind: 'want' | 'avoid') => {
+    onSoundRate?.(items, kind);
+    const rated = new Set(items.map(({ id }) => id));
+    choose(selectedRef.current.filter(({ id }) => !rated.has(id)));
+  };
+  const openAsset = onOpenAsset
+    ? (item: AssetBrowserItem) => {
+        const asset = assets.get(item.id);
+        if (asset) onOpenAsset(asset, path[1] === 'lowpoly' ? camera : undefined);
+      }
+    : undefined;
+  const reviewTotals = soundRatings
+    ? Object.values(soundRatings).reduce(
+        (total, { kind }) => {
+          if (kind === 'want') total.up++;
+          if (kind === 'avoid') total.down++;
+          return total;
+        },
+        { up: 0, down: 0 },
+      )
+    : undefined;
   const status = (
     <>
       {((allowlist.isPending && !!game && scope === 'allowed') || (enabled && result.isPending)) && (
@@ -359,7 +545,6 @@ export function AssetBrowser({
       )}
       {rating.isError && <p role="alert">Could not update the game assets. Try again.</p>}
       {result.isSuccess && !categories.length && !assets.size && <p>No assets found.</p>}
-      {notice && <GlassToast>{notice}</GlassToast>}
     </>
   );
   return (
@@ -372,17 +557,74 @@ export function AssetBrowser({
       categories={categories}
       groups={[...groups.values()]}
       tracks={tracks}
+      albums={showAlbums ? albumChoices : undefined}
+      audioLayout={audioLayout}
+      trackReview={
+        onSoundRate
+          ? (item) => ({
+              title: item.name,
+              vote: soundRatings?.[item.id]?.kind,
+              note: soundRatings?.[item.id]?.note,
+              canAllow: item.canAllow !== false,
+              readOnly: soundReviewsLocked,
+              onApply: (kind, note) => onSoundRate([item], kind, note),
+              onDetails: openAsset ? () => openAsset(item) : undefined,
+            })
+          : undefined
+      }
+      reviewQueue={
+        reviewQueue
+          ? {
+              ...reviewQueue,
+              onSend: () => {
+                reviewQueue.onSend();
+                setNotice('Reviews attached to Talk');
+              },
+            }
+          : undefined
+      }
+      reviewTotals={reviewTotals}
+      onSelectionNote={
+        onSoundRate
+          ? (items) => ({
+              title: `${items.length} selected`,
+              canAllow: items.every((item) => item.canAllow !== false),
+              readOnly: soundReviewsLocked,
+              onApply: (kind, note) => onSoundRate(items, kind, note),
+            })
+          : undefined
+      }
+      audioSiblings={
+        siblingOptions?.length
+          ? { label: labels.get(parentPath.at(-1) ?? '') ?? 'Sound categories', options: siblingOptions }
+          : undefined
+      }
       packs={packFacet}
       facet={viewFacet}
-      sort={path.length ? { value: sort, onCycle: () => setSort(sorts[sort]) } : undefined}
+      sort={path.length ? { value: sort, onCycle: () => setSort(sorts[sort]), onChange: setSort } : undefined}
       selected={selected}
       onToggle={(item) => {
         if (selected.some(({ id }) => id === item.id)) choose(selected.filter(({ id }) => id !== item.id));
-        else if (selected.length < 100) choose([...selected, item]);
+        else if (selected.length < selectionLimit) choose([...selected, item]);
       }}
-      onClear={() => choose([])}
-      onAllow={canRate ? (items) => rating.mutate({ action: 'allow', items }) : undefined}
-      onDislike={canRate ? (items) => rating.mutate({ action: 'dislike', items }) : undefined}
+      onClear={() => {
+        albumRequest.current?.abort();
+        choose([]);
+      }}
+      onAllow={
+        canRate
+          ? (items) => rating.mutate({ action: 'allow', items })
+          : onSoundRate && !soundReviewsLocked
+            ? (items) => rateSound(items, 'want')
+            : undefined
+      }
+      onDislike={
+        canRate
+          ? (items) => rating.mutate({ action: 'dislike', items })
+          : onSoundRate && !soundReviewsLocked
+            ? (items) => rateSound(items, 'avoid')
+            : undefined
+      }
       onAttach={
         onAttach &&
         ((items) => {
@@ -390,15 +632,10 @@ export function AssetBrowser({
           if (surface !== 'newgame') choose([]);
         })
       }
-      onOpenAsset={
-        onOpenAsset &&
-        ((item) => {
-          const asset = assets.get(item.id);
-          if (asset) onOpenAsset(asset, path[1] === 'lowpoly' ? camera : undefined);
-        })
-      }
+      onOpenAsset={openAsset}
       loadWaveform={catalogueWaveform}
       status={status}
+      notice={notice && <GlassToast className="asset-browser-toast">{notice}</GlassToast>}
       footer={
         <>
           {(result.hasNextPage || result.isFetchNextPageError) && (

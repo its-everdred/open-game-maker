@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type ChatAsset = { id: string; name: string; image?: string };
+export type ChatAsset = { id: string; name: string; image?: string; note?: string; review?: 'want' | 'avoid' | null };
 
 export const newGameAssetDraftKey = 'new-game';
 export const executorAssetDraftKey = 'executor-thread';
@@ -20,7 +20,18 @@ export function readChatAssets(draftKey: string): readonly ChatAsset[] {
 export function stageChatAssets(draftKey: string, items: readonly ChatAsset[]): void {
   drafts.setState((state) => {
     const assets = new Map((state[draftKey] ?? empty).map((item) => [item.id, item]));
-    for (const item of items) assets.set(item.id, { id: item.id, name: item.name, image: item.image });
+    for (const item of items) {
+      const previous = assets.get(item.id);
+      const note = item.note ?? previous?.note;
+      const review = item.review === undefined ? previous?.review : item.review;
+      assets.set(item.id, {
+        id: item.id,
+        name: item.name,
+        image: item.image,
+        ...(note ? { note } : {}),
+        ...(review ? { review } : {}),
+      });
+    }
     return { [draftKey]: [...assets.values()] };
   });
 }
@@ -51,5 +62,21 @@ export function withChatAssetIds(
 ): string {
   if (!assets.length) return text.trim();
   const references = `Asset IDs: ${JSON.stringify(assets.map(({ id }) => id))}`;
-  return (instructionFirst ? [text.trim(), references] : [references, text.trim()]).filter(Boolean).join('\n\n');
+  const byNote = new Map<string, string[]>();
+  for (const { id, note } of assets) {
+    if (!note) continue;
+    const targets = byNote.get(note);
+    if (targets) targets.push(id);
+    else byNote.set(note, [id]);
+  }
+  const notes = [...byNote].map(([note, ids]) => (ids.length === 1 ? { id: ids[0], note } : { ids, note }));
+  const reviews = assets.flatMap(({ id, review }) => (review ? [{ id, review }] : []));
+  const context = [
+    references,
+    notes.length && `Asset notes: ${JSON.stringify(notes)}`,
+    reviews.length && `Asset reviews: ${JSON.stringify(reviews)}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return (instructionFirst ? [text.trim(), context] : [context, text.trim()]).filter(Boolean).join('\n\n');
 }

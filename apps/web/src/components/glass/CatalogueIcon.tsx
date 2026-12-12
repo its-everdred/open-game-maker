@@ -127,6 +127,7 @@ const paths: Record<string, ReactNode> = {
     </>
   ),
   chevronRight: <path d="M9 5l7 7-7 7" />,
+  arrowRight: <path d="M5 12h14M13 6l6 6-6 6" />,
   chevronDown: <path d="M6 9l6 6 6-6" />,
   sort: <path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" />,
   'pack-order': <path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M14 6h7M14 12h5M14 18h3" />,

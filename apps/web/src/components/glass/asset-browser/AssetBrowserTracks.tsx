@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CatalogueWaveform } from '../Catalogue';
 import { CatalogueIcon } from '../CatalogueIcon';
-import { GlassOrb, GlassRow } from '../Glass';
+import { GlassButton, GlassOrb, GlassPane, GlassRow } from '../Glass';
 import { BrowserImage, BrowserMarker, browserStateLabels } from './AssetBrowserCards';
-import type { AssetBrowserItem, AssetBrowserWaveformLoader } from './types';
+import type { AssetBrowserAlbum, AssetBrowserItem, AssetBrowserReview, AssetBrowserWaveformLoader } from './types';
 
 const emptyWaveform: readonly number[] = [];
 
-function trackTime(duration: number | undefined) {
+function trackTime(duration: number | undefined, shortEffect: boolean) {
   if (duration === undefined || !Number.isFinite(duration) || duration < 0) return undefined;
+  if (shortEffect && duration < 10) return `${Number(duration.toFixed(1))} s`;
   return `${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, '0')}`;
 }
 
@@ -25,7 +26,7 @@ function RemoteTrackWaveform({
   progress?: number;
   playing?: boolean;
 }) {
-  const row = useRef<HTMLDivElement>(null);
+  const row = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   const [peaks, setPeaks] = useState<readonly number[]>();
   useEffect(() => {
@@ -64,23 +65,29 @@ function RemoteTrackWaveform({
     };
   }, [load, shouldLoad, url]);
   return (
-    <div ref={row}>
+    <span ref={row}>
       <CatalogueWaveform peaks={peaks ?? emptyWaveform} progress={progress} className="asset-browser-track-wave" />
-    </div>
+    </span>
   );
 }
 
 export function AssetBrowserTracks({
   tracks,
+  albums,
   selected,
   onToggle,
   onOpenAsset,
+  onReview,
+  trackReview,
   loadWaveform,
 }: {
   tracks: readonly AssetBrowserItem[];
+  albums?: readonly AssetBrowserAlbum[];
   selected: ReadonlySet<string>;
   onToggle(item: AssetBrowserItem): void;
   onOpenAsset?: (item: AssetBrowserItem) => void;
+  onReview?(review: AssetBrowserReview): void;
+  trackReview?(item: AssetBrowserItem): AssetBrowserReview;
   loadWaveform?: AssetBrowserWaveformLoader;
 }) {
   const player = useRef<HTMLAudioElement>(null);
@@ -127,8 +134,100 @@ export function AssetBrowserTracks({
     setPlayback((current) => current && { ...current, ...patch });
   };
 
+  const renderTrack = (item: AssetBrowserItem) => {
+    const active = playback?.id === item.id ? playback : undefined;
+    const isSelected = selected.has(item.id);
+    const isDisliked = item.state === 'disliked';
+    const stateLabel = item.state && browserStateLabels[item.state];
+    const label = isDisliked
+      ? `${item.name}, disliked`
+      : [`Select ${item.name}`, stateLabel].filter(Boolean).join(', ');
+    const selectable = {
+      'aria-label': label,
+      'aria-pressed': isDisliked ? undefined : isSelected,
+      'aria-haspopup': isDisliked ? ('dialog' as const) : undefined,
+      onClick: () => onToggle(item),
+    };
+    const grouped = !!albums && !!onReview && !!trackReview;
+    const Content = grouped ? GlassButton : 'div';
+    return (
+      <GlassRow
+        className="asset-browser-track"
+        key={item.id}
+        aria-current={active?.playing || undefined}
+        data-selected={isSelected}
+        data-asset-state={item.state}
+      >
+        <GlassOrb
+          aria-label={`${active?.playing ? 'Pause' : 'Play'} ${item.name}`}
+          aria-pressed={albums ? !!active?.playing : undefined}
+          className="asset-browser-track-player"
+          disabled={!item.audio?.src}
+          onClick={() => togglePlay(item)}
+        >
+          <BrowserImage
+            image={item.image ? { src: item.image, mode: 'cover' } : undefined}
+            icon={item.kind ?? 'audio'}
+          />
+          {item.audio?.src && (
+            <span>
+              <CatalogueIcon name={active?.playing ? 'pause' : 'play'} size={22} />
+            </span>
+          )}
+        </GlassOrb>
+        <Content
+          className="asset-browser-track-content"
+          {...(grouped ? { ...selectable, tone: 'ghost' as const, embedded: true } : {})}
+        >
+          <span className="asset-browser-track-name">{item.name}</span>
+          {!item.audio?.waveform && item.audio?.waveformUrl && loadWaveform ? (
+            <RemoteTrackWaveform
+              key={item.audio.waveformUrl}
+              url={item.audio.waveformUrl}
+              load={loadWaveform}
+              progress={active?.progress}
+              playing={active?.playing}
+            />
+          ) : (
+            <CatalogueWaveform
+              peaks={item.audio?.waveform ?? emptyWaveform}
+              progress={active?.progress}
+              className="asset-browser-track-wave"
+            />
+          )}
+          <span className="asset-browser-track-sub">
+            {!albums && item.pack && <span>{item.pack}</span>}
+            <span>{trackTime(item.audio?.duration, !!albums && item.kind === 'sfx')}</span>
+          </span>
+          {active?.failed && (
+            <span className="asset-browser-track-sub" role="status">
+              Preview unavailable
+            </span>
+          )}
+        </Content>
+        <GlassOrb
+          className={grouped ? 'asset-browser-review-circle' : 'asset-browser-track-select'}
+          {...(grouped
+            ? {
+                'aria-label': `Review ${item.name}`,
+                'aria-haspopup': 'dialog' as const,
+                onClick: () => onReview(trackReview(item)),
+              }
+            : selectable)}
+        >
+          {(!grouped || item.state || isSelected) && <BrowserMarker item={item} selected={isSelected} />}
+        </GlassOrb>
+        {onOpenAsset && !grouped && !isDisliked && (
+          <GlassOrb size="sm" aria-label={`Details for ${item.name}`} onClick={() => onOpenAsset(item)}>
+            <CatalogueIcon name="info" size={16} />
+          </GlassOrb>
+        )}
+      </GlassRow>
+    );
+  };
+
   return (
-    <div className="asset-browser-tracks">
+    <div className="asset-browser-tracks" data-albums={!!albums}>
       <audio
         ref={player}
         preload="none"
@@ -143,81 +242,73 @@ export function AssetBrowserTracks({
           if (Number.isFinite(duration) && duration > 0) update({ progress: currentTime / duration });
         }}
       />
-      {tracks.map((item) => {
-        const active = playback?.id === item.id ? playback : undefined;
-        const isSelected = selected.has(item.id);
-        const isDisliked = item.state === 'disliked';
-        const stateLabel = item.state && browserStateLabels[item.state];
-        return (
-          <GlassRow
-            className="asset-browser-track"
-            key={item.id}
-            aria-current={active?.playing || undefined}
-            data-selected={isSelected}
-            data-asset-state={item.state}
-          >
-            <GlassOrb
-              aria-label={`${active?.playing ? 'Pause' : 'Play'} ${item.name}`}
-              className="asset-browser-track-player"
-              disabled={!item.audio?.src}
-              onClick={() => togglePlay(item)}
-            >
-              <BrowserImage
-                image={item.image ? { src: item.image, mode: 'cover' } : undefined}
-                icon={item.kind ?? 'audio'}
-              />
-              {item.audio?.src && (
-                <span>
-                  <CatalogueIcon name={active?.playing ? 'pause' : 'play'} size={22} />
-                </span>
-              )}
-            </GlassOrb>
-            <div className="asset-browser-track-content">
-              <div className="asset-browser-track-name">{item.name}</div>
-              {!item.audio?.waveform && item.audio?.waveformUrl && loadWaveform ? (
-                <RemoteTrackWaveform
-                  key={item.audio.waveformUrl}
-                  url={item.audio.waveformUrl}
-                  load={loadWaveform}
-                  progress={active?.progress}
-                  playing={active?.playing}
-                />
-              ) : (
-                <CatalogueWaveform
-                  peaks={item.audio?.waveform ?? emptyWaveform}
-                  progress={active?.progress}
-                  className="asset-browser-track-wave"
-                />
-              )}
-              <div className="asset-browser-track-sub">
-                {item.pack && <span>{item.pack}</span>}
-                <span>{trackTime(item.audio?.duration)}</span>
-              </div>
-              {active?.failed && (
-                <div className="asset-browser-track-sub" role="status">
-                  Preview unavailable
-                </div>
-              )}
-            </div>
-            <GlassOrb
-              className="asset-browser-track-select"
-              aria-label={
-                isDisliked ? `${item.name}, disliked` : [`Select ${item.name}`, stateLabel].filter(Boolean).join(', ')
-              }
-              aria-pressed={isDisliked ? undefined : isSelected}
-              aria-haspopup={isDisliked ? 'dialog' : undefined}
-              onClick={() => onToggle(item)}
-            >
-              <BrowserMarker item={item} selected={isSelected} />
-            </GlassOrb>
-            {onOpenAsset && !isDisliked && (
-              <GlassOrb size="sm" aria-label={`Details for ${item.name}`} onClick={() => onOpenAsset(item)}>
-                <CatalogueIcon name="info" size={16} />
-              </GlassOrb>
-            )}
-          </GlassRow>
-        );
-      })}
+      {albums
+        ? albums.map((album) => <Album key={album.id} album={album} renderTrack={renderTrack} onReview={onReview} />)
+        : tracks.map(renderTrack)}
     </div>
+  );
+}
+
+function Album({
+  album,
+  renderTrack,
+  onReview,
+}: {
+  album: AssetBrowserAlbum;
+  renderTrack(item: AssetBrowserItem): ReactNode;
+  onReview?(review: AssetBrowserReview): void;
+}) {
+  const art = album.tracks[0]?.image;
+  const review = album.review;
+  const identity = (
+    <>
+      <span className="asset-browser-album-art">
+        <BrowserImage image={art ? { src: art } : undefined} icon="audio" />
+      </span>
+      <span className="asset-browser-album-name">
+        <strong>{album.title}</strong>
+        {album.artist && <span>{album.artist}</span>}
+      </span>
+    </>
+  );
+  return (
+    <GlassPane className="asset-browser-album" role="group" aria-label={album.title}>
+      <header className="asset-browser-album-head">
+        {album.onOpen ? (
+          <GlassButton tone="ghost" embedded className="asset-browser-album-identity" onClick={album.onOpen}>
+            {identity}
+          </GlassButton>
+        ) : (
+          <div className="asset-browser-album-identity">{identity}</div>
+        )}
+        <span className="asset-browser-album-count" aria-label={`${album.count} tracks`}>
+          {album.count}
+        </span>
+        {album.onToggle && (
+          <GlassOrb
+            className="asset-browser-review-circle asset-browser-album-select"
+            size="sm"
+            aria-label={review ? `Review ${album.title}` : `Select all of ${album.title}`}
+            aria-haspopup={review ? 'dialog' : undefined}
+            aria-pressed={album.selected}
+            aria-busy={album.selecting || undefined}
+            disabled={album.selecting}
+            onClick={review && onReview ? () => onReview(review) : album.onToggle}
+          >
+            {album.selected === true ? (
+              <CatalogueIcon name="check" size={16} />
+            ) : (
+              review?.vote && (
+                <BrowserMarker
+                  item={{ id: album.id, name: album.title, state: review.vote === 'want' ? 'allowed' : 'disliked' }}
+                  selected={false}
+                />
+              )
+            )}
+          </GlassOrb>
+        )}
+      </header>
+      {album.tracks.map(renderTrack)}
+    </GlassPane>
   );
 }

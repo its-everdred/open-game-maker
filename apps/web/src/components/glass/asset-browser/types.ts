@@ -36,10 +36,37 @@ export type AssetBrowserCategory = {
 
 export type AssetBrowserGroup = { id: string; label?: string; items: readonly AssetBrowserItem[] };
 
+export type AssetBrowserAlbum = {
+  id: string;
+  title: string;
+  artist?: string;
+  count: number;
+  tracks: readonly AssetBrowserItem[];
+  onOpen?: () => void;
+  onToggle?: () => void | Promise<boolean>;
+  selecting?: boolean;
+  selected?: boolean | 'mixed';
+  review?: AssetBrowserReview;
+};
+
+export type AssetBrowserVote = 'want' | 'avoid';
+export type AssetBrowserReview = {
+  title: string;
+  vote?: AssetBrowserVote;
+  note?: string;
+  canAllow: boolean;
+  readOnly?: boolean;
+  selection?: { label: string; pressed: boolean | 'mixed'; onToggle(): void | Promise<boolean> };
+  onApply(vote: AssetBrowserVote | null | undefined, note?: string): void | Promise<boolean>;
+  onDetails?(): void;
+};
+export type AssetBrowserReviewQueue = { up: number; down: number; notes: number; count: number; onSend(): void };
+export type AssetBrowserReviewTotals = Pick<AssetBrowserReviewQueue, 'up' | 'down'>;
+
 export type AssetBrowserFacet = {
   label: string;
   icon?: 'camera' | 'view';
-  options: readonly { id: string; label: string; selected: boolean; onClick(): void }[];
+  options: readonly { id: string; label: string; count?: number; selected: boolean; onClick(): void }[];
 };
 
 export type AssetBrowserWaveformLoader = (
@@ -56,9 +83,16 @@ export type GlassAssetBrowserProps = {
   categories?: readonly AssetBrowserCategory[];
   groups?: readonly AssetBrowserGroup[];
   tracks?: readonly AssetBrowserItem[];
+  albums?: readonly AssetBrowserAlbum[];
+  audioLayout?: boolean;
+  audioSiblings?: AssetBrowserFacet;
+  trackReview?: (item: AssetBrowserItem) => AssetBrowserReview;
+  reviewQueue?: AssetBrowserReviewQueue;
+  reviewTotals?: AssetBrowserReviewTotals;
+  onSelectionNote?: (items: readonly AssetBrowserItem[]) => AssetBrowserReview;
   packs?: AssetBrowserFacet;
   facet?: AssetBrowserFacet;
-  sort?: { value: AssetBrowserSort; onCycle(): void };
+  sort?: { value: AssetBrowserSort; onCycle(): void; onChange?(value: AssetBrowserSort): void };
   selected: readonly AssetBrowserItem[];
   onToggle: (item: AssetBrowserItem) => void;
   onClear: () => void;
@@ -68,5 +102,6 @@ export type GlassAssetBrowserProps = {
   onOpenAsset?: (item: AssetBrowserItem) => void;
   loadWaveform?: AssetBrowserWaveformLoader;
   status?: ReactNode;
+  notice?: ReactNode;
   footer?: ReactNode;
 };
