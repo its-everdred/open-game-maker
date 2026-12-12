@@ -1,12 +1,15 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { get } from 'node:http';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { get, type IncomingMessage } from 'node:http';
+import { get as getHttps, type RequestOptions } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 import { handheldLibrarySchema } from '@ogm/contracts';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -433,28 +436,16 @@ describe('fake handheld HTTP API', () => {
   });
 });
 
-it('runs as a CLI and seeds faults from the environment', async () => {
+async function withCli(
+  args: string[],
+  check: (address: Pick<FakeApi, 'url' | 'apiBase'>) => Promise<void>,
+  faults = '',
+) {
   const cli = fileURLToPath(new URL('../dist/handheld/fake-api.js', import.meta.url));
-  const child = spawn(
-    process.execPath,
-    [
-      cli,
-      '--port',
-      '0',
-      '--runtime',
-      runtimePath,
-      '--runtime-version',
-      '0.3.0',
-      '--pak',
-      pakPath,
-      '--token',
-      deviceToken,
-    ],
-    {
-      env: { ...process.env, OGM_FAKE_FAULT: 'library:404' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    },
-  );
+  const child = spawn(process.execPath, [cli, ...args], {
+    env: { ...process.env, OGM_FAKE_FAULT: faults },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
   const lines = createInterface({ input: child.stdout });
   const exit = once(child, 'close');
   let stderr = '';
@@ -468,16 +459,90 @@ it('runs as a CLI and seeds faults from the environment', async () => {
         throw new Error(`fake API CLI exited (${code ?? signal}): ${stderr}`);
       }),
     ]);
-    const { url, apiBase } = JSON.parse(line) as Pick<FakeApi, 'url' | 'apiBase'>;
-    expect(new URL(url).hostname).toBe('127.0.0.1');
-    expect(apiBase).toBe(url + '/api/v1');
-    expect(await (await fetch(url + '/healthz')).json()).toEqual({ ok: true });
-    const library = await fetch(apiBase + libraryQuery, { headers: deviceHeaders });
-    expect(library.status).toBe(404);
-    expect(await library.json()).toEqual({ error: 'injected' });
+    await check(JSON.parse(line) as Pick<FakeApi, 'url' | 'apiBase'>);
   } finally {
     lines.close();
     child.kill();
     await exit;
   }
+}
+
+it('runs as a CLI and seeds faults from the environment', async () => {
+  await withCli(
+    ['--port', '0', '--runtime', runtimePath, '--runtime-version', '0.3.0', '--pak', pakPath, '--token', deviceToken],
+    async ({ url, apiBase }) => {
+      expect(new URL(url).hostname).toBe('127.0.0.1');
+      expect(apiBase).toBe(url + '/api/v1');
+      expect(await (await fetch(url + '/healthz')).json()).toEqual({ ok: true });
+      const library = await fetch(apiBase + libraryQuery, { headers: deviceHeaders });
+      expect(library.status).toBe(404);
+      expect(await library.json()).toEqual({ error: 'injected' });
+    },
+    'library:404',
+  );
+});
+
+const opensslAvailable = spawnSync('openssl', ['version'], { stdio: 'ignore' }).status === 0;
+
+async function fixtureCa(): Promise<Buffer> {
+  const run = promisify(execFile);
+  const key = ['-nodes', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256'];
+  const openssl = (args: string[]) => run('openssl', args, { cwd: scratch });
+  await openssl([
+    'req',
+    '-x509',
+    ...key,
+    '-subj',
+    '/CN=OGM fixture CA',
+    '-days',
+    '1',
+    '-keyout',
+    'ca.key',
+    '-out',
+    'ca.crt',
+    '-addext',
+    'basicConstraints=critical,CA:TRUE',
+  ]);
+  await openssl(['req', '-new', ...key, '-subj', '/CN=127.0.0.1', '-keyout', 'server.key', '-out', 'server.csr']);
+  await writeFile(join(scratch, 'server.ext'), 'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n');
+  await openssl([
+    'x509',
+    '-req',
+    '-in',
+    'server.csr',
+    '-CA',
+    'ca.crt',
+    '-CAkey',
+    'ca.key',
+    '-CAcreateserial',
+    '-out',
+    'server.crt',
+    '-days',
+    '1',
+    '-extfile',
+    'server.ext',
+  ]);
+  return readFile(join(scratch, 'ca.crt'));
+}
+
+function trustedRequest(url: string, options: RequestOptions): Promise<IncomingMessage> {
+  return new Promise((resolve, reject) => {
+    getHttps(url, { ...options, signal: AbortSignal.timeout(2000) }, resolve).once('error', reject);
+  });
+}
+
+it.skipIf(!opensslAvailable)('serves the CLI over TLS with a fixture CA (requires OpenSSL CLI)', async () => {
+  const ca = await fixtureCa();
+  await withCli(['--tls', scratch, '--pak', pakPath, '--token', deviceToken], async ({ url, apiBase }) => {
+    expect(new URL(url).origin).toMatch(/^https:\/\/127\.0\.0\.1:/);
+    const health = await trustedRequest(url + '/healthz', { ca, method: 'HEAD' });
+    expect(health.statusCode).toBe(200);
+    expect(health.headers.date).toBeTruthy();
+    expect(await text(health)).toBe('');
+
+    const response = await trustedRequest(apiBase + libraryQuery, { ca, headers: deviceHeaders });
+    expect(response.statusCode).toBe(200);
+    const library = handheldLibrarySchema.parse(JSON.parse(await text(response)));
+    expect(new URL(library.games[0].url).origin).toBe(url);
+  });
 });

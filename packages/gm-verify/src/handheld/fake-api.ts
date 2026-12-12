@@ -1,16 +1,21 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import {
+  createServer as createHttpServer,
+  type IncomingMessage,
+  type RequestListener,
+  type ServerResponse,
+} from 'node:http';
+import { createServer as createHttpsServer, type ServerOptions as HttpsServerOptions } from 'node:https';
 import type { AddressInfo } from 'node:net';
-import { basename } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
 
 import { deviceLibraryPath, handheldLibrarySchema, type HandheldLibrary } from '@ogm/contracts';
 
+import { parseFakeApiArgs } from './fake-api-cli.js';
 import { API_PREFIX, buildLibrary, DEVICE_PREFIX, type FakeLibraryInput, type FixtureFile } from './fake-library.js';
 
 export type { FakeLibraryInput } from './fake-library.js';
@@ -42,6 +47,7 @@ export interface FakeApiOptions {
   library: FakeLibraryInput;
   host?: string;
   port?: number;
+  tls?: Pick<HttpsServerOptions, 'key' | 'cert'>;
   deviceTokens?: string[];
   claimTokens?: string[];
   expiredClaimTokens?: string[];
@@ -211,7 +217,7 @@ function syncRecords(body: unknown, stored: Map<string, unknown>) {
 }
 
 function routeFor(method: string, path: string): Fault['route'] | undefined {
-  if (method === 'GET' && path === '/healthz') return 'health';
+  if (['GET', 'HEAD'].includes(method) && path === '/healthz') return 'health';
   if (method === 'GET' && path === API_PREFIX + deviceLibraryPath()) return 'library';
   if (['GET', 'HEAD'].includes(method) && path.startsWith(`${DEVICE_PREFIX}/files/`)) return 'download';
   if (method === 'POST' && path === `${API_PREFIX}/devices/pair/claim`) return 'claim';
@@ -222,7 +228,7 @@ function routeFor(method: string, path: string): Fault['route'] | undefined {
 
 /** A loopback-only handheld API for integration tests and local device emulation. */
 export async function startFakeHandheldApi(options: FakeApiOptions): Promise<FakeApi> {
-  const { host = '127.0.0.1', port = 0 } = options;
+  const { host = '127.0.0.1', port = 0, tls } = options;
   if (host !== '127.0.0.1') throw new Error('Fake handheld API requires host 127.0.0.1');
 
   let faults = parseFaults(options.faults ?? []);
@@ -357,8 +363,9 @@ export async function startFakeHandheldApi(options: FakeApiOptions): Promise<Fak
     }
   }
 
-  const server = createServer((req, res) => {
-    const request = URL.parse(req.url ?? '/', 'http://127.0.0.1');
+  const protocol = tls ? 'https' : 'http';
+  const listener: RequestListener = (req, res) => {
+    const request = URL.parse(req.url ?? '/', `${protocol}://${host}`);
     if (!request) {
       res.writeHead(400).end();
       return;
@@ -386,7 +393,8 @@ export async function startFakeHandheldApi(options: FakeApiOptions): Promise<Fak
         json(res, entry, 500, { error: 'internal_error' });
       }
     });
-  });
+  };
+  const server = tls ? createHttpsServer(tls, listener) : createHttpServer(listener);
   const close = () =>
     new Promise<void>((resolve) => {
       server.close(() => resolve());
@@ -399,7 +407,7 @@ export async function startFakeHandheldApi(options: FakeApiOptions): Promise<Fak
       resolve();
     });
   });
-  const url = `http://${host}:${(server.address() as AddressInfo).port}`;
+  const url = `${protocol}://${host}:${(server.address() as AddressInfo).port}`;
   const setLibrary = async (input: FakeLibraryInput) => {
     snapshot = await buildLibrary(url, input);
   };
@@ -422,56 +430,8 @@ export async function startFakeHandheldApi(options: FakeApiOptions): Promise<Fak
   };
 }
 
-function cliGame(spec: string, index: number): FakeLibraryInput['games'][number] {
-  const sequence = String(index + 1);
-  const [path, gameId = `g_00000000-0000-4000-8000-${sequence.padStart(12, '0')}`, slug, buildId, version, releaseSeq] =
-    spec.split(':');
-  if (!path || (version === undefined) !== (releaseSeq === undefined)) {
-    throw new Error('Pass --pak <file>[:<gameId>:<slug>:<buildId>:<version>:<releaseSeq>]');
-  }
-  const gameSlug =
-    slug ??
-    (basename(path, '.ogmpak')
-      .toLowerCase()
-      .match(/[a-z0-9]+/g)
-      ?.join('-') ||
-      'game');
-  return {
-    path,
-    gameId,
-    slug: gameSlug,
-    title: gameSlug,
-    kind: 'ogm',
-    buildId: buildId ?? `bld_${sequence.padStart(26, '0')}`,
-    ...(version === undefined
-      ? {}
-      : {
-          releaseId: `rel_${sequence.padStart(26, '0')}`,
-          version,
-          releaseSeq: Number(releaseSeq),
-        }),
-  };
-}
-
 async function main(args: string[]): Promise<void> {
-  const { values } = parseArgs({
-    args,
-    options: {
-      host: { type: 'string' },
-      port: { type: 'string', default: '0' },
-      runtime: { type: 'string' },
-      'runtime-version': { type: 'string' },
-      pak: { type: 'string', multiple: true },
-      claim: { type: 'string', multiple: true },
-      'expired-claim': { type: 'string', multiple: true },
-      token: { type: 'string', multiple: true },
-    },
-  });
-  const version = values['runtime-version'];
-  if (Boolean(values.runtime) !== Boolean(version)) {
-    throw new Error('--runtime and --runtime-version must be supplied together');
-  }
-  if (!/^\d+$/.test(values.port) || Number(values.port) > 65535) throw new Error('Invalid --port');
+  const options = await parseFakeApiArgs(args);
   // eslint-disable-next-line no-restricted-properties -- This test CLI reads a fault fixture, outside deployed service config.
   const rawFaults = process.env.OGM_FAKE_FAULT;
   const faults = parseFaults(
@@ -482,18 +442,7 @@ async function main(args: string[]): Promise<void> {
         })
       : [],
   );
-  const api = await startFakeHandheldApi({
-    host: values.host,
-    port: Number(values.port),
-    library: {
-      games: (values.pak ?? []).map(cliGame),
-      runtime: values.runtime && version ? { path: values.runtime, version } : null,
-    },
-    deviceTokens: values.token,
-    claimTokens: values.claim,
-    expiredClaimTokens: values['expired-claim'],
-    faults,
-  });
+  const api = await startFakeHandheldApi({ ...options, faults });
   process.stdout.write(JSON.stringify({ url: api.url, apiBase: api.apiBase }) + '\n');
 }
 
