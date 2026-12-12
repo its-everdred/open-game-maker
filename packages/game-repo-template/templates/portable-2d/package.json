@@ -1,0 +1,31 @@
+{
+  "name": "@game/latchlight",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "dev": "vite --mode draft --host 127.0.0.1",
+    "build": "vite build --mode published",
+    "typecheck": "tsc --noEmit",
+    "check": "pnpm typecheck && gm check portable",
+    "test": "vitest run",
+    "build:profiles": "vite build --mode profile && vite build --mode mini && node scripts/mini-build.mjs",
+    "test:profiles": "pnpm build:profiles && gm verify profile web --dist dist-profile && gm verify profile mini --dist dist-mini && gm verify profile deck --dist dist-profile",
+    "test:mini-export": "node scripts/check-mini-export.mjs"
+  },
+  "dependencies": {
+    "@gm/sdk": "workspace:*",
+    "@ogm/contracts": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@ogm/gm-cli": "workspace:*",
+    "@types/node": "26.6.6",
+    "esbuild": "0.28.2",
+    "playwright": "1.64.1",
+    "typescript": "6.0.3",
+    "vite": "8.3.5",
+    "vitest": "5.0.5"
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "name": "latchlight-mini",
+  "kind": "solo",
+  "profile": "miyoo-mini-flip",
+  "steps": [
+    {
+      "do": "expect",
+      "pixels": "nonblank"
+    },
+    {
+      "do": "pad",
+      "buttons": ["east"]
+    },
+    {
+      "do": "expect",
+      "pixels": "changed"
+    },
+    {
+      "do": "pad",
+      "buttons": ["right"]
+    },
+    {
+      "do": "pad",
+      "buttons": ["r1"]
+    },
+    {
+      "do": "pad",
+      "buttons": ["start"]
+    },
+    {
+      "do": "pad",
+      "buttons": ["start"]
+    },
+    {
+      "do": "pad",
+      "buttons": ["right"]
+    },
+    {
+      "do": "pad",
+      "buttons": ["r1"]
+    },
+    {
+      "do": "pad",
+      "buttons": ["down"]
+    },
+    {
+      "do": "pad",
+      "buttons": ["r1"]
+    },
+    {
+      "do": "expect",
+      "pixels": "changed"
+    },
+    {
+      "do": "shot",
+      "name": "round-result"
+    },
+    {
+      "do": "pad",
+      "buttons": ["east"]
+    },
+    {
+      "do": "expect",
+      "pixels": "changed"
+    },
+    {
+      "do": "goto",
+      "url": "{url}"
+    },
+    {
+      "do": "expect",
+      "pixels": "nonblank"
+    },
+    {
+      "do": "pad",
+      "buttons": ["east"]
+    },
+    {
+      "do": "expect",
+      "pixels": "changed"
+    },
+    {
+      "do": "shot",
+      "name": "restored-scores"
+    }
+  ]
+}

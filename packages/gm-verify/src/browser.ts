@@ -23,8 +23,10 @@ export const GPU_ARGS = ['--use-angle=gl-egl', '--enable-gpu', '--ignore-gpu-blo
 export const SOFTWARE_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 export const READY_TIMEOUT_MS = 180_000;
 
+const desktopViewport = { width: 1440, height: 900 };
+
 export const VIEWPORTS: Record<ViewportName, BrowserContextOptions> = {
-  desktop: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
+  desktop: { viewport: desktopViewport, deviceScaleFactor: 1 },
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
   'phone-landscape': { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
   tablet: { viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
@@ -33,6 +35,7 @@ export const VIEWPORTS: Record<ViewportName, BrowserContextOptions> = {
 
 /** Portable standard §7, with the Mini Flip panel dimensions from HX-03. */
 export const PROFILE_VIEWPORTS = {
+  web: [desktopViewport],
   mini: [
     { width: 752, height: 560 },
     { width: 640, height: 480 },
@@ -46,7 +49,7 @@ export const PROFILE_VIEWPORTS = {
     { width: 1920, height: 1080 },
   ],
   deck: [{ width: 1280, height: 800 }],
-} as const satisfies Record<Exclude<Profile, 'web'>, readonly { width: number; height: number }[]>;
+} as const satisfies Record<Profile, readonly { width: number; height: number }[]>;
 
 const PAST_PAUSE = 'Cannot fast-forward to the past';
 

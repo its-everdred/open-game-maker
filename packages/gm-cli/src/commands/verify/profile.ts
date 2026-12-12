@@ -10,7 +10,7 @@ import { gameDir, workspaceRoot } from '../../outbox.js';
 import { withBrowser } from '../../qa.js';
 import { rejectSymlinkDirectories } from '../capture/shell.js';
 
-const usage = 'gm verify profile <mini|handheld-linux|handheld-android|deck> [--game <slug>]';
+const usage = 'gm verify profile <web|mini|handheld-linux|handheld-android|deck> [--game <slug>]';
 
 function locateGame(cwd: string, requested?: string): string {
   if (!requested) return existsSync(join(cwd, 'gm.manifest.json')) ? cwd : gameDir(cwd);
@@ -36,8 +36,8 @@ export const command: GmCommand = {
   },
   async run(ctx, args, flags) {
     const profile = profileSchema.safeParse(args[0]);
-    if (args.length !== 1 || !profile.success || profile.data === 'web') {
-      throw new UsageError('select a handheld profile', usage);
+    if (args.length !== 1 || !profile.success) {
+      throw new UsageError('select a portable profile', usage);
     }
     if (flags['mini-shim'] && profile.data !== 'mini') throw new UsageError('--mini-shim requires Mini', usage);
     const game = locateGame(ctx.cwd, flags.game as string | undefined);

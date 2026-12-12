@@ -18,7 +18,7 @@ export function profileManifest(api: 'canvas2d-subset' | 'webgl2' = 'canvas2d-su
     overrides: { aliases: {}, retired: [] },
     portable: {
       standard: 1,
-      targets: ['mini', 'handheld-linux', 'handheld-android', 'deck'],
+      targets: ['web', 'mini', 'handheld-linux', 'handheld-android', 'deck'],
       requires: [api],
       render: { default: { api, fit: 'integer' } },
       budgets: { mini: { bundle: 8_192, peak: 16_777_216 } },

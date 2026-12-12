@@ -1,0 +1,31 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+  color: #d6f3ed;
+  background: #091623;
+  font:
+    18px/1.5 system-ui,
+    sans-serif;
+}
+
+#stage {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+}
+
+#board[hidden],
+#menus[hidden] {
+  display: none !important;
+}
+
+#menus {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  min-block-size: 0;
+  padding: 24px;
+  text-align: center;
+}

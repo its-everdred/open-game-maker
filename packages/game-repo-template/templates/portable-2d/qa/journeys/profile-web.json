@@ -1,0 +1,91 @@
+{
+  "name": "latchlight-web",
+  "kind": "solo",
+  "profile": "generic-standard",
+  "steps": [
+    {
+      "do": "expect",
+      "text": "LATCHLIGHT"
+    },
+    {
+      "do": "pad",
+      "buttons": ["south"]
+    },
+    {
+      "do": "expect",
+      "pixels": "changed"
+    },
+    {
+      "do": "pad",
+      "buttons": ["right"]
+    },
+    {
+      "do": "pad",
+      "buttons": ["r1"]
+    },
+    {
+      "do": "pad",
+      "buttons": ["start"]
+    },
+    {
+      "do": "pad",
+      "buttons": ["start"]
+    },
+    {
+      "do": "pad",
+      "buttons": ["right"]
+    },
+    {
+      "do": "pad",
+      "buttons": ["r1"]
+    },
+    {
+      "do": "pad",
+      "buttons": ["down"]
+    },
+    {
+      "do": "pad",
+      "buttons": ["r1"]
+    },
+    {
+      "do": "expect",
+      "text": "SIGNAL SENT - 285"
+    },
+    {
+      "do": "shot",
+      "name": "round-result"
+    },
+    {
+      "do": "pad",
+      "buttons": ["south"]
+    },
+    {
+      "do": "expect",
+      "text": "HOUSEHOLD SCORES"
+    },
+    {
+      "do": "expect",
+      "text": "1. 285"
+    },
+    {
+      "do": "goto",
+      "url": "{url}"
+    },
+    {
+      "do": "expect",
+      "text": "SIGNAL SENT - 285"
+    },
+    {
+      "do": "pad",
+      "buttons": ["south"]
+    },
+    {
+      "do": "expect",
+      "text": "1. 285"
+    },
+    {
+      "do": "shot",
+      "name": "restored-scores"
+    }
+  ]
+}

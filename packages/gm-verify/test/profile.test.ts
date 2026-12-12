@@ -5,6 +5,26 @@ import { soloJourneySchema } from '../src/qa/journey.js';
 import { profileManifest } from './profile-fixture.js';
 
 describe('portable Playwright launch config', () => {
+  it('supports the desktop Web profile with ordinary keyboard input', () => {
+    const config = profileLaunchConfig('web', profileManifest());
+    expect(config).toMatchObject({
+      inputProfile: 'generic-standard',
+      screens: [{ width: 1440, height: 900 }],
+      context: { hasTouch: false, deviceScaleFactor: 1 },
+      networks: ['online'],
+      flags: [],
+      cpuRate: 1,
+    });
+    const journey = soloJourneySchema.parse({
+      name: 'web-proof',
+      steps: [
+        { do: 'press', key: 'Enter' },
+        { do: 'expect', text: 'Playing' },
+      ],
+    });
+    expect(() => validateProfileJourney(journey, config)).not.toThrow();
+  });
+
   it('pins the two Mini screens, disabled WebGL and pad-min input', () => {
     expect(profileLaunchConfig('mini', profileManifest())).toMatchObject({
       inputProfile: 'miyoo-mini-flip',

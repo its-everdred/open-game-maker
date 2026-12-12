@@ -1,0 +1,3 @@
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm run test:profiles
+      - run: pnpm run test:mini-export

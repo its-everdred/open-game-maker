@@ -8,6 +8,7 @@ import type { SoloJourney, Step } from '../qa/journey.js';
 export type HarnessProfile = keyof typeof PROFILE_VIEWPORTS;
 
 const devices = {
+  web: { input: 'generic-standard', cpuRate: 1, touch: false },
   mini: { input: 'miyoo-mini-flip', cpuRate: 8, touch: false },
   'handheld-linux': { input: 'rg35xx-plus', cpuRate: 4, touch: false },
   'handheld-android': { input: 'generic-standard', cpuRate: 2, touch: true },
@@ -15,9 +16,9 @@ const devices = {
 } as const;
 
 const padJourneySteps = new Set<Step['do']>(['goto', 'pad', 'wait', 'expect', 'read', 'shot']);
+const webInputSteps = new Set<Step['do']>(['press', 'click']);
 
 export function profileLaunchConfig(profile: Profile, manifest: GameManifest) {
-  if (profile === 'web') throw new Error('use gm qa drive to verify the web profile');
   const portable = manifest.portable;
   const standard = PROFILES[profile];
   if (!portable?.targets.includes(profile)) throw new Error(`${manifest.id} does not declare the ${profile} target`);
@@ -39,7 +40,12 @@ export function profileLaunchConfig(profile: Profile, manifest: GameManifest) {
     screens: PROFILE_VIEWPORTS[profile],
     cpuRate: device.cpuRate,
     context: { ...profileContext(input), hasTouch: device.touch },
-    networks: profile === 'deck' ? (['offline', 'online'] as const) : (['offline'] as const),
+    networks:
+      profile === 'web'
+        ? (['online'] as const)
+        : profile === 'deck'
+          ? (['offline', 'online'] as const)
+          : (['offline'] as const),
     flags: profile === 'mini' ? ['--disable-webgl', '--disable-3d-apis'] : [],
     pad: fakePadSpec(input),
     inputProfile: input.id,
@@ -60,7 +66,8 @@ export function validateProfileJourney(journey: SoloJourney, config: ProfileLaun
   }
   let needsButton = true;
   for (const step of journey.steps) {
-    if (!padJourneySteps.has(step.do)) throw new Error(`${config.profile} journeys use pad input, found ${step.do}`);
+    if (!padJourneySteps.has(step.do) && !(config.profile === 'web' && webInputSteps.has(step.do)))
+      throw new Error(`${config.profile} journeys use pad input, found ${step.do}`);
     if (step.do === 'goto') needsButton = true;
     if (step.do === 'pad') {
       const { buttons } = resolvePadStep(step, config.pad);
@@ -68,6 +75,11 @@ export function validateProfileJourney(journey: SoloJourney, config: ProfileLaun
       needsButton = false;
     }
   }
-  if (!journey.steps.some((step) => step.do === 'pad')) throw new Error('a profile journey must include a pad step');
+  if (!journey.steps.some((step) => step.do === 'pad' || (config.profile === 'web' && webInputSteps.has(step.do))))
+    throw new Error(
+      config.profile === 'web'
+        ? 'a web journey must include a pad, keyboard, or click step'
+        : 'a profile journey must include a pad step',
+    );
   if (!journey.steps.some((step) => step.do === 'expect')) throw new Error('a profile journey must assert an outcome');
 }
