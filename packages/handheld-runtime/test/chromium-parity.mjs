@@ -127,6 +127,10 @@ async function drawInShim({ source, ticks, width, height }) {
   const realSetTimeout = globalThis.setTimeout;
   const rejections = [];
   globalThis.addEventListener('unhandledrejection', (event) => rejections.push(event.reason));
+  const invoke = (callback, receiver, args) => {
+    const result = Reflect.apply(callback, receiver, args);
+    if (result instanceof Promise) result.catch((reason) => rejections.push(reason));
+  };
   const schedule = (callback, delay, args, repeat) => {
     const interval = Math.min(Math.max(Number(delay) || 0, repeat || firingTimers ? 1 : 0), 2147483647);
     const id = nextId++;
@@ -154,15 +158,15 @@ async function drawInShim({ source, ticks, width, height }) {
       if (!next || next.due > now) break;
       if (next.interval) next.due += next.interval;
       else timers.delete(next.id);
-      Reflect.apply(next.callback, globalThis, next.args);
+      invoke(next.callback, globalThis, next.args);
     }
     firingTimers = false;
     for (const id of [...frames.keys()]) {
       const callback = frames.get(id);
       frames.delete(id);
-      callback?.(now);
+      if (callback) invoke(callback, undefined, [now]);
     }
-    globalThis.tick?.(tick);
+    if (globalThis.tick) invoke(globalThis.tick, globalThis, [tick]);
     await new Promise((resolve) => realSetTimeout(resolve, 0));
     if (rejections.length) {
       throw new AggregateError(rejections, rejections.map(String).join('\n'));
