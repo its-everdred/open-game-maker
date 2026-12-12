@@ -201,6 +201,11 @@ export class SaveClient<S> {
       if (migrateRecordId !== undefined && previous?.id !== migrateRecordId) {
         throw new Error('Local save changed during migration. Reload the slot and retry.');
       }
+      if (previous && saveSchemaVersion < previous.saveSchemaVersion) {
+        throw new Error(
+          `Cannot replace local save schema ${previous.saveSchemaVersion} with older schema ${saveSchemaVersion}`,
+        );
+      }
       const next: PortableSaveRecord = {
         ...slot,
         v: 1,

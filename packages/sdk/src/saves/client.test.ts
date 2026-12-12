@@ -395,4 +395,22 @@ describe('local save client', () => {
     expect(await store.pending()).toEqual(previous);
     expect(await client.load('auto', { schema: 1 })).toMatchObject({ status: 'ok', save });
   });
+
+  it('preserves the migrated slot when an older build writes to it', async () => {
+    const name = databaseName();
+    const store = await IndexedDbSaveStore.open(name);
+    const older = new SaveClient({ ...localOptions, store });
+    const newer = new SaveClient({ ...localOptions, buildId: 'new-build', store: await IndexedDbSaveStore.open(name) });
+    clients.push(older, newer);
+    await older.put('auto', { ...save, reason: 'manual' });
+    const migrated = { saveSchemaVersion: 2, data: { hp: 4 } };
+    await newer.load('auto', { schema: 2, migratesFrom: 1, migrate: () => migrated });
+    const previous = await store.pending();
+
+    await expect(older.put('auto', { ...save, reason: 'hidden' })).rejects.toThrow(
+      'Cannot replace local save schema 2 with older schema 1',
+    );
+    expect(await store.pending()).toEqual(previous);
+    expect(await newer.load('auto', { schema: 2 })).toMatchObject({ status: 'ok', save: migrated });
+  });
 });

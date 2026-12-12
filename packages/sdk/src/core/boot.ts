@@ -306,6 +306,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     runtime.addCleanup(() => saveMachine.dispose());
     runtime.onStep(() => saveMachine.markDirty());
     host.setSaveHandler(() => {
+      if (awaitingStartupSave) return;
       saveMachine.markDirty();
       saveMachine.checkpoint();
     });
