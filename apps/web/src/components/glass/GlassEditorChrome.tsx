@@ -60,7 +60,7 @@ export function GlassEditorTopBar({
   const needsAttention = attentionCount > 0;
   return (
     <div className={className ? `ogm-editor-top-bar ${className}` : 'ogm-editor-top-bar'}>
-      <GlassOrb size="sm" className="ogm-editor-back" aria-label="Back to games" onClick={onBack}>
+      <GlassOrb className="ogm-editor-back" aria-label="Back to games" onClick={onBack}>
         <svg
           viewBox="0 0 24 24"
           width="18"

@@ -34,6 +34,7 @@ export type GameMenuControls = {
     title?: string;
     onModeChange(mode: 'play' | 'edit'): void;
     onBack(): void;
+    onNavigate(path: string): void;
   };
   /** Game whose current screen verified creator ownership. */
   editorGameId?: string;

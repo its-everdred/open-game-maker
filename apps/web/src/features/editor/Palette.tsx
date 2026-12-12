@@ -108,7 +108,7 @@ export function Palette({
   };
 
   return (
-    <FocusZone id={EDITOR_FOCUS_ZONES.palette} className="editor-palette">
+    <FocusZone id={EDITOR_FOCUS_ZONES.palette} className="editor-palette" domNavigation="horizontal">
       {title ? <h2>{title}</h2> : null}
       {showTabs ? (
         <div className="palette-tabs">

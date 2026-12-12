@@ -100,14 +100,14 @@
   overflow-y: auto;
 }
 
-/* Keep the legacy tray beside the tool rail and clear of the chat orb's column. */
+/* Dock the legacy tray below the canvas work area even when its inspector has more to scroll. */
 .edit-workspace-editor {
   position: absolute;
   z-index: 3;
   bottom: calc(var(--safe-b) + 12px);
   left: var(--edit-panel-left);
   width: min(480px, calc(100% - var(--edit-panel-left) - var(--safe-r) - 74px));
-  max-height: calc(100% - var(--edit-rail-top) - var(--safe-b) - 12px);
+  max-height: min(180px, 25dvh, calc(100% - var(--edit-rail-top) - var(--safe-b) - 12px));
   overflow: auto;
   pointer-events: none;
 }
@@ -119,11 +119,11 @@
   max-width: calc(100% - var(--edit-panel-left) - var(--safe-r) - 12px);
 }
 
-body:has(> .dev-panel-host) .edit-workspace {
+body:has(> :not([hidden]) > .dev-panel-host) .edit-workspace {
   --edit-panel-left: calc(var(--edit-rail-clear) + 66px);
 }
 
-body:has(.edit-workspace:not(.is-playing)) > .dev-panel-host .dev-panel-picks {
+body:has(.edit-workspace:not(.is-playing)) > :not([hidden]) > .dev-panel-host .dev-panel-picks {
   top: calc(var(--edit-rail-top) + 54px);
   left: var(--edit-rail-clear);
   max-height: calc(100% - var(--edit-rail-top) - 54px - var(--safe-b));
@@ -231,19 +231,32 @@ body:has(.edit-workspace:not(.is-playing)) > .dev-panel-host .dev-panel-picks {
   width: auto;
   min-width: 0;
   max-width: 100%;
-  max-height: 35vh;
-  overflow: auto;
 }
 
 .game-screen.is-editing .edit-workspace-editor .editor-chrome > .editor-rail {
   display: flex;
   flex-direction: row;
   align-items: stretch;
+  padding: 6px;
+  overflow-x: auto;
 }
 
 .game-screen.is-editing .edit-workspace-editor .editor-chrome > .editor-rail > button {
+  min-height: 44px;
+  height: auto;
   flex: none;
+  flex-direction: row;
   min-width: max-content;
+}
+
+.game-screen.is-editing .edit-workspace-editor .editor-rail :is(img, .scenery-thumbnail) {
+  width: 24px;
+  height: 24px;
+}
+
+.game-screen.is-editing .edit-workspace-editor .editor-palette {
+  max-height: 110px;
+  overflow: auto;
 }
 
 .edit-workspace-editor :is(.editor-inspector, .editor-tools, .editor-hint) {

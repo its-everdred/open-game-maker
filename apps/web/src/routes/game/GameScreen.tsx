@@ -1083,21 +1083,24 @@ export function GameScreen({
     },
     [canEdit, room.session, room.snapshot?.role, sessionStore, setMode],
   );
-  const leaveRoom = useCallback(async () => {
-    if (editorWritePending(sessionStore?.getState().saved)) {
-      pushToast('Wait for your changes to finish saving.');
-      return;
-    }
-    try {
-      await room.session?.leave();
-    } catch {
-      pushToast('Could not close room cleanly');
-    } finally {
-      clearRoomGrant();
-      frameRef.current?.dispose();
-      void navigate('/all');
-    }
-  }, [navigate, room.session, sessionStore]);
+  const leaveRoom = useCallback(
+    async (destination = '/all') => {
+      if (editorWritePending(sessionStore?.getState().saved)) {
+        pushToast('Wait for your changes to finish saving.');
+        return;
+      }
+      try {
+        await room.session?.leave();
+      } catch {
+        pushToast('Could not close room cleanly');
+      } finally {
+        clearRoomGrant();
+        frameRef.current?.dispose();
+        void navigate(destination);
+      }
+    },
+    [navigate, room.session, sessionStore],
+  );
   const ownsGame = Boolean(canCreate && session && game.data && game.data.ownerId === session.user?.id);
   const signedIn = session?.user?.id !== undefined;
   /** Keeps this moment of play as a named snapshot (#2330) and returns its link; rejects when it cannot. */
@@ -1403,6 +1406,7 @@ export function GameScreen({
               title: game.data?.title,
               onModeChange: requestMode,
               onBack: () => void leaveRoom(),
+              onNavigate: (path: string) => void leaveRoom(path),
             }
           : undefined,
     }),

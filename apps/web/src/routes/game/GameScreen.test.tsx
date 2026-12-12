@@ -200,7 +200,11 @@ function GameMenuProbe() {
     <aside data-testid="game-menu-probe">
       {controls ? <span data-testid="menu-controls">{Object.keys(controls).join(',')}</span> : null}
       {controls?.editor ? (
-        <GlassEditorTopBar {...controls.editor} resources={null} onMenu={() => setOpen(!open)} />
+        <GlassEditorTopBar
+          {...controls.editor}
+          resources={<button onClick={() => controls.editor?.onNavigate('/settings/energy')}>Resources</button>}
+          onMenu={() => setOpen(!open)}
+        />
       ) : (
         <button type="button" aria-label="Menu" onClick={() => setOpen(!open)} />
       )}
@@ -262,6 +266,7 @@ function renderGame(
               <Route path="assets/scope" element={<div>Scope access page</div>} />
             </Route>
             <Route path="/all" element={<h1>Games destination</h1>} />
+            <Route path="/settings/energy" element={<h1>Resources destination</h1>} />
           </Routes>
         </GameMenuProvider>
       </MemoryRouter>
@@ -1819,6 +1824,7 @@ describe('GameScreen', () => {
     expect(play).toBeDisabled();
     fireEvent.click(play);
     fireEvent.click(screen.getByRole('button', { name: 'Back to games' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resources' }));
     const menuButton = screen.getByRole('button', { name: 'Menu' });
     fireEvent.click(menuButton);
     const menu = within(screen.getByRole('group', { name: 'Menu' }));
@@ -1828,6 +1834,8 @@ describe('GameScreen', () => {
     expect(editorApi.releaseLease).not.toHaveBeenCalled();
     await act(async () => finishSave({ ok: true, rev: 5 }));
     expect(play).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Resources' }));
+    expect(await screen.findByRole('heading', { name: 'Resources destination' })).toBeVisible();
   }, 15000);
 
   it('renders manifest palette controls only in edit mode', async () => {

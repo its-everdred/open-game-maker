@@ -33,14 +33,21 @@ export function FocusZone({
 }) {
   const { ref, focusKey } = useFocusable({ focusKey: id, trackChildren: true, saveLastFocusedChild: true });
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.defaultPrevented) return;
+    if (!(event.target instanceof HTMLElement)) return;
+    if (event.key === 'Enter' && event.target.matches('button, a[href]')) {
+      // Keep the native activation available to the keyboard and the gamepad's Enter-to-click fallback.
+      event.stopPropagation();
+      return;
+    }
     const horizontal = domNavigation === 'horizontal';
     const previous = horizontal ? 'ArrowLeft' : 'ArrowUp';
     const next = horizontal ? 'ArrowRight' : 'ArrowDown';
     if (event.key !== previous && event.key !== next) return;
     const controls = domControls(event.currentTarget);
-    const current = controls.indexOf(event.target as HTMLElement);
+    const current = controls.indexOf(event.target);
     if (current < 0) return;
+    event.stopPropagation();
+    if (event.defaultPrevented) return;
     event.preventDefault();
     const step = event.key === previous ? -1 : 1;
     controls[(current + step + controls.length) % controls.length]?.focus();

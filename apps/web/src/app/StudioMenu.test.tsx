@@ -570,10 +570,17 @@ describe('StudioMenu', () => {
       actions: [],
       extras: [],
       editorGameId: game.id,
-      editor: { mode: 'edit', modeDisabled: false, onModeChange, onBack: vi.fn() },
     };
     function EditorControls() {
-      useGameMenuControls(controls);
+      const navigate = useNavigate();
+      const editorControls = useMemo<GameMenuControls>(
+        () => ({
+          ...controls,
+          editor: { mode: 'edit', modeDisabled: false, onModeChange, onBack: vi.fn(), onNavigate: navigate },
+        }),
+        [navigate],
+      );
+      useGameMenuControls(editorControls);
       const location = useLocation();
       return <output data-testid="editor-location">{location.pathname + location.search}</output>;
     }

@@ -82,7 +82,7 @@ body:has(> .studio-activity-banner) .games-screen {
 .studio-editor-bar {
   position: fixed;
   top: calc(var(--safe-t) + 14px);
-  left: calc(var(--safe-l) + 16px);
+  left: calc(var(--safe-l) + 14px);
   right: calc(var(--safe-r) + 14px);
   pointer-events: none;
 }

@@ -86,6 +86,32 @@ test('turning the phone turns the edit preview', async ({ page }, testInfo) => {
   await expect.poll(async () => ratio(await box(page, '.game-stage'))).toBeGreaterThan(1);
 });
 
+test('the editor menu stays on-screen with large text and full resource balances', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the test sets its own viewport');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/v1/energy', (route) =>
+    route.fulfill({
+      json: {
+        sources: [
+          { id: 'codex:test', stale: false, usedPercent: 0 },
+          { id: 'fal', stale: false, usedPercent: 0 },
+        ],
+      },
+    }),
+  );
+  await openEditor(page);
+  await expect(
+    page.getByRole('button', { name: /Minerals 100 percent remaining, Gas 100 percent remaining/ }),
+  ).toBeVisible();
+  await page.evaluate(() => document.documentElement.style.setProperty('--ogm-text-scale', '2'));
+  for (const width of [360, 375, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const menu = await box(page, '.ogm-editor-menu');
+    expect(menu.x + menu.width).toBeLessThanOrEqual(width);
+    expect(intersects(menu, await box(page, '.ogm-glass-resources'))).toBe(false);
+  }
+});
+
 async function openEditor(page: Page) {
   await installAuthRoutes(page, { signedIn: true });
   await installGameApi(page);

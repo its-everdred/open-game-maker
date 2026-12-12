@@ -901,13 +901,13 @@ export function StudioMenu() {
               menuRef={trigger}
               attentionCount={open ? 0 : badge}
               onMenu={toggleMenu}
-              resources={canCreate && <ResourceChip onToggle={() => void navigate('/settings/energy')} />}
+              resources={canCreate && <ResourceChip onToggle={() => editor.onNavigate('/settings/energy')} />}
             />
             {!open && gameId && (
               <GlassEditorActivityBanner
                 className="studio-editor-activity"
                 count={workers.filter((worker) => worker.running).length}
-                onOpen={() => void navigate(`/all/activity?game=${encodeURIComponent(gameId)}`)}
+                onOpen={() => editor.onNavigate(`/all/activity?game=${encodeURIComponent(gameId)}`)}
               />
             )}
           </FocusZone>

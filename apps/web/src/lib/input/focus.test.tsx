@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { Rail } from '../../features/editor/Rail';
 import { FocusZone, initFocus } from './focus';
-import { ZONE_EVENT } from './gamepad';
+import { startGamepadPoller, ZONE_EVENT } from './gamepad';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -58,4 +59,65 @@ it('keeps shoulder button navigation inside the open modal', () => {
   window.dispatchEvent(new CustomEvent(ZONE_EVENT, { detail: 'next' }));
 
   expect(close).toHaveFocus();
+});
+
+it('cycles through regular editor controls and skips an empty canvas zone', () => {
+  initFocus();
+  render(
+    <>
+      <FocusZone id="editor-tools-traversal" domNavigation="vertical">
+        <button>Place</button>
+      </FocusZone>
+      <Rail categories={[{ id: 'props', label: 'Props', kind: 'items' }]} onChange={vi.fn()} />
+      <FocusZone id="editor-canvas-traversal" domNavigation="horizontal">
+        <div aria-label="Editor canvas" />
+      </FocusZone>
+      <FocusZone id="editor-bar-traversal" domNavigation="horizontal">
+        <button>Back to games</button>
+      </FocusZone>
+    </>,
+  );
+  const place = screen.getByRole('button', { name: 'Place' });
+  const props = screen.getByRole('button', { name: 'Props' });
+  const back = screen.getByRole('button', { name: 'Back to games' });
+  for (const control of [place, props, back]) {
+    vi.spyOn(control, 'getClientRects').mockReturnValue([new DOMRect(0, 0, 40, 40)] as unknown as DOMRectList);
+  }
+  place.focus();
+
+  window.dispatchEvent(new CustomEvent(ZONE_EVENT, { detail: 'next' }));
+  expect(props).toHaveFocus();
+  window.dispatchEvent(new CustomEvent(ZONE_EVENT, { detail: 'next' }));
+  expect(back).toHaveFocus();
+  window.dispatchEvent(new CustomEvent(ZONE_EVENT, { detail: 'prev' }));
+  expect(props).toHaveFocus();
+});
+
+it('activates the focused editor control with gamepad A while spatial focus is initialized', () => {
+  initFocus();
+  const onPlay = vi.fn();
+  render(
+    <FocusZone id="editor-bar-activation" domNavigation="horizontal">
+      <button onClick={onPlay}>Play</button>
+    </FocusZone>,
+  );
+  screen.getByRole('button', { name: 'Play' }).focus();
+
+  let tick: FrameRequestCallback | undefined;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    tick = callback;
+    return 1;
+  });
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  vi.stubGlobal('navigator', {
+    getGamepads: () => [{ index: 0, axes: [], buttons: [{ pressed: true, value: 1 }] }],
+  });
+  const stop = startGamepadPoller();
+  try {
+    tick?.(16);
+    expect(onPlay).toHaveBeenCalledOnce();
+  } finally {
+    stop();
+    vi.unstubAllGlobals();
+  }
 });
