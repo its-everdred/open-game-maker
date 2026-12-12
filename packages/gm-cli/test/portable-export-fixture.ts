@@ -118,7 +118,12 @@ globalThis.tick = () => {
       minor: 1,
       tiers: ['desktop', 'mini'],
       files: { [miniUrl]: { bytes: icon.length, decoders: [] }, [desktopUrl]: { bytes: desktop.length, decoders: [] } },
-      assets: { [markerId]: { file: { mini: miniUrl, desktop: desktopUrl } } },
+      assets: {
+        [markerId]: {
+          file: { mini: miniUrl, desktop: desktopUrl },
+          license: { id: 'CC0-1.0', use: 'any' },
+        },
+      },
     });
     const totals = (bytes: number) => ({
       boot: { bytes, files: bytes ? 1 : 0 },
