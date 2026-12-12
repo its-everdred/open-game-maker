@@ -1,7 +1,16 @@
 import { effectiveRights } from '@ogm/contracts';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { buildIndex, formatRow, info, passes, search, statusAllowed, type CardIndex } from '../src/index.js';
+import {
+  buildIndex,
+  formatRow,
+  info,
+  passes,
+  search,
+  statusAllowed,
+  type CardIndex,
+  type ResolvedCard,
+} from '../src/index.js';
 import { FIXTURE } from './helpers.js';
 
 const ORC = 't1:kenney-mini-dungeon/character-orc@2.0';
@@ -431,21 +440,25 @@ describe('search', () => {
     const library = {
       ...model,
       id: 't1:test-animations/matching@1',
-      kind: 'anim' as const,
+      kind: 'anim',
       subkind: 'humanoid',
       rig: undefined,
-      anim: { target_rig_id: targetRigId, clips: [] },
-    };
+      anim: { target_rig_id: targetRigId, clips: [{ name: 'Idle', duration_s: 1 }] },
+    } satisfies ResolvedCard;
     const otherLibrary = {
       ...library,
       id: 't1:test-animations/other@1',
+      rig: model.rig,
       anim: { ...library.anim, target_rig_id: 'rig:aaaaaaaaaaaa' },
     };
     const rigs = { ...index, cards: [model, library, otherLibrary] };
     const matches = (q: Parameters<typeof search>[1]) => search(rigs, q).map((card) => card.id);
 
     expect.soft(matches({ kind: 'anim', rigId: targetRigId })).toEqual([library.id]);
+    expect.soft(matches({ kind: 'anim', rigId: otherLibrary.anim.target_rig_id })).toEqual([otherLibrary.id]);
     expect.soft(matches({ kind: 'anim', sameRigAs: model.id })).toEqual([library.id]);
+    expect.soft(matches({ kind: 'anim', sameRigAs: library.id })).toEqual([library.id]);
+    expect.soft(matches({ kind: 'model', sameRigAs: otherLibrary.id })).toEqual([]);
     expect(matches({ kind: 'model', sameRigAs: library.id })).toEqual([model.id]);
   });
 

@@ -133,7 +133,8 @@ function scoreFields(fields: [number, string[]][], queryTokens: string[]): numbe
 /** A model's own and retarget rigs, or the rig a standalone animation targets. */
 function rigIdsOf(card: ResolvedCard): string[] {
   const targetRigId = card.kind === 'anim' ? card.anim?.target_rig_id : undefined;
-  return [card.rig?.rig_id, card.rig?.retarget_rig_id, targetRigId].filter((id): id is string => Boolean(id));
+  if (targetRigId) return [targetRigId];
+  return [card.rig?.rig_id, card.rig?.retarget_rig_id].filter((id): id is string => Boolean(id));
 }
 
 function collectionOf(index: CardIndex, card: ResolvedCard): ResolvedCard | undefined {
