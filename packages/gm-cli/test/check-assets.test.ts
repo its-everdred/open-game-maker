@@ -264,6 +264,89 @@ describe('gm check assets', () => {
       });
     });
 
+    it.each(['missing card', 'missing library', 'changed licence', 'quarantined card'])(
+      'refuses a derivative with a %s for its source',
+      async (problem) => {
+        const cwd = tempDir();
+        const root = preparedLibrary();
+        writeBlobLock(cwd, 'door-bytes');
+        const lockPath = join(cwd, 'assets.lock.json');
+        const lock = JSON.parse(readFileSync(lockPath, 'utf8')) as AssetsLock;
+        const derivative = lock.assets[0]!;
+        derivative.license = 'CC0-1.0';
+        derivative.derived_from = [ORC];
+        writeFileSync(lockPath, JSON.stringify(lock));
+
+        const sourcePath = join(root, 'packs/kenney-mini-dungeon/cards/character-orc.card.json');
+        if (problem === 'missing card') rmSync(sourcePath);
+        if (problem === 'changed licence' || problem === 'quarantined card') {
+          const source = JSON.parse(readFileSync(sourcePath, 'utf8')) as AssetCard;
+          if (problem === 'changed licence') source.license = 'LicenseRef-caseportman-royalty-free';
+          else source.status = 'quarantined';
+          writeFileSync(sourcePath, JSON.stringify(source));
+        }
+
+        const result = await gm(['check', 'assets', '--artifact', '--export', 'shareable', '--json'], {
+          cwd,
+          env: problem === 'missing library' ? {} : { OGM_ASSETS_ROOT: root },
+        });
+
+        expect(result.code).toBe(1);
+        expect(BoundaryVerdict.parse(JSON.parse(result.out[0]!))).toEqual({
+          allowed: false,
+          reasons: [
+            {
+              code: 'rights',
+              path: derivative.path,
+              detail: expect.stringContaining(`${derivative.id} export kenney-mini-dungeon CC0-1.0: Source ${ORC}`),
+            },
+          ],
+        });
+      },
+    );
+
+    it('checks the current Pixabay card for a legacy soundtrack source id containing underscores', async () => {
+      const cwd = tempDir();
+      const root = preparedLibrary();
+      const collectionPath = join(root, 'packs/kenney-mini-dungeon/collection.card.json');
+      const collection = JSON.parse(readFileSync(collectionPath, 'utf8')) as AssetCard;
+      const sourcePath = join(root, 'packs/kenney-mini-dungeon/cards/character-orc.card.json');
+      const source = JSON.parse(readFileSync(sourcePath, 'utf8')) as AssetCard;
+      const packPath = join(root, 'packs/pixabay-music-curated');
+      collection.id = 't1:pixabay-music-curated@2026-11-03';
+      collection.license = 'LicenseRef-Pixabay-Content-License';
+      source.id = 't1:pixabay-music-curated/fixture-artist-song-116998@2026-11-03';
+      source.collection = collection.id;
+      source.license = collection.license;
+      mkdirSync(join(packPath, 'cards'), { recursive: true });
+      writeFileSync(join(packPath, 'collection.card.json'), JSON.stringify(collection));
+      writeFileSync(join(packPath, 'cards/song.card.json'), JSON.stringify(source));
+
+      writeBlobLock(cwd, 'track-bytes');
+      const lockPath = join(cwd, 'assets.lock.json');
+      const lock = JSON.parse(readFileSync(lockPath, 'utf8')) as AssetsLock;
+      const track = lock.assets[0]!;
+      track.id = 't3:blobs/audio/soundtrack/fixture-song';
+      track.license = collection.license;
+      track.derived_from = ['t1:pixabay-music-curated/fixture_artist-song-116998@2026-11-03'];
+      track.credit!.licenseSource = 'https://pixabay.com/service/license-summary/';
+      writeFileSync(lockPath, JSON.stringify(lock));
+
+      const check = () =>
+        gm(['check', 'assets', '--artifact', '--export', 'personal', '--json'], {
+          cwd,
+          env: { OGM_ASSETS_ROOT: root },
+        });
+      expect((await check()).code).toBe(0);
+
+      collection.rights!.redistribution = 'none';
+      collection.rights!.basis[0]!.redistribution = 'none';
+      writeFileSync(join(packPath, 'collection.card.json'), JSON.stringify(collection));
+      const refused = await check();
+      expect(refused.code).toBe(1);
+      expect(refused.out[0]).toContain('Effective rights prohibit redistribution');
+    });
+
     it.each([
       ['missing', undefined],
       ['invalid', { redistribution: 'sometimes' }],

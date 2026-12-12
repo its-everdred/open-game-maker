@@ -153,14 +153,14 @@ describe('exportBlockers', () => {
       id: 't3:blobs/audio/soundtrack/fixture-song',
       license: 'LicenseRef-Pixabay-Content-License',
       rights: PRIVATE_IN_BUILD,
-      derived_from: ['t1:pixabay-music-curated/fixture-song@2026-11-03'],
+      derived_from: ['t1:pixabay-music-curated/fixture-song-116998@2026-11-03'],
       credit,
     });
     expect(exportBlockers(lock(track), 'personal')).toEqual([]);
     expect(exportBlockers(lock(track), 'shareable')).toEqual([
       expect.objectContaining({ id: track.id, pack: 'pixabay-music-curated', code: 'private-audience' }),
     ]);
-    const unknownTrack = { ...track, derived_from: ['t1:pixabay-music-curated/unread-song@2026-12-12'] };
+    const unknownTrack = { ...track, derived_from: ['t1:pixabay-music-curated/unread-song-123456@2026-11-03'] };
     const otherGame = { ...track, id: 't3:another-game/audio/soundtrack/fixture-song' };
     const withoutLicenceSource = { ...track, credit: { ...credit, licenseSource: 'unverified' } };
     for (const unverified of [unknownTrack, otherGame, withoutLicenceSource]) {

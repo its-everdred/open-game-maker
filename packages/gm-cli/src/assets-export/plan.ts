@@ -50,6 +50,7 @@ export type RightsBlocker = {
     | 'noassertion'
     | 'unknown-license'
     | 'unconfirmed-license'
+    | 'source-unverified'
     | 'private-audience'
     | 'no-redistribution'
     | 'needs-in-game'
@@ -78,16 +79,40 @@ function hasFirstPartyLicense(entry: LockEntry, byId: ReadonlyMap<string, LockEn
   );
 }
 
+// The Pixabay track IDs in the Blobs lock reviewed for D23.
+const D23_PIXABAY_TRACKS = new Set([
+  '116998',
+  '127450',
+  '177244',
+  '183632',
+  '187446',
+  '197797',
+  '199525',
+  '239117',
+  '245976',
+  '345013',
+]);
+
 /** D23 provisionally covers the reviewed Blobs soundtrack while explicit personal-device confirmations are pending. */
 function reviewedBlobsSoundtrack(entry: LockEntry, row: LicenseRow): boolean {
   const [source, extra] = entry.derived_from ?? [];
+  const trackId = /^t1:pixabay-music-curated\/.+-(\d+)@2026-11-03$/.exec(source ?? '')?.[1];
   return (
     row.id === 'LicenseRef-Pixabay-Content-License' &&
     entry.id.startsWith('t3:blobs/audio/soundtrack/') &&
     entry.credit?.licenseSource === row.ref &&
     extra === undefined &&
-    /^t1:pixabay-music-curated\/.+@2026-11-03$/.test(source ?? '')
+    trackId !== undefined &&
+    D23_PIXABAY_TRACKS.has(trackId)
   );
+}
+
+type ExportSource = { status: ResolvedCard['status']; license: string; rights: LockRights };
+
+function verifiedExportSource(source: ExportSource | undefined, lockedLicense: string): boolean {
+  if (!source || source.status === 'quarantined' || source.status === 'rejected') return false;
+  const currentLicense = licenseFor(source.license)?.id ?? source.license;
+  return currentLicense === lockedLicense;
 }
 
 function validExportRights(rights: LockRights | undefined): rights is LockRights {
@@ -103,8 +128,13 @@ function validExportRights(rights: LockRights | undefined): rights is LockRights
 export function exportBlockers(
   lock: AssetsLock,
   mode: ExportMode,
-  options: { currentRights?: ReadonlyMap<string, LockRights> } = {},
+  options: {
+    currentRights?: ReadonlyMap<string, LockRights>;
+    /** When supplied, every library source named by a derivative must be present and usable. */
+    currentSources?: ReadonlyMap<string, ExportSource>;
+  } = {},
 ): RightsBlocker[] {
+  const { currentRights, currentSources } = options;
   const byId = new Map(lock.assets.map((entry) => [entry.id, entry]));
   const blockers: RightsBlocker[] = [];
   for (const entry of lock.assets) {
@@ -112,9 +142,11 @@ export function exportBlockers(
     const block = (code: RightsBlocker['code'], reason: string) => {
       blockers.push({ id: entry.id, pack, license: entry.license, code, reason });
     };
-    const current = [entry.id, ...(entry.derived_from ?? [])]
-      .map((id) => options.currentRights?.get(id))
-      .filter((rights) => rights !== undefined);
+    const sources = entry.derived_from ?? [];
+    const current = [
+      currentRights?.get(entry.id),
+      ...sources.map((id) => currentSources?.get(id)?.rights ?? currentRights?.get(id)),
+    ].filter((rights) => rights !== undefined);
     if (!validExportRights(entry.rights) || !current.every(validExportRights)) {
       block('no-rights', 'Asset has missing or invalid rights');
       continue;
@@ -134,10 +166,17 @@ export function exportBlockers(
       continue;
     }
     const rights = intersectLockRights([entry.rights, ...current, ...(row === undefined ? [] : [row.ceiling])]);
+    const unverifiedSource =
+      currentSources &&
+      sources.find(
+        (id) => /^t[12]:/.test(id) && !verifiedExportSource(currentSources.get(id), row?.id ?? entry.license),
+      );
     if (rights.redistribution === 'none') {
       block('no-redistribution', 'Effective rights prohibit redistribution');
     } else if (!rights.uses.includes('in-game')) {
       block('needs-in-game', 'Effective rights do not allow use in the game');
+    } else if (unverifiedSource) {
+      block('source-unverified', `Source ${unverifiedSource} has no usable current card with the locked licence`);
     } else if (rights.audience === 'private') {
       if (mode === 'shareable') {
         block('private-audience', 'Shareable exports require public-audience rights');

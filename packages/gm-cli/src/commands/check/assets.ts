@@ -272,13 +272,27 @@ export const command: GmCommand = {
       );
     }
     if (exportMode) {
-      for (const id of sourceIds) {
-        if (currentRightsById.has(id)) continue;
-        const card = findCard(id);
-        if (card) currentRightsById.set(id, rightsForCard(card, collections));
-      }
+      const currentSources = new Map(
+        sourceIds.flatMap((id) => {
+          // Older Pixabay lock IDs retain underscores that the card generator replaces with hyphens.
+          const card =
+            findCard(id) ??
+            (id.startsWith('t1:pixabay-music-curated/') ? findCard(id.replaceAll('_', '-')) : undefined);
+          if (!card) return [];
+          return [
+            [
+              id,
+              {
+                status: card.status,
+                license: card.resolved.license,
+                rights: currentRightsById.get(id) ?? rightsForCard(card, collections),
+              },
+            ] as const,
+          ];
+        }),
+      );
       const pathsById = new Map(lock.assets.map((entry) => [entry.id, entry.path]));
-      for (const blocker of exportBlockers(lock, exportMode, { currentRights: currentRightsById })) {
+      for (const blocker of exportBlockers(lock, exportMode, { currentRights: currentRightsById, currentSources })) {
         refusals.push({
           code: 'rights',
           rule: 'export',
