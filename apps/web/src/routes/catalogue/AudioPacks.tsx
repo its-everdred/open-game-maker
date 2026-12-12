@@ -1,149 +1,535 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router';
-import { CatalogueIcon, GlassButton, GlassMenuItem, GlassOrb, GlassPane } from '../../components/glass';
-import { PreviewIcon } from '../../components/glass/catalogue/PreviewIcon';
-import { audioSource, cataloguePage, type Query } from './api';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { ApiError } from '../../lib/api/client';
+import { GlassButton, GlassCheckbox, GlassDialog, GlassSegmented, GlassTextarea } from '../../components/glass';
+import { AudioBrowserLayout } from '../../components/glass/AudioBrowserLayout';
+import { SoundAlbum, SoundReviewButton, SoundTrack, type SoundReviewMark } from '../../components/glass/SoundAlbum';
+import {
+  audioSource,
+  catalogueMediaUrl,
+  cataloguePacks,
+  cataloguePage,
+  previewUrl,
+  type Asset,
+  type Query,
+} from './api';
+import { useAudioTilePlayer, useCatalogueWaveform, type AudioTilePlayer } from './use-audio-preview';
+import { artistName, facetValues, genreLabel, packCover, soundLength, type SoundSort } from './sound-catalog';
 
-export function duration(seconds?: number): string {
-  if (seconds === undefined || !Number.isFinite(seconds)) return '';
-  const whole = Math.max(1, Math.round(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
-}
+export type AudioCrumb = { label: string; icon?: string; onClick?(): void };
+type Choices = Readonly<Record<string, 'want' | 'avoid'>>;
+type Pick = { asset: Asset; cover?: string };
+type Picks = ReadonlyMap<string, Pick>;
+type Album = { id: string; title: string; artist?: string; cover?: string; count: number };
+type BrowserCategory = { name: 'Genre' | 'Type'; query: Query; onSelect(value: string): void };
+const TRACKS_PER_PAGE = 12;
+const SELECTION_PAGE_SIZE = 100;
+const ALBUMS_PER_PAGE = 6;
+const sorts = [
+  { value: 'pack', label: 'Pack', announcement: 'pack order' },
+  { value: 'az', label: 'A–Z', announcement: 'A to Z' },
+  { value: 'za', label: 'Z–A', announcement: 'Z to A' },
+] as const;
 
-type Player = { playing: string | null; toggle(id: string, url: string): void };
+type Props = {
+  query: Query;
+  breadcrumbs: readonly AudioCrumb[];
+  category?: BrowserCategory;
+  albumId?: string;
+  onOpenAlbum?(id: string, title: string): void;
+  onOpenAsset?(asset: Asset): void;
+  review?: { choices: Choices; onRate(assets: readonly Asset[], value: 'want' | 'avoid'): void };
+  onNote?(assets: readonly Asset[], note: string): boolean;
+  categories?: ReactNode;
+};
 
-/** Sound effect and music packs that expand in place into their sounds or songs. */
+/** New Game and Catalogue browse the same pack metadata, album cards, cached waveforms and selection controls. */
 export function AudioPacks({
   query,
-  icon,
-  packs,
-  expanded,
-  onToggle,
-  detailSearch,
-}: {
-  query: Query;
-  icon: string;
-  packs: { id: string; title: string; count: number }[];
-  expanded: string | null;
-  onToggle(id: string): void;
-  detailSearch: string;
-}) {
-  const audio = useRef<HTMLAudioElement | null>(null);
-  const [playing, setPlaying] = useState<string | null>(null);
-  useEffect(() => () => audio.current?.pause(), []);
-  const player: Player = {
-    playing,
-    toggle(id, url) {
-      audio.current ??= new Audio();
-      const element = audio.current;
-      element.onended = () => setPlaying(null);
-      if (playing === id) {
-        element.pause();
-        setPlaying(null);
-        return;
-      }
-      element.src = url;
-      setPlaying(id);
-      element.play().catch(() => setPlaying((current) => (current === id ? null : current)));
-    },
+  breadcrumbs,
+  category,
+  albumId,
+  onOpenAlbum,
+  onOpenAsset,
+  review,
+  onNote,
+  categories,
+}: Props) {
+  const catalogue = useQuery({
+    queryKey: ['catalogue-packs'],
+    queryFn: ({ signal }) => cataloguePacks(signal),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const facets = useQuery({
+    queryKey: ['catalogue-facets', query],
+    queryFn: ({ signal }) => cataloguePage(query, null, signal, 1),
+    enabled: !categories,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const categoryOptions = useQuery({
+    queryKey: ['catalogue-facets', category?.query],
+    queryFn: ({ signal }) => cataloguePage(category!.query, null, signal, 1),
+    enabled: !!category && !categories,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const [sort, setSort] = useState<SoundSort>('pack');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const [noteError, setNoteError] = useState(false);
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(''), 2400);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const [packFilter, setPackFilter] = useState<string[]>([]);
+  const [visible, setVisible] = useState(ALBUMS_PER_PAGE);
+  const [selected, setSelected] = useState<Picks>(() => new Map());
+  const selectionGeneration = useRef(0);
+  const clearSelection = () => {
+    selectionGeneration.current++;
+    setSelected(new Map());
   };
+  const player = useAudioTilePlayer();
+  const { stop } = player;
+  const queryKey = JSON.stringify(query);
+  const kindKey = JSON.stringify(query.kind);
+  useEffect(() => {
+    setPackFilter([]);
+    setVisible(ALBUMS_PER_PAGE);
+  }, [kindKey]);
+  useEffect(() => {
+    stop();
+  }, [stop, queryKey, albumId, packFilter]);
+
+  const packs = new Map(catalogue.data?.packs.map((pack) => [pack.id, pack]));
+  const albums: Album[] = facetValues(facets.data?.facets, 'pack')
+    .map(({ value: id, count }) => ({
+      id,
+      count,
+      title: packs.get(id)?.title ?? id,
+      artist: artistName(packs.get(id)?.vendor),
+      cover: catalogueMediaUrl(packs.get(id)?.cover),
+    }))
+    .sort((a, b) => (sort === 'pack' ? a.id.localeCompare(b.id) : sortByTitle(sort, a, b)));
+  const shown = albums.filter(({ id }) => (albumId ? id === albumId : !packFilter.length || packFilter.includes(id)));
+  const selectedItems = [...selected.values()];
+  const toggle = (picks: readonly Pick[], select: boolean) =>
+    setSelected((current) => {
+      const next = new Map(current);
+      for (const item of picks) {
+        if (select) next.set(item.asset.id, item);
+        else next.delete(item.asset.id);
+      }
+      return next;
+    });
+  const rate =
+    review &&
+    ((value: 'want' | 'avoid') => {
+      review.onRate(
+        selectedItems.map(({ asset }) => asset),
+        value,
+      );
+      clearSelection();
+    });
+  const categoryFacet = category?.name === 'Genre' ? 'genre' : 'type';
+  const categoryValues = facetValues(categoryOptions.data?.facets, categoryFacet);
+  const sortIndex = sorts.findIndex(({ value }) => value === sort);
+  const sortOption = sorts[sortIndex]!;
+  const nextSort = sorts[(sortIndex + 1) % sorts.length]!;
   return (
-    <ul className="audio-packs">
-      {packs.map((pack) => (
-        <li key={pack.id}>
-          <GlassPane className="audio-pack">
-            <GlassMenuItem
-              className="audio-pack-head"
-              aria-expanded={expanded === pack.id}
-              onClick={() => onToggle(pack.id)}
+    <AudioBrowserLayout
+      breadcrumbs={breadcrumbs}
+      sortLabel={`Sort: ${sortOption.announcement}`}
+      sortText={sort === 'pack' ? undefined : sortOption.label}
+      onSort={() => setSort(nextSort.value)}
+      filtersActive={filterOpen || packFilter.length > 0}
+      onFilter={() => setFilterOpen(true)}
+      tools={!categories}
+      bar={
+        selectedItems.length
+          ? {
+              count: selectedItems.length,
+              covers: selectedItems.flatMap(({ cover }) => (cover ? [cover] : [])).slice(0, 3),
+              onClear: clearSelection,
+              onAllow: rate && (() => rate('want')),
+              onDislike: rate && (() => rate('avoid')),
+              onMessage: onNote
+                ? () => {
+                    setNote('');
+                    setNoteError(false);
+                    setNoteOpen(true);
+                  }
+                : onOpenAsset
+                  ? () => setDetailsOpen(true)
+                  : undefined,
+              messageLabel: onNote ? 'Note on the selection' : 'Selected sound details',
+            }
+          : undefined
+      }
+    >
+      {notice && <p role="status">{notice}</p>}
+      {categories ?? (
+        <>
+          {facets.isPending && <p role="status">Loading assets…</p>}
+          {facets.isError && (
+            <p role="alert">
+              Could not load sounds.{' '}
+              <GlassButton size="sm" onClick={() => void facets.refetch()}>
+                Retry
+              </GlassButton>
+            </p>
+          )}
+          {facets.isSuccess && !shown.length && <p>No assets found.</p>}
+          {shown.slice(0, visible).map((album) => (
+            <AlbumTracks
+              key={`${queryKey}:${album.id}`}
+              query={query}
+              album={album}
+              sort={sort}
+              player={player}
+              selected={selected}
+              selectionGeneration={selectionGeneration}
+              choices={review?.choices}
+              onSelect={toggle}
+              onOpen={onOpenAlbum && !albumId ? () => onOpenAlbum(album.id, album.title) : undefined}
+            />
+          ))}
+          {shown.length > visible && (
+            <GlassButton onClick={() => setVisible((n) => n + ALBUMS_PER_PAGE)}>More albums</GlassButton>
+          )}
+        </>
+      )}
+      {filterOpen && (
+        <GlassDialog title="Sort and filter" onClose={() => setFilterOpen(false)} className="ogm-audio-browser-dialog">
+          <GlassSegmented
+            label="Sort"
+            options={sorts}
+            value={sort}
+            onValueChange={(value) => setSort(value as SoundSort)}
+          />
+          {category && categoryValues.length > 0 && (
+            <div className="ogm-audio-browser-filter" role="group" aria-label={category.name}>
+              <GlassButton
+                size="sm"
+                onClick={() => {
+                  setPackFilter([]);
+                  category.onSelect('');
+                  setFilterOpen(false);
+                }}
+              >
+                All
+              </GlassButton>
+              {categoryValues.map(({ value }) => (
+                <GlassButton
+                  size="sm"
+                  key={value}
+                  onClick={() => {
+                    setPackFilter([]);
+                    category.onSelect(value);
+                    setFilterOpen(false);
+                  }}
+                >
+                  {genreLabel(value)}
+                </GlassButton>
+              ))}
+            </div>
+          )}
+          {!albumId && albums.length > 0 && (
+            <div className="ogm-audio-browser-filter" role="group" aria-label="Packs">
+              {albums.map(({ id, title }) => (
+                <GlassCheckbox
+                  key={id}
+                  label={title}
+                  checked={packFilter.includes(id)}
+                  onChange={() =>
+                    setPackFilter((current) =>
+                      current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id],
+                    )
+                  }
+                />
+              ))}
+            </div>
+          )}
+          <GlassButton
+            size="sm"
+            onClick={() => {
+              setSort('pack');
+              setPackFilter([]);
+              category?.onSelect('');
+            }}
+          >
+            Reset
+          </GlassButton>
+          <GlassButton tone="info" size="sm" onClick={() => setFilterOpen(false)}>
+            Done
+          </GlassButton>
+        </GlassDialog>
+      )}
+      {noteOpen && onNote && (
+        <GlassDialog
+          title="Note on the selection"
+          onClose={() => setNoteOpen(false)}
+          className="ogm-audio-browser-dialog"
+        >
+          <GlassTextarea
+            aria-label="Note"
+            value={note}
+            rows={3}
+            maxLength={500}
+            onChange={(event) => {
+              setNote(event.target.value);
+              setNoteError(false);
+            }}
+          />
+          {noteError && <p role="alert">The brief has no room for this note.</p>}
+          <GlassButton
+            tone="info"
+            disabled={!note.trim()}
+            onClick={() => {
+              if (
+                !onNote(
+                  selectedItems.map(({ asset }) => asset),
+                  note.trim(),
+                )
+              ) {
+                setNoteError(true);
+                return;
+              }
+              setNotice('Added to the brief');
+              setNoteOpen(false);
+              clearSelection();
+            }}
+          >
+            Done
+          </GlassButton>
+        </GlassDialog>
+      )}
+      {detailsOpen && onOpenAsset && (
+        <GlassDialog
+          title="Selected sound details"
+          onClose={() => setDetailsOpen(false)}
+          className="ogm-audio-browser-dialog"
+        >
+          {selectedItems.map(({ asset }) => (
+            <GlassButton
+              key={asset.id}
+              onClick={() => {
+                setDetailsOpen(false);
+                onOpenAsset(asset);
+              }}
             >
-              <CatalogueIcon name={icon} />
-              <span className="audio-pack-title">{pack.title}</span>
-              <span className="audio-pack-count">{pack.count}</span>
-            </GlassMenuItem>
-            {expanded === pack.id && (
-              <PackTracks filters={{ ...query, pack: pack.id }} player={player} detailSearch={detailSearch} />
-            )}
-          </GlassPane>
-        </li>
-      ))}
-    </ul>
+              {asset.title}
+            </GlassButton>
+          ))}
+          <GlassButton onClick={() => setDetailsOpen(false)}>Close</GlassButton>
+        </GlassDialog>
+      )}
+    </AudioBrowserLayout>
   );
 }
 
-function PackTracks({ filters, player, detailSearch }: { filters: Query; player: Player; detailSearch: string }) {
-  const sentinel = useRef<HTMLLIElement>(null);
-  const from = (useLocation().state as { from?: string } | null)?.from;
+function sortByTitle(sort: SoundSort, a: { title: string }, b: { title: string }) {
+  return (sort === 'za' ? -1 : 1) * a.title.localeCompare(b.title, undefined, { numeric: true });
+}
+
+type AlbumProps = {
+  query: Query;
+  album: Album;
+  sort: SoundSort;
+  player: AudioTilePlayer;
+  selected: Picks;
+  selectionGeneration: RefObject<number>;
+  choices?: Choices;
+  onSelect(picks: readonly Pick[], select: boolean): void;
+  onOpen?(): void;
+};
+
+function AlbumTracks({
+  query,
+  album,
+  sort,
+  player,
+  selected,
+  selectionGeneration,
+  choices,
+  onSelect,
+  onOpen,
+}: AlbumProps) {
+  const filters = { ...query, pack: album.id };
+  const key = ['sound-album', filters];
+  const client = useQueryClient();
   const tracks = useInfiniteQuery({
-    queryKey: ['catalogue', filters],
-    queryFn: ({ pageParam, signal }) => cataloguePage(filters, pageParam, signal),
+    queryKey: key,
+    queryFn: ({ pageParam, signal }) => cataloguePage(filters, pageParam, signal, TRACKS_PER_PAGE),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     refetchOnWindowFocus: false,
+    retry: false,
   });
-  const { fetchNextPage } = tracks;
-  const canFetch = tracks.hasNextPage && !tracks.isFetching && !tracks.isFetchNextPageError;
-  useEffect(() => {
-    const element = sentinel.current;
-    if (!element || !canFetch || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) void fetchNextPage({ cancelRefetch: false });
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [canFetch, fetchNextPage]);
-  if (tracks.isError && !tracks.isFetchNextPageError)
-    return (
-      <p role="alert" className="audio-pack-note">
-        Could not load this pack.
-      </p>
-    );
-  const items = (tracks.data?.pages.flatMap((page) => page.assets) ?? []).filter(
+  const [selecting, setSelecting] = useState(false);
+  const [selectError, setSelectError] = useState(false);
+  const [completeAlbum, setCompleteAlbum] = useState<readonly Pick[]>();
+  const selectionRequest = useRef<AbortController>(undefined);
+  useEffect(() => () => selectionRequest.current?.abort(), []);
+  const rows = (tracks.data?.pages.flatMap(({ assets }) => assets) ?? []).filter(
     (asset) => asset.cardType !== 'collection',
   );
+  if (sort !== 'pack') rows.sort((a, b) => sortByTitle(sort, a, b));
+  const cover = album.cover ?? rows.map(previewUrl).find(Boolean);
+  const knownIds = completeAlbum?.map(({ asset }) => asset.id) ?? rows.map(({ id }) => id);
+  const selectedCount = knownIds.filter((id) => selected.has(id)).length;
+  const all = selectedCount > 0 && selectedCount === knownIds.length && (completeAlbum || !tracks.hasNextPage);
+  const selectAlbum = async () => {
+    if (selecting) return;
+    setSelectError(false);
+    if (completeAlbum) {
+      onSelect(completeAlbum, !all);
+      return;
+    }
+    const generation = selectionGeneration.current;
+    const controller = new AbortController();
+    const stillSelecting = () => !controller.signal.aborted && selectionGeneration.current === generation;
+    selectionRequest.current = controller;
+    setSelecting(true);
+    try {
+      const byId = new Map(rows.map((asset) => [asset.id, asset]));
+      let cursor = tracks.data?.pages.at(-1)?.nextCursor;
+      const seen = new Set<string>();
+      while (cursor && stillSelecting()) {
+        if (seen.has(cursor)) throw new Error('Repeated audio results cursor');
+        seen.add(cursor);
+        const page = await cataloguePage(filters, cursor, controller.signal, SELECTION_PAGE_SIZE);
+        for (const asset of page.assets) if (asset.cardType !== 'collection') byId.set(asset.id, asset);
+        cursor = page.nextCursor;
+      }
+      if (!stillSelecting()) return;
+      const picks = [...byId.values()].map((asset) => ({ asset, cover }));
+      setCompleteAlbum(picks);
+      onSelect(picks, !all);
+    } catch (error) {
+      if (!stillSelecting()) return;
+      if (error instanceof ApiError && error.status === 409) {
+        setCompleteAlbum(undefined);
+        void client.resetQueries({ queryKey: key, exact: true });
+      }
+      setSelectError(true);
+    } finally {
+      if (!controller.signal.aborted) setSelecting(false);
+    }
+  };
   return (
-    <ul className="audio-tracks" aria-busy={tracks.isFetching}>
-      {items.map((asset) => {
-        const url = audioSource(asset);
-        const on = player.playing === asset.id;
-        return (
-          <li key={asset.id} className="audio-track">
-            <GlassOrb
-              className="audio-track-play"
-              aria-label={`${on ? 'Pause' : 'Play'} ${asset.title}`}
-              aria-pressed={on}
-              disabled={!url}
-              onClick={() => url && player.toggle(asset.id, url)}
-            >
-              <PreviewIcon name={on ? 'pause' : 'play'} />
-            </GlassOrb>
-            <Link
-              className="audio-track-name"
-              to={`/all/catalogue/asset/${encodeURIComponent(asset.id)}${detailSearch}`}
-              state={{ from, catalogue: true }}
-            >
-              {asset.title}
-            </Link>
-            <span className="audio-track-time">{duration(asset.durationSeconds)}</span>
-            {!!asset.tags?.length && (
-              <span className="audio-track-tags">
-                {asset.tags.map((tag) => (
-                  <span key={tag}>{tag}</span>
-                ))}
-              </span>
-            )}
-          </li>
-        );
-      })}
-      {tracks.isFetchNextPageError && (
-        <li>
+    <SoundAlbum
+      title={album.title}
+      subtitle={album.artist}
+      cover={cover}
+      coverTint={packCover(album.id)}
+      count={album.count}
+      onOpen={onOpen}
+      actions={
+        <SoundReviewButton
+          title={album.title}
+          mark={all ? 'selected' : selectedCount ? 'mixed' : 'empty'}
+          disabled={selecting || !rows.length}
+          onToggle={() => void selectAlbum()}
+        />
+      }
+    >
+      {tracks.isPending && <p role="status">Loading…</p>}
+      {tracks.isError && !tracks.isFetchNextPageError && (
+        <p role="alert">
+          Tracks are unavailable.{' '}
           <GlassButton size="sm" onClick={() => void tracks.refetch()}>
             Retry
           </GlassButton>
-        </li>
+        </p>
       )}
-      <li ref={sentinel} aria-hidden="true" />
-    </ul>
+      {selectError && <p role="alert">Could not select this album. Try again.</p>}
+      {rows.map((asset) => (
+        <AlbumTrack
+          key={asset.id}
+          asset={asset}
+          cover={cover}
+          player={player}
+          selected={selected.has(asset.id)}
+          choice={choices?.[asset.id]}
+          onToggle={() => onSelect([{ asset, cover }], !selected.has(asset.id))}
+        />
+      ))}
+      {(tracks.hasNextPage || tracks.isFetchNextPageError) && (
+        <GlassButton
+          size="sm"
+          disabled={tracks.isFetchingNextPage}
+          onClick={() => {
+            if (tracks.error instanceof ApiError && tracks.error.status === 409)
+              void client.resetQueries({ queryKey: key, exact: true });
+            else void tracks.fetchNextPage({ cancelRefetch: false });
+          }}
+        >
+          {tracks.isFetchNextPageError ? 'Retry' : 'More tracks'}
+        </GlassButton>
+      )}
+    </SoundAlbum>
+  );
+}
+
+function AlbumTrack({
+  asset,
+  cover,
+  player,
+  selected,
+  choice,
+  onToggle,
+}: {
+  asset: Asset;
+  cover?: string;
+  player: AudioTilePlayer;
+  selected: boolean;
+  choice?: 'want' | 'avoid';
+  onToggle(): void;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
+  const playing = player.playing === asset.id;
+  const peaks = useCatalogueWaveform(asset, visible || playing);
+  const url = asset.waveform ? catalogueMediaUrl(asset.waveform.source) : audioSource(asset);
+  useEffect(() => {
+    const element = row.current;
+    if (!element || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(Boolean(entry?.isIntersecting)), {
+      rootMargin: '100px',
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const mark: SoundReviewMark = selected
+    ? 'selected'
+    : choice === 'want'
+      ? 'allowed'
+      : choice === 'avoid'
+        ? 'disliked'
+        : 'empty';
+  return (
+    <SoundTrack
+      title={asset.title}
+      trackRef={row}
+      cover={cover}
+      coverTint={packCover(asset.pack.id)}
+      duration={soundLength(asset.durationSeconds)}
+      peaks={peaks}
+      current={player.current === asset.id}
+      playing={playing}
+      progress={player.current === asset.id ? player.progress : 0}
+      onPlay={url ? () => player.toggle(asset.id, url) : undefined}
+      selected={selected}
+      disliked={choice === 'avoid'}
+      onSelect={onToggle}
+      actions={<SoundReviewButton title={asset.title} mark={mark} onToggle={onToggle} />}
+    />
   );
 }

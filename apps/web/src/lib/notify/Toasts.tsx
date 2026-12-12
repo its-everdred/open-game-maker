@@ -10,26 +10,26 @@ import './toasts.css';
 
 const SHOW_MS = 6000;
 
-export function Toasts() {
+export function Toasts({ playActions = true }: { playActions?: boolean }) {
   const toasts = useNotify((s) => s.toasts);
   return (
     <div className="notify-stack">
       {toasts.map((t) => (
-        <ToastLine key={t.id} toast={t} />
+        <ToastLine key={t.id} toast={t} playActions={playActions} />
       ))}
     </div>
   );
 }
 
-function ToastLine({ toast }: { toast: Toast }) {
+function ToastLine({ toast, playActions }: { toast: Toast; playActions: boolean }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const play = playActions ? toast.play : undefined;
   useEffect(() => {
-    if (hovered || focused) return;
+    if (play && (hovered || focused)) return;
     const timer = setTimeout(() => dismissToast(toast.id), SHOW_MS);
     return () => clearTimeout(timer);
-  }, [toast.id, hovered, focused]);
-  const { play } = toast;
+  }, [toast.id, play, hovered, focused]);
   return play ? (
     <GlassToast
       className="notify-playable"

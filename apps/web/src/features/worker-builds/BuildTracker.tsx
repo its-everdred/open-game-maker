@@ -83,7 +83,12 @@ export function BuildPanel({
       <div className="worker-tracker-heading">
         <h2>Activity</h2>
         {activityHref && (
-          <Link className="ogm-glass-orb ogm-tone-glass ogm-size-sm" aria-label="Open activity views" to={activityHref}>
+          <Link
+            className="ogm-glass-orb ogm-tone-glass ogm-size-sm"
+            aria-label="Open activity views"
+            to={activityHref}
+            state={{ activityBack: 'games' }}
+          >
             <Icon name="activityList" />
           </Link>
         )}

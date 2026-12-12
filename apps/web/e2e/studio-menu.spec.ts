@@ -359,7 +359,7 @@ test('shows no sound button on game selection', async ({ page }) => {
   await expect(page.getByRole('button', { name: /^(Mute|Unmute)$/ })).toHaveCount(0);
 });
 
-test('opens the play route from a build toast with Enter', async ({ page }) => {
+test('opens the play route from a build toast', async ({ page, hasTouch }) => {
   await installAuthRoutes(page, { signedIn: true });
   await installGamesMenuApi(page);
   await page.route('**/api/v1/games/resolve/g_forest', (route) => route.fulfill({ status: 404, json: {} }));
@@ -369,10 +369,11 @@ test('opens the play route from a build toast with Enter', async ({ page }) => {
       body: 'retry: 60000\nevent: build.done\ndata: {"body":"Forest road","data":{"firstPlayableGameId":"g_forest"}}\n\n',
     }),
   );
-  await page.goto('/all?test');
+  await page.goto(`/all?test&spotlight=${gameId}`);
+  await expect(page.locator('.games-spotlight')).toBeVisible();
   const play = page.getByRole('button', { name: 'Play Forest road' });
-  await play.focus();
-  await page.keyboard.press('Enter');
+  if (hasTouch) await play.tap();
+  else await play.press('Enter');
   await expect(page).toHaveURL(/\/play\/g_forest$/);
   await expect(play).toHaveCount(0);
 });

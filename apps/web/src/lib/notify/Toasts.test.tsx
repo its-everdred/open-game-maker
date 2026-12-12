@@ -36,3 +36,10 @@ it.each(['click', 'Enter'])('opens the notified game and dismisses the toast on 
   expect(screen.getByRole('heading', { name: 'Forest road play view' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Play Forest road' })).toBeNull();
 });
+
+it('announces a build without adding a Play control over an active game', () => {
+  render(<Toasts playActions={false} />);
+  act(() => pushToast('Forest road is ready to try', { gameId: 'g_forest', title: 'Forest road' }));
+  expect(screen.getByRole('status')).toHaveTextContent('Forest road is ready to try');
+  expect(screen.queryByRole('button', { name: 'Play Forest road' })).toBeNull();
+});

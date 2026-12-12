@@ -6,7 +6,7 @@ import { GENRE_SUGGESTED_TAGS, suggestedTagsFor } from '@ogm/contracts/browser';
 
 import { registerTestApi } from '../../app/testHook';
 import { Icon } from '../../components/Icon';
-import { GlassButton, GlassOrb, GlassSelectionDots } from '../../components/glass';
+import { GlassButton, GlassOrb, GlassSelectionDots, GlassStepDots } from '../../components/glass';
 import { activateGlassOnEnter } from '../../components/glass/activation';
 import { ScopeChat } from '../../features/scope-chat';
 import { CatalogueDetailScreen } from '../catalogue-detail/CatalogueDetailScreen';
@@ -74,8 +74,8 @@ export function NewGameScreen() {
   const [camera, setCamera] = useState<string>();
   const [fonts, setFonts] = useState<NonNullable<ScopeChoices['fonts']>>({});
   const [adjust, setAdjust] = useState(emptyAdjustSelection);
-  /* Sounds liked or disliked on the Sound step: its button reads Next only for those, not for Adjust's picks. */
-  const [soundIds, setSoundIds] = useState<readonly string[]>([]);
+  const soundPacks = useRef(new Map<string, string>());
+  const [soundNotes, setSoundNotes] = useState<string[]>([]);
   const [adjustLocation, setAdjustLocation] = useState<{ setId?: string; packId?: string }>({});
   const [adjustView, setAdjustView] = useState(initialAdjustView);
   const [previewId, setPreviewId] = useState<string>();
@@ -141,7 +141,7 @@ export function NewGameScreen() {
     let gameId: string;
     try {
       gameId = await ensureGame(choices);
-      const inventory = await loadAdjustInventory(adjust, adjustStyles, true);
+      const inventory = await loadAdjustInventory(adjust, adjustStyles, true, { assetPacks: soundPacks.current });
       await saveAdjustSelection(gameId, adjust, inventory, api, adjustSaveState.current, adjustStyles);
     } catch (error) {
       const refusal = admissionRefusal(error);
@@ -238,9 +238,15 @@ export function NewGameScreen() {
   const count = selected ? selected.picks.length + (selected.other ? 1 : 0) : 0;
   const genre = step === 'genre' ? STATIC_STEPS.genre : undefined;
   const genreFull = genre !== undefined && count >= genre.max;
-  const soundPicked = step === 'sound' && soundIds.some((id) => adjust.asset[id]);
   const canvasHeader = genre !== undefined || step === 'sound';
   const nextStep = PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk';
+  const stageSoundNote = (tracks: readonly { id: string; title: string }[], note: string) => {
+    const names = tracks.map(({ id, title }) => `${title} [${id}]`).join(', ');
+    const next = [...soundNotes, `Sound (${names}): ${note}`];
+    if ([scopeChoicesFrom(choices).other, ...next].filter(Boolean).join('\n').length > 2000) return false;
+    setSoundNotes(next);
+    return true;
+  };
 
   return (
     <section className="new-game-screen" data-step={step} onKeyDown={canvasHeader ? activateGlassOnEnter : undefined}>
@@ -269,15 +275,11 @@ export function NewGameScreen() {
                     ? 'Adjust'
                     : current?.title}
         </h1>
-        <div
-          className={canvasHeader ? 'new-dots ogm-step-dots' : 'new-dots new-dots-legacy'}
-          role="img"
-          aria-label={`Step ${stepIndex + 1} of ${PROTOTYPE_STEPS.length}`}
-        >
-          {PROTOTYPE_STEPS.map((key, index) => (
-            <i className={index < stepIndex ? 'done' : index === stepIndex ? 'now' : ''} key={key} />
-          ))}
-        </div>
+        <GlassStepDots
+          appearance={canvasHeader ? 'canvas' : 'new-game'}
+          step={stepIndex + 1}
+          total={PROTOTYPE_STEPS.length}
+        />
       </header>
 
       <div
@@ -289,6 +291,7 @@ export function NewGameScreen() {
             choices={choices}
             fonts={fonts}
             camera={camera}
+            soundNotes={soundNotes}
             onFinish={finish}
             onSession={(sessionId) => {
               testState.sessionId = sessionId;
@@ -328,6 +331,7 @@ export function NewGameScreen() {
           <AdjustSummary
             styles={adjustStyles}
             selection={adjust}
+            assetPacks={soundPacks.current}
             allowAiGenerated={true}
             onEdit={() => {
               setAdjustLocation({});
@@ -338,13 +342,11 @@ export function NewGameScreen() {
         ) : step === 'sound' ? (
           <SoundStep
             selection={adjust}
-            onChange={(next) => {
-              const changed = [...new Set([...Object.keys(next.asset), ...Object.keys(adjust.asset)])].filter(
-                (id) => next.asset[id] !== adjust.asset[id],
-              );
-              setSoundIds((ids) => [...new Set([...ids, ...changed])]);
+            onChange={(next, packs) => {
+              for (const [id, pack] of packs ?? []) soundPacks.current.set(id, pack);
               setAdjust(next);
             }}
+            onNote={stageSoundNote}
           />
         ) : step === 'fonts' ? (
           <FontsStep
@@ -448,14 +450,11 @@ export function NewGameScreen() {
         />
       ) : step === 'sound' ? (
         <footer className="new-game-foot">
-          <GlassButton
-            className="new-sound-next"
-            tone={soundPicked ? 'info' : 'glass'}
-            size="lg"
-            aria-label={soundPicked ? 'Next' : undefined}
-            onClick={() => go(nextStep)}
-          >
-            {soundPicked ? <Icon name="arrowRight" /> : 'Skip'}
+          <GlassButton className="new-sound-skip" size="lg" onClick={() => go(nextStep)}>
+            Skip
+          </GlassButton>
+          <GlassButton className="new-sound-next" tone="info" size="lg" aria-label="Next" onClick={() => go(nextStep)}>
+            <Icon name="arrowRight" />
           </GlassButton>
         </footer>
       ) : step !== 'talk' && !previewId ? (
@@ -523,12 +522,14 @@ function TalkStep({
   choices,
   fonts,
   camera,
+  soundNotes,
   onFinish,
   onSession,
 }: {
   choices: NewGameChoices;
   fonts: NonNullable<ScopeChoices['fonts']>;
   camera?: string;
+  soundNotes: readonly string[];
   onFinish(input: {
     gameId: string;
     sessionId: string;
@@ -545,6 +546,11 @@ function TalkStep({
     if (choice?.other) labels.push(`“${choice.other}”`);
     return labels.length > 0 ? [{ key, labels }] : [];
   });
+  const scopeChoices = scopeChoicesFrom(choices, camera, Object.keys(fonts).length ? fonts : undefined);
+  const context = [scopeChoices.other, ...soundNotes].filter(Boolean).join('\n');
+  if (context.length > 2000) {
+    return <p role="alert">Go back and shorten your custom answers to fit everything in the brief.</p>;
+  }
   return (
     <>
       {rows.length > 0 ? (
@@ -560,7 +566,7 @@ function TalkStep({
       ) : null}
       <ScopeChat
         gameId="new-draft"
-        choices={scopeChoicesFrom(choices, camera, Object.keys(fonts).length ? fonts : undefined)}
+        choices={{ ...scopeChoices, ...(context && { other: context }) }}
         onFinish={onFinish}
         onSession={onSession}
       />

@@ -1,3 +1,13 @@
+.settings-glass:has(.activity-content) {
+  padding-block-start: calc(var(--safe-t) + 18px);
+}
+.settings-glass:has(.activity-content) > .settings-glass-header {
+  grid-template-columns: var(--ogm-orb-sm) minmax(0, 1fr);
+  align-items: center;
+}
+.settings-glass:has(.activity-content) .settings-glass-header h1 {
+  text-align: start;
+}
 .activity-content {
   display: flex;
   min-width: 0;
@@ -80,13 +90,10 @@
   flex: 1;
   overflow-wrap: anywhere;
 }
-.activity-idle,
 .activity-error {
   flex-direction: row;
   align-items: center;
   font: var(--ogm-component-row-title-font);
-}
-.activity-error {
   border: 1px solid var(--ogm-role-danger);
   background: color-mix(in srgb, var(--ogm-role-danger) 18%, transparent);
 }

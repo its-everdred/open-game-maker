@@ -10,14 +10,18 @@ type Sources = {
   iterate(filters: AdjustCatalogFilters, signal?: AbortSignal): AsyncIterable<AdjustAsset>;
   asset(id: string, signal?: AbortSignal): Promise<AdjustAsset>;
 };
+type InventoryOptions = {
+  signal?: AbortSignal;
+  sources?: Sources;
+  assetPacks?: ReadonlyMap<string, string>;
+};
 
 /** Expand selected groups using the complete rights-filtered catalogue before making any writes. */
 export async function loadAdjustInventory(
   selection: AdjustSelection,
   styles: readonly StyleChoice[],
   allowAiGenerated: boolean,
-  signal?: AbortSignal,
-  sources: Sources = { iterate: iterateAdjustAssets, asset: catalogueAsset },
+  { signal, sources = { iterate: iterateAdjustAssets, asset: catalogueAsset }, assetPacks }: InventoryOptions = {},
 ): Promise<AdjustInventoryAsset[]> {
   const setById = new Map(styles.map((style) => [style.id, style]));
   const setIdsByPack = new Map<string, Set<string>>();
@@ -52,6 +56,21 @@ export async function loadAdjustInventory(
   };
   for (const pack of packs) {
     for await (const asset of sources.iterate({ pack, allowAiGenerated }, signal)) add(asset);
+  }
+  const targetsByPack = new Map<string, Set<string>>();
+  for (const [id, pack] of assetPacks ?? []) {
+    if (selection.asset[id] !== 'want' || inventory.has(id)) continue;
+    const targets = targetsByPack.get(pack) ?? new Set<string>();
+    targets.add(id);
+    targetsByPack.set(pack, targets);
+  }
+  // Album ratings can include thousands of tracks. Look them up in catalogue pages, then validate any misses by ID.
+  for (const [pack, targets] of targetsByPack) {
+    if (targets.size < 100) continue;
+    for await (const asset of sources.iterate({ pack, allowAiGenerated }, signal)) {
+      if (targets.delete(asset.id)) add(asset);
+      if (targets.size === 0) break;
+    }
   }
   for (const id of Object.keys(selection.asset)) {
     // Removal must still work if the selected asset was deleted or its rights changed.

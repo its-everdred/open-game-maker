@@ -13,6 +13,7 @@ import {
   GlassOrb,
 } from '../../components/glass';
 import { AudioPacks } from './AudioPacks';
+import { genreLabel } from './sound-catalog';
 import { catalogueMediaUrl, cataloguePage, cataloguePacks, previewUrl, type Asset, type Query } from './api';
 import {
   drillParams,
@@ -115,6 +116,21 @@ export function CatalogueScreen() {
   const detailSearch = rigId ? `?rig=${encodeURIComponent(rigId)}` : '';
   // A chosen use tag (Tabletop assets) spans styles and packs, so it lists assets at any level, as words do.
   const showAssets = view.level === 'assets' || ((!!q || !!filters.tag?.length) && view.level !== 'audio');
+  const audioLevel = view.level === 'audio';
+  const audioAlbum = params.get('open');
+  const audioGenre = params.get('genre');
+  const audioQuery = scopeQuery(scope, filters, q);
+  const setAudioPath = (key: 'open' | 'genre', value: string) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        if (key === 'genre') next.delete('open');
+        return next;
+      },
+      { state },
+    );
   const [filtersOpen, setFiltersOpen] = useState(false);
   const chosenFilters = Object.values(filters).reduce((sum, values) => sum + values.length, 0);
   return (
@@ -126,7 +142,7 @@ export function CatalogueScreen() {
           </GlassOrb>
         )}
         <div className="catalogue-heading">
-          {trail.length > 0 && (
+          {trail.length > 0 && !audioLevel && (
             <nav aria-label="Catalogue path" className="catalogue-trail">
               {trail.map((crumb) => (
                 <Link
@@ -177,24 +193,40 @@ export function CatalogueScreen() {
             })
           }
         />
-      ) : view.level === 'audio' ? (
-        <AudioLevel
-          query={scopeQuery(scope, filters, q)}
-          expanded={params.get('open')}
-          onToggle={(id) =>
-            setParams(
-              (current) => {
-                const next = new URLSearchParams(current);
-                if (next.get('open') === id) next.delete('open');
-                else next.set('open', id);
-                return next;
-              },
-              { replace: true, state },
-            )
-          }
-          packTitle={packTitle}
-          detailSearch={detailSearch}
-        />
+      ) : audioLevel ? (
+        <div className="catalogue-body catalogue-audio-browser">
+          <AudioPacks
+            query={audioGenre ? { ...audioQuery, genre: audioGenre } : audioQuery}
+            breadcrumbs={[
+              ...trail.map((crumb, index) => ({
+                label: crumb.title,
+                icon: index === 0 ? 'grid' : undefined,
+                onClick: () => go(drillAudio(crumb.params, rigId)),
+              })),
+              { label: title, onClick: audioGenre || audioAlbum ? () => setAudioPath('genre', '') : undefined },
+              ...(audioGenre
+                ? [{ label: genreLabel(audioGenre), onClick: audioAlbum ? () => setAudioPath('open', '') : undefined }]
+                : []),
+              ...(audioAlbum ? [{ label: packTitle(audioAlbum) }] : []),
+            ]}
+            category={
+              scope.kind?.[0] === 'music'
+                ? {
+                    name: 'Genre',
+                    query: audioQuery,
+                    onSelect: (value) => setAudioPath('genre', value),
+                  }
+                : undefined
+            }
+            albumId={audioAlbum ?? undefined}
+            onOpenAlbum={(id) => setAudioPath('open', id)}
+            onOpenAsset={(asset) =>
+              navigate(`/all/catalogue/asset/${encodeURIComponent(asset.id)}${detailSearch}`, {
+                state: { from, catalogue: true },
+              })
+            }
+          />
+        </div>
       ) : (
         <div className="catalogue-body">
           <div className="catalogue-cards">
@@ -293,49 +325,10 @@ function FacetCards({
     ));
 }
 
-function AudioLevel({
-  query,
-  expanded,
-  onToggle,
-  packTitle,
-  detailSearch,
-}: {
-  query: Query;
-  expanded: string | null;
-  onToggle(id: string): void;
-  packTitle(id: string): string;
-  detailSearch: string;
-}) {
-  const facets = useFacets(query);
-  const packs = Object.entries(facets.data?.facets.pack ?? {})
-    .filter(([, count]) => count > 0)
-    .map(([id, count]) => ({ id, title: packTitle(id), count }))
-    .sort((a, b) => a.title.localeCompare(b.title));
-  const kind = Array.isArray(query.kind) ? (query.kind[0] ?? 'sfx') : (query.kind ?? 'sfx');
-  return (
-    <div className="catalogue-body">
-      <div className="catalogue-results" aria-busy={facets.isFetching}>
-        {facets.isPending && <p role="status">Loading assets…</p>}
-        {facets.isError && (
-          <div role="alert">
-            <p>Could not load the catalogue.</p>
-            <GlassButton size="sm" onClick={() => void facets.refetch()}>
-              Retry
-            </GlassButton>
-          </div>
-        )}
-        {facets.isSuccess && packs.length === 0 && <p>No assets found.</p>}
-        <AudioPacks
-          query={query}
-          icon={kind}
-          packs={packs}
-          expanded={expanded}
-          onToggle={onToggle}
-          detailSearch={detailSearch}
-        />
-      </div>
-    </div>
-  );
+function drillAudio(params: URLSearchParams, rig: string | null) {
+  const next = new URLSearchParams(params);
+  if (rig) next.set('rig', rig);
+  return next;
 }
 
 const filterOrder: FilterKey[] = ['tag', 'kind', 'style', 'pack', 'type'];

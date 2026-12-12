@@ -7,7 +7,7 @@ import type { TicketDetailView } from '../../features/worker-builds/TicketDetail
 import type { Round } from '../review/RoundReviews';
 import { useLocation, useSearchParams } from 'react-router';
 import { Icon } from '../../components/Icon';
-import { GlassButton, GlassOrb, GlassPane, GlassSegmented, GlassSelect } from '../../components/glass';
+import { GlassButton, GlassEmptyState, GlassOrb, GlassPane, GlassSegmented, GlassSelect } from '../../components/glass';
 import { activateGlassOnEnter } from '../../components/glass/activation';
 import { isTerminal } from '../../features/build-chat/jobs';
 import { openConversation } from '../../features/build-chat/conversation';
@@ -27,7 +27,9 @@ export function ActivityScreen() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const requestedGame = params.get('game');
-  const [scope, setScope] = useState(requestedGame ?? 'all');
+  const [scopedSelection, setScopedSelection] = useState<{ source: string | null; value: string }>();
+  const scope = scopedSelection?.source === requestedGame ? scopedSelection.value : (requestedGame ?? 'all');
+  const setScope = (value: string) => setScopedSelection({ source: requestedGame, value });
   const [view, setView] = useState('list');
   const scopeReady = !jobs.isLoading && !(admin && allGames.isLoading);
   const effectiveScope = scope !== 'all' && scopeReady && !games.some((game) => game.id === scope) ? 'all' : scope;
@@ -211,7 +213,7 @@ export function ActivityScreen() {
       (query, index) => roundRequests[index]?.page === artifactPages - 1 && (query.data?.rounds.length ?? 0) === 20,
     );
   return (
-    <SettingsPage title="Activity" back="/settings">
+    <SettingsPage title="Activity" back={location.state?.activityBack === 'games' ? '/all' : '/settings'}>
       {creatorId && (
         <div className="activity-content" data-view={view} onKeyDown={activateGlassOnEnter}>
           <div className="activity-toolbar">
@@ -257,9 +259,7 @@ export function ActivityScreen() {
           {otherError && <ActivityError text="Some activity is unavailable" onRetry={retry} />}
           {/* An error already explains an empty page; only a clean, empty answer means nothing is running. */}
           {!loading && !otherError && failedGames.length === 0 && live.length === 0 && (
-            <GlassPane className="activity-card activity-idle">
-              <Icon name="check" /> Nothing running
-            </GlassPane>
+            <GlassEmptyState message="Nothing running" icon={<Icon name="check" />} />
           )}
           {view === 'board' && entries.length > 0 && <ActivityBoard entries={entries} />}
           {view === 'timeline' && entries.length > 0 && <ActivityTimeline entries={entries} />}

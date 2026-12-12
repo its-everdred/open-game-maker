@@ -5,6 +5,7 @@ import { Pill } from '../../../components/Pill';
 import {
   AssetTile,
   AudioAssetTile,
+  AudioBrowserLayout,
   CatalogueChip,
   GlassActivityBanner,
   GlassActivityRow,
@@ -31,7 +32,6 @@ import {
   GlassSelectionDots,
   GlassSelect,
   GlassSheet,
-  GlassSlider,
   GlassStatus,
   GlassSwitch,
   GlassTag,
@@ -39,9 +39,17 @@ import {
   GlassToast,
   LicenceBadge,
   SoundAlbum,
+  SoundReviewButton,
   SoundTrack,
   UsedInBadge,
 } from '../../../components/glass';
+import {
+  CHAT_STEP_ENTRY,
+  EDITOR_COLLECTION,
+  EMPTY_STATE_ENTRY,
+  NEW_GAME_COLLECTION,
+  SLIDER_ENTRY,
+} from './canvas-catalogue';
 
 /*
  * The UI library catalogue (core #2422): every shared component, grouped into collections Kevin and agents can link
@@ -84,11 +92,6 @@ function SwitchDemo() {
   );
 }
 
-function SliderDemo() {
-  const [value, setValue] = useState(60);
-  return <GlassSlider aria-label="Volume" value={value} onChange={(event) => setValue(Number(event.target.value))} />;
-}
-
 function SegmentedDemo({ label }: { label: string }) {
   const [value, setValue] = useState('a');
   return (
@@ -123,11 +126,36 @@ function ActivityViewsDemo() {
 }
 
 function SoundAlbumDemo() {
-  const [expanded, setExpanded] = useState(true);
+  const [selected, setSelected] = useState(false);
+  const toggle = () => setSelected((value) => !value);
   return (
-    <SoundAlbum title="Forest ambience" count={1} expanded={expanded} onToggle={() => setExpanded((open) => !open)}>
-      <SoundTrack title="Rain through the trees" duration="1:24" peaks={[0.2, 0.6, 0.3, 0.9]} />
-    </SoundAlbum>
+    <AudioBrowserLayout
+      breadcrumbs={[{ label: 'Audio' }, { label: 'SFX' }]}
+      tools={false}
+      sortLabel="Sort"
+      onSort={() => undefined}
+      filtersActive={false}
+      onFilter={() => undefined}
+    >
+      <SoundAlbum
+        title="Forest ambience"
+        count={1}
+        actions={<SoundReviewButton title="Forest ambience" mark={selected ? 'selected' : 'empty'} onToggle={toggle} />}
+      >
+        <SoundTrack
+          title="Rain through the trees"
+          duration="1:24"
+          peaks={[]}
+          actions={
+            <SoundReviewButton
+              title="Rain through the trees"
+              mark={selected ? 'selected' : 'empty'}
+              onToggle={toggle}
+            />
+          }
+        />
+      </SoundAlbum>
+    </AudioBrowserLayout>
   );
 }
 
@@ -221,13 +249,13 @@ export const COLLECTIONS: Collection[] = [
   {
     id: 'buttons',
     title: 'Buttons',
-    rule: 'Words go on a GlassButton, an icon alone goes in a GlassOrb. One filled (tone) button per view; the rest stay glass.',
+    rule: 'Use GlassButton for pills and GlassOrb for circles. Icon-only actions need an accessible label. Use one primary role colour and the light pill for the passkey option.',
     entries: [
       {
         id: 'glass-button',
         name: 'GlassButton',
         status: 'preferred',
-        rule: 'Every button with words. tone="glass" by default; a tone (go, create, danger) only for the one main action. A toggle takes pressed (on is solid).',
+        rule: 'A pill can show words or an icon with an accessible label. Use role colour on the main action, light for the passkey option, and glass otherwise. A toggle takes pressed (on is solid).',
         importLine: lib('GlassButton'),
         exports: ['GlassButton'],
         material: 'glass',
@@ -249,6 +277,7 @@ export const COLLECTIONS: Collection[] = [
                 Glassy
               </GlassButton>
               <GlassButton tone="ghost">Ghost</GlassButton>
+              <GlassButton tone="light">Use a passkey</GlassButton>
               <GlassButton shape="card">Card</GlassButton>
             </Row>
             <Row>
@@ -375,16 +404,22 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-cover',
         name: 'GlassCover',
         status: 'preferred',
-        rule: 'A game or asset shown by its picture, wide or phone aspect.',
+        rule: 'A game or asset shown by its picture, wide or phone aspect. Pass logo or logoInArt to show its title as artwork.',
         importLine: lib('GlassCover'),
         exports: ['GlassCover'],
         material: 'flat',
         demo: () => (
           <div className="ui-demo-cover">
-            <GlassCover title="Goblin Cellar" image="/proto/art/goblin-play.webp" badges={<GlassTag>New</GlassTag>} />
+            <GlassCover
+              title="Open Game Maker"
+              image="/proto/art/goblin-play.webp"
+              logo="/brand/logo.webp"
+              badges={<GlassTag>New</GlassTag>}
+            />
           </div>
         ),
       },
+      EMPTY_STATE_ENTRY,
       {
         id: 'glass-activity-banner',
         name: 'GlassActivityBanner',
@@ -434,25 +469,25 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-menu',
         name: 'GlassMenu + GlassMenuItem',
         status: 'preferred',
-        rule: 'Menus of actions. Use the glossy row treatment for the studio menu.',
+        rule: 'Menus of actions. Studio menus use the flat Glass row with a hairline edge.',
         importLine: lib('GlassMenu', 'GlassMenuItem'),
         exports: ['GlassMenu', 'GlassMenuItem'],
         material: 'glass',
         demo: () => (
           <GlassMenu label="Game" className="ui-demo-menu">
-            <GlassMenuItem className="ogm-menu-glossy">
+            <GlassMenuItem className="ogm-studio-menu-item">
               <Icon name="menuActivity" className="ogm-menu-activity-icon" /> Activity
               <GlassTag className="ogm-menu-count" aria-hidden="true">
                 3
               </GlassTag>
             </GlassMenuItem>
-            <GlassMenuItem className="ogm-menu-glossy">
+            <GlassMenuItem className="ogm-studio-menu-item">
               <Icon name="menuSettings" /> Settings
             </GlassMenuItem>
-            <GlassMenuItem className="ogm-menu-glossy">
+            <GlassMenuItem className="ogm-studio-menu-item">
               <Icon name="menuAdmin" /> Admin
             </GlassMenuItem>
-            <GlassMenuItem className="ogm-menu-glossy ogm-menu-danger">
+            <GlassMenuItem className="ogm-studio-menu-item ogm-menu-danger">
               <Icon name="menuSignOut" /> Sign out
             </GlassMenuItem>
           </GlassMenu>
@@ -555,16 +590,7 @@ export const COLLECTIONS: Collection[] = [
           </Row>
         ),
       },
-      {
-        id: 'glass-slider',
-        name: 'GlassSlider',
-        status: 'preferred',
-        rule: 'A value along a range (volume, size).',
-        importLine: lib('GlassSlider'),
-        exports: ['GlassSlider'],
-        material: 'glass',
-        demo: () => <SliderDemo />,
-      },
+      SLIDER_ENTRY,
     ],
   },
   {
@@ -774,6 +800,7 @@ export const COLLECTIONS: Collection[] = [
           </div>
         ),
       },
+      CHAT_STEP_ENTRY,
       {
         id: 'glass-composer',
         name: 'GlassComposerChrome',
@@ -834,18 +861,18 @@ export const COLLECTIONS: Collection[] = [
         id: 'catalogue-tools',
         name: 'CatalogueSearch, CatalogueIcon, CatalogueDetail, EditorPicker',
         status: 'use',
-        rule: 'Search, icons, detail page and the editor asset picker.',
+        rule: 'Search, icons, detail page and the editor asset picker. The picker waits for saves before adding assets.',
         importLine: lib('CatalogueSearch', 'CatalogueIcon', 'CatalogueDetail', 'EditorPicker'),
         exports: ['CatalogueSearch', 'CatalogueIcon', 'CatalogueDetail', 'EditorPicker'],
         material: 'glass',
       },
       {
         id: 'sound-album',
-        name: 'SoundAlbum + SoundTrack',
+        name: 'AudioBrowserLayout + SoundAlbum',
         status: 'use',
         rule: 'One card per album, with cover art and cached waveform previews in its track list.',
-        importLine: lib('SoundAlbum', 'SoundTrack'),
-        exports: ['SoundAlbum', 'SoundTrack'],
+        importLine: lib('AudioBrowserLayout', 'SoundAlbum', 'SoundTrack', 'SoundReviewButton'),
+        exports: ['AudioBrowserLayout', 'SoundAlbum', 'SoundTrack', 'SoundReviewButton'],
         material: 'glass',
         demo: SoundAlbumDemo,
       },
@@ -869,4 +896,6 @@ export const COLLECTIONS: Collection[] = [
       },
     ],
   },
+  NEW_GAME_COLLECTION,
+  EDITOR_COLLECTION,
 ];

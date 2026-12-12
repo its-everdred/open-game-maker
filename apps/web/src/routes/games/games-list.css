@@ -337,6 +337,10 @@
   padding: 0 10px;
 }
 
+.games-screen .games-action-icon {
+  display: none;
+}
+
 .games-screen .games-settings {
   width: var(--h);
   height: var(--h);
@@ -355,6 +359,37 @@
     --rowpeek: 0.4;
     --cols: 2;
     --cg: 12px;
+  }
+
+  /* GamesLandscape.dc.html wraps tags and uses the Play and Edit glyphs. */
+  .games-screen .games-detail-tags {
+    flex-wrap: wrap;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .games-screen .games-detail-tags li {
+    width: fit-content;
+    max-width: 100%;
+    height: auto;
+    min-height: 28px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .games-screen .games-detail-tags .icon {
+    flex: none;
+  }
+
+  .games-screen .games-action-label {
+    display: none;
+  }
+
+  .games-screen .games-action-icon {
+    display: block;
   }
 
   /* Closed: a cover grid, two across on a phone and three on a tablet, the next row always partly showing. */
@@ -469,7 +504,7 @@
   }
 
   .games-screen .games-detail-tags li {
-    height: 32px;
+    min-height: 32px;
     padding: 0 12px 0 9px;
     font-size: 14px;
   }
@@ -544,11 +579,6 @@
 
   .games-screen .games-tagline {
     font-size: 13px;
-  }
-
-  .games-screen .games-detail-tags {
-    margin: 0 -16px;
-    padding: 0 16px;
   }
 
   .games-screen .games-spotlight-actions {

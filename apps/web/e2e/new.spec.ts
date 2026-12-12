@@ -457,7 +457,7 @@ test('form step titles and questions follow the approved alignment', async ({ pa
 
       const compactSound = step === 'sound' && viewport.height <= 480;
       if (compactSound) {
-        const search = await page.locator('.new-sound-tools .catalogue-search').boundingBox();
+        const search = await page.locator('.new-sound > .catalogue-search').boundingBox();
         expect(titleBox!.x + titleBox!.width, step).toBeLessThanOrEqual(search!.x);
       } else {
         expect(Math.abs(titleBox!.x + titleBox!.width / 2 - viewport.width / 2), step).toBeLessThanOrEqual(1);

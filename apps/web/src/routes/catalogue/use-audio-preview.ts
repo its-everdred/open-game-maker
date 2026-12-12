@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { catalogueWaveform, type Asset } from './api';
 
 const EMPTY_PEAKS: readonly number[] = [];
@@ -34,17 +34,18 @@ export function useAudioTilePlayer() {
     },
     [],
   );
+  const stop = useCallback(() => {
+    attempt.current++;
+    audio.current?.pause();
+    current.current = null;
+    setPlaying(null);
+    setProgress(0);
+  }, []);
   return {
     playing,
     current: current.current,
     progress,
-    stop() {
-      attempt.current++;
-      audio.current?.pause();
-      current.current = null;
-      setPlaying(null);
-      setProgress(0);
-    },
+    stop,
     toggle(id: string, url: string) {
       audio.current ??= new Audio();
       const element = audio.current;

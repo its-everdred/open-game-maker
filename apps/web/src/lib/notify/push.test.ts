@@ -119,20 +119,20 @@ describe('useNotificationFeed', () => {
   it('offers Play for playable builds and keeps failed builds in the updates feed', () => {
     const { unmount } = renderHook(() => notify.useNotificationFeed('owner'));
     const source = FakeEventSource.instances.at(-1)!;
-    for (const data of [
-      { gameId: 'g_failed', ok: 0 },
-      { gameId: 'g_ready', ok: 1 },
-      { firstPlayableGameId: 'g_first' },
+    for (const [body, data] of [
+      ['Forest road', { gameId: 'g_failed', ok: 0 }],
+      ['g_ready', { gameId: 'g_ready', ok: 1 }],
+      ['Forest road', { firstPlayableGameId: 'g_first' }],
     ]) {
       source.dispatchEvent(
         new MessageEvent('build.done', {
-          data: JSON.stringify({ title: 'Build result', body: 'Forest road', data }),
+          data: JSON.stringify({ title: 'Build result', body, data }),
         }),
       );
     }
 
     expect(notify.notifyState().toasts.map(({ text, play }) => [text, play])).toEqual([
-      ['Forest road is ready to try', { gameId: 'g_ready', title: 'Forest road' }],
+      ['Your build is ready to try', { gameId: 'g_ready', title: 'game' }],
       ['Forest road is ready to try', { gameId: 'g_first', title: 'Forest road' }],
     ]);
     unmount();

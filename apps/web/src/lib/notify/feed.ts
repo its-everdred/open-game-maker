@@ -179,7 +179,8 @@ function showPlayableBuild(event: MessageEvent<string>): string | undefined {
     const gameId = data?.firstPlayableGameId ?? (data?.ok === 1 ? data.gameId : undefined);
     if (typeof gameId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(gameId)) return undefined;
     const title = typeof body === 'string' ? body.trim() : '';
-    if (title) pushToast(`${title} is ready to try`, { gameId, title });
+    if (title && title !== gameId) pushToast(`${title} is ready to try`, { gameId, title });
+    else pushToast('Your build is ready to try', { gameId, title: 'game' });
     return gameId;
   } catch {
     return undefined;

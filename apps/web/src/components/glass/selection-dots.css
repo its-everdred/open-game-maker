@@ -20,29 +20,6 @@
     0 0 12px color-mix(in srgb, var(--ogm-role-working) 50%, transparent);
 }
 
-.ogm-step-dots {
-  --ogm-step-dot-fill: color-mix(in srgb, var(--ogm-ink-ink) 24%, transparent);
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-}
-
-.ogm-step-dots > i {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--ogm-radius-pill);
-  background: var(--ogm-step-dot-fill);
-}
-
-.ogm-step-dots > .done {
-  background: color-mix(in srgb, var(--ogm-role-working) 55%, var(--ogm-step-dot-fill));
-}
-
-.ogm-step-dots > .now {
-  width: 22px;
-  background: var(--ogm-role-working);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .ogm-selection-dots > span {
     transition: none;

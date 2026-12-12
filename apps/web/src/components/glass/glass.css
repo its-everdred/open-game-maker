@@ -224,7 +224,8 @@
   width: var(--ogm-orb-lg);
   height: var(--ogm-orb-lg);
 }
-/* A glass toggle (the pressed prop) that is on is the active control: solid, like the active segment (core 2423). */
+/* The light pill and active glass toggles use the same ink fill as the active segment. */
+.ogm-glass-button.ogm-tone-light,
 .ogm-glass-button.ogm-toggle.ogm-tone-glass[aria-pressed='true'],
 .ogm-glass-orb.ogm-toggle.ogm-tone-glass[aria-pressed='true'] {
   color: var(--ogm-ink-dark);
@@ -425,15 +426,15 @@ textarea.ogm-glass-input {
   background: var(--ogm-glass-gloss), var(--ogm-component-row-fill);
   text-decoration: none;
 }
-.ogm-menu-glossy .icon {
+.ogm-studio-menu-item .icon {
   flex: none;
   width: 20px;
   height: 20px;
 }
-.ogm-menu-glossy .ogm-menu-activity-icon {
+.ogm-studio-menu-item .ogm-menu-activity-icon {
   color: var(--ogm-role-agents);
 }
-.ogm-menu-glossy .ogm-menu-count {
+.ogm-studio-menu-item .ogm-menu-count {
   margin-inline-start: auto;
   display: grid;
   min-width: 20px;
@@ -441,7 +442,7 @@ textarea.ogm-glass-input {
   padding-inline: 4px;
   place-items: center;
 }
-.ogm-menu-glossy.ogm-menu-danger {
+.ogm-studio-menu-item.ogm-menu-danger {
   color: var(--ogm-role-danger-ink);
 }
 .ogm-glass-resources,
@@ -993,6 +994,14 @@ textarea.ogm-glass-input {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.ogm-glass-cover > .ogm-cover-logo {
+  position: absolute;
+  inset: 9% 10%;
+  width: 80%;
+  height: 82%;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 14px var(--shadow-color-strong));
 }
 .ogm-cover-shade {
   position: absolute;

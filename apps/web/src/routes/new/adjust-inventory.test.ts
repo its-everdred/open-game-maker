@@ -38,7 +38,7 @@ it('expands chosen packs across all kinds and looks up individually selected ass
     yield asset('grouped');
   });
   const get = vi.fn().mockResolvedValue(asset('direct', 'outside'));
-  expect(await loadAdjustInventory(selection, styles, false, undefined, { iterate, asset: get })).toEqual([
+  expect(await loadAdjustInventory(selection, styles, false, { sources: { iterate, asset: get } })).toEqual([
     { id: 'grouped', packId: 'p', setIds: ['set', 'also'], kind: 'sprite', title: 'grouped', usedInCount: 0 },
     { id: 'direct', packId: 'outside', setIds: [], kind: 'sprite', title: 'direct', usedInCount: 0 },
   ]);
@@ -49,19 +49,38 @@ it('expands chosen packs across all kinds and looks up individually selected ass
 it('keeps an explicit removal even when its asset no longer exists in the catalogue', async () => {
   const selection = toggleAdjustChoice(emptyAdjustSelection(), 'asset', 'gone', 'avoid');
   const sources = { iterate: vi.fn(async function* () {}), asset: vi.fn().mockRejectedValue(new Error('missing')) };
-  expect(await loadAdjustInventory(selection, styles, false, undefined, sources)).toEqual([
+  expect(await loadAdjustInventory(selection, styles, false, { sources })).toEqual([
     { id: 'gone', packId: '', setIds: [] },
   ]);
   expect(sources.asset).not.toHaveBeenCalled();
 });
 
+it('validates a large album choice through catalogue pages and checks a missing track by ID', async () => {
+  const ids = Array.from({ length: 101 }, (_, index) => `track-${index}`);
+  const selection = {
+    ...emptyAdjustSelection(),
+    asset: Object.fromEntries(ids.map((id) => [id, 'want' as const])),
+  };
+  const assetPacks = new Map(ids.map((id) => [id, 'album']));
+  const iterate = vi.fn(async function* () {
+    for (const id of ids.slice(0, -1)) yield { ...asset(id, 'album'), kind: 'music' };
+    yield asset('unselected', 'album');
+  });
+  const get = vi.fn().mockResolvedValue({ ...asset('track-100', 'album'), rights: { uses: [], attribution: null } });
+  await expect(
+    loadAdjustInventory(selection, styles, false, { assetPacks, sources: { iterate, asset: get } }),
+  ).rejects.toThrow('cannot be used');
+  expect(iterate).toHaveBeenCalledExactlyOnceWith({ pack: 'album', allowAiGenerated: false }, undefined);
+  expect(get).toHaveBeenCalledExactlyOnceWith('track-100', undefined);
+});
+
 it('fails instead of silently saving an unavailable set or disallowed asset', async () => {
   const missing = toggleAdjustChoice(emptyAdjustSelection(), 'set', 'missing', 'want');
   const sources = { iterate: vi.fn(async function* () {}), asset: vi.fn() };
-  await expect(loadAdjustInventory(missing, styles, false, undefined, sources)).rejects.toThrow('set is unavailable');
+  await expect(loadAdjustInventory(missing, styles, false, { sources })).rejects.toThrow('set is unavailable');
   const direct = toggleAdjustChoice(emptyAdjustSelection(), 'asset', 'x', 'want');
   sources.asset.mockResolvedValue({ ...asset('x'), rights: { uses: [], attribution: null } });
-  await expect(loadAdjustInventory(direct, styles, false, undefined, sources)).rejects.toThrow('cannot be used');
+  await expect(loadAdjustInventory(direct, styles, false, { sources })).rejects.toThrow('cannot be used');
 });
 
 it('does not enumerate the lazy atlas for a group choice', async () => {
@@ -71,7 +90,7 @@ it('does not enumerate the lazy atlas for a group choice', async () => {
     { ...styles[0]!, packs: [{ id: atlas, name: 'Atlas', thumbnailUrl: null, aiGenerated: false }] },
   ];
   const sources = { iterate: vi.fn(async function* () {}), asset: vi.fn() };
-  expect(await loadAdjustInventory(selection, atlasStyles, true, undefined, sources)).toEqual([]);
+  expect(await loadAdjustInventory(selection, atlasStyles, true, { sources })).toEqual([]);
   expect(sources.iterate).not.toHaveBeenCalled();
 });
 
@@ -85,7 +104,7 @@ it('keeps an atlas exclusion when the sprite is no longer eligible', async () =>
     iterate: vi.fn(async function* () {}),
     asset: vi.fn().mockResolvedValue({ ...asset(id, atlas), rights: { uses: [], attribution: null } }),
   };
-  expect(await loadAdjustInventory(selection, atlasStyles, true, undefined, sources)).toEqual([
+  expect(await loadAdjustInventory(selection, atlasStyles, true, { sources })).toEqual([
     { id, packId: '', setIds: [] },
   ]);
 });

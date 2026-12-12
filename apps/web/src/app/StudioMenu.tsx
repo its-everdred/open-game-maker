@@ -787,7 +787,7 @@ export function StudioMenu() {
             </header>
           )}
           {libraryMenu && !session && !sheetContent && (
-            <GlassMenuItem className="ogm-menu-glossy" onClick={() => toggleSheet('bug')}>
+            <GlassMenuItem className="ogm-studio-menu-item" onClick={() => toggleSheet('bug')}>
               <Icon name="bug" /> Report a problem
             </GlassMenuItem>
           )}
@@ -796,7 +796,7 @@ export function StudioMenu() {
               {reviewEntry}
               <div className={libraryMenu ? 'studio-library-places' : undefined}>
                 <GlassMenuItem
-                  className={libraryMenu ? 'ogm-menu-glossy' : undefined}
+                  className={libraryMenu ? 'ogm-studio-menu-item' : undefined}
                   onClick={() => {
                     readUpdates(gameId);
                     if (visibleFinished.length)
@@ -825,7 +825,7 @@ export function StudioMenu() {
                     </Link>
                     {threadAccess ? (
                       <GlassMenuItem
-                        className="ogm-menu-glossy"
+                        className="ogm-studio-menu-item"
                         onClick={() => {
                           close();
                           openThread();
@@ -834,7 +834,7 @@ export function StudioMenu() {
                         <Icon name="speak" /> Ask
                       </GlassMenuItem>
                     ) : null}
-                    <GlassMenuItem className="ogm-menu-glossy" onClick={() => toggleSheet('bug')}>
+                    <GlassMenuItem className="ogm-studio-menu-item" onClick={() => toggleSheet('bug')}>
                       <Icon name="bug" /> Report a bug
                     </GlassMenuItem>
                     <Link className={MENU_ITEM_LINK} to="/settings" onClick={close}>
@@ -846,7 +846,7 @@ export function StudioMenu() {
                       </Link>
                     ) : null}
                     <GlassMenuItem
-                      className="ogm-menu-glossy ogm-menu-danger"
+                      className="ogm-studio-menu-item ogm-menu-danger"
                       disabled={signingOut}
                       onClick={() => void handleSignOut()}
                     >
@@ -1127,7 +1127,7 @@ function listedGame(games: readonly GameSummary[] | undefined, id: string | unde
 
 /* Links that look like library controls: a router Link cannot be the component, so it carries the component's classes. */
 const MENU_CIRCLE_LINK = 'ogm-glass-orb ogm-tone-glass ogm-size-md menu-circle';
-const MENU_ITEM_LINK = 'ogm-glass-row ogm-glass-menu-item ogm-menu-glossy';
+const MENU_ITEM_LINK = 'ogm-glass-row ogm-glass-menu-item ogm-studio-menu-item';
 const BIG_BUTTON_LINK = 'ogm-glass-button ogm-tone-glass ogm-size-lg ogm-block';
 
 function MenuLink({
