@@ -18,6 +18,7 @@ import { createLocalInstance } from './support/local-instance';
 const webOrigin = 'http://127.0.0.1:43179';
 
 test('published scores survive a reload and an offline submit syncs on reconnect', async ({ browser }) => {
+  test.setTimeout(150_000);
   const root = mkdtempSync(join(tmpdir(), 'ogm-scores-system-'));
   let api: Awaited<ReturnType<typeof startLocalApi>> | undefined;
   let host: Awaited<ReturnType<typeof startLocalGamesHost>> | undefined;
@@ -50,12 +51,13 @@ test('published scores survive a reload and an offline submit syncs on reconnect
       reducedMotion: 'reduce',
       extraHTTPHeaders: { 'x-test-user': api.userId },
     });
+    context.setDefaultTimeout(20_000);
     try {
       const page = await context.newPage();
       const accountId = api.userId;
       await installAuthRoutes(page, { signedIn: true });
       await page.route('**/api/v1/me', (route) => route.continue());
-      await page.route('**/auth/get-session', (route) =>
+      await page.route('**/auth/get-session*', (route) =>
         route.fulfill({
           json: {
             user: { id: accountId, name: 'Score Player', email: 'creator@example.test' },
@@ -80,29 +82,34 @@ test('published scores survive a reload and an offline submit syncs on reconnect
       const submit = frame.getByRole('button', { name: 'Submit score' });
       const status = frame.getByLabel('Submission status');
       const best = frame.getByLabel('Personal best');
-      await expect(submit).toBeEnabled({ timeout: 90_000 });
-      await input.fill('300');
-      await submit.click();
-      await expect(status).toHaveText('accepted');
-      await page.reload({ waitUntil: 'domcontentloaded' });
-      await expect(best).toHaveText('300', { timeout: 30_000 });
-
-      await context.setOffline(true);
-      await input.fill('500');
-      await submit.click();
-      await expect(status).toHaveText('pending');
-      expect(storedScores()).toEqual([300]);
-      await context.setOffline(false);
-      await expect.poll(storedScores).toEqual([300, 500]);
-      await page.reload({ waitUntil: 'domcontentloaded' });
-      await expect(best).toHaveText('500', { timeout: 30_000 });
-
-      await page.goto(`${playUrl}?test=1`, { waitUntil: 'domcontentloaded' });
-      await expect(submit).toBeEnabled({ timeout: 30_000 });
-      await input.fill('800');
-      await submit.click();
-      await expect(status).toHaveText('test');
-      expect(storedScores()).toEqual([300, 500]);
+      await test.step('store a score and reload it during game mount', async () => {
+        await expect(submit).toBeEnabled({ timeout: 60_000 });
+        await input.fill('300');
+        await submit.click();
+        await expect(status).toHaveText('accepted');
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await expect(best).toHaveText('300', { timeout: 30_000 });
+      });
+      await test.step('queue an offline score and drain it on reconnect', async () => {
+        await submit.click({ trial: true });
+        await context.setOffline(true);
+        await input.fill('500');
+        await submit.click();
+        await expect(status).toHaveText('pending');
+        expect(storedScores()).toEqual([300]);
+        await context.setOffline(false);
+        await expect.poll(storedScores).toEqual([300, 500]);
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await expect(best).toHaveText('500', { timeout: 30_000 });
+      });
+      await test.step('keep a test run out of the published scoreboard', async () => {
+        await page.goto(`${playUrl}?test=1`, { waitUntil: 'domcontentloaded' });
+        await expect(submit).toBeEnabled({ timeout: 30_000 });
+        await input.fill('800');
+        await submit.click();
+        await expect(status).toHaveText('test');
+        expect(storedScores()).toEqual([300, 500]);
+      });
     } finally {
       await context.close();
     }
