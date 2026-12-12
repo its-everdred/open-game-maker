@@ -14,6 +14,7 @@ export function Dialog({
   onClose,
   children,
   role = 'dialog',
+  isolateEvents = false,
 }: {
   title: ReactNode;
   className: string;
@@ -22,6 +23,8 @@ export function Dialog({
   children?: ReactNode;
   /** `alertdialog` for a question that interrupts (a destructive confirm). */
   role?: 'dialog' | 'alertdialog';
+  /** Keep portalled pointer events from reaching the screen underneath. */
+  isolateEvents?: boolean;
 }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
@@ -34,6 +37,8 @@ export function Dialog({
   }, []);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // A child dialog can be portalled outside this one while its events still bubble through React.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       // Portals bubble through React: Escape must not also close whatever opened this dialog.
@@ -70,7 +75,11 @@ export function Dialog({
   };
 
   return createPortal(
-    <div className={backdropClassName}>
+    <div
+      className={backdropClassName}
+      onClick={isolateEvents ? (event) => event.stopPropagation() : undefined}
+      onPointerDown={isolateEvents ? (event) => event.stopPropagation() : undefined}
+    >
       <section
         ref={dialogRef}
         aria-labelledby={titleId}

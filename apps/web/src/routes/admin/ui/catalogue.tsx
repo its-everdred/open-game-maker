@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react';
-
 import { Icon } from '../../../components/Icon';
 import { Pill } from '../../../components/Pill';
 import {
@@ -45,7 +44,7 @@ import {
   NEW_GAME_COLLECTION,
   SLIDER_ENTRY,
 } from './canvas-catalogue';
-
+import { VOICE_LIVE_ENTRY } from './voice-catalogue';
 /*
  * The UI library catalogue (core #2422): every shared component, grouped into collections Kevin and agents can link
  * to (/admin/ui#<collection>). Order is opinion: the preferred component of a collection comes first. A new export of
@@ -714,6 +713,7 @@ export const COLLECTIONS: Collection[] = [
         exports: ['GlassComposerChrome'],
         material: 'glass',
       },
+      VOICE_LIVE_ENTRY,
     ],
   },
   {

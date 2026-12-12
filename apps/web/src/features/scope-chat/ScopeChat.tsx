@@ -173,6 +173,7 @@ export function ScopeChat({
         voiceTarget={scopeSession.jobId ? voiceTarget : undefined}
         voicePending={!failed && !scopeSession.jobId}
         dictationTarget={dictationTarget}
+        publishedChat={scopeSession.messages}
         placeholder="Message the builder"
         attachmentsEnabled={Boolean(scopeSession.jobId)}
         postText={(_jobId, text, attachments) => scopeSession.send(text, attachments)}

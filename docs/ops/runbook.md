@@ -679,9 +679,9 @@ sheet, and replaces the microphone with recorded speech (`packages/gm-cli/qa/voi
 1. New Game: dictates "Make the sky blue." and passes when the composer shows the clip's words. The words are cleared,
    never sent; the runner uses a QA draft fixture instead of filing a real request.
 2. Edit chat: repeats the same dictation check in the seeded build chat. The words are cleared, never sent.
-3. Two-way: taps "Start voice chat", plays "Hello, can you hear me?" once the session is listening, and passes when the
-   agent's audio streams back over the socket, the app plays it, and the creator's spoken turn is stored in the build's
-   chat. It hangs up as soon as the reply arrives.
+3. Two-way: opens "Switch to voice conversation", plays "Hello, can you hear me?" and checks both captions and
+   spoken reply in Live voice. It mutes and unmutes, returns to chat, reopens Live voice and ends the call. Both
+   captions remain in chat and the creator's turn is stored on the build.
 
 One run at a time per QA env dir: a second run waits up to 10 minutes, because each run replaces the voice build. It
 deletes the build and its chat, saves a still per step and `voice-e2e.json` (steps, socket tally, cost) in

@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openRunningTicket, openTicketBuilds } from './qa-review-checks.js';
 import { disableBackdropFilter } from './qa-play-frame-rate.js';
+import { finishVoiceLiveCall } from './qa-voice-live.js';
 
 type Browser = Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launch']>>;
 type Context = Awaited<ReturnType<Browser['newContext']>>;
@@ -27,7 +28,6 @@ const TITLE = 'QA voice';
 export const LABELS = {
   dictate: 'Dictate',
   startVoice: 'Switch to voice conversation',
-  endVoice: 'End voice conversation',
 } as const;
 
 /** Voice is offered from the active dictation row in the shared composer. */
@@ -38,11 +38,6 @@ export async function startVoiceFromDictation(dialog: ReturnType<Page['getByRole
   const start = dialog.getByRole('button', { name: LABELS.startVoice });
   await start.waitFor({ state: 'visible', timeout: 20_000 });
   await start.click({ timeout: 20_000, force: true });
-}
-
-export async function endVoiceConversation(dialog: ReturnType<Page['getByRole']>): Promise<void> {
-  // The control pulses while the call is live, so WebKit never sees it stable; it is already resolved and visible.
-  await dialog.getByRole('button', { name: LABELS.endVoice }).click({ timeout: 20_000, force: true });
 }
 
 /** Release a failed one-way attempt so it cannot hide the next attempt's microphone. */
@@ -518,6 +513,8 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
       frames.length = 0;
       callStarted = Date.now();
       await startVoiceFromDictation(dialog);
+      const live = page.getByRole('dialog', { name: 'Live voice', exact: true });
+      await live.waitFor({ timeout: wait });
       const listening = await until(() => tallyFrames(frames).states.includes('listening'), wait);
       if (!listening)
         throw new StepFailed(
@@ -530,9 +527,7 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
       // Let the first reply finish arriving, so its caption and stored turn have landed.
       await until(() => tallyFrames(frames).agentText.length > 0, 5_000);
       const playedSeconds = await played();
-      await still('voice');
-      // Hang up as soon as the reply is in: the call is billed by the minute.
-      await endVoiceConversation(dialog);
+      await finishVoiceLiveCall(live, dialog, wait, () => still('voice'));
       cost.callSeconds = (Date.now() - callStarted) / 1000;
       callStarted = undefined;
       let stored: { actor: string; text: string | null }[] = [];
