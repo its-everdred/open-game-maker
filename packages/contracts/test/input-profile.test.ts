@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { toJSONSchema } from 'zod';
 
-import { inputProfileSchema, inputProfileSchemas } from '../src/input-profile.js';
+import { inputProfileSchema, inputProfileSchemas, type InputProfile } from '../src/input-profile.js';
 import { HOST_BUTTONS as PORTABLE_HOST_BUTTONS } from '../src/portable.js';
 import { loadJson } from './helpers.js';
 
@@ -38,6 +38,36 @@ describe('input profiles', () => {
     const profile = inputProfileSchema.parse(loadJson('fixtures/input-profile/profile/miyoo-mini-flip.json'));
     const result = inputProfileSchema.safeParse({ ...profile, system: { ...profile.system, back: 'start' } });
     expect(result.error?.issues[0]?.path).toEqual(['system', 'back']);
+  });
+
+  it.each([
+    ['28', ['system', 'pause']],
+    ['57', ['confirm']],
+  ] as const)('requires evdev key %s even when its position is in controls.buttons', (key, path) => {
+    const profile = loadJson<InputProfile>('fixtures/input-profile/profile/miyoo-mini-flip.json');
+    if (profile.source.kind !== 'evdev') throw new Error('expected an evdev profile');
+    delete profile.source.keys[key];
+
+    const result = inputProfileSchema.safeParse(profile);
+    expect(result.error?.issues[0]?.path).toEqual(path);
+  });
+
+  it('validates system shortcuts mapped through an SDL hat and trigger axis', () => {
+    const profile = loadJson<InputProfile>('fixtures/input-profile/profile/miyoo-mini-flip.json');
+    const sdlProfile = {
+      ...profile,
+      source: {
+        kind: 'sdl-joystick',
+        buttons: { '0': 'south', '1': 'east', '2': 'start' },
+        hat: true,
+        axes: { '0': 'l2' },
+      },
+      system: { pause: 'start', home: 'up', back: 'l2' },
+    } satisfies InputProfile;
+    expect(inputProfileSchema.parse(sdlProfile)).toEqual(sdlProfile);
+
+    const result = inputProfileSchema.safeParse({ ...sdlProfile, source: { ...sdlProfile.source, hat: false } });
+    expect(result.error?.issues[0]?.path).toEqual(['system', 'home']);
   });
 
   it('registers the profile schema and keeps its emitted file current', () => {

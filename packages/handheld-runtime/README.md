@@ -45,6 +45,7 @@ OGMR v1 replays hold standard-gamepad button masks until the next record. Each t
 - `--dump-screen <tick>:<path>` dumps the 2× RGB565 output as a PNG or PPM. Use `--screen 640x480` (the default) or `--screen 752x560`. Add `--rotate180` to turn the output by 180°.
 - `--state-json` prints the final state and its fingerprint. `--trace <file>` writes one fingerprint per tick, including its calculation in the tick's work units. `--stats-json <file>` writes the run summary. `--quiet` suppresses per-window performance lines.
 - `--seed <u32>` defaults to 1. `OGM_EPOCH_MS` overrides the virtual Date epoch. `--real-time` uses the host clock and QuickJS's default random generator.
+- `--worker-sync` runs each worker message inline in a separate JavaScript runtime. The worker's clock follows the simulation tick, and its random sequence uses the run seed. Use this mode for replay and parity checks.
 - `OGM_MEM_KB` sets the JavaScript heap cap in KiB. An uncaught out-of-memory error exits with status 3.
 
 ## Mini canvas
@@ -135,3 +136,34 @@ sh test/update/docker-smoke.sh build/arm/ogmrt /path/to/qemu-arm-static out/bin/
 The flow uses a loopback fake API, the headless Player fixture, and the real
 launcher and pak tools. The Docker smoke uses the same flow in an armv7
 container with a 128 MiB limit.
+
+## Mini game host
+
+`pnpm --filter @ogm/handheld-runtime build` writes `dist/host.js`. The Player
+launches it with `ogmrt --host dist/host.js --game <installed-game-directory>`.
+The launcher supplies `OGM_ROOT` for the card and `OGM_RUN` for the session.
+The game sees `canvas`, `loadImage`, `registerBitmapFont`, and the ordinary SDK
+bridge in its Mini realm. The Player keeps the native `ogm` object in the host
+closure. Mini SDK games can use `host.worker` for one bundle-local worker.
+
+Menu and Start open the pause overlay. A lid close or Power requests a save and
+allows up to 250 ms for its acknowledgement. The Player retains the previous
+save if the acknowledgement misses that deadline. Opening the lid shows the
+paused game. Local saves, score records, and per-session frame and heap
+measurements go into the existing card data directory.
+
+After building the x86 runtime and workspace packages, run
+`pnpm --filter @ogm/handheld-runtime test:host` to exercise the same SDK fixture
+in ogmrt and Chromium. To use a separate x86 build, set `OGM_RUNTIME_TEST_BINARY`.
+Set `OGM_PLAYER_EVIDENCE` to a writable directory to keep the two native pause
+captures. The `--native-only` runner option selects the real ogmrt checks.
+
+## Game worker
+
+`ogm.worker` provides an isolated realm for work such as a CPU opponent's search. Handheld and browser hosts can expose the channel as `HostApi.worker` using the adapters in `js/host/worker.ts`.
+
+Call `worker.start('cpu-worker.mjs')` with a self-contained JavaScript module relative to the game bundle. The module assigns `globalThis.onmessage = ({ data }) => { … }` and calls `postMessage(result)` to publish a reply. The game sends input with `worker.postMessage(view)` and polls `worker.takeMessage()` during its tick. Polling consumes the latest available `{ data }` envelope or returns `undefined` if there is none. A worker failure is reported when polling, and `worker.terminate()` clears the channel so a later match can start a new worker.
+
+Each direction replaces its pending value when a newer one arrives. Messages copy the value at send time using structured clone. The handheld runtime supports plain objects, arrays, Map, Set, Date, ArrayBuffer, typed arrays, and shared references and cycles within those values. Functions throw `DataCloneError`. Use message callbacks and Promise microtasks for portable worker logic.
+
+In ordinary handheld play the worker runs on a separate pthread and uses the second CPU when available. In `--worker-sync` mode the worker handles each send before control returns to the game, so the result is available on the same tick.

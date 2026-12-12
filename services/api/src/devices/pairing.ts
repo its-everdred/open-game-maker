@@ -184,6 +184,14 @@ export function claimDevice(
       if (device && device.revokedAt === null && device.userId !== claims.sub) {
         throw new HttpError(409, 'device_paired_elsewhere');
       }
+      if (device && device.userId !== claims.sub) {
+        // A device's profile mappings may only grant access to its current account's saves.
+        deps.db
+          .update(schema.deviceProfiles)
+          .set({ userId: null })
+          .where(eq(schema.deviceProfiles.deviceId, deviceId))
+          .run();
+      }
 
       const current = {
         userId: claims.sub,

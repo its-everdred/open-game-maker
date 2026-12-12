@@ -62,8 +62,12 @@ export function revokeDevice(db: Db, userId: string, deviceId: string, nowMs = D
   return (
     db
       .update(schema.devices)
-      .set({ revokedAt: new Date(nowMs).toISOString(), tokenHash: null, pairingId: null })
-      .where(and(eq(schema.devices.id, deviceId), eq(schema.devices.userId, userId), isNull(schema.devices.revokedAt)))
+      .set({
+        revokedAt: sql`coalesce(${schema.devices.revokedAt}, ${new Date(nowMs).toISOString()})`,
+        tokenHash: null,
+        pairingId: null,
+      })
+      .where(and(eq(schema.devices.id, deviceId), eq(schema.devices.userId, userId)))
       .run().changes === 1
   );
 }

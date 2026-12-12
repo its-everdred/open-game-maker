@@ -30,6 +30,10 @@
   }, 'CanvasRenderingContext2D.globalCompositeOperation');
   await unavailable(() => canvas.getContext('webgl2'), "canvas.getContext('webgl2')");
   await unavailable(() => document.createElement('div'), 'document.createElement');
+  await unavailable(() => new DOMParser(), 'DOMParser');
+  await unavailable(() => HTMLDivElement, 'HTMLDivElement');
+  await unavailable(() => CSSStyleSheet, 'CSSStyleSheet');
+  await unavailable(() => WebGLProgram, 'WebGLProgram');
   await unavailable(() => new Image(), 'Image');
   await unavailable(() => createImageBitmap(atlas), 'createImageBitmap');
   await unavailable(() => new ImageData(1, 1), 'ImageData');
@@ -78,13 +82,14 @@
     'mini subset: loadImage assets/missing.png failed with HTTP 404',
   );
 
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(157, 117, 6, 6);
-  atlas.close();
-
   requestAnimationFrame(() => {
     const task = Promise.reject(new Error('Handled frame callback rejection'));
     void task.catch(() => {});
     return task;
   });
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(157, 117, 6, 6);
+  atlas.close();
 })();

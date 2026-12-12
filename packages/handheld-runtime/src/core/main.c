@@ -62,7 +62,7 @@ static void usage(void) {
         "  --dump-screen <T>:<path.png|.ppm>  --screen 640x480|752x560  --rotate180\n"
         "  --logical <W>x<H>  --seed <u32>  --pad-id <profile>\n"
         "  --presenter fbdev|sdl2|none  --input <device>  --input-replay <file>\n"
-        "  --test-api  --real-time  --quiet  --version\n",
+        "  --test-api  --real-time  --worker-sync  --quiet  --version\n",
         stderr);
 }
 
@@ -136,6 +136,7 @@ static const char *parse_args(cli_t *cli, int argc, char **argv) {
       {"--test-api", &cli->runtime.test_api},
       {"--real-time", &cli->runtime.real_time},
       {"--rotate180", &cli->rotate180},
+      {"--worker-sync", &cli->runtime.worker_sync},
       {"--version", &cli->version},
   };
   const struct {
@@ -239,9 +240,9 @@ static int write_stats(const cli_t *cli, const stats_t *stats) {
   return ok ? 0 : 1;
 }
 
-static bool pace_tick(const struct timespec *start, uint32_t tick) {
+static bool pace_tick(const struct timespec *start, uint32_t tick, uint32_t fps) {
   const uint64_t ns_per_sec = UINT64_C(1000000000);
-  uint64_t ns = tick * ns_per_sec / 60 + (uint64_t)start->tv_nsec;
+  uint64_t ns = tick * ns_per_sec / fps + (uint64_t)start->tv_nsec;
   struct timespec deadline = {start->tv_sec + (time_t)(ns / ns_per_sec),
                               (long)(ns % ns_per_sec)};
   int status;
@@ -258,6 +259,8 @@ static int run_ticks(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
   uint32_t limit = cli->ticks ? cli->ticks : UINT32_MAX;
   uint64_t last_window = 0;
   size_t next_dump = 0;
+  uint32_t paced_tick = 0;
+  uint32_t fps = rt->target_fps;
   struct timespec start;
   if (cli->runtime.real_time && clock_gettime(CLOCK_MONOTONIC, &start) != 0) {
     perror("ogmrt: tick clock");
@@ -266,8 +269,16 @@ static int run_ticks(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
   for (uint32_t tick = 0; tick < limit; tick++) {
     if (ogm_rt_exit_requested(rt, NULL))
       break;
-    if (cli->runtime.real_time && !pace_tick(&start, tick))
-      return OGM_ERROR;
+    if (cli->runtime.real_time) {
+      if (fps != rt->target_fps) {
+        fps = rt->target_fps;
+        paced_tick = 0;
+        if (clock_gettime(CLOCK_MONOTONIC, &start) != 0)
+          return OGM_ERROR;
+      }
+      if (fps && !pace_tick(&start, paced_tick++, fps))
+        return OGM_ERROR;
+    }
     if (cli->replay)
       ogm_rt_set_pad(rt, ogm_replay_mask(replay, tick));
     if (ogm_input_tick(rt->input, tick) < 0)
@@ -281,8 +292,9 @@ static int run_ticks(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
       const dump_t *dump = &cli->dumps[next_dump++];
       const ogm_fb_t *fb = ogm_rt_fb(rt);
       status = dump->screen
-                   ? ogm_fb_dump_screen(fb, dump->path, cli->screen_w,
-                                        cli->screen_h, cli->rotate180)
+                   ? ogm_fb_dump_screen_overlay(fb, ogm_rt_player_overlay(rt),
+                                                dump->path, cli->screen_w,
+                                                cli->screen_h, cli->rotate180)
                    : ogm_fb_dump(fb, dump->path);
       if (status)
         return status;
@@ -350,6 +362,8 @@ static int run_game(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
     status = cli_present_attach(&display, rt, cli->presenter, cli->rotate180);
   if (!status)
     status = run_ticks(cli, stats, rt, &replay, trace);
+  if (!status)
+    status = ogm_player_finish(rt);
   if (trace && fclose(trace) != 0 && !status) {
     perror(cli->trace);
     status = 1;

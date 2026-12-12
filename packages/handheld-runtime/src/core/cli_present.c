@@ -10,7 +10,7 @@ void cli_present_close(cli_present_t *display) {
   *display = (cli_present_t){0};
 }
 
-static int configure(cli_present_t *display, ogm_fb_t *logical,
+static int configure(cli_present_t *display, ogm_rt_t *rt, ogm_fb_t *logical,
                      const char *kind, bool force_rotate) {
   display->backend = present_open(kind);
   if (!display->backend)
@@ -28,6 +28,7 @@ static int configure(cli_present_t *display, ogm_fb_t *logical,
   }
 
   display->logical = logical;
+  display->runtime = rt;
   display->fallback_fbdev = !strcmp(kind, "sdl2");
   display->force_rotate = force_rotate;
   display->scale =
@@ -48,8 +49,10 @@ static int configure(cli_present_t *display, ogm_fb_t *logical,
 static bool draw_frame(cli_present_t *display) {
   if (!display->backend)
     return true;
-  ogm_present_rgb565(display->logical, display->pixels, display->w, display->h,
-                     display->w, display->scale, display->rotate180);
+  ogm_present_rgb565_overlay(display->logical,
+                             ogm_rt_player_overlay(display->runtime),
+                             display->pixels, display->w, display->h,
+                             display->w, display->scale, display->rotate180);
   return present_frame(display->backend, display->pixels) == 0;
 }
 
@@ -59,12 +62,13 @@ static void draw(void *opaque, uint32_t tick) {
   if (draw_frame(display))
     return;
   ogm_fb_t *logical = display->logical;
+  ogm_rt_t *rt = display->runtime;
   bool fallback = display->fallback_fbdev;
   bool force_rotate = display->force_rotate;
   cli_present_close(display);
   if (fallback) {
     fputs("present: retrying frame with fbdev\n", stderr);
-    if (configure(display, logical, "fbdev", force_rotate) == OGM_OK &&
+    if (configure(display, rt, logical, "fbdev", force_rotate) == OGM_OK &&
         draw_frame(display))
       return;
   }
@@ -76,7 +80,7 @@ int cli_present_attach(cli_present_t *display, ogm_rt_t *rt, const char *kind,
                        bool force_rotate) {
   if (!strcmp(kind, "none"))
     return OGM_OK;
-  int status = configure(display, ogm_rt_fb(rt), kind, force_rotate);
+  int status = configure(display, rt, ogm_rt_fb(rt), kind, force_rotate);
   if (!status && display->backend)
     ogm_rt_on_tick(rt, draw, display);
   return status;

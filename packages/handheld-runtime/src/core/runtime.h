@@ -21,11 +21,15 @@ struct ogm_rt {
   JSValue api;
   JSValue run_frame;
   JSValue state_json;
+  JSValue on_player_rejection;
+  JSValue before_player_exit;
   JSValue oom_message;
   JSValue internal_error_name;
   JSValue syntax_error_name;
   ogm_rejection_t *rejections;
   ogm_fb_t fb;
+  ogm_fb_t player_overlay;
+  uint32_t target_fps;
   uint64_t work_units;
   size_t mem_kb;
   size_t heap_bytes;
@@ -35,6 +39,7 @@ struct ogm_rt {
   size_t image_limit;
   bool alloc_failed;
   bool rejection_alloc_failed;
+  uint32_t seed;
   uint32_t pad;
   uint32_t tick;
   double now_ms;
@@ -42,6 +47,9 @@ struct ogm_rt {
   double epoch_ms;
   char *bundle_dir;
   int bundle_fd;
+  struct ogm_worker *worker;
+  uint64_t worker_generation;
+  bool worker_sync;
   bool bundle_dir_fixed;
   bool real_time;
   bool test_api;
@@ -63,6 +71,8 @@ struct ogm_rt {
 extern const JSMallocFunctions ogm_heap_allocator;
 
 int ogm_install_bindings(ogm_rt_t *rt, const ogm_opts_t *opts);
+int ogm_install_player(JSContext *ctx, JSValueConst api);
+int ogm_player_finish(ogm_rt_t *rt);
 int ogm_set_js_prop(JSContext *ctx, JSValueConst obj, const char *name,
                     JSValue value);
 double ogm_monotonic_ms(void);

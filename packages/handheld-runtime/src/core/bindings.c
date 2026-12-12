@@ -177,6 +177,7 @@ int ogm_install_bindings(ogm_rt_t *rt, const ogm_opts_t *opts) {
       set_fn(ctx, ogm, "__decodeText", ogm_decode_text, 1) < 0 ||
       set_fn(ctx, ogm, "__log", console_log, 2) < 0 ||
       set_fn(ctx, ogm, "exit", request_exit, 1) < 0 ||
+      ogm_install_player(ctx, ogm) < 0 ||
       ogm_bind_input(ctx, ogm) < 0 ||
       ogm_bind_sys(ctx, ogm) < 0 ||
       ogm_bind_fs(ctx, ogm) < 0 ||

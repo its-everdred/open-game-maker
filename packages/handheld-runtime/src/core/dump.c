@@ -76,6 +76,11 @@ int ogm_fb_dump(const ogm_fb_t *fb, const char *path) {
 
 int ogm_fb_dump_screen(const ogm_fb_t *fb, const char *path, int w, int h,
                        bool rotate180) {
+  return ogm_fb_dump_screen_overlay(fb, NULL, path, w, h, rotate180);
+}
+
+int ogm_fb_dump_screen_overlay(const ogm_fb_t *fb, const ogm_fb_t *overlay,
+                              const char *path, int w, int h, bool rotate180) {
   if (!ogm_fb_valid_size(w, h) || fb->w > w / 2 || fb->h > h / 2) {
     fprintf(stderr, "ogmrt: screen %dx%d cannot fit logical %dx%d at 2x\n", w,
             h, fb->w, fb->h);
@@ -90,7 +95,7 @@ int ogm_fb_dump_screen(const ogm_fb_t *fb, const char *path, int w, int h,
     ogm_fb_free(&screen);
     return 1;
   }
-  ogm_present_rgb565(fb, pixels, w, h, w, 2, rotate180);
+  ogm_present_rgb565_overlay(fb, overlay, pixels, w, h, w, 2, rotate180);
   for (size_t i = 0; i < count; i++) {
     uint32_t r = pixels[i] >> 11;
     uint32_t g = (pixels[i] >> 5) & 63;

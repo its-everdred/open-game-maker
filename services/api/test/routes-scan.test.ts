@@ -96,6 +96,7 @@ export default new Hono().get('/seen', (c) => c.text(seen));
 
   it('mounts the shipped contexts', async () => {
     const { mounted } = await makeApp();
+    expect(mounted).toContainEqual({ prefix: '/api/v1', file: 'scores/routes.ts' });
     expect(mounted.map(({ prefix }) => prefix)).toEqual([
       '/api/v1',
       '/api/v1',
@@ -151,6 +152,7 @@ export default new Hono().get('/seen', (c) => c.text(seen));
       '/api/v1',
       '/api/v1',
       '/api/v1/games',
+      '/api/v1',
       '/api/v1',
       '/api/v1/supported-games',
       '/api/v1/telemetry',
