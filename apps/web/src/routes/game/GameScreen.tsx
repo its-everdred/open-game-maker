@@ -164,6 +164,7 @@ export function GameScreen({
   /** The snapshot this frame fetched for its startup restore; ready without it is not a landed snapshot. */
   const [snapshotLoaded, setSnapshotLoaded] = useState<string>();
   const isGameRoute = useMatch('/g/:gameId') !== null;
+  const isScopeRoute = useMatch('/g/:gameId/assets/scope') !== null;
   const wantsEdit = searchParams.get('mode') === 'edit';
   const gamesOrigin = import.meta.env.VITE_GAMES_ORIGIN ?? 'http://127.0.0.1:10000';
   const { data: session, isPending: sessionPending } = useSession();
@@ -189,7 +190,7 @@ export function GameScreen({
         (!me.isError && me.attested === false) ||
         game.isPending ||
         (!game.isError && !game.isFetchedAfterMount)));
-  const accessFailed = wantsEdit && (game.isError || me.isError || account.isError);
+  const accessFailed = (wantsEdit || isScopeRoute) && (game.isError || me.isError || account.isError);
   /* A room peer follows the host into a read-only edit view, so it needs no edit access; set once the room is known. */
   const [roomPeer, setRoomPeer] = useState(false);
   const mode: 'play' | 'edit' = canCreate && wantsEdit && (canEdit || roomPeer) ? 'edit' : 'play';
@@ -1854,23 +1855,27 @@ export function GameScreen({
         editor={editorChrome}
       />
       {/* The map maker edits the scene document, not the running build: a game that failed to load waits behind it. */}
-      {playFailed ? (
+      {playFailed && !(isScopeRoute && verified && !me.isError && !account.isError) ? (
         <div className="screen-error" role="alert">
-          <GlassButton
-            tone="go"
-            onClick={() => {
-              if (game.isError) void game.refetch();
-              if (me.isError) void me.refetch();
-              if (account.isError) void account.refetch();
-              if (designLoadFailed) void design.refetch();
-              if (activeSnapshot?.buildId === NO_BUILD_ID) void scenerySource.refetch();
-              if (linkedDesign.isError) void linkedDesign.refetch();
-              if (draftGrant.isError) void draftGrant.refetch();
-              setFrameAttempt((attempt) => attempt + 1);
-            }}
-          >
-            Try again
-          </GlassButton>
+          {frameState.errorCode === 'runtime-unsupported' ? (
+            <p>This game isn’t available to play here yet.</p>
+          ) : (
+            <GlassButton
+              tone="go"
+              onClick={() => {
+                if (game.isError) void game.refetch();
+                if (me.isError) void me.refetch();
+                if (account.isError) void account.refetch();
+                if (designLoadFailed) void design.refetch();
+                if (activeSnapshot?.buildId === NO_BUILD_ID) void scenerySource.refetch();
+                if (linkedDesign.isError) void linkedDesign.refetch();
+                if (draftGrant.isError) void draftGrant.refetch();
+                setFrameAttempt((attempt) => attempt + 1);
+              }}
+            >
+              Try again
+            </GlassButton>
+          )}
         </div>
       ) : null}
       {canEdit && pendingBuild ? (
@@ -1886,7 +1891,10 @@ export function GameScreen({
           }}
         />
       ) : null}
-      {canEdit || (verified && me.data?.platformRole === 'qa') ? <Outlet context={{ readOnly: !canEdit }} /> : null}
+      {(!isScopeRoute || (!me.isError && !account.isError)) &&
+      (canEdit || (verified && (me.data?.platformRole === 'qa' || (isScopeRoute && !accessPending)))) ? (
+        <Outlet context={{ readOnly: !canEdit, accessUnavailable: game.isError, retryAccess: () => game.refetch() }} />
+      ) : null}
     </section>
   );
 }

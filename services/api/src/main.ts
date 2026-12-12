@@ -72,6 +72,7 @@ import { startAppCheckQueue } from './builds/app-check-queue.js';
 import { questionSession } from './voice/question-session.js';
 import { ticketSession } from './voice/ticket.js';
 import { createQaAiurClient, withQaAiur } from './qa/aiur.js';
+import { endQaReviewDaemon } from './qa/daemon-lifecycle.js';
 import { startQaReportDelivery } from './reports/qa-outbox.js';
 
 const log = (line: LogLine) => console.log(JSON.stringify({ service: 'api', ...line }));
@@ -96,8 +97,12 @@ const fleet = createFleet({
   readTokenStatus: (daemon, missing) => recordDaemonReadTokenStatus(deps, daemon, missing),
 });
 const daemonDirectory = createDaemonDirectory(db, fleet);
-// The QA game (#859) answers to a recording aiur boundary instead of a daemon.
-const qaAiur = createQaAiurClient(db, () => deps.blobStore);
+// The QA game uses its recorder unless an isolated review-daemon check is active.
+const qaAiur = createQaAiurClient(
+  db,
+  () => deps.blobStore,
+  () => deps.qaReviewDaemon,
+);
 const issues = createIssuesClient({ token: env.OGM_INTAKE_GITHUB_TOKEN });
 
 const deps: AppDeps = {
@@ -105,6 +110,7 @@ const deps: AppDeps = {
   sqlite,
   config: {
     internalToken: env.OGM_INTERNAL_TOKEN,
+    ...(env.OGM_ARTIFACT_PROOF_SECRET ? { artifactProofSecret: env.OGM_ARTIFACT_PROOF_SECRET } : {}),
     jobTokenSecret: env.OGM_JOB_TOKEN_SECRET,
     blobSigningKey: env.OGM_BLOB_SIGNING_KEY,
     appOrigin: env.OGM_APP_ORIGIN,
@@ -118,6 +124,7 @@ const deps: AppDeps = {
     gameTemplateRef: env.OGM_GAME_TEMPLATE_REF,
     instanceRepo: parseRepositoryName(env.OGM_INSTANCE_REPO),
     qaInstanceRepo: env.OGM_QA_INSTANCE_REPO ? parseRepositoryName(env.OGM_QA_INSTANCE_REPO) : undefined,
+    qaAiurReleaseDir: env.OGM_QA_AIUR_RELEASE_DIR,
     coreRepo: env.OGM_CORE_BUMP_CORE_REPO ? parseRepositoryName(env.OGM_CORE_BUMP_CORE_REPO) : undefined,
     pcCoreRepo: env.OGM_CORE_PC_REPO ? parseRepositoryName(env.OGM_CORE_PC_REPO) : undefined,
     instanceOwnerId: env.OGM_INSTANCE_OWNER_ID,
@@ -474,6 +481,7 @@ process.once('SIGTERM', () => {
       firstPlayableNotifications: firstPlayableNotifications.idle(),
       appCheckQueue: stopAppCheckQueue(),
       resourceMail: resourceMailPending,
+      qaReviewDaemon: endQaReviewDaemon(deps),
     }),
     servers: [publicServer as Server, server as Server],
     close: () => sqlite.close(),
