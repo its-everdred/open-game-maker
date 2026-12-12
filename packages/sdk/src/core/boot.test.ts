@@ -69,6 +69,26 @@ describe('boot', () => {
     bridge.onMessage = undefined;
   });
 
+  it('delivers a score lookup to a game that awaits its best during mount', async () => {
+    const { module } = createCounterGame();
+    const mount = module.mount;
+    const row = { player: 'Mia', value: 300 };
+    module.mount = async (host, ...args) => {
+      await expect(host.scores?.best('high')).resolves.toEqual(row);
+      return mount(host, ...args);
+    };
+    bridge.send.mockImplementation((envelope: Envelope<string, unknown>) => {
+      if (envelope.t !== 'score.query') return;
+      const { requestId } = envelope.payload as { requestId: string };
+      bridge.onMessage!(message('score.result', { requestId, ok: true, rows: [row] }));
+    });
+    const pending = boot(module, { hostOrigin: 'https://app.test', headless: true });
+    const initial = hello('published');
+    bridge.onMessage!({ ...initial, payload: { ...initial.payload, capabilities: ['host.scores'] } });
+    const runtime = await pending;
+    runtime.dispose();
+  });
+
   it('refuses a threaded runtime before mounting the game when the frame is not isolated', async () => {
     const fixture = createCounterGame();
     const mount = vi.spyOn(fixture.module, 'mount');
