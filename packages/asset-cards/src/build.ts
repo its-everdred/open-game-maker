@@ -1,5 +1,5 @@
 import { mkdir, readFile, readdir, rename, stat, unlink, utimes } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { join, relative } from 'node:path';
 import process from 'node:process';
 
@@ -93,12 +93,18 @@ type Parsed = {
   soundSetPacks: string[];
 };
 
+export type CardSource = { path: string; sha256: string };
+
 function packKey(path: string): string {
   return path.split(/[\\/]/).slice(0, 2).join('/');
 }
 
 /** Parse and validate card files in order, without resolving them against their collections. */
-export async function parseCardFiles(root: string, files: readonly string[]): Promise<Parsed> {
+export async function parseCardFiles(
+  root: string,
+  files: readonly string[],
+  sourceDigests?: WeakMap<AssetCard, string>,
+): Promise<Parsed> {
   const parsed: Parsed = {
     valid: [],
     soundSets: [],
@@ -136,6 +142,7 @@ export async function parseCardFiles(root: string, files: readonly string[]): Pr
       parsed.valid.push(result.card);
       parsed.roots.set(result.card, packKey(path));
       parsed.sources.set(result.card, path);
+      sourceDigests?.set(result.card, createHash('sha256').update(contents).digest('hex'));
     } else parsed.errors.push({ path, errors: result.errors });
   }
   return parsed;
@@ -158,11 +165,23 @@ export function packFacts(parsed: Parsed): BuildInfo['packs'] {
   return packs;
 }
 
-async function buildFromFiles(root: string, files: readonly string[], stamps?: LibraryStamps): Promise<CardIndex> {
-  const parsed = await parseCardFiles(root, files);
+async function buildFromFiles(
+  root: string,
+  files: readonly string[],
+  stamps?: LibraryStamps,
+  sources?: Map<ResolvedCard, CardSource>,
+): Promise<CardIndex> {
+  const digests = sources && new WeakMap<AssetCard, string>();
+  const parsed = await parseCardFiles(root, files, digests);
   const { errors } = parsed;
   const readErrors = errors.length;
   const { cards, collections, vocab, resolved, failed } = await resolveIndexCards(parsed.valid, parsed.roots, errors);
+  if (sources && digests) {
+    cards.forEach((card, index) => {
+      const raw = resolved[index]!;
+      sources.set(card, { path: parsed.sources.get(raw)!, sha256: digests.get(raw)! });
+    });
+  }
   const index: CardIndex = {
     version: CARD_INDEX_VERSION,
     built: new Date().toISOString(),
@@ -228,13 +247,17 @@ export async function buildIndex(root: string): Promise<CardIndex> {
 }
 
 /** Resolve only named packs, without reading or writing the library-wide index. Invalid/path-like ids are ignored. */
-export async function buildPackIndex(root: string, packIds: readonly string[]): Promise<CardIndex> {
+export async function buildPackIndex(
+  root: string,
+  packIds: readonly string[],
+  sources?: Map<ResolvedCard, CardSource>,
+): Promise<CardIndex> {
   const files: string[] = [];
   for (const id of [...new Set(packIds)].filter((candidate) => PACK_ID.test(candidate)).sort()) {
     files.push(...(await cardFilesFor(root, 'packs', id)));
     files.push(...(await cardFilesFor(root, 'sets', id)));
   }
-  return buildFromFiles(root, files);
+  return buildFromFiles(root, files, undefined, sources);
 }
 
 /**

@@ -14,6 +14,10 @@ Start a new game and describe it out loud or in writing. Talk through your idea,
 
 Choose a style family: pixel, low poly, isometric and more. One style per game keeps everything looking like it belongs together.
 
+## Choose a logo
+
+After Sound, preview logos over your selected look. Edit the title for new options. Pick a logo or skip to use the first. It appears on the cover, in game details and while loading.
+
 ## Bring your own assets
 
 Use art and sound made by people: from asset stores, artists you know, or your own work. Each asset keeps its licence, so private assets never ship and credits stay attached.

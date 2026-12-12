@@ -14,7 +14,9 @@ import { emptyAdjustSelection, countAdjustChoices } from './adjust-selection';
 import { loadAdjustInventory } from './adjust-inventory';
 import { emptyAdjustSaveState, saveAdjustSelection } from './adjust-save';
 import { FontsStep } from './FontsStep';
+import { LogoStep } from './LogoStep';
 import { adjustStyleChoices, styleChoices, useCatalog, type CatalogPack } from './catalog';
+import { useNewGameLogo } from './new-game-logo';
 import { SoundStep } from './SoundStep';
 import { OptionTile } from './OptionTile';
 import { OtherTile } from './OtherTile';
@@ -25,6 +27,7 @@ import {
   WORLD_OPTIONS,
   choiceLabels,
   scopeChoicesFrom,
+  suggestedGameTitle,
   type ChoiceKey,
   type NewGameChoices,
   type StepChoice,
@@ -44,19 +47,6 @@ const STEP_COLORS: Record<ChoiceKey, string> = {
   world: 'var(--green-b)',
   players: 'var(--aqua-b)',
 };
-
-const PROTOTYPE_STEPS: StepKey[] = [
-  'genre',
-  'vibe',
-  'family',
-  'world',
-  'players',
-  'adjust',
-  'summary',
-  'fonts',
-  'sound',
-  'talk',
-];
 
 const testState: { step: StepKey; picks: NewGameChoices; sessionId?: string } = {
   step: 'genre',
@@ -86,8 +76,20 @@ export function NewGameScreen() {
   const families = useMemo(() => styleChoices(catalog.data ?? []), [catalog.data]);
   const adjustStyles = useMemo(() => adjustStyleChoices(catalog.data ?? []), [catalog.data]);
   const step = validStep(search.get('step'));
-  const stepIndex = PROTOTYPE_STEPS.indexOf(step);
+  const stepIndex = STEP_ORDER.indexOf(step);
   const selectedFamily = families.find(({ id }) => id === choices.family?.picks[0]);
+  const vibe = choiceLabels('vibe', choices.vibe)[0] ?? choices.vibe?.other;
+  const logoLook = {
+    lookId: choices.family?.picks[0],
+    vibe: [choices.family?.other, vibe].filter(Boolean).join(', ').slice(0, 200) || undefined,
+  };
+  const titleSuggestion = suggestedGameTitle(choices);
+  const logo = useNewGameLogo(step === 'logo', titleSuggestion, logoLook);
+  const logoScene = selectedFamily?.showcase?.stops[0];
+  const lookImage =
+    logoScene?.region?.posterUrl ??
+    logoScene?.tileFallbackUrl ??
+    selectedFamily?.packs.find((pack) => pack.thumbnailUrl)?.thumbnailUrl;
   const availableSettings = selectedFamily?.packs.some((pack) => pack.settings?.length)
     ? selectedFamily.packs.flatMap((pack) => pack.settings ?? [])
     : undefined;
@@ -136,8 +138,9 @@ export function NewGameScreen() {
   }) => {
     retainDraft();
     let gameId: string;
+    const title = logo.confirmed?.title ?? scope.title;
     try {
-      gameId = await ensureGame(choices);
+      gameId = await ensureGame(choices, { title, logo: logo.confirmed?.selection ?? logoLook });
       const inventory = await loadAdjustInventory(adjust, adjustStyles, true);
       await saveAdjustSelection(gameId, adjust, inventory, api, adjustSaveState.current, adjustStyles);
     } catch (error) {
@@ -152,7 +155,7 @@ export function NewGameScreen() {
     });
     await api(`/game-drafts/${encodeURIComponent(sessionId)}/complete`, { method: 'POST', reauthenticate: true });
     const result = await admitNewGame(
-      { gameId, sessionId, scope, attempt, start },
+      { gameId, sessionId, scope: { ...scope, title }, attempt, start },
       { request: api, navigate: () => undefined },
     );
     if (result.kind === 'accepted') {
@@ -224,8 +227,21 @@ export function NewGameScreen() {
       return;
     }
     if (stepIndex === 0) navigate('/all');
-    else go(PROTOTYPE_STEPS[stepIndex - 1]!);
+    else go(STEP_ORDER[stepIndex - 1]!);
   };
+
+  if (step === 'logo') {
+    return (
+      <LogoStep
+        model={logo}
+        background={lookImage}
+        step={stepIndex + 1}
+        total={STEP_ORDER.length}
+        onBack={back}
+        onContinue={() => go('talk')}
+      />
+    );
+  }
 
   const current =
     step === 'talk' || step === 'fonts' || step === 'sound' || step === 'adjust' || step === 'summary'
@@ -255,7 +271,7 @@ export function NewGameScreen() {
                     ? 'Adjust'
                     : current?.title}
         </h1>
-        <GlassStepDots appearance="new-game" step={stepIndex + 1} total={PROTOTYPE_STEPS.length} />
+        <GlassStepDots appearance="new-game" step={stepIndex + 1} total={STEP_ORDER.length} />
       </header>
 
       <div
@@ -268,6 +284,7 @@ export function NewGameScreen() {
             choices={choices}
             fonts={fonts}
             camera={camera}
+            title={logo.confirmed?.title}
             onFinish={finish}
             onSession={(sessionId) => {
               testState.sessionId = sessionId;
@@ -327,11 +344,7 @@ export function NewGameScreen() {
           />
         ) : step === 'fonts' ? (
           <FontsStep
-            title={
-              [choiceLabels('vibe', choices.vibe)[0], choiceLabels('genre', choices.genre)[0]]
-                .filter(Boolean)
-                .join(' ') || 'New game'
-            }
+            title={titleSuggestion}
             subtitle={
               [...choiceLabels('genre', choices.genre), ...choiceLabels('world', choices.world)].join(', ') ||
               'Your game'
@@ -418,7 +431,7 @@ export function NewGameScreen() {
             tone="go"
             size="lg"
             disabled={step === 'summary' && !summaryReady}
-            onClick={() => go(PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk')}
+            onClick={() => go(STEP_ORDER[stepIndex + 1] ?? 'talk')}
           >
             {count ||
             ((step === 'adjust' || step === 'summary') &&
@@ -453,7 +466,7 @@ function validStep(value: string | null): StepKey {
 }
 
 function stepDefinition(
-  step: Exclude<StepKey, 'adjust' | 'summary' | 'fonts' | 'sound' | 'talk'>,
+  step: Exclude<StepKey, 'adjust' | 'summary' | 'fonts' | 'sound' | 'logo' | 'talk'>,
   families: { id: string; label: string }[],
   availableSettings: string[] | undefined,
   worldImage: (settings: string[]) => string | null,
@@ -487,12 +500,14 @@ function TalkStep({
   choices,
   fonts,
   camera,
+  title,
   onFinish,
   onSession,
 }: {
   choices: NewGameChoices;
   fonts: NonNullable<ScopeChoices['fonts']>;
   camera?: string;
+  title?: string;
   onFinish(input: {
     gameId: string;
     sessionId: string;
@@ -524,7 +539,7 @@ function TalkStep({
       ) : null}
       <ScopeChat
         gameId="new-draft"
-        choices={scopeChoicesFrom(choices, camera, Object.keys(fonts).length ? fonts : undefined)}
+        choices={scopeChoicesFrom(choices, camera, Object.keys(fonts).length ? fonts : undefined, title)}
         onFinish={onFinish}
         onSession={onSession}
       />

@@ -134,6 +134,7 @@ for (const viewport of [
         extraHTTPHeaders: { 'x-test-user': api.userId },
       });
       let releaseDraft = () => {};
+      let releaseFrame = () => {};
       try {
         const page = await context.newPage();
         await installAuthRoutes(page, { signedIn: true });
@@ -170,6 +171,27 @@ for (const viewport of [
         await expect(page.getByRole('heading', { name: 'Fonts' })).toBeVisible();
         await tap('Skip');
         await expect(page.getByRole('heading', { name: 'Sound' })).toBeVisible();
+        await tap('Skip');
+        await expect(page.getByRole('heading', { name: 'Logo' })).toBeVisible();
+        const chooseLogo = viewport.width === 390;
+        const titleInput = page.getByRole('textbox', { name: 'Game title' });
+        if (chooseLogo) {
+          await titleInput.fill('Lantern Walk');
+          await tap('New logo options');
+        }
+        const title = await titleInput.inputValue();
+        const optionLabel = chooseLogo ? 'Logo option 2' : 'Logo option 1';
+        const option = page.getByRole('button', { name: optionLabel, exact: true });
+        await expect(option).toBeVisible();
+        if (chooseLogo) await tap(optionLabel);
+        await expect(option).toHaveAttribute('aria-pressed', 'true');
+        const optionImage = option.locator('img.ogm-logo-artwork');
+        await expect(optionImage).toHaveAttribute('src', /\S+/);
+        const optionUrl = new URL((await optionImage.getAttribute('src'))!, webOrigin).href;
+        const preview = await context.request.get(optionUrl);
+        expect(preview.ok()).toBe(true);
+        const optionBytes = await preview.body();
+
         const draftCanOpen = new Promise<void>((resolve) => {
           releaseDraft = resolve;
         });
@@ -177,7 +199,7 @@ for (const viewport of [
           if (route.request().method() === 'POST') await draftCanOpen;
           await route.continue();
         });
-        await tap('Skip');
+        await tap(chooseLogo ? 'Next' : 'Skip');
         const message = page.getByRole('textbox', { name: 'Message the builder' });
         await expect(message).toBeVisible({ timeout: 90_000 });
         await message.fill(scopeMessage);
@@ -208,6 +230,30 @@ for (const viewport of [
           kind: string;
         };
         expect(job.kind).toBe('new_game');
+        const details = await context.request.get(`${webOrigin}/api/v1/games/${job.game_id}`);
+        expect(details.ok()).toBe(true);
+        const {
+          title: savedTitle,
+          logoUrl,
+          logoMeta,
+        } = (await details.json()) as {
+          title: string;
+          logoUrl: string;
+          logoMeta: { aiGenerated: boolean; source: string };
+        };
+        expect(savedTitle).toBe(title);
+        expect(logoMeta).toMatchObject({ aiGenerated: false, source: 'ogm-wordmark' });
+        expect(logoUrl).toBeTruthy();
+        const logo = await context.request.get(new URL(logoUrl, webOrigin).href);
+        expect(logo.ok()).toBe(true);
+        expect((await logo.body()).equals(optionBytes)).toBe(true);
+        const spotlight = page.locator('.games-spotlight-media');
+        await expect(spotlight.locator('img.game-logo')).toHaveAttribute('src', logoUrl);
+        await tap('Close game');
+        const cover = page.locator(`[data-game-id="${job.game_id}"] .game-tile`);
+        await expect(cover.locator('img.game-logo')).toHaveAttribute('src', logoUrl);
+        await expect(cover.getByText(title, { exact: true })).toHaveCount(0);
+
         const game = api.deps.sqlite.prepare('SELECT slug FROM games WHERE id = ?').get(job.game_id) as {
           slug: string;
         };
@@ -226,10 +272,14 @@ for (const viewport of [
         expect(starter).toBeDefined();
         const host = await startLocalGamesHost(api.deps.config.gamesRoot, webOrigin);
         try {
+          const frameCanOpen = new Promise<void>((resolve) => {
+            releaseFrame = resolve;
+          });
           // The built app frames its configured games origin; serve that origin from the local games host.
           await context.route(
             (url) => url.origin !== webOrigin && url.origin !== api!.origin && url.hostname === '127.0.0.1',
             async (route) => {
+              if (route.request().resourceType() === 'document') await frameCanOpen;
               const url = new URL(route.request().url());
               const response = await route.fetch({ url: `${host.origin}${url.pathname}${url.search}` });
               await route.fulfill({ response });
@@ -241,6 +291,13 @@ for (const viewport of [
           const errors: string[] = [];
           page.on('pageerror', (error) => errors.push(error.message));
           await page.goto(`${webOrigin}/g/${job.game_id}`, { waitUntil: 'domcontentloaded' });
+          const loadingLogo = page.locator('img.game-loading-logo');
+          await expect(loadingLogo).toHaveAttribute('src', logoUrl);
+          await expect(page.locator('.game-loading-layer')).not.toHaveClass(/\bis-neutral\b/);
+          await expect
+            .poll(() => loadingLogo.evaluate((image: HTMLImageElement) => image.naturalWidth))
+            .toBeGreaterThan(0);
+          releaseFrame();
           await expect(page.frameLocator('iframe').first().locator('canvas')).toBeVisible({ timeout: 90_000 });
           await page.screenshot({ path: test.info().outputPath(`starter-${viewport.width}x${viewport.height}.png`) });
           expect(errors).toEqual([]);
@@ -249,6 +306,7 @@ for (const viewport of [
         }
       } finally {
         releaseDraft();
+        releaseFrame();
         await context.close();
       }
     } finally {
