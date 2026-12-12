@@ -3,8 +3,9 @@
 This is an export of the Claude Design canvas "OGM app: full UX":
 https://claude.ai/artifact/2ekq1AipAUJgJveNDJxRRr
 
-- Re-exported 2026-12-11 from version 1797047536-afb5 (earlier exports: 1797016371-0661, 1797031595-de98).
-- 15 pages and 197 artboards. Paths are as in the artifact (`project/…`, `_blob/<id>`), and `project/canvas.json`
+- Re-exported 2026-12-12 from version 1797062506-120d (earlier exports: 1797016371-0661, 1797031595-de98,
+  1797047536-afb5).
+- 15 pages and 203 artboards. Paths are as in the artifact (`project/…`, `_blob/<id>`), and `project/canvas.json`
   holds the layout, notes and page order.
 
 Other files in this folder:
@@ -56,16 +57,41 @@ Copy them in to see those images and hear those tracks.
 - **Play** (13): PlayView, PauseMenuPlayer, PauseMenu, BugReport, LimitReached, ProdPlayGc, ProdPlayGcMenu, ProdSliceGc, ProdPlayRef, ProdShowcase, ProdLive, ProdNotFound, ProdPlayGcBug
 - **Edit** (15): Editor, EditMenu, EditorPicks, Visuals, Arena, CatEditorAnim, CatEditorMusic, AgentChat, VoiceLive, ProdEditGc, ProdAssetsGc, ProdEditShell, ProdEditShell844x390, ProdEditShell820x1180, ProdEditShell1180x820
 - **Play / Edit test** (14): CellarLinks, CellarPlay, CellarPlayLandscape, CellarPlayTablet, CellarVictoryPortrait, CellarDefeatPortrait, CellarVictoryLandscape, CellarDefeatLandscape, CellarVictoryTablet, CellarDefeatTablet, CellarStates, ProdPlayGcPe, ProdPlayGcMenuPe, ProdSliceGcPe
-- **Review & activity** (6): Review, Activity, TicketChat, BuildOrder (now "Activity · timeline"), ProdReviewQa, ProdReviewBlobs
+- **Review & activity** (12): Review, Activity ("Activity · list"), ActivityBoard, TicketChat, BuildOrder ("Activity · timeline"), ActivityBuildOrder, ActivityListDesktop, ActivityBoardDesktop, BuildOrderDesktop ("Activity · timeline, desktop"), ActivityBuildOrderDesktop, ProdReviewQa, ProdReviewBlobs
 - **Catalogue** (19): CatHome, CatAnim, CatAnimCompare, CatAudio, CatModel, CatMap, CatFlag, CatAllowlist, CatAllowAdd, ProdCatalogue, ProdCatalogueFilters, AssetBrowser, ABCatalogue, ABNewGame, ABEditorPicks, ABChat, ABAllowlist, ABSound, ABCatalogueDesktop
 - **Settings & admin** (23): Settings, Resources, Admin, Users, UsersInvite, UserType, ProdSettings, ProdSettingsCredits, ProdSettingsEnergy, ProdAdmin, ProdAdminMembers, ProdAdminInvites, ProdAdminUsers, ProdAdminBudgets, ProdAdminEnergy, ProdAdminBuilds, ProdAdminBuildDetail, ProdAdminIntake, ResourcesGames, ResourcesAdmin, ResourcesDesktop, ResourcesGamesDesktop, ResourcesAdminDesktop
 - **Future** (5): Saves, Forks, MapBrowse, ExternalGames, ModelSettings
-- **Landscape & desktop** (32): TitleSoundLandscape, GamesLandscape, PauseLandscape, EditorLandscape, ArenaLandscape, AccessLandscape, UsersLandscape, CatHomeLandscape, NgAdjustLandscape, NgFontsLandscape, EditorDesktop, BuildOrderDesktop (now "Activity · timeline, desktop"), CatHomeDesktop, NgAdjustDesktop, NgFontsDesktop, DevPanelKit, ProdGamesLandscape, ProdPlayGcLandscape, ProdEditGcLandscape, ProdCatalogueLandscape, ProdSettingsLandscape, ProdGamesDesktop, ProdPlayGcDesktop, ProdEditGcDesktop, ProdCatalogueDesktop, ProdSettingsDesktop, ProdAdminDesktop, ProdAdminMembersDesktop, ProdAdminInvitesDesktop, ProdAdminBudgetsDesktop, ProdAdminBuildsDesktop, ProdAdminBuildDetailDesktop
+- **Landscape & desktop** (31): TitleSoundLandscape, GamesLandscape, PauseLandscape, EditorLandscape, ArenaLandscape, AccessLandscape, UsersLandscape, CatHomeLandscape, NgAdjustLandscape, NgFontsLandscape, EditorDesktop, CatHomeDesktop, NgAdjustDesktop, NgFontsDesktop, DevPanelKit, ProdGamesLandscape, ProdPlayGcLandscape, ProdEditGcLandscape, ProdCatalogueLandscape, ProdSettingsLandscape, ProdGamesDesktop, ProdPlayGcDesktop, ProdEditGcDesktop, ProdCatalogueDesktop, ProdSettingsDesktop, ProdAdminDesktop, ProdAdminMembersDesktop, ProdAdminInvitesDesktop, ProdAdminBudgetsDesktop, ProdAdminBuildsDesktop, ProdAdminBuildDetailDesktop
 - **Open choices** (9): BannerA, BannerB, BannerC, ChatA, ChatB, StartA, StartB, PicksTabs, PanelDrawer
 - **Coverage** (1): Coverage
-- **System** (5): Tokens, Components, CatKit, ChatComposer, Themes
+- **System** (6): Tokens, Components, CatKit, ChatComposer, Themes, ThemeOptions
 
-## Changes since 1797031595-de98 (this export)
+## Changes since 1797047536-afb5 (this export)
+
+Themes wave 2 and the wave 3 passes on Activity, Games and menus, the asset browser and Settings:
+
+- **Themes, wave 2** (#2489): new **ThemeOptions** artboard ("Theme options", System page): Dark, Light A · Sunrise and
+  Light C · Prism, with the input options on light (A, a lighter wash, recommended; B, a darker wash) and the progress
+  edge options. `themes.css` gained the wave 2 rules: bright buttons and orbs keep their coloured glow in every theme,
+  flat inputs on light.
+- **Shared card tokens** (wave 3): `glass.css` defines `--card-fill`, `--card-fill-hi` and `--card-gloss`, darker card
+  fills that replace the old `rgba(57,54,67,…)` fills on rows, wells, meters, rim rows and the sound album cards.
+  `workcard.css`, `catalogue.css` and `asset-browser.css` use them. Bright orbs and action pills (`.orb.go/new/rec/live`,
+  `.act.go/danger`) glow in their own colour.
+- **Activity** (#2502): five new artboards, all importing Activity: ActivityBoard (`view="kanban"`), ActivityBuildOrder
+  (`view="build"`), ActivityListDesktop, ActivityBoardDesktop (a ticket open) and ActivityBuildOrderDesktop. Activity is
+  now "Activity · list". BuildOrder and BuildOrderDesktop changed too, and BuildOrderDesktop moved from Landscape &
+  desktop to Review & activity.
+- **Chat**: ChatComposer and `chat.css`, with Editor, EditorLandscape, EditorDesktop and VoiceLive.
+- **Games and menus** (#2551): GamesOpen and GamesOpenPlayer (Play is a play icon), PauseMenu (work cards), EditMenu,
+  LimitReached, Components and Tokens.
+- **Asset browser and sound** (#2538): AssetBrowser, the four NgSoundA* artboards, `asset-browser.css`.
+- **Settings** (#2583): Settings, Admin, Users, UsersInvite, UserType and UsersLandscape share one header: no GM logo,
+  Back level with the menu orb, the title centred.
+- The same 17 artboards carry the retired product name in their logo alt text on the canvas, and this export again
+  changes it to "Open Game Maker". Every other file matches the canvas's sha256. No new `_blob/` file is referenced.
+
+## Changes since 1797031595-de98
 
 Four design passes, then asset browser round 3:
 

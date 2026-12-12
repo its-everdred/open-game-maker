@@ -413,7 +413,7 @@
       "y": 0,
       "w": 390,
       "h": 844,
-      "title": "Activity",
+      "title": "Activity · list",
       "page": "review",
       "is_interactive": true,
       "radius": 38
@@ -707,12 +707,12 @@
       "page": "layouts"
     },
     "BuildOrderDesktop.dc.html": {
-      "x": 1520,
-      "y": 530,
+      "x": 3040,
+      "y": 2300,
       "w": 1440,
       "h": 900,
       "title": "Activity · timeline, desktop",
-      "page": "layouts",
+      "page": "review",
       "is_interactive": true
     },
     "CatHomeDesktop.dc.html": {
@@ -1815,6 +1815,61 @@
       "h": 7350,
       "title": "Themes",
       "page": "system"
+    },
+    "ThemeOptions.dc.html": {
+      "x": 6080,
+      "y": 0,
+      "w": 1440,
+      "h": 1764,
+      "title": "Theme options",
+      "page": "system"
+    },
+    "ActivityBoard.dc.html": {
+      "x": 1880,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Activity · board",
+      "page": "review",
+      "radius": 38,
+      "is_interactive": true
+    },
+    "ActivityBuildOrder.dc.html": {
+      "x": 2350,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Activity · build order",
+      "page": "review",
+      "radius": 38,
+      "is_interactive": true
+    },
+    "ActivityListDesktop.dc.html": {
+      "x": 0,
+      "y": 2300,
+      "w": 1440,
+      "h": 900,
+      "title": "Activity · list, desktop",
+      "page": "review",
+      "is_interactive": true
+    },
+    "ActivityBoardDesktop.dc.html": {
+      "x": 1520,
+      "y": 2300,
+      "w": 1440,
+      "h": 900,
+      "title": "Activity · board, desktop: ticket open",
+      "page": "review",
+      "is_interactive": true
+    },
+    "ActivityBuildOrderDesktop.dc.html": {
+      "x": 4560,
+      "y": 2300,
+      "w": 1440,
+      "h": 900,
+      "title": "Activity · build order, desktop",
+      "page": "review",
+      "is_interactive": true
     }
   },
   "order": [
@@ -1856,8 +1911,10 @@
     "VoiceLive.dc.html",
     "Review.dc.html",
     "Activity.dc.html",
+    "ActivityBoard.dc.html",
     "TicketChat.dc.html",
     "BuildOrder.dc.html",
+    "ActivityBuildOrder.dc.html",
     "CatHome.dc.html",
     "CatAnim.dc.html",
     "CatAnimCompare.dc.html",
@@ -1889,7 +1946,10 @@
     "NgAdjustLandscape.dc.html",
     "NgFontsLandscape.dc.html",
     "EditorDesktop.dc.html",
+    "ActivityListDesktop.dc.html",
+    "ActivityBoardDesktop.dc.html",
     "BuildOrderDesktop.dc.html",
+    "ActivityBuildOrderDesktop.dc.html",
     "CatHomeDesktop.dc.html",
     "NgAdjustDesktop.dc.html",
     "NgFontsDesktop.dc.html",
@@ -2014,7 +2074,8 @@
     "ResourcesGamesDesktop.dc.html",
     "ResourcesAdminDesktop.dc.html",
     "ChatComposer.dc.html",
-    "Themes.dc.html"
+    "Themes.dc.html",
+    "ThemeOptions.dc.html"
   ],
   "notes": {
     "prod-start-390": {
