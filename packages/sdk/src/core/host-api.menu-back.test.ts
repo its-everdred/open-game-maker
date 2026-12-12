@@ -65,3 +65,26 @@ it('asks the host for the root screen when nothing handles Back, and never durin
   host.dispatchBack();
   expect(send).toHaveBeenCalledWith('host.root', {});
 });
+
+it('retries text entry with the same request ID and stops after the reply', async () => {
+  vi.useFakeTimers();
+  const { send, host } = setup();
+  send.mockReturnValue('entry');
+  host.setCapabilities(['host.textEntry']);
+  const options = { kind: 'initials', maxLength: 3 } as const;
+  try {
+    const result = host.textEntry!.open(options);
+    vi.advanceTimersByTime(2_000);
+    expect(send.mock.calls).toEqual([
+      ['host.textEntry.open', options],
+      ['host.textEntry.open', options, undefined, 'entry'],
+    ]);
+    host.closeTextEntry('entry', 'KEV');
+    await expect(result).resolves.toBe('KEV');
+    vi.advanceTimersByTime(2_000);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(host.textEntryActive).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -1,6 +1,6 @@
 import type { ActionFrame, ActionValue } from '@ogm/contracts/input';
 
-import { onMenuFrame, setBackScreen, type ActionKinds, type MenuBindings } from './host-frames.js';
+import { menuInputHeld, onMenuFrame, setBackScreen, type ActionKinds, type MenuBindings } from './host-frames.js';
 
 export type MenuDirection = 'up' | 'down' | 'left' | 'right';
 
@@ -160,7 +160,7 @@ function apply(key: string, next: Edge, act = true): void {
   const previous = edges.get(key) ?? { confirm: false, back: false, direction: null };
   edges.set(key, next);
   const menu = stack.at(-1);
-  if (!menu || !act) return;
+  if (!menu || !act || menuInputHeld()) return;
   // One action per sample: a press may close this menu or open another, which must not take the rest.
   if (next.confirm && !previous.confirm) menu.confirm();
   else if (next.back && !previous.back) menu.back();
@@ -233,6 +233,12 @@ function typing(target: EventTarget | null): boolean {
 function onKeyDown(event: KeyboardEvent): void {
   const menu = stack.at(-1);
   if (!menu) return;
+  const confirm = event.code === 'Enter' || event.code === 'NumpadEnter' || event.code === 'Space';
+  const direction = KEY_DIRECTIONS[event.code];
+  if (menuInputHeld()) {
+    if (confirm || direction || event.code === 'Escape') event.preventDefault();
+    return;
+  }
   if (event.code === 'Escape') {
     if (!menu.options.onBack) return;
     event.preventDefault();
@@ -240,11 +246,10 @@ function onKeyDown(event: KeyboardEvent): void {
     return;
   }
   if (typing(event.target)) return;
-  const direction = KEY_DIRECTIONS[event.code];
   if (direction) {
     event.preventDefault();
     menu.move(direction);
-  } else if (event.code === 'Enter' || event.code === 'NumpadEnter' || event.code === 'Space') {
+  } else if (confirm) {
     // Stops the browser's own click on the focused button, which would activate it a second time.
     event.preventDefault();
     if (!event.repeat) menu.confirm();

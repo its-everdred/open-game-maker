@@ -68,6 +68,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
   private keyboardBindings: Record<string, string> | undefined;
   private defaultKeyboardBindings: Record<string, string> = {};
   private replayingInput = false;
+  private localInputHeld = false;
   private currentLocalPlayerIndex = 0;
   private readonly pendingHostFrames: ActionFrame[] = [];
   private netController: NetController | undefined;
@@ -173,6 +174,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
     this.inputMerger = merger;
     this.defaultKeyboardBindings = { ...options.mapping.keyboard };
     if (this.keyboardBindings) merger.setKeyboardMapping(this.keyboardBindings);
+    if (this.localInputHeld) merger.setLocalInputHeld(true);
     return merger;
   }
 
@@ -189,6 +191,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
   }
 
   setLocalInputHeld(held: boolean): void {
+    this.localInputHeld = held;
     const discarded: ActionFrame[] = [];
     for (let i = this.pendingHostFrames.length - 1; i >= 0; i--) {
       const frame = this.pendingHostFrames[i]!;

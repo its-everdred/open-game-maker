@@ -213,6 +213,17 @@ export const PROFILES: Readonly<Record<Profile, PortableProfile>> = {
 };
 
 export const textEntryKindSchema = z.enum(['initials', 'name', 'code']);
+export const MAX_TEXT_ENTRY_LENGTH = 256;
+export const textEntryOptionsSchema = z.looseObject({
+  kind: textEntryKindSchema,
+  maxLength: z.number().int().min(1).max(MAX_TEXT_ENTRY_LENGTH),
+  charset: z.string().min(1).max(MAX_TEXT_ENTRY_LENGTH).optional(),
+  initial: z.string().max(MAX_TEXT_ENTRY_LENGTH).optional(),
+});
+export type TextEntryOptions = Pick<
+  z.infer<typeof textEntryOptionsSchema>,
+  'kind' | 'maxLength' | 'charset' | 'initial'
+>;
 const capabilitiesSchema = z.array(capabilitySchema);
 const renderSchema = z.strictObject({
   api: portableRenderApiSchema,

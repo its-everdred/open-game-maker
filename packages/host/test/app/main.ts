@@ -35,12 +35,16 @@ const game =
         gameId: template === 'menu' ? 'menu-game' : 'fixture',
         mode: 'play' as const,
       };
-/** The menu game's title layout and first-frame hold, passed through from this page's query. */
+/** Fixture options passed through to the menu game. */
 function menuParams(): Record<string, string> {
   const query = new URLSearchParams(location.search);
-  return Object.fromEntries(['controls', 'hold'].flatMap((key) => (query.has(key) ? [[key, query.get(key)!]] : [])));
+  return Object.fromEntries(
+    ['controls', 'hold', 'textEntry'].flatMap((key) => (query.has(key) ? [[key, query.get(key)!]] : [])),
+  );
 }
 
+const params = template === 'menu' ? menuParams() : undefined;
+const textEntry = params?.textEntry !== undefined;
 const frame = createGameFrame({
   container: document.querySelector<HTMLElement>('#game')!,
   gamesOrigin: 'http://127.0.0.1:4174',
@@ -51,10 +55,14 @@ const frame = createGameFrame({
   mode: game.mode,
   playerIndex: 0,
   capabilities: [],
-  ...(template === 'menu' ? { params: menuParams() } : {}),
-  // The menu game keeps the host's default pad layout, the one its menus read.
-  inputMapping:
-    template === 'menu' ? undefined : { touch: 'stick', gamepad: { move: 'leftStick', jump: 'a', use: 'x' } },
+  ...(params ? { params } : {}),
+  ...(textEntry ? { tier: 'mini' as const } : {}),
+  // Both text-entry views confirm with the Mini's east button so a leaked press can start Play.
+  inputMapping: textEntry
+    ? { gamepad: { attack: 'b', charge: 'a' } }
+    : template === 'menu'
+      ? undefined
+      : { touch: 'stick', gamepad: { move: 'leftStick', jump: 'a', use: 'x' } },
   role: () => 'owner',
   onReady: (manifest) => ready.push(manifest),
   onAudioRelay: (payload) => relays.push(payload),

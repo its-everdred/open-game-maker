@@ -86,6 +86,30 @@ describe('gamepad poller', () => {
     expect(frames).toEqual([0, 16]);
   });
 
+  it('lets the host text-entry dialog own the pad until its held buttons are released', () => {
+    const grid = document.createElement('dialog');
+    grid.dataset.gmTextEntry = '';
+    grid.open = true;
+    document.body.append(grid);
+
+    setButton(0, true);
+    setButton(14, true);
+    frame(16);
+    expect(keys).toEqual([]);
+
+    grid.remove();
+    frame(1_000);
+    expect(keys).toEqual([]);
+
+    setButton(0, false);
+    setButton(14, false);
+    frame(1_016);
+    setButton(0, true);
+    setButton(14, true);
+    frame(1_032);
+    expect(keys).toEqual(['start:Enter', 'start:ArrowLeft']);
+  });
+
   it('moves left once on a stick push, then repeats after 400 ms', () => {
     pad.axes[0] = -0.9;
     frame(0);

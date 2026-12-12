@@ -95,7 +95,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   const marks: [string, number][] = [['start', markNow()]];
   const queued: HostToGame[] = [];
   const events = new EventRing();
-  const runtimeState: { current?: RuntimeImpl<D, S> } = {};
+  const runtimeState: { current?: RuntimeImpl<D, S>; host?: SdkHostApi } = {};
   const saveMachineState: { current?: SaveMachine<S> } = {};
   let captureCache: { pause(): void; resume(): void } | undefined;
   let reportCache: ReturnType<typeof createReportFrameRing> | undefined;
@@ -125,15 +125,16 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     rejectHello = reject;
   });
 
-  const send: SendEnvelope = (type, payload, replyTo) => {
+  const send: SendEnvelope = (type, payload, replyTo, id) => {
     const envelope: Envelope<string, unknown> = {
       v: 1,
-      id: `sdk-${++nextId}`,
+      id: id ?? `sdk-${++nextId}`,
       t: type,
       payload,
       ...(replyTo ? { replyTo } : {}),
     };
     bridge.send(envelope);
+    return envelope.id;
   };
 
   const handleIncoming = (raw: Envelope<string, unknown>) => {
@@ -143,6 +144,11 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     if (envelope.t === 'hello' && !helloSettled) {
       helloSettled = true;
       resolveHello(envelope);
+      return;
+    }
+    // A game can choose its player name during mount, before it has a runtime or sends ready.
+    if (envelope.t === 'host.textEntry.result') {
+      runtimeState.host?.closeTextEntry(envelope.replyTo, envelope.payload.value);
       return;
     }
     if (!runtimeState.current) queued.push(envelope);
@@ -199,10 +205,22 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
       ? installFaultRelay(window, (fault) => send('fault', fault))
       : () => undefined;
   const rng = runtimeRng();
-  const host = new SdkHostApi(send, (kind, payload) => events.push(++eventCursor, kind, payload), rng);
+  const refreshLocalInputHold = (): void => {
+    runtimeState.current?.setLocalInputHeld(reportInputHeld || host.textEntryActive);
+  };
+  const host = new SdkHostApi(
+    send,
+    (kind, payload) => events.push(++eventCursor, kind, payload),
+    rng,
+    refreshLocalInputHold,
+  );
+  runtimeState.host = host;
   const designState: { current?: D } = {};
   try {
-    host.setCapabilities(hello.payload.capabilities);
+    const capabilities = hello.payload.capabilities;
+    host.setCapabilities(
+      replayMode ? capabilities.filter((capability) => capability !== 'host.textEntry') : capabilities,
+    );
     const initialDesign = module.designSchema.parse({});
     designState.current = structuredClone(initialDesign);
     const scenario = startScenario(module, typeof location === 'undefined' ? '' : location.search);
@@ -233,6 +251,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     runtime.addCleanup(installQa(instance));
     runtime.setLocalPlayerIndex(hello.payload.playerIndex);
     runtimeState.current = runtime;
+    if (host.textEntryActive) refreshLocalInputHold();
     runtime.addCleanup(() => {
       cancelPausePreparation?.();
       if (networkResumeTimer !== undefined) clearTimeout(networkResumeTimer);
@@ -382,7 +401,10 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     }
     try {
       if (runtimeState.current) runtimeState.current.dispose();
-      else bridge.close();
+      else {
+        host.dispose();
+        bridge.close();
+      }
     } catch {
       // Teardown is best-effort on a failed boot; preserve the boot error.
     }
@@ -431,7 +453,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
                 },
                 () => {
                   reportInputHeld = false;
-                  active.setLocalInputHeld(false);
+                  refreshLocalInputHold();
                 },
               );
             const capture = reportCache?.atOffset(envelope.payload.offsetMs);
@@ -462,6 +484,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           host.closeRunOptions(envelope.payload.play);
           return;
         case 'navigation.menuResume':
+          if (host.textEntryActive) return;
           menuResumePending = true;
           if (!lifecyclePaused && !networkPaused && !cancelPausePreparation) deliverMenuResume();
           return;
@@ -591,10 +614,11 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           return;
         case 'input.frame':
           if (
-            reportInputHeld &&
+            (reportInputHeld || host.textEntryActive) &&
             envelope.payload.playerIndex === active.localPlayerIndex &&
             envelope.payload.source !== 'network'
           ) {
+            if (host.textEntryActive) deliverMenuFrame(envelope.payload as ActionFrame, false);
             if (replayEnabled && !replayMode)
               send('replay.input', {
                 tick: active.clock.tick,

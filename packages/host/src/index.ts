@@ -22,5 +22,7 @@ export {
   type PadSnapshot,
 } from './gamepad.js';
 export { TouchOverlay, type TouchOverlayOptions } from './overlay.js';
+export { createTextEntry, type TextEntryButton, type TextEntryEffect, type TextEntryOsk } from './text-entry.js';
+export { mountTextEntry, type TextEntryViewOptions } from './text-entry-view.js';
 export { SettingsController, type Settings } from './settings.js';
 export { ViewportTracker, type ViewportTrackerOptions } from './viewport.js';

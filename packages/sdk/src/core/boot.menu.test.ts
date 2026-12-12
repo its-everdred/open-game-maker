@@ -7,6 +7,7 @@ import { createCounterGame } from '../test/fixtures/counter-game.js';
 
 const bridge = vi.hoisted(() => ({
   onMessage: undefined as ((message: Envelope<string, unknown>) => void) | undefined,
+  send: vi.fn<(message: Envelope<string, unknown>) => void>(),
 }));
 
 vi.mock('@ogm/iframe-bridge', () => ({
@@ -14,7 +15,7 @@ vi.mock('@ogm/iframe-bridge', () => ({
     bridge.onMessage = options.onMessage;
     return {
       ready: Promise.resolve(),
-      send: vi.fn(),
+      send: bridge.send,
       close: vi.fn(),
       request: vi.fn(),
       stats: () => ({ dropped: { tooLarge: 0, rateLimited: 0, invalid: 0 }, sent: 0, received: 0 }),
@@ -125,4 +126,82 @@ it('delivers the host Back action to the registered game handler', async () => {
   bridge.onMessage!(message('navigation.back', {}));
   expect(action).toHaveBeenCalledOnce();
   runtime.dispose();
+});
+
+it('resolves a correlated text-entry reply even while the game is mounting', async () => {
+  bridge.send.mockClear();
+  const { module } = createCounterGame();
+  const mount = module.mount;
+  let result: string | null | undefined;
+  module.mount = async (host, design, save) => {
+    result = await host.textEntry?.open({ kind: 'initials', maxLength: 3 });
+    return mount(host, design, save);
+  };
+  const pending = boot(module, { hostOrigin: 'https://app.test', headless: true });
+  bridge.onMessage!(
+    message('hello', { protocol: 1, capabilities: ['host.textEntry'], mode: 'play', build: 'draft', playerIndex: 0 }),
+  );
+  const request = () => bridge.send.mock.calls.find(([envelope]) => envelope.t === 'host.textEntry.open')?.[0];
+  await vi.waitFor(() => expect(request()).toBeDefined());
+  bridge.onMessage!({ ...message('host.textEntry.result', { value: 'ABC' }), replyTo: 'unmatched' });
+  expect(result).toBeUndefined();
+  bridge.onMessage!({ ...message('host.textEntry.result', { value: 'KEV' }), replyTo: request()!.id });
+  const runtime = await pending;
+  expect(result).toBe('KEV');
+  runtime.dispose();
+});
+
+it('holds the game menu until its text-entry request returns', async () => {
+  bridge.send.mockClear();
+  const { module } = createCounterGame();
+  const pending = boot(module, { hostOrigin: 'https://app.test', headless: true });
+  bridge.onMessage!(
+    message('hello', { protocol: 1, capabilities: ['host.textEntry'], mode: 'play', build: 'draft', playerIndex: 0 }),
+  );
+  const runtime = await pending;
+  document.body.innerHTML = '<div id="menu"><button>Play</button></div>';
+  const play = vi.fn();
+  const back = vi.fn();
+  document.querySelector('button')!.addEventListener('click', play);
+  const menu = createMenu({ root: document.querySelector<HTMLElement>('#menu')!, onBack: back });
+  try {
+    const answer = runtime.host.textEntry?.open({ kind: 'name', maxLength: 12 });
+    const request = bridge.send.mock.calls.find(([envelope]) => envelope.t === 'host.textEntry.open')?.[0];
+    expect(request).toBeDefined();
+    const key = (code: string) => window.dispatchEvent(new KeyboardEvent('keydown', { code, cancelable: true }));
+    expect(key('Enter')).toBe(false);
+    bridge.onMessage!(message('navigation.back', {}));
+    bridge.onMessage!(message('input.frame', { playerIndex: 0, tick: 1, source: 'touch', actions: { go: true } }));
+    expect(play).not.toHaveBeenCalled();
+    expect(back).not.toHaveBeenCalled();
+
+    bridge.onMessage!({ ...message('host.textEntry.result', { value: null }), replyTo: request!.id });
+    await expect(answer).resolves.toBeNull();
+    key('Enter');
+    expect(play).toHaveBeenCalledOnce();
+  } finally {
+    menu.dispose();
+    runtime.dispose();
+  }
+});
+
+it('does not advertise live text entry to a game booting for replay', async () => {
+  const url = location.href;
+  window.history.replaceState({}, '', '?replay=1&replayMode=1');
+  try {
+    const { module } = createCounterGame();
+    const pending = boot(module, { hostOrigin: 'https://app.test', headless: true });
+    bridge.onMessage!(
+      message('hello', { protocol: 1, capabilities: ['host.textEntry'], mode: 'play', build: 'draft', playerIndex: 0 }),
+    );
+    const runtime = await pending;
+    try {
+      expect(runtime.host.textEntry).toBeUndefined();
+      expect(runtime.host.capabilities.has('host.textEntry')).toBe(false);
+    } finally {
+      runtime.dispose();
+    }
+  } finally {
+    window.history.replaceState({}, '', url);
+  }
 });

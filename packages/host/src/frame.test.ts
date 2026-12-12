@@ -127,6 +127,51 @@ describe('createGameFrame', () => {
     frame.dispose();
   });
 
+  it.each([true, false])('stops recording keyframes after text entry (during mount: %s)', async (duringMount) => {
+    const on = vi.spyOn(HostBridge.prototype, 'on');
+    const request = vi.spyOn(HostBridge.prototype, 'request').mockResolvedValue({ tick: 0, state: {} } as never);
+    const container = document.createElement('div');
+    document.body.append(container);
+    const frame = createGameFrame({
+      container,
+      gamesOrigin: 'https://games.test',
+      appOrigin: 'https://app.test',
+      gameId: 'g1',
+      buildId: 'b1',
+      build: 'published',
+      mode: 'play',
+      playerIndex: 0,
+      capabilities: [],
+      role: () => 'player',
+      replay: { seed: 7 },
+    });
+    const bridge = frame.bridge as unknown as {
+      receive(message: unknown): void;
+      transport: { send(message: unknown): void };
+    };
+    vi.spyOn(bridge.transport, 'send').mockImplementation(() => undefined);
+    try {
+      const ready = on.mock.calls.find(([type]) => type === 'ready')?.[1] as (payload: unknown) => void;
+      const announceReady = () => ready({ manifest: { deterministic: true, inputs: { actions: {} } }, marks: [] });
+      if (!duringMount) {
+        announceReady();
+        expect((await frame.captureReplay())?.meta.replayable).toBe(true);
+      }
+      request.mockClear();
+      request.mockResolvedValue({ tick: 1, state: { name: 'PRIVATE NAME' } } as never);
+      bridge.receive({ v: 1, id: 'name', t: 'host.textEntry.open', payload: { kind: 'name', maxLength: 16 } });
+      container.querySelector<HTMLButtonElement>('button[aria-label="Done"]')!.click();
+      if (duringMount) announceReady();
+      const replay = await frame.captureReplay();
+      expect(replay?.meta.replayable).toBe(false);
+      expect(replay?.keyframes).toHaveLength(duringMount ? 0 : 2);
+      expect(request).not.toHaveBeenCalled();
+      expect(JSON.stringify(replay)).not.toContain('PRIVATE NAME');
+    } finally {
+      frame.dispose();
+    }
+  });
+
   it('keeps a live build in an opaque frame pinned to its generation', () => {
     const frame = createGameFrame({
       container: document.createElement('div'),

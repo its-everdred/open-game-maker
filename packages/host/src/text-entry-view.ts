@@ -1,0 +1,134 @@
+import { HOST_BUTTONS, type HostButton, type TextEntryOptions } from '@ogm/contracts/game';
+
+import { createGlassTextEntry } from './components/glass/text-entry.js';
+import { GamepadPoller } from './gamepad.js';
+import { createTextEntry, type TextEntryButton, type TextEntryEffect } from './text-entry.js';
+
+const TITLES = { initials: 'Your initials', name: 'Your name', code: 'Enter code' };
+const KEY_BUTTONS = new Map<string, TextEntryButton>([
+  ['ArrowUp', 'up'],
+  ['ArrowDown', 'down'],
+  ['ArrowLeft', 'left'],
+  ['ArrowRight', 'right'],
+  [' ', 'confirm'],
+  ['Backspace', 'back'],
+  ['Escape', 'back'],
+  ['Enter', 'confirm'],
+]);
+
+export interface TextEntryViewOptions {
+  /** Standard web pads confirm south. The Mini confirms east. */
+  confirm?: 'east' | 'south';
+  /** Capture inputs from an existing host poller, or operate a poller for the lifetime of the dialog. */
+  gamepads?: GamepadPoller;
+}
+
+function capturePad(gamepads: GamepadPoller, confirm: 'east' | 'south', onButton: (button: TextEntryButton) => void) {
+  const actions: readonly (readonly [TextEntryButton, HostButton])[] = [
+    ['start', 'start'],
+    ['confirm', confirm],
+    ['back', confirm === 'east' ? 'south' : 'east'],
+    ['up', 'up'],
+    ['down', 'down'],
+    ['left', 'left'],
+    ['right', 'right'],
+  ];
+  const indexes = actions.map(([action, position]) => [action, HOST_BUTTONS.indexOf(position)] as const);
+  const previous = new Map<number, number[]>();
+  return gamepads.captureSnapshots(({ deviceIndex, buttons }, armed) => {
+    const before = previous.get(deviceIndex);
+    previous.set(deviceIndex, buttons);
+    if (!armed) return;
+    const edge = indexes.find(([, index]) => (buttons[index] ?? 0) > 0.5 && (before?.[index] ?? 0) <= 0.5);
+    if (edge) onButton(edge[0]);
+  });
+}
+
+/** Mount the browser overlay, or return null when its document already has an active text-entry request. */
+export function mountTextEntry(
+  container: HTMLElement,
+  request: TextEntryOptions,
+  onResult: (value: string | null) => void,
+  options: TextEntryViewOptions = {},
+) {
+  const document = container.ownerDocument;
+  if (document.querySelector('dialog[data-gm-text-entry][open]')) return null;
+  const hostWindow = document.defaultView;
+  const previousFocus = document.activeElement;
+  const confirm = options.confirm ?? 'south';
+  const gamepads = options.gamepads ?? new GamepadPoller();
+  const model = createTextEntry(request);
+  const acceptsSpace = model.cells.some((cell) => cell.action === 'type' && cell.character === ' ');
+  const view = createGlassTextEntry(document, {
+    title: TITLES[request.kind],
+    cells: model.cells,
+    maxLength: request.maxLength,
+    confirm,
+    onSelect: (index) => handle(model.select(index)),
+  });
+  let disposed = false;
+  let settled = false;
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    hostWindow?.removeEventListener('keydown', onKey, true);
+    releasePad();
+    if (!options.gamepads) gamepads.stop();
+    view.root.remove();
+    if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+  }
+
+  function handle(effect: TextEntryEffect | undefined) {
+    if (disposed || settled) return;
+    if (effect === 'accept' || effect === 'cancel') {
+      settled = true;
+      try {
+        onResult(effect === 'accept' ? model.value : null);
+      } finally {
+        dispose();
+      }
+      return;
+    }
+    if (effect === 'type' || effect === 'delete') view.showValue(model.value, model.full);
+    view.focus(model.selected);
+  }
+
+  function onButton(button: TextEntryButton): void {
+    if (!disposed) handle(model.onButton(button));
+  }
+
+  function onKey(event: KeyboardEvent) {
+    if (!view.root.contains(document.activeElement)) return;
+    event.stopImmediatePropagation();
+    if (event.isComposing || event.altKey || event.metaKey) return;
+    const submit = event.ctrlKey && event.key === 'Enter';
+    if (event.ctrlKey && !submit) return;
+    const button = submit ? 'start' : event.key === ' ' && acceptsSpace ? undefined : KEY_BUTTONS.get(event.key);
+    if (button) {
+      event.preventDefault();
+      if (!event.repeat || (button !== 'confirm' && button !== 'start' && event.key !== 'Escape')) {
+        onButton(button);
+      }
+    } else if (event.key === 'Tab') {
+      event.preventDefault();
+    } else if ([...event.key].length === 1) {
+      event.preventDefault();
+      handle(model.type(event.key));
+    }
+  }
+
+  container.append(view.root);
+  view.root.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    onButton('back');
+  });
+  if (typeof view.root.showModal === 'function') view.root.showModal();
+  else view.root.setAttribute('open', '');
+  const releasePad = capturePad(gamepads, confirm, onButton);
+  if (!options.gamepads) gamepads.start();
+  hostWindow?.addEventListener('keydown', onKey, true);
+  view.showValue(model.value, model.full);
+  view.focus(model.selected);
+  return { dispose };
+}

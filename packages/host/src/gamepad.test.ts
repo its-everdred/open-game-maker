@@ -20,6 +20,44 @@ function pad(index: number, buttons: number[], axes = [0, 0, 0, 0]): Gamepad {
 }
 
 describe('GamepadPoller', () => {
+  it('can stop polling from a modal snapshot callback', () => {
+    const raf = vi.fn<(callback: FrameRequestCallback) => number>().mockReturnValue(1);
+    const poller = new GamepadPoller({ getGamepads: () => [pad(0, [1])], raf, cancelRaf: vi.fn() });
+    poller.captureSnapshots((_snapshot, armed) => {
+      if (armed) poller.stop();
+    });
+    poller.start();
+    raf.mock.calls[0]![0](0);
+    expect(raf).toHaveBeenCalledOnce();
+  });
+
+  it('gives a modal exclusive pad snapshots and blocks its held buttons until release', () => {
+    const frames = vi.fn();
+    const snapshots = vi.fn();
+    let current = pad(0, [1]);
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
+    poller.setMapping({ go: 'a' }, { go: 'button' });
+    poller.onFrame(frames);
+    poller.poll();
+
+    const release = poller.captureSnapshots(snapshots);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { go: false }, cancelPending: true }));
+    expect(snapshots).toHaveBeenLastCalledWith(expect.objectContaining({ deviceIndex: 0 }), false);
+    frames.mockClear();
+    poller.poll(20);
+    expect(snapshots).toHaveBeenLastCalledWith(expect.objectContaining({ deviceIndex: 0 }), true);
+    expect(frames).not.toHaveBeenCalled();
+
+    release();
+    poller.poll(30);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { go: false } }));
+    current = pad(0, [0]);
+    poller.poll(40);
+    current = pad(0, [1]);
+    poller.poll(50);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { go: true } }));
+  });
+
   it('claims pads in order and maps declared actions', () => {
     let pads: (Gamepad | null)[] = [pad(3, [1])];
     const frames = vi.fn();
