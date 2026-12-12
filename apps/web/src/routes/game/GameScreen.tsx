@@ -1113,7 +1113,6 @@ export function GameScreen({
       /* The report and the fix request carry a link that reopens the game at the moment the bug describes. */
       const options = play && { omitThumbnail: true, signal: play.signal };
       const moment = signedIn ? await keepMoment(`Bug: ${text}`, options).catch(() => undefined) : undefined;
-      play?.signal.throwIfAborted();
       const result = await fileBugRequest(
         { admit: admitJob, report: play ? (input) => sendReport({ ...input, requireDelivery: true }) : sendReport },
         { gameId, branchId: jobBranch, owner: filesBugAsOwner },
@@ -1124,6 +1123,7 @@ export function GameScreen({
           captures,
           replay,
           omitScreenshot: Boolean(play),
+          signal: play?.signal,
         },
       );
       if (result.jobId) {

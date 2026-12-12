@@ -822,6 +822,54 @@ describe('GameScreen', () => {
     }
   });
 
+  it.each(['/api/v1/reports', '/api/v1/reports/r1/bundle'])(
+    'does not start a repair if the Play report was dismissed while %s was pending',
+    async (pendingUrl) => {
+      mockPublishedBuild();
+      let finishReport!: (response: Response) => void;
+      const report = new Promise<Response>((resolve) => {
+        finishReport = resolve;
+      });
+      const delivered = () => Response.json({ reportId: 'r1' }, { status: 201 });
+      const fetchSpy = vi.fn(async (url: string) => (url === pendingUrl ? report : delivered()));
+      vi.stubGlobal('fetch', fetchSpy);
+      host.controller.captureReplay.mockResolvedValueOnce({
+        version: 1,
+        meta: {
+          game: 'game',
+          buildId: 'build',
+          seed: 11,
+          mode: 'play',
+          device: { w: 390, h: 844, dpr: 2 },
+          replayable: true,
+        },
+        inputs: [],
+        keyframes: [],
+        events: [],
+      });
+
+      renderGame();
+      await readyPlayFrame();
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
+        target: { value: 'The door is stuck' },
+      });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith(pendingUrl, expect.anything()));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+      await act(async () => finishReport(delivered()));
+
+      if (pendingUrl === '/api/v1/reports') {
+        expect(fetchSpy).not.toHaveBeenCalledWith('/api/v1/reports/r1/bundle', expect.anything());
+      }
+      expect(fallbackAdmission.admitJob).not.toHaveBeenCalled();
+    },
+  );
+
   it('shares a link to this moment from the menu', async () => {
     mockPublishedBuild();
     const writeText = vi.fn(async () => undefined);

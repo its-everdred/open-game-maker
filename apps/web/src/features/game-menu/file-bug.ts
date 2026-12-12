@@ -35,8 +35,10 @@ export async function fileBug(
     captures?: BugCapture[];
     replay?: BugReplay;
     omitScreenshot?: boolean;
+    signal?: AbortSignal;
   },
 ): Promise<{ jobId?: string }> {
+  bug.signal?.throwIfAborted();
   const report = await deps.report({
     text: `${bug.text}\n\n${bug.log}`.slice(0, REPORT_TEXT_MAX),
     skipRepair: true,
@@ -44,7 +46,9 @@ export async function fileBug(
     requestKey: `bug-${bug.attempt}`,
     ...(bug.captures?.length ? { captures: bug.captures.slice(0, 3) } : {}),
   });
+  bug.signal?.throwIfAborted();
   await attachReportReplay(report, bug.replay);
+  bug.signal?.throwIfAborted();
   if (target.owner) {
     const request = editJobRequest(target, `Bug: ${bug.text}\n\nLog:\n${bug.log}`, 'now', `edit:bug-${bug.attempt}`);
     const line = `Bug: ${bug.text.replace(/\s+/g, ' ').trim()}`;

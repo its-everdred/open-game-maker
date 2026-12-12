@@ -274,54 +274,73 @@ it('waits for a fresh generation instead of mounting a cached one', async () => 
   expect(screen.getByRole('dialog', { name: 'Paused' })).toBeTruthy();
 });
 
-it('waits for a text-only Live owner report to be delivered before admitting a repair', async () => {
-  const submitReport = vi
-    .fn()
-    .mockImplementationOnce(() => new Response('', { status: 503 }))
-    .mockImplementationOnce(() => Response.json({ reportId: 'r1' }, { status: 201 }));
-  const submitRepair = vi.fn(() => Response.json({ jobId: 'job1' }, { status: 201 }));
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url === '/api/v1/reports') return submitReport(init);
-      if (url === '/api/v1/jobs') return submitRepair();
-      if (url.includes('/live-resolve/')) return Response.json({ game: { id: 'g1', owner: true } });
-      return Response.json({
-        gameId: 'g1',
-        accessId: 'pv-token',
-        version: 'generation',
-        design: { rev: 0, doc: { entities: [] } },
-      });
-    }),
-  );
-  frame.captureStill.mockResolvedValueOnce({ image: 'data:image/webp;base64,UklGRg==' });
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/live/demo/12']}>
-        <Routes>
-          <Route path="/live/:slug/:ticket" element={<LiveScreen />} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-  await waitFor(() => expect(mounts).toHaveLength(1));
-  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
-  await waitFor(() => expect(frame.captureStill).toHaveBeenCalledTimes(3));
-  fireEvent.click(await screen.findByRole('button', { name: 'Screenshot now', pressed: true }));
-  fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), { target: { value: 'Stuck' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+it.each(['keep waiting', 'cancel'])(
+  'keeps repair admission tied to a text-only Live owner report when the owner chooses to %s',
+  async (action) => {
+    let deliverReport!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      deliverReport = resolve;
+    });
+    const submitReport = vi
+      .fn()
+      .mockImplementationOnce(() => new Response('', { status: 503 }))
+      .mockImplementationOnce(() => pending);
+    const submitRepair = vi.fn(() => Response.json({ jobId: 'job1' }, { status: 201 }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/v1/reports') return submitReport(init);
+        if (url === '/api/v1/jobs') return submitRepair();
+        if (url.includes('/live-resolve/')) return Response.json({ game: { id: 'g1', owner: true } });
+        return Response.json({
+          gameId: 'g1',
+          accessId: 'pv-token',
+          version: 'generation',
+          design: { rev: 0, doc: { entities: [] } },
+        });
+      }),
+    );
+    frame.captureStill.mockResolvedValueOnce({ image: 'data:image/webp;base64,UklGRg==' });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/live/demo/12']}>
+          <Routes>
+            <Route path="/live/:slug/:ticket" element={<LiveScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mounts).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
+    await waitFor(() => expect(frame.captureStill).toHaveBeenCalledTimes(3));
+    fireEvent.click(await screen.findByRole('button', { name: 'Screenshot now', pressed: true }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), { target: { value: 'Stuck' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-  const retry = await screen.findByRole('button', { name: 'Retry' });
-  expect(submitRepair).not.toHaveBeenCalled();
-  expect(localStorage.getItem('ogm.reports.queue')).toBeNull();
-  fireEvent.click(retry);
-  fireEvent.click(await screen.findByRole('button', { name: 'Keep talking to the agent' }));
-  expect(submitReport).toHaveBeenCalledTimes(2);
-  expect(submitRepair).toHaveBeenCalledOnce();
-  expect(screen.getByText('Conversation open')).toBeTruthy();
-}, 15000);
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    expect(submitRepair).not.toHaveBeenCalled();
+    expect(localStorage.getItem('ogm.reports.queue')).toBeNull();
+    fireEvent.click(retry);
+    await waitFor(() => expect(submitReport).toHaveBeenCalledTimes(2));
+    expect(submitRepair).not.toHaveBeenCalled();
+    if (action === 'cancel') {
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+    }
+    await act(async () => deliverReport(Response.json({ reportId: 'r1' }, { status: 201 })));
+
+    if (action === 'cancel') {
+      expect(submitRepair).not.toHaveBeenCalled();
+    } else {
+      fireEvent.click(await screen.findByRole('button', { name: 'Keep talking to the agent' }));
+      expect(submitRepair).toHaveBeenCalledOnce();
+      expect(screen.getByText('Conversation open')).toBeTruthy();
+    }
+  },
+  15000,
+);
 
 it('reloads live permissions after switching accounts', async () => {
   const request = vi.fn(async (input: RequestInfo | URL) =>

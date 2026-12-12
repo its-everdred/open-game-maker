@@ -567,13 +567,17 @@ describe('StudioMenu', () => {
     expect(menu.querySelector('.menu-circle-ring')).toBeNull();
     expect(menu).not.toHaveAccessibleDescription(/build progress/);
   });
-  it('keeps the editor hamburger in Showcase Edit', () => {
-    renderMenu('/g/showcase/example?mode=edit');
+  it.each(['/g/showcase/example?mode=edit', '/g/game-1?mode=edit&room=room-1'])(
+    'keeps the editor hamburger without game ownership on %s',
+    (path) => {
+      state.session = { data: { user: { id: 'user-1' } } };
+      renderMenu(path);
 
-    const menu = screen.getByRole('button', { name: 'Menu' });
-    expect(menu.closest('.studio-menu-control')).not.toHaveAttribute('data-play-view');
-    expect(menu).not.toHaveClass('ogm-orb-over-artwork');
-  });
+      const menu = screen.getByRole('button', { name: 'Menu' });
+      expect(menu.closest('.studio-menu-control')).not.toHaveAttribute('data-play-view');
+      expect(menu).not.toHaveClass('ogm-orb-over-artwork');
+    },
+  );
 
   it('draws the same menu button for every game, whatever look its controls ask for', () => {
     const view = render(
