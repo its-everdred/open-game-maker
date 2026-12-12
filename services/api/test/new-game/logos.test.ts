@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { schema } from '@ogm/db';
@@ -201,6 +201,31 @@ describe('New Game logos', () => {
       options: [expect.objectContaining({ meta: wordmark }), expect.anything(), expect.anything(), expect.anything()],
     });
     expect(put).not.toHaveBeenCalled();
+  });
+
+  it('reserves the generation quota for broker work and still offers wordmarks after it is spent', async () => {
+    const { deps, get, post } = await setup();
+    const title = 'Lantern Bay';
+    for (let attempt = 0; attempt < 7; attempt += 1) {
+      expect((await post(wizard, { title, refresh: true })).status).toBe(200);
+    }
+
+    const workspace = (deps.config.newGameLogoWorkspace = join(deps.config.gamesRoot, 'logo-queue'));
+    deps.config.assetsRoot = join(deps.config.gamesRoot, 'assets');
+    await seedLogoPacks(deps.config.assetsRoot);
+    const request = { title, lookId: 'kenney-colormap', refresh: true };
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      expect((await post(wizard, request)).status).toBe(202);
+    }
+    const response = await post(wizard, request);
+    expect(response.status).toBe(200);
+    const fallback = await response.json();
+    expect(fallback).toMatchObject({
+      status: 'ready',
+      options: Array.from({ length: 4 }, (_, index) => ({ index, meta: wordmark })),
+    });
+    expect((await get(fallback.options[0].url)).status).toBe(200);
+    expect(await readdir(join(workspace, '.gm-mock', 'requests'))).toHaveLength(6);
   });
 
   it.each(['empty', 'sparse'] as const)(

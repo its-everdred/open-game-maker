@@ -29,6 +29,14 @@ export async function logoLookReferences(assetsRoot: string, lookId: string): Pr
   const references = new Set<string>();
   for (const card of [...Object.values(collections), ...cards]) {
     if (!card.resolved.rights.uses.includes('style-reference')) continue;
+    const collection = card.collection ? collections[card.collection] : undefined;
+    if (
+      card.status === 'quarantined' ||
+      card.status === 'rejected' ||
+      collection?.status === 'quarantined' ||
+      collection?.status === 'rejected'
+    )
+      continue;
     const thumb = card.previews?.thumb;
     const pack = packOf(card.id);
     if (!pack || typeof thumb !== 'string' || !thumb.startsWith(`packs/${pack}/`)) continue;

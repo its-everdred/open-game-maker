@@ -54,7 +54,7 @@ export const newGameLogoRequests = sqliteTable(
     lookId: text('look_id'),
     vibe: text('vibe'),
     createdAt: createdAt(),
-    status: text('status', { enum: ['pending', 'ready', 'failed'] }).notNull(),
+    status: text('status', { enum: ['pending', 'ready', 'failed', 'fallback'] }).notNull(),
     generated: text('generated', { mode: 'json' }).$type<{
       hashes: Array<`sha256:${string}`>;
       source: string;

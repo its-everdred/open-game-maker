@@ -169,3 +169,13 @@ it('lets Skip move on before a logo request returns and asks game creation for i
   await screen.findByRole('heading', { name: 'Games' });
   expect(requests.find(({ path }) => path === '/api/v1/games')?.body).toMatchObject({ title: 'New game', logo: {} });
 });
+
+it('offers sign-in on the Logo step when creator proof needs renewing', async () => {
+  visitLogo(() => Response.json({ error: 'fresh_sign_in_required' }, { status: 401 }));
+
+  expect(await screen.findByRole('link', { name: 'Sign in again' })).toHaveAttribute(
+    'href',
+    '/signin?next=%2Fnew%3Fstep%3Dlogo&reauth=1',
+  );
+  expect(button('Skip')).toBeEnabled();
+});

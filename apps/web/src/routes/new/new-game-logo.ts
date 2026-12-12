@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
-import { api } from '../../lib/api/client';
+import { api, ApiError } from '../../lib/api/client';
 
 export type LogoLook = { lookId?: string; vibe?: string };
 export type LogoSelection = { requestId: string; index?: number } | LogoLook;
@@ -49,6 +49,13 @@ export function useNewGameLogo(enabled: boolean, suggestion: string, look: LogoL
   const options = matchesTitle ? (activePick?.options ?? batch?.options ?? []) : [];
   const selected = activePick ? options.find(({ index }) => index === activePick.index) : options[0];
   const busy = matchesTitle && !options.length && (initial.isPending || batch?.status === 'pending');
+  const signInRequired =
+    initial.error instanceof ApiError &&
+    initial.error.status === 401 &&
+    typeof initial.error.body === 'object' &&
+    initial.error.body !== null &&
+    'error' in initial.error.body &&
+    initial.error.body.error === 'fresh_sign_in_required';
   let status: string | undefined;
   if (busy) status = 'Generating logo options…';
   if (matchesTitle && !options.length && (initial.isError || progress.isError || batch?.status === 'failed')) {
@@ -62,6 +69,7 @@ export function useNewGameLogo(enabled: boolean, suggestion: string, look: LogoL
     options,
     selected,
     status,
+    signInRequired,
     busy,
     refreshDisabled: !cleanTitle || (matchesTitle && initial.isFetching),
     refresh: () => {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { schema } from '@ogm/db';
-import { and, count, desc, eq, gte, isNull } from 'drizzle-orm';
+import { and, count, desc, eq, gte, isNull, ne } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { HttpError } from '../app/errors.js';
@@ -99,15 +99,25 @@ export async function requestLogoOptions(deps: AppDeps, ownerId: string, input: 
   const configured = !!(newGameLogoWorkspace && assetsRoot && input.lookId);
   const request = deps.sqlite
     .transaction(() => {
-      const recent = gte(table.createdAt, new Date(Date.now() - hourMs).toISOString());
-      const owner = eq(table.ownerId, ownerId);
       if (!input.refresh) {
         const existing = recentRequest(deps, ownerId, input);
         if (existing) return { request: existing, enqueue: false };
       }
-      const countRecent = deps.db.select({ value: count() }).from(table).where(and(owner, recent)).get()?.value ?? 0;
-      if (countRecent >= maxQueuedPerHour) throw new HttpError(429, 'logo_rate_limited');
-      return { request: writeRequest(deps, ownerId, input, configured ? 'pending' : 'failed'), enqueue: configured };
+      const countRecent = configured
+        ? (deps.db
+            .select({ value: count() })
+            .from(table)
+            .where(
+              and(
+                eq(table.ownerId, ownerId),
+                gte(table.createdAt, new Date(Date.now() - hourMs).toISOString()),
+                ne(table.status, 'fallback'),
+              ),
+            )
+            .get()?.value ?? 0)
+        : 0;
+      const enqueue = configured && countRecent < maxQueuedPerHour;
+      return { request: writeRequest(deps, ownerId, input, enqueue ? 'pending' : 'fallback'), enqueue };
     })
     .immediate();
   if (!request.enqueue || !newGameLogoWorkspace || !assetsRoot || !input.lookId)
@@ -137,7 +147,7 @@ export function chooseGameLogo(
   }
   // Direct Talk, rapid Skip, and older clients can create before the options endpoint returns.
   const input = { title, ...choice };
-  const request = recentRequest(deps, ownerId, input) ?? writeRequest(deps, ownerId, input, 'failed');
+  const request = recentRequest(deps, ownerId, input) ?? writeRequest(deps, ownerId, input, 'fallback');
   return { requestId: request.id, index: null };
 }
 
