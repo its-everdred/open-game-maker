@@ -1,3 +1,4 @@
+import { refreshScrollParallax } from '../../components/glass/scroll-parallax';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
@@ -346,6 +347,9 @@ export function GamesScreen({
         glideCover(grid, before, cover);
       }
       glideTiles(grid, before);
+      refreshScrollParallax();
+      const animations = [...grid.querySelectorAll('[data-game-id]')].flatMap((cell) => cell.getAnimations?.() ?? []);
+      void Promise.allSettled(animations.map((animation) => animation.finished)).then(refreshScrollParallax);
       pendingCovers.current = null;
       pendingRects.current = null;
       previousRects.current = nextRects;

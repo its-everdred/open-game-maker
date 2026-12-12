@@ -55,7 +55,7 @@ type CoverProps = Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> & {
 export function GlassCover({ title, image, imageAlt = '', aspect = 'wide', badges, className, ...props }: CoverProps) {
   return (
     <div {...props} className={classes('ogm-glass-cover', `ogm-cover-${aspect}`, className)}>
-      <img src={image} alt={imageAlt} />
+      <img src={image} alt={imageAlt} data-parallax-art />
       <span className="ogm-cover-shade" aria-hidden="true" />
       {badges && <div className="ogm-cover-badges">{badges}</div>}
       <div className="ogm-cover-meta">

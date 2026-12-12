@@ -43,6 +43,7 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
     return (
       <button
         type="button"
+        data-parallax-card
         className="game-tile showcase-tile"
         aria-label={`${unavailable || comingSoon ? accessibleName : `${game.title}: ${game.showcase.tagline}`}${game.demo ? ', Demo' : ''}`}
         aria-pressed={selected}
@@ -110,6 +111,7 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
   return (
     <button
       type="button"
+      data-parallax-card
       className="game-tile"
       aria-label={`${label}${game.demo ? ', Demo' : ''}`}
       aria-pressed={selected}
