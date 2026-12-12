@@ -44,6 +44,8 @@ try {
     const scenario = name.slice(0, -3);
     const { ticks, exact } = matrix[scenario];
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+    const pageErrors = [];
+    page.on('pageerror', (error) => pageErrors.push(error));
     try {
       await page.route(`${origin}/**`, async (route) => {
         const { pathname } = new URL(route.request().url());
@@ -62,6 +64,7 @@ try {
       await page.addScriptTag({ content: bundle.outputFiles[0].text });
       const source = await readFile(join(fixtures, name), 'utf8');
       const capture = await page.evaluate(drawInShim, { source, ticks, width, height });
+      if (pageErrors.length) throw new AggregateError(pageErrors, pageErrors.map(String).join('\n'));
       const chromiumFrame = PNG.sync.read(Buffer.from(capture, 'base64'));
 
       const nativePath = join(scratch, `${scenario}.png`);
@@ -122,6 +125,8 @@ async function drawInShim({ source, ticks, width, height }) {
   const timers = new Map();
   const frames = new Map();
   const realSetTimeout = globalThis.setTimeout;
+  const rejections = [];
+  globalThis.addEventListener('unhandledrejection', (event) => rejections.push(event.reason));
   const schedule = (callback, delay, args, repeat) => {
     const interval = Math.min(Math.max(Number(delay) || 0, repeat || firingTimers ? 1 : 0), 2147483647);
     const id = nextId++;
@@ -159,6 +164,9 @@ async function drawInShim({ source, ticks, width, height }) {
     }
     globalThis.tick?.(tick);
     await new Promise((resolve) => realSetTimeout(resolve, 0));
+    if (rejections.length) {
+      throw new AggregateError(rejections, rejections.map(String).join('\n'));
+    }
   }
 
   output.fillStyle = '#000';

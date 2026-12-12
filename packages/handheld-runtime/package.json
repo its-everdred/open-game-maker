@@ -9,7 +9,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "pretest": "pnpm --filter @ogm/contracts build",
     "test": "vitest run",
-    "test:browser": "cmake --preset x86-release && cmake --build --preset x86-release --target ogmrt --parallel 2 && node test/chromium-parity.mjs",
+    "test:browser": "cmake --preset x86-release && cmake --build --preset x86-release --parallel 2 && ctest --preset x86 -R '^(gfx-kernels|canvas-)' && node test/chromium-parity.mjs",
     "test:native": "cmake --workflow --preset x86"
   },
   "devDependencies": {
