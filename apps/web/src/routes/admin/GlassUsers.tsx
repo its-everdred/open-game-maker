@@ -69,6 +69,7 @@ export function GlassUsers({
   currentEmail,
   busy,
   error,
+  resendErrorEmail,
   people = false,
   embedded = false,
   budget,
@@ -81,6 +82,7 @@ export function GlassUsers({
   currentEmail: string;
   busy: boolean;
   error?: string;
+  resendErrorEmail?: string;
   people?: boolean;
   embedded?: boolean;
   budget?: AdminBudget;
@@ -99,6 +101,7 @@ export function GlassUsers({
   const inlineInvite = landscape && !people;
   const back = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
+  const restoreUserFocus = useRef<(() => void) | null>(null);
   const inviteForm = useRef<HTMLFormElement>(null);
   const focusInviteOnOpen = useRef(false);
   useEffect(() => {
@@ -115,9 +118,11 @@ export function GlassUsers({
   useEffect(() => {
     if (!selected) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const restoreFocus = () => (previous?.isConnected ? previous : back.current)?.focus();
+    restoreUserFocus.current = restoreFocus;
     const firstButton = sheet.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
     (firstButton ?? sheet.current)?.focus();
-    return () => (previous?.isConnected ? previous : back.current)?.focus();
+    return restoreFocus;
   }, [selected]);
   const [email, setEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<AllowListRole>('player');
@@ -127,6 +132,7 @@ export function GlassUsers({
   const active = users.filter(hasJoined);
   const invited = users.filter((user) => !hasJoined(user));
   const memberHeading = people ? 'Members' : 'Users';
+  const resendError = resendErrorEmail ? `Invite to ${resendErrorEmail} could not be sent. Try again.` : undefined;
   const accounts = new Map(budget?.accounts.map((account) => [account.email.toLowerCase(), account]));
   const openUser = (user: AdminAllowedUser) => {
     userSheetGeneration.current += 1;
@@ -292,6 +298,7 @@ export function GlassUsers({
               </Link>
             )}
             {error && !inlineInvite && !selected && <p role="alert">{error}</p>}
+            {resendError && !selected && <p role="alert">{resendError}</p>}
           </div>
         )}
         <form
@@ -385,6 +392,7 @@ export function GlassUsers({
             <h2>{name(selected)}</h2>
             {selected.role === 'qa' ? <p>QA</p> : segment(editRole, setEditRole, selected)}
             {error && <p role="alert">{error}</p>}
+            {selected.email === resendErrorEmail && <p role="alert">{resendError}</p>}
             {!hasJoined(selected) && selected.role !== 'qa' && (
               <GlassButton tone="ghost" block disabled={busy} onClick={() => onResend(selected)}>
                 Resend invite
@@ -397,6 +405,8 @@ export function GlassUsers({
                   glow
                   disabled={busy}
                   onClick={() => {
+                    // The confirmation captures the current focus for restoration when it closes.
+                    restoreUserFocus.current?.();
                     onRemove(selected);
                     closeUser();
                   }}

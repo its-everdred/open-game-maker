@@ -148,7 +148,7 @@ export function GamesScreen({
   const jobs = editSnapshot?.jobs ?? (canCreate ? (jobsQuery.data ?? []) : []);
   const selectedId = searchParams.get('spotlight');
   const selected = games.find((game) => game.id === selectedId) ?? null;
-  const setupBlocked = selected && selected.releaseState !== 'coming_soon' && isGameSetupIncomplete(selected);
+  const setupBlocked = selected && isGameSetupIncomplete(selected);
   const goblin = realGames.find(
     (item) => item.slug === 'goblin-cellar' || (!item.slug && item.title === 'Goblin Cellar'),
   );

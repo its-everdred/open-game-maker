@@ -244,6 +244,16 @@ it.each([
   expect(screen.getByRole('button', { name: 'Delist' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Play Moon Garden' })).toBeDisabled();
   expect(screen.queryByRole('button', { name: 'Edit Moon Garden' })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Coming Soon' }));
+  fireEvent.click(
+    within(screen.getByRole('alertdialog', { name: 'Mark Coming Soon?' })).getByRole('button', { name: 'Confirm' }),
+  );
+  expect(await screen.findByRole('button', { name: 'Grant access' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Play Moon Garden' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Edit Moon Garden' })).not.toBeInTheDocument();
+  fireEvent.keyDown(screen.getByRole('grid', { name: 'Your games' }), { key: 'Enter' });
+  expect(screen.getByRole('region', { name: 'Moon Garden spotlight' })).toBeVisible();
 });
 
 it('lets a non-owner admin release a private coming-soon game and mark it Coming Soon again', async () => {

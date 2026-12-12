@@ -74,12 +74,9 @@ export function Users({ people = false }: { people?: boolean }) {
         users={users.data.users}
         currentEmail={me.data.user.email.toLowerCase()}
         busy={add.isPending || changeRole.isPending || remove.isPending || invite.isPending}
+        resendErrorEmail={invite.isError ? invite.variables?.email : undefined}
         error={
-          add.isError
-            ? addError(add.error)
-            : changeRole.isError || invite.isError
-              ? 'Change could not be saved. Try again.'
-              : undefined
+          add.isError ? addError(add.error) : changeRole.isError ? 'Change could not be saved. Try again.' : undefined
         }
         onInvite={(email, role) => add.mutateAsync({ email, role })}
         onChange={(user, role) => (user.role === role ? Promise.resolve() : changeRole.mutateAsync({ user, role }))}
