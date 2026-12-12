@@ -158,6 +158,7 @@ function FontSection({
         </span>
       </div>
       <CatalogueSearch
+        clearLabel={`Clear ${label.toLowerCase()} font search`}
         searchLabel={`Search ${label.toLowerCase()} fonts`}
         dictateLabel={`Dictate ${label.toLowerCase()} font search`}
         value={query}

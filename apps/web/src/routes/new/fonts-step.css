@@ -113,6 +113,9 @@
   .new-font-section[data-active='false'] {
     display: none;
   }
+  .new-font-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   .new-game-screen:has(.new-fonts) {
     height: calc(100dvh - max(16px, var(--safe-t)) - max(16px, var(--safe-b)));
     min-height: 0;

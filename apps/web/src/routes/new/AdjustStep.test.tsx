@@ -23,7 +23,13 @@ vi.mock('./adjust-catalog', () => ({ fetchAdjustUsage: async () => 2, fetchAdjus
 vi.mock('../catalogue/api', () => ({
   cataloguePacks: async () => ({
     packs: [
-      { id: 'pack', title: 'Pack', license: 'CC0', rights: { uses: ['in-game', 'vision-input'], attribution: null } },
+      {
+        id: 'pack',
+        title: 'Pack',
+        counts: { sprite: 2, model: 1 },
+        license: 'CC0',
+        rights: { uses: ['in-game', 'vision-input'], attribution: null },
+      },
     ],
   }),
 }));
@@ -73,6 +79,12 @@ it('preserves set, pack and asset choices while drilling down and back', async (
   expect(screen.queryByRole('button', { name: 'Other' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Want Isometric' }));
   fireEvent.click(screen.getByRole('button', { name: 'Isometric' }));
+  expect(screen.getByLabelText('3 assets')).toBeVisible();
+  expect(screen.getByText('3 assets')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Want Isometric' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: "Don't want Isometric" }));
+  expect(screen.getByRole('button', { name: "Don't want Isometric" })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Want Isometric' }));
   fireEvent.click(screen.getByRole('button', { name: "Don't want Pack" }));
   fireEvent.click(screen.getByRole('button', { name: 'Pack' }));
   fireEvent.click(screen.getByRole('button', { name: 'Choose hero' }));

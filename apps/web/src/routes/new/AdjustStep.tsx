@@ -1,7 +1,14 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { PACK_USE_TAGS } from '@ogm/contracts/browser';
-import { CatalogueChip, CatalogueIcon, GlassAdjustTile, GlassButton, type LicenceKind } from '../../components/glass';
+import {
+  CatalogueChip,
+  CatalogueIcon,
+  GlassAdjustTile,
+  GlassButton,
+  GlassWantButtons,
+  type LicenceKind,
+} from '../../components/glass';
 import { cataloguePacks, type Asset } from '../catalogue/api';
 import { assetLicence } from '../catalogue/licence';
 import { AdjustAssetGrid } from './AdjustAssetGrid';
@@ -98,6 +105,11 @@ export function AdjustStep({
         : [],
     ),
   );
+  const assetCounts = new Map(
+    (packData.data?.packs ?? []).flatMap(({ id, counts }) =>
+      counts ? [[id, Object.values(counts).reduce((total, count) => total + count, 0)] as const] : [],
+    ),
+  );
   const groupLicence = (ids: string[]): LicenceKind | undefined => {
     const values = ids.map((id) => licences.get(id));
     return values.length && values.every((value) => value && value === values[0]) ? values[0] : undefined;
@@ -124,6 +136,15 @@ export function AdjustStep({
       aria-label="Adjust assets"
       data-browse={packId && currentSet ? 'assets' : 'groups'}
     >
+      {currentSet && !packId && (
+        <div className="adjust-set-choice">
+          <GlassWantButtons
+            label={currentSet.label}
+            value={selection.set[currentSet.id]}
+            onChange={(choice) => choose('set', currentSet.id, choice)}
+          />
+        </div>
+      )}
       {(selectedStyle || worlds.length > 0 || vibes.length > 0 || offeredTags.length > 0) && (
         <div className="adjust-filters">
           {selectedStyle && (
@@ -212,19 +233,23 @@ export function AdjustStep({
       ) : currentSet ? (
         <div className="adjust-groups">
           {currentSet.packs.length === 0 && <p>No packs are available.</p>}
-          {currentSet.packs.map((pack) => (
-            <Group
-              key={pack.id}
-              title={pack.name}
-              image={pack.thumbnailUrl}
-              packIds={[pack.id]}
-              allowAiGenerated={allowAiGenerated}
-              licence={groupLicence([pack.id])}
-              choice={selection.pack[pack.id]}
-              onOpen={() => onLocationChange({ setId, packId: pack.id })}
-              onChoice={(choice) => choose('pack', pack.id, choice)}
-            />
-          ))}
+          {currentSet.packs.map((pack) => {
+            const assetCount = assetCounts.get(pack.id);
+            return (
+              <Group
+                key={pack.id}
+                title={pack.name}
+                image={pack.thumbnailUrl}
+                packIds={[pack.id]}
+                drillCount={assetCount === undefined ? undefined : { count: assetCount, unit: 'asset' }}
+                allowAiGenerated={allowAiGenerated}
+                licence={groupLicence([pack.id])}
+                choice={selection.pack[pack.id]}
+                onOpen={() => onLocationChange({ setId, packId: pack.id })}
+                onChoice={(choice) => choose('pack', pack.id, choice)}
+              />
+            );
+          })}
         </div>
       ) : (
         <div className="adjust-groups">
@@ -235,7 +260,7 @@ export function AdjustStep({
               title={style.label}
               image={style.packs.find((pack) => pack.thumbnailUrl)?.thumbnailUrl}
               packIds={(styles.find((item) => item.id === style.id)?.packs ?? style.packs).map((pack) => pack.id)}
-              packCount={style.packs.length}
+              drillCount={{ count: style.packs.length, unit: 'pack' }}
               allowAiGenerated={allowAiGenerated}
               licence={groupLicence(
                 (styles.find((item) => item.id === style.id)?.packs ?? style.packs).map((pack) => pack.id),
@@ -260,7 +285,7 @@ function Group({
   packIds,
   allowAiGenerated,
   licence,
-  packCount,
+  drillCount,
 }: {
   title: string;
   image?: string | null;
@@ -270,7 +295,7 @@ function Group({
   packIds: string[];
   allowAiGenerated: boolean;
   licence?: LicenceKind;
-  packCount?: number;
+  drillCount?: { count: number; unit: 'pack' | 'asset' };
 }) {
   const usage = useQuery({
     queryKey: ['adjust-usage', [...packIds].sort(), allowAiGenerated],
@@ -279,13 +304,15 @@ function Group({
     retry: false,
     staleTime: 60_000,
   });
+  const assetCount = drillCount?.unit === 'asset' ? drillCount.count : undefined;
   return (
     <GlassAdjustTile
       title={title}
       image={image}
       licence={licence}
       aria-label={title}
-      drillCount={packCount === undefined ? undefined : { count: packCount, unit: 'pack' }}
+      drillCount={drillCount}
+      pack={assetCount === undefined ? undefined : `${assetCount} ${assetCount === 1 ? 'asset' : 'assets'}`}
       usedInCount={usage.data}
       value={choice}
       onOpen={onOpen}

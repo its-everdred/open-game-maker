@@ -1,12 +1,14 @@
 .new-game-screen:has(.adjust-step) {
   height: calc(100dvh - max(16px, var(--safe-t)) - max(16px, var(--safe-b)));
   min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   padding-bottom: 10px;
   overflow: hidden;
 }
 .new-game-body:has(.adjust-step) {
   align-self: stretch;
+  min-width: 0;
   min-height: 0;
 }
 .adjust-step {
@@ -21,6 +23,11 @@
   display: flex;
   gap: 8px;
   overflow-x: auto;
+  flex: none;
+}
+.adjust-set-choice {
+  display: flex;
+  justify-content: flex-end;
   flex: none;
 }
 .adjust-groups {

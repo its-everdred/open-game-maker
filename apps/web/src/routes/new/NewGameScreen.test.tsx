@@ -255,9 +255,9 @@ describe('NewGameScreen', () => {
     fireEvent.click(button('Next'));
 
     expect(await screen.findByRole('heading', { name: 'Adjust' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Next', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(await screen.findByRole('heading', { name: 'Start with' })).toBeVisible();
-    const summaryNext = screen.getByRole('button', { name: 'Next', exact: true });
+    const summaryNext = screen.getByRole('button', { name: 'Next' });
     await waitFor(() => expect(summaryNext).toBeEnabled());
     fireEvent.click(summaryNext);
     expect(await screen.findByRole('heading', { name: 'Fonts' })).toBeVisible();
