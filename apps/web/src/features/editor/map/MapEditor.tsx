@@ -55,8 +55,8 @@ export function MapEditor({
   scene: string;
   /** Whether a scene document opened, so the page can keep the game's own overlays out of the way. */
   onOpen?(open: boolean): void;
-  /** The persisted head when this scene opens or saves. */
-  onSceneHead?(head: SceneHead): void;
+  /** The persisted head when this scene opens or saves, or null if the scene could not be read. */
+  onSceneHead?(head: SceneHead | null): void;
 }) {
   const key = `${gameId}/${scene}`;
   const [draft, setDraftState] = useState<Draft | undefined>(() =>
@@ -67,7 +67,7 @@ export function MapEditor({
   useLayoutEffect(() => {
     sceneHeadCallback.current = onSceneHead;
   }, [onSceneHead]);
-  const reportSceneHead = (head: SceneHead) => sceneHeadCallback.current?.(head);
+  const reportSceneHead = (head: SceneHead | null) => sceneHeadCallback.current?.(head);
   const setDraft = (next: Draft) => {
     drafts.set(key, next);
     setDraftState(next);
@@ -95,6 +95,7 @@ export function MapEditor({
     }
     void openScene().catch(() => {
       if (!current) return;
+      reportSceneHead(null);
       const kept = drafts.get(key);
       if (kept) setDraftState(kept);
       else setFailed(true);

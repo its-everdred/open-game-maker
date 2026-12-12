@@ -108,7 +108,7 @@ Games opt in through `GameInstance.loadScene` and decide how to render and play 
 start the scenario declared by the build. The scene pool from #2486 serves generation, where the game chooses which
 saved scenes to read. Opening an explicit scene is an editor action.
 Play can reveal the loaded scene in the same frame. That play session keeps its scene out of player saves
-and snapshots. Reloading Play starts a fresh game.
+and snapshots. Reloading Play returns to ordinary play with its usual save behavior.
 
 ## Why not extend design-log transactions
 

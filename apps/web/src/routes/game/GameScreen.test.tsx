@@ -286,7 +286,8 @@ it('loads the scene selected from the real editor chips into the mounted game', 
   editorApi.getEditorScenes.mockResolvedValueOnce({
     scenes: [{ id: 'new-room', rev: 2, author: 'owner' }],
   });
-  editorApi.getEditorScene.mockResolvedValueOnce({ doc, rev: 2, author: 'owner', sprites: {} });
+  let finishRead!: (head: unknown) => void;
+  editorApi.getEditorScene.mockReturnValueOnce(new Promise((resolve) => (finishRead = resolve)));
 
   editorApi.getOptionalSaves.mockResolvedValue({ available: true, value: { slots: [] } });
   const view = renderGame('/g/game?mode=edit');
@@ -294,6 +295,8 @@ it('loads the scene selected from the real editor chips into the mounted game', 
   fireEvent.click(await screen.findByRole('button', { name: 'Scenes' }));
   fireEvent.click(await screen.findByRole('button', { name: 'New room, changed by you, revision 2' }));
 
+  expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled();
+  await act(async () => finishRead({ doc, rev: 2, author: 'owner', sprites: {} }));
   await waitFor(() => expect(host.controller.loadScene).toHaveBeenCalledWith({ doc, rev: 2 }));
   expect(editorApi.getEditorScene).toHaveBeenCalledExactlyOnceWith('game', 'new-room');
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Play' })));

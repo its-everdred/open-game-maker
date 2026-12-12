@@ -274,8 +274,8 @@ export function GameScreen({
   const awayHold = useRef(false);
   const requestEarlyRoomPause = useRef<() => void>(() => {});
   const [frameController, setFrameController] = useState<GameFrameController>();
-  const [sceneFrame, setSceneFrame] = useState<GameFrameController>();
-  const playingScene = sceneFrame !== undefined && sceneFrame === frameController;
+  const [sceneFrame, setSceneFrame] = useState<{ frame: GameFrameController; head: SceneHead }>();
+  const playingScene = sceneFrame !== undefined && sceneFrame.frame === frameController;
   const isolatedPlay = isSlice || playingScene;
   useEarlyAwayHold(
     mode === 'play' && !isolatedPlay,
@@ -293,6 +293,21 @@ export function GameScreen({
   const holdingListRef = useRef(holdingList);
   holdingListRef.current = holdingList;
   const [frameState, setFrameState] = useState(initialFrameState);
+  const [savedScene, setSavedScene] = useState<{ gameId: string; scene: string | null; head: SceneHead | null }>();
+  const onSceneHead = useCallback(
+    (head: SceneHead | null) => setSavedScene({ gameId, scene: openScene, head }),
+    [gameId, openScene],
+  );
+  const liveHead =
+    mode === 'edit' && savedScene?.gameId === gameId && savedScene.scene === sceneSelection
+      ? savedScene.head
+      : undefined;
+  const sceneLoading = frameState.bridgeState === 'ready' && frameState.sceneLoading === true;
+  const openingScene =
+    mode === 'edit' &&
+    sceneSelection !== null &&
+    (frameState.bridgeState === 'connecting' ||
+      (sceneLoading && liveHead !== null && (!playingScene || sceneFrame.head !== liveHead)));
   const [frameAttempt, setFrameAttempt] = useState(0);
   const [audioStartedAttempt, setAudioStartedAttempt] = useState<number | null>(null);
   const skipRestore = useRef(false);
@@ -868,6 +883,7 @@ export function GameScreen({
       const context = bugContext();
       if (context.gameId === gameId && context.buildHash === reportBuildId) setBugContext({});
       if (frameRef.current === controller) frameRef.current = undefined;
+      setSceneFrame((current) => (current?.frame === controller ? undefined : current));
       setFrameController((current) => (current === controller ? undefined : current));
     };
   }, [
@@ -1093,7 +1109,12 @@ export function GameScreen({
   const keepMoment = useCallback(
     async (name: string): Promise<string> => {
       const frame = frameRef.current;
-      if (!frame?.captureSave || frame === sceneFrame || runningBuildId === undefined || runningBuildId === NO_BUILD_ID)
+      if (
+        !frame?.captureSave ||
+        frame === sceneFrame?.frame ||
+        runningBuildId === undefined ||
+        runningBuildId === NO_BUILD_ID
+      )
         throw new Error('snapshot_unavailable');
       return captureSnapshot({ gameId, buildId: runningBuildId, name, capture: () => frame.captureSave!() });
     },
@@ -1268,7 +1289,7 @@ export function GameScreen({
                       id: 'play',
                       label: 'Play',
                       icon: 'play',
-                      disabled: room.snapshot?.role === 'peer',
+                      disabled: room.snapshot?.role === 'peer' || openingScene,
                       onSelect: (): void => {
                         if (editorPlaying) void requestMode('play');
                         else setEditorPlaying(true);
@@ -1327,7 +1348,7 @@ export function GameScreen({
                 id: 'play',
                 label: 'Play',
                 icon: 'play',
-                disabled: room.snapshot?.role === 'peer',
+                disabled: room.snapshot?.role === 'peer' || openingScene,
                 onSelect: (): void => {
                   if (editorPlaying) void requestMode('play');
                   else setEditorPlaying(true);
@@ -1372,6 +1393,7 @@ export function GameScreen({
       fileBug,
       leaveRoom,
       mode,
+      openingScene,
       requestMode,
       readBugLog,
       room.snapshot?.role,
@@ -1416,18 +1438,11 @@ export function GameScreen({
     },
   });
 
-  const [savedScene, setSavedScene] = useState<{ gameId: string; head: SceneHead }>();
-  const onSceneHead = useCallback((head: SceneHead) => setSavedScene({ gameId, head }), [gameId]);
   useEffect(() => setSavedScene(undefined), [gameId, mode, sceneSelection]);
-  const liveHead =
-    mode === 'edit' && savedScene?.gameId === gameId && savedScene.head.doc.scene === sceneSelection
-      ? savedScene.head
-      : undefined;
-  const sceneLoading = frameState.bridgeState === 'ready' && frameState.sceneLoading;
   useEffect(() => {
     if (!sceneLoading || !liveHead || !frameController?.loadScene || frameRef.current !== frameController) return;
     let current = true;
-    setSceneFrame(frameController);
+    setSceneFrame({ frame: frameController, head: liveHead });
     void frameController.loadScene(liveHead).catch(() => {
       if (current && frameRef.current === frameController) pushToast('Could not open scene in the game');
     });
@@ -1437,7 +1452,7 @@ export function GameScreen({
   }, [frameController, liveHead, sceneLoading]);
   useEffect(() => {
     // A scene test can play in the editor's frame. Leaving the selection restores a fresh game.
-    if (sceneSelection === null && sceneFrame && sceneFrame === frameRef.current) {
+    if (sceneSelection === null && sceneFrame?.frame && sceneFrame.frame === frameRef.current) {
       setFrameAttempt((attempt) => attempt + 1);
     }
   }, [sceneSelection, sceneFrame]);
@@ -1911,7 +1926,7 @@ export function GameScreen({
       >
         {mode === 'edit' ? (
           <EditPlayBar
-            disabled={room.snapshot?.role === 'peer'}
+            disabled={room.snapshot?.role === 'peer' || openingScene}
             onPlay={() => (editorPlaying ? requestMode('play') : setEditorPlaying(true))}
             saved={savedLabel(editStartup ?? sessionView?.saved)}
           />
