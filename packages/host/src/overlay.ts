@@ -1,9 +1,12 @@
-import type { GameManifest } from '@ogm/contracts/game';
+import type { GameManifest, OnScreenControlsMode } from '@ogm/contracts/game';
 import type { ActionFrame, ActionValue, ControlsLayout, RigInputMapping } from '@ogm/contracts/input';
 
 import { actionIcon, actionLabel, iconForWords, TOUCH_ICON_SVG } from '@ogm/contracts/touch-icons';
 
 export { actionIcon, actionLabel };
+export type { OnScreenControlsMode };
+
+export type InputModality = 'touch' | 'pad' | 'keys';
 
 type TouchMode = RigInputMapping['touch'];
 
@@ -58,6 +61,10 @@ export interface TouchOverlayOptions {
   onFrame: (frame: ActionFrame) => void;
   now?: () => number;
   coarsePointer?: () => boolean;
+  canTouch?: () => boolean;
+  physical?: boolean;
+  onVisibilityChange?: (visible: boolean) => void;
+  onModalityChange?: (modality: InputModality) => void;
   window?: Window;
   document?: Document;
 }
@@ -65,6 +72,10 @@ export interface TouchOverlayOptions {
 export class TouchOverlay {
   private readonly now: () => number;
   private readonly coarsePointer: () => boolean;
+  private canTouch: () => boolean;
+  private physical: boolean;
+  private mode: OnScreenControlsMode = 'auto';
+  private modalityValue: InputModality;
   private readonly hostWindow: Window;
   private readonly hostDocument: Document;
   private readonly actions: Record<string, ActionValue> = {};
@@ -75,8 +86,6 @@ export class TouchOverlay {
   private layout: ControlsLayout = 'gameplay';
   private loading = false;
   private outsideMenu: HTMLElement[] = [];
-  private suppressedUntil = -Infinity;
-  private showTimer: ReturnType<typeof setTimeout> | undefined;
   private keepaliveTimer: ReturnType<typeof setInterval> | undefined;
   private clearDpadPointers: (() => void) | undefined;
   private lastDownTap: number | undefined;
@@ -94,6 +103,9 @@ export class TouchOverlay {
     this.hostDocument = options.document ?? document;
     this.coarsePointer =
       options.coarsePointer ?? (() => this.hostWindow.matchMedia?.('(pointer: coarse)').matches ?? false);
+    this.physical = options.physical ?? false;
+    this.canTouch = options.canTouch ?? (() => !this.physical && this.coarsePointer());
+    this.modalityValue = this.physical ? 'pad' : this.coarsePointer() ? 'touch' : 'keys';
     if (!this.hostDocument.getElementById('ogm-touch-landscape-style')) {
       const style = this.hostDocument.createElement('style');
       style.id = 'ogm-touch-landscape-style';
@@ -102,6 +114,7 @@ export class TouchOverlay {
     }
     Object.assign(options.layer.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
     this.hostWindow.addEventListener('keydown', this.onKeydown);
+    this.hostWindow.addEventListener('pointerdown', this.onPointerDown, true);
     this.hostDocument.addEventListener('gesturestart', this.preventGesture, { passive: false });
     this.render();
   }
@@ -154,19 +167,48 @@ export class TouchOverlay {
     this.refreshVisibility();
   }
 
-  noteGamepadInput(at = this.now()): void {
-    this.suppress(at);
+  get modality(): InputModality {
+    return this.modalityValue;
   }
 
-  noteKeyboardInput(at = this.now()): void {
-    this.suppress(at);
+  get visible(): boolean {
+    return !this.options.layer.hidden;
+  }
+
+  setVisibilityMode(mode: OnScreenControlsMode): void {
+    this.mode = mode;
+    this.refreshVisibility();
+  }
+
+  setDeviceFacts({ physical, canTouch }: { physical: boolean; canTouch: () => boolean }): void {
+    const becamePhysical = physical && !this.physical;
+    this.physical = physical;
+    this.canTouch = canTouch;
+    if (becamePhysical && this.modalityValue !== 'pad') this.setModality('pad');
+    else this.refreshVisibility();
+  }
+
+  noteGamepadInput(): void {
+    this.setModality('pad');
+  }
+
+  noteKeyboardInput(): void {
+    this.setModality('keys');
+  }
+
+  noteTouchInput(): void {
+    this.setModality('touch');
+  }
+
+  notePadsLost(): void {
+    if (this.canTouch()) this.noteTouchInput();
   }
 
   dispose(): void {
     this.deactivate(false);
     this.hostWindow.removeEventListener('keydown', this.onKeydown);
+    this.hostWindow.removeEventListener('pointerdown', this.onPointerDown, true);
     this.hostDocument.removeEventListener('gesturestart', this.preventGesture);
-    if (this.showTimer) clearTimeout(this.showTimer);
     if (this.keepaliveTimer) clearInterval(this.keepaliveTimer);
     this.options.layer.replaceChildren();
   }
@@ -802,7 +844,7 @@ export class TouchOverlay {
   }
 
   private emit(cancelPending = false): void {
-    if (!this.enabled || this.now() < this.suppressedUntil) return;
+    if (!this.enabled || !this.visible) return;
     this.options.onFrame({
       playerIndex: this.options.playerIndex,
       tick: Math.max(0, Math.floor(this.now())),
@@ -812,12 +854,11 @@ export class TouchOverlay {
     });
   }
 
-  private suppress(at: number): void {
-    this.deactivate(true);
-    this.suppressedUntil = Math.max(this.suppressedUntil, at + 2_000);
-    if (this.showTimer) clearTimeout(this.showTimer);
-    this.showTimer = setTimeout(() => this.refreshVisibility(), Math.max(0, this.suppressedUntil - this.now()));
+  private setModality(modality: InputModality): void {
+    if (modality === this.modalityValue) return;
+    this.modalityValue = modality;
     this.refreshVisibility();
+    this.options.onModalityChange?.(modality);
   }
 
   private shown(control: HTMLElement): boolean {
@@ -833,10 +874,13 @@ export class TouchOverlay {
       !this.enabled ||
       this.loading ||
       this.layout === 'none' ||
-      !this.coarsePointer() ||
-      this.now() < this.suppressedUntil;
+      this.mode === 'hide' ||
+      (this.mode === 'auto' && (this.modalityValue !== 'touch' || !this.canTouch()));
+    const changed = this.options.layer.hidden !== hidden;
+    if (changed && hidden) this.deactivate(true);
     this.options.layer.hidden = hidden;
     this.options.layer.setAttribute('aria-hidden', String(hidden));
+    if (changed) this.options.onVisibilityChange?.(!hidden);
   }
 
   private startKeepalive(): void {
@@ -881,5 +925,8 @@ export class TouchOverlay {
   }
 
   private readonly onKeydown = () => this.noteKeyboardInput();
+  private readonly onPointerDown = (event: PointerEvent) => {
+    if (event.pointerType === 'touch') this.noteTouchInput();
+  };
   private readonly preventGesture = (event: Event) => event.preventDefault();
 }
