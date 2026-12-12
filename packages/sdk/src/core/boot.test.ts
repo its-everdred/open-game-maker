@@ -216,6 +216,41 @@ describe('boot', () => {
     runtime.dispose();
   });
 
+  it.each([false, true])('leaves Mini capture to the host with manual slots %s', async (manualSaveSlots) => {
+    const create = vi.spyOn(thumbnail, 'createSaveThumbnailCache');
+    const snapshot = vi.spyOn(thumbnail, 'snapshotReportFrame').mockResolvedValue(undefined);
+    const capture = vi.spyOn(thumbnail, 'captureSaveThumbnail').mockImplementation(() => {
+      throw new TypeError('mini subset: document.body is not available');
+    });
+    const { module } = createCounterGame();
+    module.manifest = { ...module.manifest, saves: true, manualSaveSlots };
+    const pending = boot(module, { hostOrigin: 'https://app.test', headless: true });
+    await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+    const greeting = hello();
+    bridge.onMessage!({ ...greeting, payload: { ...greeting.payload, tier: 'mini' } });
+    const runtime = await pending;
+    try {
+      const request = message('save.capture', {});
+      bridge.onMessage!(request);
+      expect(bridge.send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          t: 'save.captured',
+          replyTo: request.id,
+          payload: { save: runtime.instance.serialize() },
+        }),
+      );
+      (runtime as RuntimeImpl<unknown, unknown>).render();
+      await Promise.resolve();
+      expect(create).not.toHaveBeenCalled();
+      expect(capture).not.toHaveBeenCalled();
+      expect(snapshot).not.toHaveBeenCalled();
+      const ready = bridge.send.mock.calls.find(([envelope]) => envelope.t === 'ready')?.[0];
+      expect(ready?.payload.reportCaptureAsync).toBeUndefined();
+    } finally {
+      runtime.dispose();
+    }
+  });
+
   it('serializes the running game for a named snapshot', async () => {
     const { runtime } = await start();
     const request = message('save.capture', {});

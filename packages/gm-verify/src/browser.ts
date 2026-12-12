@@ -1,4 +1,4 @@
-import { gameHeaders, webTierSchema, type ViewId, type WebTier } from '@ogm/contracts';
+import { gameHeaders, type ViewId, type WebTier } from '@ogm/contracts';
 import {
   chromium,
   webkit,
@@ -11,6 +11,7 @@ import {
 } from 'playwright';
 
 import { launchScoped } from './browser-scope.js';
+import { requireBrowserCaptureTier, type BrowserCaptureTier } from './browser-tier.js';
 import { ConsoleCollector } from './console.js';
 import { watchCspViolations } from './csp.js';
 import { HookDriver } from './hooks.js';
@@ -200,7 +201,7 @@ export async function gameFrame(page: Page, appOrigin: string, timeoutMs: number
 
 export type OpenGameOptions = {
   viewport: ViewportName;
-  tier: WebTier;
+  tier: BrowserCaptureTier;
   rig?: ViewId;
   /** Shared across viewports so one report counts each message once per occurrence. */
   console?: ConsoleCollector;
@@ -232,7 +233,7 @@ export type OpenedGame = {
  * before ready rejects at once with its text instead of waiting out the timeout (the capture.mjs rule).
  */
 export async function openGame(browser: Browser, url: string, options: OpenGameOptions): Promise<OpenedGame> {
-  webTierSchema.parse(options.tier);
+  const tier = requireBrowserCaptureTier(options.tier);
   const app = options.app;
   const context = await browser.newContext({
     ...VIEWPORTS[options.viewport],
@@ -288,10 +289,7 @@ export async function openGame(browser: Browser, url: string, options: OpenGameO
   });
   const timeout = options.readyTimeoutMs ?? READY_TIMEOUT_MS;
   try {
-    await Promise.race([
-      page.goto(app ? app.url : gameUrl(url, options.tier), { waitUntil: 'commit', timeout }),
-      early,
-    ]);
+    await Promise.race([page.goto(app ? app.url : gameUrl(url, tier), { waitUntil: 'commit', timeout }), early]);
     const game = app ? await Promise.race([gameFrame(page, new URL(app.url).origin, timeout), early]) : page;
     await Promise.race([
       game.waitForFunction(

@@ -1,7 +1,8 @@
 import { PROFILES } from '@ogm/contracts/browser';
+import { Blob, Buffer } from 'node:buffer';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createMiniContext } from './shim.js';
+import { createMiniContext, installMiniRealm } from './shim.js';
 import subset from './subset.json' with { type: 'json' };
 
 function setup() {
@@ -21,8 +22,8 @@ function setup() {
     globalAlpha: 1,
     fillStyle: '#000000',
   };
-  const ctx = createMiniContext(raw as unknown as CanvasRenderingContext2D);
   const image = { width: 8, height: 6 } as ImageBitmap;
+  const ctx = createMiniContext(raw as unknown as CanvasRenderingContext2D, new WeakSet([image]));
   return { ctx, image, methods, raw };
 }
 
@@ -110,5 +111,77 @@ describe('Mini Canvas2D', () => {
     ctx.globalAlpha = -1;
     ctx.globalAlpha = Number.NaN;
     expect(ctx.globalAlpha).toBe(0.4);
+  });
+});
+
+function setupRealm(origin = 'https://game.test', bundleUrl?: string) {
+  const bitmap = { width: 8, height: 8, close: vi.fn() };
+  const drawImage = vi.fn();
+  const navigator = { getGamepads: vi.fn(() => [{ id: 'test controller' }]) };
+  // The decoder is mocked, so only the PNG signature and dimensions are needed.
+  const header = Uint8Array.from(Buffer.from('89504e470d0a1a0a0000000d494844520000000800000008', 'hex'));
+  const fetch = vi.fn(async () => ({ ok: true, blob: async () => new Blob([header]) }));
+  const canvas = {
+    width: 320,
+    height: 240,
+    ownerDocument: {
+      baseURI: 'https://game.test/',
+      createElement: vi.fn(),
+      defaultView: {
+        origin,
+        location: { origin: 'https://game.test' },
+        HTMLCanvasElement: { prototype: { getContext: () => ({ drawImage }) } },
+        fetch,
+        createImageBitmap: async () => bitmap,
+        performance: { timeOrigin: 0, now: () => 0 },
+        navigator,
+      },
+    },
+  } as unknown as HTMLCanvasElement;
+  return { realm: installMiniRealm(canvas, { bundleUrl }), bitmap, drawImage, fetch, navigator };
+}
+
+it('requires SDK bitmaps for drawing and before registering a font family', async () => {
+  const { realm, bitmap, drawImage } = setupRealm();
+  const context = realm.canvas.getContext('2d');
+  const definition = { family: 'test-font', size: 8, lineHeight: 8, ascent: 8, atlas: 'font.png', glyphs: {} };
+  const unsupported = { width: 8, height: 8 };
+
+  expect(() => Reflect.apply(context.drawImage, context, [unsupported, 0, 0])).toThrow(
+    'mini subset: drawImage needs a bitmap from loadImage()',
+  );
+  expect(drawImage).not.toHaveBeenCalled();
+  expect(() => Reflect.apply(realm.registerBitmapFont, realm, [definition, unsupported])).toThrow(
+    'mini subset: registerBitmapFont() needs a bitmap from loadImage()',
+  );
+
+  const loaded = await realm.loadImage('font.png');
+  context.drawImage(loaded, 0, 0);
+  expect(drawImage).toHaveBeenCalledExactlyOnceWith(bitmap, 0, 0);
+  realm.registerBitmapFont(definition, loaded);
+  expect(context.font).toBe('8px test-font');
+});
+
+it('keeps browser controller polling on the host', () => {
+  const { navigator } = setupRealm();
+  expect(navigator.getGamepads()).toEqual([]);
+});
+
+it.each(['https://reader@game.test/bundle/', 'https://:password@game.test/bundle/'])(
+  'rejects a bundle URL with credentials before installing the realm (%s)',
+  (bundleUrl) => {
+    expect(() => setupRealm('https://game.test', bundleUrl)).toThrow(/bundle URL.*credentials/);
+  },
+);
+
+it('reads PNGs in opaque game frames from the document origin with anonymous CORS', async () => {
+  const { realm, bitmap, fetch } = setupRealm('null', 'https://game.test/bundle/');
+
+  expect(() => setupRealm('null', 'https://other.test/bundle/')).toThrow('bundle URL must be a same-origin');
+  await expect(realm.loadImage('sprites/player.png')).resolves.toBe(bitmap);
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(new URL('https://game.test/bundle/sprites/player.png'), {
+    mode: 'cors',
+    credentials: 'omit',
+    redirect: 'error',
   });
 });
