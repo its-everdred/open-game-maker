@@ -307,6 +307,16 @@ describe('fake handheld HTTP API', () => {
     expect(performance.now() - start).toBeGreaterThanOrEqual(delayMs - 1);
   });
 
+  it('rejects slow fault durations that would overflow the timer', async () => {
+    const faultUrl = api.url + '/__fault';
+    const fault = { route: 'library', kind: 'slow' };
+    const maximum = await fetch(faultUrl, postJson({ faults: [{ ...fault, ms: 2_147_483_647 }] }));
+    expect(maximum.status).toBe(200);
+    const overflowing = await fetch(faultUrl, postJson({ faults: [{ ...fault, ms: 2_147_483_648 }] }));
+    expect(overflowing.status).toBe(400);
+    expect(await overflowing.json()).toEqual({ error: 'invalid_faults' });
+  });
+
   it('drops the connection before writing HTTP headers', async () => {
     api.setFaults([{ route: 'library', kind: 'drop' }]);
     const dropped = await readDownload(api.apiBase + libraryQuery);
@@ -426,6 +436,32 @@ describe('fake handheld HTTP API', () => {
     expect(library.games).toMatchObject([{ buildId, sha256: sha256(updated), sizeBytes: updated.length }]);
     const download = await fetch(library.games[0].url, { headers: deviceHeaders });
     expect(Buffer.from(await download.arrayBuffer())).toEqual(updated);
+  });
+
+  it('resumes a registered build after republishing the same game', async () => {
+    const oldPath = join(scratch, 'superseded.ogmpak');
+    const newPath = join(scratch, 'republished.ogmpak');
+    await Promise.all([writeFile(oldPath, pak), writeFile(newPath, 'new build')]);
+    await api.setLibrary({ ...input, games: [{ ...input.games[0], path: oldPath }] });
+    api.setFaults([{ route: 'download', kind: 'truncate', afterBytes: 1000, times: 1 }]);
+    const interrupted = await readDownload(api.apiBase + gameRoute);
+    expect(interrupted.bytes).toEqual(pak.subarray(0, 1000));
+
+    const nextBuild = { ...input.games[0], buildId: 'bld_01JX0000000000000000000002', path: newPath };
+    await api.setLibrary({ ...input, games: [nextBuild] });
+
+    const response = await deviceRequest(libraryQuery);
+    const library = handheldLibrarySchema.parse(await response.json());
+    expect(library.games.map((game) => game.buildId)).toEqual([nextBuild.buildId]);
+    const resumed = await deviceRequest(gameRoute, { headers: { Range: `bytes=${interrupted.bytes.length}-` } });
+    expect(resumed.status).toBe(206);
+    expect(Buffer.concat([interrupted.bytes, Buffer.from(await resumed.arrayBuffer())])).toEqual(pak);
+
+    await rm(oldPath);
+    expect((await deviceRequest(gameRoute, { headers: { Range: 'bytes=1000-' } })).status).toBe(404);
+
+    await api.setLibrary({ ...input, games: [] });
+    expect((await fetch(library.games[0].url, { headers: deviceHeaders })).status).toBe(404);
   });
 
   it('keeps the current fixtures when the replacement fails contract validation', async () => {

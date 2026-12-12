@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { open } from 'node:fs/promises';
 import {
   createServer as createHttpServer,
   type IncomingMessage,
@@ -23,6 +23,7 @@ export type { FakeLibraryInput } from './fake-library.js';
 const faultRoutes = ['library', 'download', 'claim', 'sync', 'state', 'health', '*'] as const;
 const faultKinds = ['500', '404', '401', 'slow', 'drop', 'truncate', 'badsha'] as const;
 const maxBodyBytes = 2 * 1024 * 1024;
+const maxTimerMs = 2_147_483_647;
 
 export interface Fault {
   route: (typeof faultRoutes)[number];
@@ -81,6 +82,10 @@ function isOneOf<T extends string>(values: readonly T[], value: unknown): value 
   return typeof value === 'string' && values.some((candidate) => candidate === value);
 }
 
+function isOptionalNonnegativeInteger(value: unknown, max = Number.MAX_SAFE_INTEGER): boolean {
+  return value === undefined || (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max);
+}
+
 function parseFaults(value: unknown): Fault[] {
   if (
     !Array.isArray(value) ||
@@ -89,10 +94,9 @@ function parseFaults(value: unknown): Fault[] {
         isObject(fault) &&
         isOneOf(faultRoutes, fault.route) &&
         isOneOf(faultKinds, fault.kind) &&
-        [fault.times, fault.ms, fault.afterBytes].every(
-          (number) =>
-            number === undefined || (typeof number === 'number' && Number.isSafeInteger(number) && number >= 0),
-        ),
+        isOptionalNonnegativeInteger(fault.times) &&
+        isOptionalNonnegativeInteger(fault.ms, maxTimerMs) &&
+        isOptionalNonnegativeInteger(fault.afterBytes),
     )
   ) {
     throw new RequestError(400, 'invalid_faults');
@@ -151,6 +155,10 @@ async function download(
   file: FixtureFile,
   fault: Fault | undefined,
 ): Promise<void> {
+  await using handle = await open(file.path, 'r').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') throw new RequestError(404, 'not_in_library');
+    throw error;
+  });
   const { sizeBytes, sha256 } = file;
   const etag = `"${sha256}"`;
   res.setHeader('Accept-Ranges', 'bytes');
@@ -185,7 +193,7 @@ async function download(
         callback(null, chunk);
       },
     });
-    await pipeline(createReadStream(file.path, { start, end: start + bytesToSend - 1 }), trackBytes, res, {
+    await pipeline(handle.createReadStream({ start, end: start + bytesToSend - 1 }), trackBytes, res, {
       end: !truncate,
     });
   } else {
@@ -415,7 +423,13 @@ export async function startFakeHandheldApi(options: FakeApiOptions): Promise<Fak
   });
   const url = `${protocol}://${host}:${(server.address() as AddressInfo).port}`;
   const setLibrary = async (input: FakeLibraryInput) => {
-    snapshot = await buildLibrary(url, input);
+    const next = await buildLibrary(url, input);
+    const gameIds = new Set(next.library.games.map(({ gameId }) => gameId));
+    // Devices can resume previously advertised builds while the game remains in the library.
+    for (const [path, file] of snapshot?.files ?? []) {
+      if (file.gameId && gameIds.has(file.gameId) && !next.files.has(path)) next.files.set(path, file);
+    }
+    snapshot = next;
   };
   try {
     await setLibrary(options.library);

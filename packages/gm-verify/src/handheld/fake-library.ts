@@ -17,6 +17,7 @@ export interface FixtureFile {
   path: string;
   sha256: string;
   sizeBytes: number;
+  gameId?: string;
 }
 
 export async function buildLibrary(
@@ -25,7 +26,7 @@ export async function buildLibrary(
 ): Promise<{ library: HandheldLibrary; files: Map<string, FixtureFile> }> {
   const files = new Map<string, FixtureFile>();
 
-  async function registerFile(route: string, file: string) {
+  async function registerFile(route: string, file: string, gameId?: string) {
     const path = resolve(file);
     const hash = createHash('sha256');
     let sizeBytes = 0;
@@ -35,7 +36,7 @@ export async function buildLibrary(
     }
     const sha256 = hash.digest('hex');
     const pathname = `${DEVICE_PREFIX}/files/${route}`;
-    files.set(pathname, { path, sha256, sizeBytes });
+    files.set(pathname, { path, sha256, sizeBytes, gameId });
     return { url: new URL(pathname, base).href, sha256, sizeBytes };
   }
 
@@ -46,7 +47,7 @@ export async function buildLibrary(
   const games = await Promise.all(
     input.games.map(async ({ path, ...game }) => ({
       ...game,
-      ...(await registerFile(`games/${game.gameId}/${game.buildId}`, path)),
+      ...(await registerFile(`games/${game.gameId}/${game.buildId}`, path, game.gameId)),
     })),
   );
   const library = handheldLibrarySchema.parse({
