@@ -47,7 +47,7 @@ describe('pickTier', () => {
   });
 
   it('exposes the researched DPR caps', () => {
-    expect(DPR_CAP).toEqual({ desktop: 2, mobile: 1.5, low: 1 });
+    expect(DPR_CAP).toEqual({ desktop: 2, mobile: 1.5, low: 1, mini: 1 });
   });
 });
 

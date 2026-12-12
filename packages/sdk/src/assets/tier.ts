@@ -6,6 +6,7 @@ export const DPR_CAP = {
   desktop: 2,
   mobile: 1.5,
   low: 1,
+  mini: 1,
 } as const satisfies Record<Tier, number>;
 
 export interface TierSignals {
