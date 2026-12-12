@@ -946,23 +946,21 @@ describe('preview builds', () => {
       const workspace = join(home, 'workspace');
       const store = join(home, 'store');
       const bin = join(home, 'bin');
-      const workspaceBin = join(workspace, '.aiur-runtime', 'build-bin');
-      const linkedBin = join(home, 'linked-bin');
       const repoHash = createHash('sha256').update(REPO.toLowerCase()).digest('hex');
       const otherHash = createHash('sha256').update('other-org/other-repo').digest('hex');
-      const ownCache = join(store, 'npm-cache', repoHash, 'castle-game');
-      const otherCache = join(store, 'npm-cache', otherHash, 'castle-game');
-      const unscopedCache = join(store, 'npm-cache', 'castle-game');
+      const seed = join(home, '.config', 'ogm', 'npm-cache');
+      const ownCache = join(seed, repoHash, 'castle-game');
+      const otherCache = join(seed, otherHash, 'castle-game');
+      const unscopedCache = join(seed, 'castle-game');
+      const sharedCache = join(store, 'npm-cache', repoHash, 'castle-game');
       mkdirSync(workspace);
       mkdirSync(bin);
-      mkdirSync(workspaceBin, { recursive: true });
-      mkdirSync(linkedBin);
-      writeFileSync(join(workspaceBin, 'pnpm'), '#!/bin/sh\nexit 19\n', { mode: 0o755 });
-      symlinkSync(join(workspaceBin, 'pnpm'), join(linkedBin, 'pnpm'));
       mkdirSync(ownCache, { recursive: true });
       mkdirSync(otherCache, { recursive: true });
       mkdirSync(unscopedCache, { recursive: true });
+      mkdirSync(sharedCache, { recursive: true });
       writeFileSync(join(ownCache, 'package'), 'own-cache');
+      writeFileSync(join(sharedCache, 'package'), 'shared-cache');
       writeFileSync(join(otherCache, 'private'), 'other-repository-cache');
       writeFileSync(join(unscopedCache, 'private'), 'unscoped-cache');
       symlinkSync(join(otherCache, 'private'), join(ownCache, 'link'));
@@ -970,21 +968,13 @@ describe('preview builds', () => {
       writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho \'{"state":"open","labels":[{"name":"game:castle-game"}]}\'\n', {
         mode: 0o755,
       });
-      const hostileStore = join(home, 'hostile-store');
-      const hostileCache = join(hostileStore, 'npm-cache', repoHash, 'castle-game');
-      mkdirSync(hostileCache, { recursive: true });
-      writeFileSync(join(hostileCache, 'private'), 'host-secret');
-      writeFileSync(
-        join(bin, 'pnpm'),
-        `#!/bin/sh\nif [ "$PWD" = ${JSON.stringify(workspace)} ]; then printf '%s\\n' ${JSON.stringify(hostileStore)}; else printf '%s\\n' ${JSON.stringify(store)}; fi\n`,
-        { mode: 0o755 },
-      );
+      writeFileSync(join(bin, 'pnpm'), `#!/bin/sh\nprintf '%s\\n' ${JSON.stringify(store)}\n`, { mode: 0o755 });
       const hook = fileURLToPath(new URL('../../../../scripts/preview/repository-hook.ts', import.meta.url));
       execFileSync(process.execPath, [hook, 'create'], {
         cwd: workspace,
         env: {
           HOME: home,
-          PATH: `${workspaceBin}:${linkedBin}:${bin}:/usr/bin:/bin`,
+          PATH: `${bin}:/usr/bin:/bin`,
           AIUR_HOOK_TICKET_IDENTIFIER: '12',
           THIS_REPOSITORY_URL: `https://github.com/${REPO.toUpperCase()}.git`,
         },

@@ -448,6 +448,10 @@ before_remove: |
       sandbox_args+=(-c "permissions.gamebuilder.filesystem.${denied}=\"deny\"")
       denied="$(node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$archive_root")"
       sandbox_args+=(-c "permissions.gamebuilder.filesystem.${denied}=\"deny\"")
+      for denied in "${private_asset_stores[@]}"; do
+        denied="$(node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$denied")"
+        sandbox_args+=(-c "permissions.gamebuilder.filesystem.${denied}=\"deny\"")
+      done
       for allowed in "$asset_stage" "$cache_stage" "$npm_cache_stage"; do
         allowed="$(node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$allowed")"
         sandbox_args+=(-c "permissions.gamebuilder.filesystem.${allowed}=\"write\"")
@@ -502,6 +506,36 @@ before_remove: |
     fi
     cd "$game_root"
     root="$game_root"
+    private_asset_stores=()
+    if [ "$root" = "$workspace_root" ]; then
+      resolve_asset_store() {
+        local configured="$1" lexical canonical path
+        [ -n "$configured" ] || return 1
+        lexical="$(/usr/bin/realpath -ms -- "$configured")" || return 1
+        canonical="$(/usr/bin/realpath -m -- "$configured")" || return 1
+        for path in "$lexical" "$canonical"; do
+          [[ "$path" != / && "$path/" != "$workspace_root/"* && "$workspace_root/" != "$path/"* ]] || return 1
+        done
+        printf '%s' "$canonical"
+      }
+      canonical_assets="$(resolve_asset_store "$publish_assets")" || {
+        echo "unsafe configured asset store: nothing uploaded" >&2
+        exit 0
+      }
+      publish_assets="$canonical_assets"
+      private_asset_stores+=("$canonical_assets")
+      if [ -n "$publish_blobs" ]; then
+        canonical_blobs="$(resolve_asset_store "$publish_blobs")" || {
+          echo "unsafe configured blob store: nothing uploaded" >&2
+          exit 0
+        }
+        if [[ "$canonical_assets/" = "$canonical_blobs/"* ]]; then
+          private_asset_stores=("$canonical_blobs")
+        elif [[ "$canonical_blobs/" != "$canonical_assets/"* ]]; then
+          private_asset_stores+=("$canonical_blobs")
+        fi
+      fi
+    fi
     build_manager=pnpm
     if [ "$root" = "$workspace_root" ] && [ -e .ogm-build.json ]; then
       if node -e 'const fs=require("node:fs"); try {const s=fs.lstatSync(".ogm-build.json"); if(!s.isFile() || s.size>8192) process.exit(1); const r=JSON.parse(fs.readFileSync(".ogm-build.json","utf8")); if(!r || Array.isArray(r) || Object.keys(r).some(k=>k!=="version" && k!=="packageManager") || r.version!==1 || r.packageManager!=="npm" || (!fs.existsSync("package-lock.json") && !fs.existsSync("npm-shrinkwrap.json"))) process.exit(1)} catch {process.exit(1)}'; then
@@ -684,21 +718,18 @@ before_remove: |
     install_ready=1
     if [ "$assets_ready" = 1 ] && [ "$build_manager" = npm ]; then
       install_result=failed
-      shared_store="$(cd / && pnpm store path 2>/dev/null || true)"
       if [ -z "$game_slug" ] || [ -z "$repository_hash" ]; then install_ready=0; fi
-      if [ "$install_ready" = 1 ] && [ -n "$shared_store" ]; then
+      if [ "$install_ready" = 1 ]; then
         node -e '
           const fs=require("node:fs"), path=require("node:path");
-          const [store, repository, slug, dest]=process.argv.slice(1);
+          const [source, dest]=process.argv.slice(1);
           try {
-            if (!path.isAbsolute(store)) throw Error("invalid npm store");
-            const source=path.join(fs.realpathSync(store),"npm-cache",repository,slug);
             if (!fs.existsSync(source)) process.exit(0);
             if (fs.realpathSync(source)!==source || !fs.lstatSync(source).isDirectory()) throw Error("unsafe npm cache source");
             const copy=(a,b)=>{const s=fs.lstatSync(a);if(s.isDirectory()){fs.mkdirSync(b,{recursive:true});for(const n of fs.readdirSync(a))copy(path.join(a,n),path.join(b,n))}else if(s.isFile())fs.copyFileSync(a,b)};
             copy(source,dest);
           } catch { process.exit(1); }
-        ' "$shared_store" "$repository_hash" "$game_slug" "$npm_cache_stage" || install_ready=0
+        ' "$HOME/.config/ogm/npm-cache/$repository_hash/$game_slug" "$npm_cache_stage" || install_ready=0
       fi
       if [ "$install_ready" = 1 ] && game_package ci --offline --include=dev --no-audit --no-fund >&2; then
         install_result=passed

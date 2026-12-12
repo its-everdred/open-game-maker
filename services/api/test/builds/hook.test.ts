@@ -88,11 +88,15 @@ async function runHook(cwd: string, api: string, extra: Record<string, string> =
   const bin = mkdtempSync(join(tmpdir(), 'ogm-hook-bin-'));
   writeFileSync(
     join(bin, 'codex'),
-    '#!/usr/bin/env bash\nsandbox-helper || exit 42\nfor fd in /proc/$$/fd/*; do [[ "$(readlink "$fd" 2>/dev/null)" != "$PWD/.gm" ]] || exit 42; done\nwhile [[ "$1" != -- ]]; do shift; done\nshift\nexec "$@"\n',
+    '#!/usr/bin/env bash\nsandbox-helper || exit 42\nprintf "%s\\0" "$@" >> "$(dirname "$0")/sandbox-arguments"\nfor fd in /proc/$$/fd/*; do [[ "$(readlink "$fd" 2>/dev/null)" != "$PWD/.gm" ]] || exit 42; done\nwhile [[ "$1" != -- ]]; do shift; done\nshift\nexec "$@"\n',
   );
   chmodSync(join(bin, 'codex'), 0o755);
   writeFileSync(join(bin, 'sandbox-helper'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const stager = join(bin, 'stage.mjs');
+  const assets = join(bin, 'assets');
+  const blobs = join(bin, 'blobs');
+  mkdirSync(assets);
+  mkdirSync(blobs);
   writeFileSync(
     stager,
     [
@@ -114,8 +118,8 @@ async function runHook(cwd: string, api: string, extra: Record<string, string> =
       OGM_HOOK_SECRET_FILE: secretFile,
       OGM_INTERNAL_URL: api,
       OGM_PUBLISH_STAGER: stager,
-      OGM_PUBLISH_ASSETS: cwd,
-      OGM_PUBLISH_BLOBS: cwd,
+      OGM_PUBLISH_ASSETS: assets,
+      OGM_PUBLISH_BLOBS: blobs,
       ...extra,
       PATH: `${extra.TEST_UNTRUSTED_BIN ? `${extra.TEST_UNTRUSTED_BIN}:` : ''}${bin}:${extra.PATH ?? HOOK_PATH}`,
     },
@@ -123,8 +127,10 @@ async function runHook(cwd: string, api: string, extra: Record<string, string> =
   let stderr = '';
   child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
   const status = await new Promise<number | null>((resolve) => child.on('close', resolve));
+  const argsLog = join(bin, 'sandbox-arguments');
+  const sandboxArgs = existsSync(argsLog) ? readFileSync(argsLog, 'utf8').split('\0').filter(Boolean) : [];
   rmSync(bin, { recursive: true, force: true });
-  return { status, stderr, secretFile };
+  return { status, stderr, secretFile, sandboxArgs };
 }
 
 async function serveApi(app: ReturnType<typeof world>['app']) {
@@ -143,6 +149,38 @@ function hookWorld() {
 }
 
 describe('before_remove hook to a playable build', () => {
+  it('denies canonical host asset stores and allows the staged copies', async () => {
+    const { app } = hookWorld();
+    const api = await serveApi(app);
+    const { dir } = workspace(
+      'import { accessSync } from "node:fs";\naccessSync(process.env.OGM_BLOB_ROOT);\n' + COPY_WEB,
+    );
+    const stores = mkdtempSync(join(tmpdir(), 'ogm-hook-store-roots-'));
+    const assets = join(stores, 'assets');
+    const blobs = join(stores, 'blobs');
+    const assetsAlias = join(stores, 'assets-alias');
+    const blobsAlias = join(stores, 'blobs-alias');
+    try {
+      mkdirSync(assets);
+      mkdirSync(blobs);
+      symlinkSync(assets, assetsAlias);
+      symlinkSync(blobs, blobsAlias);
+      const hook = await runHook(dir, api.base, {
+        OGM_PUBLISH_ASSETS: assetsAlias,
+        OGM_PUBLISH_BLOBS: blobsAlias,
+        TEST_EXPECTED_STAGING_MODE: '--standalone',
+      });
+      expect(hook.sandboxArgs).toContain(`permissions.gamebuilder.filesystem.${JSON.stringify(assets)}="deny"`);
+      expect(hook.sandboxArgs).toContain(`permissions.gamebuilder.filesystem.${JSON.stringify(blobs)}="deny"`);
+      expect(hook.sandboxArgs).toContainEqual(expect.stringMatching(/\/\.gm\/publish-assets\.[^"]+"="write"$/u));
+      expect(hook.stderr).toContain('build upload: HTTP 202');
+    } finally {
+      await api.close();
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(stores, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   it('keeps both versions and uploads when a generated asset changes during the build', async () => {
     const { app } = hookWorld();
     const api = await serveApi(app);
@@ -275,13 +313,18 @@ describe('before_remove hook to a playable build', () => {
     try {
       const npm = join(dirname(realpathSync(process.execPath)), 'npm');
       const store = join(protectedDir, 'store');
+      const home = join(protectedDir, 'home');
       const repoHash = createHash('sha256').update(REPO.toLowerCase()).digest('hex');
-      const scopedCache = join(store, 'npm-cache', repoHash, 'castle-game');
-      const unscopedCache = join(store, 'npm-cache', 'castle-game');
+      const seed = join(home, '.config', 'ogm', 'npm-cache');
+      const scopedCache = join(seed, repoHash, 'castle-game');
+      const unscopedCache = join(seed, 'castle-game');
+      const sharedCache = join(store, 'npm-cache', repoHash, 'castle-game');
       mkdirSync(scopedCache, { recursive: true });
       mkdirSync(unscopedCache, { recursive: true });
+      mkdirSync(sharedCache, { recursive: true });
       writeFileSync(join(scopedCache, 'package-marker'), 'own-cache');
       writeFileSync(join(unscopedCache, 'package-marker'), 'unscoped-cache');
+      writeFileSync(join(sharedCache, 'package-marker'), 'shared-cache');
       writeFileSync(join(protectedDir, 'pnpm'), '#!/bin/sh\nprintf "%s\\n" "$TEST_PNPM_STORE"\n', { mode: 0o755 });
       writeFileSync(join(dir, '.ogm-build.json'), '{"version":1,"packageManager":"npm"}');
       writeFileSync(join(dir, 'ogm-manifest.json'), readFileSync(join(dir, 'manifest.json')));
@@ -350,6 +393,7 @@ describe('before_remove hook to a playable build', () => {
       writeFileSync(join(localBin, 'codex'), '#!/bin/sh\nexit 42\n', { mode: 0o755 });
       writeFileSync(join(localBin, 'sandbox-helper'), '#!/bin/sh\nexit 42\n', { mode: 0o755 });
       const hook = await runHook(dir, api.base, {
+        HOME: home,
         TEST_EXPECTED_STAGING_MODE: '--standalone',
         TEST_PNPM_STORE: store,
         TEST_UNTRUSTED_BIN: localBin,

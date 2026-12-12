@@ -378,9 +378,11 @@ If the test script runs `gm test`, also provide an `ogm:test-build` script that 
 
 The preview, live-build, and publisher paths run `npm ci --offline --include=dev --no-audit --no-fund` and the fork's
 build script in a network-off sandbox; publishing also runs the test script. Provision a compatible npm and seed
-`<pnpm-store>/npm-cache/<repo-hash>/<slug>` with that game's lockfile dependencies. The repository hash is the SHA-256 of
-the lowercased GitHub `owner/repo` name. The trusted repository hook copies that game's cache into the worker workspace,
-and the publisher uses a private copy. A missing package fails the build. This recipe applies at the repository root.
+`~/.config/ogm/npm-cache/<repo-hash>/<slug>` with that game's lockfile dependencies using the daemon host account.
+Keep the seed directory owner-only and outside the shared pnpm store. The repository hash is the SHA-256 of the
+lowercased GitHub `owner/repo` name. The trusted repository hook copies that game's cache into the worker workspace,
+and the publisher uses a private copy. Move any existing seed caches from the old store path before updating the
+hooks. A missing package fails the build. This recipe applies at the repository root.
 Standalone pnpm previews and live builds use the same offline sandbox with already-installed dependencies. Their
 build script must accept Vite-compatible `--outDir`, `--base`, and `--mode` options; a script that fixes its output
 directory or ignores those options must be adapted before it can use these paths.
@@ -412,11 +414,14 @@ staging library assets. Shared blob entries require independent per-game authori
 build and publish flow.
 
 For an externally registered daemon, install the trusted repository workspace hooks described in
-[New Game planning](../reference/new-game-request.md#automatic-planning). Its trusted `before_remove` must also run
+[New Game planning](../reference/new-game-request.md#automatic-planning). Install the deployed `gm-design-loop`
+skill in feature workspaces through those hooks. Give the daemon a tracker label prefix other than `game`, which
+identifies the game on its tickets. Its trusted `before_remove` must also run
 the whole-repository build/upload block from `renderDaemonFiles().hooks` before revoking the repository grant; configure
-the daemon hook secret, internal API URL, asset stager, and asset/blob paths for that host. Registration does not
-rewrite an existing daemon's hooks. Confirm the sandbox can start inside the worker and that the built SHA and artifact
-are accepted before using the daemon for real jobs.
+the daemon hook secret, internal API URL, asset stager, and asset/blob stores outside the workspace. Keep
+the host's `~/.config/ogm` directory denied in the worker and build sandbox profiles. Registration does not rewrite
+an existing daemon's hooks. Confirm the sandbox can start inside the worker and that the built SHA and artifact are
+accepted before using the daemon for real jobs.
 
 ## Publish a build for a registered game
 

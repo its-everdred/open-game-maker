@@ -519,12 +519,15 @@ describe('gm publish', () => {
     const sha = git(upstream, 'rev-parse', 'HEAD');
     const home = hostHome();
     const repoHash = createHash('sha256').update('o/games').digest('hex');
+    const seedCache = join(home, '.config', 'ogm', 'npm-cache', repoHash, 'blobs');
     const sharedCache = join(home, '.local/share/pnpm/store/v10/npm-cache', repoHash, 'blobs');
+    mkdirSync(seedCache, { recursive: true });
     mkdirSync(sharedCache, { recursive: true });
+    writeFileSync(join(seedCache, 'sentinel'), 'private seed');
     writeFileSync(join(sharedCache, 'sentinel'), 'shared');
     writeFileSync(
       join(bin, 'npm'),
-      `#!/usr/bin/env bash\nset -eu\nprintf "%s %s\\n" "\${SANDBOX_PROFILE:-host}" "$*" >> "$PNPM_LOG"\nif [[ $1 == ci ]]; then test "$(cat "$npm_config_cache/sentinel")" = shared; printf changed > "$npm_config_cache/sentinel"; fi\nexec ${JSON.stringify(npm)} "$@"\n`,
+      `#!/usr/bin/env bash\nset -eu\nprintf "%s %s\\n" "\${SANDBOX_PROFILE:-host}" "$*" >> "$PNPM_LOG"\nif [[ $1 == ci ]]; then test "$(cat "$npm_config_cache/sentinel")" = 'private seed'; printf changed > "$npm_config_cache/sentinel"; fi\nexec ${JSON.stringify(npm)} "$@"\n`,
       { mode: 0o755 },
     );
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_publish","buildId":"build_publish"}' };
@@ -548,6 +551,7 @@ describe('gm publish', () => {
         ]),
       );
       expect(git(upstream, 'rev-parse', 'HEAD')).toBe(sha);
+      expect(readFileSync(join(seedCache, 'sentinel'), 'utf8')).toBe('private seed');
       expect(readFileSync(join(sharedCache, 'sentinel'), 'utf8')).toBe('shared');
       const upload = requests.find(({ url }) => url.endsWith('/builds'))!;
       const archive = join(root, 'npm-publish.tgz');

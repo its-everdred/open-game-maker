@@ -3,7 +3,6 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
-  accessSync,
   closeSync,
   cpSync,
   constants,
@@ -18,43 +17,11 @@ import {
   realpathSync,
   renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, delimiter, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, join } from 'node:path';
 import { bootstrapPlanner } from './planner-bootstrap.ts';
-
-function hostPnpmStore(workspace: string): string {
-  // Aiur can prepend its workspace build wrappers to the hook's PATH.
-  const inWorkspace = (path: string) => path === workspace || path.startsWith(workspace + sep);
-  const directories = (process.env.PATH ?? '/usr/bin:/bin').split(delimiter).flatMap((path) => {
-    if (!isAbsolute(path) || inWorkspace(resolve(path))) return [];
-    try {
-      const real = realpathSync(path);
-      return !inWorkspace(real) && statSync(real).isDirectory() ? [real] : [];
-    } catch {
-      return [];
-    }
-  });
-  for (const directory of directories) {
-    let pnpm: string;
-    try {
-      pnpm = realpathSync(join(directory, 'pnpm'));
-      if (inWorkspace(pnpm) || !statSync(pnpm).isFile()) continue;
-      accessSync(pnpm, constants.X_OK);
-    } catch {
-      continue;
-    }
-    return execFileSync(pnpm, ['store', 'path'], {
-      cwd: '/',
-      encoding: 'utf8',
-      env: { ...process.env, PATH: directories.join(delimiter) },
-      timeout: 30_000,
-    }).trim();
-  }
-  return '';
-}
 
 const operation = process.argv[2];
 if (operation !== 'create' && operation !== 'remove') throw new Error('expected create or remove');
@@ -129,15 +96,9 @@ if (operation === 'remove') {
   }
   // Each fork receives only its own pre-seeded offline npm cache, never a writable host cache.
   if (existsSync(join(workspace, '.ogm-build.json'))) {
-    let store = '';
-    try {
-      store = hostPnpmStore(workspace);
-    } catch {
-      /* An empty cache makes npm's offline install fail explicitly if it needs a missing package. */
-    }
-    const source = isAbsolute(store) && existsSync(store) ? join(realpathSync(store), 'npm-cache', repoHash, game) : '';
-    if (source && existsSync(source) && lstatSync(source).isDirectory()) {
-      if (realpathSync(source) !== source) throw new Error('unsafe npm cache source');
+    const source = join(homedir(), '.config', 'ogm', 'npm-cache', repoHash, game);
+    if (existsSync(source)) {
+      if (realpathSync(source) !== source || !lstatSync(source).isDirectory()) throw new Error('unsafe npm cache source');
       const cache = join(workspace, '.gm/cache');
       if (!existsSync(cache)) mkdirSync(cache, { mode: 0o700 });
       if (realpathSync(cache) !== cache) throw new Error('unsafe workspace cache');

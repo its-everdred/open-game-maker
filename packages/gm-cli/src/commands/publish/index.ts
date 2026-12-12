@@ -582,8 +582,9 @@ export const command: GmCommand = {
         )
           throw new CommandError('npm build recipe needs a registered repository owner and name');
         const repoHash = createHash('sha256').update(`${owner}/${name}`.toLowerCase()).digest('hex');
-        const source = join(realpathSync(storePath), 'npm-cache', repoHash, facts.slug);
-        if (existsSync(source) && realpathSync(source) !== source) throw new CommandError('unsafe npm cache source');
+        const source = join(home, '.config', 'ogm', 'npm-cache', repoHash, facts.slug);
+        if (existsSync(source) && (realpathSync(source) !== source || !lstatSync(source).isDirectory()))
+          throw new CommandError('unsafe npm cache source');
         copyRegularTree(source, npmCache);
         childEnv.npm_config_cache = npmCache;
         childEnv.npm_config_logs_max = '0';

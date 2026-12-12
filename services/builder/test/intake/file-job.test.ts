@@ -173,11 +173,13 @@ function close(input: Harness) {
 }
 
 describe('fileJob', () => {
-  it('files a standalone game job in its fork with root instructions and a game label before dispatch', async () => {
+  it('files a standalone job without a vendor pin with root instructions and a game label before dispatch', async () => {
     const input = harness();
     input.db.update(schema.games).set({ githubPath: '' }).where(eq(schema.games.id, 'g_1')).run();
+    vi.mocked(input.issues.hasDesignLoopSkill).mockResolvedValue(false);
     try {
-      await input.intake.fileJob('j_1');
+      await expect(input.intake.fileJob('j_1')).resolves.toEqual({ filed: true, issues: [1] });
+      expect(input.issues.hasDesignLoopSkill).not.toHaveBeenCalled();
       expect(input.fleet.ensureDaemon).toHaveBeenCalledWith({ slug: 'castle-run', repo: 'owner/game' }, 'feature');
       expect(input.issues.create).toHaveBeenCalledWith(
         'owner/game',
@@ -190,6 +192,24 @@ describe('fileJob', () => {
       expect(input.calls.indexOf('label:1:game:castle-run')).toBeLessThan(
         input.calls.indexOf('label:1:castle-run:todo'),
       );
+    } finally {
+      close(input);
+    }
+  });
+
+  it('refuses a standalone daemon that uses the game label prefix before filing', async () => {
+    const input = harness();
+    input.db.update(schema.games).set({ githubPath: '' }).where(eq(schema.games.id, 'g_1')).run();
+    const running = await input.fleet.ensureDaemon();
+    input.fleet.ensureDaemon.mockResolvedValue({ ...running, labelPrefix: 'game' });
+    try {
+      await expect(input.intake.fileJob('j_1')).resolves.toEqual({
+        failed: 'preflight',
+        reasons: ['standalone daemon tracker label prefix must not be game'],
+      });
+      expect(input.issues.create).not.toHaveBeenCalled();
+      expect(input.aiur.setSpendCap).not.toHaveBeenCalled();
+      expect(input.aiur.nudgeTodo).not.toHaveBeenCalled();
     } finally {
       close(input);
     }

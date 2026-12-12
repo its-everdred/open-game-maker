@@ -186,8 +186,9 @@ export function createIntake(deps: IntakeDeps) {
         });
         return { deferred: 'aiur' };
       }
+      // Standalone daemons install the deployed skills through their trusted hooks.
       try {
-        if (!(await deps.issues.hasDesignLoopSkill(repo, deps.coreRepo))) {
+        if (!standalone && !(await deps.issues.hasDesignLoopSkill(repo, deps.coreRepo))) {
           await notify({ code: 'preflight_failed', jobId, reasons: ['game core does not yet contain gm-design-loop'] });
           return { deferred: 'github' };
         }
@@ -202,7 +203,10 @@ export function createIntake(deps: IntakeDeps) {
     if (fleetResult.status === 'stopped') return failPreflight(found.job, fleetResult.reasons);
     // A game sharing its repository's registered daemon is worked by that daemon, which reads its own label prefix.
     const daemonSlug = fleetResult.daemon.slug;
-    const todo = `${fleetResult.labelPrefix ?? gameSlug}:todo`;
+    const labelPrefix = fleetResult.labelPrefix ?? gameSlug;
+    if (standalone && labelPrefix.toLowerCase() === 'game')
+      return failPreflight(found.job, ['standalone daemon tracker label prefix must not be game']);
+    const todo = `${labelPrefix}:todo`;
 
     if (found.job.kind === 'new_game') {
       if (!deps.shippedSkills.includes('gm-new-game')) {

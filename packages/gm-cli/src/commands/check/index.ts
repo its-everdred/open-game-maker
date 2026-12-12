@@ -7,7 +7,7 @@ import type { GateResult, RunL0Options } from '@ogm/gm-verify';
 import { EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
 import { command as assetsCommand } from './assets.js';
 import { command as lookCommand } from '../look/check.js';
-import { gameDir, rethrowAmbiguousGame, workspaceRoot } from '../../outbox.js';
+import { gameDir, hasRootGame, rethrowAmbiguousGame, workspaceRoot } from '../../outbox.js';
 import { checkLoading } from '../../loading-check.js';
 import { checkDescription } from '../../description-check.js';
 import { checkControls } from '../../controls-check.js';
@@ -232,9 +232,12 @@ export function printGate(ctx: GmContext, result: GateResult): number {
   return result.ok ? EXIT.ok : EXIT.failed;
 }
 
-function checkGameLocation(cwd: string): void {
+function checkGameLocation(cwd: string): { checkDir: string; game: string } {
   try {
-    gameDir(cwd, workspaceRoot(cwd, {}));
+    const root = workspaceRoot(cwd, {});
+    const game = gameDir(cwd, root);
+    const standalone = game === root && existsSync(join(root, 'package.json')) && hasRootGame(root);
+    return { checkDir: standalone ? root : cwd, game };
   } catch (error) {
     rethrowAmbiguousGame(error);
     // Static checks also work outside a git workspace, but a broken worktree must not bypass game selection.
@@ -253,12 +256,13 @@ function checkGameLocation(cwd: string): void {
       dir = parent;
     }
   }
+  return { checkDir: cwd, game: cwd };
 }
 
 export async function runSelected(ctx: GmContext, checks: RunL0Options): Promise<number> {
-  checkGameLocation(ctx.cwd);
+  const { checkDir } = checkGameLocation(ctx.cwd);
   const verify = await import('@ogm/gm-verify');
-  return printGate(ctx, verify.runL0(ctx.cwd, checks));
+  return printGate(ctx, verify.runL0(checkDir, checks));
 }
 
 export const command: GmCommand = {
@@ -290,14 +294,14 @@ export const command: GmCommand = {
     const lane = flags.lane as string | undefined;
     if (lane !== undefined && !['creative', 'clone'].includes(lane))
       throw new UsageError(`invalid ticket lane "${lane}"`, 'use --lane creative|clone');
-    checkGameLocation(ctx.cwd);
+    const { checkDir, game } = checkGameLocation(ctx.cwd);
     const verify = await import('@ogm/gm-verify');
-    const gate = verify.runL0(ctx.cwd);
+    const gate = verify.runL0(checkDir);
 
     const out: string[] = [];
     const err: string[] = [];
     const assetCode = await assetsCommand.run(
-      { ...ctx, out: (line) => out.push(line), err: (line) => err.push(line) },
+      { ...ctx, cwd: checkDir, out: (line) => out.push(line), err: (line) => err.push(line) },
       [],
       {},
     );
@@ -337,7 +341,7 @@ export const command: GmCommand = {
               typeof flags.pr === 'number' ? flags.pr : undefined,
             ),
             ...ticketGate(
-              ctx.cwd,
+              checkDir,
               (() => {
                 try {
                   return readFileSync(resolve(ctx.cwd, flags.body as string), 'utf8');
@@ -352,14 +356,7 @@ export const command: GmCommand = {
           ]
         : [];
     if (!ctx.json) prProblems.forEach(ctx.err);
-    let game = ctx.cwd;
-    try {
-      game = gameDir(ctx.cwd);
-    } catch (error) {
-      rethrowAmbiguousGame(error);
-      // The static gate also works outside a game repository.
-    }
-    const playAreaGame = findPlayAreaGame(ctx.cwd, game);
+    const playAreaGame = findPlayAreaGame(checkDir, game);
     const pixelScaleWarnings = fractionalSetScale(game);
     if (!ctx.json) pixelScaleWarnings.forEach((warning) => ctx.err(`warning: ${warning}`));
     if (preferenceProblems.length === 0)
@@ -372,7 +369,7 @@ export const command: GmCommand = {
       playArea = await checkPlayArea(ctx, playAreaGame);
       if (!ctx.json) playArea.output.forEach(playArea.ok ? ctx.out : ctx.err);
     }
-    const controlsGame = findControlsGame(ctx.cwd);
+    const controlsGame = findControlsGame(checkDir);
     if (controlsGame) {
       pixelScaleErrors = checkPixelScale(controlsGame);
       if (!ctx.json) pixelScaleErrors.forEach(ctx.err);
@@ -394,10 +391,11 @@ export const command: GmCommand = {
       if (!ctx.json) loadingErrors.forEach(ctx.err);
       if (!ctx.json) imageErrors.forEach(ctx.err);
       const lookOut: string[] = [];
-      lookCode = await lookCommand.run({ ...ctx, json: true, fields: null, out: (line) => lookOut.push(line) }, [], {
-        changed: true,
-        phase,
-      });
+      lookCode = await lookCommand.run(
+        { ...ctx, cwd: checkDir, json: true, fields: null, out: (line) => lookOut.push(line) },
+        [],
+        { changed: true, phase },
+      );
       lookReport = JSON.parse(lookOut.join('\n'));
       if (!ctx.json) {
         const report = lookReport as {
