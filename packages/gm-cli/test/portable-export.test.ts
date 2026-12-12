@@ -1,14 +1,17 @@
+import { createHash } from 'node:crypto';
 import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { portableBundleSchema } from '@ogm/contracts';
+import { cachePlanSchema } from '@ogm/contracts/assets';
 import { describe, expect, it } from 'vitest';
 
+import { readPortableAssets } from '../src/portable-export/assets.js';
 import { gm } from './helpers.js';
 import { markerId, markerPack, portableFixture } from './portable-export-fixture.js';
 
 describe('gm export --profile', () => {
-  it('assembles the Mini script, selected assets and resolved manifest', async () => {
+  it('builds the currently locked Mini asset despite a valid older cache plan for the same id', async () => {
     const fixture = await portableFixture();
     const out = join(fixture.cwd, 'bundle');
     const result = await gm(['export', '--profile', 'mini', '--out', out, '--json'], { cwd: fixture.cwd });
@@ -17,13 +20,19 @@ describe('gm export --profile', () => {
     expect(JSON.parse(result.out[0]!)).toMatchObject({ ok: true, outputDir: out });
     const manifest = portableBundleSchema.parse(JSON.parse(await readFile(join(out, 'portable.json'), 'utf8')));
     expect(manifest).toMatchObject({ entry: 'game/game.js', profile: 'mini', slug: 'portable-signals', kind: 'ogm' });
-    expect(await readdir(join(out, 'game/files'))).toEqual([fixture.miniName]);
-    expect(await readFile(join(out, 'game/files', fixture.miniName))).toEqual(fixture.icon);
+    const files = await readdir(join(out, 'game/files'));
+    expect(files).toHaveLength(1);
+    const file = files[0]!;
+    const bytes = await readFile(join(out, 'game/files', file));
+    expect(file.split('.')[0]).toBe(createHash('sha256').update(bytes).digest('hex'));
+    expect(file).not.toBe(fixture.miniName);
+    expect(file).not.toBe(fixture.desktopName);
+    expect(await readFile(join(fixture.cwd, 'public/a', fixture.miniName))).toEqual(fixture.staleMini);
     const script = await readFile(join(out, 'game/game.js'), 'utf8');
-    expect(script).toContain(`./files/${fixture.miniName}`);
+    expect(script).toContain(`./files/${file}`);
     expect(script).not.toContain('/a/');
     const assets = await readFile(join(out, 'game/assets/manifest.json'), 'utf8');
-    expect(assets).toContain(`../files/${fixture.miniName}`);
+    expect(assets).toContain(`../files/${file}`);
     expect(assets).not.toContain(fixture.desktopName);
     expect(assets).not.toContain('/a/');
   });
@@ -38,14 +47,26 @@ describe('gm export --profile', () => {
     await expect(access(out)).rejects.toThrow();
   });
 
-  it('refuses a mismatched selected asset before promoting the bundle', async () => {
+  it('refuses a source reference to a stale asset URL before promoting the bundle', async () => {
     const { cwd, miniName } = await portableFixture();
     const out = join(cwd, 'bundle');
-    await writeFile(join(cwd, 'public/a', miniName), 'changed');
+    await writeFile(join(cwd, 'src/main.mini.js'), `globalThis.tick = () => '/a/${miniName}';`);
     const result = await gm(['export', '--profile', 'mini', '--out', out, '--json'], { cwd });
     expect(result.code).toBe(1);
-    expect(result.out.join('\n')).toContain(`asset differs from its generated inventory: ${miniName}`);
+    expect(result.out.join('\n')).toContain(`asset outside the selected portable tier: /a/${miniName}`);
     await expect(access(out)).rejects.toThrow();
+  });
+
+  it('rejects a manifest asset whose cache-plan file belongs to a different locked id', async () => {
+    const { cwd, miniName } = await portableFixture();
+    const planPath = join(cwd, 'public/assets/cache-plan.json');
+    const plan = cachePlanSchema.parse(JSON.parse(await readFile(planPath, 'utf8')));
+    const otherId = 't3:portable-signals/image/other';
+    plan.entries.find((entry) => entry.url === `/a/${miniName}`)!.ids = [otherId];
+    await writeFile(planPath, JSON.stringify(plan));
+    await expect(readPortableAssets(cwd, 'mini', new Set([markerId, otherId]))).rejects.toThrow(
+      `Portable asset ${markerId} does not own this file`,
+    );
   });
 
   it('builds missing Mini assets in a private copy and leaves the source tree intact', async () => {

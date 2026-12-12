@@ -1,5 +1,5 @@
 import { createWriteStream } from 'node:fs';
-import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
@@ -19,7 +19,7 @@ async function zipFiles(zip: ZipWriter, root: string, prefix = '') {
 }
 
 it('unpacks and plays a Mini bundle over loopback using only its exported asset files', async () => {
-  const { cwd, icon } = await portableFixture();
+  const { cwd } = await portableFixture();
   const bundle = join(cwd, 'bundle');
   const result = await gm(['export', '--profile', 'mini', '--out', bundle, '--json'], { cwd });
   expect(result.code, result.out.join('\n')).toBe(0);
@@ -39,6 +39,10 @@ it('unpacks and plays a Mini bundle over loopback using only its exported asset 
   } finally {
     await reader.close();
   }
+  const files = await readdir(join(bundle, 'game/files'));
+  expect(files).toHaveLength(1);
+  const assetPath = `game/files/${files[0]}`;
+  const assetBytes = await readFile(join(bundle, assetPath));
   // The test host supplies the canvas that the Mini runtime provides before loading game.js.
   await writeFile(
     join(unpacked, 'game/index.html'),
@@ -73,10 +77,12 @@ fetch(globalThis.state.marker).then(response => response.arrayBuffer()).then(byt
       return route.abort();
     });
     page.on('pageerror', (error) => errors.push(error.message));
+    const marker = page.waitForResponse(new URL(assetPath, server.url).href);
     await page.goto(new URL('game/', server.url).href);
     await page.getByRole('button', { name: 'Advance' }).click();
     const canvas = page.locator('#game');
-    await expect.poll(() => canvas.getAttribute('data-asset-bytes')).toBe(String(icon.length));
+    expect(await (await marker).body()).toEqual(assetBytes);
+    await expect.poll(() => canvas.getAttribute('data-asset-bytes')).toBe(String(assetBytes.length));
     const pixel = await canvas.evaluate((element: HTMLCanvasElement) =>
       Array.from(element.getContext('2d')!.getImageData(25, 105, 1, 1).data),
     );

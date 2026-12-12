@@ -45,6 +45,7 @@ export async function readPortableAssets(
   }
   const entries = plan.entries.filter((entry) => entry.tiers.includes(tier) || entry.tiers.includes('*'));
   const names = new Map<string, string>();
+  const sources = new Map<string, Set<string>>();
   for (const entry of entries) {
     const file = assetNamePattern.exec(entry.url);
     if (!file || file[1] !== entry.sha256 || !Object.hasOwn(manifest.files, entry.url) || names.has(entry.url)) {
@@ -54,6 +55,7 @@ export async function readPortableAssets(
       throw new Error(`Portable asset has no approved source in the game lock: ${entry.url}`);
     }
     names.set(entry.url, `${file[1]}.${file[2]}`);
+    sources.set(entry.url, new Set(entry.ids));
   }
 
   const files = new Map<string, Buffer>();
@@ -85,7 +87,9 @@ export async function readPortableAssets(
     if (!locked.has(id)) throw new Error(`Portable asset ${id} is not in the game lock`);
     const lod = asset.lod?.[tier];
     for (const url of [file, ...(lod ?? [])]) {
-      if (!names.has(url)) throw new Error(`Portable asset ${id} is missing from the ${tier} cache plan: ${url}`);
+      if (!sources.get(url)?.has(id)) {
+        throw new Error(`Portable asset ${id} does not own this file in the ${tier} cache plan: ${url}`);
+      }
     }
     assets[id] = { ...asset, file: { [tier]: file }, lod: lod ? { [tier]: lod } : undefined };
   }

@@ -23,8 +23,11 @@ export async function portableFixture(options: { privateAsset?: boolean; rom?: b
   const desktop = await sharp({ create: { width: 24, height: 24, channels: 4, background: '#ff5522' } })
     .png()
     .toBuffer();
+  const staleMini = await sharp({ create: { width: 12, height: 12, channels: 4, background: '#ff5522' } })
+    .png()
+    .toBuffer();
   const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex');
-  const miniName = `${sha(icon)}.png`;
+  const miniName = `${sha(staleMini)}.png`;
   const desktopName = `${sha(desktop)}.png`;
   const miniUrl = `/a/${miniName}`;
   const desktopUrl = `/a/${desktopName}`;
@@ -96,12 +99,13 @@ export async function portableFixture(options: { privateAsset?: boolean; rom?: b
     await write('rom/fixture.srm', save);
   } else {
     await write(assetPath, icon);
-    await write(`public/a/${miniName}`, icon);
+    await write(`public/a/${miniName}`, staleMini);
     await write(`public/a/${desktopName}`, desktop);
     await write(
       'src/main.mini.js',
       `
-globalThis.state = { ticks: 0, marker: ${JSON.stringify(miniUrl)} };
+import manifest from '../public/assets/manifest.json';
+globalThis.state = { ticks: 0, marker: manifest.assets[${JSON.stringify(markerId)}].file.mini };
 globalThis.tick = () => {
   globalThis.state.ticks++;
   const surface = globalThis.canvas?.getContext('2d');
@@ -118,7 +122,10 @@ globalThis.tick = () => {
       version: 1,
       minor: 1,
       tiers: ['desktop', 'mini'],
-      files: { [miniUrl]: { bytes: icon.length, decoders: [] }, [desktopUrl]: { bytes: desktop.length, decoders: [] } },
+      files: {
+        [miniUrl]: { bytes: staleMini.length, decoders: [] },
+        [desktopUrl]: { bytes: desktop.length, decoders: [] },
+      },
       assets: {
         [markerId]: {
           file: { mini: miniUrl, desktop: desktopUrl },
@@ -140,9 +147,9 @@ globalThis.tick = () => {
       tiers: ['desktop', 'mini'],
       entries: [
         {
-          sha256: sha(icon),
+          sha256: sha(staleMini),
           url: miniUrl,
-          bytes: icon.length,
+          bytes: staleMini.length,
           kind: 'sprite',
           phase: 'boot',
           tiers: ['mini'],
@@ -158,18 +165,18 @@ globalThis.tick = () => {
           ids: [markerId],
         },
       ],
-      totals: { desktop: totals(desktop.length), mobile: totals(0), low: totals(0), mini: totals(icon.length) },
+      totals: { desktop: totals(desktop.length), mobile: totals(0), low: totals(0), mini: totals(staleMini.length) },
     });
     await json('public/assets/budget-report.json', [
       {
         profile: 'mini',
         tier: 'mini',
-        bundleBytes: icon.length,
-        bootBytes: icon.length,
+        bundleBytes: staleMini.length,
+        bootBytes: staleMini.length,
         limits: { bundle: 25_165_824, boot: 2_097_152 },
         exceeded: [],
       },
     ]);
   }
-  return { cwd, manifest, miniName, desktopName, icon, cart, save };
+  return { cwd, manifest, miniName, desktopName, icon, staleMini, cart, save };
 }

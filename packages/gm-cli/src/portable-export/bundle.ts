@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { gameManifestSchema, MINI_SAVE_MAX_BYTES, portableBundleSchema, PROFILES, type Profile } from '@ogm/contracts';
-import { cachePlanSchema } from '@ogm/contracts/assets';
 import { creditsFromLock } from '@ogm/contracts/credits';
 import { build } from 'esbuild';
 import sharp from 'sharp';
@@ -42,7 +41,7 @@ async function maybeRead(path: string): Promise<Buffer | undefined> {
   }
 }
 
-async function privateAssetSource(cwd: string, temporary: string) {
+async function privateGameSource(cwd: string, temporary: string) {
   const game = join(temporary, 'source');
   await mkdir(game);
   // TMPDIR can be below the gamebuilder checkout. Each source entry is copied independently.
@@ -144,52 +143,45 @@ export async function exportPortable(
   options: { profile: Profile; out?: string; buildId?: string; save?: string },
 ) {
   const cwd = resolve(ctx.cwd);
-  const game = gameManifestSchema.parse(await readJson(join(cwd, 'gm.manifest.json')));
-  const portable = game.portable;
   const { profile } = options;
-  if (!portable?.targets.includes(profile)) throw new Error(`${game.id} does not declare the ${profile} target`);
-  if (options.save && portable.kind !== 'rom') throw new Error('--save is only supported for GBA exports');
-  const rights = await checkExportRights(ctx, cwd);
-  const lock = await readLock(cwd);
-  const credits = creditsFromLock(lock ?? { assets: [] }, readGameCodeCredits(cwd));
   const tier = PROFILES[profile].assetTiers.at(-1);
   if (!tier) throw new Error(`The ${profile} profile has no asset tier`);
   const temporary = await mkdtemp(join(tmpdir(), 'ogm-portable-assets-'));
   let stage: string | undefined;
   try {
-    let checkRoot = cwd;
+    const source = await privateGameSource(cwd, temporary);
+    const game = gameManifestSchema.parse(await readJson(join(source, 'gm.manifest.json')));
+    const portable = game.portable;
+    if (!portable?.targets.includes(profile)) throw new Error(`${game.id} does not declare the ${profile} target`);
+    if (options.save && portable.kind !== 'rom') throw new Error('--save is only supported for GBA exports');
+    const rights = await checkExportRights(ctx, source);
+    const lock = await readLock(source);
+    const credits = creditsFromLock(lock ?? { assets: [] }, readGameCodeCredits(source));
     let assets: Awaited<ReturnType<typeof readPortableAssets>> | undefined;
     if (portable.kind !== 'rom' && lock?.assets.length) {
-      const planBytes = await maybeRead(join(cwd, 'public/assets/cache-plan.json'));
-      const plan = planBytes && cachePlanSchema.parse(JSON.parse(planBytes.toString('utf8')) as unknown);
-      if (!plan || !plan.tiers.includes(tier)) {
-        checkRoot = await privateAssetSource(cwd, temporary);
-        await buildExportAssets(ctx, checkRoot, tier);
-      }
-      assets = await readPortableAssets(checkRoot, tier, new Set(lock.assets.map(({ id }) => id)));
+      // Generated asset plans have no binding to the current lock. Build from the checked copy.
+      await buildExportAssets(ctx, source, tier);
+      assets = await readPortableAssets(source, tier, new Set(lock.assets.map(({ id }) => id)));
     }
-    await checkExportProfile(ctx, checkRoot, profile);
+    await checkExportProfile(ctx, source, profile);
 
     const files = new Map<string, Buffer>();
     let entry = 'game/game.js';
     let cart: Extract<typeof portable, { kind: 'rom' }>['rom'] | undefined;
     if (portable.kind === 'rom') {
-      const path = childPath(cwd, portable.rom.file);
-      await assertNoSymlinks(cwd, path);
+      const path = childPath(source, portable.rom.file);
+      await assertNoSymlinks(source, path);
       cart = { ...portable.rom, file: basename(path) };
       entry = `game/${cart.file}`;
       const adjacent = `${path.slice(0, -4)}.srm`;
-      if (!options.save) await assertNoSymlinks(cwd, adjacent);
+      if (!options.save) await assertNoSymlinks(source, adjacent);
       const saved = options.save ? await readFile(resolve(cwd, options.save)) : await maybeRead(adjacent);
       const sram = saved ?? Buffer.alloc(GBA_SRAM_BYTES, 0xff);
       if (sram.length !== GBA_SRAM_BYTES) throw new Error('A GBA save must contain 32,768 raw SRAM bytes');
       files.set(entry, await readFile(path));
       files.set(`${entry.slice(0, -4)}.srm`, sram);
     } else {
-      files.set(
-        entry,
-        await portableScript(checkRoot, cwd, portable.entries?.[profile]?.entry ?? 'src/main.ts', assets),
-      );
+      files.set(entry, await portableScript(source, cwd, portable.entries?.[profile]?.entry ?? 'src/main.ts', assets));
       for (const [name, bytes] of assets?.files ?? []) files.set(`game/files/${name}`, bytes);
       if (assets) files.set('game/assets/manifest.json', Buffer.from(`${JSON.stringify(assets.manifest, null, 2)}\n`));
     }
@@ -257,7 +249,7 @@ export async function exportPortable(
     await mkdir(outParent, { recursive: true });
     stage = await mkdtemp(join(outParent, '.ogm-portable-'));
     await mkdir(join(stage, 'media'));
-    await writeGameIcon(cwd, join(stage, 'media/icon.png'), game.logo);
+    await writeGameIcon(source, join(stage, 'media/icon.png'), game.logo);
     for (const [path, bytes] of files) {
       const destination = join(stage, path);
       await mkdir(dirname(destination), { recursive: true });
