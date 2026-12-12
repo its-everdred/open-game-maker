@@ -208,11 +208,13 @@ async function readSceneIn(
 async function scenesDir(checkout: string, gamePath: string): Promise<string | undefined> {
   const root = await contained(checkout, gamePath);
   try {
-    return await contained(root, 'scenes');
+    await lstat(join(root, 'scenes'));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw error;
   }
+  // Resolve separately so a dangling or escaping symlink is unavailable, not an absent directory.
+  return contained(root, 'scenes');
 }
 
 /** A scene document committed in the game's checkout (`scenes/<scene>.scene.json` and its log), if `gm scene pull` would accept it. */

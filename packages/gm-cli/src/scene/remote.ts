@@ -1,9 +1,12 @@
-import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readFile, realpath } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { SceneConflictSchema, SceneHeadSchema, SceneRevisionSchema, type SceneDoc } from '@ogm/contracts';
 import { z } from 'zod';
 
 import { CommandError, type GmContext } from '../command.js';
+import { workspaceRoot } from '../outbox.js';
 
 const StoreSchema = z.object({ head: SceneHeadSchema, log: z.array(SceneRevisionSchema) });
 export type RemoteStore = z.infer<typeof StoreSchema>;
@@ -33,9 +36,24 @@ export function sceneRemote(ctx: GmContext, ticket: string, scene: string) {
     try {
       const secret = (await readFile(api!.secretFile, 'utf8')).trim();
       if (!secret) throw new Error('missing credential');
+      let scope: Record<string, string> = {};
+      try {
+        const root = await realpath(workspaceRoot(ctx.cwd));
+        const preview = JSON.parse(await readFile(join(root, '.gm', 'context', 'preview.json'), 'utf8')) as {
+          token?: unknown;
+        };
+        if (typeof preview.token === 'string' && preview.token) {
+          scope = {
+            'x-ogm-preview-token': preview.token,
+            'x-ogm-workspace': createHash('sha256').update(root).digest('hex'),
+          };
+        }
+      } catch {
+        // Older or local workspaces have no scoped grant; their own daemon can still access its scenes.
+      }
       return await fetch(`${url.href}${suffix}`, {
         ...init,
-        headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' },
+        headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json', ...scope },
         signal: AbortSignal.timeout(15_000),
       });
     } catch {

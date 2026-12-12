@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -14,11 +15,16 @@ import { gm, tempDir } from './helpers.js';
 function fakeApi() {
   const store: { head?: SceneHead; log: SceneRevision[] } = { log: [] };
   const requests: string[] = [];
+  const scopes: { token: string | undefined; workspace: string | undefined }[] = [];
   const server = createServer((req, res) => {
     let body = '';
     req.on('data', (chunk) => (body += chunk));
     req.on('end', () => {
       requests.push(`${req.method} ${req.url} ${req.headers.authorization}`);
+      scopes.push({
+        token: req.headers['x-ogm-preview-token'] as string | undefined,
+        workspace: req.headers['x-ogm-workspace'] as string | undefined,
+      });
       const send = (status: number, value: unknown) => {
         res.writeHead(status, { 'content-type': 'application/json' });
         res.end(JSON.stringify(value));
@@ -54,7 +60,7 @@ function fakeApi() {
       send(404, {});
     });
   });
-  return { store, requests, server };
+  return { store, requests, scopes, server };
 }
 
 const servers: Server[] = [];
@@ -90,6 +96,17 @@ const files = (cwd: string) => ({
 const copyPath = (cwd: string) => join(cwd, '.gm/scenes/dusk-helm/graveyard.json');
 
 describe('gm scene through the shared store', () => {
+  it('forwards the workspace-scoped grant with remote scene requests', async () => {
+    const { cwd, api, env } = await setup();
+    mkdirSync(join(cwd, '.gm/context'), { recursive: true });
+    writeFileSync(join(cwd, '.gm/context/preview.json'), JSON.stringify({ token: 'scoped-test-token' }));
+    const result = await gm(['scene', 'pull', 'dusk-helm', 'graveyard', '--pack', 'smallscaleint'], { cwd, env });
+    expect(result.code).toBe(0);
+    expect(api.scopes).toEqual([
+      { token: 'scoped-test-token', workspace: createHash('sha256').update(realpathSync(cwd)).digest('hex') },
+    ]);
+  });
+
   it("pulls Kevin's map maker saves and pushes through the API, mirroring its history into the game folder", async () => {
     const { cwd, api, env } = await setup();
     // An agent starts the scene: nothing is shared yet, so pull starts an empty one and push creates it in the API.

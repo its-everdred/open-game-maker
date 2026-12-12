@@ -103,6 +103,27 @@ async function assertSceneAbsent(
   if (exists) throw new HttpError(409, 'scene_conflict');
 }
 
+/** An agent may seed or create only when the repository is known not to contain this scene. */
+export async function sharedSceneForAgent(
+  c: { get(key: 'deps'): ApiBindings['Variables']['deps'] },
+  game: GameRow,
+  scene: string,
+): Promise<SceneStore | undefined> {
+  const store = await sharedScene(c, game, scene);
+  if (store) return store;
+  try {
+    await assertSceneAbsent(c, game, scene);
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 409) {
+      const concurrent = readScene(c.get('deps').db, game.id, scene);
+      if (concurrent) return concurrent;
+      throw new HttpError(503, 'scene_source_unavailable');
+    }
+    throw error;
+  }
+  return undefined;
+}
+
 /**
  * Facing images of the game's locked iso sprites, served by the scenery asset route; the map maker draws with them. A
  * piece the scene uses that was drawn once (a game-made image with no facings) is drawn from its own file.
@@ -200,13 +221,12 @@ export default new Hono<ApiBindings>()
     const stored = listSceneHeads(c.get('deps').db, game.id);
     const known = new Set(stored.map(({ scene }) => scene));
     const target = checkoutOf(c, game);
-    let files: Awaited<ReturnType<typeof listSceneDocs>> = [];
-    if (target) {
-      try {
-        files = await listSceneDocs(target.checkout, target.path, sceneGameSlugs(c.get('deps').db, game), known, true);
-      } catch {
-        throw new HttpError(503, 'scene_source_unavailable');
-      }
+    if (!target) throw new HttpError(503, 'scene_source_unavailable');
+    let files: Awaited<ReturnType<typeof listSceneDocs>>;
+    try {
+      files = await listSceneDocs(target.checkout, target.path, sceneGameSlugs(c.get('deps').db, game), known, true);
+    } catch {
+      throw new HttpError(503, 'scene_source_unavailable');
     }
     const scenes = [...stored, ...files.map(({ id, rev, hash }) => ({ scene: id, rev, hash: hash! }))];
     scenes.sort((a, b) => a.scene.localeCompare(b.scene));

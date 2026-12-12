@@ -53,9 +53,11 @@ export function SceneStrip({
   };
   const [loaded, setScenes] = useState<SceneCard[]>([]);
   const reserved = useRef<SceneCard[]>([]);
+  const createRequest = useRef<AbortController | undefined>(undefined);
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
+  const [refreshNumber, setRefreshNumber] = useState(0);
   /* The list outlives the frame: picking a scenario remounts the game, which reports its scenarios again once ready.
      It belongs to one build, so another build's chips never start a scenario this one lacks. */
   const [declared, setDeclared] = useState<{ build?: string; names: readonly string[] }>({ names: [] });
@@ -102,8 +104,9 @@ export function SceneStrip({
       if (retry !== undefined) clearTimeout(retry);
       if (timeout !== undefined) clearTimeout(timeout);
       request?.abort();
+      createRequest.current?.abort();
     };
-  }, [gameId, source]);
+  }, [gameId, source, refreshNumber]);
   const open = scenes.find((card) =>
     scene !== null ? card.id === scene : scenario !== null && card.scenario === scenario,
   );
@@ -143,8 +146,18 @@ export function SceneStrip({
               for (let attempt = 0; attempt < 8; attempt++) {
                 if (!mounted.current || latest.current.gameId !== started.gameId) return;
                 const card = newScene([...scenes, ...reserved.current]);
+                const controller = new AbortController();
+                createRequest.current = controller;
+                const timeout = setTimeout(() => controller.abort(), 8_000);
                 try {
-                  const { rev } = await createEditorScene(gameId, card.id);
+                  const { rev } = await Promise.race([
+                    createEditorScene(gameId, card.id, controller.signal),
+                    new Promise<never>((_, reject) => {
+                      controller.signal.addEventListener('abort', () => reject(new Error('Scene creation timed out')), {
+                        once: true,
+                      });
+                    }),
+                  ]);
                   if (!mounted.current || latest.current.gameId !== started.gameId) return;
                   const created = { ...card, rev };
                   setScenes((current) => [...current, created]);
@@ -154,13 +167,21 @@ export function SceneStrip({
                   if (!(error instanceof ApiError) || error.status !== 409) throw error;
                   if (!mounted.current || latest.current.gameId !== started.gameId) return;
                   reserved.current.push(card);
+                } finally {
+                  clearTimeout(timeout);
+                  if (createRequest.current === controller) createRequest.current = undefined;
                 }
               }
               throw new Error('No scene id available');
             };
             void create()
-              .catch(() => {
-                if (mounted.current && latest.current.gameId === started.gameId) pushToast('Scene not created');
+              .catch((error: unknown) => {
+                if (mounted.current && latest.current.gameId === started.gameId) {
+                  setLoading(true);
+                  setRefreshNumber((value) => value + 1);
+                  if (!(error instanceof Error) || error.message !== 'Scene creation timed out')
+                    pushToast('Scene not created');
+                }
               })
               .finally(() => {
                 if (mounted.current && latest.current.gameId === started.gameId) setCreating(false);

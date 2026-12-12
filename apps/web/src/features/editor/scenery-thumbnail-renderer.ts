@@ -15,26 +15,56 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { modelFrame } from './map/model-projection';
 
 const cache = new Map<string, Promise<string>>();
+const completed = new Set<string>();
+const waitingViewers = new Map<string, Set<() => boolean>>();
 let queue = Promise.resolve();
 let sceneQueue = Promise.resolve();
 let thumbnailRenderer: WebGLRenderer | undefined;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
+let nextLoad = 0;
 
 /** Render actual locked models one at a time so a palette cannot exhaust WebGL contexts. */
-export function renderSceneryThumbnail(url: string, rotation = 0): Promise<string> {
+export function renderSceneryThumbnail(
+  url: string,
+  rotation = 0,
+  isVisible: () => boolean = () => true,
+): Promise<string> {
   const key = `${url}#${rotation}`;
   const existing = cache.get(key);
-  if (existing) return existing;
-  const result = queue.then(() => render(url, rotation, false)).then((preview) => preview.image);
+  if (existing) {
+    waitingViewers.get(key)?.add(isVisible);
+    return existing;
+  }
+  const viewers = new Set([isVisible]);
+  waitingViewers.set(key, viewers);
+  const result = queue
+    .then(() => {
+      if (![...viewers].some((visible) => visible())) throw new Error('thumbnail not visible');
+      return render(url, rotation, false);
+    })
+    .then((preview) => preview.image);
   queue = result.then(
     () => undefined,
     () => undefined,
   );
   cache.set(key, result);
-  if (cache.size > 200) cache.delete(cache.keys().next().value!);
-  void result.catch(() => {
-    if (cache.get(key) === result) cache.delete(key);
-  });
+  void result.then(
+    () => {
+      if (waitingViewers.get(key) === viewers) waitingViewers.delete(key);
+      if (cache.get(key) === result) {
+        completed.add(key);
+        if (completed.size > 200) {
+          const oldest = completed.values().next().value!;
+          completed.delete(oldest);
+          cache.delete(oldest);
+        }
+      }
+    },
+    () => {
+      if (waitingViewers.get(key) === viewers) waitingViewers.delete(key);
+      if (cache.get(key) === result) cache.delete(key);
+    },
+  );
   return result;
 }
 
@@ -65,6 +95,13 @@ async function render(
   signal?: AbortSignal,
 ): Promise<SceneModelPreview> {
   const manager = new LoadingManager();
+  const loadId = ++nextLoad;
+  // Three deduplicates FileLoader requests across managers by URL; isolate abortable renders without changing HTTP paths.
+  manager.setURLModifier((resource) =>
+    /^(?:blob|data):/i.test(resource)
+      ? resource
+      : `${resource}${resource.includes('#') ? '&' : '#'}ogm-preview-${loadId}`,
+  );
   const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
   let expired = false;
   let timer: ReturnType<typeof setTimeout> | undefined;

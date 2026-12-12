@@ -8,10 +8,11 @@ import { InvalidSceneError, SceneBaseUnavailableError } from '@ogm/design-log';
 
 import type { ApiBindings } from '../app/types.js';
 import { findGame } from '../games/games.js';
+import { daemonRowForGame } from '../jobs/daemons.js';
 import { sceneGameSlugs } from '../scenes/identity.js';
-import { sharedScene } from '../scenes/routes.js';
+import { sharedSceneForAgent } from '../scenes/routes.js';
 import { seedRefusal, seedScene, writeScene } from '../scenes/store.js';
-import type { HookIdentityResolver } from './bundle.js';
+import type { HookIdentityResolver, TicketAccess } from './bundle.js';
 
 const PushSchema = z.strictObject({
   baseRev: z.number().int().nonnegative(),
@@ -24,7 +25,7 @@ const SeedSchema = z.strictObject({ head: SceneHeadSchema, log: z.array(SceneRev
  * `gm scene pull`/`push` for a daemon's own ticket (#1209): agents read and write the same shared scene store the
  * map maker saves Kevin's edits to, always as `agent:<ticket>` from the `cli` source.
  */
-export function agentSceneRoutes(opts: { identityForSecret: HookIdentityResolver }) {
+export function agentSceneRoutes(opts: { identityForSecret: HookIdentityResolver; ticketAccess?: TicketAccess }) {
   async function target(c: Context<ApiBindings>) {
     const bearer = /^Bearer\s+(\S+)$/i.exec(c.req.header('authorization') ?? '');
     const deps = c.get('deps');
@@ -53,7 +54,19 @@ export function agentSceneRoutes(opts: { identityForSecret: HookIdentityResolver
       .from(schema.gameSlugs)
       .where(and(eq(schema.gameSlugs.gameId, game.id), eq(schema.gameSlugs.slug, identity.slug)))
       .get();
-    if (game.slug !== identity.slug && !retired) return { error: c.json({ error: { code: 'not_found' } }, 404) };
+    if (game.slug !== identity.slug && !retired) {
+      const daemon = daemonRowForGame(deps.db, game.id);
+      if (!daemon || daemon.slug !== identity.slug || daemon.repo.toLowerCase() !== identity.repo.toLowerCase())
+        return { error: c.json({ error: { code: 'not_found' } }, 404) };
+      const scoped = await opts.ticketAccess?.(
+        c.req.header('x-ogm-preview-token') ?? '',
+        c.req.header('x-ogm-workspace') ?? '',
+        identity.repo,
+        ticket,
+        deps,
+      );
+      if (scoped !== identity.slug) return { error: c.json({ error: { code: 'not_found' } }, 404) };
+    }
     return { game, scene: scene.data, author: `agent:${ticket}` as const };
   }
 
@@ -61,7 +74,7 @@ export function agentSceneRoutes(opts: { identityForSecret: HookIdentityResolver
     .get('/jobs/by-ticket/:identifier/scenes/:scene', async (c) => {
       const found = await target(c);
       if ('error' in found) return found.error;
-      const store = await sharedScene(c, found.game, found.scene);
+      const store = await sharedSceneForAgent(c, found.game, found.scene);
       c.header('cache-control', 'no-store');
       if (!store) return c.json({ error: { code: 'not_found' } }, 404);
       return c.json(store);
@@ -78,15 +91,21 @@ export function agentSceneRoutes(opts: { identityForSecret: HookIdentityResolver
       if (refused)
         return c.json({ error: { code: 'invalid_request', message: `cannot start the scene: ${refused}` } }, 400);
       c.header('cache-control', 'no-store');
-      return c.json(seedScene(c.get('deps').db, found.game.id, body.data, new Date()));
+      const existing = await sharedSceneForAgent(c, found.game, found.scene);
+      return c.json(existing ?? seedScene(c.get('deps').db, found.game.id, body.data, new Date()));
     })
     .post('/jobs/by-ticket/:identifier/scenes/:scene', async (c) => {
       const found = await target(c);
       if ('error' in found) return found.error;
       const body = PushSchema.safeParse(await c.req.json().catch(() => undefined));
-      if (!body.success || body.data.doc.scene !== found.scene) {
+      if (
+        !body.success ||
+        body.data.doc.scene !== found.scene ||
+        !sceneGameSlugs(c.get('deps').db, found.game).has(body.data.doc.game)
+      ) {
         return c.json({ error: { code: 'invalid_request' } }, 400);
       }
+      await sharedSceneForAgent(c, found.game, found.scene);
       try {
         const result = writeScene(c.get('deps').db, found.game.id, {
           doc: body.data.doc,

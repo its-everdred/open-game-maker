@@ -137,10 +137,19 @@ export const SceneRefSchema = z.strictObject({
 export type SceneRef = z.infer<typeof SceneRefSchema>;
 
 /** The scene heads a game explicitly includes in a published build for players. */
-export const ScenePoolSchema = z.strictObject({
-  version: z.literal(1),
-  scenes: z.array(SceneHeadSchema).max(1000),
-});
+export const ScenePoolSchema = z
+  .strictObject({
+    version: z.literal(1),
+    scenes: z.array(SceneHeadSchema.extend({ rev: z.number().int().positive() })).max(1000),
+  })
+  .superRefine(({ scenes }, ctx) => {
+    const seen = new Set<string>();
+    scenes.forEach(({ doc }, index) => {
+      if (seen.has(doc.scene))
+        ctx.addIssue({ code: 'custom', path: ['scenes', index, 'doc', 'scene'], message: 'duplicate scene id' });
+      seen.add(doc.scene);
+    });
+  });
 export type ScenePool = z.infer<typeof ScenePoolSchema>;
 
 export const SceneConflictSchema = z.strictObject({

@@ -134,6 +134,31 @@ describe('SceneStrip', () => {
     expect(getEditorScenes).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('button', { name: 'New scene' })).toBeEnabled();
   });
+  it('recovers a scene when creation commits but its response stalls', async () => {
+    vi.useFakeTimers();
+    getEditorScenes.mockResolvedValueOnce({ scenes: [] }).mockResolvedValue({
+      scenes: [{ id: 'scene-1', rev: 1, author: 'kevin', updatedAt: '2026-12-12T00:00:00Z', agents: {} }],
+    });
+    let signal: AbortSignal | undefined;
+    createEditorScene.mockImplementation((_game: string, _scene: string, requestSignal?: AbortSignal) => {
+      signal = requestSignal;
+      return new Promise(() => {});
+    });
+    render(
+      <MemoryRouter initialEntries={['/g/game?mode=edit']}>
+        <SceneStrip gameId="game" dimension="3d" panelOpen />
+      </MemoryRouter>,
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'New scene' }));
+    expect(screen.getByRole('button', { name: 'New scene' })).toBeDisabled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8_000);
+    });
+    expect(signal?.aborted).toBe(true);
+    expect(screen.getByRole('button', { name: 'Scene 1, changed by you, revision 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New scene' })).toBeEnabled();
+  });
   it('creates and opens a persisted scene for a 3D game', async () => {
     getEditorScenes.mockResolvedValue({ scenes: [] });
     createEditorScene.mockResolvedValue({ rev: 1 });
@@ -149,7 +174,7 @@ describe('SceneStrip', () => {
     await act(async () => {
       fireEvent.click(button);
     });
-    expect(createEditorScene).toHaveBeenCalledWith('game', 'scene-1');
+    expect(createEditorScene).toHaveBeenCalledWith('game', 'scene-1', expect.any(AbortSignal));
     expect(new URLSearchParams(search).get('scene')).toBe('scene-1');
     expect(screen.getByRole('button', { name: 'Scene 1, changed by you, revision 1' })).toBeInTheDocument();
   });
@@ -169,8 +194,8 @@ describe('SceneStrip', () => {
       fireEvent.click(screen.getByRole('button', { name: 'New scene' }));
     });
     expect(createEditorScene.mock.calls).toEqual([
-      ['game', 'scene-1'],
-      ['game', 'scene-2'],
+      ['game', 'scene-1', expect.any(AbortSignal)],
+      ['game', 'scene-2', expect.any(AbortSignal)],
     ]);
     expect(new URLSearchParams(search).get('scene')).toBe('scene-2');
     expect(screen.getByRole('button', { name: 'Scene 2, changed by you, revision 1' })).toBeInTheDocument();

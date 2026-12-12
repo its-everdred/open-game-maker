@@ -15,7 +15,7 @@ export function SceneryThumbnail({ url }: { url: string }) {
       if (!active || !visible || requested) return;
       requested = true;
       void import('./scenery-thumbnail-renderer')
-        .then(({ renderSceneryThumbnail }) => renderSceneryThumbnail(url))
+        .then(({ renderSceneryThumbnail }) => renderSceneryThumbnail(url, 0, () => active && visible))
         .then((value) => {
           if (active) {
             setImage(value);

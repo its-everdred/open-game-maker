@@ -474,6 +474,7 @@ export function GameScreen({
         return await requestSceneGrant(gameId, runningBuildId!);
       } catch (error) {
         if (error instanceof ApiError && error.status === 404) {
+          const rejectedDesign = queryClient.getQueryData(designKey);
           let timer: ReturnType<typeof setTimeout> | undefined;
           try {
             const refreshed = await Promise.race([
@@ -482,7 +483,10 @@ export function GameScreen({
                 timer = setTimeout(() => resolve(undefined), 3_000);
               }),
             ]);
-            if (refreshed) queryClient.setQueryData(designKey, refreshed);
+            if (refreshed)
+              queryClient.setQueryData(designKey, (current: typeof refreshed | undefined) =>
+                current === rejectedDesign && current?.snapshot.buildId === runningBuildId ? refreshed : undefined,
+              );
           } finally {
             if (timer !== undefined) clearTimeout(timer);
           }
@@ -491,6 +495,7 @@ export function GameScreen({
       }
     },
     enabled: needsSceneGrant,
+    networkMode: 'always',
     retry: false,
     staleTime: 0,
     refetchOnMount: 'always',

@@ -39,7 +39,7 @@ describe('SceneryThumbnail', () => {
     renderModel.mockResolvedValue('data:image/png;base64,YQ==');
     render(<SceneryThumbnail url="/locked/tree.glb" />);
     await waitFor(() => expect(screen.getByRole('presentation')).toHaveAttribute('src', 'data:image/png;base64,YQ=='));
-    expect(renderModel).toHaveBeenCalledWith('/locked/tree.glb');
+    expect(renderModel).toHaveBeenCalledWith('/locked/tree.glb', 0, expect.any(Function));
   });
   it('retries a failed visible preview and cancels pending retries on unmount', async () => {
     vi.useFakeTimers();
