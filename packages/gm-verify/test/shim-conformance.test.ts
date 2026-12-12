@@ -18,6 +18,7 @@ const faults: [Fault, ShimConformanceCase, string][] = [
   ['wrong-mute', 'audio.settings', 'audio.mute'],
   ['bad-save', 'save.round-trip', 'save.round-trip'],
   ['late-restore', 'boot.after-render', 'boot.restore-first'],
+  ['late-engine-read', 'boot.after-render', 'boot.restore-first'],
   ['bad-pin', 'stage.reject-before-output', 'stage.reject-before-output'],
   ['leak', 'teardown.releases', 'teardown.releases'],
 ];

@@ -126,13 +126,16 @@ const scenarios = {
       'boot.after-render',
       'expected one completion after the first rendered frame',
     );
-    if (seed)
+    if (seed) {
+      const restored = running.order.indexOf('restore');
+      const read = running.order.indexOf('engine-read');
+      const rendered = running.order.indexOf('render');
       check(
-        running.order.indexOf('restore') >= 0 &&
-          running.order.indexOf('engine-read') > running.order.indexOf('restore'),
+        restored >= 0 && restored < read && read < rendered,
         'boot.restore-first',
-        'engine read state before the host restore',
+        'the engine must read the restored state before its first render',
       );
+    }
   },
   'input.once': async (session, seed) => {
     await start(session, seed);

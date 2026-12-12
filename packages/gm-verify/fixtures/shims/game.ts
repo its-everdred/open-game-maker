@@ -20,6 +20,7 @@ export type Fault =
   | 'wrong-mute'
   | 'bad-save'
   | 'late-restore'
+  | 'late-engine-read'
   | 'bad-pin'
   | 'leak';
 
@@ -213,6 +214,11 @@ export function fixtureGame(
   }
 
   let readAtStart: readonly number[] = [];
+  function readSavedState() {
+    readAtStart = engine.read();
+    order.push('engine-read');
+  }
+
   function capture(): Save {
     const bytes = engine.capture();
     return {
@@ -234,8 +240,7 @@ export function fixtureGame(
         continue;
       }
       if (!started) {
-        readAtStart = engine.read();
-        order.push('engine-read');
+        if (fault !== 'late-engine-read') readSavedState();
         engine.start();
         started = true;
         if (deferredSave) restore(deferredSave);
@@ -248,6 +253,7 @@ export function fixtureGame(
       stats.renderedFrames += 1;
       if (stats.renderedFrames === 1) {
         order.push('render');
+        if (fault === 'late-engine-read') readSavedState();
         if (immediateMarker) drawn();
       }
     }

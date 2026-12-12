@@ -87,10 +87,15 @@ function browserFixture(flavor: Flavor): ShimConformanceFixture {
     async open() {
       const session = await open();
       const { page, game } = session;
-      await page.waitForFunction(() => {
-        const host = window.__ogmConformanceHost?.observe();
-        return host?.bridgeReady && host.progress > 0;
-      });
+      try {
+        await page.waitForFunction(() => {
+          const host = window.__ogmConformanceHost?.observe();
+          return host?.bridgeReady && host.progress > 0;
+        });
+      } catch (error) {
+        await session.close();
+        throw error;
+      }
       let held = false;
       let disposed = false;
       const flush = () => page.evaluate(() => window.__ogmConformanceHost.capture());
