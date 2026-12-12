@@ -10,6 +10,9 @@ const game: GameModule<unknown, null> = {
   designSchema: DesignDocSchema.catch({ schemaVersion: 1, globals: {}, entities: {} }),
   controls: [],
   async mount(host) {
+    if (host.capabilities.has('host.scores') && typeof host.scores?.submit !== 'function') {
+      throw new Error('Published score fixture requires a rebuilt SDK core');
+    }
     document.body.dataset.scoreHost = host.capabilities.has('host.scores') ? 'persistent' : 'local';
     const scores = createScores(host, { boards: manifest.scoreboards });
     const value = document.querySelector<HTMLInputElement>('#score-value')!;
