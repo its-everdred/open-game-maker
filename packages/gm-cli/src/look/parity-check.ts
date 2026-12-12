@@ -49,7 +49,7 @@ export async function parityCheck(root: string, game: string, screen: Screen): P
         .update(readFileSync(resolve(game, path)))
         .digest('hex');
     /* The report may only mask what the committed inventory excepts now: nothing refused, nothing added or dropped. */
-    const recorded = parityExceptions(root, basename(game), screen.name);
+    const recorded = parityExceptions(root, basename(game), screen.name, game === root);
     return (
       recorded.errors.length === 0 &&
       JSON.stringify(report.exceptions ?? []) === JSON.stringify(recorded.exceptions) &&

@@ -1,7 +1,7 @@
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { checkControls } from '../../controls-check.js';
 import { findControlsGame } from '../../controls-manifest.js';
-import { gameDir } from '../../outbox.js';
+import { gameDir, rethrowAmbiguousGame } from '../../outbox.js';
 
 export const command: GmCommand = {
   name: 'check controls',
@@ -14,7 +14,8 @@ export const command: GmCommand = {
     let game = ctx.cwd;
     try {
       game = gameDir(ctx.cwd);
-    } catch {
+    } catch (error) {
+      rethrowAmbiguousGame(error);
       // A standalone game directory is also valid.
     }
     const errors = checkControls(findControlsGame(ctx.cwd) ?? game);

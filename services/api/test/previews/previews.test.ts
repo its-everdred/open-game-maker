@@ -939,6 +939,81 @@ describe('review round previews', () => {
 });
 
 describe('preview builds', () => {
+  it("seeds only the granted fork game's offline npm cache into its workspace", () => {
+    const home = mkdtempSync(join(tmpdir(), 'fork-cache-grant-'));
+    try {
+      const workspace = join(home, 'workspace');
+      const store = join(home, 'store');
+      const bin = join(home, 'bin');
+      const repoHash = createHash('sha256').update(REPO.toLowerCase()).digest('hex');
+      const otherHash = createHash('sha256').update('other-org/other-repo').digest('hex');
+      const seed = join(home, '.config', 'ogm', 'npm-cache');
+      const ownCache = join(seed, repoHash, 'castle-game');
+      const otherCache = join(seed, otherHash, 'castle-game');
+      const unscopedCache = join(seed, 'castle-game');
+      const sharedCache = join(store, 'npm-cache', repoHash, 'castle-game');
+      mkdirSync(workspace);
+      mkdirSync(bin);
+      mkdirSync(ownCache, { recursive: true });
+      mkdirSync(otherCache, { recursive: true });
+      mkdirSync(unscopedCache, { recursive: true });
+      mkdirSync(sharedCache, { recursive: true });
+      writeFileSync(join(ownCache, 'package'), 'own-cache');
+      writeFileSync(join(sharedCache, 'package'), 'shared-cache');
+      writeFileSync(join(otherCache, 'private'), 'other-repository-cache');
+      writeFileSync(join(unscopedCache, 'private'), 'unscoped-cache');
+      symlinkSync(join(otherCache, 'private'), join(ownCache, 'link'));
+      writeFileSync(join(workspace, '.ogm-build.json'), '{"version":1,"packageManager":"npm"}');
+      writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho \'{"state":"open","labels":[{"name":"game:castle-game"}]}\'\n', {
+        mode: 0o755,
+      });
+      writeFileSync(join(bin, 'pnpm'), `#!/bin/sh\nprintf '%s\\n' ${JSON.stringify(store)}\n`, { mode: 0o755 });
+      const hook = fileURLToPath(new URL('../../../../scripts/preview/repository-hook.ts', import.meta.url));
+      execFileSync(process.execPath, [hook, 'create'], {
+        cwd: workspace,
+        env: {
+          HOME: home,
+          PATH: `${bin}:/usr/bin:/bin`,
+          AIUR_HOOK_TICKET_IDENTIFIER: '12',
+          THIS_REPOSITORY_URL: `https://github.com/${REPO.toUpperCase()}.git`,
+        },
+      });
+      expect(readFileSync(join(workspace, '.gm/cache/npm/package'), 'utf8')).toBe('own-cache');
+      expect(existsSync(join(workspace, '.gm/cache/npm/link'))).toBe(false);
+      expect(existsSync(join(workspace, '.gm/cache/npm/private'))).toBe(false);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('puts a standalone job preview on the branch that owns the ticket', async () => {
+    const { deps, upload, editorList } = setup();
+    deps.db.update(schema.games).set({ githubPath: '' }).where(eq(schema.games.id, ids.game)).run();
+    deps.db
+      .update(schema.jobs)
+      .set({ branchId: 'b_side', aiurRepo: REPO, aiurIssueNumber: 12 })
+      .where(eq(schema.jobs.id, ids.job))
+      .run();
+    expect((await upload()).status).toBe(201);
+    expect(await (await editorList()).json()).toMatchObject({ previews: [{ branchId: 'b_side' }] });
+  });
+
+  it('finds the job branch for an additional ticket in a standalone repository', async () => {
+    const { deps, upload, editorList } = setup();
+    deps.db.update(schema.games).set({ githubPath: '' }).where(eq(schema.games.id, ids.game)).run();
+    deps.db
+      .update(schema.jobs)
+      .set({ branchId: 'b_side', aiurRepo: REPO, aiurIssueNumber: 11 })
+      .where(eq(schema.jobs.id, ids.job))
+      .run();
+    deps.db
+      .insert(schema.jobTickets)
+      .values({ jobId: ids.job, key: 'second', issueNumber: 12, repo: REPO, sig: 'sig' })
+      .run();
+    expect((await upload()).status).toBe(201);
+    expect(await (await editorList()).json()).toMatchObject({ previews: [{ branchId: 'b_side' }] });
+  });
+
   it('requires a signed-in user before issuing live access', async () => {
     const { app } = setup();
     expect((await app.request(`http://example.test/api/v1/games/${ids.game}/live/12`)).status).toBe(401);

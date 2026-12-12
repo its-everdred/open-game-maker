@@ -58,23 +58,33 @@ the live pointer only after the build succeeds. A signed-in reviewer can open
 ## Preview an unmerged build
 
 ```text
-gm preview [--ticket <number>] [--branch <id>] [--json]
+gm preview [--ticket <number>] [--branch <id>] [--game <slug>] [--json]
 ```
 
-From the game folder (or a sparse workspace with one game), build the current workspace, including uncommitted edits,
-and send it to the game's review queue without changing the live build. The ticket defaults to the current agent ticket
+From the game folder (or a sparse workspace with one game), build the current workspace and send it to the game's
+review queue without changing the live build. Folder-game previews can include uncommitted edits; standalone fork
+previews require a clean committed source so their recorded SHA identifies the reviewed work. Use `gm live-build` for
+an uncommitted live iteration. The ticket defaults to the current agent ticket
 or `aiur/<number>` branch; pass `--ticket` when neither is available. Worker preview uploads use a short-lived, ticket-and-game-scoped credential and the host relay; see the `gm-verify` skill for daemon hook setup. On the daemon host, `OGM_INTERNAL_URL` and
 `OGM_HOOK_SECRET_FILE` provide the upload connection. A new upload for the same game and ticket replaces the review
 request; the creator's verdict and optional note go back to that ticket. The game branch defaults to `main`; pass
-`--branch <id>` for another game branch so the editor shows the preview on the correct version.
+`--branch <id>` for another game branch. For a standalone ticket filed by a game job, the server uses that job's
+recorded branch. The conversation review card opens that exact draft; the editor canvas uses a preview when the branch
+has no build yet.
+For a standalone game, the worker credential supplies the registered slug; without one, pass `--game <slug>`.
+If the repository root and a nested folder both appear to be games, the CLI refuses ambiguous folder-scoped commands;
+run standalone preview and live-build from the repository root. `gm context` and `gm plan check --game` also refuse an
+ambiguous named folder, and `gm work search` refuses when both root and folder decision inventories exist.
+Standalone npm build recipes are described in the [operator runbook](../ops/runbook.md#standalone-npm-builds).
 
 ## Post a review round
 
 ```text
-gm review post <submission.json> [--allow-long-clip]
+gm review post <submission.json> [--allow-long-clip] [--game <slug>]
 ```
 
-In a configured worker workspace, the submission uses that ticket's scoped relay credential.
+In a configured worker workspace, the submission uses that ticket's scoped relay credential. For a standalone host
+checkout without that credential, pass `--game <slug>` when the registered slug differs from the checkout directory.
 For a live gameplay round, run `gm live-build` first and use a build media item with `"ref": "live"` and its
 `"scenario"`. The round links to the workspace's current completed generation without uploading a preview.
 
