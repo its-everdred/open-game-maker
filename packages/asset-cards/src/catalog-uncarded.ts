@@ -299,6 +299,7 @@ export async function indexUncardedPacks(
             id,
             title,
             kind,
+            unindexed: true,
             pack: packSummary,
             license: pack.license,
             rights,
