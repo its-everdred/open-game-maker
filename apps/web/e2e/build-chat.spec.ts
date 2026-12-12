@@ -587,8 +587,9 @@ test('build composer fits the shared controls through dictation and live voice',
   expect(idleMic).not.toBeNull();
   expect(idleMic!.width).toBe(40);
   await expect(card).toHaveCSS('border-radius', '26px');
-  await expect(card).toHaveCSS('border-top-width', '1px');
-  await expect(card).toHaveCSS('border-right-width', '1px');
+  await expect
+    .poll(() => card.evaluate((element) => getComputedStyle(element, '::before').backgroundImage))
+    .toContain('gradient(');
   await expect(attach).toBeVisible();
 
   await mic.click();
@@ -617,6 +618,7 @@ test('build composer fits the shared controls through dictation and live voice',
   expect(recordingSend!.x).toBeCloseTo(idleMic!.x);
   expect(captionBox!.width).toBeGreaterThan(composerBox!.width * 0.9);
   expect(captionBox!.y + captionBox!.height).toBeLessThanOrEqual(recordingSend!.y);
+  await page.screenshot({ path: testInfo.outputPath('composer-dictation.png'), scale: 'css' });
 
   await send.click();
   await expect.poll(() => posts).toEqual([{ text: 'Make the moonlight warmer' }]);
@@ -670,6 +672,7 @@ test('build composer fits the shared controls through dictation and live voice',
   expect(userBubbleBox!.x).toBeGreaterThan(agentBubbleBox!.x);
   expect(userBubbleBox!.y).toBeLessThan(agentBubbleBox!.y);
   expect(userBubbleBox!.y + userBubbleBox!.height).toBeLessThan((await closeVoice.boundingBox())!.y);
+  await page.screenshot({ path: testInfo.outputPath('composer-two-way.png'), scale: 'css' });
   await talkLive.click({ timeout: 15_000 });
   await expect(composer).toHaveAttribute('data-recording', '');
   await expect(talkLive).toHaveAttribute('aria-pressed', 'false');
