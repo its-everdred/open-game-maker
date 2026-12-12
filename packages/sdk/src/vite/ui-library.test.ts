@@ -1,6 +1,15 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -314,11 +323,100 @@ describe('published game UI library', () => {
     ).rejects.toThrow(/ui.library/i);
   });
 
+  it('rejects a gallery inside the Vite public directory even when its media is unverified', async () => {
+    const input = game();
+    mkdirSync(join(input.root, 'public/gallery'), { recursive: true });
+    pointer(input.design, 'public/gallery/index.html');
+    writeFileSync(join(input.root, 'public/gallery/index.html'), '<img src="unlisted.png">');
+    writeFileSync(join(input.root, 'public/gallery/unlisted.png'), Buffer.from([1, 2, 3]));
+    writeFileSync(join(input.root, 'index.html'), '<!doctype html><title>fixture</title>');
+    await expect(
+      viteBuild({
+        root: input.root,
+        configFile: false,
+        logLevel: 'silent',
+        plugins: [gmBuildArtifacts({ manifest: input.manifest, designDir: input.design })],
+      }),
+    ).rejects.toThrow(/public/i);
+    expect(existsSync(join(input.root, 'dist/gallery/unlisted.png'))).toBe(false);
+  });
+
+  it('rejects reserved public output even when the declared gallery would be omitted', async () => {
+    const input = game();
+    mkdirSync(join(input.design, 'ui'));
+    mkdirSync(join(input.root, 'public/ui-library'), { recursive: true });
+    pointer(input.design, 'design/ui/index.html');
+    writeFileSync(join(input.design, 'ui/index.html'), '<img src="unlisted.png">');
+    writeFileSync(join(input.design, 'ui/unlisted.png'), Buffer.from([1, 2, 3]));
+    writeFileSync(join(input.root, 'public/ui-library/unlisted.png'), Buffer.from([1, 2, 3]));
+    writeFileSync(join(input.root, 'index.html'), '<!doctype html><title>fixture</title>');
+    await expect(
+      viteBuild({
+        root: input.root,
+        configFile: false,
+        logLevel: 'silent',
+        plugins: [gmBuildArtifacts({ manifest: input.manifest, designDir: input.design })],
+      }),
+    ).rejects.toThrow(/public/i);
+    expect(existsSync(join(input.root, 'dist/ui-library/unlisted.png'))).toBe(false);
+  });
+
+  it('rejects a Vite public directory nested in the gallery', async () => {
+    const input = game();
+    mkdirSync(join(input.design, 'ui/assets'), { recursive: true });
+    pointer(input.design, 'design/ui/index.html');
+    writeFileSync(join(input.design, 'ui/index.html'), '<img src="assets/unlisted.png">');
+    writeFileSync(join(input.design, 'ui/assets/unlisted.png'), Buffer.from([1, 2, 3]));
+    writeFileSync(join(input.root, 'index.html'), '<!doctype html><title>fixture</title>');
+    await expect(
+      viteBuild({
+        root: input.root,
+        publicDir: join(input.design, 'ui/assets'),
+        configFile: false,
+        logLevel: 'silent',
+        plugins: [gmBuildArtifacts({ manifest: input.manifest, designDir: input.design })],
+      }),
+    ).rejects.toThrow(/public/i);
+  });
+
+  it('does not reject the public path when Vite public copying is disabled', async () => {
+    const input = game();
+    mkdirSync(join(input.root, 'public/gallery'), { recursive: true });
+    pointer(input.design, 'public/gallery/index.html');
+    writeFileSync(join(input.root, 'public/gallery/index.html'), 'gallery');
+    writeFileSync(join(input.root, 'index.html'), '<!doctype html><title>fixture</title>');
+    await viteBuild({
+      root: input.root,
+      configFile: false,
+      logLevel: 'silent',
+      build: { copyPublicDir: false },
+      plugins: [gmBuildArtifacts({ manifest: input.manifest, designDir: input.design })],
+    });
+    expect(JSON.parse(readFileSync(join(input.root, 'dist/manifest.json'), 'utf8')).uiLibrary).toBe(
+      'ui-library/index.html',
+    );
+    expect(existsSync(join(input.root, 'dist/gallery/index.html'))).toBe(false);
+  });
+
   it('rejects generated game assets anywhere in the reserved gallery directory', () => {
     const input = game();
     mkdirSync(join(input.design, 'ui'));
     pointer(input.design, 'design/ui/index.html');
     writeFileSync(join(input.design, 'ui/index.html'), 'gallery');
+    const plugin = gmBuildArtifacts({ manifest: input.manifest, designDir: input.design });
+    expect(() =>
+      plugin.generateBundle.call({ emitFile: () => '' }, undefined, {
+        'ui-library/game.js': { fileName: 'ui-library/game.js', type: 'asset', source: 'game code' },
+      }),
+    ).toThrow(/ui.library/i);
+  });
+
+  it('rejects a generated collision even when the gallery would be omitted', () => {
+    const input = game();
+    mkdirSync(join(input.design, 'ui'));
+    pointer(input.design, 'design/ui/index.html');
+    writeFileSync(join(input.design, 'ui/index.html'), '<img src="unlisted.png">');
+    writeFileSync(join(input.design, 'ui/unlisted.png'), Buffer.from([1, 2, 3]));
     const plugin = gmBuildArtifacts({ manifest: input.manifest, designDir: input.design });
     expect(() =>
       plugin.generateBundle.call({ emitFile: () => '' }, undefined, {

@@ -21,7 +21,7 @@ pair: play
 - No inspiration images, source maps or raw asset files.
 
 A game may declare a component gallery in `design/ui-library.json` with a `gallery` path, for example
-`design/ui/States.dc.html`. Keep the HTML and everything it needs together in a dedicated directory inside the game. The
+`design/ui/States.dc.html`. Keep the HTML and everything it needs together in a dedicated directory inside the game, outside Vite's public directory. The
 build publishes that directory under `ui-library/` as part of the game build. Everyone who can access that build can
 access its gallery files. Register gallery media in `assets.lock.json` with matching bytes, credits and redistributable
 in-game rights; do not embed media in HTML, CSS or scripts. If media cannot be verified, the build warns and omits the

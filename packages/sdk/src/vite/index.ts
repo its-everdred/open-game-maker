@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { sceneryToDesign } from '../scenery/design.js';
 import { paintedSceneryControls } from '../scenery/painted-controls.js';
 import { assertNoGameMenu, type BundleFile } from './shell-menu.js';
-import { uiLibraryArtifacts } from './ui-library.js';
+import { uiLibraryArtifacts, uiLibrarySource } from './ui-library.js';
 
 import {
   AssetsLockSchema,
@@ -180,6 +180,20 @@ function uiLibraryGameRoot(designDir: string): string {
   return basename(current) === 'design' ? dirname(current) : dirname(start);
 }
 
+function assertGalleryOutsidePublic(sourceDirectory: string, publicDir: string | false | undefined): void {
+  if (!publicDir || !existsSync(publicDir)) return;
+  const contains = (parent: string, child: string) => {
+    const location = relative(parent, child);
+    return location === '' || (location !== '..' && !location.startsWith(`..${sep}`) && !isAbsolute(location));
+  };
+  const publicRoot = realpathSync(publicDir);
+  const galleryRoot = realpathSync(sourceDirectory);
+  if (contains(publicRoot, galleryRoot) || contains(galleryRoot, publicRoot))
+    throw new Error('design/ui-library.json: gallery must be outside the Vite public directory');
+  if (existsSync(join(publicDir, 'ui-library')))
+    throw new Error('design/ui-library.json: public/ui-library conflicts with the gallery output');
+}
+
 /** Vite plugin: publish the host artifacts and refresh the game's checked-in credits from its current lock. */
 export function gmBuildArtifacts(options: {
   manifest: GameManifest;
@@ -198,14 +212,22 @@ export function gmBuildArtifacts(options: {
     name: 'gm-build-artifacts',
     /* After Vite emits the page, so the menu check also reads index.html. */
     enforce: 'post' as const,
-    configResolved(config: { publicDir: string | false }) {
-      publicDir = config.publicDir;
+    configResolved(config: { publicDir: string | false; command?: string; build?: { copyPublicDir?: boolean } }) {
+      publicDir = config.build?.copyPublicDir === false ? false : config.publicDir;
+      if (config.command === 'build' && publicDir) {
+        const source = uiLibrarySource(galleryRoot, join(galleryRoot, 'design'));
+        if (source) assertGalleryOutsidePublic(dirname(source), publicDir);
+      }
     },
     generateBundle(this: EmitContext, _output?: unknown, bundle: Record<string, BundleFile> = {}) {
       assertNoGameMenu(options.manifest, bundle);
       const lockFile = options.assetsLockFile ?? join(gameRoot, 'assets.lock.json');
       let library = uiLibraryArtifacts(galleryRoot, join(galleryRoot, 'design'));
       let libraryLock: string | undefined;
+      if (library) assertGalleryOutsidePublic(library.sourceDirectory, publicDir);
+      if (library && Object.keys(bundle).some((name) => name === 'ui-library' || name.startsWith('ui-library/'))) {
+        throw new Error('design/ui-library.json: generated files conflict with the gallery output');
+      }
       if (library) {
         const lock = AssetsLockSchema.parse(JSON.parse(readFileSync(lockFile, 'utf8')));
         const hash = (source: Uint8Array) => createHash('sha256').update(source).digest('hex');
@@ -253,12 +275,6 @@ export function gmBuildArtifacts(options: {
             libraryLock = undefined;
           }
         }
-      }
-      if (library && publicDir && existsSync(join(publicDir, 'ui-library'))) {
-        throw new Error('design/ui-library.json: public/ui-library conflicts with the gallery output');
-      }
-      if (library && Object.keys(bundle).some((name) => name === 'ui-library' || name.startsWith('ui-library/'))) {
-        throw new Error('design/ui-library.json: generated files conflict with the gallery output');
       }
       const manifest = gameManifestSchema.parse({
         ...options.manifest,

@@ -9,11 +9,8 @@ import {
 
 const SAFE_NAME = /^(?!\.)[^/\\?#%\p{Cc}]+$/u;
 
-/** Build the gallery directory as a self-contained, build-relative asset tree. */
-export function uiLibraryArtifacts(
-  gameRoot: string,
-  designDir: string,
-): { path: string; files: UiLibraryFile[] } | undefined {
+/** Resolve the declared gallery before Vite copies its public directory. */
+export function uiLibrarySource(gameRoot: string, designDir: string): string | undefined {
   const declaration = join(designDir, 'ui-library.json');
   let raw: string;
   try {
@@ -52,6 +49,16 @@ export function uiLibraryArtifacts(
     if (stat.isSymbolicLink()) throw new Error(`design/ui-library.json: gallery path contains a link: ${gallery}`);
   }
   if (!lstatSync(source).isFile()) throw new Error(`design/ui-library.json: gallery is not a file: ${gallery}`);
+  return source;
+}
+
+/** Build the gallery directory as a self-contained, build-relative asset tree. */
+export function uiLibraryArtifacts(
+  gameRoot: string,
+  designDir: string,
+): { path: string; sourceDirectory: string; files: UiLibraryFile[] } | undefined {
+  const source = uiLibrarySource(gameRoot, designDir);
+  if (!source) return undefined;
 
   const files: UiLibraryFile[] = [];
   let bytes = 0;
@@ -79,5 +86,5 @@ export function uiLibraryArtifacts(
     }
   }
   collect(dirname(source), 'ui-library');
-  return { path: `ui-library/${basename(source)}`, files };
+  return { path: `ui-library/${basename(source)}`, sourceDirectory: dirname(source), files };
 }

@@ -7,7 +7,7 @@ description: Load for any game HUD, menu, title/won/lost screen, prompt, toast o
 
 Design and build screens or reusable UI through `gm-design-loop` (mock → prototype → implement). OGM's own app chrome
 is `gm-glass`, not this skill. Keep a game's gallery and its local dependencies in a dedicated gallery directory
-inside the game; it ships with the build and is accessible to anyone who can access the build. Register every gallery
+inside the game and outside Vite's public directory; it ships with the build and is accessible to anyone who can access the build. Register every gallery
 asset in `assets.lock.json` with matching bytes and public-audience, redistributable in-game rights and credits; do not embed media in
 HTML, CSS or scripts. A gallery with unverified media is omitted with a build warning until those assets are registered.
 Use mobile-safe variants and manually review the provenance of inline SVG and dynamically constructed content;
