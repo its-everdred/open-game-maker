@@ -67,9 +67,19 @@ async function privateAssetSource(cwd: string, temporary: string) {
   return game;
 }
 
-async function portableScript(cwd: string, entry: string, assetNames: ReadonlyMap<string, string>) {
+async function portableScript(
+  cwd: string,
+  originalCwd: string,
+  entry: string,
+  assets: Awaited<ReturnType<typeof readPortableAssets>> | undefined,
+) {
   const entryPath = childPath(cwd, entry);
   await assertNoSymlinks(cwd, entryPath);
+  const nodePaths: string[] = [];
+  for (let root = originalCwd; root !== dirname(root); root = dirname(root)) {
+    nodePaths.push(join(root, 'node_modules'));
+  }
+  const manifests = new Set([cwd, originalCwd].map((root) => join(root, 'public/assets/manifest.json')));
   const result = await build({
     absWorkingDir: cwd,
     entryPoints: [entryPath],
@@ -81,6 +91,22 @@ async function portableScript(cwd: string, entry: string, assetNames: ReadonlyMa
     write: false,
     metafile: true,
     logLevel: 'silent',
+    nodePaths,
+    plugins: assets
+      ? [
+          {
+            name: 'portable-asset-manifest',
+            setup(builder) {
+              builder.onLoad({ filter: /manifest\.json$/ }, ({ path }) => {
+                if (!manifests.has(path)) return;
+                // An imported manifest lives in game.js rather than in the assets/ directory.
+                const contents = JSON.stringify(assets.manifest).replaceAll('"../files/', '"./files/');
+                return { contents, loader: 'json' };
+              });
+            },
+          },
+        ]
+      : [],
     define: {
       __GM_BUILD__: '"published"',
       'import.meta.env.DEV': 'false',
@@ -96,7 +122,7 @@ async function portableScript(cwd: string, entry: string, assetNames: ReadonlyMa
     throw new Error(`${entry} still registers a hosted service worker`);
   }
   const withManifest = code.replace(/(["'])\/assets\/manifest\.json\1/gu, '"./assets/manifest.json"');
-  return Buffer.from(localAssetReferences(withManifest, assetNames, './files/', entry));
+  return Buffer.from(localAssetReferences(withManifest, assets?.names ?? new Map(), './files/', entry));
 }
 
 async function writeGameIcon(cwd: string, out: string, logo?: string) {
@@ -162,7 +188,7 @@ export async function exportPortable(
     } else {
       files.set(
         entry,
-        await portableScript(cwd, portable.entries?.[profile]?.entry ?? 'src/main.ts', assets?.names ?? new Map()),
+        await portableScript(checkRoot, cwd, portable.entries?.[profile]?.entry ?? 'src/main.ts', assets),
       );
       for (const [name, bytes] of assets?.files ?? []) files.set(`game/files/${name}`, bytes);
       if (assets) files.set('game/assets/manifest.json', Buffer.from(`${JSON.stringify(assets.manifest, null, 2)}\n`));

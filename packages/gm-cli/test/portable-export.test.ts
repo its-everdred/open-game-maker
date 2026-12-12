@@ -52,11 +52,17 @@ describe('gm export --profile', () => {
     const { cwd } = await portableFixture();
     await rm(join(cwd, 'public/a'), { recursive: true });
     await rm(join(cwd, 'public/assets'), { recursive: true });
-    await writeFile(join(cwd, 'src/main.mini.js'), 'globalThis.tick = () => {};\n');
+    await writeFile(
+      join(cwd, 'src/main.mini.js'),
+      `import assets from '../public/assets/manifest.json';
+globalThis.tick = () => Object.keys(assets.files).length;`,
+    );
     const out = join(cwd, 'bundle');
     const result = await gm(['export', '--profile', 'mini', '--out', out, '--json'], { cwd });
     expect(result.code, result.out.join('\n')).toBe(0);
-    expect(await readdir(join(out, 'game/files'))).toHaveLength(1);
+    const files = await readdir(join(out, 'game/files'));
+    expect(files).toHaveLength(1);
+    expect(await readFile(join(out, 'game/game.js'), 'utf8')).toContain(`./files/${files[0]}`);
     await expect(access(join(cwd, 'public/assets'))).rejects.toThrow();
     await expect(access(join(cwd, 'public/a'))).rejects.toThrow();
   });
