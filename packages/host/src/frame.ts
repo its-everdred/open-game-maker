@@ -2,6 +2,7 @@ import type { Tier } from '@ogm/contracts/assets';
 import { SDK_PROTOCOL, type GameToHost, type HostToGame } from '@ogm/contracts/bridge';
 import type { GameManifest } from '@ogm/contracts/game';
 import type { ActionFrame, RigInputMapping } from '@ogm/contracts/input';
+import type { OfflineFrameIdentity } from '@ogm/iframe-bridge/offline';
 
 import { hostAudioOutput, type HostAudioOutputOptions } from './audio-output.js';
 import { HostBridge, type HostFailure, type Role } from './bridge.js';
@@ -23,9 +24,12 @@ export type GameLoadEvent =
   | Pick<Extract<GameToHost, { t: 'load.done' }>, 't' | 'payload'>
   | Pick<Extract<GameToHost, { t: 'load.frame' }>, 't' | 'payload'>;
 
-export interface GameFrameOptions {
+type GameFrameSource =
+  | { gamesOrigin: string; offlineDocument?: never }
+  | { gamesOrigin?: never; offlineDocument: (identity: OfflineFrameIdentity) => string };
+
+export type GameFrameOptions = GameFrameSource & {
   container: HTMLElement;
-  gamesOrigin: string;
   appOrigin?: string;
   gameId: string;
   buildId: string;
@@ -63,7 +67,7 @@ export interface GameFrameOptions {
   /** A non-fatal failure inside the game frame (uncaught error, CSP block, failed asset, lost WebGL context). */
   onFault?: (fault: GamePayload<'fault'>) => void;
   readyTimeoutMs?: number;
-}
+};
 
 export interface GameFrame {
   iframe: HTMLIFrameElement;
@@ -98,13 +102,12 @@ export class HostError extends Error {
   }
 }
 
-export function createGameFrame(options: GameFrameOptions): GameFrame {
-  const isPreview = !!(options.preview || options.live || options.draftGrant);
+function hostedOrigin(gameUrl: string, appUrl: string): string {
   let gamesOrigin: URL;
   let appOrigin: URL;
   try {
-    gamesOrigin = new URL(options.gamesOrigin);
-    appOrigin = new URL(options.appOrigin ?? location.origin);
+    gamesOrigin = new URL(gameUrl);
+    appOrigin = new URL(appUrl);
   } catch {
     throw new HostError('invalid-origin');
   }
@@ -112,22 +115,10 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     throw new HostError('invalid-origin');
   }
   if (gamesOrigin.origin === appOrigin.origin) throw new HostError('same-origin');
+  return gamesOrigin.origin;
+}
 
-  const wrapper = document.createElement('div');
-  Object.assign(wrapper.style, { position: 'relative', width: '100%', height: '100%' });
-  const iframe = document.createElement('iframe');
-  iframe.title = 'Game';
-  iframe.setAttribute(
-    'sandbox',
-    isPreview ? 'allow-scripts allow-pointer-lock' : 'allow-scripts allow-same-origin allow-pointer-lock',
-  );
-  /* '*', not the default (the src origin): the games host sandboxes /d/, /p/ and /l/ documents by CSP, so they have an
-   * opaque origin that matches no listed origin. WebKit then refused getGamepads() inside the frame ("Third-party iframes
-   * are not allowed to call getGamepads()", a SecurityError thrown by the game) on every iPhone (2026-11-29). */
-  // A game-owned fullscreen element would cover the host menu and its controls.
-  iframe.setAttribute('allow', "autoplay *; fullscreen 'none'; gamepad *");
-  iframe.setAttribute('referrerpolicy', 'origin');
-  Object.assign(iframe.style, { border: '0', width: '100%', height: '100%', display: 'block' });
+function hostedSource(options: GameFrameOptions, origin: string, isPreview: boolean): string {
   const prefix = options.live ? 'l' : isPreview ? 'p' : 'g';
   const suffix = options.live
     ? options.liveVersion
@@ -137,7 +128,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   const path = options.draftGrant
     ? `/d/${encodeURIComponent(options.gameId)}/${encodeURIComponent(options.buildId)}/${encodeURIComponent(options.draftGrant)}/index.html`
     : `/${prefix}/${encodeURIComponent(options.gameId)}/${encodeURIComponent(options.buildId)}/${suffix}`;
-  const source = new URL(path, gamesOrigin.origin);
+  const source = new URL(path, origin);
   /* The host's own parameters are set after, so a scenario can never change the build or the protocol. */
   for (const [key, value] of Object.entries(options.params ?? {})) source.searchParams.set(key, value);
   source.searchParams.set('build', options.build);
@@ -154,7 +145,37 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   else source.searchParams.delete('audioOutput');
   if (options.gateEntryAudio) source.searchParams.set('entryAudio', 'hold');
   else source.searchParams.delete('entryAudio');
-  iframe.src = source.href;
+  return source.href;
+}
+
+export function createGameFrame(options: GameFrameOptions): GameFrame {
+  const isPreview = !!(options.preview || options.live || options.draftGrant);
+  const isOpaque = isPreview || options.offlineDocument !== undefined;
+  const gameOrigin = options.offlineDocument
+    ? 'null'
+    : hostedOrigin(options.gamesOrigin, options.appOrigin ?? location.origin);
+  const wrapper = document.createElement('div');
+  Object.assign(wrapper.style, { position: 'relative', width: '100%', height: '100%' });
+  const iframe = document.createElement('iframe');
+  iframe.title = 'Game';
+  iframe.setAttribute(
+    'sandbox',
+    isOpaque ? 'allow-scripts allow-pointer-lock' : 'allow-scripts allow-same-origin allow-pointer-lock',
+  );
+  /* An opaque frame matches no specific origin in the permissions policy. */
+  iframe.setAttribute('allow', "autoplay *; fullscreen 'none'; gamepad *");
+  iframe.setAttribute('referrerpolicy', 'origin');
+  Object.assign(iframe.style, { border: '0', width: '100%', height: '100%', display: 'block' });
+  let offlineNonce: string | undefined;
+  if (options.offlineDocument) {
+    offlineNonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('');
+    const hostOrigin = location.protocol === 'file:' ? 'null' : location.origin;
+    iframe.srcdoc = options.offlineDocument({ hostOrigin, nonce: offlineNonce });
+  } else {
+    iframe.src = hostedSource(options, gameOrigin, isPreview);
+  }
   const audioOutput = options.audioOutput
     ? hostAudioOutput(iframe, { ...options.audioOutput, held: !!options.gateEntryAudio })
     : undefined;
@@ -168,7 +189,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     if (
       !iframe.contentWindow ||
       event.source !== iframe.contentWindow ||
-      event.origin !== (isPreview ? 'null' : gamesOrigin.origin)
+      event.origin !== (isOpaque ? 'null' : gameOrigin)
     )
       return;
     if (typeof event.data !== 'object' || event.data === null || event.data.type !== 'ogm.frame.ready.v2') return;
@@ -199,8 +220,9 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   };
   const bridge = new HostBridge({
     iframe,
-    origin: gamesOrigin.origin,
-    ...(isPreview ? { opaqueOrigin: true } : {}),
+    origin: gameOrigin,
+    ...(isOpaque ? { opaqueOrigin: true } : {}),
+    ...(offlineNonce ? { offlineNonce } : {}),
     role: options.role,
     readyTimeoutMs: options.readyTimeoutMs,
     onFatal: dispose,

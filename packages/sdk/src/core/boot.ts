@@ -2,6 +2,7 @@ import { SDK_PROTOCOL, hostToGameSchema, type Envelope, type HostToGame } from '
 import type { GameInstance, GameManifest, GameModule, PlayerSettings, SaveData, Viewport } from '@ogm/contracts/game';
 import type { ActionFrame } from '@ogm/contracts/input';
 import { openGameBridge } from '@ogm/iframe-bridge';
+import { readOfflineFrameIdentity } from '@ogm/iframe-bridge/offline';
 
 import { EventRing } from './events.js';
 import { installFaultRelay } from './faults.js';
@@ -90,8 +91,10 @@ function readyManifest<D, S>(
 
 export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions = {}): Promise<Runtime<D, S>> {
   const configuredHostOrigin = options.hostOrigin ?? module.manifest.hostOrigin;
+  const offline = readOfflineFrameIdentity();
   setMenuControlInputs(module.manifest.inputs);
-  const hostOrigin = configuredHostOrigin ? canonicalOrigin(configuredHostOrigin) : originFromDocument();
+  const hostOrigin =
+    offline?.hostOrigin ?? (configuredHostOrigin ? canonicalOrigin(configuredHostOrigin) : originFromDocument());
   const marks: [string, number][] = [['start', markNow()]];
   const queued: HostToGame[] = [];
   const events = new EventRing();
@@ -151,6 +154,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
 
   const bridge = openGameBridge({
     hostOrigin,
+    ...(offline ? { offlineNonce: offline.nonce } : {}),
     validate: (raw) => {
       const parsed = hostToGameSchema.safeParse(raw);
       return parsed.success ? parsed.data : null;

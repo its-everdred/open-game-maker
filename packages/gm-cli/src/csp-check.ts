@@ -35,7 +35,7 @@ const LOADS: Record<string, string> = {
 };
 const LOADING_LINKS = /\b(?:stylesheet|preload|modulepreload|icon|manifest)\b/iu;
 
-function attributes(source: string): Map<string, string> {
+export function htmlAttributes(source: string): Map<string, string> {
   const result = new Map<string, string>();
   for (const [, name, raw] of source.matchAll(ATTRIBUTE)) {
     const value = raw === undefined ? '' : raw.replace(/^["']|["']$/gu, '');
@@ -54,15 +54,15 @@ export function cspProblemsInHtml(html: string): string[] {
   const bodiless = text.replace(
     /<(script|style)\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/\1\s*>/giu,
     (_match, tag: string, attrs: string, body: string) => {
-      const type = (attributes(attrs).get('type') ?? '').trim().toLowerCase();
-      if (tag.toLowerCase() === 'script' && !attributes(attrs).has('src') && JS_TYPES.has(type) && body.trim())
+      const type = (htmlAttributes(attrs).get('type') ?? '').trim().toLowerCase();
+      if (tag.toLowerCase() === 'script' && !htmlAttributes(attrs).has('src') && JS_TYPES.has(type) && body.trim())
         problems.push('an inline <script>');
       return `<${tag}${attrs}>`;
     },
   );
   for (const [, rawTag, rawAttrs] of bodiless.matchAll(TAG)) {
     const tag = rawTag!.toLowerCase();
-    const attrs = attributes(rawAttrs!);
+    const attrs = htmlAttributes(rawAttrs!);
     for (const name of attrs.keys())
       if (/^on[a-z]+$/u.test(name)) problems.push(`an inline ${name} handler on <${tag}>`);
     for (const [name, value] of attrs)

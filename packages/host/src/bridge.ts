@@ -30,6 +30,7 @@ export interface HostBridgeOptions {
   iframe: HTMLIFrameElement;
   origin: string;
   opaqueOrigin?: boolean;
+  offlineNonce?: string;
   hello: Extract<HostToGame, { t: 'hello' }>['payload'];
   role: () => Role;
   readyTimeoutMs?: number;
@@ -87,6 +88,7 @@ export class HostBridge {
     this.transport = factory(options.iframe, {
       gameOrigin: options.origin,
       ...(options.opaqueOrigin ? { opaqueOrigin: true } : {}),
+      ...(options.offlineNonce ? { offlineNonce: options.offlineNonce } : {}),
       validate: parseInbound,
       onMessage: (message) => this.receive(message),
       hello,

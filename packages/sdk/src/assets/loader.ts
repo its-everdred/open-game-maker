@@ -1,4 +1,5 @@
 import { assetManifestSchema, cachePlanSchema, type AssetManifest, type Tier } from '@ogm/contracts/assets';
+import { readOfflineFrameIdentity } from '@ogm/iframe-bridge/offline';
 import {
   Group,
   ImageBitmapLoader,
@@ -65,7 +66,8 @@ function absoluteUrl(url: string): string {
     if (!globalThis.location?.href) {
       throw new TypeError(`Asset manifest URL must be absolute outside a browser: ${url}`);
     }
-    return new URL(url, globalThis.location.href).toString();
+    const base = readOfflineFrameIdentity() ? document.baseURI : globalThis.location.href;
+    return new URL(url, base).toString();
   }
 }
 
