@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
+import { currentPublishedBuild } from '../artifacts/published.js';
 import { invalidateArtifactGrants } from '../artifacts/session-grants.js';
 import { z } from 'zod';
 
@@ -364,6 +365,7 @@ const routes = new Hono<ApiBindings>()
     const stats = gameStats(c.get('deps').db, [game]);
     return c.json({
       ...gameResponse(game),
+      exportBuildId: currentPublishedBuild(c.get('deps'), game.id),
       creatorName: gameCreatorName(c.get('deps').db, game),
       canEdit: authorize(actorFromPrincipal(principal), 'game.edit', {
         ownerId: game.ownerId,

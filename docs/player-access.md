@@ -11,3 +11,7 @@ An owner can explicitly hide a catalogue game from a Player using the game's acc
 Game grants are required by default in both the API and games host; the games host refuses to start with `OGM_REQUIRE_GAME_GRANTS=false`. Configure `OGM_API_INTERNAL_URL` for the games host and keep grants enabled in the API. This disables public `/g/` build and `/a/` blob URLs; the app uses session-bound `/d/` URLs instead. Deploy the API, web app and games host together and verify both games, their media and creator previews before inviting Players. The existing release gate is separate and is not a substitute for this setting.
 
 With the release gate enabled, Players receive the published build and its saved design snapshot. Until a legacy game has releases enabled, its tested main build and current main-branch overrides remain its live version.
+
+## Play on a handheld
+
+Open a published game's menu and choose **More → Download → Miyoo Mini Flip**. OGM checks the game type, asset rights and size. **For my devices** includes account pairing. Game owners can choose **Shareable** when the asset licences permit redistribution. Choose your firmware under **Card system**, then download the ZIP and follow the three steps shown on screen. Steam Deck, Android handhelds and other handhelds are listed as Soon.

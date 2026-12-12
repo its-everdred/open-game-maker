@@ -12,9 +12,11 @@ export function MenuPanel({
   label,
   title,
   onBack,
+  onClose,
   backRef,
   className,
   wide,
+  fitContent,
   bare,
   children,
   ...props
@@ -22,9 +24,11 @@ export function MenuPanel({
   label: string;
   title: string;
   onBack?(): void;
+  onClose?(): void;
   backRef?: Ref<HTMLButtonElement>;
   className?: string;
   wide?: boolean;
+  fitContent?: boolean;
   /** The child draws its own head (the bug composer). */
   bare?: boolean;
   children: ReactNode;
@@ -61,7 +65,7 @@ export function MenuPanel({
       style={
         {
           '--mf-top': top === undefined ? undefined : `${top}px`,
-          height: sub ? rootHeight : undefined,
+          height: sub && !fitContent ? rootHeight : undefined,
         } as React.CSSProperties
       }
     >
@@ -76,6 +80,11 @@ export function MenuPanel({
               </GlassOrb>
             ) : null}
             <h2>{title}</h2>
+            {onClose ? (
+              <GlassOrb className="mf-head-close" size="sm" aria-label="Close" onClick={onClose}>
+                <Icon name="close" />
+              </GlassOrb>
+            ) : null}
           </div>
           <div className="mf-body">{children}</div>
         </>
