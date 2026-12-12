@@ -7,7 +7,7 @@ import { profileFor, resolveConfirm } from './input-profile.js';
 
 const SHOULDERS: readonly HostButton[] = ['l1', 'r1', 'l2', 'r2'];
 const FACE: readonly HostButton[] = ['south', 'west', 'east', 'north'];
-type PortablePad = NonNullable<GameManifest['portable']>['pad'];
+export type PortablePad = Extract<NonNullable<GameManifest['portable']>, { pad?: unknown }>['pad'];
 
 function explicitBindings(
   actions: ActionKinds,
@@ -18,12 +18,14 @@ function explicitBindings(
     ([action]) => actions[action] === 'button' || actions[action] === 'axis',
   );
   const reserved = new Set<HostBinding>(portable.map(([, binding]) => binding));
+  const reservesFace = FACE.some((position) => reserved.has(position));
   const mapping: GamepadMapping = Object.create(null) as GamepadMapping;
   for (const [action, binding] of Object.entries(explicit ?? {})) {
-    if (binding && !reserved.has(binding)) mapping[action] = binding;
+    if (!binding || reserved.has(binding) || (binding === 'faceDiamond' && reservesFace)) continue;
+    mapping[action] = binding;
   }
   for (const [action, binding] of portable) mapping[action] = binding;
-  return { mapping, hasPortableBindings: portable.length > 0 };
+  return mapping;
 }
 
 export interface BoundControls {
@@ -51,10 +53,7 @@ export function bindControlSet({
   portablePad?: PortablePad;
 }): BoundControls {
   if (!set) {
-    const { mapping: overrides, hasPortableBindings } = explicitBindings(declared, explicit, portablePad);
-    const mapping = hasPortableBindings
-      ? defaultGamepadMapping(declared, overrides)
-      : Object.assign(defaultGamepadMapping(declared), overrides);
+    const mapping = defaultGamepadMapping(declared, explicitBindings(declared, explicit, portablePad));
     return { actions: declared, mapping, degraded: [] };
   }
 
@@ -76,7 +75,7 @@ export function bindControlSet({
   if (tap && !buttons.some(({ action }) => action === tap)) buttons.push({ action: tap });
   for (const action of [first, second]) if (action) actions[action] = 'stick';
   for (const { action } of buttons) actions[action] = 'button';
-  const { mapping: overrides } = explicitBindings(actions, explicit, portablePad);
+  const overrides = explicitBindings(actions, explicit, portablePad);
   for (const [action, binding] of Object.entries(overrides)) {
     if (Object.hasOwn(actions, action)) mapping[action] = binding;
   }

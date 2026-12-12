@@ -94,6 +94,58 @@ describe('GamepadPoller', () => {
     expect(mapping[seventhAction]).toBe('l2');
   });
 
+  it('reserves an explicit Select binding when filling defaults', () => {
+    const buttons = Array<number>(17).fill(0);
+    buttons[HOST_BUTTONS.indexOf('select')] = 1;
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [pad(0, buttons)] });
+    poller.setMapping(
+      { map: 'select' },
+      {
+        map: 'button',
+        jump: 'button',
+        attack: 'button',
+        use: 'button',
+        roll: 'button',
+        block: 'button',
+        run: 'button',
+        potion: 'button',
+        inventory: 'button',
+      },
+    );
+    poller.onFrame(frames);
+    poller.poll(0);
+    expect(frames).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        actions: {
+          map: true,
+          jump: false,
+          attack: false,
+          use: false,
+          roll: false,
+          block: false,
+          run: false,
+          potion: false,
+          inventory: false,
+        },
+      }),
+    );
+  });
+
+  it('keeps system Back and D-pad movement when only undeclared rig actions use those bindings', () => {
+    const buttons = Array<number>(17).fill(0);
+    buttons[HOST_BUTTONS.indexOf('select')] = 1;
+    buttons[HOST_BUTTONS.indexOf('up')] = 1;
+    const onSystemButton = vi.fn();
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [pad(0, buttons)], onSystemButton });
+    poller.setMapping({ missingBack: 'select', missingMove: 'dpad' }, { move: 'stick' });
+    poller.onFrame(frames);
+    poller.poll(0);
+    expect(onSystemButton).toHaveBeenCalledExactlyOnceWith('back', 0);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: -1 } } }));
+  });
+
   it('chooses the stronger direction and normalizes the D-pad diagonal', () => {
     const buttons = Array<number>(16).fill(0);
     let axes = [0, 0, 0, 0];
@@ -382,6 +434,31 @@ describe('GamepadPoller', () => {
     current = padWithDpad(1, 1, 1);
     poller.poll(40);
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { navigate: { x: -1, y: -1 } } }));
+  });
+
+  it.each(['control set', 'edit mode'])('blocks a held D-pad direction first bound after changing %s', (change) => {
+    let current = padWithDpad(1);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
+    poller.setMapping({ confirm: 'south' }, { confirm: 'button' });
+    poller.onFrame(frames);
+    if (change === 'edit mode') {
+      poller.setMode('edit');
+      poller.setMode('play');
+    } else {
+      poller.poll();
+    }
+
+    poller.setMapping({ move: 'dpad' }, { move: 'stick' }, true);
+    current = padWithDpad(1, 1);
+    poller.poll(20);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: 1 } } }));
+
+    current = padWithDpad(0);
+    poller.poll(30);
+    current = padWithDpad(1);
+    poller.poll(40);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: -1 } } }));
   });
 
   it('blocks directions held in edit mode even if the binding changes before the first play poll', () => {

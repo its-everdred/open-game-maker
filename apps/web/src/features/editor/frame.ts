@@ -25,6 +25,7 @@ import type {
 } from '@ogm/contracts/browser';
 import { hostToGameSchema, SDK_PROTOCOL, unknownControlKeys } from '@ogm/contracts/browser';
 
+import { dispatchGamepadEscape, registerGamepadStartOwner } from '../../lib/input/gamepad';
 import { ctx as appAudio, master, node, ramp, getVolume, isMuted, onChange } from '../../lib/sound/context';
 import { breadcrumb } from '../telemetry/telemetry';
 
@@ -212,6 +213,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   let saveWriteSubscribers = 0;
   let startupWriteWindow = true;
   let currentMode = options.mode;
+  const ownsGamepadStart = () => currentMode === 'play' && current.bridgeState !== 'error';
   let roomMessageSequence = 0;
   const emitRoomMessage = (type: GameToHost['t'], payload: unknown) => {
     roomMessageSequence += 1;
@@ -357,8 +359,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       readyTimeoutMs: 30_000,
       onSystemButton: (button) => {
         if (disposed) return;
-        if (button === 'pause') options.onPauseRequest?.();
-        else if (current.back?.enabled) frame.send('navigation.back', {});
+        if (button === 'pause') {
+          if (ownsGamepadStart() && options.onPauseRequest && !dispatchGamepadEscape()) options.onPauseRequest();
+        } else if (current.back?.enabled) frame.send('navigation.back', {});
       },
       onReady: (manifest, marks, startupHold) => {
         if (current.bridgeState === 'error') return;
@@ -562,6 +565,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       'net.pause.position',
     ] as const
   ).map((type) => frame.on(type, (payload) => emitRoomMessage(type, payload)));
+  const stopGamepadStart = options.onPauseRequest && registerGamepadStartOwner(ownsGamepadStart);
 
   let currentSettings: PlayerSettings | undefined;
   let editorMusicMuted = false;
@@ -759,6 +763,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     dispose: () => {
       if (disposed) return;
       disposed = true;
+      stopGamepadStart?.();
       clearLoadStall();
       clearFirstFrameTimer();
       saveLoadErrors.clear();

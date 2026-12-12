@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { GameFrameOptions } from '@gm/host';
 import type { DesignDoc, GameManifest } from '@ogm/contracts/browser';
 
+import { startGamepadPoller } from '../../lib/input/gamepad';
 import { hidesHostPause, mountGameFrame, type GameFrameState } from './frame';
 
 afterEach(() => document.body.replaceChildren());
@@ -84,6 +85,60 @@ it('relays the controller system pause through the mounted frame pause handler',
   controller.dispose();
   options!.onSystemButton!('pause');
   expect(onPauseRequest).toHaveBeenCalledOnce();
+});
+
+it.each(['failure', 'disposal'])('gives Start back to the app in edit mode and after frame %s', (end) => {
+  const { controller, onPauseRequest, options } = mount();
+  const buttons = Array.from({ length: 10 }, () => ({ pressed: false, value: 0 }));
+  vi.stubGlobal('navigator', { getGamepads: () => [{ index: 0, axes: [0, 0, 0, 0], buttons }] });
+  const requestFrame = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1);
+  const dismiss = vi.fn((event: KeyboardEvent) => {
+    if (event.key === 'Escape') event.preventDefault();
+  });
+  const focused = document.createElement('button');
+  document.body.append(focused);
+  focused.focus();
+  focused.addEventListener('keydown', dismiss);
+  const stop = startGamepadPoller();
+  const pollStart = (pressed: boolean, at: number) => {
+    buttons[9] = { pressed, value: Number(pressed) };
+    requestFrame.mock.lastCall![0](at);
+  };
+
+  try {
+    pollStart(true, 0);
+    expect(dismiss).not.toHaveBeenCalled();
+    options!.onSystemButton!('pause');
+    expect(dismiss).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ key: 'Escape' }));
+    expect(onPauseRequest).not.toHaveBeenCalled();
+
+    controller.setMode('edit');
+    pollStart(true, 16);
+    expect(dismiss).toHaveBeenCalledOnce();
+    pollStart(false, 32);
+    pollStart(true, 48);
+    expect(dismiss).toHaveBeenCalledTimes(2);
+
+    controller.setMode('play');
+    pollStart(false, 64);
+    pollStart(true, 80);
+    expect(dismiss).toHaveBeenCalledTimes(2);
+
+    if (end === 'failure') options!.onError!({ code: 'ready-timeout', message: 'The frame stopped.' });
+    else controller.dispose();
+    pollStart(true, 96);
+    expect(dismiss).toHaveBeenCalledTimes(2);
+    pollStart(false, 112);
+    pollStart(true, 128);
+    expect(dismiss).toHaveBeenCalledTimes(3);
+    options!.onSystemButton!('pause');
+    expect(dismiss).toHaveBeenCalledTimes(3);
+  } finally {
+    stop();
+    controller.dispose();
+    requestFrame.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });
 
 it('sends a controller system Back only while the game has enabled host Back', () => {

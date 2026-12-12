@@ -105,6 +105,19 @@ it('reserves the face buttons for an explicitly mapped diamond during automatic 
   });
 });
 
+it.each([
+  { name: 'legacy', set: undefined },
+  { name: 'named', set: { ...twoStick, buttons: [button('attack')] } },
+])('gives a portable face button precedence over a rig diamond in $name controls', ({ set }) => {
+  const { mapping } = bindControlSet({
+    set,
+    actions: { move: 'stick', aim: 'stick', attack: 'button' },
+    explicit: { aim: 'faceDiamond' },
+    portablePad: { attack: 'east' },
+  });
+  expect(mapping).toEqual({ move: 'leftStick', aim: 'rightStick', attack: 'east' });
+});
+
 it('reserves system positions and degrades when there are too many shoulder actions', () => {
   const set = { ...twoStick, buttons: ['dodge', 'heal', 'charge', 'guard', 'attack'].map(button) };
   const { mapping, degraded } = bindControlSet({ set, actions: twoStickActions, profile: miyoo });
