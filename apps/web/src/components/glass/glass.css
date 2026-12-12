@@ -669,10 +669,12 @@ textarea.ogm-glass-input {
   backdrop-filter: var(--ogm-component-scrim-blur);
 }
 
+.ogm-dialog {
+  color: var(--ogm-ink-ink);
+}
 .ogm-dialog > h2 {
   margin: 0;
   padding: 16px;
-  color: var(--ogm-ink-ink);
   font: var(--ogm-component-sheet-title-font);
 }
 
