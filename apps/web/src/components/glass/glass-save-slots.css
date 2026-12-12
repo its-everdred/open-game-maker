@@ -65,14 +65,7 @@
 .ogm-save-history-list {
   position: relative;
   border: 0;
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--ogm-component-white) 10%, transparent),
-      color-mix(in srgb, var(--ogm-component-white) 2%, transparent) 45%,
-      transparent 80%
-    ),
-    color-mix(in srgb, var(--ogm-ground-night) 30%, transparent);
+  background: var(--ogm-component-save-row-gloss), color-mix(in srgb, var(--ogm-ground-night) 30%, transparent);
 }
 
 .ogm-save-slot.ogm-glass-row {
@@ -323,9 +316,10 @@
 
 @media (min-width: 700px) and (min-height: 651px) {
   .ogm-save-sheet.ogm-glass-sheet {
-    inset: max(calc(50% - 300px), calc(10px + var(--safe-t, 0px))) auto auto 50%;
+    --save-sheet-top: max(calc(50% - 300px), calc(10px + var(--safe-t, 0px)));
+    inset: var(--save-sheet-top) auto auto 50%;
     width: 560px;
-    max-height: calc(100% - 20px - var(--safe-t, 0px) - var(--safe-b, 0px));
+    max-height: calc(100% - var(--save-sheet-top) - 10px - var(--safe-b, 0px));
     translate: -50% 0;
   }
 }

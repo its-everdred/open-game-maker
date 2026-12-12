@@ -70,6 +70,12 @@
   --ogm-component-pane-shadow: 0 18px 44px rgba(0, 0, 0, 0.32);
   --ogm-component-row-fill: rgba(57, 54, 67, 0.5);
   --ogm-component-row-edge: rgba(242, 234, 214, 0.08);
+  --ogm-component-save-row-gloss: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ogm-component-white) 10%, transparent),
+    color-mix(in srgb, var(--ogm-component-white) 2%, transparent) 45%,
+    transparent 80%
+  );
   --ogm-component-field-fill: rgba(15, 14, 22, 0.45);
   --ogm-component-placeholder: rgba(242, 234, 214, 0.45);
   --ogm-component-switch-fill: rgba(57, 54, 67, 0.8);

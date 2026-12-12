@@ -78,7 +78,13 @@ export function Dialog({
   };
 
   const content = (
-    <div className={backdropClassName} data-gm-overlay-allowed={inline || undefined}>
+    <div
+      className={backdropClassName}
+      data-gm-overlay-allowed={inline || undefined}
+      onPointerDown={(event) => {
+        if (inline && event.target === event.currentTarget) event.preventDefault();
+      }}
+    >
       <section
         ref={dialogRef}
         aria-labelledby={titleId}

@@ -747,6 +747,59 @@ describe('PlatformHud', () => {
     expect(screen.getByRole('heading', { name: 'Saves' })).toBeVisible();
   });
 
+  it('persists a manual Auto capture and later autosaves in snapshot order', async () => {
+    const test = frameHarness();
+    const toast = vi.fn();
+    const captured = { saveSchemaVersion: 1, data: { checkpoint: 'captured' } };
+    let finishCapture!: (save: SaveData<unknown>) => void;
+    vi.mocked(test.frame.captureSave!).mockImplementation(
+      () =>
+        new Promise<SaveData<unknown>>((resolve) => {
+          finishCapture = resolve;
+        }),
+    );
+    const list = vi.fn().mockResolvedValue({ available: true, value: { slots: [] } });
+    let finishWrite!: () => void;
+    const write = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishWrite = resolve;
+          }),
+      )
+      .mockResolvedValue(undefined);
+    render(
+      <PlatformHud
+        build="draft"
+        frame={test.frame}
+        gameId="game"
+        paused
+        saveContext={saveContext}
+        saves
+        manualSaveSlots
+        saveApi={{ list, read: vi.fn(), write }}
+        toast={toast}
+        onResume={vi.fn()}
+      />,
+    );
+    await openSettingsSection('Saves');
+    fireEvent.click(screen.getByRole('button', { name: 'Save to Auto save' }));
+    await waitFor(() => expect(test.frame.captureSave).toHaveBeenCalledOnce());
+
+    test.saveWrite({ saveSchemaVersion: 1, data: { checkpoint: 'previous' }, reason: 'checkpoint' });
+    await act(async () => finishCapture(captured));
+
+    const later = { saveSchemaVersion: 1, data: { checkpoint: 'later' }, reason: 'checkpoint' };
+    test.saveWrite(later);
+    await act(async () => finishWrite());
+
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(write).toHaveBeenNthCalledWith(1, 'game', 'auto', { ...captured, reason: 'manual' }, undefined, saveContext);
+    expect(write).toHaveBeenLastCalledWith('game', 'auto', later, undefined, saveContext);
+    expect(toast).toHaveBeenCalledWith('Saved');
+  });
+
   it('returns to More if a refresh finds that the saves API is unavailable', async () => {
     const test = frameHarness();
     const toast = vi.fn();
@@ -889,7 +942,7 @@ describe('PlatformHud', () => {
     );
     await openSettingsSection('Saves');
     fireEvent.click(await screen.findByRole('button', { name: 'Load Auto save' }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('Load failed'));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Game restored, but Auto save could not be confirmed'));
     expect(test.frame.confirmSaveRecovery).not.toHaveBeenCalled();
     expect(onResume).not.toHaveBeenCalled();
   });
@@ -972,6 +1025,61 @@ describe('PlatformHud', () => {
     expect(toast).toHaveBeenCalledWith('Load failed');
     expect(test.frame.restoreSave).not.toHaveBeenCalled();
     expect(write).toHaveBeenCalledExactlyOnceWith('game', 'auto', save, undefined, saveContext);
+  });
+
+  it('does not overwrite a confirmed restore with an old autosave when the Auto write response is lost', async () => {
+    const test = frameHarness();
+    const toast = vi.fn();
+    const onResume = vi.fn();
+    const restored = { saveSchemaVersion: 1, data: { checkpoint: 'selected' } };
+    let finishRead!: (save: SaveData<unknown>) => void;
+    const read = vi.fn(
+      () =>
+        new Promise<SaveData<unknown>>((resolve) => {
+          finishRead = resolve;
+        }),
+    );
+    let autoHead = 1;
+    const list = vi.fn(async () => ({
+      available: true as const,
+      value: {
+        slots: [
+          { slotId: 'auto', headRevision: autoHead, status: 'ok' },
+          { slotId: '1', headRevision: 4, status: 'ok' },
+        ] as SaveSlot[],
+      },
+    }));
+    const write = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        autoHead += 1;
+        throw new Error('Request timed out');
+      })
+      .mockResolvedValue(undefined);
+    render(
+      <PlatformHud
+        build="draft"
+        frame={test.frame}
+        gameId="game"
+        paused
+        saveContext={saveContext}
+        saves
+        manualSaveSlots
+        saveApi={{ list, read, write }}
+        toast={toast}
+        onResume={onResume}
+      />,
+    );
+    await openSettingsSection('Saves');
+    fireEvent.click(screen.getByRole('button', { name: 'Load Slot 1' }));
+    await waitFor(() => expect(read).toHaveBeenCalledWith('game', '1', 4));
+
+    test.saveWrite({ saveSchemaVersion: 1, data: { checkpoint: 'previous' }, reason: 'pause' });
+    await act(async () => finishRead(restored));
+
+    expect(write).toHaveBeenCalledExactlyOnceWith('game', 'auto', restored, 1, saveContext);
+    expect(toast).toHaveBeenCalledWith('Game restored, but Auto save could not be confirmed');
+    expect(onResume).not.toHaveBeenCalled();
   });
 
   it('refreshes the slot revision before a second save write', async () => {

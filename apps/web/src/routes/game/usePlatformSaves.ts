@@ -33,8 +33,9 @@ type PlatformSavesOptions = {
   toast(message: string): void;
 };
 
-type LoadAction = { kind: 'load'; phase: 'reading' | 'restoring' | 'restored' | 'persisted' };
-type SaveAction = LoadAction | { kind: 'write' };
+type LoadAction = { kind: 'load'; phase: 'reading' | 'restoring' | 'restored' };
+type WriteAction = { kind: 'write'; slotId: SaveSlotId; phase: 'capturing' | 'captured' | 'persisted' };
+type SaveAction = LoadAction | WriteAction;
 
 const defaultSaveApi: PlatformSaveApi = { list: getOptionalSaves, read: getSave, write: putSave };
 
@@ -98,13 +99,15 @@ export function usePlatformSaves({
               action?.kind === 'load' && (action.phase === 'reading' || action.phase === 'restoring')
                 ? action
                 : undefined;
+            const autoCapture =
+              action?.kind === 'write' && action.slotId === 'auto' && action.phase === 'capturing' ? action : undefined;
             // The restore transaction persists the bridge's migration response itself.
             if (load?.phase === 'restoring' && (payload as { reason?: unknown }).reason === 'migration') return;
             const context = saveContextRef.current;
             saveQueueRef.current = saveQueueRef.current
               .then(async () => {
-                // Keep pre-restore progress if Load fails. A successful Load supersedes it.
-                if (load?.phase === 'persisted') return;
+                // A confirmed restore or a newer manual Auto save supersedes these queued snapshots.
+                if (load?.phase === 'restored' || autoCapture?.phase === 'persisted') return;
                 try {
                   await storeSaveWrite(gameId, 'auto', payload, slotsRef.current ?? [], saveApi.write, context);
                   onSavePersisted?.(payload);
@@ -149,7 +152,9 @@ export function usePlatformSaves({
     try {
       await transaction;
     } catch {
-      toast(action.kind === 'load' ? 'Load failed' : 'Save failed');
+      if (action.kind === 'write') toast('Save failed');
+      else if (action.phase === 'restored') toast('Game restored, but Auto save could not be confirmed');
+      else toast('Load failed');
       return;
     } finally {
       saveAction.current = undefined;
@@ -181,7 +186,6 @@ export function usePlatformSaves({
       const latest = await saveApi.list(gameId, listQuery(saveSchema, migratesFrom));
       if (!latest.available) throw new Error('saves unavailable');
       await storeSaveWrite(gameId, 'auto', payload, latest.value.slots, saveApi.write, writeContext);
-      action.phase = 'persisted';
       onSavePersisted?.(restored, true);
       frame.confirmSaveRecovery();
     });
@@ -191,8 +195,10 @@ export function usePlatformSaves({
     const capture = frame.captureSave;
     if (saveWritesDisabled || !capture || !slots) return;
     const context = saveContextRef.current;
-    void runSaveAction({ kind: 'write' }, async () => {
+    const action: WriteAction = { kind: 'write', slotId: id, phase: 'capturing' };
+    void runSaveAction(action, async () => {
       const captured = await capture();
+      action.phase = 'captured';
       const snapshot = { ...captured, reason: 'manual' };
       // A manual slot must still have the head the player chose. Auto may advance in our own queue.
       await storeSaveWrite(
@@ -203,6 +209,7 @@ export function usePlatformSaves({
         saveApi.write,
         context,
       );
+      action.phase = 'persisted';
       if (id === 'auto') onSavePersisted?.(snapshot);
     });
   };
