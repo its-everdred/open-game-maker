@@ -219,7 +219,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   const rng = runtimeRng();
   // Mini hosts inject their bundle-local mailbox into the game realm before evaluating its entry point.
   const miniWorker =
-    hostCapturesFrames && typeof window !== 'undefined'
+    isMini && typeof window !== 'undefined'
       ? (window as Window & { __ogmMiniWorker?: GameWorker }).__ogmMiniWorker
       : undefined;
   const host = new SdkHostApi(send, (kind, payload) => events.push(++eventCursor, kind, payload), rng, miniWorker);
