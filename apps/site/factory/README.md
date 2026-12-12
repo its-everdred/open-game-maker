@@ -10,4 +10,5 @@ Step 4 uses phone captures from the Goblin Cellar review cards. Mine hall and Pi
 [#1777](https://github.com/its-everdred/open-games/issues/1777)'s Kenney set pieces review. Room props comes from
 [#1798](https://github.com/its-everdred/open-games/issues/1798)'s room dressing review. The scenes use CC0 game assets.
 The stills under `public/factory/review/` use the corresponding phone landscape and portrait captures, cropped to
-the card ratios and encoded as WebP.
+the card ratios and encoded as WebP. Step 4 opens in Vertical below the Factory page's 900 px breakpoint and in
+Horizontal at wider widths. The orientation control can switch between them.

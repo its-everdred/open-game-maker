@@ -93,9 +93,9 @@ test('built factory loads artwork, switches orientation, and loops the conveyor'
   expect(offset).toBeLessThan(1);
 });
 
-for (const { width, height, editorWidth } of [
-  { width: 390, height: 844, editorWidth: 156 },
-  { width: 1440, height: 900, editorWidth: 195 },
+for (const { width, height, editorWidth, reviewDefault } of [
+  { width: 390, height: 844, editorWidth: 156, reviewDefault: 'v' },
+  { width: 1440, height: 900, editorWidth: 195, reviewDefault: 'h' },
 ]) {
   test(`the approved canvas sections and artwork render at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
@@ -137,6 +137,8 @@ for (const { width, height, editorWidth } of [
     await page.setViewportSize({ width, height });
     await page.goto(`${origin}/?still`, { waitUntil: 'domcontentloaded' });
     const review = page.locator('#review');
+    await expect(review.locator('button[aria-pressed="true"]')).toHaveAttribute('data-set', reviewDefault);
+    await expect(review.locator('.set:visible')).toHaveAttribute('id', `set-${reviewDefault}`);
     for (const { set, name, ratio } of [
       { set: 'h', name: 'Horizontal', ratio: 16 / 9 },
       { set: 'v', name: 'Vertical', ratio: 9 / 16 },

@@ -206,7 +206,7 @@ document.querySelectorAll<HTMLButtonElement>('.toggle button').forEach((b) =>
     }
   }),
 );
-if (params.has('vert')) document.querySelector<HTMLButtonElement>('.toggle [data-set=v]')?.click();
+if (sm || params.has('vert')) document.querySelector<HTMLButtonElement>('#review [data-set=v]')?.click();
 
 // devices: one scene, laid out per device shape
 const scene = () =>
