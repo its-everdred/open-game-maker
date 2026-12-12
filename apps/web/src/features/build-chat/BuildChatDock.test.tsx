@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { Link, MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AiurComposer as ComposerElement } from '@aiur/conversation';
@@ -165,6 +165,32 @@ describe('BuildChatDock', () => {
         reauthenticate: true,
         json: { text: 'And make it creak' },
       }),
+    );
+  });
+
+  it('identifies the main edit draft after opening a copy of the same game', async () => {
+    api.mockResolvedValue({ jobId: 'j_new', state: 'admitted' });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/g/g_1?mode=edit']}>
+          <Link to="/g/g_1?v=b_side&mode=edit">Open copy</Link>
+          <BuildChatDock />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    act(() => useDock.getState().startEdit({ gameId: 'g_1', branchId: 'main', title: 'Goblin Cellar' }));
+    const composer = document.querySelector('aiur-composer') as ComposerElement;
+    composer.value = 'Make the door glow';
+
+    fireEvent.click(screen.getByRole('link', { name: 'Open copy' }));
+
+    expect(screen.getByRole('heading', { name: 'Main version · Goblin Cellar' })).toBeInTheDocument();
+    expect(document.querySelector('aiur-composer')).toBe(composer);
+    expect(composer.value).toBe('Make the door glow');
+    await send(composer.value);
+    expect(api).toHaveBeenCalledWith(
+      '/jobs',
+      expect.objectContaining({ json: expect.objectContaining({ branchId: 'main' }) }),
     );
   });
 
