@@ -192,6 +192,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   delete window.__ogmHost;
+  Reflect.deleteProperty(host.controller, 'seekReplay');
 });
 
 describe('GameScreen previews', () => {
@@ -572,6 +573,49 @@ describe('GameScreen previews', () => {
     expect(screen.getByRole('button', { name: 'Chat' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Scenes' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Library' })).toBeVisible();
+  });
+  it('keeps an external preview and chat free of invented editing tools', async () => {
+    editorApi.getDesignSnapshot.mockResolvedValue({
+      rev: 0,
+      buildId: editorApi.NO_BUILD_ID,
+      doc: { schemaVersion: 1, globals: {}, entities: {} },
+    });
+    editorApi.getEditorPreviews.mockResolvedValue({
+      previews: [
+        { ticket: '12', branchId: 'main', buildId: 'preview-1', accessId: 'pv-1', createdAt: '2026-11-13T00:00:00Z' },
+      ],
+    });
+    Object.assign(host.controller, { seekReplay: vi.fn() });
+    const view = renderGame('/g/dusk-helm?mode=edit&scenes=fixture');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    act(() =>
+      host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
+        bridgeState: 'ready',
+        dropped: 0,
+        manifest: {
+          id: 'game',
+          capabilities: ['external-game', 'no-snapshot'],
+          palette: { categories: [], items: [] },
+          tools: [],
+          controls: [],
+          gizmos: {},
+          presentation: { minLogical: { w: 100, h: 100 } },
+          dimension: '2d',
+          view: 'main',
+          saves: false,
+        },
+      }),
+    );
+    await screen.findByRole('button', { name: 'Chat' });
+    expect(view.container.querySelector('.game-frame')).not.toBeNull();
+    expect(screen.queryByLabelText('Game editor')).toBeNull();
+    expect(screen.queryByLabelText('Library')).toBeNull();
+    expect(screen.queryByLabelText('Editor canvas')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Replay' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Scenes' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.queryByRole('button', { name: 'Share this moment' })).toBeNull();
+    expect(editorApi.getFallbackPalette).not.toHaveBeenCalled();
   });
   it('loads matching scenery thumbnail sources without restarting a running build', async () => {
     let finish!: (value: unknown) => void;

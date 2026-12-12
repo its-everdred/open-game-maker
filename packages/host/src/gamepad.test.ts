@@ -99,6 +99,43 @@ describe('GamepadPoller', () => {
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { confirm: true } }));
   });
 
+  it.each([
+    {
+      from: 'leftStickY',
+      fromKind: 'axis' as const,
+      to: 'leftStick',
+      toKind: 'stick' as const,
+      neutral: { x: 0, y: 0 },
+      active: { x: 0, y: -0.7 },
+    },
+    {
+      from: 'leftStick',
+      fromKind: 'stick' as const,
+      to: 'leftStickY',
+      toKind: 'axis' as const,
+      neutral: 0,
+      active: -0.7,
+    },
+  ])(
+    'waits for the physical stick to return to neutral when changing from $from to $to',
+    ({ from, fromKind, to, toKind, neutral, active }) => {
+      const frames = vi.fn();
+      let current = pad(0, [1], [0, -0.7, 0, 0]);
+      const poller = new GamepadPoller({ getGamepads: () => [current] });
+      poller.setMapping({ before: from }, { before: fromKind });
+      poller.onFrame(frames);
+      poller.poll(10);
+      poller.setMapping({ after: to }, { after: toKind }, true);
+      poller.poll(20);
+      expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { after: neutral } }));
+      current = pad(0, [1]);
+      poller.poll(30);
+      current = pad(0, [1], [0, -0.7, 0, 0]);
+      poller.poll(40);
+      expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { after: active } }));
+    },
+  );
+
   it('uses B for a named menu back binding and does not treat X as back', () => {
     let current = pad(0, [0, 1, 0]);
     const frames = vi.fn();

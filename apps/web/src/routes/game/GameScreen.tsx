@@ -480,15 +480,25 @@ export function GameScreen({
   if (draftGrant.data?.grant) mountedGrant.current.token = draftGrant.data.grant;
   const frameGrant = mountedGrant.current.token;
   const grantError = draftGrant.isError && !frameRef.current;
+  const externalGame = frameState.manifest?.capabilities.includes('external-game') === true;
+  const snapshotsUnavailable = frameState.manifest?.capabilities.includes('no-snapshot') === true;
+  const declaredControls = (frameState.manifest as typeof frameState.manifest & { controls?: unknown[] })?.controls;
+  const hasDeclaredEditor =
+    !!frameState.manifest?.palette?.items.length ||
+    !!frameState.manifest?.palette?.categories.length ||
+    !!frameState.manifest?.tools?.length ||
+    !!declaredControls?.length ||
+    !!frameState.manifest?.editorPanels?.length;
+  const externalEmptyEditor = externalGame && !hasDeclaredEditor;
   const nativePalette = frameState.manifest?.palette;
   const nativePaletteEmpty = nativePalette !== undefined && nativePalette.items.length === 0;
   const fallback = useQuery({
     queryKey: ['editor-fallback', gameId],
     queryFn: () => getFallbackPalette(gameId),
-    enabled: gameId !== '' && mode === 'edit' && nativePalette !== undefined,
+    enabled: gameId !== '' && mode === 'edit' && nativePalette !== undefined && !externalGame,
     retry: false,
   });
-  const fallbackActive = nativePaletteEmpty && fallback.isSuccess;
+  const fallbackActive = !externalGame && nativePaletteEmpty && fallback.isSuccess;
   const fallbackPalette = useMemo(() => {
     const base = fallback.data?.palette.items.length ? fallback.data.palette : starterPalette;
     const panels = (nativePalette?.categories ?? []).filter(
@@ -499,7 +509,7 @@ export function GameScreen({
   const sideBranch =
     branches.data?.some(({ id, name }) => (id === branch || name === branch) && name !== 'main') === true;
   const sidePreview = noBuild && sideBranch && !fallbackActive && !activeStage;
-  const requestOnly = fallbackActive || (noBuild && !sidePreview);
+  const requestOnly = fallbackActive || (noBuild && !sidePreview && !externalGame);
   const editorManifest = useMemo(() => {
     if (!frameState.manifest) return undefined;
     const native = frameState.manifest;
@@ -1093,7 +1103,8 @@ export function GameScreen({
       const owner = ownsGame && room.snapshot?.role !== 'peer' && jobBranch === 'main';
       if (!owner) setBugContext({ gameId, buildHash: runningBuildId });
       /* The report and the fix request carry a link that reopens the game at the moment the bug describes. */
-      const moment = signedIn ? await keepMoment(`Bug: ${text}`).catch(() => undefined) : undefined;
+      const moment =
+        signedIn && !snapshotsUnavailable ? await keepMoment(`Bug: ${text}`).catch(() => undefined) : undefined;
       const result = await fileBugRequest(
         { admit: admitJob, report: sendReport },
         { gameId, branchId: jobBranch, owner },
@@ -1105,7 +1116,17 @@ export function GameScreen({
       }
       return result;
     },
-    [gameId, jobBranch, keepMoment, ownsGame, queryClient, room.snapshot?.role, runningBuildId, signedIn],
+    [
+      gameId,
+      jobBranch,
+      keepMoment,
+      ownsGame,
+      queryClient,
+      room.snapshot?.role,
+      runningBuildId,
+      signedIn,
+      snapshotsUnavailable,
+    ],
   );
   const readBugLog = useCallback(
     () => bugLog({ gameId, buildId: runningBuildId, mode, frame: frameState }),
@@ -1229,7 +1250,7 @@ export function GameScreen({
   /* Keep this moment: a link that reopens the game here, on this build, without touching anyone's save (#2330). */
   const snapshotAction = useMemo(
     () =>
-      signedIn && roomId === undefined
+      signedIn && roomId === undefined && !snapshotsUnavailable
         ? [
             {
               id: 'snapshot',
@@ -1244,7 +1265,7 @@ export function GameScreen({
             },
           ]
         : [],
-    [frameState.bridgeState, game.data?.title, keepMoment, roomId, signedIn],
+    [frameState.bridgeState, game.data?.title, keepMoment, roomId, signedIn, snapshotsUnavailable],
   );
   const playMenuControls = useMemo(
     () =>
@@ -1462,7 +1483,7 @@ export function GameScreen({
     (room.snapshot?.matchPause !== undefined || awayHold.current);
   const gameStage = (
     <div className="game-stage-area" data-edit-frame={mode === 'edit' ? '' : undefined}>
-      {mode === 'edit' && frameState.editorPanels?.map?.visible !== false && (
+      {mode === 'edit' && !externalEmptyEditor && frameState.editorPanels?.map?.visible !== false && (
         <SceneStrip
           gameId={gameId}
           build={runningBuildId}
@@ -1478,7 +1499,7 @@ export function GameScreen({
         <Hd2dPanel report={frameState.hd2d} apply={frameController?.applyHd2d} onSave={saveLighting} />
       )}
       <div className="game-stage" ref={setStageElement}>
-        {mode === 'edit' && frameController?.seekReplay ? (
+        {mode === 'edit' && !snapshotsUnavailable && frameController?.seekReplay ? (
           <GlassButton
             className="replay-viewer-toggle"
             onClick={() => setReplayViewerOpen((open) => !open)}
@@ -1487,7 +1508,7 @@ export function GameScreen({
             Replay
           </GlassButton>
         ) : null}
-        {mode === 'edit' && replayViewerOpen && frameController?.seekReplay ? (
+        {mode === 'edit' && !snapshotsUnavailable && replayViewerOpen && frameController?.seekReplay ? (
           <ReplayViewer frame={frameController} onClose={() => setReplayViewerOpen(false)} />
         ) : null}
         {frameState.bridgeState === 'ready' &&
@@ -1505,8 +1526,12 @@ export function GameScreen({
           </GlassOrb>
         ) : null}
         <div className="game-frame" ref={containerRef} />
-        {mode === 'edit' && !mapOpen && !frameState.manifest?.palette?.items.length && <AssetLibrary gameId={gameId} />}
-        {mode === 'edit' && openScene ? <MapEditor gameId={gameId} scene={openScene} onOpen={setMapOpen} /> : null}
+        {mode === 'edit' && !mapOpen && !externalGame && !frameState.manifest?.palette?.items.length && (
+          <AssetLibrary gameId={gameId} />
+        )}
+        {mode === 'edit' && !externalEmptyEditor && openScene ? (
+          <MapEditor gameId={gameId} scene={openScene} onOpen={setMapOpen} />
+        ) : null}
         {mode === 'play' && frameController !== undefined ? (
           <DiagnosticsOverlay
             enabled={searchParams.get('net') === '1'}
@@ -1688,7 +1713,11 @@ export function GameScreen({
     </div>
   );
   const editorChrome =
-    mode === 'edit' && editorManifest !== undefined && sessionView !== undefined && sessionStore !== undefined ? (
+    mode === 'edit' &&
+    !externalEmptyEditor &&
+    editorManifest !== undefined &&
+    sessionView !== undefined &&
+    sessionStore !== undefined ? (
       <EditorChrome
         gameId={gameId}
         manifest={editorManifest}
