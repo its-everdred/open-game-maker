@@ -304,11 +304,11 @@ test('asking for a change with no build running starts an edit job and streams i
   await page.clock.install();
   await page.goto('/g/game?test');
   await expect.poll(() => jobResponses).toBeGreaterThan(0);
-  // Waiting for the empty jobs response lets the live game frame start moving the menu controls; this test targets
-  // refresh rather than their registration timing.
+  // The host HUD must register before the Menu orb can open the pause panel with Edit.
+  await expect(page.locator('.platform-hud')).toBeAttached({ timeout: 30_000 });
   // Open the editor from the play menu before asking for a change.
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Ask for a change' }).first().click();
   await expect(page.getByRole('heading', { name: 'Goblin Cellar' })).toBeVisible();
