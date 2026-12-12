@@ -24,7 +24,7 @@ export function createShimHostV1<Save>(
   let disposed = false;
   let frameReported = false;
   const subscriptions = new Set<() => void>();
-  let restoreSettled = true;
+  let restoreCompleted = true;
   let cancelRestore: (() => void) | undefined;
   let startupRestore: ShimStartupRestoreV1<Save> | undefined;
   const restore = options.startupRestore;
@@ -34,17 +34,21 @@ export function createShimHostV1<Save>(
     if (!Number.isFinite(timeoutMs) || timeoutMs < 0 || timeoutMs > 2_147_483_647) {
       throw new RangeError('Shim startup restore wait must be a finite timer delay');
     }
-    restoreSettled = false;
+    restoreCompleted = false;
     let timer: ReturnType<typeof setTimeout>;
-    const deadline = new Promise<undefined>((resolve, reject) => {
-      timer = setTimeout(resolve, timeoutMs, undefined);
+    const deadline = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new DOMException('Shim startup restore timed out', 'TimeoutError')), timeoutMs);
       cancelRestore = () => reject(new DOMException('Shim host disposed during startup restore', 'AbortError'));
     });
-    const result = Promise.race([restore.pending, deadline]).finally(() => {
-      restoreSettled = true;
-      clearTimeout(timer);
-      cancelRestore = undefined;
-    });
+    const result = Promise.race([restore.pending, deadline])
+      .then((save) => {
+        restoreCompleted = true;
+        return save;
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        cancelRestore = undefined;
+      });
     // The bridge may reject before the adapter awaits restore. Keep the error for that await.
     void result.catch(() => undefined);
     startupRestore = { kind: 'pending', wait: () => result };
@@ -53,6 +57,10 @@ export function createShimHostV1<Save>(
   function scoped(register: () => () => void): () => void {
     if (disposed) return () => undefined;
     const unsubscribe = register();
+    if (disposed) {
+      unsubscribe();
+      return () => undefined;
+    }
     const stop = () => {
       if (subscriptions.delete(stop)) unsubscribe();
     };
@@ -82,7 +90,7 @@ export function createShimHostV1<Save>(
     },
     ready() {
       if (disposed || frameReported) return;
-      if (!restoreSettled) throw new Error('Shim startup restore must settle before the first frame');
+      if (!restoreCompleted) throw new Error('Shim startup restore must complete before the first frame');
       const report = options.loadReport();
       frameReported = true;
       hooks.ready = true;

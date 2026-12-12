@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { SaveData } from '@ogm/contracts';
+import type { HostApi, SaveData } from '@ogm/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createShimHostV1 } from './host.js';
@@ -25,7 +25,7 @@ function fixture() {
     host: {
       capabilities: new Set(['host.pause']),
       viewport: { current: () => view, onChange: vi.fn(() => stopResize) },
-      settings: { onChange: vi.fn(() => stopSettings) },
+      settings: { onChange: vi.fn<HostApi['settings']['onChange']>(() => stopSettings) },
     },
   };
   return { runtime, stopInput, stopResize, stopSettings };
@@ -59,7 +59,7 @@ describe('Shim V1 host', () => {
     expect(shim.capabilities.has('host.pause')).toBe(true);
     expect(shim.viewport.current().w).toBe(240);
     shim.loadProgress({ phase: 'boot', loaded: 1, total: 2, cachedBytes: 8 });
-    expect(() => shim.ready()).toThrow('startup restore must settle');
+    expect(() => shim.ready()).toThrow('startup restore must complete');
     expect(runtime.send.mock.calls.map(([type]) => type)).toEqual(['load.progress']);
     expect(shim.startupRestore?.kind).toBe('pending');
     if (shim.startupRestore?.kind !== 'pending') throw new Error('expected pending startup restore');
@@ -98,11 +98,35 @@ describe('Shim V1 host', () => {
       startupRestore: { pending: startup.promise, timeoutMs: 20 },
     });
     if (pending.startupRestore?.kind !== 'pending') throw new Error('expected pending startup restore');
-    const wait = pending.startupRestore.wait();
+    const wait = expect(pending.startupRestore.wait()).rejects.toMatchObject({ name: 'TimeoutError' });
     await vi.advanceTimersByTimeAsync(20);
-    await expect(wait).resolves.toBeUndefined();
+    await wait;
     startup.resolve(save);
-    await expect(pending.startupRestore.wait()).resolves.toBeUndefined();
+    await expect(pending.startupRestore.wait()).rejects.toMatchObject({ name: 'TimeoutError' });
+    expect(() => pending.ready()).toThrow('startup restore must complete');
+    expect(runtime.send).not.toHaveBeenCalled();
+
+    const empty = createShimHostV1(runtime, {
+      loadReport: () => report,
+      startupRestore: { pending: Promise.resolve(undefined), timeoutMs: 20 },
+    });
+    if (empty.startupRestore?.kind !== 'pending') throw new Error('expected pending startup restore');
+    await expect(empty.startupRestore.wait()).resolves.toBeUndefined();
+    empty.ready();
+    expect(runtime.send).toHaveBeenCalledWith('load.done', report);
+  });
+
+  it('releases a settings subscription if its initial callback disposes the shim', () => {
+    const { runtime, stopSettings } = fixture();
+    const shim = createShimHostV1(runtime, { loadReport: () => report });
+    runtime.host.settings.onChange.mockImplementation((notify) => {
+      notify({ mute: false, volume: 1, textScale: 1, reduceMotion: false });
+      return stopSettings;
+    });
+
+    const stop = shim.settings.onChange(() => shim.dispose());
+    stop();
+    expect(stopSettings).toHaveBeenCalledTimes(1);
   });
 
   it('scopes subscriptions and startup timers to the frame lifetime', async () => {
