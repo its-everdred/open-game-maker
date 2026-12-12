@@ -1504,11 +1504,9 @@ export function GameScreen({
           }
         />
       )}
-      {mode === 'edit' &&
-        lighting &&
-        !lightingInRail &&
-        !lightingDefaultsPending &&
-        (!map.open || lighting.details) && <Hd2dPanel {...lighting} hideLauncher={map.open} />}
+      {mode === 'edit' && lighting && !lightingInRail && !lightingDefaultsPending && (
+        <Hd2dPanel {...lighting} hideLauncher={map.open} />
+      )}
       <div className="game-stage" ref={setStageElement}>
         {mode === 'edit' && frameController?.seekReplay ? (
           <GlassButton

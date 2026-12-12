@@ -16,15 +16,22 @@ export function SplitCompare({ before, root, panelRef }: Props) {
   const [split, setSplit] = useState(50);
   const layer = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
-  // The part of the game the panel leaves visible: a full-width sheet (phone portrait) hides the bottom, a
-  // full-height drawer (landscape) the right side. The divider, handle and tags stay in that part.
+  // Keep the divider and handle clear of the sheet or drawer. A tall bottom-right panel can also cover their path.
   const [visible, setVisible] = useState<{ width: number; height: number; frame: number }>();
   useLayoutEffect(() => {
     const place = () => {
       const box = root.getBoundingClientRect();
       const panel = panelRef.current?.getBoundingClientRect();
-      const sheet = panel && panel.left <= box.left + 1 && panel.right >= box.right - 1 && panel.top > box.top;
       const drawer = panel && panel.top <= box.top + 1 && panel.bottom >= box.bottom - 1 && panel.left > box.left;
+      const sheet =
+        !drawer &&
+        panel &&
+        panel.top > box.top &&
+        ((panel.left <= box.left + 1 && panel.right >= box.right - 1) ||
+          (panel.bottom >= box.bottom - 1 &&
+            panel.top <= box.top + box.height / 2 &&
+            panel.left < box.right &&
+            panel.right > box.left));
       setVisible({
         width: drawer ? Math.min(panel.left, box.right) - box.left : box.width,
         height: sheet ? Math.min(panel.top, box.bottom) - box.top : box.height,

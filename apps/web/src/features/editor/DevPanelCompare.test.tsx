@@ -86,6 +86,22 @@ describe('before/after split', () => {
     expect(root.querySelector('.ogm-editor-compare-before')).toHaveAttribute('src', 'data:image/jpeg;base64,saved');
   });
 
+  it('keeps the divider above a bottom-right Visuals panel in a compact window', async () => {
+    const capture = vi.fn().mockResolvedValue('data:image/jpeg;base64,saved');
+    const { root, rerender } = setup(capture);
+    root.getBoundingClientRect = () => DOMRect.fromRect({ y: 70, width: 760, height: 530 });
+    const panel = screen.getByRole('region', { name: 'Visuals' });
+    panel.getBoundingClientRect = () => DOMRect.fromRect({ x: 340, y: 245, width: 420, height: 355 });
+    await act(async () => undefined);
+    rerender(changed);
+    fireEvent.click(screen.getByRole('button', { name: 'Split' }));
+
+    const handle = screen.getByRole('slider', { name: 'Drag to compare' });
+    expect(handle).toHaveStyle({ top: '87.5px' });
+    fireEvent.keyDown(handle, { key: 'End' });
+    expect(handle).toHaveStyle({ left: '760px', top: '87.5px' });
+  });
+
   it('keeps the saved Visuals frame across a trip to Chat', async () => {
     const capture = vi.fn().mockResolvedValue('data:image/jpeg;base64,saved');
     const { rerender } = setup(capture);

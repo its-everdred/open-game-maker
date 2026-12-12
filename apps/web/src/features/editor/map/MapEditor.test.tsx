@@ -189,6 +189,28 @@ it('keeps asset thumbnails mounted while the pointer moves between map cells', a
   expect(thumbnailCalls).not.toHaveBeenCalled();
 });
 
+it('keeps the search usable when catalogue metadata replaces the default map category', async () => {
+  const editor = render(<MapEditor gameId="map-late-catalogue" scene="cellar" />);
+  expect(await screen.findByRole('button', { name: 'stone' })).toBeVisible();
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search assets' }), { target: { value: 'sto' } });
+
+  editor.rerender(
+    <MapEditor
+      gameId="map-late-catalogue"
+      scene="cellar"
+      catalogue={{
+        groups: [{ id: 'ground', label: 'Ground' }],
+        packs: [{ id: 'masonry', label: 'Masonry' }],
+        items: [{ id: 'stone', label: 'Stone', pack: 'masonry', group: 'ground', tag: 'Stone' }],
+      }}
+    />,
+  );
+
+  expect(screen.getByRole('searchbox', { name: 'Search assets' })).toHaveValue('sto');
+  expect(screen.getByRole('button', { name: 'Ground' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'stone' })).toBeVisible();
+});
+
 it('creates a named map from the editor and reopens it from the real scene strip', async () => {
   const onSaved = vi.fn();
   saveEditorScene.mockRejectedValueOnce(new ApiError(409, {})).mockResolvedValueOnce({ rev: 1, saved: true });

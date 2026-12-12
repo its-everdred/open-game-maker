@@ -30,7 +30,6 @@ export function useMapNavigation(gameId: string) {
     const next = new URLSearchParams(params);
     next.set('scene', id);
     next.delete('rev');
-    next.delete('scenario');
     setParams(next, { replace: true });
   }, []);
 

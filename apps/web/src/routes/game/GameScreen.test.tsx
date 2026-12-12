@@ -113,10 +113,14 @@ const host = vi.hoisted(() => {
 vi.mock('../../features/editor/api', () => editorApi);
 // MapEditor has its own tests for editing a scene; this stateful stand-in checks that navigation keeps it mounted.
 vi.mock('../../features/editor/map/MapEditor', async () => {
-  const { useState } = await import('react');
+  const { useEffect, useState } = await import('react');
   return {
-    MapEditor: () => {
+    MapEditor: ({ onOpen }: { onOpen?: (open: boolean) => void }) => {
       const [draft, setDraft] = useState('original');
+      useEffect(() => {
+        onOpen?.(true);
+        return () => onOpen?.(false);
+      }, [onOpen]);
       return <input aria-label="Map draft" value={draft} onChange={(event) => setDraft(event.target.value)} />;
     },
   };
@@ -1766,6 +1770,43 @@ describe('GameScreen', () => {
         }),
       ),
     );
+  });
+
+  it('preserves Detailed lighting edits while returning to an open Map without rail defaults', async () => {
+    editorApi.getBuildDesign.mockRejectedValue(new Error('Build defaults unavailable'));
+    renderGame('/g/game?mode=edit&scene=cellar');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    const onState = host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState;
+    const frame = {
+      bridgeState: 'ready' as const,
+      dropped: 0,
+      manifest: {
+        id: 'cellar',
+        capabilities: [],
+        palette: { categories: [], items: [] },
+        tools: [],
+        editorPanels: [{ id: 'map', controls: [] }],
+      },
+    };
+    act(() => onState?.({ ...frame, hd2d: { doc: HD2D_FOREST_DEFAULTS } }));
+    const openDetails = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Detailed lighting' }));
+      return within(await screen.findByRole('dialog', { name: 'Detailed lighting' }));
+    };
+    const details = await openDetails();
+    fireEvent.change(details.getByRole('slider', { name: 'Brightness' }), { target: { value: '0.41' } });
+    await waitFor(() => expect(host.controller.applyHd2d).toHaveBeenCalled());
+    const edited = host.controller.applyHd2d.mock.lastCall?.[0];
+    act(() => onState?.({ ...frame, hd2d: { doc: edited } }));
+
+    fireEvent.click(details.getByRole('button', { name: 'Close detailed lighting' }));
+    expect(screen.getByRole('textbox', { name: 'Map draft' })).toBeVisible();
+
+    const reopened = await openDetails();
+    expect(reopened.getByRole('slider', { name: 'Brightness' })).toHaveValue('0.41');
+    expect(reopened.getByRole('button', { name: 'Reset lighting' })).toBeEnabled();
+    expect(reopened.getByRole('button', { name: 'Save lighting' })).toBeEnabled();
   });
 
   it('opens declared developer panels and dispatches actions in edit mode', async () => {

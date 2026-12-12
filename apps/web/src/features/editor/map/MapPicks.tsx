@@ -28,8 +28,18 @@ export const MapPicks = memo(function MapPicks({
   loading?: boolean;
 }) {
   const [selectedFilter, setFilter] = useState<LibraryFilter>();
+  const [query, setQuery] = useState('');
   const ground = library.groups.find(({ id }) => id === 'ground' || id === 'floor')?.id;
-  const filter = useMemo<LibraryFilter>(() => selectedFilter ?? { query: '', group: ground }, [selectedFilter, ground]);
+  const filter = useMemo<LibraryFilter>(() => {
+    if (!selectedFilter) return { query, group: ground };
+    const { group, pack } = selectedFilter;
+    return {
+      ...selectedFilter,
+      query,
+      group: library.groups.some(({ id }) => id === group) ? group : undefined,
+      pack: library.packs.some(({ id }) => id === pack) ? pack : undefined,
+    };
+  }, [selectedFilter, query, ground, library.groups, library.packs]);
   const browse = filter.browse ?? 'type';
   const items = useMemo(() => filterLibrary(library, filter), [library, filter]);
   const tags = useMemo(() => (browse === 'tags' ? tagChips(library, filter) : []), [library, browse, filter]);
@@ -57,7 +67,7 @@ export const MapPicks = memo(function MapPicks({
 
   return (
     <>
-      <GlassEditorSearch value={filter.query} onValueChange={(query) => setFilter({ ...filter, query })} />
+      <GlassEditorSearch value={query} onValueChange={setQuery} />
       <GlassSegmented
         label="Browse by"
         value={browse}

@@ -21,3 +21,17 @@ it('closes Map without losing the selected scene for other panels', () => {
   act(() => result.current.navigation.sceneOpened());
   expect(result.current.navigation.scene).toBe('cellar');
 });
+
+it('opens a saved map copy without replacing the running scenario', () => {
+  const search = '?mode=edit&scene=cellar&rev=3&scenario=cellar-at-night';
+  const { result } = renderHook(() => ({ navigation: useMapNavigation('game'), search: useLocation().search }), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <MemoryRouter initialEntries={[`/g/game${search}`]}>{children}</MemoryRouter>
+    ),
+  });
+
+  act(() => result.current.navigation.saved('cellar-copy'));
+
+  expect(result.current.navigation.scene).toBe('cellar-copy');
+  expect(result.current.search).toBe('?mode=edit&scene=cellar-copy&scenario=cellar-at-night');
+});
