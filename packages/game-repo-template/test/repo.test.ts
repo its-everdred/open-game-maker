@@ -22,6 +22,25 @@ function summary(files: ReturnType<typeof renderRepoTemplate>['files']) {
 }
 
 describe('renderRepoTemplate', () => {
+  it('provisions the portable reference and its generated profile checks', async () => {
+    const template = await new GameRepoTemplateSource(emptyRoot()).render('game-portable-2d@1', ctx);
+    const files = new Map(template.files.map(({ path, content }) => [path, content]));
+    expect(JSON.parse(files.get('gm.manifest.json')!)).toMatchObject({
+      id: ctx.gameId,
+      portable: {
+        targets: ['web', 'mini', 'handheld-linux', 'handheld-android', 'deck'],
+        entries: { mini: { entry: 'src/main.mini.ts' } },
+      },
+    });
+    expect(JSON.parse(files.get('assets.lock.json')!)).toEqual({ v: 1, assets: [] });
+    expect(files.has('src/sim/relay.ts')).toBe(true);
+    for (const profile of ['web', 'mini', 'deck']) expect(files.has(`qa/journeys/profile-${profile}.json`)).toBe(true);
+    expect([...files.values()].some((content) => content.includes('@gm/pack-'))).toBe(false);
+    const workflow = parse(files.get('.github/workflows/ci.yml')!);
+    expect(workflow.jobs.required.steps).toContainEqual({ run: 'pnpm run test:profiles' });
+    expect(workflow.jobs.required.steps).toContainEqual({ run: 'pnpm run test:mini-export' });
+  });
+
   it('renders a small game without copied skills, even when installed dependencies exist', () => {
     const root = emptyRoot();
     mkdirSync(join(root, 'skills/gm-core/node_modules/.bin'), { recursive: true });

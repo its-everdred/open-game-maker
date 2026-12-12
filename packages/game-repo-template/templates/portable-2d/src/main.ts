@@ -36,7 +36,7 @@ void runGame(
       menu.hidden = visible;
     },
     cue(name) {
-      if (!navigator.userActivation.hasBeenActive) return;
+      if (!navigator.userActivation?.hasBeenActive) return;
       audio ??= createAudio({ rng: () => 0.5 });
       audio.zzfx(name === 'relay' ? [0.55, 0, 587, 0.01, 0.04, 0.09] : [0.65, 0, 880, 0.01, 0.08, 0.18]);
     },

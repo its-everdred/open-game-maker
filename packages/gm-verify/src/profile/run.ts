@@ -69,6 +69,8 @@ type ProfileOptions = {
   journey: SoloJourney;
   /** A local browser-ready Mini prelude supplied by the build. */
   miniPrelude?: string;
+  saves?: boolean;
+  scores?: boolean;
   standalone?: boolean;
   readyTimeoutMs?: number;
 };
@@ -176,7 +178,13 @@ async function runLane(
     const open = await gotoBuild(page, shellUrl ?? gameUrl, { timeout: timeoutMs });
     if (open) throw new Error(open);
     const mountedGame = async () => {
-      await page.waitForFunction(() => Reflect.get(window, '__gmBootReady') === true, null, { timeout: timeoutMs });
+      await page.waitForFunction(
+        () => Reflect.get(window, '__gmBootReady') === true || typeof Reflect.get(window, '__gmBootError') === 'string',
+        null,
+        { timeout: timeoutMs },
+      );
+      const hostError = await page.evaluate(() => Reflect.get(window, '__gmBootError') as string | undefined);
+      if (hostError) throw new Error(hostError);
       return gameFrame(page, hostOrigin, timeoutMs);
     };
     const target = shellUrl ? await mountedGame() : undefined;
@@ -282,7 +290,14 @@ export async function verifyProfile(browser: Browser, options: ProfileOptions): 
   let shell: Awaited<ReturnType<typeof serveStatic>> | undefined;
   try {
     if (!options.standalone) shell = await serveStatic(fileURLToPath(new URL('../../dist/shell/', import.meta.url)));
-    const host = shell && hostFrameUrl(shell.url, game.url, config.tier, options.title);
+    const hostUrl = shell && new URL(hostFrameUrl(shell.url, game.url, config.tier, options.title));
+    if (hostUrl) {
+      hostUrl.searchParams.set('verify-profile', config.profile);
+      hostUrl.searchParams.set('verify-game', options.game);
+      if (options.saves) hostUrl.searchParams.set('verify-save', '1');
+      if (options.scores) hostUrl.searchParams.set('verify-score', '1');
+    }
+    const host = hostUrl?.href;
     for (const viewport of config.screens) {
       for (const network of config.networks)
         lanes.push(await runLane(browser, options, viewport, network, game.url, host));

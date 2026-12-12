@@ -27,7 +27,7 @@
   },
   "scripts": {
     "build": "flock node_modules/.build.lock pnpm run build:unlocked",
-    "build:unlocked": "pnpm --filter @ogm/web run build:deps && tsc -b && node scripts/build-shell.mjs && node scripts/build-app-capture.mjs",
+    "build:unlocked": "pnpm --filter @ogm/web run build:deps && pnpm --filter @gm/sdk build && tsc -b && node scripts/build-shell.mjs && node scripts/build-app-capture.mjs",
     "prepack": "pnpm build",
     "preemit": "pnpm build",
     "emit": "node scripts/emit-schema.mjs",
@@ -49,6 +49,7 @@
   },
   "devDependencies": {
     "@colyseus/sdk": "0.18.9",
+    "@gm/sdk": "workspace:*",
     "@ogm/config": "workspace:*",
     "@ogm/design-log": "workspace:*",
     "@ogm/room-protocol": "workspace:*",

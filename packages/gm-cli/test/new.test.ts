@@ -44,6 +44,19 @@ function makeSource(dependencies: Record<string, string> = {}): { cwd: string; p
 }
 
 describe('gm new', () => {
+  it('generates and checks the packaged portable example from the normal command', async () => {
+    const { cwd } = makeSource();
+    const game = join(cwd, 'games/latchlight-local');
+    const result = await gm(['new', 'game-portable-2d', 'latchlight-local'], { cwd });
+    expect(result.code).toBe(0);
+    expect(JSON.parse(readFileSync(join(game, 'package.json'), 'utf8')).name).toBe('@game/latchlight-local');
+    expect(JSON.parse(readFileSync(join(game, 'gm.manifest.json'), 'utf8')).id).toBe('latchlight-local');
+    expect(JSON.parse(readFileSync(join(game, 'gm.lock.json'), 'utf8')).template).toBe('game-portable-2d');
+    const portable = await gm(['check', 'portable', '--json'], { cwd: game });
+    expect(portable.out.join('\n')).toContain('"ok": true');
+    expect(portable.code).toBe(0);
+  });
+
   it.each([
     ['isometric', 'iso'],
     ['top-down', 'topdown'],

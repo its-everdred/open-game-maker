@@ -79,6 +79,8 @@ export const command: GmCommand = {
           config,
           journey,
           miniPrelude,
+          saves: manifest.saves,
+          scores: (manifest.scoreboards?.length ?? 0) > 0,
           standalone: flags.standalone === true,
         }),
       config.flags,
